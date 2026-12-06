@@ -9,6 +9,7 @@ using Kerf.Engine.Collections;
 using Kerf.Engine.Construction.Library;
 using Kerf.Engine.Exchange.Framework.Selection;
 using Kerf.Engine.Exchange.Framework.Transfer;
+using Kerf.Engine.Exchange.Step;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Healing.Fixes;
 using Kerf.Engine.Topology;
@@ -625,23 +626,41 @@ internal class TransferReader : Transient
         {
             return sh;
         }
+        // Kerf (Swarf's request 70, decision 7007): a shape asked again (several roots given one representation) is
+        // given as it was encoded the first time: encoding an encoded shape changes nothing, and its walk visits every
+        // place each sub-shape is used, so a shared assembly asked by each of several roots cost its expansion each time
+        if (_regularityEncoded.TryGetValue(sh, out Shape encoded))
+        {
+            return encoded;
+        }
+        Shape asked = sh;
         if (WorkingOverlay.IsWritableInPlace(sh))
         {
             ShapeFixFixer.EncodeRegularity(sh, tolang);
-            return sh;
         }
-        if (sh.TShape()!.IsFrozen)
+        else if (sh.TShape()!.IsFrozen)
         {
+            // Into a copy: its walk charged to the read's expansion bound first (decision 7003)
+            if (ReadBudget.Current is { } budget)
+            {
+                budget.ChargeWalk(budget.Uses(sh), ReadBudget.RegularityWalk);
+            }
             sh = BrepLibrary.RegularityEncoded(sh, tolang);
-            return sh;
         }
-        // Kerf (unit 8G2): an unfrozen shape holding frozen ones (an assembly whose parts were published before):
-        // encoded in place into its unfrozen parts, the frozen ones (results encoded when published) kept, so that the
-        // shape keeps sharing its parts with the results of their entities (a copy broke STEPCAFControl_Reader's
-        // search of the parts in the assembly: occt-issues.md, unit 8G2)
-        EncodeRegularityAround(sh, tolang);
+        else
+        {
+            // Kerf (unit 8G2): an unfrozen shape holding frozen ones (an assembly whose parts were published before):
+            // encoded in place into its unfrozen parts, the frozen ones (results encoded when published) kept, so that the
+            // shape keeps sharing its parts with the results of their entities (a copy broke STEPCAFControl_Reader's
+            // search of the parts in the assembly: occt-issues.md, unit 8G2)
+            EncodeRegularityAround(sh, tolang);
+        }
+        _regularityEncoded[asked] = sh;
         return sh;
     }
+
+    // The shapes ShapeResult encoded, by the shape asked (its TShape, location and orientation), as encoded (decision 7007)
+    private readonly Dictionary<Shape, Shape> _regularityEncoded = new(EqualityComparer<Shape>.Default);
 
     private static void EncodeRegularityAround(in Shape shape, double tolAng)
     {

@@ -74,6 +74,7 @@ public sealed record ReadLimits                                 // hostile input
     public long MaxBytes { get; init; } = 1L << 30;
     public int MaxEntities { get; init; } = 20_000_000;   public int MaxDepth { get; init; } = 1_000;
     public long MaxTriangles { get; init; } = 50_000_000; public int MaxNodes { get; init; } = 1_000_000;
+    public long MaxExpandedShapes { get; init; } = 2_000_000;   // STEP: sub-shapes copied for a scale (decision 7003)
 }
 
 public sealed record StepReadOptions { public ReadLimits Limits { get; init; } = ReadLimits.Default; public bool Heal { get; init; } = true;
@@ -98,6 +99,19 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   uncertainty and those bounded by two edges or fewer, slivers (decision 2427), as `Validate` checks a face; an invalid one is a warning (`exchange.invalid-face`) with how many faces and
   the STEP ids of the faces they were read from, on a read that still succeeds. `Step.InvalidFace` and
   `Step.EntitySkipped` are the two warnings' codes. Assemblies nest at most `ModelNode.MaxNesting`, 64 levels, in a file or in code (decision 1854).
+  A STEP read is bounded by what the data makes it do, not only by its size (Swarf's request 70): its model's nodes,
+  each shared assembly or part counted at every place it is placed, are counted before any is built and refused past
+  `MaxNodes` (decision 7004), and the sub-shapes it copies to give a mapped item or a placement a scale are counted
+  before each copy and refused past `MaxExpandedShapes` (decision 7003), each with the `count` and the `limit`; so data
+  of a few kilobytes that places a shared assembly in a shared assembly many deep is refused in a fraction of a second.
+  Data that passes Kerf's own guards on a shape during the read (a compound whose walk would visit more than 100,000,000
+  shapes, compounds nested more than 64 deep) is refused whole the same way, with what was counted and the limit, which
+  no option raises (decision 7008); never read in part.
+  A model read holds one node for a shared assembly or part, in every place it is placed, and roots given one shared
+  representation read it once (decision 7007). Cancel is heard throughout the read: within 25 ms at nearly
+  every point measured, 0.21 s at worst (decision 7006). An attribute record of damaged data (a colour, a name, a validation
+  property, a layer) whose references are missing or of the wrong kind is passed over and named in
+  `exchange.entity-skipped`; a fault of the reader's own is `engine.fault`, never an exception (decision 7005).
 - **Writers take the mesh or tree they write.** Each mesh writer (STL, 3MF, OBJ, glTF) takes a `TriangleMesh`
   (meshing.md, decision 4801), as a part of a `ModelNode` (or, for STL, alone), and writes it as it is: its triangles in
   its order on its points in its order, each to the format's precision, so the bytes written are the mesh a caller

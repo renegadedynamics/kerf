@@ -146,6 +146,10 @@ internal abstract class FileReaderTool
 
         for (num = _thereader.FindNextRecord(0); num > 0; num = _thereader.FindNextRecord(num))
         {
+            if ((num & 0xFFF) == 0)
+            {
+                Cancellation.ThrowIfRequested(); // Kerf: a long load hears the cancellation (Swarf's request 70, decision 7006)
+            }
             Transient newent = null;
             FrameworkCheck ach = new FrameworkCheck();
             if (!Recognize(num, ref ach, ref newent))
@@ -317,6 +321,10 @@ internal abstract class FileReaderTool
                 for (num = num0; num > 0; num = _thereader.FindNextRecord(num))
                 {
                     num0 = num;
+                    if ((num & 0xFFF) == 0)
+                    {
+                        Cancellation.ThrowIfRequested(); // Kerf: a long load hears the cancellation (Swarf's request 70, decision 7006)
+                    }
 
                     //    Reading under crash protection
                     //    (also does AddEntity but not SetReportEntity)

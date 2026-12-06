@@ -2184,6 +2184,10 @@ internal class StepReaderData : FileReaderData
         int nr = 0;
         for (num = 1; num <= nbdirec; num++)
         {
+            if ((num & 0xFFF) == 0)
+            {
+                Cancellation.ThrowIfRequested(); // Kerf: a long load hears the cancellation (Swarf's request 70, decision 7006)
+            }
             int ident = _theidents[num];
             if (ident < -2)
             { // SUB-LIST (most common case)

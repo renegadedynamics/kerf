@@ -120,6 +120,10 @@ internal static class StepFileReader
         StepReaderData undirec = new StepReaderData(nbhead, nbrec, nbpar, stepModel.SourceCodePage()); // creation tableau de records
         for (int nr = 1; nr <= nbrec; nr++)
         {
+            if ((nr & 0xFFF) == 0)
+            {
+                Cancellation.ThrowIfRequested(); // Kerf: a long load hears the cancellation (Swarf's request 70, decision 7006)
+            }
             fileDataModel.GetRecordDescription(out string ident, out string typrec, out int nbarg);
             undirec.SetRecord(nr, ident, typrec, nbarg);
 

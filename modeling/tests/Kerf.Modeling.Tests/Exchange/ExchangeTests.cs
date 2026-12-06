@@ -293,6 +293,36 @@ public partial class ExchangeTests
     }
 
     [Fact]
+    public void StepPastTheNodeLimitIsRefusedBeforeItsModelIsBuilt()
+    {
+        // Each placing of a shared part is a node, counted before any is built (the kernel's decision 7004)
+        var part = Kerf.Exchange.ModelNode.Part(Block().AsShape(), "block");
+        var model = Kerf.Exchange.ModelNode.Assembly([.. Enumerable.Range(0, 5).Select(i =>
+            Kerf.Exchange.ModelNode.Assembly([part], $"at {i}", new Kerf.Topology.Placement(Kerf.Geometry.Transform3D.Translation(new Kerf.Geometry.Vector3D(20 * i, 0, 0)))))]);
+        var stream = new MemoryStream();
+        Assert.True(Kerf.Exchange.Step.Write(model, stream).IsSuccess);
+
+        var read = Importers.ImportStep(new MemoryStream(stream.ToArray()), new ImportOptions { Limits = new ImportLimits(MaxNodes: 11) });
+        var refused = Importers.ImportStep(new MemoryStream(stream.ToArray()), new ImportOptions { Limits = new ImportLimits(MaxNodes: 10) });
+
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Assert.Equal(5, read.Value.Solids().Count);
+        Assert.Equal("exchange.limit-exceeded", refused.Error!.Code.Value);
+        // Said as past a limit, naming the limit as this caller sets it (review 1, S5)
+        Assert.StartsWith("Could not import STEP data: it is past the import's limits. ", refused.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("(ImportLimits.MaxNodes)", refused.Error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("ReadLimits", refused.Error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("readable", refused.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ImportLimitsGiveTheKernelEveryLimit()
+    {
+        var limits = new ImportLimits(1, 2, 3, 4, 5, 6).ToReadLimits();
+        Assert.Equal(new Kerf.Exchange.ReadLimits { MaxBytes = 1, MaxEntities = 2, MaxDepth = 3, MaxTriangles = 4, MaxNodes = 5, MaxExpandedShapes = 6 }, limits);
+    }
+
+    [Fact]
     public void StepWritesOtherUnitsAndModes()
     {
         var box = new Box(10, 20, 30);

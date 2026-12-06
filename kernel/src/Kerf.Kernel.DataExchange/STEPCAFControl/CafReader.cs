@@ -24,6 +24,7 @@ using Kerf.Engine.Geometry.Objects;
 using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
+using System.Runtime.CompilerServices;
 
 namespace Kerf.Engine.Exchange.Step.Caf;
 
@@ -527,6 +528,34 @@ internal class CafReader
         return _reader;
     }
 
+    /// <summary>
+    /// Kerf (Swarf's request 70, decision 7005): the attribute records (styles, names, validation properties, layers) of
+    /// damaged data that couldn't be read, each by its number in its own file, the file's name where it is an external
+    /// file (null for the file read), and why, in the order met; <c>Step.Read</c> says them in its
+    /// <c>exchange.entity-skipped</c> warning.
+    /// </summary>
+    internal IReadOnlyList<(int Number, string? File, string Why)> UnreadAttributes => _unreadAttributes;
+
+    private readonly List<(int Number, string? File, string Why)> _unreadAttributes = [];
+
+    // A record of the work session's file passed over: numbered in its own file (an external file's records are numbered
+    // in it, and the file read knows none of them), and that file named, as the read can't refer to it otherwise
+    private void Unread(ExchangeWorkSession ws, Transient? entity, Exception e)
+    {
+        if (entity is null)
+        {
+            return;
+        }
+
+        int number = ws.Model() is StepModel model ? model.IdentLabel(entity) : 0;
+        string? file = ReferenceEquals(ws, _reader.WS()) ? null
+            : Path.GetFileName(ws.LoadedFile()) is { Length: > 0 } name ? name : "an external file";
+        // Neutral words: a sound file that meets a fault of Kerf's own fails here the same way (review 1, N1)
+        _unreadAttributes.Add((number, file, e is InsufficientExecutionStackException
+            ? "it refers to records that refer to others in too long a chain, or in a ring"
+            : $"the record, or one it refers to, is likely missing or of the wrong kind, which Kerf's reader met as a {e.GetType().Name}, though a fault of Kerf's own is possible too"));
+    }
+
     /// <summary>The map of the shapes read to their labels</summary>
     public Dictionary<Shape, Label> GetShapeLabelMap() => _map;
 
@@ -536,15 +565,25 @@ internal class CafReader
     //=======================================================================
     private static void FillShapesMap(Shape s, HashSet<Shape> map)
     {
-        Shape s0 = s.Located(new Placement());
-        map.Add(s0);
-        if (s.Type != ShapeType.Compound)
+        // Kerf (Swarf's request 70, decision 7001): OCCT recurses into every place a shared compound is used, which is
+        // the whole expansion of an assembly (1.4 s and 1.8 GB for 52 KB). What is added below a shape depends only on
+        // its TShape (each is added at the identity, and the map compares TShapes and locations), so a shape already in
+        // the map has had everything below it added: it isn't walked again. The same map; iterative, so a depth the data
+        // chooses never reaches the stack
+        var stack = new Stack<Shape>();
+        stack.Push(s);
+        while (stack.Count > 0)
         {
-            return;
-        }
-        for (Iterator it = new Iterator(s); it.More(); it.Next())
-        {
-            FillShapesMap(it.Value(), map);
+            Shape shape = stack.Pop();
+            if (!map.Add(shape.Located(new Placement())) || shape.Type != ShapeType.Compound)
+            {
+                continue;
+            }
+            Cancellation.ThrowIfRequested();
+            for (Iterator it = new Iterator(shape); it.More(); it.Next())
+            {
+                stack.Push(it.Value());
+            }
         }
     }
 
@@ -1304,6 +1343,9 @@ internal class CafReader
         TransientProcess tp = ws.TransferReader().TransientProcess();
         if (style is OverRidingStyledItem overridingStyle)
         {
+            // Kerf (Swarf's request 70, decision 7005): styles overriding styles in a chain too long for the stack, or in
+            // a ring (damaged data), end the style's reading rather than the process (decision 1859's check)
+            RuntimeHelpers.EnsureSufficientExecutionStack();
             SetStyle(ws, map, sTool, styles, hSeqOfInvisStyle, overridingStyle.OverRiddenStyle(),
                      localFactors);
             if (style is ContextDependentOverRidingStyledItem assemblyComponentStyle)
@@ -1529,11 +1571,20 @@ internal class CafReader
         bool isRootStyle = true;
         for (int i = 1; i <= nb; i++)
         {
-            StyledItem style = styles.RootStyle(i);
-            // check that style is overridden by other root style
-            if (!IsOverriden(graph, style, isRootStyle))
+            // Kerf (Swarf's request 70, decision 7005): a record of damaged data whose references are missing, of the
+            // wrong kind or in a ring is passed over and said (exchange.entity-skipped), as the transfer passes over one
+            try
             {
-                SetStyle(ws, _map, doc, styles, hSeqOfInvisStyle, style, localFactors);
+                StyledItem style = styles.RootStyle(i);
+                // check that style is overridden by other root style
+                if (!IsOverriden(graph, style, isRootStyle))
+                {
+                    SetStyle(ws, _map, doc, styles, hSeqOfInvisStyle, style, localFactors);
+                }
+            }
+            catch (Exception e) when (Diagnostic.IsKernelBug(e) || e is InsufficientExecutionStackException)
+            {
+                Unread(ws, styles.RootStyle(i), e);
             }
         }
 
@@ -1542,11 +1593,20 @@ internal class CafReader
         isRootStyle = false;
         for (int i = 1; i <= nb; i++)
         {
-            StyledItem style = styles.Style(i);
-            // check that style is overridden
-            if (!IsOverriden(graph, style, isRootStyle))
+            // Kerf (Swarf's request 70, decision 7005): a record of damaged data whose references are missing, of the
+            // wrong kind or in a ring is passed over and said (exchange.entity-skipped), as the transfer passes over one
+            try
             {
-                SetStyle(ws, _map, doc, styles, hSeqOfInvisStyle, style, localFactors);
+                StyledItem style = styles.Style(i);
+                // check that style is overridden
+                if (!IsOverriden(graph, style, isRootStyle))
+                {
+                    SetStyle(ws, _map, doc, styles, hSeqOfInvisStyle, style, localFactors);
+                }
+            }
+            catch (Exception e) when (Diagnostic.IsKernelBug(e) || e is InsufficientExecutionStackException)
+            {
+                Unread(ws, styles.Style(i), e);
             }
         }
 
@@ -1658,98 +1718,107 @@ internal class CafReader
         EntityGraph graph = null;
         for (int i = 1; i <= nb; i++)
         {
-            Transient enti = model.Value(i);
-
-            // get description of NAUO
-            if (enti.DynamicType() == tNAUO)
+            // Kerf (Swarf's request 70, decision 7005): a record of damaged data whose references are missing, of the
+            // wrong kind or in a ring is passed over and said (exchange.entity-skipped), as the transfer passes over one
+            try
             {
-                l = default;
-                NextAssemblyUsageOccurrence nauo = enti as NextAssemblyUsageOccurrence;
-                if (nauo is null)
+                Transient enti = model.Value(i);
+
+                // get description of NAUO
+                if (enti.DynamicType() == tNAUO)
                 {
-                    continue;
+                    l = default;
+                    NextAssemblyUsageOccurrence nauo = enti as NextAssemblyUsageOccurrence;
+                    if (nauo is null)
+                    {
+                        continue;
+                    }
+                    // OCCT: WS->Graph(), which recomputes the graph only if the model changed (it doesn't here)
+                    graph ??= ws.Graph();
+                    EntityIterator subs = graph.Sharings(nauo);
+                    for (subs.Start(); subs.More(); subs.Next())
+                    {
+                        ProductDefinitionShape pds = subs.Value() as ProductDefinitionShape;
+                        if (pds is null)
+                        {
+                            continue;
+                        }
+                        ProductDefinitionRelationship pdr = pds.Definition().ProductDefinitionRelationship();
+                        if (pdr is null)
+                        {
+                            continue;
+                        }
+                        if (pdr.HasDescription && pdr.Description().UsefullLength() > 0)
+                        {
+                            name = pdr.Description();
+                        }
+                        else if (pdr.Name() is not null && pdr.Name().UsefullLength() > 0)
+                        {
+                            name = pdr.Name();
+                        }
+                        else if (pdr.Id() is not null)
+                        {
+                            name = pdr.Id();
+                        }
+                        else
+                        {
+                            name = new TCollection_HAsciiString();
+                        }
+                    }
+                    // find proper label
+                    l = FindInstance(nauo, doc, tool, _map);
+                    if (l.IsNull)
+                    {
+                        continue;
+                    }
+
+                    // OCCT: a NAUO no PDS refers to keeps the name found before (null at the first: OCCT would crash)
+                    string str = ConvertName(name is null ? "" : name.ToCString());
+                    doc.SetName(l, str);
                 }
-                // OCCT: WS->Graph(), which recomputes the graph only if the model changed (it doesn't here)
-                graph ??= ws.Graph();
-                EntityIterator subs = graph.Sharings(nauo);
-                for (subs.Start(); subs.More(); subs.Next())
+
+                // for PD get name of associated product
+                if (enti.DynamicType() == tPD || enti.DynamicType() == tPDWAD)
                 {
-                    ProductDefinitionShape pds = subs.Value() as ProductDefinitionShape;
-                    if (pds is null)
+                    l = default;
+                    ProductDefinition pd = enti as ProductDefinition;
+                    if (pd is null)
                     {
                         continue;
                     }
-                    ProductDefinitionRelationship pdr = pds.Definition().ProductDefinitionRelationship();
-                    if (pdr is null)
+                    Product prod = pd.Formation() is not null ? pd.Formation().OfProduct() : null;
+                    if (prod is null)
                     {
-                        continue;
+                        name = new TCollection_HAsciiString();
                     }
-                    if (pdr.HasDescription && pdr.Description().UsefullLength() > 0)
+                    else if (prod.Name() is not null && prod.Name().UsefullLength() > 0)
                     {
-                        name = pdr.Description();
+                        name = prod.Name();
                     }
-                    else if (pdr.Name() is not null && pdr.Name().UsefullLength() > 0)
+                    else if (prod.Id() is not null)
                     {
-                        name = pdr.Name();
-                    }
-                    else if (pdr.Id() is not null)
-                    {
-                        name = pdr.Id();
+                        name = prod.Id();
                     }
                     else
                     {
                         name = new TCollection_HAsciiString();
                     }
+                    l = GetLabelFromPD(pd, doc, tp, pdFileMap, _map);
+                    if (l.IsNull)
+                    {
+                        continue;
+                    }
+                    string str = ConvertName(name.ToCString());
+                    doc.SetName(l, str);
                 }
-                // find proper label
-                l = FindInstance(nauo, doc, tool, _map);
-                if (l.IsNull)
-                {
-                    continue;
-                }
-
-                // OCCT: a NAUO no PDS refers to keeps the name found before (null at the first: OCCT would crash)
-                string str = ConvertName(name is null ? "" : name.ToCString());
-                doc.SetName(l, str);
+                // set a name to the document
+                // TCollection_ExtendedString str = convertName (name->String());
+                // TDataStd_Name::Set ( L, str );
             }
-
-            // for PD get name of associated product
-            if (enti.DynamicType() == tPD || enti.DynamicType() == tPDWAD)
+            catch (Exception e) when (Diagnostic.IsKernelBug(e) || e is InsufficientExecutionStackException)
             {
-                l = default;
-                ProductDefinition pd = enti as ProductDefinition;
-                if (pd is null)
-                {
-                    continue;
-                }
-                Product prod = pd.Formation() is not null ? pd.Formation().OfProduct() : null;
-                if (prod is null)
-                {
-                    name = new TCollection_HAsciiString();
-                }
-                else if (prod.Name() is not null && prod.Name().UsefullLength() > 0)
-                {
-                    name = prod.Name();
-                }
-                else if (prod.Id() is not null)
-                {
-                    name = prod.Id();
-                }
-                else
-                {
-                    name = new TCollection_HAsciiString();
-                }
-                l = GetLabelFromPD(pd, doc, tp, pdFileMap, _map);
-                if (l.IsNull)
-                {
-                    continue;
-                }
-                string str = ConvertName(name.ToCString());
-                doc.SetName(l, str);
+                Unread(ws, model.Value(i), e);
             }
-            // set a name to the document
-            // TCollection_ExtendedString str = convertName (name->String());
-            // TDataStd_Name::Set ( L, str );
         }
 
         return true;
@@ -1813,156 +1882,171 @@ internal class CafReader
         // interpret props one by one
         for (int i = 1; i <= props.Length(); i++)
         {
-            PropertyDefinitionRepresentation pdr = props.Value(i) as PropertyDefinitionRepresentation;
-            if (pdr is null)
+            // Kerf (Swarf's request 70, decision 7005): a record of damaged data whose references are missing, of the
+            // wrong kind or in a ring is passed over and said (exchange.entity-skipped), as the transfer passes over one
+            try
             {
-                continue;
-            }
-
-            Label l = default;
-
-            PropertyDefinition pd = pdr.Definition().PropertyDefinition();
-            EntityIterator subs = Props.Graph().Shareds(pd);
-            for (subs.Start(); l.IsNull && subs.More(); subs.Next())
-            {
-                if (subs.Value().IsKind(typeof(ProductDefinitionShape)))
+                PropertyDefinitionRepresentation pdr = props.Value(i) as PropertyDefinitionRepresentation;
+                if (pdr is null)
                 {
-                    ProductDefinitionShape pds = subs.Value() as ProductDefinitionShape;
-                    if (pds is null)
-                    {
-                        continue;
-                    }
-                    // find corresponding NAUO
-                    NextAssemblyUsageOccurrence nauo = null;
-                    EntityIterator subs1 = Props.Graph().Shareds(pds);
-                    for (subs1.Start(); nauo is null && subs1.More(); subs1.Next())
-                    {
-                        if (subs1.Value().IsKind(typeof(NextAssemblyUsageOccurrence)))
-                        {
-                            nauo = subs1.Value() as NextAssemblyUsageOccurrence;
-                        }
-                    }
-                    if (nauo is not null)
-                    {
-                        l = FindInstance(nauo, doc, new ConstructTool(ws), _map);
-                        if (l.IsNull)
-                        {
-                            continue;
-                        }
-                    }
-                    else
-                    {
-                        // find corresponding ProductDefinition:
-                        ProductDefinition prodDef = null;
-                        EntityIterator subsPDS = Props.Graph().Shareds(pds);
-                        for (subsPDS.Start(); prodDef is null && subsPDS.More(); subsPDS.Next())
-                        {
-                            if (subsPDS.Value().IsKind(typeof(ProductDefinition)))
-                            {
-                                prodDef = subsPDS.Value() as ProductDefinition;
-                            }
-                        }
-                        if (prodDef is null)
-                        {
-                            continue;
-                        }
-                        l = GetLabelFromPD(prodDef, doc, Props, pdFileMap, _map);
-                    }
+                    continue;
                 }
 
-                if (subs.Value().IsKind(typeof(ShapeAspect)))
+                Label l = default;
+
+                PropertyDefinition pd = pdr.Definition().PropertyDefinition();
+                EntityIterator subs = Props.Graph().Shareds(pd);
+                for (subs.Start(); l.IsNull && subs.More(); subs.Next())
                 {
-                    ShapeAspect sa = subs.Value() as ShapeAspect;
-                    if (sa is null)
+                    if (subs.Value().IsKind(typeof(ProductDefinitionShape)))
                     {
-                        continue;
-                    }
-                    // find ShapeRepresentation
-                    StepShapeRepresentation sr = null;
-                    EntityIterator subs1 = Props.Graph().Sharings(sa);
-                    for (subs1.Start(); subs1.More() && sr is null; subs1.Next())
-                    {
-                        PropertyDefinition propD1 = subs1.Value() as PropertyDefinition;
-                        if (propD1 is null)
+                        ProductDefinitionShape pds = subs.Value() as ProductDefinitionShape;
+                        if (pds is null)
                         {
                             continue;
                         }
-                        EntityIterator subs2 = Props.Graph().Sharings(propD1);
-                        for (subs2.Start(); subs2.More() && sr is null; subs2.Next())
+                        // find corresponding NAUO
+                        NextAssemblyUsageOccurrence nauo = null;
+                        EntityIterator subs1 = Props.Graph().Shareds(pds);
+                        for (subs1.Start(); nauo is null && subs1.More(); subs1.Next())
                         {
-                            StepShapeDefinitionRepresentation sdr = subs2.Value() as StepShapeDefinitionRepresentation;
-                            if (sdr is null)
+                            if (subs1.Value().IsKind(typeof(NextAssemblyUsageOccurrence)))
+                            {
+                                nauo = subs1.Value() as NextAssemblyUsageOccurrence;
+                            }
+                        }
+                        if (nauo is not null)
+                        {
+                            l = FindInstance(nauo, doc, new ConstructTool(ws), _map);
+                            if (l.IsNull)
                             {
                                 continue;
                             }
-                            sr = sdr.UsedRepresentation() as StepShapeRepresentation;
                         }
-                    }
-                    if (sr is null)
-                    {
-                        continue;
-                    }
-                    Binder binder = null;
-                    for (int ir = 1; ir <= sr.NbItems() && binder is null; ir++)
-                    {
-                        if (sr.ItemsValue(ir).IsKind(typeof(StepSolidModel)))
+                        else
                         {
-                            binder = tp.Find(sr.ItemsValue(ir));
+                            // find corresponding ProductDefinition:
+                            ProductDefinition prodDef = null;
+                            EntityIterator subsPDS = Props.Graph().Shareds(pds);
+                            for (subsPDS.Start(); prodDef is null && subsPDS.More(); subsPDS.Next())
+                            {
+                                if (subsPDS.Value().IsKind(typeof(ProductDefinition)))
+                                {
+                                    prodDef = subsPDS.Value() as ProductDefinition;
+                                }
+                            }
+                            if (prodDef is null)
+                            {
+                                continue;
+                            }
+                            l = GetLabelFromPD(prodDef, doc, Props, pdFileMap, _map);
                         }
-                        else if (sr.ItemsValue(ir).IsKind(typeof(StepShellBasedSurfaceModel)))
+                    }
+
+                    if (subs.Value().IsKind(typeof(ShapeAspect)))
+                    {
+                        ShapeAspect sa = subs.Value() as ShapeAspect;
+                        if (sa is null)
                         {
-                            binder = tp.Find(sr.ItemsValue(ir));
+                            continue;
                         }
-                        else if (sr.ItemsValue(ir).IsKind(typeof(StepGeometricSet)))
+                        // find ShapeRepresentation
+                        StepShapeRepresentation sr = null;
+                        EntityIterator subs1 = Props.Graph().Sharings(sa);
+                        for (subs1.Start(); subs1.More() && sr is null; subs1.Next())
                         {
-                            binder = tp.Find(sr.ItemsValue(ir));
+                            PropertyDefinition propD1 = subs1.Value() as PropertyDefinition;
+                            if (propD1 is null)
+                            {
+                                continue;
+                            }
+                            EntityIterator subs2 = Props.Graph().Sharings(propD1);
+                            for (subs2.Start(); subs2.More() && sr is null; subs2.Next())
+                            {
+                                StepShapeDefinitionRepresentation sdr = subs2.Value() as StepShapeDefinitionRepresentation;
+                                if (sdr is null)
+                                {
+                                    continue;
+                                }
+                                sr = sdr.UsedRepresentation() as StepShapeRepresentation;
+                            }
+                        }
+                        if (sr is null)
+                        {
+                            continue;
+                        }
+                        Binder binder = null;
+                        for (int ir = 1; ir <= sr.NbItems() && binder is null; ir++)
+                        {
+                            // Kerf (Swarf's request 70, decision 7005): an item that couldn't be read is null, and passed
+                            // over (OCCT dereferences it); the read warns of it (exchange.entity-skipped)
+                            if (sr.ItemsValue(ir) is null)
+                            {
+                                continue;
+                            }
+                            if (sr.ItemsValue(ir).IsKind(typeof(StepSolidModel)))
+                            {
+                                binder = tp.Find(sr.ItemsValue(ir));
+                            }
+                            else if (sr.ItemsValue(ir).IsKind(typeof(StepShellBasedSurfaceModel)))
+                            {
+                                binder = tp.Find(sr.ItemsValue(ir));
+                            }
+                            else if (sr.ItemsValue(ir).IsKind(typeof(StepGeometricSet)))
+                            {
+                                binder = tp.Find(sr.ItemsValue(ir));
+                            }
+                        }
+                        if (binder is null || !binder.HasResult)
+                        {
+                            continue;
+                        }
+                        Shape s = global::Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(tp, binder);
+                        if (s.IsNull)
+                        {
+                            continue;
+                        }
+                        if (_map.ContainsKey(s))
+                        {
+                            l = _map.GetValue(s);
+                        }
+                        if (l.IsNull)
+                        {
+                            doc.Search(s, out l, true, true, true);
                         }
                     }
-                    if (binder is null || !binder.HasResult)
+                }
+
+                if (l.IsNull)
+                {
+                    continue;
+                }
+
+                // decode validation properties
+                StepRepresentation rep = pdr.UsedRepresentation();
+                for (int j = 1; j <= rep.NbItems(); j++)
+                {
+                    RepresentationItem ent = rep.ItemsValue(j);
+                    if (Props.GetPropReal(ent, out double val, out bool isArea, localFactors))
                     {
-                        continue;
+                        if (isArea)
+                        {
+                            doc.SetArea(l, val);
+                        }
+                        else
+                        {
+                            doc.SetVolume(l, val);
+                        }
                     }
-                    Shape s = global::Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(tp, binder);
-                    if (s.IsNull)
+                    else if (Props.GetPropPnt(ent, rep.ContextOfItems(), out Point3D pos, localFactors))
                     {
-                        continue;
-                    }
-                    if (_map.ContainsKey(s))
-                    {
-                        l = _map.GetValue(s);
-                    }
-                    if (l.IsNull)
-                    {
-                        doc.Search(s, out l, true, true, true);
+                        doc.SetCentroid(l, pos);
                     }
                 }
             }
-
-            if (l.IsNull)
+            catch (Exception e) when (Diagnostic.IsKernelBug(e) || e is InsufficientExecutionStackException)
             {
-                continue;
-            }
-
-            // decode validation properties
-            StepRepresentation rep = pdr.UsedRepresentation();
-            for (int j = 1; j <= rep.NbItems(); j++)
-            {
-                RepresentationItem ent = rep.ItemsValue(j);
-                if (Props.GetPropReal(ent, out double val, out bool isArea, localFactors))
-                {
-                    if (isArea)
-                    {
-                        doc.SetArea(l, val);
-                    }
-                    else
-                    {
-                        doc.SetVolume(l, val);
-                    }
-                }
-                else if (Props.GetPropPnt(ent, rep.ContextOfItems(), out Point3D pos, localFactors))
-                {
-                    doc.SetCentroid(l, pos);
-                }
+                Unread(ws, props.Value(i), e);
             }
         }
         return true;
@@ -1984,64 +2068,73 @@ internal class CafReader
 
         for (int i = 1; i <= nb; i++)
         {
-            Transient enti = model.Value(i);
-            if (!enti.IsKind(tSVPLA))
+            // Kerf (Swarf's request 70, decision 7005): a record of damaged data whose references are missing, of the
+            // wrong kind or in a ring is passed over and said (exchange.entity-skipped), as the transfer passes over one
+            try
             {
-                continue;
-            }
-            PresentationLayerAssignment svpla = enti as PresentationLayerAssignment;
-            if (svpla.AssignedItems() is null)
-            {
-                continue;
-            }
-
-            TCollection_HAsciiString hName = svpla.Name();
-            string layerName = hName.ToCString();
-            Label layerLabel = default;
-
-            // check invisibility
-            bool isVisible = true;
-            graph ??= ws.Graph();
-            EntityIterator subs = graph.Sharings(svpla);
-            for (subs.Start(); subs.More() && isVisible; subs.Next())
-            {
-                if (!subs.Value().IsKind(typeof(Invisibility)))
+                Transient enti = model.Value(i);
+                if (!enti.IsKind(tSVPLA))
                 {
                     continue;
                 }
-                isVisible = false;
-            }
-
-            // find a target shape and its label in the document
-            for (int j = 1; j <= svpla.AssignedItemCount; j++)
-            {
-                LayeredItem li = svpla.AssignedItemsValue(j);
-                Binder binder = li is null ? null : tp.Find(li.Value());
-                if (binder is null || !binder.HasResult)
+                PresentationLayerAssignment svpla = enti as PresentationLayerAssignment;
+                if (svpla.AssignedItems() is null)
                 {
                     continue;
                 }
 
-                Shape s = global::Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(tp, binder);
-                if (s.IsNull)
+                TCollection_HAsciiString hName = svpla.Name();
+                string layerName = hName.ToCString();
+                Label layerLabel = default;
+
+                // check invisibility
+                bool isVisible = true;
+                graph ??= ws.Graph();
+                EntityIterator subs = graph.Sharings(svpla);
+                for (subs.Start(); subs.More() && isVisible; subs.Next())
                 {
-                    continue;
+                    if (!subs.Value().IsKind(typeof(Invisibility)))
+                    {
+                        continue;
+                    }
+                    isVisible = false;
                 }
 
-                if (!doc.Search(s, out Label shL, true, true, true))
+                // find a target shape and its label in the document
+                for (int j = 1; j <= svpla.AssignedItemCount; j++)
                 {
-                    continue;
+                    LayeredItem li = svpla.AssignedItemsValue(j);
+                    Binder binder = li is null ? null : tp.Find(li.Value());
+                    if (binder is null || !binder.HasResult)
+                    {
+                        continue;
+                    }
+
+                    Shape s = global::Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(tp, binder);
+                    if (s.IsNull)
+                    {
+                        continue;
+                    }
+
+                    if (!doc.Search(s, out Label shL, true, true, true))
+                    {
+                        continue;
+                    }
+                    if (layerLabel.IsNull)
+                    {
+                        layerLabel = doc.AddLayer(layerName, isVisible);
+                    }
+                    doc.SetLayer(shL, layerLabel);
                 }
-                if (layerLabel.IsNull)
+
+                if (!layerLabel.IsNull)
                 {
-                    layerLabel = doc.AddLayer(layerName, isVisible);
+                    doc.SetVisibility(layerLabel, isVisible);
                 }
-                doc.SetLayer(shL, layerLabel);
             }
-
-            if (!layerLabel.IsNull)
+            catch (Exception e) when (Diagnostic.IsKernelBug(e) || e is InsufficientExecutionStackException)
             {
-                doc.SetVisibility(layerLabel, isVisible);
+                Unread(ws, model.Value(i), e);
             }
         }
         return true;

@@ -263,8 +263,21 @@ public sealed record ReadLimits
     /// <summary>The most triangles (STL, glTF).</summary>
     public long MaxTriangles { get; init; } = 50_000_000;
 
-    /// <summary>The most glTF nodes.</summary>
+    /// <summary>
+    /// The most nodes: glTF's nodes in the data; the nodes of the model a STEP read gives, each assembly or part counted at
+    /// every place it is placed, as a walk of the model meets them (decision 7004). Counted before any is built, over the
+    /// data's shared assemblies, so data a few kilobytes long that places a shared assembly in a shared assembly, many
+    /// deep, is refused at once rather than filling memory.
+    /// </summary>
     public int MaxNodes { get; init; } = 1_000_000;
+
+    /// <summary>
+    /// The most sub-shapes a STEP read expands one place at a time where the data shares a shape in many: those it copies
+    /// to give a mapped item or a placement a scale (a copy holds each sub-shape at every place the original uses it, and
+    /// copies of copies multiply), and those a representation listing a shape and a piece of it walks. Counted before the
+    /// work, each sub-shape at every place it is used (decision 7003).
+    /// </summary>
+    public long MaxExpandedShapes { get; init; } = 2_000_000;
 }
 
 /// <summary>How STEP is read.</summary>

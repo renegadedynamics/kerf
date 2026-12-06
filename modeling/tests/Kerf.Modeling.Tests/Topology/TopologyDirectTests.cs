@@ -275,6 +275,7 @@ public class TopologyDirectTests
         Assert.Equal(1_000, limits.MaxDepth);
         Assert.Equal(50_000_000, limits.MaxTriangles);
         Assert.Equal(1_000_000, limits.MaxNodes);
+        Assert.Equal(2_000_000, limits.MaxExpandedShapes);
     }
 
     [Fact]
