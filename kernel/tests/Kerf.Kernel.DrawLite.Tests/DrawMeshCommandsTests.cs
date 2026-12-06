@@ -83,7 +83,9 @@ public class DrawMeshCommandsTests
 
         // with an epsilon, BRepGProp's adaptive integration
         i.Eval($"restore {DataOcc}/CrankArm.brep c");
-        Assert.Equal("24734.817085511248 24859.016374823164\n", i.Eval("triarea c 1e-4")); // refined along U: decision 1784
+        // refined along U, decision 1784; at every knot and where a boundary crosses the surface's spans, decision 5401
+        // (24859.016374823164 before, 6.2e-4 under 24859.0169942 at 1e-10; now 1.46e-3 under: further, both within the 1e-4 asked)
+        Assert.Equal("24734.817085511248 24859.015532644407\n", i.Eval("triarea c 1e-4"));
 
         // a shape with no triangulation at all: 0 for the triangles and nothing printed
         i.Eval("tclean s");

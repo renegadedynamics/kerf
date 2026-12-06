@@ -59,6 +59,14 @@ public static class MeasureOperations
     public static DiagnosticCode BoxUnknown { get; } = ShapeBox.UnknownCode;
 
     /// <summary>
+    /// The code of a point by length that can't be given: <c>measurement.length-past-end</c> (decision 5411), the error
+    /// <c>ParameterAtLength</c> throws (an <see cref="InvalidOperationException"/>; <see cref="Diagnostic.FromException"/>)
+    /// where a length within the curve's range came back past its end, or one past its end came back within it because the
+    /// curve's extension turns back.
+    /// </summary>
+    public static DiagnosticCode LengthPastEnd { get; } = LengthPastEndException.Code;
+
+    /// <summary>
     /// The code of an area, volume or centre that couldn't be confirmed to the precision asked for:
     /// <c>measurement.unconfirmed</c> (decision 2460). The message names the face and why.
     /// </summary>
@@ -480,6 +488,7 @@ public static class MeasureOperations
         }
 
         options ??= MassOptions.Default;
+        Shape measured = shape;
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options.ParallelVolumes);
         var props = new Properties();
         switch (dimension)
@@ -487,16 +496,19 @@ public static class MeasureOperations
             case Dimension.Length:
                 MassPropertiesBuilder.LinearProperties(shape, props, options.SkipShared, options.UseTriangulation, settled: true);
                 break;
-            case Dimension.Area when options.Tolerance > 0 && !options.UseTriangulation:
-                Confirmed(MassPropertiesBuilder.SurfaceProperties(shape, props, options.Tolerance, options.SkipShared, massOnly, closeGaps: true,
-                                                                  confirm: true), shape, dimension, options, massOnly);
+            case Dimension.Area when options.Tolerance > 0:
+                // A face that carries a mesh is measured on it with UseTriangulation; any other as the tolerance says (decision 5404)
+                props = Settled(shape, dimension, options, massOnly, (p, tolerance) =>
+                    MassPropertiesBuilder.SurfaceProperties(measured, p, tolerance, options.SkipShared, massOnly, closeGaps: true, confirm: true,
+                                                            useTriangulation: options.UseTriangulation));
                 break;
             case Dimension.Area:
                 MassPropertiesBuilder.SurfaceProperties(shape, props, options.SkipShared, options.UseTriangulation, closeGaps: true);
                 break;
-            case Dimension.Volume when options.Tolerance > 0 && !options.UseTriangulation:
-                Confirmed(MassPropertiesBuilder.VolumeProperties(shape, props, options.Tolerance, options.OnlyClosed, options.SkipShared, massOnly,
-                                                                 closeGaps: true, confirm: true), shape, dimension, options, massOnly);
+            case Dimension.Volume when options.Tolerance > 0:
+                props = Settled(shape, dimension, options, massOnly, (p, tolerance) =>
+                    MassPropertiesBuilder.VolumeProperties(measured, p, tolerance, options.OnlyClosed, options.SkipShared, massOnly, closeGaps: true, confirm: true,
+                                                           useTriangulation: options.UseTriangulation));
                 break;
             case Dimension.Volume:
                 MassPropertiesBuilder.VolumeProperties(shape, props, options.OnlyClosed, options.SkipShared, options.UseTriangulation, closeGaps: true);
@@ -508,6 +520,64 @@ public static class MeasureOperations
         return props;
     }
 
+    // How many times finer than asked the whole may be measured again (decision 5403): ten, a hundred, a thousand
+    private const int SettleLevels = 3;
+
+    /// <summary>
+    /// The measure to <paramref name="options"/>' tolerance of the whole (decision 5403), integrating with
+    /// <paramref name="integrate"/> at a tolerance and returning its error. Each face is confirmed to the tolerance of its own
+    /// figure (decision 2456), but faces' volumes about a point can cancel, and a face's figure near nought is confirmed against
+    /// the most it could be: the faces' doubts (each one's difference from the figure that confirmed it) can add up to more than
+    /// the tolerance of the whole (a loft crater's offset, 2.1e-6 at 1e-6). Kept where they add up to at most half the tolerance
+    /// of the whole (or 5e-10, where the tolerance is finer than 1e-9: faces are confirmed to 1e-10 at the finest); otherwise
+    /// measured again ten times finer, up to a thousand times, until they do, or a face can't be confirmed that fine. Then the
+    /// most settled is kept if its doubts are within the whole tolerance, or the whole is nought to the tolerance of its faces'
+    /// parts (given as it is); otherwise the measure is unconfirmed.
+    /// </summary>
+    private static Properties Settled(in Shape shape, Dimension dimension, MassOptions options, bool massOnly,
+                                      Func<Properties, double, double> integrate)
+    {
+        double target = 0.5 * Math.Max(options.Tolerance, 10 * MassPropertiesBuilder.ConfirmFloor), tolerance = options.Tolerance;
+        Properties? best = null;
+        for (int level = 0; level <= SettleLevels; level++, tolerance *= 0.1)
+        {
+            var props = new Properties();
+            try
+            {
+                Confirmed(integrate(props, tolerance), shape, dimension, options with { Tolerance = tolerance }, massOnly, name: best is null);
+            }
+            catch (UnconfirmedMeasureException) when (best is not null)
+            {
+                // A face that can't be confirmed finer than asked: the coarser figures stand as they are judged below
+                break;
+            }
+
+            if (props.Doubt <= target * Math.Abs(props.Mass()))
+            {
+                return props;
+            }
+
+            if (best is null || props.Doubt * Math.Abs(best.Mass()) < best.Doubt * Math.Abs(props.Mass()))
+            {
+                best = props;
+            }
+        }
+
+        // Not within half the tolerance: the most settled is kept where its doubts are within the whole tolerance, or where the
+        // whole comes to nought against its faces' parts (a loft between sections in one plane), its faces each right to the
+        // tolerance of theirs: nought within what they're known to, given as it is for the checks that ask whether it's nought
+        double whole = Math.Abs(best!.Mass());
+        if (best.Doubt <= 2 * target * whole
+            || (best.Doubt <= options.Tolerance * best.Parts && whole <= options.Tolerance * best.Parts))
+        {
+            return best;
+        }
+
+        string what = dimension == Dimension.Area ? "area" : "volume";
+        throw new UnconfirmedMeasureException(Diagnostic.Error(Unconfirmed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"The {what} couldn't be confirmed to {options.Tolerance:G3}: its faces' figures, each confirmed, could add up to {best.Doubt / whole:G3} of the whole, where the faces cancel or one is near nought.")));
+    }
+
     /// <summary>For tests: every confirmation on this thread fails, as where nothing confirms a face (decision 2460).</summary>
     [ThreadStatic]
     internal static bool s_confirmNothing;
@@ -516,11 +586,17 @@ public static class MeasureOperations
     // agree to the tolerance (decision 2456). Where no finer integration confirmed a face, or a face's boundary couldn't be
     // read, the error is infinite: a measure that isn't known to the precision asked for, said by measuring the faces one by
     // one to name the first such face (decision 2460)
-    private static void Confirmed(double error, in Shape shape, Dimension dimension, MassOptions options, bool massOnly)
+    private static void Confirmed(double error, in Shape shape, Dimension dimension, MassOptions options, bool massOnly, bool name = true)
     {
         if (!s_confirmNothing && error < global::Kerf.Engine.Foundation.Precision.Infinite())
         {
             return;
+        }
+
+        if (!name)
+        {
+            // Settled's finer levels: the coarser figures are judged instead, so the face needn't be found (decision 5403)
+            throw new UnconfirmedMeasureException(Diagnostic.Error(Unconfirmed, "A face couldn't be confirmed finer than asked."));
         }
 
         string what = dimension == Dimension.Area ? "area" : "volume";

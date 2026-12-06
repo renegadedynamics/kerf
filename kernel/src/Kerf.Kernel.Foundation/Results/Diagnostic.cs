@@ -280,7 +280,9 @@ public sealed record Diagnostic
     /// opposed to one that didn't come from the kernel's checks; and a measure that couldn't be confirmed (an
     /// <see cref="ArithmeticException"/> with <c>measurement.unconfirmed</c>, decision 2460), or a point the solid classifier
     /// couldn't decide (one with <c>measurement.classification-unknown</c>, decision 9501), or an approximation kept past its
-    /// tolerance where nothing could warn of it (one with <c>geometry.conversion-inexact</c>, decision 5002).
+    /// tolerance where nothing could warn of it (one with <c>geometry.conversion-inexact</c>, decision 5002), or a point by
+    /// length that can't be given (an <see cref="InvalidOperationException"/> with <c>measurement.length-past-end</c>,
+    /// decision 5411).
     /// </summary>
     /// <remarks>For layers built over the kernel (Kerf.Modeling turns the kernel's thrown refusals into its own failures with
     /// it); an application never needs it, as every failure it meets is a result or the modelling layer's
@@ -289,7 +291,8 @@ public sealed record Diagnostic
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public static bool IsKernelFailure(Exception exception) =>
         Kerf.Engine.Foundation.Refusal.IsFailure(exception) || exception is Kerf.Engine.Foundation.UnconfirmedMeasureException
-        || exception is Kerf.Engine.Foundation.UndecidedPointException || exception is Kerf.Engine.Foundation.UnwatchedFitException;
+        || exception is Kerf.Engine.Foundation.UndecidedPointException || exception is Kerf.Engine.Foundation.UnwatchedFitException
+        || exception is Kerf.Engine.Foundation.LengthPastEndException;
 
     /// <summary>
     /// Whether an exception is one of the kernel's argument exceptions: an <see cref="ArgumentException"/> (or

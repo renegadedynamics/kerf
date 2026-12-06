@@ -62,18 +62,32 @@ internal class Cinert : Properties
         NumericTables.GaussWeights(order, gaussW);
 
         // modified by NIZHNY-MKK  Thu Jun  9 12:13:21 2005.BEGIN
-        int nbIntervals = EdgeTool.NbIntervals(c, CN);
-        bool bHasIntervals = (nbIntervals > 1);
-        var ti = new NCollection_Array1<double>(1, nbIntervals + 1);
-
-        if (bHasIntervals)
+        int nbIntervals;
+        NCollection_Array1<double> ti;
+        if (_settled && c.Is3DCurve())
         {
-            EdgeTool.Intervals(c, ti, CN);
+            // Kerf (decision 5401): every knot of the curve and its rational spans' grades; the adaptor's intervals of CN
+            // are one interval on a quintic with simple knots, which it calls CN there, and a short span goes unseen
+            double[] spans = IntegrationSpans.OfCurve(c.GeomCurve(), Min(lower, upper), Max(lower, upper));
+            nbIntervals = spans.Length - 1;
+            ti = new NCollection_Array1<double>(1, spans.Length);
+            spans.CopyTo(ti.AsSpan());
         }
         else
         {
-            nbIntervals = 1;
+            nbIntervals = EdgeTool.NbIntervals(c, CN);
+            ti = new NCollection_Array1<double>(1, nbIntervals + 1);
+            if (nbIntervals > 1)
+            {
+                EdgeTool.Intervals(c, ti, CN);
+            }
+            else
+            {
+                nbIntervals = 1;
+            }
         }
+
+        bool bHasIntervals = (nbIntervals > 1);
 
         // the speed along these is constant, so that their first Gauss points are exact
         bool constantSpeed = c.GetType() is Kerf.Geometry.CurveKind.Line or Kerf.Geometry.CurveKind.Circle;
