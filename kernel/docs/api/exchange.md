@@ -156,9 +156,9 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   from the origin, in the file's unit, fails the write with `exchange.out-of-range`, its `point` and `limit`. A part
   whose box isn't known (a damaged face, whose box is the whole space) is judged by its mesh, as STL judges every part
   (decision 5054), and written where it fits, with the box's reason (`measurement.box-fallback`, naming the part); a part
-  that can't be meshed fails with its meshing's error. Every mesh writer says a part's faces left without a triangle of
-  any area (`meshing.faces-not-meshed`, naming the faces), whether or not a step of the mesher said so (decision 5201), so
-  a file missing a face is never written in silence; a part none of whose faces has one fails the write with
+  that can't be meshed fails with its meshing's error. Every mesh writer says a part's faces not meshed
+  (`meshing.faces-not-meshed`, naming the faces), whether or not a step of the mesher said so (decision 5201), so
+  a file missing a face is never written in silence; a part none of whose faces is meshed fails the write with
   `meshing.failed`, as `Mesh` does, rather than being written as nothing. A part with no faces (a line, an edge, a wire)
   puts nothing in a mesh file, which holds only triangles, and is said with the warning `exchange.part-not-written`,
   naming it (decision 5202); STL, with nothing at all to write, still refuses (`exchange.write-failed`). A writer that
