@@ -666,7 +666,7 @@ kernel's `offset.too-large`: "The thickness of 6 is too large for the cylindrica
 is less than 5, where it closes up on its axis."). The same holds for a hole's wall thickened into the hole, a sphere
 inwards (its radius), a torus's tube inwards (its minor radius) and its inside outwards (the major less the minor
 radius, where it reaches the torus's axis), and a cone towards its axis (its narrow end's radius over the cosine of its
-half-angle; one that comes to a point can't be thickened inwards at all). Where the face closes up whole, as a
+half-angle; one that comes to a point is built in two halves, see below, up to where its wide end's rim reaches the axis). Where the face closes up whole, as a
 cylinder's does, the limit can't be built either, and within the face's tolerance of it (1e-7 on most parts) is at it;
 where only an edge or a point closes up, as a cone's narrow end or a horn torus's middle, the limit builds. A freeform
 face (a B-spline, an extrusion, a surface of revolution) is held to the tightest bend found at points across it, so a
@@ -681,7 +681,13 @@ cone whose outer side runs on to its own tip, the thickness divided by the sine 
 at its tip with the sharp joins `Thicken` uses (it left the outer cone open, a solid reaching the whole space), so
 Kerf builds it in two halves split along the cone and joins them. A thickening that still comes out reaching further
 than its shape allows fails, with the kernel's `offset.cone-apex` where it was at a cone's apex, naming the face and
-its apex, and `result.invalid` otherwise.
+its apex, and `result.invalid` otherwise. Inwards it is built the same way: the cone carried down its axis by the
+thickness over the sine of its half-angle (1168.62 for the same side thickened by −2), up to where the normal at its
+wide end's rim reaches the axis (its radius over the cosine of the half-angle, 11.18 there), past which it is refused
+with `offset.too-large`, saying so. Part of a cone's side, half or a quarter, is built inwards the same way, its part of
+the whole: a thickening is the solid the face, its offset and the strips joining their edges bound, so near the tip,
+where the normals cross the axis, it holds nothing past the strips. A `Cone`, being centred, is moved, and is offset and
+thickened exactly as one made where it stands; a shape placed by a mirroring placement is offset as its mirror image.
 
 **A shell too thick for the solid.** Hollowing a box 20 tall and 30 wide by 16 with its top open makes walls that meet:
 the two sides 30 apart meet at 15. It fails with the kernel's `offset.faces-meet`, naming the two faces and carrying 15
