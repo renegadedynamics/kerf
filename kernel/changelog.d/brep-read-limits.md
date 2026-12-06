@@ -43,4 +43,5 @@
 - **`Placement` refuses an item's power past what it holds rather than wrapping it** (decision 5106): `Powered`, and a
   composition where a datum meets itself, worked out the power in 32 bits as OCCT does, so a power past 2,147,483,647
   either way silently became another, and `Powered(int.MinValue)` of a placement of several items recursed until the
-  stack ran out. Both now fail with a numeric overflow (`Standard_Overflow`).
+  stack ran out. Both now throw `ArgumentException` (`ArgumentOutOfRangeException` for `Powered(int.MinValue)`), holding
+  the engine's `Standard_Overflow`, as a public type's guards do.

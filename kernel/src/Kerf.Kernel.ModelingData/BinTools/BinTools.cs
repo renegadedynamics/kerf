@@ -611,7 +611,7 @@ internal static class BinTools
         {
             return location.Powered(power) * right;
         }
-        catch (PowerOverflowException e)
+        catch (Exception x) when (PowerOverflowException.In(x) is { } e)
         {
             // a datum meeting itself where a chain of several items is powered or joined: the engine adds the powers
             throw BrepReadBudget.PowerRefused(index, e.Power, FormattableString.Invariant($"makes an item to the power {e.Power} where a datum meets itself, raising placement {factor} to the power {power}"));

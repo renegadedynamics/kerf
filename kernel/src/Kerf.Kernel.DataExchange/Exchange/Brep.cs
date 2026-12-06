@@ -192,7 +192,7 @@ public static class Brep
     {
         for (; e is not null; e = e.InnerException)
         {
-            if (e is PowerOverflowException overflow)
+            if (PowerOverflowException.In(e) is { } overflow)
             {
                 return overflow;
             }

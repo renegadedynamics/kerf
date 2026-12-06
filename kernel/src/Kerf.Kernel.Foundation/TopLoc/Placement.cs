@@ -124,7 +124,7 @@ public readonly partial struct Placement : IEquatable<Placement>
     }
 
     /// <summary><c>this * Other</c>: the datums are concatenated, and powers of the same datum meeting at the join are added (dropped if they cancel).</summary>
-    /// <exception cref="PowerOverflowException">The powers added would pass what an item holds (decision 5106).</exception>
+    /// <exception cref="ArgumentException">The powers added would pass what an item holds (decision 5106).</exception>
     public readonly Placement Multiplied(in Placement other)
     {
         // prepend the chain Other in front of this
@@ -336,7 +336,9 @@ public readonly partial struct Placement : IEquatable<Placement>
     }
 
     /// <summary>This location to the power pwr; the identity for 0, and negative powers invert.</summary>
-    /// <exception cref="PowerOverflowException">An item would be raised to a power past what it holds (decision 5106).</exception>
+    /// <exception cref="ArgumentException">An item would be raised to a power past what it holds (decision 5106).</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="power"/> is <see cref="int.MinValue"/> on a placement of
+    /// several items, whose inverse can't take its negation.</exception>
     public readonly Placement Powered(int power)
     {
         if (IsIdentity)
@@ -379,7 +381,7 @@ public readonly partial struct Placement : IEquatable<Placement>
             // Kerf: -int.MinValue is itself, so OCCT recursed until the stack ran out
             if (power == int.MinValue)
             {
-                throw new PowerOverflowException(-(long)power);
+                throw Refusal.Range(new PowerOverflowException(-(long)power));
             }
 
             return Inverted().Powered(-power);

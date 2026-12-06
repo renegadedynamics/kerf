@@ -191,6 +191,20 @@ public class BrepReadLimitsTests
         Assert.Equal(1L + int.MaxValue, Value(other.Error!, "power"));
     }
 
+    [Fact]
+    public void A_placement_refuses_a_power_past_what_an_item_holds_rather_than_wrap_it()
+    {
+        // OCCT multiplies and adds an item's powers in 32 bits and wraps past them; Kerf refuses, as a public type's guard,
+        // holding the engine's overflow, and a placement of several items to int.MinValue no longer recurses for ever
+        var move = new Placement(Transform3D.Translation(new Vector3D(1, 0, 0)));
+        Placement most = move.Powered(int.MaxValue);
+        Assert.Equal(int.MaxValue, most.FirstPower());
+        Assert.NotNull(PowerOverflowException.In(KernelAssert.Throws<ArgumentException>(() => most.Powered(2))));
+        Assert.Equal(1L + int.MaxValue, PowerOverflowException.In(KernelAssert.Throws<ArgumentException>(() => most.Multiplied(move)))!.Power);
+        Placement two = move.Multiplied(new Placement(Transform3D.Translation(new Vector3D(0, 1, 0))));
+        KernelAssert.Throws<ArgumentOutOfRangeException>(() => two.Powered(int.MinValue));
+    }
+
     [Theory]
     [InlineData(2.0)]
     [InlineData(0.5)]
