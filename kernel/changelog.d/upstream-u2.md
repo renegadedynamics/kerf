@@ -9,13 +9,19 @@
   missing without a word, is named the same way, and a free point that isn't finite is no longer a vertex at infinity.
   OCCT's STEP files read as before. **Breaking (loud):** a part with such a curve or surface, which was read as a solid,
   is read as the faces that could be made, with the warning.
-- **An external reference given as STEP AP242 is read, and one passed over for its format is said** (decision 5703;
-  upstream `8f95c78c7c`). With `ExternalReferences`, a file that gave "STEP AP242" in a `SHAPE_REPRESENTATION` read as
-  an assembly of empty parts, without a word; it now reads its parts. A reference whose format is none of STEP AP203,
-  AP214 and AP242 is passed over with the warning `exchange.external-references`, naming the file and the format.
-  **Breaking (loud):** such a reference given in a plain `REPRESENTATION`, which was read, is passed over with the
-  warning (the format is now looked for in any representation, as upstream does).
-- **A real in BREP text is read whole, however long** (decision 5704; upstream `d9518ceb77`): a number of more than 30
-  characters (another writer's, with more digits than a double holds) was read as two, and the read failed with
-  `exchange.malformed`; it now reads. A word that isn't wholly a number ("1.5abc", "one"), which was read as its
-  numeric prefix or 0, is refused with `exchange.malformed`. OCCT's BREP files read as before.
+- **A STEP face one of whose loops couldn't be made is left out and named** (decision 5706): OCCT made it of the loops
+  left, a plane's face without its outer loop being the whole plane (an area of 4E+100). The warning names the loop and
+  the face.
+- **Every external STEP reference is read, whatever format it names, and what isn't read is said** (decisions 5703 and
+  5705; upstream `8f95c78c7c`; the owner's ruling). With `ExternalReferences`, a file that gave "STEP AP242" (or
+  another format) in a `SHAPE_REPRESENTATION` read as an assembly of empty parts, without a word; every reference is
+  now read, and its file decides by its content. The format is now only the document's item named `data format` (OCCT
+  took its first descriptive item, which real files make 'creating system' or the authoring system); one other than
+  STEP AP203, AP214 or AP242 is said as information (`exchange.external-references`, a warning). A referenced file
+  that isn't STEP data, or gives no shape, and a reference that names no file or no part, which left their parts empty
+  without a word, are named with why (`exchange.external-references`, a warning).
+- **A real in BREP text is read whole, up to 4,096 characters** (decision 5704; upstream `d9518ceb77`): a number of
+  more than 30 characters (another writer's, with more digits than a double holds) was read as two, and the read failed
+  with `exchange.malformed`; it now reads. A word longer than 4,096 characters, or one that isn't wholly a number
+  ("1.5abc", "one"), which was read as its numeric prefix or 0, is refused with `exchange.malformed`. OCCT's BREP files
+  read as before.
