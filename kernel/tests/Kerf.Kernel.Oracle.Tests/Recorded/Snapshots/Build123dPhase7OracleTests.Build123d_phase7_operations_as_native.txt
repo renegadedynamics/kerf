@@ -1,5 +1,10 @@
 # The port's own values in the known items of this test's replay (decision 5006), compared exactly in place of native's.
 # Written by KERF_TAPE_SNAPSHOT=1, never by hand: review the diff of every refresh in its commit.
+item	call 7: SolidTests.OffsetOrientationTests: cup
+	SolidTests.OffsetOrientationTests: cup [Offset3D] result: port no error; done=True error=0; 173 lines, SHA-256 751FBD0A8F02E7A2; native no error; done=True error=0; 173 lines, SHA-256 6C963F027CCCD120
+	SolidTests.OffsetOrientationTests: cup [Offset3D] history: port 8 lines, SHA-256 933951DC6D113168; native 8 lines, SHA-256 38F67255EC76815D
+	SolidTests.OffsetOrientationTests: cup [Offset3D] result: port no error; ; 173 lines, SHA-256 1F9057C127A82FD8
+	tape: replays as recorded, to step 64161
 item	call 87: Shape.ToSplines (reference primitives): cylinder
 	Shape.ToSplines (reference primitives): cylinder [ToSplines] result: port no error; ; 109 lines, SHA-256 25F3CFDA2D0677F1; native no error; ; 109 lines, SHA-256 68B9F246EDFF5178
 	tape: replays as recorded, to step 392614
