@@ -104,15 +104,6 @@ internal static partial class GeomLib
     }
 
     /// <summary>
-    /// Kerf (decision 5306): an offset surface carried on straight as the offset of its basis carried on straight, where that
-    /// is the same surface: where the basis's continuation is developable (its normal the same all along each of its lines, as
-    /// an extrusion's and a surface of revolution's are), the offset of each line is the line moved along that normal, so the
-    /// offset carried on is the offset's own straight continuation, and exact where the basis's is. Its isos across the bound
-    /// must also be the basis's (lines of curvature there, as an extrusion's curve and a meridian are), so both are carried on
-    /// along one tangent. False, and nothing made, where the basis isn't so or would come within the offset of an axis it
-    /// turns about (its offset would fold there).
-    /// </summary>
-    /// <summary>
     /// Kerf (decision 5306): <paramref name="surface"/>, an offset surface, carried on straight as the offset of its basis
     /// carried on straight, exactly, where that is so (see the private overload); false, and the surface unchanged, elsewhere.
     /// A bound never read is carried on so where it can be: cheap, and its basis keeps its degree.
@@ -127,6 +118,15 @@ internal static partial class GeomLib
         return false;
     }
 
+    /// <summary>
+    /// Kerf (decision 5306): an offset surface carried on straight as the offset of its basis carried on straight, where that
+    /// is the same surface: where the basis's continuation is developable (its normal the same all along each of its lines, as
+    /// an extrusion's and a surface of revolution's are), the offset of each line is the line moved along that normal, so the
+    /// offset carried on is the offset's own straight continuation, and exact where the basis's is. Its isos across the bound
+    /// must also be the basis's (lines of curvature there, as an extrusion's curve and a meridian are), so both are carried on
+    /// along one tangent. False, and nothing made, where the basis isn't so or would come within the offset of an axis it
+    /// turns about (its offset would fold there).
+    /// </summary>
     private static bool TryExtendOffsetStraight(Surface surface, double length, bool inU, bool after, double tolerance, out Surface? result)
     {
         result = null;

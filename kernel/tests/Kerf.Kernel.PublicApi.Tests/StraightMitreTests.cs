@@ -258,6 +258,55 @@ public class StraightMitreTests
         Assert.Equal(expected, Pappus(made.Value.Shape), 1e-7 * expected);
     }
 
+    // Review 3's SHOULD 1: a prism (height 10) whose profile has a corner of 6 degrees between a plane and a short concave arc
+    // (radius 5, length 2) is carried on past the corner d cot(3 degrees), 9.5 at +0.5, to meet the plane's offset; ten offsets
+    // fell short (offset.failed). Exact figure: the straight-mitred profile's area (review 3's exact_r3.py, Green's theorem)
+    // times 10 + 2d; measured by the top face's area, as the prism's
+    [Theory]
+    [InlineData(6.0, 0.5, 1288.113290076361)]
+    [InlineData(6.0, 0.3, 1066.5234059203165)]
+    [InlineData(10.0, 0.5, 1290.1491227501097)]
+    public void A_sharp_corner_beside_a_short_arc_is_mitred_straight(double degrees, double distance, double expected)
+    {
+        double a = degrees * Math.PI / 180, r = 5;
+        var centre = new Point3D(-r * Math.Sin(a), r * Math.Cos(a), 0);
+        double fA = Math.Atan2(-centre.Y, -centre.X), fC = fA + 2 / r;
+        var c = new Point3D(centre.X + r * Math.Cos(fC), centre.Y + r * Math.Sin(fC), 0);
+        Edge arc = ShapeFactory.Arc(new Circle3D(new Frame3D(centre, new Direction3D(0, 0, 1)), r), fA, fC).Value;
+        Wire wire = ShapeFactory.FromEdges([ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(30, 0, 0)).Value,
+                                            ShapeFactory.Line(new Point3D(30, 0, 0), new Point3D(30, 5, 0)).Value,
+                                            ShapeFactory.Line(new Point3D(30, 5, 0), c).Value, arc]).Value;
+        Shape prism = ShapeFactory.FromWire(wire, onlyPlane: true).Value.Extrude(new Vector3D(0, 0, 10)).Value.Shape.AllSolids().Single();
+
+        Result<Built<Shape>> made = prism.Offset(distance, Mitred);
+
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Face top = made.Value.Shape.AllFaces().Where(f => f.TryGetSurface(out Surface? s) && s is PlaneSurface)
+                                         .OrderByDescending(f => f.MassProperties(Dimension.Area).CentreOfMass.Z).First();
+        double area = top.MassProperties(Dimension.Area, new MassOptions { Tolerance = 1e-12 }).Mass;
+        Assert.Equal(expected, area * (10 + 2 * distance), 1e-9 * expected);
+    }
+
+    // Review 3's SHOULD 2: a sphere carried on past its edge towards its axis is its tangent cone, built exactly by the engine
+    // (decision 5303, since round 4; refused before): the domed button, Sphere(15) from 0 to 60 degrees, offset mitred. Exact:
+    // the cylinder r R below z 0, the sphere r R to 60 degrees, then its tangent cone up to the offset top plane; by Pappus
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(0.3)]
+    public void A_domed_button_is_mitred_straight(double distance)
+    {
+        Shape dome = Solid.Sphere(15, new SphereOptions { MinLatitude = 0, MaxLatitude = Math.PI / 3 }).Value.Shape;
+        double big = 15 + distance, zt = 15 * Math.Sin(Math.PI / 3) + distance, z60 = big * Math.Sin(Math.PI / 3), r60 = big * Math.Cos(Math.PI / 3);
+        double rt = r60 - Math.Tan(Math.PI / 3) * (zt - z60);
+        double expected = Math.PI * big * big * distance + Math.PI * (big * big * z60 - z60 * z60 * z60 / 3)
+                          + Math.PI * (zt - z60) * (r60 * r60 + r60 * rt + rt * rt) / 3;
+
+        Result<Built<Shape>> made = dome.Offset(distance, Mitred);
+
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(expected, Pappus(made.Value.Shape), 1e-8 * expected);
+    }
+
     // A solid of revolution about z by Pappus on its section by the half-plane y = 0, x > 0: 2 pi A x-bar (a planar face's area
     // and centre integrate reliably)
     private static double Pappus(Shape solid)

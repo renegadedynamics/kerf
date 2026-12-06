@@ -3366,12 +3366,19 @@ internal static class OffsetTool
         isV1degen |= vFirstDegen;
         isV2degen |= vLastDegen;
         Surface original = s;
-        // OCCT's length (a share of the face across), or, for a face narrow beside the offset, enough to reach a neighbour's
-        // offset met at a sharp angle (ten offsets, within the face's size): not the face's whole size, whose continuation, ten
-        // times longer on a loft cup's wall, made its offset surface's every evaluation and integration slower (review 2's MUST 2)
-        double reach = Min(size, 10 * Math.Abs(straight.Offset));
+        // OCCT's length (a share of the face across), or, for a face narrow beside the offset, enough to reach the neighbour's
+        // offset at the corner there: ten offsets, or, at a corner sharper than that reaches, d cot(α/2) past the edge for the
+        // faces' interior angle α, taken twice over and an offset more for curvature; within the face's size. Not the face's
+        // whole size, whose continuation, ten times longer on a loft cup's wall, made its offset surface's every evaluation
+        // and integration slower (review 2's MUST 2); not ten offsets alone, short of a corner under 11.4° beside a short face
+        // (review 3's SHOULD 1); and not less than ten offsets, which changed two of OCCT's corpus cases' continuations (an
+        // ellipse's quarter revolved, C5 and F5) from built to refused
+        double d = Math.Abs(straight.Offset);
+        double Reach(bool inU, bool after) => straight.Corner(inU, after) is var c && double.IsFinite(c)
+            ? Min(size, Max(10 * d, d * (2 * c + 1)))
+            : Min(size, 10 * d);
         double Length(double given, bool inU, bool after, double at) =>
-            Min(given == -1 ? Max(coeff * (inU ? acrossU : acrossV), straight.At(inU, after) ? reach : 0) : given,
+            Min(given == -1 ? Max(coeff * (inU ? acrossU : acrossV), straight.At(inU, after) ? Reach(inU, after) : 0) : given,
                 ShortOfTheAxis(original, inU, after, at, uf1, uf2, vf1, vf2));
         Surface surf = new TrimmedSurface(original, uf1, uf2, vf1, vf2);
         // The bounds carried on straight first, so a surface curved round its axis is made a B-spline (or a whole turn a
@@ -3550,9 +3557,10 @@ internal static class OffsetTool
     /// (straight past the bounds of its parameters, along each iso's tangent there; its own surface within them) is its
     /// straight mitre: the face is flat, or straight across the edge (a cylinder's or cone's lines, a ruled face's), or the
     /// edge is an iso on a bound of the face's parameters and the iso across it is square to it there (so the face is carried
-    /// on along its tangent square to the edge, which nothing in its parameters decides).
+    /// on along its tangent square to the edge, which nothing in its parameters decides). At an opening's edge
+    /// (<paramref name="atOpening"/>), not a surface of revolution carried on towards its axis there.
     /// </summary>
-    public static bool CarriedOnStraight(in Face face, in Edge edge)
+    public static bool CarriedOnStraight(in Face face, in Edge edge, bool atOpening = false)
     {
         Surface s = Tool.Surface(face, out _)!;
         Surface basis = s is TrimmedSurface t ? t.BasisSurface : s;
@@ -3587,7 +3595,6 @@ internal static class OffsetTool
             straightU &= Straight(du[k], duu);
             straightV &= Straight(dv[k], dvv);
         }
-        double size = Math.Max(points[0].DistanceTo(points[^1]), points[0].DistanceTo(points[Samples / 2]));
         double spanU = uv.Max(q => q.X) - uv.Min(q => q.X), spanV = uv.Max(q => q.Y) - uv.Min(q => q.Y);
         bool isoU = spanU <= 1e-9 * (1 + Math.Abs(uv[0].X)), isoV = spanV <= 1e-9 * (1 + Math.Abs(uv[0].Y));
         bool OnBound(double x, double b1, double b2, bool periodic, double period) =>
@@ -3600,19 +3607,21 @@ internal static class OffsetTool
             !(du[k].Magnitude > 0 && dv[k].Magnitude > 0) || Math.Abs(du[k].Dot(dv[k])) <= 1e-6 * du[k].Magnitude * dv[k].Magnitude);
         if (isoU && !isoV && OnBound(uv[0].X, uf1, uf2, s.IsUPeriodic, s.IsUPeriodic ? s.UPeriod : 0))
         {
-            return straightU || (Square() && !TowardsItsAxis(du, Math.Abs(uv[0].X - uf2) < Math.Abs(uv[0].X - uf1)));
+            return straightU || (Square() && !(atOpening && TowardsItsAxis(du, Math.Abs(uv[0].X - uf2) < Math.Abs(uv[0].X - uf1))));
         }
         if (isoV && !isoU && OnBound(uv[0].Y, vf1, vf2, s.IsVPeriodic, s.IsVPeriodic ? s.VPeriod : 0))
         {
-            return straightV || (Square() && !TowardsItsAxis(dv, Math.Abs(uv[0].Y - vf2) < Math.Abs(uv[0].Y - vf1)));
+            return straightV || (Square() && !(atOpening && TowardsItsAxis(dv, Math.Abs(uv[0].Y - vf2) < Math.Abs(uv[0].Y - vf1))));
         }
         // Not on a bound: carried on along the face's own lines between the edge and the bound, so only where those are
         // straight and the edge crosses them
         return (straightV && Monotone(uv.Select(q => q.X)) && Ruled(basis, false))
                || (straightU && Monotone(uv.Select(q => q.Y)) && Ruled(basis, true));
 
-        // A surface of revolution carried on past the edge towards its axis (a sphere above its equator, say): its tangent cone,
-        // which the offset doesn't yet build right (decision 5303: a solid of the wrong size, or not valid), refused
+        // A surface of revolution carried on past an opening's edge towards its axis (a bead's sphere above its equator, hollowed
+        // inwards): its tangent cone, which the offset doesn't build there (decision 5303: the engine carries a wall on straight
+        // only past the edges where faces part, and an opening's rim isn't one inwards; it built the sphere round itself, the
+        // bead -1 2505.0673948 for the straight 2502.3466957), refused. Past an edge where faces part it is built, exactly
         bool TowardsItsAxis(Vector3D[] across, bool past)
         {
             Surface b = basis is global::Kerf.Geometry.OffsetSurface o ? o.BasisSurface : basis;
@@ -3690,8 +3699,18 @@ internal static class OffsetTool
         /// <summary>The offset's distance (decision 5306): how far a face carried on straight may need to reach, beyond OCCT's length.</summary>
         public double Offset { get; init; }
 
+        /// <summary>
+        /// The corners at the bounds (decision 5306), in the order U first, U last, V first, V last: how far past the bound,
+        /// in offsets, the face must reach to meet its neighbour's offset (cot of half the faces' interior angle there, the
+        /// most along the bound's edges; NaN where it couldn't be read; nought where no edge was read there).
+        /// </summary>
+        public double[] Corners { get; init; } = [double.NaN, double.NaN, double.NaN, double.NaN];
+
         /// <summary>Whether the bound after (or before) the face's parameters in U (or V) is carried on straight.</summary>
         public bool At(bool inU, bool after) => inU ? (after ? ULast : UFirst) : (after ? VLast : VFirst);
+
+        /// <summary>The corner at the bound after (or before) the face's parameters in U (or V); see <see cref="Corners"/>.</summary>
+        public double Corner(bool inU, bool after) => Corners[(inU ? 0 : 2) + (after ? 1 : 0)];
 
         /// <summary>Whether any bound is.</summary>
         public bool Any => UFirst || ULast || VFirst || VLast;
@@ -3718,6 +3737,7 @@ internal static class OffsetTool
             BrepTools.UVBounds(f, out uf1, out uf2, out vf1, out vf2);
         }
         bool uFirst = false, uLast = false, vFirst = false, vLast = false;
+        double[] corners = [0, 0, 0, 0];
         double tol = 1e3 * global::Kerf.Engine.Foundation.Precision.PConfusion();
         bool On(double x, double bound, bool periodic, double period) =>
             Math.Abs(x - bound) <= tol * (1 + Math.Abs(bound))
@@ -3741,12 +3761,81 @@ internal static class OffsetTool
                 continue;
             }
             Point2D[] pts = [c.Value(first), c.Value(0.5 * (first + last)), c.Value(last)];
-            uFirst |= pts.All(q => On(q.X, uf1, s.IsUPeriodic, s.IsUPeriodic ? s.UPeriod : 0));
-            uLast |= pts.All(q => On(q.X, uf2, s.IsUPeriodic, s.IsUPeriodic ? s.UPeriod : 0));
-            vFirst |= pts.All(q => On(q.Y, vf1, s.IsVPeriodic, s.IsVPeriodic ? s.VPeriod : 0));
-            vLast |= pts.All(q => On(q.Y, vf2, s.IsVPeriodic, s.IsVPeriodic ? s.VPeriod : 0));
+            bool onUFirst = pts.All(q => On(q.X, uf1, s.IsUPeriodic, s.IsUPeriodic ? s.UPeriod : 0));
+            bool onULast = pts.All(q => On(q.X, uf2, s.IsUPeriodic, s.IsUPeriodic ? s.UPeriod : 0));
+            bool onVFirst = pts.All(q => On(q.Y, vf1, s.IsVPeriodic, s.IsVPeriodic ? s.VPeriod : 0));
+            bool onVLast = pts.All(q => On(q.Y, vf2, s.IsVPeriodic, s.IsVPeriodic ? s.VPeriod : 0));
+            if (onUFirst || onULast || onVFirst || onVLast)
+            {
+                double corner = Corner(e, f, analyse);
+                corners[0] = onUFirst ? Max(corners[0], corner) : corners[0];
+                corners[1] = onULast ? Max(corners[1], corner) : corners[1];
+                corners[2] = onVFirst ? Max(corners[2], corner) : corners[2];
+                corners[3] = onVLast ? Max(corners[3], corner) : corners[3];
+            }
+            uFirst |= onUFirst;
+            uLast |= onULast;
+            vFirst |= onVFirst;
+            vLast |= onVLast;
         }
-        return new StraightBounds(uFirst, uLast, vFirst, vLast) { Tolerance = tolerance, Offset = offset };
+        return new StraightBounds(uFirst, uLast, vFirst, vLast) { Tolerance = tolerance, Offset = offset, Corners = corners };
+    }
+
+    // Kerf (decision 5306): how far past an edge, in offsets, a face carried on straight must reach to meet its neighbour's
+    // offset there: cot(α/2) for the faces' interior angle α at the edge (tan(φ/2) for the angle φ between their normals),
+    // the most along the edge; NaN where the neighbour or the normals can't be read
+    private static double Corner(in Edge e, in Face f, Analyse analyse)
+    {
+        if (!analyse.HasAncestor(e))
+        {
+            return double.NaN;
+        }
+        Face other = default;
+        bool found = false;
+        foreach (Shape a in analyse.Ancestors(e))
+        {
+            if (!a.IsSame(f))
+            {
+                other = ShapeCasts.Face(a);
+                found = true;
+            }
+        }
+        if (!found)
+        {
+            return double.NaN;
+        }
+        Surface s1 = Tool.Surface(f)!, s2 = Tool.Surface(other)!;
+        Curve2D? c1 = Tool.CurveOnSurface(e, f, out double first, out double last);
+        Curve2D? c2 = Tool.CurveOnSurface(e, other, out _, out _);
+        if (c1 is null || c2 is null)
+        {
+            return double.NaN;
+        }
+        double most = 0;
+        for (int k = 0; k <= 4; k++)
+        {
+            double t = first + (last - first) * (0.05 + 0.9 * k / 4);
+            if (Normal(s1, c1.Value(t), f) is not { } n1 || Normal(s2, c2.Value(t), other) is not { } n2)
+            {
+                return double.NaN;
+            }
+            double cos = Math.Clamp(n1.Dot(n2), -1.0, 1.0);
+            // tan(φ/2) = sqrt((1 - cos φ) / (1 + cos φ)), held to a thousand offsets for faces all but folded back
+            most = Max(most, Math.Sqrt((1 - cos) / Max(1 + cos, 1e-6)));
+        }
+        return Min(most, 1e3);
+
+        static Vector3D? Normal(Surface s, Point2D p, Face face)
+        {
+            s.D1(p.X, p.Y, out _, out Vector3D du, out Vector3D dv);
+            Vector3D n = du ^ dv;
+            if (!(n.Magnitude > 1e-12))
+            {
+                return null;
+            }
+            n = n.Normalized();
+            return face.Orientation == Reversed ? n.Reversed() : n;
+        }
     }
 
     /// <summary>

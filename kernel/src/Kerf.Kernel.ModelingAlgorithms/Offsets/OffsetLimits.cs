@@ -585,7 +585,7 @@ internal static class OffsetLimits
                 {
                     continue;
                 }
-                if (!global::Kerf.Engine.Offsets.OffsetTool.CarriedOnStraight(face, edge))
+                if (!global::Kerf.Engine.Offsets.OffsetTool.CarriedOnStraight(face, edge, opening is not null))
                 {
                     return Diagnostic.Error(OffsetOperations.MitreNotStraight,
                         $"{what} couldn't be built with mitred joins: a face meets another at an edge across which it is "
