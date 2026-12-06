@@ -522,35 +522,53 @@ public static class MeasureOperations
     /// the most it could be: the faces' doubts (each one's difference from the figure that confirmed it) can add up to more than
     /// the tolerance of the whole (a loft crater's offset, 2.1e-6 at 1e-6). Kept where they add up to at most half the tolerance
     /// of the whole (or 5e-10, where the tolerance is finer than 1e-9: faces are confirmed to 1e-10 at the finest); otherwise
-    /// measured again ten times finer, up to a thousand times, and unconfirmed if that doesn't settle it.
+    /// measured again ten times finer, up to a thousand times, until they do, or a face can't be confirmed that fine. Then the
+    /// most settled is kept if its doubts are within the whole tolerance, or the whole is nought to the tolerance of its faces'
+    /// parts (given as it is); otherwise the measure is unconfirmed.
     /// </summary>
     private static Properties Settled(in Shape shape, Dimension dimension, MassOptions options, bool massOnly,
                                       Func<Properties, double, double> integrate)
     {
         double target = 0.5 * Math.Max(options.Tolerance, 10 * MassPropertiesBuilder.ConfirmFloor), tolerance = options.Tolerance;
-        for (int level = 0; ; level++)
+        Properties? best = null;
+        for (int level = 0; level <= SettleLevels; level++, tolerance *= 0.1)
         {
             var props = new Properties();
-            Confirmed(integrate(props, tolerance), shape, dimension, options with { Tolerance = tolerance }, massOnly);
-            if (!s_settleNothing && props.Doubt <= target * Math.Abs(props.Mass()))
+            try
+            {
+                Confirmed(integrate(props, tolerance), shape, dimension, options with { Tolerance = tolerance }, massOnly);
+            }
+            catch (UnconfirmedMeasureException) when (best is not null)
+            {
+                // A face that can't be confirmed finer than asked: the coarser figures stand as they are judged below
+                break;
+            }
+
+            if (props.Doubt <= target * Math.Abs(props.Mass()))
             {
                 return props;
             }
 
-            if (level == SettleLevels)
+            if (best is null || props.Doubt * Math.Abs(best.Mass()) < best.Doubt * Math.Abs(props.Mass()))
             {
-                string what = dimension == Dimension.Area ? "area" : "volume";
-                throw new UnconfirmedMeasureException(Diagnostic.Error(Unconfirmed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                    $"The {what} couldn't be confirmed to {options.Tolerance:G3}: its faces' figures, each confirmed, could add up to {props.Doubt / Math.Abs(props.Mass()):G3} of the whole at {tolerance:G3}, where the faces cancel or one is near nought.")));
+                best = props;
             }
-
-            tolerance *= 0.1;
         }
-    }
 
-    /// <summary>For tests: the whole is never settled on this thread, as where the faces' doubts don't add up (decision 5403).</summary>
-    [ThreadStatic]
-    internal static bool s_settleNothing;
+        // Not within half the tolerance: the most settled is kept where its doubts are within the whole tolerance, or where the
+        // whole comes to nought against its faces' parts (a loft between sections in one plane), its faces each right to the
+        // tolerance of theirs: nought within what they're known to, given as it is for the checks that ask whether it's nought
+        double whole = Math.Abs(best!.Mass());
+        if (best.Doubt <= 2 * target * whole
+            || (best.Doubt <= options.Tolerance * best.Parts && whole <= options.Tolerance * best.Parts))
+        {
+            return best;
+        }
+
+        string what = dimension == Dimension.Area ? "area" : "volume";
+        throw new UnconfirmedMeasureException(Diagnostic.Error(Unconfirmed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"The {what} couldn't be confirmed to {options.Tolerance:G3}: its faces' figures, each confirmed, could add up to {best.Doubt / whole:G3} of the whole, where the faces cancel or one is near nought.")));
+    }
 
     /// <summary>For tests: every confirmation on this thread fails, as where nothing confirms a face (decision 2460).</summary>
     [ThreadStatic]

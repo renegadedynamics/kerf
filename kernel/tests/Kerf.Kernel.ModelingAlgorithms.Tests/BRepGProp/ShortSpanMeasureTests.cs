@@ -82,6 +82,10 @@ public class ShortSpanMeasureTests
             }
         }
 
+        // A quintic's end weight of 1e-8: its graded breaks and the boundary's crossings of them make over sixty intervals, past
+        // which the integration's work vectors must grow with its subdivisions (decision 5401)
+        data.Add(Rational(5, "end", 1e-8));
+
         // Review 1 of offsets3's prism: 719.06 for 735.87
         data.Add(new Spline("review's prism", 3, [0, 0.5, 0.995, 1], [4, 1, 1, 4], null));
         return data;

@@ -292,6 +292,7 @@ internal static class MassPropertiesBuilder
                 {
                     g.Perform(bf, bd, eps);
                     g.Doubt = 0;
+                    g.Parts = 0;
                     error = g.GetEpsilon();
                     if (confirm && !bf.IsElementary)
                     {
@@ -480,6 +481,7 @@ internal static class MassPropertiesBuilder
                     {
                         g.Perform(bf, bd, eps);
                         g.Doubt = 0;
+                        g.Parts = 0;
                         error = g.GetEpsilon();
                         if (confirm && !bf.IsElementary)
                         {
@@ -626,6 +628,7 @@ internal static class MassPropertiesBuilder
                 {
                     g.Perform(bf, d, eps);
                     g.Doubt = 0;
+                    g.Parts = 0;
                     double error = g.GetEpsilon();
                     if (confirm && !bf.IsElementary)
                     {
@@ -728,8 +731,10 @@ internal static class MassPropertiesBuilder
             if (agree)
             {
                 error = coarseError;
-                // Kerf (decision 5403): the difference from the finer that confirmed it, which the measure's whole is held to
+                // Kerf (decision 5403): the difference from the finer that confirmed it, which the measure's whole is held to,
+                // and, where it was confirmed against the most it could contribute, that as its part
                 coarse.Doubt = diff;
+                coarse.Parts = volume && diff > confirmed * Math.Abs(fine.Mass()) ? Math.Max(Math.Abs(coarse.Mass()), Scale()) : 0;
                 return coarse;
             }
 
