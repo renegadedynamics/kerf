@@ -36,6 +36,19 @@ internal class Properties
     /// <summary>Quadratic moments of inertia at <see cref="_loc"/>.</summary>
     protected Matrix3x3 _inertia;
 
+    /// <summary>
+    /// Kerf (decision 5403): how far the mass may be from the truth, as the integrations that confirmed it said: the sum, over
+    /// what was added, of each face's difference from the integration ten times finer that confirmed it. Zero where nothing
+    /// was confirmed (closed forms, meshes, elementary faces and OCCT's fixed points).
+    /// </summary>
+    internal double Doubt;
+
+    /// <summary>
+    /// Kerf (decision 5403): the sum of the sizes of the parts added (each face's mass, whatever its sign), against which a
+    /// whole that comes to nought is nought: faces' volumes about a point cancel.
+    /// </summary>
+    internal double Parts;
+
     /// <summary>An empty system; the origin is the reference point.</summary>
     public Properties()
     {
@@ -64,6 +77,8 @@ internal class Properties
         _loc = other._loc;
         _dim = other._dim;
         _inertia = other._inertia;
+        Doubt = other.Doubt;
+        Parts = other.Parts;
     }
 
     /// <summary>
@@ -76,10 +91,16 @@ internal class Properties
         _loc = other._loc;
         _dim = other._dim;
         _inertia = other._inertia;
+        Doubt = other.Doubt;
+        Parts = other.Parts;
     }
 
     /// <summary>Adds to the mass alone, for a caller that wants nothing else: the centre and inertia no longer mean anything.</summary>
-    internal void AddMass(double mass) => _dim += mass;
+    internal void AddMass(double mass)
+    {
+        _dim += mass;
+        Parts += Math.Abs(mass);
+    }
 
     /// <summary>
     /// Adds the global properties of <paramref name="item"/>, with density <paramref name="density"/>, to this
@@ -93,6 +114,8 @@ internal class Properties
         {
             throw new DomainErrorException();
         }
+        Doubt += item.Doubt * density;
+        Parts += (item.Parts > 0 ? item.Parts : Math.Abs(item._dim)) * density;
         if (_loc.DistanceTo(item._loc) <= Constants.Resolution())
         {
             Xyz gxyz = (item._g.XYZ()).Multiplied(item._dim * density);

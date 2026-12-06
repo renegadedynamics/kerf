@@ -100,16 +100,29 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   (1e-7, or an edge's or vertex's own where the point is within it), and inside by more is inside (decision 11302).
   One the classifier can't decide there gives its distance with `measurement.distance-unproven`, `lower` 0: the shapes
   may overlap.
-- An area or volume with a `Tolerance` (the default, 1e-6) is right to it on every face: each face that isn't a plane,
-  cylinder, cone, sphere or torus is integrated again ten times finer and the finer kept where they differ by more than the tolerance (or 1e-10, where that's finer), and the
-  integration breaks at the surface's spans (an offset's, extrusion's or revolution's basis's too) and where a boundary
-  crosses them (decisions 2455, 2456). Where nothing confirms a face, or a face's boundary can't be read, the forms
+- An area or volume with a `Tolerance` (the default, 1e-6) is right to it on every face and in the whole: each face that
+  isn't a plane, cylinder, cone, sphere or torus is integrated again ten times finer and the finer kept where they differ
+  by more than the tolerance (or 1e-10, where that's finer), its centre and inertia too where they're wanted; the
+  integration breaks at every knot of the surface (an offset's, extrusion's or revolution's basis's too, whatever its
+  continuity there), at points graded towards the ends of a rational span whose weights differ widely, and where a
+  boundary crosses the surface's spans; and the whole is measured again ten times finer where the faces' differences from
+  the figures that confirmed them could add up to more than half the tolerance of it (decisions 2455, 2456, 5401 to
+  5403). A spline's short span (0.995 to 1 of a cubic, 1e-5 of a revolved polyline) or an extreme weight (1e8) was left
+  out of the figure before, by up to 79%. With `UseTriangulation`, a face that carries a mesh is measured on it and any
+  other as the tolerance says (decision 5404). Where nothing confirms a face, or a face's boundary can't be read, the forms
   that return a number throw an `ArithmeticException` whose `Diagnostic.FromException` is `measurement.unconfirmed`
   (`MeasureOperations.Unconfirmed`), naming the face and why, and `Measure(dimension, options)` returns that as a failed
   `Result<MassProperties>` (decision 2460). The kernel's checks fail on it, never pass. `Tolerance = 0` still asks for
-  OCCT's fixed points, unchecked.
+  OCCT's fixed points, unchecked, which miss a short span or an extreme weight's turn as the integration did (a conic
+  of weight 1e8 measured 76% low; decision 5406).
 - Edge lengths along a parameter (`GCPnts_AbscissaPoint`) are on `EdgeCurve` (topology.md): `Length()`,
-  `ParameterAtLength`.
+  `ParameterAtLength`. They break at every knot of the curve as the integration does (decision 5409), and
+  `ParameterAtLength` gives a parameter within the range for any length that doesn't run past the end; a length past
+  the end runs on along the curve, and where that search comes back within the curve it throws with
+  `MeasureOperations.LengthPastEnd` (`measurement.length-past-end`, a kernel failure; decision 5411). A spline's search
+  may be held at its end, and then the end itself is returned: a length past the end isn't sure to land past it. So in
+  Kerf.Modeling, `Edge.PositionAt` past 1 and `TrimToLength` past the edge's length can give the end, and an edge
+  trimmed that way can be shorter than asked. From outside the range, or along a periodic curve, it walks as OCCT does.
 
 ## Examples
 

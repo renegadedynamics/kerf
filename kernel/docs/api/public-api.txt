@@ -2540,6 +2540,7 @@ public static class Kerf.Measurement.MeasureOperations
   public static DiagnosticCode ClassificationUnknown { get; }
   public static DiagnosticCode DistanceFailed { get; }
   public static DiagnosticCode DistanceUnproven { get; }
+  public static DiagnosticCode LengthPastEnd { get; }
   public static DiagnosticCode Unconfirmed { get; }
   public static (Point2D Parameters, double Gap) ParametersOf(this Face face, Point3D point, double tolerance = 1E-07)
   public static BoundingBox BoundingBox<TShape>(this TShape shape, bool optimal = false, bool useTriangulation = false) where TShape : struct, IShape<TShape>
