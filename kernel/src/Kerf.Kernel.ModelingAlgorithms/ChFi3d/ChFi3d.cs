@@ -5,7 +5,9 @@
 
 using Kerf.Engine.Booleans.Legacy.Tools;
 using Kerf.Engine.Fillets.Data;
+using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry;
+using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Geometry.Properties;
 using Kerf.Engine.Intersection.Tools;
 using Kerf.Engine.Measurement;
@@ -292,6 +294,199 @@ internal static class ChFi3d
         LegacyTool.Nt(uv2, face2, ref normal2);
         double dot = normal1.Dot(normal2);
         return dot >= 0.0;
+    }
+
+    //=================================================================================================
+
+    /// <summary>
+    /// Whether ChFi3d takes <paramref name="edge"/> between <paramref name="face1"/> and <paramref name="face2"/> as smooth,
+    /// so that it rounds nothing there and makes no contour of it: its stored continuity is G1 or more, or its faces are
+    /// tangent within <see cref="SmoothAngle"/> all along it (upstream 3f3d32d9f3's <c>isRegularEdge</c>, with Kerf's angle;
+    /// decision 5803).
+    /// </summary>
+    /// <remarks>
+    /// The test that chooses the edges to round, and the one that says an edge asked for was rightly left out. OCCT 8.0.1
+    /// chose with <see cref="IsTangentFaces(in Edge, in Face, in Face, Continuity)"/>, tangent within 0.1 radians, which left a
+    /// corner that turns by less (5.7 degrees) unrounded; that test still decides how a contour runs on along tangent edges.
+    /// </remarks>
+    public static bool IsRegularEdge(in Edge edge, in Face face1, in Face face2) =>
+        Tool.Continuity(edge, face1, face2) >= G1 || IsTangentFacesWithin(edge, face1, face2, SmoothAngle);
+
+    /// <summary>
+    /// The angle within which faces stored C0 are smooth for <see cref="IsRegularEdge"/>: 1e-6 radians, where upstream takes
+    /// <c>Precision::Angular</c>, 1e-12. Faces made tangent by an intersection (a Boolean's, or Kerf's own fillet tools') meet
+    /// within some 1e-7 radians, not 1e-12, and taking them as corners sent ChFi3d along them, where it failed (decision 5803).
+    /// Left as it is, a corner of less than this differs from its fillet of radius r by r·θ²/8, under r·1.3e-13, and from its
+    /// chamfer of length d by d·θ/2, under d·5e-7.
+    /// </summary>
+    internal const double SmoothAngle = 1e-6;
+
+    /// <summary>
+    /// Whether the faces are tangent (G1, their oriented normals within <paramref name="angularTolerance"/>) all along
+    /// <paramref name="edge"/>, sampled as the surfaces' complexity asks and in every interval of the pcurves' and surfaces'
+    /// continuity: upstream 3f3d32d9f3's five-argument <c>ChFi3d::IsTangentFaces</c> for G1, which ignores the stored
+    /// continuity. Its G2 form needs upstream's rewrite of <c>LocalAnalysis_SurfaceContinuity</c>, not ported (decision 5803).
+    /// </summary>
+    public static bool IsTangentFacesWithin(in Edge edge, in Face face1, in Face face2, double angularTolerance)
+    {
+        if (!double.IsFinite(angularTolerance) || angularTolerance < 0.0 || angularTolerance >= Math.PI / 2.0 || edge.IsNull || face1.IsNull
+            || face2.IsNull || (face1.IsSame(face2) && !Tool.IsClosed(edge, face1)))
+        {
+            return false;
+        }
+
+        // Each surface representation can deviate from the common edge within its tolerance
+        double tolC0 = 2.0 * Tool.Tolerance(edge);
+        if (FacePCurves(edge, face1, face2) is not { } curves)
+        {
+            return false;
+        }
+
+        // Both representations must cover the same parameter range
+        if (Math.Abs(curves.First1 - curves.First2) > Precision.PConfusion() || Math.Abs(curves.Last1 - curves.Last2) > Precision.PConfusion())
+        {
+            return false;
+        }
+        double first = Math.Max(curves.First1, curves.First2);
+        double last = Math.Min(curves.Last1, curves.Last2);
+        if (first >= last)
+        {
+            return false;
+        }
+
+        // The surfaces placed as their faces are (BRep_Tool::Surface with its location; upstream keeps a common rigid
+        // placement, which gives the same normals)
+        Surface? surf1 = Tool.Surface(face1);
+        Surface? surf2 = Tool.Surface(face2);
+        if (surf1 is null || surf2 is null)
+        {
+            return false;
+        }
+
+        var props1 = new global::Kerf.Engine.Geometry.Properties.SLProps(surf1, 1, Precision.Confusion());
+        var props2 = new global::Kerf.Engine.Geometry.Properties.SLProps(surf2, 1, Precision.Confusion());
+        double squareTolC0 = tolC0 * tolC0;
+        double sinTolG1 = Math.Sin(angularTolerance);
+        double squareSinTolG1 = sinTolG1 * sinTolG1;
+        double orientation = (face1.Orientation == Reversed) == (face2.Orientation == Reversed) ? 1.0 : -1.0;
+        Curve2D c2d1 = curves.Curve1, c2d2 = curves.Curve2;
+        bool IsTangent(double parameter)
+        {
+            bool isEndPoint = parameter == first || parameter == last;
+            Point2D uv1 = c2d1.Value(parameter);
+            Point2D uv2 = c2d2.Value(parameter);
+            props1.SetParameters(uv1.X, uv1.Y);
+            props2.SetParameters(uv2.X, uv2.Y);
+            // Positional continuity remains mandatory even at a singular endpoint
+            if (!(props1.Value().SquareDistanceTo(props2.Value()) <= squareTolC0))
+            {
+                return false;
+            }
+            if (!props1.IsNormalDefined || !props2.IsNormalDefined)
+            {
+                return isEndPoint;
+            }
+            // Cross products resolve tiny angles where cosine rounds to 1; the dot product tells aligned from opposed normals
+            Vector3D normal1 = new(props1.Normal()), normal2 = new(props2.Normal());
+            return orientation * normal1.Dot(normal2) > 0.0 && normal1.Crossed(normal2).SquareMagnitude <= squareSinTolG1;
+        }
+
+        // Reject the common non-tangent case before building interval and sampling tools. This point is skipped when
+        // encountered again in the sample grid
+        double middle = 0.5 * first + 0.5 * last;
+        if (middle == first || middle == last || !IsTangent(middle))
+        {
+            return false;
+        }
+
+        // Split at internal continuity breaks; sampling is not a certified bound
+        var parameters = new List<double>();
+        AppendContinuityIntervals(c2d1, surf1, first, last, parameters);
+        AppendContinuityIntervals(c2d2, surf2, first, last, parameters);
+        parameters.Sort();
+
+        int nbSamples = new BrepTopolTool(new FaceSurfaceAdaptor(face1)).NbSamples();
+        if (!face1.IsSame(face2))
+        {
+            nbSamples = Math.Max(nbSamples, new BrepTopolTool(new FaceSurfaceAdaptor(face2)).NbSamples());
+        }
+        // Preserve the sampling density, with a midpoint in every interval
+        nbSamples = Math.Max(3, nbSamples) | 1;
+        for (int index = 0; index <= parameters.Count; index++)
+        {
+            double start = index == 0 ? first : parameters[index - 1];
+            double end = index == parameters.Count ? last : parameters[index];
+            if (start == end)
+            {
+                continue;
+            }
+            // A shared interval boundary has already been evaluated by its predecessor
+            for (int sample = index == 0 ? 0 : 1; sample < nbSamples; sample++)
+            {
+                double ratio = (double)sample / (nbSamples - 1);
+                double parameter = (1.0 - ratio) * start + ratio * end;
+                if (parameter != middle && !IsTangent(parameter))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    // The pcurves of the common edge on its two faces and their ranges: for a seam of one face, its two; for an edge closed on
+    // both, the first face's occurrence and its reverse, as the three-argument form takes them
+    private static (Curve2D Curve1, Curve2D Curve2, double First1, double Last1, double First2, double Last2)? FacePCurves(in Edge edge, in Face face1, in Face face2)
+    {
+        Edge edge1 = edge, edge2 = edge;
+        Face aFace1 = face1, aFace2 = face2;
+        if (face1.IsSame(face2))
+        {
+            edge2.Reverse();
+        }
+        else if (Tool.IsClosed(edge, face1) && Tool.IsClosed(edge, face2))
+        {
+            aFace1.Orient(Forward);
+            aFace2.Orient(Forward);
+            edge1 = new Edge();
+            for (Explorer edges = new(aFace1, ShapeType.Edge); edges.More(); edges.Next())
+            {
+                if (edges.Current().IsSame(edge))
+                {
+                    edge1 = ShapeCasts.Edge(edges.Current());
+                    break;
+                }
+            }
+            if (edge1.IsNull)
+            {
+                return null;
+            }
+            edge2 = edge1;
+            edge2.Reverse();
+        }
+        Curve2D? curve1 = Tool.CurveOnSurface(edge1, aFace1, out double first1, out double last1);
+        Curve2D? curve2 = Tool.CurveOnSurface(edge2, aFace2, out double first2, out double last2);
+        return curve1 is null || curve2 is null ? null : (curve1, curve2, first1, last1, first2, last2);
+    }
+
+    // The internal continuity breaks of a pcurve and its supporting surface, inside the range
+    private static void AppendContinuityIntervals(Curve2D pcurve, Surface surface, double first, double last, List<double> parameters)
+    {
+        if (pcurve.Continuity == CN && surface.Continuity == CN)
+        {
+            return;
+        }
+        var curve = new CurveOnSurface(new CurveAdaptor2D(pcurve, first, last), new SurfaceAdaptor(surface));
+        var intervals = new NCollection_Array1<double>(1, curve.NbIntervals(CN) + 1);
+        curve.Intervals(intervals, CN);
+        for (int i = intervals.Lower(); i <= intervals.Upper(); i++)
+        {
+            double parameter = intervals[i];
+            if (parameter > first && parameter < last)
+            {
+                parameters.Add(parameter);
+            }
+        }
     }
 
     // The resolution and the angular tolerance of IsTangentFaces' samples

@@ -302,7 +302,8 @@ internal partial class FilletBuilderBase
         }
         //  Modified by Sergey KHROMOV - Fri Dec 21 17:44:19 2001 Begin
         // if (BRep_Tool::Continuity(E1,F[0],F[1]) != GeomAbs_C0) {
-        if (global::Kerf.Engine.Fillets.ChFi3d.IsTangentFaces(e1, f[0], f[1]))
+        // Upstream 3f3d32d9f3's isRegularEdge: a corner shallower than 0.1 radians is rounded too (decision 5803)
+        if (global::Kerf.Engine.Fillets.ChFi3d.IsRegularEdge(e1, f[0], f[1]))
         {
             //  Modified by Sergey KHROMOV - Fri Dec 21 17:44:21 2001 End
             return false;
@@ -553,7 +554,8 @@ internal partial class FilletBuilderBase
         }
         //  Modified by Sergey KHROMOV - Fri Dec 21 17:46:22 2001 End
         // if(BRep_Tool::Continuity(Ec,ff1,ff2) != GeomAbs_C0) return 0;
-        if (global::Kerf.Engine.Fillets.ChFi3d.IsTangentFaces(ec, ff1, ff2))
+        // Upstream 3f3d32d9f3's isRegularEdge: a corner shallower than 0.1 radians is rounded too (decision 5803)
+        if (global::Kerf.Engine.Fillets.ChFi3d.IsRegularEdge(ec, ff1, ff2))
         {
             return false;
         }
@@ -892,6 +894,27 @@ internal partial class FilletBuilderBase
             }
         }
         return 0;
+    }
+
+    //=================================================================================================
+
+    /// <summary>
+    /// Whether the edge has nothing to round, so that its being in no contour is right (Kerf's, decision 5802): it's
+    /// degenerate, or smooth between its two faces by <see cref="global::Kerf.Engine.Fillets.ChFi3d.IsRegularEdge"/>.
+    /// An edge of the shape in no contour that isn't so was passed over by ChFi3d with a corner there.
+    /// </summary>
+    internal bool HasNothingToRound(in Edge e)
+    {
+        if (Tool.Degenerated(e))
+        {
+            return true;
+        }
+        if (!_efMap.Contains(e))
+        {
+            return false;
+        }
+        ChFi3d_conexfaces(e, out Face f1, out Face f2, _efMap);
+        return !f1.IsNull && !f2.IsNull && global::Kerf.Engine.Fillets.ChFi3d.IsRegularEdge(e, f1, f2);
     }
 
     //=================================================================================================
