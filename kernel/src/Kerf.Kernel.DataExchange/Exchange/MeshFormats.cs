@@ -644,7 +644,7 @@ public static class Gltf
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var writer = new GltfTreeWriter(new GltfWriterOptions { InputLengthUnit = options.Unit.Millimetres() / 1000.0, Generator = options.Producer });
-        if (ExchangeTree.OutOfRange([model], options.Unit.Millimetres() / 1000.0, "glTF") is { } outOfRange)
+        if (ExchangeTree.OutOfRange([model], options.Unit.Millimetres() / 1000.0, "glTF", WriteTolerances.Mesh(options.Tolerance, options.Angle)) is { } outOfRange)
         {
             return Result.Failure(outOfRange);
         }
@@ -743,7 +743,7 @@ public static class ThreeMf
             OutputLengthUnit = options.FileUnit is { } file ? file.Millimetres() / 1000.0 : null,
             Producer = options.Producer,
         });
-        if (ExchangeTree.OutOfRange(items, options.Unit.Millimetres() / (options.FileUnit ?? options.Unit).Millimetres(), "3MF") is { } outOfRange)
+        if (ExchangeTree.OutOfRange(items, options.Unit.Millimetres() / (options.FileUnit ?? options.Unit).Millimetres(), "3MF", WriteTolerances.Mesh(options.Tolerance, options.Angle)) is { } outOfRange)
         {
             return Result.Failure(outOfRange);
         }
@@ -817,7 +817,7 @@ public static class Obj
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var writer = new ObjTreeWriter(new ObjWriterOptions { Scale = options.Scale, ZUpToYUp = options.YUp, WriteNormals = options.Normals, Producer = options.Producer });
-        if (ExchangeTree.OutOfRange([model], options.Scale, "OBJ") is { } outOfRange)
+        if (ExchangeTree.OutOfRange([model], options.Scale, "OBJ", WriteTolerances.Mesh(options.Tolerance, options.Angle)) is { } outOfRange)
         {
             return Result.Failure(outOfRange);
         }

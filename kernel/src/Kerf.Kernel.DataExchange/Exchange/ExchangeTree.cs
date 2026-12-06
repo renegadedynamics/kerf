@@ -41,13 +41,17 @@ internal static class ExchangeTree
     /// (<paramref name="scale"/> from the model's): <c>exchange.out-of-range</c> (decision 4805), with the mesh's
     /// <c>point</c> (from 0) and the <c>limit</c>; null where every number fits. A file holds single precision (STL, 3MF,
     /// glTF), whose range ends at about 3.4e38, past which a number is written as infinity; and Kerf's readers refuse a
-    /// corner past the limit, so no writer writes a file Kerf would refuse. A shape part is judged by its bounding box.
+    /// corner past the limit, so no writer writes a file Kerf would refuse. A shape part is judged by its bounding box
+    /// where that is known, or is an enclosure within the limit; otherwise by its points meshed as the writer meshes it,
+    /// with <paramref name="meshing"/>, as a box that isn't known is no figure to judge by (decision 5054: a damaged part's box
+    /// is the whole space, and was refused as reaching infinity though its mesh fits); its meshing's failure where it can't
+    /// be meshed.
     /// </summary>
-    public static Diagnostic? OutOfRange(IReadOnlyList<ModelNode> roots, double scale, string format)
+    public static Diagnostic? OutOfRange(IReadOnlyList<ModelNode> roots, double scale, string format, MeshOptions meshing)
     {
         foreach (ModelNode root in roots)
         {
-            if (OutOfRange(root, new Placement(), scale, format) is { } failure)
+            if (OutOfRange(root, new Placement(), scale, format, meshing) is { } failure)
             {
                 return failure;
             }
@@ -56,7 +60,7 @@ internal static class ExchangeTree
         return null;
     }
 
-    private static Diagnostic? OutOfRange(ModelNode node, Placement placement, double scale, string format)
+    private static Diagnostic? OutOfRange(ModelNode node, Placement placement, double scale, string format, MeshOptions meshing)
     {
         if (node.Mesh is { } mesh)
         {
@@ -66,14 +70,36 @@ internal static class ExchangeTree
         if (node.Shape is { } shape)
         {
             Shape placed = placement.IsIdentity ? shape : global::Kerf.Engine.Construction.Api.Transform.Placed(shape, placement);
-            Kerf.Geometry.BoundingBox box = Kerf.Measurement.MeasureOperations.BoundingBox(placed);
-            if (box.IsEmpty)
+            Kerf.Geometry.ShapeBox checkedBox = Kerf.Measurement.MeasureOperations.CheckedBoundingBox(placed);
+            double furthest;
+            if (checkedBox.TryGetEnclosure(out Kerf.Geometry.BoundingBox box)
+                && (box.IsEmpty || checkedBox.IsKnown || Furthest(box, scale) <= Stl.MaxCoordinate))
             {
-                return null;
+                if (box.IsEmpty)
+                {
+                    return null;
+                }
+
+                furthest = Furthest(box, scale);
+            }
+            else
+            {
+                // No box to judge by: its points, meshed as the writer will mesh it. One that can't be meshed can't be judged,
+                // and fails with its meshing's error (a part on a whole plane, which can't be meshed, was refused as
+                // reaching infinity, and a writer writes a part with no triangles without a word)
+                Result<ShapeMesh> meshed = Mesher.Mesh(placed, meshing);
+                if (!meshed.TryGetValue(out ShapeMesh? points))
+                {
+                    return meshed.Error;
+                }
+
+                furthest = 0;
+                foreach (Kerf.Geometry.Point3D p in points.GetPoints())
+                {
+                    furthest = Math.Max(furthest, Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))) * Math.Abs(scale));
+                }
             }
 
-            double furthest = box.IsInfinite ? double.PositiveInfinity
-                : new[] { box.Min.X, box.Min.Y, box.Min.Z, box.Max.X, box.Max.Y, box.Max.Z }.Max(v => Math.Abs(v)) * Math.Abs(scale);
             return furthest > Stl.MaxCoordinate
                 ? Diagnostic.Error(Stl.OutOfRange, FormattableString.Invariant(
                     $"{node.Name ?? "A part"} reaches {furthest:G} from the origin in the {format} file's unit, past the {Stl.MaxCoordinate:G} a mesh file may hold and Kerf reads back, so it isn't written."))
@@ -84,7 +110,7 @@ internal static class ExchangeTree
         Placement inner = placement * node.Placement;
         foreach (ModelNode child in node.Children)
         {
-            if (OutOfRange(child, inner, scale, format) is { } failure)
+            if (OutOfRange(child, inner, scale, format, meshing) is { } failure)
             {
                 return failure;
             }
@@ -93,7 +119,11 @@ internal static class ExchangeTree
         return null;
     }
 
-    /// <summary>A mesh's first coordinate past <see cref="Stl.MaxCoordinate"/> once scaled, as <see cref="OutOfRange(IReadOnlyList{ModelNode}, double, string)"/>.</summary>
+    // The furthest a box reaches from the origin along an axis, scaled
+    private static double Furthest(in Kerf.Geometry.BoundingBox box, double scale) =>
+        new[] { box.Min.X, box.Min.Y, box.Min.Z, box.Max.X, box.Max.Y, box.Max.Z }.Max(v => Math.Abs(v)) * Math.Abs(scale);
+
+    /// <summary>A mesh's first coordinate past <see cref="Stl.MaxCoordinate"/> once scaled, as <see cref="OutOfRange(IReadOnlyList{ModelNode}, double, string, MeshOptions)"/>.</summary>
     public static Diagnostic? OutOfRange(TriangleMesh mesh, double scale, string format, string? name)
     {
         ReadOnlySpan<double> p = mesh.Positions.Span;
