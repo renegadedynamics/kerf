@@ -308,7 +308,11 @@ public partial class ExchangeTests
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Equal(5, read.Value.Solids().Count);
         Assert.Equal("exchange.limit-exceeded", refused.Error!.Code.Value);
-        Assert.Contains("ReadLimits.MaxNodes", refused.Error.Message);
+        // Said as past a limit, naming the limit as this caller sets it (review 1, S5)
+        Assert.StartsWith("Could not import STEP data: it is past the import's limits. ", refused.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("(ImportLimits.MaxNodes)", refused.Error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("ReadLimits", refused.Error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("readable", refused.Error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

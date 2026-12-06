@@ -128,9 +128,12 @@ public static class Importers
     {
         if (read.Error is { } error)
         {
-            // Data refused for its references says so; other data that can't be read says which and why
+            // Data refused for its references says so; data past a limit says so, naming the limit as this caller sets it
+            // (Swarf's request 70, review 1); other data that can't be read says which and why
             if (error.Code.Value is "exchange.external-references")
                 return Result<ModelShape>.Failure(read.Diagnostics);
+            if (error.Code == LimitExceeded)
+                return Result<ModelShape>.Failure(error with { Message = $"Could not import {name}: it is past the import's limits. {AsImportLimits(error.Message)}" });
             return Result<ModelShape>.Failure(error with { Message = $"Could not import {name}: it isn't readable STEP data. {error.Message}" });
         }
         var root = read.Value;
@@ -276,6 +279,18 @@ public static class Importers
     }
 
     private static readonly DiagnosticCode LimitExceeded = new("exchange.limit-exceeded");
+
+    // The kernel's words name its ReadLimits; a caller of the importers sets ImportLimits, which has the same names for
+    // the limits it passes on (no name of theirs begins another's)
+    private static string AsImportLimits(string message)
+    {
+        foreach (string limit in (ReadOnlySpan<string>)["MaxBytes", "MaxEntities", "MaxDepth", "MaxTriangles", "MaxNodes", "MaxExpandedShapes"])
+        {
+            message = message.Replace($"ReadLimits.{limit}", $"ImportLimits.{limit}", StringComparison.Ordinal);
+        }
+
+        return message;
+    }
 
     // The stream's bytes, or null past the limit
     private static byte[]? ReadAll(Stream stream, long maxBytes, CancellationToken cancellationToken)
