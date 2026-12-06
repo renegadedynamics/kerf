@@ -480,6 +480,7 @@ public static class MeasureOperations
         }
 
         options ??= MassOptions.Default;
+        Shape measured = shape;
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options.ParallelVolumes);
         var props = new Properties();
         switch (dimension)
@@ -487,16 +488,19 @@ public static class MeasureOperations
             case Dimension.Length:
                 MassPropertiesBuilder.LinearProperties(shape, props, options.SkipShared, options.UseTriangulation, settled: true);
                 break;
-            case Dimension.Area when options.Tolerance > 0 && !options.UseTriangulation:
-                Confirmed(MassPropertiesBuilder.SurfaceProperties(shape, props, options.Tolerance, options.SkipShared, massOnly, closeGaps: true,
-                                                                  confirm: true), shape, dimension, options, massOnly);
+            case Dimension.Area when options.Tolerance > 0:
+                // A face that carries a mesh is measured on it with UseTriangulation; any other as the tolerance says (decision 5404)
+                props = Settled(shape, dimension, options, massOnly, (p, tolerance) =>
+                    MassPropertiesBuilder.SurfaceProperties(measured, p, tolerance, options.SkipShared, massOnly, closeGaps: true, confirm: true,
+                                                            useTriangulation: options.UseTriangulation));
                 break;
             case Dimension.Area:
                 MassPropertiesBuilder.SurfaceProperties(shape, props, options.SkipShared, options.UseTriangulation, closeGaps: true);
                 break;
-            case Dimension.Volume when options.Tolerance > 0 && !options.UseTriangulation:
-                Confirmed(MassPropertiesBuilder.VolumeProperties(shape, props, options.Tolerance, options.OnlyClosed, options.SkipShared, massOnly,
-                                                                 closeGaps: true, confirm: true), shape, dimension, options, massOnly);
+            case Dimension.Volume when options.Tolerance > 0:
+                props = Settled(shape, dimension, options, massOnly, (p, tolerance) =>
+                    MassPropertiesBuilder.VolumeProperties(measured, p, tolerance, options.OnlyClosed, options.SkipShared, massOnly, closeGaps: true, confirm: true,
+                                                           useTriangulation: options.UseTriangulation));
                 break;
             case Dimension.Volume:
                 MassPropertiesBuilder.VolumeProperties(shape, props, options.OnlyClosed, options.SkipShared, options.UseTriangulation, closeGaps: true);
@@ -507,6 +511,46 @@ public static class MeasureOperations
 
         return props;
     }
+
+    // How many times finer than asked the whole may be measured again (decision 5403): ten, a hundred, a thousand
+    private const int SettleLevels = 3;
+
+    /// <summary>
+    /// The measure to <paramref name="options"/>' tolerance of the whole (decision 5403), integrating with
+    /// <paramref name="integrate"/> at a tolerance and returning its error. Each face is confirmed to the tolerance of its own
+    /// figure (decision 2456), but faces' volumes about a point can cancel, and a face's figure near nought is confirmed against
+    /// the most it could be: the faces' doubts (each one's difference from the figure that confirmed it) can add up to more than
+    /// the tolerance of the whole (a loft crater's offset, 2.1e-6 at 1e-6). Kept where they add up to at most half the tolerance
+    /// of the whole (or 5e-10, where the tolerance is finer than 1e-9: faces are confirmed to 1e-10 at the finest); otherwise
+    /// measured again ten times finer, up to a thousand times, and unconfirmed if that doesn't settle it.
+    /// </summary>
+    private static Properties Settled(in Shape shape, Dimension dimension, MassOptions options, bool massOnly,
+                                      Func<Properties, double, double> integrate)
+    {
+        double target = 0.5 * Math.Max(options.Tolerance, 10 * MassPropertiesBuilder.ConfirmFloor), tolerance = options.Tolerance;
+        for (int level = 0; ; level++)
+        {
+            var props = new Properties();
+            Confirmed(integrate(props, tolerance), shape, dimension, options with { Tolerance = tolerance }, massOnly);
+            if (!s_settleNothing && props.Doubt <= target * Math.Abs(props.Mass()))
+            {
+                return props;
+            }
+
+            if (level == SettleLevels)
+            {
+                string what = dimension == Dimension.Area ? "area" : "volume";
+                throw new UnconfirmedMeasureException(Diagnostic.Error(Unconfirmed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"The {what} couldn't be confirmed to {options.Tolerance:G3}: its faces' figures, each confirmed, could add up to {props.Doubt / Math.Abs(props.Mass()):G3} of the whole at {tolerance:G3}, where the faces cancel or one is near nought.")));
+            }
+
+            tolerance *= 0.1;
+        }
+    }
+
+    /// <summary>For tests: the whole is never settled on this thread, as where the faces' doubts don't add up (decision 5403).</summary>
+    [ThreadStatic]
+    internal static bool s_settleNothing;
 
     /// <summary>For tests: every confirmation on this thread fails, as where nothing confirms a face (decision 2460).</summary>
     [ThreadStatic]

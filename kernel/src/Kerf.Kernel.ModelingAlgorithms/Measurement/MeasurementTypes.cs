@@ -26,13 +26,17 @@ public sealed record MassOptions
     public static MassOptions Default { get; } = new();
 
     /// <summary>
-    /// More than zero for adaptive integration to this relative error of each face's contribution, which is the default,
-    /// at 1e-6; zero for OCCT's fixed Gauss integration, which is cheaper on analytic faces and several per cent out on
-    /// faces bounded by a walked intersection, or on swept and B-spline faces. Areas and volumes only: lengths ignore it.
-    /// A face that isn't a plane, cylinder, cone, sphere or torus is integrated again ten times finer, and the finer taken
-    /// where the two differ by more than this (or 1e-10, where this is finer); where no integration down to 1e-4 of this
-    /// confirms one, or a face's boundary can't be read, the measure fails with <c>measurement.unconfirmed</c> rather than
-    /// give a number not known to this precision (decisions 2456, 2460).
+    /// More than zero for adaptive integration to this relative error, which is the default, at 1e-6; zero for OCCT's fixed
+    /// Gauss integration, which is cheaper on analytic faces and several per cent out on faces bounded by a walked
+    /// intersection, or on swept and B-spline faces (more than 20% where a spline has a short span). Areas and volumes only:
+    /// lengths ignore it. The integration breaks at every knot of a face's surface, its basis and its boundary, and where the
+    /// boundary crosses the surface's spans (decision 5401). A face that isn't a plane, cylinder, cone, sphere or torus is
+    /// integrated again ten times finer, and the finer taken where the two differ by more than this (or 1e-10, where this is
+    /// finer), centre and inertia too where they're wanted; the whole is measured again finer where the faces' differences
+    /// could add up to more than half of this of the whole (5e-10 where this is finer than 1e-9). Where no integration down
+    /// to 1e-4 of this confirms a face, or a face's boundary can't be read, or the whole doesn't settle a thousand times
+    /// finer, the measure fails with <c>measurement.unconfirmed</c> rather than give a number not known to this precision
+    /// (decisions 2456, 2460, 5402, 5403).
     /// </summary>
     public double Tolerance
     {
@@ -43,7 +47,8 @@ public sealed record MassOptions
     /// <summary>Count a sub-shape met again (the same face, edge or shell) once.</summary>
     public bool SkipShared { get; init; }
 
-    /// <summary>Measure faces and edges that carry a stored mesh on the mesh, whatever <see cref="Tolerance"/> says.</summary>
+    /// <summary>Measure faces and edges that carry a stored mesh on the mesh, whatever <see cref="Tolerance"/> says; the faces
+    /// that carry none are measured as <see cref="Tolerance"/> says (decision 5404).</summary>
     public bool UseTriangulation { get; init; }
 
     /// <summary>For volumes: count only the closed shells.</summary>

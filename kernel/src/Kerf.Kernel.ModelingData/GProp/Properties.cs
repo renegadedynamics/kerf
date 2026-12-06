@@ -36,6 +36,13 @@ internal class Properties
     /// <summary>Quadratic moments of inertia at <see cref="_loc"/>.</summary>
     protected Matrix3x3 _inertia;
 
+    /// <summary>
+    /// Kerf (decision 5403): how far the mass may be from the truth, as the integrations that confirmed it said: the sum, over
+    /// what was added, of each face's difference from the integration ten times finer that confirmed it. Zero where nothing
+    /// was confirmed (closed forms, meshes, elementary faces and OCCT's fixed points).
+    /// </summary>
+    internal double Doubt;
+
     /// <summary>An empty system; the origin is the reference point.</summary>
     public Properties()
     {
@@ -64,6 +71,7 @@ internal class Properties
         _loc = other._loc;
         _dim = other._dim;
         _inertia = other._inertia;
+        Doubt = other.Doubt;
     }
 
     /// <summary>
@@ -76,6 +84,7 @@ internal class Properties
         _loc = other._loc;
         _dim = other._dim;
         _inertia = other._inertia;
+        Doubt = other.Doubt;
     }
 
     /// <summary>Adds to the mass alone, for a caller that wants nothing else: the centre and inertia no longer mean anything.</summary>
@@ -93,6 +102,7 @@ internal class Properties
         {
             throw new DomainErrorException();
         }
+        Doubt += item.Doubt * density;
         if (_loc.DistanceTo(item._loc) <= Constants.Resolution())
         {
             Xyz gxyz = (item._g.XYZ()).Multiplied(item._dim * density);
