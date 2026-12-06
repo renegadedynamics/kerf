@@ -168,6 +168,58 @@ public class OffsetPointWayTests
         Assert.Equal(PointWay.Towards, Offset.WayAtItsPoint((Face)face.Reversed(), offset));
     }
 
+    // Review 5's dimple: the meridian line (0, 10) to (10, 0) as a cubic B-spline whose knots are a 640th apart within one 64th,
+    // three poles there moved across it, so it turns one way and back (a radius of curvature of 0.163 or 0.0245) between two
+    // of the 64 points the bend rule read: read away and built off by up to 0.099, silently. Read on each knot span, the bend
+    // is found (decision 5304): not round
+    [Theory]
+    [InlineData(2.5 / 64, 0.02)]
+    [InlineData(31.5 / 64, -0.02)]
+    [InlineData(62.5 / 64, 0.003)]
+    [InlineData(62.5 / 64, -0.003)]
+    public void A_dimple_between_the_bend_rules_points_is_found_on_its_knot_spans(double centre, double amplitude)
+    {
+        var inner = new List<double>();
+        for (int i = 1; i < 64; i++)
+        {
+            if (Math.Abs(i / 64.0 - centre) > 0.5 / 64)
+            {
+                inner.Add(i / 64.0);
+            }
+        }
+        for (int i = -4; i <= 4; i++)
+        {
+            inner.Add(centre + i * 0.1 / 64);
+        }
+        double[] knots = [0, .. inner.Where(x => x > 0 && x < 1).Distinct().Order(), 1];
+        var flat = new List<double> { 0, 0, 0 };
+        flat.AddRange(knots);
+        flat.AddRange([1, 1, 1]);
+        int n = flat.Count - 4;
+        var poles = new Point3D[n];
+        for (int i = 0; i < n; i++)
+        {
+            double g = (flat[i + 1] + flat[i + 2] + flat[i + 3]) / 3;
+            poles[i] = new Point3D(10 * g, 0, 10 - 10 * g);
+        }
+        var inside = Enumerable.Range(0, n).Where(i => flat[i] >= centre - 0.41 / 64 && flat[i + 4] <= centre + 0.41 / 64).ToList();
+        int mid = inside[inside.Count / 2];
+        double[] shape = [0.5, 1, 0.5];
+        for (int k = -1; k <= 1; k++)
+        {
+            Point3D q = poles[mid + k];
+            double a = amplitude * shape[k + 1] * Math.Sqrt(0.5);
+            poles[mid + k] = new Point3D(q.X + a, 0, q.Z + a);
+        }
+        int[] mults = [4, .. Enumerable.Repeat(1, knots.Length - 2), 4];
+        var curve = new BSplineCurve3D(poles, knots, mults, 3);
+        Wire wire = ShapeFactory.FromEdges([ShapeFactory.FromCurve(curve).Value, Line(10, 0, 0, 0), Line(0, 0, 0, 10)]).Value;
+        Shape solid = ShapeFactory.FromWire(wire, onlyPlane: true).Value.Revolve(Z).Value.Shape.AllSolids().Single();
+
+        Assert.Equal(PointWay.NotRound, Offset.WayAtItsPoint(Pointed(solid), 0.3));
+        Assert.Equal(PointWay.NotRound, Offset.WayAtItsPoint(Pointed(solid), 1));
+    }
+
     [Fact]
     public void A_rational_tip_with_a_weight_near_nought_is_not_round()
     {
@@ -176,7 +228,9 @@ public class OffsetPointWayTests
         Face face = Pointed(Revolved([1, 1e-4, 1], (0, 10), (6, 6), (10, 0)));
         Assert.Equal(PointWay.NotRound, Offset.WayAtItsPoint(face, 0.3));
         Assert.Equal(PointWay.NotRound, Offset.WayAtItsPoint(face, 1));
-        Assert.Equal(PointWay.Towards, Offset.WayAtItsPoint(face, -0.3));
+        // Inwards its offset turns round within a millionth of the face of the point, so isn't whole there: unread (decision
+        // 5302; it was read towards its axis, and the offset failed, engine.undefined-value)
+        Assert.Equal(PointWay.Unread, Offset.WayAtItsPoint(face, -0.3));
         // With a weight of 0.5 it is round and gently bent: read away
         Assert.Equal(PointWay.Away, Offset.WayAtItsPoint(Pointed(Revolved([1, 0.5, 1], (0, 10), (6, 6), (10, 0))), 1));
     }

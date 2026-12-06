@@ -186,7 +186,8 @@ internal static class StepToGeom
         // a negative count (decision 1966)
         if (sc is StepBSplineCurve spline && spline.Degree() >= 1 && spline.NbControlPointsList() <= spline.Degree())
         {
-            return null;
+            return Refuse<BoundedCurve3D>(sc, System.FormattableString.Invariant(
+                $"A B-spline curve of degree {spline.Degree()} has {spline.NbControlPointsList()} poles, fewer than its degree needs"));
         }
         if (sc is StepBSplineCurveWithKnotsAndRationalBSplineCurve)
         {
@@ -209,7 +210,7 @@ internal static class StepToGeom
             int degree = bzC.Degree();
             if (degree < 1 || degree > BSplineCurve3D.MaxDegree)
             {
-                return null;
+                return Refuse<BoundedCurve3D>(sc, System.FormattableString.Invariant($"The degree of a B-spline curve is {degree}, outside 1 to {BSplineCurve3D.MaxDegree}"));
             }
             StepBSplineCurveWithKnots bspl = new StepBSplineCurveWithKnots();
             bspl.SetDegree(degree);
@@ -227,7 +228,7 @@ internal static class StepToGeom
             bspl.SetKnotMultiplicities(kmult);
             bspl.SetKnots(knots);
 
-            return MakeBSplineCurve(bspl, localFactors);
+            return MakeBSplineCurve(bspl, localFactors, sc);
         }
 
         if (sc is StepUniformCurve)
@@ -236,7 +237,7 @@ internal static class StepToGeom
             int degree = uc.Degree();
             if (degree < 1 || degree > BSplineCurve3D.MaxDegree)
             {
-                return null;
+                return Refuse<BoundedCurve3D>(sc, System.FormattableString.Invariant($"The degree of a B-spline curve is {degree}, outside 1 to {BSplineCurve3D.MaxDegree}"));
             }
             StepBSplineCurveWithKnots bspl = new StepBSplineCurveWithKnots();
             bspl.SetDegree(degree);
@@ -257,7 +258,7 @@ internal static class StepToGeom
             bspl.SetKnotMultiplicities(kmult);
             bspl.SetKnots(knots);
 
-            return MakeBSplineCurve(bspl, localFactors);
+            return MakeBSplineCurve(bspl, localFactors, sc);
         }
 
         if (sc is StepQuasiUniformCurve)
@@ -266,7 +267,7 @@ internal static class StepToGeom
             int degree = quc.Degree();
             if (degree < 1 || degree > BSplineCurve3D.MaxDegree)
             {
-                return null;
+                return Refuse<BoundedCurve3D>(sc, System.FormattableString.Invariant($"The degree of a B-spline curve is {degree}, outside 1 to {BSplineCurve3D.MaxDegree}"));
             }
             StepBSplineCurveWithKnots bspl = new StepBSplineCurveWithKnots();
             bspl.SetDegree(degree);
@@ -289,7 +290,7 @@ internal static class StepToGeom
             bspl.SetKnotMultiplicities(kmult);
             bspl.SetKnots(knots);
 
-            return MakeBSplineCurve(bspl, localFactors);
+            return MakeBSplineCurve(bspl, localFactors, sc);
         }
 
         if (sc is StepUniformCurveAndRationalBSplineCurve)
@@ -298,7 +299,7 @@ internal static class StepToGeom
             int degree = ruc.Degree();
             if (degree < 1 || degree > BSplineCurve3D.MaxDegree)
             {
-                return null;
+                return Refuse<BoundedCurve3D>(sc, System.FormattableString.Invariant($"The degree of a B-spline curve is {degree}, outside 1 to {BSplineCurve3D.MaxDegree}"));
             }
             StepBSplineCurveWithKnotsAndRationalBSplineCurve rbspl = new StepBSplineCurveWithKnotsAndRationalBSplineCurve();
 
@@ -324,7 +325,7 @@ internal static class StepToGeom
                        StepKnotType.KtUnspecified,
                        ruc.WeightsData());
 
-            return MakeBSplineCurve(rbspl, localFactors);
+            return MakeBSplineCurve(rbspl, localFactors, sc);
         }
 
         if (sc is StepQuasiUniformCurveAndRationalBSplineCurve)
@@ -333,7 +334,7 @@ internal static class StepToGeom
             int degree = rquc.Degree();
             if (degree < 1 || degree > BSplineCurve3D.MaxDegree)
             {
-                return null;
+                return Refuse<BoundedCurve3D>(sc, System.FormattableString.Invariant($"The degree of a B-spline curve is {degree}, outside 1 to {BSplineCurve3D.MaxDegree}"));
             }
             StepBSplineCurveWithKnotsAndRationalBSplineCurve rbspl = new StepBSplineCurveWithKnotsAndRationalBSplineCurve();
 
@@ -360,7 +361,7 @@ internal static class StepToGeom
                        StepKnotType.KtUnspecified,
                        rquc.WeightsData());
 
-            return MakeBSplineCurve(rbspl, localFactors);
+            return MakeBSplineCurve(rbspl, localFactors, sc);
         }
 
         if (sc is StepPolyline)
@@ -417,7 +418,8 @@ internal static class StepToGeom
             && (spline.UDegree() < 1 || spline.UDegree() > BSplineSurface.MaxDegree || spline.VDegree() < 1 || spline.VDegree() > BSplineSurface.MaxDegree
                 || spline.NbControlPointsListI() <= spline.UDegree() || spline.NbControlPointsListJ() <= spline.VDegree()))
         {
-            return null;
+            return Refuse<BoundedSurface>(ss, System.FormattableString.Invariant(
+                $"A B-spline surface of degrees {spline.UDegree()} and {spline.VDegree()} with {spline.NbControlPointsListI()} by {spline.NbControlPointsListJ()} poles isn't a spline's: a degree is outside 1 to {BSplineSurface.MaxDegree}, or there are fewer poles than it needs"));
         }
         if (ss is StepBSplineSurfaceWithKnotsAndRationalBSplineSurface)
         {
@@ -464,7 +466,7 @@ internal static class StepToGeom
             bspl.SetUKnots(uKnots);
             bspl.SetVKnots(vKnots);
 
-            return MakeBSplineSurface(bspl, localFactors);
+            return MakeBSplineSurface(bspl, localFactors, ss);
         }
 
         if (ss is StepUniformSurface)
@@ -503,7 +505,7 @@ internal static class StepToGeom
             bspl.SetVMultiplicities(vKmult);
             bspl.SetVKnots(vKnots);
 
-            return MakeBSplineSurface(bspl, localFactors);
+            return MakeBSplineSurface(bspl, localFactors, ss);
         }
 
         if (ss is StepQuasiUniformSurface)
@@ -546,7 +548,7 @@ internal static class StepToGeom
             bspl.SetVMultiplicities(vKmult);
             bspl.SetVKnots(vKnots);
 
-            return MakeBSplineSurface(bspl, localFactors);
+            return MakeBSplineSurface(bspl, localFactors, ss);
         }
 
         if (ss is StepUniformSurfaceAndRationalBSplineSurface)
@@ -590,7 +592,7 @@ internal static class StepToGeom
                        StepKnotType.KtUnspecified,
                        rus.WeightsData());
 
-            return MakeBSplineSurface(rbspl, localFactors);
+            return MakeBSplineSurface(rbspl, localFactors, ss);
         }
 
         if (ss is StepQuasiUniformSurfaceAndRationalBSplineSurface)
@@ -637,7 +639,7 @@ internal static class StepToGeom
                        vKnots,
                        StepKnotType.KtUnspecified,
                        rqus.WeightsData());
-            return MakeBSplineSurface(rbspl, localFactors);
+            return MakeBSplineSurface(rbspl, localFactors, ss);
         }
 
         return null;
@@ -651,95 +653,239 @@ internal static class StepToGeom
     // (its two instantiations: OCCT's template over the point, curve and maker types)
     //=============================================================================
 
-    // The knots and multiplicities of a B-spline curve with its repeated knots merged and its end multiplicities
-    // capped at Degree + 1 (the template's common part); null when the curve can't be made.
-    private static bool MakeBSplineCurveKnots(StepBSplineCurve stepGeom_BSplineCurve,
-                                              out StepBSplineCurveWithKnots aBSplineCurveWithKnots,
-                                              out StepBSplineCurveWithKnotsAndRationalBSplineCurve aBSplineCurveWithKnotsAndRationalBSplineCurve,
-                                              out NCollection_Array1<double> aUniqueKnots,
-                                              out NCollection_Array1<int> aUniqueKnotMultiplicities,
-                                              out int aFirstMuultypisityDifference,
-                                              out int aLastMuultypisityDifference)
+    // The checks of a B-spline's data before it is made: upstream's for curves (573b4be651, OCCT 8.0.2's
+    // MakeBSplineCurveCommon), and Kerf's for surfaces and for the reasons said (decision 5701). OCCT 8.0.1 merged knots
+    // that go down into the one before, ignored knots past the multiplicities and weights past the poles, and made curves
+    // of infinite knots, poles or weights, so that a part read as another, valid, solid, or a free curve with a length of
+    // NaN, without a word. Each check refuses the spline, noting why for the read to name it (EntityRefusals): a curve's
+    // 3D and 2D forms, a surface's U and V directions, and the Bezier, uniform and quasi-uniform forms converted to them
+    // share these, so that each check is made in one place.
+
+    // A coordinate, knot or weight: finite and short of Precision's infinite (upstream's isValidReal); a free point's
+    // too (ImportBuilder), so that one limit holds for every coordinate read
+    internal static bool IsValidReal(double value) => double.IsFinite(value) && !global::Kerf.Engine.Foundation.Precision.IsInfinite(value);
+
+    private static string Number(double value) =>
+        double.IsNaN(value) ? "not a number"
+        : double.IsPositiveInfinity(value) ? "infinite"
+        : double.IsNegativeInfinity(value) ? "minus infinite"
+        : value.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+
+    // A pole of a spline, or a point of a polyline, that isn't finite (upstream's isValidPoint): why, or null
+    private static string PointRefusal(in Point3D point, string what) =>
+        IsValidReal(point.X) && IsValidReal(point.Y) && IsValidReal(point.Z) ? null
+        : $"A {what} is at ({Number(point.X)}, {Number(point.Y)}, {Number(point.Z)})";
+
+    private static string PointRefusal(in Point2D point, string what) =>
+        IsValidReal(point.X) && IsValidReal(point.Y) ? null : $"A {what} is at ({Number(point.X)}, {Number(point.Y)})";
+
+    // Refuses the spline, noting why (a sentence without its full stop) against the entity of the data it was read from:
+    // the converted form's own entity for a Bezier, uniform or quasi-uniform spline. Null.
+    private static T Refuse<T>(Transient named, string why) where T : class
     {
-        aBSplineCurveWithKnotsAndRationalBSplineCurve = null;
-        aUniqueKnots = null;
-        aUniqueKnotMultiplicities = null;
-        aFirstMuultypisityDifference = 0;
-        aLastMuultypisityDifference = 0;
+        EntityRefusals.Note(named, why);
+        return null;
+    }
 
-        if (stepGeom_BSplineCurve is StepBSplineCurveWithKnotsAndRationalBSplineCurve)
+    // The knots of one direction of a B-spline, each knot within the merge's tolerance of the last kept merged into it and
+    // its multiplicity added (each sum capped at `cap`, past what the poles can use, so that none overflows: upstream's);
+    // null, or why the data can't be a spline's knots: knots or multiplicities missing, or of different counts (OCCT
+    // ignored the knots past the multiplicities), none, a multiplicity of 0 or less, a knot that isn't finite, knots that
+    // go down by more than the merge's tolerance (OCCT added such a knot to the one before; upstream refuses any fall,
+    // and Kerf one within the tolerance takes as the same knot, as the merge does), or a single knot after the merge.
+    private static string MergeKnots(NCollection_HArray1<double> knots, NCollection_HArray1<int> multiplicities, long cap, string what,
+                                     out NCollection_Array1<double> uniqueKnots, out NCollection_Array1<int> uniqueMultiplicities)
+    {
+        uniqueKnots = null;
+        uniqueMultiplicities = null;
+        if (knots is null || multiplicities is null)
         {
-            aBSplineCurveWithKnotsAndRationalBSplineCurve = stepGeom_BSplineCurve as StepBSplineCurveWithKnotsAndRationalBSplineCurve;
-            aBSplineCurveWithKnots = aBSplineCurveWithKnotsAndRationalBSplineCurve.BSplineCurveWithKnots();
+            return $"The knots or multiplicities of {what} are missing";
         }
-        else
+        int count = multiplicities.Length();
+        if (knots.Length() != count)
         {
-            aBSplineCurveWithKnots = stepGeom_BSplineCurve as StepBSplineCurveWithKnots;
+            return System.FormattableString.Invariant($"The knots of {what} number {knots.Length()} for {count} multiplicities");
+        }
+        if (count == 0)
+        {
+            return $"There are no knots in {what}";
         }
 
-        int degree = aBSplineCurveWithKnots.Degree();
-        int nbKnots = aBSplineCurveWithKnots.KnotMultiplicityCount;
-
-        NCollection_HArray1<int> knotMultiplicities = aBSplineCurveWithKnots.KnotMultiplicities();
-        NCollection_HArray1<double> knots = aBSplineCurveWithKnots.Knots();
-
-        // Count number of unique knots
-        int nbUniqueKnots = 0;
-        double lastKnot = RealFirst();
-        for (int i = 1; i <= nbKnots; ++i)
+        var values = new List<double>(count);
+        var sums = new List<long>(count);
+        for (int i = 0; i < count; i++)
         {
-            if (knots.Value(i) - lastKnot > Epsilon(Math.Abs(lastKnot)))
+            double knot = knots.At(i);
+            int multiplicity = multiplicities.At(i);
+            if (multiplicity <= 0)
             {
-                nbUniqueKnots++;
-                lastKnot = knots.Value(i);
+                return System.FormattableString.Invariant($"A multiplicity of {what} is {multiplicity}");
             }
-        }
-        if (nbUniqueKnots <= 1)
-        {
-            return false;
-        }
-        aUniqueKnots = new NCollection_Array1<double>(1, nbUniqueKnots);
-        aUniqueKnotMultiplicities = new NCollection_Array1<int>(1, nbUniqueKnots);
-        lastKnot = knots.Value(1);
-        aUniqueKnots.SetValue(1, knots.Value(1));
-        aUniqueKnotMultiplicities.SetValue(1, knotMultiplicities.Value(1));
-        int knotPosition = 1;
-        for (int i = 2; i <= nbKnots; i++)
-        {
-            if (knots.Value(i) - lastKnot > Epsilon(Math.Abs(lastKnot)))
+            if (!IsValidReal(knot))
             {
-                knotPosition++;
-                aUniqueKnots.SetValue(knotPosition, knots.Value(i));
-                aUniqueKnotMultiplicities.SetValue(knotPosition, knotMultiplicities.Value(i));
-                lastKnot = knots.Value(i);
+                return $"A knot of {what} is {Number(knot)}";
+            }
+            if (i > 0)
+            {
+                double before = knots.At(i - 1);
+                if (before - knot > Epsilon(Math.Abs(before)))
+                {
+                    return $"The knots of {what} go down ({Number(before)} then {Number(knot)})";
+                }
+            }
+            // OCCT's merge: a knot is new when past the last kept by more than its Epsilon
+            if (i == 0 || knot - values[^1] > Epsilon(Math.Abs(values[^1])))
+            {
+                values.Add(knot);
+                sums.Add(Math.Min(multiplicity, cap));
             }
             else
             {
-                // Knot not unique, increase multiplicity
-                int currentMultiplicity = aUniqueKnotMultiplicities.Value(knotPosition);
-                aUniqueKnotMultiplicities.SetValue(knotPosition, currentMultiplicity + knotMultiplicities.Value(i));
+                sums[^1] = Math.Min(sums[^1] + multiplicity, cap);
             }
         }
+        if (values.Count <= 1)
+        {
+            return $"The knots of {what} span nothing";
+        }
 
+        uniqueKnots = new NCollection_Array1<double>(1, values.Count);
+        uniqueMultiplicities = new NCollection_Array1<int>(1, values.Count);
+        for (int i = 0; i < values.Count; i++)
+        {
+            uniqueKnots.SetValue(i + 1, values[i]);
+            uniqueMultiplicities.SetValue(i + 1, (int)sums[i]);
+        }
+        return null;
+    }
+
+    // A weight: positive and finite (upstream's; a curve's constructor refuses one at most gp::Resolution())
+    private static string WeightRefusal(double weight, string what) =>
+        IsValidReal(weight) && weight > Constants.Resolution() ? null : $"A weight of {what} is {Number(weight)}";
+
+    // What the 3D and 2D forms of a B-spline curve share (the template's common part): the data checked (decision 5701),
+    // its knots merged, its end multiplicities capped at Degree + 1 and the poles past them dropped, whether it is
+    // periodic, and its weights kept
+    private sealed class CurveData
+    {
+        public int Degree;
+        public NCollection_HArray1<StepCartesianPoint> ControlPoints;
+        public int FirstExcess;
+        public int LastExcess;
+        public NCollection_Array1<double> Knots;
+        public NCollection_Array1<int> Multiplicities;
+        public bool Periodic;
+        public NCollection_Array1<double> Weights; // null for a curve that isn't rational
+
+        public int PoleCount => ControlPoints.Length() - FirstExcess - LastExcess;
+    }
+
+    // The common part, or null where the curve can't be made, its refusal noted against `named`
+    private static CurveData MakeBSplineCurveData(StepBSplineCurve stepGeom_BSplineCurve, Transient named, int maxDegree)
+    {
+        const string what = "a B-spline curve";
+        if (stepGeom_BSplineCurve is null)
+        {
+            return null;
+        }
+
+        StepBSplineCurveWithKnotsAndRationalBSplineCurve rational = stepGeom_BSplineCurve as StepBSplineCurveWithKnotsAndRationalBSplineCurve;
+        StepBSplineCurveWithKnots withKnots = rational is not null ? rational.BSplineCurveWithKnots() : stepGeom_BSplineCurve as StepBSplineCurveWithKnots;
+        if (withKnots is null)
+        {
+            return Refuse<CurveData>(named, $"There are no knots in {what}");
+        }
+
+        int degree = withKnots.Degree();
+        NCollection_HArray1<StepCartesianPoint> controlPoints = withKnots.ControlPointsList();
+        if (controlPoints is null)
+        {
+            return Refuse<CurveData>(named, $"There are no poles in {what}");
+        }
+        if (degree < 1 || degree > maxDegree)
+        {
+            return Refuse<CurveData>(named, System.FormattableString.Invariant($"The degree of {what} is {degree}, outside 1 to {maxDegree}"));
+        }
+        int nbPoles = controlPoints.Length();
+        if (nbPoles <= degree)
+        {
+            return Refuse<CurveData>(named, System.FormattableString.Invariant($"A B-spline curve of degree {degree} has {nbPoles} poles, fewer than its degree needs"));
+        }
+
+        string why = MergeKnots(withKnots.Knots(), withKnots.KnotMultiplicities(), (long)nbPoles + degree + 1, what,
+                                out NCollection_Array1<double> uniqueKnots, out NCollection_Array1<int> multiplicities);
+        if (why is not null)
+        {
+            return Refuse<CurveData>(named, why);
+        }
+
+        // OCCT's: an end multiplicity past Degree + 1 is capped, and the poles it stands for past those are dropped
+        int nbUniqueKnots = uniqueKnots.Length();
+        long firstExcess = 0;
+        long lastExcess = 0;
         for (int i = 1; i <= nbUniqueKnots; ++i)
         {
-            int currentVal = aUniqueKnotMultiplicities.Value(i);
+            int currentVal = multiplicities.Value(i);
             if (currentVal > degree + 1)
             {
                 if (i == 1)
                 {
-                    aFirstMuultypisityDifference = currentVal - degree - 1;
+                    firstExcess = currentVal - degree - 1;
                 }
                 if (i == nbUniqueKnots)
                 {
-                    aLastMuultypisityDifference = currentVal - degree - 1;
+                    lastExcess = currentVal - degree - 1;
                 }
                 // OCCT_DEBUG output left out
                 currentVal = degree + 1;
             }
-            aUniqueKnotMultiplicities.SetValue(i, currentVal);
+            multiplicities.SetValue(i, currentVal);
         }
-        return true;
+        string unmatched = System.FormattableString.Invariant($"The multiplicities of {what} don't make a spline of degree {degree} from its {nbPoles} poles");
+        if (nbPoles - firstExcess - lastExcess <= degree)
+        {
+            return Refuse<CurveData>(named, unmatched);
+        }
+
+        var data = new CurveData
+        {
+            Degree = degree,
+            ControlPoints = controlPoints,
+            FirstExcess = (int)firstExcess,
+            LastExcess = (int)lastExcess,
+            Knots = uniqueKnots,
+            Multiplicities = multiplicities,
+            Periodic = ShouldBePeriodic(multiplicities, nbPoles, degree),
+        };
+        // The constructor's own count (upstream checks it before, by BSplCLib::NbPoles): a refusal rather than its throw
+        if (global::Kerf.Engine.Geometry.Splines.BSplCLib.NbPoles(degree, data.Periodic, multiplicities) != data.PoleCount)
+        {
+            return Refuse<CurveData>(named, unmatched);
+        }
+
+        if (rational is not null)
+        {
+            NCollection_HArray1<double> weights = rational.WeightsData();
+            int nbWeights = weights is null ? 0 : weights.Length();
+            if (nbWeights != nbPoles)
+            {
+                return Refuse<CurveData>(named, System.FormattableString.Invariant($"A B-spline curve has {nbWeights} weights for {nbPoles} poles"));
+            }
+            for (int i = 0; i < nbPoles; i++)
+            {
+                if (WeightRefusal(weights.At(i), what) is { } bad)
+                {
+                    return Refuse<CurveData>(named, bad);
+                }
+            }
+            data.Weights = new NCollection_Array1<double>(1, data.PoleCount);
+            for (int i = 1; i <= data.PoleCount; ++i)
+            {
+                data.Weights.SetValue(i, weights.At(data.FirstExcess + i - 1));
+            }
+        }
+        return data;
     }
 
     // Does the curve descriptor LOOK like a periodic descriptor? (the template's common part)
@@ -770,73 +916,47 @@ internal static class StepToGeom
         return shouldBePeriodic;
     }
 
-    // The weights of the poles kept (the template's common part)
-    private static NCollection_Array1<double> UniqueWeights(StepBSplineCurveWithKnotsAndRationalBSplineCurve curve, int nbPoles,
-                                                            int aFirstMuultypisityDifference, int aLastMuultypisityDifference)
-    {
-        NCollection_HArray1<double> weights = curve.WeightsData();
-        NCollection_Array1<double> uniqueWeights =
-            new NCollection_Array1<double>(1, nbPoles - aFirstMuultypisityDifference - aLastMuultypisityDifference);
-        for (int i = 1 + aFirstMuultypisityDifference; i <= nbPoles - aLastMuultypisityDifference; ++i)
-        {
-            uniqueWeights.SetValue(i - aFirstMuultypisityDifference, weights.Value(i));
-        }
-        return uniqueWeights;
-    }
-
     //=============================================================================
     // Creation d' une BSplineCurve de Geom a partir d' une BSplineCurve de Step
     //=============================================================================
 
-    /// <summary>Converts a B-spline curve with knots (rational or not).</summary>
-    public static BSplineCurve3D? MakeBSplineCurve(StepBSplineCurve stepGeom_BSplineCurve, in Factors localFactors)
+    /// <summary>
+    /// Converts a B-spline curve with knots (rational or not); null where its data can't be a spline's (decision 5701:
+    /// knots that go down, knots, poles or weights that aren't finite, counts that don't match), the refusal noted for
+    /// the read in progress.
+    /// </summary>
+    public static BSplineCurve3D? MakeBSplineCurve(StepBSplineCurve stepGeom_BSplineCurve, in Factors localFactors) =>
+        MakeBSplineCurve(stepGeom_BSplineCurve, localFactors, stepGeom_BSplineCurve);
+
+    // As the public form, its refusals noted against `named`, the entity of the data the curve was converted from
+    private static BSplineCurve3D MakeBSplineCurve(StepBSplineCurve stepGeom_BSplineCurve, in Factors localFactors, Transient named)
     {
-        if (!MakeBSplineCurveKnots(stepGeom_BSplineCurve, out StepBSplineCurveWithKnots bSplineCurveWithKnots,
-                                   out StepBSplineCurveWithKnotsAndRationalBSplineCurve bSplineCurveWithKnotsAndRationalBSplineCurve,
-                                   out NCollection_Array1<double> uniqueKnots, out NCollection_Array1<int> uniqueKnotMultiplicities,
-                                   out int firstMuultypisityDifference, out int lastMuultypisityDifference))
+        const string what = "a B-spline curve";
+        CurveData data = MakeBSplineCurveData(stepGeom_BSplineCurve, named, BSplineCurve3D.MaxDegree);
+        if (data is null)
         {
             return null;
         }
 
-        int degree = bSplineCurveWithKnots.Degree();
-        int nbPoles = bSplineCurveWithKnots.NbControlPointsList();
-        NCollection_HArray1<StepCartesianPoint> controlPointsList = bSplineCurveWithKnots.ControlPointsList();
-        int summaryMuultypisityDifference = firstMuultypisityDifference + lastMuultypisityDifference;
-        int nbUniquePoles = nbPoles - summaryMuultypisityDifference;
-        if (nbUniquePoles <= 0)
+        NCollection_Array1<Point3D> poles = new NCollection_Array1<Point3D>(1, data.PoleCount);
+        for (int i = 1; i <= data.PoleCount; ++i)
         {
-            return null;
-        }
-        NCollection_Array1<Point3D> poles = new NCollection_Array1<Point3D>(1, nbPoles - summaryMuultypisityDifference);
-
-        for (int i = 1 + firstMuultypisityDifference; i <= nbPoles - lastMuultypisityDifference; ++i)
-        {
-            CartesianPoint? point = MakeCartesianPoint(controlPointsList.Value(i), localFactors);
-            if (point is not null)
+            CartesianPoint? point = MakeCartesianPoint(data.ControlPoints.At(data.FirstExcess + i - 1), localFactors);
+            if (point is null)
             {
-                Point3D gpPnt = point.Pnt();
-                poles.SetValue(i - firstMuultypisityDifference, gpPnt);
+                return Refuse<BSplineCurve3D>(named, $"A pole of {what} isn't a 3D point");
             }
-            else
+            Point3D gpPnt = point.Pnt();
+            if (PointRefusal(gpPnt, "pole of " + what) is { } far)
             {
-                return null;
+                return Refuse<BSplineCurve3D>(named, far);
             }
+            poles.SetValue(i, gpPnt);
         }
 
-        bool shouldBePeriodic = ShouldBePeriodic(uniqueKnotMultiplicities, nbPoles, degree);
-
-        BSplineCurve3D bSplineCurve;
-        if (stepGeom_BSplineCurve is StepBSplineCurveWithKnotsAndRationalBSplineCurve)
-        {
-            NCollection_Array1<double> uniqueWeights =
-                UniqueWeights(bSplineCurveWithKnotsAndRationalBSplineCurve, nbPoles, firstMuultypisityDifference, lastMuultypisityDifference);
-            bSplineCurve = new BSplineCurve3D(poles, uniqueWeights, uniqueKnots, uniqueKnotMultiplicities, degree, shouldBePeriodic);
-        }
-        else
-        {
-            bSplineCurve = new BSplineCurve3D(poles, uniqueKnots, uniqueKnotMultiplicities, degree, shouldBePeriodic);
-        }
+        BSplineCurve3D bSplineCurve = data.Weights is not null
+            ? new BSplineCurve3D(poles, data.Weights, data.Knots, data.Multiplicities, data.Degree, data.Periodic)
+            : new BSplineCurve3D(poles, data.Knots, data.Multiplicities, data.Degree, data.Periodic);
 
         // abv 04.07.00 CAX-IF TRJ4: trj4_k1_top-md-203.stp #716 (face #581):
         // force periodicity on closed curves
@@ -857,55 +977,38 @@ internal static class StepToGeom
     // BSplineCurveWithKnotsAndRationalBSplineCurve de Step
     //=============================================================================
 
-    /// <summary>Converts a B-spline curve with knots (rational or not) into a 2D curve.</summary>
+    /// <summary>
+    /// Converts a B-spline curve with knots (rational or not) into a 2D curve; null where its data can't be a spline's
+    /// (decision 5701), the refusal noted for the read in progress.
+    /// </summary>
     public static BSplineCurve2D? MakeBSplineCurve2d(StepBSplineCurve stepGeom_BSplineCurve, in Factors localFactors)
     {
-        if (!MakeBSplineCurveKnots(stepGeom_BSplineCurve, out StepBSplineCurveWithKnots bSplineCurveWithKnots,
-                                   out StepBSplineCurveWithKnotsAndRationalBSplineCurve bSplineCurveWithKnotsAndRationalBSplineCurve,
-                                   out NCollection_Array1<double> uniqueKnots, out NCollection_Array1<int> uniqueKnotMultiplicities,
-                                   out int firstMuultypisityDifference, out int lastMuultypisityDifference))
+        const string what = "a B-spline curve";
+        CurveData data = MakeBSplineCurveData(stepGeom_BSplineCurve, stepGeom_BSplineCurve, BSplineCurve2D.MaxDegree);
+        if (data is null)
         {
             return null;
         }
 
-        int degree = bSplineCurveWithKnots.Degree();
-        int nbPoles = bSplineCurveWithKnots.NbControlPointsList();
-        NCollection_HArray1<StepCartesianPoint> controlPointsList = bSplineCurveWithKnots.ControlPointsList();
-        int summaryMuultypisityDifference = firstMuultypisityDifference + lastMuultypisityDifference;
-        int nbUniquePoles = nbPoles - summaryMuultypisityDifference;
-        if (nbUniquePoles <= 0)
+        NCollection_Array1<Point2D> poles = new NCollection_Array1<Point2D>(1, data.PoleCount);
+        for (int i = 1; i <= data.PoleCount; ++i)
         {
-            return null;
-        }
-        NCollection_Array1<Point2D> poles = new NCollection_Array1<Point2D>(1, nbPoles - summaryMuultypisityDifference);
-
-        for (int i = 1 + firstMuultypisityDifference; i <= nbPoles - lastMuultypisityDifference; ++i)
-        {
-            CartesianPoint2? point = MakeCartesianPoint2d(controlPointsList.Value(i), localFactors);
-            if (point is not null)
+            CartesianPoint2? point = MakeCartesianPoint2d(data.ControlPoints.At(data.FirstExcess + i - 1), localFactors);
+            if (point is null)
             {
-                Point2D gpPnt = point.Pnt2d();
-                poles.SetValue(i - firstMuultypisityDifference, gpPnt);
+                return Refuse<BSplineCurve2D>(stepGeom_BSplineCurve, $"A pole of {what} isn't a 2D point");
             }
-            else
+            Point2D gpPnt = point.Pnt2d();
+            if (PointRefusal(gpPnt, "pole of " + what) is { } far)
             {
-                return null;
+                return Refuse<BSplineCurve2D>(stepGeom_BSplineCurve, far);
             }
+            poles.SetValue(i, gpPnt);
         }
 
-        bool shouldBePeriodic = ShouldBePeriodic(uniqueKnotMultiplicities, nbPoles, degree);
-
-        BSplineCurve2D bSplineCurve;
-        if (stepGeom_BSplineCurve is StepBSplineCurveWithKnotsAndRationalBSplineCurve)
-        {
-            NCollection_Array1<double> uniqueWeights =
-                UniqueWeights(bSplineCurveWithKnotsAndRationalBSplineCurve, nbPoles, firstMuultypisityDifference, lastMuultypisityDifference);
-            bSplineCurve = new BSplineCurve2D(poles, uniqueWeights, uniqueKnots, uniqueKnotMultiplicities, degree, shouldBePeriodic);
-        }
-        else
-        {
-            bSplineCurve = new BSplineCurve2D(poles, uniqueKnots, uniqueKnotMultiplicities, degree, shouldBePeriodic);
-        }
+        BSplineCurve2D bSplineCurve = data.Weights is not null
+            ? new BSplineCurve2D(poles, data.Weights, data.Knots, data.Multiplicities, data.Degree, data.Periodic)
+            : new BSplineCurve2D(poles, data.Knots, data.Multiplicities, data.Degree, data.Periodic);
 
         // abv 04.07.00 CAX-IF TRJ4: trj4_k1_top-md-203.stp #716 (face #581):
         // force periodicity on closed curves
@@ -926,9 +1029,16 @@ internal static class StepToGeom
     // BSplineSurface de Step
     //=============================================================================
 
-    /// <summary>Converts a B-spline surface with knots (rational or not).</summary>
-    public static BSplineSurface? MakeBSplineSurface(StepBSplineSurface ss, in Factors localFactors)
+    /// <summary>
+    /// Converts a B-spline surface with knots (rational or not); null where its data can't be a spline's (Kerf's checks,
+    /// a curve's in each direction, decision 5701), the refusal noted for the read in progress.
+    /// </summary>
+    public static BSplineSurface? MakeBSplineSurface(StepBSplineSurface ss, in Factors localFactors) => MakeBSplineSurface(ss, localFactors, ss);
+
+    // As the public form, its refusals noted against `named`, the entity of the data the surface was converted from
+    private static BSplineSurface MakeBSplineSurface(StepBSplineSurface ss, in Factors localFactors, Transient named)
     {
+        const string what = "a B-spline surface";
         int i, j;
         StepBSplineSurfaceWithKnots bs;
         StepBSplineSurfaceWithKnotsAndRationalBSplineSurface bsr = null;
@@ -942,111 +1052,60 @@ internal static class StepToGeom
         {
             bs = ss as StepBSplineSurfaceWithKnots;
         }
+        if (bs is null)
+        {
+            return Refuse<BSplineSurface>(named, $"There are no knots in {what}");
+        }
 
         int uDeg = bs.UDegree();
         int vDeg = bs.VDegree();
         // Kerf: a degree out of range is no surface, as for curves; OCCT let Geom_BSplineSurface throw (decision 1966)
         if (uDeg < 1 || uDeg > BSplineSurface.MaxDegree || vDeg < 1 || vDeg > BSplineSurface.MaxDegree)
         {
-            return null;
+            return Refuse<BSplineSurface>(named, System.FormattableString.Invariant($"The degrees of {what} are {uDeg} and {vDeg}, not both within 1 to {BSplineSurface.MaxDegree}"));
         }
         int nuPoles = bs.NbControlPointsListI();
         int nvPoles = bs.NbControlPointsListJ();
         NCollection_HArray2<StepCartesianPoint> controlPointsList = bs.ControlPointsList();
+        if (controlPointsList is null)
+        {
+            return Refuse<BSplineSurface>(named, $"There are no poles in {what}");
+        }
         NCollection_Array2<Point3D> poles = new NCollection_Array2<Point3D>(1, nuPoles, 1, nvPoles);
         for (i = 1; i <= nuPoles; i++)
         {
             for (j = 1; j <= nvPoles; j++)
             {
-                CartesianPoint? p = MakeCartesianPoint(controlPointsList.Value(i, j), localFactors);
-                if (p is not null)
+                CartesianPoint? p = MakeCartesianPoint(controlPointsList.Value(controlPointsList.LowerRow() + i - 1, controlPointsList.LowerCol() + j - 1), localFactors);
+                if (p is null)
                 {
-                    poles.SetValue(i, j, p.Pnt());
+                    return Refuse<BSplineSurface>(named, $"A pole of {what} isn't a 3D point");
                 }
-                else
+                Point3D pole = p.Pnt();
+                if (PointRefusal(pole, "pole of " + what) is { } far)
                 {
-                    return null;
+                    return Refuse<BSplineSurface>(named, far);
                 }
-            }
-        }
-        int nuKnots = bs.UMultiplicityCount;
-        NCollection_HArray1<int> uMultiplicities = bs.UMultiplicities();
-        NCollection_HArray1<double> uKnots = bs.UKnots();
-
-        // count number of unique uknots
-        double lastKnot = RealFirst();
-        int nuKnotsUnique = 0;
-        for (i = 1; i <= nuKnots; i++)
-        {
-            if (uKnots.Value(i) - lastKnot > Epsilon(Math.Abs(lastKnot)))
-            {
-                nuKnotsUnique++;
-                lastKnot = uKnots.Value(i);
+                poles.SetValue(i, j, pole);
             }
         }
 
-        // set umultiplicities and uknots
-        NCollection_Array1<int> uMult = new NCollection_Array1<int>(1, nuKnotsUnique);
-        NCollection_Array1<double> kUn = new NCollection_Array1<double>(1, nuKnotsUnique);
-        int pos = 1;
-        lastKnot = uKnots.Value(1);
-        kUn.SetValue(1, uKnots.Value(1));
-        uMult.SetValue(1, uMultiplicities.Value(1));
-        for (i = 2; i <= nuKnots; i++)
+        // Kerf: each direction's knots checked and merged as a curve's (decision 5701); OCCT merged a knot that goes down
+        // into the one before, a valid surface of other knots, and ignored the knots past the multiplicities
+        string why = MergeKnots(bs.UKnots(), bs.UMultiplicities(), (long)nuPoles + uDeg + 1, what + " in U",
+                                out NCollection_Array1<double> kUn, out NCollection_Array1<int> uMult);
+        NCollection_Array1<double> kVn = null;
+        NCollection_Array1<int> vMult = null;
+        if (why is null)
         {
-            if (uKnots.Value(i) - lastKnot > Epsilon(Math.Abs(lastKnot)))
-            {
-                pos++;
-                kUn.SetValue(pos, uKnots.Value(i));
-                uMult.SetValue(pos, uMultiplicities.Value(i));
-                lastKnot = uKnots.Value(i);
-            }
-            else
-            {
-                // Knot not unique, increase multiplicity
-                int curMult = uMult.Value(pos);
-                uMult.SetValue(pos, curMult + uMultiplicities.Value(i));
-            }
+            why = MergeKnots(bs.VKnots(), bs.VMultiplicities(), (long)nvPoles + vDeg + 1, what + " in V", out kVn, out vMult);
         }
-        int nvKnots = bs.VMultiplicityCount;
-        NCollection_HArray1<int> vMultiplicities = bs.VMultiplicities();
-        NCollection_HArray1<double> vKnots = bs.VKnots();
-
-        // count number of unique vknots
-        lastKnot = RealFirst();
-        int nvKnotsUnique = 0;
-        for (i = 1; i <= nvKnots; i++)
+        if (why is not null)
         {
-            if (vKnots.Value(i) - lastKnot > Epsilon(Math.Abs(lastKnot)))
-            {
-                nvKnotsUnique++;
-                lastKnot = vKnots.Value(i);
-            }
+            return Refuse<BSplineSurface>(named, why);
         }
-
-        // set vmultiplicities and vknots
-        NCollection_Array1<int> vMult = new NCollection_Array1<int>(1, nvKnotsUnique);
-        NCollection_Array1<double> kVn = new NCollection_Array1<double>(1, nvKnotsUnique);
-        pos = 1;
-        lastKnot = vKnots.Value(1);
-        kVn.SetValue(1, vKnots.Value(1));
-        vMult.SetValue(1, vMultiplicities.Value(1));
-        for (i = 2; i <= nvKnots; i++)
-        {
-            if (vKnots.Value(i) - lastKnot > Epsilon(Math.Abs(lastKnot)))
-            {
-                pos++;
-                kVn.SetValue(pos, vKnots.Value(i));
-                vMult.SetValue(pos, vMultiplicities.Value(i));
-                lastKnot = vKnots.Value(i);
-            }
-            else
-            {
-                // Knot not unique, increase multiplicity
-                int curMult = vMult.Value(pos);
-                vMult.SetValue(pos, curMult + vMultiplicities.Value(i));
-            }
-        }
+        int nuKnotsUnique = kUn.Length();
+        int nvKnotsUnique = kVn.Length();
 
         // --- Does the Surface Descriptor LOOKS like a U and/or V Periodic ---
         // --- Descriptor ? ---
@@ -1087,16 +1146,39 @@ internal static class StepToGeom
             shouldBeVPeriodic = true;
         }
 
+        // Kerf: the constructor's own count in each direction, as a curve's (decision 5701): a refusal saying why rather
+        // than its throw
+        if (global::Kerf.Engine.Geometry.Splines.BSplCLib.NbPoles(uDeg, shouldBeUPeriodic, uMult) != nuPoles)
+        {
+            return Refuse<BSplineSurface>(named, System.FormattableString.Invariant($"The multiplicities of {what} in U don't make a spline of degree {uDeg} from its {nuPoles} poles"));
+        }
+        if (global::Kerf.Engine.Geometry.Splines.BSplCLib.NbPoles(vDeg, shouldBeVPeriodic, vMult) != nvPoles)
+        {
+            return Refuse<BSplineSurface>(named, System.FormattableString.Invariant($"The multiplicities of {what} in V don't make a spline of degree {vDeg} from its {nvPoles} poles"));
+        }
+
         BSplineSurface cs;
         if (ss is StepBSplineSurfaceWithKnotsAndRationalBSplineSurface)
         {
             NCollection_HArray2<double> weight = bsr.WeightsData();
+            // Kerf: the weights as many as the poles, each positive and finite (decision 5701); OCCT ignored those past
+            // the poles and made a surface of infinite ones
+            if (weight is null || weight.NbRows() != nuPoles || weight.NbColumns() != nvPoles)
+            {
+                string size = weight is null ? "none" : System.FormattableString.Invariant($"{weight.NbRows()} by {weight.NbColumns()}");
+                return Refuse<BSplineSurface>(named, System.FormattableString.Invariant($"The weights of {what} are {size} for {nuPoles} by {nvPoles} poles"));
+            }
             NCollection_Array2<double> w = new NCollection_Array2<double>(1, nuPoles, 1, nvPoles);
             for (i = 1; i <= nuPoles; i++)
             {
                 for (j = 1; j <= nvPoles; j++)
                 {
-                    w.SetValue(i, j, weight.Value(i, j));
+                    double value = weight.Value(weight.LowerRow() + i - 1, weight.LowerCol() + j - 1);
+                    if (WeightRefusal(value, what) is { } bad)
+                    {
+                        return Refuse<BSplineSurface>(named, bad);
+                    }
+                    w.SetValue(i, j, value);
                 }
             }
             cs = new BSplineSurface(poles, w, kUn, kVn, uMult, vMult, uDeg, vDeg, shouldBeUPeriodic, shouldBeVPeriodic);
@@ -1761,6 +1843,12 @@ internal static class StepToGeom
                 CartesianPoint? p = MakeCartesianPoint(spl.PointsValue(i), localFactors);
                 if (p is not null)
                 {
+                    // Kerf: a point that isn't finite is refused, as a spline's pole is (decision 5701); OCCT made a
+                    // polyline through it, an edge of length NaN when free
+                    if (PointRefusal(p.Pnt(), "point of a polyline") is { } far)
+                    {
+                        return Refuse<BSplineCurve3D>(spl, far);
+                    }
                     poles.SetValue(i, p.Pnt());
                 }
                 else
@@ -1803,6 +1891,11 @@ internal static class StepToGeom
                 CartesianPoint2? p = MakeCartesianPoint2d(spl.PointsValue(i), localFactors);
                 if (p is not null)
                 {
+                    // Kerf: a point that isn't finite is refused, as a spline's pole is (decision 5701)
+                    if (PointRefusal(p.Pnt2d(), "point of a polyline") is { } far)
+                    {
+                        return Refuse<BSplineCurve2D>(spl, far);
+                    }
                     poles.SetValue(i, p.Pnt2d());
                 }
                 else

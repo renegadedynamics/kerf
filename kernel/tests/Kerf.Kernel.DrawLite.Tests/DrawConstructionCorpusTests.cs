@@ -49,7 +49,9 @@ public class DrawConstructionCorpusTests(ITestOutputHelper output) : ICorpusTest
     // (an attributed failure of DrawCheapGapsCorpusTests)
     private static void Check(DrawCaseRun theRun)
         => Assert.True(DrawCheapGapsCorpusTests.CheckExact(theRun) || theRun.Passed || theRun.Status.StartsWith("SKIPPED", StringComparison.Ordinal)
-                       || DrawCheapGapsCorpusTests.KnownFailures.ContainsKey(theRun.Case.Id), $"{theRun.Case.Id}: {theRun.Status}");
+                       || DrawCheapGapsCorpusTests.KnownFailures.ContainsKey(theRun.Case.Id)
+                       // offset/bugs/bug26030, a mitred offset refused (decision 5306)
+                       || DrawOffsetDraftCorpusTests.KnownFailures.ContainsKey(theRun.Case.Id), $"{theRun.Case.Id}: {theRun.Status}");
 
     /// <summary>The cases the corpus test runs, a row each in DrawConstructionCorpusShard*Tests (decision 2082).</summary>
     public static CorpusPlan Corpus { get; } =

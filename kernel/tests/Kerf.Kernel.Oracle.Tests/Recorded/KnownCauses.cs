@@ -36,4 +36,8 @@ internal static class KnownCauses
     /// <summary>Cause I: decision 10701.</summary>
     public const string DistancePairs =
         "decision 10701's distance pairs (d3cd51256): an edge's or face's nearest points searched by branch and bound, which finds a nearer pair or one where native's search failed";
+
+    /// <summary>Decision 5301 (the owner's decision 9).</summary>
+    public const string StraightMitre =
+        "decision 5301's straight mitre (fix/straight-mitre; the owner's decision 9 of 5 December 2026): a mitred offset carries each curved face on along its tangent past its edge, where native OCCT carried it on round its own curve, so the port's result differs from native's (build123d's Offset3D cup: the cone's wall carried on straight, the same cone, exact to 1.5e-15) and feeds its arguments";
 }

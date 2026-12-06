@@ -653,6 +653,7 @@ internal sealed class ImportBuilder : ImportRoot
             ProgressRange range = ps.Next();
             StepGeometricSetSelect gss = gcs.ElementsValue(i);
             Transient ent = gss?.Value();
+            string unmade = null; // Kerf: why the element made nothing, where known (decision 5702)
 
             Shape res = global::Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(tp, ent);
             if (!res.IsNull)
@@ -714,6 +715,7 @@ internal sealed class ImportBuilder : ImportRoot
                         using Messenger.StreamBuffer sout = tp.Messenger().SendInfo();
                         sout.Append("StepToTopoDS, GeometricSet, elem ").Append(i).Append(" of ").Append(nbElem).Append(": exception ");
                         sout.Append(ProcessForTransient.What(exception)).Append('\n');
+                        unmade = "A curve of a geometric set couldn't be made: " + ProcessForTransient.What(exception).TrimEnd('.', ' ', '\n');
                     }
 
                     if (geomCrv is not null)
@@ -731,7 +733,15 @@ internal sealed class ImportBuilder : ImportRoot
             {
                 StepCartesianPoint pnt = ent as StepCartesianPoint;
                 CartesianPoint thePnt = global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeCartesianPoint(pnt, localFactors);
-                if (thePnt is not null)
+                // Kerf: a point that isn't finite, by the limit a pole's coordinates have (StepToGeom.IsValidReal), is no
+                // vertex (decision 5702); OCCT made one at infinity without a word
+                if (thePnt is not null && !(global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.IsValidReal(thePnt.Pnt().X)
+                                            && global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.IsValidReal(thePnt.Pnt().Y)
+                                            && global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.IsValidReal(thePnt.Pnt().Z)))
+                {
+                    unmade = "A point of a geometric set isn't finite";
+                }
+                else if (thePnt is not null)
                 {
                     var myMkVtx = new MakeVertex(thePnt.Pnt());
                     if (myMkVtx.IsDone)
@@ -810,6 +820,7 @@ internal sealed class ImportBuilder : ImportRoot
             else
             {
                 tp.AddWarning(ent, " Entity is not a Curve, Point, Surface or GeometricRepresentationItem");
+                unmade = "An element of a geometric set isn't a curve, point, surface or geometric item";
             }
 
             if (!res.IsNull)
@@ -820,6 +831,9 @@ internal sealed class ImportBuilder : ImportRoot
             else
             {
                 tp.AddWarning(ent, " Entity not mapped to TopoDS");
+                // Kerf: said by the read, not left as a warning no read reports (decision 5702); a B-spline refused for
+                // its data was noted with why as it was refused (decision 5701), which is kept
+                global::Kerf.Engine.Exchange.Step.EntityRefusals.Note(ent, unmade ?? "An element of a geometric set made nothing: its curve, point or surface couldn't be made");
             }
         }
 

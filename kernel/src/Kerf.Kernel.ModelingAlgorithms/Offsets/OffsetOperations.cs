@@ -151,6 +151,16 @@ public static class OffsetOperations
     /// </summary>
     public static DiagnosticCode ConeApex { get; } = new("offset.cone-apex");
 
+    /// <summary>
+    /// A mitred offset, wall or thickening whose straight mitre can't be built exactly: <c>offset.mitre-not-straight</c>. A
+    /// mitred join carries each face on along its tangent past its edge until it meets its neighbour's offset, as flat faces
+    /// are mitred (decision 5303; the owner's decision 9 of 5 December 2026), not along its own curve as OCCT does. The offset
+    /// does that past the bounds of a face's parameters; where a face curved across an edge it must be carried on past
+    /// doesn't run to such a bound there along a square iso (a sphere cut by an oblique plane, a freeform face cut by a
+    /// Boolean), it is refused before anything is made, naming the face and the edge. Round joins build such shapes.
+    /// </summary>
+    public static DiagnosticCode MitreNotStraight { get; } = new("offset.mitre-not-straight");
+
     private static readonly Diagnostic Failure = Diagnostic.Error(Failed, "The offset couldn't be built.");
 
     /// <summary>
@@ -370,6 +380,10 @@ public static class OffsetOperations
         {
             return made;
         }
+        // Decision 5308: the checks after the build (the crossing check's walks above all) hear the operation's Cancel too
+        cancellationToken = Cancellation.Effective(cancellationToken);
+        using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         Diagnostic? wrong = null, unverified = null;
         if (made.TryGetValue(out Built<T>? built) && (wrong = Wrong(built, options.Join, out unverified)) is null)
         {
@@ -450,6 +464,10 @@ public static class OffsetOperations
     private static Result<Built<Solid>> Thickening(Shape s, double thickness, OffsetOptions options, IProgress<double>? progress,
                                                    CancellationToken cancellationToken)
     {
+        // Decision 5308: the thickening's own checks after its build (Remains, the reach, Crossing's walks) hear its Cancel
+        // too (review 2's SHOULD 4)
+        cancellationToken = Cancellation.Effective(cancellationToken);
+        using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         var faces = s.AllFaces();
         if (options.CheckResult && faces.Length == 1 && OffsetLimits.Thickening(faces[0], thickness) is { } tooLarge)
         {
@@ -492,11 +510,18 @@ public static class OffsetOperations
             {
                 return new EngineOutcome(false, static () => default, Failure: unread);
             }
+            if (OffsetLimits.NotStraight(s, thickness, options.Join, options.Tolerance, [], "The thickened solid") is { } notStraight)
+            {
+                return new EngineOutcome(false, static () => default, Failure: notStraight);
+            }
             var offset = new MakeOffset();
             // The skin, the only mode OCCT builds, and no removal of self-intersections, which it never does; OffsetShape and Thick pass the same
             offset.Initialize(s, thickness, options.Tolerance, OffsetMode.Skin, options.Intersection, selfInter: false,
                               options.Join, thickening: true, options.RemoveInternalEdges);
-            offset.MakeOffsetShape(range);
+            if (Straightened(() => offset.MakeOffsetShape(range), "The thickened solid") is { } notExact)
+            {
+                return new EngineOutcome(false, static () => default, Failure: notExact);
+            }
             if (!offset.IsDone)
             {
                 return new EngineOutcome(false, static () => default, Failure: StatusDiagnostics.ToDiagnostic(offset.Error()));
@@ -626,9 +651,16 @@ public static class OffsetOperations
             {
                 return new EngineOutcome(false, static () => default, Failure: unread);
             }
+            if (OffsetLimits.NotStraight(s, distance, options.Join, options.Tolerance, [], "The offset") is { } notStraight)
+            {
+                return new EngineOutcome(false, static () => default, Failure: notStraight);
+            }
             var offset = new MakeOffsetShape();
-            offset.PerformByJoin(s, distance, options.Tolerance, OffsetMode.Skin, options.Intersection, selfInter: false,
-                                 options.Join, options.RemoveInternalEdges, range);
+            if (Straightened(() => offset.PerformByJoin(s, distance, options.Tolerance, OffsetMode.Skin, options.Intersection, selfInter: false,
+                                                        options.Join, options.RemoveInternalEdges, range), "The offset") is { } notExact)
+            {
+                return new EngineOutcome(false, static () => default, Failure: notExact);
+            }
             return Made(offset, s, () => StatusDiagnostics.ToDiagnostic(offset.MakeOffset().Error()));
         }, Failure, progress, cancellationToken, options.CheckResult ? "The offset's result" : null);
 
@@ -643,11 +675,36 @@ public static class OffsetOperations
             {
                 return new EngineOutcome(false, static () => default, Failure: unread);
             }
+            if (OffsetLimits.NotStraight(s, thickness, options.Join, options.Tolerance, [.. faces.Select(static f => (Face)f)], what) is { } notStraight)
+            {
+                return new EngineOutcome(false, static () => default, Failure: notStraight);
+            }
             var thick = new MakeThickSolid();
-            thick.MakeThickSolidByJoin(s, faces, thickness, options.Tolerance, OffsetMode.Skin, options.Intersection,
-                                       selfInter: false, options.Join, options.RemoveInternalEdges, range);
+            if (Straightened(() => thick.MakeThickSolidByJoin(s, faces, thickness, options.Tolerance, OffsetMode.Skin, options.Intersection,
+                                                              selfInter: false, options.Join, options.RemoveInternalEdges, range), what) is { } notExact)
+            {
+                return new EngineOutcome(false, static () => default, Failure: notExact);
+            }
             return Made(thick, s, () => StatusDiagnostics.ToDiagnostic(thick.MakeOffset().Error()));
         }, Failure, progress, cancellationToken, options.CheckResult ? what : null);
+
+    // Decision 5306: a mitred offset whose face couldn't be carried on straight exactly (GeomLib's StraightNotExactException,
+    // past the checks NotStraight makes beforehand) is refused as NotStraight refuses, never built on an approximation
+    private static Diagnostic? Straightened(Action build, string what)
+    {
+        try
+        {
+            build();
+            return null;
+        }
+        catch (global::Kerf.Engine.Geometry.Library.StraightNotExactException)
+        {
+            return Diagnostic.Error(MitreNotStraight,
+                $"{what} couldn't be built with mitred joins: a face curved across an edge where it must be carried on "
+                + "straight, along its tangent, couldn't be carried on exactly (its offset has no exact form there, and none "
+                + "within the tolerance). It is refused rather than built approximately. Round joins build it.");
+        }
+    }
 
     // What an offset or thick solid left. OCCT's join can be done and leave no shape (a prism whose one side face meets itself at
     // a corner, decision 2634): that fails, saying so, where it was a success holding a null shape

@@ -288,6 +288,16 @@ The message is BRepFeat's own description of the status (`BRepFeat::Print`).
 `exchange.entity-skipped` is a warning on a STEP read that succeeded (decision 2308): entities of the file couldn't be
 read, and what refers to them is missing from the model. Its message gives how many, the first eight identifiers and
 the first failure's text, and ends "Nothing else was read: the model is empty." where nothing is left (decision 2315).
+The entities the translation refused for their data come first, the first one's reason being the text (a B-spline
+whose knots go down, an element of a geometric set that made nothing, a face whose loop couldn't be made; decisions
+5701, 5702 and 5706), and the message then says that what refers to them is missing "or, where it could be, was made
+without them". It carries the value `count`, the entities listed.
+
+`exchange.external-references` is an error on a STEP read from a stream whose data refers to other files (decision
+1285), and a warning on a read with `StepReadOptions.ExternalReferences`: for references whose stated format is other
+than STEP AP203, AP214 or AP242, which are read all the same as their content decides (decision 5703), and for
+references that gave no shape, named with why: a file that isn't STEP data, a STEP file of no shape, a reference that
+names no file or no part (decision 5705). Each of these warnings carries the value `count`: the references it lists.
 
 `exchange.invalid-face` is a warning on a STEP read that succeeded (decision 2314): a face the read checked, one the
 healing reported on, with a vertex off its edge's curve or bounded by two edges or fewer (decision 2427), is invalid. Its message gives how many faces (each once, however
@@ -333,6 +343,7 @@ own. Those a program is likely to test for are static properties of the operatio
 | `construction.transform-failed` | `ShapeTransforms` | The transformation couldn't be applied |
 | `construction.projection-empty` | `ShapeProjections` | The projection doesn't meet the shape |
 | `boolean.empty-result` | `BooleanOperations` (warning) | The result is empty |
+| `boolean.tolerance-grown` | `BooleanOperations` (warning), `BooleanOperations.ToleranceGrowth` | The tolerance of the result's exact edges (lines, circles, conics) grew to at least 300 times its inputs' and 1e-7 of its size, so its faces meet, and its volume and area are sure, only to within it; the message names both tolerances (decision 5605) |
 | `fillet.too-large` | `FilletOperations` (3D fillets and chamfers) | The size doesn't fit: more than the width of a face beside the edges, or than the tightest convex arc in one, or just that where it can't be built yet. It names the edges that don't fit (at the limit, those at it) and, where the message gives the most that fits, carries it as `limit`: tested built a thousandth under it and refused a thousandth over, at three sizes of part, against a face's width (one length or two), a convex face's inset and a convex arc (`FilletOperations.TooLarge`; Swarf's request 14) |
 | `fillet.not-planar` | `Fillet2D`, `Chamfer2D` | The face isn't planar: a 2D fillet or chamfer works only within a plane (`ChFi2d_NotPlanar`) |
 | `fillet.computation-error` | `Fillet2D`, `Chamfer2D` | No fillet of the radius was found touching both edges within their lengths (a chamfer: its ends couldn't both be placed on them), so the size may be too large for them: ChFi2d says only that it found none. The message names the corner by its point and says what was asked; the corner is its shape (`ChFi2d_ComputationError`) |

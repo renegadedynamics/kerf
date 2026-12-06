@@ -12,7 +12,6 @@ using Kerf.Engine.Exchange.Step.Ap214;
 using Kerf.Engine.Exchange.Step.Basic;
 using Kerf.Engine.Exchange.Step.Data;
 using Kerf.Engine.Exchange.Step.Representation;
-using Kerf.Engine.Exchange.Step.Shapes;
 using Kerf.Engine.Foundation;
 
 namespace Kerf.Engine.Exchange.Step.Construct;
@@ -231,7 +230,13 @@ internal class ExternRefs : ConstructTool
                             }
                             // Kerf (Swarf's request 70, decision 7005): a representation that couldn't be read (damaged
                             // data) is null, and isn't a format
-                            if (pdr.UsedRepresentation() is { } used && used.IsKind(typeof(StepShapeRepresentation)))
+                            // Kerf (lane U2, decision 5703): the format from a representation of any kind that holds an
+                            // item named 'data format' (DataFormat), where OCCT 8.0.1 took a SHAPE_REPRESENTATION's
+                            // first descriptive item whatever its name, and upstream 8f95c78c7c any representation's:
+                            // the recommended practice and OCCT's own writer give it in a plain REPRESENTATION, and
+                            // real files give other properties of the document beside it ('creating system',
+                            // 'character code', the authoring system as 'document format'), which aren't its format
+                            if (pdr.UsedRepresentation() is { } used && DataFormat(used) is not null)
                             {
                                 format = pdr;
                             }
@@ -579,18 +584,26 @@ internal class ExternRefs : ConstructTool
             return format;
         }
 
-        StepRepresentation rep = pdr.UsedRepresentation();
+        // Kerf (lane U2, decision 5703): the item named 'data format', not the first descriptive item
+        return DataFormat(pdr.UsedRepresentation());
+    }
+
+    /// <summary>
+    /// Kerf (lane U2, decision 5703): the description of the first item of <paramref name="rep"/> that is a descriptive
+    /// representation item named <c>data format</c> (any case, as the recommended practice and OCCT's writer name it), or
+    /// null where there is none; an item that couldn't be read (damaged data) is null, and isn't one.
+    /// </summary>
+    private static TCollection_HAsciiString DataFormat(StepRepresentation rep)
+    {
         for (int i = 1; i <= rep.NbItems(); i++)
         {
-            if (rep.ItemsValue(i).IsKind(typeof(DescriptiveRepresentationItem)))
+            if (rep.ItemsValue(i) is DescriptiveRepresentationItem dri
+                && dri.Name() is { } name && string.Equals(name.ToString().Trim(), "data format", StringComparison.OrdinalIgnoreCase))
             {
-                DescriptiveRepresentationItem dri = rep.ItemsValue(i) as DescriptiveRepresentationItem;
-                format = dri.Description();
-                break;
+                return dri.Description();
             }
         }
-
-        return format;
+        return null;
     }
 
     /// <summary>
