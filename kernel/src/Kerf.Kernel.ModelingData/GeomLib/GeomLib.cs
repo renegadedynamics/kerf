@@ -920,7 +920,7 @@ internal static partial class GeomLib
             Point3D point;
 
             // Handle left / right positioning
-            // Kerf (decision 5005): OCCT trims only when the interval asked differs from the one it was made with, and then
+            // Kerf (decision 5305): OCCT trims only when the interval asked differs from the one it was made with, and then
             // reads its trimmed curve unguarded: asked first for that same interval, it read a null handle (the revolution
             // cone thickened towards its axis, reached from MakeOffset.EncodeRegularity). It trims on the first call too
             if (_trimCurve is null || (debutFin[0] != _firstParam) || (debutFin[1] != _lastParam))

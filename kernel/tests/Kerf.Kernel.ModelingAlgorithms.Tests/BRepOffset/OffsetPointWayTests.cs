@@ -171,7 +171,7 @@ public class OffsetPointWayTests
     // Review 5's dimple: the meridian line (0, 10) to (10, 0) as a cubic B-spline whose knots are a 640th apart within one 64th,
     // three poles there moved across it, so it turns one way and back (a radius of curvature of 0.163 or 0.0245) between two
     // of the 64 points the bend rule read: read away and built off by up to 0.099, silently. Read on each knot span, the bend
-    // is found (decision 5004): not round
+    // is found (decision 5304): not round
     [Theory]
     [InlineData(2.5 / 64, 0.02)]
     [InlineData(31.5 / 64, -0.02)]
@@ -229,7 +229,7 @@ public class OffsetPointWayTests
         Assert.Equal(PointWay.NotRound, Offset.WayAtItsPoint(face, 0.3));
         Assert.Equal(PointWay.NotRound, Offset.WayAtItsPoint(face, 1));
         // Inwards its offset turns round within a millionth of the face of the point, so isn't whole there: unread (decision
-        // 5002; it was read towards its axis, and the offset failed, engine.undefined-value)
+        // 5302; it was read towards its axis, and the offset failed, engine.undefined-value)
         Assert.Equal(PointWay.Unread, Offset.WayAtItsPoint(face, -0.3));
         // With a weight of 0.5 it is round and gently bent: read away
         Assert.Equal(PointWay.Away, Offset.WayAtItsPoint(Pointed(Revolved([1, 0.5, 1], (0, 10), (6, 6), (10, 0))), 1));

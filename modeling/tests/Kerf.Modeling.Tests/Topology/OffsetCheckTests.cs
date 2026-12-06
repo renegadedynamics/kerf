@@ -64,7 +64,7 @@ public class OffsetCheckTests
     }
 
     // The inverted cone (its reference radius at its apex) inwards with either join: before, a shape of no volume, or one of
-    // -2e100, called a success, then a failure holding the shape; now made as the upright cone is (decision 5005). With no
+    // -2e100, called a success, then a failure holding the shape; now made as the upright cone is (decision 5305). With no
     // opening it is the cone eroded (apex 13 |d| / 5 up, top |d| down: a convex solid's inner offset is the same with either
     // join); hollowed through its top, the cone less the cone 13 |d| / 5 higher
     [Theory]
@@ -82,7 +82,7 @@ public class OffsetCheckTests
     }
 
     // Hollowed outwards with mitres, the inverted cone's thick solid wasn't valid, and ShapeFix made it the cone itself, 314.159,
-    // with no wall; the repair was then checked and failed. It is now made right (decision 5005): the cone grown with its apex
+    // with no wall; the repair was then checked and failed. It is now made right (decision 5305): the cone grown with its apex
     // 13 t / 5 lower, to its top, less the cone
     [Theory]
     [InlineData(0.5)]

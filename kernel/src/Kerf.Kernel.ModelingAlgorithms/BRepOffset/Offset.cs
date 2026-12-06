@@ -602,7 +602,7 @@ internal sealed class Offset
                 }
                 else // TheSurf->DynamicType() == STANDARD_TYPE(Geom_OffsetSurface)
                 {
-                    // Kerf (decision 5005): the offset's basis, read before a pole changes the surface: OCCT casts the
+                    // Kerf (decision 5305): the offset's basis, read before a pole changes the surface: OCCT casts the
                     // surface to Geom_OffsetSurface at each pole, and after the first pole's cut or extension it is a
                     // trimmed surface or a B-spline, so a face with two poles (a lemon) failed with an invalid cast
                     Surface offsetBasis = ((global::Kerf.Geometry.OffsetSurface)theSurf).BasisSurface;
@@ -627,7 +627,7 @@ internal sealed class Offset
                             double length = pfirst.DistanceTo(pint1);
                             if (offsetOutside)
                             {
-                                // Kerf (decision 5001): only for mitred joins (offsetOutside with arc joins doesn't come
+                                // Kerf (decision 5301): only for mitred joins (offsetOutside with arc joins doesn't come
                                 // here), carried on to the axis straight, along its tangent at the point (the owner's
                                 // decision 9), where OCCT's ExtendSurfByLength bends it on with the face's curvature
                                 Surface surf = new TrimmedSurface(theSurf, uf1, uf2, vf1, vf2);
@@ -1251,7 +1251,7 @@ internal sealed class Offset
         return way;
     }
 
-    // Kerf (decision 5002): whether the offset surface is whole at the pole: its points on the pole and a millionth of the face
+    // Kerf (decision 5302): whether the offset surface is whole at the pole: its points on the pole and a millionth of the face
     // across from it agree, within a thousandth of the offset (and the face's tolerance). A face whose pole is a hair off its
     // axis (review 5's ogive with its meridian 1e-9 or 1e-8 from the axis, closed by tolerance) has a ring there a nanometre
     // across, and the offset surface's normal on it turns sideways: its offset there was a ring 0.61 across where just inside
@@ -1490,7 +1490,7 @@ internal sealed class Offset
         // (a radius of curvature within |offset|), or can't be read for it. It is read at 64 points evenly across and, for a
         // spline (a B-spline or Bezier surface, or a surface of revolution or offset of one whose meridian is one), at more of
         // Chebyshev's points on each knot span of the curve across than the degree of its bend's polynomial there (decision
-        // 5004: a spline's curvature changes sharply only across its knots, so a dimple between knots a 640th apart, review 5's,
+        // 5304: a spline's curvature changes sharply only across its knots, so a dimple between knots a 640th apart, review 5's,
         // is read on its own spans); and between two neighbouring points where its tangent turns by more than a fiftieth of a
         // radian, at the middle, halving so to a part in 1e13 of the face's range (review 4's rational ogive with its pole's
         // weight 1e-6 has a near-corner at (6, 6), 7.2 from its point, where OCCT's offset came out 1.06e-5 too big). Within a
@@ -1573,7 +1573,7 @@ internal sealed class Offset
         }
     }
 
-    // Kerf (decision 5004): the knots, degree and rationality of a surface's curve across in u (inU) or v, where it is a spline
+    // Kerf (decision 5304): the knots, degree and rationality of a surface's curve across in u (inU) or v, where it is a spline
     // there: a B-spline or Bezier surface, a surface of revolution whose meridian is one (across in v), or an offset of one
     private static (IReadOnlyList<double> Knots, int Degree, bool Rational)? SplineAcross(Surface s, bool inU)
     {
