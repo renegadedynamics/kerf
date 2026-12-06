@@ -412,6 +412,52 @@ public class StepReadLimitsTests
     }
 
     [Fact]
+    public void A_damaged_record_of_an_external_file_is_named_by_its_number_in_that_file_and_the_file_in_neutral_words()
+    {
+        // An external file's records are numbered in it, and the file read knows none of them: named as the main file's,
+        // each was #0 (review 1, S4). Read alone, the damaged box names its records by their numbers
+        string damaged = Damaged("SURFACE_STYLE_USAGE(");
+        string alone = Assert.Single(Read(damaged).Diagnostics, d => d.Code.Value == "exchange.entity-skipped").Message;
+        string[] numbers = [.. System.Text.RegularExpressions.Regex.Matches(alone[..alone.IndexOf(". ", StringComparison.Ordinal)], @"#\d+").Select(m => m.Value)];
+        Assert.NotEmpty(numbers);
+        string folder = Path.Combine(Path.GetTempPath(), "kerf-step70-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            // An assembly whose two parts are external files, one of them replaced by the damaged box
+            var document = new Kerf.Engine.Exchange.Documents.ExchangeDocument();
+            var assembly = document.NewShape();
+            document.SetName(assembly, "asm");
+            var partA = document.AddShape(Solid.Box(10, 10, 10).Value.Shape, false);
+            document.SetName(partA, "partA");
+            var partB = document.AddShape(Solid.Box(20, 20, 20).Value.Shape, false);
+            document.SetName(partB, "partB");
+            document.AddComponent(assembly, partA, new Placement());
+            document.AddComponent(assembly, partB, new Placement());
+            var writer = new Kerf.Engine.Exchange.Step.Caf.CafWriter();
+            Assert.True(writer.Transfer(document, Kerf.Engine.Exchange.Step.ModelType.AsIs, ""));
+            string main = Path.Combine(folder, "main.stp");
+            Assert.Equal(Kerf.Engine.Exchange.Framework.Selection.ReturnStatus.RetDone, writer.Write(main));
+            Assert.True(File.Exists(Path.Combine(folder, "partA.stp")));
+            File.WriteAllText(Path.Combine(folder, "partA.stp"), damaged);
+
+            Result<ModelNode> read = Step.Read(main, new StepReadOptions { ExternalReferences = true });
+
+            Assert.True(read.IsSuccess, read.Error?.Message);
+            string skipped = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped").Message;
+            Assert.Contains(numbers, n => skipped.Contains($"{n} of partA.stp", StringComparison.Ordinal));
+            Assert.DoesNotContain("#0", skipped, StringComparison.Ordinal);
+            // A sound file meeting a fault of Kerf's own fails the same way, so the words allow both (review 1, N1)
+            Assert.Contains("is likely missing or of the wrong kind", skipped, StringComparison.Ordinal);
+            Assert.Contains("a fault of Kerf's own is possible too", skipped, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Fact]
     public void A_sound_validation_property_is_read_without_a_warning()
     {
         Result<ModelNode> read = Read(Damaged("props sound"));

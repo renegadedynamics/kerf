@@ -356,25 +356,31 @@ public static class Step
                 }
             }
         }
-        // The attribute records the reader passed over (decision 7005)
-        foreach ((var entity, string unread) in reader.UnreadAttributes)
+        // The attribute records the reader passed over (decision 7005): an external file's by its own number and its name,
+        // after the file's own, as the file read numbers none of them (review 1, S4)
+        var external = new SortedSet<(string File, int Number)>(Comparer<(string File, int Number)>.Create(
+            (x, y) => string.CompareOrdinal(x.File, y.File) is var byFile and not 0 ? byFile : x.Number.CompareTo(y.Number)));
+        foreach ((int number, string? file, string unread) in reader.UnreadAttributes)
         {
-            if (ids.Add(model.IdentLabel(entity)))
+            if (file is null ? ids.Add(number) : external.Add((file, number)))
             {
                 reason ??= unread;
             }
         }
-        if (ids.Count == 0)
+        int count = ids.Count + external.Count;
+        if (count == 0)
         {
             return null;
         }
 
-        string listed = string.Join(", ", ids.Take(8).Select(id => FormattableString.Invariant($"#{id}")));
-        string more = ids.Count > 8 ? FormattableString.Invariant($" and {ids.Count - 8} more") : "";
+        IEnumerable<string> named = ids.Select(id => FormattableString.Invariant($"#{id}"))
+            .Concat(external.Select(x => FormattableString.Invariant($"#{x.Number} of {x.File}")));
+        string listed = string.Join(", ", named.Take(8));
+        string more = count > 8 ? FormattableString.Invariant($" and {count - 8} more") : "";
         string why = string.IsNullOrWhiteSpace(reason) ? "" : $" The first says: {reason.Trim()}.";
         string empty = HasVertex(read) ? "" : " Nothing else was read: the model is empty.";
         return Diagnostic.Warning(ExchangeTree.EntitySkipped,
-            FormattableString.Invariant($"{ids.Count} entities of the STEP data couldn't be read, and what refers to them is missing from the model: {listed}{more}.") + why + empty);
+            FormattableString.Invariant($"{count} entities of the STEP data couldn't be read, and what refers to them is missing from the model: {listed}{more}.") + why + empty);
     }
 
     /// <summary>

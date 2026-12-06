@@ -530,21 +530,30 @@ internal class CafReader
 
     /// <summary>
     /// Kerf (Swarf's request 70, decision 7005): the attribute records (styles, names, validation properties, layers) of
-    /// damaged data that couldn't be read, each with why, in the order met; <c>Step.Read</c> says them in its
+    /// damaged data that couldn't be read, each by its number in its own file, the file's name where it is an external
+    /// file (null for the file read), and why, in the order met; <c>Step.Read</c> says them in its
     /// <c>exchange.entity-skipped</c> warning.
     /// </summary>
-    internal IReadOnlyList<(Transient Entity, string Why)> UnreadAttributes => _unreadAttributes;
+    internal IReadOnlyList<(int Number, string? File, string Why)> UnreadAttributes => _unreadAttributes;
 
-    private readonly List<(Transient Entity, string Why)> _unreadAttributes = [];
+    private readonly List<(int Number, string? File, string Why)> _unreadAttributes = [];
 
-    private void Unread(Transient? entity, Exception e)
+    // A record of the work session's file passed over: numbered in its own file (an external file's records are numbered
+    // in it, and the file read knows none of them), and that file named, as the read can't refer to it otherwise
+    private void Unread(ExchangeWorkSession ws, Transient? entity, Exception e)
     {
-        if (entity is not null)
+        if (entity is null)
         {
-            _unreadAttributes.Add((entity, e is InsufficientExecutionStackException
-                ? "it refers to records that refer to others in too long a chain, or in a ring"
-                : $"a record it refers to is missing or of the wrong kind, which Kerf's reader met as a {e.GetType().Name}"));
+            return;
         }
+
+        int number = ws.Model() is StepModel model ? model.IdentLabel(entity) : 0;
+        string? file = ReferenceEquals(ws, _reader.WS()) ? null
+            : Path.GetFileName(ws.LoadedFile()) is { Length: > 0 } name ? name : "an external file";
+        // Neutral words: a sound file that meets a fault of Kerf's own fails here the same way (review 1, N1)
+        _unreadAttributes.Add((number, file, e is InsufficientExecutionStackException
+            ? "it refers to records that refer to others in too long a chain, or in a ring"
+            : $"the record, or one it refers to, is likely missing or of the wrong kind, which Kerf's reader met as a {e.GetType().Name}, though a fault of Kerf's own is possible too"));
     }
 
     /// <summary>The map of the shapes read to their labels</summary>
@@ -1575,7 +1584,7 @@ internal class CafReader
             }
             catch (Exception e) when (Diagnostic.IsKernelBug(e) || e is InsufficientExecutionStackException)
             {
-                Unread(styles.RootStyle(i), e);
+                Unread(ws, styles.RootStyle(i), e);
             }
         }
 
@@ -1597,7 +1606,7 @@ internal class CafReader
             }
             catch (Exception e) when (Diagnostic.IsKernelBug(e) || e is InsufficientExecutionStackException)
             {
-                Unread(styles.Style(i), e);
+                Unread(ws, styles.Style(i), e);
             }
         }
 
@@ -1808,7 +1817,7 @@ internal class CafReader
             }
             catch (Exception e) when (Diagnostic.IsKernelBug(e) || e is InsufficientExecutionStackException)
             {
-                Unread(model.Value(i), e);
+                Unread(ws, model.Value(i), e);
             }
         }
 
@@ -2037,7 +2046,7 @@ internal class CafReader
             }
             catch (Exception e) when (Diagnostic.IsKernelBug(e) || e is InsufficientExecutionStackException)
             {
-                Unread(props.Value(i), e);
+                Unread(ws, props.Value(i), e);
             }
         }
         return true;
@@ -2125,7 +2134,7 @@ internal class CafReader
             }
             catch (Exception e) when (Diagnostic.IsKernelBug(e) || e is InsufficientExecutionStackException)
             {
-                Unread(model.Value(i), e);
+                Unread(ws, model.Value(i), e);
             }
         }
         return true;
