@@ -337,7 +337,7 @@ public class MeasuredBoxTests(ITestOutputHelper output)
     public void A_measured_box_holds_the_known_box_and_is_within_its_tolerance_of_it()
     {
         string? mode = Environment.GetEnvironmentVariable("KERF_BOX_SWEEP");
-        int stride = mode == "1" ? 1 : 4, index = 0, measured = 0, refused = 0;
+        int stride = mode == "1" ? 1 : 4, index = 0, measured = 0, refused = 0, unjudged = 0;
         var smoke = new HashSet<string>(ValidFaceBoxSweepTests.Smoke, StringComparer.Ordinal);
         var chosen = ValidFaceBoxSweepTests.Cases().Where(c => mode is "1" or "4" ? index++ % stride == 0 : smoke.Contains(c.Name)).ToList();
         var wrong = new System.Collections.Concurrent.ConcurrentBag<string>();
@@ -355,13 +355,29 @@ public class MeasuredBoxTests(ITestOutputHelper output)
                 return;
             }
 
+            // A face whose tight box is known, measured as a face that fell back would be; and a face whose box fell back
+            // (the tight or the loose box) and was measured, as it is
             ShapeBox known = ShapeBoxes.Asked(face, optimal: true, useTriangulation: false);
-            if (!known.IsKnown || known.Box.IsEmpty)
+            ShapeBox? got = null;
+            string which = "known, measured";
+            foreach (bool optimal in new[] { true, false })
             {
-                return;
+                if (face.CheckedBoundingBox(optimal) is { Kind: ShapeBoxKind.Measured } fell)
+                {
+                    (got, which) = (fell, optimal ? "tight box fell back" : "loose box fell back");
+                }
             }
 
-            ShapeBox? got = MeasuredBoxes.OfFace(face, known, optimal: true);
+            if (got is null)
+            {
+                if (!known.IsKnown || known.Box.IsEmpty)
+                {
+                    return;
+                }
+
+                got = MeasuredBoxes.OfFace(face, known, optimal: true);
+            }
+
             if (got is not { } box)
             {
                 Interlocked.Increment(ref refused);
@@ -370,11 +386,21 @@ public class MeasuredBoxTests(ITestOutputHelper output)
             }
 
             Interlocked.Increment(ref measured);
+            // The sweep's truth evaluates a placed face's surface copied to its place; an offset of a cone past its apex,
+            // copied, evaluates the other nappe (1 away at an offset of 0.5), where the face's mesh and edges follow the
+            // surface as placed: such a face can't be judged here, and is listed
+            if (!face.Placement.IsIdentity && CopyStrays(face) is { } strays)
+            {
+                Interlocked.Increment(ref unjudged);
+                lines[i] = $"{c.Name} ({which}): not judged, its surface copied to its place evaluates {strays:G3} from it placed";
+                return;
+            }
+
             // The face's own points, the sweep's truth (its surface over its region and its edges' curves, refined, with the
             // most the sampling may miss by), as six signed extremes
             var (surface, curves, _, edgeBound, insideBound) = ValidFaceBoxSweepTests.Truth(face, ValidFaceBoxSweepTests.Region(c));
             double[] reach = [.. surface.Zip(curves, Math.Max)];
-            BoundingBox m = box.Box, k = known.Box;
+            BoundingBox m = box.Box, k = known.IsKnown ? known.Box : m;
             double[] signed = [-m.Min.X, -m.Min.Y, -m.Min.Z, m.Max.X, m.Max.Y, m.Max.Z];
             double[] knownSigned = [-k.Min.X, -k.Min.Y, -k.Min.Z, k.Max.X, k.Max.Y, k.Max.Z];
             // An edge's tight box may lie past its curve by a part in ten million of the face (its own search's gap)
@@ -382,8 +408,10 @@ public class MeasuredBoxTests(ITestOutputHelper output)
             double shortBy = Enumerable.Range(0, 6).Max(n => reach[n] - signed[n]);
             double pastBy = Enumerable.Range(0, 6).Max(n => signed[n] - reach[n]);
             double pastKnown = Enumerable.Range(0, 6).Max(n => signed[n] - knownSigned[n]);
-            lines[i] = $"{c.Name}: tolerance {box.Tolerance:G4}, short of the face by {shortBy:G3}, past it by {pastBy:G3} (the sample may miss {miss:G2}), past the known box by {pastKnown:G3}";
-            if (shortBy > slack || pastBy > box.Tolerance + miss + slack)
+            lines[i] = $"{c.Name} ({which}): tolerance {box.Tolerance:G4}, short of the face by {shortBy:G3}, past it by {pastBy:G3} (the sample may miss {miss:G2}), past the known box by {pastKnown:G3}";
+            // A loose box holds the face's tolerance too
+            double loose = which.StartsWith("loose", StringComparison.Ordinal) ? Tool.Tolerance(face) : 0.0;
+            if (shortBy > slack || pastBy > box.Tolerance + loose + miss + slack)
             {
                 wrong.Add(lines[i]!);
             }
@@ -396,8 +424,37 @@ public class MeasuredBoxTests(ITestOutputHelper output)
             }
         }
 
-        output.WriteLine($"{measured} measured, {refused} not measured, of {chosen.Count}");
+        output.WriteLine($"{measured} measured ({unjudged} of them not judged), {refused} not measured, of {chosen.Count}");
         Assert.True(measured > 0);
         Assert.Empty(wrong);
+    }
+
+    // How far the face's surface copied to its place (as the sweep's truth takes it) evaluates from the surface placed, over a
+    // grid of its range, where that is more than a part in a million of the face; null where they agree
+    private static double? CopyStrays(Face face)
+    {
+        Surface surface = Tool.Surface(face, out Placement placed)!;
+        var copy = (Surface)surface.Transformed(placed.Transformation);
+        BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
+        double worst = 0, size = 0;
+        for (int i = 0; i <= 16; i++)
+        {
+            for (int j = 0; j <= 16; j++)
+            {
+                double u = u1 + (u2 - u1) * i / 16, v = v1 + (v2 - v1) * j / 16;
+                try
+                {
+                    Point3D p = surface.Value(u, v).Transformed(placed.Transformation);
+                    worst = Math.Max(worst, p.DistanceTo(copy.Value(u, v)));
+                    size = Math.Max(size, p.DistanceTo(surface.Value(u1, v1).Transformed(placed.Transformation)));
+                }
+                catch (Exception e) when (e is not OutOfMemoryException)
+                {
+                    // A point the surface can't evaluate (an offset's undefined normal) is no evidence either way
+                }
+            }
+        }
+
+        return worst > 1e-6 * Math.Max(1, size) ? worst : null;
     }
 }
