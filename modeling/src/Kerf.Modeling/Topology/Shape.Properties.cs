@@ -15,8 +15,15 @@ public static partial class ShapeExtensions
         if (shape.IsEmpty)
             return BoundingBox.Empty;
         var box = CheckedBoxOf(shape, optimal);
-        if (box.TryGetBox(out var known))
-            return known;
+        if (box.IsKnown)
+            return box.Box;
+        // Measured from a mesh where the box asked fell back (the kernel's decision 5501): a size to within its tolerance,
+        // its note (measurement.box-measured) raised each time it is asked
+        if (box.Kind == ShapeBoxKind.Measured)
+        {
+            Warnings.Note(box.Reason!);
+            return box.Box;
+        }
         // The kernel's warning measurement.box-fallback, where a face is held by a coarser enclosure (decision 12701), raised
         // each time the box is asked; a box that isn't finite though no face fell back is the geometry's, and not warned of
         if (box.Reason is { } reason && reason.TryGetValue("faces", out var faces) && faces > 0)
@@ -211,15 +218,23 @@ public static partial class ShapeExtensions
         /// A box aligned with the axes containing this shape: tight unless <paramref name="optimal"/> is false, falling back
         /// on a mesh for a shape with no geometry to bound, and empty for an empty shape. The kernel's <c>BoundingBox()</c>
         /// is the fast, loose one, and doesn't fall back. Where a face's surface couldn't be evaluated where the box reads
-        /// it, so the box holds that face by a coarser enclosure, the kernel's warning <c>measurement.box-fallback</c> is
-        /// raised (<see cref="Warnings"/>), each time it is asked. A figure even where the box isn't known (the whole space,
+        /// it, the box is measured from a fine mesh of that face (the kernel's decision 5501), a size to within a tolerance,
+        /// and the kernel's note <c>measurement.box-measured</c> is raised (<see cref="Warnings"/>), each time it is asked;
+        /// where it can't be measured (the mesh fails, or can't keep to its deflection) it holds that face by a coarser
+        /// enclosure, and <c>measurement.box-fallback</c> is raised. A figure even where the box isn't known (the whole space,
         /// ±1e100, or a box larger than the shape): <see cref="CheckedBounds"/> says which.
         /// </summary>
+        /// <remarks>Measuring meshes the faces that fell back, once for a shape's geometry (a fraction of a second for a
+        /// face, up to seconds for one whose mesh is then refused), and so can be cancelled by the ambient cancellation, which
+        /// a box read never could before.</remarks>
+        /// <exception cref="OperationCanceledException">The ambient operation was cancelled while the box was measured.</exception>
         public BoundingBox Bounds(bool optimal = true) => BoxOf(self.AsShape(), optimal);
 
         /// <summary>
         /// This shape's box as far as it is known (the kernel's <see cref="ShapeBox"/>, decision 5051), tight unless
-        /// <paramref name="optimal"/> is false: <see cref="ShapeBoxKind.Known"/>, the box <see cref="Bounds"/> gives; only an
+        /// <paramref name="optimal"/> is false: <see cref="ShapeBoxKind.Known"/>, the box <see cref="Bounds"/> gives;
+        /// <see cref="ShapeBoxKind.Measured"/>, measured from a fine mesh where the box asked fell back, a size to within its
+        /// <see cref="ShapeBox.Tolerance"/>, which <see cref="Bounds"/> gives with its note (decision 5501); only an
         /// <see cref="ShapeBoxKind.Enclosure"/>, a finite box holding it but larger by an amount not known (a face held by a
         /// coarser enclosure than asked); or <see cref="ShapeBoxKind.Unknown"/>, where no finite box is known to hold it (a
         /// damaged face, a spline continued through a zero of its weight, an unbounded face), with the reason. Its size where

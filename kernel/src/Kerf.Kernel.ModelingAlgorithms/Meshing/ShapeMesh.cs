@@ -275,6 +275,33 @@ public sealed class ShapeMesh
     /// </summary>
     internal int UnprovenFaces { get; set; }
 
+    /// <summary>
+    /// Kerf (decision 5501): the largest deflection a face's mesh was kept to, by the mesher's measure (the deflection asked,
+    /// or a face's own where its edges' tolerances raise it); infinite where a face's mesh wasn't measured.
+    /// </summary>
+    internal double KeptDeflection { get; set; }
+
+    /// <summary>The box of the faces' points, in double precision (empty for a mesh with no faces' points).</summary>
+    internal BoundingBox PointBox()
+    {
+        if (PointCount == 0)
+        {
+            return BoundingBox.Empty;
+        }
+
+        double x1 = double.PositiveInfinity, y1 = double.PositiveInfinity, z1 = double.PositiveInfinity;
+        double x2 = double.NegativeInfinity, y2 = double.NegativeInfinity, z2 = double.NegativeInfinity;
+        for (int i = 0; i < PointCount; i++)
+        {
+            double x = _points[3 * i], y = _points[3 * i + 1], z = _points[3 * i + 2];
+            (x1, x2) = (Math.Min(x1, x), Math.Max(x2, x));
+            (y1, y2) = (Math.Min(y1, y), Math.Max(y2, y));
+            (z1, z2) = (Math.Min(z1, z), Math.Max(z2, z));
+        }
+
+        return new BoundingBox(new Point3D(x1, y1, z1), new Point3D(x2, y2, z2));
+    }
+
     /// <summary>The double-precision point of node <paramref name="node"/>.</summary>
     internal Point3D NodePoint(int node)
     {

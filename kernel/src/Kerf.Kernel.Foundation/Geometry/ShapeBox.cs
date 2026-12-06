@@ -18,12 +18,19 @@ public enum ShapeBoxKind
 
     /// <summary>No finite box is known to hold the shape: its box is the whole space, or open on a side.</summary>
     Unknown,
+
+    /// <summary>
+    /// The box measured from a fine mesh where the box asked fell back (decision 5501): a size to within
+    /// <see cref="ShapeBox.Tolerance"/> on each side, holding the shape, said as such by <see cref="ShapeBox.Reason"/>.
+    /// </summary>
+    Measured,
 }
 
 /// <summary>
-/// A shape's box as far as it is known (decision 5051): <see cref="ShapeBoxKind.Known"/>, only an
+/// A shape's box as far as it is known (decision 5051): <see cref="ShapeBoxKind.Known"/>,
+/// <see cref="ShapeBoxKind.Measured"/> to within a stated tolerance (decision 5501), only an
 /// <see cref="ShapeBoxKind.Enclosure"/>, or <see cref="ShapeBoxKind.Unknown"/>, with the reason where it isn't known. An
-/// unknown box is never a figure: its size is asked of <see cref="Box"/>, which throws where it isn't known.
+/// unknown box is never a figure: its size is asked of <see cref="Box"/>, which throws where it is neither known nor measured.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -39,18 +46,30 @@ public enum ShapeBoxKind
 /// geometry at its placement and kept with it, as the geometry never changes. Reading it raises nothing into any ambient
 /// scope: the reason is in the value, for every reader alike.
 /// </para>
-/// <para><c>default(ShapeBox)</c> is a known empty box. Equality is exact: the kind, the box and the reason (by the
-/// diagnostic's own equality).</para>
+/// <para>
+/// Where the box asked falls back, Kerf measures it from a fine mesh of the faces that fell back, grown by the deflection the
+/// mesh is kept to (decision 5501): <see cref="ShapeBoxKind.Measured"/>, a size, which <see cref="Box"/> gives, but known only
+/// to within <see cref="Tolerance"/>, which a caller tells from a known box by <see cref="Kind"/> (or <see cref="IsKnown"/>,
+/// or a <see cref="Tolerance"/> above zero), and which <see cref="Reason"/> says, with the code
+/// <c>measurement.box-measured</c>. Where the mesh fails, or can't keep to its deflection, the box stays an enclosure or
+/// unknown.
+/// </para>
+/// <para><c>default(ShapeBox)</c> is a known empty box. Equality is exact: the kind, the box, the tolerance and the reason
+/// (by the diagnostic's own equality).</para>
 /// </remarks>
 public readonly struct ShapeBox : IEquatable<ShapeBox>
 {
     private readonly BoundingBox _box;
 
-    private ShapeBox(ShapeBoxKind kind, BoundingBox box, Diagnostic? reason)
+    // The tolerance of a measured box; 0 otherwise (Tolerance gives an enclosure's or unknown box's as infinite)
+    private readonly double _tolerance;
+
+    private ShapeBox(ShapeBoxKind kind, BoundingBox box, Diagnostic? reason, double tolerance = 0.0)
     {
         Kind = kind;
         _box = box;
         Reason = reason;
+        _tolerance = tolerance;
     }
 
     /// <summary>A known box: <paramref name="box"/>, finite or empty.</summary>
@@ -72,6 +91,26 @@ public readonly struct ShapeBox : IEquatable<ShapeBox>
         return new(ShapeBoxKind.Enclosure, box, Checked(reason));
     }
 
+    /// <summary>A box measured from a mesh: <paramref name="box"/>, holding the shape and no side of it more than
+    /// <paramref name="tolerance"/> past the shape's, and the note saying so.</summary>
+    /// <exception cref="ArgumentException"><paramref name="box"/> is empty or isn't finite, <paramref name="tolerance"/> isn't a
+    /// finite number more than zero, or <paramref name="note"/> isn't a warning.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="note"/> is null.</exception>
+    internal static ShapeBox Measured(BoundingBox box, double tolerance, Diagnostic note)
+    {
+        if (box.IsEmpty || !IsFinite(box))
+        {
+            throw new KernelArgumentException("A measured box is a finite box that isn't empty.", nameof(box));
+        }
+
+        if (!(tolerance > 0 && double.IsFinite(tolerance)))
+        {
+            throw new KernelArgumentException("A measured box's tolerance is a finite number more than zero.", nameof(tolerance));
+        }
+
+        return new(ShapeBoxKind.Measured, box, Checked(note), tolerance);
+    }
+
     /// <summary>A box that isn't known, and why.</summary>
     /// <exception cref="ArgumentException"><paramref name="reason"/> isn't a warning.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="reason"/> is null.</exception>
@@ -80,35 +119,59 @@ public readonly struct ShapeBox : IEquatable<ShapeBox>
     /// <summary>What is known of the box.</summary>
     public ShapeBoxKind Kind { get; }
 
-    /// <summary>Whether the box is known (<see cref="ShapeBoxKind.Known"/>).</summary>
+    /// <summary>Whether the box is known (<see cref="ShapeBoxKind.Known"/>); false for a measured box, a size only to within
+    /// its <see cref="Tolerance"/>.</summary>
     public bool IsKnown => Kind == ShapeBoxKind.Known;
+
+    /// <summary>
+    /// How far, at most, each side of <see cref="Box"/> may lie past the shape's own: 0 where the box is known; the measured
+    /// box's tolerance where it is <see cref="ShapeBoxKind.Measured"/> (the deflection its mesh is kept to, decision 5501);
+    /// positive infinity for an enclosure or an unknown box, larger than the shape by an amount nobody knows. No side lies
+    /// short of the shape's. It is said of the tight box; a loose box adds what its known counterpart adds (the shape's
+    /// tolerances, and its edges' loose boxes, which may lie past their curves), so a measured loose box may lie further past
+    /// the shape on the large side, never short of it.
+    /// </summary>
+    public double Tolerance => Kind switch
+    {
+        ShapeBoxKind.Known => 0.0,
+        ShapeBoxKind.Measured => _tolerance,
+        _ => double.PositiveInfinity,
+    };
+
+    // Known or measured: a size
+    private bool HasSize => Kind is ShapeBoxKind.Known or ShapeBoxKind.Measured;
 
     /// <summary>
     /// Why the box isn't known, a warning with the code <c>measurement.box-fallback</c>; null where it is. Where Kerf held a
     /// face by a coarser enclosure it is the kernel's own warning, whose value <c>faces</c> counts them; where the box isn't
     /// finite though no face fell back (the shape's geometry reaches infinity: a face on a whole plane, a line), it says
-    /// so, and <c>faces</c> is 0.
+    /// so, and <c>faces</c> is 0. Where the box was measured, the note saying so, with the code
+    /// <c>measurement.box-measured</c>: the faces measured (its value <c>faces</c>), the tolerance (<c>tolerance</c>),
+    /// whether the mesh's distance from the surface is proven (<c>proven</c>, 1 or 0) and the fallback's reason.
     /// </summary>
     public Diagnostic? Reason { get; }
 
-    /// <summary>The box, where it is known (empty for a shape with nothing to bound).</summary>
-    /// <exception cref="InvalidOperationException">The box isn't known; its diagnostic, through
+    /// <summary>
+    /// The box, where it is known (empty for a shape with nothing to bound) or measured: a size, to within
+    /// <see cref="Tolerance"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The box is neither known nor measured; its diagnostic, through
     /// <see cref="Diagnostic.FromException"/>, is <c>measurement.box-unknown</c>, saying why.</exception>
-    public BoundingBox Box => IsKnown ? _box : throw NotKnown("its size isn't known");
+    public BoundingBox Box => HasSize ? _box : throw NotKnown("its size isn't known");
 
     /// <summary>
-    /// A finite box that holds the shape: the box where it is known, else the enclosure. For a reader that needs only
-    /// that (how far is far enough), never a size or a place, which are <see cref="Box"/>.
+    /// A finite box that holds the shape: the box where it is known or measured, else the enclosure. For a reader that needs
+    /// only that (how far is far enough), never a size or a place, which are <see cref="Box"/>.
     /// </summary>
     /// <exception cref="InvalidOperationException">No finite box is known to hold the shape (<see cref="ShapeBoxKind.Unknown"/>);
     /// its diagnostic is <c>measurement.box-unknown</c>, saying why.</exception>
     public BoundingBox Enclosure => Kind != ShapeBoxKind.Unknown ? _box : throw NotKnown("no finite box is known to hold it");
 
-    /// <summary>The box, where it is known.</summary>
+    /// <summary>The box, where it is known or measured (<see cref="Box"/>).</summary>
     public bool TryGetBox(out BoundingBox box)
     {
-        box = IsKnown ? _box : default;
-        return IsKnown;
+        box = HasSize ? _box : default;
+        return HasSize;
     }
 
     /// <summary>A finite box that holds the shape (<see cref="Enclosure"/>), where one is known.</summary>
@@ -123,14 +186,19 @@ public readonly struct ShapeBox : IEquatable<ShapeBox>
     /// public as the kernel's <c>MeasureOperations.BoxUnknown</c>, beside the other measurement codes.</summary>
     internal static DiagnosticCode UnknownCode { get; } = new("measurement.box-unknown");
 
+    /// <summary>The code of a measured box's note: <c>measurement.box-measured</c>, public as the kernel's
+    /// <c>MeasureOperations.BoxMeasured</c>.</summary>
+    internal static DiagnosticCode MeasuredCode { get; } = new("measurement.box-measured");
+
     /// <inheritdoc/>
-    public bool Equals(ShapeBox other) => Kind == other.Kind && _box == other._box && Equals(Reason, other.Reason);
+    public bool Equals(ShapeBox other) =>
+        Kind == other.Kind && _box == other._box && _tolerance.Equals(other._tolerance) && Equals(Reason, other.Reason);
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is ShapeBox other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(Kind, _box, Reason);
+    public override int GetHashCode() => HashCode.Combine(Kind, _box, _tolerance, Reason);
 
     /// <summary>Exact equality.</summary>
     public static bool operator ==(ShapeBox left, ShapeBox right) => left.Equals(right);
@@ -142,6 +210,8 @@ public readonly struct ShapeBox : IEquatable<ShapeBox>
     public override string ToString() => Kind switch
     {
         ShapeBoxKind.Known => $"ShapeBox(known: {_box})",
+        ShapeBoxKind.Measured => string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"ShapeBox(measured to within {_tolerance:G6}: {_box}; {Reason!.Message})"),
         ShapeBoxKind.Enclosure => $"ShapeBox(enclosure only: {_box}; {Reason!.Message})",
         _ => $"ShapeBox(unknown; {Reason!.Message})",
     };
