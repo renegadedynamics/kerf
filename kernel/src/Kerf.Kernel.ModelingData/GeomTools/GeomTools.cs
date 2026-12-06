@@ -126,20 +126,27 @@ internal static class GeomTools
     }
 
     /// <summary>
-    /// Reads a real: the next word, whole, however long, converted with <see cref="StreamUtilities.Strtod(string)"/>.
+    /// Reads a real: the next word, whole, up to <see cref="MaxRealLength"/> characters, converted with
+    /// <see cref="StreamUtilities.Strtod(string)"/>.
     /// 0 at the end of the text or where there is no word.
     /// </summary>
-    /// <exception cref="StreamFormatErrorException">The word isn't wholly a finite number.</exception>
+    /// <exception cref="StreamFormatErrorException">The word isn't wholly a finite number, or is longer than
+    /// <see cref="MaxRealLength"/>.</exception>
     /// <remarks>
     /// OCCT 8.0.1 reads at most 30 characters, so that a longer number (another writer's, with more digits than a double
     /// holds) was read as two, and every field after it shifted: the read failed, or read other data. Upstream
-    /// (d9518ceb77, OCCT 8.0.2) reads up to 511 and fails the stream past that; Kerf reads the word whole (decision 5704),
-    /// as a number of any length is one number. Its length is bounded by the data's, which a read through
-    /// <c>Kerf.Exchange.Brep</c> holds within <c>ReadLimits.MaxBytes</c>, and the word is read and converted in time
-    /// linear in it. A word that isn't wholly a number is refused (OCCT takes its longest numeric prefix, 0 where it has
+    /// (d9518ceb77, OCCT 8.0.2) reads up to 511 and fails the stream past that; Kerf reads the word whole up to
+    /// <see cref="MaxRealLength"/> characters and refuses a longer one, so that the cost of one word stays small whatever
+    /// the data's size. A word that isn't wholly a number is refused (OCCT takes its longest numeric prefix, 0 where it has
     /// none, without a word): read whole, a word past 30 characters that held no number would otherwise read as 0 where
     /// OCCT's split failed the read.
     /// </remarks>
+    /// <summary>
+    /// The longest word <see cref="GetReal"/> reads as a number (decision 5704): a double has at most 767 significant
+    /// digits, and no writer pads one to this length; a longer word is refused rather than read into memory whole.
+    /// </summary>
+    public const int MaxRealLength = 4096;
+
     public static void GetReal(TextReader IS, out double value)
     {
         value = 0.0;
@@ -148,9 +155,14 @@ internal static class GeomTools
             return;
         }
 
-        string buffer = StreamUtilities.ReadWord(IS) ?? "";
-        value = StreamUtilities.Strtod(buffer, out int end);
+        // Kerf: at most MaxRealLength characters and one more read, so that a longer word is refused unread (decision 5704)
+        string buffer = StreamUtilities.ReadWord(IS, MaxRealLength + 2) ?? "";
         string shown = buffer.Length > 40 ? buffer[..40] + "..." : buffer;
+        if (buffer.Length > MaxRealLength)
+        {
+            throw new StreamFormatErrorException(FormattableString.Invariant($"A number in the file is longer than {MaxRealLength} characters: {shown}"));
+        }
+        value = StreamUtilities.Strtod(buffer, out int end);
         // Kerf: a word that isn't wholly a number is no real (decision 5704)
         if (end != buffer.Length)
         {

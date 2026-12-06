@@ -733,8 +733,11 @@ internal sealed class ImportBuilder : ImportRoot
             {
                 StepCartesianPoint pnt = ent as StepCartesianPoint;
                 CartesianPoint thePnt = global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeCartesianPoint(pnt, localFactors);
-                // Kerf: a point that isn't finite is no vertex (decision 5702); OCCT made one at infinity without a word
-                if (thePnt is not null && !(double.IsFinite(thePnt.Pnt().X) && double.IsFinite(thePnt.Pnt().Y) && double.IsFinite(thePnt.Pnt().Z)))
+                // Kerf: a point that isn't finite, by the limit a pole's coordinates have (StepToGeom.IsValidReal), is no
+                // vertex (decision 5702); OCCT made one at infinity without a word
+                if (thePnt is not null && !(global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.IsValidReal(thePnt.Pnt().X)
+                                            && global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.IsValidReal(thePnt.Pnt().Y)
+                                            && global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.IsValidReal(thePnt.Pnt().Z)))
                 {
                     unmade = "A point of a geometric set isn't finite";
                 }

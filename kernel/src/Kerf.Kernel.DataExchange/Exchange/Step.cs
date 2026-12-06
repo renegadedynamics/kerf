@@ -347,10 +347,12 @@ public static class Step
 
         // The entities the translation refused first, as each says why, where the failures of what refers to them say
         // only that it wasn't made (decision 5701); an external file's are of its own data, not this file's numbers
+        bool anyRefused = false;
         foreach ((Kerf.Engine.Foundation.Transient entity, string refusal) in refused.Refused)
         {
             if (model.Number(entity) > 0)
             {
+                anyRefused = true;
                 Note(entity, null, refusal);
             }
         }
@@ -395,26 +397,61 @@ public static class Step
         string why = string.IsNullOrWhiteSpace(reason) ? "" : $" The first says: {reason.Trim()}.";
         string empty = HasVertex(read) ? "" : " Nothing else was read: the model is empty.";
         return Diagnostic.Warning(ExchangeTree.EntitySkipped,
-            FormattableString.Invariant($"{count} entities of the STEP data couldn't be read, and what refers to them is missing from the model: {listed}{more}.") + why + empty);
+            FormattableString.Invariant($"{count} entities of the STEP data couldn't be read, and what refers to them is missing from the model{(anyRefused ? " or, where it could be, was made without them" : "")}: {listed}{more}.") + why + empty);
     }
 
     /// <summary>
-    /// The warning for the external references passed over for the format they name (decision 5703): the parts they
-    /// hold are empty in the model, where OCCT passes them over without a word. Null where there are none.
+    /// The warning for the external references whose stated format is none of STEP's (decision 5703): read as STEP, as
+    /// the file's content decides (the owner's ruling E1), and said as information; or, were the reader to pass them over
+    /// (<c>CafReader.ReadsExternFormat</c>), passed over with their parts empty. Null where there are none.
     /// </summary>
-    private static Diagnostic? ExternFormatsPassedOver(CafReader reader)
+    private static Diagnostic? ExternFormatsNamed(CafReader reader)
     {
-        IReadOnlyList<(string Reference, string Format, string? From)> passed = reader.ExternFormatsPassedOver;
-        if (passed.Count == 0)
+        IReadOnlyList<(string Reference, string Format, bool Read, string? From)> named = reader.ExternFormatsNamed;
+        if (named.Count == 0)
         {
             return null;
         }
 
-        string listed = string.Join(", ", passed.Take(8).Select(p => p.From is null ? $"{p.Reference} ('{p.Format}')" : $"{p.Reference} ('{p.Format}', named in {p.From})"));
-        string more = passed.Count > 8 ? FormattableString.Invariant($" and {passed.Count - 8} more") : "";
-        string count = passed.Count == 1 ? "1 external reference" : FormattableString.Invariant($"{passed.Count} external references");
+        static string Listed<T>(IReadOnlyList<T> items, Func<T, string> one) =>
+            string.Join(", ", items.Take(8).Select(one)) + (items.Count > 8 ? FormattableString.Invariant($" and {items.Count - 8} more") : "");
+
+        var read = named.Where(n => n.Read).ToList();
+        var passed = named.Where(n => !n.Read).ToList();
+        string Item((string Reference, string Format, bool Read, string? From) n) =>
+            n.From is null ? $"{n.Reference} ('{n.Format}')" : $"{n.Reference} ('{n.Format}', named in {n.From})";
+        string Count(int count) => count == 1 ? "1 external reference" : FormattableString.Invariant($"{count} external references");
+        var parts = new List<string>();
+        if (read.Count > 0)
+        {
+            parts.Add($"{Count(read.Count)} of the STEP data {(read.Count == 1 ? "gives its" : "give their")} file's format as other than STEP AP203, AP214 or AP242, and {(read.Count == 1 ? "was" : "were")} read as STEP all the same, as the file's content decides: {Listed(read, Item)}.");
+        }
+        if (passed.Count > 0)
+        {
+            parts.Add($"{Count(passed.Count)} of the STEP data {(passed.Count == 1 ? "names a file" : "name files")} of a format other than STEP AP203, AP214 or AP242, which {(passed.Count == 1 ? "wasn't" : "weren't")} read, and the {(passed.Count == 1 ? "part it holds is" : "parts they hold are")} empty in the model: {Listed(passed, Item)}.");
+        }
+        return Diagnostic.Warning(ExchangeTree.ExternalReferences, string.Join(" ", parts));
+    }
+
+    /// <summary>
+    /// The warning for the external references whose file gave no shape (decision 5705): a file that isn't STEP data, a
+    /// STEP file of no shape, a reference that names no file, or no part, or the file read itself, a ring of files, the
+    /// budget of external files spent. Their parts are empty in the model, where OCCT leaves them so without a word. Null
+    /// where there are none.
+    /// </summary>
+    private static Diagnostic? ExternUnread(CafReader reader)
+    {
+        IReadOnlyList<(string Reference, string Why, string? From)> unread = reader.ExternUnread;
+        if (unread.Count == 0)
+        {
+            return null;
+        }
+
+        string listed = string.Join("; ", unread.Take(8).Select(u => u.From is null ? $"{u.Reference}: {u.Why}" : $"{u.Reference}, named in {u.From}: {u.Why}"))
+                        + (unread.Count > 8 ? FormattableString.Invariant($"; and {unread.Count - 8} more") : "");
+        string count = unread.Count == 1 ? "1 external reference" : FormattableString.Invariant($"{unread.Count} external references");
         return Diagnostic.Warning(ExchangeTree.ExternalReferences,
-            $"{count} of the STEP data {(passed.Count == 1 ? "names a file" : "name files")} of a format other than STEP AP203, AP214 or AP242, which {(passed.Count == 1 ? "wasn't" : "weren't")} read, and the {(passed.Count == 1 ? "part it holds is" : "parts they hold are")} empty in the model: {listed}{more}.");
+            $"{count} of the STEP data gave no shape, and the {(unread.Count == 1 ? "part it holds is" : "parts they hold are")} empty in the model: {listed}.");
     }
 
     /// <summary>
@@ -651,7 +688,7 @@ public static class Step
             ImmutableArray<string> units = [.. declared.Select(d => d.Unit).OfType<string>().Distinct(StringComparer.Ordinal)];
             model = model with { FileUnits = units };
             ImmutableArray<Diagnostic> warnings =
-                [.. new[] { SkippedEntities(reader, model, refused), ExternFormatsPassedOver(reader), InvalidFaces(reader), ShortPieces(reader), UnitMissingWarning(declared) }.Concat(UnitUnnamedWarnings(declared)).Append(UnitsMixedWarning(units))
+                [.. new[] { SkippedEntities(reader, model, refused), ExternUnread(reader), ExternFormatsNamed(reader), InvalidFaces(reader), ShortPieces(reader), UnitMissingWarning(declared) }.Concat(UnitUnnamedWarnings(declared)).Append(UnitsMixedWarning(units))
                     .Append(global::Kerf.Engine.Foundation.EngineOperation.Inexact(fits.Recorded)).OfType<Diagnostic>()];
             return warnings.Length == 0 ? model : Result<ModelNode>.Success(model, warnings);
         }

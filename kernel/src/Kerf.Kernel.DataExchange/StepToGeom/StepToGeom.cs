@@ -661,8 +661,9 @@ internal static class StepToGeom
     // 3D and 2D forms, a surface's U and V directions, and the Bezier, uniform and quasi-uniform forms converted to them
     // share these, so that each check is made in one place.
 
-    // A coordinate, knot or weight: finite and short of Precision's infinite (upstream's isValidReal)
-    private static bool IsValidReal(double value) => double.IsFinite(value) && !global::Kerf.Engine.Foundation.Precision.IsInfinite(value);
+    // A coordinate, knot or weight: finite and short of Precision's infinite (upstream's isValidReal); a free point's
+    // too (ImportBuilder), so that one limit holds for every coordinate read
+    internal static bool IsValidReal(double value) => double.IsFinite(value) && !global::Kerf.Engine.Foundation.Precision.IsInfinite(value);
 
     private static string Number(double value) =>
         double.IsNaN(value) ? "not a number"
@@ -1143,6 +1144,17 @@ internal static class StepToGeom
         else if ((vMult.Value(1) == vMult.Value(nvKnotsUnique)) && ((sumMult - vMult.Value(1)) == nvPoles))
         {
             shouldBeVPeriodic = true;
+        }
+
+        // Kerf: the constructor's own count in each direction, as a curve's (decision 5701): a refusal saying why rather
+        // than its throw
+        if (global::Kerf.Engine.Geometry.Splines.BSplCLib.NbPoles(uDeg, shouldBeUPeriodic, uMult) != nuPoles)
+        {
+            return Refuse<BSplineSurface>(named, System.FormattableString.Invariant($"The multiplicities of {what} in U don't make a spline of degree {uDeg} from its {nuPoles} poles"));
+        }
+        if (global::Kerf.Engine.Geometry.Splines.BSplCLib.NbPoles(vDeg, shouldBeVPeriodic, vMult) != nvPoles)
+        {
+            return Refuse<BSplineSurface>(named, System.FormattableString.Invariant($"The multiplicities of {what} in V don't make a spline of degree {vDeg} from its {nvPoles} poles"));
         }
 
         BSplineSurface cs;

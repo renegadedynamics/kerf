@@ -1,3 +1,5 @@
+// Port of: src/DataExchange/TKDESTEP/GTests/StepToGeom_Test.cxx (upstream 573b4be651, after V8_0_1), with Kerf's own tests
+// Open CASCADE Technology V8_0_1 (b8f597c6). Copyright (c) 2026 OPEN CASCADE SAS.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
@@ -180,6 +182,8 @@ public class StepSplineChecksTests
         Assert.Null(StepToGeom.MakeBSplineSurface(Surface([0.0, double.PositiveInfinity], [4, 4])));
         Assert.Null(StepToGeom.MakeBSplineSurface(Surface([0.0, 1.0, 2.0], [4, 4])));
         Assert.Null(StepToGeom.MakeBSplineSurface(Surface([0.0, 1.0], [0, 4])));
+        // multiplicities that don't make the spline from its poles: refused saying so, where the constructor threw
+        Assert.Null(StepToGeom.MakeBSplineSurface(Surface([0.0, 1.0], [4, 3])));
     }
 
     // ---- the read: a part written by Kerf.Modeling (a spline profile extruded 5 mm, 124.787 mm³), its five B-spline
@@ -218,6 +222,26 @@ public class StepSplineChecksTests
         string skipped = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped").Message;
         Assert.Contains("#33", skipped, StringComparison.Ordinal);
         Assert.Contains($"The first says: {why}.", skipped, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_face_whose_loop_is_lost_is_left_out_and_named_never_made_of_its_surface_whole()
+    {
+        // #65's knots all equal (review 1's R6): the curve is refused, and so is the loop of the plane it bounds. OCCT
+        // made that plane's face without its outer loop, its whole extent, of area 4E+100 (before and after the checks)
+        string text = Input("spline-prism.stp");
+        Match curve = Regex.Match(text, @"#65 = B_SPLINE_CURVE_WITH_KNOTS\([^;]*;");
+        Assert.True(curve.Success);
+        Result<ModelNode> read = Read(text.Replace(curve.Value, curve.Value.Replace(Knots, "(5.,5.,5.,5.)", StringComparison.Ordinal), StringComparison.Ordinal));
+
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Shape shape = read.Value.ToShape();
+        Assert.Empty(shape.AllSolids());
+        Assert.NotEmpty(shape.AllFaces());
+        Assert.All(shape.AllFaces(), face => Assert.True(face.IntegrateArea() < 1000, $"a face of area {face.IntegrateArea()}"));
+        string skipped = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped").Message;
+        Assert.Contains("#65", skipped, StringComparison.Ordinal);
+        Assert.Contains("The first says: The knots of a B-spline curve span nothing.", skipped, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -331,73 +355,162 @@ public class StepSplineChecksTests
         Assert.All(Edges(read.Value), edge => Assert.True(double.IsFinite(edge.IntegrateLength())));
         string skipped = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped").Message;
         string named = damage.StartsWith("free", StringComparison.Ordinal) ? "#25" : "#20";
-        Assert.StartsWith(string.Create(CultureInfo.InvariantCulture, $"1 entities of the STEP data couldn't be read, and what refers to them is missing from the model: {named}."), skipped, StringComparison.Ordinal);
+        Assert.StartsWith(string.Create(CultureInfo.InvariantCulture, $"1 entities of the STEP data couldn't be read, and what refers to them is missing from the model or, where it could be, was made without them: {named}."), skipped, StringComparison.Ordinal);
         Assert.Contains($"The first says: {why}.", skipped, StringComparison.Ordinal);
     }
 
-    // ---- external references by format (upstream 8f95c78c7c; decision 5703): an assembly of two boxes in external files,
-    // as Kerf's writer writes it (the format 'STEP AP214' in a plain REPRESENTATION), its format and representation changed
+    // ---- external references (upstream 8f95c78c7c; decisions 5703 and 5705, the owner's ruling E1): an assembly of two
+    // boxes in external files, as Kerf's writer writes it (DRI 'data format' = 'STEP AP214' in a plain REPRESENTATION),
+    // its format, representation, other properties and files changed
 
-    [Theory]
-    [InlineData("'STEP AP214'", false, 2)]
-    [InlineData("'STEP AP242'", false, 2)]
-    [InlineData("'STEP AP242'", true, 2)]
-    [InlineData("'step ap242'", true, 2)]
-    [InlineData("'STEP AP203'", true, 2)]
-    [InlineData("'IGES'", true, 0)]
-    [InlineData("'IGES'", false, 0)]
-    public void An_external_reference_is_read_by_its_format_or_passed_over_with_a_warning(string format, bool shapeRepresentation, int solids)
+    private static string WriteAssembly(string folder)
+    {
+        var document = new Kerf.Engine.Exchange.Documents.ExchangeDocument();
+        var assembly = document.NewShape();
+        document.SetName(assembly, "asm");
+        var partA = document.AddShape(Solid.Box(10, 10, 10).Value.Shape, false);
+        document.SetName(partA, "partA");
+        var partB = document.AddShape(Solid.Box(20, 20, 20).Value.Shape, false);
+        document.SetName(partB, "partB");
+        document.AddComponent(assembly, partA, new Placement());
+        document.AddComponent(assembly, partB, new Placement());
+        var writer = new Kerf.Engine.Exchange.Step.Caf.CafWriter();
+        Assert.True(writer.Transfer(document, Kerf.Engine.Exchange.Step.ModelType.AsIs, ""));
+        string main = Path.Combine(folder, "main.stp");
+        Assert.Equal(Kerf.Engine.Exchange.Framework.Selection.ReturnStatus.RetDone, writer.Write(main));
+        return main;
+    }
+
+    private static Result<ModelNode> ReadAssembly(Func<string, string> change, Action<string>? files = null)
     {
         string folder = Path.Combine(Path.GetTempPath(), "kerf-u2-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         try
         {
-            var document = new Kerf.Engine.Exchange.Documents.ExchangeDocument();
-            var assembly = document.NewShape();
-            document.SetName(assembly, "asm");
-            var partA = document.AddShape(Solid.Box(10, 10, 10).Value.Shape, false);
-            document.SetName(partA, "partA");
-            var partB = document.AddShape(Solid.Box(20, 20, 20).Value.Shape, false);
-            document.SetName(partB, "partB");
-            document.AddComponent(assembly, partA, new Placement());
-            document.AddComponent(assembly, partB, new Placement());
-            var writer = new Kerf.Engine.Exchange.Step.Caf.CafWriter();
-            Assert.True(writer.Transfer(document, Kerf.Engine.Exchange.Step.ModelType.AsIs, ""));
-            string main = Path.Combine(folder, "main.stp");
-            Assert.Equal(Kerf.Engine.Exchange.Framework.Selection.ReturnStatus.RetDone, writer.Write(main));
+            string main = WriteAssembly(folder);
             string text = File.ReadAllText(main);
-            Assert.Contains("'STEP AP214'", text, StringComparison.Ordinal);
-            text = text.Replace("'STEP AP214'", format, StringComparison.Ordinal);
-            if (shapeRepresentation)
-            {
-                Assert.Contains("= REPRESENTATION('document format'", text, StringComparison.Ordinal);
-                text = text.Replace("= REPRESENTATION('document format'", "= SHAPE_REPRESENTATION('document format'", StringComparison.Ordinal);
-            }
-            File.WriteAllText(main, text);
-
-            Result<ModelNode> read = Step.Read(main, new StepReadOptions { ExternalReferences = true });
-
-            Assert.True(read.IsSuccess, read.Error?.Message);
-            Assert.Equal(solids, read.Value.ToShape().AllSolids().Length);
-            if (solids == 2)
-            {
-                Assert.Empty(read.Diagnostics);
-                Assert.Equal(9000, Volume(read.Value), 6);
-            }
-            else
-            {
-                // OCCT passed both over without a word, the parts empty (with the format in a SHAPE_REPRESENTATION;
-                // OCCT 8.0.1 read them where it was in a plain REPRESENTATION, where it didn't look)
-                Diagnostic warning = Assert.Single(read.Diagnostics);
-                Assert.Equal("exchange.external-references", warning.Code.Value);
-                Assert.Equal(Severity.Warning, warning.Severity);
-                Assert.Equal("2 external references of the STEP data name files of a format other than STEP AP203, AP214 or AP242, which weren't read, and the parts they hold are empty in the model: partA.stp ('IGES'), partB.stp ('IGES').", warning.Message);
-            }
+            Assert.Contains("DESCRIPTIVE_REPRESENTATION_ITEM('data format','STEP AP214')", text, StringComparison.Ordinal);
+            File.WriteAllText(main, change(text));
+            files?.Invoke(folder);
+            return Step.Read(main, new StepReadOptions { ExternalReferences = true });
         }
         finally
         {
             Directory.Delete(folder, true);
         }
+    }
+
+    private const string Plain = "= REPRESENTATION('document format'";
+    private const string Shaped = "= SHAPE_REPRESENTATION('document format'";
+
+    [Theory]
+    [InlineData("'STEP AP214'", false)]
+    [InlineData("'STEP AP242'", false)]
+    [InlineData("'STEP AP242'", true)]
+    [InlineData("'step ap242'", true)]
+    [InlineData("'STEP AP203'", true)]
+    public void A_reference_of_a_STEP_format_is_read_without_a_word(string format, bool shapeRepresentation)
+    {
+        Result<ModelNode> read = ReadAssembly(text =>
+        {
+            text = text.Replace("'STEP AP214'", format, StringComparison.Ordinal);
+            return shapeRepresentation ? text.Replace(Plain, Shaped, StringComparison.Ordinal) : text;
+        });
+
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Assert.Empty(read.Diagnostics);
+        Assert.Equal(2, read.Value.ToShape().AllSolids().Length);
+        Assert.Equal(9000, Volume(read.Value), 6);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_reference_of_another_format_is_read_as_its_content_decides_and_its_format_said(bool shapeRepresentation)
+    {
+        // OCCT passed both over without a word, the parts empty (with the format in a SHAPE_REPRESENTATION)
+        Result<ModelNode> read = ReadAssembly(text =>
+        {
+            text = text.Replace("'STEP AP214'", "'IGES'", StringComparison.Ordinal);
+            return shapeRepresentation ? text.Replace(Plain, Shaped, StringComparison.Ordinal) : text;
+        });
+
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Assert.Equal(2, read.Value.ToShape().AllSolids().Length);
+        Diagnostic warning = Assert.Single(read.Diagnostics);
+        Assert.Equal("exchange.external-references", warning.Code.Value);
+        Assert.Equal(Severity.Warning, warning.Severity);
+        Assert.Equal("2 external references of the STEP data give their file's format as other than STEP AP203, AP214 or AP242, and were read as STEP all the same, as the file's content decides: partA.stp ('IGES'), partB.stp ('IGES').", warning.Message);
+    }
+
+    [Theory]
+    [InlineData("creating system")]   // review 1's X1: another property of the document
+    [InlineData("character code")]    // review 1's X2: another item before the data format
+    [InlineData("document format")]   // trj4_xr1-pe-214.stp: the authoring system as 'document format'
+    public void Only_the_item_named_data_format_is_the_format(string other)
+    {
+        Result<ModelNode> read = ReadAssembly(text => other switch
+        {
+            "creating system" => CreatingSystem(text),
+            "character code" => Regex.Replace(text, @"REPRESENTATION\('document format',\((#\d+)\)", "REPRESENTATION('document format',(#990,$1)")
+                .Replace("DATA;", "DATA;\n#990 = DESCRIPTIVE_REPRESENTATION_ITEM('character code','ISO 646');", StringComparison.Ordinal),
+            _ => text.Replace("DESCRIPTIVE_REPRESENTATION_ITEM('data format','STEP AP214')",
+                              "DESCRIPTIVE_REPRESENTATION_ITEM('document format','Pro/E')", StringComparison.Ordinal),
+        });
+
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Assert.Empty(read.Diagnostics);
+        Assert.Equal(2, read.Value.ToShape().AllSolids().Length);
+    }
+
+    // review 1's X1: a 'document creation' property of each document beside its format, as CAx-IF files give
+    private static string CreatingSystem(string text)
+    {
+        int next = 990;
+        var extra = new StringBuilder();
+        string context = Regex.Match(text, @"REPRESENTATION\('document format',\(#\d+\),(#\d+)\)").Groups[1].Value;
+        foreach (Match file in Regex.Matches(text, @"(#\d+) = DOCUMENT_FILE\("))
+        {
+            extra.Append(CultureInfo.InvariantCulture, $"#{next} = PROPERTY_DEFINITION_REPRESENTATION(#{next + 1},#{next + 2});\n");
+            extra.Append(CultureInfo.InvariantCulture, $"#{next + 1} = PROPERTY_DEFINITION('document creation','',{file.Groups[1].Value});\n");
+            extra.Append(CultureInfo.InvariantCulture, $"#{next + 2} = REPRESENTATION('document creation',(#{next + 3}),{context});\n");
+            extra.Append(CultureInfo.InvariantCulture, $"#{next + 3} = DESCRIPTIVE_REPRESENTATION_ITEM('creating system','Kerf');\n");
+            next += 4;
+        }
+        Assert.Equal(990 + 8, next);
+        return text.Replace("DATA;", "DATA;\n" + extra, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("IGES")]
+    [InlineData("empty")]
+    public void A_referenced_file_that_is_not_STEP_is_named_where_its_part_was_empty_without_a_word(string content)
+    {
+        // review 1's X4: a file named as STEP AP214 that holds IGES text gave 1 solid of 2, and nothing was said
+        Result<ModelNode> read = ReadAssembly(text => text, folder => File.WriteAllText(Path.Combine(folder, "partA.stp"), content == "IGES"
+            ? "                                                                        S      1\n1H,,1H;,4HSLOT,37H$1$DUA2:[IGESLIB.BDRAFT.B2I]SLOT.IGS;,     G      1\n"
+            : ""));
+
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Assert.Single(read.Value.ToShape().AllSolids());
+        Diagnostic warning = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.external-references");
+        Assert.Equal(Severity.Warning, warning.Severity);
+        Assert.StartsWith("1 external reference of the STEP data gave no shape, and the part it holds is empty in the model: partA.stp: ", warning.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_reference_that_names_no_file_is_said()
+    {
+        // OCCT passed it over without a word ("not a valid extern ref")
+        // partA's document file, its identification and its source all left without a name
+        Result<ModelNode> read = ReadAssembly(text => Regex.Replace(text, @"DOCUMENT_FILE\('partA\.stp','',\$,(#\d+),'',\$\)", "DOCUMENT_FILE('','',$,$1,'',$)")
+            .Replace("APPLIED_EXTERNAL_IDENTIFICATION_ASSIGNMENT('partA.stp'", "APPLIED_EXTERNAL_IDENTIFICATION_ASSIGNMENT(''", StringComparison.Ordinal)
+            .Replace("IDENTIFIER('partA.stp')", "IDENTIFIER('')", StringComparison.Ordinal));
+
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Assert.Single(read.Value.ToShape().AllSolids());
+        Diagnostic warning = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.external-references");
+        Assert.Contains("it names no file", warning.Message, StringComparison.Ordinal);
     }
 
     // ---- BREP: a real longer than OCCT's 30 characters (upstream d9518ceb77; decision 5704)
@@ -422,7 +535,7 @@ public class StepSplineChecksTests
     [Theory]
     [InlineData(41)]
     [InlineData(600)]
-    [InlineData(100_000)]
+    [InlineData(4096)]
     public void A_long_real_is_one_number(int length)
     {
         string text = BoxBrep();
@@ -438,6 +551,20 @@ public class StepSplineChecksTests
         var again = new MemoryStream();
         Assert.True(Brep.Write(read.Value, again).IsSuccess);
         Assert.Equal(sound.ToArray(), again.ToArray());
+    }
+
+    [Theory]
+    [InlineData(4097)]
+    [InlineData(10_000_000)]
+    public void A_real_longer_than_4096_characters_is_refused(int length)
+    {
+        string changed = FirstLine(BoxBrep(), f => { f[6] = "1." + new string('0', length - 2); return f; });
+
+        Result<Shape> read = Brep.Read(new MemoryStream(Encoding.ASCII.GetBytes(changed)));
+
+        Assert.False(read.IsSuccess);
+        Assert.Equal("exchange.malformed", read.Error!.Code.Value);
+        Assert.Contains("longer than 4096 characters", read.Error.Message, StringComparison.Ordinal);
     }
 
     [Theory]
