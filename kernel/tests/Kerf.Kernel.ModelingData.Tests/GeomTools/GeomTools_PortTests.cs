@@ -297,12 +297,13 @@ public class GeomTools_PortTests
         aSet.Read(new StringReader("Surfaces 1\n1 0 0 0 0 0 1 1 0 0 0 1 0 \n"));
         Assert.Null(aSet.Curve(1));
 
-        // GetReal reads the numeric prefix of a word, and 0 for none
+        // OCCT's GetReal reads the numeric prefix of a word, and 0 for none; Kerf refuses a word that isn't wholly a
+        // number (decision 5704: read whole, a long word of no number would otherwise read as 0 where OCCT's 30-character
+        // split failed the read)
         var aReader = new StringReader("1.5abc xyz 2e3");
-        global::Kerf.Engine.Exchange.Brep.GeomTools.GetReal(aReader, out double aValue);
-        Assert.Equal(1.5, aValue);
-        global::Kerf.Engine.Exchange.Brep.GeomTools.GetReal(aReader, out aValue);
-        Assert.Equal(0.0, aValue);
+        double aValue;
+        Assert.Throws<StreamFormatErrorException>(() => global::Kerf.Engine.Exchange.Brep.GeomTools.GetReal(aReader, out _));
+        Assert.Throws<StreamFormatErrorException>(() => global::Kerf.Engine.Exchange.Brep.GeomTools.GetReal(aReader, out _));
         global::Kerf.Engine.Exchange.Brep.GeomTools.GetReal(aReader, out aValue);
         Assert.Equal(2000.0, aValue);
         Assert.True(StreamUtilities.Eof(aReader));
