@@ -557,22 +557,50 @@ internal class CafReader
     }
 
     /// <summary>
-    /// Kerf (lane U2, decision 5703): the external references passed over for their format, each by the file it names
-    /// (its document's name where it names none), the format, and the file that refers to it (null for the file read), in
-    /// the order met; <c>Step.Read</c> warns of them (<c>exchange.external-references</c>). OCCT passes them over without a
-    /// word, and the parts they hold are empty in the model.
+    /// Kerf (lane U2, decision 5703): the external references whose stated format (their document's <c>data format</c>)
+    /// is none of STEP AP203, AP214 and AP242, each by the file it names (its document's name where it names none), the
+    /// format, whether it was read (as <see cref="ReadsExternFormat"/> decides) and the file that refers to it (null for
+    /// the file read), in the order met; <c>Step.Read</c> says them (<c>exchange.external-references</c>, a warning).
     /// </summary>
-    internal IReadOnlyList<(string Reference, string Format, string? From)> ExternFormatsPassedOver => _externFormatsPassedOver;
+    internal IReadOnlyList<(string Reference, string Format, bool Read, string? From)> ExternFormatsNamed => _externFormatsNamed;
 
-    private readonly List<(string Reference, string Format, string? From)> _externFormatsPassedOver = [];
+    private readonly List<(string Reference, string Format, bool Read, string? From)> _externFormatsNamed = [];
 
     /// <summary>
-    /// Kerf (lane U2, decision 5703): whether an external reference of <paramref name="format"/> (null where the data
-    /// gives none) is read. STEP AP203 and AP214, as OCCT 8.0.1, and STEP AP242, as upstream 8f95c78c7c adds; another
-    /// format is passed over, and said (<see cref="ExternFormatsPassedOver"/>). The one place that decides: to read every
-    /// reference whatever its format names, the file saying by its content whether it is STEP, return true here.
+    /// Kerf (lane U2, decision 5705): the external references of parts the transfer reads that gave no shape, each by the
+    /// file it names (or its document), why, and the file that refers to it (null for the file read), each once; OCCT
+    /// passes them over without a word (a file that isn't STEP, a reference that names no file or no part, the file read
+    /// itself, a ring of files, a budget spent), and the parts they hold are empty. <c>Step.Read</c> warns of them
+    /// (<c>exchange.external-references</c>). A file named that isn't there is said by the transfer already ("Can not
+    /// read external file", <c>exchange.entity-skipped</c>), and isn't listed here again.
     /// </summary>
-    internal static bool ReadsExternFormat(TCollection_HAsciiString? format)
+    internal IReadOnlyList<(string Reference, string Why, string? From)> ExternUnread => _externUnread;
+
+    private readonly List<(string Reference, string Why, string? From)> _externUnread = [];
+
+    private readonly HashSet<string> _externUnreadSeen = new(StringComparer.Ordinal);
+
+    private void ExternNotRead(string reference, string why, string? from)
+    {
+        if (_externUnreadSeen.Add(reference + "\u0000" + why + "\u0000" + from))
+        {
+            _externUnread.Add((reference, why, from));
+        }
+    }
+
+    /// <summary>
+    /// Kerf (lane U2, decision 5703; the owner's ruling E1): whether an external reference of <paramref name="format"/>
+    /// (its document's <c>data format</c>, null where it gives none) is read. Every reference is read, whatever its format
+    /// says, and the file decides by its content whether it is STEP (one that isn't is said, decision 5705): real files
+    /// give their authoring system as the format ("Pro/E"), and Kerf's own writer gives "STEP AP214" for AP242. OCCT reads
+    /// only STEP AP203 and AP214, and upstream 8f95c78c7c adds AP242. The one place that decides: to pass over a
+    /// reference of another format, as OCCT does (said, <see cref="ExternFormatsNamed"/>), return
+    /// <see cref="IsStepFormat"/> here.
+    /// </summary>
+    internal static bool ReadsExternFormat(TCollection_HAsciiString? format) => true;
+
+    /// <summary>Whether <paramref name="format"/> is null or names STEP AP203, AP214 or AP242 (any case).</summary>
+    internal static bool IsStepFormat(TCollection_HAsciiString? format)
     {
         if (format is null)
         {
@@ -787,19 +815,28 @@ internal class CafReader
             for (i = 1; i <= extRefs.ExternRefCount && pse.More(); i++)
             {
                 ProgressRange range = pse.Next();
+                // Kerf (lane U2, decision 5705): what the reference is called in what is said, and whether its part is one
+                // this transfer reads (a reference that gives none is said too)
+                string from = isTopFile ? null : Path.GetFileName(loadedFile);
+                bool concerned = extRefs.ProdDef(i) is not { } concernedPd || pdFileMap.ContainsKey(concernedPd);
+                string Called() => extRefs.FileName(i) is { Length: > 0 } file ? file
+                    : extRefs.DocFile(i) is { } document
+                        ? document.Id()?.ToString() is { Length: > 0 } id ? id
+                          : FormattableString.Invariant($"#{reader.WS().Model()?.Number(document)}")
+                    : FormattableString.Invariant($"the reference to #{reader.WS().Model()?.Number(extRefs.ProdDef(i))}");
+
                 // check extern ref format
-                // Kerf (lane U2, decision 5703): STEP AP242 is read too (upstream 8f95c78c7c), and a reference passed over
-                // for its format is said, where its part is one this transfer reads; OCCT passed it over without a word
+                // Kerf (lane U2, decision 5703): every reference is read, whatever its format names (the owner's ruling
+                // E1; ReadsExternFormat), where OCCT 8.0.1 read only STEP AP203 and AP214; a format other than STEP's is
+                // said, as the file's content decides
                 TCollection_HAsciiString format = extRefs.Format(i);
-                if (!ReadsExternFormat(format))
+                bool reads = ReadsExternFormat(format);
+                if (!IsStepFormat(format) && concerned)
                 {
-                    if (extRefs.ProdDef(i) is { } skipped && pdFileMap.ContainsKey(skipped))
-                    {
-                        string named = extRefs.FileName(i) is { Length: > 0 } file ? file
-                            : extRefs.DocFile(i)?.Id()?.ToString() is { Length: > 0 } id ? id
-                            : "a document without a name";
-                        _externFormatsPassedOver.Add((named, format.ToString(), isTopFile ? null : Path.GetFileName(loadedFile)));
-                    }
+                    _externFormatsNamed.Add((Called(), format.ToString(), reads, from));
+                }
+                if (!reads)
+                {
                     continue;
                 }
 
@@ -808,6 +845,11 @@ internal class CafReader
 
                 if (string.IsNullOrEmpty(filename))
                 {
+                    // Kerf: said (decision 5705)
+                    if (concerned)
+                    {
+                        ExternNotRead(Called(), "it names no file", from);
+                    }
                     continue; // not a valid extern ref
                 }
 
@@ -824,6 +866,11 @@ internal class CafReader
                 if (string.Equals(mainFullName, fullname, StringComparison.OrdinalIgnoreCase))
                 {
                     tp.AddWarning(extRefs.DocFile(i), "External reference file is the same main file");
+                    // Kerf: said (decision 5705)
+                    if (concerned)
+                    {
+                        ExternNotRead(filename, "it names the file that refers to it", from);
+                    }
                     continue; // not a valid extern ref
                 }
 
@@ -831,6 +878,8 @@ internal class CafReader
                 ProductDefinition pd = extRefs.ProdDef(i);
                 if (pd is null)
                 {
+                    // Kerf: said (decision 5705)
+                    ExternNotRead(filename, "it names no part (no product definition) to hold the file's shape", from);
                     continue; // not a valid extern ref
                 }
                 if (!pdFileMap.ContainsKey(pd))
@@ -845,6 +894,7 @@ internal class CafReader
                     if (refusal is not null)
                     {
                         tp.AddWarning(extRefs.DocFile(i) ?? (Transient)pd, refusal);
+                        ExternNotRead(filename, refusal.TrimEnd('.'), from); // Kerf: said (decision 5705)
                         ExternFile unread = new ExternFile();
                         unread.SetName(new TCollection_HAsciiString(filename));
                         unread.SetLoadStatus(ReturnStatus.RetError);
@@ -857,6 +907,12 @@ internal class CafReader
                 // read extern file (or use existing data) and record its data
                 ExternFile ef = ReadExternFile(filename, fullname, loadedFile, doc, range);
                 pdFileMap[pd] = ef;
+                // Kerf (lane U2, decision 5705): a file there that isn't STEP, or that gives no shape, is said; OCCT
+                // leaves its part empty without a word (a file that isn't there is said by the transfer already)
+                if (ef.Why is { } why)
+                {
+                    ExternNotRead(filename, why, from);
+                }
             }
         }
         finally
@@ -1094,7 +1150,12 @@ internal class CafReader
         // read file
         // Kerf: through the resolver, with the limits and progress (unit 8Z)
         using ProgressScope ps = new ProgressScope(progress, null, 2);
-        ef.SetLoadStatus(ReadExternStream(sr, file, fullname, referencingName, ps.Next()));
+        ef.SetLoadStatus(ReadExternStream(sr, file, fullname, referencingName, ps.Next(), out bool opened));
+        // Kerf (lane U2, decision 5705): a file opened that doesn't load is no STEP data
+        if (opened && ef.GetLoadStatus() != ReturnStatus.RetDone && !progress.UserBreak())
+        {
+            ef.Why = "the file isn't STEP data that can be read";
+        }
 
         // transfer in single-result mode
         if (ef.GetLoadStatus() == ReturnStatus.RetDone)
@@ -1113,6 +1174,11 @@ internal class CafReader
             {
                 ef.SetLabel(labels.Value(1));
             }
+            // Kerf (lane U2, decision 5705): a STEP file read that gives no shape leaves the part empty
+            if (labels.Length() == 0 || !ef.GetTransferStatus())
+            {
+                ef.Why = "the file was read as STEP but gave no shape";
+            }
         }
 
         // add read file to dictionary
@@ -1123,8 +1189,9 @@ internal class CafReader
 
     // OCCT: sr.ReadFile(fullname); a file not opened is IFSelect_RetError as StepFile_Read's -1
     private ReturnStatus ReadExternStream(StepReader sr, string file, string fullname,
-                                                   string referencingName, ProgressRange progress)
+                                                   string referencingName, ProgressRange progress, out bool opened)
     {
+        opened = false;
         ExternFileResolver resolver = EffectiveResolver();
         if (resolver is null || progress.UserBreak())
         {
@@ -1135,6 +1202,7 @@ internal class CafReader
         {
             return ReturnStatus.RetError;
         }
+        opened = true;
         _externCount++;
         using (stream)
         {

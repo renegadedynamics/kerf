@@ -51,6 +51,12 @@ internal class ExternFile : Transient
 
     public Label GetLabel() => _label;
 
+    /// <summary>
+    /// Kerf (lane U2, decision 5705): why the file read gave its part no shape (a file that isn't STEP, or gives no
+    /// shape), for the read to say; null where it gave one, or wasn't opened.
+    /// </summary>
+    internal string? Why { get; set; }
+
     private ExchangeWorkSession _ws;
     private ReturnStatus _loadStatus;
     private bool _transferStatus;
