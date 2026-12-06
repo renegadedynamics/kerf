@@ -14,17 +14,21 @@
   that isn't known** (decision 5052; Swarf's request 66). It took a thousandth of the shape's loose box's diagonal,
   so 3.5e97 for a damaged face whose box is the whole space, meshed with six triangles without a word. Where the box is
   known the figure is today's to the bit; where it is only an enclosure, a thousandth of that; where no finite box is
-  known, a thousandth of the extent of the shape's edges; each of the last two with the new warning
-  `meshing.deflection-estimated` giving the figure and why; and where neither has a size, a failure with the new
-  `meshing.deflection-unknown`. `shape.Render(camera)` and `ModelNode.ToScene()` carry the warning and the failure.
+  known, a thousandth of the extent of the shape's edges, each by its tight box (a rational edge's loose box is its
+  control polygon's, which may be far larger), leaving out any edge with no finite box (an infinite line beside a part),
+  counted by the warning's `unbounded-edges`; each of the last two with the new warning `meshing.deflection-estimated`
+  giving the figure and why, and carrying the box's reason's `faces`; and where no edge has a finite box either, a
+  failure with the new `meshing.deflection-unknown`. `shape.Render(camera)` and `ModelNode.ToScene()` carry the warning and the failure.
   `Mesher.EstimatedDeflection` is the rule. **What a caller does:** read `.Value` of `DefaultMeshOptions`, or pass on its
   warning. **Meshes that move:** only those made with the defaults of a shape whose box isn't known; every other mesh is
   as it was.
-- **A mesh export judges a part whose box isn't known by its mesh** (decision 5054). 3MF, glTF and OBJ refused a part
-  whose box is the whole space (a damaged face) as reaching infinity from the origin, though its mesh fits; STL, which
-  judges by the mesh, wrote it. Such a part is now judged by its points meshed as the writer meshes it, and written; a
-  part that can't be meshed (a face on a whole plane) fails with its meshing's error rather than being refused as out of
-  range. The triangles written are unchanged.
+- **A mesh export judges a part whose box isn't known by its mesh, and says what it wrote** (decision 5054). 3MF, glTF
+  and OBJ refused a part whose box is the whole space (a damaged face) as reaching infinity from the origin, though its
+  mesh fits; STL, which judges by the mesh, wrote it. Such a part is now judged by its points meshed as the writer meshes
+  it, and written, with the box's reason (`measurement.box-fallback`, naming the part); a part that can't be meshed (a
+  face on a whole plane) fails with its meshing's error rather than being refused as out of range. And the glTF, 3MF and
+  OBJ writers now say a part's faces left without triangles, `meshing.faces-not-meshed`, as STL's did: they wrote such a
+  part with a face missing without a word, whatever its box. The triangles written are unchanged.
 - **Every reader of an evaluated grid refuses an empty one** (decision 5053). A grid evaluator gives an empty grid where a
   point can't be evaluated (an offset whose normal isn't defined there); the extrema of a curve and a surface
   (`GenExtCS`), of two surfaces (`GenExtSS`) and of a point and a curve, the intersections' polyhedra and Gordon's
