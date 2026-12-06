@@ -22,7 +22,7 @@ namespace Kerf.Measurement;
 /// surface at that share; on a sphere, cylinder or cone, along the line from the centre or axis), so every point of the
 /// surface over the triangles is within the deflection the face is kept to of the mesh, and so within the box of the
 /// mesh's points grown by it. The strips of the face between an edge and its polygon are held by the edges' own proven boxes,
-/// joined in, and are no wider than the edges' deflection. The mesh's points lie on the face, so no side of the grown box is
+/// joined in, and are no wider than the edges' deflection; a face with an edge whose own box isn't known isn't measured. The mesh's points lie on the face, so no side of the grown box is
 /// more than that deflection past the face's: the measured box's tolerance.
 /// </para>
 /// <para>
@@ -163,14 +163,18 @@ internal static class MeasuredBoxes
 
         // The mesh grown by the deflection it is kept to (and, for the loose box asked, the face's tolerance, as a known loose
         // box holds it), and the boundary's strips held by the edges' proven boxes, as they are: a tight box lies on its edge,
-        // and grown it would pass the face by more than the tolerance
+        // and grown it would pass the face by more than the tolerance. An edge whose own box isn't known holds nothing proven,
+        // so the face isn't measured, as an edge not in a face isn't (the measured boxes review, finding 3)
         BoundingBox box = mesh.Points.Enlarged(tolerance + (optimal ? 0.0 : Tool.Tolerance(face)));
         for (var ex = new Explorer(face, ShapeType.Edge); ex.More(); ex.Next())
         {
-            if (ShapeBoxes.Of(ex.Current(), optimal, useTriangulation: false) is { IsKnown: true } edge)
+            ShapeBox edge = ShapeBoxes.Of(ex.Current(), optimal, useTriangulation: false);
+            if (!edge.IsKnown)
             {
-                box = box.Union(edge.Box);
+                return null;
             }
+
+            box = box.Union(edge.Box);
         }
 
         if (asked.Kind == ShapeBoxKind.Enclosure)

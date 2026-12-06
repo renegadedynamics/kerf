@@ -127,7 +127,9 @@ public readonly struct ShapeBox : IEquatable<ShapeBox>
     /// How far, at most, each side of <see cref="Box"/> may lie past the shape's own: 0 where the box is known; the measured
     /// box's tolerance where it is <see cref="ShapeBoxKind.Measured"/> (the deflection its mesh is kept to, decision 5501);
     /// positive infinity for an enclosure or an unknown box, larger than the shape by an amount nobody knows. No side lies
-    /// short of the shape's.
+    /// short of the shape's. It is said of the tight box; a loose box adds what its known counterpart adds (the shape's
+    /// tolerances, and its edges' loose boxes, which may lie past their curves), so a measured loose box may lie further past
+    /// the shape on the large side, never short of it.
     /// </summary>
     public double Tolerance => Kind switch
     {

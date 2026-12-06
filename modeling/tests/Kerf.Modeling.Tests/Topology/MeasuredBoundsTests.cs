@@ -95,9 +95,13 @@ public class MeasuredBoundsTests
     [Fact]
     public void Several_objects_carry_a_note_for_each_measured_one()
     {
-        Result<ModelShape> built = Ops.BoundingBox([ApexOnItsEdge(), new Box(1, 2, 3).Shape]);
+        Shape apex = ApexOnItsEdge();
+        Result<ModelShape> built = Ops.BoundingBox([apex, new Box(1, 2, 3).Shape]);
         Assert.True(built.IsSuccess);
-        Assert.Equal(Measured, Assert.Single(built.Diagnostics).Code.Value);
+        Diagnostic note = Assert.Single(built.Diagnostics);
+        Assert.Equal(Measured, note.Code.Value);
+        // Naming its object (review 1, NIT 5)
+        Assert.Equal(apex, Assert.Single(note.Shapes));
         Assert.Equal(2, built.Value.Solids().Count);
     }
 

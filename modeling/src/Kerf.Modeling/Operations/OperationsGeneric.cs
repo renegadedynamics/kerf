@@ -65,7 +65,7 @@ public static partial class Operations
                 case ShapeBoxKind.Known:
                     break;
                 case ShapeBoxKind.Measured:
-                    notes.Add(box.Reason!);
+                    notes.Add(box.Reason!.WithShapes(obj));
                     break;
                 case ShapeBoxKind.Enclosure:
                     return Result<ModelShape>.Failure(Diagnostic.Error(ModelingDiagnostics.BoxNotKnown,
@@ -89,6 +89,8 @@ public static partial class Operations
             {
                 if (boxes[i] is not { } bbox)
                     continue;
+                if (bbox.IsEmpty)
+                    throw new ArgumentException($"A box needs extent along every axis, and this {objectList[i].ShapeType} has nothing to bound: its box is empty.");
                 if (IsFlat(bbox))
                     throw new ArgumentException($"A box needs extent along every axis, and this {objectList[i].ShapeType} has {bbox.Size.X} x {bbox.Size.Y} x {bbox.Size.Z}.");
                 newObjects.Add(Solid.MakeBox(bbox.Size.X, bbox.Size.Y, bbox.Size.Z, new Plane(bbox.Min)));

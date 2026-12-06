@@ -224,6 +224,10 @@ public static partial class ShapeExtensions
         /// enclosure, and <c>measurement.box-fallback</c> is raised. A figure even where the box isn't known (the whole space,
         /// ±1e100, or a box larger than the shape): <see cref="CheckedBounds"/> says which.
         /// </summary>
+        /// <remarks>Measuring meshes the faces that fell back, once for a shape's geometry (a fraction of a second for a
+        /// face, up to seconds for one whose mesh is then refused), and so can be cancelled by the ambient cancellation, which
+        /// a box read never could before.</remarks>
+        /// <exception cref="OperationCanceledException">The ambient operation was cancelled while the box was measured.</exception>
         public BoundingBox Bounds(bool optimal = true) => BoxOf(self.AsShape(), optimal);
 
         /// <summary>
