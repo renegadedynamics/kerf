@@ -205,6 +205,26 @@ public class BrepReadLimitsTests
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => two.Powered(int.MinValue));
     }
 
+    [Fact]
+    public void A_placement_to_the_least_power_is_refused_alike_on_one_item_and_several_with_the_power_as_asked()
+    {
+        // Review 3's N1: one item threw the argument exception and several the range exception, which said 2147483648 for
+        // the −2147483648 asked; both now give the range exception holding the overflow, with the power asked
+        var move = new Placement(Transform3D.Translation(new Vector3D(1, 0, 0)));
+        Placement two = move.Multiplied(new Placement(Transform3D.Translation(new Vector3D(0, 1, 0))));
+        foreach (Placement placement in new[] { move, two })
+        {
+            ArgumentOutOfRangeException refused = KernelAssert.Throws<ArgumentOutOfRangeException>(() => placement.Powered(int.MinValue));
+            Assert.Equal(int.MinValue, PowerOverflowException.In(refused)!.Power);
+            Assert.Contains("to the power -2147483648,", refused.Message, StringComparison.Ordinal);
+            Assert.True(Diagnostic.IsKernelFailure(refused));
+            Assert.False(Diagnostic.IsKernelBug(refused));
+        }
+
+        // One past it is held, and inverts
+        Assert.Equal(-int.MaxValue, move.Powered(-int.MaxValue).FirstPower());
+    }
+
     [Theory]
     [InlineData(2.0)]
     [InlineData(0.5)]
@@ -219,6 +239,22 @@ public class BrepReadLimitsTests
         Assert.Equal("exchange.malformed", root.Error!.Code.Value);
         Assert.Equal("exchange.malformed", below.Error!.Code.Value);
         Assert.Contains("with a scale", below.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_root_scale_made_tiny_by_a_product_of_scales_is_refused_as_composed_not_only_as_a_power()
+    {
+        // Review 3's N2: two entries each scaled by 1e-60 pass decision 5105's test, as each one's cube, 1e-180, is normal,
+        // but their product's cube, 1e-360, is zero; the words name composing, which a power or a product does
+        string[] locations =
+        [
+            HostileBrep.M(1e-60, 0, 0, 0, 0, 1e-60, 0, 0, 0, 0, 1e-60, 0),
+            HostileBrep.M(1e-60, 0, 0, 0, 0, 1e-60, 0, 0, 0, 0, 1e-60, 0),
+            HostileBrep.P([(1, 1), (2, 1)]),
+        ];
+        Result<Shape> root = Read(HostileBrep.Root(HostileBrep.WithLocations(HostileBrep.Box(), locations), "+1 3"));
+        Assert.Equal("exchange.malformed", root.Error!.Code.Value);
+        Assert.Contains("made by composing scaling placements", root.Error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

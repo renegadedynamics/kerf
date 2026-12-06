@@ -155,6 +155,18 @@ public class LocationTests
     public void Inverse() => Check.AlmostEqual(new Vector3D(-90, 0, 0), new Location(Plane.XZ).Inverse().Orientation, 6);
 
     [Fact]
+    public void Pow_refuses_a_power_the_location_cant_hold_rather_than_wrap_it()
+    {
+        // The kernel's decision 5106 (review 3's S1): (a^65536)^65536 wrapped to the identity, and int.MinValue threw
+        // OverflowException or overflowed the stack; each is now the kernel's refusal of the argument
+        var step = new Location(new Point3D(1, 0, 0));
+        Check.AlmostEqual(new Point3D(65536, 0, 0), step.Pow(65536).Position, 6);
+        Assert.True(Failures.IsKernelFailure(Assert.ThrowsAny<ArgumentException>(() => step.Pow(65536).Pow(65536))));
+        Assert.True(Failures.IsKernelFailure(Assert.ThrowsAny<ArgumentOutOfRangeException>(() => step.Pow(int.MinValue))));
+        Assert.True(Failures.IsKernelFailure(Assert.ThrowsAny<ArgumentOutOfRangeException>(() => (step * new Location(new Point3D(0, 1, 0))).Pow(int.MinValue))));
+    }
+
+    [Fact]
     public void WithPosition()
     {
         var original = new Location(Plane.XZ);

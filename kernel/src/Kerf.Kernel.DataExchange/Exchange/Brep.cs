@@ -92,10 +92,11 @@ public static class Brep
             bool scaled = Math.Abs(Math.Abs(scale) - 1.0) > Placement.ScalePrec();
             if (!(double.IsNormal(scale) && double.IsNormal(scale * scale * scale)))
             {
-                // A scale no entry of the table may hold (decision 5105's test of its determinant), made by raising a
-                // scaling placement to a large power: zero would fold the shape to a point without a word (decision 5106)
+                // A scale no entry of the table may hold (decision 5105's test of its determinant), made by composing
+                // scaling placements, as a large power or a product of entries each scaled by 1e-60 does: zero would fold
+                // the shape to a point without a word (decision 5106)
                 return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.Malformed, FormattableString.Invariant(
-                    $"The BREP data places its shape with a scale of {scale:G3}, past what Kerf can compute (an item of a scaling placement raised to a large power), which would make the shape a point or fill all space. The data is refused as malformed.")));
+                    $"The BREP data places its shape with a scale of {scale:G3}, past what Kerf can compute (made by composing scaling placements, as a large power or a product of tiny scales does), which would make the shape a point or fill all space. The data is refused as malformed.")));
             }
 
             if (scaled && uses > limits.MaxExpandedShapes)
@@ -115,7 +116,7 @@ public static class Brep
                     ? FormattableString.Invariant($"The BREP data places a shape inside it with a scale of {below:R}, {off:G3} from one, which Kerf doesn't take below the root, so the data is refused: scale its geometry instead. A scale this near one may also be a turn written to fewer than ten significant digits whose columns' lengths all stray from one by more than the {BrepReadBudget.RigidTolerance:G} Kerf squares up (OCCT writes fifteen digits); Kerf can't tell the two apart.")
                     : double.IsFinite(below)
                     ? FormattableString.Invariant($"The BREP data places a shape inside it with a scale of {below:G6}, which Kerf doesn't take: scale its geometry instead.")
-                    : "The BREP data places a shape inside it with a scale past what a number holds (an item of a scaling placement raised to a large power), which Kerf doesn't take, and which no geometry could.";
+                    : "The BREP data places a shape inside it with a scale past what a number holds (made by composing scaling placements, as a large power or a product of tiny scales does), which Kerf doesn't take, and which no geometry could.";
                 Diagnostic refused = Diagnostic.Error(ExchangeTree.Malformed, message);
                 // a value is a finite number: a scale that isn't is said in the words alone
                 return Result<Shape>.Failure(double.IsFinite(below) ? refused.WithValue("scale", below) : refused);

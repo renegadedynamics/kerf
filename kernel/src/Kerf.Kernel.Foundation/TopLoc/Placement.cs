@@ -337,10 +337,17 @@ public readonly partial struct Placement : IEquatable<Placement>
 
     /// <summary>This location to the power pwr; the identity for 0, and negative powers invert.</summary>
     /// <exception cref="ArgumentException">An item would be raised to a power past what it holds (decision 5106).</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="power"/> is <see cref="int.MinValue"/> on a placement of
-    /// several items, whose inverse can't take its negation.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="power"/> is <see cref="int.MinValue"/>, whose negation
+    /// no item holds (the exception holds the engine's overflow, with the power as asked).</exception>
     public readonly Placement Powered(int power)
     {
+        // Kerf: refused alike on one item or several, with the power as asked (review 3's N1): -int.MinValue is itself, so
+        // OCCT recursed until the stack ran out on several items, and on one the power's negation can't be held either
+        if (power == int.MinValue)
+        {
+            throw Refusal.Range(new PowerOverflowException(power));
+        }
+
         if (IsIdentity)
         {
             return this;
@@ -378,12 +385,7 @@ public readonly partial struct Placement : IEquatable<Placement>
         }
         else
         {
-            // Kerf: -int.MinValue is itself, so OCCT recursed until the stack ran out
-            if (power == int.MinValue)
-            {
-                throw Refusal.Range(new PowerOverflowException(-(long)power));
-            }
-
+            // int.MinValue was refused above, so its negation is held
             return Inverted().Powered(-power);
         }
     }
