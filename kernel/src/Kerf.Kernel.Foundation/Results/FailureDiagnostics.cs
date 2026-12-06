@@ -51,6 +51,12 @@ internal static partial class FailureDiagnostics
     public static Diagnostic ToDiagnostic(Exception exception)
     {
         KernelArgumentNullException.ThrowIfNull(exception);
+        if (exception is BoxUnknownException unknown)
+        {
+            // A box's size asked where it isn't known says so with its own code (decision 5051)
+            return unknown.Diagnostic;
+        }
+
         if (exception is UnconfirmedMeasureException unconfirmed)
         {
             // A measure not known to its precision says so with its own code (decision 2460)

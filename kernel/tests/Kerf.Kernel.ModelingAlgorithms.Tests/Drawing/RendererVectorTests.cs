@@ -35,7 +35,7 @@ public class RendererVectorTests
             "sphere" => Primitives.Sphere(6).Value.Shape,
             _ => Primitives.Torus(8, 2.5).Value.Shape,
         };
-        ShapeMesh mesh = shape.Mesh(Renderer.DefaultMeshOptions(shape)).Value;
+        ShapeMesh mesh = shape.Mesh(Renderer.DefaultMeshOptions(shape).Value).Value;
         Camera[] cameras = [Camera.Isometric, Camera.Top, Camera.LookAt(new Point3D(40, -30, 25), new Point3D(0, 0, 0), projection: Projection.Perspective)];
         RenderOptions[] options =
         [

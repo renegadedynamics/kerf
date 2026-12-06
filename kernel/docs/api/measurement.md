@@ -21,6 +21,8 @@ public static class MeasureOperations   // extension members on Shape (and Edge,
     public static Point3D CentreOfArea(Shape shape, MassOptions? options = null);
     // BRepBndLib: Add, AddOptimal, AddOBB
     public static BoundingBox BoundingBox(Shape shape, bool optimal = false, bool useTriangulation = false);
+    // The box as far as it is known (decision 5051): Known, Enclosure or Unknown, with the reason; kept with the shape
+    public static ShapeBox CheckedBoundingBox(Shape shape, bool optimal = false, bool useTriangulation = false);
     public static OrientedBox OrientedBox(Shape shape, bool optimal = false);
     // BRepExtrema_DistShapeShape
     public static Result<DistanceResult> Distance(Shape a, Shape b, DistanceOptions? options = null, CancellationToken cancellationToken = default);
@@ -118,6 +120,22 @@ Point3D centre = part.MassProperties(Dimension.Volume).CentreOfMass;
 ```csharp
 BoundingBox box = part.BoundingBox(optimal: true);
 Console.WriteLine($"{box.Size.X} × {box.Size.Y} × {box.Size.Z}");
+```
+
+A box Kerf can't give tightly is still a box (decision 12701): a face it can't bound is held by its loose box, or by the
+whole space (±1e100) where nothing finite is proved (a damaged face with an edge it can't read, a spline continued
+through a zero of its weight). Where the box is read as a size, ask `CheckedBoundingBox`, which says what is known
+(decision 5051): `Known`, the box; `Enclosure`, a finite box that holds the shape but may be larger by an amount not
+known; or `Unknown`, where no finite box is known to hold it (and for a face on a whole plane, which reaches infinity).
+`Reason` says why, with the code `measurement.box-fallback`. `Box` throws `measurement.box-unknown` where it isn't
+known, and `Enclosure` where no finite box is: an unknown box is never a figure. It is worked out once for a shape at a
+placement and kept with it, and reading it reports nothing to a scope open round it.
+
+```csharp
+ShapeBox box = part.CheckedBoundingBox(optimal: true);
+if (box.TryGetBox(out BoundingBox size)) Console.WriteLine(size.Size);
+else if (box.TryGetEnclosure(out BoundingBox within)) Console.WriteLine($"within {within}: {box.Reason!.Message}");
+else Console.WriteLine($"size unknown: {box.Reason!.Message}");
 ```
 
 ```csharp

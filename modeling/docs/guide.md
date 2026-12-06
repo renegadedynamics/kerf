@@ -901,7 +901,10 @@ var m = result.Value;                                            // Positions, N
 
 - `Kerf.Modeling` and `Kerf.Meshing` both have a `ShapeMesh`: write `Kerf.Meshing.ShapeMesh` or use `var`.
 - **Deflection is a distance in the model's units,** the most a triangle may be from the surface. Pick it from the
-  part's size: `MeshTolerances.For(part.Shape)` gives 0.1% of the bounding box's diagonal. A tiny deflection on a
+  part's size: `MeshTolerances.For(part.Shape)` gives 0.1% of the bounding box's diagonal. Where the box isn't known (a
+  damaged face, whose box is the whole space: `part.CheckedBounds()` says so), it takes 0.1% of a box that holds the part
+  or of its edges' extent, and warns `meshing.deflection-estimated`; where neither has a size it throws
+  `meshing.deflection-unknown`, so give tolerances. `Renderer.DefaultMeshOptions` does the same as a result. A tiny deflection on a
   large part asks for millions of triangles. `MeshOptions.MaxTriangles` (10 million by default) refuses a mesh it
   expects to go past the limit, as `meshing.too-large`.
 - `MeshOptions { Relative = true }` makes the deflection a proportion of each edge's size, as OCCT's relative mode.
@@ -1118,7 +1121,7 @@ new ExportDxf(textOutput: TextOutput.Text).AddDrawing(annotated).Write("plate-to
 using Kerf.Drawing;
 using Kerf.Meshing;
 
-var mesh = part.Shape.Mesh(Renderer.DefaultMeshOptions(part.Shape)).Value;
+var mesh = part.Shape.Mesh(Renderer.DefaultMeshOptions(part.Shape).Value).Value;
 var scene = new Scene(new SceneItem(mesh), new SceneItem(pinMesh, new Color(0.2, 0.4, 0.8)));
 Result<RgbaImage> image = Renderer.Render(scene, Camera.Isometric, new RenderOptions { Width = 640, Height = 480 });
 using (var file = File.Create("part.png"))

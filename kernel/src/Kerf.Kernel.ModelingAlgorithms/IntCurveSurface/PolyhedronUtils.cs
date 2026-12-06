@@ -50,7 +50,8 @@ internal static class PolyhedronUtils
         }
 
         // Evaluate grid
-        NCollection_Array2<Point3D> grid = eval.EvaluateGrid(uParams, vParams);
+        // Kerf (decision 5053): an empty grid, where a point can't be evaluated, is an undefined value, never points
+        NCollection_Array2<Point3D> grid = GridEvaluated.Checked(eval.EvaluateGrid(uParams, vParams));
 
         // Copy results to output arrays (convert from 2D grid to 1D linear indexing)
         int index = 1;
@@ -76,7 +77,8 @@ internal static class PolyhedronUtils
                                       ref Box bnd)
     {
         // Evaluate grid using provided parameters
-        NCollection_Array2<Point3D> grid = eval.EvaluateGrid(upars, vpars);
+        // Kerf (decision 5053): as in Init
+        NCollection_Array2<Point3D> grid = GridEvaluated.Checked(eval.EvaluateGrid(upars, vpars));
 
         int i0 = upars.Lower();
         int j0 = vpars.Lower();
@@ -132,8 +134,9 @@ internal static class PolyhedronUtils
         }
 
         // Evaluate grid: 1xN or Nx1 depending on isoline direction
-        NCollection_Array2<Point3D> grid = isUIso ? eval.EvaluateGrid(fixedParams, varyingParams)
-                                                     : eval.EvaluateGrid(varyingParams, fixedParams);
+        // Kerf (decision 5053): as in Init
+        NCollection_Array2<Point3D> grid = GridEvaluated.Checked(isUIso ? eval.EvaluateGrid(fixedParams, varyingParams)
+                                                                        : eval.EvaluateGrid(varyingParams, fixedParams));
 
         // Compute max deflection from pre-evaluated points
         double deflection = RealFirst();
