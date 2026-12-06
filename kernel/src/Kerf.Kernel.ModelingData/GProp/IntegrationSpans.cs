@@ -38,6 +38,34 @@ internal static class IntegrationSpans
         return Finish(breaks, first, last);
     }
 
+    /// <summary>
+    /// The breaks of the curve an adaptor stands for over its range (decision 5409): of its 3D curve, an edge's included, or
+    /// its intervals of CN where it has none (an edge known only by its pcurve), merged with those intervals either way.
+    /// </summary>
+    public static double[] Of(Kerf.Engine.Geometry.Adaptors.CurveAdaptorBase c)
+    {
+        double first = c.FirstParameter(), last = c.LastParameter();
+        int n = c.NbIntervals(Continuity.CN);
+        var cn = new Kerf.Engine.NCollection_Array1<double>(1, n + 1);
+        if (n > 1)
+        {
+            c.Intervals(cn, Continuity.CN);
+        }
+        else
+        {
+            cn[1] = first;
+            cn[2] = last;
+        }
+
+        Curve3D? curve = c switch
+        {
+            Kerf.Engine.Geometry.Adaptors.TransformedCurve t when t.Is3DCurve() => t.GeomCurve(),
+            Kerf.Engine.Geometry.Adaptors.CurveAdaptor a => a.Curve(),
+            _ => null,
+        };
+        return curve is null ? cn.AsSpan().ToArray() : Merge(cn.AsSpan(), OfCurve(curve, first, last));
+    }
+
     /// <summary>The breaks of a 2D <paramref name="curve"/> (a pcurve) over [<paramref name="first"/>, <paramref name="last"/>].</summary>
     public static double[] OfCurve(Curve2D? curve, double first, double last)
     {

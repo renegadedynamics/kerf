@@ -37,7 +37,7 @@ public abstract partial class Curve3D
     /// The parameter <paramref name="length"/> along the curve from the parameter <paramref name="from"/> (backwards for a
     /// negative length; OCCT's <c>GCPnts_AbscissaPoint</c>).
     /// </summary>
-    /// <exception cref="InvalidOperationException">The point couldn't be found.</exception>
+    /// <exception cref="InvalidOperationException">The point couldn't be found, or the length runs past a non-periodic curve's end (decision 5409).</exception>
     public double ParameterAtLength(double length, double from) => Topology.CurveMeasures.ParameterAtLength(new Engine.Geometry.Adaptors.CurveAdaptor(this), length, from);
 
     /// <summary>The point and the derivatives up to <paramref name="order"/> (0 to 3) at parameter <paramref name="u"/>.</summary>

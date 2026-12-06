@@ -101,7 +101,7 @@ public sealed class EdgeCurve
     /// The parameter <paramref name="length"/> along the curve from the parameter <paramref name="from"/> (backwards for a
     /// negative length; OCCT's <c>GCPnts_AbscissaPoint</c>).
     /// </summary>
-    /// <exception cref="InvalidOperationException">The point couldn't be found.</exception>
+    /// <exception cref="InvalidOperationException">The point couldn't be found, or the length runs past a non-periodic curve's end (decision 5409).</exception>
     public double ParameterAtLength(double length, double from) => CurveMeasures.ParameterAtLength(_curve, length, from);
 
     /// <summary>
@@ -273,7 +273,7 @@ public sealed class WireCurve
     public double LengthBetween(double u1, double u2) => CurveMeasures.Length(_curve, u1, u2);
 
     /// <summary>The parameter <paramref name="length"/> along the curve from the parameter <paramref name="from"/>.</summary>
-    /// <exception cref="InvalidOperationException">The point couldn't be found.</exception>
+    /// <exception cref="InvalidOperationException">The point couldn't be found, or the length runs past a non-periodic curve's end (decision 5409).</exception>
     public double ParameterAtLength(double length, double from) => CurveMeasures.ParameterAtLength(_curve, length, from);
 
     /// <summary>
@@ -314,15 +314,135 @@ internal static class CurveMeasures
     // promises is a length, so it halves the range until the answer settles
     private const double Settled = 1e-9;
 
-    public static double Length(Engine.Geometry.Adaptors.CurveAdaptorBase curve) => Engine.Measurement.AbscissaPoint.Length(curve, Settled);
+    public static double Length(Engine.Geometry.Adaptors.CurveAdaptorBase curve) =>
+        Breaks(curve) is { } breaks ? Sum(curve, breaks, curve.FirstParameter(), curve.LastParameter())
+                                    : Engine.Measurement.AbscissaPoint.Length(curve, Settled);
 
     public static double Length(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double u1, double u2) =>
-        Engine.Measurement.AbscissaPoint.Length(curve, u1, u2, Settled);
+        Breaks(curve) is { } breaks ? Sum(curve, breaks, Math.Min(u1, u2), Math.Max(u1, u2))
+                                    : Engine.Measurement.AbscissaPoint.Length(curve, u1, u2, Settled);
 
     public static double ParameterAtLength(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double length, double from)
     {
-        var abscissa = new Engine.Measurement.AbscissaPoint(Settled, curve, length, from);
-        return abscissa.IsDone ? abscissa.Parameter() : throw new InvalidOperationException("The point at that length couldn't be found.");
+        double u;
+        if (Breaks(curve) is { } breaks)
+        {
+            u = Walk(curve, breaks, length, from);
+        }
+        else
+        {
+            var abscissa = new Engine.Measurement.AbscissaPoint(Settled, curve, length, from);
+            u = abscissa.IsDone ? abscissa.Parameter() : throw new InvalidOperationException("The point at that length couldn't be found.");
+        }
+
+        // Kerf (decision 5409): never a parameter past the curve's ends, where OCCT's search can run on, nor an end held to
+        // where the length runs past it (OCCT's search stops there)
+        double first = curve.FirstParameter(), last = curve.LastParameter(), slack = Engine.Foundation.Precision.PConfusion() * Math.Max(1, last - first);
+        bool atEnd = !curve.IsPeriodic && (length > 0 ? u >= last - slack : length < 0 && u <= first + slack);
+        if (!curve.IsPeriodic && (u < first - slack || u > last + slack
+                                  || (atEnd && Length(curve, from, length > 0 ? last : first) < Math.Abs(length) * (1 - Settled) - Engine.Foundation.Precision.Confusion())))
+        {
+            throw new InvalidOperationException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"The point at that length isn't on the curve: {length:G6} from {from:G6} runs past its end."));
+        }
+
+        return curve.IsPeriodic ? u : Math.Clamp(u, first, last);
+    }
+
+    // Kerf (decision 5409): where the curve has knots or rational spans its intervals of CN don't break at (a quintic's
+    // simple knot, which the adaptor calls CN; a cubic's 1e-3 span; an extreme weight), the length is integrated span by
+    // span, which OCCT's GCPnts_AbscissaPoint misses by up to a fifth; null where those intervals already are the spans, so
+    // such a curve's figures are OCCT's to the bit. OCCT's own algorithms keep GCPnts_AbscissaPoint as it is
+    private static double[]? Breaks(Engine.Geometry.Adaptors.CurveAdaptorBase curve)
+    {
+        double[] breaks = curve is Engine.Topology.Adaptors.WireCurveAdaptor wire
+            ? Engine.Measurement.IntegrationSpans.Merge(wire.IntegrationBreaks(), [curve.FirstParameter(), curve.LastParameter()])
+            : Engine.Measurement.IntegrationSpans.Of(curve);
+        return breaks.Length > curve.NbIntervals(Continuity.CN) + 1 ? breaks : null;
+    }
+
+    private static double Piece(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double a, double b) =>
+        b > a ? Engine.Measurement.Points.CurveAbscissaPoint.Length(curve, a, b, Settled) : 0;
+
+    private static double Sum(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double[] breaks, double a, double b)
+    {
+        double sum = 0, at = a;
+        foreach (double k in breaks)
+        {
+            if (k > at && k < b)
+            {
+                sum += Piece(curve, at, k);
+                at = k;
+            }
+        }
+
+        return sum + Piece(curve, at, b);
+    }
+
+    // The parameter length along from from, span by span, and within the span where it ends by bracketed Newton steps
+    private static double Walk(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double[] breaks, double length, double from)
+    {
+        double first = curve.FirstParameter(), last = curve.LastParameter();
+        if (curve.IsPeriodic)
+        {
+            // A periodic curve's walk past its seam is OCCT's to make
+            var abscissa = new Engine.Measurement.AbscissaPoint(Settled, curve, length, from);
+            return abscissa.IsDone ? abscissa.Parameter() : throw new InvalidOperationException("The point at that length couldn't be found.");
+        }
+
+        bool forward = length >= 0;
+        double remaining = Math.Abs(length), u = from;
+        var stops = forward ? breaks.Where(k => k > u).Append(last).Where(k => k <= last).Distinct().Order().ToList()
+                            : breaks.Where(k => k < u).Prepend(first).Where(k => k >= first).Distinct().OrderDescending().ToList();
+        foreach (double stop in stops)
+        {
+            double l = forward ? Piece(curve, u, stop) : Piece(curve, stop, u);
+            if (l >= remaining)
+            {
+                return Solve(curve, u, stop, remaining, forward);
+            }
+
+            remaining -= l;
+            u = stop;
+        }
+
+        // Past the end: the end where it's within the length's own precision, else no point
+        if (remaining <= Settled * Math.Max(1, Math.Abs(length)))
+        {
+            return u;
+        }
+
+        throw new InvalidOperationException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"The point at that length isn't on the curve: {length:G6} from {from:G6} runs {remaining:G6} past its end."));
+    }
+
+    private static double Solve(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double u, double stop, double target, bool forward)
+    {
+        double lo = Math.Min(u, stop), hi = Math.Max(u, stop), t = u + (stop - u) * 0.5;
+        for (int i = 0; i < 100 && hi - lo > 1e-15 * Math.Max(1, Math.Abs(t)); i++)
+        {
+            double g = (forward ? Piece(curve, u, t) : Piece(curve, t, u)) - target;
+            if (Math.Abs(g) <= 1e-12 * Math.Max(1, target))
+            {
+                return t;
+            }
+
+            // g rises with t going forward, falls with it going back
+            if ((g > 0) == forward)
+            {
+                hi = t;
+            }
+            else
+            {
+                lo = t;
+            }
+
+            curve.D1(t, out _, out Vector3D d);
+            double speed = d.Magnitude, next = speed > 0 ? t - (forward ? g : -g) / speed : double.NaN;
+            t = next > lo && next < hi ? next : 0.5 * (lo + hi);
+        }
+
+        return t;
     }
 
     public static ImmutableArray<double> Discretize(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double deflection)

@@ -318,6 +318,18 @@ public class ShortSpanMeasureTests
         BSplineCurve3D curve = s.Curve(q => new Point3D(q.X, q.Y, 0));
         double length = Integrate(t => [curve.Derivatives(t, 1).D1.Magnitude], 1, [.. s.Knots])[0];
         Right(ShapeFactory.FromCurve(curve).Value.IntegrateLength(), length, length, "length", 1e-8);
+
+        // The lengths along the curve, and the points by length, that positions and trims by length use (decision 5409)
+        EdgeCurve edge = ShapeFactory.FromCurve(curve).Value.ToCurve();
+        Right(edge.Length, length, length, "the edge's curve's length", 1e-8);
+        Right(curve.LengthBetween(0, 1), length, length, "the curve's length between its ends", 1e-8);
+        double half = edge.ParameterAtLength(length / 2, 0);
+        Assert.InRange(half, 0, 1);
+        double toHalf = Integrate(t => [curve.Derivatives(t, 1).D1.Magnitude], 1, [.. s.Knots.Where(k => k < half), half])[0];
+        Right(toHalf, length / 2, length, "the length to the point at half of it", 1e-8);
+        double nearEnd = curve.ParameterAtLength(length * (1 - 1e-6), 0);
+        Assert.InRange(nearEnd, 0, 1);
+        Assert.Throws<InvalidOperationException>(() => curve.ParameterAtLength(length * 1.01, 0));
     }
 
     [Fact]

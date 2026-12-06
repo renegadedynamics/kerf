@@ -327,6 +327,29 @@ internal class WireCurveAdaptor : CurveAdaptorBase
         }
     }
 
+    /// <summary>
+    /// Kerf (decision 5409): every knot of each edge's curve and its rational spans' grades (<see cref="IntegrationSpans"/>),
+    /// in the wire's parameter, for the public lengths along it; an edge with no 3D curve gives its intervals of CN.
+    /// </summary>
+    internal double[] IntegrationBreaks()
+    {
+        var all = new List<double>();
+        for (int ii = 1; ii <= _curves!.Length(); ii++)
+        {
+            EdgeCurveAdaptor c = _curves.ChangeValue(ii);
+            double[] own = IntegrationSpans.Of(c);
+            InvPrepare(ii, out double f, out double delta);
+            double start = _knots!.Value(ii);
+            foreach (double t in own)
+            {
+                all.Add(start + (t - f) * delta);
+            }
+        }
+
+        all.Sort();
+        return [.. all];
+    }
+
     /// <summary>The wire trimmed to [First, Last], a new adaptor.</summary>
     public override CurveAdaptorBase Trim(double first, double last, double tol)
     {
