@@ -27,6 +27,12 @@ internal static class ExchangeTree
     /// <summary>A writer that couldn't write: <c>exchange.write-failed</c>.</summary>
     public static DiagnosticCode WriteFailed { get; } = new("exchange.write-failed");
 
+    /// <summary>
+    /// A warning that a mesh writer wrote nothing of a part, as it has no faces to mesh (a wire, an edge, a line):
+    /// <c>exchange.part-not-written</c> (decision 5202), naming the part.
+    /// </summary>
+    public static DiagnosticCode PartNotWritten { get; } = new("exchange.part-not-written");
+
     /// <summary>STEP data that refers to other files, read from a stream: <c>exchange.external-references</c>.</summary>
     public static DiagnosticCode ExternalReferences { get; } = new("exchange.external-references");
 
@@ -157,8 +163,38 @@ internal static class ExchangeTree
         return null;
     }
 
-    /// <summary>Whether meshing a part for a writer stopped at a limit: the mesh's size, or a face refused (decision 1942).</summary>
-    internal static bool IsMeshRefused(Exception e) => e is MeshTooLargeException or MeshFaceRefusedException;
+    /// <summary>Whether meshing a part for a writer stopped at a limit: the mesh's size, or a face refused (decision 1942); or
+    /// failed, as no face of the part could be meshed (decision 5201).</summary>
+    internal static bool IsMeshRefused(Exception e) => e is MeshTooLargeException or MeshFaceRefusedException or PartNotMeshedException;
+
+    /// <summary>The error of a writer whose meshing of a part stopped (<see cref="IsMeshRefused"/>): the part's meshing
+    /// failure where no face of it could be meshed, otherwise <see cref="WriteFailed"/>.</summary>
+    internal static Diagnostic RefusalOf(Exception e) =>
+        e is PartNotMeshedException failed ? failed.Error : Diagnostic.Error(WriteFailed, e.Message);
+
+    // No face of a part could be meshed, so it would be written as nothing: its writer fails with the mesher's error, as
+    // Mesher.Mesh and the STL writer do (decision 5201)
+    private sealed class PartNotMeshedException(Diagnostic error) : Exception(error.Message)
+    {
+        public Diagnostic Error { get; } = error;
+    }
+
+    /// <summary>
+    /// The warning (<see cref="PartNotWritten"/>) for a part a mesh writer writes nothing of, as it has no faces, though it
+    /// has edges or vertices; null for a part with faces, or with nothing (decision 5202). Kerf's mesh writers write faces'
+    /// triangles only, though glTF and OBJ can hold lines.
+    /// </summary>
+    internal static Diagnostic? NothingWritten(in Shape shape, string? name)
+    {
+        if (new Explorer(shape, ShapeType.Face).More()
+            || !(new Explorer(shape, ShapeType.Edge).More() || new Explorer(shape, ShapeType.Vertex).More()))
+        {
+            return null;
+        }
+
+        return Diagnostic.Warning(PartNotWritten,
+            $"{name ?? "A part"} has no faces, so nothing of it is written: Kerf's mesh writers write only faces' triangles, not edges or points.");
+    }
 
     /// <summary>The exceptions a reader throws on bad data (rather than misuse).</summary>
     public static bool IsBadData(Exception e)
@@ -255,11 +291,12 @@ internal static class ExchangeTree
             Placement own = shape.Placement;
             bool rigid = !own.IsIdentity && Math.Abs(own.Transformation.ScaleFactor) == 1.0;
             Shape meshed = IncrementalMesh.Meshed(rigid ? shape.Located(new Placement()) : shape, parameters, out _, out ImmutableArray<ExceededFace> exceeded,
-                                                  out int status);
+                                                  out int status, out ImmutableArray<UnmeshedFace> unmeshed);
             part = rigid ? meshed.Located(own) : meshed;
             if (rigid)
             {
                 exceeded = [.. exceeded.Select(f => f with { Face = f.Face.Moved(own) })];
+                unmeshed = [.. unmeshed.Select(f => f with { Face = f.Face.Moved(own) })];
             }
 
             if (parameters.Budget is { RefusedFaces: > 0 and int refused })
@@ -271,10 +308,24 @@ internal static class ExchangeTree
 
             if ((status & (int)Engine.Meshing.Model.StatusModel.Failure) != 0)
             {
-                // A face left without triangles leaves the part written with a hole: said, as the mesher says it, so a
-                // 3MF, glTF or OBJ of a damaged part isn't written in silence where its STL is warned of
-                warnings?.Add(Diagnostic.Warning(Mesher.FacesNotMeshed,
-                    $"Some faces of {node.Name ?? "a part"} couldn't be meshed: they have no triangles, so the file lacks them."));
+                // No face of the part holds a triangle of any area: it would be written as nothing, so the writer fails, as
+                // the mesher and STL do (decision 5201). A face not meshed, a step of the mesher said so or not, leaves the
+                // part written with a hole: said, naming the faces, as the mesher says it, so a 3MF, glTF or OBJ of a
+                // damaged part isn't written in silence where its STL is warned of
+                int faces = MeshExtraction.Faces(shape).Count;
+                if (!unmeshed.IsEmpty && unmeshed.Count(f => f.Empty) >= faces)
+                {
+                    throw new PartNotMeshedException(Diagnostic.Error(Mesher.MeshFailed,
+                        $"No face of {node.Name ?? "a part"} could be meshed: it has no triangle of any area, so it isn't written.")
+                        .WithShapes(unmeshed.Select(f => f.Face)));
+                }
+
+                warnings?.Add(Mesher.NotMeshedWarning(unmeshed, node.Name ?? "a part"));
+            }
+            else if (warnings is not null && NothingWritten(shape, node.Name) is { } nothing)
+            {
+                // A part with no faces (a wire, an edge, a line) puts nothing in a mesh file: said (decision 5202)
+                warnings.Add(nothing);
             }
 
             if (!exceeded.IsEmpty)

@@ -45,6 +45,8 @@ internal class BrepShapeSet : ShapeSet
     private readonly IndexedSet<object> _nodes = new(ReferenceEqualityComparer.Instance);
     private bool _withTriangles;
     private bool _withNormals;
+    // Kerf: the budget of a read through Kerf.Exchange, or null (decisions 5101 and 5103)
+    private BrepReadBudget? _budget;
 
     /// <summary>Builds an empty set, which writes triangulation data if asked, and normals if asked.</summary>
     public BrepShapeSet(bool withTriangles = true, bool withNormals = false)
@@ -312,6 +314,17 @@ internal class BrepShapeSet : ShapeSet
     }
 
     /// <summary>Reads the geometry of the set, written by <see cref="WriteGeometry(TextWriter, ProgressRange)"/>.</summary>
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Kerf: in a read through <c>Kerf.Exchange.Brep.Read</c>, the walks of each edge's curves and of each version-1 face
+    /// are counted against the read's budget before they're made, and hear the cancellation (decisions 5101 and 5103).
+    /// </remarks>
+    public override void Read(TextReader IS, ProgressRange progress = default)
+    {
+        _budget = BrepReadBudget.Current;
+        base.Read(IS, progress);
+    }
+
     public override void ReadGeometry(TextReader IS, ProgressRange progress = default)
     {
         // Make nested progress scope for processing geometry
@@ -1114,6 +1127,7 @@ internal class BrepShapeSet : ShapeSet
                             StreamUtilities.Read(IS, ref l);
                             if (_curves.Curve(c) is not null)
                             {
+                                _budget?.ChargeEdgeCurves(e, Locations().Location(l));
                                 _builder.UpdateEdge(e, _curves.Curve(c), Locations().Location(l), tol);
                             }
 
@@ -1122,6 +1136,7 @@ internal class BrepShapeSet : ShapeSet
                             if (_curves.Curve(c) is not null)
                             {
                                 bool only3d = true;
+                                _budget?.ChargeEdgeCurves(e, new Placement());
                                 _builder.Range(e, first, last, only3d);
                             }
 
@@ -1164,6 +1179,8 @@ internal class BrepShapeSet : ShapeSet
                             }
                             //  Modified by Sergey KHROMOV - Wed Apr 24 12:11:17 2002 End
 
+                            // Kerf: the update, the continuity and the range each walk the edge's curves (decision 5101)
+                            _budget?.ChargeEdgeCurves(e, Locations().Location(l));
                             if (closed)
                             {
                                 if (FormatNb() == (int)FormatVersion.FormatVersion_VERSION_2)
@@ -1187,6 +1204,7 @@ internal class BrepShapeSet : ShapeSet
                                                          tol);
                                 }
 
+                                _budget?.ChargeEdgeCurves(e, Locations().Location(l), Locations().Location(l));
                                 _builder.Continuity(e,
                                                      _surfaces.Surface(s),
                                                      _surfaces.Surface(s),
@@ -1216,6 +1234,7 @@ internal class BrepShapeSet : ShapeSet
                                 }
                             }
 
+                            _budget?.ChargeEdgeCurves(e, Locations().Location(l));
                             _builder.Range(e, _surfaces.Surface(s), Locations().Location(l), first, last);
                             break;
 
@@ -1231,6 +1250,7 @@ internal class BrepShapeSet : ShapeSet
                                 break;
                             }
                             //  Modified by Sergey KHROMOV - Wed Apr 24 12:39:14 2002 End
+                            _budget?.ChargeEdgeCurves(e, Locations().Location(l), Locations().Location(l2));
                             _builder.Continuity(e,
                                                  _surfaces.Surface(s),
                                                  _surfaces.Surface(s2),
@@ -1246,6 +1266,7 @@ internal class BrepShapeSet : ShapeSet
                             // myBuilder.UpdateEdge(E,occ::down_cast<Poly_Polygon3D>(myPolygons3D(c)));
                             if (c > 0 && c <= _polygons3D.Count)
                             {
+                                _budget?.ChargeEdgeCurves(e, Locations().Location(l));
                                 _builder.UpdateEdge(e, _polygons3D[c - 1] as Polygon3D, Locations().Location(l));
                             }
 
@@ -1262,6 +1283,7 @@ internal class BrepShapeSet : ShapeSet
 
                             StreamUtilities.Read(IS, ref t);
                             StreamUtilities.Read(IS, ref l);
+                            _budget?.ChargeEdgeCurves(e, Locations().Location(l));
                             if (closed)
                             {
                                 if (t > 0 && t <= _triangulations.Count && pt > 0 && pt <= _nodes.Count
@@ -1436,7 +1458,16 @@ internal class BrepShapeSet : ShapeSet
         if (t == ShapeType.Face)
         {
             Face f = ShapeCasts.Face(s);
-            BrepTools.Update(f);
+            // Kerf: in a read through Kerf.Exchange, counted first and heard by the cancellation (decisions 5101, 5103)
+            if (_budget is not null)
+            {
+                _budget.ChargeFaceFinishing(f);
+                BrepTools.Update(f, hearCancel: true);
+            }
+            else
+            {
+                BrepTools.Update(f);
+            }
         }
     }
 
