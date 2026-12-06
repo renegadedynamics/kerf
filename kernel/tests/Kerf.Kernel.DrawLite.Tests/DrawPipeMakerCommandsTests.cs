@@ -45,7 +45,7 @@ public class DrawPipeMakerCommandsTests(ITestOutputHelper output) : ICorpusTest
     private static IEnumerable<DrawCaseScan> UsingPipe => SharedCorpus.Scans.Where(s => s.Commands.Contains("pipe"));
 
     // every runnable case passes, or is a known problem of OCCT's, or has no data, or is one of the offset corpus's attributed
-    // failures (offset/faces_type_i/F6, a pipe offset with mitred joins: decision 5301)
+    // failures (none now: offset/faces_type_i/F6, a pipe offset with mitred joins, passes at its precise figure)
     private static void Check(DrawCaseRun theRun)
         => Assert.True(theRun.Status.StartsWith("OK", StringComparison.Ordinal) || theRun.Status.StartsWith("SKIPPED", StringComparison.Ordinal)
                        || theRun.Status.StartsWith("BAD", StringComparison.Ordinal) || DrawOffsetDraftCorpusTests.KnownFailures.ContainsKey(theRun.Case.Id),
@@ -92,8 +92,9 @@ public class DrawPipeMakerCommandsTests(ITestOutputHelper output) : ICorpusTest
         // (three more cases using them): 106 runnable, OK 71, BAD 4, SKIPPED 31. With unit 7C's healing commands
         // (bugs/modalg_7/bug30140 calls offsetcurve): 107 runnable, OK 72. With unit 7G's offset and draft commands: 141
         // runnable, OK 103, BAD 7, SKIPPED 31. With unit 7N3's fillet and chamfer commands: 159 runnable, OK 121. With the
-        // straight mitre (decision 5301): OK 120, offset/faces_type_i/F6 attributed in DrawOffsetDraftCorpusTests.KnownFailures
+        // straight mitre (decision 5301): OK 120, offset/faces_type_i/F6 attributed in DrawOffsetDraftCorpusTests.KnownFailures;
+        // with integration's volumes (aebc79038), F6 measured as its precise figure: OK 121
         Assert.All(aRuns, Check);
-        Assert.Equal(120, aRuns.Count(r => r.Status.StartsWith("OK", StringComparison.Ordinal)));
+        Assert.Equal(121, aRuns.Count(r => r.Status.StartsWith("OK", StringComparison.Ordinal)));
     }
 }

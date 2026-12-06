@@ -10,10 +10,11 @@
 - **New: `offset.mitre-not-straight` (`OffsetOperations.MitreNotStraight`)** (decision 5303). A mitred offset whose straight
   mitre can't be built exactly is refused before anything is made, naming the face and the edge: a face curved across an edge
   that isn't one of its own lines (a sphere cut by an oblique plane, a freeform face cut by a Boolean, a skewed spline's
-  side), or an analytic sphere or torus carried on towards its axis (a sphere zone above its equator, a domed button:
-  OCCT's curved mitre before, 9187.3413152 for the straight 9188.3985857 for a dome r 15 +1). A surface of revolution of a
-  spline meridian carried on towards its axis is built, exactly (OCCT's continuation of a spline was already straight there,
-  and the base exact: a spline ring +0.3 3425.6024771). Round joins build them. **Breaking for callers that mitred such shapes:** use round joins.
+  side). Round joins build them. **Breaking for callers that mitred such shapes:** use round joins. A face carried on
+  towards its axis (a sphere above its equator, a domed button, a spline ring) is its tangent cone, built exactly: a dome r 15
+  from its equator to 60° +1 is 9188.3985857 (was 9187.3413152, OCCT's curved mitre); a spline ring +0.3 3425.6024771, as
+  before. Past an opening's edge (a bead above its equator hollowed inwards) a sphere or torus carried on towards its axis
+  is still refused.
 - **Fixed: a pointed face whose point is a hair off its axis** (a meridian starting 1e-9 or 1e-8 from the axis, closed by
   tolerance): offset with mitred joins it ran for minutes and said nothing, and with round joins it was built wrong,
   silently (+0.3: 1512.2828140 for 1511.9933346; +1: 2167.7989504 for 2166.1862450); with either join it is now refused at
