@@ -583,7 +583,8 @@ internal static class BinTools
     /// The location <c>theLocation.Powered(thePower) * theRight</c>, checked first: a location read from a stream can
     /// make Powered recurse once per power (when it isn't a single datum) and the product recurse once per item.
     /// </summary>
-    internal static Placement PoweredTimes(in Placement location, int power, in Placement right)
+    // Kerf: in a read through Kerf.Exchange, the read's budget charged first with the items the product makes (decision 5100)
+    internal static Placement PoweredTimes(in Placement location, int power, in Placement right, BrepReadBudget? budget = null)
     {
         // Kerf: untrusted input: bound the recursion of Powered and Multiplied
         long nbItems = NbItems(location);
@@ -597,11 +598,12 @@ internal static class BinTools
             throw new StreamFormatErrorException("BinTools: a location with too many items");
         }
 
+        budget?.ChargePlacementItems(BrepReadBudget.ProductItems(nbItems, power, NbItems(right)));
         return location.Powered(power) * right;
     }
 
     // the number of items of a location, counted up to MaxLocationItems + 1
-    private static long NbItems(in Placement location)
+    internal static long NbItems(in Placement location)
     {
         long nb = 0;
         for (Placement loc = location; !loc.IsIdentity && nb <= MaxLocationItems; loc = loc.NextLocation())

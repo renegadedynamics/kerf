@@ -399,6 +399,12 @@ public readonly partial struct Placement : IEquatable<Placement>
         return hash;
     }
 
+    /// <summary>
+    /// The first node of the chain, which identifies it (null for the identity): a key for memoising what depends only on
+    /// the chain's items, such as their number (Kerf, decision 5101: a read's counts of its walks).
+    /// </summary>
+    internal readonly object? Chain => _items._node;
+
     // opencascade::MurmurHash::optimalSeed<size_t>() (0xA329F1D3A586), truncated to an int
     private const int OptimalSeed = unchecked((int)0xF1D3A586);
 

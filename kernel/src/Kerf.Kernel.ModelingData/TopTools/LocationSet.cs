@@ -252,7 +252,7 @@ internal class LocationSet
         StreamUtilities.Precision(os, prec);
     }
 
-    private static void ReadTrsf(ref Transform3D t, TextReader IS)
+    private static void ReadTrsf(ref Transform3D t, TextReader IS, int index, BrepReadBudget? budget)
     {
         double v10, v11, v12, v20, v21, v22, v30, v31, v32;
         double v0, v1, v2;
@@ -271,6 +271,12 @@ internal class LocationSet
         global::Kerf.Engine.Exchange.Brep.GeomTools.GetReal(IS, out v31);
         global::Kerf.Engine.Exchange.Brep.GeomTools.GetReal(IS, out v32);
         global::Kerf.Engine.Exchange.Brep.GeomTools.GetReal(IS, out v2);
+
+        // Kerf: in a read through Kerf.Exchange, a placement that isn't rigid is refused, not squared up (decision 5105)
+        if (budget is not null)
+        {
+            BrepReadBudget.CheckRigid(index, [v10, v11, v12, v0, v20, v21, v22, v1, v30, v31, v32, v2]);
+        }
 
         t = t.WithValues(v10, v11, v12, v0, v20, v21, v22, v1, v30, v31, v32, v2);
     }
@@ -305,6 +311,8 @@ internal class LocationSet
 
         Placement l = new();
         Transform3D t = new();
+        // Kerf: in a read through Kerf.Exchange, the items the table makes are counted before each is made (decision 5100)
+        BrepReadBudget? budget = BrepReadBudget.Current;
 
         // OCC19559
         using var ps = new ProgressScope(progress, "Locations", nbLoc);
@@ -316,7 +324,8 @@ internal class LocationSet
 
             if (typLoc == 1)
             {
-                ReadTrsf(ref t, IS);
+                budget?.ChargePlacementItems(1);
+                ReadTrsf(ref t, IS, i, budget);
                 l = new Placement(t);
             }
 
@@ -336,13 +345,19 @@ internal class LocationSet
                     }
 
                     Placement L1 = _map[l1 - 1];
-                    l = PoweredTimes(L1, p, l);
+                    l = PoweredTimes(L1, p, l, budget);
                     StreamUtilities.Read(IS, ref l1);
                 }
             }
 
             if (!l.IsIdentity)
             {
+                // Kerf: its numbering's hash reads every item (decision 5100)
+                if (budget is not null)
+                {
+                    budget.ChargePlacementItems(NbItems(l));
+                }
+
                 _map.Add(l);
             }
         }
@@ -350,7 +365,8 @@ internal class LocationSet
 
     // L1.Powered(p) * L, with the number of items bounded: Powered of a location of several items recurses once per
     // power, and the product once per item of its right operand
-    internal static Placement PoweredTimes(in Placement l1, int p, in Placement l)
+    // Kerf: in a read through Kerf.Exchange, the read's budget charged first with the items the product makes (decision 5100)
+    internal static Placement PoweredTimes(in Placement l1, int p, in Placement l, BrepReadBudget? budget = null)
     {
         // Kerf: untrusted input
         long nbItems = NbItems(l1);
@@ -365,6 +381,8 @@ internal class LocationSet
         {
             throw new StreamFormatErrorException("TopTools_LocationSet::Read: a location with too many items");
         }
+
+        budget?.ChargePlacementItems(BrepReadBudget.ProductItems(nbItems, p, NbItems(l)));
 
         return l1.Powered(p) * l;
     }
