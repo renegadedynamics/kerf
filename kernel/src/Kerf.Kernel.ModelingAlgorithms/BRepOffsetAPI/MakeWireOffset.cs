@@ -169,6 +169,22 @@ internal class MakeWireOffset : MakeShape
         _wires.Append(spine);
     }
 
+    // The wire as the face made of it on the plane of spine would hold it: reversed where it is closed and leaves the
+    // plane's infinite point inside (it runs clockwise), as the face maker's inside check and the restrictor turn it
+    private static Wire AsFaceWire(in Face spine, in Wire wire)
+    {
+        Face face = ShapeCasts.Face(spine.EmptyCopied());
+        face.Orient(Forward);
+        new BrepBuilder().Add(face, wire);
+        Exploration.Vertices(wire, out Vertex first, out Vertex last);
+        if ((wire.ClosedFlag || first.IsSame(last))
+            && new FClass2d(face, global::Kerf.Engine.Foundation.Precision.PConfusion()).PerformInfinitePoint() != Out)
+        {
+            return ShapeCasts.Wire(wire.Reversed());
+        }
+        return wire;
+    }
+
     private static void BuildDomains(ref Face myFace,
                                      NCollection_List<Shape> workWires,
                                      NCollection_List<OffsetWire> myAlgos,
@@ -194,23 +210,25 @@ internal class MakeWireOffset : MakeShape
         Explorer anExp = new(myFace, ShapeType.Wire);
         Shape wire1 = workWires.First();
         Shape wire2;
-        if (anExp.More())
+        // Kerf: a spine face with no wire of its own (an unbounded plane, the wires added to it) is read as if its wire
+        // were the first added, as when the face is made of it: an open wire as it is, a closed one as it bounds a
+        // finite face. OCCT reversed nothing there, so the left and right domains were the same and the offset's sign
+        // was lost: an open result went to one side for both signs, and a closed one was on the wrong side for one of
+        // them (decision 6006)
+        wire2 = anExp.More() ? anExp.Current() : AsFaceWire(myFace, ShapeCasts.Wire(wire1));
+        if ((wire1.Orientation == wire2.Orientation && isPositive)
+            || (wire1.Orientation == global::Kerf.Engine.Topology.TopAbs.Complement(wire2.Orientation) && !isPositive))
         {
-            wire2 = anExp.Current();
-            if ((wire1.Orientation == wire2.Orientation && isPositive)
-                || (wire1.Orientation == global::Kerf.Engine.Topology.TopAbs.Complement(wire2.Orientation) && !isPositive))
+            NCollection_List<Shape> lWires = new();
+            NCollection_List<Shape>.Iterator itl1 = new();
+            for (itl1.Initialize(workWires); itl1.More(); itl1.Next())
             {
-                NCollection_List<Shape> lWires = new();
-                NCollection_List<Shape>.Iterator itl1 = new();
-                for (itl1.Initialize(workWires); itl1.More(); itl1.Next())
-                {
-                    Shape w = itl1.Value();
-                    lWires.Append(w.Reversed());
-                }
-                isWasReversed = true;
-                // the caller's myWires, reversed (OCCT assigns the list through the reference)
-                workWires.Assign(lWires);
+                Shape w = itl1.Value();
+                lWires.Append(w.Reversed());
             }
+            isWasReversed = true;
+            // the caller's myWires, reversed (OCCT assigns the list through the reference)
+            workWires.Assign(lWires);
         }
         //  Modified by Sergey KHROMOV - Thu Apr 26 16:04:44 2001 End
 
