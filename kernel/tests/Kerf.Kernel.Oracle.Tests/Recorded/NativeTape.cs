@@ -304,14 +304,16 @@ public static partial class Tape
     private const string SnapshotHeader2 =
         "# Written by KERF_TAPE_SNAPSHOT=1, never by hand: review the diff of every refresh in its commit.";
 
-    // A snapshot's file name: the test's class and method (and row), safe on every file system
-    private static string SnapshotName(string theFile, string theKey)
+    // A snapshot's file name: the test's class and method (and row), safe on every file system; embedded under the prefix
+    internal const string SnapshotResourcePrefix = "Snapshots.";
+
+    internal static string SnapshotName(string theFile, string theKey)
         => string.Concat($"{theFile}.{theKey}".Select(ch => char.IsLetterOrDigit(ch) || ch is '.' or '_' or '-' ? ch : '_'));
 
     /// <summary>The known items' snapshots of a test (item to its entries, in order), from the embedded resource; null if none.</summary>
     private static Dictionary<string, List<string>>? LoadSnapshot(string theFile, string theKey)
     {
-        using Stream? aStream = typeof(Tape).Assembly.GetManifestResourceStream($"Snapshots.{SnapshotName(theFile, theKey)}.txt");
+        using Stream? aStream = typeof(Tape).Assembly.GetManifestResourceStream($"{SnapshotResourcePrefix}{SnapshotName(theFile, theKey)}.txt");
         if (aStream is null)
         {
             return null;
@@ -917,6 +919,18 @@ public static partial class Tape
                 if (aMissed.Length > 0)
                 {
                     throw new InvalidOperationException($"{File}.{Key}: known items not reached: {string.Join("; ", aMissed)}");
+                }
+                // a test whose known items never loaded its snapshot (it lists none, or none ran) still has it read here,
+                // so an orphan file, or one whose last known item has gone, fails instead of lying unread (review 4's note)
+                if (!mySnapshotLoaded && !s_snapshot)
+                {
+                    mySnapshot = LoadSnapshot(File, Key);
+                    mySnapshotLoaded = true;
+                    if (mySnapshot is not null && myKnownItems.Count == 0)
+                    {
+                        throw new InvalidOperationException($"{File}.{Key}: Recorded/Snapshots/{SnapshotName(File, Key)}.txt is a snapshot of a "
+                                                            + "test that lists no known items: delete it (decision 5006)");
+                    }
                 }
                 string[] aStale = [.. (mySnapshot?.Keys ?? Enumerable.Empty<string>()).Where(k => !myKnownItems.ContainsKey(k)).Order(StringComparer.Ordinal)];
                 if (aStale.Length > 0)
