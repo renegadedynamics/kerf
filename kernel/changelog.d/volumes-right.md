@@ -25,4 +25,6 @@
   extension turns back and the search comes back within the curve, `ParameterAtLength` throws an
   `InvalidOperationException` with the new `measurement.length-past-end` (`MeasureOperations.LengthPastEnd`,
   `Diagnostic.FromException`; decision 5411), which Kerf.Modeling's positions and trims by length return as a failure. A
-  walk from outside the curve's range, or along a periodic curve, is as it was.
+  walk from outside the curve's range, or along a periodic curve, is as it was. A spline's search may still be held at
+  its end, as on the base, and then the end itself is returned: a length past the end isn't sure to land past it, so
+  `Edge.PositionAt` past 1 and `TrimToLength` past the edge's length can give the end, shorter than asked.

@@ -117,9 +117,11 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
 - Edge lengths along a parameter (`GCPnts_AbscissaPoint`) are on `EdgeCurve` (topology.md): `Length()`,
   `ParameterAtLength`. They break at every knot of the curve as the integration does (decision 5409), and
   `ParameterAtLength` gives a parameter within the range for any length that doesn't run past the end; a length past
-  the end runs on along the curve, and where that search can't give a parameter beyond the end it throws with
-  `MeasureOperations.LengthPastEnd` (`measurement.length-past-end`, a kernel failure; decision 5411). From outside the
-  range, or along a periodic curve, it walks as OCCT does.
+  the end runs on along the curve, and where that search comes back within the curve it throws with
+  `MeasureOperations.LengthPastEnd` (`measurement.length-past-end`, a kernel failure; decision 5411). A spline's search
+  may be held at its end, and then the end itself is returned: a length past the end isn't sure to land past it. So in
+  Kerf.Modeling, `Edge.PositionAt` past 1 and `TrimToLength` past the edge's length can give the end, and an edge
+  trimmed that way can be shorter than asked. From outside the range, or along a periodic curve, it walks as OCCT does.
 
 ## Examples
 
