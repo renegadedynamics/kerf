@@ -122,10 +122,12 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   `limit`. Cancel is heard throughout. A placement that isn't rigid (a shear, a scale that differs along its axes), which
   OCCT squares up without a word, is refused, `exchange.malformed` with its number as `placement` and how far it departs
   from a turn as `departure`; a turn written to ten or more significant digits reads alike at the root and below it,
-  squared up to the turn. An item of a placement to a power past 1,000 either way, which no writer writes and which
-  would make each step of the walks cost many times what `MaxWalkSteps` counts, is `exchange.malformed` with
-  `placement` and `power` (decision 5106). A root scaled past what the geometry holds is `exchange.malformed`, never an
-  exception.
+  squared up to the turn, as is a uniform scale within 1e-9 of one, which can't be told from such a turn (a point moves
+  by at most 1e-9 of its distance from the placement's origin). Each placement item made, composed or inverted is
+  counted by its power's bits, as composing it works out its transformation to its power a round for each bit, so
+  `MaxWalkSteps` bounds the time alike whatever the powers; an item's power past the 2,147,483,647 either way it holds,
+  which OCCT wraps without a word, is `exchange.malformed` with `power` (and `placement` where the table makes it)
+  (decision 5106). A root scaled past what the geometry holds is `exchange.malformed`, never an exception.
 - **Writers take the mesh or tree they write.** Each mesh writer (STL, 3MF, OBJ, glTF) takes a `TriangleMesh`
   (meshing.md, decision 4801), as a part of a `ModelNode` (or, for STL, alone), and writes it as it is: its triangles in
   its order on its points in its order, each to the format's precision, so the bytes written are the mesh a caller

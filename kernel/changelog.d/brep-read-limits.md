@@ -17,17 +17,30 @@
   read (compounds nested past 64, a compound walk past 100,000,000 shapes) are `exchange.limit-exceeded`, where they
   were `exchange.malformed`.
 - **`Brep.Read` no longer throws on a root scaled past what the geometry holds** (decision 5104): a scale of 1e100,
-  which threw `DomainErrorException`, is `exchange.malformed`, saying the scale; any other fault of the reader's own is
-  `engine.fault`, never an exception.
+  which threw `DomainErrorException`, is `exchange.malformed`, saying the scale, as is a root scale that a scaling
+  placement raised to a large power takes past what a number holds or to zero (0.5 to the power 2,000 read as a shape
+  folded to a point); any other fault of the reader's own is `engine.fault`, never an exception.
 - **A BREP placement that isn't rigid is refused, not squared up** (decision 5105): a shear or a scale that differs along
   its axes, which OCCT and Kerf made orthogonal without a word (a shear turned a box 45°), is `exchange.malformed` with
   the placement's number in the table (`placement`) and how far it departs from a turn (`departure`), at the root or
-  anywhere below it, used or not. Rigid placements, mirrors and uniform scales read as before, and a turn written to ten
-  or more significant digits (OCCT writes fifteen) reads alike at the root and below it, squared up to the turn, where
-  below the root one written to fewer than about fourteen was refused as "a scale". **Breaking:** such data, which was
-  read squared up, is refused.
-- **A BREP placement item to a power past 1,000 either way is refused** (decision 5106): `exchange.malformed`, with the
-  placement's number (`placement`) and the power (`power`), as the table is read. No writer writes one (OCCT writes
-  each datum with its item's power, and none of its data holds a power past 1), and each item composed in the read's
-  walks works out its turn to its power, so 22 KB whose items held the power 2^30 + 1 walked for 35 to 48 s within
-  `MaxWalkSteps`. **Breaking:** such data, which was read, is refused.
+  anywhere below it, used or not. Rigid placements and mirrors read as before, and a turn written to ten or more
+  significant digits (OCCT writes fifteen) reads alike at the root and below it, squared up to the turn, where below the
+  root one written to fewer than about fourteen was refused as "a scale". A uniform scale within 1e-9 of one can't be
+  told from such a turn and is read as the turn too, its scale dropped: a point moves by at most 1e-9 of its distance
+  from the placement's origin, under 1e-7 mm on a 100 mm part and under 1e-5 mm on a 10 m part, the size of the shear the
+  check already squares up. Uniform scales further from one read as before (made part of the geometry at the root,
+  refused below it, where one within 1e-6 of one is said to be perhaps a turn written short). **Breaking:** data with a
+  placement that isn't rigid, which was read squared up, is refused.
+- **A BREP read counts each placement item by its power's bits** (decision 5106): an item composed works out its
+  turn to its power, a round for each bit, so 22 KB whose items held the power 2^30 + 1 walked for 35 to 48 s within
+  `MaxWalkSteps`, which took each item as one step. Each item the table makes and each item the walks compose or invert,
+  the walk's own compositions included, is now counted at its power's bit length (one for a power of one, so real data
+  counts as before), and that file is refused by `MaxWalkSteps` before its walk. Any power an item holds is read: a
+  shape moved a million times by one placement, which Kerf's own `Brep.Write` writes as one item to the power
+  1,000,000, reads back alike. A power past the 2,147,483,647 either way an item holds (made by raising a placement to a
+  power, or by a datum meeting itself) is `exchange.malformed`, with the `power` and, where the table makes it, the
+  `placement`; OCCT wraps it without a word.
+- **`Placement` refuses an item's power past what it holds rather than wrapping it** (decision 5106): `Powered`, and a
+  composition where a datum meets itself, worked out the power in 32 bits as OCCT does, so a power past 2,147,483,647
+  either way silently became another, and `Powered(int.MinValue)` of a placement of several items recursed until the
+  stack ran out. Both now fail with a numeric overflow (`Standard_Overflow`).
