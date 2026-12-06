@@ -488,12 +488,11 @@ internal partial class FilletBuilderBase
         //   if (Du1.Dot(Du2)>0) Data->ChangeOrientation() = TopAbs_FORWARD;
         //   else Data->ChangeOrientation() = TopAbs_REVERSED;
 
-        double delta = vLast - vFirst;
-        int denom = 2;
+        // Upstream 3f3d32d9f3: the probe halves towards VFirst, where 8.0.1 stepped VFirst + Δ/2, Δ/3, Δ/4, ... (decision 5801)
+        double deltav = (vLast - vFirst) / 2.0;
 
         for (;;)
         {
-            double deltav = delta / denom;
             double param = vFirst + deltav;
             Point2D puv = pCurveOnFace.Value(param);
             Point3D p = new();
@@ -512,15 +511,14 @@ internal partial class FilletBuilderBase
 
             if (du1.Magnitude <= tolget3d || du2.Magnitude <= tolget3d)
             {
-                denom++;
-
-                // Kerf: OCCT #1495: with degenerate normals all along, reaching the tolerance takes more steps than an int
-                // holds, each with two evaluations. A thousand points without a normal say the same (decision 1858)
-                if (Math.Abs(deltav) <= tolget2d || denom > 1000)
+                // Halving reaches the tolerance in some fifty steps, or VFirst itself where the tolerance reached is zero, so
+                // decision 1858's cap of a thousand steps (OCCT #1495) is no longer needed
+                if (Math.Abs(deltav) <= tolget2d || param == vFirst)
                 {
                     return false;
                 }
 
+                deltav *= 0.5;
                 continue;
             }
 

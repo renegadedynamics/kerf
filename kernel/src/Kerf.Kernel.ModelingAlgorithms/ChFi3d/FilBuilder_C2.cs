@@ -693,10 +693,12 @@ internal partial class FilBuilder
                     {
                         break;
                     }
-                    else if (!ex.More())
-                    {
-                        throw new FailureException("TwoCorner : No common face to loop the contour");
-                    }
+                }
+                // Upstream 9065615d8f (#1710): checked once the search is over. Inside the loop, More() was always true, so the
+                // check never fired, and the corner went on with an edge not on the face (decision 5806)
+                if (!ex.More())
+                {
+                    throw new FailureException("TwoCorner : No common face to loop the contour");
                 }
                 Boundary? bsam = null, bdif = null, bfac = null;
                 Point2D ppopsam = sdsam.Interference(ifaopsam).PCurveOnSurf().Value(uintpcsam);

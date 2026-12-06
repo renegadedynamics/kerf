@@ -2434,6 +2434,13 @@ internal static class Builder_2
 
     internal static void ChFi3d_CoupeParPlan(in CommonPoint compoint1, in CommonPoint compoint2, SurfaceAdaptor? hConge, in Point2D uv1, in Point2D uv2, double tol3d, double tol2d, ref Curve3D? c3d, ref Curve2D? pcurve, ref double tolreached, ref double pardeb, ref double parfin, ref bool plane)
     {
+        // Upstream 3f3d32d9f3: a collapsed section does not define a stable cutting plane. Its boundary is built from the two
+        // surface parameters (decision 5801)
+        if (compoint1.Point().IsEqual(compoint2.Point(), tol3d))
+        {
+            plane = false;
+            return;
+        }
         plane = true;
         if (compoint1.IsOnArc && compoint2.IsOnArc)
         {
@@ -3002,6 +3009,18 @@ internal static class Builder_2
         return true;
     }
 
+    // Upstream 3f3d32d9f3: shares a generated point at a collapsed section, retaining source vertex identities (decision 5801)
+    private static int SectionEndPointIndex(in CommonPoint first, in CommonPoint second, int firstIndex, DsDataStructure dStr, double tolerance)
+    {
+        if (!first.IsVertex && !second.IsVertex && first.Point().IsEqual(second.Point(), tolerance))
+        {
+            ref DsPoint point = ref dStr.ChangePoint(firstIndex);
+            point.Tolerance(Max(point.Tolerance(), point.Point().DistanceTo(second.Point()) + second.Tolerance()));
+            return firstIndex;
+        }
+        return ChFi3d_IndexPointInDS(second, dStr);
+    }
+
     internal static void ChFi3d_MakeExtremities(Stripe? stripe, DsDataStructure dStr, Map efMap, double tol3d, double tol2d)
     {
         ref Spine? sp = ref stripe.ChangeSpine();
@@ -3024,7 +3043,7 @@ internal static class Builder_2
                 stripe.ChangeFirstCurve(dStr.AddCurve(crv));
                 stripe.ChangeFirstParameters(pardeb, parfin);
                 stripe.ChangeIndexFirstPointOnS1(ChFi3d_IndexPointInDS(sdf.VertexFirstOnS1(), dStr));
-                stripe.ChangeIndexFirstPointOnS2(ChFi3d_IndexPointInDS(sdf.VertexFirstOnS2(), dStr));
+                stripe.ChangeIndexFirstPointOnS2(SectionEndPointIndex(cv1, cv2, stripe.IndexFirstPointOnS1(), dStr, tol3d));
                 int iCurv = stripe.FirstCurve();
                 stripe.ChangeLastParameters(pardeb, parfin);
                 stripe.ChangeLastCurve(iCurv);
@@ -3108,7 +3127,7 @@ internal static class Builder_2
                 stripe.ChangeFirstCurve(dStr.AddCurve(crv));
                 stripe.ChangeFirstParameters(pardeb, parfin);
                 stripe.ChangeIndexFirstPointOnS1(ChFi3d_IndexPointInDS(sDdeb.VertexFirstOnS1(), dStr));
-                stripe.ChangeIndexFirstPointOnS2(ChFi3d_IndexPointInDS(sDdeb.VertexFirstOnS2(), dStr));
+                stripe.ChangeIndexFirstPointOnS2(SectionEndPointIndex(cpdeb1, cpdeb2, stripe.IndexFirstPointOnS1(), dStr, tol3d));
                 if (cpdeb1.IsOnArc)
                 {
                     ChFi3d_EnlargeBox(cpdeb1.Arc(), efMap[cpdeb1.Arc()], cpdeb1.ParameterOnArc(), ref b1);
@@ -3173,7 +3192,7 @@ internal static class Builder_2
                 stripe.ChangeLastCurve(dStr.AddCurve(crv));
                 stripe.ChangeLastParameters(pardeb, parfin);
                 stripe.ChangeIndexLastPointOnS1(ChFi3d_IndexPointInDS(sDfin.VertexLastOnS1(), dStr));
-                stripe.ChangeIndexLastPointOnS2(ChFi3d_IndexPointInDS(sDfin.VertexLastOnS2(), dStr));
+                stripe.ChangeIndexLastPointOnS2(SectionEndPointIndex(cpfin1, cpfin2, stripe.IndexLastPointOnS1(), dStr, tol3d));
                 if (cpfin1.IsOnArc)
                 {
                     ChFi3d_EnlargeBox(cpfin1.Arc(), efMap[cpfin1.Arc()], cpfin1.ParameterOnArc(), ref b1);
