@@ -1,8 +1,9 @@
-// New in Kerf (Swarf's request 70, its BREP part; decisions 5100 to 5105): what a BREP read may make or walk where its data's
+// New in Kerf (Swarf's request 70, its BREP part; decisions 5100 to 5106): what a BREP read may make or walk where its data's
 // references, not its size, set the cost. Not a port.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
+using System.Numerics;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
@@ -30,15 +31,8 @@ internal sealed class BrepReadBudget
     /// </summary>
     public const double RigidTolerance = 1e-9;
 
-    /// <summary>
-    /// The largest power, either way, an item of a placement may hold (decision 5106): composing an item works out its
-    /// datum's transformation to its power by repeated squaring, a round for each bit, which no count of the read sees;
-    /// OCCT writes each datum with the power its item holds, and none of its data holds a power past 1.
-    /// </summary>
-    public const int MaxItemPower = 1000;
-
-    // The number of items of each chain met, by its first node
-    private readonly Dictionary<object, long> _chainItems = new(ReferenceEqualityComparer.Instance);
+    // What the counts need of each chain met, by its first node
+    private readonly Dictionary<object, ChainSums> _chains = new(ReferenceEqualityComparer.Instance);
 
     // What a version-1 face's finishing walks below each wire (or other shape the walk enters), by TShape
     private readonly Dictionary<TShape, FaceSums> _faceWalks = new(ReferenceEqualityComparer.Instance);
@@ -82,8 +76,8 @@ internal sealed class BrepReadBudget
 
     /// <summary>
     /// Charges the placement items the table makes: before an elementary placement, one; before a product of a placement
-    /// to a power with the placement read so far, the product's (<see cref="ProductItems"/>); before a placement is
-    /// numbered, its items, which its hash reads.
+    /// to a power with the placement read so far, the product's (<see cref="ProductCost"/>), each item made weighed by its
+    /// power's bits (decision 5106); before a placement is numbered, its items, which its hash reads.
     /// </summary>
     /// <exception cref="ReadLimitExceededException">The table makes more than the limit.</exception>
     /// <exception cref="OperationCanceledException">The read was cancelled.</exception>
@@ -100,62 +94,76 @@ internal sealed class BrepReadBudget
     }
 
     /// <summary>
-    /// The items making <c>factor.Powered(power) * right</c> makes, at most, given their item counts: the power's (a chain
-    /// of more than one item to a power p is p products, each of one block of the chain as <c>ProductMemo</c> keeps the
-    /// rest, until a block is longer than the products' recursion and the whole is copied each time), its inverse's,
-    /// and the product's copy of <paramref name="rightItems"/>.
+    /// What making an item to <paramref name="power"/> costs, in items of power one (decision 5106): its power's bit
+    /// length, as <c>Transform3D.Powered</c> works out its datum's transformation by squaring, a round for each bit; 1 for
+    /// a power of one either way, so data whose powers are all one is counted as it was; 0 for none.
     /// </summary>
-    public static long ProductItems(long factorItems, int power, long rightItems)
-    {
-        long p = Math.Abs((long)power);
-        long powered = factorItems <= 1 ? factorItems
-            : factorItems > 64 ? Mul(Mul(factorItems, p), p + 1) / 2
-            : Mul(factorItems, p);
-        return Add(Add(powered, power < 0 ? factorItems : 0), rightItems);
-    }
+    public static int Cost(long power) => power == 0 ? 0 : 64 - BitOperations.LeadingZeroCount((ulong)(power < 0 ? -power : power));
 
     /// <summary>
-    /// Refuses a factor <c>L1^p</c> of placement <paramref name="index"/>'s product line that would make an item to a
-    /// power past <see cref="MaxItemPower"/> (decision 5106), before it is made: a placement of one item takes the
-    /// power times its item's. A chain of more items keeps its items' powers but where a datum meets itself, which
-    /// <see cref="CheckItemPowers"/> finds once the product is made.
+    /// What making <c>factor.Powered(power) * right</c> costs, at most, in items of power one, each item made weighed by
+    /// its power's bits (<see cref="Cost"/>): the power's items (a chain of more than one item to a power p is p products,
+    /// each of one block of the chain as <c>ProductMemo</c> keeps the rest, until a block is longer than the products'
+    /// recursion and the whole is copied each time), its inverse's, the product's copy of <paramref name="right"/>, and
+    /// where a datum meets itself, the item it makes, once at each join. Refuses, before anything is made, a factor of one
+    /// item whose power times its item's, or that added to the item it meets, passes what an item holds: worked out in 64
+    /// bits, where the engine would multiply or add them in 32.
     /// </summary>
-    /// <exception cref="BrepDataRefusedException">The power is past the bound.</exception>
-    public static void CheckPower(int index, int factor, in Placement l1, int power)
+    /// <exception cref="BrepDataRefusedException">An item would be made to a power past what it holds.</exception>
+    public static long ProductCost(in Placement factor, int power, in Placement right, int index, int factorIndex)
     {
-        if (l1.IsIdentity || !l1.NextLocation().IsIdentity)
+        ChainSums f = Sums(factor), r = Sums(right);
+        if (f.Items == 0)
         {
-            return;
+            return r.Weight;
         }
 
-        long made = (long)l1.FirstPower() * power;
-        if (Math.Abs(made) > MaxItemPower)
+        if (f.Items == 1)
         {
-            throw PowerRefused(index, made, FormattableString.Invariant($"raises placement {factor} to the power {power}, making an item to the power {made}"));
-        }
-    }
-
-    /// <summary>
-    /// Refuses placement <paramref name="index"/> where an item of <paramref name="made"/>, the product so far, holds a
-    /// power past <see cref="MaxItemPower"/> (decision 5106): a datum meeting itself where two chains join adds their
-    /// powers. Reads the items, as many as the product's charge counted.
-    /// </summary>
-    /// <exception cref="BrepDataRefusedException">A power is past the bound.</exception>
-    public static void CheckItemPowers(int index, in Placement made)
-    {
-        for (Placement loc = made; !loc.IsIdentity; loc = loc.NextLocation())
-        {
-            int power = loc.FirstPower();
-            if (Math.Abs((long)power) > MaxItemPower)
+            // a placement of one item to a power is one item, to the power times its own
+            long made = (long)factor.FirstPower() * power;
+            if (made is > int.MaxValue or < -int.MaxValue)
             {
-                throw PowerRefused(index, power, FormattableString.Invariant($"makes an item to the power {power}, where a datum meets itself"));
+                throw PowerRefused(index, made, FormattableString.Invariant($"raises placement {factorIndex} to the power {power}, making an item to the power {made}"));
             }
+
+            long cost = Add(Cost(made), r.Weight);
+            if (made != 0 && ReferenceEquals(r.Last, f.First))
+            {
+                // the last item of the right meets it and the two are made one
+                long merged = made + r.LastPower;
+                if (merged is > int.MaxValue or < -int.MaxValue)
+                {
+                    throw PowerRefused(index, merged, FormattableString.Invariant($"meets the same datum to the power {r.LastPower} in multiplying by placement {factorIndex} to the power {power}, making an item to the power {merged}"));
+                }
+
+                cost = Add(cost, Cost(merged));
+            }
+
+            return cost;
         }
+
+        long p = Math.Abs((long)power);
+        long powered = f.Items > 64 ? Mul(Mul(f.Weight, p), p + 1) / 2 : Mul(f.Weight, p);
+        long several = Add(Add(powered, power < 0 ? f.Weight : 0), r.Weight);
+        if (ReferenceEquals(f.First, f.Last) || ReferenceEquals(r.Last, power < 0 ? f.Last : f.First))
+        {
+            // a datum meets itself at a join: one item there, its power at most the powers' sum, which the engine checks
+            // in making it; at most p joins, and the product's
+            long bound = Math.Min(Add(Mul(p, f.AbsSum), r.AbsSum), int.MaxValue);
+            several = Add(several, Mul(p + 1, Cost(bound)));
+        }
+
+        return several;
     }
 
-    private static BrepDataRefusedException PowerRefused(int index, long power, string how)
+    /// <summary>
+    /// The refusal of placement <paramref name="index"/> of the table, whose product made an item to a power past what an
+    /// item holds (decision 5106).
+    /// </summary>
+    public static BrepDataRefusedException PowerRefused(int index, long power, string how)
         => new(FormattableString.Invariant(
-                $"The BREP data's placement {index} {how}, past the {MaxItemPower} Kerf allows either way. Composing an item works out its datum's transformation to its power, a round for each bit of it, so a large power makes each step of the read's walks many times the work its limits count; no writer of BREP writes one (OCCT writes each datum with the power its item holds, and its own data holds none past 1). The data is refused as malformed."),
+                $"The BREP data's placement {index} {how}, past the {int.MaxValue} either way that an item holds (as in OCCT, 32 bits). OCCT would wrap it without a word, placing the shapes as the data doesn't say; no writer writes such a power, as none can hold it, so the data is refused as malformed."),
             index, departure: null, power: power);
 
     /// <summary>Charges <paramref name="steps"/> of a walk, for the reason <paramref name="why"/> gives.</summary>
@@ -184,27 +192,62 @@ internal sealed class BrepReadBudget
     }
 
     /// <summary>The number of items of a placement's chain (0 for the identity), memoised by chain.</summary>
-    public long Items(in Placement placement)
+    public long Items(in Placement placement) => Chain(placement).Items;
+
+    /// <summary>
+    /// What composing or inverting a placement's chain costs, in items of power one: its items, each weighed by its power's
+    /// bits (<see cref="Cost"/>, decision 5106); memoised by chain.
+    /// </summary>
+    public long Weight(in Placement placement) => Chain(placement).Weight;
+
+    // What the counts need of a chain: its items, their weight, the largest of their powers either way and their sum, and
+    // the datums at its two ends, where composing it can meet the same datum
+    private readonly record struct ChainSums(long Items, long Weight, long MaxAbs, long AbsSum, object? First, object? Last, int LastPower);
+
+    private ChainSums Chain(in Placement placement)
     {
         if (placement.Chain is not { } chain)
         {
-            return 0;
+            return default;
         }
 
-        if (_chainItems.TryGetValue(chain, out long known))
+        if (!_chains.TryGetValue(chain, out ChainSums known))
         {
-            return known;
+            known = Sums(placement);
+            _chains[chain] = known;
         }
 
-        long items = 0;
+        return known;
+    }
+
+    private static ChainSums Sums(in Placement placement)
+    {
+        long items = 0, weight = 0, maxAbs = 0, absSum = 0;
+        object? first = null, last = null;
+        int lastPower = 0;
         for (Placement loc = placement; !loc.IsIdentity; loc = loc.NextLocation())
         {
+            int power = loc.FirstPower();
+            long abs = Math.Abs((long)power);
             items++;
+            weight = Add(weight, Cost(power));
+            maxAbs = Math.Max(maxAbs, abs);
+            absSum = Add(absSum, abs);
+            first ??= loc.FirstDatum();
+            last = loc.FirstDatum();
+            lastPower = power;
         }
 
-        _chainItems[chain] = items;
-        return items;
+        return new ChainSums(items, weight, maxAbs, absSum, first, last, lastPower);
     }
+
+    // The largest power, either way, that composing placements along any path down from a shape can make one item: a
+    // composition adds the powers only where a datum meets itself, at most once a level, so no more than the sum down the
+    // path of each placement's largest power. Zero or one where no item can meet another
+    private long Reach(in Placement placement, long below) => Add(Chain(placement).MaxAbs, below);
+
+    // What a datum meeting itself costs, at most, where the powers composed reach `reach`: one item to at most that power
+    private static long MeetCost(long reach) => reach >= 2 ? Cost(Math.Min(reach, int.MaxValue)) : 0;
 
     /// <summary>
     /// What <c>BrepTools.UpdateFaceUVPoints</c> does for a face read from version-1 data, at most: its explorer's steps
@@ -214,16 +257,21 @@ internal sealed class BrepReadBudget
     /// </summary>
     public void ChargeFaceFinishing(in Face face)
     {
-        long surfaceItems = Items(((BrepTFace)face.TShape()!).Location());
+        Placement surface = ((BrepTFace)face.TShape()!).Location();
+        long surfaceWeight = Weight(surface);
         FaceSums walk = FaceWalkOf(face);
-        long steps = Add(Add(walk.Visits, Mul(1 + surfaceItems, walk.Uses)), walk.UseItems);
-        ChargeWalk(steps, FaceWalk);
+        long steps = Add(Add(walk.Visits, Mul(1 + surfaceWeight, walk.Uses)), walk.UseItems);
+        // each composition of the walk, an edge use's placement composed on the way or with the surface's, may meet the
+        // same datum and make one item to a power the placements' sums bound (decision 5106)
+        long meet = MeetCost(Reach(face.Placement, Reach(surface, walk.Reach)));
+        ChargeWalk(Add(steps, Mul(meet, Add(walk.Composed, walk.Uses))), FaceWalk);
     }
 
     // For a shape the face's explorer enters (more complex than an edge): its explorer's visits below it; its edge uses,
-    // each weighted by its edge's curves and two (the placements composed); and those weights times the items of the
-    // placements on the way from it to each use
-    private readonly record struct FaceSums(long Visits, long Uses, long UseItems);
+    // each weighted by its edge's curves and two (the placements composed); those weights times the weights of the
+    // placements on the way from it to each use; the visits that compose a placement; and how far the powers composed
+    // below it reach
+    private readonly record struct FaceSums(long Visits, long Uses, long UseItems, long Composed, long Reach);
 
     private FaceSums FaceWalkOf(in Shape top)
     {
@@ -231,17 +279,19 @@ internal sealed class BrepReadBudget
         TShape face = top.TShape()!;
         PostOrder(top, s => s.Type < ShapeType.Edge, (in Shape s) =>
         {
-            long visits = 0, uses = 0, useItems = 0;
+            long visits = 0, uses = 0, useItems = 0, composed = 0, reach = 0;
             for (var it = new Iterator(s, false, false); it.More(); it.Next())
             {
                 Shape c = it.Value();
-                long items = Items(c.Placement);
+                long items = Weight(c.Placement);
                 visits = Add(visits, 1 + items);
+                composed = Add(composed, c.Placement.IsIdentity ? 0 : 1);
                 if (c.Type == ShapeType.Edge)
                 {
                     long weight = ((BrepTEdge)c.TShape()!).Curves().Extent() + 2;
                     uses = Add(uses, weight);
                     useItems = Add(useItems, Mul(weight, items));
+                    reach = Math.Max(reach, Reach(c.Placement, 0));
                 }
                 else if (c.Type < ShapeType.Edge)
                 {
@@ -249,10 +299,12 @@ internal sealed class BrepReadBudget
                     visits = Add(visits, below.Visits);
                     uses = Add(uses, below.Uses);
                     useItems = Add(useItems, Add(below.UseItems, Mul(items, below.Uses)));
+                    composed = Add(composed, below.Composed);
+                    reach = Math.Max(reach, Reach(c.Placement, below.Reach));
                 }
             }
 
-            var walk = new FaceSums(visits, uses, useItems);
+            var walk = new FaceSums(visits, uses, useItems, composed, reach);
             if (s.TShape() == face)
             {
                 // the face itself: its sums aren't kept, as no other shape holds a face being read
@@ -270,9 +322,11 @@ internal sealed class BrepReadBudget
     /// The steps of the walk that checks every sub-shape's placement for a scale (<c>Kerf.Exchange.Brep</c>'s, an
     /// <see cref="Explorer"/> of <paramref name="root"/> for each of <paramref name="types"/>), exactly as the explorers
     /// take them but for the items composed, an upper bound: each child of each shape an explorer enters, at every place,
-    /// one step and one for each item of its placement; and the sub-shapes a copy of the root holds, each at every place
-    /// it is used (the uses <c>ReadLimits.MaxExpandedShapes</c> bounds when the root's placement has a scale). Linear in
-    /// the distinct sub-shapes and saturating; iterative; hears the cancellation.
+    /// one step and the weight of its placement (<see cref="Weight"/>, each item by its power's bits), and where an end of
+    /// its placement's chain is a datum another use of a placement holds, the item a datum meeting itself would make
+    /// there, to a power the placements along the way bound (decision 5106); and the sub-shapes a copy of the root holds,
+    /// each at every place it is used (the uses <c>ReadLimits.MaxExpandedShapes</c> bounds when the root's placement has a
+    /// scale). Linear in the distinct sub-shapes and saturating; iterative; hears the cancellation.
     /// </summary>
     public (long Steps, long Uses) ExplorationSteps(in Shape root, IReadOnlyList<ShapeType> types)
     {
@@ -280,6 +334,45 @@ internal sealed class BrepReadBudget
         {
             return (0, 0);
         }
+
+        // First, how far the powers composed down from each shape reach, and how many uses of a placement hold each datum:
+        // a datum can meet itself in composing a placement only where another use holds it too
+        var reach = new Dictionary<TShape, long>(ReferenceEqualityComparer.Instance);
+        var chainUses = new Dictionary<object, (Placement Placement, long Uses)>(ReferenceEqualityComparer.Instance);
+        PostOrder(root, s => true, (in Shape s) =>
+        {
+            long most = 0;
+            for (var it = new Iterator(s, false, false); it.More(); it.Next())
+            {
+                Shape c = it.Value();
+                most = Math.Max(most, Reach(c.Placement, reach[c.TShape()!]));
+                if (c.Placement.Chain is { } chain)
+                {
+                    chainUses[chain] = chainUses.TryGetValue(chain, out var known) ? (known.Placement, known.Uses + 1) : (c.Placement, 1);
+                }
+            }
+
+            reach[s.TShape()!] = most;
+        }, s => !reach.ContainsKey(s.TShape()!));
+        long meet = MeetCost(reach[root.TShape()!]);
+        var datumUses = new Dictionary<object, long>(ReferenceEqualityComparer.Instance);
+        if (meet > 0)
+        {
+            var datums = new HashSet<object>(ReferenceEqualityComparer.Instance);
+            foreach ((Placement placement, long uses) in chainUses.Values)
+            {
+                datums.Clear();
+                for (Placement loc = placement; !loc.IsIdentity; loc = loc.NextLocation())
+                {
+                    if (datums.Add(loc.FirstDatum()))
+                    {
+                        datumUses[loc.FirstDatum()] = Add(datumUses.GetValueOrDefault(loc.FirstDatum()), uses);
+                    }
+                }
+            }
+        }
+
+        bool Meets(object? datum) => datum is not null && datumUses.GetValueOrDefault(datum) > 1;
 
         ShapeType[] kinds = [.. types];
         var memo = new Dictionary<TShape, long[]>(ReferenceEqualityComparer.Instance);
@@ -292,7 +385,8 @@ internal sealed class BrepReadBudget
             {
                 Shape c = it.Value();
                 long[] below = memo[c.TShape()!];
-                long step = 1 + Items(c.Placement);
+                ChainSums chain = Chain(c.Placement);
+                long step = Add(1 + chain.Weight, Meets(chain.First) || Meets(chain.Last) ? meet : 0);
                 for (int i = 0; i < kinds.Length; i++)
                 {
                     // an explorer enters a child only if it is more complex than the type it looks for
@@ -438,7 +532,7 @@ internal sealed class BrepReadBudget
 
 /// <summary>
 /// BREP data a read through <c>Kerf.Exchange.Brep.Read</c> refuses for what it says rather than how it is written: a
-/// placement that isn't rigid, or not finite (decision 5105), or an item to a power past what any writer writes
+/// placement that isn't rigid, or not finite (decision 5105), or an item to a power past what an item holds
 /// (decision 5106). Neither one of the engine's failures nor of the signal kinds, so the readers' catches of malformed
 /// input pass it, and the read gives it as <c>exchange.malformed</c> in its own words, with the placement's number.
 /// </summary>

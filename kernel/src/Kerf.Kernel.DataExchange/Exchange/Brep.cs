@@ -32,9 +32,11 @@ public static class Brep
     /// refused with <c>exchange.limit-exceeded</c>, its <c>count</c> and <c>limit</c>. Cancellation is heard throughout.
     /// A placement that isn't rigid (a shear, or a scale that differs along its axes), which OCCT squares up without a
     /// word, is refused with <c>exchange.malformed</c> and the placement's number as <c>placement</c> (decision 5105); a
-    /// turn written to ten or more significant digits is read as the turn, at the root and below it. An item of a
-    /// placement to a power past 1,000 either way, which no writer writes, is refused the same way, with its
-    /// <c>power</c> (decision 5106).
+    /// turn written to ten or more significant digits is read as the turn, at the root and below it, and a uniform scale
+    /// within 1e-9 of one, which can't be told from such a turn, is read as the turn too. Each item of a placement
+    /// composed in the walks is counted by its power's bits, and a placement whose items' powers would pass the
+    /// 2,147,483,647 an item holds, which OCCT wraps without a word, is <c>exchange.malformed</c> with the <c>power</c>
+    /// (decision 5106).
     /// </remarks>
     /// <returns>
     /// The shape, or a failure: <c>exchange.malformed</c>, <c>exchange.limit-exceeded</c>; <c>engine.fault</c> for a fault
@@ -88,6 +90,14 @@ public static class Brep
             // STEP read's scaled copies do: counted with the check's steps, so refused before the check is walked (decision 5102)
             double scale = shape.Placement.Transformation.ScaleFactor;
             bool scaled = Math.Abs(Math.Abs(scale) - 1.0) > Placement.ScalePrec();
+            if (!(double.IsNormal(scale) && double.IsNormal(scale * scale * scale)))
+            {
+                // A scale no entry of the table may hold (decision 5105's test of its determinant), made by raising a
+                // scaling placement to a large power: zero would fold the shape to a point without a word (decision 5106)
+                return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.Malformed, FormattableString.Invariant(
+                    $"The BREP data places its shape with a scale of {scale:G3}, past what Kerf can compute (an item of a scaling placement raised to a large power), which would make the shape a point or fill all space. The data is refused as malformed.")));
+            }
+
             if (scaled && uses > limits.MaxExpandedShapes)
             {
                 return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.LimitExceeded, FormattableString.Invariant(
@@ -97,13 +107,18 @@ public static class Brep
 
             if (ScaleBelow(inner) is { } below)
             {
-                // A scale this near one is a turn written short more likely than a scale anyone meant, and said so (decision
-                // 5105): its table's entries within RigidTolerance of a turn were squared up as they were read
+                // A scale this near one may be a turn written short, and the words say so (decision 5105, review 2's N1): its
+                // table's entries within RigidTolerance of a turn were squared up as they were read, so it is a real scale
+                // or a turn whose columns' lengths stray together, which rounding seldom does
                 double off = Math.Abs(Math.Abs(below) - 1.0);
                 string message = off <= ShortTurn
-                    ? FormattableString.Invariant($"The BREP data places a shape inside it by a placement whose scale is {below:R}, {off:G3} from one: most likely a turn written to fewer than ten significant digits, whose columns' lengths stray from one by more than the {BrepReadBudget.RigidTolerance:G} Kerf squares up (OCCT writes fifteen digits). Kerf can't tell it from a scale, which it doesn't take below the root, so the data is refused.")
-                    : FormattableString.Invariant($"The BREP data places a shape inside it with a scale of {below:G6}, which Kerf doesn't take: scale its geometry instead.");
-                return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.Malformed, message).WithValue("scale", below));
+                    ? FormattableString.Invariant($"The BREP data places a shape inside it with a scale of {below:R}, {off:G3} from one, which Kerf doesn't take below the root, so the data is refused: scale its geometry instead. A scale this near one may also be a turn written to fewer than ten significant digits whose columns' lengths all stray from one by more than the {BrepReadBudget.RigidTolerance:G} Kerf squares up (OCCT writes fifteen digits); Kerf can't tell the two apart.")
+                    : double.IsFinite(below)
+                    ? FormattableString.Invariant($"The BREP data places a shape inside it with a scale of {below:G6}, which Kerf doesn't take: scale its geometry instead.")
+                    : "The BREP data places a shape inside it with a scale past what a number holds (an item of a scaling placement raised to a large power), which Kerf doesn't take, and which no geometry could.";
+                Diagnostic refused = Diagnostic.Error(ExchangeTree.Malformed, message);
+                // a value is a finite number: a scale that isn't is said in the words alone
+                return Result<Shape>.Failure(double.IsFinite(below) ? refused.WithValue("scale", below) : refused);
             }
 
             if (shape.Placement.IsIdentity)
@@ -150,6 +165,14 @@ public static class Brep
 
             return Result<Shape>.Failure(refused);
         }
+        catch (Exception e) when (e is not OperationCanceledException && Overflowed(e) is { } overflow)
+        {
+            // An item composed in the read's walks, its own or the engine's, to a power past what it holds (decision 5106)
+            cancellationToken.ThrowIfCancellationRequested();
+            return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.Malformed, FormattableString.Invariant(
+                    $"The BREP data's placements compose an item to the power {overflow.Power}, past the {int.MaxValue} either way that an item holds (as in OCCT, 32 bits): a datum meets itself, from one level of the shape to the next, so many times over that the power can't be held. OCCT would wrap it without a word, placing the shapes as the data doesn't say; no writer writes such data, so it is refused as malformed."))
+                .WithValue("power", overflow.Power));
+        }
         catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -164,7 +187,21 @@ public static class Brep
         }
     }
 
-    // The scale of a placement past which a scale below the root is said as a turn written short: a turn written to six
+    // A power past what an item holds, met where placements were composed, however the readers wrapped it
+    private static PowerOverflowException? Overflowed(Exception? e)
+    {
+        for (; e is not null; e = e.InnerException)
+        {
+            if (e is PowerOverflowException overflow)
+            {
+                return overflow;
+            }
+        }
+
+        return null;
+    }
+
+    // The scale of a placement within which a scale below the root may be a turn written short: a turn written to six
     // digits strays by about 5e-7
     private const double ShortTurn = 1e-6;
 
