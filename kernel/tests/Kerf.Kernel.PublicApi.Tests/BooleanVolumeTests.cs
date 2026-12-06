@@ -69,7 +69,7 @@ public class BooleanVolumeTests
     [Fact]
     public void A_common_as_large_as_the_object_fires_where_the_object_reaches_past_the_tool() =>
         Fires(Check(BooleanVolumeRule.Common, Box(10), Box(10, at: 5e-3), Box(10)), "it's as large as the object",
-              "outside the tool by more than ten times their tolerances", "on its boundary");
+              "on the object's faces outside the other input", "are on its boundary, not outside it");
 
     [Fact]
     public void A_common_as_large_as_the_tool_fires_where_the_tool_reaches_past_the_object() =>
@@ -77,11 +77,11 @@ public class BooleanVolumeTests
 
     [Fact]
     public void An_empty_cut_fires_where_the_object_reaches_past_the_tool() =>
-        Fires(Check(BooleanVolumeRule.Cut, Box(10), Box(10, at: 5e-3), Compound()), "it's empty", "left out of it");
+        Fires(Check(BooleanVolumeRule.Cut, Box(10), Box(10, at: 5e-3), Compound()), "it's empty", "aren't on its boundary");
 
     [Fact]
     public void A_fuse_as_large_as_the_object_fires_where_the_tool_reaches_past_it() =>
-        Fires(Check(BooleanVolumeRule.Fuse, Box(10), Box(10, at: 5e-3), Box(10)), "it's as large as the object", "the tool's faces", "outside it");
+        Fires(Check(BooleanVolumeRule.Fuse, Box(10), Box(10, at: 5e-3), Box(10)), "it's as large as the object", "the tool's faces", "aren't on its boundary");
 
     [Fact]
     public void Results_of_an_input_inside_the_other_pass()

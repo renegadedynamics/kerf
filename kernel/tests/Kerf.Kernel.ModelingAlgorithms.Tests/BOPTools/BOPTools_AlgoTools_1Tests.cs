@@ -219,7 +219,6 @@ public class BOPTools_AlgoTools_1Tests
     }
 }
 
-
 /// <summary>BOPTools_Set: equality as sets of sub-shapes, and a hash that agrees with it.</summary>
 public class BOPTools_SetTests
 {

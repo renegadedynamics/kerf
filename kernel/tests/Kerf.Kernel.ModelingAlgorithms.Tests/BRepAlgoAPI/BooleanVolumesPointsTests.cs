@@ -78,12 +78,10 @@ public class BooleanVolumesPointsTests(ITestOutputHelper output)
     public void A_tight_result_is_not_asked()
     {
         // Decision 1924's points aren't asked; the inputs' faces are (unit 15AM), only the object's face inside the tool and
-        // off its faces being classified, against the result: 27 at most. A common as large as the object says the object is
-        // inside the tool, so its faces are asked against the tool on a 5 by 5 grid too (decision 5602): 150 more at most,
-        // 154 in all, each a classification and none measured, as none is outside the tool
+        // off its faces being classified, against the result
         Assert.Null(Check(BooleanVolumeRule.Common, Box(10), Box(20), Box(10), out int checks, out int asked));
         Assert.Equal(0, checks);
-        Assert.True(asked <= 177, $"{asked} points asked");
+        Assert.True(asked <= 27, $"{asked} points asked");
     }
 
     [Fact]
