@@ -464,6 +464,10 @@ public static class OffsetOperations
     private static Result<Built<Solid>> Thickening(Shape s, double thickness, OffsetOptions options, IProgress<double>? progress,
                                                    CancellationToken cancellationToken)
     {
+        // Decision 5308: the thickening's own checks after its build (Remains, the reach, Crossing's walks) hear its Cancel
+        // too (review 2's SHOULD 4)
+        cancellationToken = Cancellation.Effective(cancellationToken);
+        using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         var faces = s.AllFaces();
         if (options.CheckResult && faces.Length == 1 && OffsetLimits.Thickening(faces[0], thickness) is { } tooLarge)
         {
@@ -510,8 +514,7 @@ public static class OffsetOperations
             {
                 return new EngineOutcome(false, static () => default, Failure: notStraight);
             }
-            // Decision 5306: a face that can't be carried on straight exactly stops the offset, refused as NotStraight refuses
-            var offset = new MakeOffset { StrictStraight = true };
+            var offset = new MakeOffset();
             // The skin, the only mode OCCT builds, and no removal of self-intersections, which it never does; OffsetShape and Thick pass the same
             offset.Initialize(s, thickness, options.Tolerance, OffsetMode.Skin, options.Intersection, selfInter: false,
                               options.Join, thickening: true, options.RemoveInternalEdges);
@@ -653,7 +656,6 @@ public static class OffsetOperations
                 return new EngineOutcome(false, static () => default, Failure: notStraight);
             }
             var offset = new MakeOffsetShape();
-            offset.MakeOffset().StrictStraight = true;
             if (Straightened(() => offset.PerformByJoin(s, distance, options.Tolerance, OffsetMode.Skin, options.Intersection, selfInter: false,
                                                         options.Join, options.RemoveInternalEdges, range), "The offset") is { } notExact)
             {
@@ -678,7 +680,6 @@ public static class OffsetOperations
                 return new EngineOutcome(false, static () => default, Failure: notStraight);
             }
             var thick = new MakeThickSolid();
-            thick.MakeOffset().StrictStraight = true;
             if (Straightened(() => thick.MakeThickSolidByJoin(s, faces, thickness, options.Tolerance, OffsetMode.Skin, options.Intersection,
                                                               selfInter: false, options.Join, options.RemoveInternalEdges, range), what) is { } notExact)
             {

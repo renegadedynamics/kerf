@@ -234,4 +234,46 @@ public class StraightMitreTests
         Assert.True(made.IsSuccess || made.Error!.Code == OffsetOperations.MitreNotStraight || made.Error.Code == DiagnosticCode.InvalidResult,
                     made.Error?.Code.ToString());
     }
+
+    // Review 2's SHOULD 3: a ring revolved from a degree-2 spline with two C1 knots (poles (0, 0), (1, 6), (5, 9), (9, 6), (10, 0),
+    // knots 0.3 and 0.6; r = y + 4, z = x) and two cones: its curved face carried on towards the axis at both ends, along its
+    // meridian's tangent (a tangent cone). The base built +0.3 exactly (OCCT's continuation of a spline is straight); round 2
+    // refused it; now exact again. Exact figures by review 2's exact_r2.py (Green's theorem per knot span); the solid measured
+    // by Pappus on its section, as its own volume integration is out by about 1e-6 over such faces
+    [Theory]
+    [InlineData(0.3, 3425.6024770959)]
+    [InlineData(1.0, 4520.2868119461)]
+    public void A_ring_of_a_spline_carried_on_towards_its_axis_is_mitred_straight(double distance, double expected)
+    {
+        (double X, double Y)[] p = [(0, 0), (1, 6), (5, 9), (9, 6), (10, 0)];
+        var meridian = new BSplineCurve3D([.. p.Select(q => new Point3D(q.Y + 4, 0, q.X))], [0, 0.3, 0.6, 1], [3, 1, 1, 3], 2);
+        Wire wire = ShapeFactory.FromEdges([ShapeFactory.FromCurve(meridian).Value, ShapeFactory.Line(new Point3D(4, 0, 10), new Point3D(3, 0, 5)).Value,
+                                            ShapeFactory.Line(new Point3D(3, 0, 5), new Point3D(4, 0, 0)).Value]).Value;
+        Shape ring = ShapeFactory.FromWire(wire, onlyPlane: true).Value.Revolve(Z).Value.Shape.AllSolids().Single();
+        ring = ring.IntegrateVolume() < 0 ? ring.Reversed() : ring;
+
+        Result<Built<Shape>> made = ring.Offset(distance, Mitred);
+
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(expected, Pappus(made.Value.Shape), 1e-7 * expected);
+    }
+
+    // A solid of revolution about z by Pappus on its section by the half-plane y = 0, x > 0: 2 pi A x-bar (a planar face's area
+    // and centre integrate reliably)
+    private static double Pappus(Shape solid)
+    {
+        Wire rectangle = ShapeFactory.FromEdges([ShapeFactory.Line(new Point3D(0, 0, -100), new Point3D(200, 0, -100)).Value,
+                                                 ShapeFactory.Line(new Point3D(200, 0, -100), new Point3D(200, 0, 100)).Value,
+                                                 ShapeFactory.Line(new Point3D(200, 0, 100), new Point3D(0, 0, 100)).Value,
+                                                 ShapeFactory.Line(new Point3D(0, 0, 100), new Point3D(0, 0, -100)).Value]).Value;
+        Shape half = ShapeFactory.FromWire(rectangle, onlyPlane: true).Value;
+        Shape section = Kerf.Booleans.BooleanOperations.Common([solid], [half]).Value.Shape;
+        double moment = 0;
+        foreach (Face face in section.AllFaces())
+        {
+            MassProperties props = face.MassProperties(Dimension.Area, new MassOptions { Tolerance = 1e-12 });
+            moment += props.Mass * props.CentreOfMass.X;
+        }
+        return 2 * Math.PI * moment;
+    }
 }
