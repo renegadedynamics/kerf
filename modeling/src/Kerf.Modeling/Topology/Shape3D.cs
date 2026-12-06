@@ -490,7 +490,7 @@ public static partial class Shape3DExtensions
         if (rounded)
             return "The solid is a tapered extrusion with rounded corners, each a cone from a vertex, and the kernel's offset can't move a cone "
                    + "at its apex, with either join; with sharp corners the taper can be offset.";
-        return "The solid has a cone whose apex is one of its points, and the kernel's offset can't move a cone at its apex.";
+        return "The solid has a cone whose apex is one of its points, and the kernel's offset couldn't move it there.";
     }
 
     // Whether a solid has a cone whose apex is one of its points (a rounded taper's corners are such cones; MakeCone(5, 0, 5)

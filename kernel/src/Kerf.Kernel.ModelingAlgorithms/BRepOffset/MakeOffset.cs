@@ -342,6 +342,14 @@ internal sealed partial class MakeOffset
         mPnt = surf.Value(mPnt2d.X, mPnt2d.Y);
     }
 
+    // The point of an edge on a face that fraction of the way along its pcurve's range
+    private static Point3D EdgePoint(in Edge edge, in Face face, double fraction)
+    {
+        Curve2D curve = Tool.CurveOnSurface(edge, face, out double f, out double l)!;
+        Point2D uv = curve.Value(f + fraction * (l - f));
+        return Tool.Surface(face)!.Value(uv.X, uv.Y);
+    }
+
     //=======================================================================
     // function : FillContours
     // purpose  : fills free boundary contours and faces connected (MapEF)
@@ -1113,7 +1121,10 @@ internal sealed partial class MakeOffset
         NCollection_List<Shape> lf = new();
         Dictionary<Shape, Shape> shapeTgt = new(ShapeHasher.Instance);
         NCollection_List<Shape>.Iterator itLF = new();
-        //
+        // Kerf: OCCT's reading for every face, whatever its normal; each face is offset the way its own normal points at an apex
+        // or pole (Offset.WayAtItsPoint, decision 6805), and this stands only where it has none. Where the way there can't be
+        // read soundly the offset fails, as a guess can be silently wrong (review 3: a crater whose meridian turns over), and so
+        // does one OCCT can't be trusted to offset across its point (review 4: an elliptic cone made by a loft)
         bool offsetOutside = (_offset > 0.0);
         //
         BrepLibrary.SortFaces(_faceComp, lf);
@@ -1129,7 +1140,13 @@ internal sealed partial class MakeOffset
             }
             Face f = ShapeCasts.Face(itLF.Value());
             curOffset = _faceOffset.ContainsKey(f) ? _faceOffset.GetValue(f) : _offset;
-            Offset of = new(f, curOffset, shapeTgt, offsetOutside, _join);
+            PointWay way = Offset.WayAtItsPoint(f, curOffset);
+            if (way is PointWay.Unread or PointWay.NotRound)
+            {
+                _error = global::Kerf.Engine.Offsets.Error.BadNormalsOnGeometry;
+                return;
+            }
+            Offset of = new(f, curOffset, shapeTgt, way == PointWay.None ? offsetOutside : way == PointWay.Away, _join);
             NCollection_List<Shape> Let = new();
             _analyse.Edges(f, TypeOfConcavity.Tangential, Let);
             NCollection_List<Shape>.Iterator itl = new(Let);
@@ -1227,6 +1244,11 @@ internal sealed partial class MakeOffset
         //--------------------------------------------------------
         Dictionary<Shape, Offset> mapSF = new(ShapeHasher.Instance);
         MakeOffsetFaces(mapSF, psOuter.Next(steps[BuildOffsetByInter_MakeOffsetFaces]));
+        // Kerf: a face whose way at its point can't be read fails the offset there (decision 6805)
+        if (_error != global::Kerf.Engine.Offsets.Error.NoError)
+        {
+            return;
+        }
         if (!psOuter.More())
         {
             _error = global::Kerf.Engine.Offsets.Error.UserBreak;
@@ -2280,6 +2302,8 @@ internal sealed partial class MakeOffset
             bool isFirstFace = true;
             Point3D firstPoint = new();
             Vertex theFirstVertex = new(), curFirstVertex = new();
+            // Kerf: the first cone's circle, as it lies in that cone's offset (decision 6805)
+            Edge firstCircle = new();
             for (; itFaces.More(); itFaces.Next())
             {
                 Face face = ShapeCasts.Face(itFaces.Value()); // TopoDS::Face(Faces.First());
@@ -2297,6 +2321,10 @@ internal sealed partial class MakeOffset
                         }
                     }
                 }
+                if (isFirstFace)
+                {
+                    firstCircle = degEdge;
+                }
                 Shape localDegShape = degEdge.Oriented(Forward);
                 Edge curEdge = ShapeCasts.Edge(localDegShape);
                 bb.Degenerated(curEdge, false);
@@ -2308,6 +2336,15 @@ internal sealed partial class MakeOffset
                 {
                     Vector3D vec1 = new(fPnt, mPnt);
                     Vector3D vec2 = new(fPnt, lPnt);
+                    // A whole turn of a cone ends where it starts, so OCCT's normal from its first, middle and last points was
+                    // rounding's: it fell along the cone's axis only where the axis is along z, and otherwise failed ("input
+                    // vector has zero norm") or tilted the sphere, cutting its cap at the wrong latitude, a valid solid of the
+                    // wrong volume. A third and two thirds of the way round fix the plane of the circle (decision 6803)
+                    if (fPnt.DistanceTo(lPnt) <= global::Kerf.Engine.Foundation.Precision.Confusion())
+                    {
+                        vec1 = new Vector3D(fPnt, EdgePoint(curEdge, face, 1.0 / 3));
+                        vec2 = new Vector3D(fPnt, EdgePoint(curEdge, face, 2.0 / 3));
+                    }
                     Vector3D norm = vec1.Crossed(vec2);
                     Point3D theApex = Tool.Pnt(apex);
                     Vector3D apexToFpnt = new(theApex, fPnt);
@@ -2315,7 +2352,9 @@ internal sealed partial class MakeOffset
                     Vector3D xdir = ydir ^ norm;
                     // Xdir.Rotate(gp_Ax1(theApex, aNorm), -f);
                     Frame3D ax2 = new(theApex, new Direction3D(norm), new Direction3D(xdir));
-                    theSphere = theSphere.WithRadius(_offset);
+                    // Its size: a face's offset away from its axis keeps the apex's circle whichever way the shape is offset
+                    // (decision 6805), so a negative offset makes one too (OCCT's offset was positive wherever it did)
+                    theSphere = theSphere.WithRadius(Math.Abs(_offset));
                     theSphere = theSphere.WithPosition(new CoordinateSystem(ax2) /*gp_Ax3(theApex, gp_Dir(aNorm))*/);
                     sphSurf = new SphericalSurface(theSphere);
                     firstPoint = fPnt;
@@ -2342,6 +2381,12 @@ internal sealed partial class MakeOffset
                 // take the curve from sphere an put it to the edge
                 global::Kerf.Engine.Geometry.ElSLib.Parameters(theSphere, fPnt, out double uf, out double vf);
                 global::Kerf.Engine.Geometry.ElSLib.Parameters(theSphere, lPnt, out double ul, out double vl);
+                // The sphere's x direction is towards the first point, so it is at u = 0, but rounding can put it just short of
+                // 2π, and then a whole turn ended where it started (OCCT: "== U2"), so the cone wasn't offset (decision 6803)
+                if (uf >= 2.0 * M_PI - global::Kerf.Engine.Foundation.Precision.Confusion())
+                {
+                    uf -= 2.0 * M_PI;
+                }
                 if (Math.Abs(ul) <= global::Kerf.Engine.Foundation.Precision.Confusion())
                 {
                     ul = 2.0 * M_PI;
@@ -2516,6 +2561,22 @@ internal sealed partial class MakeOffset
             {
                 NCollection_List<Shape> listSh = theSubstitutor.InternalCopy(newSphericalFace);
                 newSphericalFace = ShapeCasts.Face(listSh.First());
+            }
+
+            // Kerf: OCCT's sphere faces away from the apex, which is right for a cone's tip, where the material is inside the
+            // sphere. Now that a face's offset keeps the apex's circle wherever it moves away from the axis (decision 6805), the
+            // apex can be a pointed hole's, whose material is outside it: the sphere is turned to agree with the cone's offset
+            // across their circle, which a shell's two faces run along opposite ways
+            for (explo.Init(newSphericalFace, ShapeType.Edge); explo.More(); explo.Next())
+            {
+                if (explo.Current().IsSame(firstCircle))
+                {
+                    if (explo.Current().Orientation == firstCircle.Orientation)
+                    {
+                        newSphericalFace = ShapeCasts.Face(newSphericalFace.Reversed());
+                    }
+                    break;
+                }
             }
 
             // Adding NewSphericalFace to the shell
@@ -4276,7 +4337,10 @@ internal sealed partial class MakeOffset
             }
             presenceMap.Add(f.TShape()!);
 
-            Surface surf = Tool.Surface(f, out Placement l)!;
+            // Placed, as the points of the degenerate edges' vertices below are. OCCT reads it unplaced (BRep_Tool::Surface(F, L),
+            // L unused), so a moved pointed cone's apex or a moved sphere's pole wasn't found among them, and a face whose
+            // normals are all defined was refused (decision 6803)
+            Surface surf = Tool.Surface(f)!;
             BrepTools.UVBounds(f, out double umin, out double umax, out double vmin, out double vmax);
 
             // Continuity check.
