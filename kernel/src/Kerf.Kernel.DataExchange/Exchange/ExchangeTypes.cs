@@ -276,9 +276,29 @@ public sealed record ReadLimits
     /// The most sub-shapes a STEP read expands one place at a time where the data shares a shape in many: those it copies
     /// to give a mapped item or a placement a scale (a copy holds each sub-shape at every place the original uses it, and
     /// copies of copies multiply), and those a representation listing a shape and a piece of it walks. Counted before the
-    /// work, each sub-shape at every place it is used (decision 7003).
+    /// work, each sub-shape at every place it is used (decision 7003). A BREP read's copy of a shape whose root placement
+    /// has a scale is bounded by it too (decision 5102).
     /// </summary>
     public long MaxExpandedShapes { get; init; } = 2_000_000;
+
+    /// <summary>
+    /// The most placement items a BREP read's table of placements makes (decision 5100): each item of every placement it
+    /// builds, and of the products and powers it builds them from, and each placement's items again as it is numbered.
+    /// Counted before each is made. A real shape's placements are one to a few items each; a placement of a thousand
+    /// items, which the format allows, can be made by a line of a dozen bytes, and the table keeps it (about 170 bytes an
+    /// item), so data a megabyte long could otherwise hold gigabytes.
+    /// </summary>
+    public long MaxPlacementItems { get; init; } = 2_000_000;
+
+    /// <summary>
+    /// The most steps a BREP read's walks may take where the data's listings, not its size, set their length (decision
+    /// 5101): the check of every sub-shape's placement for a scale (each sub-shape at every place it is used, and each item
+    /// of its placement composed there; a wire listing an edge a thousand times, in a face listing the wire a thousand
+    /// times, and so on up, is a million million places from a few kilobytes); each curve of an edge compared as another
+    /// is added to it; and the finishing of every face of version-1 data, used or not (each edge use against its edge's
+    /// curves). Counted before each walk, as an upper bound of it.
+    /// </summary>
+    public long MaxWalkSteps { get; init; } = 200_000_000;
 }
 
 /// <summary>How STEP is read.</summary>

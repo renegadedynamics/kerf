@@ -74,7 +74,9 @@ public sealed record ReadLimits                                 // hostile input
     public long MaxBytes { get; init; } = 1L << 30;
     public int MaxEntities { get; init; } = 20_000_000;   public int MaxDepth { get; init; } = 1_000;
     public long MaxTriangles { get; init; } = 50_000_000; public int MaxNodes { get; init; } = 1_000_000;
-    public long MaxExpandedShapes { get; init; } = 2_000_000;   // STEP: sub-shapes copied for a scale (decision 7003)
+    public long MaxExpandedShapes { get; init; } = 2_000_000;   // STEP, and BREP's scaled root: sub-shapes copied for a scale (decisions 7003, 5102)
+    public long MaxPlacementItems { get; init; } = 2_000_000;   // BREP: items its table of placements makes (decision 5100)
+    public long MaxWalkSteps { get; init; } = 200_000_000;      // BREP: steps of walks its listings make long (decision 5101)
 }
 
 public sealed record StepReadOptions { public ReadLimits Limits { get; init; } = ReadLimits.Default; public bool Heal { get; init; } = true;
@@ -112,6 +114,20 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   every point measured, 0.21 s at worst (decision 7006). An attribute record of damaged data (a colour, a name, a validation
   property, a layer) whose references are missing or of the wrong kind is passed over and named in
   `exchange.entity-skipped`; a fault of the reader's own is `engine.fault`, never an exception (decision 7005).
+  A BREP read is bounded the same way (Swarf's request 70, decisions 5100 to 5106): the items its table of placements
+  makes, past `MaxPlacementItems`; the steps of its walks that the data's listings make long (the check of every
+  sub-shape's placement for a scale, each curve of an edge compared as another is added, the finishing of every
+  version-1 face), past `MaxWalkSteps`; and the copy that makes a scaled root's scale part of the geometry, past
+  `MaxExpandedShapes`; each counted before the work, refused with `exchange.limit-exceeded`, the `count` and the
+  `limit`. Cancel is heard throughout. A placement that isn't rigid (a shear, a scale that differs along its axes), which
+  OCCT squares up without a word, is refused, `exchange.malformed` with its number as `placement` and how far it departs
+  from a turn as `departure`; a turn written to ten or more significant digits reads alike at the root and below it,
+  squared up to the turn, as is a uniform scale within 1e-9 of one, which can't be told from such a turn (a point moves
+  by at most 1e-9 of its distance from the placement's origin). Each placement item made, composed or inverted is
+  counted by its power's bits, as composing it works out its transformation to its power a round for each bit, so
+  `MaxWalkSteps` bounds the time alike whatever the powers; an item's power past the 2,147,483,647 either way it holds,
+  which OCCT wraps without a word, is `exchange.malformed` with `power` (and `placement` where the table makes it)
+  (decision 5106). A root scaled past what the geometry holds is `exchange.malformed`, never an exception.
 - **Writers take the mesh or tree they write.** Each mesh writer (STL, 3MF, OBJ, glTF) takes a `TriangleMesh`
   (meshing.md, decision 4801), as a part of a `ModelNode` (or, for STL, alone), and writes it as it is: its triangles in
   its order on its points in its order, each to the format's precision, so the bytes written are the mesh a caller
@@ -156,8 +172,14 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   from the origin, in the file's unit, fails the write with `exchange.out-of-range`, its `point` and `limit`. A part
   whose box isn't known (a damaged face, whose box is the whole space) is judged by its mesh, as STL judges every part
   (decision 5054), and written where it fits, with the box's reason (`measurement.box-fallback`, naming the part); a part
-  that can't be meshed fails with its meshing's error. Every mesh writer says a part's faces left without triangles
-  (`meshing.faces-not-meshed`), so a file missing a face is never written in silence.
+  that can't be meshed fails with its meshing's error. Every mesh writer says a part's faces not meshed
+  (`meshing.faces-not-meshed`, naming the faces), whether or not a step of the mesher said so (decision 5201), so
+  a file missing a face is never written in silence; a part none of whose faces is meshed fails the write with
+  `meshing.failed`, as `Mesh` does, rather than being written as nothing. A part with no faces (a line, an edge, a wire)
+  puts nothing in a mesh file, as Kerf's mesh writers write only faces' triangles (glTF and OBJ could hold lines), and is
+  said with the warning `exchange.part-not-written`, naming it (decision 5202); STL, with nothing at all to write, still
+  refuses (`exchange.write-failed`). A writer that stops at a part keeps the warnings it had already collected for the
+  parts before it (decision 5203).
 - **What the readers pass over is said** (decision 4805): bytes after a binary STL's counted triangles that aren't
   another binary file (`exchange.trailing-data`, its `bytes`; a count one short leaves 50), a glTF primitive of points
   or lines (`exchange.primitive-skipped`, its `mesh` and `primitive`), a glTF extension of the looks only

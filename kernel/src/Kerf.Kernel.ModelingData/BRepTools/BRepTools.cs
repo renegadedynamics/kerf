@@ -818,7 +818,13 @@ internal static partial class BrepTools
     }
 
     /// <summary>Updates the UV points of the face's edges, unless the face is checked, and marks it checked.</summary>
-    internal static void Update(in Face f)
+    internal static void Update(in Face f) => Update(f, hearCancel: false);
+
+    /// <summary>
+    /// <see cref="Update(in Face)"/>, hearing the cancellation every 4,096 edge uses and curves compared if
+    /// <paramref name="hearCancel"/> (Kerf, decision 5103: a read's face, which is dropped if the read is cancelled).
+    /// </summary>
+    internal static void Update(in Face f, bool hearCancel)
     {
         // Kerf: frozen: a frozen face can't have changed since it was frozen, and can't be marked (but inside a working
         // overlay it is written, as OCCT's)
@@ -829,7 +835,7 @@ internal static partial class BrepTools
 
         if (!f.Checked())
         {
-            UpdateFaceUVPoints(f);
+            UpdateFaceUVPoints(f, hearCancel);
             f.TShape()!.Checked(true);
         }
     }
@@ -924,7 +930,10 @@ internal static partial class BrepTools
     /// Resets the UV points of the face's edges to the end points of their pcurves on it. Stops at the first locked
     /// (in the port: also frozen) edge.
     /// </summary>
-    internal static void UpdateFaceUVPoints(in Face f)
+    internal static void UpdateFaceUVPoints(in Face f) => UpdateFaceUVPoints(f, hearCancel: false);
+
+    // As above, hearing the cancellation if asked (decision 5103)
+    private static void UpdateFaceUVPoints(in Face f, bool hearCancel)
     {
         // For each edge of the face <F> reset the UV points to the bounding
         // points of the parametric curve of the edge on the face.
@@ -932,7 +941,8 @@ internal static partial class BrepTools
         // Get surface of the face
         Surface? surf = Tool.Surface(f, out Placement loc);
         // Iterate on edges and reset UV points
-        var expE = new Explorer(f, ShapeType.Edge);
+        var expE = new Explorer(f, ShapeType.Edge, ShapeType.Shape, hearCancel);
+        int walked = 0;
         for (; expE.More(); expE.Next())
         {
             Edge e = ShapeCasts.Edge(expE.Current());
@@ -944,12 +954,23 @@ internal static partial class BrepTools
                 return;
             }
 
+            if (hearCancel && (++walked & 0xFFF) == 0)
+            {
+                Cancellation.ThrowIfRequested();
+            }
+
             Placement eLoc = loc.Predivided(e.Placement);
             // Edge representations
             NCollection_List<CurveRepresentation> lcr = te.ChangeCurves();
             var itLCR = new NCollection_List<CurveRepresentation>.Iterator(lcr);
             for (; itLCR.More(); itLCR.Next())
             {
+                // Kerf: an edge use and a curve compared count alike (decision 5103)
+                if (hearCancel && (++walked & 0xFFF) == 0)
+                {
+                    Cancellation.ThrowIfRequested();
+                }
+
                 GCurve? gc = itLCR.Value() as GCurve;
                 if (gc is not null && gc.IsCurveOnSurface(surf, eLoc))
                 {

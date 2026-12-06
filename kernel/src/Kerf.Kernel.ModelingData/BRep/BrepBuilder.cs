@@ -37,6 +37,17 @@ internal sealed class BrepBuilder : Builder
     {
     }
 
+    // Kerf: an edge holds a handful of curves, and thousands only in hostile data, where one walk of them could take
+    // seconds: every 4,096 curves walked, the cancellation in force is heard (decision 5103), which no ordinary edge reaches
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static void HearCancel(ref int walked)
+    {
+        if ((++walked & 0xFFF) == 0)
+        {
+            Cancellation.ThrowIfRequested();
+        }
+    }
+
     // Insert a 3d curve <C> with location <L> in a list of curve representations <lcr>
     private static void UpdateCurves(NCollection_List<CurveRepresentation> lcr, Curve3D? c, in Placement L)
     {
@@ -44,8 +55,10 @@ internal sealed class BrepBuilder : Builder
         GCurve? gc = null;
         double f = 0.0, l = 0.0;
 
+        int walked = 0;
         while (itcr.More())
         {
+            HearCancel(ref walked);
             gc = itcr.Value() as GCurve;
             if (gc is not null)
             {
@@ -89,8 +102,10 @@ internal sealed class BrepBuilder : Builder
         // search the range of the 3d curve
         // and remove any existing representation
 
+        int walked = 0;
         while (itcr.More())
         {
+            HearCancel(ref walked);
             GCurve? gc = itcr.Value() as GCurve;
             if (gc is not null)
             {
@@ -152,8 +167,10 @@ internal sealed class BrepBuilder : Builder
         // search the range of the 3d curve
         // and remove any existing representation
 
+        int walked = 0;
         while (itcr.More())
         {
+            HearCancel(ref walked);
             GCurve? gc = itcr.Value() as GCurve;
             if (gc is not null)
             {
@@ -213,8 +230,10 @@ internal sealed class BrepBuilder : Builder
         var itcr = new NCollection_List<CurveRepresentation>.Iterator(lcr);
         double f = -global::Kerf.Engine.Foundation.Precision.Infinite(), l = global::Kerf.Engine.Foundation.Precision.Infinite();
 
+        int walked = 0;
         while (itcr.More())
         {
+            HearCancel(ref walked);
             GCurve? gc = itcr.Value() as GCurve;
             if (gc is not null)
             {
@@ -270,8 +289,10 @@ internal sealed class BrepBuilder : Builder
         var itcr = new NCollection_List<CurveRepresentation>.Iterator(lcr);
         double f = -global::Kerf.Engine.Foundation.Precision.Infinite(), l = global::Kerf.Engine.Foundation.Precision.Infinite();
 
+        int walked = 0;
         while (itcr.More())
         {
+            HearCancel(ref walked);
             GCurve? gc = itcr.Value() as GCurve;
             if (gc is not null)
             {
@@ -323,8 +344,10 @@ internal sealed class BrepBuilder : Builder
                                      Continuity c)
     {
         var itcr = new NCollection_List<CurveRepresentation>.Iterator(lcr);
+        int walked = 0;
         while (itcr.More())
         {
+            HearCancel(ref walked);
             CurveRepresentation cr = itcr.Value();
             bool isregu = cr.IsRegularity(s1, s2, l1, l2);
             if (isregu)
@@ -766,8 +789,10 @@ internal sealed class BrepBuilder : Builder
         NCollection_List<CurveRepresentation> lcr = te.ChangeCurves();
         var itcr = new NCollection_List<CurveRepresentation>.Iterator(lcr);
 
+        int walked = 0;
         while (itcr.More())
         {
+            HearCancel(ref walked);
             if (itcr.Value().IsPolygon3D)
             {
                 if (p is null)
@@ -817,8 +842,10 @@ internal sealed class BrepBuilder : Builder
         NCollection_List<CurveRepresentation> lcr = te.ChangeCurves();
         var itcr = new NCollection_List<CurveRepresentation>.Iterator(lcr);
 
+        int walked = 0;
         while (itcr.More())
         {
+            HearCancel(ref walked);
             if (itcr.Value().IsPolygonOnTriangulation(t, l))
             {
                 lcr.Remove(itcr);
@@ -879,8 +906,10 @@ internal sealed class BrepBuilder : Builder
         NCollection_List<CurveRepresentation> lcr = te.ChangeCurves();
         var itcr = new NCollection_List<CurveRepresentation>.Iterator(lcr);
 
+        int walked = 0;
         while (itcr.More())
         {
+            HearCancel(ref walked);
             if (itcr.Value().IsPolygonOnTriangulation(t, l)) // szv:was L
             {
                 lcr.Remove(itcr);
@@ -925,8 +954,10 @@ internal sealed class BrepBuilder : Builder
         NCollection_List<CurveRepresentation> lcr = te.ChangeCurves();
 
         var itcr = new NCollection_List<CurveRepresentation>.Iterator(lcr);
+        int walked = 0;
         while (itcr.More())
         {
+            HearCancel(ref walked);
             if (itcr.Value().IsPolygonOnSurface(s, l))
             {
                 break;
@@ -970,8 +1001,10 @@ internal sealed class BrepBuilder : Builder
         NCollection_List<CurveRepresentation> lcr = te.ChangeCurves();
 
         var itcr = new NCollection_List<CurveRepresentation>.Iterator(lcr);
+        int walked = 0;
         while (itcr.More())
         {
+            HearCancel(ref walked);
             if (itcr.Value().IsPolygonOnSurface(s, l))
             {
                 break;
@@ -1096,8 +1129,10 @@ internal sealed class BrepBuilder : Builder
         NCollection_List<CurveRepresentation> lcr = te.ChangeCurves();
         var itcr = new NCollection_List<CurveRepresentation>.Iterator(lcr);
 
+        int walked = 0;
         while (itcr.More())
         {
+            HearCancel(ref walked);
             GCurve? gc = itcr.Value() as GCurve;
             if (gc is not null && (!only3d || gc.IsCurve3D))
             {
@@ -1125,8 +1160,10 @@ internal sealed class BrepBuilder : Builder
         NCollection_List<CurveRepresentation> lcr = te.ChangeCurves();
         var itcr = new NCollection_List<CurveRepresentation>.Iterator(lcr);
 
+        int walked = 0;
         while (itcr.More())
         {
+            HearCancel(ref walked);
             GCurve? gc = itcr.Value() as GCurve;
             if (gc is not null && gc.IsCurveOnSurface(s, l))
             {
@@ -1162,8 +1199,10 @@ internal sealed class BrepBuilder : Builder
         NCollection_List<CurveRepresentation> lcr = te.Curves();
         var itcr = new NCollection_List<CurveRepresentation>.Iterator(lcr);
 
+        int walked = 0;
         while (itcr.More())
         {
+            HearCancel(ref walked);
             CurveRepresentation cr = itcr.Value();
 
             if (cr.IsCurveOnSurface())
@@ -1269,8 +1308,10 @@ internal sealed class BrepBuilder : Builder
         NCollection_List<CurveRepresentation> lcr = te.ChangeCurves();
         var itcr = new NCollection_List<CurveRepresentation>.Iterator(lcr);
 
+        int walked = 0;
         while (itcr.More())
         {
+            HearCancel(ref walked);
             GCurve? gc = itcr.Value() as GCurve;
             if (gc is not null)
             {
@@ -1385,8 +1426,10 @@ internal sealed class BrepBuilder : Builder
         NCollection_List<CurveRepresentation> lcr = te.ChangeCurves();
         var itcr = new NCollection_List<CurveRepresentation>.Iterator(lcr);
 
+        int walked = 0;
         while (itcr.More())
         {
+            HearCancel(ref walked);
             GCurve? gc = itcr.Value() as GCurve;
             if (gc is not null)
             {

@@ -273,8 +273,21 @@ public class ShapeBoxTests
     [Fact]
     public void A_picture_with_an_estimated_deflection_carries_the_warning()
     {
-        Result<RgbaImage> picture = Holed().Render(Camera.Isometric);
+        // The holed face meshes to no triangles (its surface can't be evaluated over the hole), said since decision 5201;
+        // beside a sphere, the picture is of the sphere, with both warnings
+        Shape both = Compound.Create([Holed(), Sphere()]).AsShape();
+        Result<RgbaImage> picture = both.Render(Camera.Isometric);
         Assert.True(picture.IsSuccess);
         Assert.Contains(picture.Diagnostics, d => d.Code == Mesher.DeflectionEstimated);
+        Assert.Contains(picture.Diagnostics, d => d.Code == Mesher.FacesNotMeshed);
+    }
+
+    [Fact]
+    public void A_picture_of_a_face_that_meshes_to_nothing_fails()
+    {
+        // An empty picture, as a success with only the estimate's warning, before decision 5201
+        Result<RgbaImage> picture = Holed().Render(Camera.Isometric);
+        Assert.True(picture.IsFailure);
+        Assert.Equal(Mesher.MeshFailed, picture.Error!.Code);
     }
 }
