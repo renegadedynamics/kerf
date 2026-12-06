@@ -709,7 +709,8 @@ internal sealed class MeasurementGauss
         double errorU, errorL, errorLMax = 0.0, Eps = 0.0, epsL = 0.0, epsU = 0.0;
         iGLEnd = isErrorCalculation ? 2 : 1;
 
-        nbUGaussP[0] = surface.SIntOrder(epsilon);
+        // Kerf: by the basis's degrees on a swept or offset surface (decision 5402)
+        nbUGaussP[0] = surface.IntegrationSIntOrder(epsilon);
         nbUGaussP[1] = RealToInt(Math.Ceiling(ERROR_ALGEBR_RATIO * nbUGaussP[0]));
 
         NumericTables.GaussPoints(nbUGaussP[0], uGaussP[0]);
@@ -755,8 +756,10 @@ internal sealed class MeasurementGauss
             }
             else
             {
-                lKnots = new NCollection_Array1<double>(1, surface.LIntSubs() + 1);
-                surface.LKnots(lKnots);
+                // Kerf: the arc's own spans and where it crosses the surface's V spans (decision 5401)
+                double[] lSpans = surface.IntegrationLKnots();
+                lKnots = new NCollection_Array1<double>(1, lSpans.Length);
+                lSpans.CopyTo(lKnots.AsSpan());
             }
 
             if (isNaturalRestriction)
