@@ -175,16 +175,17 @@ public class EmptyFaceExportTests
         Assert.Empty(written.Diagnostics);
     }
 
-    // The corpus's faces the mesher left with triangles of no area as a success, without a word: a B-spline face of area
-    // 3e-10 to 1.3e-6 meshed to one triangle on three nodes in a line fails; three torus faces of shading_170, whose 24
-    // or 30 triangles have corners meeting in pairs, are named
+    // The corpus's faces meshed to triangles of no area. A B-spline sliver of area 3e-10 to 1.3e-6, thinner than its
+    // deflection, meshed to one triangle on three nodes in a line, is within its deflection of it: meshed as it is. Three
+    // torus faces of shading_170, area 79 to 891, whose 24 or 30 triangles have corners meeting in pairs, are missed by
+    // their meshes and named
     [Theory]
     [InlineData("bug25044_face7.brep")]
     [InlineData("bug25044_face17.brep")]
     [InlineData("bug25044_face18.brep")]
     [InlineData("bug25044_face56.brep")]
     [InlineData("bug25044_face57.brep")]
-    public void A_corpus_face_meshed_to_a_triangle_of_no_area_fails(string file)
+    public void A_corpus_sliver_thinner_than_its_deflection_is_meshed_as_it_is(string file)
     {
         if (Corpus(file) is not { } face)
         {
@@ -193,10 +194,9 @@ public class EmptyFaceExportTests
 
         Result<ShapeMesh> meshed = face.Mesh(Drawing.Renderer.DefaultMeshOptions(face).Value);
 
-        Assert.True(meshed.IsFailure);
-        Assert.Equal(Mesher.MeshFailed, meshed.Error!.Code);
-        Assert.True(meshed.TryGetInvalid(out ShapeMesh? mesh));
-        Assert.Equal(1, mesh.TriangleCount);
+        Assert.True(meshed.IsSuccess);
+        Assert.Empty(meshed.Diagnostics);
+        Assert.Equal(1, meshed.Value.TriangleCount);
     }
 
     [Fact]

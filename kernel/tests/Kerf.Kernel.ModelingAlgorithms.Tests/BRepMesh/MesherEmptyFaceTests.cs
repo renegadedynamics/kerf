@@ -12,10 +12,11 @@ using Xunit;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 5201: a face left without a triangle of any area counts as not meshed, whether or not a step of the mesher
-/// said so. The revolved offset of a cusp meshed to no triangles in silence (the boxes review, SHOULD 1), and a patch whose
-/// poles lie on one line to triangles of no area; each is now said by <c>meshing.faces-not-meshed</c>, naming the face, or
-/// fails with <c>meshing.failed</c> where no face of the shape has a triangle of any area.
+/// Decision 5201: a face left without triangles, or with triangles of no area though it is wider than its deflection,
+/// counts as not meshed, whether or not a step of the mesher said so. The revolved offset of a cusp meshed to no triangles
+/// in silence (the boxes review, SHOULD 1); it is now said by <c>meshing.faces-not-meshed</c>, naming the face, or fails
+/// with <c>meshing.failed</c> where no face of the shape is meshed. A face of no area (a patch whose poles lie on one
+/// line) meshed to triangles of no area is meshed as it is.
 /// </summary>
 public class MesherEmptyFaceTests
 {
@@ -36,9 +37,9 @@ public class MesherEmptyFaceTests
 
     private static Shape Beside(Shape face, Shape cube) => Compound.Create([face, cube]).AsShape();
 
-    public static TheoryData<string> Empty => ["cusp", "flat"];
+    public static TheoryData<string> Empty => ["cusp"];
 
-    private static Shape Make(string name) => name == "cusp" ? Cusp() : Flat();
+    private static Shape Make(string name) => Cusp();
 
     [Theory]
     [MemberData(nameof(Empty))]
@@ -69,8 +70,8 @@ public class MesherEmptyFaceTests
         Assert.False(missing.IsError);
         Assert.True(Assert.Single(missing.Shapes).IsSame(face.Explore<Face>().Single()));
         Assert.StartsWith("Face 0 couldn't be meshed", missing.Message, StringComparison.Ordinal);
-        // The triangles are the cube's and the flat patch's, as before: only what is said changes
-        Assert.Equal(name == "cusp" ? 12 : 16, meshed.Value.TriangleCount);
+        // The triangles are the cube's, as before: only what is said changes
+        Assert.Equal(12, meshed.Value.TriangleCount);
     }
 
     [Fact]
@@ -90,6 +91,42 @@ public class MesherEmptyFaceTests
             Assert.True(named.IsSame(meshed.Value.Faces[0].Face));
             Assert.Equal(meshed.Value.Faces[0].Face.Placement.Transformation.TranslationPart, named.Placement.Transformation.TranslationPart);
         }
+    }
+
+    [Fact]
+    public void A_face_of_no_area_meshed_to_triangles_of_no_area_is_meshed_as_it_is()
+    {
+        // Its four triangles lie on its line: right, as the face is that line
+        foreach (Shape shape in new[] { Flat(), Beside(Flat(), Cube()) })
+        {
+            Result<ShapeMesh> meshed = shape.Mesh(Options);
+            Assert.True(meshed.IsSuccess);
+            Assert.Empty(meshed.Diagnostics);
+        }
+    }
+
+    [Fact]
+    public void Triangles_of_no_area_miss_a_face_only_where_it_is_wider_than_its_deflection()
+    {
+        // A box's face, 20 by 30, and the flat patch, each with three nodes on one line
+        Face wide = Cube().Explore<Face>().First();
+        Engine.Meshing.Triangulation line = Of(new(0, 0, 0), new(0, 10, 0), new(0, 20, 0));
+        Assert.True(IncrementalMesh.WiderThanItsDeflection(wide, line, 0.01));
+        Assert.False(IncrementalMesh.WiderThanItsDeflection(Flat().Explore<Face>().Single(), Of(new(0, 0, 0), new(1, 0, 0), new(3, 0, 0)), 0.01));
+        // A face no wider than the deflection along the mesh's extent is within it
+        Assert.False(IncrementalMesh.WiderThanItsDeflection(wide, line, 31));
+    }
+
+    private static Engine.Meshing.Triangulation Of(params Point3D[] nodes)
+    {
+        var triangulation = new Engine.Meshing.Triangulation(3, 1, false);
+        for (int i = 0; i < 3; i++)
+        {
+            triangulation.SetNode(i + 1, nodes[i]);
+        }
+
+        triangulation.SetTriangle(1, new Engine.Meshing.Triangle1(1, 2, 3));
+        return triangulation;
     }
 
     [Fact]
@@ -136,18 +173,6 @@ public class MesherEmptyFaceTests
     [Fact]
     public void A_triangle_has_area_unless_its_corners_lie_on_one_line()
     {
-        static Engine.Meshing.Triangulation Of(params Point3D[] nodes)
-        {
-            var triangulation = new Engine.Meshing.Triangulation(3, 1, false);
-            for (int i = 0; i < 3; i++)
-            {
-                triangulation.SetNode(i + 1, nodes[i]);
-            }
-
-            triangulation.SetTriangle(1, new Engine.Meshing.Triangle1(1, 2, 3));
-            return triangulation;
-        }
-
         Assert.False(IncrementalMesh.HasArea(null));
         Assert.False(IncrementalMesh.HasArea(Of(new(1, 1, 1), new(1, 1, 1), new(1, 1, 1))));
         Assert.False(IncrementalMesh.HasArea(Of(new(0, 0, 0), new(1, 2, 3), new(2, 4, 6))));
