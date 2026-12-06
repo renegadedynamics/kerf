@@ -26,9 +26,16 @@ internal sealed class BrepReadBudget
 
     /// <summary>
     /// How far from a turn, times a scale, an elementary placement may be (decision 5105): OCCT writes 15 significant
-    /// digits, and its data departs by at most 1.4e-15; ten digits depart by about 1e-10.
+    /// digits, and its data departs by at most 1.33e-15; ten digits depart by about 1e-10.
     /// </summary>
     public const double RigidTolerance = 1e-9;
+
+    /// <summary>
+    /// The largest power, either way, an item of a placement may hold (decision 5106): composing an item works out its
+    /// datum's transformation to its power by repeated squaring, a round for each bit, which no count of the read sees;
+    /// OCCT writes each datum with the power its item holds, and none of its data holds a power past 1.
+    /// </summary>
+    public const int MaxItemPower = 1000;
 
     // The number of items of each chain met, by its first node
     private readonly Dictionary<object, long> _chainItems = new(ReferenceEqualityComparer.Instance);
@@ -106,6 +113,50 @@ internal sealed class BrepReadBudget
             : Mul(factorItems, p);
         return Add(Add(powered, power < 0 ? factorItems : 0), rightItems);
     }
+
+    /// <summary>
+    /// Refuses a factor <c>L1^p</c> of placement <paramref name="index"/>'s product line that would make an item to a
+    /// power past <see cref="MaxItemPower"/> (decision 5106), before it is made: a placement of one item takes the
+    /// power times its item's. A chain of more items keeps its items' powers but where a datum meets itself, which
+    /// <see cref="CheckItemPowers"/> finds once the product is made.
+    /// </summary>
+    /// <exception cref="BrepDataRefusedException">The power is past the bound.</exception>
+    public static void CheckPower(int index, int factor, in Placement l1, int power)
+    {
+        if (l1.IsIdentity || !l1.NextLocation().IsIdentity)
+        {
+            return;
+        }
+
+        long made = (long)l1.FirstPower() * power;
+        if (Math.Abs(made) > MaxItemPower)
+        {
+            throw PowerRefused(index, made, FormattableString.Invariant($"raises placement {factor} to the power {power}, making an item to the power {made}"));
+        }
+    }
+
+    /// <summary>
+    /// Refuses placement <paramref name="index"/> where an item of <paramref name="made"/>, the product so far, holds a
+    /// power past <see cref="MaxItemPower"/> (decision 5106): a datum meeting itself where two chains join adds their
+    /// powers. Reads the items, as many as the product's charge counted.
+    /// </summary>
+    /// <exception cref="BrepDataRefusedException">A power is past the bound.</exception>
+    public static void CheckItemPowers(int index, in Placement made)
+    {
+        for (Placement loc = made; !loc.IsIdentity; loc = loc.NextLocation())
+        {
+            int power = loc.FirstPower();
+            if (Math.Abs((long)power) > MaxItemPower)
+            {
+                throw PowerRefused(index, power, FormattableString.Invariant($"makes an item to the power {power}, where a datum meets itself"));
+            }
+        }
+    }
+
+    private static BrepDataRefusedException PowerRefused(int index, long power, string how)
+        => new(FormattableString.Invariant(
+                $"The BREP data's placement {index} {how}, past the {MaxItemPower} Kerf allows either way. Composing an item works out its datum's transformation to its power, a round for each bit of it, so a large power makes each step of the read's walks many times the work its limits count; no writer of BREP writes one (OCCT writes each datum with the power its item holds, and its own data holds none past 1). The data is refused as malformed."),
+            index, departure: null, power: power);
 
     /// <summary>Charges <paramref name="steps"/> of a walk, for the reason <paramref name="why"/> gives.</summary>
     /// <exception cref="ReadLimitExceededException">The read's walks take more than the limit.</exception>
@@ -314,8 +365,13 @@ internal sealed class BrepReadBudget
     /// <see cref="RigidTolerance"/>: a shear or an uneven scale, which OCCT's <c>SetValues</c> squares up without a word,
     /// so the shape it places would be turned or sized as the data doesn't say (decision 5105).
     /// </summary>
+    /// <returns>
+    /// What to divide the 3x3 part by: its scale's size where that is within <see cref="RigidTolerance"/> of one but not
+    /// within the placements' own precision (<c>Placement.ScalePrec</c>), a turn written to fewer digits than a double
+    /// holds, squared up to a turn as its departure from one is (decision 5105, review 1's S1); otherwise one.
+    /// </returns>
     /// <exception cref="BrepDataRefusedException">The placement is refused.</exception>
-    public static void CheckRigid(int index, ReadOnlySpan<double> m)
+    public static double CheckRigid(int index, ReadOnlySpan<double> m)
     {
         foreach (double v in m)
         {
@@ -357,7 +413,7 @@ internal sealed class BrepReadBudget
             // A determinant of zero is OCCT's construction error, refused by the reader as malformed already
             if (det == 0)
             {
-                return;
+                return 1.0;
             }
 
             // A departure past what a double holds (columns of wildly different lengths) is said without a figure
@@ -366,6 +422,13 @@ internal sealed class BrepReadBudget
             throw new BrepDataRefusedException(string.Create(CultureInfo.InvariantCulture,
                 $"The BREP data's placement {index} isn't rigid: divided by its scale, its matrix departs from a turn by {by} (a shear, or a scale that differs along its axes), more than the {RigidTolerance:G} Kerf allows. Kerf, as OCCT, could only square it up, which would turn or size the shapes it places as the data doesn't say, so the data is refused. A placement written to fewer than ten significant digits can depart this far too; OCCT writes fifteen."), index, measured ? departure : null);
         }
+
+        // A turn written to ten to fourteen digits has a scale a little off one, as its columns' lengths are: squared up
+        // to the turn, at the root as below it, so no placement read holds a scale the kernel's operations would refuse
+        // (decision 2452) for a departure the check above takes as rigid
+        double size = Math.Abs(scale);
+        double off = Math.Abs(size - 1.0);
+        return off > Placement.ScalePrec() && off <= RigidTolerance ? size : 1.0;
     }
 
     private static long Add(long a, long b) => a > long.MaxValue - b ? long.MaxValue : a + b;
@@ -375,15 +438,18 @@ internal sealed class BrepReadBudget
 
 /// <summary>
 /// BREP data a read through <c>Kerf.Exchange.Brep.Read</c> refuses for what it says rather than how it is written: a
-/// placement that isn't rigid, or not finite (decision 5105). Neither one of the engine's failures nor of the signal kinds,
-/// so the readers' catches of malformed input pass it, and the read gives it as <c>exchange.malformed</c> in its own words,
-/// with the placement's number.
+/// placement that isn't rigid, or not finite (decision 5105), or an item to a power past what any writer writes
+/// (decision 5106). Neither one of the engine's failures nor of the signal kinds, so the readers' catches of malformed
+/// input pass it, and the read gives it as <c>exchange.malformed</c> in its own words, with the placement's number.
 /// </summary>
-internal sealed class BrepDataRefusedException(string message, int placement, double? departure) : Exception(message)
+internal sealed class BrepDataRefusedException(string message, int placement, double? departure, long? power = null) : Exception(message)
 {
     /// <summary>The number of the placement refused, in the data's table.</summary>
     public int Placement { get; } = placement;
 
-    /// <summary>How far it departs from a turn times a scale, or null where it isn't finite.</summary>
+    /// <summary>How far it departs from a turn times a scale, or null where it isn't finite or isn't the reason.</summary>
     public double? Departure { get; } = departure;
+
+    /// <summary>The power of the item it would make, where that is the reason (decision 5106), or null.</summary>
+    public long? Power { get; } = power;
 }

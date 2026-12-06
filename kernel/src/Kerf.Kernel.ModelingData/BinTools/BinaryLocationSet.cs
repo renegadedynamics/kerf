@@ -122,10 +122,23 @@ internal class BinaryLocationSet
         global::Kerf.Engine.Exchange.Brep.Binary.BinTools.GetReal(IS, out double v32);
         global::Kerf.Engine.Exchange.Brep.Binary.BinTools.GetReal(IS, out double v2);
 
-        // Kerf: in a read through Kerf.Exchange, a placement that isn't rigid is refused, not squared up (decision 5105)
+        // Kerf: in a read through Kerf.Exchange, a placement that isn't rigid is refused, not squared up, and a turn written
+        // short read as the turn (decision 5105)
         if (budget is not null)
         {
-            BrepReadBudget.CheckRigid(index, [v10, v11, v12, v0, v20, v21, v22, v1, v30, v31, v32, v2]);
+            double size = BrepReadBudget.CheckRigid(index, [v10, v11, v12, v0, v20, v21, v22, v1, v30, v31, v32, v2]);
+            if (size != 1.0)
+            {
+                v10 /= size;
+                v11 /= size;
+                v12 /= size;
+                v20 /= size;
+                v21 /= size;
+                v22 /= size;
+                v30 /= size;
+                v31 /= size;
+                v32 /= size;
+            }
         }
 
         t = t.WithValues(v10, v11, v12, v0, v20, v21, v22, v1, v30, v31, v32, v2);
@@ -225,7 +238,7 @@ internal class BinaryLocationSet
                         // Kerf: untrusted input: OCCT reads outside its map
                         global::Kerf.Engine.Exchange.Brep.Binary.BinTools.CheckIndex(l1, 1, _map.Count, "location");
                         Placement L1 = _map[l1 - 1];
-                        l = global::Kerf.Engine.Exchange.Brep.Binary.BinTools.PoweredTimes(L1, p, l, budget);
+                        l = global::Kerf.Engine.Exchange.Brep.Binary.BinTools.PoweredTimes(L1, p, l, budget, i, l1);
                         global::Kerf.Engine.Exchange.Brep.Binary.BinTools.GetInteger(IS, out l1);
                     }
                 }

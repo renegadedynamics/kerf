@@ -272,10 +272,23 @@ internal class LocationSet
         global::Kerf.Engine.Exchange.Brep.GeomTools.GetReal(IS, out v32);
         global::Kerf.Engine.Exchange.Brep.GeomTools.GetReal(IS, out v2);
 
-        // Kerf: in a read through Kerf.Exchange, a placement that isn't rigid is refused, not squared up (decision 5105)
+        // Kerf: in a read through Kerf.Exchange, a placement that isn't rigid is refused, not squared up, and a turn written
+        // short read as the turn (decision 5105)
         if (budget is not null)
         {
-            BrepReadBudget.CheckRigid(index, [v10, v11, v12, v0, v20, v21, v22, v1, v30, v31, v32, v2]);
+            double size = BrepReadBudget.CheckRigid(index, [v10, v11, v12, v0, v20, v21, v22, v1, v30, v31, v32, v2]);
+            if (size != 1.0)
+            {
+                v10 /= size;
+                v11 /= size;
+                v12 /= size;
+                v20 /= size;
+                v21 /= size;
+                v22 /= size;
+                v30 /= size;
+                v31 /= size;
+                v32 /= size;
+            }
         }
 
         t = t.WithValues(v10, v11, v12, v0, v20, v21, v22, v1, v30, v31, v32, v2);
@@ -345,7 +358,7 @@ internal class LocationSet
                     }
 
                     Placement L1 = _map[l1 - 1];
-                    l = PoweredTimes(L1, p, l, budget);
+                    l = PoweredTimes(L1, p, l, budget, i, l1);
                     StreamUtilities.Read(IS, ref l1);
                 }
             }
@@ -365,8 +378,10 @@ internal class LocationSet
 
     // L1.Powered(p) * L, with the number of items bounded: Powered of a location of several items recurses once per
     // power, and the product once per item of its right operand
-    // Kerf: in a read through Kerf.Exchange, the read's budget charged first with the items the product makes (decision 5100)
-    internal static Placement PoweredTimes(in Placement l1, int p, in Placement l, BrepReadBudget? budget = null)
+    // Kerf: in a read through Kerf.Exchange, the read's budget charged first with the items the product makes (decision 5100),
+    // and an item to a power past what any writer writes refused (decision 5106); index is the placement's number in the
+    // table, factor L1's
+    internal static Placement PoweredTimes(in Placement l1, int p, in Placement l, BrepReadBudget? budget = null, int index = 0, int factor = 0)
     {
         // Kerf: untrusted input
         long nbItems = NbItems(l1);
@@ -382,9 +397,16 @@ internal class LocationSet
             throw new StreamFormatErrorException("TopTools_LocationSet::Read: a location with too many items");
         }
 
-        budget?.ChargePlacementItems(BrepReadBudget.ProductItems(nbItems, p, NbItems(l)));
+        if (budget is null)
+        {
+            return l1.Powered(p) * l;
+        }
 
-        return l1.Powered(p) * l;
+        BrepReadBudget.CheckPower(index, factor, l1, p);
+        budget.ChargePlacementItems(BrepReadBudget.ProductItems(nbItems, p, NbItems(l)));
+        Placement made = l1.Powered(p) * l;
+        BrepReadBudget.CheckItemPowers(index, made);
+        return made;
     }
 
     // the number of items of a location, counted up to MaxLocationItems + 1

@@ -31,7 +31,10 @@ public static class Brep
     /// (<see cref="ReadLimits.MaxExpandedShapes"/>). Each is counted before the work, and past its limit the data is
     /// refused with <c>exchange.limit-exceeded</c>, its <c>count</c> and <c>limit</c>. Cancellation is heard throughout.
     /// A placement that isn't rigid (a shear, or a scale that differs along its axes), which OCCT squares up without a
-    /// word, is refused with <c>exchange.malformed</c> and the placement's number as <c>placement</c> (decision 5105).
+    /// word, is refused with <c>exchange.malformed</c> and the placement's number as <c>placement</c> (decision 5105); a
+    /// turn written to ten or more significant digits is read as the turn, at the root and below it. An item of a
+    /// placement to a power past 1,000 either way, which no writer writes, is refused the same way, with its
+    /// <c>power</c> (decision 5106).
     /// </remarks>
     /// <returns>
     /// The shape, or a failure: <c>exchange.malformed</c>, <c>exchange.limit-exceeded</c>; <c>engine.fault</c> for a fault
@@ -92,10 +95,15 @@ public static class Brep
                     .WithValue("count", uses).WithValue(DiagnosticValue.Limit, limits.MaxExpandedShapes));
             }
 
-            if (HasScale(inner))
+            if (ScaleBelow(inner) is { } below)
             {
-                return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.Malformed,
-                    "The BREP data places a shape inside it with a scale, which Kerf doesn't take: scale its geometry instead."));
+                // A scale this near one is a turn written short more likely than a scale anyone meant, and said so (decision
+                // 5105): its table's entries within RigidTolerance of a turn were squared up as they were read
+                double off = Math.Abs(Math.Abs(below) - 1.0);
+                string message = off <= ShortTurn
+                    ? FormattableString.Invariant($"The BREP data places a shape inside it by a placement whose scale is {below:R}, {off:G3} from one: most likely a turn written to fewer than ten significant digits, whose columns' lengths stray from one by more than the {BrepReadBudget.RigidTolerance:G} Kerf squares up (OCCT writes fifteen digits). Kerf can't tell it from a scale, which it doesn't take below the root, so the data is refused.")
+                    : FormattableString.Invariant($"The BREP data places a shape inside it with a scale of {below:G6}, which Kerf doesn't take: scale its geometry instead.");
+                return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.Malformed, message).WithValue("scale", below));
             }
 
             if (shape.Placement.IsIdentity)
@@ -130,7 +138,17 @@ public static class Brep
         {
             cancellationToken.ThrowIfCancellationRequested();
             Diagnostic refused = Diagnostic.Error(ExchangeTree.Malformed, e.Message).WithValue("placement", e.Placement);
-            return Result<Shape>.Failure(e.Departure is { } departure && double.IsFinite(departure) ? refused.WithValue("departure", departure) : refused);
+            if (e.Departure is { } departure && double.IsFinite(departure))
+            {
+                refused = refused.WithValue("departure", departure);
+            }
+
+            if (e.Power is { } power)
+            {
+                refused = refused.WithValue("power", power);
+            }
+
+            return Result<Shape>.Failure(refused);
         }
         catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))
         {
@@ -146,9 +164,13 @@ public static class Brep
         }
     }
 
-    // Whether any shape in the shape is placed with a scale. Its explorers hear the cancellation, as does the loop over
-    // what they find, every 256 steps: a step may compose a placement of a thousand items (decision 5103)
-    private static bool HasScale(in Shape shape)
+    // The scale of a placement past which a scale below the root is said as a turn written short: a turn written to six
+    // digits strays by about 5e-7
+    private const double ShortTurn = 1e-6;
+
+    // The scale of the first shape in the shape placed with one, or null. Its explorers hear the cancellation, as does
+    // the loop over what they find, every 256 steps: a step may compose a placement of a thousand items (decision 5103)
+    private static double? ScaleBelow(in Shape shape)
     {
         int found = 0;
         foreach (ShapeType type in ScaleTypes)
@@ -160,14 +182,15 @@ public static class Brep
                     Cancellation.ThrowIfRequested();
                 }
 
-                if (Math.Abs(Math.Abs(exp.Current().Placement.Transformation.ScaleFactor) - 1.0) > 1e-14)
+                double scale = exp.Current().Placement.Transformation.ScaleFactor;
+                if (Math.Abs(Math.Abs(scale) - 1.0) > 1e-14)
                 {
-                    return true;
+                    return scale;
                 }
             }
         }
 
-        return false;
+        return null;
     }
 
     /// <summary>
