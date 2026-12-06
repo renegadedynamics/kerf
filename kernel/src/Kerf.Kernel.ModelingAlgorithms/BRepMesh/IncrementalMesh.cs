@@ -251,23 +251,22 @@ internal class IncrementalMesh : DiscretRoot
         return [.. _unmeshed.Where(i => i < inputFaces.Count).Select(i => (i, inputFaces[i]))];
     }
 
-    // Kerf (decision 5201): the faces of the shape meshed, as MeshExtraction.Faces lists them, that hold no triangle of any
-    // area: a face a step of the mesher marked failed, and one it left without triangles, or with triangles all of no
-    // area, without a word (a step that found nothing to mesh, or an error the mesher swallows, as OCCT's does). A face
-    // without a surface isn't meshed, and is one only if it holds no triangles of its own either
+    // Kerf (decision 5201): the faces of the shape meshed, as MeshExtraction.Faces lists them, that aren't meshed: a face a
+    // step of the mesher marked failed, one it left without triangles without a word (a step that found nothing to mesh,
+    // or an error the mesher swallows, as OCCT's does), and one whose triangles all have no area though the face is wider
+    // than its deflection (shading_170's tori, area 891, meshed to strips whose corners meet in pairs). A face of no area
+    // (an extrusion of a line along itself, a sliver thinner than the deflection) meshed to no area is meshed as it is.
+    // A face without a surface isn't meshed: it holds the triangles it was given, and is one only if it holds none
     private void FindUnmeshed(ModelModel? model, in Shape target)
     {
         _unmeshed = null;
-        HashSet<object>? failed = null;
+        Dictionary<object, FaceModel>? models = null;
         if (model is not null)
         {
             for (int faceIt = 0; faceIt < model.FacesNb(); ++faceIt)
             {
                 FaceModel dFace = model.GetFace(faceIt);
-                if (dFace.IsSet(StatusModel.Failure))
-                {
-                    (failed ??= new(ReferenceEqualityComparer.Instance)).Add(dFace.GetFace().TShape()!);
-                }
+                (models ??= new(ReferenceEqualityComparer.Instance))[dFace.GetFace().TShape()!] = dFace;
             }
         }
 
@@ -275,10 +274,46 @@ internal class IncrementalMesh : DiscretRoot
         for (int i = 0; i < faces.Count; i++)
         {
             Face face = ShapeCasts.Face(faces[i]);
-            if (failed?.Contains(face.TShape()!) == true || !HasArea(Tool.Triangulation(face, out _)))
+            FaceModel? dFace = models?.GetValueOrDefault(face.TShape()!);
+            Triangulation? triangulation = Tool.Triangulation(face, out _);
+            bool unmeshed = dFace?.IsSet(StatusModel.Failure) == true
+                || triangulation is null || triangulation.TriangleCount == 0
+                || (dFace is not null && !HasArea(triangulation) && WiderThanItsDeflection(face, triangulation, AskedOf(dFace)));
+            if (unmeshed)
             {
                 (_unmeshed ??= []).Add(i);
             }
+        }
+    }
+
+    // The deflection asked of a face: the parameters' where absolute; in relative mode, the face's own as its mesh was
+    // measured against it, as a guard that couldn't keep to it replaces the face's deflection with its measure (45 for one
+    // of shading_170's tori)
+    private double AskedOf(FaceModel dFace) =>
+        !_parameters.Relative ? _parameters.Deflection : dFace.Measured.Limit > 0 ? dFace.Measured.Limit : dFace.GetDeflection();
+
+    // Whether a face whose triangles have no area is wider than its deflection, so its mesh misses it: its area is more
+    // than the deflection times its mesh's extent (a face no wider than the deflection along its length is within it of a
+    // mesh of no area). Read only for such a face, rare, so the area's integration costs nothing elsewhere; a face whose
+    // area can't be had counts as wider, as nothing says its mesh is near it
+    internal static bool WiderThanItsDeflection(in Face face, Triangulation triangulation, double deflection)
+    {
+        BoundingBox nodes = BoundingBox.Empty;
+        for (int i = 1; i <= triangulation.NodeCount; ++i)
+        {
+            nodes = nodes.Union(BoundingBox.Of(triangulation.Node(i)));
+        }
+
+        Vector3D size = nodes.IsEmpty ? new Vector3D(0, 0, 0) : nodes.Size;
+        double extent = size.Magnitude;
+        try
+        {
+            double area = Math.Abs(Engine.Measurement.MassPropertiesBuilder.SurfaceProperties(face).Mass());
+            return !(area <= deflection * extent);
+        }
+        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+        {
+            return true;
         }
     }
 
