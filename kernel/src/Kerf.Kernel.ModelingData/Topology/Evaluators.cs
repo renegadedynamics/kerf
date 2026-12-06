@@ -101,7 +101,7 @@ public sealed class EdgeCurve
     /// The parameter <paramref name="length"/> along the curve from the parameter <paramref name="from"/> (backwards for a
     /// negative length; OCCT's <c>GCPnts_AbscissaPoint</c>).
     /// </summary>
-    /// <exception cref="InvalidOperationException">The point couldn't be found, or the length runs past a non-periodic curve's end (decision 5409).</exception>
+    /// <exception cref="InvalidOperationException">The point couldn't be found, or was found past the curve's end for a length within it (decision 5409).</exception>
     public double ParameterAtLength(double length, double from) => CurveMeasures.ParameterAtLength(_curve, length, from);
 
     /// <summary>
@@ -273,7 +273,7 @@ public sealed class WireCurve
     public double LengthBetween(double u1, double u2) => CurveMeasures.Length(_curve, u1, u2);
 
     /// <summary>The parameter <paramref name="length"/> along the curve from the parameter <paramref name="from"/>.</summary>
-    /// <exception cref="InvalidOperationException">The point couldn't be found, or the length runs past a non-periodic curve's end (decision 5409).</exception>
+    /// <exception cref="InvalidOperationException">The point couldn't be found, or was found past the curve's end for a length within it (decision 5409).</exception>
     public double ParameterAtLength(double length, double from) => CurveMeasures.ParameterAtLength(_curve, length, from);
 
     /// <summary>
@@ -335,18 +335,19 @@ internal static class CurveMeasures
             u = abscissa.IsDone ? abscissa.Parameter() : throw new InvalidOperationException("The point at that length couldn't be found.");
         }
 
-        // Kerf (decision 5409): never a parameter past the curve's ends, where OCCT's search can run on, nor an end held to
-        // where the length runs past it (OCCT's search stops there)
-        double first = curve.FirstParameter(), last = curve.LastParameter(), slack = Engine.Foundation.Precision.PConfusion() * Math.Max(1, last - first);
-        bool atEnd = !curve.IsPeriodic && (length > 0 ? u >= last - slack : length < 0 && u <= first + slack);
-        if (!curve.IsPeriodic && (u < first - slack || u > last + slack
-                                  || (atEnd && Length(curve, from, length > 0 ? last : first) < Math.Abs(length) * (1 - Settled) - Engine.Foundation.Precision.Confusion())))
+        // Kerf (decision 5409): a parameter past the curve's range only where the length runs past its end, and there it
+        // runs on along the curve as OCCT's search does (Kerf.Modeling's positions past 0 and 1, which its full round's search
+        // for a normal's foot uses); a length within the curve that OCCT's search put past its end is refused
+        double first = curve.FirstParameter(), last = curve.LastParameter();
+        double slack = Engine.Foundation.Precision.PConfusion() * Math.Max(1, last - first);
+        if (!curve.IsPeriodic && (u < first - slack || u > last + slack)
+            && Math.Abs(length) < Length(curve, from, length > 0 ? last : first) * (1 - Settled) - Engine.Foundation.Precision.Confusion())
         {
             throw new InvalidOperationException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"The point at that length isn't on the curve: {length:G6} from {from:G6} runs past its end."));
+                $"The point at {length:G6} from {from:G6} couldn't be found on the curve: the search ran past its end."));
         }
 
-        return curve.IsPeriodic ? u : Math.Clamp(u, first, last);
+        return u;
     }
 
     // Kerf (decision 5409): where the curve has knots or rational spans its intervals of CN don't break at (a quintic's
@@ -406,14 +407,14 @@ internal static class CurveMeasures
             u = stop;
         }
 
-        // Past the end: the end where it's within the length's own precision, else no point
+        // Past the end: the end where it's within the length's own precision, else on along the curve as OCCT's search runs on
         if (remaining <= Settled * Math.Max(1, Math.Abs(length)))
         {
             return u;
         }
 
-        throw new InvalidOperationException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"The point at that length isn't on the curve: {length:G6} from {from:G6} runs {remaining:G6} past its end."));
+        var on = new Engine.Measurement.AbscissaPoint(Settled, curve, forward ? remaining : -remaining, u);
+        return on.IsDone ? on.Parameter() : throw new InvalidOperationException("The point at that length couldn't be found.");
     }
 
     private static double Solve(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double u, double stop, double target, bool forward)

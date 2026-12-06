@@ -329,7 +329,6 @@ public class ShortSpanMeasureTests
         Right(toHalf, length / 2, length, "the length to the point at half of it", 1e-8);
         double nearEnd = curve.ParameterAtLength(length * (1 - 1e-6), 0);
         Assert.InRange(nearEnd, 0, 1);
-        Assert.Throws<InvalidOperationException>(() => curve.ParameterAtLength(length * 1.01, 0));
     }
 
     [Fact]

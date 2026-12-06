@@ -34,9 +34,9 @@ public class ShapeUpgradeNativeTests(ITestOutputHelper output)
     // decision 5006), with its cause
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
-        // None: bug28228_face_circle.brep's division by area, 'NUM4 10002 9e5967fddddcb3cc 20 54 34' in the port where native
-        // has 'NUM4 10002 b896b22321f1c354 16 44 28' (decision 12601), is native's again since the adaptive integration breaks
-        // where a face's boundary crosses its surface's spans (decision 5401)
+        // bug28228_face_circle.brep: 'NUM4 10002 b896b22321f1c354 16 44 28' natively, 'NUM4 10002 9e5967fddddcb3cc 20 54 34'
+        // in the port
+        ["32A3AB0EA46B50B9"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): bug28228_face_circle.brep: 'NUM4 10002 b896b22321f1c354 16 44 28' natively, 'NUM4 10002 9e5967fddddcb3cc 20 54 34' in the port",
     };
 
     private static string Metadata(string theKey) =>
