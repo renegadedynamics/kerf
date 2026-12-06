@@ -65,6 +65,10 @@ internal class IncrementalMesh : DiscretRoot
     // Kerf (decision 11307): how many faces' bounds on their distance from the surface weren't proven (sampled, or the
     // face not measured), for a reader that may only trust a proven mesh
     private int _unproven;
+
+    // Kerf (decision 5501): the largest deflection a face's mesh was kept to, by its measure; infinite where a face's mesh
+    // wasn't measured (a triangulation kept from a file), as nothing then bounds it
+    private double _kept;
     private Shape _target;
     // Kerf (decision 5201): the faces not meshed, a step of the mesher said so or not, by their places in
     // MeshExtraction.Faces of the shape meshed, each with whether it holds no triangle of any area
@@ -177,17 +181,19 @@ internal class IncrementalMesh : DiscretRoot
     /// <exception cref="NumericErrorException">The deflection or the angle is too small.</exception>
     internal static T? ReadMeshed<T>(in Shape shape, in ToolParameters parameters, Func<Shape, T> read, ProgressRange range,
                                      out int status, out ImmutableArray<ExceededFace> exceeded)
-        => ReadMeshed(shape, parameters, read, range, out status, out exceeded, out _, out _);
+        => ReadMeshed(shape, parameters, read, range, out status, out exceeded, out _, out _, out _);
 
     /// <summary>
     /// <see cref="ReadMeshed{T}(in Shape, in ToolParameters, Func{Shape, T}, ProgressRange, out int, out ImmutableArray{ExceededFace})"/>,
     /// with how many faces' bounds on their distance from the surface weren't proven (Kerf, decision 11307), and the faces
     /// left without a triangle of any area (<paramref name="unmeshed"/>, decision 5201): each by its place in
-    /// <see cref="MeshExtraction.Faces"/> of <paramref name="shape"/>, and as <paramref name="shape"/>'s.
+    /// <see cref="MeshExtraction.Faces"/> of <paramref name="shape"/>, and as <paramref name="shape"/>'s; and the largest
+    /// deflection a face's mesh was kept to (<paramref name="kept"/>, decision 5501: its measure's limit, the deflection
+    /// asked or the face's own where its edges' tolerances raise it; infinite where a face's mesh wasn't measured).
     /// </summary>
     internal static T? ReadMeshed<T>(in Shape shape, in ToolParameters parameters, Func<Shape, T> read, ProgressRange range,
                                      out int status, out ImmutableArray<ExceededFace> exceeded, out int unproven,
-                                     out ImmutableArray<UnmeshedFace> unmeshed)
+                                     out ImmutableArray<UnmeshedFace> unmeshed, out double kept)
     {
         KernelArgumentNullException.ThrowIfNull(read);
         IncrementalMesh algo = new();
@@ -200,6 +206,7 @@ internal class IncrementalMesh : DiscretRoot
         status = algo.ReaderStatus;
         exceeded = algo.ExceededFaces(shape, target);
         unproven = algo._unproven;
+        kept = algo._kept;
         unmeshed = algo.UnmeshedFaces(shape, target);
         return algo.IsDone ? read(target) : default;
     }
@@ -280,7 +287,7 @@ internal class IncrementalMesh : DiscretRoot
             bool empty = !HasArea(triangulation);
             bool unmeshed = dFace?.IsSet(StatusModel.Failure) == true
                 || triangulation is null || triangulation.TriangleCount == 0
-                || (dFace is { } measured && empty && WiderThanItsDeflection(face, triangulation, () => AskedOf(measured)));
+                || (dFace is { } measured && empty && WiderThanItsDeflection(face, triangulation, () => AskedOf(measured, triangulation)));
             if (unmeshed)
             {
                 (_unmeshed ??= []).Add((i, empty));
@@ -292,9 +299,43 @@ internal class IncrementalMesh : DiscretRoot
     // size, as the mesher works it out before raising it to the face's edges' and wires' (Deflection.ComputeDeflection).
     // The face's own deflection, raised, is no measure of what was asked: shading_170's edges' tolerances of 587 and
     // 1,021 make its tori's about 2,000 on a part about 80 across, so no face of it could be wider
-    private double AskedOf(FaceModel dFace) => _parameters.Relative
-        ? Deflection.ComputeAbsoluteDeflection(dFace.GetFace(), _parameters.DeflectionInterior, -1.0)
+    private double AskedOf(FaceModel dFace, Triangulation triangulation) => _parameters.Relative
+        ? RelativeAsked(dFace.GetFace(), _parameters.DeflectionInterior, triangulation)
         : _parameters.DeflectionInterior;
+
+    /// <summary>
+    /// The deflection a relative <paramref name="share"/> asks of a face (decision 5201): the share of its size as the
+    /// mesher works it out (<see cref="Deflection.ComputeAbsoluteDeflection"/>: half its box's longest side, times the
+    /// share). Where the face's box is open or void (decision 12701: a face whose surface can't be evaluated where its box
+    /// reads it is held by the whole space), the share of its mesh's extent instead, as the rule already takes its length
+    /// from it: the share of the whole space, about 1e99, would pass any mesh of it (decision 5502).
+    /// </summary>
+    internal static double RelativeAsked(in Face face, double share, Triangulation triangulation)
+    {
+        Engine.Geometry.Bounds.Box box = new();
+        Engine.Measurement.Bounds.Add(face, ref box, false);
+        if (!box.IsVoid && !box.IsOpen)
+        {
+            box.Get(out double x1, out double y1, out double z1, out double x2, out double y2, out double z2);
+            if (Math.Max(Math.Max(Math.Abs(x1), Math.Abs(x2)), Math.Max(Math.Max(Math.Abs(y1), Math.Abs(y2)), Math.Max(Math.Abs(z1), Math.Abs(z2))))
+                < OpenSide)
+            {
+                return Deflection.ComputeAbsoluteDeflection(face, share, -1.0);
+            }
+        }
+
+        BoundingBox nodes = BoundingBox.Empty;
+        for (int i = 1; i <= triangulation.NodeCount; ++i)
+        {
+            nodes = nodes.Union(BoundingBox.Of(triangulation.Node(i)));
+        }
+
+        // ComputeAbsoluteDeflection's coefficient is a half where the size is the face's own
+        return nodes.IsEmpty ? 0.0 : 0.5 * Math.Max(nodes.Size.X, Math.Max(nodes.Size.Y, nodes.Size.Z)) * share;
+    }
+
+    // A side of a box this far out is open: the whole space reads ±1e100 (Precision.Infinite)
+    private const double OpenSide = 1e99;
 
     /// <summary>
     /// Whether a face whose triangles have no area is wider than its deflection, so its mesh misses it: its area is more
@@ -424,6 +465,7 @@ internal class IncrementalMesh : DiscretRoot
                 {
                     _unproven++;
                 }
+                _kept = Math.Max(_kept, measure.Limit > 0 ? measure.Limit : double.PositiveInfinity);
                 if (measure.Limit > 0 ? measure.Bound > measure.Limit : dFace.ExceededLimit > 0)
                 {
                     (_exceeded ??= new(ReferenceEqualityComparer.Instance))[dFace.GetFace().TShape()!] = measure.Limit > 0
