@@ -315,10 +315,12 @@ public static class Step
     /// <summary>
     /// The warning for entities the reader couldn't load or translate, so that what refers to them is missing from the
     /// model (decision 2308): those whose data failed its checks as the file was loaded, a reference to an entity that
-    /// isn't in the file among them, and those whose translation recorded a failure. Where nothing is left of the model
-    /// (no vertex in it), the warning says so (decision 2315). Null where there are none.
+    /// isn't in the file among them, those whose translation recorded a failure, and those the translation refused
+    /// (<paramref name="refused"/>: a B-spline whose data can't be a spline's, decision 5701, and an element of a
+    /// geometric set that made nothing, decision 5702). Where nothing is left of the model (no vertex in it), the warning
+    /// says so (decision 2315). Null where there are none.
     /// </summary>
-    private static Diagnostic? SkippedEntities(CafReader reader, ModelNode read)
+    private static Diagnostic? SkippedEntities(CafReader reader, ModelNode read, EntityRefusals refused)
     {
         if (reader.Reader().WS() is not { } session || session.Model() is not StepModel model)
         {
@@ -327,11 +329,15 @@ public static class Step
 
         var ids = new SortedSet<int>();
         string? reason = null;
-        void Note(Kerf.Engine.Foundation.Transient? entity, Kerf.Engine.Exchange.Framework.FrameworkCheck? check)
+        void Note(Kerf.Engine.Foundation.Transient? entity, Kerf.Engine.Exchange.Framework.FrameworkCheck? check, string? why = null)
         {
             if (entity is null || !ids.Add(model.IdentLabel(entity)))
             {
                 return;
+            }
+            if (reason is null && why is not null)
+            {
+                reason = why;
             }
             if (reason is null && check is { FailCount: > 0 })
             {
@@ -339,6 +345,17 @@ public static class Step
             }
         }
 
+        // The entities the translation refused first, as each says why, where the failures of what refers to them say
+        // only that it wasn't made (decision 5701); an external file's are of its own data, not this file's numbers
+        bool anyRefused = false;
+        foreach ((Kerf.Engine.Foundation.Transient entity, string refusal) in refused.Refused)
+        {
+            if (model.Number(entity) > 0)
+            {
+                anyRefused = true;
+                Note(entity, null, refusal);
+            }
+        }
         for (int number = 1; number <= model.EntityCount; number++)
         {
             if (model.IsErrorEntity(number))
@@ -380,7 +397,63 @@ public static class Step
         string why = string.IsNullOrWhiteSpace(reason) ? "" : $" The first says: {reason.Trim()}.";
         string empty = HasVertex(read) ? "" : " Nothing else was read: the model is empty.";
         return Diagnostic.Warning(ExchangeTree.EntitySkipped,
-            FormattableString.Invariant($"{count} entities of the STEP data couldn't be read, and what refers to them is missing from the model: {listed}{more}.") + why + empty);
+            FormattableString.Invariant($"{count} entities of the STEP data couldn't be read, and what refers to them is missing from the model{(anyRefused ? " or, where it could be, was made without them" : "")}: {listed}{more}.") + why + empty)
+            .WithValue("count", count);
+    }
+
+    /// <summary>
+    /// The warning for the external references whose stated format is none of STEP's (decision 5703): read as STEP, as
+    /// the file's content decides (the owner's ruling E1), and said as information; or, were the reader to pass them over
+    /// (<c>CafReader.ReadsExternFormat</c>), passed over with their parts empty. Null where there are none.
+    /// </summary>
+    private static Diagnostic? ExternFormatsNamed(CafReader reader)
+    {
+        IReadOnlyList<(string Reference, string Format, bool Read, string? From)> named = reader.ExternFormatsNamed;
+        if (named.Count == 0)
+        {
+            return null;
+        }
+
+        static string Listed<T>(IReadOnlyList<T> items, Func<T, string> one) =>
+            string.Join(", ", items.Take(8).Select(one)) + (items.Count > 8 ? FormattableString.Invariant($" and {items.Count - 8} more") : "");
+
+        var read = named.Where(n => n.Read).ToList();
+        var passed = named.Where(n => !n.Read).ToList();
+        string Item((string Reference, string Format, bool Read, string? From) n) =>
+            n.From is null ? $"{n.Reference} ('{n.Format}')" : $"{n.Reference} ('{n.Format}', named in {n.From})";
+        string Count(int count) => count == 1 ? "1 external reference" : FormattableString.Invariant($"{count} external references");
+        var parts = new List<string>();
+        if (read.Count > 0)
+        {
+            parts.Add($"{Count(read.Count)} of the STEP data {(read.Count == 1 ? "gives its" : "give their")} file's format as other than STEP AP203, AP214 or AP242, and {(read.Count == 1 ? "was" : "were")} read as STEP all the same, as the file's content decides: {Listed(read, Item)}.");
+        }
+        if (passed.Count > 0)
+        {
+            parts.Add($"{Count(passed.Count)} of the STEP data {(passed.Count == 1 ? "names a file" : "name files")} of a format other than STEP AP203, AP214 or AP242, which {(passed.Count == 1 ? "wasn't" : "weren't")} read, and the {(passed.Count == 1 ? "part it holds is" : "parts they hold are")} empty in the model: {Listed(passed, Item)}.");
+        }
+        return Diagnostic.Warning(ExchangeTree.ExternalReferences, string.Join(" ", parts)).WithValue("count", named.Count);
+    }
+
+    /// <summary>
+    /// The warning for the external references whose file gave no shape (decision 5705): a file that isn't STEP data, a
+    /// STEP file of no shape, a reference that names no file, or no part, or the file read itself, a ring of files, the
+    /// budget of external files spent. Their parts are empty in the model, where OCCT leaves them so without a word. Null
+    /// where there are none.
+    /// </summary>
+    private static Diagnostic? ExternUnread(CafReader reader)
+    {
+        IReadOnlyList<(string Reference, string Why, string? From)> unread = reader.ExternUnread;
+        if (unread.Count == 0)
+        {
+            return null;
+        }
+
+        string listed = string.Join("; ", unread.Take(8).Select(u => u.From is null ? $"{u.Reference}: {u.Why}" : $"{u.Reference}, named in {u.From}: {u.Why}"))
+                        + (unread.Count > 8 ? FormattableString.Invariant($"; and {unread.Count - 8} more") : "");
+        string count = unread.Count == 1 ? "1 external reference" : FormattableString.Invariant($"{unread.Count} external references");
+        return Diagnostic.Warning(ExchangeTree.ExternalReferences,
+            $"{count} of the STEP data gave no shape, and the {(unread.Count == 1 ? "part it holds is" : "parts they hold are")} empty in the model: {listed}.")
+            .WithValue("count", unread.Count);
     }
 
     /// <summary>
@@ -553,6 +626,9 @@ public static class Step
         using OperationContext.Scope budget = ReadBudget.Enter(limits.MaxExpandedShapes);
         // The engine's own guards on a shape refuse the read, not an entity (decision 7008)
         using OperationContext.Scope inRead = ReadLimitExceededException.EnterRead();
+        // The entities the translation refuses, each with why, for the warning to name (decisions 5701 and 5702)
+        using OperationContext.Scope refusing = EntityRefusals.Enter();
+        EntityRefusals refused = EntityRefusals.Current!;
         try
         {
             var status = reader.ReadStream(name, stream, indicator.Start(), stepLimits);
@@ -614,7 +690,7 @@ public static class Step
             ImmutableArray<string> units = [.. declared.Select(d => d.Unit).OfType<string>().Distinct(StringComparer.Ordinal)];
             model = model with { FileUnits = units };
             ImmutableArray<Diagnostic> warnings =
-                [.. new[] { SkippedEntities(reader, model), InvalidFaces(reader), ShortPieces(reader), UnitMissingWarning(declared) }.Concat(UnitUnnamedWarnings(declared)).Append(UnitsMixedWarning(units))
+                [.. new[] { SkippedEntities(reader, model, refused), ExternUnread(reader), ExternFormatsNamed(reader), InvalidFaces(reader), ShortPieces(reader), UnitMissingWarning(declared) }.Concat(UnitUnnamedWarnings(declared)).Append(UnitsMixedWarning(units))
                     .Append(global::Kerf.Engine.Foundation.EngineOperation.Inexact(fits.Recorded)).OfType<Diagnostic>()];
             return warnings.Length == 0 ? model : Result<ModelNode>.Success(model, warnings);
         }

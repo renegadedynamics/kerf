@@ -496,6 +496,7 @@ internal sealed class TranslateFace : ImportRoot
         // Is it sufficient (check that these are two outer-bounds... ?? How?)
         // Then we can say: face with two edges whose seam is missing
         // The seam is between the two vertex
+        bool edgeLoopLost = false; // Kerf (lane U2, decision 5706)
         for (int boundIndex = 1; boundIndex <= faceSurface.NbBounds(); ++boundIndex)
         {
             StepFaceBound faceBound = faceSurface.BoundsValue(boundIndex);
@@ -630,6 +631,7 @@ internal sealed class TranslateFace : ImportRoot
                     // There was a problem in the mapping: We lost Face (so to speak...).
                     // No way today to recover at least all the geometries (Points, 3D Curves, Surface).
                     messageHandler.AddFail(faceLoop, " EdgeLoop not mapped to TopoDS");
+                    edgeLoopLost = true;
 
                     // CKY JAN-97: a Wire is missing, well we continue anyway
                     // unless OuterBound: that's still not quite normal...
@@ -647,6 +649,18 @@ internal sealed class TranslateFace : ImportRoot
                 messageHandler.AddFail(faceLoop, " Type of loop not yet implemented");
                 continue;
             }
+        }
+
+        // Kerf (lane U2, decision 5706): a face one of whose edge loops couldn't be made isn't the data's face: without
+        // its outer bound it would be its surface's whole extent (an area of 4E+100 on a plane), without a hole a face
+        // too large. It is not made, so that the read names the loop (its failure, exchange.entity-skipped) and leaves the
+        // face out; OCCT made it of the loops left and went on.
+        if (edgeLoopLost)
+        {
+            global::Kerf.Engine.Exchange.Step.EntityRefusals.Note(faceSurface, "A face whose loop couldn't be made is left out");
+            _error = TranslateFaceError.TranslateFaceOther;
+            _done = false;
+            return;
         }
 
         resultFace.Orient(faceSurface.SameSense() ? Forward : Reversed);
