@@ -397,7 +397,8 @@ public static class Step
         string why = string.IsNullOrWhiteSpace(reason) ? "" : $" The first says: {reason.Trim()}.";
         string empty = HasVertex(read) ? "" : " Nothing else was read: the model is empty.";
         return Diagnostic.Warning(ExchangeTree.EntitySkipped,
-            FormattableString.Invariant($"{count} entities of the STEP data couldn't be read, and what refers to them is missing from the model{(anyRefused ? " or, where it could be, was made without them" : "")}: {listed}{more}.") + why + empty);
+            FormattableString.Invariant($"{count} entities of the STEP data couldn't be read, and what refers to them is missing from the model{(anyRefused ? " or, where it could be, was made without them" : "")}: {listed}{more}.") + why + empty)
+            .WithValue("count", count);
     }
 
     /// <summary>
@@ -430,7 +431,7 @@ public static class Step
         {
             parts.Add($"{Count(passed.Count)} of the STEP data {(passed.Count == 1 ? "names a file" : "name files")} of a format other than STEP AP203, AP214 or AP242, which {(passed.Count == 1 ? "wasn't" : "weren't")} read, and the {(passed.Count == 1 ? "part it holds is" : "parts they hold are")} empty in the model: {Listed(passed, Item)}.");
         }
-        return Diagnostic.Warning(ExchangeTree.ExternalReferences, string.Join(" ", parts));
+        return Diagnostic.Warning(ExchangeTree.ExternalReferences, string.Join(" ", parts)).WithValue("count", named.Count);
     }
 
     /// <summary>
@@ -451,7 +452,8 @@ public static class Step
                         + (unread.Count > 8 ? FormattableString.Invariant($"; and {unread.Count - 8} more") : "");
         string count = unread.Count == 1 ? "1 external reference" : FormattableString.Invariant($"{unread.Count} external references");
         return Diagnostic.Warning(ExchangeTree.ExternalReferences,
-            $"{count} of the STEP data gave no shape, and the {(unread.Count == 1 ? "part it holds is" : "parts they hold are")} empty in the model: {listed}.");
+            $"{count} of the STEP data gave no shape, and the {(unread.Count == 1 ? "part it holds is" : "parts they hold are")} empty in the model: {listed}.")
+            .WithValue("count", unread.Count);
     }
 
     /// <summary>

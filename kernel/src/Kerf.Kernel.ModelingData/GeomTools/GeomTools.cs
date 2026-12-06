@@ -126,6 +126,12 @@ internal static class GeomTools
     }
 
     /// <summary>
+    /// The longest word <see cref="GetReal"/> reads as a number (decision 5704): a double has at most 767 significant
+    /// digits, and no writer pads one to this length; a longer word is refused rather than read into memory whole.
+    /// </summary>
+    public const int MaxRealLength = 4096;
+
+    /// <summary>
     /// Reads a real: the next word, whole, up to <see cref="MaxRealLength"/> characters, converted with
     /// <see cref="StreamUtilities.Strtod(string)"/>.
     /// 0 at the end of the text or where there is no word.
@@ -141,12 +147,6 @@ internal static class GeomTools
     /// none, without a word): read whole, a word past 30 characters that held no number would otherwise read as 0 where
     /// OCCT's split failed the read.
     /// </remarks>
-    /// <summary>
-    /// The longest word <see cref="GetReal"/> reads as a number (decision 5704): a double has at most 767 significant
-    /// digits, and no writer pads one to this length; a longer word is refused rather than read into memory whole.
-    /// </summary>
-    public const int MaxRealLength = 4096;
-
     public static void GetReal(TextReader IS, out double value)
     {
         value = 0.0;

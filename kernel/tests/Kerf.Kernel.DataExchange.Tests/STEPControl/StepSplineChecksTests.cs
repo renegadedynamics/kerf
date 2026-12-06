@@ -357,6 +357,8 @@ public class StepSplineChecksTests
         string named = damage.StartsWith("free", StringComparison.Ordinal) ? "#25" : "#20";
         Assert.StartsWith(string.Create(CultureInfo.InvariantCulture, $"1 entities of the STEP data couldn't be read, and what refers to them is missing from the model or, where it could be, was made without them: {named}."), skipped, StringComparison.Ordinal);
         Assert.Contains($"The first says: {why}.", skipped, StringComparison.Ordinal);
+        Assert.True(read.Diagnostics.Single(d => d.Code.Value == "exchange.entity-skipped").TryGetValue("count", out double count));
+        Assert.Equal(1, count);
     }
 
     // ---- external references (upstream 8f95c78c7c; decisions 5703 and 5705, the owner's ruling E1): an assembly of two
@@ -441,6 +443,8 @@ public class StepSplineChecksTests
         Assert.Equal("exchange.external-references", warning.Code.Value);
         Assert.Equal(Severity.Warning, warning.Severity);
         Assert.Equal("2 external references of the STEP data give their file's format as other than STEP AP203, AP214 or AP242, and were read as STEP all the same, as the file's content decides: partA.stp ('IGES'), partB.stp ('IGES').", warning.Message);
+        Assert.True(warning.TryGetValue("count", out double count));
+        Assert.Equal(2, count);
     }
 
     [Theory]
@@ -496,6 +500,8 @@ public class StepSplineChecksTests
         Diagnostic warning = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.external-references");
         Assert.Equal(Severity.Warning, warning.Severity);
         Assert.StartsWith("1 external reference of the STEP data gave no shape, and the part it holds is empty in the model: partA.stp: ", warning.Message, StringComparison.Ordinal);
+        Assert.True(warning.TryGetValue("count", out double count));
+        Assert.Equal(1, count);
     }
 
     [Fact]
