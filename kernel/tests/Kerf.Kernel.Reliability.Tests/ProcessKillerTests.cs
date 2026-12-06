@@ -51,7 +51,9 @@ public class ProcessKillerTests
 
     [Theory]
     [InlineData("doubling-brep", "exchange.malformed")]
-    [InlineData("doubling-step", "exchange.nothing-done")]
+    // STEP: a guard of the engine's own met in a read refuses the read whole, said as a limit (decision 7008); it was
+    // caught per entity and said as "Nothing was read or written"
+    [InlineData("doubling-step", "exchange.limit-exceeded")]
     [InlineData("doubling-gltf", "exchange.malformed")]
     public void A_small_file_of_two_to_the_forty_shapes_is_a_failure(string scenario, string code) => Assert.Equal(code, ChildProcess.Run(scenario, 60));
 
