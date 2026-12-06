@@ -227,12 +227,27 @@ public static partial class EdgeExtensions
             return sameStart && sameDirection ? trimmed : trimmed.Reversed(reconstruct: true);
         }
 
-        /// <summary>A new edge of a given length starting at a position (a normalised parameter or a point on the edge).</summary>
+        /// <summary>
+        /// A new edge of a given length starting at a position (a normalised parameter or a point on the edge), along the
+        /// edge as it is oriented (back towards its start for a negative length). The piece must lie on the edge: a length
+        /// past what the edge has beyond <paramref name="start"/> is refused (<c>measurement.length-past-end</c>), as is
+        /// one past the whole edge, which a closed periodic edge may otherwise wrap round to (decision 6009).
+        /// </summary>
         public Edge TrimToLength(CurvePosition start, double length)
         {
             if (self.IsEmpty)
                 throw new InvalidOperationException("Can't trim empty edge");
             var startU = start.ToParam(self);
+            // A length past the edge's end gave the whole rest of a spline, shorter than asked, without a word (the
+            // kernel's search is held at a spline's end, which Kerf.Modeling's full round reads as the end, so the
+            // refusal is here and not in the kernel), and ran a line or an arc on past the edge (decisions 5410, 6009)
+            double edgeLength = self.Length;
+            bool wraps = self.IsClosed && self.TryGetCurve(out var own, out _) && own!.IsPeriodic;
+            double available = wraps ? edgeLength : edgeLength * (length >= 0 ? 1 - startU : startU);
+            if (!(Math.Abs(length) <= available + Math.Max(Constants.Tolerance, 1e-9 * edgeLength)))
+                throw Failures.Expected(global::Kerf.Measurement.MeasureOperations.LengthPastEnd, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"The edge can't be trimmed to a length of {Math.Abs(length):G9} {(length >= 0 ? "on" : "back")} from {startU:G9} of the way along it: the edge is {edgeLength:G9} long, and only {Math.Max(available, 0):G9} of it lies that way."),
+                    shapes: self);
             self.TryGetCurve(out var curve, out _);
             // Walk along the curve the way the edge is oriented
             var paramStart = self.ParamAt(startU);
