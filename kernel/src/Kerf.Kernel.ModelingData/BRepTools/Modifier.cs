@@ -111,8 +111,10 @@ internal sealed class Modifier
 
         var mve = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
         var mef = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(_shape, ShapeType.Vertex, ShapeType.Edge, mve);
-        Exploration.MapShapesAndAncestors(_shape, ShapeType.Edge, ShapeType.Face, mef);
+        // Kerf: the walks hear the cancellation in force, as each visits every place of every sub-shape, half a second for
+        // a STEP copy at the expansion bound (decision 7006)
+        Exploration.MapShapesAndAncestors(_shape, ShapeType.Vertex, ShapeType.Edge, mve, hearCancel: true);
+        Exploration.MapShapesAndAncestors(_shape, ShapeType.Edge, ShapeType.Face, mef, hearCancel: true);
 
         CreateNewVertices(mve, m);
 
@@ -726,7 +728,7 @@ internal sealed class Modifier
     private void FillNewSurfaceInfo(Modification m)
     {
         var mf = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(_shape, ShapeType.Face, mf);
+        Exploration.MapShapes(_shape, ShapeType.Face, mf, hearCancel: true); // Kerf: decision 7006
         NewSurfaceInfo nSinfo = new NewSurfaceInfo();
         for (int i = 0; i < mf.Count; i++)
         {
