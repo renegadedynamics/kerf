@@ -3187,6 +3187,12 @@ internal static class OffsetTool
             return null;
         }
         double t1 = b.FirstParameter, t2 = b.LastParameter;
+        // Not a closed iso: where it closes with a corner (a closed Bezier's ends, OCCT's bug5805_17) its offset doesn't close,
+        // and the face's own edge there does
+        if (b.Value(t1).DistanceTo(b.Value(t2)) <= 1e-7 * (1 + b.Value(t1).DistanceTo(b.Value(0.5 * (t1 + t2)))))
+        {
+            return null;
+        }
         const int Samples = 17;
         var normals = new Vector3D[Samples];
         double size = 1.0;
@@ -3254,12 +3260,16 @@ internal static class OffsetTool
     {
         // Straight only past a bound where the face's offset parts from its neighbour's: elsewhere the continuation is never
         // read (the offsets overlap and meet within the faces), and OCCT's is kept
-        // (and past every bound of an offset surface carried on as the offset of its basis carried on, decision 5306: OCCT's
-        // continuation would first convert the whole surface to a B-spline, an approximation of it to 1e-4 unsaid, which moved
-        // review 1's L5 6.2e-6; there the continuation is never read, and the straight one is exact)
-        bool offsetSurface = (surf is TrimmedSurface ts ? ts.BasisSurface : surf) is global::Kerf.Geometry.OffsetSurface;
-        if (straight is null || !(straight.At(inU, after) || (!inU && WholeTurn(surf)) || offsetSurface))
+        if (straight is null || !(straight.At(inU, after) || (!inU && WholeTurn(surf))))
         {
+            // Kerf (decision 5306): an offset surface (one carried on straight at another bound through its basis) is carried
+            // on here as OCCT carries an offset face on, through its basis, as EnlargeGeometry does: OCCT's continuation of the
+            // offset surface itself would first convert the whole of it to a B-spline, an approximation to 1e-4 unsaid (it
+            // moved review 1's L5 6.2e-6, though this bound is never read)
+            if (ExtendOffsetBasis(ref surf, length, inU, after))
+            {
+                return;
+            }
             // (an offset surface on a basis carried on straight at another bound is bounded by its basis: trimmed to it)
             BoundedSurface bounded = surf as BoundedSurface ?? TrimmedToItsBounds(surf);
             global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfByLength(ref bounded, length, 1, inU, after);
@@ -3278,6 +3288,22 @@ internal static class OffsetTool
                 surf = bounded;
             }
         }
+    }
+
+    // An offset surface carried on past a bound as OCCT carries an offset face on: its basis, trimmed to its bounds, extended by
+    // ExtendSurfByLength, offset again; false where surf isn't an offset surface
+    private static bool ExtendOffsetBasis(ref Surface surf, double length, bool inU, bool after)
+    {
+        if ((surf is TrimmedSurface ts ? ts.BasisSurface : surf) is not global::Kerf.Geometry.OffsetSurface offset)
+        {
+            return false;
+        }
+        surf.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+        Surface inner = offset.BasisSurface is TrimmedSurface bt ? bt.BasisSurface : offset.BasisSurface;
+        BoundedSurface basis = new TrimmedSurface(inner, u1, u2, v1, v2);
+        global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfByLength(ref basis, length, 1, inU, after);
+        surf = offset.WithBasisSurface(basis);
+        return true;
     }
 
     private static BoundedSurface TrimmedToItsBounds(Surface s)

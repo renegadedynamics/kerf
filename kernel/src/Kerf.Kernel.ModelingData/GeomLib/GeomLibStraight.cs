@@ -194,6 +194,27 @@ internal static partial class GeomLib
         {
             return false;
         }
+        // Evaluated everywhere: an offset of a basis with a point (a surface of revolution's pole, made a B-spline) has no normal
+        // there, and its evaluation fails (review 1's corpus C5 and E7, an ellipse's quarter revolved, threw)
+        made.ParameterBounds(out double mu1, out double mu2, out double mv1, out double mv2);
+        for (int i = 0; i <= 6; i++)
+        {
+            for (int j = 0; j <= 6; j++)
+            {
+                try
+                {
+                    made.D1(mu1 + (mu2 - mu1) * i / 6, mv1 + (mv2 - mv1) * j / 6, out Point3D p, out _, out _);
+                    if (!double.IsFinite(p.X + p.Y + p.Z))
+                    {
+                        return false;
+                    }
+                }
+                catch (Exception caught) when (Refusal.IsFailure(caught))
+                {
+                    return false;
+                }
+            }
+        }
         // Not folded where the continuation ends: the offset's iso along the far end runs the basis's way (a basis that bends
         // across its lines within the offset there, near a tangent cone's apex, would turn it back)
         for (int k = 0; k < Samples; k++)
@@ -550,7 +571,16 @@ internal static partial class GeomLib
         {
             foreach (var (order, spans) in new[] { (C1, 16), (C1, 64), (C0, 64) })
             {
-                ApproxSurface theApprox = new(surface, within, order, order, 14, 14, spans, 1);
+                // (a surface that can't be evaluated where the approximation reads it, an offset at a pole, has none)
+                ApproxSurface theApprox;
+                try
+                {
+                    theApprox = new(surface, within, order, order, 14, 14, spans, 1);
+                }
+                catch (Exception caught) when (Refusal.IsFailure(caught))
+                {
+                    continue;
+                }
                 if (theApprox.IsWithin && theApprox.Surface() is global::Kerf.Geometry.BSplineSurface b
                     && Furthest(b, surface, u1, u2, v1, v2) is var furthest && furthest <= within)
                 {
@@ -574,7 +604,15 @@ internal static partial class GeomLib
         {
             foreach (double v in Grid(v1, v2, b, s, false))
             {
-                double d = s.Value(u, v).DistanceTo(b.Value(u, v));
+                double d;
+                try
+                {
+                    d = s.Value(u, v).DistanceTo(b.Value(u, v));
+                }
+                catch (Exception caught) when (Refusal.IsFailure(caught))
+                {
+                    return double.PositiveInfinity;
+                }
                 furthest = double.IsNaN(d) ? double.PositiveInfinity : Math.Max(furthest, d);
             }
         }

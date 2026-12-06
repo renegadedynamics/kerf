@@ -1100,7 +1100,7 @@ internal static class Inter2d
         }
         Surface surface = rep.Surface()!;
         Surface basis = surface is TrimmedSurface t ? t.BasisSurface : surface;
-        if (basis is not global::Kerf.Geometry.BSplineSurface && basis is not RevolutionSurface && basis is not global::Kerf.Geometry.OffsetSurface)
+        if (basis is not global::Kerf.Geometry.BSplineSurface && basis is not RevolutionSurface)
         {
             return null;
         }
@@ -1115,10 +1115,7 @@ internal static class Inter2d
         double a0 = alongU ? line.Location.X : line.Location.Y;
         double c = alongU ? line.Location.Y : line.Location.X;
         double sense = (alongU ? d.X : d.Y) > 0 ? 1.0 : -1.0;
-        // (an offset surface's iso exactly where it is the offset of its basis's, decision 5306; OCCT's approximates it)
-        Curve3D? exact = basis is global::Kerf.Geometry.OffsetSurface os ? OffsetTool.OffsetIso(os, alongU, c)
-            : basis.UIso(0) is null ? null : alongU ? surface.VIso(c) : surface.UIso(c);
-        if (exact is not global::Kerf.Geometry.BSplineCurve3D iso)
+        if (basis.UIso(0) is null || (alongU ? surface.VIso(c) : surface.UIso(c)) is not global::Kerf.Geometry.BSplineCurve3D iso)
         {
             return null;
         }
