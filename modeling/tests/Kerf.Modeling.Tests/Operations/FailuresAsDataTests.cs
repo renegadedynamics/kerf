@@ -26,18 +26,22 @@ public class FailuresAsDataTests
     }
 
     [Fact]
-    public void A_fillet_that_fails_for_another_reason_names_its_edges()
+    public void A_fillet_past_a_rounded_corner_says_the_most_that_fits_and_names_the_arc()
     {
-        // A box's vertical edge filleted at 2, then a top edge ending at it at 4: the walk fails along the top edge and the two
-        // tangent edges it runs on to. Before, modeling.fillet-failed named no edge; the kernel's contour errors did
+        // A box's vertical edge filleted at 2, then a top edge ending at it at 4: the contour runs on round the corner's arc of 2,
+        // where no ball of 4 rolls. Before, ChFi3d's walk failed along the top edge and the two tangent edges it ran on to, and
+        // modeling.fillet-failed named those three; now it's refused before ChFi3d (kernel decision 5804), naming the arc
         Part box = new Box(10, 10, 10);
         Part rounded = Fillet(box, box.Edges().ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last(), 2).Value;
         var top = rounded.Edges().GroupBy(Axis.Z).Last().ParallelTo(Axis.X).GroupBy(Axis.Y).Last();
         var r = Fillet(rounded, top, 4);
         Assert.Equal(ModelingDiagnostics.FilletFailed, r.Error!.Code);
-        Assert.Equal(3, r.Error.Shapes.Length);
-        Assert.Contains(r.Error.Shapes, s => s.IsSame(top[0]));
-        Assert.All(r.Diagnostics.Skip(1), d => Assert.NotEqual(FilletOperations.TooLarge, d.Code));
+        Assert.Contains("the most that fits is 2, ", r.Error.Message, StringComparison.Ordinal);
+        var tooLarge = r.Diagnostics.Where(d => d.Code == FilletOperations.TooLarge).ToList();
+        Assert.NotEmpty(tooLarge);
+        Assert.All(tooLarge, d => Assert.True(d.TryGetValue(DiagnosticValue.Limit, out double most) && most == 2));
+        Assert.Single(r.Error.Shapes);
+        Assert.Equal(GeomType.Circle, new Part(r.Error.Shapes[0]).Edges().First().GeomType);
     }
 
     [Fact]
