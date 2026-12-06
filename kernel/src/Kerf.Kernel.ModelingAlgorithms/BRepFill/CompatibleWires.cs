@@ -51,23 +51,48 @@ internal sealed class CompatibleWires
     //           in <theEdgeNewEdges> recursively
     //=======================================================================
 
-    private static void AddNewEdge(in Shape edge,
+    // Kerf: OCCT recurses, and a cycle in <theEdgeNewEdges> (8.0.1 made one closing a loft whose last section is its
+    // first, #1783) recursed for ever: a stack overflow, which kills the process. Walked here with a stack of its own, in
+    // OCCT's order (depth first, each edge's new edges in turn), and an edge met again on its own path is a cycle: false,
+    // and the caller fails the matching loudly, where OCCT overflowed (decision 5601).
+    private static bool AddNewEdge(in Shape edge,
                                    Dictionary<Shape, NCollection_Sequence<Shape>> edgeNewEdges,
                                    NCollection_List<Shape> listNewEdges)
     {
-        if (edgeNewEdges.ContainsKey(edge))
-        {
-            NCollection_Sequence<Shape> newEdges = edgeNewEdges.GetValue(edge);
-            for (int i = 1; i <= newEdges.Length(); i++)
-            {
-                Shape anEdge = newEdges[i];
-                AddNewEdge(anEdge, edgeNewEdges, listNewEdges);
-            }
-        }
-        else
+        var path = new HashSet<Shape>(ShapeHasher.Instance);
+        var stack = new Stack<(Shape Edge, int Next)>();
+        if (!edgeNewEdges.ContainsKey(edge))
         {
             listNewEdges.Append(edge);
+            return true;
         }
+        stack.Push((edge, 1));
+        path.Add(edge);
+        while (stack.Count > 0)
+        {
+            (Shape current, int next) = stack.Pop();
+            NCollection_Sequence<Shape> newEdges = edgeNewEdges.GetValue(current);
+            if (next > newEdges.Length())
+            {
+                path.Remove(current);
+                continue;
+            }
+            stack.Push((current, next + 1));
+            Shape anEdge = newEdges[next];
+            if (!edgeNewEdges.ContainsKey(anEdge))
+            {
+                listNewEdges.Append(anEdge);
+            }
+            else if (!path.Add(anEdge))
+            {
+                return false;
+            }
+            else
+            {
+                stack.Push((anEdge, 1));
+            }
+        }
+        return true;
     }
 
     private static void SeqOfVertices(in Wire w, NCollection_Sequence<Shape> s)
@@ -448,7 +473,7 @@ internal sealed class CompatibleWires
                                             in Wire w,
                                             ref Vertex vsol,
                                             ref Wire newW,
-                                            Dictionary<Shape, NCollection_Sequence<Shape>> edgeNewEdges)
+                                            Dictionary<Shape, NCollection_Sequence<Shape>>? edgeNewEdges)
     {
 
         WireExplorer exp = new();
@@ -534,8 +559,8 @@ internal sealed class CompatibleWires
                 Shape localShape = DSS.SupportOnShape2(isol);
                 Edge e = ShapeCasts.Edge(localShape);
                 //      TopoDS_Edge E = TopoDS::Edge(DSS.SupportOnShape2(isol));
-                NCollection_Sequence<Shape> emptySeq = new();
-                edgeNewEdges[e] = emptySeq;
+                // Kerf: upstream's f24a3e5ecc (#1783): the edge is bound to its pieces only once it is cut, and not at all
+                // where the caller passes no map (decision 5601)
                 DSS.ParOnEdgeS2(isol, out double param);
                 Tool.Range(e, out double first, out double last);
                 LibraryMakeWire mw = new();
@@ -554,7 +579,10 @@ internal sealed class CompatibleWires
                         {
                             return false;
                         }
-                        edgeNewEdges.GetValueRef(e) = se;
+                        if (edgeNewEdges is not null)
+                        {
+                            edgeNewEdges[e] = se;
+                        }
                         Exploration.Vertices(ShapeCasts.Edge(se.Value(1)), out Vertex vv1, out Vertex vv2);
                         if (Exploration.FirstVertex(e).IsSame(vv1) || Exploration.LastVertex(e).IsSame(vv1))
                         {
@@ -1237,6 +1265,9 @@ internal sealed class CompatibleWires
                     if (pnew.DistanceTo(pos.Value(i + 1)) > global::Kerf.Engine.Foundation.Precision.Confusion())
                     {
                         double percent = _percent;
+                        // Kerf: upstream's f24a3e5ecc (#1783): a last section that is the first is cut without
+                        // recording it, as its edges are the first's, whose history the first section's cuts hold; the
+                        // last section is then the first, below (decision 5601)
                         newVertex = EdgeIntersectOnWire(pos.Value(i + 1),
                                                         pnew,
                                                         percent,
@@ -1244,7 +1275,7 @@ internal sealed class CompatibleWires
                                                         ShapeCasts.Wire(_work[i + 1]),
                                                         ref vsol,
                                                         ref newwire,
-                                                        edgeNewEdges);
+                                                        vClosed && i + 1 == ifin ? null : edgeNewEdges);
                         // VRoot is null when SearchRoot found nothing: the map then has no such key and both OCCT's
                         // operator() and the port's indexer throw Standard_NoSuchObject.
                         mapVLV.GetValue(vRoot).Append(vsol);
@@ -1419,18 +1450,9 @@ internal sealed class CompatibleWires
         // blocking sections?
         if (vClosed)
         {
-            Iterator iter1 = new(_work[_work.Length()]), iter2 = new(_work[1]);
-            for (; iter1.More(); iter1.Next(), iter2.Next())
-            {
-                Shape edge = iter1.Value();
-                Shape newEdge = iter2.Value();
-                if (!edge.IsSame(newEdge))
-                {
-                    NCollection_Sequence<Shape> seq = new();
-                    seq.Append(newEdge);
-                    edgeNewEdges[edge] = seq;
-                }
-            }
+            // Kerf: upstream's f24a3e5ecc (#1783): both end sections share the original edges and the first section's
+            // history. 8.0.1 bound each edge of the last section to the first's edge in its place here, which made a
+            // cycle in <EdgeNewEdges> where the two had been cut alike, and AddNewEdge recursed for ever (decision 5601).
             _work[_work.Length()] = _work[1];
         }
 
@@ -1469,7 +1491,11 @@ internal sealed class CompatibleWires
 
             // for each edge of <myMap> find all newest edges
             // in <EdgeNewEdges> recursively
-            AddNewEdge(edge, edgeNewEdges, listOfNewEdges);
+            if (!AddNewEdge(edge, edgeNewEdges, listOfNewEdges))
+            {
+                _status = ThruSectionErrorStatus.ThruSectionErrorStatus_Failed;
+                return;
+            }
 
             _map.GetValueRef(edge) = listOfNewEdges;
         }
