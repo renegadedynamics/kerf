@@ -1090,13 +1090,78 @@ internal static class Inter2d
     //  Modified by skv - Fri Dec 26 17:00:55 2003 OCC4455 Begin
     // static void ExtentEdge(const TopoDS_Edge& E,TopoDS_Edge& NE)
 
+    // Kerf (decision 5301): the iso of a B-spline or revolution surface along which the pcurve of rep runs (a line square
+    // to an axis of its parameters), placed by placement and parametrised as the pcurve is; null if there is none
+    private static Curve3D? StraightIso(CurveRepresentation rep, Placement placement)
+    {
+        if (rep.PCurve() is not LineCurve2D line)
+        {
+            return null;
+        }
+        Surface surface = rep.Surface()!;
+        Surface basis = surface is TrimmedSurface t ? t.BasisSurface : surface;
+        if (basis is not global::Kerf.Geometry.BSplineSurface && basis is not RevolutionSurface)
+        {
+            return null;
+        }
+        Direction2D d = line.Direction;
+        bool alongU = d.IsParallel(Constants.DX2d(), global::Kerf.Engine.Foundation.Precision.Angular());
+        bool alongV = d.IsParallel(Constants.DY2d(), global::Kerf.Engine.Foundation.Precision.Angular());
+        if (alongU == alongV)
+        {
+            return null;
+        }
+        // the pcurve's point at t is (a0 + sense t) along, at c across
+        double a0 = alongU ? line.Location.X : line.Location.Y;
+        double c = alongU ? line.Location.Y : line.Location.X;
+        double sense = (alongU ? d.X : d.Y) > 0 ? 1.0 : -1.0;
+        if (basis.UIso(0) is null || (alongU ? surface.VIso(c) : surface.UIso(c)) is not global::Kerf.Geometry.BSplineCurve3D iso)
+        {
+            return null;
+        }
+        iso = (global::Kerf.Geometry.BSplineCurve3D)iso.Copy();
+        double shift = a0;
+        if (sense < 0)
+        {
+            double first = iso.FirstParameter, last = iso.LastParameter;
+            iso.Reverse();
+            shift = first + last - a0;
+        }
+        IReadOnlyList<double> knots = iso.Knots;
+        var shifted = new NCollection_Array1<double>(1, knots.Count);
+        for (int i = 0; i < knots.Count; i++)
+        {
+            shifted[i + 1] = knots[i] - shift;
+        }
+        var mults = new NCollection_Array1<int>(1, knots.Count);
+        for (int i = 0; i < knots.Count; i++)
+        {
+            mults[i + 1] = iso.Multiplicities[i];
+        }
+        var poles = new NCollection_Array1<Point3D>(1, iso.PoleCount);
+        var weights = new NCollection_Array1<double>(1, iso.PoleCount);
+        for (int i = 1; i <= iso.PoleCount; i++)
+        {
+            poles[i] = iso.Pole(i);
+            weights[i] = iso.IsRational ? iso.Weight(i) : 1.0;
+        }
+        global::Kerf.Geometry.BSplineCurve3D result = iso.IsRational
+            ? new global::Kerf.Geometry.BSplineCurve3D(poles, weights, shifted, mults, iso.Degree, iso.IsPeriodic)
+            : new global::Kerf.Geometry.BSplineCurve3D(poles, shifted, mults, iso.Degree, iso.IsPeriodic);
+        if (!placement.IsIdentity)
+        {
+            result = (global::Kerf.Geometry.BSplineCurve3D)result.Transformed(placement.Transformation);
+        }
+        return result;
+    }
+
     /// <summary>
     /// Extends the edge <paramref name="e"/> into a new edge <paramref name="ne"/> (with copies of its curve
     /// representations): its pcurves and 3D curve are prolonged by twice <paramref name="offset"/> where they are
     /// bounded, within the bounds of their surfaces. False if a pcurve couldn't be computed on the extended range.
     /// </summary>
     /// <remarks><paramref name="e"/> is only read. The new edge is not frozen.</remarks>
-    public static bool ExtentEdge(in Edge e, out Edge ne, double offset)
+    public static bool ExtentEdge(in Edge e, out Edge ne, double offset, bool straight = false)
     {
         // BRepLib::BuildCurve3d(E);
 
@@ -1297,10 +1362,28 @@ internal static class Inter2d
         }
 
         Curve3D? c3d = Tool.Curve(ne, out double f, out double l);
+        // Kerf (decision 5301): a mitred offset's faces are carried on straight; an edge on one along an iso of its
+        // parameters is carried on along that iso, the face's own line, exactly, where its old curve (a circle, say) would
+        // carry on round itself, off the face
+        Curve3D? straightIso = null;
+        if (straight && nbPCurves != 0 && !Tool.Degenerated(e))
+        {
+            for (itr.Initialize(((BrepTEdge)ne.TShape()!).ChangeCurves()); itr.More() && straightIso is null; itr.Next())
+            {
+                CurveRepresentation rep = itr.Value();
+                if (rep.IsCurveOnSurface() && StraightIso(rep, e.Placement * rep.Location()) is { } iso)
+                {
+                    straightIso = iso;
+                    minPC = rep.PCurve();
+                    minSurf = rep.Surface();
+                    minLoc = rep.Location();
+                }
+            }
+        }
         if (nbPCurves != 0)
         {
             minLoc = e.Placement * minLoc;
-            if (c3d is not null)
+            if (c3d is not null && straightIso is null)
             {
                 if (minPC!.IsClosed)
                 {
@@ -1359,7 +1442,11 @@ internal static class Inter2d
             {
                 minSurf = (Surface)minSurf!.Transformed(minLoc.Transformation);
                 double max_deviation = 0.0;
-                if (global::Kerf.Engine.Foundation.Precision.IsInfinite(firstParOnPC) || global::Kerf.Engine.Foundation.Precision.IsInfinite(lastParOnPC))
+                if (straightIso is not null)
+                {
+                    c3d = straightIso;
+                }
+                else if (global::Kerf.Engine.Foundation.Precision.IsInfinite(firstParOnPC) || global::Kerf.Engine.Foundation.Precision.IsInfinite(lastParOnPC))
                 {
                     if (minPC!.GetType() == typeof(LineCurve2D))
                     {
@@ -1775,7 +1862,8 @@ internal static class Inter2d
                     Edge oe = ShapeCasts.Edge(localShape);
                     if (!mes.ContainsKey(oe) && !build.ContainsKey(ei))
                     {
-                        if (!ExtentEdge(oe, out ne, offset))
+                        // Kerf (decision 5301): this is a mitred offset's (BuildOffsetByInter): straight
+                        if (!ExtentEdge(oe, out ne, offset, straight: true))
                         {
                             return false;
                         }

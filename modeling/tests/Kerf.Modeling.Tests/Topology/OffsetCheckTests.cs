@@ -63,36 +63,39 @@ public class OffsetCheckTests
             Assert.Equal(volume, made.AsShape().IntegrateVolume(Measured), 0.001);
     }
 
-    // The inverted cone fails inwards with either join: before, a shape of no volume, or one of -2e100, called a success
+    // The inverted cone (its reference radius at its apex) inwards with either join: before, a shape of no volume, or one of
+    // -2e100, called a success, then a failure holding the shape; now made as the upright cone is (decision 5305). With no
+    // opening it is the cone eroded (apex 13 |d| / 5 up, top |d| down: a convex solid's inner offset is the same with either
+    // join); hollowed through its top, the cone less the cone 13 |d| / 5 higher
     [Theory]
     [InlineData(-1, Kind.Arc)]
     [InlineData(-1, Kind.Intersection)]
     [InlineData(-0.1, Kind.Arc)]
-    public void An_inverted_cone_offset_inwards_fails_holding_the_shape(double distance, Kind kind)
+    public void An_inverted_cone_offset_inwards_is_exact(double distance, Kind kind)
     {
         var cone = Solid.MakeCone(0, 5, 12);
         var top = cone.Faces().Where(GeomType.Plane);
+        static double Cone(double h) => Math.PI * 25.0 / 144 * h * h * h / 3;
 
-        foreach (Func<Shape> offset in new Func<Shape>[] { () => cone.Offset3D(null, distance, kind: kind), () => cone.Hollow(top, distance, kind: kind) })
-        {
-            var failure = Assert.Throws<ModelingException>(() => offset());
-            Assert.StartsWith("The thick solid is wrong", failure.Message, StringComparison.Ordinal);
-            Assert.True(failure.TryGetInvalid(out _));
-        }
+        Assert.Equal(Cone(12 + 3.6 * distance), cone.Offset3D(null, distance, kind: kind).AsShape().IntegrateVolume(Measured), 1e-6);
+        Assert.Equal(Cone(12) - Cone(12 + 2.6 * distance), cone.Hollow(top, distance, kind: kind).AsShape().IntegrateVolume(Measured), 1e-6);
     }
 
-    // Hollowed outwards with mitres, the inverted cone's thick solid isn't valid, and ShapeFix made it the cone itself, 314.159,
-    // with no wall: the repair is now checked as the kernel checks what it makes, and fails, so the kernel's failure stands
+    // Hollowed outwards with mitres, the inverted cone's thick solid wasn't valid, and ShapeFix made it the cone itself, 314.159,
+    // with no wall; the repair was then checked and failed. It is now made right (decision 5305): the cone grown with its apex
+    // 13 t / 5 lower, to its top, less the cone
     [Theory]
     [InlineData(0.5)]
     [InlineData(1)]
-    public void A_repair_that_fills_the_wall_fails(double thickness)
+    public void The_inverted_cone_hollowed_outwards_with_mitres_is_its_wall(double thickness)
     {
         var cone = Solid.MakeCone(0, 5, 12);
         var top = cone.Faces().Where(GeomType.Plane);
+        static double Cone(double h) => Math.PI * 25.0 / 144 * h * h * h / 3;
+        double wall = Cone(12 + 2.6 * thickness) - Cone(12);
 
-        Assert.Throws<ModelingException>(() => cone.Hollow(top, thickness, kind: Kind.Intersection));
-        Assert.Throws<ModelingException>(() => cone.Offset3D(top, thickness, kind: Kind.Intersection));
+        Assert.Equal(wall, cone.Hollow(top, thickness, kind: Kind.Intersection).AsShape().IntegrateVolume(Measured), 1e-6);
+        Assert.Equal(wall, cone.Offset3D(top, thickness, kind: Kind.Intersection).AsShape().IntegrateVolume(Measured), 1e-6);
     }
 
     // Outwards, round joins are right as they are, by Steiner's formula, for both cones and both ways of asking: no warning

@@ -1274,7 +1274,7 @@ internal sealed partial class MakeOffset
             extentContext = true;
         }
 
-        Inter3d inter3 = new(asDes, side, _tol);
+        Inter3d inter3 = new(asDes, side, _tol) { Offset = _offset };
         // Intersection between parallel faces
         inter3.ConnexIntByInt(_faceComp, mapSF, _analyse, mes, build, failed,
                               psOuter.Next(steps[BuildOffsetByInter_ConnexIntByInt]), _isPlanar);

@@ -602,13 +602,17 @@ internal sealed class Offset
                 }
                 else // TheSurf->DynamicType() == STANDARD_TYPE(Geom_OffsetSurface)
                 {
+                    // Kerf (decision 5305): the offset's basis, read before a pole changes the surface: OCCT casts the
+                    // surface to Geom_OffsetSurface at each pole, and after the first pole's cut or extension it is a
+                    // trimmed surface or a B-spline, so a face with two poles (a lemon) failed with an invalid cast
+                    Surface offsetBasis = ((global::Kerf.Geometry.OffsetSurface)theSurf).BasisSurface;
                     // Kerf: the bounds of the extended surface are named aU1.. (C# forbids reusing u1.. below)
                     if (uminDegen)
                     {
                         Curve3D uiso = theSurf.UIso(uf1);
                         if (OffsetTool.Gabarit(uiso) > tolApex)
                         {
-                            Surface basisSurf = ((global::Kerf.Geometry.OffsetSurface)theSurf).BasisSurface;
+                            Surface basisSurf = offsetBasis;
                             Point3D papex, pfirst, pquart, pmid;
                             papex = basisSurf.Value(uf1, vf1);
                             pfirst = theSurf.Value(uf1, vf1);
@@ -623,8 +627,11 @@ internal sealed class Offset
                             double length = pfirst.DistanceTo(pint1);
                             if (offsetOutside)
                             {
-                                BoundedSurface surf = new TrimmedSurface(theSurf, uf1, uf2, vf1, vf2);
-                                global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfByLength(ref surf, length, 1, true, false);
+                                // Kerf (decision 5301): only for mitred joins (offsetOutside with arc joins doesn't come
+                                // here), carried on to the axis straight, along its tangent at the point (the owner's
+                                // decision 9), where OCCT's ExtendSurfByLength bends it on with the face's curvature
+                                Surface surf = new TrimmedSurface(theSurf, uf1, uf2, vf1, vf2);
+                                global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfStraight(ref surf, length, true, false);
                                 theSurf = surf;
                                 theSurf.ParameterBounds(out double aU1, out double aU2, out double aV1, out double aV2);
                                 minApex = theSurf.Value(aU1, vf1);
@@ -645,7 +652,7 @@ internal sealed class Offset
                         Curve3D uiso = theSurf.UIso(uf2);
                         if (OffsetTool.Gabarit(uiso) > tolApex)
                         {
-                            Surface basisSurf = ((global::Kerf.Geometry.OffsetSurface)theSurf).BasisSurface;
+                            Surface basisSurf = offsetBasis;
                             Point3D papex, pfirst, pquart, pmid;
                             papex = basisSurf.Value(uf2, vf1);
                             pfirst = theSurf.Value(uf2, vf1);
@@ -660,8 +667,8 @@ internal sealed class Offset
                             double length = pfirst.DistanceTo(pint1);
                             if (offsetOutside)
                             {
-                                BoundedSurface surf = new TrimmedSurface(theSurf, uf1, uf2, vf1, vf2);
-                                global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfByLength(ref surf, length, 1, true, true);
+                                Surface surf = new TrimmedSurface(theSurf, uf1, uf2, vf1, vf2);
+                                global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfStraight(ref surf, length, true, true);
                                 theSurf = surf;
                                 theSurf.ParameterBounds(out double aU1, out double aU2, out double aV1, out double aV2);
                                 maxApex = theSurf.Value(aU2, vf1);
@@ -682,7 +689,7 @@ internal sealed class Offset
                         Curve3D viso = theSurf.VIso(vf1);
                         if (OffsetTool.Gabarit(viso) > tolApex)
                         {
-                            Surface basisSurf = ((global::Kerf.Geometry.OffsetSurface)theSurf).BasisSurface;
+                            Surface basisSurf = offsetBasis;
                             Point3D papex, pfirst, pquart, pmid;
                             papex = basisSurf.Value(uf1, vf1);
                             pfirst = theSurf.Value(uf1, vf1);
@@ -697,8 +704,8 @@ internal sealed class Offset
                             double length = pfirst.DistanceTo(pint1);
                             if (offsetOutside)
                             {
-                                BoundedSurface surf = new TrimmedSurface(theSurf, uf1, uf2, vf1, vf2);
-                                global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfByLength(ref surf, length, 1, false, false);
+                                Surface surf = new TrimmedSurface(theSurf, uf1, uf2, vf1, vf2);
+                                global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfStraight(ref surf, length, false, false);
                                 theSurf = surf;
                                 theSurf.ParameterBounds(out double aU1, out double aU2, out double aV1, out double aV2);
                                 minApex = theSurf.Value(uf1, aV1);
@@ -721,7 +728,7 @@ internal sealed class Offset
                         Curve3D viso = theSurf.VIso(vf2);
                         if (OffsetTool.Gabarit(viso) > tolApex)
                         {
-                            Surface basisSurf = ((global::Kerf.Geometry.OffsetSurface)theSurf).BasisSurface;
+                            Surface basisSurf = offsetBasis;
                             Point3D papex, pfirst, pquart, pmid;
                             papex = basisSurf.Value(uf1, vf2);
                             pfirst = theSurf.Value(uf1, vf2);
@@ -736,8 +743,8 @@ internal sealed class Offset
                             double length = pfirst.DistanceTo(pint1);
                             if (offsetOutside)
                             {
-                                BoundedSurface surf = new TrimmedSurface(theSurf, uf1, uf2, vf1, vf2);
-                                global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfByLength(ref surf, length, 1, false, true);
+                                Surface surf = new TrimmedSurface(theSurf, uf1, uf2, vf1, vf2);
+                                global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfStraight(ref surf, length, false, true);
                                 theSurf = surf;
                                 theSurf.ParameterBounds(out double aU1, out double aU2, out double aV1, out double aV2);
                                 maxApex = theSurf.Value(uf1, aV2);
@@ -1225,6 +1232,13 @@ internal sealed class Offset
             {
                 return pole;
             }
+            if (pole is PointWay.Away or PointWay.Towards
+                && !OffsetWholeAtPole(s, Math.Abs(p.X - q.X) <= global::Kerf.Engine.Foundation.Precision.PConfusion(),
+                                      Math.Abs(p.X - q.X) <= global::Kerf.Engine.Foundation.Precision.PConfusion() ? p.X : p.Y,
+                                      u1, u2, v1, v2, offset, tolerance))
+            {
+                return PointWay.Unread;
+            }
             if (pole != PointWay.None && way != PointWay.None && pole != way)
             {
                 return PointWay.Unread;
@@ -1235,6 +1249,38 @@ internal sealed class Offset
             }
         }
         return way;
+    }
+
+    // Kerf (decision 5302): whether the offset surface is whole at the pole: its points on the pole and a millionth of the face
+    // across from it agree, within a thousandth of the offset (and the face's tolerance). A face whose pole is a hair off its
+    // axis (review 5's ogive with its meridian 1e-9 or 1e-8 from the axis, closed by tolerance) has a ring there a nanometre
+    // across, and the offset surface's normal on it turns sideways: its offset there was a ring 0.61 across where just inside
+    // it is 0.35, and the offset built from it was a valid solid of the wrong size (or, OCCT's, ran for minutes)
+    private static bool OffsetWholeAtPole(Surface s, bool inU, double at, double u1, double u2, double v1, double v2,
+                                          double offset, double tolerance)
+    {
+        double first = inU ? u1 : v1, last = inU ? u2 : v2, from = inU ? v1 : u1, to = inU ? v2 : u2;
+        double into = Math.Abs(at - first) <= Math.Abs(at - last) ? 1.0 : -1.0;
+        double h = 1e-6 * Math.Abs(last - first);
+        try
+        {
+            var os = new global::Kerf.Geometry.OffsetSurface(s, offset);
+            for (int i = 0; i < 8; i++)
+            {
+                double w = from + (i + 0.5) / 8 * (to - from);
+                Point3D a = inU ? os.Value(at, w) : os.Value(w, at);
+                Point3D b = inU ? os.Value(at + into * h, w) : os.Value(w, at + into * h);
+                if (!(a.DistanceTo(b) <= 1e-3 * Math.Abs(offset) + 10 * tolerance))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+        catch (Exception caught) when (Refusal.IsFailure(caught))
+        {
+            return false;
+        }
     }
 
     // Points round the pole the reading is taken at
@@ -1441,24 +1487,55 @@ internal sealed class Offset
         }
 
         // Whether the face's curve across at w, from the pole to the face's far side, bends anywhere more tightly than the offset
-        // (a radius of curvature within |offset|), or can't be read for it. It is read at 64 points evenly across and, between
-        // two of them where its tangent turns by more than a fiftieth of a radian, at the middle, halving so to a part in 1e13
-        // of the face's range. So it finds a bend that turns the tangent by more than a fiftieth of a radian between two of the
-        // 64 points, however tight (review 4's rational ogive with its pole's weight 1e-6 has a near-corner at (6, 6), 7.2 from
-        // its point and outside the reach, where OCCT's offset came out 1.06e-5 too big). It can miss an S-shaped dimple
-        // narrower than a 64th of the face's range, which turns one way and back so the tangent is the same at both points
-        // (review 5's dimple, curvature radius 0.0245, read Away and built off by up to 0.099 at +1, the same on the base):
-        // decision 2580's sampling accepts the same gap. Reading each knot span of the meridian, where alone a spline's
-        // curvature can change sharply, would close it: a follow-up.
+        // (a radius of curvature within |offset|), or can't be read for it. It is read at 64 points evenly across and, for a
+        // spline (a B-spline or Bezier surface, or a surface of revolution or offset of one whose meridian is one), at more of
+        // Chebyshev's points on each knot span of the curve across than the degree of its bend's polynomial there (decision
+        // 5304: a spline's curvature changes sharply only across its knots, so a dimple between knots a 640th apart, review 5's,
+        // is read on its own spans); and between two neighbouring points where its tangent turns by more than a fiftieth of a
+        // radian, at the middle, halving so to a part in 1e13 of the face's range (review 4's rational ogive with its pole's
+        // weight 1e-6 has a near-corner at (6, 6), 7.2 from its point, where OCCT's offset came out 1.06e-5 too big). Within a
+        // span the points bound the polynomial (|C' x C''|^2 d^2 - |C'|^6, of degree under 6p, rational under 10p), as
+        // RoundLimits' bound the limits round the pole: a bend hidden between them would have to be within the polynomial's
+        // own swing at them. A surface that isn't a spline across (an analytic one) is smooth there, and read at the 64 points.
         bool BendsAcross(double w)
         {
             const int Evenly = 64;
-            (Vector3D Tangent, bool Bent) previous = Across(w, 0);
-            for (int k = 1; k <= Evenly; k++)
+            var hs = new List<double>();
+            for (int k = 0; k <= Evenly; k++)
             {
-                double h0 = across * (k - 1) / Evenly, h1 = across * k / Evenly;
-                var next = Across(w, h1);
-                if (previous.Bent || next.Bent || Between(w, h0, previous.Tangent, h1, next.Tangent, 0))
+                hs.Add(across * k / Evenly);
+            }
+            if (SplineAcross(s, inU) is { } spline)
+            {
+                double lo = Math.Min(first, last), hi = Math.Max(first, last);
+                var breaks = new List<double> { lo };
+                breaks.AddRange(spline.Knots.Where(t => t > lo && t < hi).Order());
+                breaks.Add(hi);
+                int points = (spline.Rational ? 10 * spline.Degree : 6 * spline.Degree) + 3;
+                for (int b = 0; b + 1 < breaks.Count; b++)
+                {
+                    for (int k = 0; k < points; k++)
+                    {
+                        double t = (breaks[b] + breaks[b + 1]) / 2 + (breaks[b + 1] - breaks[b]) / 2 * Math.Cos(Math.PI * (k + 0.5) / points);
+                        hs.Add(Math.Clamp((t - at) * into, 0.0, across));
+                    }
+                    hs.Add(Math.Clamp((breaks[b] - at) * into, 0.0, across));
+                }
+            }
+            hs.Sort();
+            (Vector3D Tangent, bool Bent) previous = Across(w, hs[0]);
+            if (previous.Bent)
+            {
+                return true;
+            }
+            for (int k = 1; k < hs.Count; k++)
+            {
+                if (hs[k] <= hs[k - 1])
+                {
+                    continue;
+                }
+                var next = Across(w, hs[k]);
+                if (next.Bent || Between(w, hs[k - 1], previous.Tangent, hs[k], next.Tangent, 0))
                 {
                     return true;
                 }
@@ -1494,6 +1571,35 @@ internal sealed class Offset
             }
             return (d1 / speed, d1.Crossed(d2).Magnitude * Math.Abs(offset) >= speed * speed * speed);
         }
+    }
+
+    // Kerf (decision 5304): the knots, degree and rationality of a surface's curve across in u (inU) or v, where it is a spline
+    // there: a B-spline or Bezier surface, a surface of revolution whose meridian is one (across in v), or an offset of one
+    private static (IReadOnlyList<double> Knots, int Degree, bool Rational)? SplineAcross(Surface s, bool inU)
+    {
+        switch (s)
+        {
+            case TrimmedSurface t:
+                return SplineAcross(t.BasisSurface, inU);
+            case global::Kerf.Geometry.OffsetSurface o:
+                return SplineAcross(o.BasisSurface, inU) is { } basis ? (basis.Knots, basis.Degree + 1, basis.Rational) : null;
+            case global::Kerf.Geometry.BSplineSurface b:
+                return inU ? (b.UKnots, b.UDegree, b.IsURational || b.IsVRational) : (b.VKnots, b.VDegree, b.IsURational || b.IsVRational);
+            case global::Kerf.Geometry.BezierSurface z:
+                return (new[] { 0.0, 1.0 }, inU ? z.UDegree : z.VDegree, z.IsURational || z.IsVRational);
+            case RevolutionSurface r when !inU:
+                return SplineCurve(r.BasisCurve);
+            default:
+                return null;
+        }
+
+        static (IReadOnlyList<double>, int, bool)? SplineCurve(Curve3D c) => c switch
+        {
+            TrimmedCurve3D t => SplineCurve(t.BasisCurve),
+            global::Kerf.Geometry.BSplineCurve3D b => (b.Knots, b.Degree, b.IsRational),
+            global::Kerf.Geometry.BezierCurve3D z => (new[] { 0.0, 1.0 }, z.Degree, z.IsRational),
+            _ => null,
+        };
     }
 
     // Kerf (decision 6805, review 4): whether a pole's offset is proved a circle about an axis through the pole, from the

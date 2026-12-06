@@ -885,6 +885,9 @@ internal sealed class Analyse
         return _mapEdgeType.GetValue(e);
     }
 
+    /// <summary>Kerf (decision 5301): whether <paramref name="e"/> was typed (an opening's edges, outside the analysed faces, aren't).</summary>
+    public bool HasType(in Edge e) => _mapEdgeType.ContainsKey(e);
+
     //=================================================================================================
 
     /// <summary>Stores in <paramref name="le"/> all the edges of type <paramref name="t"/> on the vertex <paramref name="v"/>.</summary>

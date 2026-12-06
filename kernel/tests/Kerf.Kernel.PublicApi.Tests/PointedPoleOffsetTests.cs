@@ -321,16 +321,17 @@ public class PointedPoleOffsetTests
     {
         // Review 4's SHOULD 3: a loft of a point and coaxial circles, the first (0.5, 8.5), offset +0.3 with mitred joins: OCCT
         // carries the face on to its axis along its own extension, and the faces crossed (1767.0605270868, OCCT's checker flagging
-        // it), on the base too. With mitred joins a pole read away from its axis is now checked for faces crossing
+        // it), on the base too. With mitred joins a pole read away from its axis is now checked for faces crossing. Carried on
+        // straight (decision 5301), its face, an offset of the loft, has no straight continuation within the tolerance, so it
+        // is refused before anything is made (decision 5306): it was built on OCCT's conversion of that offset surface, an
+        // approximation to 1e-4, and its faces were found crossing (review 1's SHOULD 5)
         static Shape Ring(double r, double z) =>
             ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(0, 0, z), new Direction3D(0, 0, 1)), r)).Value]).Value;
         Shape loft = Sweeps.Loft([ShapeFactory.At(new Point3D(0, 0, 10)), Ring(0.5, 8.5), Ring(6, 6.5), Ring(8.5, 3), Ring(10, 0)],
                                  LoftOptions.Default with { MakeSolid = true }).Value.Shape.AllSolids().Single();
         loft = loft.IntegrateVolume() < 0 ? loft.Reversed() : loft;
         var mitred = loft.Offset(0.3, Mitred);
-        Assert.Equal(DiagnosticCode.InvalidResult, mitred.Error?.Code);
-        Assert.Contains("cross each other near a point a face comes to", mitred.Error!.Message);
-        Assert.True(mitred.TryGetInvalid(out _), "what was made is carried");
-        Assert.Equal(DiagnosticCode.InvalidResult, loft.AllShells()[0].Thicken(0.3, Mitred).Error?.Code);
+        Assert.Equal(OffsetOperations.MitreNotStraight, mitred.Error?.Code);
+        Assert.Equal(OffsetOperations.MitreNotStraight, loft.AllShells()[0].Thicken(0.3, Mitred).Error?.Code);
     }
 }
