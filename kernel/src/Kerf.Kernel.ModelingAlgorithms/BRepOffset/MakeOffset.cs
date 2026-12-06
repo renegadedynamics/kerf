@@ -728,6 +728,13 @@ internal sealed partial class MakeOffset
 
     //=================================================================================================
 
+    /// <summary>
+    /// Kerf (decision 5306): whether a mitred offset's face that can't be carried on straight exactly stops the offset with
+    /// <c>StraightNotExactException</c> (Kerf's public offsets set it, and refuse such offsets), or is carried on as OCCT
+    /// carries it (the default, for the engine called directly).
+    /// </summary>
+    internal bool StrictStraight { get; set; }
+
     /// <summary>Makes the offset shape (a shell, or a solid for a solid input).</summary>
     public void MakeOffsetShape(ProgressRange range = default)
     {
@@ -1274,7 +1281,7 @@ internal sealed partial class MakeOffset
             extentContext = true;
         }
 
-        Inter3d inter3 = new(asDes, side, _tol) { Offset = _offset };
+        Inter3d inter3 = new(asDes, side, _tol) { Offset = _offset, Strict = StrictStraight };
         // Intersection between parallel faces
         inter3.ConnexIntByInt(_faceComp, mapSF, _analyse, mes, build, failed,
                               psOuter.Next(steps[BuildOffsetByInter_ConnexIntByInt]), _isPlanar);

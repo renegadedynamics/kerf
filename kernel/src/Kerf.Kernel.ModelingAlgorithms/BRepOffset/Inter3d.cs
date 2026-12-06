@@ -56,12 +56,15 @@ internal sealed class Inter3d
     }
 
     /// <summary>
-    /// Kerf (decision 5001): the offset's distance, whose sign says at which edges its faces part (convex outwards, concave
+    /// Kerf (decision 5301): the offset's distance, whose sign says at which edges its faces part (convex outwards, concave
     /// inwards), where a mitred offset carries an analytic face on straight. Nought where unknown: every edge counts.
     /// </summary>
     internal double Offset { get; init; }
 
-    private OffsetTool.StraightBounds Straight(in Face f, Analyse analyse) => OffsetTool.Straight(f, analyse, Offset);
+    /// <summary>Kerf (decision 5306): whether a face that can't be carried on straight exactly stops the offset (see <see cref="OffsetTool.StraightBounds.Strict"/>).</summary>
+    internal bool Strict { get; init; }
+
+    private OffsetTool.StraightBounds Straight(in Face f, Analyse analyse) => OffsetTool.Straight(f, analyse, Offset, _tol) with { Strict = Strict };
 
     //=================================================================================================
 

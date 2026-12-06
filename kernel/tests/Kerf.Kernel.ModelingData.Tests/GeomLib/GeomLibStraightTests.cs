@@ -6,7 +6,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// GeomLib.ExtendSurfStraight (decision 5001, the owner's decision 9): past the bound, every iso across it goes on along its
+/// GeomLib.ExtendSurfStraight (decision 5301, the owner's decision 9): past the bound, every iso across it goes on along its
 /// tangent line there; inside, the surface is unchanged; the join is C1; the caller's surface is never changed.
 /// </summary>
 public class GeomLibStraightTests
@@ -162,5 +162,50 @@ public class GeomLibStraightTests
             Assert.Equal(1.0, aFar.DistanceTo(aP), 9);
             Assert.True(new Vector3D(aP, aFar).Crossed(aDv).Magnitude / aDv.Magnitude < 1e-9);
         }
+    }
+
+    // Decision 5306: the offset of an extrusion of a degree-2 B-spline with a C1 knot (its speed jumps there, and an approximation
+    // of the offset surface was 3.4e-3 out in a volume, unsaid) is carried on as the offset of its basis carried on: exact
+    // inside, on the tangent lines past the bound
+    [Theory]
+    [InlineData(1.0, true)]
+    [InlineData(-0.3, false)]
+    public void An_offset_of_an_extrusion_with_a_C1_knot_goes_on_exactly(double theOffset, bool theAfter)
+    {
+        NCollection_Array1<Point3D> aPoles = new(1, 5);
+        (double, double)[] aXy = [(0, 0), (2, 10), (5, 7), (8, 3), (10, 0)];
+        for (int i = 0; i < 5; i++)
+        {
+            aPoles[i + 1] = new Point3D(aXy[i].Item1, aXy[i].Item2, 0);
+        }
+        NCollection_Array1<int> aMults = new(1, 4);
+        aMults[1] = 3;
+        aMults[2] = 1;
+        aMults[3] = 1;
+        aMults[4] = 3;
+        BSplineCurve3D aCurve = new(aPoles, Reals(0, 0.5, 0.98, 1), aMults, 2);
+        OffsetSurface anOffset = new(new TrimmedSurface(new ExtrusionSurface(aCurve, new Direction3D(0, 0, 1)), 0, 1, 0, 10), theOffset);
+        Surface aSurface = new TrimmedSurface(anOffset, 0, 1, 0, 10);
+        global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfStraight(ref aSurface, 2.0, true, theAfter);
+        Assert.IsType<OffsetSurface>(aSurface);
+        var (anOff, anInside, _) = Measure(anOffset, aSurface, true, theAfter, theAfter ? 1 : 0, 0, 10);
+        Assert.True(anOff < 1e-10, $"off the tangent lines by {anOff}");
+        Assert.True(anInside < 1e-10, $"inside, off the offset by {anInside}");
+    }
+
+    // Decision 5306: a quarter of a sphere is made a B-spline over its own parameters (cos u and sin u to 1e-12, its meridian
+    // circle so too) before it is carried on straight: inside, the sphere to a few 1e-9, where an approximation within the
+    // confusion tolerance was taken before
+    [Fact]
+    public void A_sector_of_a_sphere_goes_on_over_its_own_parameters()
+    {
+        SphericalSurface aSphere = new(new CoordinateSystem(new Point3D(1, 2, 3), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 10);
+        Surface aSurface = new TrimmedSurface(aSphere, 0.2, 0.2 + Math.PI / 2, -0.5, 0.7);
+        global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfStraight(ref aSurface, 3.0, true, true);
+        var (anOff, anInside, aJump) = Measure(aSphere, aSurface, true, true, 0.2 + Math.PI / 2, -0.5, 0.7);
+        // (the tangent read from the turn's polynomial, within 1e-12 of cos and sin: a few 1e-9 over the length of 3)
+        Assert.True(anOff < 1e-8, $"off the tangent lines by {anOff}");
+        Assert.True(anInside < 1e-8, $"inside, off the sphere by {anInside}");
+        Assert.True(aJump < 1e-5, $"its derivative jumps by {aJump}");
     }
 }

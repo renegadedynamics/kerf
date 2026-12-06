@@ -154,7 +154,7 @@ public static class OffsetOperations
     /// <summary>
     /// A mitred offset, wall or thickening whose straight mitre can't be built exactly: <c>offset.mitre-not-straight</c>. A
     /// mitred join carries each face on along its tangent past its edge until it meets its neighbour's offset, as flat faces
-    /// are mitred (decision 5003; the owner's decision 9 of 5 December 2026), not along its own curve as OCCT does. The offset
+    /// are mitred (decision 5303; the owner's decision 9 of 5 December 2026), not along its own curve as OCCT does. The offset
     /// does that past the bounds of a face's parameters; where a face curved across an edge it must be carried on past
     /// doesn't run to such a bound there along a square iso (a sphere cut by an oblique plane, a freeform face cut by a
     /// Boolean), it is refused before anything is made, naming the face and the edge. Round joins build such shapes.
@@ -380,6 +380,10 @@ public static class OffsetOperations
         {
             return made;
         }
+        // Decision 5308: the checks after the build (the crossing check's walks above all) hear the operation's Cancel too
+        cancellationToken = Cancellation.Effective(cancellationToken);
+        using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         Diagnostic? wrong = null, unverified = null;
         if (made.TryGetValue(out Built<T>? built) && (wrong = Wrong(built, options.Join, out unverified)) is null)
         {
@@ -506,11 +510,15 @@ public static class OffsetOperations
             {
                 return new EngineOutcome(false, static () => default, Failure: notStraight);
             }
-            var offset = new MakeOffset();
+            // Decision 5306: a face that can't be carried on straight exactly stops the offset, refused as NotStraight refuses
+            var offset = new MakeOffset { StrictStraight = true };
             // The skin, the only mode OCCT builds, and no removal of self-intersections, which it never does; OffsetShape and Thick pass the same
             offset.Initialize(s, thickness, options.Tolerance, OffsetMode.Skin, options.Intersection, selfInter: false,
                               options.Join, thickening: true, options.RemoveInternalEdges);
-            offset.MakeOffsetShape(range);
+            if (Straightened(() => offset.MakeOffsetShape(range), "The thickened solid") is { } notExact)
+            {
+                return new EngineOutcome(false, static () => default, Failure: notExact);
+            }
             if (!offset.IsDone)
             {
                 return new EngineOutcome(false, static () => default, Failure: StatusDiagnostics.ToDiagnostic(offset.Error()));
@@ -645,8 +653,12 @@ public static class OffsetOperations
                 return new EngineOutcome(false, static () => default, Failure: notStraight);
             }
             var offset = new MakeOffsetShape();
-            offset.PerformByJoin(s, distance, options.Tolerance, OffsetMode.Skin, options.Intersection, selfInter: false,
-                                 options.Join, options.RemoveInternalEdges, range);
+            offset.MakeOffset().StrictStraight = true;
+            if (Straightened(() => offset.PerformByJoin(s, distance, options.Tolerance, OffsetMode.Skin, options.Intersection, selfInter: false,
+                                                        options.Join, options.RemoveInternalEdges, range), "The offset") is { } notExact)
+            {
+                return new EngineOutcome(false, static () => default, Failure: notExact);
+            }
             return Made(offset, s, () => StatusDiagnostics.ToDiagnostic(offset.MakeOffset().Error()));
         }, Failure, progress, cancellationToken, options.CheckResult ? "The offset's result" : null);
 
@@ -666,10 +678,32 @@ public static class OffsetOperations
                 return new EngineOutcome(false, static () => default, Failure: notStraight);
             }
             var thick = new MakeThickSolid();
-            thick.MakeThickSolidByJoin(s, faces, thickness, options.Tolerance, OffsetMode.Skin, options.Intersection,
-                                       selfInter: false, options.Join, options.RemoveInternalEdges, range);
+            thick.MakeOffset().StrictStraight = true;
+            if (Straightened(() => thick.MakeThickSolidByJoin(s, faces, thickness, options.Tolerance, OffsetMode.Skin, options.Intersection,
+                                                              selfInter: false, options.Join, options.RemoveInternalEdges, range), what) is { } notExact)
+            {
+                return new EngineOutcome(false, static () => default, Failure: notExact);
+            }
             return Made(thick, s, () => StatusDiagnostics.ToDiagnostic(thick.MakeOffset().Error()));
         }, Failure, progress, cancellationToken, options.CheckResult ? what : null);
+
+    // Decision 5306: a mitred offset whose face couldn't be carried on straight exactly (GeomLib's StraightNotExactException,
+    // past the checks NotStraight makes beforehand) is refused as NotStraight refuses, never built on an approximation
+    private static Diagnostic? Straightened(Action build, string what)
+    {
+        try
+        {
+            build();
+            return null;
+        }
+        catch (global::Kerf.Engine.Geometry.Library.StraightNotExactException)
+        {
+            return Diagnostic.Error(MitreNotStraight,
+                $"{what} couldn't be built with mitred joins: a face curved across an edge where it must be carried on "
+                + "straight, along its tangent, couldn't be carried on exactly (its offset has no exact form there, and none "
+                + "within the tolerance). It is refused rather than built approximately. Round joins build it.");
+        }
+    }
 
     // What an offset or thick solid left. OCCT's join can be done and leave no shape (a prism whose one side face meets itself at
     // a corner, decision 2634): that fails, saying so, where it was a success holding a null shape

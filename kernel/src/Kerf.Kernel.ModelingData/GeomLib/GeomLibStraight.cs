@@ -10,7 +10,7 @@ namespace Kerf.Engine.Geometry.Library;
 internal static partial class GeomLib
 {
     /// <summary>
-    /// Kerf (decision 5001, the owner's decision 9 of 5 December 2026): extends the bounded surface by about
+    /// Kerf (decision 5301, the owner's decision 9 of 5 December 2026): extends the bounded surface by about
     /// <paramref name="length"/> in U (<paramref name="inU"/>) or V, after its end (<paramref name="after"/>) or before its
     /// start, <b>straight</b>: past the bound, every iso across it is carried on by its tangent line there, not along a
     /// curve that keeps the surface's curvature as <see cref="ExtendSurfByLength"/> does. A mitred offset of a curved face is
@@ -29,8 +29,8 @@ internal static partial class GeomLib
     /// below a quarter of their value at the bound, it is first approximated by a polynomial one. The caller's surface is
     /// never changed.</para>
     /// </remarks>
-    /// <exception cref="ConstructionErrorException">No straight extension could be made.</exception>
-    internal static void ExtendSurfStraight(ref Surface surface, double length, bool inU, bool after)
+    /// <exception cref="StraightNotExactException">No straight extension could be made exactly (decision 5306).</exception>
+    internal static void ExtendSurfStraight(ref Surface surface, double length, bool inU, bool after, double tolerance = 0)
     {
         // Nothing to carry on (a bound on the axis it would go towards): a span of no length would make knots that coincide
         if (!(length > 10 * global::Kerf.Engine.Foundation.Precision.Confusion()))
@@ -65,7 +65,15 @@ internal static partial class GeomLib
             }
         }
 
-        global::Kerf.Geometry.BSplineSurface bs = AsBSpline(surface);
+        // An offset surface whose basis carried on straight stays developable (an extrusion's, a surface of revolution's): the
+        // offset of its basis carried on, exactly
+        if (TryExtendOffsetStraight(surface, length, inU, after, tolerance, out Surface? viaBasis))
+        {
+            surface = viaBasis!;
+            return;
+        }
+
+        global::Kerf.Geometry.BSplineSurface bs = AsBSpline(surface, tolerance);
         Closed(surface, bs);
         for (int attempt = 0; attempt < 2; attempt++)
         {
@@ -89,11 +97,139 @@ internal static partial class GeomLib
                 return;
             }
             // The weights fall too far along the extension: the same surface as a polynomial one
-            bs = Approximated(bs);
+            bs = Approximated(bs, tolerance);
             Closed(surface, bs);
         }
-        throw new ConstructionErrorException("GeomLib.ExtendSurfStraight: no straight extension");
+        throw new StraightNotExactException("GeomLib.ExtendSurfStraight: no straight extension");
     }
+
+    /// <summary>
+    /// Kerf (decision 5306): an offset surface carried on straight as the offset of its basis carried on straight, where that
+    /// is the same surface: where the basis's continuation is developable (its normal the same all along each of its lines, as
+    /// an extrusion's and a surface of revolution's are), the offset of each line is the line moved along that normal, so the
+    /// offset carried on is the offset's own straight continuation, and exact where the basis's is. Its isos across the bound
+    /// must also be the basis's (lines of curvature there, as an extrusion's curve and a meridian are), so both are carried on
+    /// along one tangent. False, and nothing made, where the basis isn't so or would come within the offset of an axis it
+    /// turns about (its offset would fold there).
+    /// </summary>
+    private static bool TryExtendOffsetStraight(Surface surface, double length, bool inU, bool after, double tolerance, out Surface? result)
+    {
+        result = null;
+        if ((surface is TrimmedSurface t ? t.BasisSurface : surface) is not global::Kerf.Geometry.OffsetSurface offset)
+        {
+            return false;
+        }
+        Surface inner = Untrimmed(offset.BasisSurface);
+        // (a B-spline basis too: one carried on straight already on another side, or any whose continuation passes the checks)
+        if (inner is not (ExtrusionSurface or RevolutionSurface or CylindricalSurface or ConicalSurface or SphericalSurface or ToroidalSurface
+                          or global::Kerf.Geometry.BSplineSurface or global::Kerf.Geometry.BezierSurface))
+        {
+            return false;
+        }
+        surface.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+        Surface basis;
+        try
+        {
+            basis = new TrimmedSurface(inner, u1, u2, v1, v2);
+            ExtendSurfStraight(ref basis, length, inU, after, tolerance);
+        }
+        catch (Exception caught) when (Refusal.IsFailure(caught))
+        {
+            return false;
+        }
+        double d = offset.Offset;
+        basis.ParameterBounds(out double b1, out double b2, out double c1, out double c2);
+        double bound = inU ? (after ? u2 : u1) : (after ? v2 : v1);
+        double far = inU ? (after ? b2 : b1) : (after ? c2 : c1);
+        // A basis whose isos are its lines of curvature: an extrusion's, a surface of revolution's (with its axis), or such a
+        // basis already carried on straight here (its strips are extrusions of those lines and cones on them, whose isos are
+        // too), known without reading derivatives that an approximation of it blurs
+        Principal? principal = inner switch
+        {
+            RevolutionSurface r => new Principal(r.Axis),
+            ElementarySurface e => new Principal(new Axis3D(e.Position.Location, new Direction3D(new Vector3D(e.Position.XDirection).Crossed(new Vector3D(e.Position.YDirection))))),
+            ExtrusionSurface => new Principal(null),
+            _ => PrincipalIsos.TryGetValue(inner, out Principal? known) ? known : null,
+        };
+        Axis3D? axis = principal?.Axis;
+        const int Samples = 9;
+        double tol = 1e-3 * global::Kerf.Engine.Foundation.Precision.Confusion();
+        for (int k = 0; k < Samples; k++)
+        {
+            double w = inU ? v1 + (v2 - v1) * k / (Samples - 1) : u1 + (u2 - u1) * k / (Samples - 1);
+            if (!(Normal(basis, inU ? bound : w, inU ? w : bound) is { } n0) || !(Normal(basis, inU ? far : w, inU ? w : far) is { } n1))
+            {
+                continue;
+            }
+            // Developable along the line: the offset's line is the basis's moved by d n, n the same at both ends
+            if (Math.Abs(d) * (n1 - n0).Magnitude > tol)
+            {
+                return false;
+            }
+            // The offset's iso across is the basis's (a line of curvature there): their tangents along one line
+            inner.D1(inU ? bound : w, inU ? w : bound, out _, out Vector3D bu, out Vector3D bv);
+            offset.D1(inU ? bound : w, inU ? w : bound, out _, out Vector3D ou, out Vector3D ov);
+            Vector3D bt = inU ? bu : bv, ot = inU ? ou : ov;
+            if (principal is null && (!(bt.Magnitude > 0 && ot.Magnitude > 0) || bt.Crossed(ot).Magnitude > 1e-9 * bt.Magnitude * ot.Magnitude))
+            {
+                return false;
+            }
+            // Clear of the axis by more than the offset: a surface of revolution's offset folds within it
+            if (axis is { } ax)
+            {
+                Point3D p = basis.Value(inU ? far : w, inU ? w : far);
+                Vector3D a = new(ax.Direction), r = new(ax.Location, p);
+                if (!((r - a * r.Dot(a)).Magnitude > Math.Abs(d) + 10 * global::Kerf.Engine.Foundation.Precision.Confusion()))
+                {
+                    return false;
+                }
+            }
+        }
+        global::Kerf.Geometry.OffsetSurface made;
+        try
+        {
+            made = offset.WithBasisSurface(basis);
+        }
+        catch (Exception caught) when (Refusal.IsFailure(caught))
+        {
+            return false;
+        }
+        // Not folded where the continuation ends: the offset's iso along the far end runs the basis's way (a basis that bends
+        // across its lines within the offset there, near a tangent cone's apex, would turn it back)
+        for (int k = 0; k < Samples; k++)
+        {
+            double w = inU ? c1 + (c2 - c1) * (k + 0.5) / Samples : b1 + (b2 - b1) * (k + 0.5) / Samples;
+            basis.D1(inU ? far : w, inU ? w : far, out _, out Vector3D bu, out Vector3D bv);
+            made.D1(inU ? far : w, inU ? w : far, out _, out Vector3D ou, out Vector3D ov);
+            Vector3D bt = inU ? bv : bu, ot = inU ? ov : ou;
+            if (bt.Magnitude > 0 && !(bt.Dot(ot) > 0))
+            {
+                return false;
+            }
+        }
+        if (principal is not null)
+        {
+            PrincipalIsos.AddOrUpdate(Untrimmed(made.BasisSurface), principal);
+        }
+        result = made;
+        return true;
+    }
+
+    // Kerf (decision 5306): the bases made here by carrying on straight a basis whose isos are its lines of curvature, with the
+    // axis it turns about if any; weak, so a surface dropped is forgotten
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Surface, Principal> PrincipalIsos = new();
+
+    private sealed record Principal(Axis3D? Axis);
+
+    private static Vector3D? Normal(Surface s, double u, double v)
+    {
+        s.D1(u, v, out _, out Vector3D du, out Vector3D dv);
+        Vector3D n = du.Crossed(dv);
+        double m = n.Magnitude;
+        return m > 1e-12 * (du.Magnitude * dv.Magnitude + 1e-300) && m > 0 ? n / m : null;
+    }
+
+    private static Surface Untrimmed(Surface s) => s is TrimmedSurface t ? Untrimmed(t.BasisSurface) : s;
 
     // Where the surface closes on itself across its parameters' bounds (a whole turn), its approximation closes only within
     // its tolerance: the two sides made one (their poles' mean), so a straight continuation along the seam leaves from one
@@ -176,46 +312,273 @@ internal static partial class GeomLib
         }
     }
 
-    // The surface as a B-spline over its own parameters: exactly where it is one, or a Bezier, trimmed or not; else approximated
-    // as ExtendSurfByLength approximates it
-    private static global::Kerf.Geometry.BSplineSurface AsBSpline(Surface surface)
+    // The surface as a B-spline over its own parameters: exactly where it can be (a B-spline or Bezier, an extrusion of one or
+    // of a line, a surface of revolution or an elementary one: ExactBSpline); else approximated, within the confusion tolerance
+    // and checked, or refused (decision 5306)
+    private static global::Kerf.Geometry.BSplineSurface AsBSpline(Surface surface, double tolerance) =>
+        ExactBSpline(surface) ?? Approximated(surface, tolerance);
+
+    /// <summary>
+    /// Kerf (decision 5306): <paramref name="surface"/> as a B-spline over its own parameters, exactly, or null where it can't
+    /// be made so: a B-spline or Bézier as it is; an extrusion of a B-spline, a Bézier or a line, its poles the curve's moved
+    /// along the direction (degree 1 across); a surface of revolution, or a cylinder, cone, sphere or torus, as
+    /// <c>A(v) + cos u B(v) + sin u C(v)</c>, its meridian's own poles turned (the meridian exact where it is a B-spline or
+    /// Bézier, approximated to a part in 1e11 of its size otherwise) and cos and sin over the turn's angles as one polynomial
+    /// B-spline to 1e-12. OCCT's conversions keep neither a circle's angle (rational arcs) nor, past a curve's kink in speed
+    /// (a C1 knot), the curve: an approximation there was 3.4e-3 out, unsaid (review 1's MUST 1).
+    /// </summary>
+    private static global::Kerf.Geometry.BSplineSurface? ExactBSpline(Surface surface)
     {
         Surface basis = surface is TrimmedSurface t ? t.BasisSurface : surface;
         if (basis is global::Kerf.Geometry.BSplineSurface || basis is global::Kerf.Geometry.BezierSurface)
         {
             return (global::Kerf.Geometry.BSplineSurface)GeomConvert.SurfaceToBSplineSurface(surface).Copy();
         }
-        return Approximated(surface);
-    }
-
-    // As ExtendSurfByLength takes a surface that isn't a B-spline (decision 11306): the approximation where it is within the
-    // confusion tolerance, else the exact conversion (never for an elementary surface, whose curves would be in other
-    // parameters), and where there is none the approximation, said past its tolerance
-    private static global::Kerf.Geometry.BSplineSurface Approximated(Surface surface)
-    {
-        double tol = global::Kerf.Engine.Foundation.Precision.Confusion();
-        ApproxSurface theApprox = new(surface, tol, C1, C1, 14, 14, 16, 1);
-        if (theApprox.IsWithin)
+        surface.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+        if (global::Kerf.Engine.Foundation.Precision.IsInfinite(u1) || global::Kerf.Engine.Foundation.Precision.IsInfinite(u2)
+            || global::Kerf.Engine.Foundation.Precision.IsInfinite(v1) || global::Kerf.Engine.Foundation.Precision.IsInfinite(v2))
         {
-            return (global::Kerf.Geometry.BSplineSurface)theApprox.Surface()!.Copy();
+            return null;
         }
-        // An elementary surface's exact conversion changes its parameters (a circle's rational arcs), which the curves on it
-        // are in: never taken
-        Surface basis = surface is TrimmedSurface t ? t.BasisSurface : surface;
-        if (basis is ElementarySurface && theApprox.HasResult)
-        {
-            global::Kerf.InexactFits.Report(theApprox.Deviation, tol, "a surface extended straight");
-            return (global::Kerf.Geometry.BSplineSurface)theApprox.Surface()!.Copy();
-        }
+        global::Kerf.Geometry.BSplineSurface? made = null;
         try
         {
-            return (global::Kerf.Geometry.BSplineSurface)GeomConvert.SurfaceToBSplineSurface(surface).Copy();
+            made = basis switch
+            {
+                ExtrusionSurface e => ExtrusionAsBSpline(e, u1, u2, v1, v2),
+                RevolutionSurface or CylindricalSurface or ConicalSurface or SphericalSurface or ToroidalSurface => RevolvedAsBSpline(basis, u1, u2, v1, v2),
+                _ => null,
+            };
         }
-        catch (Exception caught) when (Refusal.IsFailure(caught) && theApprox.HasResult)
+        catch (Exception caught) when (Refusal.IsFailure(caught))
         {
-            global::Kerf.InexactFits.Report(theApprox.Deviation, tol, "a surface extended straight");
-            return (global::Kerf.Geometry.BSplineSurface)theApprox.Surface()!.Copy();
+            return null;
         }
+        // Checked against the surface itself: a conversion that isn't the surface is never taken
+        return made is not null && Matches(made, surface, u1, u2, v1, v2, 1e-9) ? made : null;
+    }
+
+    // Whether b is s over [u1, u2] x [v1, v2], point for point, within tol relative to the size (a grid of 13 x 13, each
+    // knot line of either between)
+    private static bool Matches(Surface b, Surface s, double u1, double u2, double v1, double v2, double tol)
+    {
+        double size = 1.0;
+        var us = Grid(u1, u2, b, s, true);
+        var vs = Grid(v1, v2, b, s, false);
+        var worst = 0.0;
+        foreach (double u in us)
+        {
+            foreach (double v in vs)
+            {
+                Point3D p = s.Value(u, v), q = b.Value(u, v);
+                size = Math.Max(size, p.Distance0());
+                worst = Math.Max(worst, p.DistanceTo(q));
+            }
+        }
+        return worst <= tol * size;
+    }
+
+    // Samples of [a, b]: 13 even ones, and each knot of the B-spline (or of an offset's or trimmed surface's B-spline basis)
+    // in that direction with its neighbours a part in 1e4 of the range either side, where the surfaces' speeds may jump
+    private static List<double> Grid(double a, double b, Surface x, Surface y, bool inU)
+    {
+        var list = new List<double>();
+        for (int k = 0; k <= 12; k++)
+        {
+            list.Add(a + (b - a) * k / 12.0);
+        }
+        foreach (Surface s in new[] { x, y })
+        {
+            Surface inner = s;
+            while (true)
+            {
+                if (inner is TrimmedSurface tr)
+                {
+                    inner = tr.BasisSurface;
+                }
+                else if (inner is global::Kerf.Geometry.OffsetSurface os)
+                {
+                    inner = os.BasisSurface;
+                }
+                else
+                {
+                    break;
+                }
+            }
+            IReadOnlyList<double>? knots = inner switch
+            {
+                global::Kerf.Geometry.BSplineSurface bs => inU ? bs.UKnots : bs.VKnots,
+                ExtrusionSurface e when inU && Untrimmed(e.BasisCurve) is global::Kerf.Geometry.BSplineCurve3D c => c.Knots,
+                RevolutionSurface r when !inU && Untrimmed(r.BasisCurve) is global::Kerf.Geometry.BSplineCurve3D c => c.Knots,
+                _ => null,
+            };
+            foreach (double k in knots ?? [])
+            {
+                foreach (double x0 in new[] { k - 1e-4 * (b - a), k, k + 1e-4 * (b - a) })
+                {
+                    if (x0 >= a && x0 <= b)
+                    {
+                        list.Add(x0);
+                    }
+                }
+            }
+        }
+        return list;
+    }
+
+    private static Curve3D Untrimmed(Curve3D c) => c is TrimmedCurve3D t ? Untrimmed(t.BasisCurve) : c;
+
+    // An extrusion of a B-spline, Bezier or line over [u1, u2] x [v1, v2]: the curve's poles (exact, its own parameters) moved
+    // by v1 and v2 along the direction
+    private static global::Kerf.Geometry.BSplineSurface? ExtrusionAsBSpline(ExtrusionSurface e, double u1, double u2, double v1, double v2)
+    {
+        Curve3D c = Untrimmed(e.BasisCurve);
+        if (c is not (global::Kerf.Geometry.BSplineCurve3D or global::Kerf.Geometry.BezierCurve3D or LineCurve3D))
+        {
+            return null;
+        }
+        var curve = (global::Kerf.Geometry.BSplineCurve3D)GeomConvert.CurveToBSplineCurve(new TrimmedCurve3D(c, u1, u2)).Copy();
+        if (curve.IsPeriodic)
+        {
+            curve.SetNotPeriodic();
+        }
+        Vector3D dir = new(e.Direction);
+        int n = curve.PoleCount;
+        var poles = new NCollection_Array2<Point3D>(1, n, 1, 2);
+        var weights = new NCollection_Array2<double>(1, n, 1, 2);
+        for (int i = 1; i <= n; i++)
+        {
+            Point3D p = curve.Pole(i);
+            poles[i, 1] = new Point3D(p.X + v1 * dir.X, p.Y + v1 * dir.Y, p.Z + v1 * dir.Z);
+            poles[i, 2] = new Point3D(p.X + v2 * dir.X, p.Y + v2 * dir.Y, p.Z + v2 * dir.Z);
+            weights[i, 1] = weights[i, 2] = curve.IsRational ? curve.Weight(i) : 1.0;
+        }
+        NCollection_Array1<double> uKnots = Array1(curve.Knots);
+        NCollection_Array1<int> uMults = Array1(curve.Multiplicities);
+        NCollection_Array1<double> vKnots = Array1<double>([v1, v2]);
+        NCollection_Array1<int> vMults = Array1<int>([2, 2]);
+        return curve.IsRational
+            ? new global::Kerf.Geometry.BSplineSurface(poles, weights, uKnots, vKnots, uMults, vMults, curve.Degree, 1, false, false)
+            : new global::Kerf.Geometry.BSplineSurface(poles, uKnots, vKnots, uMults, vMults, curve.Degree, 1, false, false);
+    }
+
+    // A surface of revolution (or a cylinder, cone, sphere or torus: their meridian UIso(0) turned about their axis) over
+    // [u1, u2] x [v1, v2] as a B-spline in the same parameters: P(u, v) = A(v) + cos u B(v) + sin u C(v), with A the meridian's
+    // point on the axis, B its radius and C = axis ^ B. Each is an affine image of the meridian, so its poles are the meridian's
+    // poles' images, with the meridian's weights; cos u and sin u are a polynomial B-spline over [u1, u2] (the unit circle,
+    // approximated in its own angle), whose poles (x_i, y_i) give the surface's poles A_j + x_i B_j + y_i C_j.
+    private static global::Kerf.Geometry.BSplineSurface? RevolvedAsBSpline(Surface basis, double u1, double u2, double v1, double v2)
+    {
+        Axis3D axis;
+        Curve3D meridian;
+        if (basis is RevolutionSurface r)
+        {
+            axis = r.Axis;
+            meridian = r.BasisCurve;
+        }
+        else
+        {
+            CoordinateSystem frame = ((ElementarySurface)basis).Position;
+            Vector3D z = new Vector3D(frame.XDirection).Crossed(new Vector3D(frame.YDirection));
+            axis = new Axis3D(frame.Location, new Direction3D(z));
+            meridian = basis.UIso(0);
+        }
+        global::Kerf.Geometry.BSplineCurve3D? m = MeridianSpline(meridian, v1, v2);
+        global::Kerf.Geometry.BSplineCurve3D? turn = UnitTurn(u1, u2);
+        if (m is null || turn is null)
+        {
+            return null;
+        }
+        Vector3D a = new(axis.Direction);
+        Point3D o = axis.Location;
+        int nu = turn.PoleCount, nv = m.PoleCount;
+        var poles = new NCollection_Array2<Point3D>(1, nu, 1, nv);
+        var weights = new NCollection_Array2<double>(1, nu, 1, nv);
+        for (int j = 1; j <= nv; j++)
+        {
+            Vector3D q = new(o, m.Pole(j));
+            double h = q.Dot(a);
+            Vector3D radius = q - a * h;
+            Vector3D side = a.Crossed(radius);
+            for (int i = 1; i <= nu; i++)
+            {
+                Point3D c = turn.Pole(i);
+                poles[i, j] = new Point3D(o.X + a.X * h + c.X * radius.X + c.Y * side.X,
+                                          o.Y + a.Y * h + c.X * radius.Y + c.Y * side.Y,
+                                          o.Z + a.Z * h + c.X * radius.Z + c.Y * side.Z);
+                weights[i, j] = m.IsRational ? m.Weight(j) : 1.0;
+            }
+        }
+        NCollection_Array1<double> uKnots = Array1(turn.Knots), vKnots = Array1(m.Knots);
+        NCollection_Array1<int> uMults = Array1(turn.Multiplicities), vMults = Array1(m.Multiplicities);
+        return m.IsRational
+            ? new global::Kerf.Geometry.BSplineSurface(poles, weights, uKnots, vKnots, uMults, vMults, turn.Degree, m.Degree, false, false)
+            : new global::Kerf.Geometry.BSplineSurface(poles, uKnots, vKnots, uMults, vMults, turn.Degree, m.Degree, false, false);
+    }
+
+    // (cos u, sin u, 0) over [u1, u2] as a polynomial B-spline in u itself, within 1e-12 (or null)
+    private static global::Kerf.Geometry.BSplineCurve3D? UnitTurn(double u1, double u2)
+    {
+        var circle = new CircleCurve3D(new Circle3D(new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 1.0));
+        var arc = new TrimmedCurve3D(circle, u1, u2);
+        foreach (double tol in new[] { 1e-13, 1e-12 })
+        {
+            var approx = new ApproxCurve(arc, tol, C2, 64, 14);
+            if (approx.IsWithin && approx.Curve() is global::Kerf.Geometry.BSplineCurve3D b
+                && Math.Abs(b.FirstParameter - u1) <= 1e-12 * (1 + Math.Abs(u1)) && Math.Abs(b.LastParameter - u2) <= 1e-12 * (1 + Math.Abs(u2)))
+            {
+                return (global::Kerf.Geometry.BSplineCurve3D)b.Copy();
+            }
+        }
+        return null;
+    }
+
+    // Where no exact B-spline is made (an offset surface, whose basis isn't carried on straight as itself: see
+    // TryExtendOffsetStraight), as ExtendSurfByLength approximates it (decision 11306), within the confusion tolerance, and
+    // checked again against the surface, knot lines of its basis included (an offset's speed jumps at its basis's C1 knots,
+    // where an approximation's own errors are largest). Never OCCT's conversion of a surface it can't convert exactly: of an
+    // offset surface that approximates to 1e-4, unsaid. Where none is within, refused (decision 5306).
+    private static global::Kerf.Geometry.BSplineSurface Approximated(Surface surface, double tolerance)
+    {
+        double tol = global::Kerf.Engine.Foundation.Precision.Confusion();
+        surface.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+        // Within the confusion tolerance: OCCT's (C1, 16 spans), then more spans, then C0 where the surface's speed jumps (an
+        // offset across its basis's C1 knots): the first within it on the check's grid. Else, where the operation's own
+        // tolerance is coarser, within that, said (a warning, geometry.conversion-inexact, with how far it is from the
+        // surface: a freeform face's offset across a knot where its basis is only C1 or C0, a loft's to a square)
+        foreach (double within in tolerance > tol ? new[] { tol, tolerance } : new[] { tol })
+        {
+            foreach (var (order, spans) in new[] { (C1, 16), (C1, 64), (C0, 64) })
+            {
+                ApproxSurface theApprox = new(surface, within, order, order, 14, 14, spans, 1);
+                if (theApprox.IsWithin && theApprox.Surface() is global::Kerf.Geometry.BSplineSurface b
+                    && Furthest(b, surface, u1, u2, v1, v2) is var furthest && furthest <= within)
+                {
+                    if (furthest > tol && global::Kerf.InexactFits.IsWatched)
+                    {
+                        global::Kerf.InexactFits.Report(Math.Max(furthest, theApprox.Deviation), tol, "a mitred offset's face carried on straight");
+                    }
+                    return (global::Kerf.Geometry.BSplineSurface)b.Copy();
+                }
+            }
+        }
+        throw new StraightNotExactException("GeomLib.ExtendSurfStraight: the surface can't be carried on straight exactly: "
+            + "no B-spline of it within the tolerance");
+    }
+
+    // How far b is from s on the grid of Matches
+    private static double Furthest(Surface b, Surface s, double u1, double u2, double v1, double v2)
+    {
+        double furthest = 0;
+        foreach (double u in Grid(u1, u2, b, s, true))
+        {
+            foreach (double v in Grid(v1, v2, b, s, false))
+            {
+                double d = s.Value(u, v).DistanceTo(b.Value(u, v));
+                furthest = double.IsNaN(d) ? double.PositiveInfinity : Math.Max(furthest, d);
+            }
+        }
+        return furthest;
     }
 
     // The straight span appended to bs (unfrozen, clamped and of degree 2 or more in the direction); false where a rational
@@ -413,7 +776,7 @@ internal static partial class GeomLib
     }
 
     /// <summary>
-    /// Kerf (decision 5001): <paramref name="s"/>, a surface of revolution (a sphere, torus, cone, cylinder, a surface of
+    /// Kerf (decision 5301): <paramref name="s"/>, a surface of revolution (a sphere, torus, cone, cylinder, a surface of
     /// revolution or an offset of one) over a whole turn and over its meridian's parameters [<paramref name="v1"/>,
     /// <paramref name="v2"/>], carried on straight past either end of the meridian (by <paramref name="lengthFirst"/> before
     /// <paramref name="v1"/>, <paramref name="lengthLast"/> after <paramref name="v2"/>; nought: not there), as a surface
@@ -548,15 +911,62 @@ internal static partial class GeomLib
         Point3D a = meridian.Value(v1), b = meridian.Value(v2), c = meridian.Value(0.5 * (v1 + v2));
         double size = Math.Max(a.DistanceTo(b), Math.Max(a.DistanceTo(c), b.DistanceTo(c)));
         var trimmed = new TrimmedCurve3D(meridian, v1, v2);
+        // Decision 5306: smooth where it can be; else only C1 or C0 (an offset of a meridian with a C1 knot has a kink in speed
+        // there, which a C2 approximation smooths over, out by up to 2.9e-5 in a volume while it said it was within); and
+        // each checked against the curve itself, its basis's knots and their neighbours included
         foreach (double tol in new[] { Math.Max(1e-11, 1e-11 * size), global::Kerf.Engine.Foundation.Precision.Confusion() })
         {
-            var approx = new ApproxCurve(trimmed, tol, C2, 64, 14);
-            if (approx.IsWithin)
+            foreach (Continuity order in new[] { C2, C1, C0 })
             {
-                return (global::Kerf.Geometry.BSplineCurve3D)approx.Curve()!.Copy();
+                var approx = new ApproxCurve(trimmed, tol, order, 200, 14);
+                if (approx.IsWithin && approx.Curve() is global::Kerf.Geometry.BSplineCurve3D spline && OnCurve(spline, meridian, v1, v2, tol))
+                {
+                    return (global::Kerf.Geometry.BSplineCurve3D)spline.Copy();
+                }
             }
         }
         return null;
+    }
+
+    // Whether spline is curve over [v1, v2] within tol: at 65 even points, and at each knot of the B-spline under curve (an offset
+    // curve's basis, a trimmed curve's) with its neighbours a part in 1e4 of the range either side
+    private static bool OnCurve(global::Kerf.Geometry.BSplineCurve3D spline, Curve3D curve, double v1, double v2, double tol)
+    {
+        var ts = new List<double>();
+        for (int k = 0; k <= 64; k++)
+        {
+            ts.Add(v1 + (v2 - v1) * k / 64.0);
+        }
+        Curve3D inner = curve;
+        while (true)
+        {
+            if (inner is TrimmedCurve3D t)
+            {
+                inner = t.BasisCurve;
+            }
+            else if (inner is OffsetCurve3D o)
+            {
+                inner = o.BasisCurve;
+            }
+            else
+            {
+                break;
+            }
+        }
+        if (inner is global::Kerf.Geometry.BSplineCurve3D b)
+        {
+            foreach (double k in b.Knots)
+            {
+                foreach (double x in new[] { k - 1e-4 * (v2 - v1), k, k + 1e-4 * (v2 - v1) })
+                {
+                    if (x >= v1 && x <= v2)
+                    {
+                        ts.Add(x);
+                    }
+                }
+            }
+        }
+        return ts.All(x => spline.Value(x).DistanceTo(curve.Value(x)) <= tol);
     }
 
     // The curve carried on straight by length past its end or before its start: one span on its homogeneous tangent line,
@@ -639,4 +1049,14 @@ internal static partial class GeomLib
         }
         return array;
     }
+}
+
+/// <summary>
+/// Kerf (decision 5306): a mitred offset's face that can't be carried on straight exactly (no B-spline of it, or of its
+/// offset's basis carried on, within the confusion tolerance): the offset is refused, <c>offset.mitre-not-straight</c>, never
+/// built on an approximation past its tolerance.
+/// </summary>
+internal sealed class StraightNotExactException : ConstructionErrorException
+{
+    public StraightNotExactException(string message) : base(message) { }
 }

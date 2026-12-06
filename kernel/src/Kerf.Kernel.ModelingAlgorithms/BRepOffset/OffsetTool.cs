@@ -1454,7 +1454,7 @@ internal static class OffsetTool
                     {
                         continue;
                     }
-                    // Kerf (decision 5001): a mitred offset's section along an iso of a face carried on straight is that
+                    // Kerf (decision 5301): a mitred offset's section along an iso of a face carried on straight is that
                     // iso, exactly, where its approximation can't follow the corner where the face's own surface and its
                     // straight continuation meet (a curvature that jumps there)
                     if (straight && StraightSection(edge, f1, f2, bc) is { } exact)
@@ -2829,7 +2829,7 @@ internal static class OffsetTool
         }
         else if (straight is not null && ((s.GetType() == typeof(global::Kerf.Geometry.OffsetSurface) && straight.Any) || StraightAnalytic(s, straight)))
         {
-            // Kerf (decision 5001): the offset face itself, or an analytic face curved across a bound where it meets another
+            // Kerf (decision 5301): the offset face itself, or an analytic face curved across a bound where it meets another
             // face, carried on straight (the offset of a basis carried on straight is straight only where that is developable)
             surfaceChange = ExtendAllStraight(ref s, ref isV1degen, ref isV2degen, uf1, uf2, vf1, vf2, coeff, globalEnlargeU,
                                               globalEnlargeVfirst, globalEnlargeVlast, lenBeforeUfirst, lenAfterUlast,
@@ -2937,7 +2937,7 @@ internal static class OffsetTool
             Surface surf = new TrimmedSurface(s, u1, u2, v1, v2);
             if (straight is not null)
             {
-                // Kerf (decision 5001): carried on straight, a line reaching its axis stops there
+                // Kerf (decision 5301): carried on straight, a line reaching its axis stops there
                 dv_first = Min(dv_first, ShortOfTheAxis(s, false, false, vf1, uf1, uf2, vf1, vf2));
                 dv_last = Min(dv_last, ShortOfTheAxis(s, false, true, vf2, uf1, uf2, vf1, vf2));
                 du_first = Min(du_first, ShortOfTheAxis(s, true, false, uf1, uf1, uf2, vf1, vf2));
@@ -3050,7 +3050,7 @@ internal static class OffsetTool
             Surface surf = s;
             if (straight is not null)
             {
-                // Kerf (decision 5001): carried on straight, a line reaching its axis stops there
+                // Kerf (decision 5301): carried on straight, a line reaching its axis stops there
                 dv_first = Min(dv_first, ShortOfTheAxis(s, false, false, vf1, uf1, uf2, vf1, vf2));
                 dv_last = Min(dv_last, ShortOfTheAxis(s, false, true, vf2, uf1, uf2, vf1, vf2));
                 du_first = Min(du_first, ShortOfTheAxis(s, true, false, uf1, uf1, uf2, vf1, vf2));
@@ -3099,7 +3099,7 @@ internal static class OffsetTool
         return surfaceChange;
     }
 
-    // Kerf (decision 5001): the section edge as the exact iso of f1's or f2's surface (a B-spline or surface of revolution) its
+    // Kerf (decision 5301): the section edge as the exact iso of f1's or f2's surface (a B-spline or surface of revolution) its
     // curve on that face runs along, with the section's vertices and its curve on the other face projected; null where it
     // runs along no iso, or the iso isn't on the other face within a part in 1e7
     private static Edge? StraightSection(in Edge edge, in Face f1, in Face f2, SectionCurve bc)
@@ -3113,7 +3113,7 @@ internal static class OffsetTool
             }
             Surface surface = Tool.Surface(face, out Placement placement)!;
             Surface basis = surface is TrimmedSurface t ? t.BasisSurface : surface;
-            if (basis is not global::Kerf.Geometry.BSplineSurface && basis is not RevolutionSurface)
+            if (basis is not global::Kerf.Geometry.BSplineSurface && basis is not RevolutionSurface && basis is not global::Kerf.Geometry.OffsetSurface)
             {
                 continue;
             }
@@ -3131,7 +3131,9 @@ internal static class OffsetTool
                 continue;
             }
             double c = alongU ? points[0].Y : points[0].X;
-            if ((alongU ? surface.VIso(c) : surface.UIso(c)) is not global::Kerf.Geometry.BSplineCurve3D iso)
+            Curve3D? iso = basis is global::Kerf.Geometry.OffsetSurface os ? OffsetIso(os, alongU, c)
+                : (alongU ? surface.VIso(c) : surface.UIso(c)) as global::Kerf.Geometry.BSplineCurve3D;
+            if (iso is null)
             {
                 continue;
             }
@@ -3165,22 +3167,123 @@ internal static class OffsetTool
         return null;
     }
 
-    // Kerf (decision 5001): ExtendSurfByLength (OCCT's continuation, keeping the surface's curvature), or, for a mitred
+    // Kerf (decision 5306): the iso along u (alongU, at v = c) or v of an offset surface, exactly, where it is the offset of its
+    // basis's iso in that iso's plane (an extrusion's section, a meridian): the basis's iso is a B-spline lying in a plane
+    // and the surface's normal along it lies in that plane, so the offset's iso is that B-spline's offset curve (OCCT's
+    // VIso and UIso approximate it, to 1e-6, and a section approximated along a C1 knot of the basis was 4.4e-5 out). Null
+    // where it isn't so, checked against the surface's own points
+    internal static Curve3D? OffsetIso(global::Kerf.Geometry.OffsetSurface os, bool alongU, double c)
+    {
+        Surface basis = os.BasisSurface;
+        Curve3D? basisIso = alongU ? basis.VIso(c) : basis.UIso(c);
+        if (basisIso is TrimmedCurve3D trimmed && trimmed.BasisCurve is global::Kerf.Geometry.BSplineCurve3D whole)
+        {
+            var segment = (global::Kerf.Geometry.BSplineCurve3D)whole.Copy();
+            segment.Segment(trimmed.FirstParameter, trimmed.LastParameter);
+            basisIso = segment;
+        }
+        if (basisIso is not global::Kerf.Geometry.BSplineCurve3D b)
+        {
+            return null;
+        }
+        double t1 = b.FirstParameter, t2 = b.LastParameter;
+        const int Samples = 17;
+        var normals = new Vector3D[Samples];
+        double size = 1.0;
+        for (int k = 0; k < Samples; k++)
+        {
+            double t = t1 + (t2 - t1) * k / (Samples - 1);
+            basis.D1(alongU ? t : c, alongU ? c : t, out Point3D p, out Vector3D du, out Vector3D dv);
+            normals[k] = du.Crossed(dv);
+            size = Math.Max(size, Math.Abs(p.X) + Math.Abs(p.Y) + Math.Abs(p.Z));
+        }
+        // The plane's normal: square to two of the normals that aren't parallel
+        Vector3D? across = null;
+        for (int k = 1; k < Samples && across is null; k++)
+        {
+            Vector3D x = normals[0].Crossed(normals[k]);
+            if (x.Magnitude > 1e-6 * normals[0].Magnitude * normals[k].Magnitude)
+            {
+                across = x / x.Magnitude;
+            }
+        }
+        if (across is null)
+        {
+            return null;
+        }
+        foreach (double sign in new[] { 1.0, -1.0 })
+        {
+            Curve3D curve;
+            try
+            {
+                curve = new OffsetCurve3D(b, os.Offset, new Direction3D(across.Value * sign));
+            }
+            catch (Exception caught) when (Refusal.IsFailure(caught))
+            {
+                return null;
+            }
+            bool same = true;
+            for (int k = 0; k < Samples && same; k++)
+            {
+                double t = t1 + (t2 - t1) * (k + 0.37) / Samples;
+                same = curve.Value(t).DistanceTo(os.Value(alongU ? t : c, alongU ? c : t)) <= 1e-10 * size;
+            }
+            if (!same)
+            {
+                continue;
+            }
+            // As a B-spline in the same parameter, to a part in 1e10 (C0 where the basis's speed jumps at its knots): an offset
+            // curve's projection on a plane comes out as a 2D offset curve that checks as off its face
+            foreach (Continuity order in new[] { Continuity.C1, Continuity.C0 })
+            {
+                var approx = new global::Kerf.Engine.Geometry.Conversion.ApproxCurve(new TrimmedCurve3D(curve, t1, t2), 1e-10 * size, order, 200, 14);
+                if (approx.IsWithin && approx.Curve() is global::Kerf.Geometry.BSplineCurve3D spline
+                    && Math.Abs(spline.FirstParameter - t1) <= 1e-12 * (1 + Math.Abs(t1)) && Math.Abs(spline.LastParameter - t2) <= 1e-12 * (1 + Math.Abs(t2)))
+                {
+                    return spline;
+                }
+            }
+            return null;
+        }
+        return null;
+    }
+
+    // Kerf (decision 5301): ExtendSurfByLength (OCCT's continuation, keeping the surface's curvature), or, for a mitred
     // offset's faces, the straight continuation (the owner's decision 9)
     private static void Extend(ref Surface surf, double length, bool inU, bool after, StraightBounds? straight)
     {
         // Straight only past a bound where the face's offset parts from its neighbour's: elsewhere the continuation is never
         // read (the offsets overlap and meet within the faces), and OCCT's is kept
-        if (straight is null || !(straight.At(inU, after) || (!inU && WholeTurn(surf))))
+        // (and past every bound of an offset surface carried on as the offset of its basis carried on, decision 5306: OCCT's
+        // continuation would first convert the whole surface to a B-spline, an approximation of it to 1e-4 unsaid, which moved
+        // review 1's L5 6.2e-6; there the continuation is never read, and the straight one is exact)
+        bool offsetSurface = (surf is TrimmedSurface ts ? ts.BasisSurface : surf) is global::Kerf.Geometry.OffsetSurface;
+        if (straight is null || !(straight.At(inU, after) || (!inU && WholeTurn(surf)) || offsetSurface))
         {
-            BoundedSurface bounded = (BoundedSurface)surf;
+            // (an offset surface on a basis carried on straight at another bound is bounded by its basis: trimmed to it)
+            BoundedSurface bounded = surf as BoundedSurface ?? TrimmedToItsBounds(surf);
             global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfByLength(ref bounded, length, 1, inU, after);
             surf = bounded;
         }
         else
         {
-            global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfStraight(ref surf, length, inU, after);
+            try
+            {
+                global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfStraight(ref surf, length, inU, after, straight.Tolerance);
+            }
+            catch (global::Kerf.Engine.Geometry.Library.StraightNotExactException) when (!straight.Strict)
+            {
+                BoundedSurface bounded = surf as BoundedSurface ?? TrimmedToItsBounds(surf);
+                global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfByLength(ref bounded, length, 1, inU, after);
+                surf = bounded;
+            }
         }
+    }
+
+    private static BoundedSurface TrimmedToItsBounds(Surface s)
+    {
+        s.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+        return new TrimmedSurface(s, u1, u2, v1, v2);
     }
 
     // A whole turn of a surface (a surface of revolution, or trimmed to a whole period round): carried on along its meridian
@@ -3195,7 +3298,7 @@ internal static class OffsetTool
         return (u1, u2);
     }
 
-    // Kerf (decision 5001): whether an analytic face is carried on straight: curved across a bound of its parameters that
+    // Kerf (decision 5301): whether an analytic face is carried on straight: curved across a bound of its parameters that
     // carries an edge where it meets another face (not tangent: a fillet keeps its own surface, which is all an offset
     // there reads)
     private static bool StraightAnalytic(Surface s, StraightBounds bounds) => s switch
@@ -3205,7 +3308,7 @@ internal static class OffsetTool
         _ => false,
     };
 
-    // Kerf (decision 5001): the face's surface over the face's parameters [uf1, uf2] x [vf1, vf2], carried on straight past
+    // Kerf (decision 5301): the face's surface over the face's parameters [uf1, uf2] x [vf1, vf2], carried on straight past
     // each bound it is enlarged at (not at a point), by the length given or the face's larger size there, and not across
     // the axis of a surface of revolution (a cone's, a sphere's or a torus's: the lines would cross there)
     private static bool ExtendAllStraight(ref Surface s, ref bool isV1degen, ref bool isV2degen, double uf1, double uf2,
@@ -3251,7 +3354,7 @@ internal static class OffsetTool
         return true;
     }
 
-    // Kerf (decision 5001): a straight continuation that reaches its axis ends in a point there: a pole of the surface, made a
+    // Kerf (decision 5301): a straight continuation that reaches its axis ends in a point there: a pole of the surface, made a
     // degenerate edge of the enlarged face, as the surface's own pole was
     private static void MarkPoles(Surface s, ref bool isV1degen, ref bool isV2degen)
     {
@@ -3405,7 +3508,7 @@ internal static class OffsetTool
     //=================================================================================================
 
     /// <summary>
-    /// Kerf (decision 5003): whether carrying <paramref name="face"/> on past <paramref name="edge"/> as a mitred offset does
+    /// Kerf (decision 5303): whether carrying <paramref name="face"/> on past <paramref name="edge"/> as a mitred offset does
     /// (straight past the bounds of its parameters, along each iso's tangent there; its own surface within them) is its
     /// straight mitre: the face is flat, or straight across the edge (a cylinder's or cone's lines, a ruled face's), or the
     /// edge is an iso on a bound of the face's parameters and the iso across it is square to it there (so the face is carried
@@ -3471,7 +3574,7 @@ internal static class OffsetTool
                || (straightU && Monotone(uv.Select(q => q.Y)) && Ruled(basis, true));
 
         // A surface of revolution carried on past the edge towards its axis (a sphere above its equator, say): its tangent cone,
-        // which the offset doesn't yet build right (decision 5003: a solid of the wrong size, or not valid), refused
+        // which the offset doesn't yet build right (decision 5303: a solid of the wrong size, or not valid), refused
         bool TowardsItsAxis(Vector3D[] across, bool past)
         {
             Surface b = basis is global::Kerf.Geometry.OffsetSurface o ? o.BasisSurface : basis;
@@ -3528,13 +3631,26 @@ internal static class OffsetTool
     }
 
     /// <summary>
-    /// Kerf (decision 5001): a mitred offset's faces are carried on straight past their bounds (the owner's decision 9), and
+    /// Kerf (decision 5301): a mitred offset's faces are carried on straight past their bounds (the owner's decision 9), and
     /// these say at which bounds of its parameters a face meets another face at an edge that isn't tangent: where an
     /// analytic face (a cylinder or cone round its axis, a sphere, a torus) is curved across such a bound it is carried on
     /// straight there, as a B-spline, and elsewhere it keeps its own surface.
     /// </summary>
     public sealed record StraightBounds(bool UFirst, bool ULast, bool VFirst, bool VLast)
     {
+        /// <summary>
+        /// The offset's tolerance (decision 5306): a face carried on straight that has no exact B-spline is approximated within
+        /// the confusion tolerance, else within this, said; nought: within the confusion tolerance only.
+        /// </summary>
+        public double Tolerance { get; init; }
+
+        /// <summary>
+        /// Whether a face that can't be carried on straight exactly stops the offset (decision 5306: Kerf's public offsets,
+        /// which report it as <c>offset.mitre-not-straight</c>), or is carried on as OCCT carries it (the engine called
+        /// directly, as OCCT's own tests and Draw's scripts call it).
+        /// </summary>
+        public bool Strict { get; init; }
+
         /// <summary>Whether the bound after (or before) the face's parameters in U (or V) is carried on straight.</summary>
         public bool At(bool inU, bool after) => inU ? (after ? ULast : UFirst) : (after ? VLast : VFirst);
 
@@ -3543,11 +3659,11 @@ internal static class OffsetTool
     }
 
     /// <summary>
-    /// Kerf (decision 5001): the bounds of <paramref name="f"/>'s parameters (as <see cref="EnLargeFace"/> takes them) on
+    /// Kerf (decision 5301): the bounds of <paramref name="f"/>'s parameters (as <see cref="EnLargeFace"/> takes them) on
     /// which lies an edge of it that the analysis finds convex or concave, for <see cref="EnLargeFace"/>'s straight
     /// continuation.
     /// </summary>
-    public static StraightBounds Straight(in Face f, Analyse analyse, double offset = 0)
+    public static StraightBounds Straight(in Face f, Analyse analyse, double offset = 0, double tolerance = 0)
     {
         // Where the offset faces part: convex edges outwards, concave inwards (at the others they overlap, and meet within
         // the faces, so nothing need be carried on)
@@ -3591,7 +3707,7 @@ internal static class OffsetTool
             vFirst |= pts.All(q => On(q.Y, vf1, s.IsVPeriodic, s.IsVPeriodic ? s.VPeriod : 0));
             vLast |= pts.All(q => On(q.Y, vf2, s.IsVPeriodic, s.IsVPeriodic ? s.VPeriod : 0));
         }
-        return new StraightBounds(uFirst, uLast, vFirst, vLast);
+        return new StraightBounds(uFirst, uLast, vFirst, vLast) { Tolerance = tolerance };
     }
 
     /// <summary>
@@ -3784,7 +3900,7 @@ internal static class OffsetTool
         bool theEnlargeVlast = enlargeVlast;
         if (straight is not null)
         {
-            // Kerf (decision 5001): a face that closes on itself across a seam is never carried on across it. OCCT's
+            // Kerf (decision 5301): a face that closes on itself across a seam is never carried on across it. OCCT's
             // continuation of a whole turn (a surface approximated as a B-spline, closed only within its approximation)
             // runs on round the same turn; a straight one would leave it, and the face would no longer close
             BrepTools.DetectClosedness(f, out bool seamU, out bool seamV);
@@ -3816,10 +3932,17 @@ internal static class OffsetTool
         s.ParameterBounds(out double us1, out double us2, out double vs1, out double vs2);
         if (straight is not null)
         {
-            // Kerf (decision 5001): a face whose curves' box isn't read (an edge of no extent at a pole carried on to its
-            // axis) is bounded by its surface where that is bounded
-            (uf1, uf2) = (Max(uf1, us1), Min(uf2, us2));
-            (vf1, vf2) = (Max(vf1, vs1), Min(vf2, vs2));
+            // Kerf (decision 5301): a face whose curves' box isn't read (an edge of no extent at a pole carried on to its
+            // axis) is bounded by its surface where that is bounded; not in a periodic direction, where the face's range
+            // may run across the surface's seam (review 1's SHOULD 6: a cylinder's quarter centred on its seam was cut in half)
+            if (!s.IsUPeriodic)
+            {
+                (uf1, uf2) = (Max(uf1, us1), Min(uf2, us2));
+            }
+            if (!s.IsVPeriodic)
+            {
+                (vf1, vf2) = (Max(vf1, vs1), Min(vf2, vs2));
+            }
         }
         double coeff;
         if (extensionMode == 1)
