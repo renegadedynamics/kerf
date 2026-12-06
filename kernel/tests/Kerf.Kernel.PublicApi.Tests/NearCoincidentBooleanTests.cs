@@ -49,6 +49,13 @@ public class NearCoincidentBooleanTests
         Result<Built<Shape>> fuse = BooleanOperations.Fuse([a], [b]);
         Assert.True(fuse.IsSuccess, fuse.Error?.Message);
         Assert.Equal(whole + cut, Volume(fuse), 0.01 * cut);
+        // Each says its tolerance grew from the inputs' 1e-7 (decision 5605): to d / 2 at 1e-3 and 1e-4, 5000 and 500
+        // times; at 1e-5, 50 times, it isn't said
+        if (d >= 1e-4)
+        {
+            Assert.Contains(common.Diagnostics, w => w.Code == BooleanOperations.ToleranceGrown && !w.IsError);
+            Assert.Contains(fuse.Diagnostics, w => w.Code == BooleanOperations.ToleranceGrown && !w.IsError);
+        }
     }
 
     // Of radius 1, 1e-4 apart, the check's refusal makes it again with its crossings held apart, which is right
@@ -135,5 +142,21 @@ public class NearCoincidentBooleanTests
         Result<Built<Shape>> cut = BooleanOperations.Cut([a], [b]);
         Assert.True(cut.IsSuccess);
         Assert.Equal(0, Volume(cut));
+    }
+
+    // An ordinary Boolean says nothing of its tolerance (decision 5605)
+    [Fact]
+    public void An_ordinary_cut_and_fuse_say_nothing_of_their_tolerance()
+    {
+        Shape block = Solid.Box(100, 60, 20).Value.Shape;
+        Shape hole = Solid.Cylinder(5, 40, new Frame3D(new Point3D(30, 30, -10), Direction3D.UnitZ)).Value.Shape;
+        Shape boss = Solid.Cylinder(3, 5, new Frame3D(new Point3D(70, 30, 20), Direction3D.UnitZ)).Value.Shape;
+        Shape ball = Solid.Sphere(8, new Frame3D(new Point3D(100, 60, 20), Direction3D.UnitZ)).Value.Shape;
+        foreach (Result<Built<Shape>> made in new[] { BooleanOperations.Cut([block], [hole]), BooleanOperations.Fuse([block], [boss]),
+                                                       BooleanOperations.Cut([block], [ball]) })
+        {
+            Assert.True(made.IsSuccess);
+            Assert.DoesNotContain(made.Diagnostics, w => w.Code == BooleanOperations.ToleranceGrown);
+        }
     }
 }

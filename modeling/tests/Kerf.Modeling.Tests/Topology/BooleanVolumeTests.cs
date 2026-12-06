@@ -174,5 +174,8 @@ public class BooleanVolumeTests
         Result<Part> common = a.Common(b);
         Assert.True(common.IsSuccess, common.Error?.Message);
         Assert.Equal(whole - cut, common.Value.Volume, 0.01 * cut);
+        // and says its tolerance grew far past its inputs' (kernel decision 5605)
+        Assert.Contains(common.Diagnostics, d => d.Code == BooleanOperations.ToleranceGrown && !d.IsError);
+        Assert.DoesNotContain(a.Subtract(new Part(new Pos(50, 0, 0) * new Sphere(10))).Diagnostics, d => d.Code == BooleanOperations.ToleranceGrown);
     }
 }
