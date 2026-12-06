@@ -1,10 +1,14 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Diagnostics;
+using System.Globalization;
+using Kerf.Construction;
 using Kerf.Engine.Exchange.Brep;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Tools;
 using Kerf.Exchange;
+using Kerf.Geometry;
 using Kerf.Measurement;
 using Kerf.Topology;
 
@@ -88,50 +92,153 @@ public class BrepReadLimitsTests
     // ---- An item's power (decision 5106) ----
 
     [Theory]
-    [InlineData(2_200)]
-    [InlineData(2_600)]
-    public void An_item_to_a_power_past_a_thousand_is_refused_as_the_table_is_read(int copies)
+    [InlineData(1_000)]
+    [InlineData(1_001)]
+    [InlineData(1_000_000)]
+    public void A_shape_moved_many_times_by_one_placement_is_read_back_as_Kerf_wrote_it(int moves)
     {
-        // Review 1's M1, walkpow: 22 KB at 2,200 copies read for 35 to 48 s within every default limit, each item
-        // composed working out its turn to the power 2^30 + 1, which no count saw; at 2,600 refused by the walk's count.
-        // Now refused at the table's first factor, before any walk, text and binary alike
-        string text = HostileBrep.WalkPower(copies, (1 << 30) + 1);
-        foreach (byte[] data in new[] { HostileBrep.Bytes(text), HostileBrep.Binary(text) })
+        // Review 2's S1: a shape moved 1,001 times by the same placement holds one item to the power 1,001, which Kerf's
+        // own writer writes (as OCCT's does) and round 2's bound refused. Read back alike, text and binary, whatever the power
+        Shape shape = Primitives.Box(10, 10, 10).Value.Shape;
+        var move = new Placement(Transform3D.Translation(new Vector3D(1, 0, 0)));
+        for (int i = 0; i < moves; i++)
         {
-            long allocated = GC.GetAllocatedBytesForCurrentThread();
-            Result<Shape> read = Read(data);
-            Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 20_000_000);
-            Assert.Equal("exchange.malformed", read.Error!.Code.Value);
-            Assert.Equal(3, Value(read.Error, "placement"));
-            Assert.Equal((1L << 30) + 1, Value(read.Error, "power"));
-            Assert.Contains("to the power 1073741825", read.Error.Message, StringComparison.Ordinal);
+            shape = shape.Moved(move);
+        }
+
+        Assert.Equal(moves, shape.Placement.FirstPower());
+        foreach (bool binary in new[] { false, true })
+        {
+            var options = new BrepWriteOptions { Binary = binary };
+            var written = new MemoryStream();
+            Assert.True(Brep.Write(shape, written, options).IsSuccess);
+            Result<Shape> read = Read(written.ToArray());
+            Assert.True(read.IsSuccess, read.Error?.Message);
+            Assert.Equal(moves, read.Value.Placement.FirstPower());
+            Assert.Equal(shape.Placement.Transformation.TranslationPart, read.Value.Placement.Transformation.TranslationPart);
+            var again = new MemoryStream();
+            Assert.True(Brep.Write(read.Value, again, options).IsSuccess);
+            Assert.Equal(written.ToArray(), again.ToArray());
         }
     }
 
-    [Fact]
-    public void Powers_up_to_a_thousand_either_way_are_read_and_past_it_refused()
+    [Theory]
+    [InlineData(2_200)]
+    [InlineData(2_600)]
+    public void Items_to_large_powers_are_counted_by_their_bits_and_refused_by_the_walks_count(int copies)
     {
-        Assert.True(Read(HostileBrep.WalkPower(10, 1_000)).IsSuccess);
-        Assert.True(Read(HostileBrep.WalkPower(10, -1_000)).IsSuccess);
-        Assert.Equal(1_001, Value(Read(HostileBrep.WalkPower(10, 1_001)).Error!, "power"));
-        Assert.Equal(-1_001, Value(Read(HostileBrep.WalkPower(10, -1_001)).Error!, "power"));
-        Assert.Equal(1_001, Value(Read(HostileBrep.Binary(HostileBrep.WalkPower(10, 1_001))).Error!, "power"));
+        // Review 1's M1, walkpow: 22 KB at 2,200 copies read for 35 to 48 s within every default limit, each item
+        // composed working out its turn to the power 2^30 + 1 in 31 rounds, which the counts took as one. Counted by the
+        // power's bits now, the table that makes its chain of 700 (each product copying the chain so far, every item of it
+        // a power worked out again) is past its limit already, text and binary alike
+        string text = HostileBrep.WalkPower(copies, (1 << 30) + 1);
+        Diagnostic table = Refused(() => Read(text), "MaxPlacementItems");
+        Assert.Equal(Value(table, "count"), Value(Refused(() => Read(HostileBrep.Binary(text)), "MaxPlacementItems"), "count"));
+
+        // And with the table's limit raised, the walk is refused before it starts
+        var tableRaised = new ReadLimits { MaxPlacementItems = long.MaxValue };
+        Diagnostic walk = Refused(() => Read(text, tableRaised), "MaxWalkSteps");
+        Diagnostic binary = Refused(() => Read(HostileBrep.Binary(text), tableRaised), "MaxWalkSteps");
+        Assert.Contains("check every sub-shape's placement for a scale", walk.Message, StringComparison.Ordinal);
+        Assert.Equal(Value(walk, "count"), Value(binary, "count"));
+
+        // The check's steps: each of the chain's 700 items weighs 31 where a power of one weighs 1
+        Assert.InRange(CheckSteps(text), 25 * CheckSteps(HostileBrep.WalkPower(copies, 1)), 32 * CheckSteps(HostileBrep.WalkPower(copies, 1)));
+    }
+
+    // The steps decision 5101's check for a scale is charged, read unbounded through the engine's reader
+    private static long CheckSteps(string text)
+    {
+        BrepTools.Read(out Shape shape, new StringReader(text));
+        using OperationContext.Scope scope = BrepReadBudget.Enter(long.MaxValue, long.MaxValue);
+        return BrepReadBudget.Current!.ExplorationSteps(shape.Located(new Placement()), [ShapeType.Vertex, ShapeType.Edge, ShapeType.Face, ShapeType.Solid]).Steps;
+    }
+
+    [Fact]
+    public void Powers_are_read_whatever_their_size_and_refused_only_past_what_an_item_holds()
+    {
+        // Round 2 refused past 1,000 either way; any power an item holds is read now
+        foreach (int power in new[] { 1_000, -1_000, 1_001, -1_001, 1_000_000, int.MaxValue, -int.MaxValue })
+        {
+            Assert.True(Read(HostileBrep.WalkPower(10, power, chain: 20)).IsSuccess, power.ToString(CultureInfo.InvariantCulture));
+        }
+
+        Assert.True(Read(HostileBrep.Binary(HostileBrep.WalkPower(10, 1_001, chain: 20))).IsSuccess);
 
         // A datum meeting itself adds the powers: two factors of 600 make one item to the power 1,200
         string box = HostileBrep.Root(HostileBrep.Box(), "+1 2");
         Result<Shape> merged = Read(HostileBrep.WithLocations(box, [HostileBrep.Move(1), HostileBrep.P([(1, 600), (1, 600)])]));
-        Assert.Equal("exchange.malformed", merged.Error!.Code.Value);
-        Assert.Equal(2, Value(merged.Error, "placement"));
-        Assert.Equal(1_200, Value(merged.Error, "power"));
+        Assert.Equal(1_200, merged.Value.Placement.FirstPower());
 
-        // An item to a power raised again multiplies them, past an int too, refused before it is made
+        // An item raised again multiplies the powers, worked out in 64 bits: past the 2^31 - 1 an item holds it is refused
+        // before it is made, where the engine would wrap it in 32 bits without a word
         box = HostileBrep.Root(HostileBrep.Box(), "+1 3");
         Result<Shape> twice = Read(HostileBrep.WithLocations(box, [HostileBrep.Move(1), HostileBrep.P([(1, 1_000)]), HostileBrep.P([(2, 2)])]));
-        Assert.Equal(3, Value(twice.Error!, "placement"));
-        Assert.Equal(2_000, Value(twice.Error!, "power"));
+        Assert.Equal(2_000, twice.Value.Placement.FirstPower());
         Result<Shape> wide = Read(HostileBrep.WithLocations(box, [HostileBrep.Move(1), HostileBrep.P([(1, 1_000)]), HostileBrep.P([(2, int.MaxValue)])]));
-        Assert.Equal(1_000L * int.MaxValue, Value(wide.Error!, "power"));
-        Assert.True(Read(HostileBrep.WithLocations(box, [HostileBrep.Move(1), HostileBrep.P([(1, 500)]), HostileBrep.P([(2, -2)])])).IsSuccess);
+        Assert.Equal("exchange.malformed", wide.Error!.Code.Value);
+        Assert.Equal(3, Value(wide.Error, "placement"));
+        Assert.Equal(1_000L * int.MaxValue, Value(wide.Error, "power"));
+        Assert.Contains("to the power 2147483647000", wide.Error.Message, StringComparison.Ordinal);
+        Result<Shape> least = Read(HostileBrep.WithLocations(HostileBrep.Root(HostileBrep.Box(), "+1 2"), [HostileBrep.Move(1), HostileBrep.P([(1, int.MinValue)])]));
+        Assert.Equal(int.MinValue, Value(least.Error!, "power"));
+
+        // And where a datum meets itself past it: int.MaxValue and one
+        Result<Shape> sum = Read(HostileBrep.WithLocations(HostileBrep.Root(HostileBrep.Box(), "+1 2"), [HostileBrep.Move(1), HostileBrep.P([(1, int.MaxValue), (1, 1)])]));
+        Assert.Equal(2, Value(sum.Error!, "placement"));
+        Assert.Equal(1L + int.MaxValue, Value(sum.Error!, "power"));
+        Result<Shape> other = Read(HostileBrep.WithLocations(HostileBrep.Root(HostileBrep.Box(), "+1 2"), [HostileBrep.Move(1), HostileBrep.P([(1, 1), (1, int.MaxValue)])]));
+        Assert.Equal(1L + int.MaxValue, Value(other.Error!, "power"));
+    }
+
+    [Theory]
+    [InlineData(2.0)]
+    [InlineData(0.5)]
+    public void A_scale_raised_past_what_a_number_holds_is_refused_at_the_root_and_below_it(double factor)
+    {
+        // Review 1's infscale: a scale of 2 (or a half) to the power 2,000, infinite (or zero). Round 2 refused it for the
+        // power; read now, at the root it can't be made part of the geometry, and below it it is a scale Kerf doesn't
+        // take, said without a value where it isn't a number a value holds (it threw out of the read)
+        string[] locations = [HostileBrep.M(factor, 0, 0, 0, 0, factor, 0, 0, 0, 0, factor, 0), HostileBrep.P([(1, 2_000)])];
+        Result<Shape> root = Read(HostileBrep.Root(HostileBrep.WithLocations(HostileBrep.Box(), locations), "+1 2"));
+        Result<Shape> below = Read(HostileBrep.ShellPlacedBy(locations, 2));
+        Assert.Equal("exchange.malformed", root.Error!.Code.Value);
+        Assert.Equal("exchange.malformed", below.Error!.Code.Value);
+        Assert.Contains("with a scale", below.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_walks_own_composition_at_64_levels_is_counted_by_the_powers_it_makes()
+    {
+        // Review 2's nested composition: 64 compounds, every reference placed by one of 64 entries A^(k − j), so each place
+        // composes one item whose power is its path's sum, up to 64k. Each such composition is charged the bits of the
+        // most the powers along the way can reach, so the count grows with the powers' bits as the work does
+        long small = CheckSteps(HostileBrep.Nested(64, 4, 64)), large = CheckSteps(HostileBrep.Nested(64, 4, 1 << 24));
+        Assert.InRange(large, 3 * small, 32 * small);
+
+        // Read, the deepest place holding one item to the power its path adds up to
+        string nested = HostileBrep.Nested(64, 4, 1 << 24);
+        Result<Shape> read = Read(nested);
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        long deepest = 0;
+        for (var vertices = new Explorer(read.Value, ShapeType.Vertex); vertices.More(); vertices.Next())
+        {
+            deepest = Math.Max(deepest, Math.Abs((long)vertices.Current().Placement.FirstPower()));
+        }
+
+        Assert.InRange(deepest, 64L * ((1 << 24) - 63), 72L << 24);
+        Assert.Equal("exchange.limit-exceeded", Read(nested, new ReadLimits { MaxWalkSteps = large - 1 }).Error!.Code.Value);
+        Assert.True(Read(nested, new ReadLimits { MaxWalkSteps = large + 100_000 }).IsSuccess);
+
+        // At the default limit, review 2's widest (2^16 paths, a level of 11), at powers its count reaches fastest: refused
+        // before the walk, with little allocated, where it walked for 22 s at round 2's bound
+        Refused(() => Read(HostileBrep.Nested(64, 16, 1 << 24)), "MaxWalkSteps", 20_000_000);
+
+        // Past what an item holds, the walk refuses its composition rather than wrap it: 64 levels of about 2^26 pass 2^31
+        Result<Shape> past = Read(HostileBrep.Nested(64, 4, 1 << 26), new ReadLimits { MaxWalkSteps = long.MaxValue });
+        Assert.Equal("exchange.malformed", past.Error!.Code.Value);
+        Assert.True(Value(past.Error, "power") > int.MaxValue);
+        Assert.Contains("compose an item to the power", past.Error.Message, StringComparison.Ordinal);
     }
 
     // ---- The walks (decision 5101) ----
@@ -306,13 +413,16 @@ public class BrepReadLimitsTests
     }
 
     [Fact]
-    public void Below_the_root_a_scale_a_little_off_one_is_said_as_a_turn_written_short()
+    public void Below_the_root_a_scale_a_little_off_one_is_refused_as_a_scale_that_may_be_a_turn_written_short()
     {
-        // Rigid but for a scale past the tolerance: likely a turn written short, and said so; a scale of 2 is said as one
+        // Rigid but for a uniform scale past the tolerance: a real scale more often than a turn written short, whose
+        // rounding seldom lengthens every column alike (review 2's N1), so said as the scale it is, and that it may be
+        // such a turn; a scale of 2 is said as the scale alone
         double k = 1 + 5e-9;
         Result<Shape> near = Read(HostileBrep.ShellPlaced(k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0));
         Assert.Equal("exchange.malformed", near.Error!.Code.Value);
-        Assert.Contains("a turn written to fewer than ten significant digits", near.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("with a scale of 1.000000005,", near.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("may also be a turn written to fewer than ten significant digits", near.Error.Message, StringComparison.Ordinal);
         Assert.True(near.Error.TryGetValue("scale", out double scale));
         Assert.Equal(k, scale, 15);
 
@@ -391,6 +501,7 @@ public class BrepReadLimitsTests
         { "face", 50 }, { "face", 700 },
         { "walkpow", 50 }, { "walkpow", 1_500 },
         { "walkpow-binary", 50 }, { "walkpow-binary", 1_500 },
+        { "nested", 50 }, { "nested", 1_500 },
     };
 
     // Each walk made long by raising its limits far past the data, so Cancel lands in it
@@ -401,9 +512,11 @@ public class BrepReadLimitsTests
         "listed" => (HostileBrep.Bytes(HostileBrep.Listed(300)), new ReadLimits { MaxWalkSteps = long.MaxValue }),
         "curves" => (HostileBrep.Bytes(HostileBrep.Curves(40_000, longPlacements: false)), new ReadLimits { MaxWalkSteps = long.MaxValue }),
         "face" => (HostileBrep.Bytes(HostileBrep.OrphanFace(20_000, 20_000, v1: true)), new ReadLimits { MaxWalkSteps = long.MaxValue }),
-        // review 1's walkpow at the powers' bound: 991 costs the most rounds of any power within it
-        "walkpow" => (HostileBrep.Bytes(HostileBrep.WalkPower(3_000, 991)), new ReadLimits { MaxWalkSteps = long.MaxValue }),
-        "walkpow-binary" => (HostileBrep.Binary(HostileBrep.WalkPower(3_000, 991)), new ReadLimits { MaxWalkSteps = long.MaxValue }),
+        // review 1's walkpow at the power 2^30 + 1, 31 rounds an item, deaf for minutes before
+        "walkpow" => (HostileBrep.Bytes(HostileBrep.WalkPower(3_000, (1 << 30) + 1)), new ReadLimits { MaxWalkSteps = long.MaxValue, MaxPlacementItems = long.MaxValue }),
+        "walkpow-binary" => (HostileBrep.Binary(HostileBrep.WalkPower(3_000, (1 << 30) + 1)), new ReadLimits { MaxWalkSteps = long.MaxValue, MaxPlacementItems = long.MaxValue }),
+        // review 2's composition at 64 levels, each place an item to a power of up to about 2^30
+        "nested" => (HostileBrep.Bytes(HostileBrep.Nested(64, 16, 1 << 24)), new ReadLimits { MaxWalkSteps = long.MaxValue }),
         _ => throw new ArgumentOutOfRangeException(nameof(walk)),
     };
 
@@ -413,21 +526,26 @@ public class BrepReadLimitsTests
     {
         // Each of these took seconds to minutes, and each but the table's ignored Cancel. Heard within tens of
         // milliseconds on this PC under load; a loaded machine can hold the reading thread off for longer now and then,
-        // so a read that stops late is tried again, twice: a walk deaf to Cancel runs on for seconds every time
+        // so a read that stops late is tried again, twice: a walk deaf to Cancel runs on for seconds every time. A read
+        // that went on past the Cancel and then finished, rather than throwing, didn't hear it, however soon it ended
+        // (review 2's N3: the table, read whole in about 1.2 s, could finish inside the time allowed): only a Cancel asked
+        // within the last moments of a read may be met by its end
         (byte[] data, ReadLimits limits) = Long(walk);
-        long latency = long.MaxValue;
-        for (int attempt = 0; attempt < 3 && latency > 1_000; attempt++)
+        (long latency, bool heard) = (long.MaxValue, false);
+        for (int attempt = 0; attempt < 3 && !Heard(latency, heard); attempt++)
         {
-            latency = CancelLatency(data, limits, afterMilliseconds);
+            (latency, heard) = CancelLatency(data, limits, afterMilliseconds);
         }
 
-        Assert.InRange(latency, long.MinValue, 1_000);
+        Assert.True(Heard(latency, heard), FormattableString.Invariant($"stopped {latency} ms after Cancel was asked, {(heard ? "hearing it" : "finishing without it")}"));
     }
 
-    // How long after Cancel was asked the read stopped, by hearing it or by finishing; negative where it finished before
-    // the Cancel was asked (nothing left to hear). The time is taken as the read stops, before the ask is looked at, so a
-    // Cancel asked as the read finishes can't fail it (review 1's N1)
-    private static long CancelLatency(byte[] data, ReadLimits limits, int afterMilliseconds)
+    private static bool Heard(long latency, bool heard) => latency <= (heard ? 1_000 : 50);
+
+    // How long after Cancel was asked the read stopped, and whether by hearing it or by finishing; negative where it
+    // finished before the Cancel was asked (nothing left to hear). The time is taken as the read stops, before the ask is
+    // looked at, so a Cancel asked as the read finishes can't fail it (review 1's N1)
+    private static (long Latency, bool Heard) CancelLatency(byte[] data, ReadLimits limits, int afterMilliseconds)
     {
         using var cancel = new CancellationTokenSource();
         var time = Stopwatch.StartNew();
@@ -445,19 +563,20 @@ public class BrepReadLimitsTests
             }
         }, null, afterMilliseconds, Timeout.Infinite);
 
+        bool heard = false;
         try
         {
             Read(data, limits, cancel.Token);
         }
         catch (OperationCanceledException)
         {
-            // heard
+            heard = true;
         }
 
         long stopped = time.ElapsedMilliseconds;
         timer.Change(Timeout.Infinite, Timeout.Infinite);
         long when = Interlocked.Read(ref asked);
-        return when == long.MaxValue ? -1 : stopped - when;
+        return (when == long.MaxValue ? -1 : stopped - when, heard);
     }
 
     [Fact]

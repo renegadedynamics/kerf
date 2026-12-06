@@ -237,6 +237,36 @@ internal static partial class HostileBrep
         return Appended(text, [compound], "+1 0");
     }
 
+    /// <summary>
+    /// Review 2's nested composition: <paramref name="levels"/> compounds nested, the innermost listing the box, the lowest
+    /// <paramref name="twos"/> listing the one below twice, the next <paramref name="fan"/> times and the rest once. Every
+    /// reference, the box's sub-shapes' too, is placed by one of 64 entries, each a turn to the power
+    /// <paramref name="power"/> − j (j from 0 to 63), so each place composes one item whose power is its path's sum: a
+    /// datum meeting itself at every level.
+    /// </summary>
+    public static string Nested(int levels, int twos, int power, int fan = 1)
+    {
+        double a = 0.7 / Math.Sqrt(14);
+        var locations = new List<string> { M(Math.Cos(0.7), -Math.Sin(0.7), 0, 0, Math.Sin(0.7), Math.Cos(0.7), 0, 0, 0, 0, 1, a) };
+        locations.AddRange(Enumerable.Range(0, 64).Select(j => P([(1, power - j)])));
+        int next = 0;
+        int Next() => 2 + (next++ % 64);
+        var (head, count, lines) = Table(WithLocations(Box(), locations));
+        for (int i = 0; i < lines.Count - 1; i++)
+        {
+            if (RefsLine().IsMatch(lines[i].Trim()))
+            {
+                lines[i] = Reference().Replace(lines[i], x => $"{x.Groups[1].Value}{x.Groups[2].Value} {Next()}");
+            }
+        }
+
+        string text = head + $"TShapes {count}\n" + string.Join('\n', lines) + "\n";
+        var compounds = Enumerable.Range(0, levels)
+            .Select(i => "Co\n\n1100000\n" + string.Concat(Enumerable.Range(0, i < twos ? 2 : i == twos ? fan : 1).Select(_ => $"+{levels - i + 1} {Next()} ")) + "*")
+            .ToList();
+        return Appended(text, compounds, "+1 0");
+    }
+
     /// <summary>A turn about (1, 2, 3) by 0.7 radians and a move, each number written to <paramref name="digits"/> significant digits.</summary>
     public static double[] TurnWritten(int digits)
     {
@@ -263,14 +293,17 @@ internal static partial class HostileBrep
     public static string RootPlaced(params double[] m) => Root(WithLocations(Box(), [M(m)]), "+1 1");
 
     /// <summary>The box's shell placed in its solid by the matrix.</summary>
-    public static string ShellPlaced(params double[] m)
+    public static string ShellPlaced(params double[] m) => ShellPlacedBy([M(m)], 1);
+
+    /// <summary>The box's shell placed in its solid by placement <paramref name="location"/> of the table given.</summary>
+    public static string ShellPlacedBy(IReadOnlyList<string> locations, int location)
     {
-        string box = WithLocations(Box(), [M(m)]);
+        string box = WithLocations(Box(), locations);
         var (head, count, lines) = Table(box);
         int shellRef = count - First(box, "Sh") + 1;
         int at = lines.FindIndex(l => l.Trim() == $"+{shellRef} 0 *");
         Assert.True(at >= 0);
-        lines[at] = $"+{shellRef} 1 *";
+        lines[at] = $"+{shellRef} {location} *";
         return head + $"TShapes {count}\n" + string.Join('\n', lines) + "\n";
     }
 
