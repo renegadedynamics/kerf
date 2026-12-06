@@ -33,6 +33,8 @@
     <None Include="RWStl\Inputs\*.stl" CopyToOutputDirectory="PreserveNewest" />
     <!-- A user's parts, saved just before a small part was fused onto a large one (unit 13A) -->
     <None Include="UserCases\*.step" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Parts written by Kerf.Modeling, a spline prism and a loft, whose splines the tests damage (lane U2, decision 5701) -->
+    <None Include="STEPControl\Inputs\*.stp" CopyToOutputDirectory="PreserveNewest" />
     <!-- Native OCCT's STEP parser on the corpus's STEP files and on the hostile and mutated inputs of
          tools/steprec/gen-cases.py (cases.pack.gz), recorded by tools/steprec (unit 8P) -->
     <EmbeddedResource Include="StepFile\Recordings\steprec-corpus.txt.gz" LogicalName="StepFile.steprec-corpus.txt.gz" />
