@@ -178,4 +178,39 @@ public class BooleanVolumeTests
         Assert.Contains(common.Diagnostics, d => d.Code == BooleanOperations.ToleranceGrown && !d.IsError);
         Assert.DoesNotContain(a.Subtract(new Part(new Pos(50, 0, 0) * new Sphere(10))).Diagnostics, d => d.Code == BooleanOperations.ToleranceGrown);
     }
+
+    private static Part Issue(string name)
+    {
+        using Stream stream = typeof(BooleanVolumeTests).Assembly.GetManifestResourceStream("Topology.Issues." + name)!;
+        return new Part(Importers.ImportBrep(stream).Value);
+    }
+
+    // A rowing sensor's smooth jacket (a loft through 28 periodic splines, 4 faces) less its core (a 4-face "pebble"), both read
+    // from BREP as the model wrote them: the performance repros' finding 6 (7 December 2026). At 20cff4121 the cut took 42 s and
+    // failed, its result check finding "the point (121, -9.4747623, 28.802053) and others, on the tool's face inside the
+    // object, aren't on its boundary". Bisection puts the fix at a7e1a7f66, kernel decision 9501: the classifier proves its
+    // ray's crossings with B-spline faces, where its intersector had missed one. The result is two solids, the jacket and a
+    // sliver of 9.1; its volume is the jacket's less their common part, and agrees with its own mesh at a deflection of 0.001
+    // (2.18 million triangles, 162176.659) within that deflection times its area (22975.3)
+    [Fact]
+    public void A_lofted_jacket_less_its_core_read_from_brep_is_right()
+    {
+        Part jacket = Issue("front-loft.brep"), core = Issue("pebble.brep");
+        Result<Part> cut = jacket.Subtract(core);
+        Assert.True(cut.IsSuccess, cut.Error?.Message);
+        Assert.DoesNotContain(cut.Diagnostics, static d => d.IsError);
+        Part result = cut.Value;
+        Assert.True(result.IsValid);
+        Assert.Equal(10, result.Faces().Count);
+        double[] solids = [.. result.Solids().Select(static s => s.Volume).Order()];
+        Assert.Equal(2, solids.Length);
+        Assert.Equal(9.118, solids[0], 0.01);
+        Assert.Equal(162169.857, solids[1], 0.01);
+
+        const double meshVolume = 162176.659, area = 22975.3, deflection = 0.001;
+        Assert.InRange(result.Volume, meshVolume - (area * deflection), meshVolume + (area * deflection));
+        Result<Part> common = jacket.Common(core);
+        Assert.True(common.IsSuccess, common.Error?.Message);
+        Assert.Equal(jacket.Volume - common.Value.Volume, result.Volume, 1e-6 * result.Volume);
+    }
 }
