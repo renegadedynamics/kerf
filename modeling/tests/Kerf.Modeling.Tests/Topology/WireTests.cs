@@ -39,6 +39,36 @@ public class WireTests
         Assert.Single(ellipse.Wires());
     }
 
+    // Stitch adds the other wire's edges in its order, each meeting the wire so far: one whose first edge is away from this
+    // wire fails, naming that edge, where its edge was left out and the rest stitched on (decision 13401)
+    [Fact]
+    public void StitchFailsOnAnEdgeThatDoesNotMeet()
+    {
+        var self = Polyline(new(0, 0, 0), new(1, 0, 0));
+        var other = Polyline(new(5, 0, 0), new(3, 0, 0), new(1, 0, 0));
+        var ex = Assert.Throws<ModelingException>(() => self.Stitch(other));
+        var error = ex.Diagnostics.First(d => d.Code.Value == "construction.disconnected-wire");
+        Assert.True(error.TryGetValue("edge", out var index));
+        Assert.Equal(1, index);
+        Assert.Contains("Wire.Connect", error.Message);
+        // The other way round, each edge meets the wire so far
+        Assert.Equal(3, other.Stitch(self).Edges().Count);
+    }
+
+    // Wire.Combine connects edges in any order into as many wires as they make, leaving none out
+    [Fact]
+    public void CombineKeepsEveryEdge()
+    {
+        Edge[] square = [Edge.MakeLine(new(0, 0, 0), new(10, 0, 0)), Edge.MakeLine(new(10, 10, 0), new(0, 10, 0)),
+                         Edge.MakeLine(new(10, 0, 0), new(10, 10, 0)), Edge.MakeLine(new(0, 10, 0), new(0, 0, 0))];
+        var one = Wire.Combine(square);
+        Assert.Single(one);
+        Assert.Equal(4, one[0].Edges().Count);
+        var two = Wire.Combine([.. square, Edge.MakeLine(new(20, 0, 0), new(30, 0, 0))]);
+        Assert.Equal(2, two.Count);
+        Assert.Equal(5, two.Sum(w => w.Edges().Count));
+    }
+
     [Fact]
     public void Chamfer2D()
     {
