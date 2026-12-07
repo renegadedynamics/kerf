@@ -3,11 +3,6 @@
 using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
-using Kerf.Engine.Construction.Api;
-using Kerf.Engine.Extrema;
-using Kerf.Engine.Geometry.Bounds;
-using Kerf.Engine.Measurement;
-using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
@@ -33,7 +28,7 @@ internal static partial class FilletLimits
     /// bend towards the plane, or where the curve's kind isn't one of those (an offset curve, a parabola, a hyperbola: never
     /// made by Kerf's modelling, and left to the algorithm as before).
     /// </summary>
-    private static List<FilletBend> CurveBend(Shape shape, Neighbours neighbours, Edge edge, Face plane, Face wall, Direction3D up, int contour)
+    private static List<FilletBend> CurveBend(Neighbours neighbours, Edge edge, Face plane, Face wall, Direction3D up, int contour)
     {
         if (Tool.Degenerated(edge))
         {
@@ -101,7 +96,7 @@ internal static partial class FilletLimits
         else if (constant is null)
         {
             // Any other wall: where the ball touches it
-            bends.Add(new FilletBend(edge, radius, Math.Tan(theta / 2), tolerance, false, contour, new WallJudge(curve, edge, wall, up, side, ball, peaks, first, last, [.. shape.AllFaces().Where(f => !f.IsSame(plane))])));
+            bends.Add(new FilletBend(edge, radius, Math.Tan(theta / 2), tolerance, false, contour, new WallJudge(curve, edge, wall, up, side, ball, peaks, first, last)));
         }
         return bends;
     }
@@ -298,9 +293,6 @@ internal static partial class FilletLimits
         private readonly double _first, _last;
         private readonly double _uMin, _uMax, _vMin, _vMax;
         private readonly double? _constant;
-        private readonly Face[] _faces = [];
-        private Box[]? _boxes;
-        private readonly Dictionary<int, ExtPF> _extrema = [];
 
         // A wall that curves the same everywhere on the ball's side, by 1/radius: Reach is r/radius and the limit the radius
         private WallJudge(double radius)
@@ -316,10 +308,9 @@ internal static partial class FilletLimits
         public static WallJudge Constant(double radius) => new(radius);
         private double? _limit;
 
-        public WallJudge(EdgeCurveAdaptor curve, Edge edge, Face wall, Direction3D up, Direction3D side, int ball, List<PlanarCurvature.Peak> peaks, double first, double last, Face[] faces)
+        public WallJudge(EdgeCurveAdaptor curve, Edge edge, Face wall, Direction3D up, Direction3D side, int ball, List<PlanarCurvature.Peak> peaks, double first, double last)
         {
             _side = side;
-            _faces = faces;
             _curve = curve;
             _wall = new FaceSurfaceAdaptor(wall);
             _pcurve = Tool.CurveOnSurface(edge, wall, out _, out _)!;
@@ -463,11 +454,11 @@ internal static partial class FilletLimits
         // less the speed of its centre along the edge, as a share of the edge's, seen in the plane (the contact's cusp, where the
         // centres stop running on and turn back: what ends a fillet of one radius, and what a wall that curves back under the
         // plane brings on while its curvature at the contact is still mild, as a loft pinched below the top); and, where the ball
-        // reaches into the wall's face anywhere further than its radius, one and the share it reaches in (the ball cutting into
-        // the wall away from its contact). Infinity where no contact is found on the wall's face
+        // comes nearer the wall than its radius anywhere along the section its contact is on, one and the share it reaches in
+        // (the ball cutting into the wall away from its contact: other faces aren't searched, the wall's own section is). Infinity where no contact is found on the wall's face
         private double At(double r, double t, bool clear)
         {
-            Located here = Locate(r, t);
+            Located here = Locate(r, t, clear);
             if (here.Kind != LocatedKind.Found)
             {
                 return double.PositiveInfinity;
@@ -525,62 +516,21 @@ internal static partial class FilletLimits
             {
                 return double.PositiveInfinity;
             }
-            if (clear && Nearest(here.Centre, r) is { } nearest && nearest < r * (1 - 1e-6))
+            if (clear && here.Nearest < r * (1 - 1e-6))
             {
-                value = Math.Max(value, 1 + (r - nearest) / r);
+                value = Math.Max(value, 1 + (r - here.Nearest) / r);
             }
             return value;
         }
 
-        // The least distance from a point within r of them to the solid's faces (all but the plane), at points inside them where
-        // the distance is least (their extrema): a ball cutting into the wall away from its contact, or into a face beside it (a
-        // loft pinched below the top bows its sides in, beside the corner as well as in it). Null where no face has one
-        private double? Nearest(Point3D point, double r)
-        {
-            if (_boxes is null)
-            {
-                _boxes = new Box[_faces.Length];
-                for (int i = 0; i < _faces.Length; i++)
-                {
-                    var box = new Box();
-                    Bounds.Add(_faces[i], ref box);
-                    _boxes[i] = box;
-                }
-            }
-            double least = double.PositiveInfinity;
-            for (int i = 0; i < _faces.Length; i++)
-            {
-                if (_boxes[i].IsVoid || _boxes[i].Enlarged(r).IsOut(point))
-                {
-                    continue;
-                }
-                if (!_extrema.TryGetValue(i, out ExtPF? extrema))
-                {
-                    extrema = new ExtPF();
-                    extrema.Initialize(_faces[i], ExtFlag.ExtFlag_MIN);
-                    _extrema[i] = extrema;
-                }
-                extrema.Perform(new MakeVertex(point).Vertex(), _faces[i]);
-                if (!extrema.IsDone)
-                {
-                    continue;
-                }
-                for (int j = 1; j <= extrema.ExtCount; j++)
-                {
-                    least = Math.Min(least, Math.Sqrt(extrema.SquareDistance(j)));
-                }
-            }
-            return double.IsFinite(least) ? least : null;
-        }
-
         private enum LocatedKind { Found, Failed }
 
-        private readonly record struct Located(LocatedKind Kind, Point3D Centre, double Value, Point3D Edge)
+        private readonly record struct Located(LocatedKind Kind, Point3D Centre, double Value, Point3D Edge, double Nearest = double.PositiveInfinity)
         {
             public static Located Failed => new(LocatedKind.Failed, default, double.PositiveInfinity, default);
         }
 
-        private Located Locate(double r, double t)
+        private Located Locate(double r, double t, bool clear = false)
         {
             _curve.D0(t, out Point3D e);
             _pcurve.D1(t, out Point2D uv, out Vector2D duv);
@@ -648,7 +598,20 @@ internal static partial class FilletLimits
                         }
                     }
                     (double u, double v) = At(x);
-                    return Contact(u, v, sr) is { } at ? new Located(LocatedKind.Found, at.Centre, r * at.BallCurvature, e) : Located.Failed;
+                    if (Contact(u, v, sr) is not { } at)
+                    {
+                        return Located.Failed;
+                    }
+
+                    // The ball against the wall along the same section, edge to far side, where a wall pinched below the contact
+                    // would meet it again
+                    double nearest = double.PositiveInfinity;
+                    for (int j = 0; clear && j <= 64; j++)
+                    {
+                        (double su, double sv) = At(w0 + (far - w0) * j / 64);
+                        nearest = Math.Min(nearest, _wall.Value(su, sv).DistanceTo(at.Centre));
+                    }
+                    return new Located(LocatedKind.Found, at.Centre, r * at.BallCurvature, e, nearest);
                 }
                 (a, previous) = (b, next);
             }
