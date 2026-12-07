@@ -307,6 +307,26 @@ internal static partial class HostileBrep
         return head + $"TShapes {count}\n" + string.Join('\n', lines) + "\n";
     }
 
+    /// <summary>
+    /// The box with its shell listing its first face <paramref name="names"/> times, ten to a line, in place of its six faces
+    /// (Swarf's FreeCAD round 8 and review 8: one entry of the table naming millions of sub-shapes, about 7 bytes each).
+    /// </summary>
+    public static string Wide(int names)
+    {
+        string box = Box();
+        int at = box.LastIndexOf("\nSh\n", StringComparison.Ordinal);
+        int flags = box.IndexOf('\n', box.IndexOf('\n', at + 4) + 1);
+        int end = box.IndexOf('*', flags);
+        string[] first = box[(flags + 1)..end].Split([' ', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        var list = new StringBuilder(names * (first[0].Length + first[1].Length + 2));
+        for (int i = 0; i < names; i++)
+        {
+            list.Append(first[0]).Append(' ').Append(first[1]).Append(i % 10 == 9 ? '\n' : ' ');
+        }
+
+        return box[..(flags + 1)] + list + box[end..];
+    }
+
     /// <summary>Compounds of compounds of the box, a hundred wide, <paramref name="levels"/> deep, the root scaled by 2.</summary>
     public static string ScaledCopies(int levels)
     {

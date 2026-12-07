@@ -924,6 +924,7 @@ internal class Curve2dSet
     /// <summary>
     /// Reads a set written by <see cref="Write"/>, adding its curves (frozen) to this one. Writes "Not a Curve2d
     /// table" to the console, as OCCT does, if the text doesn't start with "Curve2ds".
+    /// (In a read through <c>Kerf.Exchange.Brep.Read</c>, the line is kept for the read's failure instead, decision 6204.)
     /// </summary>
     public void Read(TextReader IS, ProgressRange progress = default)
     {
@@ -932,7 +933,7 @@ internal class Curve2dSet
         bool isRead = StreamUtilities.ReadWord(IS, buffer);
         if (!isRead || StreamUtilities.CString(buffer) != "Curve2ds")
         {
-            Console.Out.Write("Not a Curve2d table" + "\n");
+            BrepReadBudget.Say("Not a Curve2d table");
             return;
         }
 

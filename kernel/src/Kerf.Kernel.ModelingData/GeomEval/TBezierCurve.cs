@@ -244,7 +244,7 @@ internal sealed class TBezierCurve : BoundedCurve3D
         }
         for (int i = weights.Lower(); i <= weights.Upper(); ++i)
         {
-            if (weights.Value(i) <= 0.0)
+            if (!(weights.Value(i) > 0.0 && weights.Value(i) < double.PositiveInfinity))
             {
                 throw new ConstructionErrorException("GeomEval_TBezierCurve: all weights must be > 0");
             }

@@ -1,0 +1,21 @@
+# The port's own values in the known items of this test's replay (decision 5006), compared exactly in place of native's.
+# Written by KERF_TAPE_SNAPSHOT=1, never by hand: review the diff of every refresh in its commit.
+item	open wire #13
+	open arcs #13 Intersection open result offset 0.4224769780559734 result: port 42 lines, SHA-256 622A6D69A771D55B; native 42 lines, SHA-256 0BAA44217B80A8CC
+	open arcs #13 Intersection open result offset -0.2277777867348174 result: port 42 lines, SHA-256 6E2FB6829411D976; native 42 lines, SHA-256 DEED2848DA9ADC69
+	tape: replays as recorded, to step 1279
+item	open wire #29
+	open arcs #29 Intersection open result offset -12.02101728247429 done: port False; native True
+	tape: replays as recorded, to step 2409
+item	open wire #56
+	open polyline #56 Intersection open result offset 4.766645017364892 result: port 42 lines, SHA-256 0A7C37D99114EE7C; native 42 lines, SHA-256 62BBA99BF5223D2C
+	tape: replays as recorded, to step 4623
+item	open wire #102
+	open polyline #102 Arc open result offset 8.00619259838634 result: port 42 lines, SHA-256 24268B4CD6437B3C; native 42 lines, SHA-256 37C09E233E15E572
+	tape: replays as recorded, to step 8199
+item	open wire #108
+	open polyline #108 Intersection open result offset 5.166557350663576 result: port 42 lines, SHA-256 59A88289CBDA3DE6; native 42 lines, SHA-256 A1A5DD046CE30773
+	tape: replays as recorded, to step 8638
+item	open wire #142
+	open polyline #142 Arc open result offset 4.03651368694672 result: port 42 lines, SHA-256 6B52E7C8F4C56681; native 42 lines, SHA-256 8989D65844AF3155
+	tape: replays as recorded, to step 11145

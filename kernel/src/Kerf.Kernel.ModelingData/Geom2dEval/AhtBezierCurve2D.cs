@@ -444,7 +444,7 @@ internal sealed class AhtBezierCurve2D : BoundedCurve2D
         }
         for (int idx = weights.Lower(); idx <= weights.Upper(); ++idx)
         {
-            if (weights.Value(idx) <= 0.0)
+            if (!(weights.Value(idx) > 0.0 && weights.Value(idx) < double.PositiveInfinity))
             {
                 throw new ConstructionErrorException("Geom2dEval_AHTBezierCurve: all weights must be > 0");
             }

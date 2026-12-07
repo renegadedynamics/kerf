@@ -14,7 +14,7 @@ public sealed partial class BSplineCurve3D
     /// <summary>A B-spline curve from its poles, knots and multiplicities (all indexed from 0), its degree, whether it is
     /// periodic, and its weights (empty: not rational).</summary>
     /// <exception cref="ArgumentException">The data don't make a B-spline (OCCT's conditions: the multiplicities' sum, the
-    /// knots increasing, the weights positive, the degree from 1 to <see cref="MaxDegree"/>).</exception>
+    /// knots increasing, the weights positive and finite, the degree from 1 to <see cref="MaxDegree"/>).</exception>
     public BSplineCurve3D(ReadOnlySpan<Point3D> poles, ReadOnlySpan<double> knots, ReadOnlySpan<int> multiplicities, int degree,
                           bool periodic = false, ReadOnlySpan<double> weights = default)
         : this(GeometryArrays.Checked(GeometryArrays.Of(poles), GeometryArrays.Of(knots), GeometryArrays.Of(multiplicities), degree, periodic,
@@ -42,7 +42,7 @@ public sealed partial class BezierCurve3D
 {
     /// <summary>A Bézier curve from its poles (indexed from 0) and its weights (empty: not rational).</summary>
     /// <exception cref="ArgumentException">Fewer than two poles, more than <see cref="MaxDegree"/> + 1, or a weight not
-    /// positive.</exception>
+    /// positive and finite.</exception>
     public BezierCurve3D(ReadOnlySpan<Point3D> poles, ReadOnlySpan<double> weights = default)
         : this(GeometryArrays.Checked(GeometryArrays.Of(poles), weights.IsEmpty ? null : GeometryArrays.Of(weights),
                                       static (p, w) => w is null ? new BezierCurve3D(p) : new BezierCurve3D(p, w)))
@@ -53,7 +53,7 @@ public sealed partial class BezierCurve3D
 public sealed partial class BezierCurve2D
 {
     /// <summary>A 2D Bézier curve from its poles (indexed from 0) and its weights (empty: not rational).</summary>
-    /// <exception cref="ArgumentException">Fewer than two poles, too many, or a weight not positive.</exception>
+    /// <exception cref="ArgumentException">Fewer than two poles, too many, or a weight not positive and finite.</exception>
     public BezierCurve2D(ReadOnlySpan<Point2D> poles, ReadOnlySpan<double> weights = default)
         : this(GeometryArrays.Checked(GeometryArrays.Of(poles), weights.IsEmpty ? null : GeometryArrays.Of(weights),
                                       static (p, w) => w is null ? new BezierCurve2D(p) : new BezierCurve2D(p, w)))
@@ -88,7 +88,7 @@ public sealed partial class BezierSurface
 {
     /// <summary>A Bézier surface from its poles (rows along U, columns along V) and weights (an empty grid: not
     /// rational).</summary>
-    /// <exception cref="ArgumentException">Fewer than two poles in a direction, too many, or a weight not positive.</exception>
+    /// <exception cref="ArgumentException">Fewer than two poles in a direction, too many, or a weight not positive and finite.</exception>
     public BezierSurface(Grid<Point3D> poles, Grid<double> weights = default)
         : this(Make(GeometryArrays.Of(poles), weights.IsEmpty ? null : GeometryArrays.Of(weights)))
     {

@@ -41,18 +41,21 @@ public class ReliabilityTests
         Assert.Equal(1000 - Math.PI * 4 * 10, (box - cylinder).Volume, 3);
     }
 
-    // reliability.md's island 3: a loft from a square to a circle, every edge chamfered. OCCT fails at its top corners, where
-    // the side faces turn tangent; Kerf's own construction builds it, proved (kernel decision 2179). Its 11 to 14 s can pass
-    // the default limit of 20 s on a loaded machine, so the option raises it, and the layer passes it on (kernel decision 2185)
+    // reliability.md's island 3: a loft from a square to a circle, every edge chamfered by 0.05. ChFi3d failed at its top
+    // corners on Windows, where the side faces turn tangent, and Kerf's own construction built it (740.8526; kernel decision
+    // 2179); a 2D intersection there lost its crossings after one failed solve (upstream 3270746444), most likely a solve
+    // that failed on Windows' arithmetic alone. Since kernel decision 6003 ChFi3d builds it itself on all three, valid, its contacts at the length:
+    // 740.85236, the figure Linux and macOS gave. The limit is raised as the construction may still run on a loaded machine
+    // (kernel decision 2185)
     [Fact]
-    public void A_lofts_chamfer_that_OCCT_cant_build_is_built()
+    public void A_lofts_chamfer_is_built_by_ChFi3d_on_every_platform()
     {
         Kerf.Topology.Shape shape = Loft();
         var made = Ops.Chamfer(shape, shape.Edges(), 0.05, options: new Ops.ChamferOptions { TimeLimit = TimeSpan.FromMinutes(10) });
         Assert.True(made.IsSuccess, made.Error?.ToString());
         Kerf.Topology.Shape chamfered = (Kerf.Topology.Shape)made.Value!;
         Assert.True(Kerf.Healing.HealingOperations.Validate(chamfered).IsValid);
-        Assert.Equal(740.8526, chamfered.Volume, 3);
+        Assert.Equal(740.85236, chamfered.Volume, 5);
     }
 
     // The loft's chamfer at 0.0105, with a limit of a second: the layer's failure names the limit and how to change it, and

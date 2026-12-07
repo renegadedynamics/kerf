@@ -412,7 +412,7 @@ public sealed partial class BezierSurface : BoundedSurface
             int row = poleWeights.LowerRow();
             while (row <= poleWeights.UpperRow())
             {
-                if (poleWeights[row, col] <= Constants.Resolution())
+                if (!RationalWeights.IsAllowed(poleWeights[row, col]))
                 {
                     throw Refusal.Argument(new ConstructionErrorException());
                 }
@@ -677,7 +677,7 @@ public sealed partial class BezierSurface : BoundedSurface
         int index = cPoleWeights.Lower();
         while (index <= cPoleWeights.Upper())
         {
-            if (cPoleWeights[index] <= Constants.Resolution())
+            if (!RationalWeights.IsAllowed(cPoleWeights[index]))
             {
                 throw Refusal.Argument(new ConstructionErrorException());
             }
@@ -775,7 +775,7 @@ public sealed partial class BezierSurface : BoundedSurface
         int index = cPoleWeights.Lower();
         while (index <= cPoleWeights.Upper())
         {
-            if (cPoleWeights[index] <= Constants.Resolution())
+            if (!RationalWeights.IsAllowed(cPoleWeights[index]))
             {
                 throw Refusal.Argument(new ConstructionErrorException());
             }
@@ -1035,7 +1035,7 @@ public sealed partial class BezierSurface : BoundedSurface
     internal void SetPole(int uIndex, int vIndex, in Point3D p, double weight)
     {
         CheckMutable();
-        if (weight <= Constants.Resolution())
+        if (!RationalWeights.IsAllowed(weight))
         {
             throw Refusal.Argument(new ConstructionErrorException("Geom_BezierSurface::SetPole"));
         }
@@ -1147,7 +1147,7 @@ public sealed partial class BezierSurface : BoundedSurface
     internal void SetWeight(int uIndex, int vIndex, double weight)
     {
         CheckMutable();
-        if (weight <= Constants.Resolution())
+        if (!RationalWeights.IsAllowed(weight))
         {
             throw Refusal.Argument(new ConstructionErrorException("Geom_BezierSurface::SetWeight"));
         }
@@ -1211,7 +1211,7 @@ public sealed partial class BezierSurface : BoundedSurface
         i = cPoleWeights.Lower();
         while (i <= cPoleWeights.Upper())
         {
-            if (cPoleWeights[i] <= Constants.Resolution())
+            if (!RationalWeights.IsAllowed(cPoleWeights[i]))
             {
                 throw Refusal.Argument(new ConstructionErrorException());
             }
@@ -1255,7 +1255,7 @@ public sealed partial class BezierSurface : BoundedSurface
         i = cPoleWeights.Lower();
         while (i <= cPoleWeights.Upper())
         {
-            if (cPoleWeights[i] <= Constants.Resolution())
+            if (!RationalWeights.IsAllowed(cPoleWeights[i]))
             {
                 throw Refusal.Argument(new ConstructionErrorException());
             }

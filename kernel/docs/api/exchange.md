@@ -45,8 +45,20 @@ public static class Gltf   // and ThreeMf.Write, Obj.Read: the same shape
 public static class Brep
 {
     public static Result<Shape> Read(Stream stream, ReadLimits? limits = null, CancellationToken cancellationToken = default);
+    public static Result<Shape> Read(Stream stream, ReadLimits? limits, BrepBudget? budget, CancellationToken cancellationToken = default);   // decision 6202
     public static Result Write(Shape shape, Stream stream, BrepWriteOptions? options = null);   // text or binary, with or without triangles
+    public static DiagnosticCode RootScaled { get; }           // exchange.root-scaled: a root's scale made part of the geometry (warning, decision 6205)
 }
+
+public sealed class BrepBudget                                  // what several BREP reads may make and walk together (decision 6202)
+{
+    public BrepBudget(long placementItems, long walkSteps, long subShapes);
+    public long PlacementItems { get; }  public long WalkSteps { get; }  public long SubShapes { get; }   // left
+    public long PlacementItemsUsed { get; }  public long WalkStepsUsed { get; }  public long SubShapesUsed { get; }
+    public BrepCount? Exceeded { get; }                         // the allowance that refused the last read, if the budget did
+}
+
+public enum BrepCount { PlacementItems, WalkSteps, SubShapes }
 
 public sealed record ModelNode
 {
@@ -77,6 +89,7 @@ public sealed record ReadLimits                                 // hostile input
     public long MaxExpandedShapes { get; init; } = 2_000_000;   // STEP, and BREP's scaled root: sub-shapes copied for a scale (decisions 7003, 5102)
     public long MaxPlacementItems { get; init; } = 2_000_000;   // BREP: items its table of placements makes (decision 5100)
     public long MaxWalkSteps { get; init; } = 200_000_000;      // BREP: steps of walks its listings make long (decision 5101)
+    public long MaxSubShapes { get; init; } = 10_000_000;       // BREP: sub-shapes its table of shapes lists (decision 6201)
 }
 
 public sealed record StepReadOptions { public ReadLimits Limits { get; init; } = ReadLimits.Default; public bool Heal { get; init; } = true;
@@ -128,6 +141,14 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   `MaxWalkSteps` bounds the time alike whatever the powers; an item's power past the 2,147,483,647 either way it holds,
   which OCCT wraps without a word, is `exchange.malformed` with `power` (and `placement` where the table makes it)
   (decision 5106). A root scaled past what the geometry holds is `exchange.malformed`, never an exception.
+  The sub-shapes its table of shapes lists, each built as it is read, are counted as they are read, in every entry,
+  used or not, and refused past `MaxSubShapes` (decision 6201); Cancel is heard within one entry of the table (decision
+  6203). Reads sharing a `BrepBudget` are bounded together by what is left of its placement items, walk steps and
+  sub-shapes, each charged what it counted, which the budget reports; a read refused by the budget rather than its own
+  limits says so, with what was left as its `limit`, and the budget's `Exceeded` names the allowance (decision 6202). A
+  root placed with a scale is made part of the geometry with the warning `exchange.root-scaled` and its `scale`, which
+  the refusal of its copy past `MaxExpandedShapes` gives too (decision 6205). Nothing is written to the console: a line
+  OCCT's reader prints ("Not a TShape table") is given in the failure (decision 6204).
 - **Writers take the mesh or tree they write.** Each mesh writer (STL, 3MF, OBJ, glTF) takes a `TriangleMesh`
   (meshing.md, decision 4801), as a part of a `ModelNode` (or, for STL, alone), and writes it as it is: its triangles in
   its order on its points in its order, each to the format's precision, so the bytes written are the mesh a caller
@@ -199,6 +220,7 @@ public static Task<Result<ModelNode>> ReadAsync(Stream stream, StepReadOptions? 
 public static Task<Result<ModelNode>> ReadAsync(string path, …);                                                // Step: the file opened before the task
 public static Task<Result> WriteAsync(ModelNode model, Stream stream, StepWriteOptions? options = null, …);    // Step, Gltf, ThreeMf, Obj (two streams)
 public static Task<Result<Shape>> ReadAsync(Stream stream, ReadLimits? limits = null, CancellationToken cancellationToken = default);   // Brep
+public static Task<Result<Shape>> ReadAsync(Stream stream, ReadLimits? limits, BrepBudget? budget, CancellationToken cancellationToken = default);   // Brep
 public static Task<Result> WriteAsync(Shape shape, Stream stream, BrepWriteOptions? options = null, CancellationToken cancellationToken = default);
 public static Task<Result<TriangleMesh>> ReadAsync(Stream stream, StlReadOptions? options = null, …);           // Stl; Gltf's gives a ModelNode
 ```
