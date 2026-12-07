@@ -52,7 +52,7 @@ public sealed record UnifyOptions
 - `Validate` returns a report, not a `Result`: an invalid shape is a finding, not a failed operation.
 - **What `Fix` can't fix is a failure** (decision 1742): `result.invalid`, with the shapes left invalid, carrying what fixing
   did for `TryGetInvalid`, as it may be as good as the shape can be made. `FixOptions.CheckResult = false` leaves the check out.
-- **`Unify` never moves a boundary** (decision 5904): where merging faces changed a solid's volume (or, holding no solid,
+- **`Unify` never moves a boundary on spheres made turned** (decision 5904): where merging such faces changed a solid's volume (or, holding no solid,
   the faces' area) by more than the shape's largest tolerance and the linear tolerance over the faces merged, it fails
   `healing.unify-failed`, with what it made for `TryGetInvalid`.
 - **Diagnostics:** `result.invalid`, `healing.sewing-failed`, `healing.unify-failed`,
