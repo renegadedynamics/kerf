@@ -1022,10 +1022,10 @@ public static class BooleanVolumes
 
     // How large a part of a result's size its tolerance, grown by the Boolean, may be before nothing can be shown of it (decision
     // 5902): a hemisphere of radius 100 fused with its copy 1e-4 along (1, 1, 1) had its edges and vertices at 199, 0.8 of its
-    // box's diagonal, a third of it missing, and passed with only `boolean.tolerance-grown`. A hundredth: OCCT's corpus has results
-    // of tolerances up to twice their size that pass, from inputs whose tolerance was as large; grown by the Boolean, past 300
-    // times its inputs', none past this
-    private const double LooseOfSize = 1e-2;
+    // box's diagonal, a third of it missing, and passed with only `boolean.tolerance-grown`. A tenth: a hole along y through a
+    // sphere of radius 1, fused with its copy 1e-5 along (0, 1, 1), grew a vertex to 0.055, 2% of its size, and is right; OCCT's
+    // corpus has results of tolerances up to twice their size that pass, from inputs whose tolerance was as large
+    private const double LooseOfSize = 0.1;
 
     // A result whose tolerance the Boolean grew past 300 times its inputs' and past a hundredth of its size: refused, as no point
     // of it is known to within its size (decision 5902). Only the tolerances are measured, and the box only past that growth
