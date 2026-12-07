@@ -48,10 +48,11 @@ public class BooleanVolumeTests
         Shape made = WithVertexTolerance(cylinder, 1e-4), cleaned = WithVertexTolerance(cylinder, 5);
 
         // What the test stands on. The clean, the cylinder whole with a vertex of 5, passed the check until kernel decision
-        // 9602, as its tolerance hid every point; it now can't be shown right, and the layer's rule of decision 2277 is the
-        // second guard
+        // 9602, as its tolerance hid every point; it then couldn't be shown right, and since kernel decision 5903 it is proved
+        // wrong, a cut that removed nothing saying the inputs don't overlap, its points inside the tool asked by the inputs'
+        // tolerance; the layer's rule of decision 2277 is the second guard
         Assert.NotNull(BooleanVolumes.Check(BooleanVolumeRule.Cut, [cylinder], [tool], made, 0));
-        Assert.Contains("can't be shown right", BooleanVolumes.Check(BooleanVolumeRule.Cut, [cylinder], [tool], cleaned, 0)?.Message, StringComparison.Ordinal);
+        Assert.Contains("is wrong", BooleanVolumes.Check(BooleanVolumeRule.Cut, [cylinder], [tool], cleaned, 0)?.Message, StringComparison.Ordinal);
         Assert.True(cleaned.Validate().IsValid);
 
         // The result is wrong whichever is asked, and the Boolean is made again for it
