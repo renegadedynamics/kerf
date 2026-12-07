@@ -964,22 +964,21 @@ public static class BooleanOperations
             bool done = operation.IsDone && !operation.HasErrors;
             if (done && options.Simplify)
             {
-                // The simplification only tidies: where it moved a valid result's boundary, the result as made is returned, and
-                // it's that one the check judges; where what it made isn't valid, that is what's judged, and fails, as before, as
-                // the result as made may be what's wrong: a ball cut by a torus, the ball moved 0.01 along the tube, was 36% out
-                // as made, and invalid simplified (decision 5904)
+                // The simplification only tidies: where it moved the boundary of a valid result into another valid one, the result
+                // as made is returned, and it's that one the check judges. Where either isn't valid, the simplified one is judged,
+                // as before: a ball cut by a torus, the ball moved 0.01 along the tube, was 36% out as made and invalid simplified,
+                // and a sphere with a hole cut by its copy 1e-3 along (1, 1, 1) was invalid as made and right simplified
+                // (decision 5904)
                 Shape made = operation.InternalShape();
                 History? madeHistory = operation.InternalHistory() is { } history ? new History(history) : null;
                 operation.SimplifyResult();
-                if (!Unified.Kept(made, operation.InternalShape(), InputsTolerance(operation) + options.FuzzyValue)
-                    && Validity.Problem(operation.InternalShape(), "The simplified result") is null)
+                // Both measured frozen, as published: the unifier copied the result as made at its entry, so it's done with
+                made.TShape()?.FreezeGraph();
+                if (!Unified.Kept(made, operation.Shape(), InputsTolerance(operation) + options.FuzzyValue)
+                    && Validity.Problem(operation.Shape(), "The simplified result") is null && Validity.Problem(made, "The result as made") is null)
                 {
                     unsimplified = true;
-                    return new EngineOutcome(done, () =>
-                    {
-                        made.TShape()?.FreezeGraph();
-                        return made;
-                    }, madeHistory, operation.GetReport());
+                    return new EngineOutcome(done, () => made, madeHistory, operation.GetReport());
                 }
             }
             return new EngineOutcome(done, operation.Shape, done ? operation.History() : null, operation.GetReport());
