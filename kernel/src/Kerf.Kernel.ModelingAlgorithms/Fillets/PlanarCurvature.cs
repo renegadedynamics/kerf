@@ -136,13 +136,33 @@ internal static class PlanarCurvature
         }
         Bernstein numerator = 2.0 * (f.Derivative() * g) - 3.0 * (f * g.Derivative());
 
-        var candidates = new List<double> { 0.0, 1.0 };
+        var candidates = new List<double>();
         int budget = Budget;
         numerator.Roots(0, 1, candidates, ref budget, 0);
-        double scale = g.Largest();
+        Bernstein weight = Bernstein.Of(pw);
+
+        // The ends by the end formula, which divides only by the first leg of the polygon: from F and G there, a tight end of a
+        // rational arc with extreme weights read as a vanishing speed, and was taken from inside, far looser (review 1 of this
+        // lane: an end of radius 1.75e-7 read as 2.1e-3)
+        double polygon = 0;
+        for (int i = 0; i < p; i++)
+        {
+            polygon += Math.Sqrt((px[i + 1] / pw[i + 1] - px[i] / pw[i]) * (px[i + 1] / pw[i + 1] - px[i] / pw[i]) + (py[i + 1] / pw[i + 1] - py[i] / pw[i]) * (py[i + 1] / pw[i + 1] - py[i] / pw[i]));
+        }
+        foreach (bool atStart in new[] { true, false })
+        {
+            if (End(px, py, pw, atStart, polygon) is { } kappa)
+            {
+                found.Add((atStart ? 0.0 : 1.0, kappa));
+            }
+            else
+            {
+                candidates.Add(atStart ? 0.0 : 1.0);
+            }
+        }
         foreach (double t in candidates)
         {
-            if (Curvature(f, g, t, scale) is { } kappa)
+            if (Curvature(f, g, weight, t, polygon) is { } kappa)
             {
                 found.Add((t, kappa));
             }
@@ -150,27 +170,51 @@ internal static class PlanarCurvature
         return found;
     }
 
-    // κ = F / G^{3/2}. Where the arc's speed vanishes (two poles together at an end), from just inside: the curve's own limit
-    private static double? Curvature(Bernstein f, Bernstein g, double t, double scale)
+    // The curvature at an end of a rational Bézier arc of degree n (towards the left of (x, y)): ((n − 1)/n)·(w₀w₂/w₁²)·
+    // (ΔP₀ × ΔP₁)/|ΔP₀|³, and its mirror at the other end. Null where the end's first leg is nothing (two poles together)
+    private static double? End(double[] hx, double[] hy, double[] w, bool atStart, double polygon)
     {
-        double gt = g.At(t);
-        if (gt <= 1e-20 * scale)
+        int n = w.Length - 1;
+        int i0 = atStart ? 0 : n, i1 = atStart ? 1 : n - 1, i2 = atStart ? 2 : n - 2;
+        double x0 = hx[i0] / w[i0], y0 = hy[i0] / w[i0], x1 = hx[i1] / w[i1], y1 = hy[i1] / w[i1], x2 = hx[i2] / w[i2], y2 = hy[i2] / w[i2];
+        double ax = x1 - x0, ay = y1 - y0, bx = x2 - x1, by = y2 - y1;
+        double leg = Math.Sqrt(ax * ax + ay * ay);
+        if (!(leg > 1e-12 * polygon))
         {
+            return null;
+        }
+        // Travelling into the arc from its end: at the far end the turn is seen running backwards, so its sign flips
+        double cross = (ax * by - ay * bx) * (atStart ? 1 : -1);
+        return (n - 1.0) / n * (w[i0] * w[i2] / (w[i1] * w[i1])) * cross / (leg * leg * leg);
+    }
+
+    // κ = F / G^{3/2}. Where the arc's speed vanishes, against the polygon's length, a scale-free test (|c′| = √G / W²), from
+    // just inside: the curve's own limit
+    private static double? Curvature(Bernstein f, Bernstein g, Bernstein weight, double t, double polygon)
+    {
+        bool Vanishes(double at)
+        {
+            double w = weight.At(at);
+            return !(Math.Sqrt(g.At(at)) / (w * w) > 1e-10 * polygon);
+        }
+        if (Vanishes(t))
+        {
+            bool found = false;
             for (double step = 1e-9; step <= 1e-3; step *= 10)
             {
                 double inside = t < 0.5 ? t + step : t - step;
-                gt = g.At(inside);
-                if (gt > 1e-20 * scale)
+                if (!Vanishes(inside))
                 {
-                    t = inside;
+                    (t, found) = (inside, true);
                     break;
                 }
             }
-            if (gt <= 1e-20 * scale)
+            if (!found)
             {
                 return null;
             }
         }
+        double gt = g.At(t);
         return f.At(t) / (gt * Math.Sqrt(gt));
     }
 

@@ -228,4 +228,24 @@ public class FilletSplineBendTests
         Assert.True(past.Error.TryGetValue(DiagnosticValue.Limit, out double most));
         Assert.Equal(r, most, 1e-12);
     }
+
+    [Theory]
+    [InlineData(new double[] { 1, 1e4, 1, 1, 1e-4, 1 })]
+    [InlineData(new double[] { 1, 1e-6, 1e6, 1, 1, 1 })]
+    public void A_rational_arcs_ends_are_read_by_the_end_formula_however_extreme_its_weights(double[] weights)
+    {
+        // Review 1: weights with a range of 1e8 made the speed at an end look vanishing against the largest coefficient, and the
+        // curvature was read from inside, 12,000 times looser. At an end of degree n it's ((n−1)/n)·(w₀w₂/w₁²)·|ΔP₀ × ΔP₁|/|ΔP₀|³
+        Point3D[] poles = [new(-10, 0, 0), new(-8, 8, 0), new(-2, 12, 0), new(2, 12, 0), new(8, 8, 0), new(10, 0, 0)];
+        var arc = new BezierCurve3D(poles, weights);
+        double End(int i0, int i1, int i2)
+        {
+            Vector3D a = new(poles[i0], poles[i1]), b = new(poles[i1], poles[i2]);
+            return 0.8 * weights[i0] * weights[i2] / (weights[i1] * weights[i1]) * Math.Abs(a.Crossed(b).Z) / Math.Pow(a.Magnitude, 3);
+        }
+        double expected = Math.Max(End(0, 1, 2), End(5, 4, 3));
+        // The arc turns clockwise seen from +z: towards the side seen from -z
+        List<PlanarCurvature.Peak> peaks = PlanarCurvature.Peaks(new EdgeCurveAdaptor(new MakeEdge(arc).Edge()), 0, 1, Direction3D.UnitZ.Reversed())!;
+        Assert.Equal(expected, peaks.Max(static p => p.Curvature), expected * 1e-9);
+    }
 }

@@ -144,4 +144,84 @@ public class FilletSplineBendTests
         Assert.True(Fillet(loft, seed, 1.01 * limit).IsFailure);
         Assert.True(Fillet(loft, seed, 1.55).IsFailure);
     }
+
+    // Review 2's rolling-ball check: at points of the result's faces near the contour that lie on none of the original faces,
+    // the ball's centre p - r·n must be at distance r from the plane and from the nearest face along the contour
+    private static double BallError(Part original, Part made, double z, double r)
+    {
+        var near = original.Faces().Where(o => o.Edges().Any(e => Math.Abs(e.StartPoint().Z - z) < 1e-6 && Math.Abs(e.EndPoint().Z - z) < 1e-6)).ToList();
+        double worst = 0;
+        foreach (var f in made.Faces())
+        {
+            if (Math.Abs(f.Center().Z - z) > 3 * r)
+                continue;
+            for (int i = 1; i < 8; i++)
+                for (int j = 1; j < 8; j++)
+                {
+                    var p = f.PositionAt(i / 8.0, j / 8.0);
+                    if (f.DistanceTo(p) > 1e-7 || near.Min(o => o.DistanceTo(p)) < 1e-6)
+                        continue;
+                    var c = p - f.NormalAt(i / 8.0, j / 8.0) * r;
+                    worst = Math.Max(worst, Math.Max(Math.Abs(z - c.Z - r), Math.Abs(near.Min(o => o.DistanceTo(c)) - r)));
+                }
+        }
+        return worst;
+    }
+
+    [Theory]
+    [InlineData(5.0, 0.515, 0.5219)]
+    [InlineData(8.5, 0.170, 0.1753)]
+    public void A_loft_pinched_below_its_top_is_judged_where_its_sections_cross(double pinchAt, double low, double high)
+    {
+        // Review 1 of this lane: the outline lofted through itself pinched 3 in, at mid-height or near the top. Its wall overhangs
+        // the top (k 3.37 and 10.0 at the tightest point), and the planes square to the edge cross before they reach the ball's
+        // contact from ρ/k there, 0.5219 (0.1753), where the wall's own curvature is still mild: the judge said 1.971 (1.781), and
+        // ChFi3d built valid solids 12% off as rolling balls between, with the check on. The limit is ρ/k at the edge now, the less
+        // of it and the contact measured (decision 6103)
+        Sketch Pinch() => pinchAt == 5.0 ? Outline(5, 17, 12).Moved(new Location(new Vector3D(0, 0, 5))) : Outline(5, 18, 13).Moved(new Location(new Vector3D(0, 0, 8.5)));
+        IShape[] sections = pinchAt == 5.0
+            ? [Outline(), Pinch(), Outline().Moved(new Location(new Vector3D(0, 0, 10)))]
+            : [Outline(), Outline().Moved(new Location(new Vector3D(0, 0, 6))), Pinch(), Outline().Moved(new Location(new Vector3D(0, 0, 10)))];
+        Part loft = Loft(sections).Value;
+        Edge seed = TopAt(loft, 10)[0];
+        double limit = loft.Shape.FilletLimit([seed])!.Value;
+        Assert.InRange(limit, low, high);
+        foreach (double share in new[] { 0.5, 0.9 })
+        {
+            Result<Part> made = Fillet(loft, seed, share * limit);
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.True(BallError(loft, made.Value, 10, share * limit) < 1e-4);
+        }
+        Assert.True(Fillet(loft, seed, 1.01 * limit).IsFailure);
+        Assert.True(Fillet(loft, seed, 1.5).IsFailure);
+    }
+
+    [Fact]
+    public void A_half_bead_rim_takes_a_ball_of_half_its_tube()
+    {
+        // Review 1: a disc whose rim is a half bead (tube 2 about a circle of 8), its top through the tube's centre circle. The
+        // section's corner is a quarter disc with its flat on top: no ball over 1 touches both. ρ/k said 10; the wall's meridian is
+        // judged now (decision 6102)
+        Curve profile = new Curve().Add([new Polyline(new Point3D(0, 0, 10), new Point3D(0, 0, 0), new Point3D(8, 0, 0), new Point3D(8, 0, 8)),
+            new ThreePointArc(new Point3D(8, 0, 8), new Point3D(8 + Math.Sqrt(2), 0, 10 - Math.Sqrt(2)), new Point3D(10, 0, 10)),
+            new Line(new Point3D(10, 0, 10), new Point3D(0, 0, 10))]).Value;
+        Part disc = Revolve(MakeFace(profile).Value, Axis.Z).Value;
+        Edge rim = disc.Edges().First(e => Math.Abs(e.StartPoint().Z - 10) < 1e-7 && e.GeomType == GeomType.Circle);
+        Assert.InRange(disc.Shape.FilletLimit([rim])!.Value, 0.9999, 1.0);
+        Result<Part> made = Fillet(disc, rim, 0.9);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(BallError(disc, made.Value, 10, 0.9) < 1e-4);
+        Assert.True(Fillet(disc, rim, 1.01).IsFailure);
+    }
+
+    [Fact]
+    public void The_limits_of_a_bezier_with_a_double_end_pole_fail_loudly_rather_than_throw()
+    {
+        // Review 1: FilletSizeLimit and MaxFillet threw from ChFi3d's contour; Fillet itself fails loudly there
+        Edge curve = Edge.MakeBezier([new Point3D(-10, 0, 0), new Point3D(-10, 0, 0), new Point3D(0, 12, 0), new Point3D(10, 0, 0)]);
+        Part plate = Extrude(MakeFace(new IShape[] { curve, new Polyline([new Point3D(10, 0, 0), new Point3D(10, -20, 0), new Point3D(-10, -20, 0), new Point3D(-10, 0, 0)]) }).Value, 10).Value;
+        Edge[] top = [.. TopAt(plate, 10).Where(e => e.GeomType != GeomType.Line)];
+        Assert.Null(plate.Shape.FilletSizeLimit(top));
+        Assert.True(plate.MaxFillet(top, 1e-3).IsFailure);
+    }
 }

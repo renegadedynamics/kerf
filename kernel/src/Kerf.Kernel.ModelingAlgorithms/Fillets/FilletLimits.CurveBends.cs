@@ -3,6 +3,11 @@
 using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Construction.Api;
+using Kerf.Engine.Extrema;
+using Kerf.Engine.Geometry.Bounds;
+using Kerf.Engine.Measurement;
+using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
@@ -28,7 +33,7 @@ internal static partial class FilletLimits
     /// bend towards the plane, or where the curve's kind isn't one of those (an offset curve, a parabola, a hyperbola: never
     /// made by Kerf's modelling, and left to the algorithm as before).
     /// </summary>
-    private static List<FilletBend> CurveBend(Neighbours neighbours, Edge edge, Face plane, Face wall, Direction3D up, int contour)
+    private static List<FilletBend> CurveBend(Shape shape, Neighbours neighbours, Edge edge, Face plane, Face wall, Direction3D up, int contour)
     {
         if (Tool.Degenerated(edge))
         {
@@ -96,7 +101,7 @@ internal static partial class FilletLimits
         else if (constant is null)
         {
             // Any other wall: where the ball touches it
-            bends.Add(new FilletBend(edge, radius, Math.Tan(theta / 2), tolerance, false, contour, new WallJudge(curve, edge, wall, up, ball, peaks, first, last)));
+            bends.Add(new FilletBend(edge, radius, Math.Tan(theta / 2), tolerance, false, contour, new WallJudge(curve, edge, wall, up, side, ball, peaks, first, last, [.. shape.AllFaces().Where(f => !f.IsSame(plane))])));
         }
         return bends;
     }
@@ -252,8 +257,11 @@ internal static partial class FilletLimits
         return (vDegree == 1 && Rows(alongV: true)) || (uDegree == 1 && Rows(alongV: false));
     }
 
-    /// <summary>A wall of revolution about the plane's normal (a cone, a sphere, a torus or a revolved curve): the corner is the
-    /// same all round the circle the plane cuts from it, so its rate is constant, as for decision 5804's cones.</summary>
+    /// <summary>A cone about the plane's normal, or a sphere: the corner is the same all round the circle the plane cuts from
+    /// it, so its rate is constant, as for decision 5804's cones, and its meridian is straight (a cone's) or judged by its
+    /// radius (a sphere's, <see cref="BallSideRadius"/>). A torus or a revolved curve has a meridian that curves, and the ball
+    /// can cut into it there before the contact closes (review 1 of this lane: a half bead's rim, whose top runs through the
+    /// tube's centre circle, takes a ball of 1 at most, where ρ/k said 10), so those go to <see cref="WallJudge"/>.</summary>
     private static bool RevolvedAbout(SurfaceAdaptorBase surface, Direction3D up)
     {
         static bool Along(Direction3D d, Direction3D up) => Math.Abs(Math.Abs(d.Dot(up)) - 1) <= 1e-9;
@@ -261,8 +269,6 @@ internal static partial class FilletLimits
         {
             SurfaceKind.Cone => Along(surface.Cone().Position.Direction, up),
             SurfaceKind.Sphere => true,
-            SurfaceKind.Torus => Along(surface.Torus().Position.Direction, up),
-            SurfaceKind.SurfaceOfRevolution => Along(surface.AxeOfRevolution().Direction, up),
             _ => false,
         };
     }
@@ -285,12 +291,16 @@ internal static partial class FilletLimits
         private readonly FaceSurfaceAdaptor _wall;
         private readonly Curve2D _pcurve;
         private readonly Direction3D _up;
+        private readonly Direction3D _side;
         private readonly int _ball;
         private readonly double _outward;
         private readonly double[] _points;
         private readonly double _first, _last;
         private readonly double _uMin, _uMax, _vMin, _vMax;
         private readonly double? _constant;
+        private readonly Face[] _faces = [];
+        private Box[]? _boxes;
+        private readonly Dictionary<int, ExtPF> _extrema = [];
 
         // A wall that curves the same everywhere on the ball's side, by 1/radius: Reach is r/radius and the limit the radius
         private WallJudge(double radius)
@@ -306,8 +316,10 @@ internal static partial class FilletLimits
         public static WallJudge Constant(double radius) => new(radius);
         private double? _limit;
 
-        public WallJudge(EdgeCurveAdaptor curve, Edge edge, Face wall, Direction3D up, int ball, List<PlanarCurvature.Peak> peaks, double first, double last)
+        public WallJudge(EdgeCurveAdaptor curve, Edge edge, Face wall, Direction3D up, Direction3D side, int ball, List<PlanarCurvature.Peak> peaks, double first, double last, Face[] faces)
         {
+            _side = side;
+            _faces = faces;
             _curve = curve;
             _wall = new FaceSurfaceAdaptor(wall);
             _pcurve = Tool.CurveOnSurface(edge, wall, out _, out _)!;
@@ -323,7 +335,10 @@ internal static partial class FilletLimits
 
         /// <summary>The worst of r times the wall's curvature on the ball's side where the ball touches it, over the edge: past 1,
         /// the ball cuts into the wall. Infinity where a ball that should touch the wall there can't be found.</summary>
-        public double Reach(double r)
+        public double Reach(double r) => Reach(r, clear: true);
+
+        // As Reach, with or without the clearance test, the costly one (a face's extrema for each point)
+        private double Reach(double r, bool clear)
         {
             if (_constant is { } radius)
             {
@@ -332,7 +347,7 @@ internal static partial class FilletLimits
             var values = new double[_points.Length];
             for (int i = 0; i < _points.Length; i++)
             {
-                values[i] = At(r, _points[i]);
+                values[i] = At(r, _points[i], clear);
                 if (double.IsPositiveInfinity(values[i]))
                 {
                     return values[i];
@@ -344,25 +359,26 @@ internal static partial class FilletLimits
             {
                 return worst;
             }
+            // The worst refined on the tests local to the contact: the clearance, the costly one, isn't a narrow peak
             foreach (int i in Enumerable.Range(0, values.Length).OrderByDescending(i => values[i]).Take(3))
             {
                 double a = _points[Math.Max(0, i - 1)], b = _points[Math.Min(_points.Length - 1, i + 1)];
                 const double golden = 0.6180339887498949;
                 double c = b - golden * (b - a), d = a + golden * (b - a);
-                double fc = At(r, c), fd = At(r, d);
+                double fc = At(r, c, false), fd = At(r, d, false);
                 for (int k = 0; k < 30 && b - a > 1e-12 * (_last - _first); k++)
                 {
                     if (fc > fd)
                     {
                         (b, d, fd) = (d, c, fc);
                         c = b - golden * (b - a);
-                        fc = At(r, c);
+                        fc = At(r, c, false);
                     }
                     else
                     {
                         (a, c, fc) = (c, d, fd);
                         d = a + golden * (b - a);
-                        fd = At(r, d);
+                        fd = At(r, d, false);
                     }
                 }
                 worst = Math.Max(worst, Math.Max(fc, fd));
@@ -382,10 +398,30 @@ internal static partial class FilletLimits
             // Reach is r times a curvature that moves little with r, so r / Reach(r) is nearly the limit: a step to just past it,
             // either way, kept inside the bracket of radii found either side of 1 (else the bracket halved), closes in a few
             // tries where bisection alone took sixty
+            // First on the tests local to the contact; then the clearance, the costly test, at the radius found, and only where the
+            // ball cuts in there, the search again with it
+            double lo = Search(guess, clear: false);
+            if (double.IsFinite(lo) && lo > 0 && Reach(lo, clear: true) >= 1)
+            {
+                lo = Search(lo, clear: true);
+            }
+            if (double.IsPositiveInfinity(lo))
+            {
+                _limit = lo;
+                return lo;
+            }
+            // Short of what's found by Margin, as the wall's curvature along the contact is sampled, not bounded
+            _limit = lo * (1 - Margin);
+            return _limit.Value;
+        }
+
+        // The largest radius found whose ball doesn't fail, its bracket closed to 1e-13; infinity past a thousand times the guess
+        private double Search(double guess, bool clear)
+        {
             double lo = 0, hi = double.PositiveInfinity, r = guess;
             for (int k = 0; k < 100; k++)
             {
-                double reach = Reach(r);
+                double reach = Reach(r, clear);
                 if (reach < 1)
                 {
                     lo = Math.Max(lo, r);
@@ -400,15 +436,12 @@ internal static partial class FilletLimits
                 }
                 if (lo > 1000 * guess)
                 {
-                    _limit = double.PositiveInfinity;
-                    return _limit.Value;
+                    return double.PositiveInfinity;
                 }
                 double next = reach > 0 && double.IsFinite(reach) ? r / reach * (reach < 1 ? 1 + 1e-13 : 1 - 1e-13) : 0.5 * r;
                 r = next > lo && next < hi ? next : double.IsFinite(hi) ? 0.5 * (lo + hi) : 2 * Math.Max(r, lo);
             }
-            // Short of what's found by Margin, as the wall's curvature along the contact is sampled, not bounded
-            _limit = lo * (1 - Margin);
-            return _limit.Value;
+            return lo;
         }
 
         /// <summary>
@@ -425,7 +458,129 @@ internal static partial class FilletLimits
         // changes sign there, bracketed in 32 steps and closed by regula falsi. Every contact on the face is on such a line, so the
         // search can't miss one for want of a starting point, as a search confined to the plane square to the edge could (a
         // cylinder cut on a slant: its centres' ellipse shrinks off those planes as r nears its radius)
-        private double At(double r, double t)
+        // How near the ball for the edge's point t comes to failing, where 1 is the end (decision 6103, review 1 of this lane):
+        // the most of how far in the ball touches the plane against the edge's radius of curvature there (below); r times the wall's curvature on the ball's side at its contact (the ball cutting into the wall there); one
+        // less the speed of its centre along the edge, as a share of the edge's, seen in the plane (the contact's cusp, where the
+        // centres stop running on and turn back: what ends a fillet of one radius, and what a wall that curves back under the
+        // plane brings on while its curvature at the contact is still mild, as a loft pinched below the top); and, where the ball
+        // reaches into the wall's face anywhere further than its radius, one and the share it reaches in (the ball cutting into
+        // the wall away from its contact). Infinity where no contact is found on the wall's face
+        private double At(double r, double t, bool clear)
+        {
+            Located here = Locate(r, t);
+            if (here.Kind != LocatedKind.Found)
+            {
+                return double.PositiveInfinity;
+            }
+            double value = here.Value;
+
+            // How far in from the edge the ball touches the plane, against the edge's radius of curvature there: past it, the
+            // planes square to the edge cross before they reach the contact, and a fillet built section by section in them (as
+            // ChFi3d builds one) folds: twisted, or valid and wrong. Beside a wall of constant rate it's r·k/ρ, decision 5804's
+            // limit; a loft pinched below the top, overhanging (k 3.37), reached it at 0.52 while the wall's curvature at the
+            // contact was mild, and ChFi3d built it 12% off as a rolling ball up to the 1.971 the wall alone allowed (review 1)
+            _curve.D2(t, out _, out Vector3D d1, out Vector3D d2);
+            double speed = d1.Magnitude;
+            if (speed > 0)
+            {
+                Vector3D side = new(_side), upward = new(_up);
+                double bend = d1.Crossed(d2).Dot(side) / (speed * speed * speed);
+                Vector3D inward = side.Crossed(d1) / speed;
+                Vector3D reach = new(here.Edge, here.Centre);
+                reach -= upward * reach.Dot(upward);
+                double depth = reach.Dot(inward);
+                if (bend > 0 && depth > 0)
+                {
+                    value = Math.Max(value, depth * bend);
+                }
+
+                // And the same with the contact where the corner at the edge puts it, r·k, k = tan(θ/2) from the faces' normals
+                // there: decision 5804's ρ/k, point by point. Beside an overhang the measured contact passed the crossing up to 10%
+                // later than the planes' own crossing (review 1: the pinched lofts, whose sections cross from 0.9 to 1 times the
+                // limit the measured contact gave), and where the two differ nothing proves the later one, so the earlier stands
+                _pcurve.D0(t, out Point2D uv);
+                _wall.D1(uv.X, uv.Y, out _, out Vector3D su, out Vector3D sv);
+                Vector3D normal = su.Crossed(sv) * _outward;
+                if (bend > 0 && normal.Magnitude > 0)
+                {
+                    double theta = Math.Acos(Math.Clamp(normal.Dot(upward) / normal.Magnitude, -1, 1));
+                    value = Math.Max(value, r * Math.Tan(theta / 2) * bend);
+                }
+            }
+            double h = 1e-5 * (_last - _first);
+            double t0 = Math.Max(_first, t - h), t1 = Math.Min(_last, t + h);
+            Located before = Locate(r, t0), after = Locate(r, t1);
+            if (before.Kind == LocatedKind.Found && after.Kind == LocatedKind.Found)
+            {
+                Vector3D up = new(_up);
+                Vector3D centres = new(before.Centre, after.Centre), edge = new(before.Edge, after.Edge);
+                centres -= up * centres.Dot(up);
+                edge -= up * edge.Dot(up);
+                if (edge.SquareMagnitude > 0)
+                {
+                    value = Math.Max(value, 1 - centres.Dot(edge) / edge.SquareMagnitude);
+                }
+            }
+            else
+            {
+                return double.PositiveInfinity;
+            }
+            if (clear && Nearest(here.Centre, r) is { } nearest && nearest < r * (1 - 1e-6))
+            {
+                value = Math.Max(value, 1 + (r - nearest) / r);
+            }
+            return value;
+        }
+
+        // The least distance from a point within r of them to the solid's faces (all but the plane), at points inside them where
+        // the distance is least (their extrema): a ball cutting into the wall away from its contact, or into a face beside it (a
+        // loft pinched below the top bows its sides in, beside the corner as well as in it). Null where no face has one
+        private double? Nearest(Point3D point, double r)
+        {
+            if (_boxes is null)
+            {
+                _boxes = new Box[_faces.Length];
+                for (int i = 0; i < _faces.Length; i++)
+                {
+                    var box = new Box();
+                    Bounds.Add(_faces[i], ref box);
+                    _boxes[i] = box;
+                }
+            }
+            double least = double.PositiveInfinity;
+            for (int i = 0; i < _faces.Length; i++)
+            {
+                if (_boxes[i].IsVoid || _boxes[i].Enlarged(r).IsOut(point))
+                {
+                    continue;
+                }
+                if (!_extrema.TryGetValue(i, out ExtPF? extrema))
+                {
+                    extrema = new ExtPF();
+                    extrema.Initialize(_faces[i], ExtFlag.ExtFlag_MIN);
+                    _extrema[i] = extrema;
+                }
+                extrema.Perform(new MakeVertex(point).Vertex(), _faces[i]);
+                if (!extrema.IsDone)
+                {
+                    continue;
+                }
+                for (int j = 1; j <= extrema.ExtCount; j++)
+                {
+                    least = Math.Min(least, Math.Sqrt(extrema.SquareDistance(j)));
+                }
+            }
+            return double.IsFinite(least) ? least : null;
+        }
+
+        private enum LocatedKind { Found, Failed }
+
+        private readonly record struct Located(LocatedKind Kind, Point3D Centre, double Value, Point3D Edge)
+        {
+            public static Located Failed => new(LocatedKind.Failed, default, double.PositiveInfinity, default);
+        }
+
+        private Located Locate(double r, double t)
         {
             _curve.D0(t, out Point3D e);
             _pcurve.D1(t, out Point2D uv, out Vector2D duv);
@@ -443,7 +598,7 @@ internal static partial class FilletLimits
             }
             if (Residual(w0) is not { } previous || previous == 0)
             {
-                return double.PositiveInfinity;
+                return Located.Failed;
             }
             double a = w0;
             const int steps = 32;
@@ -452,7 +607,7 @@ internal static partial class FilletLimits
                 double b = w0 + (far - w0) * k / steps;
                 if (Residual(b) is not { } next)
                 {
-                    return double.PositiveInfinity;
+                    return Located.Failed;
                 }
                 if ((next <= 0) != (previous <= 0))
                 {
@@ -469,7 +624,7 @@ internal static partial class FilletLimits
                         }
                         if (Residual(x) is not { } fx)
                         {
-                            return double.PositiveInfinity;
+                            return Located.Failed;
                         }
                         if (fx == 0)
                         {
@@ -493,11 +648,14 @@ internal static partial class FilletLimits
                         }
                     }
                     (double u, double v) = At(x);
-                    return Contact(u, v, sr) is { } at ? r * at.BallCurvature : double.PositiveInfinity;
+                    return Contact(u, v, sr) is { } at ? new Located(LocatedKind.Found, at.Centre, r * at.BallCurvature, e) : Located.Failed;
                 }
                 (a, previous) = (b, next);
             }
-            return 0;
+            // No ball touches both the plane and the face from this point: past the face's end, or past where the wall lets a
+            // ball of r in at all (a half bead's quarter disc takes 1 at most). Not found, so judged as failing (loud): a wall too
+            // short for the ball is refused, where it had been passed as another face's business
+            return Located.Failed;
         }
 
         private readonly record struct ContactPoint(Point3D Centre, double BallCurvature);
