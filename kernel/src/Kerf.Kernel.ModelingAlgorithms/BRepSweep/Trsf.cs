@@ -87,8 +87,9 @@ internal abstract class Trsf : NumLinearRegularSweep
     public override void SetContinuity(in Shape aGenS, in NumShape aDirS)
     {
         double tl = global::Kerf.Engine.Foundation.Precision.Confusion();
-        // angular etant un peu severe pour les contours sketches.
-        double ta = 0.00175; // environ 0.1 degre
+        // Upstream 3f3d32d9f3: preserve shallow profile corners for subsequent fillet/chamfer selection. 8.0.1 coded a corner
+        // under 0.00175 radians (0.1 degree) G1, which no fillet or chamfer would then take (decision 5803)
+        const double ta = global::Kerf.Geometry.Tolerances.Angular;
         Continuity cont;
         BrepBuilder b = _builder.Builder();
         if (aGenS.Type == ShapeType.Edge)
