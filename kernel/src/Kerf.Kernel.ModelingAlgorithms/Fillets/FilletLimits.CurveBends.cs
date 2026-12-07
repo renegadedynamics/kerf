@@ -362,7 +362,7 @@ internal static partial class FilletLimits
         // contact lies past the wall's face (another face takes it there). The wall is cut along its parameter line that crosses
         // the edge there (u fixed where the edge runs along u, else v), and the contact is the first point along it, from the edge
         // into the face, where the ball's centre is at depth r: the depth's residual, of the ball's side's sign at the edge,
-        // changes sign there, bracketed in 32 steps and closed by bisection. Every contact on the face is on such a line, so the
+        // changes sign there, bracketed in 32 steps and closed by regula falsi. Every contact on the face is on such a line, so the
         // search can't miss one for want of a starting point, as a search confined to the plane square to the edge could (a
         // cylinder cut on a slant: its centres' ellipse shrinks off those planes as r nears its radius)
         private double At(double r, double t)
@@ -373,7 +373,7 @@ internal static partial class FilletLimits
             double w0 = alongU ? uv.Y : uv.X;
             (double lo, double hi) = alongU ? (_vMin, _vMax) : (_uMin, _uMax);
             double far = w0 - lo > hi - w0 ? lo : hi;
-            double sr = _ball * r;
+            double sr = _ball * r, scale = 1 + r;
             Vector3D up = new(_up);
             (double U, double V) At(double w) => alongU ? (uv.X, w) : (w, uv.Y);
             double? Residual(double w)
@@ -396,23 +396,43 @@ internal static partial class FilletLimits
                 }
                 if ((next <= 0) != (previous <= 0))
                 {
-                    for (int i = 0; i < 80 && Math.Abs(b - a) > 1e-15 * Math.Max(1, Math.Abs(a)); i++)
+                    // Closed by regula falsi, Illinois's form (the end kept twice running has its residual halved), which keeps
+                    // the bracket and converges superlinearly: some ten residuals where bisection took eighty
+                    double fa = previous, fb = next, x = b;
+                    int kept = 0;
+                    for (int i = 0; i < 100 && Math.Abs(b - a) > 1e-13 * Math.Max(1, Math.Abs(a)); i++)
                     {
-                        double middle = 0.5 * (a + b);
-                        if (Residual(middle) is not { } m)
+                        x = fa == fb ? 0.5 * (a + b) : b - fb * (b - a) / (fb - fa);
+                        if (!(x > Math.Min(a, b) && x < Math.Max(a, b)))
+                        {
+                            x = 0.5 * (a + b);
+                        }
+                        if (Residual(x) is not { } fx)
                         {
                             return double.PositiveInfinity;
                         }
-                        if ((m <= 0) == (previous <= 0))
+                        if (fx == 0)
                         {
-                            (a, previous) = (middle, m);
+                            break;
+                        }
+                        if ((fx <= 0) == (fb <= 0))
+                        {
+                            (b, fb) = (x, fx);
+                            fa = kept == -1 ? 0.5 * fa : fa;
+                            kept = -1;
                         }
                         else
                         {
-                            b = middle;
+                            (a, fa) = (b, fb);
+                            (b, fb) = (x, fx);
+                            kept = 1;
+                        }
+                        if (Math.Abs(fx) <= 1e-13 * scale)
+                        {
+                            break;
                         }
                     }
-                    (double u, double v) = At(0.5 * (a + b));
+                    (double u, double v) = At(x);
                     return Contact(u, v, sr) is { } at ? r * at.BallCurvature : double.PositiveInfinity;
                 }
                 (a, previous) = (b, next);
