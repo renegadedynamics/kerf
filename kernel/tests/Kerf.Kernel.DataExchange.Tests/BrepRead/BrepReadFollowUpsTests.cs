@@ -162,7 +162,41 @@ public class BrepReadFollowUpsTests
         Result<Shape> own = Read(box, new ReadLimits { MaxSubShapes = 5 }, roomy);
         Assert.Contains("(ReadLimits.MaxSubShapes)", own.Error!.Message, StringComparison.Ordinal);
         Assert.Null(roomy.Exceeded);
-        Assert.Equal(6, roomy.SubShapesUsed);
+        // the refused name isn't built, nor charged (decision 6202)
+        Assert.Equal(5, roomy.SubShapesUsed);
+    }
+
+    [Fact]
+    public void A_read_refused_by_its_own_limit_charges_the_budget_only_the_work_it_did()
+    {
+        // Review 1's SHOULD: a walk refused by its own limit of 1,000,000 charged a shared budget of 200,000,000 the
+        // 62,080,180 steps it counted and never walked; three such files emptied it, and good shapes after were refused
+        // as past the budget. The refused charge isn't kept now: the budget pays only for work done, at most the limit
+        byte[] walk = HostileBrep.Bytes(HostileBrep.Walk(2_000, 20));
+        byte[] box = HostileBrep.Bytes(HostileBrep.Box());
+        long boxSteps = Counted(box).Steps;
+        // room for the box and what five own-limit refusals may charge at most, far below what they counted (62 million
+        // steps each at review 1's size)
+        var budget = new BrepBudget(long.MaxValue, boxSteps + (5 * 100_000L), long.MaxValue);
+        for (int i = 0; i < 5; i++)
+        {
+            Result<Shape> refused = Read(walk, new ReadLimits { MaxWalkSteps = 100_000 }, budget);
+            Assert.Equal("exchange.limit-exceeded", refused.Error!.Code.Value);
+            Assert.Contains("(ReadLimits.MaxWalkSteps)", refused.Error.Message, StringComparison.Ordinal);
+            Assert.True(Value(refused.Error, "count") > 100_000);
+            Assert.Null(budget.Exceeded);
+        }
+
+        long used = budget.WalkStepsUsed;
+        Assert.InRange(used, 0, 5 * 100_000L);
+        Assert.True(Read(box, budget: budget).IsSuccess);
+        Assert.Equal(used + boxSteps, budget.WalkStepsUsed);
+
+        // so too the table's items: refused at its own limit, the budget charged what was made before, at most the limit
+        var items = new BrepBudget(long.MaxValue, long.MaxValue, long.MaxValue);
+        Result<Shape> table = Read(HostileBrep.Bytes(HostileBrep.Table610(2_000)), new ReadLimits(), items);
+        Assert.Equal("exchange.limit-exceeded", table.Error!.Code.Value);
+        Assert.InRange(items.PlacementItemsUsed, 1, ReadLimits.Default.MaxPlacementItems);
     }
 
     [Fact]
@@ -190,7 +224,7 @@ public class BrepReadFollowUpsTests
         var waiting = new WaitingStream(HostileBrep.Bytes(HostileBrep.Box()), gate);
         Task<Result<Shape>> first = Task.Run(() => Brep.Read(waiting, null, budget));
         Assert.True(waiting.Started.Wait(TimeSpan.FromSeconds(30)));
-        Assert.ThrowsAny<ArgumentException>(() => Read(HostileBrep.Box(), budget: budget));
+        Assert.Throws<InvalidOperationException>(() => Read(HostileBrep.Box(), budget: budget));
         gate.Set();
         Assert.True((await first).IsSuccess);
         Assert.True(Read(HostileBrep.Box(), budget: budget).IsSuccess);
@@ -245,27 +279,29 @@ public class BrepReadFollowUpsTests
     public void What_OCCTs_reader_writes_to_the_console_is_said_in_the_failure(string what)
     {
         // A file of OCCT's Draw holding geometry alone (36 of OCCT's data), and a table of shapes misnamed: each printed
-        // "File was not written with this version of the topology" or "Not a TShape table" to standard output
+        // "File was not written with this version of the topology" or "Not a TShape table" to standard output. A line
+        // goes to the read in progress or, outside one, to the console, never both (BrepReadBudget.Say), so the line in
+        // the failure is a line kept from the console; checked without swapping the process's console, as other tests
+        // run alongside (review 1's N6)
         string text = what == "geometry"
             ? "DBRep_DrawableShape\n\nCurve 1\n"
             : HostileBrep.Box().Replace("TShapes", "TShapez", StringComparison.Ordinal);
         string expected = what == "geometry" ? "\"File was not written with this version of the topology\"" : "\"Not a TShape table\"";
-        TextWriter before = Console.Out;
-        var console = new StringWriter();
-        Result<Shape> read;
-        Console.SetOut(console);
-        try
-        {
-            read = Read(text);
-        }
-        finally
-        {
-            Console.SetOut(before);
-        }
-
+        Result<Shape> read = Read(text);
         Assert.Equal("exchange.malformed", read.Error!.Code.Value);
         Assert.Contains(expected, read.Error.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain(expected.Trim('"'), console.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_line_said_in_a_read_is_kept_by_it_and_not_written()
+    {
+        using (Kerf.Engine.Foundation.OperationContext.Scope scope = Kerf.Engine.Exchange.Brep.BrepReadBudget.Enter(10, 10))
+        {
+            Kerf.Engine.Exchange.Brep.BrepReadBudget.Say("Not a surface table");
+            Assert.Equal(["Not a surface table"], Kerf.Engine.Exchange.Brep.BrepReadBudget.Current!.Notes);
+        }
+
+        Assert.Null(Kerf.Engine.Exchange.Brep.BrepReadBudget.Current);
     }
 
     // A stream whose first read waits for the gate

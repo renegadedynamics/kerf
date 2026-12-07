@@ -59,12 +59,12 @@ internal sealed class BrepReadBudget
     /// names it: a read's own limit (<c>ReadLimits.MaxWalkSteps</c>), or what is left of a budget shared between reads.
     /// </summary>
     /// <param name="Limit">The most the count may reach.</param>
-    /// <param name="Name">The limit's name, as a caller sets it (<c>ReadLimits.MaxWalkSteps</c>, <c>ReadBudget.WalkSteps</c>).</param>
+    /// <param name="Name">The limit's name, as a caller sets it (<c>ReadLimits.MaxWalkSteps</c>, <c>BrepBudget.WalkSteps</c>).</param>
     /// <param name="Shared">Whether it is what is left of a budget shared between reads, rather than the read's own limit.</param>
     public readonly record struct Bound(long Limit, string Name, bool Shared)
     {
         // "more than the limit of 5 (ReadLimits.MaxWalkSteps)", or "more than the 5 left of the budget the read shares
-        // with others (ReadBudget.WalkSteps)"
+        // with others (BrepBudget.WalkSteps)"
         internal string Words() => Shared
             ? FormattableString.Invariant($"more than the {Limit} left of the budget the read shares with others ({Name})")
             : FormattableString.Invariant($"more than the limit of {Limit} ({Name})");
@@ -101,13 +101,13 @@ internal sealed class BrepReadBudget
     /// <summary>The most sub-shapes the table of shapes may list (<c>ReadLimits.MaxSubShapes</c>).</summary>
     public long MaxSubShapes => SubShapesBound.Limit;
 
-    /// <summary>The placement items charged so far.</summary>
+    /// <summary>The placement items charged so far; a refused charge isn't kept, so never more than the limit.</summary>
     public long PlacementItems => _placementItems;
 
-    /// <summary>The walk steps charged so far.</summary>
+    /// <summary>The walk steps charged so far; a refused charge isn't kept, so never more than the limit.</summary>
     public long WalkSteps => _walkSteps;
 
-    /// <summary>The sub-shapes charged so far.</summary>
+    /// <summary>The sub-shapes charged so far, each built; a refused one isn't kept, so never more than the limit.</summary>
     public long SubShapes => _subShapes;
 
     /// <summary>The count whose limit refused the read, or null where none has.</summary>
@@ -167,14 +167,17 @@ internal sealed class BrepReadBudget
     public void ChargePlacementItems(long items)
     {
         Cancellation.ThrowIfRequested();
-        _placementItems = Add(_placementItems, items);
-        if (_placementItems > MaxPlacementItems)
+        long counted = Add(_placementItems, items);
+        if (counted > MaxPlacementItems)
         {
+            // the refused charge isn't kept: PlacementItems stays what the read made (decision 6202)
             Exceeded = Count.PlacementItems;
             throw new ReadLimitExceededException(FormattableString.Invariant(
-                    $"The BREP data's table of placements makes at least {_placementItems} placement items (each item of every placement it builds, and of the products and powers it builds them from), {PlacementItemsBound.Words()}. A real shape's placements are a few items each; data this small that makes so many may be made to fill memory. A real shape this large can be read with a higher limit."),
-                _placementItems, MaxPlacementItems);
+                    $"The BREP data's table of placements makes at least {counted} placement items (each item of every placement it builds, and of the products and powers it builds them from), {PlacementItemsBound.Words()}. A real shape's placements are a few items each; data this small that makes so many may be made to fill memory. A real shape this large can be read with a higher limit."),
+                counted, MaxPlacementItems);
         }
+
+        _placementItems = counted;
     }
 
     /// <summary>
@@ -256,14 +259,17 @@ internal sealed class BrepReadBudget
     public void ChargeWalk(long steps, string why)
     {
         Cancellation.ThrowIfRequested();
-        _walkSteps = Add(_walkSteps, steps);
-        if (_walkSteps > MaxWalkSteps)
+        long counted = Add(_walkSteps, steps);
+        if (counted > MaxWalkSteps)
         {
+            // the refused charge isn't kept: the walk it counts is never taken (decision 6202)
             Exceeded = Count.WalkSteps;
             throw new ReadLimitExceededException(FormattableString.Invariant(
-                    $"The BREP data needs at least {_walkSteps} steps of the read's walks {why}, {WalkStepsBound.Words()}: a shape the data lists many times over is walked at every place it is listed, so listings within listings multiply. Data this small that needs so much may be made to hold the read for minutes; a real shape this large can be read with a higher limit."),
-                _walkSteps, MaxWalkSteps);
+                    $"The BREP data needs at least {counted} steps of the read's walks {why}, {WalkStepsBound.Words()}: a shape the data lists many times over is walked at every place it is listed, so listings within listings multiply. Data this small that needs so much may be made to hold the read for minutes; a real shape this large can be read with a higher limit."),
+                counted, MaxWalkSteps);
         }
+
+        _walkSteps = counted;
     }
 
     /// <summary>
@@ -275,15 +281,17 @@ internal sealed class BrepReadBudget
     /// <exception cref="OperationCanceledException">The read was cancelled.</exception>
     public void ChargeSubShape()
     {
-        long listed = ++_subShapes;
+        long listed = _subShapes + 1;
         if (listed > MaxSubShapes)
         {
+            // the refused name isn't built, nor kept in the count (decision 6202)
             Exceeded = Count.SubShapes;
             throw new ReadLimitExceededException(FormattableString.Invariant(
                     $"The BREP data's table of shapes lists at least {listed} sub-shapes (every shape each entry lists as part of it, in every entry, used or not), {SubShapesBound.Words()}. Kerf builds each as it reads it, where the data may write one in a few bytes: data that lists so many may be made to fill memory or hold the read. A real shape this large can be read with a higher limit."),
                 listed, MaxSubShapes);
         }
 
+        _subShapes = listed;
         if ((listed & 0xFFF) == 0)
         {
             Cancellation.ThrowIfRequested();

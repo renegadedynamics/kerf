@@ -17,15 +17,18 @@ namespace Kerf.Exchange;
 /// <remarks>
 /// <para>
 /// A read counts each before the work, as it does for its limits, and on return (a shape, a failure, or cancellation)
-/// charges the budget what it counted: the <c>…Used</c> properties grow by it and what is left shrinks by it, to zero at
-/// least. A read refused past what was left of the budget, rather than past its own limit, says so in its words
+/// charges the budget what it counted of the work it did: the <c>…Used</c> properties grow by it and what is left
+/// shrinks by it, to zero at least. A charge refused past a limit isn't kept, as its work is never done, so a read
+/// refused by its own limit charges the budget at most what that limit allowed, and only the work before the refusal
+/// (decision 6202). A read refused past what was left of the budget, rather than past its own limit, says so in its words
 /// ("… left of the budget the read shares with others (BrepBudget.SubShapes)"), its <c>limit</c> is what was left, and
 /// <see cref="Exceeded"/> names the allowance.
 /// </para>
 /// <para>
 /// A budget is charged by one read at a time: a read given a budget another read is charging throws
-/// <see cref="ArgumentException"/>, rather than let the two each spend what is left. A budget of
-/// <see cref="long.MaxValue"/> in each allowance bounds nothing and reports what each read counted.
+/// <see cref="InvalidOperationException"/> (<c>Brep.ReadAsync</c>'s task faults with it), rather than let the two
+/// each spend what is left. A budget of <see cref="long.MaxValue"/> in each allowance bounds nothing and reports what
+/// each read counted.
 /// </para>
 /// </remarks>
 public sealed class BrepBudget
@@ -103,7 +106,7 @@ public sealed class BrepBudget
     {
         if (Interlocked.CompareExchange(ref _charging, 1, 0) != 0)
         {
-            throw new KernelArgumentException("The read budget is being charged by another read: a budget is charged by one read at a time.", "budget");
+            throw new InvalidOperationException("The read budget is being charged by another read: a budget is charged by one read at a time.");
         }
 
         lock (_gate)

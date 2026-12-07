@@ -70,7 +70,7 @@ public static class Brep
     /// of the reader's own.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="budget"/> is being charged by another read.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="budget"/> is being charged by another read.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result<Shape> Read(Stream stream, ReadLimits? limits, BrepBudget? budget, CancellationToken cancellationToken = default)
     {
@@ -338,7 +338,9 @@ public static class Brep
     /// </summary>
     /// <returns>The shape, or a failure: <c>exchange.malformed</c>, <c>exchange.limit-exceeded</c>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="budget"/> is being charged by another read.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="budget"/> is being charged by another read: not thrown, but the task faults with it.
+    /// </exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled (the task is cancelled).</exception>
     public static Task<Result<Shape>> ReadAsync(Stream stream, ReadLimits? limits, BrepBudget? budget, CancellationToken cancellationToken = default)
     {
