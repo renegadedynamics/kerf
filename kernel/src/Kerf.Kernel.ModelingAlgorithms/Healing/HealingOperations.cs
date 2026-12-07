@@ -182,7 +182,7 @@ public static class HealingOperations
                 unify.Build();
                 // Only tidying: a unification that moved the shape's boundary, which merging faces can where their curves on the
                 // surface are fitted, fails, carrying what it made (decision 5904)
-                if (!Kerf.Booleans.Unified.Kept(input, unify.Shape(), Validity.LargestTolerance(input) + options.LinearTolerance))
+                if (!Kerf.Booleans.Unified.Kept(input, unify.Shape(), () => Validity.LargestTolerance(input) + options.LinearTolerance))
                 {
                     moved = unify.Shape();
                 }

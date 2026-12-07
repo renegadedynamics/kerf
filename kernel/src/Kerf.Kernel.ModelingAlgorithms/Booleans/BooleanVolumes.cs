@@ -586,9 +586,11 @@ public static class BooleanVolumes
             if (fineDepth < 0)
             {
                 BoundingBox both = shared.Argument.Box.Union(shared.Tool.Box);
-                fineDepth = MarginOfTolerance * (shared.InputTolerance + fuzzyValue) + ContainedFloor * both.Min.DistanceTo(both.Max);
+                fineDepth = ContainedFloor * both.Min.DistanceTo(both.Max);
             }
-            return other.Deep(point, fineDepth) && (empty || onResult || result.Deep(point, fineDepth));
+            // The inputs' tolerance where the point is, not their largest anywhere
+            double depthHere = MarginOfTolerance * (shared.ToleranceAt(point) + fuzzyValue) + fineDepth;
+            return other.Deep(point, depthHere) && (empty || onResult || result.Deep(point, depthHere));
         }
 
         Diagnostic Wrong() => Diagnostic.Error(DiagnosticCode.InvalidResult, $"The {Name(rule)}'s result is wrong: {(claimed ? shared.ClaimOf(rule, claimedIsArgument) + ", but " : "")}{said}.");
@@ -1959,6 +1961,63 @@ public static class BooleanVolumes
 
         // The inputs' largest tolerance, without the result's
         public double InputTolerance => _inputTolerance >= 0 ? _inputTolerance : _inputTolerance = BooleanVolumes.LargestTolerance(arguments, tools, null);
+
+        // The inputs' tolerance at a point: their faces' largest, and an edge's or vertex's larger one only near it, within the
+        // margin of that tolerance. A vertex's tolerance is a ball about it, an edge's a tube: a tool of a sphere fused with a
+        // cap, made with its spheres turned, had one vertex at 5.1e-4 and its faces at 1e-7, and a cut of a sphere by it to
+        // nothing passed, every point of the crescent within ten times the vertex's tolerance of nothing but the faces (review 2
+        // of lane U5; decision 5903)
+        public double ToleranceAt(in Point3D point)
+        {
+            if (_raised is null)
+            {
+                double faces = 0;
+                var raised = new List<(Shape Shape, double Tolerance, BoundingBox Near)>();
+                foreach (Shape input in arguments.Concat(tools))
+                {
+                    for (var explorer = new Explorer(input, ShapeType.Face); explorer.More(); explorer.Next())
+                    {
+                        faces = Math.Max(faces, Engine.Topology.Brep.Tool.Tolerance(ShapeCasts.Face(explorer.Current())));
+                    }
+                }
+                foreach (Shape input in arguments.Concat(tools))
+                {
+                    for (var explorer = new Explorer(input, ShapeType.Edge); explorer.More(); explorer.Next())
+                    {
+                        double tolerance = Engine.Topology.Brep.Tool.Tolerance(ShapeCasts.Edge(explorer.Current()));
+                        if (tolerance > faces)
+                        {
+                            raised.Add((explorer.Current(), tolerance, explorer.Current().BoundingBox().Enlarged(MarginOfTolerance * tolerance)));
+                        }
+                    }
+                    for (var explorer = new Explorer(input, ShapeType.Vertex); explorer.More(); explorer.Next())
+                    {
+                        Vertex vertex = ShapeCasts.Vertex(explorer.Current());
+                        double tolerance = Engine.Topology.Brep.Tool.Tolerance(vertex);
+                        if (tolerance > faces)
+                        {
+                            Point3D at = Engine.Topology.Brep.Tool.Pnt(vertex);
+                            raised.Add((explorer.Current(), tolerance, new BoundingBox(at, at).Enlarged(MarginOfTolerance * tolerance)));
+                        }
+                    }
+                }
+                _facesTolerance = faces;
+                _raised = raised;
+            }
+            double largest = _facesTolerance;
+            foreach ((Shape shape, double tolerance, BoundingBox near) in _raised)
+            {
+                if (tolerance > largest && near.Contains(point)
+                    && (shape.Type == ShapeType.Vertex || !shape.Distance(Vertex.At(point)).TryGetValue(out DistanceResult? gap) || gap.Value <= MarginOfTolerance * tolerance))
+                {
+                    largest = tolerance;
+                }
+            }
+            return largest;
+        }
+
+        private List<(Shape Shape, double Tolerance, BoundingBox Near)>? _raised;
+        private double _facesTolerance;
 
         // The largest tolerance, the result's too, that widens the margins and depths: for a result made again, its inputs' alone,
         // not one its own making grew (decision 5903)

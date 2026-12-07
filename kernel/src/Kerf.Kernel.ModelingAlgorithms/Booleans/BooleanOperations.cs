@@ -1022,7 +1022,7 @@ public static class BooleanOperations
                 }
                 // Both measured frozen, as published: the unifier copied the result as made at its entry, so it's done with
                 made.TShape()?.FreezeGraph();
-                if (!Unified.Kept(made, operation.Shape(), InputsTolerance(operation) + options.FuzzyValue)
+                if (!Unified.Kept(made, operation.Shape(), () => InputsTolerance(operation) + options.FuzzyValue)
                     && Validity.Problem(operation.Shape(), "The simplified result") is null && Validity.Problem(made, "The result as made") is null)
                 {
                     unsimplified = true;

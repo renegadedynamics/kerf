@@ -304,6 +304,105 @@ public class NearCoincidentBooleanTests
                     fuse.IsSuccess ? $"{fuse.Value.Shape.IntegrateVolume(precise) - a.IntegrateVolume(precise)}" : "");
     }
 
+    // Ordinary Booleans of one input inside another, right as made, are returned as made, whatever they say of the inputs: made
+    // again with their spheres turned, a ball inscribed in a box had its vertices 11 for 14 and its axis turned, and a filleted
+    // box with its box 192 for 208, at up to sixteen times the cost (review 2 of the lane). The counts and volumes are the base's
+    // (integration 0391034c0) to the bit, and its warnings, none of them the turning's
+    [Theory]
+    [InlineData("ball in box common", 11, 4, 1, 523.5987755982987)]
+    [InlineData("ball in box fuse", 54, 24, 6, 999.9999999999999)]
+    [InlineData("ball in box cut", 65, 28, 7, 476.40122440170103)]
+    [InlineData("ball in cylinder common", 8, 4, 1, 523.5987755982991)]
+    [InlineData("ball in cylinder fuse", 12, 6, 3, 1570.796326794897)]
+    [InlineData("ball in cylinder cut", 36, 18, 6, 1047.197551196598)]
+    [InlineData("ball inside ball common", 8, 4, 1, 523.5987755982991)]
+    [InlineData("ball inside ball fuse", 8, 4, 1, 4188.790204786393)]
+    [InlineData("ball inside ball cut", 16, 8, 2, 3665.191429188091)]
+    [InlineData("filleted box common box", 208, 104, 26, 907.7049927101461)]
+    [InlineData("filleted box fuse box", 48, 24, 6, 999.9999999999999)]
+    [InlineData("box cut filleted box", 256, 128, 26, 92.29500728985482)]
+    public void Ordinary_Booleans_of_one_input_inside_another_are_made_as_given(string name, int vertices, int edges, int faces, double volume)
+    {
+        Shape box = Solid.Box(10, 10, 10).Value.Shape;
+        Shape ball = Sphere(5, new Vector3D(5, 5, 5));
+        Shape cylinder = Solid.Cylinder(5, 20).Value.Shape;
+        Shape ballInCylinder = Sphere(5, new Vector3D(0, 0, 10));
+        Shape big = Sphere(10, new Vector3D(0, 0, 0)), small = Sphere(5, new Vector3D(0, 0, 5));
+        Shape filleted = box.Fillet(box.Explore<Edge>().ToList(), 2).Value.Shape;
+        Result<Built<Shape>> made = name switch
+        {
+            "ball in box common" => BooleanOperations.Common([ball], [box]),
+            "ball in box fuse" => BooleanOperations.Fuse([box], [ball]),
+            "ball in box cut" => BooleanOperations.Cut([box], [ball]),
+            "ball in cylinder common" => BooleanOperations.Common([ballInCylinder], [cylinder]),
+            "ball in cylinder fuse" => BooleanOperations.Fuse([cylinder], [ballInCylinder]),
+            "ball in cylinder cut" => BooleanOperations.Cut([cylinder], [ballInCylinder]),
+            "ball inside ball common" => BooleanOperations.Common([small], [big]),
+            "ball inside ball fuse" => BooleanOperations.Fuse([big], [small]),
+            "ball inside ball cut" => BooleanOperations.Cut([big], [small]),
+            "filleted box common box" => BooleanOperations.Common([filleted], [box]),
+            "filleted box fuse box" => BooleanOperations.Fuse([box], [filleted]),
+            _ => BooleanOperations.Cut([box], [filleted]),
+        };
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Shape shape = made.Value.Shape;
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == BooleanOperations.BuiltWithSpheresTurned || d.Code == BooleanOperations.NotSimplified);
+        Assert.Equal((vertices, edges, faces), (shape.Explore<Vertex>().Count(), shape.Explore<Edge>().Count(), shape.Explore<Face>().Count()));
+        Assert.Equal(volume, shape.IntegrateVolume());
+    }
+
+    // A sphere of radius 100 less its copy moved d along x fused with a cap (z < -90) cut from the first: the tool has a face on
+    // the first's sphere, far from where they cross, which kept the first from being turned, and the cut was 9% short (review 2
+    // of the lane). The cut by slices: above -90 the disc less its copy moved d, below it nothing
+    [Theory]
+    [InlineData(1e-3)]
+    [InlineData(1e-4)]
+    public void A_sphere_less_a_copy_carrying_a_face_on_its_own_sphere_is_right_or_refused(double d)
+    {
+        const double r = 100;
+        Shape a = Sphere(r, new Vector3D(0, 0, 0));
+        Shape cap = BooleanOperations.Cut([a], [Solid.Box(new Point3D(-2 * r, -2 * r, -90), new Point3D(2 * r, 2 * r, 2 * r)).Value.Shape]).Value.Shape;
+        Shape tool = BooleanOperations.Fuse([Sphere(r, new Vector3D(d, 0, 0))], [cap]).Value.Shape;
+        double exact = Integrate(z => Math.PI * (r * r - z * z) - Lens(Math.Sqrt(r * r - z * z), d), -90, r);
+        Result<Built<Shape>> cut = BooleanOperations.Cut([a], [tool]);
+        double volume = cut.IsSuccess && cut.Value.Shape.Children.Any() ? cut.Value.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-11 }) : 0;
+        Assert.True(!cut.IsSuccess || Math.Abs(volume - exact) <= 1e-3 * exact, $"{volume} for {exact}");
+    }
+
+    // Spheres of radius 100, the second moved 1e-6 to 5e-6 along x and built with its axis along y: their common was a solid of
+    // 9e-10 that passed, a claim that the inputs barely overlap, which the check now asks as it asks one of containment (review 2
+    // of the lane; decision 5903)
+    [Theory]
+    [InlineData(1e-6)]
+    [InlineData(2e-6)]
+    [InlineData(5e-6)]
+    public void Spheres_a_hair_apart_are_not_said_to_barely_overlap(double d)
+    {
+        const double r = 100;
+        Shape a = Sphere(r, new Vector3D(0, 0, 0));
+        Shape b = Solid.Sphere(r, new Frame3D(new Point3D(d, 0, 0), Direction3D.UnitY)).Value.Shape;
+        Result<Built<Shape>> common = BooleanOperations.Common([a], [b]);
+        double whole = 4.0 / 3 * Math.PI * r * r * r, exact = whole - SphereCut(r, d);
+        double volume = common.IsSuccess && common.Value.Shape.Children.Any() ? common.Value.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-12 }) : 0;
+        Assert.True(!common.IsSuccess || Math.Abs(volume - exact) <= 0.05 * SphereCut(r, d), $"{volume} for {exact}");
+    }
+
+    // A hemisphere of radius 100 fused with its copy moved 1e-4 along (1, 1, 1) had its edges and vertices at 199, a third of it
+    // missing, and passed with only `boolean.tolerance-grown`; a result whose grown tolerance passes a hundredth of its size is
+    // refused (review 2 of the lane; decision 5902)
+    [Fact]
+    public void A_result_whose_tolerance_is_its_size_is_refused()
+    {
+        const double r = 100;
+        Shape hemisphere = BooleanOperations.Cut([Sphere(r, new Vector3D(0, 0, 0))], [Solid.Box(new Point3D(0, -2 * r, -2 * r), new Point3D(2 * r, 2 * r, 2 * r)).Value.Shape]).Value.Shape;
+        double s = 1e-4 / Math.Sqrt(3);
+        Shape moved = hemisphere.Transformed(Transform3D.Translation(new Vector3D(s, s, s))).Value.Shape;
+        Result<Built<Shape>> fuse = BooleanOperations.Fuse([hemisphere], [moved]);
+        double half = 2.0 / 3 * Math.PI * r * r * r;
+        Assert.True(!fuse.IsSuccess || (Math.Abs(fuse.Value.Shape.IntegrateVolume() - half) <= 1e-3 * half && fuse.Value.Shape.Explore<Edge>().Max(e => e.Tolerance) < 1),
+                    fuse.IsSuccess ? $"{fuse.Value.Shape.IntegrateVolume()}" : "");
+    }
+
     // Spheres whose poles lie away from the other input, or which only touch it, are made as given: a block cut by a ball at its
     // corner, a ball fused on a block's face at its pole, a ball cut by a slab through its middle
     [Fact]

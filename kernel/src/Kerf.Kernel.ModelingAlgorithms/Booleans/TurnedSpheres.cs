@@ -108,6 +108,14 @@ internal static class TurnedSpheres
         return (turned[0], turned[1], ShapeHistory.FromEngine(reshape.History()));
     }
 
+    // The spheres turned, each the surface of the faces remade on it and of their splits in the Booleans after: a merge of faces
+    // on one is measured (decision 5904). Weak, so a sphere no shape holds any more is forgotten
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Surface, object> Made = new();
+    private static readonly object Marker = new();
+
+    /// <summary>Whether a surface is a sphere this made, turned.</summary>
+    internal static bool IsTurned(Surface? surface) => surface is not null && Made.TryGetValue(surface, out _);
+
     /// <summary>Whether a face of the shapes lies on a sphere and has a pole: a degenerate edge where the sphere closes.</summary>
     internal static bool HasPoles(IEnumerable<Shape> shapes)
     {
@@ -602,6 +610,7 @@ internal static class TurnedSpheres
             position = position.YReversed();
         }
         var surface = new SphericalSurface(position, radius);
+        Made.AddOrUpdate(surface, Marker);
         var copy = new Face();
         builder.MakeFace(ref copy, surface, new Placement(), tolerance);
         var yVector = new Vector3D(yAxis.X, yAxis.Y, yAxis.Z);
