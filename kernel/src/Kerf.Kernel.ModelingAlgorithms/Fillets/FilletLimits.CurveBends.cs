@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Classification;
 using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
@@ -360,7 +361,11 @@ internal static partial class FilletLimits
             (_first, _last) = (first, last);
             int spans = Math.Max(1, curve.GetType() == CurveKind.BSplineCurve ? curve.NbIntervals(Continuity.CN) : 1);
             int count = 4 * Math.Min(spans, 32);
-            _points = [.. peaks.Select(static p => p.Parameter).Concat(Enumerable.Range(0, count + 1).Select(i => first + (last - first) * i / count)).Distinct().Order()];
+            // The edge's ends pulled in by a millionth of its range: at an end, the wall's section can run along the wall's own
+            // boundary (a sphere's window, its side cut along a meridian), where whether it is on the face isn't settled
+            double inset = 1e-6 * (last - first);
+            _points = [.. peaks.Select(static p => p.Parameter).Concat(Enumerable.Range(0, count + 1).Select(i => first + (last - first) * i / count))
+                              .Select(t => Math.Clamp(t, first + inset, last - inset)).Distinct().Order()];
             BrepTools.UVBounds(wall, out _uMin, out _uMax, out _vMin, out _vMax);
         }
 
@@ -596,7 +601,27 @@ internal static partial class FilletLimits
             bool variesV = Math.Abs(duv.X) >= Math.Abs(duv.Y);
             double w0 = variesV ? uv.Y : uv.X;
             (double lo, double hi) = variesV ? (_vMin, _vMax) : (_uMin, _uMax);
-            var stretch = new Stretch(_face, _wall, _outward, variesV, variesV ? uv.X : uv.Y, w0, w0 - lo > hi - w0 ? lo : hi);
+            // Into the face: the way from the edge where the face is, not just the farther side of its parameters' box (a sphere
+            // with a window through it has its box on both sides of the window's edges)
+            // (along a periodic parameter, either way round, as far as a whole turn: the face's end stops it, and an edge on the
+            // surface's seam has its face across the seam)
+            double? into = null;
+            double? period = variesV ? (_wall.IsVPeriodic ? _wall.VPeriod() : null) : (_wall.IsUPeriodic ? _wall.UPeriod() : null);
+            double[] bounds = period is { } turn ? [w0 - turn, w0 + turn] : w0 - lo > hi - w0 ? [lo, hi] : [hi, lo];
+            foreach (double bound in bounds)
+            {
+                double step = 1e-4 * (period ?? hi - lo) * Math.Sign(bound - w0);
+                if (Math.Abs(bound - w0) > 2 * Math.Abs(step) && Inside(_face, variesV ? uv.X : w0 + step, variesV ? w0 + step : uv.Y))
+                {
+                    into = bound;
+                    break;
+                }
+            }
+            if (into is not { } far0)
+            {
+                return Located.Failed;
+            }
+            var stretch = new Stretch(_face, _wall, _outward, variesV, variesV ? uv.X : uv.Y, w0, far0);
             double sr = _ball * r, scale = 1 + r;
             Vector3D up = new(_up);
             double? Residual(Stretch on, double w)
@@ -614,9 +639,32 @@ internal static partial class FilletLimits
                 walked.Add(stretch);
                 double a = stretch.W0;
                 const int steps = 32;
-                for (int k = 1; k <= steps; k++)
+                bool leaves = false;
+                for (int k = 1; k <= steps && !leaves; k++)
                 {
                     double b = stretch.W0 + (stretch.Far - stretch.W0) * k / steps;
+                    // Where the section leaves the face before its box's end, the stretch ends there: found by bisection on
+                    // which side of the face's boundary the point is
+                    if (!Inside(stretch.Face, stretch.At(b)))
+                    {
+                        double inside = a, outside = b;
+                        for (int i = 0; i < 40; i++)
+                        {
+                            double middle = 0.5 * (inside + outside);
+                            if (Inside(stretch.Face, stretch.At(middle)))
+                            {
+                                inside = middle;
+                            }
+                            else
+                            {
+                                outside = middle;
+                            }
+                        }
+                        stretch = stretch with { Far = inside };
+                        walked[^1] = stretch;
+                        b = inside;
+                        leaves = true;
+                    }
                     if (Residual(stretch, b) is not { } next)
                     {
                         return Located.Failed;
@@ -811,11 +859,74 @@ internal static partial class FilletLimits
             BrepTools.UVBounds(next, out double uMin, out double uMax, out double vMin, out double vMax);
             double w0 = variesV ? start.Y : start.X;
             double far = variesV ? (sign > 0 ? vMax : vMin) : (sign > 0 ? uMax : uMin);
-            if (sign == 0 || far == w0)
+            double nudge = 1e-4 * (variesV ? vMax - vMin : uMax - uMin) * sign;
+            if (sign == 0 || Math.Abs(far - w0) <= 2 * Math.Abs(nudge)
+                || !Inside(next, variesV ? start.X : w0 + nudge, variesV ? w0 + nudge : start.Y))
             {
                 return null;
             }
             return new Stretch(next, surface, next.Orientation == Orientation.Reversed ? -1 : 1, variesV, variesV ? start.X : start.Y, w0, far);
+        }
+
+        private readonly Dictionary<Shape, bool> _natural = new(ShapeHasher.Instance);
+        private FaceClassifier? _classifier;
+
+        private bool Inside(Face face, (double U, double V) at) => Inside(face, at.U, at.V);
+
+        // Whether the face's point (u, v) is on the face: anywhere in its parameters' box where every edge of the face runs along
+        // that box (a loft's, an extrusion's: no classifying), else by the face classifier (a face trimmed by a hole or a window)
+        private bool Inside(Face face, double u, double v)
+        {
+            BrepTools.UVBounds(face, out double uMin, out double uMax, out double vMin, out double vMax);
+            double su = 1e-9 * Math.Max(1, uMax - uMin), sv = 1e-9 * Math.Max(1, vMax - vMin);
+            // Along a periodic parameter, the point brought into the box by whole turns
+            if (!_surfaces.TryGetValue(face, out FaceSurfaceAdaptor? surface))
+            {
+                surface = new FaceSurfaceAdaptor(face);
+                _surfaces[face] = surface;
+            }
+            if (surface.IsUPeriodic && surface.UPeriod() is var pu and > 0)
+            {
+                u = u < uMin - su ? u + pu * Math.Ceiling((uMin - su - u) / pu) : u > uMax + su ? u - pu * Math.Ceiling((u - uMax - su) / pu) : u;
+            }
+            if (surface.IsVPeriodic && surface.VPeriod() is var pv and > 0)
+            {
+                v = v < vMin - sv ? v + pv * Math.Ceiling((vMin - sv - v) / pv) : v > vMax + sv ? v - pv * Math.Ceiling((v - vMax - sv) / pv) : v;
+            }
+            if (u < uMin - su || u > uMax + su || v < vMin - sv || v > vMax + sv)
+            {
+                return false;
+            }
+            if (!_natural.TryGetValue(face, out bool natural))
+            {
+                natural = true;
+                foreach (Edge edge in _neighbours.Edges(face))
+                {
+                    if (Tool.CurveOnSurface(edge, face, out double f, out double l) is not { } pcurve)
+                    {
+                        natural = false;
+                        break;
+                    }
+                    for (int j = 0; j <= 4 && natural; j++)
+                    {
+                        Point2D q = pcurve.EvalD0(f + (l - f) * j / 4);
+                        natural = Math.Abs(q.X - uMin) <= 1e3 * su || Math.Abs(q.X - uMax) <= 1e3 * su
+                                  || Math.Abs(q.Y - vMin) <= 1e3 * sv || Math.Abs(q.Y - vMax) <= 1e3 * sv;
+                    }
+                    if (!natural)
+                    {
+                        break;
+                    }
+                }
+                _natural[face] = natural;
+            }
+            if (natural)
+            {
+                return true;
+            }
+            _classifier ??= new FaceClassifier();
+            _classifier.Perform(face, new Point2D(u, v), Tool.Tolerance(face));
+            return _classifier.State() is Containment.In or Containment.On;
         }
 
         private readonly record struct ContactPoint(Point3D Centre, double BallCurvature);
