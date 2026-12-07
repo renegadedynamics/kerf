@@ -188,7 +188,7 @@ A status that says the work was done gives no diagnostic; each other value is an
 | `construction.line-through-identical-points` | `BRepBuilderAPI_EdgeError::BRepBuilderAPI_LineThroughIdenticPoints` | A line can't pass through two identical points. |
 | `construction.piece-too-short` | none (Kerf's; decision 12001) | The piece of the curve asked for spans less of its parameter than the kernel resolves: a piece that short of a periodic curve can't be told from the whole curve. |
 | `construction.empty-wire` | `BRepBuilderAPI_WireError::BRepBuilderAPI_EmptyWire` | The wire has no edges. |
-| `construction.disconnected-wire` | `BRepBuilderAPI_WireError::BRepBuilderAPI_DisconnectedWire` | An edge isn't connected to the rest of the wire. |
+| `construction.disconnected-wire` | `BRepBuilderAPI_WireError::BRepBuilderAPI_DisconnectedWire` | An edge isn't connected to the rest of the wire. From `Wire.FromEdges`, which takes the edges in the order given, the first edge that doesn't meet the wire so far: the message names it by its index and says how far its ends are from the wire's open ends; the edge is its shape, and its values are `edge` (the index, from 0) and `gap` (the nearest of those distances). Kerf's (decision 13401): OCCT's builder, given the edges one by one, leaves that edge out and is done again once a later edge meets the wire. |
 | `construction.non-manifold-wire` | `BRepBuilderAPI_WireError::BRepBuilderAPI_NonManifoldWire` | The edges branch: more than two meet at a vertex. |
 | `construction.no-face` | `BRepBuilderAPI_FaceError::BRepBuilderAPI_NoFace` | No face was built: the input gave no surface. |
 | `construction.not-planar` | `BRepBuilderAPI_FaceError::BRepBuilderAPI_NotPlanar` | The wire isn't planar, so no plane holds it. |
