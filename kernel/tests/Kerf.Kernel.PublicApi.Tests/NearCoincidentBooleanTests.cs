@@ -227,6 +227,29 @@ public class NearCoincidentBooleanTests
         Assert.Equal(exact, Volume(less), 1e-3 * exact);
     }
 
+    // A sphere's south cap, z < -r / 2, fused with its copy moved along y: made with the spheres turned, it was simplified to a
+    // fuse 1.46 short at radius 100 (2.2e-6 of it, which no check of the whole can see), where made as given it was right; a
+    // simplification that moves a valid result's boundary is now left out (decision 5904), and these are right or refused
+    [Theory]
+    [InlineData(1.0, 1e-3)]
+    [InlineData(1.0, 1e-4)]
+    [InlineData(1.0, 1e-5)]
+    [InlineData(100.0, 1e-3)]
+    [InlineData(100.0, 1e-4)]
+    [InlineData(100.0, 1e-5)]
+    public void A_cap_moved_along_its_cut_plane_is_right_or_refused(double r, double d)
+    {
+        Shape a = BooleanOperations.Cut([Sphere(r, new Vector3D(0, 0, 0))], [Solid.Box(new Point3D(-2 * r, -2 * r, -r / 2), new Point3D(2 * r, 2 * r, 2 * r)).Value.Shape]).Value.Shape;
+        Shape b = a.Transformed(Transform3D.Translation(new Vector3D(0, d, 0))).Value.Shape;
+        double whole = Integrate(z => Math.PI * (r * r - z * z), -r, -r / 2);
+        double common = Integrate(z => Lens(Math.Sqrt(r * r - z * z), d), -r, -r / 2);
+        foreach ((Result<Built<Shape>> made, double exact) in new[] { (BooleanOperations.Cut([a], [b]), whole - common), (BooleanOperations.Common([a], [b]), common),
+                                                                       (BooleanOperations.Fuse([a], [b]), 2 * whole - common) })
+        {
+            Assert.True(!made.IsSuccess || Math.Abs(Volume(made) - exact) <= 1e-3 * (whole - common), made.IsSuccess ? $"{Volume(made)} for {exact}" : "");
+        }
+    }
+
     // What the turning doesn't make right is refused, never a success that's wrong (decisions 5902, 5903): a sphere cut by the
     // plane z = r / 2 and moved along y, whose caps' circles cross nearly tangentially at their own vertices, gave a common of the
     // whole first solid made with a fuzzy value as large as the move, and a fuse with a vertex of 205, a third of it missing; a

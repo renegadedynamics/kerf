@@ -705,6 +705,13 @@ public static class BooleanVolumes
                         {
                             return Wrong();
                         }
+                        // Its face is asked again on the finer grid for a second: a ball of radius 2 on a filleted box's
+                        // corner patch, moved 1e-5 out along the diagonal, cut to nothing, had one coarse point 9.7e-6 out of
+                        // the box and no other, and passed (review 1 of lane U5; decision 5903)
+                        if (!shallow.Exists(f => f.Face.IsSame(claimedFace)))
+                        {
+                            shallow.Add((claimedFace, other, isArgument));
+                        }
                         continue;
                     }
                     if (!shallow.Exists(f => f.Face.IsSame(claimedFace)))

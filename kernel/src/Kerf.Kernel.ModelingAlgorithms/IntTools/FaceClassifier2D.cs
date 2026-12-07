@@ -587,7 +587,6 @@ internal sealed class FaceClassifier2D
     /// The state of the point <paramref name="_Puv"/> in the face. On a periodic surface the point is also tried at
     /// its periods within the face's UV box, if <paramref name="recadreOnPeriodic"/>.
     /// </summary>
-
     public Containment Perform(in Point2D _Puv, bool recadreOnPeriodic = true)
     {
         int nbtabclass = _tabClass.Length();
