@@ -1159,6 +1159,13 @@ internal class GenExtPS
         }
     }
 
+    /// <summary>
+    /// Kerf (decision 6301): the nodes of the sample grid kept for the next point, its border among them; 0 until the
+    /// first <see cref="Perform"/> with the gradient algorithm builds it. For a caller that keeps the algorithm and
+    /// bounds what it holds.
+    /// </summary>
+    internal int GridNodes => _init && _algo == ExtAlgo_Grad ? (_myusample + 2) * (_myvsample + 2) : 0;
+
     /// <summary>True if the distances are found.</summary>
     public bool IsDone => _done;
 
