@@ -117,9 +117,14 @@ internal class Options
     /// <summary>True if the oriented bounding boxes are used.</summary>
     public bool UseOBB() => _useOBB;
 
-    /// <summary>Adds <see cref="AlertUserBreak"/> as an error if the user broke the operation; true then.</summary>
+    /// <summary>
+    /// Adds <see cref="AlertUserBreak"/> as an error if the user broke the operation; true then. The operation's cancellation
+    /// token is looked at here too, where no progress is reported (Kerf, decision 5905): a fuse that classified its faces against
+    /// its solids for 14 s without one ran that long past its cancellation.
+    /// </summary>
     protected internal bool UserBreak(ProgressScope ps)
     {
+        Cancellation.ThrowIfRequested();
         if (ps.UserBreak())
         {
             AddError(new AlertUserBreak());
