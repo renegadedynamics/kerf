@@ -277,7 +277,7 @@ internal static partial class FilletLimits
     /// cylinder's radius, and counted that as cutting in: a false refusal of the sphere corner. The ball cuts into the wall where
     /// r times the wall's principal curvature on the ball's side passes 1, as the wall's offset by r is singular there: past
     /// the least such r there is no fillet. The edge's points it judges are every candidate for its tightest curvature (all
-    /// of them, from <see cref="PlanarCurvature"/>) and four to each of its spans, the worst refined by golden section: the
+    /// of them, from <see cref="PlanarCurvature"/>) and four to each of its spans (to 32 spans), the worst refined by golden section: the
     /// wall's curvature isn't a polynomial along the contact, so this is sampled, where the bend's curvature isn't.
     /// </summary>
     internal sealed class WallJudge
@@ -319,7 +319,7 @@ internal static partial class FilletLimits
             _outward = wall.Orientation == Orientation.Reversed ? -1 : 1;
             (_first, _last) = (first, last);
             int spans = Math.Max(1, curve.GetType() == CurveKind.BSplineCurve ? curve.NbIntervals(Continuity.CN) : 1);
-            int count = 4 * Math.Min(spans, 128);
+            int count = 4 * Math.Min(spans, 32);
             _points = [.. peaks.Select(static p => p.Parameter).Concat(Enumerable.Range(0, count + 1).Select(i => first + (last - first) * i / count)).Distinct().Order()];
             BrepTools.UVBounds(wall, out _uMin, out _uMax, out _vMin, out _vMax);
         }
@@ -336,12 +336,36 @@ internal static partial class FilletLimits
                 return r / radius;
             }
             var values = new double[_points.Length];
+            var located = new Located[_points.Length];
             for (int i = 0; i < _points.Length; i++)
             {
-                values[i] = At(r, _points[i], clear);
+                located[i] = Locate(r, _points[i], clear);
+                values[i] = Judged(r, _points[i], located[i], clear);
                 if (double.IsPositiveInfinity(values[i]))
                 {
                     return values[i];
+                }
+            }
+
+            // The centres' speed along the edge, from one point to the next, seen in the plane, against the edge's: where it
+            // falls to nothing the centres turn back
+            // (points closer than a thousandth of the mean step aren't paired: there the centres' difference is their rounding)
+            Vector3D up = new(_up);
+            double mean = 0;
+            for (int i = 0; i + 1 < _points.Length; i++)
+            {
+                mean += located[i].Edge.DistanceTo(located[i + 1].Edge) / (_points.Length - 1);
+            }
+            for (int i = 0; i + 1 < _points.Length; i++)
+            {
+                Vector3D centres = new(located[i].Centre, located[i + 1].Centre), edge = new(located[i].Edge, located[i + 1].Edge);
+                centres -= up * centres.Dot(up);
+                edge -= up * edge.Dot(up);
+                if (edge.Magnitude > 1e-3 * mean)
+                {
+                    double turned = 1 - centres.Dot(edge) / edge.SquareMagnitude;
+                    values[i] = Math.Max(values[i], turned);
+                    values[i + 1] = Math.Max(values[i + 1], turned);
                 }
             }
             double worst = values.Max();
@@ -456,9 +480,11 @@ internal static partial class FilletLimits
         // plane brings on while its curvature at the contact is still mild, as a loft pinched below the top); and, where the ball
         // comes nearer the wall than its radius anywhere along the section its contact is on, one and the share it reaches in
         // (the ball cutting into the wall away from its contact: other faces aren't searched, the wall's own section is). Infinity where no contact is found on the wall's face
-        private double At(double r, double t, bool clear)
+        private double At(double r, double t, bool clear) => Judged(r, t, Locate(r, t, clear), clear);
+
+        // The tests at one point, its contact found
+        private double Judged(double r, double t, Located here, bool clear)
         {
-            Located here = Locate(r, t, clear);
             if (here.Kind != LocatedKind.Found)
             {
                 return double.PositiveInfinity;
@@ -497,24 +523,6 @@ internal static partial class FilletLimits
                     double theta = Math.Acos(Math.Clamp(normal.Dot(upward) / normal.Magnitude, -1, 1));
                     value = Math.Max(value, r * Math.Tan(theta / 2) * bend);
                 }
-            }
-            double h = 1e-5 * (_last - _first);
-            double t0 = Math.Max(_first, t - h), t1 = Math.Min(_last, t + h);
-            Located before = Locate(r, t0), after = Locate(r, t1);
-            if (before.Kind == LocatedKind.Found && after.Kind == LocatedKind.Found)
-            {
-                Vector3D up = new(_up);
-                Vector3D centres = new(before.Centre, after.Centre), edge = new(before.Edge, after.Edge);
-                centres -= up * centres.Dot(up);
-                edge -= up * edge.Dot(up);
-                if (edge.SquareMagnitude > 0)
-                {
-                    value = Math.Max(value, 1 - centres.Dot(edge) / edge.SquareMagnitude);
-                }
-            }
-            else
-            {
-                return double.PositiveInfinity;
             }
             if (clear && here.Nearest < r * (1 - 1e-6))
             {
@@ -606,10 +614,39 @@ internal static partial class FilletLimits
                     // The ball against the wall along the same section, edge to far side, where a wall pinched below the contact
                     // would meet it again
                     double nearest = double.PositiveInfinity;
-                    for (int j = 0; clear && j <= 64; j++)
+                    if (clear)
                     {
-                        (double su, double sv) = At(w0 + (far - w0) * j / 64);
-                        nearest = Math.Min(nearest, _wall.Value(su, sv).DistanceTo(at.Centre));
+                        double Distance(double w)
+                        {
+                            (double su, double sv) = At(w);
+                            return _wall.Value(su, sv).DistanceTo(at.Centre);
+                        }
+                        const int samples = 16;
+                        int best = 0;
+                        for (int j = 0; j <= samples; j++)
+                        {
+                            double distance = Distance(w0 + (far - w0) * j / samples);
+                            if (distance < nearest)
+                            {
+                                (nearest, best) = (distance, j);
+                            }
+                        }
+                        // The nearest refined by golden section between its neighbours
+                        double ga = w0 + (far - w0) * Math.Max(0, best - 1) / samples, gb = w0 + (far - w0) * Math.Min(samples, best + 1) / samples;
+                        for (int step = 0; step < 24; step++)
+                        {
+                            double gc = gb - 0.6180339887498949 * (gb - ga), gd = ga + 0.6180339887498949 * (gb - ga);
+                            double dc = Distance(gc), dd = Distance(gd);
+                            nearest = Math.Min(nearest, Math.Min(dc, dd));
+                            if (dc < dd)
+                            {
+                                gb = gd;
+                            }
+                            else
+                            {
+                                ga = gc;
+                            }
+                        }
                     }
                     return new Located(LocatedKind.Found, at.Centre, r * at.BallCurvature, e, nearest);
                 }
