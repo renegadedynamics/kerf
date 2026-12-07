@@ -7,6 +7,7 @@ using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
+using BrepTool = Kerf.Engine.Topology.Brep.Tool;
 
 namespace Kerf.Construction;
 
@@ -203,8 +204,20 @@ public static class ShapeFactory
 
     extension(Wire)
     {
-        /// <summary>A wire of <paramref name="edges"/>, connected in order (OCCT's <c>BRepBuilderAPI_MakeWire</c>: each edge
-        /// must meet the wire so far; vertices within tolerance are merged).</summary>
+        /// <summary>
+        /// A wire of <paramref name="edges"/> in the order given (OCCT's <c>BRepBuilderAPI_MakeWire</c>, each edge added in
+        /// turn): each edge must meet the wire so far, sharing a vertex with it or ending within a vertex's tolerance of
+        /// one, where the two vertices are merged. An edge that doesn't fails the wire with
+        /// <c>construction.disconnected-wire</c>, never leaving the edge out: the message names the edge by its index
+        /// (from 0) and says how far each of its ends is from the wire's open ends; the diagnostic carries the index as its
+        /// value <c>edge</c>, the nearest of those distances as <c>gap</c>, and the edge as its shape. For edges in any
+        /// order, use <c>Wire.Connect</c>. No edges is <c>construction.empty-wire</c>.
+        /// </summary>
+        /// <example><code>
+        /// // A square's edges, the third and second swapped: edge 1 (the top) doesn't meet the bottom, edge 0
+        /// Result&lt;Wire&gt; inOrder = Wire.FromEdges([bottom, top, right, left]);        // fails, naming edge 1
+        /// Result&lt;Wire&gt; anyOrder = Wire.Connect([bottom, top, right, left]);         // the closed square
+        /// </code></example>
         /// <exception cref="ArgumentException">An edge is null.</exception>
         public static Result<Wire> FromEdges(IEnumerable<Edge> edges)
         {
@@ -217,9 +230,15 @@ public static class ShapeFactory
             return Guarded(() =>
             {
                 var wire = new MakeWire();
-                foreach (Edge e in list)
+                for (int i = 0; i < list.Length; i++)
                 {
-                    wire.Add(e);
+                    wire.Add(list[i]);
+                    // OCCT's builder leaves out an edge that doesn't meet the wire and is done again once a later one does:
+                    // the wire would come back without it (decision 13401)
+                    if (wire.Error() == WireError.DisconnectedWire)
+                    {
+                        return Result<Wire>.Failure(NotConnected(list, i));
+                    }
                 }
                 return wire.IsDone ? wire.Wire() : Result<Wire>.Failure(StatusDiagnostics.ToDiagnostic(wire.Error()) ?? Failed("wire"));
             });
@@ -625,6 +644,68 @@ public static class ShapeFactory
 
     private static Diagnostic Failed(string what) =>
         Diagnostic.Error(Primitives.Failed, $"The {what} couldn't be built.");
+
+    // Wire.FromEdges' failure at edges[index], which meets none of the wire the edges before it make: the edge by its
+    // index, and its ends against that wire's open ends (its vertices used by one edge), or against all its vertices
+    // where it has none (closed, or branching)
+    private static Diagnostic NotConnected(Edge[] edges, int index)
+    {
+        var before = new MakeWire();
+        for (int i = 0; i < index; i++)
+        {
+            before.Add(edges[i]);
+        }
+        var vertices = new List<Vertex>();
+        var uses = new List<int>();
+        foreach (Edge e in before.Wire().AllEdges())
+        {
+            Exploration.Vertices(e, out Vertex first, out Vertex last);
+            foreach (Vertex v in (ReadOnlySpan<Vertex>)[first, last])
+            {
+                if (v.IsNull)
+                {
+                    continue;
+                }
+                int at = vertices.FindIndex(w => w.IsSame(v));
+                if (at < 0)
+                {
+                    vertices.Add(v);
+                    uses.Add(1);
+                }
+                else
+                {
+                    uses[at]++;
+                }
+            }
+        }
+        List<Point3D> open = [.. vertices.Where((_, i) => uses[i] == 1).Select(v => BrepTool.Pnt(v))];
+        bool hasOpenEnds = open.Count > 0;
+        if (!hasOpenEnds)
+        {
+            open = [.. vertices.Select(v => BrepTool.Pnt(v))];
+        }
+
+        Exploration.Vertices(edges[index], out Vertex start, out Vertex end);
+        Point3D[] ends = [.. new[] { start, end }.Where(v => !v.IsNull).Select(v => BrepTool.Pnt(v))];
+        double[] gaps = [.. ends.Select(p => open.Count == 0 ? double.PositiveInfinity : open.Min(q => p.DistanceTo(q)))];
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        string At(Point3D p) => string.Create(invariant, $"({p.X:G6}, {p.Y:G6}, {p.Z:G6})");
+        string so = index == 1 ? "edge 0" : $"edges 0 to {index - 1}";
+        string against = hasOpenEnds
+            ? $"the wire's open end{(open.Count == 1 ? "" : "s")} at {string.Join(" and ", open.Select(At))}"
+            : "the nearest vertex of the wire, which has no open end";
+        string where = ends.Length == 2
+            ? string.Create(invariant, $"its ends, at {At(ends[0])} and {At(ends[1])}, are {gaps[0]:G3} and {gaps[1]:G3} from {against}")
+            : ends.Length == 1
+                ? string.Create(invariant, $"its end, at {At(ends[0])}, is {gaps[0]:G3} from {against}")
+                : "it has no vertices";
+        var diagnostic = Diagnostic.Error(new DiagnosticCode("construction.disconnected-wire"),
+            $"Edge {index} doesn't meet the wire of {so}: {where}. Wire.FromEdges takes the edges in the order given, each "
+            + "meeting the wire so far; Wire.Connect takes them in any order.")
+            .WithValue("edge", index)
+            .WithShapes(edges[index]);
+        return gaps.Length > 0 && double.IsFinite(gaps.Min()) ? diagnostic.WithValue("gap", gaps.Min()) : diagnostic;
+    }
 
     // The engine's failures as a failed result, and approximations kept past their tolerance as a warning (decision 11306)
     private static Result<T> Guarded<T>(Func<Result<T>> run)
