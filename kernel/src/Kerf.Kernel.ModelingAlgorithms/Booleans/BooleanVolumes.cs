@@ -159,8 +159,10 @@ public static class BooleanVolumes
         try
         {
             // A result that passes every other proof can still hold a shell that bounds nothing (decision 9602), asked last so
-            // what the others say of a result is as it was
-            return Judged(rule, arguments, tools, result, fuzzyValue, remade) ?? Membrane(rule, arguments, tools, result);
+            // what the others say of a result is as it was; and after it, one whose tolerance the Boolean grew to a part of its
+            // size, which nothing of can be shown (decision 5902)
+            return Judged(rule, arguments, tools, result, fuzzyValue, remade) ?? Membrane(rule, arguments, tools, result)
+                ?? (AllSolids(arguments) && AllSolids(tools) && AllSolids([result]) ? Loose(arguments, tools, result) : null);
         }
         catch (UnconfirmedMeasureException e)
         {
@@ -191,10 +193,6 @@ public static class BooleanVolumes
                 // A point that can't be judged proves nothing, and the Boolean itself worked
                 return null;
             }
-        }
-        if (Loose(arguments, tools, result) is { } loose)
-        {
-            return loose;
         }
         var outcome = new Measure();
         outcome.Add(result);
