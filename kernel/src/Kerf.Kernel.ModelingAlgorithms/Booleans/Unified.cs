@@ -4,6 +4,7 @@ using Kerf.Engine.Foundation;
 using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Geometry;
 using Kerf.Measurement;
 using Kerf.Topology;
 
@@ -12,7 +13,8 @@ namespace Kerf.Booleans;
 /// <summary>
 /// Whether a unification (OCCT's <c>ShapeUpgrade_UnifySameDomain</c>, a Boolean's <c>SimplifyResult</c> or <c>Unify</c>) left
 /// the shape it was given as it was: only tidying, it may merge faces lying on one surface, never move a boundary (decision
-/// 5904). Asked only where it changed a face on a sphere made with the spheres turned (decision 5901); then the faces it
+/// 5904). Asked only where it changed a face on a sphere made with the spheres turned (decision 5901), or near-coincident with
+/// another of the shapes' spheres; then the faces it
 /// changed are compared by the divergence theorem and, where they differ, the whole volumes (or, holding no solid, the areas
 /// of the faces it changed), to the tolerance over the area of the faces it changed and the precision they are measured to. A
 /// sphere's cap fused with its copy 1e-3 along y, made with the spheres turned, was right; unified, two slivers of its plane
@@ -34,10 +36,17 @@ internal static class Unified
     /// </summary>
     internal static bool Kept(Shape given, Shape unified, Func<double> tolerance)
     {
-        if (given.IsNull || unified.IsNull || given.IsSame(unified) || (!AnyAsked(unified) && !AnyAsked(given)))
+        if (given.IsNull || unified.IsNull || given.IsSame(unified))
         {
             return true;
         }
+        List<(Point3D Centre, double Radius)> asked = AskedSpheres(given, unified);
+        if (asked.Count == 0)
+        {
+            return true;
+        }
+        bool Asked(Shape face) => Tool.Surface(ShapeCasts.Face(face)) is SphericalSurface sphere
+            && asked.Exists(s => s.Centre.DistanceTo(sphere.Location) <= Same * s.Radius && Math.Abs(s.Radius - sphere.Radius) <= Same * s.Radius);
 
         var inGiven = Faces(given);
         var inUnified = Faces(unified);
@@ -95,25 +104,50 @@ internal static class Unified
         return properties.Mass();
     }
 
-    // Whether a face's merging is measured: one on a sphere made with the spheres turned (decision 5901), whose curves on it
-    // are fitted. The boundaries moved by merging were on such spheres (a cap's, and a lens's in the next Boolean); merging faces
-    // elsewhere is what unification does every day, and Unify runs on every Kerf.Modeling Boolean: measuring an ordinary
-    // plate's merged faces cost its unification a third as much again, and two overlapping filleted boxes' four times (review 2
-    // of the lane)
-    private static bool Asked(Shape shape) => TurnedSpheres.IsTurned(Tool.Surface(ShapeCasts.Face(shape)));
-
-    // Whether a shape has a face whose merging is measured, looked at before the faces are matched
-    private static bool AnyAsked(Shape shape)
+    // The spheres whose faces' merging is measured: one made with the spheres turned (decision 5901), whose curves on it are
+    // fitted, and one near-coincident with another of the shapes' spheres, not the same: where faces on such spheres meet,
+    // their crossing is near-tangent, and merging them moved the boundary (a cap's and a lens's, made turned; review 1 of the
+    // lane). Their mark doesn't survive a copy, and a turned lens moved or read back from STEP, less a third sphere, was 0.62%
+    // to 70% of the difference out (review 3), so the spheres are found by their geometry too, which survives. Merging faces
+    // elsewhere is what unification does every day, on every Kerf.Modeling Boolean, and isn't measured: measuring an ordinary
+    // plate's merged faces cost its unification a third as much again, and two overlapping filleted boxes' four times (review 2)
+    private static List<(Point3D Centre, double Radius)> AskedSpheres(Shape given, Shape unified)
     {
-        for (var faces = new Explorer(shape, ShapeType.Face); faces.More(); faces.Next())
+        var spheres = new List<(Point3D Centre, double Radius, bool Turned)>();
+        foreach (Shape shape in new[] { given, unified })
         {
-            if (Asked(faces.Current()))
+            for (var faces = new Explorer(shape, ShapeType.Face); faces.More(); faces.Next())
             {
-                return true;
+                if (Tool.Surface(ShapeCasts.Face(faces.Current())) is SphericalSurface sphere
+                    && !spheres.Exists(s => s.Centre.DistanceTo(sphere.Location) <= Same * s.Radius && Math.Abs(s.Radius - sphere.Radius) <= Same * s.Radius))
+                {
+                    spheres.Add((sphere.Location, sphere.Radius, TurnedSpheres.IsTurned(sphere)));
+                }
             }
         }
-        return false;
+        var asked = new List<(Point3D Centre, double Radius)>();
+        for (int i = 0; i < spheres.Count; i++)
+        {
+            (Point3D centre, double radius, bool turned) = spheres[i];
+            bool near = turned;
+            for (int j = 0; j < spheres.Count && !near; j++)
+            {
+                near = j != i && spheres[j].Centre.DistanceTo(centre) + Math.Abs(spheres[j].Radius - radius) <= Near * radius;
+            }
+            if (near)
+            {
+                asked.Add((centre, radius));
+            }
+        }
+        return asked;
     }
+
+    // Spheres one: their centres and radii within this of the radius, as the same surface is
+    private const double Same = 1e-9;
+
+    // Spheres near-coincident: their centres' distance and radii's difference within this of the radius (the lane's spheres are
+    // 1e-3 to 1e-7 of their radius apart; a part's spheres, fillets' corners and balls, are far more or exactly the same)
+    private const double Near = 1e-2;
 
     // The area of faces, each as it is used
     private static double FacesArea(Shape faces)

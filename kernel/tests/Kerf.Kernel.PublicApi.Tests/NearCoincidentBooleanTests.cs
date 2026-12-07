@@ -251,6 +251,39 @@ public class NearCoincidentBooleanTests
         }
     }
 
+    // The turned lens moved, or written to STEP and read back, then less the third sphere moved along z: the faces' mark as
+    // turned is lost by the copy, and the next Boolean's simplification moved the boundary again, 0.62% to 70% of the difference
+    // out (review 3 of the lane); the spheres near-coincident with each other are now found by their geometry (decision 5904)
+    [Theory]
+    [InlineData(1e-3, false)]
+    [InlineData(1e-3, true)]
+    [InlineData(1e-5, false)]
+    [InlineData(1e-5, true)]
+    public void The_next_Boolean_on_a_turned_lens_moved_or_saved_is_right(double d, bool throughStep)
+    {
+        const double r = 10;
+        Result<Built<Shape>> lens = BooleanOperations.Common([Sphere(r, new Vector3D(0, 0, 0))], [Sphere(r, new Vector3D(0, d, 0))]);
+        Assert.True(lens.IsSuccess, lens.Error?.Message);
+        Shape copy;
+        var shift = new Vector3D(1, 2, 3);
+        if (throughStep)
+        {
+            using var written = new MemoryStream();
+            Assert.True(Kerf.Exchange.Step.Write(lens.Value.Shape, written).IsSuccess);
+            written.Position = 0;
+            copy = Kerf.Exchange.Step.Read(written).Value.ToShape();
+            shift = new Vector3D(0, 0, 0);
+        }
+        else
+        {
+            copy = lens.Value.Shape.Transformed(Transform3D.Translation(shift)).Value.Shape;
+        }
+        Result<Built<Shape>> less = BooleanOperations.Cut([copy], [Sphere(r, shift + new Vector3D(0, 0, d))]);
+        double exact = Math.PI * d * r * r / Math.Sqrt(2);
+        double volume = less.IsSuccess && less.Value.Shape.Children.Any() ? less.Value.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-11 }) : 0;
+        Assert.True(!less.IsSuccess || Math.Abs(volume - exact) <= 1e-3 * exact, $"{volume} for {exact}");
+    }
+
     // What the turning doesn't make right is refused, never a success that's wrong (decisions 5902, 5903): a sphere cut by the
     // plane z = r / 2 and moved along y, whose caps' circles cross nearly tangentially at their own vertices, gave a common of the
     // whole first solid made with a fuzzy value as large as the move, and a fuse with a vertex of 205, a third of it missing; a
@@ -373,14 +406,18 @@ public class NearCoincidentBooleanTests
     // 9e-10 that passed, a claim that the inputs barely overlap, which the check now asks as it asks one of containment (review 2
     // of the lane; decision 5903)
     [Theory]
-    [InlineData(1e-6)]
-    [InlineData(2e-6)]
-    [InlineData(5e-6)]
-    public void Spheres_a_hair_apart_are_not_said_to_barely_overlap(double d)
+    [InlineData(1e-6, 1.0)]
+    [InlineData(2e-6, 1.0)]
+    [InlineData(5e-6, 1.0)]
+    [InlineData(1e-6, -1.0)]
+    [InlineData(2e-6, -1.0)]
+    [InlineData(5e-6, -1.0)]
+    public void Spheres_a_hair_apart_are_not_said_to_barely_overlap(double d, double seam)
     {
         const double r = 100;
         Shape a = Sphere(r, new Vector3D(0, 0, 0));
-        Shape b = Solid.Sphere(r, new Frame3D(new Point3D(d, 0, 0), Direction3D.UnitY)).Value.Shape;
+        // The second's axis along y, its seam at +z or, the review's case, at -z
+        Shape b = Solid.Sphere(r, new Frame3D(new Point3D(d, 0, 0), Direction3D.UnitY, new Direction3D(0, 0, seam))).Value.Shape;
         Result<Built<Shape>> common = BooleanOperations.Common([a], [b]);
         double whole = 4.0 / 3 * Math.PI * r * r * r, exact = whole - SphereCut(r, d);
         double volume = common.IsSuccess && common.Value.Shape.Children.Any() ? common.Value.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-12 }) : 0;
@@ -390,17 +427,84 @@ public class NearCoincidentBooleanTests
     // A hemisphere of radius 100 fused with its copy moved 1e-4 along (1, 1, 1) had its edges and vertices at 199, a third of it
     // missing, and passed with only `boolean.tolerance-grown`; a result whose grown tolerance passes a hundredth of its size is
     // refused (review 2 of the lane; decision 5902)
-    [Fact]
-    public void A_result_whose_tolerance_is_its_size_is_refused()
+    [Theory]
+    [InlineData(1e-4)]
+    [InlineData(1e-5)]
+    public void A_result_whose_tolerance_is_its_size_is_refused(double d)
     {
         const double r = 100;
         Shape hemisphere = BooleanOperations.Cut([Sphere(r, new Vector3D(0, 0, 0))], [Solid.Box(new Point3D(0, -2 * r, -2 * r), new Point3D(2 * r, 2 * r, 2 * r)).Value.Shape]).Value.Shape;
-        double s = 1e-4 / Math.Sqrt(3);
+        double s = d / Math.Sqrt(3);
         Shape moved = hemisphere.Transformed(Transform3D.Translation(new Vector3D(s, s, s))).Value.Shape;
         Result<Built<Shape>> fuse = BooleanOperations.Fuse([hemisphere], [moved]);
         double half = 2.0 / 3 * Math.PI * r * r * r;
         Assert.True(!fuse.IsSuccess || (Math.Abs(fuse.Value.Shape.IntegrateVolume() - half) <= 1e-3 * half && fuse.Value.Shape.Explore<Edge>().Max(e => e.Tolerance) < 1),
                     fuse.IsSuccess ? $"{fuse.Value.Shape.IntegrateVolume()}" : "");
+    }
+
+    // A ball of radius 25, 5e-6 or 2e-5 off a box's face, cut by the box: the first result was right by volume, with edges at
+    // 50, two thirds of its size, and nothing after it was: a hole drilled through removed nothing, a block fused to its bottom
+    // lost their overlap, 33724.9 for 33258.6 (review 3 of the lane). Such a result is refused (decision 5902) and made again,
+    // right; then the hole and the block are right. The hole by Gauss-Legendre over its disc in polar parameters, the block's
+    // overlap by slices of the ball against the block's square
+    [Theory]
+    [InlineData(5e-6)]
+    [InlineData(2e-5)]
+    public void A_half_ball_cut_off_near_its_middle_takes_a_hole_and_a_block_right(double y)
+    {
+        const double r = 25;
+        Shape ball = Sphere(r, new Vector3D(0, y, 0));
+        Result<Built<Shape>> half = BooleanOperations.Cut([ball], [Solid.Box(new Point3D(-60, 0, -60), new Point3D(60, 60, 60)).Value.Shape]);
+        Assert.True(half.IsSuccess, half.Error?.Message);
+        double halfVolume = 4.0 / 3 * Math.PI * r * r * r - Math.PI * (r + y) * (r + y) * (3 * r - (r + y)) / 3;
+        var precise = new MassOptions { Tolerance = 1e-11 };
+        // Made again with a tolerance of 1e-5 to 4e-5, it's right to that over its faces, 4e-7 of it
+        Assert.Equal(1, half.Value.Shape.IntegrateVolume(precise) / halfVolume, 1e-6);
+
+        // A hole of radius 2 along x through (y, z) = (-10, 0): the chord 2 sqrt(r^2 - y^2 - z^2) over its disc
+        double[] x = [-0.9061798459386640, -0.5384693101056831, 0, 0.5384693101056831, 0.9061798459386640];
+        double[] w = [0.2369268850561891, 0.4786286704993665, 0.5688888888888889, 0.4786286704993665, 0.2369268850561891];
+        const int panels = 40;
+        double hole = 0;
+        for (int i = 0; i < panels; i++)
+        {
+            for (int a = 0; a < 5; a++)
+            {
+                double rho = 2.0 * (i + 0.5 + x[a] / 2) / panels;
+                for (int j = 0; j < panels; j++)
+                {
+                    for (int b = 0; b < 5; b++)
+                    {
+                        double t = 2 * Math.PI * (j + 0.5 + x[b] / 2) / panels;
+                        double yy = -10 + rho * Math.Cos(t) - y, zz = rho * Math.Sin(t);
+                        hole += w[a] * w[b] * 2 * Math.Sqrt(r * r - yy * yy - zz * zz) * rho;
+                    }
+                }
+            }
+        }
+        hole *= 2.0 / panels / 2 * (2 * Math.PI / panels) / 2;
+        Result<Built<Shape>> holed = BooleanOperations.Cut([half.Value.Shape], [Solid.Cylinder(2, 100, new Frame3D(new Point3D(-50, -10, 0), Direction3D.UnitX)).Value.Shape]);
+        Assert.True(!holed.IsSuccess || Math.Abs(holed.Value.Shape.IntegrateVolume(precise) - (halfVolume - hole)) <= 1e-3 * hole,
+                    holed.IsSuccess ? $"{holed.Value.Shape.IntegrateVolume(precise)} for {halfVolume - hole}" : "");
+
+        // A block 10 by 10 across, y from -30 to -20, fused to its bottom: the ball's disc in each slice against the square
+        static double DiscInSquare(double rho, double a)
+        {
+            if (rho <= a)
+            {
+                return Math.PI * rho * rho;
+            }
+            if (rho >= a * Math.Sqrt(2))
+            {
+                return 4 * a * a;
+            }
+            return Math.PI * rho * rho - 4 * (rho * rho * Math.Acos(a / rho) - a * Math.Sqrt(rho * rho - a * a));
+        }
+        double overlap = Integrate(yy => DiscInSquare(Math.Sqrt(Math.Max(0, r * r - (yy - y) * (yy - y))), 5), -r + y, -20);
+        Result<Built<Shape>> fused = BooleanOperations.Fuse([half.Value.Shape], [Solid.Box(new Point3D(-5, -30, -5), new Point3D(5, -20, 5)).Value.Shape]);
+        double exact = halfVolume + 1000 - overlap;
+        Assert.True(!fused.IsSuccess || Math.Abs(fused.Value.Shape.IntegrateVolume(precise) - exact) <= 2e-6 * exact,
+                    fused.IsSuccess ? $"{fused.Value.Shape.IntegrateVolume(precise)} for {exact}" : "");
     }
 
     // Spheres whose poles lie away from the other input, or which only touch it, are made as given: a block cut by a ball at its

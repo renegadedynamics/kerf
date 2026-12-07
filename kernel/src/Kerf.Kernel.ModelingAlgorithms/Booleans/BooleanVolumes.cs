@@ -231,6 +231,7 @@ public static class BooleanVolumes
             return (rule switch
             {
                 BooleanVolumeRule.Cut when r >= a.Sum * (1 - MarginOfSize) => ProvedToOverlap(rule, shared, fuzzyValue, 0, Math.Min(a.Sum, b.Sum)),
+                BooleanVolumeRule.Common when r <= margin => ProvedToOverlap(rule, shared, fuzzyValue, 0, Math.Min(a.Sum, b.Sum)),
                 BooleanVolumeRule.Fuse when r <= least + margin && ProvedLost(shared, fuzzyValue, Math.Min(a.Sum, b.Sum)) is { } lost => lost,
                 BooleanVolumeRule.Fuse when r >= most - margin => ProvedToOverlap(rule, shared, fuzzyValue, Math.Max(0, most - r), Math.Min(a.Sum, b.Sum)),
                 _ => null,
@@ -288,7 +289,11 @@ public static class BooleanVolumes
         }
 
         Classified classifyA = shared.Argument, classifyB = shared.Tool;
-        Classified? classifyResult = rule == BooleanVolumeRule.Cut ? shared.Result : null;
+        // A cut's result is asked whether it still holds a point in both; a common of nearly nothing, whether it holds one at all
+        // (decision 5903: spheres of radius 100, 1e-6 to 5e-6 apart, the second's axis along y and its seam at -z, had a
+        // common of 9e-10 that passed, its faces' points all within the offset of the other's boundary)
+        bool sliver = rule == BooleanVolumeRule.Common && !shared.Result.Box.IsEmpty;
+        Classified? classifyResult = rule == BooleanVolumeRule.Cut || sliver ? shared.Result : null;
         double depth = -1;
         int found = 0, hidden = 0;
         Point3D first = default, hiddenAt = default;
@@ -302,8 +307,9 @@ public static class BooleanVolumes
             {
                 return null;
             }
-            // Inside both and gone from the result: the cut did remove something, however small (a small hole in a large block)
-            if (classifyResult is not null && !classifyResult.Inside(point))
+            // Inside both and gone from the result: the cut did remove something, however small (a small hole in a large block);
+            // inside both and in a common: it holds the overlap, however small
+            if (classifyResult is not null && classifyResult.Inside(point) == sliver)
             {
                 return Passed;
             }
@@ -324,7 +330,7 @@ public static class BooleanVolumes
             {
                 return null;
             }
-            if (classifyResult is not null && !Deep(point, classifyResult.Shape, depth + 2 * shared.ResultTolerance))
+            if (classifyResult is not null && !sliver && !Deep(point, classifyResult.Shape, depth + 2 * shared.ResultTolerance))
             {
                 // Kerf (decision 9602): deep in the result by the inputs' tolerances, and not by the result's own, the point is
                 // hidden only by a tolerance the result grew for itself, which can't make a cut that removed nothing right: a
@@ -346,7 +352,7 @@ public static class BooleanVolumes
             string at = $"({Figure(first.X)}, {Figure(first.Y)}, {Figure(first.Z)})";
             return Diagnostic.Error(DiagnosticCode.InvalidResult, rule switch
             {
-                BooleanVolumeRule.Common => $"The common's result is wrong: it's empty, but the point {at} and others are inside both inputs.",
+                BooleanVolumeRule.Common => $"The common's result is wrong: it's {(sliver ? "nearly " : "")}empty, but the point {at} and others are inside both inputs{(sliver ? " and not in it" : "")}.",
                 BooleanVolumeRule.Cut => $"The cut's result is wrong: it removed nothing, but the point {at} and others are inside the tool and still in the result.",
                 _ => $"The fuse's result is wrong: it's as large as its inputs together, but the point {at} and others are inside both of them.",
             });
@@ -1020,16 +1026,19 @@ public static class BooleanVolumes
             $"The tolerance of the result's exact edges is {grown:G2}, grown from its inputs' {inputs:G2}: its faces meet, and its volume and area are sure, only to within that. Inputs nearly coincident make such results."));
     }
 
-    // How large a part of a result's size its edges' tolerance, grown by the Boolean, may be before nothing can be shown of it
-    // (decision 5902): a hemisphere of radius 100 fused with its copy 1e-4 along (1, 1, 1) had its edges and vertices at 199,
-    // two thirds of its box's diagonal, a third of it missing, and passed with only `boolean.tolerance-grown`; a sphere less a
-    // copy fused with a cap of it had edges at 141, 0.41 of its size. Three tenths: right results reach a fifth (a sphere cut
-    // through its middle, near the cut, its edges at 50 of 260, right to 5e-10; a hole through a sphere fused with its copy, a
-    // vertex at 2%), and OCCT's corpus has results of tolerances up to twice their size that pass, from inputs as loose
-    private const double LooseOfSize = 0.3;
+    // How large a part of a result's size, its geometry's box without tolerance, its edges' tolerance grown by the Boolean may
+    // be before nothing can be shown of it (decision 5902): a hemisphere of radius 100 fused with its copy 1e-4 along (1, 1, 1)
+    // had its edges at 199, a third of it missing, and passed with only `boolean.tolerance-grown`; a ball of radius 25 cut off a
+    // box's face 5e-6 from it had edges at 50, two thirds of its 75, right by volume but nothing after it was: a hole drilled
+    // through removed nothing, a block fused to it lost their overlap (review 3 of lane U5). A tenth, of the box without
+    // tolerance: the box with it grows by twice the tolerance each way, which bounds the ratio below 0.29, and a threshold of
+    // three tenths over it never fired (review 3). Right results reach 2% (a hole through a sphere fused with its copy, a
+    // vertex; vertices aren't counted), and OCCT's corpus has results of tolerances up to twice their size that pass, from
+    // inputs as loose, which the growth past 300 times the inputs' leaves alone
+    private const double LooseOfSize = 0.1;
 
-    // A result whose edges' tolerance the Boolean grew past 300 times its inputs' and past three tenths of its size: refused, as
-    // no point of its boundary is known to within that (decision 5902). Edges, not vertices: a vertex's tolerance is a ball about
+    // A result whose edges' tolerance the Boolean grew past 300 times its inputs' and past a tenth of its size: refused, as no
+    // point of its boundary is known to within that (decision 5902). Edges, not vertices: a vertex's tolerance is a ball about
     // one point. Only the tolerances are measured, and the box only past that growth
     private static Diagnostic? Loose(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
     {
@@ -1047,7 +1056,7 @@ public static class BooleanVolumes
         {
             return null;
         }
-        BoundingBox box = result.BoundingBox();
+        BoundingBox box = result.BoundingBox(optimal: true);
         double size = box.IsEmpty ? 0 : box.Min.DistanceTo(box.Max);
         if (!(tolerance > LooseOfSize * size))
         {
