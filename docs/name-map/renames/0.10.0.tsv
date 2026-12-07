@@ -254,29 +254,12 @@ parameter	Kerf.Modeling.CenterArc.CenterArc(arcLimit)	arcExtent	[V3]
 parameter	Kerf.Modeling.EllipticalCenterArc.EllipticalCenterArc(arcLimit)	arcExtent	[V3]
 parameter	Kerf.Modeling.HyperbolicCenterArc.HyperbolicCenterArc(arcLimit)	arcExtent	[V3]
 parameter	Kerf.Modeling.JernArc.JernArc(arcLimit)	arcExtent	[V3]
-parameter	Kerf.Modeling.Operations.MakeCenterArc(arcLimit)	arcExtent	[V3]
-parameter	Kerf.Modeling.Operations.MakeEllipticalCenterArc(arcLimit)	arcExtent	[V3]
-parameter	Kerf.Modeling.Operations.MakeHyperbolicCenterArc(arcLimit)	arcExtent	[V3]
-parameter	Kerf.Modeling.Operations.MakeJernArc(arcLimit)	arcExtent	[V3]
-parameter	Kerf.Modeling.Operations.MakeParabolicCenterArc(arcLimit)	arcExtent	[V3]
 parameter	Kerf.Modeling.ParabolicCenterArc.ParabolicCenterArc(arcLimit)	arcExtent	[V3]
-parameter	Kerf.Modeling.Operations.MakePolarLine(lengthLimit)	lengthExtent	[V3]
 parameter	Kerf.Modeling.PolarLine.PolarLine(lengthLimit)	lengthExtent	[V3]
 parameter	Kerf.Modeling.EdgeExtensions.MakeSplineApprox(minDeg)	minDegree	[N2]
 parameter	Kerf.Modeling.FaceExtensions.MakeSurfaceFromArrayOfPoints(minDeg)	minDegree	[N2]
 parameter	Kerf.Modeling.EdgeExtensions.MakeSplineApprox(maxDeg)	maxDegree	[N2]
 parameter	Kerf.Modeling.FaceExtensions.MakeSurfaceFromArrayOfPoints(maxDeg)	maxDegree	[N2]
-parameter	Kerf.Modeling.SolidExtensions.MakeWedge(minX)	minimumX	[V3]
-parameter	Kerf.Modeling.SolidExtensions.MakeWedge(maxX)	maximumX	[V3]
-parameter	Kerf.Modeling.SolidExtensions.MakeWedge(minZ)	minimumZ	[V3]
-parameter	Kerf.Modeling.SolidExtensions.MakeWedge(maxZ)	maximumZ	[V3]
-parameter	Kerf.Modeling.SolidExtensions.MakeWedge(deltaX)	xSize	[N8] as Wedge(xSize, …)
-parameter	Kerf.Modeling.SolidExtensions.MakeWedge(deltaY)	ySize	[N8] as Wedge(xSize, …)
-parameter	Kerf.Modeling.SolidExtensions.MakeWedge(deltaZ)	zSize	[N8] as Wedge(xSize, …)
-parameter	Kerf.Modeling.Operations.MakeWedge(xMin)	minimumX	[V3] as MakeWedge
-parameter	Kerf.Modeling.Operations.MakeWedge(zMin)	minimumZ	[V3] as MakeWedge
-parameter	Kerf.Modeling.Operations.MakeWedge(xMax)	maximumX	[V3] as MakeWedge
-parameter	Kerf.Modeling.Operations.MakeWedge(zMax)	maximumZ	[V3] as MakeWedge
 parameter	Kerf.Modeling.Wedge.Wedge(xMin)	minimumX	[V3] as MakeWedge
 parameter	Kerf.Modeling.Wedge.Wedge(zMin)	minimumZ	[V3] as MakeWedge
 parameter	Kerf.Modeling.Wedge.Wedge(xMax)	maximumX	[V3] as MakeWedge
@@ -964,30 +947,14 @@ parameter	Kerf.Modeling.Importers.ImportStlAsync(fileName)	path	[N8]
 parameter	Kerf.Modeling.ConstrainedArcs.CenteredOn(tangencyOne)	first	[N6]
 parameter	Kerf.Modeling.ConstrainedArcs.ConstrainedArcs(tangencyOne)	first	[N6]
 parameter	Kerf.Modeling.ConstrainedLines.ConstrainedLines(tangencyOne)	first	[N6]
-parameter	Kerf.Modeling.EdgeExtensions.MakeConstrainedArcs(tangencyOne)	first	[N6]
-parameter	Kerf.Modeling.EdgeExtensions.MakeConstrainedArcsCenteredOn(tangencyOne)	first	[N6]
-parameter	Kerf.Modeling.EdgeExtensions.MakeConstrainedLines(tangencyOne)	first	[N6]
-parameter	Kerf.Modeling.Operations.MakeConstrainedArcs(tangencyOne)	first	[N6]
-parameter	Kerf.Modeling.Operations.MakeConstrainedArcsCenteredOn(tangencyOne)	first	[N6]
-parameter	Kerf.Modeling.Operations.MakeConstrainedLines(tangencyOne)	first	[N6]
 parameter	Kerf.Modeling.ConstrainedArcs.CenteredOn(tangencyTwo)	second	[N6]
 parameter	Kerf.Modeling.ConstrainedArcs.ConstrainedArcs(tangencyTwo)	second	[N6]
 parameter	Kerf.Modeling.ConstrainedLines.ConstrainedLines(tangencyTwo)	second	[N6]
-parameter	Kerf.Modeling.EdgeExtensions.MakeConstrainedArcs(tangencyTwo)	second	[N6]
-parameter	Kerf.Modeling.EdgeExtensions.MakeConstrainedArcsCenteredOn(tangencyTwo)	second	[N6]
-parameter	Kerf.Modeling.EdgeExtensions.MakeConstrainedLines(tangencyTwo)	second	[N6]
-parameter	Kerf.Modeling.Operations.MakeConstrainedArcs(tangencyTwo)	second	[N6]
-parameter	Kerf.Modeling.Operations.MakeConstrainedArcsCenteredOn(tangencyTwo)	second	[N6]
-parameter	Kerf.Modeling.Operations.MakeConstrainedLines(tangencyTwo)	second	[N6]
 parameter	Kerf.Modeling.ConstrainedArcs.ConstrainedArcs(tangencyThree)	third	[N6]
-parameter	Kerf.Modeling.EdgeExtensions.MakeConstrainedArcs(tangencyThree)	third	[N6]
-parameter	Kerf.Modeling.Operations.MakeConstrainedArcs(tangencyThree)	third	[N6]
-member	Kerf.Modeling.EdgeExtensions.MakeSplineApprox	MakeSplineApproximation	[N2]
 member	Kerf.Modeling.EdgeExtensions.GeomEqual	IsGeometricallyEqual	[N2,N6]
 member	Kerf.Modeling.WireExtensions.GeomEqual	IsGeometricallyEqual	[N2,N6]
 parameter	Kerf.Modeling.EdgeExtensions.GeomEqual(numInterpolationPoints)	interpolationPointCount	[N2]
 parameter	Kerf.Modeling.WireExtensions.GeomEqual(numInterpolationPoints)	interpolationPointCount	[N2]
-parameter	Kerf.Modeling.EdgeExtensions.MakeHelix(angle)	coneAngle	[N4] Helix and Operations.MakeHelix say coneAngle
 member	Kerf.Modeling.EdgeExtensions.FindTangent	ParametersWithTangentAngle	[N6]
 member	Kerf.Modeling.Exporters3D.Export3mf	ExportThreeMf	[N4] as ThreeMf everywhere else
 member	Kerf.Modeling.Exporters3D.Export3mfAsync	ExportThreeMfAsync	[N4]
@@ -996,18 +963,11 @@ member	Kerf.Modeling.Shape1DExtensions.ParamAt	ParameterAt	[N2]
 member	Kerf.Modeling.Shape1DExtensions.ParamAtPoint	ParameterAtPoint	[N2]
 parameter	Kerf.Modeling.Shape1DExtensions.TangentAngleAt(locationParam)	parameter	[N2]
 parameter	Kerf.Modeling.Shape1DExtensions.PerpendicularLine(uValue)	parameter	[N2]
-member	Kerf.Modeling.FaceExtensions.MakeRect	MakeRectangle	[N2]
-member	Kerf.Modeling.WireExtensions.MakeRect	MakeRectangle	[N2]
-member	Kerf.Modeling.FaceExtensions.MakeSurfaceFromArrayOfPoints	MakeSurfaceFromPointGrid	[N6]
 parameter	Kerf.Modeling.HexLocations.HexLocations(majorRadius)	radiusToCorners	[N6]
-parameter	Kerf.Modeling.Operations.MakeRegularPolygon(majorRadius)	radiusToCorners	[N6]
-parameter	Kerf.Modeling.Operations.MakeTorus(majorRadius)	radiusToCorners	[N6]
 parameter	Kerf.Modeling.RegularPolygon.RegularPolygon(majorRadius)	radiusToCorners	[N6]
-parameter	Kerf.Modeling.SolidExtensions.MakeTorus(majorRadius)	radiusToCorners	[N6]
 parameter	Kerf.Modeling.Torus.Torus(majorRadius)	radiusToCorners	[N6]
 member	Kerf.Modeling.HexLocations.MajorRadius	IsRadiusToCorners	[N6] a bool named as a length
 type	Kerf.Modeling.JernArc	Kerf.Modeling.TangentRadiusArc	[N6] named after a person
-member	Kerf.Modeling.Operations.MakeJernArc	MakeTangentRadiusArc	[N6]
 member	Kerf.Modeling.JernArc.EndOfArc	End	[N4]
 member	Kerf.Modeling.JernArc.CenterPoint	Center	[N4]
 member	Kerf.Modeling.LoftReport.Columns	LateralFaceCount	[N6]
@@ -1028,24 +988,16 @@ parameter	Kerf.Modeling.ModelHistory.WithInputs(brought)	addedInputs	[N6]
 member	Kerf.Modeling.Sphere.ArcSize1	MinLatitude	[N6] as the kernel's SphereOptions
 member	Kerf.Modeling.Sphere.ArcSize2	MaxLatitude	[N6] as the kernel's SphereOptions
 member	Kerf.Modeling.Sphere.ArcSize3	SweepAngle	[N6] as the kernel's SphereOptions
-parameter	Kerf.Modeling.Operations.MakeSphere(arcSize1)	minLatitude	[N6]
 parameter	Kerf.Modeling.Sphere.Sphere(arcSize1)	minLatitude	[N6]
-parameter	Kerf.Modeling.Operations.MakeSphere(arcSize2)	maxLatitude	[N6]
 parameter	Kerf.Modeling.Sphere.Sphere(arcSize2)	maxLatitude	[N6]
-parameter	Kerf.Modeling.Operations.MakeSphere(arcSize3)	sweepAngle	[N6]
 parameter	Kerf.Modeling.Sphere.Sphere(arcSize3)	sweepAngle	[N6]
-parameter	Kerf.Modeling.SolidExtensions.MakeSphere(angle1)	minLatitude	[N6]
-parameter	Kerf.Modeling.SolidExtensions.MakeSphere(angle2)	maxLatitude	[N6]
-parameter	Kerf.Modeling.SolidExtensions.MakeSphere(angle3)	sweepAngle	[N6]
 parameter	Kerf.Modeling.Operations.MakeText(txt)	text	[N2]
 parameter	Kerf.Modeling.Text.Text(txt)	text	[N2]
 member	Kerf.Modeling.Text.Txt	Content	[N2]
 member	Kerf.Modeling.Text.Font	FontName	[N4] beside the Kerf.Fonts.Font type
 member	Kerf.Modeling.ImportLimits.MaxWalkSteps	MaxTraversalSteps	[V3] moot once merged into ReadLimits
 parameter	Kerf.Modeling.MeshTolerances.For(deviation)	linearDeflection	[V2] moot once merged into MeshOptions
-parameter	Kerf.Modeling.SolidExtensions.MakeCone(baseRadius)	bottomRadius	[N4]
 parameter	Kerf.Modeling.Shape3DExtensions.DraftPrism(thruAll)	throughAll	[N2]
-parameter	Kerf.Modeling.ShellExtensions.MakeSheet(fresh)	newFaces	[N6]
 parameter	Kerf.Modeling.ShellExtensions.SweepMulti(binormal)	guide	[N6]
 parameter	Kerf.Modeling.SolidExtensions.SweepMulti(binormal)	guide	[N6]
 type	Kerf.Modeling.SweepMode	Kerf.Modeling.SweepGuide	[N6] a direction or an auxiliary path that turns the sections
@@ -1387,6 +1339,26 @@ parameter	Kerf.Booleans.BooleanOperations.Retry(rule)	kind	[N8] R1, owner ruling
 parameter	Kerf.Booleans.BooleanOperations.Turned(rule)	kind	[N8] R1, owner ruling 8
 parameter	Kerf.Booleans.BooleanVolumes.Check(rule)	kind	[N8] R1, owner ruling 8
 remove	Kerf.Modeling.PointExtensions.Cross	Kerf.Geometry.Vector3D.Cross (was Crossed); for a Direction3D, d.ToVector().Cross(v)	[N4] R1, owner 7 Dec: the kernel Crossed becomes Cross and hides these; the Vector3D one does the same, the Direction3D one returns an unnormalised vector where the kernel returns a direction, so its 9 callers keep their meaning through ToVector()
+member	Kerf.Modeling.FaceExtensions.IsPlanar	TryGetPlane	[V9] R1, 24 Nov plan, approved 7 Dec: row 18; becomes bool TryGetPlane(out Plane) by hand at apply (was a Plane? property)
+member	Kerf.Modeling.ExportDxf.AddDrawing	WithDrawing	[V11] R1, 24 Nov plan, approved 7 Dec: row 25: returns a changed copy, so With… ([Pure] at apply)
+member	Kerf.Modeling.ExportDxf.AddLayer	WithLayer	[V11] R1, 24 Nov plan, approved 7 Dec: row 25: returns a changed copy, so With… ([Pure] at apply)
+member	Kerf.Modeling.ExportDxf.AddNotes	WithNotes	[V11] R1, 24 Nov plan, approved 7 Dec: row 25: returns a changed copy, so With… ([Pure] at apply)
+member	Kerf.Modeling.ExportDxf.AddShape	WithShape	[V11] R1, 24 Nov plan, approved 7 Dec: row 25: returns a changed copy, so With… ([Pure] at apply)
+member	Kerf.Modeling.ModelHistory.AddModified	WithModified	[V11] R1, 24 Nov plan, approved 7 Dec: row 25: returns a changed copy
+member	Kerf.Geometry.Transform3D.GetEulerAngles	ToEulerAngles	[V9] R1, 24 Nov plan, approved 7 Dec: row 30: a conversion of this value
+member	Kerf.Geometry.Transform3D.GetQuaternion	ToQuaternion	[V9] R1, 24 Nov plan, approved 7 Dec: row 30: a conversion of this value
+member	Kerf.Drawing.LineDrawing.GetBounds	Bounds	[V9,V12] R1, 24 Nov plan, approved 7 Dec: row 30: Bounds() as in both layers
+member	Kerf.Drawing.RgbaImage.GetPixel	PixelAt	[V9] R1, 24 Nov plan, approved 7 Dec: row 30: as PositionAt
+member	Kerf.Meshing.TriangleMesh.GetPoint	PointAt	[V9] R1, 24 Nov plan, approved 7 Dec: row 30: as PositionAt
+member	Kerf.Meshing.FaceMesh.GetSurfaceParameters	ToSurfaceParameterArray	[V9] R1, 24 Nov plan, approved 7 Dec: row 30: a fresh array of the flat buffers, as ToTriangleMesh (a bare noun would meet the Triangles property)
+member	Kerf.Meshing.FaceMesh.GetNodes	ToNodeArray	[V9] R1, 24 Nov plan, approved 7 Dec: row 30: a fresh array of the flat buffers, as ToTriangleMesh (a bare noun would meet the Triangles property)
+member	Kerf.Meshing.FaceMesh.GetTriangles	ToTriangleArray	[V9] R1, 24 Nov plan, approved 7 Dec: row 30: a fresh array of the flat buffers, as ToTriangleMesh (a bare noun would meet the Triangles property)
+member	Kerf.Meshing.ShapeMesh.GetPoints	ToPointArray	[V9] R1, 24 Nov plan, approved 7 Dec: row 30: a fresh array of the flat buffers, as ToTriangleMesh (a bare noun would meet the Triangles property)
+member	Kerf.Meshing.ShapeMesh.GetPointTriangles	ToPointTriangleArray	[V9] R1, 24 Nov plan, approved 7 Dec: row 30: a fresh array of the flat buffers, as ToTriangleMesh (a bare noun would meet the Triangles property)
+member	Kerf.Meshing.ShapeMesh.GetTriangles	ToTriangleArray	[V9] R1, 24 Nov plan, approved 7 Dec: row 30: a fresh array of the flat buffers, as ToTriangleMesh (a bare noun would meet the Triangles property)
+remove	Kerf.Modeling.ModelShape.AsShape	Kerf.Modeling.ModelShape.Shape (IShape.AsShape implemented explicitly)	[N4] R1, 24 Nov plan, approved 7 Dec: row 10: one way from an object to its shape
+remove	Kerf.Modeling.ShapeExtensions.ShapeOf(IShape)	AsShape() or the implicit conversion	[N4] R1, 24 Nov plan, approved 7 Dec: row 10: the overload that returns the shape itself; the four that make a shape from geometry wait on decision 3 (Make*)
+remove	Kerf.Modeling.ShapeExtensions.ComputeVolume	Kerf.Modeling.ShapeExtensions.Volume, Length or Area by kind	[N4] R1, 24 Nov plan, approved 7 Dec: row 10; NOT a pure duplicate: it gives an edge length and a face area, and takes parallelVolumes; its 7 callers move by kind at apply
 inline-code	boolean.passed	Kerf.Booleans.BooleanDiagnostics.Passed	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Booleans/BooleanVolumes.cs
 inline-code	construction.curve-projection-failed	Kerf.Construction.ConstructionDiagnostics.CurveProjectionFailed	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
 inline-code	construction.degenerate-polygon	Kerf.Construction.ConstructionDiagnostics.DegeneratePolygon	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Construction/ShapeFactory.cs
