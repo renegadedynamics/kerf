@@ -23,9 +23,12 @@ namespace Kerf.Modeling;
 /// <param name="MaxWalkSteps">The most steps a BREP read's walks may take where the file lists shapes, curves or faces many
 /// times over: each sub-shape at every place it is used, each curve of an edge compared as another is added, each
 /// version-1 face's edge uses (the kernel's <c>ReadLimits.MaxWalkSteps</c>).</param>
+/// <param name="MaxSubShapes">The most sub-shapes a BREP file's table of shapes lists, every shape each entry lists as part
+/// of it, in every entry, used or not, counted as the table is read, before each is built (the kernel's
+/// <c>ReadLimits.MaxSubShapes</c>).</param>
 public sealed record ImportLimits(long MaxBytes = 1L << 30, int MaxEntities = 20_000_000, int MaxDepth = 1_000,
                                   long MaxTriangles = 50_000_000, int MaxNodes = 1_000_000, long MaxExpandedShapes = 2_000_000,
-                                  long MaxPlacementItems = 2_000_000, long MaxWalkSteps = 200_000_000)
+                                  long MaxPlacementItems = 2_000_000, long MaxWalkSteps = 200_000_000, long MaxSubShapes = 10_000_000)
 {
     /// <summary>The default limits: a gigabyte, 20 million STEP records, 50 million triangles, a million nodes.</summary>
     public static ImportLimits Default { get; } = new();
@@ -36,6 +39,7 @@ public sealed record ImportLimits(long MaxBytes = 1L << 30, int MaxEntities = 20
         {
             MaxBytes = MaxBytes, MaxEntities = MaxEntities, MaxDepth = MaxDepth, MaxTriangles = MaxTriangles, MaxNodes = MaxNodes,
             MaxExpandedShapes = MaxExpandedShapes, MaxPlacementItems = MaxPlacementItems, MaxWalkSteps = MaxWalkSteps,
+            MaxSubShapes = MaxSubShapes,
         };
 }
 

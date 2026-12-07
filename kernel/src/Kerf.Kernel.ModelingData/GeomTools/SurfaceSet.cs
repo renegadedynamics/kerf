@@ -1220,6 +1220,7 @@ internal class SurfaceSet
     /// <summary>
     /// Reads a set written by <see cref="Write"/>, adding its surfaces (frozen) to this one. Writes "Not a surface
     /// table" to the console, as OCCT does, if the text doesn't start with "Surfaces".
+    /// (In a read through <c>Kerf.Exchange.Brep.Read</c>, the line is kept for the read's failure instead, decision 6204.)
     /// </summary>
     public void Read(TextReader IS, ProgressRange progress = default)
     {
@@ -1228,7 +1229,7 @@ internal class SurfaceSet
         bool isRead = StreamUtilities.ReadWord(IS, buffer);
         if (!isRead || StreamUtilities.CString(buffer) != "Surfaces")
         {
-            Console.Out.Write("Not a surface table" + "\n");
+            BrepReadBudget.Say("Not a surface table");
             return;
         }
 

@@ -318,9 +318,11 @@ public partial class ExchangeTests
     [Fact]
     public void ImportLimitsGiveTheKernelEveryLimit()
     {
-        var limits = new ImportLimits(1, 2, 3, 4, 5, 6, 7, 8).ToReadLimits();
+        var limits = new ImportLimits(1, 2, 3, 4, 5, 6, 7, 8, 9).ToReadLimits();
         Assert.Equal(new Kerf.Exchange.ReadLimits { MaxBytes = 1, MaxEntities = 2, MaxDepth = 3, MaxTriangles = 4, MaxNodes = 5, MaxExpandedShapes = 6,
-                                                    MaxPlacementItems = 7, MaxWalkSteps = 8 }, limits);
+                                                    MaxPlacementItems = 7, MaxWalkSteps = 8, MaxSubShapes = 9 }, limits);
+        // the defaults alike, the BREP read's new limit among them
+        Assert.Equal(Kerf.Exchange.ReadLimits.Default, ImportLimits.Default.ToReadLimits());
     }
 
     // A box whose solid lists its shell `copies` times: each copy is walked again by the read's check of the placements
@@ -352,6 +354,19 @@ public partial class ExchangeTests
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Equal("exchange.limit-exceeded", refused.Error!.Code.Value);
         Assert.Contains("(ImportLimits.MaxWalkSteps)", refused.Error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("ReadLimits", refused.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BrepPastTheSubShapesLimitIsRefusedNamingTheImportLimit()
+    {
+        // The solid lists its shell 1,000 times: 1,000 names in one entry, each built as it is read (the kernel's decision 6201)
+        var data = BrepListingTheShell(1_000);
+
+        var refused = Importers.ImportBrep(new MemoryStream(data), new ImportOptions { Limits = new ImportLimits(MaxSubShapes: 500) });
+
+        Assert.Equal("exchange.limit-exceeded", refused.Error!.Code.Value);
+        Assert.Contains("(ImportLimits.MaxSubShapes)", refused.Error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("ReadLimits", refused.Error.Message, StringComparison.Ordinal);
     }
 

@@ -54,6 +54,9 @@ internal class ShapeSet
     private readonly LocationSet _locations = new();
     private int _formatNb;
 
+    // The word of a reference being read (Read(out Shape, TextReader, int))
+    private readonly char[] _referenceBuffer = new char[255];
+
     /// <summary>Builds an empty set, which writes the current format.</summary>
     public ShapeSet()
     {
@@ -573,7 +576,8 @@ internal class ShapeSet
 
         if (StreamUtilities.Fail(IS))
         {
-            Console.Out.Write("File was not written with this version of the topology" + '\n');
+            // Kerf: kept by a read through Kerf.Exchange, which says it in its failure (decision 6204)
+            BrepReadBudget.Say("File was not written with this version of the topology");
             return;
         }
 
@@ -587,7 +591,7 @@ internal class ShapeSet
 
         if (ps.UserBreak())
         {
-            Console.Out.Write("Interrupted by the user" + '\n');
+            BrepReadBudget.Say("Interrupted by the user");
             return;
         }
 
@@ -598,7 +602,7 @@ internal class ShapeSet
 
         if (ps.UserBreak())
         {
-            Console.Out.Write("Interrupted by the user" + '\n');
+            BrepReadBudget.Say("Interrupted by the user");
             return;
         }
 
@@ -610,7 +614,7 @@ internal class ShapeSet
         StreamUtilities.ReadWord(IS, buffer);
         if (StreamUtilities.CString(buffer) != "TShapes")
         {
-            Console.Out.Write("Not a TShape table" + '\n');
+            BrepReadBudget.Say("Not a TShape table");
             return;
         }
 
@@ -622,6 +626,10 @@ internal class ShapeSet
 
         // Kerf: untrusted input: the nesting depth of each shape read, by index
         var depths = new List<int> { 0 };
+
+        // Kerf: in a read through Kerf.Exchange, each sub-shape listed is counted before it is added, and the cancellation
+        // heard within an entry (decisions 6201, 6203)
+        BrepReadBudget? budget = BrepReadBudget.Current;
 
         // OCC19559
         using var ps1 = new ProgressScope(ps.Next(15), "Shapes", nbShapes);
@@ -647,6 +655,7 @@ internal class ShapeSet
                 StreamUtilities.CheckNotFailed(IS, "TopTools_ShapeSet::Read");
                 if (!ss.IsNull)
                 {
+                    budget?.ChargeSubShape();
                     AddShapes(ref s, ss);
                     // Kerf: untrusted input
                     depth = Math.Max(depth, depths[_shapes.IndexOf(ss.Located(new Placement())) + 1] + 1);
@@ -684,7 +693,7 @@ internal class ShapeSet
 
         if (ps.UserBreak())
         {
-            Console.Out.Write("Interrupted by the user" + '\n');
+            BrepReadBudget.Say("Interrupted by the user");
         }
     }
 
@@ -751,8 +760,10 @@ internal class ShapeSet
             return;
         }
 
-        // OCCT's buffer is uninitialised; a failed read leaves it so
-        char[] buffer = new char[255];
+        // OCCT's buffer is uninitialised; a failed read leaves it so. Kerf: one buffer for the set, cleared for each
+        // reference as a new one would be, since a table lists millions (decision 6201)
+        char[] buffer = _referenceBuffer;
+        Array.Clear(buffer);
         StreamUtilities.ReadWord(IS, buffer);
         if (buffer[0] == '*')
         {
@@ -786,6 +797,13 @@ internal class ShapeSet
                 case 'e':
                     s.Orient(External);
                     break;
+
+                default:
+                    // Kerf: untrusted input: OCCT leaves any other character's shape as the set holds it, so "x25 0"
+                    // read as a forward reference without a word; refused, as the binary reader refuses an orientation
+                    // it doesn't know (decision 6206)
+                    throw new StreamFormatErrorException("TopTools_ShapeSet::Read: no orientation '" + buffer[0] + "' in the reference "
+                                                        + StreamUtilities.CString(buffer));
             }
 
             // OCCT's l is uninitialised if it can't be read

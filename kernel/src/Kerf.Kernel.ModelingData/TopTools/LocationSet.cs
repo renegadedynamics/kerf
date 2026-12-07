@@ -298,6 +298,7 @@ internal class LocationSet
     /// <summary>
     /// Clears the set and reads one written by <see cref="Write"/>. Writes "Not a location table" to the console, as
     /// OCCT does, if the text doesn't start with "Locations".
+    /// (In a read through <c>Kerf.Exchange.Brep.Read</c>, the line is kept for the read's failure instead, decision 6204.)
     /// </summary>
     /// <exception cref="StreamFormatErrorException">The input can't be read safely (docs/phase3-design.md, section
     /// 7).</exception>
@@ -313,7 +314,7 @@ internal class LocationSet
         StreamUtilities.ReadWord(IS, buffer);
         if (StreamUtilities.CString(buffer) != "Locations")
         {
-            Console.Out.Write("Not a location table " + '\n');
+            BrepReadBudget.Say("Not a location table ");
             return;
         }
 
