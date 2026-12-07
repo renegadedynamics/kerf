@@ -246,7 +246,8 @@ public class NearCoincidentBooleanTests
         foreach ((Result<Built<Shape>> made, double exact) in new[] { (BooleanOperations.Cut([a], [b]), whole - common), (BooleanOperations.Common([a], [b]), common),
                                                                        (BooleanOperations.Fuse([a], [b]), 2 * whole - common) })
         {
-            Assert.True(!made.IsSuccess || Math.Abs(Volume(made) - exact) <= 1e-3 * (whole - common), made.IsSuccess ? $"{Volume(made)} for {exact}" : "");
+            double volume = made.IsSuccess && made.Value.Shape.Children.Any() ? made.Value.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-11 }) : 0;
+            Assert.True(!made.IsSuccess || Math.Abs(volume - exact) <= 1e-3 * (whole - common), $"{volume} for {exact}");
         }
     }
 
@@ -282,6 +283,25 @@ public class NearCoincidentBooleanTests
         double difference = 1e-5 * (36 * Math.Sqrt(3) + 2 * 36 * Math.Sqrt(2.0 / 3) + 4 * Math.PI);
         Result<Built<Shape>> common = BooleanOperations.Common([a], [b]);
         Assert.True(!common.IsSuccess || Math.Abs(Volume(common) - (a.IntegrateVolume() - difference)) <= 0.05 * difference, common.IsSuccess ? $"{Volume(common)}" : "");
+    }
+
+    // A ball of radius 2 on a box's corner patch, every edge filleted at 2, moved 1e-5 out along the diagonal: its cut by the box
+    // was nothing, and its fuse the box, with only `boolean.empty-result`; one point of the ball's grid was out of the box by 9.7e-6
+    // and no other, so the claim passed. A claimed face with one point out is now asked again on the finer grid (decision
+    // 5903). The bulge is sqrt 3 pi d to first order
+    [Fact]
+    public void A_ball_on_a_filleted_corner_moved_out_is_not_inside_it()
+    {
+        Shape block = Solid.Box(10, 10, 10).Value.Shape;
+        Shape a = block.Fillet(block.Explore<Edge>().ToList(), 2).Value.Shape;
+        double s = 1e-5 / Math.Sqrt(3), bulge = Math.Sqrt(3) * Math.PI * 1e-5;
+        Shape ball = Sphere(2, new Vector3D(2 - s, 2 - s, 2 - s));
+        Result<Built<Shape>> cut = BooleanOperations.Cut([ball], [a]);
+        Assert.True(!cut.IsSuccess || Math.Abs(Volume(cut) - bulge) <= 0.05 * bulge, cut.IsSuccess ? $"{Volume(cut)}" : "");
+        Result<Built<Shape>> fuse = BooleanOperations.Fuse([a], [ball]);
+        var precise = new MassOptions { Tolerance = 1e-11 };
+        Assert.True(!fuse.IsSuccess || Math.Abs(fuse.Value.Shape.IntegrateVolume(precise) - (a.IntegrateVolume(precise) + bulge)) <= 0.05 * bulge,
+                    fuse.IsSuccess ? $"{fuse.Value.Shape.IntegrateVolume(precise) - a.IntegrateVolume(precise)}" : "");
     }
 
     // Spheres whose poles lie away from the other input, or which only touch it, are made as given: a block cut by a ball at its
