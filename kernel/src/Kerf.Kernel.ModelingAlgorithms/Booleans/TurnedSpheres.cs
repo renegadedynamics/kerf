@@ -394,24 +394,29 @@ internal static class TurnedSpheres
             {
                 for (int z = -1; z <= 1; z++)
                 {
-                    // One of each pair of opposite directions: the first non-zero component positive
-                    int lead = x != 0 ? x : y != 0 ? y : z;
-                    if (lead > 0)
+                    // One of each pair of opposite directions, by the same rule as the way to the other inputs
+                    if (x != 0 || y != 0 || z != 0)
                     {
-                        yield return new Direction3D(x, y, z);
+                        var axis = new Direction3D(x, y, z);
+                        if (Canonical(axis).IsEqual(axis, 1e-12))
+                        {
+                            yield return axis;
+                        }
                     }
                 }
             }
         }
     }
 
-    // Of a direction and its opposite, which turn a sphere alike, the one whose largest component is positive: two spheres turned
-    // the same way are parametrised alike, and their crossing is exact, where turned opposite ways it was 1% off at 1e-5 apart
+    // Of a direction and its opposite, which turn a sphere alike, the one whose largest component is positive, of components
+    // within 1e-6 of the largest the first: two spheres turned the same way are parametrised alike, and their crossing is exact,
+    // where turned opposite ways it was 1% off at 1e-5 apart. One rule for every candidate, so that a way to the other inputs
+    // within 1e-6 of a diagonal of the world isn't turned opposite to it (review 1 of the lane)
     private static Direction3D Canonical(Direction3D axis)
     {
         double[] c = [axis.X, axis.Y, axis.Z];
         double largest = c.Max(Math.Abs);
-        double lead = c.First(x => Math.Abs(x) > largest - 1e-9);
+        double lead = c.First(x => Math.Abs(x) > largest - 1e-6);
         return lead > 0 ? axis : new Direction3D(-axis.X, -axis.Y, -axis.Z);
     }
 

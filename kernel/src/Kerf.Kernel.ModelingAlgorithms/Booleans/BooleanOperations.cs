@@ -180,17 +180,15 @@ public static class BooleanOperations
             }
         }
         // and no more than a hundred-thousandth of the result's size, so a first attempt's vertex grown over the whole shape (205
-        // on a sphere of 100) allows nothing
-        Kerf.Geometry.BoundingBox box = result.BoundingBox();
-        double allowed = Math.Max(band, Math.Min(2 * vertices, box.IsEmpty ? 0 : SizeOfVertex * box.Min.DistanceTo(box.Max)));
-        for (var points = new Engine.Topology.Explorer(result, ShapeType.Vertex); points.More(); points.Next())
+        // on a sphere of 100) allows nothing. The size is asked only of a vertex past the band, as a box costs an ordinary
+        // Boolean with a sphere a tenth more of what it allocates
+        double largest = Vertices(result);
+        if (largest <= band)
         {
-            if (Engine.Topology.Brep.Tool.Tolerance(Engine.Topology.ShapeCasts.Vertex(points.Current())) > allowed)
-            {
-                return true;
-            }
+            return false;
         }
-        return false;
+        Kerf.Geometry.BoundingBox box = result.BoundingBox();
+        return largest > Math.Max(band, Math.Min(2 * vertices, box.IsEmpty ? 0 : SizeOfVertex * box.Min.DistanceTo(box.Max)));
     }
 
     // How far an approximated edge's tolerance, its fit's error, may reach in a result made with its spheres turned, in its inputs'
