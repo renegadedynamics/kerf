@@ -33,7 +33,8 @@ namespace Kerf.Exchange;
 /// </remarks>
 public sealed class BrepBudget
 {
-    private readonly Lock _gate = new();
+    // a plain object, not System.Threading.Lock (decision 2476)
+    private readonly object _gate = new();
     private int _charging;
     private long _placementItems, _walkSteps, _subShapes;
     private long _placementItemsUsed, _walkStepsUsed, _subShapesUsed;
