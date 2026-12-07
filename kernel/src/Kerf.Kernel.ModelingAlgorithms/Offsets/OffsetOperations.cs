@@ -227,6 +227,9 @@ public static class OffsetOperations
         /// (its own faces) left open (OCCT's <c>BRepOffsetAPI_MakeThickSolid</c>): <c>Hollow</c> for any shape, the result
         /// whatever OCCT makes. With no openings it's the offset, turned inside out when <paramref name="thickness"/> is positive,
         /// as OCCT has it. Of a solid it's checked and retried as <c>Offset</c> and <c>Hollow</c> are (decisions 1918 and 1938).
+        /// <para>How it differs from <c>Hollow</c>, which takes only a solid: given a solid and no openings, this makes the
+        /// offset turned inside out (OCCT's thick solid), where <c>Hollow</c> makes a wall of the given thickness; with
+        /// openings both make the wall, and this returns it as a <see cref="Shape"/>.</para>
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null, or an opening isn't one of its faces.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="thickness"/> is zero.</exception>

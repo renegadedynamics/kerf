@@ -305,9 +305,9 @@ member	Kerf.Geometry.Vector3D.CrossSquareMagnitude	CrossMagnitudeSquared	[V4]
 member	Kerf.Geometry.Plane3D.SignedDistance	SignedDistanceTo	[V4]
 member	Kerf.Geometry.Direction3D.AngleWithRef	SignedAngleTo	[V4,N5]
 member	Kerf.Geometry.Vector3D.AngleWithRef	SignedAngleTo	[V4,N5]
-member	Kerf.Modeling.Axis.AngleBetween	AngleTo	[V4]
-remove	Kerf.Modeling.PointExtensions.GetAngle	Kerf.Geometry.Vector3D.AngleTo / Direction3D.AngleTo	[N4] the kernel member does the same
-member	Kerf.Modeling.PointExtensions.GetSignedAngle	SignedAngleTo	[V4] kept as an extension only where the optional normal differs from the kernel's required reference; else removed
+member	Kerf.Modeling.Axis.AngleBetween	AngleInDegreesTo	[V4] R1, owner 7 Dec (with ruling 4): degrees, so not AngleTo, which is radians on the kernel types
+member	Kerf.Modeling.PointExtensions.GetAngle	AngleInDegreesTo	[V4] R1, owner 7 Dec (with ruling 4): degrees; the kernel AngleTo is radians, so not removed
+member	Kerf.Modeling.PointExtensions.GetSignedAngle	SignedAngleInDegreesTo	[V4] R1, owner ruling 4 (7 Dec): degrees; the kernel SignedAngleTo stays radians
 member	Kerf.Modeling.PointExtensions.SignedDistanceFromPlane	SignedDistanceTo	[V4] overload on Plane
 member	Kerf.Modeling.PointExtensions.DistanceToPlane	DistanceTo	[V4] overload on Plane
 remove	Kerf.Modeling.ShapeExtensions.Distance	Kerf.Modeling.ShapeExtensions.DistanceTo	[N4] two names, one value
@@ -677,15 +677,15 @@ type	Kerf.Booleans.BooleanVolumeRule	Kerf.Booleans.BooleanKind	[N6] it is which 
 enum-member	Kerf.Booleans.BooleanVolumeRule.Common	Intersect	[N5] with BooleanOperations.Common → Intersect
 type	Kerf.Topology.CompSolid	Kerf.Topology.CompositeSolid	[N2,N5] TopoDS_CompSolid
 enum-member	Kerf.Topology.ShapeType.CompSolid	CompositeSolid	[N2,N5]
-member	Kerf.Topology.CompSolid.IsNull	IsEmpty	[N5] Kerf.Modeling and name-map already say IsEmpty
-member	Kerf.Topology.Compound.IsNull	IsEmpty	[N5] Kerf.Modeling and name-map already say IsEmpty
-member	Kerf.Topology.Edge.IsNull	IsEmpty	[N5] Kerf.Modeling and name-map already say IsEmpty
-member	Kerf.Topology.Face.IsNull	IsEmpty	[N5] Kerf.Modeling and name-map already say IsEmpty
-member	Kerf.Topology.Shape.IsNull	IsEmpty	[N5] Kerf.Modeling and name-map already say IsEmpty
-member	Kerf.Topology.Shell.IsNull	IsEmpty	[N5] Kerf.Modeling and name-map already say IsEmpty
-member	Kerf.Topology.Solid.IsNull	IsEmpty	[N5] Kerf.Modeling and name-map already say IsEmpty
-member	Kerf.Topology.Vertex.IsNull	IsEmpty	[N5] Kerf.Modeling and name-map already say IsEmpty
-member	Kerf.Topology.Wire.IsNull	IsEmpty	[N5] Kerf.Modeling and name-map already say IsEmpty
+member	Kerf.Topology.CompSolid.IsNull	IsDefault	[N5,N4] R1, owner ruling 1 (7 Dec): as ImmutableArray.IsDefault; Kerf.Modeling IsEmpty (null or an empty compound) is another concept
+member	Kerf.Topology.Compound.IsNull	IsDefault	[N5,N4] R1, owner ruling 1 (7 Dec): as ImmutableArray.IsDefault; Kerf.Modeling IsEmpty (null or an empty compound) is another concept
+member	Kerf.Topology.Edge.IsNull	IsDefault	[N5,N4] R1, owner ruling 1 (7 Dec): as ImmutableArray.IsDefault; Kerf.Modeling IsEmpty (null or an empty compound) is another concept
+member	Kerf.Topology.Face.IsNull	IsDefault	[N5,N4] R1, owner ruling 1 (7 Dec): as ImmutableArray.IsDefault; Kerf.Modeling IsEmpty (null or an empty compound) is another concept
+member	Kerf.Topology.Shape.IsNull	IsDefault	[N5,N4] R1, owner ruling 1 (7 Dec): as ImmutableArray.IsDefault; Kerf.Modeling IsEmpty (null or an empty compound) is another concept
+member	Kerf.Topology.Shell.IsNull	IsDefault	[N5,N4] R1, owner ruling 1 (7 Dec): as ImmutableArray.IsDefault; Kerf.Modeling IsEmpty (null or an empty compound) is another concept
+member	Kerf.Topology.Solid.IsNull	IsDefault	[N5,N4] R1, owner ruling 1 (7 Dec): as ImmutableArray.IsDefault; Kerf.Modeling IsEmpty (null or an empty compound) is another concept
+member	Kerf.Topology.Vertex.IsNull	IsDefault	[N5,N4] R1, owner ruling 1 (7 Dec): as ImmutableArray.IsDefault; Kerf.Modeling IsEmpty (null or an empty compound) is another concept
+member	Kerf.Topology.Wire.IsNull	IsDefault	[N5,N4] R1, owner ruling 1 (7 Dec): as ImmutableArray.IsDefault; Kerf.Modeling IsEmpty (null or an empty compound) is another concept
 member	Kerf.Topology.CompSolid.Complemented	WithComplementedOrientation	[N5]
 member	Kerf.Topology.Compound.Complemented	WithComplementedOrientation	[N5]
 member	Kerf.Topology.Edge.Complemented	WithComplementedOrientation	[N5]
@@ -848,7 +848,6 @@ member	Kerf.Healing.BSplineConversionOptions.Planes	ConvertPlanes	[V8]
 member	Kerf.Healing.BSplineConversionOptions.Revolutions	ConvertRevolutions	[V8]
 member	Kerf.Offsets.OffsetOptions.Intersection	IntersectAllFaces	[N5,V8]
 member	Kerf.Offsets.Offset2DOptions.Open	OneSided	[V8]
-member	Kerf.Offsets.OffsetOperations.ThickSolid	Hollow	[N5] overload beside Hollow; see collisions
 member	Kerf.Features.ExtrudeUntilOptions.Fuse	AddMaterial	[V8]
 member	Kerf.Measurement.MassOptions.OnlyClosed	ClosedShellsOnly	[N5]
 member	Kerf.Measurement.MassOptions.SkipShared	CountSharedSubShapesOnce	[N5]
@@ -1382,3 +1381,66 @@ enum-member	Kerf.Modeling.Transition.Round	RoundCorner	[N4] R1: B.5, merged into
 member	Kerf.Modeling.MeshTolerances.Linear	LinearDeflection	[V2] R1: B.5, merged into MeshOptions
 member	Kerf.Modeling.MeshTolerances.Angular	AngularDeflection	[V2] R1: B.5, merged into MeshOptions
 member	Kerf.Modeling.MeshTolerances.Relative	IsRelative	[V2] R1: B.5, merged into MeshOptions
+remove	Kerf.Modeling.ShapeExtensions.Bounds	Kerf.Measurement.MeasureOperations.Bounds (was BoundingBox), tight by default	[N4] R1, owner ruling 2: one method; its default becomes optimal: true; kernel callers relying on the loose box pass optimal: false
+type	Kerf.Exchange.BrepCount	Kerf.Exchange.BrepCountKind	[V10] R1, owner ruling 8
+parameter	Kerf.Booleans.BooleanOperations.Retry(rule)	kind	[N8] R1, owner ruling 8: follows BooleanKind
+parameter	Kerf.Booleans.BooleanOperations.Turned(rule)	kind	[N8] R1, owner ruling 8
+parameter	Kerf.Booleans.BooleanVolumes.Check(rule)	kind	[N8] R1, owner ruling 8
+remove	Kerf.Modeling.PointExtensions.Cross	Kerf.Geometry.Vector3D.Cross (was Crossed); for a Direction3D, d.ToVector().Cross(v)	[N4] R1 (proposed to the owner, 7 Dec): the kernel Crossed becomes Cross and hides these; the Vector3D one does the same, the Direction3D one returns an unnormalised vector where the kernel returns a direction, so its 9 callers keep their meaning through ToVector()
+inline-code	boolean.passed	Kerf.Booleans.BooleanDiagnostics.Passed	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Booleans/BooleanVolumes.cs
+inline-code	construction.curve-projection-failed	Kerf.Construction.ConstructionDiagnostics.CurveProjectionFailed	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.degenerate-polygon	Kerf.Construction.ConstructionDiagnostics.DegeneratePolygon	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Construction/ShapeFactory.cs
+inline-code	construction.different-points-on-closed-curve	Kerf.Construction.ConstructionDiagnostics.DifferentPointsOnClosedCurve	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.disconnected-shell	Kerf.Construction.ConstructionDiagnostics.DisconnectedShell	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.disconnected-wire	Kerf.Construction.ConstructionDiagnostics.WireNotConnected	[N7] R1, owner ruling 7: the existing property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.empty-shell	Kerf.Construction.ConstructionDiagnostics.EmptyShell	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.empty-wire	Kerf.Construction.ConstructionDiagnostics.EmptyWire	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.impossible-contact	Kerf.Construction.ConstructionDiagnostics.ImpossibleContact	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.line-through-identical-points	Kerf.Construction.ConstructionDiagnostics.LineThroughIdenticalPoints	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.loft-failed	Kerf.Construction.ConstructionDiagnostics.LoftFailed	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.loft-not-done	Kerf.Construction.ConstructionDiagnostics.LoftNotDone	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.loft-null-curve	Kerf.Construction.ConstructionDiagnostics.LoftNullCurve	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.loft-sections-differ	Kerf.Construction.ConstructionDiagnostics.LoftSectionsDiffer	[N7] R1, owner ruling 7: the existing property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.loft-sections-inconsistent	Kerf.Construction.ConstructionDiagnostics.LoftSectionsInconsistent	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.loft-wrong-usage	Kerf.Construction.ConstructionDiagnostics.LoftWrongUsage	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.no-face	Kerf.Construction.ConstructionDiagnostics.NoFace	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.non-manifold-wire	Kerf.Construction.ConstructionDiagnostics.NonManifoldWire	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.not-planar	Kerf.Construction.ConstructionDiagnostics.NotPlanar	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.parameter-out-of-range	Kerf.Construction.ConstructionDiagnostics.ParameterOutOfRange	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.parameters-out-of-range	Kerf.Construction.ConstructionDiagnostics.ParametersOutOfRange	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.pipe-not-done	Kerf.Construction.ConstructionDiagnostics.PipeNotDone	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.plane-not-intersecting-guide	Kerf.Construction.ConstructionDiagnostics.PlaneNotIntersectingGuide	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.point-and-parameter-differ	Kerf.Construction.ConstructionDiagnostics.PointAndParameterDiffer	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.point-projection-failed	Kerf.Construction.ConstructionDiagnostics.PointProjectionFailed	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.point-with-infinite-parameter	Kerf.Construction.ConstructionDiagnostics.PointWithInfiniteParameter	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.shell-parameters-out-of-range	Kerf.Construction.ConstructionDiagnostics.ShellParametersOutOfRange	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	exchange.failed	Kerf.Exchange.ExchangeDiagnostics.Failed	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.DataExchange/Results/ExchangeStatusDiagnostics.cs
+inline-code	exchange.invalid-data	Kerf.Exchange.ExchangeDiagnostics.InvalidData	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.DataExchange/Results/ExchangeStatusDiagnostics.cs
+inline-code	exchange.nothing-done	Kerf.Exchange.ExchangeDiagnostics.NothingDone	[N7] R1, owner ruling 7: the kernel bridge keeps exchange.nothing-done; kernel/src/Kerf.Kernel.DataExchange/Results/ExchangeStatusDiagnostics.cs
+inline-code	exchange.stopped	Kerf.Exchange.ExchangeDiagnostics.Stopped	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.DataExchange/Results/ExchangeStatusDiagnostics.cs
+inline-code	fillet.connexion-error	Kerf.Fillets.FilletDiagnostics.ConnectionError	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Fillets/FilletOperations.cs
+code	fillet.connexion-error	fillet.connection-error	[N1,N7] R1: the new property Kerf.Fillets.FilletDiagnostics.ConnectionError
+inline-code	fillet.creased	Kerf.Fillets.FilletDiagnostics.Creased	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	fillet.failed	Kerf.Fillets.FilletDiagnostics.Failed	[N7] R1, owner ruling 7: the existing property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	fillet.no-starting-solution	Kerf.Fillets.FilletDiagnostics.NoStartingSolution	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	fillet.radius-changes-at-a-corner	Kerf.Fillets.FilletDiagnostics.RadiusChangesAtACorner	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	fillet.twisted-surface	Kerf.Fillets.FilletDiagnostics.TwistedSurface	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	fillet.walking-failed	Kerf.Fillets.FilletDiagnostics.WalkingFailed	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	geometry.curve-in-surface	Kerf.Geometry.GeometryDiagnostics.CurveInSurface	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Geometry/GeometryOperations.cs
+inline-code	geometry.curves-overlap	Kerf.Geometry.GeometryDiagnostics.CurvesOverlap	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Geometry/GeometryOperations.cs
+inline-code	offset.bad-normals	Kerf.Offsets.OffsetDiagnostics.BadNormals	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	offset.c0-geometry	Kerf.Offsets.OffsetDiagnostics.C0Geometry	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	offset.cannot-extend-edge	Kerf.Offsets.OffsetDiagnostics.CannotExtendEdge	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	offset.cannot-fuse-vertices	Kerf.Offsets.OffsetDiagnostics.CannotFuseVertices	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	offset.cannot-trim-edges	Kerf.Offsets.OffsetDiagnostics.CannotTrimEdges	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	offset.computation-failed	Kerf.Offsets.OffsetDiagnostics.ComputationFailed	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	offset.failed	Kerf.Offsets.OffsetDiagnostics.Failed	[N7] R1, owner ruling 7: the existing property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	offset.invalid-shell-count	Kerf.Offsets.OffsetDiagnostics.InvalidShellCount	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	offset.mixed-connectivity	Kerf.Offsets.OffsetDiagnostics.MixedConnectivity	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	offset.non-closed-shell	Kerf.Offsets.OffsetDiagnostics.NonClosedShell	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	offset.not-connected-shell	Kerf.Offsets.OffsetDiagnostics.NotConnectedShell	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	offset.not-planar	Kerf.Offsets.OffsetDiagnostics.NotPlanar	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Offsets/OffsetOperations.cs
+inline-code	offset.null-input	Kerf.Offsets.OffsetDiagnostics.NullInput	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	offset.null-offset	Kerf.Offsets.OffsetDiagnostics.NullOffset	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	offset.user-break	Kerf.Offsets.OffsetDiagnostics.UserBreak	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	offset.wall-face-failed	Kerf.Offsets.OffsetDiagnostics.WallFaceFailed	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs

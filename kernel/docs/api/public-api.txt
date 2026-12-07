@@ -30,6 +30,7 @@ public sealed record Kerf.Exchange.BrepWriteOptions : IEquatable<BrepWriteOption
   public bool WithNormals { get; init; }
   public bool WithTriangles { get; init; }
   public static BrepWriteOptions Default { get; }
+public static class Kerf.Exchange.ExchangeDiagnostics
 public static class Kerf.Exchange.Gltf
   public static DiagnosticCode ExtensionIgnored { get; }
   public static DiagnosticCode PrimitiveSkipped { get; }
@@ -832,7 +833,6 @@ public readonly struct Kerf.Geometry.GeneralTransform3D : IEquatable<GeneralTran
   public static bool op_Equality(in GeneralTransform3D left, in GeneralTransform3D right)
   public static bool op_Inequality(in GeneralTransform3D left, in GeneralTransform3D right)
   public void GetMat4(Span<double> matrix)
-public static class Kerf.Geometry.GeometryDiagnostics
 public readonly struct Kerf.Geometry.Grid<T>
   public Grid(ReadOnlyMemory<T> values, int rowCount, int columnCount)
   public ReadOnlyMemory<T> Values { get; }
@@ -1572,7 +1572,6 @@ public readonly struct Kerf.Geometry.Vector3D : IEquatable<Vector3D>
   public static bool op_Inequality(in Vector3D left, in Vector3D right)
   public static double op_Multiply(in Vector3D left, in Vector3D right)
   public void Deconstruct(out double x, out double y, out double z)
-public static class Kerf.Measurement.MeasurementDiagnostics
 public static class Kerf.ParallelVolumes
   public static bool Current { get; }
   public static ParallelVolumes.Scope Use(bool on = true)
@@ -2090,7 +2089,6 @@ public sealed record Kerf.Drawing.TitleBlock : IEquatable<TitleBlock>
   public string Title { get; init; }
   public string Units { get; init; }
   public string? Scale { get; init; }
-public static class Kerf.Exchange.ExchangeDiagnostics
 public enum Kerf.Features.ExtrudeLimit
   Height = 0
   Face = 1
@@ -2338,6 +2336,7 @@ public readonly record struct Kerf.Geometry.CurveSurfaceHit : IEquatable<CurveSu
 public enum Kerf.Geometry.FrameLaw
   Frenet = 0
   CorrectedFrenet = 1
+public static class Kerf.Geometry.GeometryDiagnostics
 public static class Kerf.Geometry.GeometryOperations
   public static DiagnosticCode ApproximationFailed { get; }
   public static DiagnosticCode ConstructionFailed { get; }
@@ -2593,6 +2592,7 @@ public static class Kerf.Measurement.MeasureOperations
   public static double IntegrateLength<TShape>(this TShape shape, MassOptions? options = default) where TShape : struct, IShape<TShape>
   public static double IntegrateVolume<TShape>(this TShape shape, MassOptions? options = default) where TShape : struct, IShape<TShape>
   public static double? LengthAlong(this Edge edge, Vertex from, Point3D point)
+public static class Kerf.Measurement.MeasurementDiagnostics
 public enum Kerf.Measurement.SupportKind
   Vertex = 0
   Edge = 1
