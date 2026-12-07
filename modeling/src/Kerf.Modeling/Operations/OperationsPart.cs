@@ -168,7 +168,7 @@ public static partial class Operations
                                     IEnumerable<IShape>? given = null)
     {
         using var log = HistoryLog.Open();
-        // The object given, so what each sub-shape was derived from is known (decision 32716); all of it is the extrusion's
+        // The object given, so what each sub-shape was derived from is known (decision 2759); all of it is the extrusion's
         if (given is not null)
             log.Bring(given);
         var (dir, both, taper, clean) = (options.Direction, options.Both, options.Taper, options.Clean);
@@ -192,7 +192,7 @@ public static partial class Operations
         if (normals.Count != faces.Count)
             throw new ArgumentException("A direction is needed to extrude a non-planar face.", nameof(options));
 
-        // The corners a taper rounds, the vertices named checked against the faces (decision 3226)
+        // The corners a taper rounds, the vertices named checked against the faces (decision 2923)
         var rounding = SolidExtensions.TaperRounding(options.TaperCorners, options.RoundedCorners.IsDefault ? [] : options.RoundedCorners, faces);
         var newSolids = new List<Shape>();
         for (int i = 0; i < faces.Count; i++)
@@ -355,7 +355,7 @@ public static partial class Operations
             Failures.Doing(() => "loft", () => TopoUtil.MakeLoft(sections, true, ruled, recoverable: true));
         ShapeHistory? loftHistory = null;
         Shape newSolid = Failures.Doing(() => "loft", () => TopoUtil.MakeLoft(loftSections, true, ruled, recoverable: true, out loftHistory));
-        // The loft's own record (decision 32719): what each section's edges and vertices made, and each end face as the cap
+        // The loft's own record (decision 2762): what each section's edges and vertices made, and each end face as the cap
         // on its wire. Kept only for a loft of faces with no holes, made valid at once: the cut of the holes' lofts and the
         // recovery below rebuild what it names, so then it keeps none, and what it made is unrecorded
         bool recorded = holeSections.Count == 0 && newSolid.IsValid && faces.Count == loftSections.Count && loftHistory is not null;
@@ -388,7 +388,7 @@ public static partial class Operations
             newSolid = newSolid.Clean();
 
         var record = recorded ? Recorded([.. faces], [newSolid]) : null;
-        // The record must say where every part of the end faces went, as caps, or it is dropped (decision 32710's guard),
+        // The record must say where every part of the end faces went, as caps, or it is dropped (decision 2763's guard),
         // and the loft keeps the record from nothing it always had
         if (record is not null && !record.KeepsAllOf(new[] { faces[0], faces[^1] }.Distinct().Select(f => (Shape)f), newSolid, everyPiece: true))
             record = null;
@@ -397,7 +397,7 @@ public static partial class Operations
         return (Part)new Part([newSolid]).MadeBy(record, CreditRule.ConsumeAll, "Loft");
     }
 
-    // A loft's record (decision 32719): the kernel's answers for each section's edges and vertices (the sides each edge's
+    // A loft's record (decision 2762): the kernel's answers for each section's edges and vertices (the sides each edge's
     // column made, the edges along each vertex's), with what it rebuilds and names nowhere named from those: a section's
     // edge is the edge of a side it made that isn't an edge along and whose ends are its own ends, or, split to match another
     // section's corners, the edges of its sides lying on it; a vertex, the end of an edge along it made that is at it; an end
@@ -673,11 +673,11 @@ public static partial class Operations
             newSolids = [.. newSolids.Select(s => s.Clean())];
         // Each face is kept as one side of its solid, the far side generated from it and the walls from its edges: a record
         // that doesn't say where a face, edge or vertex went would call its kept self new, so it is dropped and Select.New
-        // says it doesn't know (decision 32710). Thickened both ways, the face is inside and goes, so that is unknown too
+        // says it doesn't know (decision 2763). Thickened both ways, the face is inside and goes, so that is unknown too
         var record = Recorded([.. faces], newSolids);
         if (record is not null && !record.KeepsAllOf(faces.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids), everyPiece: true))
             record = null;
-        // The walls, which the kernel's record names nowhere, named from what it does name (decision 32716)
+        // The walls, which the kernel's record names nowhere, named from what it does name (decision 2759)
         record = record?.NamingWalls(faces, TopoUtil.MakeCompound(newSolids));
         // Everything thickened is the thickening's own, whatever its record says: the faces are consumed
         return (Part)new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Thicken");

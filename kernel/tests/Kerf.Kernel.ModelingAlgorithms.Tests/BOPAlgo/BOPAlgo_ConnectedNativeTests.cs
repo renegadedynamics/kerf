@@ -30,7 +30,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
 {
     // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
-    // decision 5006), with its cause
+    // decision 2994), with its cause
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
         // published, random/periodic-37 step 1 (makeperiodic r s1 -y 1.7438626723238608 -trim -1.4480356997581509): result
@@ -39,7 +39,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex (-0.480857825359537 -1.44803569975815 1.10587300550595):
         // native tol=1.50000004014113E-07 closed=1 orientable=1 convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1
         // orientable=1 convex=1 infinite=0), history sets, extra identical
-        ["8FC5BE650C734E19"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-37 step 1 (makeperiodic r s1 -y 1.7438626723238608 -trim -1.4480356997581509): result different (canonically different:",
+        ["8FC5BE650C734E19"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-37 step 1 (makeperiodic r s1 -y 1.7438626723238608 -trim -1.4480356997581509): result different (canonically different:",
         // published, random/periodic-37 step 2 (repeatshape r -y 2): result different (canonically different: TopAbs_VERTEX
         // vertex (-0.480857825359537 0.29582697256571 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
         // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex
@@ -50,14 +50,14 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // (-0.480857825359537 -1.44803569975815 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
         // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0), history sets
         // (multiplicity), extra identical
-        ["99E88A03C0017FEA"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-37 step 2 (repeatshape r -y 2): result different (canonically different:",
+        ["99E88A03C0017FEA"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-37 step 2 (repeatshape r -y 2): result different (canonically different:",
         // published, random/periodic-37 step 3 (clearrepetitions r): result different (canonically different: TopAbs_VERTEX
         // vertex (-0.480857825359537 0.29582697256571 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
         // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex
         // (-0.480857825359537 -1.44803569975815 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
         // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0), history sets, extra
         // identical
-        ["99A48AA194FFBC56"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-37 step 3 (clearrepetitions r): result different (canonically different:",
+        ["99A48AA194FFBC56"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-37 step 3 (clearrepetitions r): result different (canonically different:",
         // published, random/periodic-37 step 4 (repeatshape r -y -2): result different (canonically different: TopAbs_VERTEX
         // vertex (-0.480857825359537 0.29582697256571 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
         // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex
@@ -68,7 +68,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // (-0.480857825359537 -4.93576104440587 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
         // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0), history sets, extra
         // identical
-        ["6E720466B053D17A"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-37 step 4 (repeatshape r -y -2): result different (canonically different:",
+        ["6E720466B053D17A"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-37 step 4 (repeatshape r -y -2): result different (canonically different:",
         // published, random/periodic-46 step 1 (makeperiodic r s1 -x 2.0769922111481653 -y 0.70153228448469296 -trim
         // -1.1793937894101916): result different (canonically different: unmatched TopAbs_VERTEX vertex (0.116052498358242
         // -0.477861504925499 -1.11378906932061) [V3FBDB59DD511579CBFDE95486BEB07F7BFF1D2147CB5FD1F]: 0 native, 1 port
@@ -95,7 +95,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // 5 children [295A501859C111482770A8A659CA4C53]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
         // [32F9132E8A7B17893C5FE2BE2DCBAF68]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
         // [57279E20262510454F6328669036E3FB]: 0 native, 1 port ... 26 more unmatched), history sets, extra identical
-        ["9E4EE22FAA713D1F"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-46 step 1 (makeperiodic r s1 -x 2.0769922111481653 -y 0.70153228448469296 -trim -1.1793937894101916): result different (can",
+        ["9E4EE22FAA713D1F"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-46 step 1 (makeperiodic r s1 -x 2.0769922111481653 -y 0.70153228448469296 -trim -1.1793937894101916): result different (can",
         // published, random/periodic-46 step 2 (repeatshape r -x 1 -y -1): result different (canonically different: unmatched
         // TopAbs_VERTEX vertex (0.116052498358242 -0.477861504925499 -1.11378906932061)
         // [V3FBDB59DD511579CBFDE95486BEB07F7BFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
@@ -126,7 +126,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // [50EB726F15642F2C7118522C034BC397]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804926,
         // 1.68609400196177] [5658A75AA36AE077FC539C8899675C21]: 1 native, 0 port ... 138 more unmatched), history sets
         // (multiplicity), extra identical
-        ["5A277389307AC594"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-46 step 2 (repeatshape r -x 1 -y -1): result different (canonically different:",
+        ["5A277389307AC594"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-46 step 2 (repeatshape r -x 1 -y -1): result different (canonically different:",
         // published, random/periodic-46 step 3 (clearrepetitions r): result different (canonically different: unmatched
         // TopAbs_VERTEX vertex (0.116052498358242 -0.477861504925499 -1.11378906932061)
         // [V3FBDB59DD511579CBFDE95486BEB07F7BFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
@@ -153,7 +153,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // [295A501859C111482770A8A659CA4C53]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
         // [32F9132E8A7B17893C5FE2BE2DCBAF68]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
         // [57279E20262510454F6328669036E3FB]: 0 native, 1 port ... 26 more unmatched), history sets, extra identical
-        ["76CCDDB690B2D0F8"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-46 step 3 (clearrepetitions r): result different (canonically different:",
+        ["76CCDDB690B2D0F8"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-46 step 3 (clearrepetitions r): result different (canonically different:",
         // published, random/periodic-46 step 4 (repeatshape r -x -2): result different (canonically different: unmatched
         // TopAbs_VERTEX vertex (0.116052498358242 -0.477861504925499 -1.11378906932061)
         // [V3FBDB59DD511579CBFDE95486BEB07F7BFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
@@ -184,7 +184,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // [3C019A77DC4E386C193CAAE01BF92F7C]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse [7.54909999090301,
         // 7.57259739799359] [3CC50C950FEEB4738AE1CA551F81D1B6]: 0 native, 1 port ... 114 more unmatched), history sets, extra
         // identical
-        ["8BD010AC73AE264B"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-46 step 4 (repeatshape r -x -2): result different (canonically different:",
+        ["8BD010AC73AE264B"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-46 step 4 (repeatshape r -x -2): result different (canonically different:",
         // published, random/periodic-47 step 1 (makeperiodic r s1 -x 2.1574353487412954 -y 2.8852143280434608 -z
         // 1.4367525113198707 -trim -1.4808198239940626): result different (canonically different: unmatched TopAbs_VERTEX
         // vertex (-0.196838349123612 -0.784907939714606 -0.0440673126741919)
@@ -212,7 +212,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // [4C87848640EB256C94F3A8E8E57F4E6D]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
         // [4E00157D0192A2D5015B653492BD51C0]: 0 native, 1 port unmatched TopAbs_WIRE TopAbs_WIRE of 10 children
         // [5297F7860375C53985EF4A20AEFAE6C0]: 0 native, 1 port ... 26 more unmatched), history sets, extra identical
-        ["8D0039DB0363401E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-47 step 1 (makeperiodic r s1 -x 2.1574353487412954 -y 2.8852143280434608 -z 1.4367525113198707 -trim -1.4808198239940626): ",
+        ["8D0039DB0363401E"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-47 step 1 (makeperiodic r s1 -x 2.1574353487412954 -y 2.8852143280434608 -z 1.4367525113198707 -trim -1.4808198239940626): ",
         // published, random/periodic-47 step 2 (repeatshape r -x 1 -y -1 -z 1): result different (canonically different:
         // unmatched TopAbs_VERTEX vertex (1.96059699961768 -0.784907939714605 -0.0440673126741919)
         // [V3FFF5E9AF59FE608BFE91DF7416E3D2EBFA68FFDA5843AB9]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
@@ -247,7 +247,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // native, 1 port ... 264 more unmatched TopAbs_VERTEX vertex (1.96059699961768 -3.67012226775807 -0.0440673126741919):
         // native tol=1.50000006928061E-07 closed=1 orientable=1 convex=1 infinite=0; port tol=1.50000005730837E-07 closed=1
         // orientable=1 convex=1 infinite=0), history sets (multiplicity), extra identical
-        ["EB41DBC406A71834"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-47 step 2 (repeatshape r -x 1 -y -1 -z 1): result different (canonically different:",
+        ["EB41DBC406A71834"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-47 step 2 (repeatshape r -x 1 -y -1 -z 1): result different (canonically different:",
         // published, random/periodic-47 step 3 (clearrepetitions r): result different (canonically different: unmatched
         // TopAbs_VERTEX vertex (-0.196838349123612 -0.784907939714606 -0.0440673126741919)
         // [VBFC931FFC00AD255BFE91DF7416E3D37BFA68FFDA5843AB9]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
@@ -274,7 +274,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // [4C87848640EB256C94F3A8E8E57F4E6D]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
         // [4E00157D0192A2D5015B653492BD51C0]: 0 native, 1 port unmatched TopAbs_WIRE TopAbs_WIRE of 10 children
         // [5297F7860375C53985EF4A20AEFAE6C0]: 0 native, 1 port ... 26 more unmatched), history sets, extra identical
-        ["173089D5ACE326B2"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-47 step 3 (clearrepetitions r): result different (canonically different:",
+        ["173089D5ACE326B2"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-47 step 3 (clearrepetitions r): result different (canonically different:",
         // published, random/periodic-47 step 4 (repeatshape r -x -2): result different (canonically different: unmatched
         // TopAbs_VERTEX vertex (-0.196838349123612 -0.784907939714606 -0.0440673126741919)
         // [VBFC931FFC00AD255BFE91DF7416E3D37BFA68FFDA5843AB9]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
@@ -305,7 +305,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // 10.4635951632299] [38D8096A84C226206A65EB23F34F3745]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Line
         // [-0.450442038772223, -0.03640875865596] [4235C4A20F66B3C2DB706A03646F34E0]: 0 native, 1 port ... 114 more
         // unmatched), history sets, extra identical
-        ["99EFC34631B4EDFA"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-47 step 4 (repeatshape r -x -2): result different (canonically different:",
+        ["99EFC34631B4EDFA"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-47 step 4 (repeatshape r -x -2): result different (canonically different:",
         // published, random/periodic-6 step 1 (makeperiodic r s1 -z 0.99850065995363069 -trim -0.69580704561040263): result
         // different (canonically different: unmatched TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916853
         // 0.302693614343228) [V3FADC4177C7A55DABFDA33BE22CF03233FD35F550993FB19]: 0 native, 1 port unmatched TopAbs_VERTEX
@@ -335,7 +335,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // [6.65798675157742, 7.02107942280996] [8F251E92EF7C2299CA77C7037737FC8C]: 1 native, 0 port unmatched TopAbs_EDGE edge
         // Geom_Ellipse [2.40369853795933, 3.8794867692202] [99379B4E512E6EDC0DC72D18DA239839]: 1 native, 0 port ... 42 more
         // unmatched), history sets, extra identical
-        ["9DC7D02617199EDF"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-6 step 1 (makeperiodic r s1 -z 0.99850065995363069 -trim -0.69580704561040263): result different (canonically different:",
+        ["9DC7D02617199EDF"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-6 step 1 (makeperiodic r s1 -z 0.99850065995363069 -trim -0.69580704561040263): result different (canonically different:",
         // published, random/periodic-6 step 2 (repeatshape r -z 1): result different (canonically different: unmatched
         // TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916853 0.302693614343228)
         // [V3FADC4177C7A55DABFDA33BE22CF03233FD35F550993FB19]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
@@ -366,7 +366,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // 6.65798675157742] [4521EB04135EE383C064AC90A6955993]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse
         // [7.02107942280996, 8.00501630656969] [552BE2086078109B6708A8FB9CD55FAA]: 0 native, 1 port ... 88 more unmatched),
         // history sets (multiplicity), extra identical
-        ["F3C261D4DBCCB68F"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-6 step 2 (repeatshape r -z 1): result different (canonically different:",
+        ["F3C261D4DBCCB68F"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-6 step 2 (repeatshape r -z 1): result different (canonically different:",
         // published, random/periodic-6 step 3 (clearrepetitions r): result different (canonically different: unmatched
         // TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916853 0.302693614343228)
         // [V3FADC4177C7A55DABFDA33BE22CF03233FD35F550993FB19]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
@@ -396,7 +396,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // [8F251E92EF7C2299CA77C7037737FC8C]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse [2.40369853795933,
         // 3.8794867692202] [99379B4E512E6EDC0DC72D18DA239839]: 1 native, 0 port ... 42 more unmatched), history sets, extra
         // identical
-        ["3A27EBBC28D69127"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-6 step 3 (clearrepetitions r): result different (canonically different:",
+        ["3A27EBBC28D69127"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-6 step 3 (clearrepetitions r): result different (canonically different:",
         // published, random/periodic-6 step 4 (repeatshape r -z -2): result different (canonically different: unmatched
         // TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916853 0.302693614343228)
         // [V3FADC4177C7A55DABFDA33BE22CF03233FD35F550993FB19]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
@@ -428,14 +428,14 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // [2.15219514107284, 2.40369853795933] [138DA7755030C6D8F5907939BBB9E8D2]: 0 native, 1 port unmatched TopAbs_EDGE edge
         // Geom_Ellipse [5.90838386278173, 6.65798675157742] [185347844CCEB30A325450F8E397B0E8]: 1 native, 0 port ... 134 more
         // unmatched), history sets, extra identical
-        ["F2D500ADCE4FA2C9"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-6 step 4 (repeatshape r -z -2): result different (canonically different:",
+        ["F2D500ADCE4FA2C9"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-6 step 4 (repeatshape r -z -2): result different (canonically different:",
         // unpublished, random/periodic-37 step 1 (makeperiodic r s1 -y 1.7438626723238608 -trim -1.4480356997581509): result
         // different (canonically different: TopAbs_VERTEX vertex (-0.480857825359537 0.29582697256571 1.10587300550595):
         // native tol=1.50000004014113E-07 closed=1 orientable=1 convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1
         // orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex (-0.480857825359537 -1.44803569975815 1.10587300550595):
         // native tol=1.50000004014113E-07 closed=1 orientable=1 convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1
         // orientable=1 convex=1 infinite=0), history sets, extra identical
-        ["6F18FAA307503D62"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-37 step 1 (makeperiodic r s1 -y 1.7438626723238608 -trim -1.4480356997581509): result different (canonically different:",
+        ["6F18FAA307503D62"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-37 step 1 (makeperiodic r s1 -y 1.7438626723238608 -trim -1.4480356997581509): result different (canonically different:",
         // unpublished, random/periodic-37 step 2 (repeatshape r -y 2): result different (canonically different: TopAbs_VERTEX
         // vertex (-0.480857825359537 0.29582697256571 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
         // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex
@@ -446,14 +446,14 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // (-0.480857825359537 -1.44803569975815 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
         // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0), history sets, extra
         // identical
-        ["C29DE15A58DFB7A8"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-37 step 2 (repeatshape r -y 2): result different (canonically different:",
+        ["C29DE15A58DFB7A8"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-37 step 2 (repeatshape r -y 2): result different (canonically different:",
         // unpublished, random/periodic-37 step 3 (clearrepetitions r): result different (canonically different: TopAbs_VERTEX
         // vertex (-0.480857825359537 0.29582697256571 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
         // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex
         // (-0.480857825359537 -1.44803569975815 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
         // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0), history sets, extra
         // identical
-        ["9C4FD6F3CB7DC5EA"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-37 step 3 (clearrepetitions r): result different (canonically different:",
+        ["9C4FD6F3CB7DC5EA"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-37 step 3 (clearrepetitions r): result different (canonically different:",
         // unpublished, random/periodic-37 step 4 (repeatshape r -y -2): result different (canonically different: TopAbs_VERTEX
         // vertex (-0.480857825359537 0.29582697256571 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
         // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex
@@ -464,7 +464,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // (-0.480857825359537 -4.93576104440587 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
         // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0), history sets, extra
         // identical
-        ["E3FF107760008993"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-37 step 4 (repeatshape r -y -2): result different (canonically different:",
+        ["E3FF107760008993"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-37 step 4 (repeatshape r -y -2): result different (canonically different:",
         // unpublished, random/periodic-46 step 1 (makeperiodic r s1 -x 2.0769922111481653 -y 0.70153228448469296 -trim
         // -1.1793937894101916): result different (canonically different: unmatched TopAbs_VERTEX vertex (0.116052498358242
         // -0.477861504925499 -1.11378906932061) [V3FBDB59DD511579CBFDE95486BEB07F7BFF1D2147CB5FD1F]: 0 native, 1 port
@@ -491,7 +491,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // 5 children [295A501859C111482770A8A659CA4C53]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
         // [32F9132E8A7B17893C5FE2BE2DCBAF68]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
         // [57279E20262510454F6328669036E3FB]: 0 native, 1 port ... 26 more unmatched), history sets, extra identical
-        ["69AA14D91E386DD7"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-46 step 1 (makeperiodic r s1 -x 2.0769922111481653 -y 0.70153228448469296 -trim -1.1793937894101916): result different (c",
+        ["69AA14D91E386DD7"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-46 step 1 (makeperiodic r s1 -x 2.0769922111481653 -y 0.70153228448469296 -trim -1.1793937894101916): result different (c",
         // unpublished, random/periodic-46 step 2 (repeatshape r -x 1 -y -1): result different (canonically different:
         // unmatched TopAbs_VERTEX vertex (0.116052498358242 -0.477861504925499 -1.11378906932061)
         // [V3FBDB59DD511579CBFDE95486BEB07F7BFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
@@ -522,7 +522,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // [50EB726F15642F2C7118522C034BC397]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804926,
         // 1.68609400196177] [5658A75AA36AE077FC539C8899675C21]: 1 native, 0 port ... 138 more unmatched), history sets, extra
         // identical
-        ["962B66D79D67DF6E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-46 step 2 (repeatshape r -x 1 -y -1): result different (canonically different:",
+        ["962B66D79D67DF6E"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-46 step 2 (repeatshape r -x 1 -y -1): result different (canonically different:",
         // unpublished, random/periodic-46 step 3 (clearrepetitions r): result different (canonically different: unmatched
         // TopAbs_VERTEX vertex (0.116052498358242 -0.477861504925499 -1.11378906932061)
         // [V3FBDB59DD511579CBFDE95486BEB07F7BFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
@@ -549,7 +549,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // [295A501859C111482770A8A659CA4C53]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
         // [32F9132E8A7B17893C5FE2BE2DCBAF68]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
         // [57279E20262510454F6328669036E3FB]: 0 native, 1 port ... 26 more unmatched), history sets, extra identical
-        ["537F138937C07272"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-46 step 3 (clearrepetitions r): result different (canonically different:",
+        ["537F138937C07272"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-46 step 3 (clearrepetitions r): result different (canonically different:",
         // unpublished, random/periodic-46 step 4 (repeatshape r -x -2): result different (canonically different: unmatched
         // TopAbs_VERTEX vertex (0.116052498358242 -0.477861504925499 -1.11378906932061)
         // [V3FBDB59DD511579CBFDE95486BEB07F7BFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
@@ -580,7 +580,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // [3C019A77DC4E386C193CAAE01BF92F7C]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse [7.54909999090301,
         // 7.57259739799359] [3CC50C950FEEB4738AE1CA551F81D1B6]: 0 native, 1 port ... 114 more unmatched), history sets, extra
         // identical
-        ["0A73232EF92DB767"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-46 step 4 (repeatshape r -x -2): result different (canonically different:",
+        ["0A73232EF92DB767"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-46 step 4 (repeatshape r -x -2): result different (canonically different:",
         // unpublished, random/periodic-47 step 1 (makeperiodic r s1 -x 2.1574353487412954 -y 2.8852143280434608 -z
         // 1.4367525113198707 -trim -1.4808198239940626): result different (canonically different: unmatched TopAbs_VERTEX
         // vertex (-0.196838349123612 -0.784907939714606 -0.0440673126741919)
@@ -608,7 +608,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // [4C87848640EB256C94F3A8E8E57F4E6D]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
         // [4E00157D0192A2D5015B653492BD51C0]: 0 native, 1 port unmatched TopAbs_WIRE TopAbs_WIRE of 10 children
         // [5297F7860375C53985EF4A20AEFAE6C0]: 0 native, 1 port ... 26 more unmatched), history sets, extra identical
-        ["A10F279D95439A6D"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-47 step 1 (makeperiodic r s1 -x 2.1574353487412954 -y 2.8852143280434608 -z 1.4367525113198707 -trim -1.4808198239940626)",
+        ["A10F279D95439A6D"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-47 step 1 (makeperiodic r s1 -x 2.1574353487412954 -y 2.8852143280434608 -z 1.4367525113198707 -trim -1.4808198239940626)",
         // unpublished, random/periodic-47 step 2 (repeatshape r -x 1 -y -1 -z 1): result different (canonically different:
         // unmatched TopAbs_VERTEX vertex (1.96059699961768 -0.784907939714605 -0.0440673126741919)
         // [V3FFF5E9AF59FE608BFE91DF7416E3D2EBFA68FFDA5843AB9]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
@@ -643,7 +643,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // native, 1 port ... 264 more unmatched TopAbs_VERTEX vertex (1.96059699961768 -3.67012226775807 -0.0440673126741919):
         // native tol=1.50000006928061E-07 closed=1 orientable=1 convex=1 infinite=0; port tol=1.50000005730837E-07 closed=1
         // orientable=1 convex=1 infinite=0), history sets, extra identical
-        ["CF1632FB870D1CCF"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-47 step 2 (repeatshape r -x 1 -y -1 -z 1): result different (canonically different:",
+        ["CF1632FB870D1CCF"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-47 step 2 (repeatshape r -x 1 -y -1 -z 1): result different (canonically different:",
         // unpublished, random/periodic-47 step 3 (clearrepetitions r): result different (canonically different: unmatched
         // TopAbs_VERTEX vertex (-0.196838349123612 -0.784907939714606 -0.0440673126741919)
         // [VBFC931FFC00AD255BFE91DF7416E3D37BFA68FFDA5843AB9]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
@@ -670,7 +670,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // [4C87848640EB256C94F3A8E8E57F4E6D]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
         // [4E00157D0192A2D5015B653492BD51C0]: 0 native, 1 port unmatched TopAbs_WIRE TopAbs_WIRE of 10 children
         // [5297F7860375C53985EF4A20AEFAE6C0]: 0 native, 1 port ... 26 more unmatched), history sets, extra identical
-        ["400EB28B08BF893D"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-47 step 3 (clearrepetitions r): result different (canonically different:",
+        ["400EB28B08BF893D"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-47 step 3 (clearrepetitions r): result different (canonically different:",
         // unpublished, random/periodic-47 step 4 (repeatshape r -x -2): result different (canonically different: unmatched
         // TopAbs_VERTEX vertex (-0.196838349123612 -0.784907939714606 -0.0440673126741919)
         // [VBFC931FFC00AD255BFE91DF7416E3D37BFA68FFDA5843AB9]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
@@ -701,7 +701,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // 10.4635951632299] [38D8096A84C226206A65EB23F34F3745]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Line
         // [-0.450442038772223, -0.03640875865596] [4235C4A20F66B3C2DB706A03646F34E0]: 0 native, 1 port ... 114 more
         // unmatched), history sets, extra identical
-        ["5A1DD7B0C8CC0C9E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-47 step 4 (repeatshape r -x -2): result different (canonically different:",
+        ["5A1DD7B0C8CC0C9E"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-47 step 4 (repeatshape r -x -2): result different (canonically different:",
         // unpublished, random/periodic-6 step 1 (makeperiodic r s1 -z 0.99850065995363069 -trim -0.69580704561040263): result
         // different (canonically different: unmatched TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916853
         // 0.302693614343228) [V3FADC4177C7A55DABFDA33BE22CF03233FD35F550993FB19]: 0 native, 1 port unmatched TopAbs_VERTEX
@@ -731,7 +731,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // [6.65798675157742, 7.02107942280996] [8F251E92EF7C2299CA77C7037737FC8C]: 1 native, 0 port unmatched TopAbs_EDGE edge
         // Geom_Ellipse [2.40369853795933, 3.8794867692202] [99379B4E512E6EDC0DC72D18DA239839]: 1 native, 0 port ... 42 more
         // unmatched), history sets, extra identical
-        ["26FA090DFD2784B5"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-6 step 1 (makeperiodic r s1 -z 0.99850065995363069 -trim -0.69580704561040263): result different (canonically different:",
+        ["26FA090DFD2784B5"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-6 step 1 (makeperiodic r s1 -z 0.99850065995363069 -trim -0.69580704561040263): result different (canonically different:",
         // unpublished, random/periodic-6 step 2 (repeatshape r -z 1): result different (canonically different: unmatched
         // TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916853 0.302693614343228)
         // [V3FADC4177C7A55DABFDA33BE22CF03233FD35F550993FB19]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
@@ -762,7 +762,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // 6.65798675157742] [4521EB04135EE383C064AC90A6955993]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse
         // [7.02107942280996, 8.00501630656969] [552BE2086078109B6708A8FB9CD55FAA]: 0 native, 1 port ... 88 more unmatched),
         // history sets, extra identical
-        ["F017E0BF14E9C4F2"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-6 step 2 (repeatshape r -z 1): result different (canonically different:",
+        ["F017E0BF14E9C4F2"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-6 step 2 (repeatshape r -z 1): result different (canonically different:",
         // unpublished, random/periodic-6 step 3 (clearrepetitions r): result different (canonically different: unmatched
         // TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916853 0.302693614343228)
         // [V3FADC4177C7A55DABFDA33BE22CF03233FD35F550993FB19]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
@@ -792,7 +792,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // [8F251E92EF7C2299CA77C7037737FC8C]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse [2.40369853795933,
         // 3.8794867692202] [99379B4E512E6EDC0DC72D18DA239839]: 1 native, 0 port ... 42 more unmatched), history sets, extra
         // identical
-        ["1F17F28E9673C57B"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-6 step 3 (clearrepetitions r): result different (canonically different:",
+        ["1F17F28E9673C57B"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-6 step 3 (clearrepetitions r): result different (canonically different:",
         // unpublished, random/periodic-6 step 4 (repeatshape r -z -2): result different (canonically different: unmatched
         // TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916853 0.302693614343228)
         // [V3FADC4177C7A55DABFDA33BE22CF03233FD35F550993FB19]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
@@ -824,7 +824,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         // [2.15219514107284, 2.40369853795933] [138DA7755030C6D8F5907939BBB9E8D2]: 0 native, 1 port unmatched TopAbs_EDGE edge
         // Geom_Ellipse [5.90838386278173, 6.65798675157742] [185347844CCEB30A325450F8E397B0E8]: 1 native, 0 port ... 134 more
         // unmatched), history sets, extra identical
-        ["B552C538EA041A86"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-6 step 4 (repeatshape r -z -2): result different (canonically different:",
+        ["B552C538EA041A86"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-6 step 4 (repeatshape r -z -2): result different (canonically different:",
     };
 
     internal sealed record Step(string[] Words, Dictionary<string, string> Shapes, string Native);

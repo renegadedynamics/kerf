@@ -107,7 +107,7 @@ public class MeshToleranceTests
     }
 
     // The review's cases, meshed at Swarf's angle of 0.1: two over their tolerance by a little, between the seven points the
-    // first measure took, and a box's corner spheres it overstated (decision 10209)
+    // first measure took, and a box's corner spheres it overstated (decision 2868)
     private static Result<ShapeMesh> Fine(Shape shape, double tolerance) =>
         shape.Mesh(new MeshOptions { LinearDeflection = tolerance, AngularDeflection = 0.1, Relative = false });
 
@@ -228,7 +228,7 @@ public class MeshToleranceTests
         Assert.InRange(Worst(made.Value, distance, step), 0, tolerance);
     }
 
-    // A figure stated as fact must be true (decision 10210). A torus's guard's figure is the mesh's before its last pass: the
+    // A figure stated as fact must be true (decision 2869). A torus's guard's figure is the mesh's before its last pass: the
     // filleted cylinder at 0.002928 said 0.005061 where the torus is 0.003556 off, and at 0.004716 said 0.006973 for 0.004736.
     // Only the mesh's own measure is said now: a torus's points are footed in closed form, so its point is its distance
     [Theory]
@@ -280,7 +280,7 @@ public class MeshToleranceTests
         Assert.InRange(Value(warning, "measured"), 0, densest * 1.01);
     }
 
-    // Rational arcs bounded from their poles (decision 10210): an extrusion's and a revolution's bounds are never under the
+    // Rational arcs bounded from their poles (decision 2869): an extrusion's and a revolution's bounds are never under the
     // independent measure, and a revolution's point past its tolerance is said as at least its distance
     [Theory]
     [InlineData("extruded", 20, 0.01)]

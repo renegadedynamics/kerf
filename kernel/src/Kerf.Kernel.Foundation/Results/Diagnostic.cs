@@ -258,7 +258,7 @@ public sealed record Diagnostic
     /// built over the kernel (Kerf.Modeling turns the kernel's thrown refusals into its own failures with it); an application
     /// never needs it, as every failure it meets is a result or the modelling layer's <c>ModelingException</c>. It leaves the
     /// public API once the kernel's members that throw give <see cref="Result{T}"/> twins and the modelling layer checks its
-    /// own arguments (decision 4104).</remarks>
+    /// own arguments (decision 2830).</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="exception"/> is null.</exception>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public static Diagnostic FromException(Exception exception) => Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(exception);
@@ -270,7 +270,7 @@ public sealed record Diagnostic
     /// to be taken as OCCT's failure to do what it was asked.
     /// </summary>
     /// <remarks>For layers built over the kernel, so that their classification of a bug is the kernel's own, from one list
-    /// (Kerf.Modeling's 2D fillet uses it; decision 12304, round 10).</remarks>
+    /// (Kerf.Modeling's 2D fillet uses it; decision 2884, round 10).</remarks>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public static bool IsKernelBug(Exception exception) =>
         !Kerf.Engine.Foundation.Refusal.IsFailure(exception) && Kerf.Engine.Foundation.Refusal.IsBugKind(exception);
@@ -279,15 +279,15 @@ public sealed record Diagnostic
     /// Whether an exception is a refusal of the kernel's: the .NET exception a value or evaluator throws on misuse, as
     /// opposed to one that didn't come from the kernel's checks; and a measure that couldn't be confirmed (an
     /// <see cref="ArithmeticException"/> with <c>measurement.unconfirmed</c>, decision 2460), or a point the solid classifier
-    /// couldn't decide (one with <c>measurement.classification-unknown</c>, decision 9501), or an approximation kept past its
-    /// tolerance where nothing could warn of it (one with <c>geometry.conversion-inexact</c>, decision 5002), or a point by
+    /// couldn't decide (one with <c>measurement.classification-unknown</c>, decision 2941), or an approximation kept past its
+    /// tolerance where nothing could warn of it (one with <c>geometry.conversion-inexact</c>, decision 2990), or a point by
     /// length that can't be given (an <see cref="InvalidOperationException"/> with <c>measurement.length-past-end</c>,
-    /// decision 5411).
+    /// decision 2988).
     /// </summary>
     /// <remarks>For layers built over the kernel (Kerf.Modeling turns the kernel's thrown refusals into its own failures with
     /// it); an application never needs it, as every failure it meets is a result or the modelling layer's
     /// <c>ModelingException</c>. It leaves the public API once the kernel's members that throw give <see cref="Result{T}"/>
-    /// twins and the modelling layer checks its own arguments (decision 4104).</remarks>
+    /// twins and the modelling layer checks its own arguments (decision 2830).</remarks>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public static bool IsKernelFailure(Exception exception) =>
         Kerf.Engine.Foundation.Refusal.IsFailure(exception) || exception is Kerf.Engine.Foundation.UnconfirmedMeasureException
@@ -305,7 +305,7 @@ public sealed record Diagnostic
     /// kernel (Kerf.Modeling turns the kernel's thrown refusals into its own failures with it); an application never needs
     /// it, as every failure it meets is a result or the modelling layer's
     /// <c>ModelingException</c>. It leaves the public API once the kernel's members that throw give <see cref="Result{T}"/>
-    /// twins and the modelling layer checks its own arguments (decision 4104).</remarks>
+    /// twins and the modelling layer checks its own arguments (decision 2830).</remarks>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public static bool IsKernelArgumentError(Exception exception) =>
         exception is Kerf.Engine.Foundation.IKernelArgumentError;

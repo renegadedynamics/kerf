@@ -7,7 +7,7 @@ namespace Kerf.Modeling.Tests.Topology;
 
 /// <summary>
 /// A shape's sub-shapes are listed once each by identity (<c>IsSame</c>), never by hash, and nothing a model is made of
-/// follows the hashes the kernel draws at random (decision 11501). A TShape's hash is 31 random bits, so two different
+/// follows the hashes the kernel draws at random (decision 2790). A TShape's hash is 31 random bits, so two different
 /// sub-shapes share one about once in 2³¹ pairs: Kerf listed them as one, and an edge went missing from <c>Edges()</c>
 /// (an imported plate listed 18 of its 19). Chance can't be made to happen in a test, so these make hashes collide by hand.
 /// </summary>

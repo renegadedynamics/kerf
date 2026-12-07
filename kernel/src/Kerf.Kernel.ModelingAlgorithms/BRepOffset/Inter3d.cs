@@ -56,7 +56,7 @@ internal sealed class Inter3d
     }
 
     /// <summary>
-    /// Kerf (decision 5301): the offset's distance, whose sign says at which edges its faces part (convex outwards, concave
+    /// Kerf (decision 2893): the offset's distance, whose sign says at which edges its faces part (convex outwards, concave
     /// inwards), where a mitred offset carries an analytic face on straight. Nought where unknown: every edge counts.
     /// </summary>
     internal double Offset { get; init; }

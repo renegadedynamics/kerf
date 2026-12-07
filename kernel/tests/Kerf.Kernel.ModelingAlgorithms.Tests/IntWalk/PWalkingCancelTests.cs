@@ -7,7 +7,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 5308: the walking line hears Cancel. A walk the crossing check ran without end (review 1's MUST 3) was deaf to the
+/// Decision 2900: the walking line hears Cancel. A walk the crossing check ran without end (review 1's MUST 3) was deaf to the
 /// operation's token; its marching loop now reads the token in force, so a walk cancelled while it marches stops.
 /// </summary>
 public class PWalkingCancelTests

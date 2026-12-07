@@ -367,7 +367,7 @@ internal sealed class ApproxSurface
 
         _bSplSurf = approx.Surface(1);
         _hasResult = approx.HasResult;
-        // OCCT: AdvApp2Var's maximum error is underestimated (mma2ce1_, occt-issues.md), so it's proved (decision 11306)
+        // OCCT: AdvApp2Var's maximum error is underestimated (mma2ce1_, occt-issues.md), so it's proved (decision 2797)
         if (_hasResult && _bSplSurf is not null)
         {
             _deviation = FitDeviation.Of(surf, _bSplSurf, tol3d).Upper;
@@ -384,14 +384,14 @@ internal sealed class ApproxSurface
     public bool HasResult => _hasResult;
 
     /// <summary>
-    /// Kerf (decision 11306): whether there is an approximation proved within the tolerance asked (its proved bound
+    /// Kerf (decision 2797): whether there is an approximation proved within the tolerance asked (its proved bound
     /// <see cref="Deviation"/> within it). AdvApprox's "done", which OCCT's callers read as that, is given when it stops cutting,
     /// within or not (an offset curve asked for 1e-7 came back done 0.238 off), so it isn't offered.
     /// </summary>
     public bool IsWithin => _hasResult && _deviation <= _tolerance;
 
     /// <summary>
-    /// Kerf (decision 11306): a proved bound on how far the approximation is from the surface at the same parameters
+    /// Kerf (decision 2797): a proved bound on how far the approximation is from the surface at the same parameters
     /// (<see cref="FitDeviation"/>; infinite where none could be proved); infinity without an approximation.
     /// AdvApp2Var's own figure, which its documentation calls an underestimate, isn't read: it overstated a fit 0.00845
     /// off as 0.021, past a tolerance of 0.01 the proof had the fit within (the review of f476fc251).

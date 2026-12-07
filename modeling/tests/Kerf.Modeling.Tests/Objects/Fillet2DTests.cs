@@ -509,7 +509,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void EverySmallRadiusBuildsOrNamesOneThatDoes()
     {
-        // Kernel decision 12304, round 3: from 1e-12 to 1e-4 at corners from 2 to 178 degrees and a reflex one, a wire fillet
+        // Kernel decision 2884, round 3: from 1e-12 to 1e-4 at corners from 2 to 178 degrees and a reflex one, a wire fillet
         // either builds, its arc at least the tolerance long, or fails naming a radius that then builds, or saying that
         // no larger radius tried built
         var wrong = new List<string>();
@@ -657,7 +657,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void AFaultInAKernelStepReachesAResultCallerWithItsDetails()
     {
-        // Kernel decision 12304, round 8: a fault (a bug in the port) in a kernel step of the wire fillet is said to be one,
+        // Kernel decision 2884, round 8: a fault (a bug in the port) in a kernel step of the wire fillet is said to be one,
         // and its own diagnostic follows the plain one in what a Result caller (Operations.Fillet, Swarf) gets; an OCCT
         // failure is said plainly, without its words, and nothing more
         var fault = Diagnostic.Error(new DiagnosticCode("engine.fault"), "System.NullReferenceException: Object reference not set to an instance of an object.");
@@ -680,7 +680,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void AFaultMetTryingALargerRadiusFollowsTheAskedRadiussOwnFailure()
     {
-        // Kernel decision 12304, round 9: the asked radius's own failure first, then the notice of what was being tried and
+        // Kernel decision 2884, round 9: the asked radius's own failure first, then the notice of what was being tried and
         // where, then the fault's own entries
         var fault = Diagnostic.Error(new DiagnosticCode("engine.fault"), "System.NullReferenceException: a bug planted by the test");
         var failed = WireFillet.Composed("The corner at (10, 0, 0) can't be filleted with a radius of 1E-06: its ends fall within the tolerance of 1E-06 "

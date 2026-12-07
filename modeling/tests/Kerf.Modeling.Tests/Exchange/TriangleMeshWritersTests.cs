@@ -7,7 +7,7 @@ using Kerf.Modeling;
 namespace Kerf.Modeling.Tests.Exchange;
 
 /// <summary>
-/// The kernel's decision 4801 (Swarf's request 48): every mesh writer writes a <see cref="TriangleMesh"/>'s own triangles
+/// The kernel's decision 2812 (Swarf's request 48): every mesh writer writes a <see cref="TriangleMesh"/>'s own triangles
 /// on its own points, in its order, each corner to the writer's precision, read back by the tests' own readers
 /// (<see cref="MeshFileReading"/>); and the modelling layer's <c>ImportStep</c> names the file's units (request 49).
 /// </summary>

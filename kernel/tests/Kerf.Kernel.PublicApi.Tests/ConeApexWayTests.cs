@@ -11,7 +11,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// Each face's offset at a cone's apex goes the way its own normal points (decision 6805). OCCT took a positive offset as away
+/// Each face's offset at a cone's apex goes the way its own normal points (decision 2819). OCCT took a positive offset as away
 /// from a cone's axis for every face, whatever its normal, so a cone's side whose normal points towards its axis (in a reversed
 /// shell, a pointed hole) was offset the wrong way at its apex: with round joins the mitred solid, nothing said. Every shell
 /// here is thickened forward and turned round (the same solid), with both joins, both ways, unmoved, moved, turned, placed by a
@@ -144,7 +144,7 @@ public class ConeApexWayTests
     public void A_solid_cone_turned_inside_out_is_offset_as_its_normals_point()
     {
         // Review 2: offset +1 with round joins gave -1234.09, the round tip's figure for the wrong way, nothing said. Its normals
-        // point into the cone, so +1 shrinks it: the cone offset -1, inside out (decision 6805)
+        // point into the cone, so +1 shrinks it: the cone offset -1, inside out (decision 2819)
         Shape cone = Solid.Cone(10, 0, 20).Value.Shape;
         double inwards = Math.PI / 12 * Math.Pow(19 - Math.Sqrt(5), 3);
         foreach (var options in new[] { Mitred, Round })

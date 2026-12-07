@@ -58,7 +58,7 @@ internal static class KeptClassifiers
 
     /// <summary>
     /// As <see cref="State"/>, for the kernel's own callers: where the point couldn't be decided, an
-    /// <see cref="Kerf.Engine.Foundation.UndecidedPointException"/>, never <see cref="Containment.Unknown"/> (decision 9501).
+    /// <see cref="Kerf.Engine.Foundation.UndecidedPointException"/>, never <see cref="Containment.Unknown"/> (decision 2941).
     /// </summary>
     internal static Containment Decided(in Shape shape, in Point3D point, double tolerance)
     {

@@ -24,7 +24,7 @@ diagnostics, with ids and numbers a program can read. Each entry under "In detai
   on) and `sketching.line-shrunk`.
 - **Cancellation:** every solve obeys the cancellation in force, and `Solve` takes a `CancellationToken`.
 - **For hosts:** set `<TieredCompilationQuickJitForLoops>false</TieredCompilationQuickJitForLoops>` in your program
-  until .NET fixes its JIT (the kernel's decision 10101).
+  until .NET fixes its JIT (the kernel's decision 2844).
 
 ### Behavior changes
 
@@ -57,7 +57,7 @@ diagnostics, with ids and numbers a program can read. Each entry under "In detai
 ### In detail
 
 - **A solve's findings are Kerf's own diagnostics, each with its ids and the numbers a program needs as data**
-  (batch K4; decision 9401). **Breaking:** `SketchIssue` is gone. `SketchSolution.Issues` is now an
+  (batch K4; decision 2775). **Breaking:** `SketchIssue` is gone. `SketchSolution.Issues` is now an
   `ImmutableArray<Diagnostic>`, the result's `Diagnostics` exactly, in the same order, so on a failure the error is
   last, where it was first: read a failure's error as `result.Error` (or `Issues[^1]`). Each diagnostic's ids are
   `Diagnostic.Ids` (new in Kerf), read as `SketchIssue.Ids` was; `Severity`, `Code` and `Message` are as before. The
@@ -68,11 +68,11 @@ diagnostics, with ids and numbers a program can read. Each entry under "In detai
   touching positions are placed, in millimetres, and, for two tangencies at one point, `apart` (request 23);
   `sketching.conflicting` carries `residual`, how far the constraint named first is from holding.
 - **The fewest constraints the solver can't meet are a warning of their own, `sketching.suspected-conflict`**
-  (`SketchCodes.SuspectedConflict`; request 28; decision 9404). **Breaking:** a `sketching.not-converged` error's ids
+  (`SketchCodes.SuspectedConflict`; request 28; decision 2778). **Breaking:** a `sketching.not-converged` error's ids
   are now only the constraints still unmet, and its message no longer ends with the sentence naming the fewest set; that
   set is the new warning's ids, beside the error in the failed result's diagnostics.
 - **A distance met on a side nothing was drawn on is said: `sketching.side-chosen`** (`SketchCodes.SideChosen`;
-  request 25; decision 9405). A point drawn on a line and then held 5 mm from it, points drawn level and given a vertical
+  request 25; decision 2779). A point drawn on a line and then held 5 mm from it, points drawn level and given a vertical
   distance, a circle tangent to a line through its centre: the solve still takes the side its rule gives, and now warns,
   naming the constraint and its entities; so do a tangency at ends whose arc's centre was drawn on the line, and a
   perpendicular whose lines were drawn exactly in line (which way it turned was the solve's). Draw the geometry a little
@@ -80,7 +80,7 @@ diagnostics, with ids and numbers a program can read. Each entry under "In detai
   warning but a projection's).
   **A behaviour change:** such a tangency written at a shared point no longer fails as `sketching.unsatisfied` ("touches
   on the other side of the line from the one drawn") when no side was drawn; it solves, with the warning.
-- **Lines drawn parallel can be made perpendicular** (request 18; decision 9402). Two lines drawn exactly parallel and
+- **Lines drawn parallel can be made perpendicular** (request 18; decision 2776). Two lines drawn exactly parallel and
   made `Perpendicular` failed as `sketching.conflicting`, naming the perpendicular alone, a line collapsed to a point; with
   one of them held level they failed as `sketching.degenerate` from as much as a degree off parallel. A solve that fails
   where a parallel, perpendicular, collinear, angle or sweep was drawn more than 45° from holding (or whose line it
@@ -89,28 +89,28 @@ diagnostics, with ids and numbers a program can read. Each entry under "In detai
   subsets so too. Both cases solve; fixed parallel lines made perpendicular are a conflict naming the fixes. Every sketch
   that solved from its drawing before solves to the same bits. **A behaviour change:** some sketches that failed now
   solve, and some failures are now certified conflicts.
-- **A line an angle reads, collapsed, fails the solve** (decision 9408). **A behaviour change:** a line that a parallel,
+- **A line an angle reads, collapsed, fails the solve** (decision 2782). **A behaviour change:** a line that a parallel,
   perpendicular, collinear, angle, horizontal or vertical reads, left under 10⁻³ mm and under a hundredth of its drawn
   length with no `Length` of its own, is `sketching.degenerate` ("too short to hold its angle"), where only a line of no
   more than 10⁻⁷ mm was: at 10⁻⁷ mm a line meets any angle, so contradictory angles solved.
-- **A line shrunk to meet an angle is said: `sketching.line-shrunk`** (`SketchCodes.LineShrunk`; decision 9409). Where
+- **A line shrunk to meet an angle is said: `sketching.line-shrunk`** (`SketchCodes.LineShrunk`; decision 2783). Where
   a parallel, perpendicular, collinear, angle, horizontal or vertical drawn more than 45° from holding was met by leaving
   a line under a quarter of its drawn length, and no `Length` of its own sizes it, a warning names the line and those
   constraints, with `SketchValues.DrawnLength` and `SketchValues.Length`. It changes no number.
 - **A conflict of one constraint alone reads** "The constraint 'p' can't hold: …", where it read "Where  hold, …"
-  (request 18; decision 9403).
-- **A solve obeys cancellation** (decision 9406). **Breaking** for binaries: `Solve(SketchSolveOptions, CancellationToken)`,
+  (request 18; decision 2777).
+- **A solve obeys cancellation** (decision 2780). **Breaking** for binaries: `Solve(SketchSolveOptions, CancellationToken)`,
   the token optional, replaces `Solve(SketchSolveOptions)`; a call with options alone compiles unchanged, so recompile.
   Every solve, `Solve()` too, obeys the
   cancellation in force (`Cancellation.Use`) at every step of the solve and of the search for a conflict, throwing
   `OperationCanceledException` when cancelled.
-- **A rounded rectangle whose corners can't fit isn't called a conflict** (request 28; decision 9407): its constraints
+- **A rounded rectangle whose corners can't fit isn't called a conflict** (request 28; decision 2781): its constraints
   have a solution, a profile that crosses itself, so no conflict is certified; from the drawing it fails as
   `sketching.not-converged`, with the fewest constraints in `sketching.suspected-conflict`.
 - **Set `TieredCompilationQuickJitForLoops` to false in your own program until .NET fixes its JIT** (the kernel's
-  decision 10101): .NET 10.0.11's on-stack replacement on arm64 can quietly miscompile a method part way through a long
+  decision 2844): .NET 10.0.11's on-stack replacement on arm64 can quietly miscompile a method part way through a long
   loop. The kernel's CHANGELOG and README say why and what it costs. Kerf.Sketching's tests now set it.
-- **Copies in the solve: `Translated`, `Rotated` and `Offset`** (Swarf's request 36; decisions 12801 to 12806).
+- **Copies in the solve: `Translated`, `Rotated` and `Offset`** (Swarf's request 36; decisions 2870 to 2875).
   `sketch.Translated(id, copy, original, step, k)` holds `copy` as `original` moved k times the vector of the line `step`;
   `Rotated(id, copy, original, center, degrees, k)` turned k times the angle about a point; `Offset(id, copy, original,
   distance, ends)` a line parallel at the distance, or a circle or arc concentric with its radius less the distance, to
@@ -128,7 +128,7 @@ diagnostics, with ids and numbers a program can read. Each entry under "In detai
   `SketchOffsetEnds`.** **Breaking:** `SketchConstraint.IsDimension` was `Kind >= Distance`; it is now the dimensions
   alone (`Distance` to `MinorRadius`), so code reading the kinds by order, or switching over every kind, has three more to
   handle.
-- **Another answer near: `SketchSolveOptions.OtherAnswerWithin`** (Swarf's request 24; decisions 12807 to 12809). Set
+- **Another answer near: `SketchSolveOptions.OtherAnswerWithin`** (Swarf's request 24; decisions 2876 to 2878). Set
   to a distance in millimetres, a success says nothing more only where it is proved that no other answer lies within it
   (from a bound on the equations' curvature over the whole distance, the exact answer placed from the one met within the
   tolerance, and a count of J·Jᵀ's eigenvalues under the bound; with freedoms, that no other sheet of answers comes
@@ -142,7 +142,7 @@ diagnostics, with ids and numbers a program can read. Each entry under "In detai
   and are warned. Its cost is two factorisations the size of the diagnostics' own: a few tens of per cent to a few times
   the solve, about eight times on a 200-entity profile with every side equal to the first (sketching/docs/diagnostics.md,
   "Another answer near").
-- **A turn that is a whole number of turns is refused** (`Rotated` with k·θ ≡ 0 mod 360°, as k = 0; decision 12810).
+- **A turn that is a whole number of turns is refused** (`Rotated` with k·θ ≡ 0 mod 360°, as k = 0; decision 2879).
 
 ## 0.9.0
 

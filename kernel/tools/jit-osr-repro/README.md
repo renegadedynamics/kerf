@@ -2,7 +2,7 @@
 
 A self-contained repro (no packages) of a .NET 10 JIT fault found in Swarf's print checks (Swarf's conventions, C4),
 kept here because Kerf's test, benchmark and sample projects set the workaround and its changelog asks callers to
-(decision 10101). The bug report below is ready to file at https://github.com/dotnet/runtime/issues; nothing has been
+(decision 2844). The bug report below is ready to file at https://github.com/dotnet/runtime/issues; nothing has been
 filed. Its own `Directory.Build.props` keeps Kerf's build settings out of it, and it is in no solution.
 
 ## Environment

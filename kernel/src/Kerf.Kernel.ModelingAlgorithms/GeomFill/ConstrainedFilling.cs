@@ -1146,14 +1146,14 @@ internal class ConstrainedFilling
     }
 
     /// <summary>
-    /// Kerf (decision 11306): a proved bound on how far a boundary's points are from the surface, past that boundary's
+    /// Kerf (decision 2797): a proved bound on how far a boundary's points are from the surface, past that boundary's
     /// tolerance, and the tolerance; or the tolerance alone, unmeasured, where no bound could be proved; or null where every
     /// boundary is proved within: the surface is kept whatever its approximation's error, as OCCT keeps it, and its user
     /// says so where the filling is kept in what it makes.
     /// </summary>
     internal (double Largest, double Tolerance, bool Measured)? Strays { get; private set; }
 
-    // Kerf (decision 11306): the surface's distance from each constraint proved by the approximators' measure
+    // Kerf (decision 2797): the surface's distance from each constraint proved by the approximators' measure
     // (FitDeviation.OfBoundary): each boundary curve's points against the surface at their feet, at 33 points and the
     // curve's breaks, with the second-order bound between, refined where it is largest
     private void MeasureAgainstBoundaries()

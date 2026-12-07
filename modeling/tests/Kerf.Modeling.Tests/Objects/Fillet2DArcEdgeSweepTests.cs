@@ -7,7 +7,7 @@ using Kerf.Modeling;
 using Xunit.Abstractions;
 
 /// <summary>
-/// Kernel decision 12304, round 6: the wire fillet's measure of how much of a curved edge it leaves, or how far past it
+/// Kernel decision 2884, round 6: the wire fillet's measure of how much of a curved edge it leaves, or how far past it
 /// it runs, is along the curve. Each case's true gap is worked out here apart from the code under test: on a circular arc
 /// from the fillet circle's centre, a radius in from the line and the arc; on an ellipse or a B-spline from where the
 /// tangent-arc solver puts the fillet's end, its parameter found by a search of its own and the length by Simpson's rule.

@@ -43,7 +43,7 @@ internal sealed class ConeBounds : SurfaceBounds.ISurfaceEvaluator
         double r = cone.RefRadius;
         double sAng = cone.SemiAngle;
 
-        // Kerf (decision 12601): an end circle of any radius is boxed as its arc; OCCT took a circle within Confusion of
+        // Kerf (decision 2950): an end circle of any radius is boxed as its arc; OCCT took a circle within Confusion of
         // the apex for its centre, short of the cone by up to that radius (8.9e-8 seen)
         // Add circle at VMin.
         Circle3D c = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(pos, r, sAng, vMin);

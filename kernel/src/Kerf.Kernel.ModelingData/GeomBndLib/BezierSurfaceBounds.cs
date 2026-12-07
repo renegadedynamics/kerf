@@ -50,7 +50,7 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         double pTol = global::Kerf.Engine.Foundation.Precision.Parametric(global::Kerf.Engine.Foundation.Precision.Confusion());
         _geom.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
 
-        // Kerf (decision 12503): an overhang past [0, 1] proved to be rounding that the box's growth holds is taken as on
+        // Kerf (decision 2685): an overhang past [0, 1] proved to be rounding that the box's growth holds is taken as on
         // the edge of [0, 1], as OCCT takes it; any other is the surface continued, below
         if (uMin < u1 || uMax > u2 || vMin < v1 || vMax > v2)
         {
@@ -69,7 +69,7 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
             }
         }
 
-        // Check if the parameters match the full surface bounds. Kerf (decision 12501): only from inside them, as a range
+        // Check if the parameters match the full surface bounds. Kerf (decision 2683): only from inside them, as a range
         // past them reaches the surface's continuation, which the poles don't hold
         if (uMin >= u1 && vMin >= v1 && uMax <= u2 && vMax <= v2
             && uMin - u1 <= pTol && vMin - v1 <= pTol && u2 - uMax <= pTol && v2 - vMax <= pTol)
@@ -78,9 +78,9 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
             return Box(tol);
         }
 
-        // Kerf (K-40, decision 12402): a patch is bounded by the hull of its own poles, cut out of the surface's by de
+        // Kerf (K-40, decision 2847): a patch is bounded by the hull of its own poles, cut out of the surface's by de
         // Casteljau's construction on the weighted poles. OCCT samples a grid of points there, which the surface bulges past
-        // between samples. Kerf (decision 12501): a patch reaching past [0, 1] × [0, 1] is cut out the same way, whatever
+        // between samples. Kerf (decision 2683): a patch reaching past [0, 1] × [0, 1] is cut out the same way, whatever
         // the overhang, the construction's affine combinations continuing the surface's polynomial, as evaluating it there
         // does; where a continued weight isn't positive the hull proves nothing, and the box is the whole space, never short
         if (SubPatchHull(uMin, uMax, vMin, vMax, tol) is { } hull)

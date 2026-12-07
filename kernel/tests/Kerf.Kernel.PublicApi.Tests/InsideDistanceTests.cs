@@ -8,7 +8,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// A point just inside a solid is no distance from it (decision 11302): OCCT classifies the other shape's vertices with a
+/// A point just inside a solid is no distance from it (decision 2792): OCCT classifies the other shape's vertices with a
 /// tolerance of 0.001, so a point up to that far inside was given its distance to the boundary, with no warning.
 /// </summary>
 public class InsideDistanceTests
@@ -42,7 +42,7 @@ public class InsideDistanceTests
         Assert.False(result.Value.IsInnerSolution);
     }
 
-    // The review's nit (decision 11305): a vertex 1.1e-7 inside a box at its corner or edge is within the classifier's
+    // The review's nit (decision 2795): a vertex 1.1e-7 inside a box at its corner or edge is within the classifier's
     // margin of them, on the boundary to it, and reads as its distance to the boundary where 0 is right; the allowance
     // covers that
     [Theory]

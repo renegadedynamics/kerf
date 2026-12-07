@@ -1,4 +1,4 @@
-// New in Kerf (decision 5106): an item of a placement made to a power past what it holds. Not a port.
+// New in Kerf (decision 2699): an item of a placement made to a power past what it holds. Not a port.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Foundation;
@@ -6,7 +6,7 @@ using Kerf.Engine.Foundation;
 namespace Kerf.Engine.Topology;
 
 /// <summary>
-/// A placement's item would be raised to a power past the 2,147,483,647 either way that it holds (decision 5106): raising
+/// A placement's item would be raised to a power past the 2,147,483,647 either way that it holds (decision 2699): raising
 /// a placement of one item to a power multiplies the powers, and composing two placements adds the powers where a datum
 /// meets itself. OCCT's <c>TopLoc_ItemLocation</c> holds the power in a <c>Standard_Integer</c> too, and wraps past it
 /// without a word, which gives a placement the data never said; Kerf refuses it. A public member gives it held in the

@@ -1,5 +1,5 @@
-// Kernel decision 11601: a face is the part of its surface its pcurves bound, but its boundary is measured as its edges'
-// curves, which an edge's tolerance lets lie off its pcurves' points. Decision 11402's floor on the allowance counted solids
+// Kernel decision 2949: a face is the part of its surface its pcurves bound, but its boundary is measured as its edges'
+// curves, which an edge's tolerance lets lie off its pcurves' points. Decision 2751's floor on the allowance counted solids
 // only, so a face or shell with tolerant edges could be proved further than it is (the review of K-30: an M8 flank against
 // an annular sector whose edges' curves were its pcurves turned by ε, 5.33e-6 with an allowance of 1e-7 where the truth is
 // 0). Each case here is built with edges whose curves lie off their pcurves by a known gap, against a reference worked out
@@ -116,7 +116,7 @@ public class TolerantBoundaryDistanceTests
     public void A_flank_crossing_a_sliver_of_a_tolerant_sector_is_never_proved_further_than_it_is(double eps, double tilt)
     {
         // Square to the axis the pair is the screw's (a plane turned about the axis, by its edges); tilted by 1e-6 it is the
-        // general search's. Before decision 11601: 1.8e-6 at ε 3e-5, 5.33e-6 at 5e-5 and 1.4e-5 at 1e-4, each with 1e-7, and tilted
+        // general search's. Before decision 2949: 1.8e-6 at ε 3e-5, 5.33e-6 at 5e-5 and 1.4e-5 at 1e-4, each with 1e-7, and tilted
         // 3.0e-6, 6.5e-6 and 1.5e-5 where the truth is at most 1.2e-6
         Shape flank = Flank();
         var (face, plane, arc) = Sector(eps, tilt);
@@ -250,7 +250,7 @@ public class TolerantBoundaryDistanceTests
     [Fact]
     public void A_solid_s_sloppy_edge_far_from_the_nearest_pair_doesnt_widen_its_allowance()
     {
-        // Two cubes 0.0015 apart, one of them with an edge on its far side whose tolerance is 1e-3. Decision 11402 took the
+        // Two cubes 0.0015 apart, one of them with an edge on its far side whose tolerance is 1e-3. Decision 2751 took the
         // solids' largest tolerance wherever the value was within twice it: 2e-3, more than the gap. A vertex of the other
         // cube can be on the solid within that edge's tolerance only near it, and none is
         Shape near = Solid.MakeBox(10, 10, 10);
@@ -293,7 +293,7 @@ public class TolerantBoundaryDistanceTests
         return a;
     }
 
-    // The review of decision 11601: the unit square on z = 0, its bottom edge of tolerance 1e-4 with a kink of 5e-5 at its
+    // The review of decision 2949: the unit square on z = 0, its bottom edge of tolerance 1e-4 with a kink of 5e-5 at its
     // middle, in its pcurve (bulging out of the face) or its 3D curve (into it), each a degree-1 B-spline with a knot at 0.5,
     // the other straight. A degree-1 B-spline has no second derivative inside a span but a kink at a knot, so the gap's
     // proof must sample there; it gave 1e-13, sampling only the ends
@@ -411,7 +411,7 @@ public class TolerantBoundaryDistanceTests
     [InlineData(5, 9e-4, 1e-5)]
     public void A_vertex_inside_a_solid_by_less_than_a_near_edge_s_tolerance_is_covered(double x, double y, double z)
     {
-        // The review of decision 11601's tightened margin, its sound side: a box whose edge along x (y = z = 0) has tolerance
+        // The review of decision 2949's tightened margin, its sound side: a box whose edge along x (y = z = 0) has tolerance
         // 1e-3, and a vertex inside it by less, near that edge, which the classifier takes for on the boundary: the truth is
         // 0, and the allowance covers the value either way round
         Shape box = new Kerf.Engine.Construction.Api.MakeBox(new Point3D(0, 0, 0), 10, 10, 10).InternalSolid();
@@ -433,7 +433,7 @@ public class TolerantBoundaryDistanceTests
     [InlineData(1e-5)]
     public void An_edge_whose_tolerance_understates_its_gap_is_taken_at_its_gap(double gap)
     {
-        // The review of decision 11601: a Boolean's section edge can say 1e-7 and be 3.98e-6 off its pcurves. Here the
+        // The review of decision 2949: a Boolean's section edge can say 1e-7 and be 3.98e-6 off its pcurves. Here the
         // plate's side at x = 1 is off its pcurve by the gap but says 1e-7, so its box isn't enlarged to hold the face's
         // boundary either; the wall 0.002 beyond it. Counting an edge at the model's tolerance as nothing, the allowance was
         // 1e-7 for a value 0.002 + gap
@@ -451,7 +451,7 @@ public class TolerantBoundaryDistanceTests
     [Fact]
     public void An_edge_s_proved_gap_is_kept_while_its_shape_lives_and_goes_with_it()
     {
-        // Decision 11601: an edge's gap is proved once and kept for every later measurement of the same shapes (Swarf
+        // Decision 2949: an edge's gap is proved once and kept for every later measurement of the same shapes (Swarf
         // measures the same parts at every change), but the cache mustn't keep a shape alive. Measured, then let go: the
         // edge's geometry is collected, so nothing the cache holds reaches it
         WeakReference held = MeasuredAndLetGo();
@@ -525,7 +525,7 @@ public class TolerantBoundaryDistanceTests
     [Fact]
     public void A_face_standing_out_of_its_box_is_measured_and_its_gap_counted()
     {
-        // The re-review of decision 11601: the plate's region reaches x = 1 + 1e-5, its box only x = 1. The other shape is a
+        // The re-review of decision 2949: the plate's region reaches x = 1 + 1e-5, its box only x = 1. The other shape is a
         // wall at x = 1.002, which the region's tip is 0.002 − 1e-5 from, and a vertex 0.002 − 5e-6 above the plate's
         // middle: nearer than the plate's box is to the wall, so without the faces' boxes' margin the plate and the wall
         // were set aside by their boxes, their pair never measured and its gap never counted: the distance the vertex's,
@@ -547,7 +547,7 @@ public class TolerantBoundaryDistanceTests
     [Fact]
     public void An_extrusion_s_edge_running_past_its_basis_curve_is_not_proved()
     {
-        // The re-review of decision 11601: an extrusion's bounds are its basis curve's over the curve's own range, and a
+        // The re-review of decision 2949: an extrusion's bounds are its basis curve's over the curve's own range, and a
         // pcurve whose u runs past it reaches the surface extrapolated, where they hold nothing: no proof, the tolerance
         var basis = new BSplineCurve3D(Array(new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)), Array(0.0, 1.0), Array(3, 3), 2);
         var surface = new ExtrusionSurface(basis, new Direction3D(0, 0, 1));

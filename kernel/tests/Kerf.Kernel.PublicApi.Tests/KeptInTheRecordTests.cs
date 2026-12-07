@@ -9,7 +9,7 @@ namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
 /// The records of a thick solid, a thickening and a sweep name what they keep of their input, which the kernel writes into
-/// and so holds as new shapes (Swarf's request 27(a); decision 32710): each of the input's vertices, edges and faces is
+/// and so holds as new shapes (Swarf's request 27(a); decision 2763): each of the input's vertices, edges and faces is
 /// still in the result, or modified, generated or removed, and none of the result is called new that came from the input.
 /// </summary>
 public class KeptInTheRecordTests

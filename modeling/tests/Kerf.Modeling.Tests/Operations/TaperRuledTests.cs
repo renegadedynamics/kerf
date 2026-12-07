@@ -1,4 +1,4 @@
-// K3d: a tapered extrusion's sides ruled exactly, each edge's to its own offset at the far end (decisions 3208 to 3211).
+// K3d: a tapered extrusion's sides ruled exactly, each edge's to its own offset at the far end (decisions 2927 to 2930).
 // The figures are K3d's run of the K3c review's sweep: each taper here was warned (taper-approximate) or refused
 // (taper-inexact) on 0631170c6, where its sides were lofted, and each is now clean, its sides measured by K3c's referee
 // (TaperOutline.Measure) within the figure given, and its volume its taper's within 1e-7 of it.
@@ -208,7 +208,7 @@ public class TaperRuledTests
         Ruled(face, 4, taper, largest);
         // The one closed edge ruled in two halves, each of its spans in its half's one surface, so no face meets itself at
         // a seam (which the kernel's offset can't shell); and the volume Steiner's, which the kernel's offset missed by 2e-6
-        // of the area for the sharp bump (decision 3210)
+        // of the area for the sharp bump (decision 2929)
         Assert.Equal(4, Tapered(face, 4, taper).Value.Faces().Count);
     }
 
@@ -240,7 +240,7 @@ public class TaperRuledTests
     [Fact]
     public void A_free_form_side_carried_on_past_its_end_is_ruled_round_its_circle_of_curvature()
     {
-        // Decision 3216, reversing 3209: Liberation Sans's B at 1° over 1 needs its outer outline's free-form sides carried
+        // Decision 2936, reversing 2928: Liberation Sans's B at 1° over 1 needs its outer outline's free-form sides carried
         // on past corners. They were refused for the ruled build and the kernel couldn't offset the outline for the loft,
         // so the taper failed as taper-not-offset on K3d; each is now carried on round its circle of curvature, and it is
         // ruled clean, narrowing and widening alike
@@ -311,7 +311,7 @@ public class TaperRuledTests
     {
         // The K3d review: the kernel's offset with sharp corners puts a crescent's horn (a convex arc meeting a concave one
         // nearly tangent) 0.09 mm from where the two offset circles cross. Measured against it, the ruled crescent slanted
-        // (1, 0, 4) at −0.1° and −1° was refused. The referee works its section out on its own (decision 3213): clean
+        // (1, 0, 4) at −0.1° and −1° was refused. The referee works its section out on its own (decision 2931): clean
         var crescent = Face.Make(Wire.Make([Edge.MakeThreePointArc(P(0, -5), P(6, 0), P(0, 5)), Edge.MakeThreePointArc(P(0, 5), P(3, 0), P(0, -5))]));
         foreach (var taper in new[] { -0.1, -1.0, 1.0 })
             Ruled(crescent, 4, taper, 1e-9, new Vector3D(1, 0, 4));
@@ -342,14 +342,14 @@ public class TaperRuledTests
     {
         // Two Béziers meeting at 1e-6 rad, 5° over 4: under K3d the ruled build couldn't find the corner's crossing, held
         // at the edge's end for a little way past it, and the loft it fell back on failed as well, saying both. Each side is
-        // now carried on from its very end round its circle of curvature (decision 3216), and the corner's crossing is
+        // now carried on from its very end round its circle of curvature (decision 2936), and the corner's crossing is
         // found. (No taper of the K3e sweep falls back on the loft any more; its words are tested above, directly)
         var face = Face.Make(Wire.Make([Edge.MakeBezier(P(-10, 0), P(-5, -3), P(-5 * Math.Cos(1e-6), -5 * Math.Sin(1e-6)), P(0, 0)),
                                         Edge.MakeBezier(P(0, 0), P(5, 0), P(10, 5), P(10, 10)), Edge.MakeLine(P(10, 10), P(-10, 10)), Edge.MakeLine(P(-10, 10), P(-10, 0))]));
         Ruled(face, 4, 5, 8e-8);
     }
 
-    // ---- Which face a diagnostic concerns (decision 3215) ----
+    // ---- Which face a diagnostic concerns (decision 2933) ----
 
     private static double FaceOf(Result<Part> result)
     {
@@ -396,7 +396,7 @@ public class TaperRuledTests
         Assert.False(shorthand.Error.TryGetValue("face", out _));
     }
 
-    // ---- The record (decision 3211) ----
+    // ---- The record (decision 2930) ----
 
     [Fact]
     public void A_ruled_taper_names_what_each_part_of_the_profile_made()
@@ -432,7 +432,7 @@ public class TaperRuledTests
     [Fact]
     public void A_ruled_record_that_leaves_a_piece_unnamed_is_dropped()
     {
-        // The record's guard (decision 32712): with one profile edge's rebuilt self taken out of the record, the bottom's
+        // The record's guard (decision 2765): with one profile edge's rebuilt self taken out of the record, the bottom's
         // edge lies on the profile's and is named nowhere, so the record fails the check that keeps it
         var profile = TaperProfiles.HalfDisc();
         var outline = new TaperOutline(profile, new Vector3D(0, 0, 5.5), -60, true);
@@ -450,7 +450,7 @@ public class TaperRuledTests
 
     [Theory]
     // (the O and the D measure 104 and 73 MB, 12% and 6% more than K3e's 93 and 69, as their holes' sides are intersected
-    // with the outline's so a hole meeting it is said, decision 3217 amended; the bounds leave about 6% headroom)
+    // with the outline's so a hole meeting it is said, decision 2937 amended; the bounds leave about 6% headroom)
     [InlineData("O", 1, 1, 110)]
     [InlineData("D", 1, 1, 78)]
     [InlineData("half disc", -60, 5.5, 8)]
@@ -458,7 +458,7 @@ public class TaperRuledTests
     {
         // Counted, not timed: on 0631170c6 the O's loft allocated 62 MB and the D's 77 MB (warned), the half disc's 4.1 MB
         // (refused); ruled, 49, 56 and 7.4 MB; with their outlines followed exactly rather than by the kernel's offsets
-        // (decision 3217), 56, 47 and 6.9 MB. Those were the calling thread's share alone, which a parallel loop's
+        // (decision 2937), 56, 47 and 6.9 MB. Those were the calling thread's share alone, which a parallel loop's
         // workers left uncounted, so the figure moved with the machine's load: the O 64 MB run alone, at f476fc251 and on
         // fix/loud-follow-ups alike, but 78 MB in a full run of the suite. Counted now with every loop run on the calling
         // thread, all of the work: 84.4, 62.2 and 7.1 MB at f476fc251 and on that branch alike, the same to a thousandth

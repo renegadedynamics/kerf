@@ -1,4 +1,4 @@
-// K3e: tapers correct in every case (decisions 3216 to 3219). Each taper here was refused on K3d's merge into
+// K3e: tapers correct in every case (decisions 2936 to 2939). Each taper here was refused on K3d's merge into
 // integration/offline (755bdfe38): as `taper-not-offset` where the kernel couldn't offset the outline, which the shape
 // check, the volume and the far cap then needed, or lofted and warned where a free-form side's offset folded partway.
 // The outline is now followed exactly with no kernel offset, a free-form side carried on past its end round its circle
@@ -21,7 +21,7 @@ public class TaperExactTests
 
     private static Face Letter(string letter, double size = 10) => TaperProfiles.Letters(letter, size)[0];
 
-    // ---- Refused as taper-not-offset on K3d, now ruled clean (decisions 3216, 3217) ----
+    // ---- Refused as taper-not-offset on K3d, now ruled clean (decisions 2936, 2937) ----
 
     public static TheoryData<string, double, double> FormerlyNotOffset => new()
     {
@@ -76,7 +76,7 @@ public class TaperExactTests
     {
         // K3b: K3 turned down their draft and lofted them to a far wire from the kernel's Offset2D, which failed
         // offset.not-planar, so they were refused as taper-not-offset. Each side is now a plane, ruled exactly, and the far
-        // end worked out by hand (decision 3219)
+        // end worked out by hand (decision 2939)
         var points = corners.Split(';').Select(c => c.Split(',')).Select(xy => P(double.Parse(xy[0], CultureInfo.InvariantCulture), double.Parse(xy[1], CultureInfo.InvariantCulture)));
         var face = Face.Make(Wire.MakePolygon(points));
         var made = Tapered(face, length, 30);
@@ -86,14 +86,14 @@ public class TaperExactTests
         Assert.Equal(reference, made.Value.Volume, 1e-10 * reference);
     }
 
-    // ---- A free-form side carried on round its circle of curvature (decision 3216) ----
+    // ---- A free-form side carried on round its circle of curvature (decision 2936) ----
 
     [Fact]
     public void A_free_form_side_runs_on_round_its_circle_of_curvature_to_a_mitred_corner()
     {
         // A square whose lower right is a Bézier from (0, 0) to (10, 10), leaving (0, 0) along (6, 2) and arriving along
         // (0, 4), widened 10° over 4: both its corners turn left, so moved out the sides' offsets part, and each corner is
-        // where the line's offset meets the Bézier's run-on round its end's circle of curvature (decision 3216, rule C),
+        // where the line's offset meets the Bézier's run-on round its end's circle of curvature (decision 2936, rule C),
         // that circle moved out by d. Worked out by hand from the poles: a cubic's curvature at its start is
         // (2/3)·|P1 − P0 × P2 − P1| / |P1 − P0|³, and at its end (2/3)·|P2 − P1 × P3 − P2| / |P3 − P2|³
         var face = Face.Make(Wire.Make([Edge.MakeLine(P(-10, 10), P(-10, 0)), Edge.MakeLine(P(-10, 0), P(0, 0)),
@@ -117,7 +117,7 @@ public class TaperExactTests
         TaperRuledTests.Ruled(face, 4, -10, 8e-8);
     }
 
-    // ---- K-7: a fold partway is a change of shape at its height, and a side that doesn't fold isn't said to (decision 3218) ----
+    // ---- K-7: a fold partway is a change of shape at its height, and a side that doesn't fold isn't said to (decision 2938) ----
 
     // The blob's tightest convex radius, worked out from its curve's own derivatives densely and refined by golden
     // sections, apart from TaperTrace: where a convex side moved in by its radius folds
@@ -183,7 +183,7 @@ public class TaperExactTests
         // moved in by its radius, whatever the taper and length; each refusal's bound times the taper's tangent is that
         // distance. The kernel's offset, which K3d judged the shape by, saw the cusp's corners at the same distance
         // (1.00754, "32 corners where the profile's has 2"); the first form of the trace, which asked for touching
-        // pieces, read 1.0089 to 1.0163 (decision 3217)
+        // pieces, read 1.0089 to 1.0163 (decision 2937)
         var moved = new List<double>();
         foreach (var (taper, length) in new[] { (-48.0, 1.0), (-55.0, 1.0), (-45.0, 1.5), (-30.0, 2.0) })
         {
@@ -217,7 +217,7 @@ public class TaperExactTests
     public void A_rational_side_carried_on_past_its_end_is_ruled()
     {
         // A rational Bézier (weights 1, 3, 1) leaving the line's end at a corner of 27°, widened: its run-on, a line, isn't a
-        // rational span of its weights, so it is approximated within 1e-7 as an ellipse is, and carried on (decision 3216)
+        // rational span of its weights, so it is approximated within 1e-7 as an ellipse is, and carried on (decision 2936)
         var face = Face.Make(Wire.Make([Edge.MakeLine(P(-10, 10), P(-10, 0)), Edge.MakeLine(P(-10, 0), P(0, 0)),
                                         Edge.MakeBezier([P(0, 0), P(8, 4), P(10, 10)], [1, 3, 1]), Edge.MakeLine(P(10, 10), P(-10, 10))]));
         TaperRuledTests.Ruled(face, 4, -10, 8e-8);

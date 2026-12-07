@@ -65,7 +65,7 @@ internal sealed class PipeShell : Transient
     private LawsFunction? _law;
     private bool _isAutomaticLaw;
     // Kerf: how far the section kept in contact on its border is from the guide where it is placed, checked again when
-    // built, as the tolerance may have changed since it was added (decision 12201, round 2)
+    // built, as the tolerance may have changed since it was added (decision 2913, round 2)
     private double _contactOff;
     private LocationLaw? _location;
     private SectionLaw? _section;
@@ -496,11 +496,11 @@ internal sealed class PipeShell : Transient
         if (_isAutomaticLaw)
         {
             // Kerf: everything that can refuse the section is checked before anything is changed, so a refused section
-            // leaves the builder as it was, not holding the section without its law (decision 12201, round 2)
+            // leaves the builder as it was, not holding the section without its law (decision 2913, round 2)
 
             // Kerf: a guide kept in contact on its border sizes its one section to the guide, and OCCT dropped the sections
             // given before the last without a word, building a sweep of that one, wherever it was along the path; so a
-            // second is refused (decision 12201)
+            // second is refused (decision 2913)
             bool another = false;
             for (int k = 1; k <= _seq.Length(); k++)
             {
@@ -513,7 +513,7 @@ internal sealed class PipeShell : Transient
             }
             LocationGuide loc = (LocationGuide)_location!.Law(1);
             // Kerf: OCCT ignores the status, and sizes the section from the points the law left unset, nought, which then
-            // failed somewhere else with nothing to say why (decision 12201)
+            // failed somewhere else with nothing to say why (decision 2913)
             SurfacePipeError sized = loc.ComputeAutomaticLaw(out NCollection_HArray1<Point2D> parAndRad);
             if (sized != SurfacePipeError.PipeOk)
             {
@@ -540,7 +540,7 @@ internal sealed class PipeShell : Transient
             for (i = 0; i < 2; i++)
             {
                 intersector.Perform(hCurve[i], gaHplane);
-                // Kerf: a path or guide that doesn't cross the section's plane left its point at the origin (decision 12201)
+                // Kerf: a path or guide that doesn't cross the section's plane left its point at the origin (decision 2913)
                 if (intersector.PointCount == 0)
                 {
                     throw new ConstructionErrorException(i == 0
@@ -562,7 +562,7 @@ internal sealed class PipeShell : Transient
 
             // Kerf: the section is sized by the guide's distance from the path relative to this one, so it starts as given
             // and keeps contact only if it touches the guide there; OCCT built one that didn't, its border off the guide
-            // all along, or failed with the contact said to be impossible and nothing of why (decision 12201)
+            // all along, or failed with the contact said to be impossible and nothing of why (decision 2913)
             Vertex onGuide = new();
             new BrepBuilder().MakeVertex(ref onGuide, pointsOnSpines[1], global::Kerf.Engine.Foundation.Precision.Confusion());
             DistanceShapeShape touch = new(onGuide, profile);
@@ -772,7 +772,7 @@ internal sealed class PipeShell : Transient
     {
         bool ok;
         // Kerf: the section kept in contact on its border is checked against the tolerance it is built to, which may have
-        // changed since it was added (decision 12201, round 2)
+        // changed since it was added (decision 2913, round 2)
         if (_isAutomaticLaw && _seq.Length() > 0 && !(_contactOff <= _tol3d))
         {
             throw new ConstructionErrorException(FormattableString.Invariant(
@@ -849,7 +849,7 @@ internal sealed class PipeShell : Transient
                                                    && (_trihedron == Trihedron.IsGuidePlanWithContact || _trihedron == Trihedron.IsGuideACWithContact))
         {
             // Kerf: said in words, as it was met only in contact, on sweeps whose surface strays from the guide (decision
-            // 12201, round 2)
+            // 2913, round 2)
             throw new ConstructionErrorException(
                 "PipeShell : the sweep kept in contact with its guide couldn't be built: an edge along it couldn't be made from its swept surface, which may not keep to the guide");
         }
@@ -937,8 +937,8 @@ internal sealed class PipeShell : Transient
     // section's size is fitted to samples of the guide's distance from the path, which smooths a corner of the guide
     // away (a guide bent through 22° missed by up to 0.24), and in contact the rotation is searched for, which may not
     // find one. So the guide's points the frame is found from, which the sweep ought to pass through, are measured
-    // against it, as a sweep's sections are (decision 11801), and one further than the tolerance is refused (decision
-    // 12201, round 2). Each figure is at least the point's true distance, so a sweep within the tolerance at the samples
+    // against it, as a sweep's sections are (decision 2917), and one further than the tolerance is refused (decision
+    // 2913, round 2). Each figure is at least the point's true distance, so a sweep within the tolerance at the samples
     // is proved within it there; between them it is evidence, not proof
     private void MeasureContact()
     {
@@ -967,7 +967,7 @@ internal sealed class PipeShell : Transient
         // The quick measure only overstates, so a figure past the tolerance may be the search's, not the sweep's (a helix
         // guide's cylinder, 9.2e-6 from it, read 9.8e-5): before refusing, the samples are measured exactly, each its
         // distance to the shell, and only a sweep that is past the tolerance by that is refused, with that figure (decision
-        // 12201, round 3)
+        // 2913, round 3)
         double exact = 0;
         foreach (Shape sample in samples)
         {
@@ -1222,7 +1222,7 @@ internal sealed class PipeShell : Transient
         // Kerf: the sweep runs through its sections by length along the path, so that its parametrisation doesn't change
         // it, but with a guide kept in contact the rotation is fitted to the section law by the parameter, so there it
         // stays by the parameter; through several sections that would make the solid depend on the parametrisation,
-        // unseen, so it is refused below (decision 11801). Decided by the mode, as the contact's rotation is turned on
+        // unseen, so it is refused below (decision 2917). Decided by the mode, as the contact's rotation is turned on
         // only after the sections are placed
         bool contact = (_trihedron == Trihedron.IsGuidePlanWithContact) || (_trihedron == Trihedron.IsGuideACWithContact);
         _location.SweepByParameter(contact);
@@ -1439,13 +1439,13 @@ internal sealed class PipeShell : Transient
         w = ShapeCasts.Wire(new Transform(tmpWire, aTrsf, true).InternalShape());
         ////////////////////////////////////
         // Kerf: the placement's arc length as OCCT takes it, but measured as the sweep measures it when it runs through
-        // the section law by length, so the two agree exactly (decision 11801)
+        // the section law by length, so the two agree exactly (decision 2917)
         param = place.ParameterOnSweep();
     }
 
     /// <summary>
     /// Each section added, in order, where the sweep ought to pass through it: placed in the law's frame as the sweep
-    /// places it, then taken back by the law's frame there (Kerf, decision 11801). That is where it was given, unless it
+    /// places it, then taken back by the law's frame there (Kerf, decision 2917). That is where it was given, unless it
     /// was moved into contact with the path or turned square to it.
     /// </summary>
     internal List<Shape> PlacedSections()

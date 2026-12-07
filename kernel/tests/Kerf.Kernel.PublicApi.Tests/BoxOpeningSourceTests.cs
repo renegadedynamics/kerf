@@ -6,7 +6,7 @@ using Kerf.Tests.Shared;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// A box is opened one way (decision 12701): <c>Box.Open</c> or <c>Box2d.Open</c>, with a reason, a fallback reported as
+/// A box is opened one way (decision 2977): <c>Box.Open</c> or <c>Box2d.Open</c>, with a reason, a fallback reported as
 /// <c>measurement.box-fallback</c> as it is made. A box that is the whole space went unsaid twice, made by a bare
 /// <c>SetWhole</c> where a bound couldn't be proved, so the bare setters are gone, and this test holds the source to it: no
 /// file but the boxes' own sets a box's open sides; within them only <c>Open</c>, a join of two boxes (which carries

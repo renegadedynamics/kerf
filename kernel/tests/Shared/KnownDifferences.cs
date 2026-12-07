@@ -5,7 +5,7 @@ using System.Text;
 using Xunit.Abstractions;
 
 /// <summary>
-/// Differences from native OCCT's recordings that Kerf makes on purpose, written down exactly (decision 5006). The
+/// Differences from native OCCT's recordings that Kerf makes on purpose, written down exactly (decision 2994). The
 /// recordings were made on Windows x64 with native OCCT, which can't be run again; where a later decision of Kerf's moved
 /// a result away from native's, the test lists each difference it now meets by a hash of its whole text (the row's own
 /// words, in a comment beside it), with the cause. Every difference met must be one listed, and every one listed must be

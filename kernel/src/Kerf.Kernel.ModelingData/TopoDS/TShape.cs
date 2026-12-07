@@ -66,14 +66,14 @@ internal abstract class TShape : Transient
     /// </summary>
     /// <remarks>
     /// Two different TShapes draw the same hash about once in 2³¹ pairs, so a hash only narrows a search: whether two
-    /// shapes are the same is decided by <see cref="Shape.IsSame"/>, and no order follows a hash (decision 11501).
+    /// shapes are the same is decided by <see cref="Shape.IsSame"/>, and no order follows a hash (decision 2790).
     /// </remarks>
     internal readonly int _hash = DrawHash();
 
     /// <summary>
     /// How hashes are drawn in place of <see cref="Random.Shared"/>, for tests alone: one that draws few values, or the
     /// same value for every TShape, shows that nothing takes two shapes with one hash for one, and one that draws in
-    /// another order shows that no result follows the hash (decision 11501). Null, the default, draws at random.
+    /// another order shows that no result follows the hash (decision 2790). Null, the default, draws at random.
     /// </summary>
     internal static Func<int>? s_drawHashForTests;
 

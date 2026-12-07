@@ -87,7 +87,7 @@ internal static partial class TopoUtil
 
     /// <summary>
     /// Whether a point lies on a face, its boundary included, within a tolerance; where the kernel couldn't decide (decision
-    /// 9502), the modelling layer's failure <see cref="ModelingDiagnostics.ClassificationUnknown"/>, as <c>IsInside</c> gives it.
+    /// 2942), the modelling layer's failure <see cref="ModelingDiagnostics.ClassificationUnknown"/>, as <c>IsInside</c> gives it.
     /// </summary>
     internal static bool PointOnFace(Face face, Point3D point, double tolerance = Constants.Tolerance)
     {
@@ -167,7 +167,7 @@ internal static partial class TopoUtil
     internal static Shape MakeLoft(IEnumerable<Shape> objs, bool filled, bool ruled = false, bool recoverable = false) =>
         MakeLoft(objs, filled, ruled, recoverable, out _);
 
-    // As the other, saying too the kernel loft's record of what each section's edges and vertices made (decision 32719)
+    // As the other, saying too the kernel loft's record of what each section's edges and vertices made (decision 2762)
     internal static Shape MakeLoft(IEnumerable<Shape> objs, bool filled, bool ruled, bool recoverable, out ShapeHistory? history)
     {
         history = null;

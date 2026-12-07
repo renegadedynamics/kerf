@@ -223,7 +223,7 @@ internal sealed class ConstructCurve
         try
         {
             Curve3d conv = new(new CurveAdaptor(newc, first, last), prec, C1, 9, 1000);
-            // Kerf (decision 11303): only an approximation within its tolerance; otherwise null, the failure the callers
+            // Kerf (decision 2793): only an approximation within its tolerance; otherwise null, the failure the callers
             // handle, as OCCT gives where there is no approximation at all
             if (conv.IsWithin)
             {
@@ -310,7 +310,7 @@ internal sealed class ConstructCurve
         {
             Curve2d conv = new(new CurveAdaptor2D(newc, first, last), first, last, prec, prec, C1, 9,
                                       1000);
-            // Kerf (decision 11303): only an approximation within its tolerance; otherwise null, the failure the callers
+            // Kerf (decision 2793): only an approximation within its tolerance; otherwise null, the failure the callers
             // handle, as OCCT gives where there is no approximation at all
             if (conv.IsWithin)
             {

@@ -129,7 +129,7 @@ public class DrawBooleanCorpusTests(ITestOutputHelper output) : ICorpusTest
         Assert.DoesNotContain(aRuns, r => !DrawCheapGapsCorpusTests.CheckExact(r) && r.Status.StartsWith("FAILED", StringComparison.Ordinal)
                                           && !KnownFailures.Contains(r.Case.Id) && !DrawCheapGapsCorpusTests.KnownFailures.ContainsKey(r.Case.Id)
                                           && !DrawFilletCorpusTests.KnownFailures.ContainsKey(r.Case.Id)
-                                          // offset/faces_type_i/J7, with mitred joins (decision 5301)
+                                          // offset/faces_type_i/J7, with mitred joins (decision 2893)
                                           && !DrawOffsetDraftCorpusTests.KnownFailures.ContainsKey(r.Case.Id));
     }
 

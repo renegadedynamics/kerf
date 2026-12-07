@@ -327,7 +327,7 @@ internal class WireCurveAdaptor : CurveAdaptorBase
         }
     }
 
-    /// <summary>Kerf (decision 5409): whether an edge's curve is a B-spline, Bézier, offset or other curve, which may have spans.</summary>
+    /// <summary>Kerf (decision 2986): whether an edge's curve is a B-spline, Bézier, offset or other curve, which may have spans.</summary>
     internal bool AnySplines()
     {
         for (int ii = 1; ii <= _curves!.Length(); ii++)
@@ -342,7 +342,7 @@ internal class WireCurveAdaptor : CurveAdaptorBase
     }
 
     /// <summary>
-    /// Kerf (decision 5409): every knot of each edge's curve and its rational spans' grades (<see cref="IntegrationSpans"/>),
+    /// Kerf (decision 2986): every knot of each edge's curve and its rational spans' grades (<see cref="IntegrationSpans"/>),
     /// in the wire's parameter, for the public lengths along it; an edge with no 3D curve gives its intervals of CN.
     /// </summary>
     internal double[] IntegrationBreaks()

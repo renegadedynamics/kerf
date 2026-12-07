@@ -709,7 +709,7 @@ internal sealed class MeasurementGauss
         double errorU, errorL, errorLMax = 0.0, Eps = 0.0, epsL = 0.0, epsU = 0.0;
         iGLEnd = isErrorCalculation ? 2 : 1;
 
-        // Kerf: by the basis's degrees on a swept or offset surface (decision 5402)
+        // Kerf: by the basis's degrees on a swept or offset surface (decision 2979)
         nbUGaussP[0] = surface.IntegrationSIntOrder(epsilon);
         nbUGaussP[1] = RealToInt(Math.Ceiling(ERROR_ALGEBR_RATIO * nbUGaussP[0]));
 
@@ -761,7 +761,7 @@ internal sealed class MeasurementGauss
             }
             else
             {
-                // Kerf: the arc's own spans and where it crosses the surface's V spans (decision 5401)
+                // Kerf: the arc's own spans and where it crosses the surface's V spans (decision 2978)
                 double[] lSpans = surface.IntegrationLKnots();
                 lKnots = new NCollection_Array1<double>(1, lSpans.Length);
                 lSpans.CopyTo(lKnots.AsSpan());
@@ -790,7 +790,7 @@ internal sealed class MeasurementGauss
 
                 if (lMaxSubs > Sm)
                 {
-                    // Kerf: as many subdivisions past the arc's own intervals as OCCT allows in all, where 5401's breaks
+                    // Kerf: as many subdivisions past the arc's own intervals as OCCT allows in all, where 2978's breaks
                     // give it more than a few dozen (a B-spline face with a hundred knots, crossed); the vectors made long enough
                     lMaxSubs = Max(Sm, iLSubEnd + Sm);
                     if (lMaxSubs + GaussWork.Spare > Min(Min(inertiaL.Upper(), L1.Upper()), Min(L2.Upper(), Min(errL.Upper(), errUL!.Upper()))))
@@ -911,7 +911,7 @@ internal sealed class MeasurementGauss
 
                                     if (uMaxSubs > Sm)
                                     {
-                                        // Kerf: as L's (decision 5401)
+                                        // Kerf: as L's (decision 2978)
                                         uMaxSubs = Max(Sm, iUSubEnd + Sm);
                                         if (uMaxSubs + GaussWork.Spare > Min(Min(inertiaU.Upper(), U1.Upper()), Min(U2.Upper(), errU.Upper())))
                                         {

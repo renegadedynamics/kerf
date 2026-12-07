@@ -297,7 +297,7 @@ public static partial class WireExtensions
                     var u1 = (Math.Min(endLen, edgeEnd) - edgeStart) / edgeLen;
                     // A piece is left out only where it is shorter than the tolerance, so the wire still ends within it
                     // of where it was asked to: by position along the edge, a piece of a long edge left out was up to
-                    // the tolerance times its length (decision 12001)
+                    // the tolerance times its length (decision 2859)
                     if (Math.Abs(u1 - u0) * edgeLen > Constants.Tolerance)
                         trimmed.Add(edge.Trim(u0, u1));
                 }

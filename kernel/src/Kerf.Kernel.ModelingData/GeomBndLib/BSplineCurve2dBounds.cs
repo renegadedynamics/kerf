@@ -28,7 +28,7 @@ internal sealed class BSplineCurve2dBounds : Curve2dBounds.ICurve2dEvaluator
     /// <summary>Compute bounding box for full curve.</summary>
     public Box2d Box(double tol) => Box(_geom.FirstParameter, _geom.LastParameter, tol);
 
-    /// <summary>Kerf (decision 11906): as <see cref="Box(double, double, double)"/>, and whether the box is proved to hold the
+    /// <summary>Kerf (decision 2857): as <see cref="Box(double, double, double)"/>, and whether the box is proved to hold the
     /// arc: always, the curve cut to the arc, whose poles' hull holds it.</summary>
     public Box2d Box(double u1, double u2, double tol, out bool proved)
     {
@@ -41,7 +41,7 @@ internal sealed class BSplineCurve2dBounds : Curve2dBounds.ICurve2dEvaluator
     {
         if (!_geom.IsPeriodic && (u1 < _geom.FirstParameter || u2 > _geom.LastParameter))
         {
-            // Kerf (decision 12501): a range past a non-periodic curve's knots is the curve continued there: the part
+            // Kerf (decision 2683): a range past a non-periodic curve's knots is the curve continued there: the part
             // inside them bounded as before, each end's continuation by its own poles, so the box is still proved. OCCT
             // clamps the range to the knots, dropping the part past them
             BSplineCurve2D g = _geom;
@@ -50,7 +50,7 @@ internal sealed class BSplineCurve2dBounds : Curve2dBounds.ICurve2dEvaluator
             {
                 return past;
             }
-            // Every overhang on its knot (decision 12503): bounded as OCCT bounds the range, below
+            // Every overhang on its knot (decision 2685): bounded as OCCT bounds the range, below
         }
 
         BSplineCurve2D curve = _geom;
@@ -123,7 +123,7 @@ internal sealed class BSplineCurve2dBounds : Curve2dBounds.ICurve2dEvaluator
             box.Open(BoxSides.Whole, BoxOpening.Fallback("a continuation past its knots through a zero of its weight, which no finite box holds"));
             return box;
         }
-        // Each end on its knot where its overhang is proved to be rounding the growth holds (decision 12504); grown by nothing,
+        // Each end on its knot where its overhang is proved to be rounding the growth holds (decision 2686); grown by nothing,
         // where it is rounding both in the parameter and in UV, every reader of such a box widening it by far more
         // (KnotContinuation.OnTheKnotUngrown)
         if (!(tol > 0) && ends.TrueForAll(e => KnotContinuation.OnTheKnotUngrown(e.Part.A < first ? first : last, e.Part.A < first ? u2 : u1,

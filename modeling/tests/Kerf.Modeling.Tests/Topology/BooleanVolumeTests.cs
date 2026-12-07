@@ -48,7 +48,7 @@ public class BooleanVolumeTests
         Shape made = WithVertexTolerance(cylinder, 1e-4), cleaned = WithVertexTolerance(cylinder, 5);
 
         // What the test stands on. The clean, the cylinder whole with a vertex of 5, passed the check until kernel decision
-        // 9602, as its tolerance hid every point; it then couldn't be shown right, and since kernel decision 5903 it is proved
+        // 2944, as its tolerance hid every point; it then couldn't be shown right, and since kernel decision 2822 it is proved
         // wrong, a cut that removed nothing saying the inputs don't overlap, its points inside the tool asked by the inputs'
         // tolerance; the layer's rule of decision 2277 is the second guard
         Assert.NotNull(BooleanVolumes.Check(BooleanVolumeRule.Cut, [cylinder], [tool], made, 0));
@@ -69,7 +69,7 @@ public class BooleanVolumeTests
     {
         (Shape cylinder, Shape tool) = Crossed();
         Shape made = BooleanOperations.Cut([cylinder], [tool]).Value.Shape, cleaned = WithVertexTolerance(cylinder, 5);
-        // Passed by the check until kernel decision 9602, as its tolerance hid every point; either way it's left out
+        // Passed by the check until kernel decision 2944, as its tolerance hid every point; either way it's left out
         Assert.NotNull(BooleanVolumes.Check(BooleanVolumeRule.Cut, [cylinder], [tool], cleaned, 0));
 
         var history = new ModelHistory([cylinder], [tool]);
@@ -157,7 +157,7 @@ public class BooleanVolumeTests
         Assert.Equal(75, a.Cut(b).Area, 6);
     }
 
-    // OCCT #1766 (kernel decisions 5602 and 5901): spheres of radius 100, 1e-3, 1e-4 and 1e-5 apart along x, whose crossing
+    // OCCT #1766 (kernel decisions 2952 and 2820): spheres of radius 100, 1e-3, 1e-4 and 1e-5 apart along x, whose crossing
     // passes within 5e-4 of both poles. The subtraction succeeded empty, where 31.416 should be left, and then failed loudly; the
     // common was right only to a tolerance grown 5000 times. Each is now made with the spheres turned, their poles away from the
     // crossing, right to the crescent's closed form, with the inputs' tolerance
@@ -182,7 +182,7 @@ public class BooleanVolumeTests
         Result<Part> added = a.Add(b);
         Assert.True(added.IsSuccess, added.Error?.Message);
         Assert.Equal(whole + cut, added.Value.Volume, 1e-5 * cut);
-        // Their tolerance no longer grows 5000 times, and nothing says it did (kernel decision 5605)
+        // Their tolerance no longer grows 5000 times, and nothing says it did (kernel decision 2955)
         foreach (Result<Part> made in new[] { subtracted, common, added })
         {
             Assert.DoesNotContain(made.Diagnostics, w => w.Code == BooleanOperations.ToleranceGrown);
@@ -199,7 +199,7 @@ public class BooleanVolumeTests
     // A rowing sensor's smooth jacket (a loft through 28 periodic splines, 4 faces) less its core (a 4-face "pebble"), both read
     // from BREP as the model wrote them: the performance repros' finding 6 (7 December 2026). At 20cff4121 the cut took 42 s and
     // failed, its result check finding "the point (121, -9.4747623, 28.802053) and others, on the tool's face inside the
-    // object, aren't on its boundary". Bisection puts the fix at a7e1a7f66, kernel decision 9501: the classifier proves its
+    // object, aren't on its boundary". Bisection puts the fix at a7e1a7f66, kernel decision 2941: the classifier proves its
     // ray's crossings with B-spline faces, where its intersector had missed one. The result is two solids, the jacket and a
     // sliver of 9.1; its volume is the jacket's less their common part, and agrees with its own mesh at a deflection of 0.001
     // (2.18 million triangles, 162176.659) within that deflection times its area (22975.3)

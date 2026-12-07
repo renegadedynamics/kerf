@@ -29,10 +29,10 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </remarks>
 public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
 {
-    private const string LooseBoxes = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690)";
+    private const string LooseBoxes = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690)";
 
     // Kerf's differences from native's recording, each written down by the hash of its whole text (KnownDifferences,
-    // decision 5006), the text beside it: where, and the port's cells' figures to the last digit
+    // decision 2994), the text beside it: where, and the port's cells' figures to the last digit
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
         // boolean/cells_test/A1 call 5 (bcbuild r): the same cells, split otherwise: 7 cells, volume 32179.096241419233 in
@@ -1207,7 +1207,7 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
                 }
                 if (aNT == aPT && SameCells(Read(aNS), Read(aPS)) is { } aCells)
                 {
-                    // Decision 12601's boxes: the same cells, each of the same volume and centre, split otherwise (decision 5006);
+                    // Decision 2950's boxes: the same cells, each of the same volume and centre, split otherwise (decision 2994);
                     // the port's cells' figures, exactly, are in the text listed, so any change in them shows
                     aSameCells.Add($"{aWhere}: the same cells, split otherwise: {aCells}");
                     continue;
@@ -1228,7 +1228,7 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
     }
 
     // Whether two results hold the same cells: as many solids, matched one to one by volume (to a millionth of the total)
-    // and centre (to 1e-5 of the total's cube root). Measured on Windows (decision 5006): the 80 calls decision 12601's
+    // and centre (to 1e-5 of the total's cube root). Measured on Windows (decision 2994): the 80 calls decision 2950's
     // boxes moved all hold native's cells, a vertex one unit in the last place off and circles split at other points.
     // Returns the port's cells' figures (each volume and centre to the last digit, and the largest difference from
     // native's), or null if they aren't native's cells

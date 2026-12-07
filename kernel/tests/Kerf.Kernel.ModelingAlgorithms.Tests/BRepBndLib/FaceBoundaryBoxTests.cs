@@ -13,7 +13,7 @@ using Tool = Kerf.Engine.Topology.Brep.Tool;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 12505: a face's optimal box holds the face, its surface over the region its pcurves bound, and its edges' 3D
+/// Decision 2747: a face's optimal box holds the face, its surface over the region its pcurves bound, and its edges' 3D
 /// curves, whatever path bounded it. An edge's 3D curve may part from its pcurve on the surface by up to the edge's
 /// tolerance; OCCT's optimal box read the 3D curves alone wherever it took a side from the edges (a face bounded by its
 /// edges, or a side cut back to them by AdjustFaceBox), read no pcurve of a face it took for a natural restriction, and
@@ -39,10 +39,10 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         // A wedge of a sphere whose meridians run 1e-4 past its pole
         SpherePastPole,
         // A torus, radii 10 and 3, its axis tilted π/8 and its x direction turned 22° about it, whose loose box OCCT's BndLib
-        // left short (decision 12601)
+        // left short (decision 2950)
         TiltedTorus,
         // The sphere moved out by 0.5 (an offset surface, which the sphere's past-pole rule reaches through its equivalent
-        // sphere), its wedge's meridians running 0.2 past the pole (decision 12601)
+        // sphere), its wedge's meridians running 0.2 past the pole (decision 2950)
         OffsetSpherePastPole,
     }
 
@@ -108,7 +108,7 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
 
     // The review's torus (scratchpad torusbox.py): radii 10 and 3, its axis tilted π/8 about y, its x direction turned
     // 22° about the axis, where OCCT's loose box (its BndLib) took the cross-section at its eight 45° points alone and fell
-    // 0.185 short in x (decision 12601)
+    // 0.185 short in x (decision 2950)
     internal static ToroidalSurface TiltedTorus()
     {
         double tilt = Math.PI / 8, turn = 22 * Math.PI / 180;
@@ -311,11 +311,11 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
             points.Max.X - box.Max.X, points.Max.Y - box.Max.Y, points.Max.Z - box.Max.Z,
         }.Max();
 
-    // The boxes' own rounding and their curves' numerical search (OCCT's, decision 12406), at coordinates of about 20. A
+    // The boxes' own rounding and their curves' numerical search (OCCT's, decision 2851), at coordinates of about 20. A
     // reading of a pcurve's image is its search's points without its widening, so it may fall short by up to the search's
     // refinement threshold, Confusion (1e-7), the search skipping refinement where its sampled deflection is within it,
     // and only as far as that estimate is right: 3.8e-10 is the most seen here (the sphere past its pole). A new case
-    // may fail this rounding legitimately by that much; it is then the search's slack (decision 12505), not a box missing
+    // may fail this rounding legitimately by that much; it is then the search's slack (decision 2747), not a box missing
     // a reading
     private const double Rounding = 1e-9;
 
@@ -347,7 +347,7 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
             output.WriteLine($"{kind} {side} {shape} {share:G3}: {name} box short of the trim by {trimShort:G3}, of the 3D curves by {curvesShort:G3} (cuts {cuts})");
             Assert.True(trimShort <= Rounding, $"The face's {name} box is short of the face by {trimShort:G4}");
             // A loose box is the surface grown by the face's tolerance, and holds a 3D curve off the surface only within the
-            // edge's (OCCT's; decision 12505 is the optimal box's)
+            // edge's (OCCT's; decision 2747 is the optimal box's)
             double curvesAllowed = name.Contains("loose", StringComparison.Ordinal) ? 1.5 * gap + Rounding : Rounding;
             Assert.True(curvesShort <= curvesAllowed, $"The face's {name} box is short of its edges' 3D curves by {curvesShort:G4}");
         }
@@ -377,7 +377,7 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
     /// <summary>
     /// A pcurve's image is left out of a face's box only where the box so far holds a proved bound of it
     /// (<c>Bounds.PcurveBound</c>), so that bound must hold the image, on every kind it is taken for: the review's tilted
-    /// torus too, since its loose box encloses the tube's arc (decision 12601; OCCT's fell 0.143 short of this one).
+    /// torus too, since its loose box encloses the tube's arc (decision 2950; OCCT's fell 0.143 short of this one).
     /// </summary>
     [Theory]
     [InlineData(Kind.Open)]
@@ -395,7 +395,7 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         {
             Curve2D pcurve = Tool.CurveOnSurface(edge, face, out double f, out double l)!;
             Box? bound = Kerf.Engine.Measurement.Bounds.PcurveBound(adaptor, pcurve, f, l, 0);
-            // Every kind here is given one: a torus's too, its loose box enclosing the tube's arc (decision 12601)
+            // Every kind here is given one: a torus's too, its loose box enclosing the tube's arc (decision 2950)
             Assert.True(bound is not null, $"{kind}: no proved bound of a pcurve's image");
             Box held = bound.Value;
             held.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
@@ -406,13 +406,13 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
             })]);
             double shortBy = Short(new BoundingBox(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1)), image);
             output.WriteLine($"{kind}: a pcurve's proved bound short of its image by {shortBy:G3}");
-            // Strictly: the bound is a proof (decision 12601 grows it by a few units in the last place of its size)
+            // Strictly: the bound is a proof (decision 2950 grows it by a few units in the last place of its size)
             Assert.True(shortBy <= 0, $"The bound that lets a pcurve be left out is short of its image by {shortBy:G4}");
         }
     }
 
     /// <summary>
-    /// A torus's loose box holds it (decision 12601): OCCT's took the tube's cross-section at its eight 45° points, on the
+    /// A torus's loose box holds it (decision 2950): OCCT's took the tube's cross-section at its eight 45° points, on the
     /// circle, so it fell short of a tilted torus, and the offset size check's proved enclosure (<c>Offsets/ProvedBoxes</c>)
     /// trusts analytic surfaces' loose boxes. The review's torus: radii 10 and 3, its axis tilted π/8, its x direction
     /// turned 22°; OCCT's loose box's greatest x was 12.0534 where the torus reaches 12.2388.
@@ -430,8 +430,8 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
 
     /// <summary>
     /// A face flagged a natural restriction is taken for its surface's whole range only where its pcurves lie within the
-    /// surface's bounds (decision 12601). Flagged, a face whose pcurve arches out past a spline's bound (where the face is
-    /// the surface continued, decision 12501) was bounded over the bounds and its boundary alone: a Bézier patch whose x
+    /// surface's bounds (decision 2950). Flagged, a face whose pcurve arches out past a spline's bound (where the face is
+    /// the surface continued, decision 2683) was bounded over the bounds and its boundary alone: a Bézier patch whose x
     /// is greatest at u = 1.01, v = 0.5, just past its bound, with its u = 1 side arched out to 1.015, had an optimal box
     /// 2.5e-5 short (1.020075 where the face reaches 1.0201). Also the sweep's splines, every side arched or S-bent out by
     /// 1e-2 to 1e-4 of the span, flagged.
@@ -481,7 +481,7 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The natural-restriction flag is trusted only where every edge has a pcurve whose box is proved (decision 12601): a
+    /// The natural-restriction flag is trusted only where every edge has a pcurve whose box is proved (decision 2950): a
     /// face flagged so with an edge lacking its pcurve, the lower half of a spline's range, is bounded as the same face
     /// unflagged is (trusted, the flag took it for the whole range); a pcurve recast as an offset of a B-spline (whose box
     /// is sampled) proves nothing, within the bounds or not, and the face whose recast pcurve arches out past them is

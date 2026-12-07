@@ -14,10 +14,10 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 5501 (the owner's ruling of 6 December 2026): where a shape's box asked falls back, it is measured from a fine
+/// Decision 2798 (the owner's ruling of 6 December 2026): where a shape's box asked falls back, it is measured from a fine
 /// mesh of the faces that fell back, grown by the deflection the mesh is kept to: <see cref="ShapeBoxKind.Measured"/>, a
 /// size to within its <see cref="ShapeBox.Tolerance"/>, said by its note <c>measurement.box-measured</c>; where the mesh
-/// fails or can't keep to its deflection, the box stays as it was. Decision 5502: in relative mode the rule for faces
+/// fails or can't keep to its deflection, the box stays as it was. Decision 2799: in relative mode the rule for faces
 /// meshed to no area asks no face a share of an open box.
 /// </summary>
 public class MeasuredBoxTests(ITestOutputHelper output)
@@ -299,7 +299,7 @@ public class MeasuredBoxTests(ITestOutputHelper output)
         Assert.True(measured.TryGetEnclosure(out _));
     }
 
-    // Decision 5502 (the empty-faces review's SHOULD 1): in relative mode a face is asked the share of its size; where its
+    // Decision 2799 (the empty-faces review's SHOULD 1): in relative mode a face is asked the share of its size; where its
     // box is open (the holed face's: its surface can't be evaluated where its box reads it), the share of its mesh's extent,
     // not of the whole space, so a face meshed to no area is said whatever its box
     [Fact]
@@ -328,7 +328,7 @@ public class MeasuredBoxTests(ITestOutputHelper output)
 
     /// <summary>
     /// The invariant a measured box rests on, checked where it can be: every face of the box sweep whose tight box is known
-    /// (decision 12701's cases: every family of surfaces, in each frame's variant, past an end and inside, and the special
+    /// (decision 2977's cases: every family of surfaces, in each frame's variant, past an end and inside, and the special
     /// cases) is measured as a face that fell back would be, and the measured box must hold the known box and lie no more than
     /// its tolerance past it on any side. By default the sweep's smoke cases; KERF_BOX_SWEEP=4 every fourth case of them all,
     /// KERF_BOX_SWEEP=1 every one.

@@ -1,4 +1,4 @@
-// Swarf's unfiled fault U2 and its request 44 (kernel decision 9601): a threaded hole's sleeve, cut as Swarf cuts it, failed
+// Swarf's unfiled fault U2 and its request 44 (kernel decision 2943): a threaded hole's sleeve, cut as Swarf cuts it, failed
 // "Unorientable shape" at M3, M5, M6 and M10, left-hand blind most often, and with its lead-in cone in the same cut at every
 // size; Swarf retried with another screw, and cut the cone by a second cut. The face
 // builder made the screw's inner wall, a face ruled between two one-turn helices, into loops of two edges closed in 3D but
@@ -15,8 +15,8 @@ public class ThreadCutTests
     private static readonly (double Major, double Pitch)[] Sizes = [(3, 0.5), (4, 0.7), (5, 0.8), (6, 1), (8, 1.25), (10, 1.5), (12, 1.75)];
 
     /// <summary>
-    /// Every case without a lead-in that failed before decision 9601 (on Kerf's integration at 947933aa8, with the classifier's
-    /// proofs of decision 9501), four of those with one, and three that didn't fail: size, allowance, depth in diameters,
+    /// Every case without a lead-in that failed before decision 2943 (on Kerf's integration at 947933aa8, with the classifier's
+    /// proofs of decision 2941), four of those with one, and three that didn't fail: size, allowance, depth in diameters,
     /// through, left-hand, lead-in.
     /// </summary>
     public static TheoryData<double, double, double, int, bool, bool, bool> Failed() => new()
@@ -71,7 +71,7 @@ public class ThreadCutTests
     }
 
     /// <summary>
-    /// The review's near touches (kernel decision 9602): the screw, its core and its bore moved along the axis by a few
+    /// The review's near touches (kernel decision 2944): the screw, its core and its bore moved along the axis by a few
     /// tolerances, so the wall's double corner is near the blank's top instead of on it, at M5 through 10 mm (either hand), M6
     /// blind 6 mm left-hand and M10 through 12.75 mm; each as the whole cut and as the screw alone. The seven the review
     /// named run always; all 112 with KERF_THREAD_SWEEP=1, as they took most of the suite's time.
@@ -104,7 +104,7 @@ public class ThreadCutTests
         return data;
     }
 
-    // Before decision 9602 these gave, on Kerf's integration and on the branch of decision 9601 alike, valid results of the
+    // Before decision 2944 these gave, on Kerf's integration and on the branch of decision 2943 alike, valid results of the
     // wrong volume with no diagnostic: the blank whole, or with only the core cut, the screw's faces kept as a shell of their
     // own. Each is now right, or fails with a code; never a success that's wrong
     [Theory]
@@ -131,7 +131,7 @@ public class ThreadCutTests
 
     /// <summary>
     /// Request 44's own box, and the M5 through 10 mm box the review used beside it, with the screw, its core and the cone
-    /// moved a hair along the axis (the review of kernel decision 9602).
+    /// moved a hair along the axis (the review of kernel decision 2944).
     /// </summary>
     public static TheoryData<int, double> BoxesMoved()
     {
@@ -182,9 +182,9 @@ public class ThreadCutTests
         return Math.Abs(cut.Volume - expected) <= 1e-6 * size ? null : $"{what}: {cut.Volume} against {expected}, with no code";
     }
 
-    // The review's three-start M10 through 12 mm, left-hand: on Kerf's integration and on decision 9601's branch it removed
+    // The review's three-start M10 through 12 mm, left-hand: on Kerf's integration and on decision 2943's branch it removed
     // nothing, the blank whole (1246.4 for 464.7), valid and a success. Its raw result's vertex grows to 10.9 and its builders
-    // leave faces out (kernel decision 9602, occt-issues.md); it now fails with a code, and would pass here if made right. Only
+    // leave faces out (kernel decision 2944, occt-issues.md); it now fails with a code, and would pass here if made right. Only
     // with KERF_THREAD_SWEEP=1, as it takes the longest of any
     [Fact]
     public void A_three_start_thread_cuts_right_or_fails_with_a_code()
@@ -228,11 +228,11 @@ public class ThreadCutTests
     }
 
     // The third review: the same sphere 2e-5, 5e-6 and 1e-6 off the box, whose first result is right (32724.8845 for
-    // 32724.8842 at 2e-5), was refused by decision 9603's first version. A point 18.75 inside the removed half was held by
+    // 32724.8842 at 2e-5), was refused by decision 2945's first version. A point 18.75 inside the removed half was held by
     // the result's degenerate face at the pole, whose 2D classifier said inside, and so counted as on the result's
     // boundary. The check passes a first result that's right, and refuses one that's wrong; and one right by volume whose
     // edges' tolerance the Boolean grew to a large part of its size (50 of 75 at 5e-6) it refuses as well, as nothing after it
-    // was right (kernel decision 5902: a hole drilled through removed nothing). The checked cut is then made again, right to the
+    // was right (kernel decision 2821: a hole drilled through removed nothing). The checked cut is then made again, right to the
     // tolerance it has, under 1e-4, over its faces (4e-7 of it)
     [Theory]
     [InlineData(2e-5)]

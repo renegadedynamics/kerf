@@ -576,7 +576,7 @@ internal class ShapeSet
 
         if (StreamUtilities.Fail(IS))
         {
-            // Kerf: kept by a read through Kerf.Exchange, which says it in its failure (decision 6204)
+            // Kerf: kept by a read through Kerf.Exchange, which says it in its failure (decision 2690)
             BrepReadBudget.Say("File was not written with this version of the topology");
             return;
         }
@@ -628,7 +628,7 @@ internal class ShapeSet
         var depths = new List<int> { 0 };
 
         // Kerf: in a read through Kerf.Exchange, each sub-shape listed is counted before it is added, and the cancellation
-        // heard within an entry (decisions 6201, 6203)
+        // heard within an entry (decisions 2687, 2689)
         BrepReadBudget? budget = BrepReadBudget.Current;
 
         // OCC19559
@@ -761,7 +761,7 @@ internal class ShapeSet
         }
 
         // OCCT's buffer is uninitialised; a failed read leaves it so. Kerf: one buffer for the set, cleared for each
-        // reference as a new one would be, since a table lists millions (decision 6201)
+        // reference as a new one would be, since a table lists millions (decision 2687)
         char[] buffer = _referenceBuffer;
         Array.Clear(buffer);
         StreamUtilities.ReadWord(IS, buffer);
@@ -801,7 +801,7 @@ internal class ShapeSet
                 default:
                     // Kerf: untrusted input: OCCT leaves any other character's shape as the set holds it, so "x25 0"
                     // read as a forward reference without a word; refused, as the binary reader refuses an orientation
-                    // it doesn't know (decision 6206)
+                    // it doesn't know (decision 2692)
                     throw new StreamFormatErrorException("TopTools_ShapeSet::Read: no orientation '" + buffer[0] + "' in the reference "
                                                         + StreamUtilities.CString(buffer));
             }

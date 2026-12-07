@@ -45,7 +45,7 @@ public static partial class Operations
         /// <summary>
         /// A taper angle in degrees: positive narrows the extrusion away from the face, negative widens it. The sides are
         /// drafted where they are planes, cylinders or cones, which keeps sharp corners sharp, and otherwise ruled exactly,
-        /// each edge's side to its own offset (decision 3208), or lofted where they can't be. Only applied when extruding by
+        /// each edge's side to its own offset (decision 2927), or lofted where they can't be. Only applied when extruding by
         /// an amount. Each section is the face's outline moved in (or out) with sharp corners (or rounded where they open,
         /// with <see cref="TaperCorners"/>), so a taper past where that
         /// changes the outline's shape fails, as does a solid further from the taper than
@@ -56,8 +56,8 @@ public static partial class Operations
 
         /// <summary>
         /// How far, in millimetres, a taper's sides that aren't drafted may stray from the taper's and still be built
-        /// (decision 3206). Kerf rules a profile's free-form sides exactly, and lines and arcs where their draft fails
-        /// (decision 3208), lofting a wire only where its sides can't be ruled, and measures the sides against the taper's:
+        /// (decision 2934). Kerf rules a profile's free-form sides exactly, and lines and arcs where their draft fails
+        /// (decision 2927), lofting a wire only where its sides can't be ruled, and measures the sides against the taper's:
         /// within Kerf.Modeling's tolerance it's built; beyond it, within this limit, it's built with the
         /// warning <see cref="ModelingDiagnostics.TaperApproximate"/>, saying how far; further, it fails with
         /// <see cref="ModelingDiagnostics.TaperInexact"/>. <see cref="DefaultTaperDeviationLimit"/> by default.
@@ -72,7 +72,7 @@ public static partial class Operations
         } = DefaultTaperDeviationLimit;
 
         /// <summary>
-        /// The deviation limit a taper is built within unless a caller gives one: 0.05 mm (decision 3206, for the owner's
+        /// The deviation limit a taper is built within unless a caller gives one: 0.05 mm (decision 2934, for the owner's
         /// ruling). Under K3c's lofts it let through Liberation Sans's D at size 10 and 50 (2e-3 and 1.05e-2 off) and a Bézier
         /// arch at 20° (0.02), and refused lofts about half a millimetre off (the letters t, f and P); ruled, each of those is
         /// within 1e-7, so the limit now judges the loft a wire falls back on.

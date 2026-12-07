@@ -9,7 +9,7 @@ namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
 /// A sweep through several sections passes through each, and is measured against them after it is built:
-/// <c>construction.sweep-misses-section</c> where one is further than the sweep's tolerance (decision 11801; Kerf.Modeling's
+/// <c>construction.sweep-misses-section</c> where one is further than the sweep's tolerance (decision 2917; Kerf.Modeling's
 /// SweepThroughSectionsTests has the warning given).
 /// </summary>
 public class SweepThroughSectionsTests
@@ -53,7 +53,7 @@ public class SweepThroughSectionsTests
     [Fact]
     public void A_sweep_through_sections_along_a_curve_says_nothing_of_them()
     {
-        // Before decision 11801 the squares were missed, the warning said so; now the sweep passes through them
+        // Before decision 2917 the squares were missed, the warning said so; now the sweep passes through them
         Result<Built<Shape>> swept = Sweeps.Sweep(Sections(), Spine());
         Assert.True(swept.IsSuccess, swept.Error?.Message);
         Assert.DoesNotContain(swept.Diagnostics, d => d.Code == Sweeps.SweepMissesSection);
@@ -76,7 +76,7 @@ public class SweepThroughSectionsTests
     {
         // Circles of radius 1, 1.5 and 2 at heights 0, 6 and 12 blend into a cone, 28π, if the sweep blends them by length.
         // Along a straight Bézier whose parameter runs unevenly it was 86.8499 (−1.27%) when the sweep blended by the
-        // parameter, and 112.0 when, as in OCCT, the sections were also placed at their length (decision 11801)
+        // parameter, and 112.0 when, as in OCCT, the sections were also placed at their length (decision 2917)
         Vector3D up = new(0, 0, 1);
         Shape[] rings = [Ring(new Point3D(0, 0, 0), up, 1), Ring(new Point3D(0, 0, 6), up, 1.5), Ring(new Point3D(0, 0, 12), up, 2)];
         Wire line = Wire.FromEdges([Edge.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 12)).Value]).Value;
@@ -100,7 +100,7 @@ public class SweepThroughSectionsTests
     {
         // The Bézier with weights 1, λ, λ², λ³ is the same curve run through at another pace: circles and squares at the
         // same points of space made 130.7170 at λ = 1 and 138.896 at λ = 0.5 and 2 when the sweep blended them by the
-        // parameter, 6.3% apart with every section met (decision 11801)
+        // parameter, 6.3% apart with every section met (decision 2917)
         Shape[] sections = [.. Sections()];
         double reference = Sweeps.Sweep(sections, Spine()).Value.Shape.IntegrateVolume();
         var reweighted = Wire.FromEdges([Edge.FromCurve(new BezierCurve3D(Poles, [1, lambda, lambda * lambda, lambda * lambda * lambda])).Value]).Value;
@@ -119,7 +119,7 @@ public class SweepThroughSectionsTests
     public void A_guided_sweep_along_a_curve_reweighted_is_the_same_sweep(bool curvilinear, double lambda)
     {
         // Guided by the same Bézier moved by (4, −4, 0): 130.717 at λ = 1 and 138.896 at λ = 0.5 and 2 when a guide's sweep
-        // kept running by the parameter, with nothing said (decision 11801's third round)
+        // kept running by the parameter, with nothing said (decision 2917's third round)
         Point3D[] guidePoles = [.. Poles.Select(p => p + new Vector3D(4, -4, 0))];
         var guided = new SweepOptions
         {

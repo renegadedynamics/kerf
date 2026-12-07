@@ -16,7 +16,7 @@ namespace Kerf.Engine.Geometry.Bounds.Computation;
 /// sizes alongside), each checked at its corners against the geometry's evaluation: a check on the reading of the knots,
 /// to 1e-9 of the point's size, not a bound (a misread piece is out by about its own size). A periodic direction's range is
 /// laid over whole periods of the stored one, in the range's own (lifted) parameters, never folded. A non-periodic range
-/// past the knots is the geometry continued there (decision 12501): the end pieces are blossomed over it, so the pieces
+/// past the knots is the geometry continued there (decision 2683): the end pieces are blossomed over it, so the pieces
 /// cover the range whatever the overhang, its sides are bounded where they are, and nothing is left to an allowance.
 /// </para>
 /// <para>
@@ -279,7 +279,7 @@ internal static class ProvedBounds
     /// [u1, u2] × [v1, v2], no point beyond <paramref name="bound"/> (above it for <paramref name="sign"/> +1, below for −1)
     /// at which its extreme over a region inside the range could lie other than on the region's boundary: a critical point
     /// (both partials zero) or a crease (a knot line less than C¹). So over any region inside the range, the coordinate's
-    /// extreme beyond the bound is on the region's boundary (decision 12701: the cut of a face's optimal box back to its
+    /// extreme beyond the bound is on the region's boundary (decision 2977: the cut of a face's optimal box back to its
     /// boundary, made sound). False where it isn't proved; see <see cref="NoInteriorExtremesBeyond(BSplineSurface, double, double, double, double, double[], double, ProvedBudget?)"/>.
     /// </summary>
     public static bool NoInteriorExtremeBeyond(BSplineSurface surface, double u1, double u2, double v1, double v2, int k, int sign,

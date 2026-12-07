@@ -199,7 +199,7 @@ internal partial class WireSplitter
         FaceSurfaceAdaptor bas = context.SurfaceAdaptor(myFace);
         //
         // Kerf: a vertex the face's edges reach at two places of its parameters is one the path must tell apart by its 2D
-        // place, as it does a seam's vertex, though no edge through it is closed on the face (decision 9601)
+        // place, as it does a seam's vertex, though no edge through it is closed on the face (decision 2943)
         MarkVerticesAtTwoPlaces(myFace, bas, mySmartMap, vertMap);
         //
         for (i = 1; i <= nb; i++)
@@ -518,7 +518,7 @@ internal partial class WireSplitter
     }
 
     /// <summary>
-    /// Kerf (decision 9601): marks as closed each vertex that the face's edges reach at two places of the face's parameters
+    /// Kerf (decision 2943): marks as closed each vertex that the face's edges reach at two places of the face's parameters
     /// that are apart on the surface, so that <see cref="Path"/> closes a loop there only where it came back to the same 2D
     /// point, and leaves by an edge that starts where it arrived. OCCT marks only the vertices of degenerate edges, of edges
     /// closed on the face (a seam) and of edges that start and end at one vertex. A face whose surface meets itself along its

@@ -27,8 +27,8 @@ namespace Kerf.Modeling;
 /// </para>
 /// <para>
 /// A wire of lines and circular arcs is worked out by hand (<see cref="MitredOutline"/>), with no kernel offset. Any other
-/// wire (a B-spline, an ellipse) is followed exactly too (<c>TaperTrace</c>, decision 3217): each edge offset along its own
-/// normal, carried on past its ends round its end's circle of curvature where a corner needs it (decision 3216), each
+/// wire (a B-spline, an ellipse) is followed exactly too (<c>TaperTrace</c>, decision 2937): each edge offset along its own
+/// normal, carried on past its ends round its end's circle of curvature where a corner needs it (decision 2936), each
 /// corner the crossing of its sides' offsets; a smooth closed curve's area is Steiner's A + P·d + π·d². The kernel's
 /// offset is used only where a wire's sides can't be read exactly, and for the far wire of the loft a wire that can't be
 /// ruled falls back on.
@@ -84,7 +84,7 @@ internal sealed partial class TaperOutline
         _mitred = [.. _wires.Select(MitredOutline.Of)];
         var n = _wires.Count;
         // A wire with corners rounded is followed exactly as any wire that isn't of lines and arcs alone, its rounds among
-        // its sides (decision 3226); one with none is tapered exactly as with sharp corners
+        // its sides (decision 2923); one with none is tapered exactly as with sharp corners
         _rounds = rounding is null ? new bool[]?[n] : RoundsFor(rounding);
         // (a wire of lines and arcs keeps its closed form, its rounds arcs of no radius among its sides)
         for (int i = 0; i < n; i++)
@@ -133,7 +133,7 @@ internal sealed partial class TaperOutline
     internal double FarOffset(int i) => _far[i];
 
     /// <summary>
-    /// The warning for a taper whose hole meets the outer outline, or another hole, part way along (decision 3217, amended):
+    /// The warning for a taper whose hole meets the outer outline, or another hole, part way along (decision 2937, amended):
     /// built as the wires' tapers cut, it isn't one outline's taper past there, and the words say where.
     /// </summary>
     internal Diagnostic MeetingWarning(ShapeChange meeting)
@@ -185,7 +185,7 @@ internal sealed partial class TaperOutline
     /// Where the outline first changes shape, or can't be followed, as <see cref="ShapeFailure"/> says it: the wire, the
     /// fraction of the length, the code, and in words what happens there (what the outline does, or that a corner's sides
     /// stop meeting), for a caller that tapers this outline on another's behalf and says it in its own words (a shell's
-    /// inner wall, decision 3220).
+    /// inner wall, decision 2940).
     /// </summary>
     internal sealed record ShapeChange(int Wire, double Fraction, DiagnosticCode Code, string Why, ModelingException Failure)
     {
@@ -227,7 +227,7 @@ internal sealed partial class TaperOutline
             }
             else if (TraceOf(i) is not null)
             {
-                // Followed exactly, with no offset made (decision 3217)
+                // Followed exactly, with no offset made (decision 2937)
                 if (TracedChangeKept(i) is not { } change)
                     continue;
                 (fraction, sample) = (change.Distance / _far[i], new(Outcome.Changed, null, double.NaN, change.Why, null));
@@ -269,7 +269,7 @@ internal sealed partial class TaperOutline
     /// </summary>
     public (double Volume, double Tolerance) Expected(int i)
     {
-        // The volume is a second guard now (decision 3206): the sides measured decide. Its allowance is the sides' area
+        // The volume is a second guard now (decision 2934): the sides measured decide. Its allowance is the sides' area
         // times the tolerance, what a loft right to the tolerance can hold of the taper's volume, the volume's own
         // rounding (a part in 10⁹) added below
         var tolerance = _height * _perimeters[i] * Constants.Tolerance;
@@ -285,14 +285,14 @@ internal sealed partial class TaperOutline
             // formula, its tangent turning once round), exactly, where the kernel's offset of it can be a few parts in 10⁶
             // off (the bumped circle of radius 50 drawn in 5° over 4: 7739.6015 against Steiner's 7739.5865). It keeps its
             // shape where its offset neither folds back (1 + κ·d stays positive along it) nor changes shape otherwise,
-            // which the shape's check has judged by the kernel's offset (decision 3210)
+            // which the shape's check has judged by the kernel's offset (decision 2929)
             var far = _far[i];
             var exact = _height * (_areas[i] + _perimeters[i] * far / 2 + Math.PI * far * far / 3);
             return (exact, tolerance + 1e-9 * Math.Abs(exact));
         }
         if (TraceOf(i) is not null)
         {
-            // The outline followed exactly, its areas integrated (decision 3217)
+            // The outline followed exactly, its areas integrated (decision 2937)
             try
             {
                 var (exact, error) = TracedVolume(i);
@@ -322,7 +322,7 @@ internal sealed partial class TaperOutline
 
     /// <summary>
     /// Whether wire <paramref name="i"/>, offset as far as the far end, stays a curve with no cusp: each arc's offset keeps
-    /// a positive radius and each free-form edge's 1 + κ·d stays positive along it, κ its curvature (decision 3210).
+    /// a positive radius and each free-form edge's 1 + κ·d stays positive along it, κ its curvature (decision 2929).
     /// </summary>
     private bool OffsetDoesntFold(int i)
     {
@@ -344,7 +344,7 @@ internal sealed partial class TaperOutline
     }
 
     /// <summary>
-    /// The record of wire <paramref name="i"/>'s ruled solid (decision 3211), in terms of <paramref name="wire"/>, the
+    /// The record of wire <paramref name="i"/>'s ruled solid (decision 2930), in terms of <paramref name="wire"/>, the
     /// profile's own wire it was made from, and <paramref name="profile"/>: each edge made its side and its far edge and
     /// became its near edge, each vertex made its corner's edge and its far vertex and became its near vertex, and the
     /// profile, for the outer wire, became the near cap and made the far one. Null if the local wire's edges and vertices
@@ -467,7 +467,7 @@ internal sealed partial class TaperOutline
     /// The failure for <paramref name="made"/>, a solid that couldn't be confirmed as the taper (<paramref name="verdict"/>,
     /// "came out wrong" or "couldn't be confirmed"): <see cref="ModelingDiagnostics.TaperInexact"/>, carrying it (decision
     /// 1860), <paramref name="volume"/> and <paramref name="expected"/> as its values, and <paramref name="wire"/> where those
-    /// are one wire's loft's rather than the carried solid's (decision 3207). <paramref name="what"/> names what the figures
+    /// are one wire's loft's rather than the carried solid's (decision 2935). <paramref name="what"/> names what the figures
     /// are: "its solid" where they're the whole profile's, otherwise the piece, so they're never read as the profile's when
     /// they aren't. <paramref name="after"/> follows it: why the whole solid couldn't be made, with its own code. Where
     /// the refused loft's sides were measured, <paramref name="measured"/> gives their largest and mean distances as the
@@ -500,7 +500,7 @@ internal sealed partial class TaperOutline
     /// The warning for a taper built whose sides stray beyond the tolerance from the taper's, within the limit
     /// (<see cref="ModelingDiagnostics.TaperApproximate"/>): the largest distance, in the solid of wire <paramref name="wire"/>
     /// (its loft, or its sides ruled), that solid's mean, its volume's relative error and the limit, as its values and in
-    /// its words (decision 3206). <paramref name="how"/> says truly how that wire was built, and why it was lofted.
+    /// its words (decision 2934). <paramref name="how"/> says truly how that wire was built, and why it was lofted.
     /// </summary>
     public Diagnostic Approximate(Shape made, int wire, Deviation deviation, double volumeError, double limit, string how, bool ruled)
     {
@@ -683,7 +683,7 @@ internal sealed partial class TaperOutline
         return (changed, at);
     }
 
-    // The failure for a corner whose sides, carried on past their ends to meet (decision 3216, rule C), curve away from each
+    // The failure for a corner whose sides, carried on past their ends to meet (decision 2936, rule C), curve away from each
     // other and stop meeting `fraction` of the way along: named by its point on the profile and the face
     private ModelingException Unmet(int i, double fraction, (double X, double Y) corner)
     {

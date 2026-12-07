@@ -21,7 +21,7 @@ public readonly record struct MeshTolerances(double Linear, double Angular, bool
     /// box is known to hold it), the same percentage of the measured box or the enclosure, or of its edges' extent, with the
     /// kernel's warning
     /// <c>meshing.deflection-estimated</c> raised (<see cref="Warnings"/>) saying the figure and why; where neither has a
-    /// size, it throws (<c>meshing.deflection-unknown</c>): give tolerances (the kernel's decision 5052).
+    /// size, it throws (<c>meshing.deflection-unknown</c>): give tolerances (the kernel's decision 2680).
     /// </summary>
     /// <param name="shape">The shape to be triangulated.</param>
     /// <param name="deviation">The deflection, as a percentage of the diagonal.</param>
@@ -31,7 +31,7 @@ public readonly record struct MeshTolerances(double Linear, double Angular, bool
     public static MeshTolerances For(Shape shape, double deviation = 0.1, double angular = 0.2)
     {
         var box = shape.CheckedBounds();
-        // Known: today's figure, to the bit. A measured box (the kernel's decision 5501) is taken by the kernel's estimate,
+        // Known: today's figure, to the bit. A measured box (the kernel's decision 2798) is taken by the kernel's estimate,
         // which says so
         if (box.IsKnown && box.TryGetBox(out var known))
         {

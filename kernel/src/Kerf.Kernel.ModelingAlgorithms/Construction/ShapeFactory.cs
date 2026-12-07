@@ -298,7 +298,7 @@ public static class ShapeFactory
     /// <summary>A piece of a periodic curve or surface spanning less of its parameter than the kernel resolves
     /// (<see cref="Tolerances.Parametric"/>, 1e-9, for curves and surfaces in space): <c>construction.piece-too-short</c>.
     /// OCCT takes a piece that short for the whole curve (a whole circle for 5e-10 of one); the kernel refuses it
-    /// (decision 12001). A range that is empty, or a whole number of periods, within rounding is still the whole curve.</summary>
+    /// (decision 2859). A range that is empty, or a whole number of periods, within rounding is still the whole curve.</summary>
     public static DiagnosticCode PieceTooShort { get; } = new("construction.piece-too-short");
 
     /// <summary>Some edges' 3D curves couldn't be computed from their curves on faces: <c>construction.curves-3d-incomplete</c>.</summary>
@@ -626,7 +626,7 @@ public static class ShapeFactory
     private static Diagnostic Failed(string what) =>
         Diagnostic.Error(Primitives.Failed, $"The {what} couldn't be built.");
 
-    // The engine's failures as a failed result, and approximations kept past their tolerance as a warning (decision 11306)
+    // The engine's failures as a failed result, and approximations kept past their tolerance as a warning (decision 2797)
     private static Result<T> Guarded<T>(Func<Result<T>> run)
     {
         try

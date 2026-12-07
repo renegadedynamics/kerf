@@ -6,7 +6,7 @@ namespace Kerf.Modeling.Tests.Exchange;
 using Kerf.Modeling;
 
 /// <summary>
-/// Swarf's request 40 (the kernel's decision 4704): a file written "in inches" holds the model's millimetres converted
+/// Swarf's request 40 (the kernel's decision 2707): a file written "in inches" holds the model's millimetres converted
 /// to inches, where it held the millimetres labelled as inches, 25.4 times too large.
 /// </summary>
 public class ExportUnitTests

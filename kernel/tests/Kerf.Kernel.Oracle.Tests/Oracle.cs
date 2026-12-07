@@ -21,7 +21,7 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028) : Ta
     private int myValues;
     private int myExact;
 
-    // Known differences (decision 5006): each comparison listed here differs from native on purpose, for the recorded
+    // Known differences (decision 2994): each comparison listed here differs from native on purpose, for the recorded
     // reason, by exactly the text listed (native's value and the port's); a listed one met otherwise, one not met by
     // Report, or one not listed, fails
     private readonly Dictionary<string, string> myKnown = new(StringComparer.Ordinal);
@@ -40,7 +40,7 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028) : Ta
 
     /// <summary>
     /// Lists comparisons that differ from native on purpose, for <paramref name="theCause"/>, a decision's reason
-    /// (decision 5006), each by the whole text its failure would give, native's value and the port's to the last digit
+    /// (decision 2994), each by the whole text its failure would give, native's value and the port's to the last digit
     /// ("scene 55 (natural surface) Add(True) Xmin: native -15.36..., port -15.40... (relative difference 2.83E-003)").
     /// Each must be met, with exactly that text: a listed value that changes fails, as does one that no longer differs.
     /// </summary>
@@ -78,7 +78,7 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028) : Ta
             {
                 return false;
             }
-            Assert.True(aListed == theMessage, $"a known difference has changed (decision 5006): listed \"{aListed}\", met \"{theMessage}\"");
+            Assert.True(aListed == theMessage, $"a known difference has changed (decision 2994): listed \"{aListed}\", met \"{theMessage}\"");
             myKnownMet.Add(theWhat);
             return true;
         }
@@ -436,7 +436,7 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028) : Ta
                theM.Value(2, 1), theM.Value(2, 2), theM.Value(2, 3),
                theM.Value(3, 1), theM.Value(3, 2), theM.Value(3, 3));
 
-    // Comparisons. In a replay's known item (Tape.Item, decision 5006) each is made with the item's snapshot of the port's
+    // Comparisons. In a replay's known item (Tape.Item, decision 2994) each is made with the item's snapshot of the port's
     // own value instead (Tape.PortOnly), and goes on as if the port's value were native's
 
     public void Same(double theNative, double thePort, string theWhat, double theTolerance = Tolerance)
@@ -494,7 +494,7 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028) : Ta
         myValues++;
         if (Tape.PortOnly(theWhat, thePort, theNative))
         {
-            return; // a known item's: compared with its snapshot of the port's value (decision 5006)
+            return; // a known item's: compared with its snapshot of the port's value (decision 2994)
         }
         if (theNative != thePort && Accepted(theWhat, $"{theWhat}: native {theNative}, port {thePort}"))
         {
@@ -516,7 +516,7 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028) : Ta
         bool isBits = BitConverter.DoubleToInt64Bits(theNative) == BitConverter.DoubleToInt64Bits(thePort);
         if (Tape.PortOnly(theWhat, thePort, theNative, isBits || aDiff <= theTolerance))
         {
-            return; // a known item's: compared with its snapshot of the port's value, to the bit (decision 5006)
+            return; // a known item's: compared with its snapshot of the port's value, to the bit (decision 2994)
         }
         if (isBits)
         {
@@ -595,7 +595,7 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028) : Ta
         myValues++;
         if (Tape.PortOnly(theWhat, thePort, theNative))
         {
-            return; // a known item's: compared with its snapshot of the port's value (decision 5006)
+            return; // a known item's: compared with its snapshot of the port's value (decision 2994)
         }
         if (theNative != thePort && Accepted(theWhat, $"{theWhat}: native {theNative}, port {thePort}"))
         {

@@ -9,11 +9,11 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// A moved or turned cone, hemisphere or sphere is offset and thickened as it is where it was made (decision 6803): OCCT's
+/// A moved or turned cone, hemisphere or sphere is offset and thickened as it is where it was made (decision 2817): OCCT's
 /// offset read a face's surface unplaced in its check of the input, refusing them (<c>offset.bad-normals</c>), and, past that,
 /// put a moved cone's offset apex where the unmoved cone's is and tilted the round join's sphere at a tilted cone's tip, both
 /// valid solids of the wrong volume. A face placed by a reflection is refused. A pointed cone's side thickened towards its axis
-/// is built in halves (decision 6804). Every figure is the exact one: Pappus for what turns about an axis, Steiner's formula
+/// is built in halves (decision 2818). Every figure is the exact one: Pappus for what turns about an axis, Steiner's formula
 /// for a convex solid offset with round joins.
 /// </summary>
 public class MovedOffsetTests
@@ -71,16 +71,16 @@ public class MovedOffsetTests
     {
         Shape cone = Place(Solid.Cone(10, 0, 20).Value.Shape, place);
         Face side = Of<ConicalSurface>(cone);
-        // The side outwards: mitred, the offset cone carried on to its own tip (built in halves, decision 6801); round, a sphere
+        // The side outwards: mitred, the offset cone carried on to its own tip (built in halves, decision 2709); round, a sphere
         // of the thickness about the apex
         Exactly(Turned((0, 20), (10, 0), (10 + 2 * C, 2 * S), (0, 20 + 2 / S)), side.Thicken(2, Mitred), "side +2 mitred");
         Exactly(Turned((0, 20), (10, 0), (10 + 2 * C, 2 * S), (2 * C, 20 + 2 * S)) + 2 * Math.PI / 3 * 8 * (1 - S), side.Thicken(2, Round), "side +2 round");
-        // Inwards, either join: the cone carried down its axis 2 / sin(α) (decision 6804)
+        // Inwards, either join: the cone carried down its axis 2 / sin(α) (decision 2818)
         double inwards = Turned((0, 20), (10, 0), (10 - 2 * C, -2 * S), (0, 20 - 2 / S));
         Exactly(inwards, side.Thicken(-2, Mitred), "side -2 mitred");
         Exactly(inwards, side.Thicken(-2, Round), "side -2 round");
         // Reversed, the other way round: the same solids. Round joins at the apex of a reversed side gave the mitred solid
-        // outwards, and nothing inwards (review 1, decision 6804)
+        // outwards, and nothing inwards (review 1, decision 2818)
         var reversed = (Face)side.Reversed();
         Exactly(inwards, reversed.Thicken(2, Mitred), "reversed side +2 mitred");
         Exactly(inwards, reversed.Thicken(2, Round), "reversed side +2 round");
@@ -123,7 +123,7 @@ public class MovedOffsetTests
             Exactly(27 * Math.PI, hemisphere.Offset(-1, options), "hemisphere solid -1");
         }
         // Outwards, mitred: the hemisphere of radius 6 carried on straight down to the flat face's plane moved down by 1, a band
-        // of radius 6 and height 1 (decision 5301, the owner's decision 9: OCCT carried the sphere on round itself,
+        // of radius 6 and height 1 (decision 2893, the owner's decision 9: OCCT carried the sphere on round itself,
         // pi (252 - 217 / 3)); round, by Steiner's formula
         Exactly(2 * Math.PI / 3 * 216 + Math.PI * 36, hemisphere.Offset(1, Mitred), "hemisphere solid +1 mitred");
         Exactly(250 * Math.PI / 3 + 75 * Math.PI + 10 * Math.PI + 2.5 * Math.PI * Math.PI + 4 * Math.PI / 3, hemisphere.Offset(1, Round), "hemisphere solid +1 round");
@@ -269,7 +269,7 @@ public class MovedOffsetTests
     [Fact]
     public void A_pointed_cones_side_thickened_inwards_is_built_in_halves_up_to_its_wide_end()
     {
-        // Decision 2582 refused it outright; split in two halves along the cone, as outwards (decision 6801), it builds exactly
+        // Decision 2582 refused it outright; split in two halves along the cone, as outwards (decision 2709), it builds exactly
         Face side = Of<ConicalSurface>(Solid.Cone(10, 0, 20).Value.Shape);
         Assert.Equal(1168.6218053, Turned((0, 20), (10, 0), (10 - 2 * C, -2 * S), (0, 20 - 2 / S)), 7);
         Assert.Equal(335.7669338, Turned((0, 20), (10, 0), (10 - 0.5 * C, -0.5 * S), (0, 20 - 0.5 / S)), 7);
@@ -277,7 +277,7 @@ public class MovedOffsetTests
         double wide = 10 / C;
         // At the limit itself, given to the digits it is printed with or exactly, it builds: at it the rim's offset closes to a
         // point on the axis, which the halves couldn't make (offset.cone-apex, review 2), so it is built a tenth of the face's
-        // tolerance under it, the same solid to within that tolerance (decision 6804)
+        // tolerance under it, the same solid to within that tolerance (decision 2818)
         foreach (double t in new[] { 0.5, 2, 5, 11, wide - 1e-6, 11.1803398875, wide, wide + 5e-8 })
         {
             foreach (var options in new[] { Mitred, Round })
@@ -311,7 +311,7 @@ public class MovedOffsetTests
     public void Part_of_a_pointed_cones_side_thickened_inwards_is_its_part_of_the_whole(double angle, string place)
     {
         // A thickening is the solid the face, its offset and the strips joining their edges bound, not every point its normals
-        // sweep (the owner's ruling, decision 6804): near the tip the normals cross the axis, and part of a turn holds nothing
+        // sweep (the owner's ruling, decision 2818): near the tip the normals cross the axis, and part of a turn holds nothing
         // past it. Half a cone at -2 was refused (offset.face-left-out, as the half lacked what crosses the axis)
         Face side = Of<ConicalSurface>(Place(Solid.Cone(10, 0, 20, angle).Value.Shape, place));
         foreach (double t in new[] { 2, 0.1, 5, 11 })

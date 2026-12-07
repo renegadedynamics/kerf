@@ -123,7 +123,7 @@ public static partial class Tape
     /// <summary>
     /// One item of a test's loop of independent items (a pair of shapes, a face, a case): its body runs and compares as
     /// before, unless the item is listed as known to differ from native's recording (<see cref="KnownItem"/>). A known item
-    /// runs its whole body, to its end, in port-only mode (decision 5006): every comparison its body makes of a port value
+    /// runs its whole body, to its end, in port-only mode (decision 2994): every comparison its body makes of a port value
     /// with native's (<see cref="PortOnly(string, string, string, bool)"/>, called by the comparison helpers) is made
     /// instead with a snapshot of the port's own value there, recorded once with <c>KERF_TAPE_SNAPSHOT=1</c> and committed,
     /// exactly (a double to its bits, a shape by its text); the body goes on as if the two had agreed. Native's calls are
@@ -169,7 +169,7 @@ public static partial class Tape
     /// <summary>
     /// Refuses the running known item if it is past its divergence (<see cref="Item"/>): the body is about to give the port
     /// native's result as its input, or to decide by native's answer whether to compare at all, and past the divergence
-    /// native's answers are stand-ins, which mustn't decide what the port is given or what is pinned (decision 5006). Does
+    /// native's answers are stand-ins, which mustn't decide what the port is given or what is pinned (decision 2994). Does
     /// nothing outside a known item or before its divergence, where native's answers are the recording's own.
     /// <paramref name="theWhat"/> says what needs native's answer.
     /// </summary>
@@ -296,10 +296,10 @@ public static partial class Tape
     internal sealed record KnownItemOf(string Item, TapePoint End, string Reason);
 
     // ---------------------------------------------------------------------------------------------------------------
-    // Snapshots (decision 5006)
+    // Snapshots (decision 2994)
 
     private const string SnapshotHeader =
-        "# The port's own values in the known items of this test's replay (decision 5006), compared exactly in place of native's.";
+        "# The port's own values in the known items of this test's replay (decision 2994), compared exactly in place of native's.";
 
     private const string SnapshotHeader2 =
         "# Written by KERF_TAPE_SNAPSHOT=1, never by hand: review the diff of every refresh in its commit.";
@@ -751,7 +751,7 @@ public static partial class Tape
                              : mySnapshot?.GetValueOrDefault(theItem)
                                ?? throw new InvalidOperationException(
                                    $"{File}.{Key}: the known item {theItem} has no snapshot (Recorded/Snapshots/{SnapshotName(File, Key)}.txt): "
-                                   + "record it with KERF_TAPE_SNAPSHOT=1 and review it in its commit (decision 5006)");
+                                   + "record it with KERF_TAPE_SNAPSHOT=1 and review it in its commit (decision 2994)");
                 return true;
             }
         }
@@ -785,7 +785,7 @@ public static partial class Tape
             {
                 throw new InvalidOperationException(
                     $"{aWhere} is refused: past its divergence at step {myDivergedAt} ({myDivergence}), its body needs native's answers to go on "
-                    + $"({myRefusal}), and native can't be run here; compare it otherwise (decision 5006)", theThrown);
+                    + $"({myRefusal}), and native can't be run here; compare it otherwise (decision 2994)", theThrown);
             }
             if (theThrown is not null)
             {
@@ -845,7 +845,7 @@ public static partial class Tape
             {
                 throw new InvalidOperationException(
                     $"{aWhere} replays as recorded and agrees with native's recording in every comparison: the difference has gone, so the "
-                    + "known item should too (decision 5006)");
+                    + "known item should too (decision 2994)");
             }
             if (myExpected is null)
             {
@@ -855,7 +855,7 @@ public static partial class Tape
             if (myMismatches.Count > 0 || myEntries.Count != myExpected.Count)
             {
                 throw new InvalidOperationException(
-                    $"{aWhere}'s snapshot of the port's own values differs (decision 5006): {myEntries.Count} comparisons made, "
+                    $"{aWhere}'s snapshot of the port's own values differs (decision 2994): {myEntries.Count} comparisons made, "
                     + $"{myExpected.Count} in the snapshot, {myMismatches.Count} differing: {string.Join("; ", myMismatches.Take(5))}"
                     + (myEntries.Count < myExpected.Count ? $"; the first not made: \"{myExpected[myEntries.Count]}\"" : "")
                     + ". A change made on purpose is recorded again with KERF_TAPE_SNAPSHOT=1, and its diff reviewed in its commit");
@@ -929,7 +929,7 @@ public static partial class Tape
                     if (mySnapshot is not null && myKnownItems.Count == 0)
                     {
                         throw new InvalidOperationException($"{File}.{Key}: Recorded/Snapshots/{SnapshotName(File, Key)}.txt is a snapshot of a "
-                                                            + "test that lists no known items: delete it (decision 5006)");
+                                                            + "test that lists no known items: delete it (decision 2994)");
                     }
                 }
                 string[] aStale = [.. (mySnapshot?.Keys ?? Enumerable.Empty<string>()).Where(k => !myKnownItems.ContainsKey(k)).Order(StringComparer.Ordinal)];

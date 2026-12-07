@@ -61,9 +61,9 @@ public static class ShapeFactory   // static extension members
     // Edge.Line(Point3D, Point3D), Edge.FromCurve(Curve3D, Interval? range = null), Edge.FromCurve(Curve2D, Surface, Interval?),
     // Edge.Circle(Circle3D), Edge.Arc(Circle3D, double, double)                                  -> Result<Edge>
     // Edge.FromCurves(Curve3D, Interval, Vertex, Vertex, IEnumerable<(Curve2D, Surface)>, double tolerance)
-    //                                     -> Result<Edge>  (an edge faces on those surfaces share; curves-apart; decision 3208)
+    //                                     -> Result<Edge>  (an edge faces on those surfaces share; curves-apart; decision 2927)
     // Edge.Degenerate(Vertex, Curve2D, Surface, Interval, double tolerance)
-    //                                     -> Result<Edge>  (a point that is a line in a surface's parameters, a cone's apex; decision 3226)
+    //                                     -> Result<Edge>  (a point that is a line in a surface's parameters, a cone's apex; decision 2923)
     // Wire.FromEdges(IEnumerable<Edge>, double tolerance = Tolerances.Confusion)                  -> Result<Wire>   (connects; WireError → diagnostics)
     // Wire.Polygon(ReadOnlySpan<Point3D>, bool closed)                                           -> Result<Wire>
     // Face.FromWire(Wire, bool onlyPlane = false), Face.FromWires(Wire outer, IEnumerable<Wire> holes)  -> Result<Face>

@@ -54,7 +54,7 @@ public class SilentResultTests
     }
 
     // The inverted cone, apex at the origin (its reference radius there), failed inwards with either join and outwards with
-    // mitres (result.invalid); it is now made as the upright cone is (decision 5305). Eroded, with either join (a convex
+    // mitres (result.invalid); it is now made as the upright cone is (decision 2897). Eroded, with either join (a convex
     // solid's inner offset is its faces' moved inwards), and grown with mitres, it is a cone of the same half-angle, its apex
     // moved 13 d / 5 along the axis and its top d: height 12 - 18 |d| / 5 inwards, 12 + 18 d / 5 outwards
     [Theory]
@@ -91,7 +91,7 @@ public class SilentResultTests
     }
 
     // The inverted cone (its reference radius at its apex) hollowed inwards with mitres gave a "valid" solid holding all of its
-    // input, then a failure (decision 1939); it is now built exactly as the upright cone is (decision 5305): the cone less
+    // input, then a failure (decision 1939); it is now built exactly as the upright cone is (decision 2897): the cone less
     // the cone 2.6 (1 / sin of its half-angle) higher, to its top
     [Fact]
     public void The_inverted_cone_hollowed_inwards_is_exact()
@@ -130,7 +130,7 @@ public class SilentResultTests
         Assert.DoesNotContain(thick.Diagnostics, d => d.Code == OffsetOperations.JoinChanged);
     }
 
-    // The inverted cone's thick solids inwards failed (result.invalid); they are now made as the upright cone's (decision 5305):
+    // The inverted cone's thick solids inwards failed (result.invalid); they are now made as the upright cone's (decision 2897):
     // with no opening the cone eroded by 1 (apex 2.6 up, top 1 down), with its top open the cone less the cone 2.6 higher
     [Fact]
     public void A_thick_solid_of_the_inverted_cone_inwards_is_exact()

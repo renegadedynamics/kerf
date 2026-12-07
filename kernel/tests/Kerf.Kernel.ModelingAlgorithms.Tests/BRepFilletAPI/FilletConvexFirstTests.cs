@@ -38,7 +38,7 @@ public class FilletConvexFirstTests
         Solid.Cylinder(Main, 2 * Half, new Frame3D(new Point3D(0, 0, -Half), Direction3D.D.Z, Direction3D.D.X)).Value.Shape
              .Fuse(Solid.Cylinder(rad, 2 * Length, new Frame3D(new Point3D(0, -Length, Half), Direction3D.D.Y, Direction3D.D.X)).Value.Shape).Value.Shape;
 
-    // Decision 11306: ChFi3d's corner filling is kept whatever its approximation's error; it is measured against its
+    // Decision 2797: ChFi3d's corner filling is kept whatever its approximation's error; it is measured against its
     // edges, and here strays past their tolerance (1.4e-4 for 1e-4), which a fillet keeping ChFi3d's result would warn of
     [Fact]
     public void ChFi3ds_corner_filling_is_measured_against_its_edges()

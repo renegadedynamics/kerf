@@ -10,7 +10,7 @@ using EngineFuse = Kerf.Engine.Booleans.Api.Fuse;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// The face classifier tries a point at no more than 64 periods of a periodic surface (decision 5905): a hemisphere of radius
+/// The face classifier tries a point at no more than 64 periods of a periodic surface (decision 2824): a hemisphere of radius
 /// 100 fused with its copy moved 1e-4 along (1, 1, 0), its crossings held apart (decision 2276), made a face whose curves
 /// spanned 1.7e9 turns of its sphere, and the classifier stepped a point through each, for hours, past any cancellation (on
 /// the base too; review 1 of lane U5).

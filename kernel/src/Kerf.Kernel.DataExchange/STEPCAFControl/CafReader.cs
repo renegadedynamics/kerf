@@ -529,7 +529,7 @@ internal class CafReader
     }
 
     /// <summary>
-    /// Kerf (Swarf's request 70, decision 7005): the attribute records (styles, names, validation properties, layers) of
+    /// Kerf (Swarf's request 70, decision 2889): the attribute records (styles, names, validation properties, layers) of
     /// damaged data that couldn't be read, each by its number in its own file, the file's name where it is an external
     /// file (null for the file read), and why, in the order met; <c>Step.Read</c> says them in its
     /// <c>exchange.entity-skipped</c> warning.
@@ -557,7 +557,7 @@ internal class CafReader
     }
 
     /// <summary>
-    /// Kerf (lane U2, decision 5703): the external references whose stated format (their document's <c>data format</c>)
+    /// Kerf (lane U2, decision 2958): the external references whose stated format (their document's <c>data format</c>)
     /// is none of STEP AP203, AP214 and AP242, each by the file it names (its document's name where it names none), the
     /// format, whether it was read (as <see cref="ReadsExternFormat"/> decides) and the file that refers to it (null for
     /// the file read), in the order met; <c>Step.Read</c> says them (<c>exchange.external-references</c>, a warning).
@@ -567,7 +567,7 @@ internal class CafReader
     private readonly List<(string Reference, string Format, bool Read, string? From)> _externFormatsNamed = [];
 
     /// <summary>
-    /// Kerf (lane U2, decision 5705): the external references of parts the transfer reads that gave no shape, each by the
+    /// Kerf (lane U2, decision 2960): the external references of parts the transfer reads that gave no shape, each by the
     /// file it names (or its document), why, and the file that refers to it (null for the file read), each once; OCCT
     /// passes them over without a word (a file that isn't STEP, a reference that names no file or no part, the file read
     /// itself, a ring of files, a budget spent), and the parts they hold are empty. <c>Step.Read</c> warns of them
@@ -589,9 +589,9 @@ internal class CafReader
     }
 
     /// <summary>
-    /// Kerf (lane U2, decision 5703; the owner's ruling E1): whether an external reference of <paramref name="format"/>
+    /// Kerf (lane U2, decision 2958; the owner's ruling E1): whether an external reference of <paramref name="format"/>
     /// (its document's <c>data format</c>, null where it gives none) is read. Every reference is read, whatever its format
-    /// says, and the file decides by its content whether it is STEP (one that isn't is said, decision 5705): real files
+    /// says, and the file decides by its content whether it is STEP (one that isn't is said, decision 2960): real files
     /// give their authoring system as the format ("Pro/E"), and Kerf's own writer gives "STEP AP214" for AP242. OCCT reads
     /// only STEP AP203 and AP214, and upstream 8f95c78c7c adds AP242. The one place that decides: to pass over a
     /// reference of another format, as OCCT does (said, <see cref="ExternFormatsNamed"/>), return
@@ -625,7 +625,7 @@ internal class CafReader
     //=======================================================================
     private static void FillShapesMap(Shape s, HashSet<Shape> map)
     {
-        // Kerf (Swarf's request 70, decision 7001): OCCT recurses into every place a shared compound is used, which is
+        // Kerf (Swarf's request 70, decision 2885): OCCT recurses into every place a shared compound is used, which is
         // the whole expansion of an assembly (1.4 s and 1.8 GB for 52 KB). What is added below a shape depends only on
         // its TShape (each is added at the identity, and the map compares TShapes and locations), so a shape already in
         // the map has had everything below it added: it isn't walked again. The same map; iterative, so a depth the data
@@ -815,7 +815,7 @@ internal class CafReader
             for (i = 1; i <= extRefs.ExternRefCount && pse.More(); i++)
             {
                 ProgressRange range = pse.Next();
-                // Kerf (lane U2, decision 5705): what the reference is called in what is said, and whether its part is one
+                // Kerf (lane U2, decision 2960): what the reference is called in what is said, and whether its part is one
                 // this transfer reads (a reference that gives none is said too)
                 string from = isTopFile ? null : Path.GetFileName(loadedFile);
                 bool concerned = extRefs.ProdDef(i) is not { } concernedPd || pdFileMap.ContainsKey(concernedPd);
@@ -826,7 +826,7 @@ internal class CafReader
                     : FormattableString.Invariant($"the reference to #{reader.WS().Model()?.Number(extRefs.ProdDef(i))}");
 
                 // check extern ref format
-                // Kerf (lane U2, decision 5703): every reference is read, whatever its format names (the owner's ruling
+                // Kerf (lane U2, decision 2958): every reference is read, whatever its format names (the owner's ruling
                 // E1; ReadsExternFormat), where OCCT 8.0.1 read only STEP AP203 and AP214; a format other than STEP's is
                 // said, as the file's content decides
                 TCollection_HAsciiString format = extRefs.Format(i);
@@ -845,7 +845,7 @@ internal class CafReader
 
                 if (string.IsNullOrEmpty(filename))
                 {
-                    // Kerf: said (decision 5705)
+                    // Kerf: said (decision 2960)
                     if (concerned)
                     {
                         ExternNotRead(Called(), "it names no file", from);
@@ -866,7 +866,7 @@ internal class CafReader
                 if (string.Equals(mainFullName, fullname, StringComparison.OrdinalIgnoreCase))
                 {
                     tp.AddWarning(extRefs.DocFile(i), "External reference file is the same main file");
-                    // Kerf: said (decision 5705)
+                    // Kerf: said (decision 2960)
                     if (concerned)
                     {
                         ExternNotRead(filename, "it names the file that refers to it", from);
@@ -878,7 +878,7 @@ internal class CafReader
                 ProductDefinition pd = extRefs.ProdDef(i);
                 if (pd is null)
                 {
-                    // Kerf: said (decision 5705)
+                    // Kerf: said (decision 2960)
                     ExternNotRead(filename, "it names no part (no product definition) to hold the file's shape", from);
                     continue; // not a valid extern ref
                 }
@@ -894,7 +894,7 @@ internal class CafReader
                     if (refusal is not null)
                     {
                         tp.AddWarning(extRefs.DocFile(i) ?? (Transient)pd, refusal);
-                        ExternNotRead(filename, refusal.TrimEnd('.'), from); // Kerf: said (decision 5705)
+                        ExternNotRead(filename, refusal.TrimEnd('.'), from); // Kerf: said (decision 2960)
                         ExternFile unread = new ExternFile();
                         unread.SetName(new TCollection_HAsciiString(filename));
                         unread.SetLoadStatus(ReturnStatus.RetError);
@@ -907,7 +907,7 @@ internal class CafReader
                 // read extern file (or use existing data) and record its data
                 ExternFile ef = ReadExternFile(filename, fullname, loadedFile, doc, range);
                 pdFileMap[pd] = ef;
-                // Kerf (lane U2, decision 5705): a file there that isn't STEP, or that gives no shape, is said; OCCT
+                // Kerf (lane U2, decision 2960): a file there that isn't STEP, or that gives no shape, is said; OCCT
                 // leaves its part empty without a word (a file that isn't there is said by the transfer already)
                 if (ef.Why is { } why)
                 {
@@ -1151,7 +1151,7 @@ internal class CafReader
         // Kerf: through the resolver, with the limits and progress (unit 8Z)
         using ProgressScope ps = new ProgressScope(progress, null, 2);
         ef.SetLoadStatus(ReadExternStream(sr, file, fullname, referencingName, ps.Next(), out bool opened));
-        // Kerf (lane U2, decision 5705): a file opened that doesn't load is no STEP data
+        // Kerf (lane U2, decision 2960): a file opened that doesn't load is no STEP data
         if (opened && ef.GetLoadStatus() != ReturnStatus.RetDone && !progress.UserBreak())
         {
             ef.Why = "the file isn't STEP data that can be read";
@@ -1174,7 +1174,7 @@ internal class CafReader
             {
                 ef.SetLabel(labels.Value(1));
             }
-            // Kerf (lane U2, decision 5705): a STEP file read that gives no shape leaves the part empty
+            // Kerf (lane U2, decision 2960): a STEP file read that gives no shape leaves the part empty
             if (labels.Length() == 0 || !ef.GetTransferStatus())
             {
                 ef.Why = "the file was read as STEP but gave no shape";
@@ -1447,7 +1447,7 @@ internal class CafReader
         TransientProcess tp = ws.TransferReader().TransientProcess();
         if (style is OverRidingStyledItem overridingStyle)
         {
-            // Kerf (Swarf's request 70, decision 7005): styles overriding styles in a chain too long for the stack, or in
+            // Kerf (Swarf's request 70, decision 2889): styles overriding styles in a chain too long for the stack, or in
             // a ring (damaged data), end the style's reading rather than the process (decision 1859's check)
             RuntimeHelpers.EnsureSufficientExecutionStack();
             SetStyle(ws, map, sTool, styles, hSeqOfInvisStyle, overridingStyle.OverRiddenStyle(),
@@ -1675,7 +1675,7 @@ internal class CafReader
         bool isRootStyle = true;
         for (int i = 1; i <= nb; i++)
         {
-            // Kerf (Swarf's request 70, decision 7005): a record of damaged data whose references are missing, of the
+            // Kerf (Swarf's request 70, decision 2889): a record of damaged data whose references are missing, of the
             // wrong kind or in a ring is passed over and said (exchange.entity-skipped), as the transfer passes over one
             try
             {
@@ -1697,7 +1697,7 @@ internal class CafReader
         isRootStyle = false;
         for (int i = 1; i <= nb; i++)
         {
-            // Kerf (Swarf's request 70, decision 7005): a record of damaged data whose references are missing, of the
+            // Kerf (Swarf's request 70, decision 2889): a record of damaged data whose references are missing, of the
             // wrong kind or in a ring is passed over and said (exchange.entity-skipped), as the transfer passes over one
             try
             {
@@ -1822,7 +1822,7 @@ internal class CafReader
         EntityGraph graph = null;
         for (int i = 1; i <= nb; i++)
         {
-            // Kerf (Swarf's request 70, decision 7005): a record of damaged data whose references are missing, of the
+            // Kerf (Swarf's request 70, decision 2889): a record of damaged data whose references are missing, of the
             // wrong kind or in a ring is passed over and said (exchange.entity-skipped), as the transfer passes over one
             try
             {
@@ -1986,7 +1986,7 @@ internal class CafReader
         // interpret props one by one
         for (int i = 1; i <= props.Length(); i++)
         {
-            // Kerf (Swarf's request 70, decision 7005): a record of damaged data whose references are missing, of the
+            // Kerf (Swarf's request 70, decision 2889): a record of damaged data whose references are missing, of the
             // wrong kind or in a ring is passed over and said (exchange.entity-skipped), as the transfer passes over one
             try
             {
@@ -2082,7 +2082,7 @@ internal class CafReader
                         Binder binder = null;
                         for (int ir = 1; ir <= sr.NbItems() && binder is null; ir++)
                         {
-                            // Kerf (Swarf's request 70, decision 7005): an item that couldn't be read is null, and passed
+                            // Kerf (Swarf's request 70, decision 2889): an item that couldn't be read is null, and passed
                             // over (OCCT dereferences it); the read warns of it (exchange.entity-skipped)
                             if (sr.ItemsValue(ir) is null)
                             {
@@ -2172,7 +2172,7 @@ internal class CafReader
 
         for (int i = 1; i <= nb; i++)
         {
-            // Kerf (Swarf's request 70, decision 7005): a record of damaged data whose references are missing, of the
+            // Kerf (Swarf's request 70, decision 2889): a record of damaged data whose references are missing, of the
             // wrong kind or in a ring is passed over and said (exchange.entity-skipped), as the transfer passes over one
             try
             {

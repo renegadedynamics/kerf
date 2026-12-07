@@ -9,7 +9,7 @@ namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
 /// A weak shape gives its shape back while something else holds the shape's data, and nothing once nothing does
-/// (decision 32713: Kerf.Modeling holds where a part's sub-shapes came from so).
+/// (decision 2756: Kerf.Modeling holds where a part's sub-shapes came from so).
 /// </summary>
 public class WeakShapeTests
 {

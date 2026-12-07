@@ -272,7 +272,7 @@ internal sealed class SectionPlacement
 
     /// <summary>
     /// Where the placement falls in the section law of a sweep along the law: the parameter the sweep evaluates the section
-    /// law at when it reaches the placement (decision 11801), its arc length as the sweep measures it.
+    /// law at when it reaches the placement (decision 2917), its arc length as the sweep measures it.
     /// </summary>
     public double ParameterOnSweep() => _law.SweptAbscissa(_index, _param);
 

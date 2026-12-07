@@ -1807,7 +1807,7 @@ internal partial class FilBuilder : FilletBuilderBase
                 {
                     double racine = resol.Root();
                     // Upstream 3f3d32d9f3: SearchSing finds a stationary squared distance, not a zero-width section. Its residual
-                    // vanishes at every local minimum, including regular narrow fillets: split only where the width is nothing (decision 5803)
+                    // vanishes at every local minimum, including regular narrow fillets: split only where the width is nothing (decision 2973)
                     courbe1.D0(racine, out Point3D at1);
                     courbe2.D0(racine, out Point3D at2);
                     if (at1.SquareDistanceTo(at2) < _tolapp3d * _tolapp3d)

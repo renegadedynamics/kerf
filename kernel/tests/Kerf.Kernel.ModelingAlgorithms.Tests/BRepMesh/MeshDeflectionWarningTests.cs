@@ -49,11 +49,11 @@ public class MeshDeflectionWarningTests
     public void A_fillet_torus_of_Bottom_over_its_deflection_gives_the_warning_with_its_figures()
     {
         // data/occ's Bottom at a relative deflection of 0.005: three fillet tori over, by 13O's survey and by their
-        // guards, face 123 1.129 times its deflection. Bounded on every face once meshed (decisions 10201, 10209), more are
+        // guards, face 123 1.129 times its deflection. Bounded on every face once meshed (decisions 2860, 2868), more are
         // over or can't be confirmed within: a cylinder, face 275, the furthest, a point of it 1.458 times out, confirmed by
         // Kerf's distance to the face, and faces the bound can't confirm within (a B-spline face whose second derivative
         // runs to 1e5 on a short knot span, its points within). Bounded from their poles, with the small triangles still
-        // undecided halved (decision 10210), 14: thirteen confirmed within are no longer named, and two B-spline faces
+        // undecided halved (decision 2869), 14: thirteen confirmed within are no longer named, and two B-spline faces
         // the sampled bound had passed can't be confirmed (faces 33 and 34, 22 triangles each, their points 0.04 from them)
         Shape shape = BrepTools.Cleaned(BRepMeshModelKit.ReadDataOcc("Bottom.brep"));
         Result<ShapeMesh> meshed = Mesher.Mesh(shape, Relative(0.005, 0.5));
@@ -133,8 +133,8 @@ public class MeshDeflectionWarningTests
         // data/occ's MODERN_Cooker_1 at a relative deflection of 0.002: four fillet tori were 1.035 times their deflection
         // at the midpoints of their triangles' medians, where the guard measured nothing, with no warning (decision 2071's
         // 25 faces); the guard now measures there and refines them within (decision 2102). The bound on each mesh once made
-        // (decision 10209) couldn't confirm four of them within, by three parts in a thousand; halving the small triangles
-        // still undecided at the finest division (decision 10210) confirms them, and nothing is said
+        // (decision 2868) couldn't confirm four of them within, by three parts in a thousand; halving the small triangles
+        // still undecided at the finest division (decision 2869) confirms them, and nothing is said
         Shape shape = BrepTools.Cleaned(BRepMeshModelKit.ReadDataOcc("MODERN_Cooker_1.brep"));
         Result<ShapeMesh> meshed = Mesher.Mesh(shape, Relative(0.002, 0.5));
 
@@ -182,14 +182,14 @@ public class MeshDeflectionWarningTests
         Diagnostic warning = Assert.Single(parallel.Diagnostics);
         Assert.Equal(Mesher.DeflectionExceeded, warning.Code);
         // The torus's guard reads 1.005 times at its medians' midpoints; the bound on every face's mesh once made (decisions
-        // 10201, 10209) finds a point 1.032 times out, and bounds the mesh at 1.039
+        // 2860, 2868) finds a point 1.032 times out, and bounds the mesh at 1.039
         Assert.StartsWith("Face 2 is further from its surface than the deflection: a point of it is 0.05586 from it, 1.032 times the deflection of 0.05412", warning.Message);
         Assert.Equal(warning.Message, Assert.Single(serial.Diagnostics).Message);
         Assert.Equal(parallel.Value.Triangles.ToArray(), serial.Value.Triangles.ToArray());
         Assert.Equal(parallel.Value.Positions.ToArray(), serial.Value.Positions.ToArray());
     }
 
-    // A figure the warning states as fact is true (decision 10210): a point's distance is said exactly from a closed form,
+    // A figure the warning states as fact is true (decision 2869): a point's distance is said exactly from a closed form,
     // as at least where its nearest over the whole surface was searched for from the poles, and from its foot only
     // elsewhere, where the face only "may be" further; a point with no foot only as at most; a bound sampled says so
     [Theory]

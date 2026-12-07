@@ -153,7 +153,7 @@ public class OffsetLimitTests
     [Fact]
     public void A_pointed_cones_side_thickened_outwards_across_its_tip_builds_its_sharp_tip()
     {
-        // Swarf's request 68 (decision 6801): OCCT left the offset cone open past its own tip, a solid reaching the whole space
+        // Swarf's request 68 (decision 2709): OCCT left the offset cone open past its own tip, a solid reaching the whole space
         // (a volume of 3.7e102), valid, with nothing said. Split in two along the cone, each half builds; together the offset
         // cone carried on to its own tip, 2 / sin(α) above the apex, α = atan(1/2)
         double s = Math.Sin(Math.Atan(0.5)), c = Math.Cos(Math.Atan(0.5));

@@ -27,7 +27,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 public class BRepOffsetAPI_MakePipeNativeTests(ITestOutputHelper output)
 {
     // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
-    // decision 5006), with its cause
+    // decision 2994), with its cause
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
         // pipe3 23: line 1: native [STATUS 1 3f1a36e2eb1c432d] port [STATUS 1 3f1661d0d2bcad26] line 2: native [OUT 381] port
@@ -41,7 +41,7 @@ public class BRepOffsetAPI_MakePipeNativeTests(ITestOutputHelper output)
         // -0.44892511585056427 1.1877842671126888 ] port [7 0 0 1 2 2 -1.567460444318679 0.59886519156742102
         // -1.1877842671126881 -2.6230986872954989 -0.44892511585056355 1.1877842671126877 ] line 31: native [ 0 4
         // 2.8027776381932199 4] port [ 0 2 2.8027776381932199 2]
-        ["4B0A1A8A0EF1EF2E"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): pipe3 23:",
+        ["4B0A1A8A0EF1EF2E"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): pipe3 23:",
         // pipe3 30: line 1: native [STATUS 1 3f1a36e2eb1c432d] port [STATUS 1 3f1a202b9d52c161] line 2: native [OUT 357] port
         // [OUT 373] line 28: native [7 0 0 14 210 17 -3.0287191425942477 1.6636816635679383 1.1665657964791722
         // -2.8969236087375867 1.3362638372490223 1.3152807395157693 -2.7697657421149393 1.0266483964079376 1.4629471665933278
@@ -292,7 +292,7 @@ public class BRepOffsetAPI_MakePipeNativeTests(ITestOutputHelper output)
         // 0.80898262987650105 -0.8009233637484322 ] port [7 0 0 1 2 2 -3.0287191425942477 1.6636816635679366
         // 1.1665657964791734 -3.0287191425942477 0.80898262987650038 -0.80092336374843254 ] line 31: native [ 0 4
         // 2.1451163217425302 4] port [ 0 2 2.1451163217425302 2]
-        ["65761210EFEF88A0"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): pipe3 30:",
+        ["65761210EFEF88A0"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): pipe3 30:",
         // pipe3 9: line 1: native [STATUS 1 3f1a36e2eb1c432d] port [STATUS 1 3f0a02e910c532c8] line 2: native [OUT 425] port
         // [OUT 408] line 13: native [7 0 0 8 23 4 3.60680519230664 -8.8817841970012523e-16 3.606805192306648
         // 1.3036811401918553 3.6068051923066133 2.6087344822078573 3.6068051923066871 3.9094631373513993 3.6068051923065902
@@ -309,7 +309,7 @@ public class BRepOffsetAPI_MakePipeNativeTests(ITestOutputHelper output)
         // 8.9398464183402719 0 9.6867850182276012 0 11.922594814476735 0 13.413549483342662 0 14.898483572171425 0
         // 16.393469246926255 0 17.881830635129838 0 19.372065499824 0 20.862346328489298 ] port [8 0 20.862346328489298] line
         // 17: native [ 0 8 5.2155865821223246 6 10.431173164244649 6 20.862346328489298 8] port [1 0 0 0 1 ]
-        ["93DC17CE819F88E1"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): pipe3 9:",
+        ["93DC17CE819F88E1"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): pipe3 9:",
     };
 
     private sealed record Case(string Name, int Mode, bool ForceC1, string Input, string Expected);

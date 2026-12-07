@@ -12,7 +12,7 @@ using Kerf.Topology;
 
 namespace Kerf.Meshing;
 
-/// <summary>The codes of what keeps a mesh from bounding a solid, and of what was turned round to make it (decision 3802).</summary>
+/// <summary>The codes of what keeps a mesh from bounding a solid, and of what was turned round to make it (decision 2804).</summary>
 public static class MeshDiagnostics
 {
     /// <summary>An error: an edge with one triangle, a hole in the surface: <c>mesh.open</c>, with <c>count</c> and the first <c>triangle</c> (from 1).</summary>
@@ -42,12 +42,12 @@ public static class MeshDiagnostics
     public static DiagnosticCode SelfIntersecting { get; } = new("mesh.self-intersecting");
 
     /// <summary>An error: a shell lies inside another of the same object facing the same way, a region inside twice, or a
-    /// shell whose facing can't be read (half its triangles each way) meets another (decision 3809): <c>mesh.nested</c>,
+    /// shell whose facing can't be read (half its triangles each way) meets another (decision 2811): <c>mesh.nested</c>,
     /// with a <c>triangle</c> of each. A cavity's triangles face into it.</summary>
     public static DiagnosticCode Nested { get; } = new("mesh.nested");
 
     /// <summary>A warning: a cavity lies inside several outward solids of other objects at once, which overlap there, and is
-    /// made the cavity of the smallest alone, the others staying solid round it (decision 3809): <c>mesh.cavity-ambiguous</c>,
+    /// made the cavity of the smallest alone, the others staying solid round it (decision 2811): <c>mesh.cavity-ambiguous</c>,
     /// with a <c>triangle</c> of the cavity, one of the solid it was given to as <c>other</c>, and how many hold it as
     /// <c>count</c>.</summary>
     public static DiagnosticCode CavityAmbiguous { get; } = new("mesh.cavity-ambiguous");
@@ -92,7 +92,7 @@ public sealed record MeshSolidOptions
 }
 
 /// <summary>
-/// A mesh's solid and what merging its flat triangles did (decision 3807): the planar tolerance used, the largest
+/// A mesh's solid and what merging its flat triangles did (decision 2809): the planar tolerance used, the largest
 /// tolerance a merged face was given, and how many merged faces carry more than Kerf's 1e-7. Always given here, whether
 /// or not the warning <c>mesh.faces-merged</c> was (it is, past <see cref="MeshSolidOptions.MergeWarningThreshold"/>).
 /// </summary>
@@ -113,7 +113,7 @@ public sealed record MeshSolid
 
 public sealed partial class TriangleMesh
 {
-    // The bytes a solid's face, edge and vertex take, roughly (decision 3804): a face of one triangle with its share of
+    // The bytes a solid's face, edge and vertex take, roughly (decision 2806): a face of one triangle with its share of
     // three edges and of three vertices came to 2,145 bytes held in a sphere of 99,904 faces
     private const long FaceBytes = 900, EdgeBytes = 700, VertexBytes = 200;
 
@@ -133,7 +133,7 @@ public sealed partial class TriangleMesh
 
     /// <summary>
     /// The distance by which a corner may be off the plane of a face its triangle is merged into, by default (decision
-    /// 3801): 2^-22 of the mesh's size (the longest side of its box), at least Kerf's 1e-7, so a part merges alike
+    /// 2803): 2^-22 of the mesh's size (the longest side of its box), at least Kerf's 1e-7, so a part merges alike
     /// wherever it sits. A mesh read from STL, whose corners the format holds in single precision, merges at no less than
     /// four units of single precision at its largest coordinate, 2^-22 of it: the corners of one flat face of such a
     /// file are off its plane by up to about a unit there, which no finer distance can see past.
@@ -155,7 +155,7 @@ public sealed partial class TriangleMesh
     }
 
     /// <summary>
-    /// Each triangle's planar tolerance by default, its shell's (decision 3809): 2^-22 of the shell's size, at least 1e-7,
+    /// Each triangle's planar tolerance by default, its shell's (decision 2811): 2^-22 of the shell's size, at least 1e-7,
     /// and at least the precision floor of the file its unit came from, so each shell merges by its own size and file
     /// wherever it sits and whatever else is in the shape.
     /// </summary>
@@ -213,14 +213,14 @@ public sealed partial class TriangleMesh
     internal double PrecisionFloor { get; init; }
 
     /// <summary>The triangles where each unit starts (a face of its own, or the faces open alone gathered): points are
-    /// one only within a unit (decision 3809).</summary>
+    /// one only within a unit (decision 2811).</summary>
     internal int[] UnitStarts { get; init; } = [0];
 
     /// <summary>Each unit's precision floor, its file's; empty for one unit, whose floor is <see cref="PrecisionFloor"/>.</summary>
     internal double[] UnitFloors { get; init; } = [];
 
     /// <summary>
-    /// The solid these triangles bound (Swarf's request 38, decisions 3801 to 3804): its faces flat, each the triangles
+    /// The solid these triangles bound (Swarf's request 38, decisions 2803 to 2806): its faces flat, each the triangles
     /// in one plane to within <see cref="MeshSolidOptions.PlanarTolerance"/> merged, its edges straight, shared by the
     /// faces on either side as the triangles share them, so nothing is sewn. Points are one where their numbers are
     /// equal, and only then. Several pieces are several solids (a compound), a piece inside another facing in its cavity.
@@ -236,7 +236,7 @@ public sealed partial class TriangleMesh
         MakeSolid(options, cancellationToken).Select(made => made.Solid);
 
     /// <summary>
-    /// <see cref="ToSolid"/> with what merging did (decision 3807): the planar tolerance, the largest tolerance a merged
+    /// <see cref="ToSolid"/> with what merging did (decision 2809): the planar tolerance, the largest tolerance a merged
     /// face was given and how many carry more than 1e-7, given whether or not they pass the warning's threshold.
     /// </summary>
     public Result<MeshSolid> MakeSolid(MeshSolidOptions? options = null, CancellationToken cancellationToken = default)
@@ -273,7 +273,7 @@ public sealed partial class TriangleMesh
             return Result<MeshSolid>.Failure([.. analysis.Errors]);
         }
 
-        // Each shell merges at its own tolerance by default: its size's and its file's floor (decisions 3801 and 3809)
+        // Each shell merges at its own tolerance by default: its size's and its file's floor (decisions 2803 and 2811)
         double[] tolerances = options.PlanarTolerance is { } given ? [.. Enumerable.Repeat(given, TriangleCount)] : PlanarTolerances(analysis);
         double tolerance = tolerances.Length == 0 ? Tolerances.Confusion : tolerances.Max();
         var faces = MeshFaces.Merge(analysis, tolerances);
@@ -327,7 +327,7 @@ public sealed partial class TriangleMesh
     }
 
     /// <summary>
-    /// The error if the solid isn't the mesh's, or null (decision 3801): never valid by luck, it is checked as every
+    /// The error if the solid isn't the mesh's, or null (decision 2803): never valid by luck, it is checked as every
     /// operation's result is, and its volume against the triangles', within <paramref name="slack"/> (its merged faces'
     /// areas times their tolerances) and 1e-9 of it. Every mesh that passes the mesh's checks should pass these; they are
     /// what stands between a fault here and a wrong solid.
@@ -350,7 +350,7 @@ public sealed partial class TriangleMesh
 }
 
 /// <summary>
-/// A sound mesh's triangles grouped into flat faces (decision 3801), and the solid made of them: each face the triangles
+/// A sound mesh's triangles grouped into flat faces (decision 2803), and the solid made of them: each face the triangles
 /// joined to its largest across edges whose corners all lie within the tolerance of its plane and which face its way.
 /// </summary>
 internal sealed class MeshFaces
@@ -812,7 +812,7 @@ internal sealed class MeshFaces
     }
 
     // A distance as a tolerance: at least Kerf's, and a little over the distance as computed, so the check (which
-    // computes it again its own way) can't find it a rounding past (decision 3801)
+    // computes it again its own way) can't find it a rounding past (decision 2803)
     internal double Honest(double distance) => Math.Max(Tolerances.Confusion, distance * (1 + 1e-6) + 1e-15 * _scale);
 }
 
@@ -822,7 +822,7 @@ public sealed partial class TriangleMesh
     // mesh measured or cut again isn't checked again: keyed by every face's data, placement and orientation as last asked
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TShape, Kept> Remembered = new();
 
-    // The precision floor of a face's data, as the reader that made it said (decision 3801): kept apart from placement
+    // The precision floor of a face's data, as the reader that made it said (decision 2803): kept apart from placement
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TShape, System.Runtime.CompilerServices.StrongBox<double>> Floors = new();
 
     private readonly record struct FaceKey(TShape Data, Transform3D Placement, Orientation Orientation);
@@ -900,7 +900,7 @@ public sealed partial class TriangleMesh
     }
 
     /// <summary>
-    /// Several faces' triangles as one mesh of units (decision 3809): each face that closes alone a unit of its own, and
+    /// Several faces' triangles as one mesh of units (decision 2811): each face that closes alone a unit of its own, and
     /// the faces open alone gathered into one unit, so a mesh split over faces or glTF primitives is joined where its
     /// points are equal, while faces that close alone share nothing with the others however they lie. Each unit keeps its
     /// file's floor.
@@ -992,7 +992,7 @@ public sealed partial class TriangleMesh
 }
 
 /// <summary>
-/// Where a shape's meshes are (Swarf's request 38, decisions 3806 and 3807): every mesh-only face in it, at any depth of
+/// Where a shape's meshes are (Swarf's request 38, decisions 2808 and 2809): every mesh-only face in it, at any depth of
 /// compounds. A face whose triangles close on their own is a mesh of its own, so two closed meshes side by side act as two
 /// solids in a compound do (touching, overlapping or one inside the other, each measured alone and summed, a Boolean
 /// deciding what overlaps); the faces open on their own (a mesh split over several faces or glTF primitives) are gathered
@@ -1035,7 +1035,7 @@ public sealed record MeshParts
         var rest = new List<Shape>();
         var mixed = new List<Shape>();
         Walk(shape);
-        // Every mesh face in one mesh of units (decision 3809): its shells are nested by its analysis, whether they came as
+        // Every mesh face in one mesh of units (decision 2811): its shells are nested by its analysis, whether they came as
         // one face, several, glTF primitives or a mix
         var meshes = new List<TriangleMesh>();
         if (faces.Count > 0 && TriangleMesh.Gathered(faces) is { } all)

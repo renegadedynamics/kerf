@@ -327,7 +327,7 @@ public sealed class BRepMeshEdgeDiscretOracleTests(ITestOutputHelper output) : I
     }
 
     /// <summary>
-    /// Decision 12601's known difference: at a relative deflection BRepMesh takes each edge's deflection from a box about
+    /// Decision 2950's known difference: at a relative deflection BRepMesh takes each edge's deflection from a box about
     /// it, which for these shapes holds a torus face whose loose box Kerf makes its own; the edges' deflections then differ
     /// from native's by up to 3.2e-10 relative (MODERN_Sink_1_opened: 2.6999998736 where native's is 2.6999998727), and
     /// are compared to 1e-9 relative, while every parameter and node of every polygon is still native's bit for bit.
@@ -337,7 +337,7 @@ public sealed class BRepMeshEdgeDiscretOracleTests(ITestOutputHelper output) : I
     private void Run(Oracle theO, Tally theTally, string theName, string theF1)
     {
         Shape aPortF1 = PortRead(theF1);
-        // The absolute deflection from the shape's size as OCCT boxes it, as the recording gave native (decision 12601)
+        // The absolute deflection from the shape's size as OCCT boxes it, as the recording gave native (decision 2950)
         var aBox = new Box();
         OcctBoxes.Add(aPortF1, ref aBox, false);
         if (aBox.IsVoid)
@@ -393,8 +393,8 @@ public sealed class BRepMeshEdgeDiscretOracleTests(ITestOutputHelper output) : I
     public void Random_primitive_edge_polygons_match_native()
     {
         var anOracle = new Oracle(output, 40302);
-        // Known differences from native's recording, each listed (decision 5006): decision 12601's loose boxes (41aa2c690): a relative deflection is taken from the box, which now encloses the torus's tube
-        anOracle.Known("decision 12601's loose boxes (41aa2c690): a relative deflection is taken from the box, which now encloses the torus's tube",
+        // Known differences from native's recording, each listed (decision 2994): decision 2950's loose boxes (41aa2c690): a relative deflection is taken from the box, which now encloses the torus's tube
+        anOracle.Known("decision 2950's loose boxes (41aa2c690): a relative deflection is taken from the box, which now encloses the torus's tube",
             "primitive 3 (0.05 rel) edge 1 deflection: native 0.947156317821163, port 0.9486783718582483 (relative difference 1.52E-003)",
             "primitive 8 (0.05 rel) edge 1 deflection: native 0.530025062187001, port 0.5337201868929642 (relative difference 3.70E-003)");
         var aTally = new Tally();

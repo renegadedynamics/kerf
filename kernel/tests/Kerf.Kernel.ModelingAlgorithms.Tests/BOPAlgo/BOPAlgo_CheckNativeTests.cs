@@ -33,17 +33,17 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 public class BOPAlgo_CheckNativeTests(ITestOutputHelper output)
 {
     // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
-    // decision 5006), with its cause
+    // decision 2994), with its cause
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
         // case 106 random/si-box-box-torus-68 (si 8 3e7ad7f29abcaf48) line 446: native ff 13 23 0 0 0 port ff 3 71 0 0 0
-        ["B020C0C5519BDE6F"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): case 106 random/si-box-box-torus-68 (si 8 3e7ad7f29abcaf48) line 446:",
+        ["B020C0C5519BDE6F"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): case 106 random/si-box-box-torus-68 (si 8 3e7ad7f29abcaf48) line 446:",
         // case 115 random/si-box-cylinder-sphere-77 (si 7 3e7ad7f29abcaf48) line 120: native s 114 7 0 sub tol
         // 3e7da6e43444bef3 p 3fd723e06b8ede18 3ff131a5b28b6a7d 3fea96aa91de75cb port s 114 7 0 sub tol 3e7da6e435382ccd p
         // 3fd723e06b8ede17 3ff131a5b28b6a7f 3fea96aa91de75cb
-        ["8473027AB77E9550"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): case 115 random/si-box-cylinder-sphere-77 (si 7 3e7ad7f29abcaf48) line 120:",
+        ["8473027AB77E9550"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): case 115 random/si-box-cylinder-sphere-77 (si 7 3e7ad7f29abcaf48) line 120:",
         // case 94 random/si-cone-box-torus-56 (si 6 3e7ad7f29abcaf48) line 224: native ff 36 44 0 1 0 port ff 26 50 0 0 0
-        ["02A9885F8E3D21D4"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): case 94 random/si-cone-box-torus-56 (si 6 3e7ad7f29abcaf48) line 224:",
+        ["02A9885F8E3D21D4"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): case 94 random/si-cone-box-torus-56 (si 6 3e7ad7f29abcaf48) line 224:",
     };
 
     internal sealed record Case(int Id, string Name, string ShapesText, string[] Run, string Native);

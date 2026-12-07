@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The circle of a full round (decision 11701): the circle that touches an edge of a flat face and both its neighbours,
+/// The circle of a full round (decision 2749): the circle that touches an edge of a flat face and both its neighbours,
 /// each from the face's side and within the edge's extent, and lies inside the face. For lines and circular arcs it is
 /// found in closed form; for other curves by Newton's method from the Voronoi estimate build123d uses. Either way the
 /// circle is checked against the edges themselves before it is used, and where no such circle exists the round is refused.
@@ -406,7 +406,7 @@ internal static class FullRoundCircle
                 ends[i - 1] = feet[i];
                 // Cut back by position along the edge; a piece of a periodic curve spanning less of its parameter than
                 // the kernel resolves (Tolerances.Parametric, 1e-9, below which the edge builder refuses it, decision
-                // 12001) is refused here in the round's words, not dropped. Pieces just above the limit make valid
+                // 2859) is refused here in the round's words, not dropped. Pieces just above the limit make valid
                 // rounds. A curve that isn't periodic (a line, an open spline) has no such limit: its piece is longer
                 // than the tolerance, which is all it needs
                 double u = PositionAlong(sides[i], neighbour, feet[i], positions[i], frame);

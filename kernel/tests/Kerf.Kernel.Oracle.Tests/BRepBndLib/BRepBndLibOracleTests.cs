@@ -24,8 +24,8 @@ public class BRepBndLibOracleTests(ITestOutputHelper output)
     public void Boxes_match_native_OCCT()
     {
         var anOracle = new Oracle(output, 20261102);
-        // Known differences from native's recording, each listed (decision 5006): decision 12601's loose boxes (41aa2c690): an analytic face's box encloses its arcs, where OCCT's falls short of a tilted torus
-        anOracle.Known("decision 12601's loose boxes (41aa2c690): an analytic face's box encloses its arcs, where OCCT's falls short of a tilted torus",
+        // Known differences from native's recording, each listed (decision 2994): decision 2950's loose boxes (41aa2c690): an analytic face's box encloses its arcs, where OCCT's falls short of a tilted torus
+        anOracle.Known("decision 2950's loose boxes (41aa2c690): an analytic face's box encloses its arcs, where OCCT's falls short of a tilted torus",
             "scene 55 (natural surface) Add(True) Xmin: native -15.36625189920916, port -15.409820844280317 (relative difference 2.84E-003)",
             "scene 55 (natural surface) Add(True) Xmax: native -8.701167073783836, port -8.65759812871268 (relative difference 5.01E-003)",
             "scene 55 (natural surface) Add(True) Ymin: native -10.502221889266773, port -10.521637362058703 (relative difference 1.85E-003)",

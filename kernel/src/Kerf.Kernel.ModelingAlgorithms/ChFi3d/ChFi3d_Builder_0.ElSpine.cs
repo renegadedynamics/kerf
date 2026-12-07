@@ -513,7 +513,7 @@ internal static partial class Builder_0
             {
                 // Upstream f2929057ea: the seam knot SetPeriodic makes is reduced where the closure isn't G2, as well as where a
                 // guide was approximated to C2 (8.0.1's only case, which left a C0 knot inside a closed fillet's surface), and only
-                // where its multiplicity is past what the continuity asked allows; an exact G2 guide keeps its periodic form (decision 5805)
+                // where its multiplicity is past what the continuity asked allows; an exact G2 guide keeps its periodic form (decision 2975)
                 int firstMultiplicity = bSpline.Multiplicity(bSpline.FirstUKnotIndex());
                 int lastMultiplicity = bSpline.Multiplicity(bSpline.LastUKnotIndex());
                 bool shouldSmoothClosure = Math.Max(firstMultiplicity, lastMultiplicity) > multMax

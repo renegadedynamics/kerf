@@ -298,7 +298,7 @@ public class GeomTools_PortTests
         Assert.Null(aSet.Curve(1));
 
         // OCCT's GetReal reads the numeric prefix of a word, and 0 for none; Kerf refuses a word that isn't wholly a
-        // number (decision 5704: read whole, a long word of no number would otherwise read as 0 where OCCT's 30-character
+        // number (decision 2959: read whole, a long word of no number would otherwise read as 0 where OCCT's 30-character
         // split failed the read)
         var aReader = new StringReader("1.5abc xyz 2e3");
         double aValue;

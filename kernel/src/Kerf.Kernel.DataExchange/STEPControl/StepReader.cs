@@ -593,7 +593,7 @@ internal class StepReader : FrameworkReader
     /// The length unit of every shape representation the transfer read, in the model's order, an assembly's own among
     /// them (its placements are lengths in its context): the part or assembly it shapes (its product's name, else the
     /// representation's, else its entity number) and the unit's name, null where its context declares none (Kerf,
-    /// decision 4704: <see cref="FileUnits"/> reads only the roots' contexts, so a part in metres under a root in
+    /// decision 2707: <see cref="FileUnits"/> reads only the roots' contexts, so a part in metres under a root in
     /// millimetres, or a part with no unit, went unsaid). A representation counts as read where the transfer bound it,
     /// or where it is a product's own shape (an assembly's, read through its components); others (supplemental
     /// geometry, a PMI's) are passed over. Where the transfer bound none, every one is counted.
@@ -637,7 +637,7 @@ internal class StepReader : FrameworkReader
             {
                 string[] names = ["", "", ""];
                 double[] factors = [double.NaN, double.NaN, double.NaN];
-                // Kerf (decision 4804, Swarf's request 51): a length unit found is a unit whatever its name, so one
+                // Kerf (decision 2815, Swarf's request 51): a length unit found is a unit whatever its name, so one
                 // converted from another and named '' is kept, with its size, not taken for none (its lengths are
                 // converted by its factor all the same)
                 try
@@ -648,7 +648,7 @@ internal class StepReader : FrameworkReader
                         millimetres = LengthMillimetres(context);
                     }
                 }
-                // Kerf (Swarf's request 70, decision 7005): units of damaged data whose records are missing or of the
+                // Kerf (Swarf's request 70, decision 2889): units of damaged data whose records are missing or of the
                 // wrong kind: the transfer couldn't read them either, and failed the representation (said as
                 // exchange.entity-skipped), so it is passed over here too
                 catch (Exception e) when (Diagnostic.IsKernelBug(e))
@@ -855,7 +855,7 @@ internal class StepReader : FrameworkReader
             {
                 MeasureWithUnit measWithUnit = null;
                 Transient convFactor = convUnit.ConversionFactor();
-                // Kerf (Swarf's request 70, decision 7005): a factor that couldn't be read (damaged data) is null: the
+                // Kerf (Swarf's request 70, decision 2889): a factor that couldn't be read (damaged data) is null: the
                 // unit is passed over, as one of no kind known
                 if (convFactor is null)
                 {

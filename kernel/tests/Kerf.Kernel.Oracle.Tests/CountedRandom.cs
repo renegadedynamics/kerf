@@ -4,7 +4,7 @@ namespace Kerf.Kernel.Oracle.Tests;
 
 /// <summary>
 /// A seeded <see cref="Random"/> whose draws are counted, so a test that passes over a known item of its recording
-/// (<see cref="Tape.Item"/>, decision 5006) can draw on from where the recording's run was after it. Each member draws
+/// (<see cref="Tape.Item"/>, decision 2994) can draw on from where the recording's run was after it. Each member draws
 /// one sample of the generator: <see cref="Random.Next(int, int)"/> does for a range under 2^31, as every range here is.
 /// </summary>
 internal sealed class CountedRandom(int theSeed) : Tape.IDraws

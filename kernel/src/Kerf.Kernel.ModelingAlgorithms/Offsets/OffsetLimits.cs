@@ -204,7 +204,7 @@ internal static class OffsetLimits
 
     /// <summary>Whether <paramref name="face"/> is a cone's side that comes to its apex, thickened by <paramref name="thickness"/>
     /// towards its axis: refused by <see cref="Thickening"/> as nothing fits, but built in two halves along the cone (decision
-    /// 6804).</summary>
+    /// 2818).</summary>
     internal static bool PointedTowardsItsAxis(Face face, double thickness) =>
         Of(face, thickness, sample: false) is { Whole: false, Exact: true } bend
         && bend.Radius <= Math.Max(Tolerances.Confusion, Tool.Tolerance(face))
@@ -223,7 +223,7 @@ internal static class OffsetLimits
 
     /// <summary>The thickness to build a cone's side that comes to its apex with, where <paramref name="thickness"/> is within
     /// the face's tolerance of its wide end's limit, or null: a tenth of that tolerance under the limit, the same way, as at
-    /// the limit itself the rim's offset closes to a point on the axis, which the halves can't make (decision 6804).</summary>
+    /// the limit itself the rim's offset closes to a point on the axis, which the halves can't make (decision 2818).</summary>
     internal static double? PointedAtItsWideEnd(Face face, double thickness)
     {
         double wide = WideEnd(face), tolerance = Math.Max(Tolerances.Confusion, Tool.Tolerance(face));
@@ -232,7 +232,7 @@ internal static class OffsetLimits
 
     /// <summary>The error if a cone's side that comes to its apex, thickened by <paramref name="thickness"/> towards its axis,
     /// passes the axis at its wide end, or null: the normal at the wide end's rim meets the axis its radius over cos(α) away,
-    /// and past that the whole offset is turned inside out (decision 6804). Within the face's tolerance of it, it builds (as
+    /// and past that the whole offset is turned inside out (decision 2818). Within the face's tolerance of it, it builds (as
     /// a tenth of that tolerance under it, <see cref="PointedAtItsWideEnd"/>).</summary>
     internal static Diagnostic? PointedPastItsWideEnd(Face face, double thickness)
     {
@@ -253,7 +253,7 @@ internal static class OffsetLimits
     }
 
     /// <summary>The error for a cone's side that comes to its apex, thickened towards its axis, where built in two halves it
-    /// failed or came out wrong (decision 6804): <c>offset.cone-apex</c>, as nothing was found too large. It gives no size:
+    /// failed or came out wrong (decision 2818): <c>offset.cone-apex</c>, as nothing was found too large. It gives no size:
     /// thinner may build, or may not.</summary>
     internal static Diagnostic PointedRefused(Face face) =>
         Diagnostic.Error(OffsetOperations.ConeApex,
@@ -306,7 +306,7 @@ internal static class OffsetLimits
 
     /// <summary>
     /// How far a thickening of <paramref name="input"/> (a face or shell) by <paramref name="thickness"/> can reach from it,
-    /// from its own geometry (decision 6801): the thickness with round joins, which stay within it; with mitred joins the
+    /// from its own geometry (decision 2709): the thickness with round joins, which stay within it; with mitred joins the
     /// thickness times the largest of 1, 1 / sin(α) for each cone whose apex a face comes to (α its half-angle: the offset
     /// cone's own tip), 1 / cos(φ / 2) along each edge between two faces whose normals are φ apart (the mitre of two faces,
     /// read at points along the edge), and, at a vertex three faces meet at, the distance of the point the three offsets share,
@@ -499,7 +499,7 @@ internal static class OffsetLimits
     /// <summary>
     /// The refusal of offsetting <paramref name="shape"/>'s faces (but <paramref name="openings"/>) by
     /// <paramref name="distance"/> where one comes to a point OCCT's offset can't be trusted across
-    /// (<c>Offset.WayAtItsPoint</c>, decision 6805): <c>offset.cone-apex</c>, naming the face and saying where the point is;
+    /// (<c>Offset.WayAtItsPoint</c>, decision 2819): <c>offset.cone-apex</c>, naming the face and saying where the point is;
     /// null where there's none. Either the way its offset goes there can't be read soundly, and OCCT would take a way by the
     /// sign of the distance, which can be silently wrong; or the point isn't round enough (review 4): its offset isn't proved a
     /// circle about an axis through it, or the face bends more tightly near it than the offset, and OCCT's cap or offset there
@@ -538,7 +538,7 @@ internal static class OffsetLimits
     }
 
     /// <summary>
-    /// Kerf (decision 5303): the refusal of a mitred offset of <paramref name="shape"/> by <paramref name="distance"/> whose
+    /// Kerf (decision 2895): the refusal of a mitred offset of <paramref name="shape"/> by <paramref name="distance"/> whose
     /// straight mitre (the owner's decision 9: each face carried on along its tangent past its edge) can't be built exactly:
     /// <c>offset.mitre-not-straight</c>, naming the face and edge; null where there is none, or the join isn't mitred. Where
     /// two faces part at an edge (convex for an outward offset, concave for an inward one, not tangent), each is carried on
@@ -549,7 +549,7 @@ internal static class OffsetLimits
     /// freeform face cut by a Boolean, a skewed spline's side) what lies between the edge and the bound is the face's own
     /// curved continuation, OCCT's mitre, not the straight one: refused, not built wrong. Round joins build them. At an
     /// opening's edge the wall is met by the opening's own face, which isn't offset: it is checked wherever its offset falls
-    /// short of that face, whichever the edge's type (decision 5307).
+    /// short of that face, whichever the edge's type (decision 2899).
     /// </summary>
     internal static Diagnostic? NotStraight(Shape shape, double distance, JoinKind join, double tolerance,
                                             IReadOnlyCollection<Face> openings, string what)
@@ -571,7 +571,7 @@ internal static class OffsetLimits
             var types = analyse.Type(edge);
             Face[] ancestors = [.. analyse.Ancestors(edge).Select(static a => (Face)a)];
             Face? opening = ancestors.Where(f => openings.Any(o => o.IsSame(f))).Select(static f => (Face?)f).FirstOrDefault();
-            // Decision 5307: at an opening's edge the wall beside it isn't met by another offset face but by the opening's own
+            // Decision 2899: at an opening's edge the wall beside it isn't met by another offset face but by the opening's own
             // face, which stays where it is: the wall is carried on past its edge wherever its offset falls short of the
             // opening, whichever the edge's type (an inward wall below a convex rim, review 1's MUST 2), and trimmed back
             // within itself, nothing carried on, where its offset reaches past it
@@ -598,7 +598,7 @@ internal static class OffsetLimits
         return null;
     }
 
-    // Decision 5307: whether the offset by distance of a wall (the face of ancestors that isn't the opening) falls short of the
+    // Decision 2899: whether the offset by distance of a wall (the face of ancestors that isn't the opening) falls short of the
     // opening at the edge between them anywhere along it, so the wall must be carried on past the edge to reach the opening's
     // face: its edge moved along its outward normal n by distance goes inside the opening's face, d (n . m) < 0, m the
     // opening's outward normal. Unread normals count as short
@@ -697,7 +697,7 @@ internal static class OffsetLimits
         }
         catch (Kerf.Engine.Foundation.UndecidedPointException e)
         {
-            // A point the check must classify that the classifier couldn't decide: it can't vouch for the offset (decision 9501)
+            // A point the check must classify that the classifier couldn't decide: it can't vouch for the offset (decision 2941)
             return e.Diagnostic;
         }
     }
@@ -837,8 +837,8 @@ internal static class OffsetLimits
 
     // Whether the whole of the solid lies between a face's plane and the one parallel to it gap behind, within tolerance: then
     // past where they meet nothing of it is left. A straight edge's extremes are its vertices; a curved edge or face is held to
-    // its tight box's corners. That box is the extremes a numerical search found (sampled, then refined: decisions 12406 and
-    // 12505), not a proved bound: it may understate a curve by the search's slack, and only so much of that as the two faces'
+    // its tight box's corners. That box is the extremes a numerical search found (sampled, then refined: decisions 2851 and
+    // 2747), not a proved bound: it may understate a curve by the search's slack, and only so much of that as the two faces'
     // tolerances allow is absorbed here, so a curve the search undershoots by more could pass where it reaches past
     private static bool Between(Shape input, Point3D onPlane, Direction3D outward, double gap, double tolerance)
     {

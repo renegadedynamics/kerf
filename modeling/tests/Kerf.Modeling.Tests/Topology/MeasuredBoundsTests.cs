@@ -5,7 +5,7 @@ using Kerf.Modeling;
 using Ops = Kerf.Modeling.Operations;
 
 /// <summary>
-/// The kernel's decision 5501 at the modelling layer (the owner's ruling of 6 December 2026): where a part's box asked falls
+/// The kernel's decision 2798 at the modelling layer (the owner's ruling of 6 December 2026): where a part's box asked falls
 /// back, it is measured from a fine mesh, a size to within a stated tolerance; <c>Operations.BoundingBox</c> builds it with
 /// the note <c>measurement.box-measured</c> on its result, and refuses where only an enclosure or no finite box remains;
 /// <c>Bounds()</c> gives it, raising the note; the meshing defaults take it, saying so.

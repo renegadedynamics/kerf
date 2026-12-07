@@ -3,7 +3,7 @@
 using System.Diagnostics.CodeAnalysis;
 
 /// <summary>
-/// OCCT's source and test dataset found where the tests run, not where they were built (decision 5003). The build records
+/// OCCT's source and test dataset found where the tests run, not where they were built (decision 2991). The build records
 /// <c>OcctSourceDir</c> and <c>OcctTestDataDir</c> in each test assembly as paths in the checkout that built it, under its
 /// <c>kernel/.deps</c>; a build moved to another folder (a worktree moved after building) read a folder that no longer
 /// existed, and hundreds of tests failed for want of their data, or found no cases at all. A recorded path in a

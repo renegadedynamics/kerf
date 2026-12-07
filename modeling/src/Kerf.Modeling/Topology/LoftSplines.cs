@@ -1,6 +1,6 @@
 namespace Kerf.Modeling;
 
-// The controlled loft's arithmetic (decision 11201): homogeneous points, B-spline bases, a dense solver, and curves held
+// The controlled loft's arithmetic (decision 2711): homogeneous points, B-spline bases, a dense solver, and curves held
 // as homogeneous poles, so a rational section stays exact through knot insertion and interpolation along the loft.
 
 /// <summary>A homogeneous point: (w·P, w), or a vector (v, 0).</summary>

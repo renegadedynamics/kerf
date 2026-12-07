@@ -88,7 +88,7 @@ internal sealed class OffsetSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         return other.BoxOptimal(uMin, uMax, vMin, vMax, tol);
     }
 
-    // Kerf (decision 12701): the equivalent surface, where it is the offset over the range. An offset cone's (OCCT's
+    // Kerf (decision 2977): the equivalent surface, where it is the offset over the range. An offset cone's (OCCT's
     // Surface()) is the cone its reference nappe moves to, R + d·cos α about an apex moved along the axis; past the apex,
     // on the other nappe, the offset's own normal turns over and the offset moves the other way, so there the equivalent
     // is the wrong sheet, 2d from the offset as its general formula evaluates it. Which one a face is depends on its

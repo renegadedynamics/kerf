@@ -10,7 +10,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// The check of an offset for a face left out (<c>OffsetReach</c>, decision 7601) with tolerances a repair leaves: ShapeFix
+/// The check of an offset for a face left out (<c>OffsetReach</c>, decision 2901) with tolerances a repair leaves: ShapeFix
 /// can give edges tolerances far larger than their faces', and the check judged the shortest segment it could try by the
 /// largest tolerance of any edge or vertex, so it tried nothing at an ordinary distance, and said nothing.
 /// </summary>

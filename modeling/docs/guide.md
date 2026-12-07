@@ -460,7 +460,7 @@ the object it made:
 Part plate = new Box(60, 40, 10);
 Part boss = Extrude(new Pos(z: 5) * new Rectangle(20, 10), 8).Value;
 Part joined = plate + boss;
-Part rounded = Fillet(joined.EdgesMadeBy(boss).Value.Where(e => e.Center().Z > 12.9), 1).Value;
+Part rounded = Fillet(joined, joined.EdgesMadeBy(boss).Value.Where(e => e.Center().Z > 12.9), 1).Value;
 var bosses = rounded.FacesMadeBy(boss).Value;                                   // its four walls and its top, trimmed
 var withRounds = rounded.FacesMadeBy(boss, MadeByIncluding.Generated).Value;    // and the four rounds made from its edges
 ```
@@ -875,7 +875,7 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
   A retry is checked as the first attempt was, at the fuzzy value you asked for (none by default), so a fuzzy value
   that only hides what was wrong doesn't make it a success.
 - **A Boolean whose result's exact edges' tolerance grew far past its inputs' says so** with the warning `boolean.tolerance-grown`
-  (kernel decision 5605), naming both tolerances: its faces meet, and its volume and area are sure, only to within it.
+  (kernel decision 2955), naming both tolerances: its faces meet, and its volume and area are sure, only to within it.
   Nearly coincident inputs make such results (two spheres of radius 100, 1e-3 apart: 5e-4 from 1e-7). It's in
   `Diagnostics` from `Add`, `Subtract` and `Common`, and raised to `Warnings` from the others, as the retries' warnings are.
 - **A Boolean whose result's faces don't close fails,** even where every point of it is near where it should be: the
@@ -935,7 +935,7 @@ var m = result.Value;                                            // Positions, N
   large part asks for millions of triangles. `MeshOptions.MaxTriangles` (10 million by default) refuses a mesh it
   expects to go past the limit, as `meshing.too-large`.
 - `MeshOptions { Relative = true }` makes the deflection a proportion of each edge's size, as OCCT's relative mode.
-- **A closed solid's mesh is closed, wherever it is placed** (the kernel's decision 4701): the faces either side of an
+- **A closed solid's mesh is closed, wherever it is placed** (the kernel's decision 2704): the faces either side of an
   edge share its points (`m.Points`, and `m.GetPointTriangles()` for the triangles on them), and a part moved or turned
   meshes as it does where it was drawn, moved, the same triangles.
 - Exports mesh for you: `ExportStl`, `ExportGltf` and `Export3mf` take a `Tolerance`, the most a facet may stand off

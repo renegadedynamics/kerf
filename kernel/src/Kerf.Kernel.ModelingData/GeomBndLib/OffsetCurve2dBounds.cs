@@ -116,7 +116,7 @@ internal sealed class OffsetCurve2dBounds : Curve2dBounds.ICurve2dEvaluator
     public Box2d Box(double u1, double u2, double tol) => Box(u1, u2, tol, out _);
 
     /// <summary>
-    /// Kerf (decision 11906): as <see cref="Box(double, double, double)"/>, and whether the box is proved to hold the arc:
+    /// Kerf (decision 2857): as <see cref="Box(double, double, double)"/>, and whether the box is proved to hold the arc:
     /// only where it is an offset line's or circle's in closed form, not where it falls back to samples (an inward offset
     /// past the radius, a degenerate tangent, a basis that is itself trimmed, any other basis).
     /// </summary>

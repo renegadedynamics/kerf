@@ -164,7 +164,7 @@ byte[] png = Png.Encode(picture.Value);
 
 - **The default mesh** (`Renderer.DefaultMeshOptions`, a `Result<MeshOptions>`) has a deflection of a thousandth of the
   shape's size. Where the size isn't known (its box is only an enclosure, or no finite box is known to hold it: a damaged
-  face; decision 5052) it is a thousandth of the enclosure, or of the extent of its edges (each by its tight box; an
+  face; decision 2680) it is a thousandth of the enclosure, or of the extent of its edges (each by its tight box; an
   edge with no finite box, as an infinite line, left out and counted), with the warning `meshing.deflection-estimated`,
   which the picture carries; where neither has a size, the picture fails with `meshing.deflection-unknown`: give
   `meshOptions`.

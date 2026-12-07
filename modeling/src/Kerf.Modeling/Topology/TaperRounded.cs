@@ -1,7 +1,7 @@
 namespace Kerf.Modeling;
 
 /// <summary>
-/// A taper's rounded corners (<see cref="TaperCorners.Rounded"/>, decision 3226): the true offset of the outline, in which a
+/// A taper's rounded corners (<see cref="TaperCorners.Rounded"/>, decision 2923): the true offset of the outline, in which a
 /// corner the taper opens out is an arc about the profile's vertex at the distance moved.
 /// </summary>
 /// <remarks>
@@ -10,7 +10,7 @@ namespace Kerf.Modeling;
 /// normal to the other's, its radius growing as the taper moves the outline: offset by s it is the arc about the vertex of
 /// radius |s|, tangent to both sides' offsets at their ends. So the rounded outline is the outline of these sides followed
 /// as any other (<c>TaperTrace</c>: its changes of shape, its areas and the volume), its sides ruled as any other (decision
-/// 3208), the arc's side being the cone from the vertex of half-angle the taper's, tangent to both neighbours along their
+/// 2927), the arc's side being the cone from the vertex of half-angle the taper's, tangent to both neighbours along their
 /// rulings from the vertex (a side of constant slope is developable, so its tangent plane along that ruling is the cone's).
 /// Neither neighbour is trimmed at the round, nor carried on past its end, whatever its curve, so no Boolean is needed and
 /// the corner can't fail to meet.
@@ -69,7 +69,7 @@ internal sealed partial class TaperOutline
                 continue;
             // A corner whose sharp corner lies within the edges' tolerance of its round at the far end, |s|·(sec(φ/2) − 1) from
             // it, is kept sharp: there the two are one to that tolerance, and the round may be too small to build (decision
-            // 3227). Otherwise it is rounded; where its round is then too small to be built, the taper is refused (BuildSide),
+            // 2924). Otherwise it is rounded; where its round is then too small to be built, the taper is refused (BuildSide),
             // never built sharp further from the true offset than the tolerance
             var turn = Math.Abs(Math.Atan2(na.Cross(nb), na.Dot(nb)));
             var reach = Math.Abs(far) * (1 / Math.Cos(turn / 2) - 1);
@@ -81,7 +81,7 @@ internal sealed partial class TaperOutline
     }
 
     /// <summary>
-    /// For a rounded wire of lines and arcs ruled along the profile's normal (decision 3229): how far the corners and joins of
+    /// For a rounded wire of lines and arcs ruled along the profile's normal (decision 2926): how far the corners and joins of
     /// its solid's far cap lie from the outline's there, worked out by hand (<see cref="MitredOutline"/>), or null where the
     /// solid isn't a face for each side and round and its two caps, the cap isn't that outline (another count of corners, or
     /// another area), or the wire isn't such a one, and the referee

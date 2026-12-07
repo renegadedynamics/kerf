@@ -19,8 +19,8 @@ internal enum BoxSides
 
 /// <summary>
 /// Why a box is opened, which <see cref="Box.Open"/> and <see cref="Box2d.Open"/> take, the one way a box is opened (decision
-/// 12701). A box that is the whole space, or open on a side, was silent where it fell back from a finite bound it couldn't
-/// prove (twice: decisions 12501 and 12701), so each opening says which it is, and a fallback is reported as it is made:
+/// 2977). A box that is the whole space, or open on a side, was silent where it fell back from a finite bound it couldn't
+/// prove (twice: decisions 2683 and 2977), so each opening says which it is, and a fallback is reported as it is made:
 /// <c>measurement.box-fallback</c> to every scope open (<see cref="BoxFallbacks"/>). A source test holds every opening to
 /// this path, and the files that may open a box for any reason but a fallback to a list.
 /// </summary>

@@ -1,4 +1,4 @@
-// New in Kerf (Swarf's request 70, its BREP part; decisions 5100 to 5106): what a BREP read may make or walk where its data's
+// New in Kerf (Swarf's request 70, its BREP part; decisions 2693 to 2699): what a BREP read may make or walk where its data's
 // references, not its size, set the cost. Not a port.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
@@ -13,13 +13,13 @@ namespace Kerf.Engine.Exchange.Brep;
 
 /// <summary>
 /// What one BREP read (<c>Kerf.Exchange.Brep.Read</c>) may still make and walk: the items its table of placements makes
-/// (decision 5100), the steps of its walks whose length the data's references set, not its size (decision 5101): the
+/// (decision 2693), the steps of its walks whose length the data's references set, not its size (decision 2694): the
 /// check of every sub-shape's placement for a scale, the curves of an edge compared as each is added, and the finishing
-/// of version-1 faces; and the sub-shapes its table of shapes lists (decision 6201). Each is counted before the work it
+/// of version-1 faces; and the sub-shapes its table of shapes lists (decision 2687). Each is counted before the work it
 /// bounds, as an upper bound of it, and past its limit the read is refused with <see cref="ReadLimitExceededException"/>;
 /// each charge hears the cancellation. In force for one read (<see cref="Enter(long, long, long)"/>), on the flow that reads; the readers
 /// take it when they start, and a read outside it (the engine's own, Draw's) is unbounded and unchecked, as OCCT's. It
-/// also keeps what the readers would write to the console (<see cref="Say"/>, decision 6204). A read is one flow, so
+/// also keeps what the readers would write to the console (<see cref="Say"/>, decision 2690). A read is one flow, so
 /// nothing here is shared between threads.
 /// </summary>
 internal sealed class BrepReadBudget
@@ -27,7 +27,7 @@ internal sealed class BrepReadBudget
     private static readonly ContextKey<BrepReadBudget?> Key = new("BREP.ReadBudget", null);
 
     /// <summary>
-    /// How far from a turn, times a scale, an elementary placement may be (decision 5105): OCCT writes 15 significant
+    /// How far from a turn, times a scale, an elementary placement may be (decision 2698): OCCT writes 15 significant
     /// digits, and its data departs by at most 1.33e-15; ten digits depart by about 1e-10.
     /// </summary>
     public const double RigidTolerance = 1e-9;
@@ -55,7 +55,7 @@ internal sealed class BrepReadBudget
     }
 
     /// <summary>
-    /// One of the counts' limits (decision 6202): the most it may reach, and where that figure comes from, as the refusal
+    /// One of the counts' limits (decision 2688): the most it may reach, and where that figure comes from, as the refusal
     /// names it: a read's own limit (<c>ReadLimits.MaxWalkSteps</c>), or what is left of a budget shared between reads.
     /// </summary>
     /// <param name="Limit">The most the count may reach.</param>
@@ -70,16 +70,16 @@ internal sealed class BrepReadBudget
             : FormattableString.Invariant($"more than the limit of {Limit} ({Name})");
     }
 
-    /// <summary>The counts a read keeps, by the limit each passes (decision 6202).</summary>
+    /// <summary>The counts a read keeps, by the limit each passes (decision 2688).</summary>
     public enum Count
     {
-        /// <summary>The placement items (decision 5100).</summary>
+        /// <summary>The placement items (decision 2693).</summary>
         PlacementItems,
 
-        /// <summary>The walk steps (decision 5101).</summary>
+        /// <summary>The walk steps (decision 2694).</summary>
         WalkSteps,
 
-        /// <summary>The sub-shapes the table of shapes lists (decision 6201).</summary>
+        /// <summary>The sub-shapes the table of shapes lists (decision 2687).</summary>
         SubShapes,
     }
 
@@ -130,7 +130,7 @@ internal sealed class BrepReadBudget
 
     /// <summary>
     /// A line a reader says where OCCT writes it to the console ("Not a TShape table"): kept by the read in progress on
-    /// this flow, which gives it in its failure (decision 6204); outside one (Draw's reads), written to the console, as
+    /// this flow, which gives it in its failure (decision 2690); outside one (Draw's reads), written to the console, as
     /// OCCT does.
     /// </summary>
     public static void Say(string line)
@@ -148,19 +148,19 @@ internal sealed class BrepReadBudget
         }
     }
 
-    /// <summary>The reason of decision 5101's first charge: the check of every placement for a scale.</summary>
+    /// <summary>The reason of decision 2694's first charge: the check of every placement for a scale.</summary>
     public const string ScaleWalk = "to check every sub-shape's placement for a scale, each sub-shape at every place it is used and each item of its placement composed there";
 
-    /// <summary>The reason of decision 5101's second charge: an edge's curves compared as each is added.</summary>
+    /// <summary>The reason of decision 2694's second charge: an edge's curves compared as each is added.</summary>
     public const string CurveWalk = "to add each curve of an edge to it, comparing it with the edge's curves already read";
 
-    /// <summary>The reason of decision 5101's third charge: version-1 faces finished.</summary>
+    /// <summary>The reason of decision 2694's third charge: version-1 faces finished.</summary>
     public const string FaceWalk = "to finish the faces of version-1 data, each face's edge uses against their edges' curves, every face the data holds, used or not";
 
     /// <summary>
     /// Charges the placement items the table makes: before an elementary placement, one; before a product of a placement
     /// to a power with the placement read so far, the product's (<see cref="ProductCost"/>), each item made weighed by its
-    /// power's bits (decision 5106); before a placement is numbered, its items, which its hash reads.
+    /// power's bits (decision 2699); before a placement is numbered, its items, which its hash reads.
     /// </summary>
     /// <exception cref="ReadLimitExceededException">The table makes more than the limit.</exception>
     /// <exception cref="OperationCanceledException">The read was cancelled.</exception>
@@ -170,7 +170,7 @@ internal sealed class BrepReadBudget
         long counted = Add(_placementItems, items);
         if (counted > MaxPlacementItems)
         {
-            // the refused charge isn't kept: PlacementItems stays what the read made (decision 6202)
+            // the refused charge isn't kept: PlacementItems stays what the read made (decision 2688)
             Exceeded = Count.PlacementItems;
             throw new ReadLimitExceededException(FormattableString.Invariant(
                     $"The BREP data's table of placements makes at least {counted} placement items (each item of every placement it builds, and of the products and powers it builds them from), {PlacementItemsBound.Words()}. A real shape's placements are a few items each; data this small that makes so many may be made to fill memory. A real shape this large can be read with a higher limit."),
@@ -181,7 +181,7 @@ internal sealed class BrepReadBudget
     }
 
     /// <summary>
-    /// What making an item to <paramref name="power"/> costs, in items of power one (decision 5106): its power's bit
+    /// What making an item to <paramref name="power"/> costs, in items of power one (decision 2699): its power's bit
     /// length, as <c>Transform3D.Powered</c> works out its datum's transformation by squaring, a round for each bit; 1 for
     /// a power of one either way, so data whose powers are all one is counted as it was; 0 for none.
     /// </summary>
@@ -246,7 +246,7 @@ internal sealed class BrepReadBudget
 
     /// <summary>
     /// The refusal of placement <paramref name="index"/> of the table, whose product made an item to a power past what an
-    /// item holds (decision 5106).
+    /// item holds (decision 2699).
     /// </summary>
     public static BrepDataRefusedException PowerRefused(int index, long power, string how)
         => new(FormattableString.Invariant(
@@ -262,7 +262,7 @@ internal sealed class BrepReadBudget
         long counted = Add(_walkSteps, steps);
         if (counted > MaxWalkSteps)
         {
-            // the refused charge isn't kept: the walk it counts is never taken (decision 6202)
+            // the refused charge isn't kept: the walk it counts is never taken (decision 2688)
             Exceeded = Count.WalkSteps;
             throw new ReadLimitExceededException(FormattableString.Invariant(
                     $"The BREP data needs at least {counted} steps of the read's walks {why}, {WalkStepsBound.Words()}: a shape the data lists many times over is walked at every place it is listed, so listings within listings multiply. Data this small that needs so much may be made to hold the read for minutes; a real shape this large can be read with a higher limit."),
@@ -273,9 +273,9 @@ internal sealed class BrepReadBudget
     }
 
     /// <summary>
-    /// Charges one sub-shape a shape of the table lists, before it is added to the shape (decision 6201): each name in each
+    /// Charges one sub-shape a shape of the table lists, before it is added to the shape (decision 2687): each name in each
     /// entry's list, whether the root uses the entry or not, as the reader builds each. Hears the cancellation every 4,096,
-    /// so a list of millions in one entry is heard within it (decision 6203).
+    /// so a list of millions in one entry is heard within it (decision 2689).
     /// </summary>
     /// <exception cref="ReadLimitExceededException">The table lists more than the limit.</exception>
     /// <exception cref="OperationCanceledException">The read was cancelled.</exception>
@@ -284,7 +284,7 @@ internal sealed class BrepReadBudget
         long listed = _subShapes + 1;
         if (listed > MaxSubShapes)
         {
-            // the refused name isn't built, nor kept in the count (decision 6202)
+            // the refused name isn't built, nor kept in the count (decision 2688)
             Exceeded = Count.SubShapes;
             throw new ReadLimitExceededException(FormattableString.Invariant(
                     $"The BREP data's table of shapes lists at least {listed} sub-shapes (every shape each entry lists as part of it, in every entry, used or not), {SubShapesBound.Words()}. Kerf builds each as it reads it, where the data may write one in a few bytes: data that lists so many may be made to fill memory or hold the read. A real shape this large can be read with a higher limit."),
@@ -313,7 +313,7 @@ internal sealed class BrepReadBudget
 
     /// <summary>
     /// What composing or inverting a placement's chain costs, in items of power one: its items, each weighed by its power's
-    /// bits (<see cref="Cost"/>, decision 5106); memoised by chain.
+    /// bits (<see cref="Cost"/>, decision 2699); memoised by chain.
     /// </summary>
     public long Weight(in Placement placement) => Chain(placement).Weight;
 
@@ -379,7 +379,7 @@ internal sealed class BrepReadBudget
         FaceSums walk = FaceWalkOf(face);
         long steps = Add(Add(walk.Visits, Mul(1 + surfaceWeight, walk.Uses)), walk.UseItems);
         // each composition of the walk, an edge use's placement composed on the way or with the surface's, may meet the
-        // same datum and make one item to a power the placements' sums bound (decision 5106)
+        // same datum and make one item to a power the placements' sums bound (decision 2699)
         long meet = MeetCost(Reach(face.Placement, Reach(surface, walk.Reach)));
         ChargeWalk(Add(steps, Mul(meet, Add(walk.Composed, walk.Uses))), FaceWalk);
     }
@@ -442,7 +442,7 @@ internal sealed class BrepReadBudget
     /// take them but for the items composed, an upper bound: each child of each shape an explorer enters, at every place,
     /// one step and the weight of its placement (<see cref="Weight"/>, each item by its power's bits), and where an end of
     /// its placement's chain is a datum another use of a placement holds, the item a datum meeting itself would make
-    /// there, to a power the placements along the way bound (decision 5106); and the sub-shapes a copy of the root holds,
+    /// there, to a power the placements along the way bound (decision 2699); and the sub-shapes a copy of the root holds,
     /// each at every place it is used (the uses <c>ReadLimits.MaxExpandedShapes</c> bounds when the root's placement has a
     /// scale). Linear in the distinct sub-shapes and saturating; iterative; hears the cancellation.
     /// </summary>
@@ -529,7 +529,7 @@ internal sealed class BrepReadBudget
     }
 
     // The children the walks' counts have passed: the cancellation heard every 4,096, as one shape may list millions
-    // (decision 6203)
+    // (decision 2689)
     private int _ticks;
 
     private void Tick()
@@ -569,7 +569,7 @@ internal sealed class BrepReadBudget
                 stack.Push((current, true));
                 for (var it = new Iterator(current, false, false); it.More(); it.Next())
                 {
-                    // a shape may list millions: the cancellation is heard within its list too (decision 6203)
+                    // a shape may list millions: the cancellation is heard within its list too (decision 2689)
                     if ((++steps & 0xFFF) == 0)
                     {
                         Cancellation.ThrowIfRequested();
@@ -595,12 +595,12 @@ internal sealed class BrepReadBudget
     /// <paramref name="m"/> by rows, three by four) whose numbers aren't finite, or whose 3x3 part divided by its scale
     /// (the signed cube root of its determinant, as <c>gp_Trsf::SetValues</c> takes it) departs from a turn by more than
     /// <see cref="RigidTolerance"/>: a shear or an uneven scale, which OCCT's <c>SetValues</c> squares up without a word,
-    /// so the shape it places would be turned or sized as the data doesn't say (decision 5105).
+    /// so the shape it places would be turned or sized as the data doesn't say (decision 2698).
     /// </summary>
     /// <returns>
     /// What to divide the 3x3 part by: its scale's size where that is within <see cref="RigidTolerance"/> of one but not
     /// within the placements' own precision (<c>Placement.ScalePrec</c>), a turn written to fewer digits than a double
-    /// holds, squared up to a turn as its departure from one is (decision 5105, review 1's S1); otherwise one.
+    /// holds, squared up to a turn as its departure from one is (decision 2698, review 1's S1); otherwise one.
     /// </returns>
     /// <exception cref="BrepDataRefusedException">The placement is refused.</exception>
     public static double CheckRigid(int index, ReadOnlySpan<double> m)
@@ -670,8 +670,8 @@ internal sealed class BrepReadBudget
 
 /// <summary>
 /// BREP data a read through <c>Kerf.Exchange.Brep.Read</c> refuses for what it says rather than how it is written: a
-/// placement that isn't rigid, or not finite (decision 5105), or an item to a power past what an item holds
-/// (decision 5106). Neither one of the engine's failures nor of the signal kinds, so the readers' catches of malformed
+/// placement that isn't rigid, or not finite (decision 2698), or an item to a power past what an item holds
+/// (decision 2699). Neither one of the engine's failures nor of the signal kinds, so the readers' catches of malformed
 /// input pass it, and the read gives it as <c>exchange.malformed</c> in its own words, with the placement's number.
 /// </summary>
 internal sealed class BrepDataRefusedException(string message, int placement, double? departure, long? power = null) : Exception(message)
@@ -682,6 +682,6 @@ internal sealed class BrepDataRefusedException(string message, int placement, do
     /// <summary>How far it departs from a turn times a scale, or null where it isn't finite or isn't the reason.</summary>
     public double? Departure { get; } = departure;
 
-    /// <summary>The power of the item it would make, where that is the reason (decision 5106), or null.</summary>
+    /// <summary>The power of the item it would make, where that is the reason (decision 2699), or null.</summary>
     public long? Power { get; } = power;
 }

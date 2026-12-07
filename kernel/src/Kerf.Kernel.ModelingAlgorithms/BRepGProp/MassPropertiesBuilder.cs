@@ -723,7 +723,7 @@ internal static class MassPropertiesBuilder
                 // The centres, against how far the face reaches from the reference point
                 double reach = coarse.CentreOfMass().DistanceTo(at) + Extent();
                 agree = coarse.CentreOfMass().DistanceTo(fine.CentreOfMass()) <= confirmed * reach;
-                // Kerf (decision 5402): the inertia too, against the face's own and its mass at that reach; the estimate and
+                // Kerf (decision 2979): the inertia too, against the face's own and its mass at that reach; the estimate and
                 // the mass's agreement say nothing of the second moments, which on a quintic's extrusion were 7e-6 out at 1e-9
                 agree = agree && InertiaAgrees(coarse, fine, reach, confirmed);
             }
@@ -731,7 +731,7 @@ internal static class MassPropertiesBuilder
             if (agree)
             {
                 error = coarseError;
-                // Kerf (decision 5403): the difference from the finer that confirmed it, which the measure's whole is held to,
+                // Kerf (decision 2980): the difference from the finer that confirmed it, which the measure's whole is held to,
                 // and, where it was confirmed against the most it could contribute, that as its part
                 coarse.Doubt = diff;
                 coarse.Parts = volume && diff > confirmed * Math.Abs(fine.Mass()) ? Math.Max(Math.Abs(coarse.Mass()), Scale()) : 0;
@@ -818,7 +818,7 @@ internal static class MassPropertiesBuilder
     }
 
     // Whether two integrations' inertias agree to the precision: each element within it of the larger of the finer's own
-    // largest element and its mass at the face's reach squared (decision 5402)
+    // largest element and its mass at the face's reach squared (decision 2979)
     private static bool InertiaAgrees(Properties coarse, Properties fine, double reach, double precision)
     {
         Span<double> a = stackalloc double[9], b = stackalloc double[9];

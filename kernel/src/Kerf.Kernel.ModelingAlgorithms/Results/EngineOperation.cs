@@ -52,9 +52,9 @@ internal static class EngineOperation
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var indicator = new ProgressIndicator(cancellationToken, progress);
-        // The approximations OCCT's routines keep past their tolerance, with no exact form to fall back on (decision 11303)
+        // The approximations OCCT's routines keep past their tolerance, with no exact form to fall back on (decision 2793)
         using InexactFits.Scope fits = InexactFits.Watch();
-        // The faces whose boxes fell back to a coarser enclosure, their surface not evaluable where read (decision 12701)
+        // The faces whose boxes fell back to a coarser enclosure, their surface not evaluable where read (decision 2977)
         using BoxFallbacks.Scope boxes = BoxFallbacks.Watch();
         EngineOutcome outcome;
         try
@@ -123,7 +123,7 @@ internal static class EngineOperation
     }
 
     /// <summary>
-    /// The warning (<c>geometry.conversion-inexact</c>, decision 11303) for the approximations an operation's engine kept
+    /// The warning (<c>geometry.conversion-inexact</c>, decision 2793) for the approximations an operation's engine kept
     /// further off than their tolerance (<see cref="InexactFits.Recorder.Warning"/>); null for none.
     /// </summary>
     internal static Diagnostic? Inexact(InexactFits.Recorder recorded) => recorded.Warning();

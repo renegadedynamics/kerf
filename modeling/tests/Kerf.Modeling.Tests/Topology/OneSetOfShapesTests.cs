@@ -89,7 +89,7 @@ public class OneSetOfShapesTests
     [Fact]
     public void AnOperationTakesItsTargetFromTheCaller()
     {
-        // The forms that found the target from the list, which a LINQ step lost, are gone (decision 4109)
+        // The forms that found the target from the list, which a LINQ step lost, are gone (decision 2835)
         Part box = new Box(10, 10, 10);
         var edges = box.Edges().ParallelTo(Axis.Z);
         Part fromList = Fillet(box, edges, 1).Value;

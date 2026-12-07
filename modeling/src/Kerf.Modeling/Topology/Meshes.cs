@@ -5,7 +5,7 @@ using Kerf.Meshing;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// A mesh in the modelling layer (Swarf's request 38; the kernel's decisions 3801 to 3805): a shape of mesh-only faces,
+/// A mesh in the modelling layer (Swarf's request 38; the kernel's decisions 2803 to 2807): a shape of mesh-only faces,
 /// as <c>ImportStl</c> gives, is measured by its triangles and cut, joined and intersected as the solid they bound. The
 /// kernel's checks refuse a mesh that bounds none, and its warnings (triangles turned round) are raised with their codes,
 /// so they reach the Result of the operation or measure that met them.
@@ -15,7 +15,7 @@ internal static class Meshes
     /// <summary>The triangles of a shape of mesh-only faces alone, or null for any other shape.</summary>
     internal static TriangleMesh? Of(Shape shape) => shape.IsNull ? null : TriangleMesh.Of(shape);
 
-    /// <summary>Where a shape's mesh is, at any depth, and the rest of it (the kernel's one resolver, decision 3806).</summary>
+    /// <summary>Where a shape's mesh is, at any depth, and the rest of it (the kernel's one resolver, decision 2808).</summary>
     internal static MeshParts Parts(Shape shape) => MeshParts.Of(shape);
 
     /// <summary>
@@ -72,9 +72,9 @@ public static partial class Operations
     /// <summary>
     /// The solids a mesh's meshes bound, each with what merging its flat triangles did (the kernel's <c>MeshSolid</c>:
     /// the planar tolerance, the largest tolerance a merged face was given and how many carry more than 1e-7), whether or
-    /// not that passed <see cref="MeshSolidOptions.MergeWarningThreshold"/> and was warned of (decision 3807).
+    /// not that passed <see cref="MeshSolidOptions.MergeWarningThreshold"/> and was warned of (decision 2809).
     /// </summary>
-    /// <returns>One for each mesh (one, of all the shape's mesh faces, its shells nested: decision 3809),
+    /// <returns>One for each mesh (one, of all the shape's mesh faces, its shells nested: decision 2811),
     /// with their warnings; or the failure saying why one bounds none.</returns>
     /// <exception cref="ArgumentException"><paramref name="mesh"/> isn't a mesh: it has a face with a surface, or edges.</exception>
     public static Result<System.Collections.Immutable.ImmutableArray<MeshSolid>> MakeMeshSolids(IShape mesh, MeshSolidOptions? options = null)
@@ -83,7 +83,7 @@ public static partial class Operations
         var parts = Meshes.Parts(mesh.AsShape());
         if (parts is not { Meshes.Length: > 0, Rest.IsNull: true, Problem: null })
             throw new ArgumentException("The shape isn't a mesh: only faces of triangles with no surface, as ImportStl gives, make a solid this way.", nameof(mesh));
-        // Each mesh its own solid, as in every other operation (the kernel's decisions 3807 and 3808)
+        // Each mesh its own solid, as in every other operation (the kernel's decisions 2809 and 2810)
         return Failures.TryWarned(null, () =>
             parts.Meshes.Select(m => Failures.GetWarnedWithCodes(m.MakeSolid(options), () => "the mesh's solid")).ToImmutableArray());
     }

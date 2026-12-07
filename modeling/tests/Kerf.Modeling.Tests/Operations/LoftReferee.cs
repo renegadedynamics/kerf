@@ -1,4 +1,4 @@
-// The controlled loft's referee (decision 11207), from spike/loft-control: any loft's solid measured against its sections
+// The controlled loft's referee (decision 2717), from spike/loft-control: any loft's solid measured against its sections
 // and what was asked of it by its faces alone, knowing nothing of how it was made, so today's loft and the controlled one
 // are measured alike. How far the surface strays from each section, the twist between sections, where each connector's
 // iso-curve lands, the angle at each end condition, and a grid self-intersection check. It assumes planar sections.

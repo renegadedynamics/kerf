@@ -24,7 +24,7 @@ Result<Part> refused = Chamfer(body, end, 3);
 Console.WriteLine($"refused: {refused.IsSuccess} {refused.Error}");
 Result<Part> past = Chamfer(body, end, 3, options: new ChamferOptions { TightCorners = TightCorners.Collapse });
 Console.WriteLine($"past: {past.IsSuccess} {(past.IsSuccess ? past.Value.Volume : 0):F3} valid {(past.IsSuccess && past.Value.IsValid)}");
-Console.WriteLine($"max chamfer {body.MaxChamfer(end)}");
+Console.WriteLine($"max chamfer {body.MaxChamfer(end).Value}");
 
 // See-through
 var mesh = body.Shape.Mesh(Renderer.DefaultMeshOptions(body.Shape).Value).Value;

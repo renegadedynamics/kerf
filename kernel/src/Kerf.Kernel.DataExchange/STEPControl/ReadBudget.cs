@@ -1,4 +1,4 @@
-// New in Kerf (Swarf's request 70, decision 7003): the bound on the shapes a STEP read expands one place at a time.
+// New in Kerf (Swarf's request 70, decision 2887): the bound on the shapes a STEP read expands one place at a time.
 // Not a port.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
@@ -128,10 +128,10 @@ internal sealed class ReadBudget
     /// <exception cref="ReadLimitExceededException">The read's expansions pass the limit.</exception>
     public void ChargeWalk(long visits, string why) => Charge(visits, "walked one place at a time " + why);
 
-    /// <summary>The reason of decision 7002's walk: OCCT's map of the items a representation lists.</summary>
+    /// <summary>The reason of decision 2886's walk: OCCT's map of the items a representation lists.</summary>
     public const string ItemPieceWalk = "to tell whether a representation lists a shape and a piece of it";
 
-    /// <summary>The reason of decision 7007's walk: the encoding of a published shape's edges' regularity into a copy.</summary>
+    /// <summary>The reason of decision 2891's walk: the encoding of a published shape's edges' regularity into a copy.</summary>
     public const string RegularityWalk = "to encode the regularity of a shared shape's edges into a copy of it";
 
     private void Charge(long count, string how)

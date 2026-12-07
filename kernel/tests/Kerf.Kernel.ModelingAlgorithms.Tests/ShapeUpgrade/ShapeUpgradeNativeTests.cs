@@ -31,12 +31,12 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 public class ShapeUpgradeNativeTests(ITestOutputHelper output)
 {
     // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
-    // decision 5006), with its cause
+    // decision 2994), with its cause
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
         // bug28228_face_circle.brep: 'NUM4 10002 b896b22321f1c354 16 44 28' natively, 'NUM4 10002 9e5967fddddcb3cc 20 54 34'
         // in the port
-        ["32A3AB0EA46B50B9"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): bug28228_face_circle.brep: 'NUM4 10002 b896b22321f1c354 16 44 28' natively, 'NUM4 10002 9e5967fddddcb3cc 20 54 34' in the port",
+        ["32A3AB0EA46B50B9"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): bug28228_face_circle.brep: 'NUM4 10002 b896b22321f1c354 16 44 28' natively, 'NUM4 10002 9e5967fddddcb3cc 20 54 34' in the port",
     };
 
     private static string Metadata(string theKey) =>

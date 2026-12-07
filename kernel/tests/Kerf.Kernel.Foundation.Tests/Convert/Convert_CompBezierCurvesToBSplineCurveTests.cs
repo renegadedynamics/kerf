@@ -144,7 +144,7 @@ public class Convert_CompBezierCurvesToBSplineCurveTest
     // Upstream's 3270746444 (#1585): two Béziers whose tangents reverse at their join meet at a cusp, which is kept: the
     // join's multiplicity is the degree and the curve reaches the cusp. 8.0.1 took opposite tangents for coherent and
     // joined them as smooth (multiplicity degree - 1, the cusp's pole dropped), so the curve turned back at 0.75 short of
-    // it (decision 6005).
+    // it (decision 2966).
     [Fact]
     public void OppositeTangentsKeepCusp3d()
     {
@@ -173,7 +173,7 @@ public class Convert_CompBezierCurvesToBSplineCurveTest
     }
 
     // The joins that were smooth stay so: tangents in the same sense give multiplicity degree - 1 as before, and a right
-    // angle stays a corner (decision 6005).
+    // angle stays a corner (decision 2966).
     [Theory]
     [InlineData(1.5, 0.0, 1)]
     [InlineData(1.0, 0.5, 2)]
@@ -255,7 +255,7 @@ public class Convert_CompBezierCurves2dToBSplineCurve2dTest
     // Upstream's 3270746444 (#1585): two Béziers whose tangents reverse at their join meet at a cusp, which is kept: the
     // join's multiplicity is the degree and the curve reaches the cusp. 8.0.1 took opposite tangents for coherent and
     // joined them as smooth (multiplicity degree - 1, the cusp's pole dropped), so the curve turned back at 0.75 short of
-    // it (decision 6005).
+    // it (decision 2966).
     [Fact]
     public void OppositeTangentsKeepCusp2d()
     {

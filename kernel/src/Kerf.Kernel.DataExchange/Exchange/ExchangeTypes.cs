@@ -31,7 +31,7 @@ public sealed record ModelNode
     public Shape? Shape { get; init; }
 
     /// <summary>
-    /// A part's mesh, its triangles on its points (decision 4801), as the mesh formats (STL, glTF) read one and every
+    /// A part's mesh, its triangles on its points (decision 2812), as the mesh formats (STL, glTF) read one and every
     /// mesh writer writes it; null for an assembly or a shape. Placed by the assemblies above it, as a shape is.
     /// </summary>
     public TriangleMesh? Mesh { get; init; }
@@ -70,8 +70,8 @@ public sealed record ModelNode
     /// <summary>
     /// The length units the file a model was read from declares, by the names it gives them ("INCH", "millimetre"), each
     /// once, in the order met; set on the root of a model read from STEP, whose lengths were converted from them to
-    /// millimetres (decision 4704), and empty otherwise. A unit the file converts from another without naming it is the
-    /// empty name, "" (decision 4804; <c>Step.UnitUnnamed</c> warns of it with its size).
+    /// millimetres (decision 2707), and empty otherwise. A unit the file converts from another without naming it is the
+    /// empty name, "" (decision 2815; <c>Step.UnitUnnamed</c> warns of it with its size).
     /// </summary>
     public ImmutableArray<string> FileUnits { get; init; } = [];
 
@@ -104,7 +104,7 @@ public sealed record ModelNode
 
     /// <summary>
     /// The parts' shapes placed, in one compound (a part's shape itself); a mesh part as the face holding its triangles
-    /// (<see cref="TriangleMesh.ToFace"/>), which every measure and operation reads as the mesh it is (decision 3807).
+    /// (<see cref="TriangleMesh.ToFace"/>), which every measure and operation reads as the mesh it is (decision 2809).
     /// Meshes were left out before, so a glTF read made a shape of nothing.
     /// </summary>
     public Shape ToShape()
@@ -266,7 +266,7 @@ public sealed record ReadLimits
 
     /// <summary>
     /// The most nodes: glTF's nodes in the data; the nodes of the model a STEP read gives, each assembly or part counted at
-    /// every place it is placed, as a walk of the model meets them (decision 7004). Counted before any is built, over the
+    /// every place it is placed, as a walk of the model meets them (decision 2888). Counted before any is built, over the
     /// data's shared assemblies, so data a few kilobytes long that places a shared assembly in a shared assembly, many
     /// deep, is refused at once rather than filling memory.
     /// </summary>
@@ -276,13 +276,13 @@ public sealed record ReadLimits
     /// The most sub-shapes a STEP read expands one place at a time where the data shares a shape in many: those it copies
     /// to give a mapped item or a placement a scale (a copy holds each sub-shape at every place the original uses it, and
     /// copies of copies multiply), and those a representation listing a shape and a piece of it walks. Counted before the
-    /// work, each sub-shape at every place it is used (decision 7003). A BREP read's copy of a shape whose root placement
-    /// has a scale is bounded by it too (decision 5102).
+    /// work, each sub-shape at every place it is used (decision 2887). A BREP read's copy of a shape whose root placement
+    /// has a scale is bounded by it too (decision 2695).
     /// </summary>
     public long MaxExpandedShapes { get; init; } = 2_000_000;
 
     /// <summary>
-    /// The most placement items a BREP read's table of placements makes (decision 5100): each item of every placement it
+    /// The most placement items a BREP read's table of placements makes (decision 2693): each item of every placement it
     /// builds, and of the products and powers it builds them from, and each placement's items again as it is numbered.
     /// Counted before each is made. A real shape's placements are one to a few items each; a placement of a thousand
     /// items, which the format allows, can be made by a line of a dozen bytes, and the table keeps it (about 170 bytes an
@@ -292,7 +292,7 @@ public sealed record ReadLimits
 
     /// <summary>
     /// The most steps a BREP read's walks may take where the data's listings, not its size, set their length (decision
-    /// 5101): the check of every sub-shape's placement for a scale (each sub-shape at every place it is used, and each item
+    /// 2694): the check of every sub-shape's placement for a scale (each sub-shape at every place it is used, and each item
     /// of its placement composed there; a wire listing an edge a thousand times, in a face listing the wire a thousand
     /// times, and so on up, is a million million places from a few kilobytes); each curve of an edge compared as another
     /// is added to it; and the finishing of every face of version-1 data, used or not (each edge use against its edge's
@@ -301,7 +301,7 @@ public sealed record ReadLimits
     public long MaxWalkSteps { get; init; } = 200_000_000;
 
     /// <summary>
-    /// The most sub-shapes a BREP read's table of shapes may list (decision 6201): every shape each entry of the table
+    /// The most sub-shapes a BREP read's table of shapes may list (decision 2687): every shape each entry of the table
     /// lists as part of it, in every entry, whether the root uses the entry or not, as the read builds each. Counted as
     /// the table is read, before each is built. A sub-shape takes as little as five bytes of the data, and reading it
     /// allocates a few hundred, so a shell listing one face 20 million times, 683 KB zipped, held 4 GB before its walk was
@@ -362,7 +362,7 @@ public sealed record StepWriteOptions
 
     /// <summary>
     /// The unit the file is written in, its numbers converted from <see cref="Unit"/> (a 10 mm box written in inches
-    /// holds 0.3937…); null to write the shapes' own unit (decision 4704).
+    /// holds 0.3937…); null to write the shapes' own unit (decision 2707).
     /// </summary>
     public LengthUnit? FileUnit { get; init; }
 
@@ -409,7 +409,7 @@ public sealed record StlReadOptions
 }
 
 /// <summary>
-/// The tolerances the mesh writers mesh a shape to (decision 4702): one meaning, a distance in the model's units, and an
+/// The tolerances the mesh writers mesh a shape to (decision 2705): one meaning, a distance in the model's units, and an
 /// angle. Shared by <see cref="StlWriteOptions"/>, <see cref="ThreeMfWriteOptions"/>, <see cref="ObjWriteOptions"/> and
 /// <see cref="GltfWriteOptions"/>; a mesh given to a writer is written as it is.
 /// </summary>
@@ -444,7 +444,7 @@ public sealed record StlWriteOptions
     public bool Ascii { get; init; }
 
     /// <summary>
-    /// The most a shape's mesh may stand off its surface, a distance in the model's units (decision 4702); only for parts
+    /// The most a shape's mesh may stand off its surface, a distance in the model's units (decision 2705); only for parts
     /// given as shapes.
     /// </summary>
     public double Tolerance { get; init => field = WriteTolerances.Checked(value, nameof(Tolerance)); } = WriteTolerances.Tolerance;
@@ -453,7 +453,7 @@ public sealed record StlWriteOptions
     public double Angle { get; init => field = WriteTolerances.Checked(value, nameof(Angle)); } = WriteTolerances.Angle;
 
     /// <summary>
-    /// The writer's mark (decision 4703): the binary header's text (padded with zeros), or the name after <c>solid</c>
+    /// The writer's mark (decision 2706): the binary header's text (padded with zeros), or the name after <c>solid</c>
     /// in ASCII; null for none. Printable ASCII, at most 80 characters, and not beginning "solid", which would make a
     /// binary file look like text to readers that judge by its first word.
     /// </summary>
@@ -492,14 +492,14 @@ public sealed record GltfWriteOptions
     /// <summary>The shapes' unit (glTF is in metres).</summary>
     public LengthUnit Unit { get; init; } = LengthUnit.Millimetre;
 
-    /// <summary>The most a part's mesh may stand off its surface, a distance in the shapes' unit (decision 4702); meshes
+    /// <summary>The most a part's mesh may stand off its surface, a distance in the shapes' unit (decision 2705); meshes
     /// are written as they are.</summary>
     public double Tolerance { get; init => field = WriteTolerances.Checked(value, nameof(Tolerance)); } = WriteTolerances.Tolerance;
 
     /// <summary>The largest angle between neighbouring facets of a part's mesh, in radians.</summary>
     public double Angle { get; init => field = WriteTolerances.Checked(value, nameof(Angle)); } = WriteTolerances.Angle;
 
-    /// <summary>The writer's mark, the file's <c>asset.generator</c> (decision 4703); null for none. Printable ASCII, at most
+    /// <summary>The writer's mark, the file's <c>asset.generator</c> (decision 2706); null for none. Printable ASCII, at most
     /// 80 characters; another throws as it is set.</summary>
     public string? Producer { get; init => field = WriteTolerances.Producer(value, nameof(Producer)); } = "Kerf";
 }
@@ -515,18 +515,18 @@ public sealed record ThreeMfWriteOptions
 
     /// <summary>
     /// The unit the file is written in (its <c>unit</c>), the numbers converted from <see cref="Unit"/>; null to write
-    /// the shapes' own unit (decision 4704).
+    /// the shapes' own unit (decision 2707).
     /// </summary>
     public LengthUnit? FileUnit { get; init; }
 
-    /// <summary>The most a part's mesh may stand off its surface, a distance in the shapes' unit (decision 4702); meshes
+    /// <summary>The most a part's mesh may stand off its surface, a distance in the shapes' unit (decision 2705); meshes
     /// are written as they are.</summary>
     public double Tolerance { get; init => field = WriteTolerances.Checked(value, nameof(Tolerance)); } = WriteTolerances.Tolerance;
 
     /// <summary>The largest angle between neighbouring facets of a part's mesh, in radians.</summary>
     public double Angle { get; init => field = WriteTolerances.Checked(value, nameof(Angle)); } = WriteTolerances.Angle;
 
-    /// <summary>The writer's mark, the model's <c>Application</c> metadata (decision 4703); null for none. Printable ASCII, at
+    /// <summary>The writer's mark, the model's <c>Application</c> metadata (decision 2706); null for none. Printable ASCII, at
     /// most 80 characters; another throws as it is set.</summary>
     public string? Producer { get; init => field = WriteTolerances.Producer(value, nameof(Producer)); } = "Kerf";
 }
@@ -546,14 +546,14 @@ public sealed record ObjWriteOptions
     /// <summary>Write the nodes' normals.</summary>
     public bool Normals { get; init; } = true;
 
-    /// <summary>The most a part's mesh may stand off its surface, a distance in the model's units (decision 4702); meshes
+    /// <summary>The most a part's mesh may stand off its surface, a distance in the model's units (decision 2705); meshes
     /// are written as they are.</summary>
     public double Tolerance { get; init => field = WriteTolerances.Checked(value, nameof(Tolerance)); } = WriteTolerances.Tolerance;
 
     /// <summary>The largest angle between neighbouring facets of a part's mesh, in radians.</summary>
     public double Angle { get; init => field = WriteTolerances.Checked(value, nameof(Angle)); } = WriteTolerances.Angle;
 
-    /// <summary>The writer's mark, the file's first comment (decision 4703); null for none. Printable ASCII, at most 80
+    /// <summary>The writer's mark, the file's first comment (decision 2706); null for none. Printable ASCII, at most 80
     /// characters; another throws as it is set.</summary>
     public string? Producer { get; init => field = WriteTolerances.Producer(value, nameof(Producer)); } = "Kerf";
 }

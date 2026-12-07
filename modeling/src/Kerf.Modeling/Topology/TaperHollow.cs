@@ -4,7 +4,7 @@ using Kerf.Measurement;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// A tapered extrusion shelled exactly, with no 3D offset (decision 3220): its walls are surfaces of constant slope over the
+/// A tapered extrusion shelled exactly, with no 3D offset (decision 2940): its walls are surfaces of constant slope over the
 /// profile's edges, and such a surface moved by t along its normal is the same surface moved by t / sin(slope) along the
 /// extrusion, so the shell's other side is the taper itself, carried on past its ends and moved, cut to the floor and the
 /// roof the thickness sets.
@@ -61,7 +61,7 @@ internal static class TaperHollow
     /// caps among its faces.
     /// </summary>
     /// <remarks>
-    /// <see cref="Rounding"/> is the corners the taper rounds (decision 3226), each a cone from a vertex of the profile, or null
+    /// <see cref="Rounding"/> is the corners the taper rounds (decision 2923), each a cone from a vertex of the profile, or null
     /// where none is: the taper is rebuilt and carried on with the same corners rounded, which a round's cone, being a
     /// surface of the taper's slope too, keeps exact.
     /// </remarks>
@@ -187,7 +187,7 @@ internal static class TaperHollow
         if (!flip && slopes.Skip(1).Any(s => Math.Sign(s) == Math.Sign(sine)))
             return null;
         var angle = Math.Asin(sine) / Constants.DegToRad;
-        // Rounded corners (decision 3226): a wall that is a cone whose apex is a vertex of the near cap, the round the taper
+        // Rounded corners (decision 2923): a wall that is a cone whose apex is a vertex of the near cap, the round the taper
         // made about that vertex; the taper is rebuilt with those corners rounded
         var size = Math.Max(1, near.Bounds().Diagonal);
         var vertices = near.Vertices();
@@ -445,7 +445,7 @@ internal static class TaperHollow
 
     /// <summary>
     /// <paramref name="solid"/> shelled to <paramref name="thickness"/> (positive outwards) with <paramref name="openings"/>
-    /// left open, built exactly where it is a taper this can shell (decision 3220); null where it isn't, and the kernel's
+    /// left open, built exactly where it is a taper this can shell (decision 2940); null where it isn't, and the kernel's
     /// offset is used, as for any other solid. Throws where the shell is refused: its inner wall's outline changes shape
     /// (<see cref="ModelingDiagnostics.TaperChangesShape"/>, <see cref="ModelingDiagnostics.TaperCornerUnmet"/>, each with
     /// the thickness that keeps it as its <see cref="DiagnosticValue.Limit"/>), or the shell is too thick for the taper.
@@ -528,7 +528,7 @@ internal static class TaperHollow
                 // Smooth (a font's curves join within a millionth), or turning towards the solid's side: convex
                 if (Math.Abs(turn) <= 1e-6 && ta.Dot(tb) > 0 || turn * side > 0)
                     continue;
-                // A corner the taper rounds is smooth in the solid, its sides tangent to its cone (decision 3226)
+                // A corner the taper rounds is smooth in the solid, its sides tangent to its cone (decision 2923)
                 if (taper.Rounding is { } rounded && rounded.At.Any(p => p.DistanceTo(a[^1]) <= SameWithin * Math.Max(1, taper.Profile.Bounds().Diagonal)))
                     continue;
                 var straight = edges[k].GeomType == GeomType.Line && edges[(k + 1) % edges.Count].GeomType == GeomType.Line;
@@ -583,7 +583,7 @@ internal static class TaperHollow
             try
             {
                 // The taper carried on above the profile to its own length at least, so the solid is confirmed as the taper
-                // against it (decision 3224's cheaper form), and not built again on its own
+                // against it (decision 2921's cheaper form), and not built again on its own
                 var length = Math.Max(b, height);
                 Solid above;
                 try
@@ -636,7 +636,7 @@ internal static class TaperHollow
         // Inwards the shell is the taper less the region; outwards the region less the taper
         // The kernel's Boolean, its history naming what became of each of the taper's faces, edges and vertices: the walls
         // and caps it keeps are the taper's, carried; the inside's faces, from the region, which is no input, are the
-        // shell's own (rule B); the opening's rim is what is left of the opening (decisions 32710 and 3221)
+        // shell's own (rule B); the opening's rim is what is left of the opening (decisions 2763 and 2918)
         var cut = t < 0 ? TopoUtil.Boolean(BooleanKind.Cut, [solid], tools) : TopoUtil.Boolean(BooleanKind.Cut, [region], [solid]);
         if (!cut.TryGetValue(out var cutBuilt))
         {

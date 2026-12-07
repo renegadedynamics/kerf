@@ -33,7 +33,7 @@ internal sealed class BSplineCurveBounds : CurveBounds.ICurveEvaluator
     {
         if (!_geom.IsPeriodic && (u1 < _geom.FirstParameter || u2 > _geom.LastParameter))
         {
-            // Kerf (decision 12501): a range past a non-periodic curve's knots is the curve continued there: the part
+            // Kerf (decision 2683): a range past a non-periodic curve's knots is the curve continued there: the part
             // inside them bounded as before, each end's continuation by its own poles. OCCT clamps the range to the knots,
             // dropping the part past them, and clips the box to the whole curve's poles, which don't hold it
             BSplineCurve3D g = _geom;
@@ -42,7 +42,7 @@ internal sealed class BSplineCurveBounds : CurveBounds.ICurveEvaluator
             {
                 return past;
             }
-            // Every overhang on its knot (decision 12503): bounded as OCCT bounds the range, below
+            // Every overhang on its knot (decision 2685): bounded as OCCT bounds the range, below
         }
 
         const double weakness = 1.5;
@@ -128,7 +128,7 @@ internal sealed class BSplineCurveBounds : CurveBounds.ICurveEvaluator
 
     /// <summary>
     /// The box of [<paramref name="u1"/>, <paramref name="u2"/>] past a non-periodic curve's knots [first, last] (decisions
-    /// 12501 and 12503): <paramref name="inside"/>'s box of the part inside them, ungrown, with each end's continuation
+    /// 2683 and 2685): <paramref name="inside"/>'s box of the part inside them, ungrown, with each end's continuation
     /// poles, grown by <paramref name="tol"/>; the whole space where a continued weight isn't positive; null where every
     /// overhang is proved on its knot (<see cref="KnotContinuation.OnTheKnot(double, double, double, in Box, IEnumerable{Point3D}, double)"/>),
     /// for the caller to bound the range as OCCT does.
@@ -142,7 +142,7 @@ internal sealed class BSplineCurveBounds : CurveBounds.ICurveEvaluator
             box.Open(BoxSides.Whole, BoxOpening.Fallback("a continuation past its knots through a zero of its weight, which no finite box holds"));
             return box;
         }
-        // Each end on its knot where its overhang is proved to be rounding the growth holds (decision 12503)
+        // Each end on its knot where its overhang is proved to be rounding the growth holds (decision 2685)
         if (ends.TrueForAll(e => KnotContinuation.OnTheKnot(e.Part.A < first ? first : last, e.Part.A < first ? u2 : u1,
                                                             e.Part.A < first ? first - u1 : u2 - last, box, e.Poles, tol)))
         {

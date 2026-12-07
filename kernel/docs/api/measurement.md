@@ -21,7 +21,7 @@ public static class MeasureOperations   // extension members on Shape (and Edge,
     public static Point3D CentreOfArea(Shape shape, MassOptions? options = null);
     // BRepBndLib: Add, AddOptimal, AddOBB
     public static BoundingBox BoundingBox(Shape shape, bool optimal = false, bool useTriangulation = false);
-    // The box as far as it is known (decisions 5051, 5501): Known, Measured (to a tolerance), Enclosure or Unknown, with
+    // The box as far as it is known (decisions 2679, 2798): Known, Measured (to a tolerance), Enclosure or Unknown, with
     // the reason; kept with the shape
     public static ShapeBox CheckedBoundingBox(Shape shape, bool optimal = false, bool useTriangulation = false);
     public static OrientedBox OrientedBox(Shape shape, bool optimal = false);
@@ -33,7 +33,7 @@ public static class MeasureOperations   // extension members on Shape (and Edge,
     public static ImmutableArray<LineHit> Intersect(Shape shape, in Line3D line, double tolerance = Tolerances.Confusion);
     // How far along an edge, from one of its vertices, the point of its curve nearest a point lies, along the curve
     // (for any curve), more than the edge's length past its far end, less than nought back past the vertex; null where
-    // the edge has no curve (decision 12304: how much of an edge a 2D fillet or chamfer leaves)
+    // the edge has no curve (decision 2884: how much of an edge a 2D fillet or chamfer leaves)
     public static double? LengthAlong(this Edge edge, Vertex from, Point3D point);
 }
 
@@ -74,21 +74,21 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
 - A point's (a vertex's) distance to a face whose extrema OCCT samples (a B-spline or Bézier surface, a revolution or
   extrusion of a spline, an offset surface) is searched to the end: OCCT's grid can step over a narrow basin (a rational
   curve revolved about an axis it touches gave 2.14 for 0.00046), so the face is searched by branch and bound over its
-  parameters, with bounds from its poles, and a point nearer than OCCT's is put in place of OCCT's (decision 10601). A
+  parameters, with bounds from its poles, and a point nearer than OCCT's is put in place of OCCT's (decision 2735). A
   plane, cylinder, cone, sphere or torus, and a sweep of a line or conic, are solved in closed form and not searched.
   Where a face near enough to be nearer couldn't be searched to the end (its surface's derivatives can't be bounded, a
   periodic B-spline or an offset seen from between it and its basis, or the search didn't settle), the result carries
   the warning `measurement.distance-unproven` (`MeasureOperations.DistanceUnproven`), its value `found` the distance
-  returned, which is real, and `lower` the least it may be (decision 10602). An edge's or face's distance to a face is
-  OCCT's, not searched (decision 10605).
+  returned, which is real, and `lower` the least it may be (decision 2736). An edge's or face's distance to a face is
+  OCCT's, not searched (decision 2739).
 - `Allowance` is how far below `Value` the least distance may be, as the method that settled it proves (decision
-  11305): the deflection (at least 1e-7) where the near pairs are settled in closed form (two planes; lines and circles
+  2795): the deflection (at least 1e-7) where the near pairs are settled in closed form (two planes; lines and circles
   but two skew circles; a line or circle against a plane, cylinder or sphere, a line not parallel to a plane by its
   ends; a whole sphere; cylinders by their axes; coaxial cylinders and cones, and a cone a plane can't face; a point
   against a face; a thread's flanks, crests and roots, ruled helicoids of one screw, and the helices, edges, coaxial
   cylinders and cones and planes square to the axis that meet them, by the screw that carries them into themselves,
-  decision 11401), at least twice the model's tolerance (2e-7) where a solid was classified against (twice the solids'
-  largest edge or vertex tolerance where the value is within that, decision 11402), and up to a thousandth of the value
+  decision 2750), at least twice the model's tolerance (2e-7) where a solid was classified against (twice the solids'
+  largest edge or vertex tolerance where the value is within that, decision 2751), and up to a thousandth of the value
   where a pair is proved only to that share (free-form faces, spline edges, a cone against most things, two skew
   circles, whose extrema OCCT iterates to, a distance reached all along a curve; threads of other pitches, hands or
   axes). A Ø5.6 pin in a Ø6 hole: 0.2, allowance 2e-7. An M8 bolt in its tapped hole, built as Swarf builds them with
@@ -97,7 +97,7 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
 - A vertex of one shape inside a solid makes the distance 0, `IsInnerSolution` true, and the vertex the solution. OCCT
   classifies the vertices with a tolerance of 0.001, so one up to that far inside was given its distance to the
   boundary, up to 0.00099; a vertex within 0.001 of the boundary is now classified again at the model's tolerance
-  (1e-7, or an edge's or vertex's own where the point is within it), and inside by more is inside (decision 11302).
+  (1e-7, or an edge's or vertex's own where the point is within it), and inside by more is inside (decision 2792).
   One the classifier can't decide there gives its distance with `measurement.distance-unproven`, `lower` 0: the shapes
   may overlap.
 - An area or volume with a `Tolerance` (the default, 1e-6) is right to it on every face and in the whole: each face that
@@ -106,23 +106,23 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   integration breaks at every knot of the surface (an offset's, extrusion's or revolution's basis's too, whatever its
   continuity there), at points graded towards the ends of a rational span whose weights differ widely, and where a
   boundary crosses the surface's spans; and the whole is measured again ten times finer where the faces' differences from
-  the figures that confirmed them could add up to more than half the tolerance of it (decisions 2455, 2456, 5401 to
-  5403). A spline's short span (0.995 to 1 of a cubic, 1e-5 of a revolved polyline) or an extreme weight (1e8) was left
+  the figures that confirmed them could add up to more than half the tolerance of it (decisions 2455, 2456, 2978 to
+  2980). A spline's short span (0.995 to 1 of a cubic, 1e-5 of a revolved polyline) or an extreme weight (1e8) was left
   out of the figure before, by up to 79%. With `UseTriangulation`, a face that carries a mesh is measured on it and any
-  other as the tolerance says (decision 5404). Where nothing confirms a face, or a face's boundary can't be read, the forms
+  other as the tolerance says (decision 2981). Where nothing confirms a face, or a face's boundary can't be read, the forms
   that return a number throw an `ArithmeticException` whose `Diagnostic.FromException` is `measurement.unconfirmed`
   (`MeasureOperations.Unconfirmed`), naming the face and why, and `Measure(dimension, options)` returns that as a failed
   `Result<MassProperties>` (decision 2460). The kernel's checks fail on it, never pass. `Tolerance = 0` still asks for
   OCCT's fixed points, unchecked, which miss a short span or an extreme weight's turn as the integration did (a conic
-  of weight 1e8 measured 76% low; decision 5406).
+  of weight 1e8 measured 76% low; decision 2983).
 - Edge lengths along a parameter (`GCPnts_AbscissaPoint`) are on `EdgeCurve` (topology.md): `Length()`,
-  `ParameterAtLength`. They break at every knot of the curve as the integration does (decision 5409), and
+  `ParameterAtLength`. They break at every knot of the curve as the integration does (decision 2986), and
   `ParameterAtLength` gives a parameter within the range for any length that doesn't run past the end; a length past
   the end runs on along the curve, and where that search comes back within the curve it throws with
-  `MeasureOperations.LengthPastEnd` (`measurement.length-past-end`, a kernel failure; decision 5411). A spline's search
+  `MeasureOperations.LengthPastEnd` (`measurement.length-past-end`, a kernel failure; decision 2988). A spline's search
   may be held at its end, and then the end itself is returned: a length past the end isn't sure to land past it. So in
   Kerf.Modeling, `Edge.PositionAt` past 1 can give the end (its full round reads the end there). `TrimToLength` past
-  what the edge has beyond its start refuses with `measurement.length-past-end`, naming both lengths (decision 6009),
+  what the edge has beyond its start refuses with `measurement.length-past-end`, naming both lengths (decision 2970),
   where it gave the edge's whole rest, shorter than asked. From outside the range, or along a periodic curve, it walks as
   OCCT does.
 
@@ -138,13 +138,13 @@ BoundingBox box = part.BoundingBox(optimal: true);
 Console.WriteLine($"{box.Size.X} × {box.Size.Y} × {box.Size.Z}");
 ```
 
-A box Kerf can't give tightly is still a box (decision 12701): a face it can't bound is held by its loose box, or by the
+A box Kerf can't give tightly is still a box (decision 2977): a face it can't bound is held by its loose box, or by the
 whole space (±1e100) where nothing finite is proved (a damaged face with an edge it can't read, a spline continued
 through a zero of its weight). Where the box is read as a size, ask `CheckedBoundingBox`, which says what is known
-(decision 5051): `Known`, the box; `Enclosure`, a finite box that holds the shape but may be larger by an amount not
+(decision 2679): `Known`, the box; `Enclosure`, a finite box that holds the shape but may be larger by an amount not
 known; or `Unknown`, where no finite box is known to hold it (and for a face on a whole plane, which reaches infinity).
 `Reason` says why, with the code `measurement.box-fallback`. Where a face's box fell back, Kerf measures it from a fine
-mesh of that face (decision 5501): `Measured`, a size to within `Tolerance` on each side (the deflection the mesh is kept
+mesh of that face (decision 2798): `Measured`, a size to within `Tolerance` on each side (the deflection the mesh is kept
 to, about a ten-thousandth of the face's size), holding the shape, its `Reason` the note `measurement.box-measured` saying
 the tolerance and whether the mesh's distance from the surface is proven. It stays `Enclosure` or `Unknown` where the
 mesh fails, misses its deflection, or can't be kept to a hundredth of the face's size (its edges' tolerances raise the

@@ -35,7 +35,7 @@ public sealed class ShapeMesh
     public ReadOnlyMemory<float> Normals { get; }
     public ReadOnlyMemory<int> Triangles { get; }               // three indices per triangle
     public ReadOnlyMemory<float> EdgePoints { get; }            // every edge's polyline, x, y, z per point
-    public ReadOnlyMemory<float> Points { get; }                // the points the nodes are, each once (decision 4701)
+    public ReadOnlyMemory<float> Points { get; }                // the points the nodes are, each once (decision 2704)
     public ReadOnlyMemory<int> NodePoints { get; }              // each node's point
     public int PointCount { get; }
     public Point3D[] GetPoints();                               // the points in double precision
@@ -69,7 +69,7 @@ public readonly record struct Triangle(int A, int B, int C);   // 0-based
 - The flat buffers are the ones `MeshExtraction`/`MeshBuffers` build today for build123d.NET and Bento's viewer;
   `ShapeModels.Part` in Bento reads `Positions`, `Normals`, `Triangles` per face and `Points` per edge exactly so.
 
-## Points shared by topology, and the placement applied last (decision 4701)
+## Points shared by topology, and the placement applied last (decision 2704)
 
 A vertex of the shape is one point of its mesh, and so is each node along an edge, whichever faces meet there: each
 face's node of it holds the same numbers (`Positions`, `FaceMesh.GetNodes`), and is the same entry of `Points`
@@ -84,7 +84,7 @@ Before 0.10 each face's nodes were worked out through its own placement composed
 placements of their own (a Join of parts moved before it) rounded a point apart by about 1e-15 once the shape was turned:
 the mesh, and every file written from it, was open along those edges (Swarf's request 47).
 
-## Triangles on points: `TriangleMesh` (decision 4801)
+## Triangles on points: `TriangleMesh` (decision 2812)
 
 ```csharp
 public sealed class TriangleMesh
@@ -113,7 +113,7 @@ A triangle has three different corners: one with two corners at one point has no
 (3MF forbids it), so the constructor refuses it, naming the triangle, as it refuses an index out of range, a buffer
 whose length isn't a multiple of three, no triangle, or a coordinate that isn't finite (`ArgumentException`: a caller's
 mistake, not data to expect). Three corners in a line are kept. Data that may be wrong, a file's, goes through
-`TriangleMesh.Make` (decision 4805), a `Result`: a triangle with a repeated index or two corners of equal numbers is
+`TriangleMesh.Make` (decision 2816), a `Result`: a triangle with a repeated index or two corners of equal numbers is
 left out with `exchange.triangles-dropped`, and a coordinate that isn't finite (`exchange.not-finite`), one past 1e9
 (`exchange.out-of-range`) or a corner that isn't a point's (`exchange.malformed`) fails, with the readers' codes. The mesh never changes and is compared by reference.
 
@@ -123,7 +123,7 @@ faces and edges themselves, and the options it was meshed with. A mesh read from
 value disagreeing with itself. So a file's mesh is a `TriangleMesh`, and a shape's mesh converts to one
 (`ToTriangleMesh`), the triangles every writer wrote of it already; the other way is `Mesher.Mesh(mesh.ToFace())`.
 
-## A closed mesh as a solid, and its measures (decisions 3800 to 3805)
+## A closed mesh as a solid, and its measures (decisions 2802 to 2807)
 
 ```csharp
 public Result<Shape> ToSolid(MeshSolidOptions? options = null, CancellationToken cancellationToken = default);
@@ -161,12 +161,12 @@ against every face, minutes: that check's classifier is being given an index of 
 follow-up).
 
 A shape holding a mesh beside other things (an STL in a compound beside a part, one compound down, or a mesh split over
-several faces or glTF primitives) is read by one resolver, `MeshParts.Of(shape)` (decision 3806): every mesh-only face,
-at any depth, gathered into one mesh of shells in a containment tree (decision 3809): within one face (one object)
+several faces or glTF primitives) is read by one resolver, `MeshParts.Of(shape)` (decision 2808): every mesh-only face,
+at any depth, gathered into one mesh of shells in a containment tree (decision 2811): within one face (one object)
 shells are judged together; outward shells of different faces are separate solids whose volumes sum; an inward shell is
 checked against everything it meets and is the cavity of the smallest shell holding it; a shell facing against its depth
 is turned round, and one facing as its parent does within one object is `mesh.nested`; the rest of the shape beside
-(decisions 3806 to 3809). Distances, point classification, a line's crossings, projection and the STEP writer take
+(decisions 2808 to 2811). Distances, point classification, a line's crossings, projection and the STEP writer take
 each mesh as its solid too; BREP, STL, 3MF, glTF and OBJ keep its triangles. `TriangleMesh.MakeSolid` gives the solid
 with what merging did (`MeshSolid`); `mesh.faces-merged` is a warning only past `MergeWarningThreshold` (0.001). Every measure
 (`IntegrateArea`, `IntegrateVolume`, `MassProperties`, `Measure`, `CentreOfArea`), box (`BoundingBox` and
@@ -198,7 +198,7 @@ succeeds with these warnings:
 
 - `meshing.faces-not-meshed` (`Mesher.FacesNotMeshed`): some faces aren't meshed, named (`Shapes`, and their places
   among the shape's faces in the message). A face counts as not meshed whether or not a step of the mesher said so
-  (decision 5201): one it left without triangles in silence (the revolved offset of a cusp, whose grid gives no point),
+  (decision 2742): one it left without triangles in silence (the revolved offset of a cusp, whose grid gives no point),
   and one whose triangles all have no area though the face is wider than its deflection (its area more than the
   deflection asked times its length, the smaller of its mesh's extent and its box's diagonal). At a relative deflection
   the deflection asked is its share of the face's size, not the face's own deflection, which the mesher raises to its
@@ -209,8 +209,8 @@ succeeds with these warnings:
   no area is meshed as it is. A triangle has no area where its sides' cross product is under 1e-12 of its longest side
   squared: its corners lie on one line, or at one point.
 - `meshing.deflection-exceeded` (`Mesher.DeflectionExceeded`, decision 2071): some faces are, or may be, further from
-  their surfaces than the deflection. Every face's mesh is bounded once it's made, whatever its surface (decisions 10201,
-  10209, 10210): a plane's, a sphere's and a cylinder's triangles exactly, a cone's by a bound in closed form, any other
+  their surfaces than the deflection. Every face's mesh is bounded once it's made, whatever its surface (decisions 2860,
+  2868, 2869): a plane's, a sphere's and a cylinder's triangles exactly, a cone's by a bound in closed form, any other
   surface's by its points' distances on a grid over each triangle (2 by 2, then 4, 8 and 16 with the points projected
   onto the surface where that's needed to decide, and a small triangle still undecided halved up to three times more) plus the linear interpolation's error from the surface's second
   derivatives. Those are bounded in closed form on a torus; from the poles on a B-spline or a Bézier, rational or not,
@@ -237,7 +237,7 @@ foreach (Diagnostic d in meshed.Diagnostics.Where(d => d.Code == Mesher.Deflecti
 
 The writers that mesh a model (`Gltf.Write`, `ThreeMf.Write`, `Obj.Write`, `Stl.Write`) give the same warning in their
 results, one for each part with such faces, naming the part (`Face 2 of knob is …`); they mesh to a distance
-(decision 4702), at which no face has been met that exceeds it. `Render` of a shape and `ModelNode.ToScene`
+(decision 2705), at which no face has been met that exceeds it. `Render` of a shape and `ModelNode.ToScene`
 pass the mesh's warnings on.
 
 ## Examples

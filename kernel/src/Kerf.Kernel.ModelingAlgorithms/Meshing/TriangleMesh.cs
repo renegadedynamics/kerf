@@ -10,7 +10,7 @@ namespace Kerf.Meshing;
 
 /// <summary>
 /// Triangles on points, as a mesh file holds them: each point's x, y and z in double precision, and three point indices
-/// a triangle, from 0, wound counter-clockwise seen from outside (decision 4801). What <c>Stl.Read</c> gives, what a
+/// a triangle, from 0, wound counter-clockwise seen from outside (decision 2812). What <c>Stl.Read</c> gives, what a
 /// <c>ModelNode</c>'s mesh part holds, and what every mesh writer writes as it is; <see cref="ShapeMesh.ToTriangleMesh"/>
 /// gives a shape's mesh as one, and <see cref="ToFace"/> makes a face holding the triangles, for modelling with them.
 /// </summary>
@@ -51,12 +51,12 @@ public sealed partial class TriangleMesh
         _corners = corners;
     }
 
-    // The largest coordinate a mesh file holds and Kerf's readers take: Stl.MaxCoordinate's 1e9 (decision 4705), which
+    // The largest coordinate a mesh file holds and Kerf's readers take: Stl.MaxCoordinate's 1e9 (decision 2708), which
     // DataExchange holds; a test keeps the two the same
     internal const double MaxCoordinate = 1e9;
 
     /// <summary>
-    /// A mesh of data that may not be sound, a file's (decision 4805): as the constructor, but what a file can hold
+    /// A mesh of data that may not be sound, a file's (decision 2816): as the constructor, but what a file can hold
     /// wrongly is a failed or warned <see cref="Result{T}"/>, never an exception, with the codes Kerf's readers give. A
     /// triangle with a repeated index, or two corners of equal numbers (<c>-0</c> and <c>0</c> alike), has no area and is
     /// left out, said with <c>exchange.triangles-dropped</c> (its first <c>triangle</c>, from 1, and the <c>count</c>);

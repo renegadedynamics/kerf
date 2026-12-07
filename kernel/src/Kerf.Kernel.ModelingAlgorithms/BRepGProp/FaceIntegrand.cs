@@ -569,7 +569,7 @@ internal sealed class FaceIntegrand
         }
     }
 
-    // ---- Kerf: where the adaptive integration breaks its intervals (unit 15E15, decisions 2455 and 5401) ----
+    // ---- Kerf: where the adaptive integration breaks its intervals (unit 15E15, decisions 2455 and 2978) ----
     //
     // OCCT's SUIntSubs and UKnots give one interval to an offset, extrusion or revolution surface whatever its basis, and
     // LKnots breaks a boundary only at its own knots. Gauss points have no point inside a span they straddle that is short
@@ -584,7 +584,7 @@ internal sealed class FaceIntegrand
     public bool IsElementary => _surface.GetType() is Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus;
 
     /// <summary>
-    /// The number of Gauss points over the surface for the adaptive integration (decision 5402): <see cref="SIntOrder"/>, but
+    /// The number of Gauss points over the surface for the adaptive integration (decision 2979): <see cref="SIntOrder"/>, but
     /// for a swept or offset surface by its basis's degrees, as OCCT has it for a B-spline surface, where OCCT takes every
     /// such surface as of degree 2: on a quintic's extrusion its five points and four agreed 1e-6 from the area, ten times
     /// finer too.
@@ -600,7 +600,7 @@ internal sealed class FaceIntegrand
     }
 
     /// <summary>The U bounds of the surface's spans for the adaptive integration: <see cref="UKnots"/>, with every knot of
-    /// the surface or its basis and the graded breaks of its rational spans (decision 5401).</summary>
+    /// the surface or its basis and the graded breaks of its rational spans (decision 2978).</summary>
     public double[] IntegrationUKnots() => IntegrationKnots(isU: true);
 
     /// <summary>The V bounds of the surface's spans for the adaptive integration (see <see cref="IntegrationUKnots"/>).</summary>
@@ -637,7 +637,7 @@ internal sealed class FaceIntegrand
             return knots.AsSpan().ToArray();
         }
 
-        // Every knot and the rational spans' grades (decision 5401): a polynomial B-spline face's knots are UKnots already
+        // Every knot and the rational spans' grades (decision 2978): a polynomial B-spline face's knots are UKnots already
         return IntegrationSpans.Merge(knots.AsSpan(), SpansOf(isU));
     }
 
@@ -655,7 +655,7 @@ internal sealed class FaceIntegrand
     public bool LKnotsSuffice => IsElementary && _curve.GetType() is Line or Circle or Ellipse or Hyperbola or Parabola;
 
     /// <summary>
-    /// The bounds of the current boundary arc's subintervals for the adaptive integration (decision 5401): <see cref="LKnots"/>,
+    /// The bounds of the current boundary arc's subintervals for the adaptive integration (decision 2978): <see cref="LKnots"/>,
     /// the arc's own knots and graded rational spans, and the parameters where it crosses one of the surface's V spans, so
     /// that the boundary integral, which runs over V along the arc, breaks where the surface's parametrisation does.
     /// </summary>

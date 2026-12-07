@@ -4,7 +4,7 @@ namespace Kerf.Engine.Geometry.Bounds.Computation;
 
 /// <summary>
 /// The poles of one direction of a B-spline that act over a range of its parameter, as a run of pole indices that wraps
-/// round a periodic direction (K-40, decision 12401). The one way the bounds compute it, so a range across a periodic
+/// round a periodic direction (K-40, decision 2846). The one way the bounds compute it, so a range across a periodic
 /// direction's seam, or past its stored period, is bounded by the hull of its poles like any other range.
 /// </summary>
 /// <remarks>

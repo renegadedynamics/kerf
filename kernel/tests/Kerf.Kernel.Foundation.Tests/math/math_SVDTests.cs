@@ -251,7 +251,7 @@ public class math_SVDTest
     }
 
     // Upstream's 88cc61507b (#1616): a single row whose bidiagonalisation reaches a zero Givens pair. 8.0.1 divided 0 by 0
-    // there and the solution came back NaN; the rotation is now skipped (decision 6007). Upstream also asks that no
+    // there and the solution came back NaN; the rotation is now skipped (decision 2968). Upstream also asks that no
     // floating-point exception be raised, which .NET doesn't trap; the finite solution says the same.
     [Fact]
     public void SingleRowWithZeroRotation()

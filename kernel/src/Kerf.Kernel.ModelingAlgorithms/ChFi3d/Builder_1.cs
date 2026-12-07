@@ -302,7 +302,7 @@ internal partial class FilletBuilderBase
         }
         //  Modified by Sergey KHROMOV - Fri Dec 21 17:44:19 2001 Begin
         // if (BRep_Tool::Continuity(E1,F[0],F[1]) != GeomAbs_C0) {
-        // Upstream 3f3d32d9f3's isRegularEdge: a corner shallower than 0.1 radians is rounded too (decision 5803)
+        // Upstream 3f3d32d9f3's isRegularEdge: a corner shallower than 0.1 radians is rounded too (decision 2973)
         if (global::Kerf.Engine.Fillets.ChFi3d.IsRegularEdge(e1, f[0], f[1]))
         {
             //  Modified by Sergey KHROMOV - Fri Dec 21 17:44:21 2001 End
@@ -554,7 +554,7 @@ internal partial class FilletBuilderBase
         }
         //  Modified by Sergey KHROMOV - Fri Dec 21 17:46:22 2001 End
         // if(BRep_Tool::Continuity(Ec,ff1,ff2) != GeomAbs_C0) return 0;
-        // Upstream 3f3d32d9f3's isRegularEdge: a corner shallower than 0.1 radians is rounded too (decision 5803)
+        // Upstream 3f3d32d9f3's isRegularEdge: a corner shallower than 0.1 radians is rounded too (decision 2973)
         if (global::Kerf.Engine.Fillets.ChFi3d.IsRegularEdge(ec, ff1, ff2))
         {
             return false;
@@ -899,7 +899,7 @@ internal partial class FilletBuilderBase
     //=================================================================================================
 
     /// <summary>
-    /// Whether the edge has nothing to round, so that its being in no contour is right (Kerf's, decisions 5802 and 5803): it's
+    /// Whether the edge has nothing to round, so that its being in no contour is right (Kerf's, decisions 2972 and 2973): it's
     /// degenerate, or between two faces stored G1 or more, or tangent within <paramref name="angle"/> all along it, at least
     /// <see cref="global::Kerf.Engine.Fillets.ChFi3d.SmoothAngle"/>, by which ChFi3d chooses its edges. An edge of the shape in no
     /// contour that isn't so was passed over by ChFi3d with a corner there.

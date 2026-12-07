@@ -473,13 +473,13 @@ internal class ExtPRevS : Transient
         }
     }
 
-    /// <summary>Kerf (decision 6301): the nodes of the sample grid kept, where the extrema are sampled (<see cref="GenExtPS.GridNodes"/>).</summary>
+    /// <summary>Kerf (decision 2745): the nodes of the sample grid kept, where the extrema are sampled (<see cref="GenExtPS.GridNodes"/>).</summary>
     internal int GridNodes => _extPS.GridNodes;
 
     public bool IsDone => _done;
 
     /// <summary>
-    /// Kerf (decision 10601): whether the extrema are worked out in closed form (a line or a conic in a plane with the
+    /// Kerf (decision 2735): whether the extrema are worked out in closed form (a line or a conic in a plane with the
     /// axis), rather than sampled by Extrema_GenExtPS, which can miss a basin.
     /// </summary>
     internal bool IsAnalytic => _isAnalyticallyComputable;

@@ -235,7 +235,7 @@ internal class Builder
                     int nesting = componentTShape._compoundNesting + 1;
                     if (nesting > MaxCompoundNesting)
                     {
-                        // Kerf: in a read, the read is refused, not the entity whose shape this is (decision 7008)
+                        // Kerf: in a read, the read is refused, not the entity whose shape this is (decision 2892)
                         if (ReadLimitExceededException.InRead)
                         {
                             throw new ReadLimitExceededException(FormattableString.Invariant(
@@ -259,7 +259,7 @@ internal class Builder
                     if (leaves > MaxWalkLeaves)
                     {
                         // Kerf: in a read, the read is refused, not the entity whose shape this is: caught per entity, the
-                        // root went missing and the read said nothing was read, or gave the rest as read (decision 7008)
+                        // root went missing and the read said nothing was read, or gave the rest as read (decision 2892)
                         if (ReadLimitExceededException.InRead)
                         {
                             throw new ReadLimitExceededException(FormattableString.Invariant(

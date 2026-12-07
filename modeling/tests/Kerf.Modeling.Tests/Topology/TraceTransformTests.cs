@@ -1,5 +1,5 @@
 // What a step made is traced in that step's object after a transformation that keeps the step and builds new geometry
-// (a mirror, a scale, a turn with transform, a clean; decision 32714): Trace had answered none there, though "made by"
+// (a mirror, a scale, a turn with transform, a clean; decision 2757): Trace had answered none there, though "made by"
 // said the object made it.
 using Kerf.Geometry;
 using Ops = Kerf.Modeling.Operations;

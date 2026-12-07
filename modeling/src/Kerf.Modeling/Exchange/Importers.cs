@@ -19,9 +19,9 @@ public static class Importers
     /// The model of BREP data (OCCT's text format): a part, sketch or curve by its dimension, else an assembly leaf. Data
     /// that makes the read do more than <see cref="ImportLimits.MaxPlacementItems"/>, <see cref="ImportLimits.MaxWalkSteps"/>,
     /// <see cref="ImportLimits.MaxSubShapes"/> or <see cref="ImportLimits.MaxExpandedShapes"/> allow is refused with
-    /// <c>exchange.limit-exceeded</c>, before the work (the kernel's decisions 5100 to 5102, 6201), and the token is heard
+    /// <c>exchange.limit-exceeded</c>, before the work (the kernel's decisions 2693 to 2695, 2687), and the token is heard
     /// throughout. A root placed with a scale is made part of the geometry, with the kernel's warning
-    /// <c>exchange.root-scaled</c> (decision 6205).
+    /// <c>exchange.root-scaled</c> (decision 2691).
     /// </summary>
     public static Result<ModelShape> ImportBrep(Stream stream, ImportOptions? options = null, CancellationToken cancellationToken = default)
     {

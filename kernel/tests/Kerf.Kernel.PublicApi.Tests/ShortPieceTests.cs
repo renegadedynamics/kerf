@@ -7,7 +7,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// A piece of a periodic curve or surface too short for the kernel to resolve (decision 12001). OCCT's edge and face
+/// A piece of a periodic curve or surface too short for the kernel to resolve (decision 2859). OCCT's edge and face
 /// builders took a range shorter than <see cref="Tolerances.Parametric"/> (1e-9) for the whole period, so 5e-10 of a
 /// circle came back as the whole circle; the kernel refuses it with <c>construction.piece-too-short</c>, and a piece just
 /// longer, or one just short of the whole turn, is the piece asked for.

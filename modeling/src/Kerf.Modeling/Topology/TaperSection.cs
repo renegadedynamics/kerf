@@ -1,7 +1,7 @@
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The referee's own section of a tapered wire with corners (decision 3213): each edge offset exactly, trimmed where it
+/// The referee's own section of a tapered wire with corners (decision 2931): each edge offset exactly, trimmed where it
 /// meets the next, each corner found apart from both the kernel's offset and the ruled build's trims.
 /// </summary>
 /// <remarks>
@@ -13,7 +13,7 @@ namespace Kerf.Modeling;
 /// followed from the vertex as the offset grows, by Newton's method on the exact offsets, or where that can't follow it,
 /// by a scan of the signed distance between the two outwards from the vertex, refined where it comes near zero, each
 /// crossing settled by Newton's method, the one nearest the vertex along both edges kept. A
-/// free-form side carried past its end runs on round its end's circle of curvature (decision 3216). Where the section
+/// free-form side carried past its end runs on round its end's circle of curvature (decision 2936). Where the section
 /// can't be worked out (the offsets not meeting), the kernel's offset is the section, for a loft the fallback built.
 /// </remarks>
 internal sealed partial class TaperOutline
@@ -48,7 +48,7 @@ internal sealed partial class TaperOutline
         for (int k = 0; k < n; k++)
         {
             var (a, b) = (sides[k], sides[(k + 1) % n]);
-            // A rounded corner (decision 3226): the sides end at the vertex, and between them the points s from it, the arc
+            // A rounded corner (decision 2923): the sides end at the vertex, and between them the points s from it, the arc
             // about it of radius |s| from the one's normal to the other's, worked out here from the vertex and the two
             // normals alone
             if (rounds?[k] == true && s != 0)
@@ -216,7 +216,7 @@ internal sealed partial class TaperOutline
 
     // A free-form edge's corner: the crossing of the two exact offsets nearest the vertex along both edges, found apart
     // from the build. Along a's offset (carried a length on past its ends: a line or an arc as itself, a free-form edge
-    // round its end's circle of curvature, decision 3216), the signed distance to b's offset is sampled outwards from the vertex at ScanPoints, and wherever two
+    // round its end's circle of curvature, decision 2936), the signed distance to b's offset is sampled outwards from the vertex at ScanPoints, and wherever two
     // samples of one sign come within a step of zero the interval is sampled again eight times finer, up to four times,
     // as two crossings can lie closer than a step (the K3d review: a line meeting a dipping Bézier, its offsets crossing
     // 2.4e-3 apart where the steps were 0.05). Each crossing found is settled by Newton's method on the exact offsets, and

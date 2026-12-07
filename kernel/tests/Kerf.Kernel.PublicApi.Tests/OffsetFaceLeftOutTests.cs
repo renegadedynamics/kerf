@@ -13,7 +13,7 @@ namespace Kerf.Kernel.PublicApi.Tests;
 /// <summary>
 /// An offset that left a face's offset out and made a valid solid of a plausible size, which every other check passed: now
 /// <c>offset.face-left-out</c> (<see cref="OffsetOperations.FaceLeftOut"/>), naming the face, and <see cref="OffsetVolumes.CheckFaces"/>
-/// for a result made another way (decision 7601).
+/// for a result made another way (decision 2901).
 /// </summary>
 public class OffsetFaceLeftOutTests
 {

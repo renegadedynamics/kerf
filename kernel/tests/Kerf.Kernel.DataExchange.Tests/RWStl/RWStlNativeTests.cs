@@ -450,8 +450,8 @@ public class RWStlNativeTests(ITestOutputHelper output)
         }
     }
 
-    // Decisions 4802 and 4805 (STL read whole or refused, 24 November 2026; known differences recorded on Windows, 5 December,
-    // decision 5004), where native read in part: numbers.stl, whose vertex lines have letters after their numbers, is refused
+    // Decisions 2813 and 2816 (STL read whole or refused, 24 November 2026; known differences recorded on Windows, 5 December,
+    // decision 2992), where native read in part: numbers.stl, whose vertex lines have letters after their numbers, is refused
     // before anything is read (native read its first facet, and its shape failed StdFail_NotDone); OMF6391_box.stl cut at
     // 1,500 bytes, inside its sixth facet, gives the five whole facets (native kept the sixth, cut short); and
     // bug30109_a102.stl, its header counting 3 or 1,000 fewer triangles than it holds, is read as counted, a success, where
@@ -556,7 +556,7 @@ public class RWStlNativeTests(ITestOutputHelper output)
             {
                 Assert.Equal(0, anAbsent);
                 // the second of decision 1170's two lines is in ws OMF6391_box.stl, a block with more domains now; decision
-                // 1820's other line, numbers.stl's shape, is refused before its numbers are read now (decision 4802)
+                // 1820's other line, numbers.stl's shape, is refused before its numbers are read now (decision 2813)
                 Assert.Equal(1, anAttributed);
                 Assert.Equal(8, anIntendedStream);
                 Assert.Equal(5, anIntendedDomains);

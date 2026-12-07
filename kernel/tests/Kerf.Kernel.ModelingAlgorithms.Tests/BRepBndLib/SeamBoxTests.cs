@@ -152,11 +152,11 @@ public class SeamBoxTests(ITestOutputHelper output)
         Assert.Equal(1.0, box.CornerMin().X, 12);
     }
 
-    // Decision 12405: an offset of a ruled surface isn't bounded by its edges. The offset by 0.3 of a periodic cubic surface
+    // Decision 2850: an offset of a ruled surface isn't bounded by its edges. The offset by 0.3 of a periodic cubic surface
     // ruled across (degree 1 over one span in V), weights 0.01 to 100, over u from −0.6 to 0.6: bounded by its edges alone,
     // as its basis may be, its optimal box was 0.167 short in y. Its loose box holds it; its optimal box is now the surface's
-    // over its parameters, which holds it. AdjustFaceBox cut it back to its edges, 0.167 short again (decision 12403's gap);
-    // it now cuts a side only on proof that no interior critical point lies beyond the edges (decision 12701), so the box
+    // over its parameters, which holds it. AdjustFaceBox cut it back to its edges, 0.167 short again (decision 2848's gap);
+    // it now cuts a side only on proof that no interior critical point lies beyond the edges (decision 2977), so the box
     // holds the face
     [Fact]
     public void An_offset_of_a_ruled_surface_is_not_bounded_by_its_edges_alone()
@@ -205,8 +205,8 @@ public class SeamBoxTests(ITestOutputHelper output)
     // the 4880 boxes fell short: 1256 loose ones, every one over a range past the stored period and every Bézier part's, by
     // up to 1.5, and 144 faces' optimal boxes, by up to 10.4. Now no loose, geometric or edge box falls short; two gaps of
     // the optimal boxes are pinned case by case (SeamBoxKnownGaps): faces' boxes cut back by AdjustFaceBox, told by the path
-    // that made them (decision 12403's 118, closed by decision 12701 but for one whose boundary's search falls short), and
-    // optimal searches short at extreme weights (decision 12406). Any other short box fails, and so does a gap closed or a
+    // that made them (decision 2848's 118, closed by decision 2977 but for one whose boundary's search falls short), and
+    // optimal searches short at extreme weights (decision 2851). Any other short box fails, and so does a gap closed or a
     // new case in it
     [Fact]
     public void Every_spline_box_holds_its_points()
@@ -216,8 +216,8 @@ public class SeamBoxTests(ITestOutputHelper output)
         var failures = new List<string>();
         int checks = 0;
         // Two known gaps of the optimal boxes, left to K-40b and pinned case by case (SeamBoxKnownGaps): a face's box cut back
-        // by AdjustFaceBox (decision 12403), and the numerical search of a surface's or curve's own optimal box falling short
-        // at extreme weights (decision 12406). Every other short box, loose, geometric, edge or optimal, is a failure
+        // by AdjustFaceBox (decision 2848), and the numerical search of a surface's or curve's own optimal box falling short
+        // at extreme weights (decision 2851). Every other short box, loose, geometric, edge or optimal, is a failure
         // A gap's case is counted only where it is short by more than 1e-7 of its size: one shorter is at the level of rounding
         // (those seen were at most 6e-9 of their size; the least real gap is 4e-5), which differs by an ulp between machines
         // (Math.Pow, Sin, Cos), so it is tallied apart and reported, neither counted nor failed
@@ -258,7 +258,7 @@ public class SeamBoxTests(ITestOutputHelper output)
             => Check(what, new Box(box.Min, box.Max), points);
         // A face's optimal box: the search's gap where the surface's own optimal box over the face's parameters falls short
         // too; AdjustFaceBox's where that holds the face and AdjustFaceBox cut this box (the path that made it, not its shape:
-        // a box of the edges alone, decision 12405's mistake, looks the same); a failure otherwise
+        // a box of the edges alone, decision 2850's mistake, looks the same); a failure otherwise
         void CheckOptimal(string what, Face face, Surface surface, BoundingBox points)
         {
             checks++;
@@ -392,7 +392,7 @@ public class SeamBoxTests(ITestOutputHelper output)
         }
         // The known gaps, exactly: each case listed with a bound on its shortfall (a quarter more than its own), and as many as the
         // run takes of them. One closed, one more, or one falling further short fails, to be looked at (K-40b closes them;
-        // then take them out of this test and of decisions 12403 and 12406)
+        // then take them out of this test and of decisions 2848 and 2851)
         bool full = stride == 1;
         foreach (var (gap, known, kind) in new[] { (cutGap, SeamBoxKnownGaps.AdjustFaceBoxCuts, "a face's optimal box cut short by AdjustFaceBox"),
                                                    (searchGap, SeamBoxKnownGaps.OptimalSearches, "an optimal search short") })

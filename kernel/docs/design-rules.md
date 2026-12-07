@@ -291,7 +291,7 @@ process of its own (`DrawCaseProcess`, decisions 1699 to 1702):
 The process's own growth is the list of readings, 64 to 250 bytes a cycle, and with a 1 kB reading that can't fail. A
 retained box is 12 kB a cycle and a Boolean's result 11 kB, each surviving as objects of its own, so the steps agree
 to a kilobyte or two and the check fails at its third reading; a reading would have to be about 20 kB from what
-survived to let one pass (decision 9701). The reading is the collector's own count, made during the collection:
+survived to let one pass (decision 2801). The reading is the collector's own count, made during the collection:
 `GC.GetTotalMemory`, read after it, read more than survived, sometimes 8 to 10 kB more, which once let a kept box
 pass. Something small kept in a structure that grows in chunks is seen less surely: 1.4 kB strings appended to one
 list, which grows by up to 16 kB at a time, failed 7 thirty-cycle runs of 10 on macOS. Under about 1 kB a cycle may or may not

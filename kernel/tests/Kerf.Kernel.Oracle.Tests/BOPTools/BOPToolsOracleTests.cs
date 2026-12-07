@@ -45,7 +45,7 @@ public class BOPToolsOracleTests(ITestOutputHelper output)
         myComparisons++;
         if (Tape.PortOnly(theWhat, thePort, theNative))
         {
-            return; // a known item's: compared with its snapshot of the port's value, to the bit (decision 5006)
+            return; // a known item's: compared with its snapshot of the port's value, to the bit (decision 2994)
         }
         if (BitConverter.DoubleToInt64Bits(theNative) != BitConverter.DoubleToInt64Bits(thePort))
         {
@@ -142,7 +142,7 @@ public class BOPToolsOracleTests(ITestOutputHelper output)
     public void Context_projectors_match_native_projectors_initialised_alike()
     {
         var aRnd = new CountedRandom(64402);
-        // Known items (decision 5006): each runs its whole body in port-only mode, every comparison it makes of the port's
+        // Known items (decision 2994): each runs its whole body in port-only mode, every comparison it makes of the port's
         // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
         // where the recording's item ends; the items after it are compared as before
         Tape.KnownItem("Ball.brep face 16", new Tape.TapePoint(8280, 61514, 3343966972, 1687, 5280), KnownCauses.BoxesPastTheKnots);
@@ -198,7 +198,7 @@ public class BOPToolsOracleTests(ITestOutputHelper output)
                         Same(aNProj.NbPoints(), aPProj.NbPoints(), $"{aWhat} NbPoints");
                         // in a known item the distance and parameters are compared (with its snapshot) where the port's
                         // projection is done and has points: past its divergence native's answers are stand-ins, which
-                        // mustn't decide what is pinned (decision 5006); native is still asked as recorded
+                        // mustn't decide what is pinned (decision 2994); native is still asked as recorded
                         bool isBothDone = aNProj.IsDone() && aPProj.IsDone && aNProj.NbPoints() > 0 && aPProj.NbPoints() > 0;
                         if (Tape.IsPortOnly ? aPProj.IsDone && aPProj.NbPoints() > 0 : isBothDone)
                         {

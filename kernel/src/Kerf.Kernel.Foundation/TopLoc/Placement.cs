@@ -124,7 +124,7 @@ public readonly partial struct Placement : IEquatable<Placement>
     }
 
     /// <summary><c>this * Other</c>: the datums are concatenated, and powers of the same datum meeting at the join are added (dropped if they cancel).</summary>
-    /// <exception cref="ArgumentException">The powers added would pass what an item holds (decision 5106).</exception>
+    /// <exception cref="ArgumentException">The powers added would pass what an item holds (decision 2699).</exception>
     public readonly Placement Multiplied(in Placement other)
     {
         // prepend the chain Other in front of this
@@ -204,7 +204,7 @@ public readonly partial struct Placement : IEquatable<Placement>
         {
             if (other.FirstDatum() == head.FirstDatum())
             {
-                // Kerf: added in 64 bits, as an item holds 32 (decision 5106): OCCT wraps past it without a word
+                // Kerf: added in 64 bits, as an item holds 32 (decision 2699): OCCT wraps past it without a word
                 p = PowerOverflowException.Checked((long)p + head.FirstPower());
                 result.ToTail();
             }
@@ -336,7 +336,7 @@ public readonly partial struct Placement : IEquatable<Placement>
     }
 
     /// <summary>This location to the power pwr; the identity for 0, and negative powers invert.</summary>
-    /// <exception cref="ArgumentException">An item would be raised to a power past what it holds (decision 5106).</exception>
+    /// <exception cref="ArgumentException">An item would be raised to a power past what it holds (decision 2699).</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="power"/> is <see cref="int.MinValue"/> on a placement
     /// that isn't the identity, as no item holds that power's negation (the exception holds the engine's overflow, with the
     /// power as asked).</exception>
@@ -368,7 +368,7 @@ public readonly partial struct Placement : IEquatable<Placement>
         // optimisation when just one element
         if (_items.Tail().IsEmpty)
         {
-            // Kerf: multiplied in 64 bits, as an item holds 32 (decision 5106): OCCT wraps past it without a word
+            // Kerf: multiplied in 64 bits, as an item holds 32 (decision 2699): OCCT wraps past it without a word
             SListOfItemLocation result = new SListOfItemLocation();
             result.Construct(new ItemLocation(FirstDatum(), PowerOverflowException.Checked((long)FirstPower() * power)));
             return new Placement(result);
@@ -417,7 +417,7 @@ public readonly partial struct Placement : IEquatable<Placement>
 
     /// <summary>
     /// The first node of the chain, which identifies it (null for the identity): a key for memoising what depends only on
-    /// the chain's items, such as their number (Kerf, decision 5101: a read's counts of its walks).
+    /// the chain's items, such as their number (Kerf, decision 2694: a read's counts of its walks).
     /// </summary>
     internal readonly object? Chain => _items._node;
 

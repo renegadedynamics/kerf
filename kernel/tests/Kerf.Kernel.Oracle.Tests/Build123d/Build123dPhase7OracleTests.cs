@@ -43,22 +43,22 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
     /// <summary>Calls whose result is canonically identical only, where native repeats itself, by name, with the cause.</summary>
     private static readonly (string Prefix, string Cause)[] s_attributed = [];
 
-    // Decision 32710 (816b95c18..8a924d7cc; recorded as known on Windows, decision 5006): the offset's history names the
+    // Decision 2763 (816b95c18..8a924d7cc; recorded as known on Windows, decision 2994): the offset's history names the
     // caller's faces it keeps as walls, which native's leaves out. Each listed by the hash of its whole text, every history
     // line that differs (KnownDifferences); the words are beside each
     private static readonly Dictionary<string, string> s_keptWalls = new(StringComparer.Ordinal)
     {
-        // FaceTests.Thicken: square, normal down [Thicken]: the kept walls named modified (decision 32710): line 1:
+        // FaceTests.Thicken: square, normal down [Thicken]: the kept walls named modified (decision 2763): line 1:
         // '1:G[20]M[]' / '1:G[20]M[3]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3: '4:G[16]M[]' / '4:G[16]M[6r]'; line
         // 4: '5:G[18r]M[]' / '5:G[18r]M[7]'; line 5: '6:G[22]M[]' / '6:G[22]M[8]'; line 6: '7:G[23]M[]' / '7:G[23]M[9r]'; line
         // 7: '8:G[24]M[]' / '8:G[24]M[10]'; line 8: '9:G[25]M[]' / '9:G[25]M[11r]'; line 9: '10:G[26r]M[]' / '10:G[26r]M[12r]'
         ["08EC9C58C3C641EF"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
-        // FaceTests.Thicken: wave surface [Thicken]: the kept walls named modified (decision 32710): line 1: '1:G[20]M[]' /
+        // FaceTests.Thicken: wave surface [Thicken]: the kept walls named modified (decision 2763): line 1: '1:G[20]M[]' /
         // '1:G[20]M[3]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3: '4:G[16]M[]' / '4:G[16]M[6r]'; line 4: '5:G[18r]M[]'
         // / '5:G[18r]M[7]'; line 5: '6:G[22]M[]' / '6:G[22]M[8]'; line 6: '7:G[23]M[]' / '7:G[23]M[9r]'; line 7: '8:G[24]M[]'
         // / '8:G[24]M[10]'; line 8: '9:G[25]M[]' / '9:G[25]M[11r]'; line 9: '10:G[26r]M[]' / '10:G[26r]M[12r]'
         ["18B7E5156EE6D297"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
-        // InputsUnchangedTests: hollow [Hollow]: canonically the kept walls named modified (decision 32710): line 1:
+        // InputsUnchangedTests: hollow [Hollow]: canonically the kept walls named modified (decision 2763): line 1:
         // '3:G[1F917A259C9F7938088C569F7F2A279D]M[]' /
         // '3:G[1F917A259C9F7938088C569F7F2A279D]M[0E8205D2B106396BF8FF5E91A6ED0EF7r]'; line 2:
         // '5:G[831B0AA7B60817938C3B60E072B2CADAr]M[]' /
@@ -92,7 +92,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         // '30:G[C5D30ACB0652422ED3BB915A8A980C09]M[]' /
         // '30:G[C5D30ACB0652422ED3BB915A8A980C09]M[4AFA958B60D2BCB07096B48773886A38]'
         ["AD168C35838174CF"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
-        // InputsUnchangedTests: shell [Offset3D]: the kept walls named modified (decision 32710): line 1: '3:G[44]M[]' /
+        // InputsUnchangedTests: shell [Offset3D]: the kept walls named modified (decision 2763): line 1: '3:G[44]M[]' /
         // '3:G[44]M[20r]'; line 2: '5:G[]M[]' / '5:G[]M[19]'; line 3: '6:G[40]M[]' / '6:G[40]M[18r]'; line 5: '8:G[41r]M[]' /
         // '8:G[41r]M[22]'; line 6: '9:G[42]M[]' / '9:G[42]M[23r]'; line 7: '10:G[]M[]' / '10:G[]M[24r]'; line 10:
         // '13:G[56r]M[]' / '13:G[56r]M[3]'; line 11: '15:G[]M[]' / '15:G[]M[5r]'; line 12: '16:G[37r]M[]' / '16:G[37r]M[6]';
@@ -100,12 +100,12 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         // '20:G[]M[10]'; line 19: '23:G[61]M[]' / '23:G[61]M[13r]'; line 21: '26:G[39]M[]' / '26:G[39]M[17r]'; line 22:
         // '27:G[51r]M[]' / '27:G[51r]M[27]'; line 24: '30:G[43]M[]' / '30:G[43]M[30]'
         ["10062F2A0559603D"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
-        // InputsUnchangedTests: thicken face 0 [Thicken]: the kept walls named modified (decision 32710): line 1: '1:G[20]M[]'
+        // InputsUnchangedTests: thicken face 0 [Thicken]: the kept walls named modified (decision 2763): line 1: '1:G[20]M[]'
         // / '1:G[20]M[3]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3: '4:G[16]M[]' / '4:G[16]M[6r]'; line 4:
         // '5:G[18r]M[]' / '5:G[18r]M[7]'; line 5: '6:G[22]M[]' / '6:G[22]M[8]'; line 6: '7:G[23]M[]' / '7:G[23]M[9r]'; line 7:
         // '8:G[24]M[]' / '8:G[24]M[10]'; line 8: '9:G[25]M[]' / '9:G[25]M[11r]'; line 9: '10:G[26r]M[]' / '10:G[26r]M[12r]'
         ["13C1D14CDAA5C0BB"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
-        // OperationsGenericTests.Offset: BoxOffsetWithOpening >> [Offset3D]: the kept walls named modified (decision 32710):
+        // OperationsGenericTests.Offset: BoxOffsetWithOpening >> [Offset3D]: the kept walls named modified (decision 2763):
         // line 1: '3:G[44]M[]' / '3:G[44]M[20r]'; line 2: '5:G[46r]M[]' / '5:G[46r]M[19]'; line 3: '6:G[40r]M[]' /
         // '6:G[40r]M[18r]'; line 5: '8:G[41r]M[]' / '8:G[41r]M[22]'; line 6: '9:G[42r]M[]' / '9:G[42r]M[23r]'; line 7:
         // '10:G[48]M[]' / '10:G[48]M[24r]'; line 10: '13:G[51r]M[]' / '13:G[51r]M[3]'; line 11: '15:G[53r]M[]' /
@@ -114,7 +114,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         // '23:G[58]M[13r]'; line 21: '26:G[39r]M[]' / '26:G[39r]M[17r]'; line 22: '27:G[61r]M[]' / '27:G[61r]M[27]'; line 24:
         // '30:G[43]M[]' / '30:G[43]M[30]'
         ["571A714C006625EF"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
-        // OperationsGenericTests.Offset: BoxOffsetWithOpening top [Offset3D]: the kept walls named modified (decision 32710):
+        // OperationsGenericTests.Offset: BoxOffsetWithOpening top [Offset3D]: the kept walls named modified (decision 2763):
         // line 1: '3:G[44]M[]' / '3:G[44]M[20r]'; line 2: '5:G[46r]M[]' / '5:G[46r]M[19]'; line 3: '6:G[40r]M[]' /
         // '6:G[40r]M[18r]'; line 5: '8:G[41r]M[]' / '8:G[41r]M[22]'; line 6: '9:G[42r]M[]' / '9:G[42r]M[23r]'; line 7:
         // '10:G[48]M[]' / '10:G[48]M[24r]'; line 10: '13:G[51r]M[]' / '13:G[51r]M[3]'; line 11: '15:G[53r]M[]' /
@@ -123,60 +123,60 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         // '23:G[58]M[13r]'; line 21: '26:G[39r]M[]' / '26:G[39r]M[17r]'; line 22: '27:G[61r]M[]' / '27:G[61r]M[27]'; line 24:
         // '30:G[43]M[]' / '30:G[43]M[30]'
         ["3A6379E1EA3F9703"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
-        // OperationsPartTests.Thicken: ThickenBoth face 0 sign -1 [Thicken]: the kept walls named modified (decision 32710):
+        // OperationsPartTests.Thicken: ThickenBoth face 0 sign -1 [Thicken]: the kept walls named modified (decision 2763):
         // line 1: '1:G[20]M[]' / '1:G[20]M[3]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3: '4:G[16]M[]' /
         // '4:G[16]M[6r]'; line 4: '5:G[18r]M[]' / '5:G[18r]M[7]'; line 5: '6:G[22]M[]' / '6:G[22]M[8]'; line 6: '7:G[23]M[]' /
         // '7:G[23]M[9r]'; line 7: '8:G[24]M[]' / '8:G[24]M[10]'; line 8: '9:G[25]M[]' / '9:G[25]M[11r]'; line 9:
         // '10:G[26r]M[]' / '10:G[26r]M[12r]'
         ["1C03AE154B2E05C8"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
-        // OperationsPartTests.Thicken: ThickenBoth face 0 sign 1 [Thicken]: the kept walls named modified (decision 32710):
+        // OperationsPartTests.Thicken: ThickenBoth face 0 sign 1 [Thicken]: the kept walls named modified (decision 2763):
         // line 1: '1:G[20]M[]' / '1:G[20]M[3]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3: '4:G[16]M[]' /
         // '4:G[16]M[6r]'; line 4: '5:G[18r]M[]' / '5:G[18r]M[7]'; line 5: '6:G[22]M[]' / '6:G[22]M[8]'; line 6: '7:G[23]M[]' /
         // '7:G[23]M[9r]'; line 7: '8:G[24]M[]' / '8:G[24]M[10]'; line 8: '9:G[25]M[]' / '9:G[25]M[11r]'; line 9:
         // '10:G[26r]M[]' / '10:G[26r]M[12r]'
         ["9ADE4AD6147D1398"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
         // OperationsPartTests.Thicken: ThickenFaces rounded rectangle face 0 [Thicken]: the kept walls named modified
-        // (decision 32710): line 1: '1:G[28]M[]' / '1:G[28]M[3]'; line 2: '3:G[25r]M[]' / '3:G[25r]M[5r]'; line 4:
+        // (decision 2763): line 1: '1:G[28]M[]' / '1:G[28]M[3]'; line 2: '3:G[25r]M[]' / '3:G[25r]M[5r]'; line 4:
         // '5:G[26r]M[]' / '5:G[26r]M[7]'; line 5: '6:G[30]M[]' / '6:G[30]M[8]'; line 6: '7:G[31]M[]' / '7:G[31]M[9r]'; line 7:
         // '8:G[32]M[]' / '8:G[32]M[10]'; line 9: '10:G[34]M[]' / '10:G[34]M[12]'; line 11: '12:G[36]M[]' / '12:G[36]M[14]';
         // line 12: '13:G[37]M[]' / '13:G[37]M[15r]'; line 13: '14:G[38]M[]' / '14:G[38]M[16]'; line 15: '16:G[40r]M[]' /
         // '16:G[40r]M[18r]'; line 16: '17:G[41]M[]' / '17:G[41]M[19r]'; line 17: '18:G[42]M[]' / '18:G[42]M[20]'
         ["4FF466D6C3D26980"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
-        // OperationsPartTests.Thicken: ThickenFaces sphere face 0 [Thicken]: the kept walls named modified (decision 32710):
+        // OperationsPartTests.Thicken: ThickenFaces sphere face 0 [Thicken]: the kept walls named modified (decision 2763):
         // line 1: '1:G[3]M[]' / '1:G[3]M[11]'; line 2: '3:G[5r]M[]' / '3:G[5r]M[13r]'; line 3: '4:G[6]M[]' / '4:G[6]M[14r]';
         // line 4: '5:G[7]M[]' / '5:G[7]M[15]'; line 5: '6:G[8]M[]' / '6:G[8]M[16]'; line 6: '7:G[9]M[]' / '7:G[9]M[17]'
         ["671A4A64847E5B1B"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
         // OperationsPartTests.Thicken: ThickenSweptSurface both face 0 sign -1 [Thicken]: the kept walls named modified
-        // (decision 32710): line 1: '1:G[20r]M[]' / '1:G[20r]M[3r]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3:
+        // (decision 2763): line 1: '1:G[20r]M[]' / '1:G[20r]M[3r]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3:
         // '4:G[16]M[]' / '4:G[16]M[6r]'; line 5: '6:G[22]M[]' / '6:G[22]M[8]'; line 6: '7:G[23]M[]' / '7:G[23]M[9r]'; line 7:
         // '8:G[24]M[]' / '8:G[24]M[10]'
         ["C0762373E269F1FE"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
         // OperationsPartTests.Thicken: ThickenSweptSurface both face 0 sign 1 [Thicken]: the kept walls named modified
-        // (decision 32710): line 1: '1:G[20r]M[]' / '1:G[20r]M[3r]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3:
+        // (decision 2763): line 1: '1:G[20r]M[]' / '1:G[20r]M[3r]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3:
         // '4:G[16]M[]' / '4:G[16]M[6r]'; line 5: '6:G[22]M[]' / '6:G[22]M[8]'; line 6: '7:G[23]M[]' / '7:G[23]M[9r]'; line 7:
         // '8:G[24]M[]' / '8:G[24]M[10]'
         ["3F41E8F3A3F47F84"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
         // OperationsPartTests.Thicken: ThickenSweptSurface both face 1 sign -1 [Thicken]: the kept walls named modified
-        // (decision 32710): line 1: '1:G[20r]M[]' / '1:G[20r]M[3r]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 4:
+        // (decision 2763): line 1: '1:G[20r]M[]' / '1:G[20r]M[3r]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 4:
         // '5:G[18r]M[]' / '5:G[18r]M[7]'; line 7: '8:G[24]M[]' / '8:G[24]M[10]'; line 8: '9:G[25]M[]' / '9:G[25]M[11r]'; line
         // 9: '10:G[26r]M[]' / '10:G[26r]M[12r]'
         ["6417B03BC7D68A18"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
         // OperationsPartTests.Thicken: ThickenSweptSurface both face 1 sign 1 [Thicken]: the kept walls named modified
-        // (decision 32710): line 1: '1:G[20r]M[]' / '1:G[20r]M[3r]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 4:
+        // (decision 2763): line 1: '1:G[20r]M[]' / '1:G[20r]M[3r]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 4:
         // '5:G[18r]M[]' / '5:G[18r]M[7]'; line 7: '8:G[24]M[]' / '8:G[24]M[10]'; line 8: '9:G[25]M[]' / '9:G[25]M[11r]'; line
         // 9: '10:G[26r]M[]' / '10:G[26r]M[12r]'
         ["68DB1AE9F1AFE224"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
-        // OperationsPartTests.Thicken: ThickenSweptSurface face 0 [Thicken]: the kept walls named modified (decision 32710):
+        // OperationsPartTests.Thicken: ThickenSweptSurface face 0 [Thicken]: the kept walls named modified (decision 2763):
         // line 1: '1:G[20r]M[]' / '1:G[20r]M[3r]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3: '4:G[16]M[]' /
         // '4:G[16]M[6r]'; line 5: '6:G[22]M[]' / '6:G[22]M[8]'; line 6: '7:G[23]M[]' / '7:G[23]M[9r]'; line 7: '8:G[24]M[]' /
         // '8:G[24]M[10]'
         ["579EC5B72C3219FF"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
-        // OperationsPartTests.Thicken: ThickenSweptSurface face 1 [Thicken]: the kept walls named modified (decision 32710):
+        // OperationsPartTests.Thicken: ThickenSweptSurface face 1 [Thicken]: the kept walls named modified (decision 2763):
         // line 1: '1:G[20r]M[]' / '1:G[20r]M[3r]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 4: '5:G[18r]M[]' /
         // '5:G[18r]M[7]'; line 7: '8:G[24]M[]' / '8:G[24]M[10]'; line 8: '9:G[25]M[]' / '9:G[25]M[11r]'; line 9:
         // '10:G[26r]M[]' / '10:G[26r]M[12r]'
         ["174F9AEC557DD7D9"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
-        // Shape3DTests.Hollow: box open top and bottom [Hollow]: the kept walls named modified (decision 32710): line 1:
+        // Shape3DTests.Hollow: box open top and bottom [Hollow]: the kept walls named modified (decision 2763): line 1:
         // '3:G[42]M[]' / '3:G[42]M[20r]'; line 2: '5:G[44r]M[]' / '5:G[44r]M[19]'; line 3: '6:G[35r]M[]' / '6:G[35r]M[18r]';
         // line 4: '7:G[45r]M[]' / '7:G[45r]M[16]'; line 5: '8:G[34r]M[]' / '8:G[34r]M[22]'; line 6: '9:G[36r]M[]' /
         // '9:G[36r]M[23r]'; line 7: '10:G[46]M[]' / '10:G[46]M[24r]'; line 8: '11:G[47]M[]' / '11:G[47]M[25r]'; line 9:
@@ -188,7 +188,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         // '26:G[37r]M[17r]'; line 22: '27:G[63r]M[]' / '27:G[63r]M[27]'; line 23: '29:G[56]M[]' / '29:G[56]M[29r]'; line 24:
         // '30:G[41]M[]' / '30:G[41]M[30]'
         ["CEB162A3C803661C"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
-        // ShellTests.Thicken: extruded rectangle [Thicken]: the kept walls named modified (decision 32710): line 1:
+        // ShellTests.Thicken: extruded rectangle [Thicken]: the kept walls named modified (decision 2763): line 1:
         // '2:G[38]M[]' / '2:G[38]M[3]'; line 2: '4:G[44]M[]' / '4:G[44]M[5]'; line 3: '5:G[41r]M[]' / '5:G[41r]M[6]'; line 4:
         // '6:G[36]M[]' / '6:G[36]M[7r]'; line 5: '7:G[43]M[]' / '7:G[43]M[8r]'; line 6: '8:G[42]M[]' / '8:G[42]M[9r]'; line 7:
         // '9:G[34r]M[]' / '9:G[34r]M[10]'; line 8: '10:G[40r]M[]' / '10:G[40r]M[11r]'; line 9: '11:G[35]M[]' /
@@ -200,7 +200,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         // '26:G[59]M[]' / '26:G[59]M[27]'; line 23: '28:G[62r]M[]' / '28:G[62r]M[29r]'; line 24: '29:G[61]M[]' /
         // '29:G[61]M[30]'
         ["B6E0A66729AA491E"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
-        // SolidTests.OffsetOrientationTests: box -2 Arc [Offset3D]: the kept walls named modified (decision 32710): line 1:
+        // SolidTests.OffsetOrientationTests: box -2 Arc [Offset3D]: the kept walls named modified (decision 2763): line 1:
         // '3:G[44]M[]' / '3:G[44]M[20r]'; line 2: '5:G[]M[]' / '5:G[]M[19]'; line 3: '6:G[40]M[]' / '6:G[40]M[18r]'; line 5:
         // '8:G[41r]M[]' / '8:G[41r]M[22]'; line 6: '9:G[42]M[]' / '9:G[42]M[23r]'; line 7: '10:G[]M[]' / '10:G[]M[24r]'; line
         // 10: '13:G[56r]M[]' / '13:G[56r]M[3]'; line 11: '15:G[]M[]' / '15:G[]M[5r]'; line 12: '16:G[37r]M[]' /
@@ -208,7 +208,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         // '20:G[]M[]' / '20:G[]M[10]'; line 19: '23:G[61]M[]' / '23:G[61]M[13r]'; line 21: '26:G[39]M[]' / '26:G[39]M[17r]';
         // line 22: '27:G[51r]M[]' / '27:G[51r]M[27]'; line 24: '30:G[43]M[]' / '30:G[43]M[30]'
         ["282E94D8BC5D72CE"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
-        // SolidTests.OffsetOrientationTests: box -2 Intersection [Offset3D]: the kept walls named modified (decision 32710):
+        // SolidTests.OffsetOrientationTests: box -2 Intersection [Offset3D]: the kept walls named modified (decision 2763):
         // line 1: '3:G[44]M[]' / '3:G[44]M[20r]'; line 2: '5:G[46r]M[]' / '5:G[46r]M[19]'; line 3: '6:G[40r]M[]' /
         // '6:G[40r]M[18r]'; line 5: '8:G[41r]M[]' / '8:G[41r]M[22]'; line 6: '9:G[42r]M[]' / '9:G[42r]M[23r]'; line 7:
         // '10:G[48]M[]' / '10:G[48]M[24r]'; line 10: '13:G[51r]M[]' / '13:G[51r]M[3]'; line 11: '15:G[53r]M[]' /
@@ -217,7 +217,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         // '23:G[58]M[13r]'; line 21: '26:G[39r]M[]' / '26:G[39r]M[17r]'; line 22: '27:G[61r]M[]' / '27:G[61r]M[27]'; line 24:
         // '30:G[43]M[]' / '30:G[43]M[30]'
         ["BC65E994B931DB7D"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
-        // SolidTests.OffsetOrientationTests: box 2 Arc [Offset3D]: canonically the kept walls named modified (decision 32710):
+        // SolidTests.OffsetOrientationTests: box 2 Arc [Offset3D]: canonically the kept walls named modified (decision 2763):
         // line 1: '3:G[4E1F937F324CFD03B4F962E1B5009111]M[]' /
         // '3:G[4E1F937F324CFD03B4F962E1B5009111]M[8B6D2F75A08EFC54E5AA93B7751DCC46r]'; line 2:
         // '5:G[8A5EB3059F0C385D52978C52C6BE71DEr]M[]' /
@@ -251,7 +251,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         // '30:G[49C56B2D792D4BB5E6256747058A4865]M[]' /
         // '30:G[49C56B2D792D4BB5E6256747058A4865]M[5C6B2E208FB6D8A8E501FBE65C8498C7]'
         ["25C5AE1620CE30E4"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
-        // SolidTests.OffsetOrientationTests: box 2 Intersection [Offset3D]: the kept walls named modified (decision 32710):
+        // SolidTests.OffsetOrientationTests: box 2 Intersection [Offset3D]: the kept walls named modified (decision 2763):
         // line 1: '3:G[44]M[]' / '3:G[44]M[20r]'; line 2: '5:G[46r]M[]' / '5:G[46r]M[19]'; line 3: '6:G[37r]M[]' /
         // '6:G[37r]M[18r]'; line 5: '8:G[36r]M[]' / '8:G[36r]M[22]'; line 6: '9:G[38r]M[]' / '9:G[38r]M[23r]'; line 7:
         // '10:G[48]M[]' / '10:G[48]M[24r]'; line 10: '13:G[51r]M[]' / '13:G[51r]M[3]'; line 11: '15:G[53r]M[]' /
@@ -261,8 +261,8 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         // '30:G[43]M[]' / '30:G[43]M[30]'
         ["FB35BC486560BD6C"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
         // (SolidTests.OffsetOrientationTests: cup [Offset3D], whose kept walls were listed here, is a known item since decision
-        // 5301's straight mitre: compared with its snapshot, its history among it)
-        // TopologyReferenceTests: hollow [Hollow]: the kept walls named modified (decision 32710): line 1: '3:G[44]M[]' /
+        // 2893's straight mitre: compared with its snapshot, its history among it)
+        // TopologyReferenceTests: hollow [Hollow]: the kept walls named modified (decision 2763): line 1: '3:G[44]M[]' /
         // '3:G[44]M[20r]'; line 2: '5:G[]M[]' / '5:G[]M[19]'; line 3: '6:G[40]M[]' / '6:G[40]M[18r]'; line 5: '8:G[41r]M[]' /
         // '8:G[41r]M[22]'; line 6: '9:G[42]M[]' / '9:G[42]M[23r]'; line 7: '10:G[]M[]' / '10:G[]M[24r]'; line 10:
         // '13:G[56r]M[]' / '13:G[56r]M[3]'; line 11: '15:G[]M[]' / '15:G[]M[5r]'; line 12: '16:G[37r]M[]' / '16:G[37r]M[6]';
@@ -270,7 +270,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         // '20:G[]M[10]'; line 19: '23:G[61]M[]' / '23:G[61]M[13r]'; line 21: '26:G[39]M[]' / '26:G[39]M[17r]'; line 22:
         // '27:G[51r]M[]' / '27:G[51r]M[27]'; line 24: '30:G[43]M[]' / '30:G[43]M[30]'
         ["9190957FD13D9232"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
-        // TopologyReferenceTests: thicken_face [Thicken]: the kept walls named modified (decision 32710): line 1: '1:G[20]M[]'
+        // TopologyReferenceTests: thicken_face [Thicken]: the kept walls named modified (decision 2763): line 1: '1:G[20]M[]'
         // / '1:G[20]M[3]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3: '4:G[16]M[]' / '4:G[16]M[6r]'; line 4:
         // '5:G[18r]M[]' / '5:G[18r]M[7]'; line 5: '6:G[22]M[]' / '6:G[22]M[8]'; line 6: '7:G[23]M[]' / '7:G[23]M[9r]'; line 7:
         // '8:G[24]M[]' / '8:G[24]M[10]'; line 8: '9:G[25]M[]' / '9:G[25]M[11r]'; line 9: '10:G[26r]M[]' / '10:G[26r]M[12r]'
@@ -284,7 +284,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         public readonly List<string> Differences = [];
         public readonly List<string> AttributedCases = [];
 
-        // decision 32710's kept walls, each with every line of the histories that differs, checked exactly (decision 5006)
+        // decision 2763's kept walls, each with every line of the histories that differs, checked exactly (decision 2994)
         public readonly List<string> KeptWalls = [];
         public readonly List<string> Failures = [];
     }
@@ -305,7 +305,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
     [Fact]
     public void Build123d_phase7_operations_as_native()
     {
-        // Known items (decision 5006): each runs its whole body in port-only mode, every comparison it makes of the port's
+        // Known items (decision 2994): each runs its whole body in port-only mode, every comparison it makes of the port's
         // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
         // where the recording's item ends; the items after it are compared as before
         Tape.KnownItem("call 7: SolidTests.OffsetOrientationTests: cup", new Tape.TapePoint(64161, 582296, 816868805, 62480, 0), KnownCauses.StraightMitre);
@@ -371,7 +371,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
             return;
         }
         // in a known item the history is compared (with its snapshot) where the port gave a result: past its divergence
-        // native's result is a stand-in, which mustn't decide what is pinned (decision 5006); native is still asked as recorded
+        // native's result is a stand-in, which mustn't decide what is pinned (decision 2994); native is still asked as recorded
         bool isNativeNull = aN.Result is null || aN.Result.IsNull();
         if (Tape.IsPortOnly ? aP.Result is not Shape { IsNull: false } : isNativeNull)
         {
@@ -393,7 +393,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
     {
         theMatch = Match.Bytes;
         // in a known item, the port's error, status and result are compared with its snapshot, and the comparisons after go
-        // on as if they were native's (decision 5006)
+        // on as if they were native's (decision 2994)
         if (Tape.PortOnly(theWhat + " result", $"{thePErr ?? "no error"}; {thePStatus}; {(thePText.Length == 0 ? "no result" : Tape.TextOf(thePText))}",
                           $"{theNErr ?? "no error"}; {theNStatus}; {(theNText.Length == 0 ? "no result" : Tape.TextOf(theNText))}",
                           theNErr == thePErr && theNStatus == thePStatus && (theNText.Length == 0) == (thePText.Length == 0)
@@ -555,7 +555,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
     private static void CompareHistories(Tally theTally, string theWhat, string theNHistory, string theNText, string thePHistory, string thePText,
                                          Match theMatch)
     {
-        // in a known item, whether there is a history to compare is the port's answer (decision 5006)
+        // in a known item, whether there is a history to compare is the port's answer (decision 2994)
         if (thePHistory.Length == 0 && (Tape.IsPortOnly || theNHistory.Length == 0))
         {
             return;
@@ -563,7 +563,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         theTally.Histories++;
         if (Tape.PortOnly(theWhat + " history", Tape.TextOf(thePHistory), Tape.TextOf(theNHistory), theNHistory == thePHistory))
         {
-            return; // a known item's, compared with its snapshot of the port's own (decision 5006)
+            return; // a known item's, compared with its snapshot of the port's own (decision 2994)
         }
         if (theMatch == Match.Geometric)
         {
@@ -615,7 +615,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
     {
         if (theCall.Post != P7Post.None)
         {
-            // the finishing step takes native's result in both: past a known item's divergence that is a stand-in (decision 5006)
+            // the finishing step takes native's result in both: past a known item's divergence that is a stand-in (decision 2994)
             Tape.NeedsNative($"build123d.NET's {theCall.Post} of native's result");
         }
         if (theCall.Post == P7Post.None || (theCall.Post == P7Post.SewSides ? theN.Left is null : theN.Result is null || theN.Result.IsNull()))

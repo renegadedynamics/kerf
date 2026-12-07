@@ -8,7 +8,7 @@ namespace Kerf.Engine.Construction.Surfaces;
 
 /// <summary>
 /// Kerf: the length along a curve from its start, with its first two derivatives and its inverse, for a sweep that runs
-/// through its sections by length rather than by the path's parameter (decision 11801).
+/// through its sections by length rather than by the path's parameter (decision 2917).
 /// </summary>
 /// <remarks>
 /// The curve's range is cut at its C2 breaks and each piece into eight, and each piece's length taken by 10-point

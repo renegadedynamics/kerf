@@ -1,4 +1,4 @@
-// A tapered extrusion shelled exactly, with no 3D offset (decision 3220): the shell's other side is the taper's own sides
+// A tapered extrusion shelled exactly, with no 3D offset (decision 2940): the shell's other side is the taper's own sides
 // moved, which are the taper itself carried on past its ends and moved along the extrusion by t / sin α. Each volume here
 // is checked against a reference worked out apart from Kerf: each section's area by Green's theorem on its exact outline
 // (the profile's edges offset by hand, each corner where two offsets cross), integrated over the height.
@@ -119,14 +119,14 @@ public class TaperHollowTests
     private static void Volume(double made, double expected, double within = 1e-8) =>
         Assert.True(Math.Abs(made - expected) <= within * Math.Abs(expected), $"{made:R} against {expected:R}");
 
-    // ---- Decision 3214's two exceptions, now built ----
+    // ---- Decision 2932's two exceptions, now built ----
 
     [Theory]
     [InlineData(0.5)]
     [InlineData(0.05)]
     public void The_Bezier_arch_shells_inwards_with_the_intersection_join(double t)
     {
-        // The kernel's 3D offset with sharp joins failed here (decision 3220), as it does on the arch's straight prism
+        // The kernel's 3D offset with sharp joins failed here (decision 2940), as it does on the arch's straight prism
         var arch = TaperProfiles.Arch();
         var part = Tapered(arch, 4, 20);
         var shelled = Shelled(part, Top(part, arch, 4), -t, Kind.Intersection);
@@ -149,7 +149,7 @@ public class TaperHollowTests
     [InlineData(-5, 0.05, Kind.Arc)]
     public void A_line_meeting_an_arc_nearly_tangent_shells_with_either_join(double taper, double t, Kind kind)
     {
-        // The kernel's offset failed result.invalid at 5° with the arc join and at −5° with both (decision 3214), and with the
+        // The kernel's offset failed result.invalid at 5° with the arc join and at −5° with both (decision 2932), and with the
         // intersection join at 5° gave 180.59408, 2.5e-3 short (occt-issues.md)
         var face = LineArc(1e-3);
         var part = Tapered(face, 4, taper);
@@ -247,7 +247,7 @@ public class TaperHollowTests
     [InlineData(30, 2)]
     public void A_corner_rounded_by_a_cone_about_the_vertical_takes_the_room_its_true_offset_does(double taper, double height)
     {
-        // The shared round as a taper's own rounded corner would use it (decision 3220's note): a square corner at the
+        // The shared round as a taper's own rounded corner would use it (decision 2940's note): a square corner at the
         // origin, its sides along +x and +y, widened by d = z·tan α at height z. Its true offset rounds the corner with an
         // arc of radius d about the vertex, so the room between that and the sharp corner is d²·(1 − π/4) at each height,
         // tan² α·H³·(1 − π/4)/3 in all; the round face is a cone
@@ -289,7 +289,7 @@ public class TaperHollowTests
     {
         // The self-attack's two: the O's hole meets its outline near the far end of the taper carried on, which the volume
         // alone missed; the a's meets its outline before a side of its own shrinks away, which was said instead, with a
-        // limit that didn't keep it (decision 3223)
+        // limit that didn't keep it (decision 2920)
         var glyph = TaperProfiles.Letters(letter)[0];
         var part = Tapered(glyph, 1, 1);
         var top = Top(part, glyph, 1);
@@ -311,7 +311,7 @@ public class TaperHollowTests
         Assert.Equal(Kerf.Offsets.OffsetOperations.TooLarge, refused.Error!.Code);
     }
 
-    // ---- A taper whose hole meets its outline (decision 3217, amended) ----
+    // ---- A taper whose hole meets its outline (decision 2937, amended) ----
 
     [Theory]
     [InlineData(5, 0.25)]

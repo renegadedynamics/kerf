@@ -102,7 +102,7 @@ internal sealed class SurfaceSweep
     /// <summary>
     /// As <see cref="SetDomain(double, double, double, double)"/>, with w running from SectionFirst to SectionLast in
     /// proportion to the length along the location law's curve rather than to v, where <paramref name="byLength"/> (Kerf,
-    /// decision 11801). A law with no curve, and a special case built in closed form (a line, along which the two agree),
+    /// decision 2917). A law with no curve, and a special case built in closed form (a line, along which the two agree),
     /// keep the proportion to v.
     /// </summary>
     public void SetDomain(double locFirst, double locLast, double sectionFirst, double sectionLast, bool byLength)
@@ -263,7 +263,7 @@ internal sealed class SurfaceSweep
                 ApproxSurface convertApprox = new ApproxSurface(_surface, theTol, theUCont,
                                                                                         theVCont, degU, degV, nmax,
                                                                                         thePrec);
-                // Kerf (decision 11303): the C1 surface only where it is within its tolerance, as its error is then said to
+                // Kerf (decision 2793): the C1 surface only where it is within its tolerance, as its error is then said to
                 // be that tolerance; otherwise the swept surface is kept, as OCCT keeps it when there's no approximation
                 if (convertApprox.IsWithin)
                 {

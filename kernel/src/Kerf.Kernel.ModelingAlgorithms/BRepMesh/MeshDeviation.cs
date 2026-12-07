@@ -7,7 +7,7 @@ namespace Kerf.Engine.Meshing;
 
 /// <summary>
 /// Kerf: how far a face's mesh is from its surface, bounded on the triangles themselves, whatever algorithm made them
-/// (decisions 10201 and 10209). OCCT's control measures the surface's distance from each triangle's plane at the triangle's
+/// (decisions 2860 and 2868). OCCT's control measures the surface's distance from each triangle's plane at the triangle's
 /// middle in parameters and its links' midpoints, which isn't the mesh's distance from the surface: a B-spline extrusion
 /// meshed at 0.001 was 0.0107 from its surface, and the control's own figure, 0.0133, was never reported.
 /// </summary>
@@ -27,7 +27,7 @@ namespace Kerf.Engine.Meshing;
 /// d at its corners plus the linear interpolation's error, (|S_uu| Δu² + 2 |S_uv| Δu Δv + |S_vv| Δv²) / 8 over the
 /// small triangle's spans Δu and Δv in the parameters: so no point of T is further from the surface than that. The second
 /// derivatives are bounded in closed form on a torus (R + r, r and r), and from the poles on a B-spline or a Bézier, or an
-/// extrusion or a revolution of a line or of one (<see cref="PoleBounds"/>, decision 10210). On another surface, an offset
+/// extrusion or a revolution of a line or of one (<see cref="PoleBounds"/>, decision 2869). On another surface, an offset
 /// among them, each is the largest at the triangle's corners and middle, doubled: that bound holds wherever a second
 /// derivative over a triangle is within twice the largest sampled, which isn't proven, and the face's measure says so. A
 /// triangle whose bound passes the limit is divided again at 8 and 16, each point now projected to its foot on the surface
@@ -36,7 +36,7 @@ namespace Kerf.Engine.Meshing;
 /// </para>
 /// <para>
 /// A face's bound is the largest of its triangles'. The furthest point said beside it is one footed: its offset from the
-/// surface square to it there, so its distance from the surface near it (decision 10210). A point whose foot wasn't found
+/// surface square to it there, so its distance from the surface near it (decision 2869). A point whose foot wasn't found
 /// is kept apart, as only at most its distance from a point of the surface.
 /// </para>
 /// </remarks>
@@ -79,7 +79,7 @@ internal static class MeshDeviation
             _ => default,
         };
         // The second derivatives' bounds on a torus, in closed form (|S_uu| ≤ R + r, |S_vv| = r, |S_uv| ≤ r); on a B-spline,
-        // a Bézier, or an extrusion or revolution of one, from the poles (decision 10210); elsewhere sampled, each node's once
+        // a Bézier, or an extrusion or revolution of one, from the poles (decision 2869); elsewhere sampled, each node's once
         Curvatures? torus = kind == SurfaceKind.Torus
             ? new Curvatures(surface.Torus().MajorRadius + surface.Torus().MinorRadius, surface.Torus().MinorRadius, surface.Torus().MinorRadius)
             : null;

@@ -112,7 +112,7 @@ internal sealed class Modifier
         var mve = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
         var mef = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
         // Kerf: the walks hear the cancellation in force, as each visits every place of every sub-shape, half a second for
-        // a STEP copy at the expansion bound (decision 7006)
+        // a STEP copy at the expansion bound (decision 2890)
         Exploration.MapShapesAndAncestors(_shape, ShapeType.Vertex, ShapeType.Edge, mve, hearCancel: true);
         Exploration.MapShapesAndAncestors(_shape, ShapeType.Edge, ShapeType.Face, mef, hearCancel: true);
 
@@ -157,7 +157,7 @@ internal sealed class Modifier
 
         for (int ii = 0; ii < mef.Count; ii++)
         {
-            Cancellation.ThrowIfRequested(); // Kerf: decision 7006
+            Cancellation.ThrowIfRequested(); // Kerf: decision 2890
             Edge curE = ShapeCasts.Edge(mef.KeyAt(ii));
             Edge newE = ShapeCasts.Edge(_map.GetValue(curE));
             if (!curE.IsSame(newE))
@@ -232,7 +232,7 @@ internal sealed class Modifier
         if (!_map.ContainsKey(s))
         {
             // Kerf: the map of every placed sub-shape is made before anything is checked, a third of a second for a STEP
-            // copy at the expansion bound: it hears the cancellation in force every 4,096 sub-shapes (decision 7006)
+            // copy at the expansion bound: it hears the cancellation in force every 4,096 sub-shapes (decision 2890)
             if ((++_put & 0xFFF) == 0)
             {
                 Cancellation.ThrowIfRequested();
@@ -261,7 +261,7 @@ internal sealed class Modifier
             return !s.IsSame(result);
         }
         // Kerf: each sub-shape rebuilt hears the cancellation in force, as a copy of a large shape (a STEP mapped item
-        // placed with a scale, decision 2452) takes seconds and no progress range is given (Swarf's request 70, decision 7006)
+        // placed with a scale, decision 2452) takes seconds and no progress range is given (Swarf's request 70, decision 2890)
         Cancellation.ThrowIfRequested();
         bool rebuild = false, revWires = false;
         Orientation resOr = Forward;
@@ -696,7 +696,7 @@ internal sealed class Modifier
         BrepBuilder bb = new BrepBuilder();
         for (int i = 0; i < mve.Count; i++)
         {
-            Cancellation.ThrowIfRequested(); // Kerf: decision 7006
+            Cancellation.ThrowIfRequested(); // Kerf: decision 2890
             // fill MyMap only with vertices with NewPoint == true
             Vertex v = ShapeCasts.Vertex(mve.KeyAt(i));
             bool isNewP = m.NewPoint(v, out Point3D pnt, out double toler);
@@ -721,7 +721,7 @@ internal sealed class Modifier
         NewCurveInfo nCinfo = new NewCurveInfo();
         for (int i = 0; i < mef.Count; i++)
         {
-            Cancellation.ThrowIfRequested(); // Kerf: decision 7006
+            Cancellation.ThrowIfRequested(); // Kerf: decision 2890
             Edge e = ShapeCasts.Edge(mef.KeyAt(i));
             bool isNewCur = m.NewCurve(e, out Curve3D? curve, out Placement location, out double toler);
             if (isNewCur)
@@ -738,11 +738,11 @@ internal sealed class Modifier
     private void FillNewSurfaceInfo(Modification m)
     {
         var mf = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(_shape, ShapeType.Face, mf, hearCancel: true); // Kerf: decision 7006
+        Exploration.MapShapes(_shape, ShapeType.Face, mf, hearCancel: true); // Kerf: decision 2890
         NewSurfaceInfo nSinfo = new NewSurfaceInfo();
         for (int i = 0; i < mf.Count; i++)
         {
-            Cancellation.ThrowIfRequested(); // Kerf: decision 7006
+            Cancellation.ThrowIfRequested(); // Kerf: decision 2890
             Face f = ShapeCasts.Face(mf[i]);
             bool isNewSur = m.NewSurface(f,
                                          out Surface? surface,
@@ -808,7 +808,7 @@ internal sealed class Modifier
 
         for (int i = 0; i < mve.Count; i++)
         {
-            Cancellation.ThrowIfRequested(); // Kerf: decision 7006
+            Cancellation.ThrowIfRequested(); // Kerf: decision 2890
             Vertex v = ShapeCasts.Vertex(mve.KeyAt(i));
             Vertex newV = ShapeCasts.Vertex(_map.GetValue(v));
             if (newV.IsNull)

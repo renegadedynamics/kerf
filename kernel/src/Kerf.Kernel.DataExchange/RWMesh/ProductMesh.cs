@@ -59,7 +59,7 @@ internal sealed class ProductMesh
     /// </summary>
     /// <remarks>
     /// With <paramref name="toShareNodes"/>, faces meeting at an edge share that edge's nodes (Kerf, decisions 2191 and
-    /// 4701, <see cref="SharedPoints"/>, as the public mesh shares them): a node of an edge (or a vertex) is one point of
+    /// 2704, <see cref="SharedPoints"/>, as the public mesh shares them): a node of an edge (or a vertex) is one point of
     /// the part, taken from the first face meeting it, and every face's copy of it is that point, not a copy placed by the
     /// face's own location (which can differ in the last digits, so that a slicer, joining only identical vertices, reads
     /// the mesh as open there). Triangles left with two corners the same (zero area, at a degenerate edge) are dropped. A

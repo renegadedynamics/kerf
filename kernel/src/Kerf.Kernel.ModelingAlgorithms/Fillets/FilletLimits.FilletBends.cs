@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Fillets;
 
 /// <summary>
-/// How large a fillet's radius can be where its edge bends in a plane beside it (decision 5804), as a chamfer's length can
+/// How large a fillet's radius can be where its edge bends in a plane beside it (decision 2974), as a chamfer's length can
 /// (decision 1985). A rolling ball touches the plane at the edge stepped in square to itself by its contact there, the radius
 /// times the corner's rate: along a convex circle of radius ρ, with the plane on the centre's side, that's the circle of
 /// ρ − r·k, which closes to the centre at r·k = ρ; past it there is no ball that touches both faces along the edge, and the
@@ -122,7 +122,7 @@ internal static partial class FilletLimits
     }
 
     /// <summary>
-    /// How a fillet stands against the bends of its contours, each contour judged by its own radius (decision 5804, review 1): the
+    /// How a fillet stands against the bends of its contours, each contour judged by its own radius (decision 2974, review 1): the
     /// largest of its specs', at either end where it varies. Past a contour's tightest bend by more than its band, a refusal; within
     /// the band above it, a constant radius is taken as the limit (as a face's width's, decision 1898), as ChFi3d is right there
     /// and wrong at the band's edge; a radius that varies or differs along the contour isn't, and is refused past the limit.

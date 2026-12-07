@@ -7,7 +7,7 @@ using System.Globalization;
 namespace Kerf.Kernel.Tests;
 
 /// <summary>
-/// Ends a process a test started for a case of its own when the test process that started it has gone (decision 11304).
+/// Ends a process a test started for a case of its own when the test process that started it has gone (decision 2794).
 /// The reliability scenarios and the corpus's cases run in processes of their own, each with a time limit kept by the
 /// test that waits for it; when that test's process goes first (killed at the run's hang limit, crashed, or stopped by
 /// hand), nothing keeps the limit, and a case that spins or overflows its heap runs on with nothing to report to, as

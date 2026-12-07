@@ -253,7 +253,7 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
     /// the face is refused as invalid or the box holds it: a box short by 13,000 times the tolerance, silently, is neither.
     /// </summary>
     /// <remarks>
-    /// Closed by decision 12505: where AdjustFaceBox cuts a side back to the edges, it reads each edge's pcurve on the
+    /// Closed by decision 2747: where AdjustFaceBox cuts a side back to the edges, it reads each edge's pcurve on the
     /// sphere as well as its 3D curve.
     /// </remarks>
     [Fact]
@@ -335,7 +335,7 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
     /// 3D curves part from their pcurves by up to 3e-5, at tolerances of 7.4e-3 to 1e-2, and whose one pcurve dips past the
     /// surface's knot at v = 0 to −1.4e-4. AdjustFaceBox cut the optimal box's upper y back to its edges' 3D curves,
     /// 330.6087149, where the surface along edge 2's pcurve (at v = 3.3e-4, inside the knots) reaches 330.6087382: 2.3e-5
-    /// short of the face (decision 12505). Written from the file by <see cref="ExternalStepProbe.Extract"/>.
+    /// short of the face (decision 2747). Written from the file by <see cref="ExternalStepProbe.Extract"/>.
     /// </summary>
     [Fact]
     public void TheOptimalBoxHoldsTheFaceItsPcurvesTrim()

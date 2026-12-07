@@ -47,7 +47,7 @@ Measured on 24 logical processors, a round of 24 copies of Bento's examples take
 
 **On a machine the process shares with other busy processes, keep the workstation collector** (leave out the first two lines): there the server collector's pauses ran to 5 to 14 s a round of the same benchmark, once 118 s, as each heap's thread waits for the processor it is tied to, where the workstation collector's stayed under 1.5 s. The tiering settings help under either collector, cutting a parallel run's processor time by 35% to 45%. `GCNoAffinitize` may suit a shared machine with the server collector; `GCConserveMemory` doesn't help. See [docs/performance.md](docs/performance.md), "Parallelism (unit 14F)".
 
-**Set `TieredCompilationQuickJitForLoops` to false, on arm64 at least, until .NET fixes its JIT** (decision 10101):
+**Set `TieredCompilationQuickJitForLoops` to false, on arm64 at least, until .NET fixes its JIT** (decision 2844):
 
 ```xml
 <PropertyGroup>
