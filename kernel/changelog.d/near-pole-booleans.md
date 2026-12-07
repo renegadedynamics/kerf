@@ -18,10 +18,12 @@
   no longer excuses it, and near-coincident inputs are asked more finely. A filleted box moved 1e-5 along its diagonal,
   whose common was the whole box, a ball on its corner patch moved 1e-5 out, cut to nothing, and a common of two spheres a
   hair apart that was a sliver of 9e-10 are now refused or made right.
-- **A result whose edges' tolerance the Boolean grew past three tenths of its size is refused** (decision 5902): a hemisphere fused
-  with its copy 1e-4 along (1, 1, 1) succeeded with edges at 199, a third of it missing.
-- **A Boolean's simplification never moves a valid result's boundary on turned spheres** (decision 5904): where merging
-  faces on a sphere made turned would, the result is returned as made, with the new warning `boolean.not-simplified`
+- **A result whose edges' tolerance the Boolean grew past a tenth of its size is refused** (decision 5902): a hemisphere fused
+  with its copy 1e-4 along (1, 1, 1) succeeded with edges at 199, a third of it missing; a ball cut off a box's face 5e-6
+  from it, right by volume with edges at two thirds of its size, took a hole that removed nothing. Each is made again or
+  refused.
+- **A Boolean's simplification never moves a valid result's boundary on near-coincident spheres** (decision 5904): where
+  merging faces on a sphere made turned, or near-coincident with another of the shape's spheres, would, the result is returned as made, with the new warning `boolean.not-simplified`
   (`BooleanOperations.NotSimplified`); a cap fused with its copy 1e-3 along y was simplified 1.46 short. **Breaking,
   narrowly:** `HealingOperations.Unify` that would so move a shape's boundary fails `healing.unify-failed`, with what it
   made for `TryGetInvalid`. Other merges are not measured, and cost what they did.
