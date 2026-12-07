@@ -1,4 +1,4 @@
-# The port's own values in the known items of this test's replay (decision 5006), compared exactly in place of native's.
+# The port's own values in the known items of this test's replay (decision 2994), compared exactly in place of native's.
 # Written by KERF_TAPE_SNAPSHOT=1, never by hand: review the diff of every refresh in its commit.
 item	sections item 0
 	sections case 0 g1chain kind 1 2 sections status: port PipeDone/True/True
