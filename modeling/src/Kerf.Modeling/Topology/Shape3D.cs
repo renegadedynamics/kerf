@@ -81,6 +81,8 @@ public static partial class Shape3DExtensions
                                         Shape3DExtensions.TooLargeMessage(chamfered.Diagnostics)
                                         // Run on to a vertex whose faces meet smoothly, where another length is unlikely to help (unit 16D)
                                         ?? chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletOperations.TangentEnd)?.Message
+                                        // An edge it would leave sharp, named (decision 5802)
+                                        ?? chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletOperations.NotRounded)?.Message
                                         ?? (chamfered.Diagnostics.Any(d => d.Code == FilletOperations.TimeLimit)
                                             ? $"The chamfer with a length of {Formatting.Number(length)} couldn't be built within its time limit of {Formatting.Number((options ?? Operations.ChamferOptions.Default).TimeLimit.TotalSeconds)} s; try another length, or a longer limit (ChamferOptions.TimeLimit; Timeout.InfiniteTimeSpan for none)."
                                             : chamfered.TryGetInvalid(out _) ? "" : $"The chamfer with a length of {Formatting.Number(length)} failed; try a smaller length."),
@@ -149,6 +151,8 @@ public static partial class Shape3DExtensions
                 // What doesn't fit says so, and with several edges, which of them the algorithm failed on
                 string message = Shape3DExtensions.TooLargeMessage(filleted.Diagnostics) is { } tooLarge
                     ? edges.Count > 1 && details.Length > 0 ? $"{tooLarge} It failed{details}." : tooLarge
+                    // An edge it would leave sharp, named (decision 5802)
+                    : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletOperations.NotRounded)?.Message is { } notRounded ? notRounded
                     : $"The fillet with a radius of {Formatting.Number(radius)}{details} failed; try a smaller radius, or MaxFillet "
                       + "to find the largest that works.";
                 const string advice = "Try a smaller radius, or MaxFillet to find the largest that works.";

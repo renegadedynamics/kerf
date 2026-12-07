@@ -2113,6 +2113,7 @@ public static class Kerf.Fillets.FilletOperations
   public static DiagnosticCode Failed { get; }
   public static DiagnosticCode FaultInterrupted { get; }
   public static DiagnosticCode LeavesSliver { get; }
+  public static DiagnosticCode NotRounded { get; }
   public static DiagnosticCode SelfIntersecting { get; }
   public static DiagnosticCode TangentEnd { get; }
   public static DiagnosticCode TimeLimit { get; }
