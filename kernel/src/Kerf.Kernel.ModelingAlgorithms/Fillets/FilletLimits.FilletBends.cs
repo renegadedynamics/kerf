@@ -101,9 +101,9 @@ internal static partial class FilletLimits
                         }
                     }
                     // Any other curve in a plane, or a circle or an ellipse beside another wall (decision 6101)
-                    else if (neighbours.Normal(plane) is { } up && CurveBend(neighbours, edge, plane, other, up, ic) is { } curved)
+                    else if (neighbours.Normal(plane) is { } up)
                     {
-                        bends.Add(curved);
+                        bends.AddRange(CurveBend(neighbours, edge, plane, other, up, ic));
                     }
                 }
             }

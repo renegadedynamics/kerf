@@ -22,22 +22,23 @@ namespace Kerf.Fillets;
 internal static partial class FilletLimits
 {
     /// <summary>
-    /// The bend of an edge on a plane where decision 5804's circles and ellipses don't take it: a curve that bends towards the
+    /// The bends of an edge on a plane where decision 5804's circles and ellipses don't take it: a curve that bends towards the
     /// plane (a B-spline or Bézier curve by <see cref="PlanarCurvature"/>, a circle or an ellipse by its own form), beside a
-    /// wall of any kind. Null where it doesn't bend towards the plane, or where the curve's kind isn't one of those (an offset
-    /// curve, a parabola, a hyperbola: never made by Kerf's modelling, and left to the algorithm as before).
+    /// wall of any kind, one bend for each limit that holds there (a sphere about the normal has two). None where it doesn't
+    /// bend towards the plane, or where the curve's kind isn't one of those (an offset curve, a parabola, a hyperbola: never
+    /// made by Kerf's modelling, and left to the algorithm as before).
     /// </summary>
-    private static FilletBend? CurveBend(Neighbours neighbours, Edge edge, Face plane, Face wall, Direction3D up, int contour)
+    private static List<FilletBend> CurveBend(Neighbours neighbours, Edge edge, Face plane, Face wall, Direction3D up, int contour)
     {
         if (Tool.Degenerated(edge))
         {
-            return null;
+            return [];
         }
         var curve = new EdgeCurveAdaptor(edge);
         double first = curve.FirstParameter(), last = curve.LastParameter();
         if (!(last > first))
         {
-            return null;
+            return [];
         }
 
         // The face lies to the left of its oriented edge, seen from outside: seen from the other side where it's reversed
@@ -50,7 +51,7 @@ internal static partial class FilletLimits
         };
         if (peaks is null || peaks.Count == 0 || !InPlane(curve, first, last, plane, up))
         {
-            return null;
+            return [];
         }
         PlanarCurvature.Peak tightest = peaks.MaxBy(static p => p.Curvature);
         double tolerance = Math.Max(Tolerance, Math.Max(Tool.Tolerance(plane), Tool.Tolerance(edge)));
@@ -60,30 +61,74 @@ internal static partial class FilletLimits
         }
         if (WallNormal(edge, wall, tightest.Parameter) is not { } across)
         {
-            return null;
+            return [];
         }
         double theta = up.AngleTo(across);
         if (theta < 1e-6 || theta > Math.PI - 1e-6)
         {
-            return null;
+            return [];
         }
         double radius = 1 / tightest.Curvature;
         var surface = new FaceSurfaceAdaptor(wall);
-        if (SweptSquare(surface, up))
-        {
-            return new FilletBend(edge, radius, 1.0, tolerance, false, contour);
-        }
-        if (RevolvedAbout(surface, up))
-        {
-            return new FilletBend(edge, radius, Math.Tan(theta / 2), tolerance, false, contour);
-        }
 
-        // Any other wall: where the ball touches it
+        // The ball's side of the wall: the material's for a convex edge (the wall's outward normal away from the plane's face)
         Vector3D toWall = new(across);
         Vector3D inward = new(side.Crossed(Tangent(curve, tightest.Parameter)));
         int ball = toWall.Dot(inward) < 0 ? 1 : -1;
-        var judge = new WallJudge(curve, edge, wall, up, ball, peaks, first, last);
-        return new FilletBend(edge, radius, Math.Tan(theta / 2), tolerance, false, contour, judge);
+
+        // A cylinder or a sphere at any angle to the plane curves the same everywhere: where its axis or centre is on the ball's
+        // side the ball cuts into it past its radius, exactly, and else never (decision 6103). Beside one also swept square or
+        // revolved about the normal, both limits hold, and the contour is judged by the less
+        var bends = new List<FilletBend>();
+        double? constant = BallSideRadius(surface, curve.Value(tightest.Parameter), toWall * -ball);
+        if (constant is { } r && double.IsFinite(r))
+        {
+            bends.Add(new FilletBend(edge, radius, Math.Tan(theta / 2), tolerance, false, contour, WallJudge.Constant(r)));
+        }
+        if (SweptSquare(surface, up))
+        {
+            bends.Add(new FilletBend(edge, radius, 1.0, tolerance, false, contour));
+        }
+        else if (RevolvedAbout(surface, up))
+        {
+            bends.Add(new FilletBend(edge, radius, Math.Tan(theta / 2), tolerance, false, contour));
+        }
+        else if (constant is null)
+        {
+            // Any other wall: where the ball touches it
+            bends.Add(new FilletBend(edge, radius, Math.Tan(theta / 2), tolerance, false, contour, new WallJudge(curve, edge, wall, up, ball, peaks, first, last)));
+        }
+        return bends;
+    }
+
+    // A cylinder's or a sphere's radius where its axis or centre lies on the ball's side of the wall at the point (the ball's
+    // centre is towards it), infinity where it lies on the other side; null for any other wall
+    private static double? BallSideRadius(SurfaceAdaptorBase surface, Point3D at, Vector3D towardsBall)
+    {
+        Vector3D toCentre;
+        double radius;
+        switch (surface.GetType())
+        {
+            case SurfaceKind.Cylinder:
+            {
+                Cylinder3D cylinder = surface.Cylinder();
+                Vector3D axis = new(cylinder.Position.Direction);
+                Vector3D off = new(cylinder.Location, at);
+                toCentre = (off - axis * off.Dot(axis)) * -1;
+                radius = cylinder.Radius;
+                break;
+            }
+            case SurfaceKind.Sphere:
+            {
+                Sphere3D sphere = surface.Sphere();
+                toCentre = new Vector3D(at, sphere.Location);
+                radius = sphere.Radius;
+                break;
+            }
+            default:
+                return null;
+        }
+        return toCentre.Dot(towardsBall) > 0 ? radius : double.PositiveInfinity;
     }
 
     // The circle's curvature anywhere, or the ellipse's tightest on the edge, where the centre is on the face's side
@@ -245,14 +290,26 @@ internal static partial class FilletLimits
         private readonly double[] _points;
         private readonly double _first, _last;
         private readonly double _uMin, _uMax, _vMin, _vMax;
-        private readonly bool _constant;
+        private readonly double? _constant;
+
+        // A wall that curves the same everywhere on the ball's side, by 1/radius: Reach is r/radius and the limit the radius
+        private WallJudge(double radius)
+        {
+            _constant = radius;
+            _limit = radius;
+            (_curve, _wall, _pcurve, _points) = (null!, null!, null!, []);
+        }
+
+        /// <summary>A cylinder's or a sphere's, at any angle to the plane, with its axis or centre on the ball's side: the ball cuts
+        /// into it past its radius, exactly (the tilted foot of FilletSphereTests, blend/complex C5, where a fillet of the
+        /// radius itself is a sphere's corner, and builds).</summary>
+        public static WallJudge Constant(double radius) => new(radius);
         private double? _limit;
 
         public WallJudge(EdgeCurveAdaptor curve, Edge edge, Face wall, Direction3D up, int ball, List<PlanarCurvature.Peak> peaks, double first, double last)
         {
             _curve = curve;
             _wall = new FaceSurfaceAdaptor(wall);
-            _constant = _wall.GetType() is SurfaceKind.Cylinder or SurfaceKind.Sphere;
             _pcurve = Tool.CurveOnSurface(edge, wall, out _, out _)!;
             _up = up;
             _ball = ball;
@@ -268,6 +325,10 @@ internal static partial class FilletLimits
         /// the ball cuts into the wall. Infinity where a ball that should touch the wall there can't be found.</summary>
         public double Reach(double r)
         {
+            if (_constant is { } radius)
+            {
+                return r / radius;
+            }
             var values = new double[_points.Length];
             for (int i = 0; i < _points.Length; i++)
             {
@@ -345,9 +406,8 @@ internal static partial class FilletLimits
                 double next = reach > 0 && double.IsFinite(reach) ? r / reach * (reach < 1 ? 1 + 1e-13 : 1 - 1e-13) : 0.5 * r;
                 r = next > lo && next < hi ? next : double.IsFinite(hi) ? 0.5 * (lo + hi) : 2 * Math.Max(r, lo);
             }
-            // Short of what's found by Margin, as the wall's curvature along the contact is sampled, not bounded; where it's the
-            // same everywhere (a cylinder or a sphere at any angle to the plane), Reach is exact and the limit its radius
-            _limit = _constant ? lo : lo * (1 - Margin);
+            // Short of what's found by Margin, as the wall's curvature along the contact is sampled, not bounded
+            _limit = lo * (1 - Margin);
             return _limit.Value;
         }
 
