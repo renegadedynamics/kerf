@@ -156,7 +156,7 @@ internal static class TurnedSpheres
         private readonly List<(Face Face, BoundingBox Box)> _faces = [];
         private readonly List<(Edge Edge, BoundingBox Box)> _edges = [];
         private readonly List<Point3D> _vertices = [];
-        private readonly List<(Point3D Centre, double Radius)> _spheres = [];
+        private readonly List<(Face Face, Point3D Centre, double Radius)> _spheres = [];
         private readonly IntersectionContext _context = new();
 
         public Others(IReadOnlyList<Shape> shapes)
@@ -176,7 +176,7 @@ internal static class TurnedSpheres
                         _faces.Add((face, faces.Current().BoundingBox()));
                         if (Tool.Surface(face) is SphericalSurface sphere)
                         {
-                            _spheres.Add((sphere.Location, sphere.Radius));
+                            _spheres.Add((face, sphere.Location, sphere.Radius));
                         }
                     }
                 }
@@ -201,17 +201,41 @@ internal static class TurnedSpheres
 
         public Shape Faces { get; }
 
-        // Whether a face of the other side lies on the same sphere, to the distance given
-        public bool HasSphere(in Point3D centre, double radius, double within)
+        // Whether each of the points lies on a face of the other side on the same sphere, to the distance given: where that face
+        // holds the pole, the two are one surface there
+        public bool OnSameSphere(in Point3D centre, double radius, double within, List<Point3D> points)
         {
-            foreach ((Point3D c, double r) in _spheres)
+            if (points.Count == 0)
             {
-                if (c.DistanceTo(centre) <= within && Math.Abs(r - radius) <= within)
+                return false;
+            }
+            foreach (Point3D point in points)
+            {
+                bool held = false;
+                foreach ((Face face, Point3D c, double r) in _spheres)
                 {
-                    return true;
+                    if (c.DistanceTo(centre) > within || Math.Abs(r - radius) > within)
+                    {
+                        continue;
+                    }
+                    var projector = _context.ProjPS(face);
+                    projector.Perform(point);
+                    if (projector.IsDone && projector.NbPoints() > 0 && projector.LowerDistance() <= within)
+                    {
+                        projector.LowerDistanceParameters(out double u, out double v);
+                        if (_context.IsPointInOnFace(face, new Point2D(u, v)))
+                        {
+                            held = true;
+                            break;
+                        }
+                    }
+                }
+                if (!held)
+                {
+                    return false;
                 }
             }
-            return false;
+            return true;
         }
 
         // How far a point is outside a box, 0 inside it
@@ -332,19 +356,27 @@ internal static class TurnedSpheres
         // Only a face with a pole on the other inputs, inside the band of their tolerances
         double band = Band * (tolerance + Tool.Tolerance(face));
         double before = double.PositiveInfinity;
+        var near = new List<Point3D>();
         foreach (Point3D pole in poles)
         {
-            before = Math.Min(before, others.Distance(pole));
+            double distance = others.Distance(pole);
+            before = Math.Min(before, distance);
+            if (distance <= band)
+            {
+                near.Add(pole);
+            }
         }
         if (!(before <= band))
         {
             return false;
         }
-        // Nor one on the same sphere as a face of the other inputs, to their tolerances (not the band: spheres 1e-6 apart are
-        // turned right): the two are one surface, which the Boolean takes as one domain whatever its frame, not two crossing
-        // near a pole, and turning one of them parts them. A part fused with itself filleted (Too Tall Toby's light cap, a revolved crown on a sphere whose pole lies on its cut plane) claims
+        // Nor one whose poles near the other inputs lie on a face of theirs on the same sphere, to their tolerances (not the band:
+        // spheres 1e-6 apart are turned right): there the two are one surface, which the Boolean takes as one domain whatever its
+        // frame, not two crossing near a pole, and turning one of them parts them. Only where that face holds the pole: a sphere
+        // against its copy moved 1e-3, fused with a cap cut from the first, carried a face on the first's sphere far from the
+        // crossing, and wasn't turned, 9% short (review 2 of the lane). A part fused with itself filleted (Too Tall Toby's light cap, a revolved crown on a sphere whose pole lies on its cut plane) claims
         // the one inside the other, rightly, and was made again turned, its edges 42 for 44 (decision 5901)
-        if (others.HasSphere(sphere.Location, sphere.Radius, tolerance + Tool.Tolerance(face)))
+        if (others.OnSameSphere(sphere.Location, sphere.Radius, tolerance + Tool.Tolerance(face), near))
         {
             return false;
         }

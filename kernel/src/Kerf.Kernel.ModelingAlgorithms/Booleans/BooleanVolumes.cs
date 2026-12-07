@@ -654,7 +654,7 @@ public static class BooleanVolumes
                     // Kerf (decision 5602): said nothing of by the classifier, but a claimed input's face is asked again on
                     // the finer grid, where each point is measured: a common of spheres of radius 1, 1e-4 apart, that was the
                     // whole first sphere had its coarse points so, and passed
-                    if (!inOther && shared.Claims(isArgument) && pointFaces[k] is { } unsaidFace && !shallow.Exists(f => f.Face.IsSame(unsaidFace)))
+                    if (shared.ClaimedHere(inOther, isArgument) && pointFaces[k] is { } unsaidFace && !shallow.Exists(f => f.Face.IsSame(unsaidFace)))
                     {
                         shallow.Add((unsaidFace, other, isArgument));
                     }
@@ -691,14 +691,14 @@ public static class BooleanVolumes
             // the result is wrong
             if (!other.Deep(point, depth) || (!empty && !onResult && !result.Deep(point, depth)))
             {
-                if (!inOther && shared.Claims(isArgument) && pointFaces[k] is { } claimedFace)
+                if (shared.ClaimedHere(inOther, isArgument) && pointFaces[k] is { } claimedFace)
                 {
                     if (Fine(point, other, onResult))
                     {
                         if (found++ == 0)
                         {
                             said = where;
-                            claimed = true;
+                            claimed = !inOther;
                             claimedIsArgument = isArgument;
                         }
                         if (found >= 2)
@@ -745,7 +745,7 @@ public static class BooleanVolumes
         // result costs nothing more. And where the result is as large as both inputs, of one volume to the margin (two spheres
         // 1e-3 apart, whose common came back the whole of the second: none of the second's coarse points lay where it pokes
         // out of the first), every face of each, up to 8, is asked so: a part and a boss on it are never of one volume
-        if (shared.ClaimsArgumentInside && shared.ClaimsToolInside && found + hidden < 2)
+        if (((shared.ClaimsArgumentInside && shared.ClaimsToolInside) || shared.NearlyOne) && found + hidden < 2)
         {
             foreach (var (own, _, isArgument, _) in asks)
             {
@@ -774,7 +774,6 @@ public static class BooleanVolumes
             // On the other input's boundary a point can't be outside it: passed over without a classification, the dearest
             // kind there (a box and its copy)
             ResultBoundary.Here[] onOther = [.. asks[isArgument ? 0 : 1].OtherBoundaries.Select(b => b.Near(face, surface))];
-            int expected = rule == BooleanVolumeRule.Common || (rule == BooleanVolumeRule.Cut && !isArgument) ? -1 : 0;
             for (int i = 1; i <= ContainedGrid; i++)
             {
                 for (int j = 1; j <= ContainedGrid; j++)
@@ -790,21 +789,40 @@ public static class BooleanVolumes
                         continue;
                     }
                     Point3D point = surface.Value(u, v);
-                    if (onOther.Any(o => o.HoldsOnPlane(point)) || other.Quick(point) != Containment.Out)
+                    if (onOther.Any(o => o.HoldsOnPlane(point)))
                     {
                         continue;
                     }
+                    // Outside the other where the result says this input lies inside it; inside the other where it says the
+                    // inputs don't overlap
+                    Containment sideOfOther = other.Quick(point);
+                    bool inOther = sideOfOther == Containment.In;
+                    if ((sideOfOther != Containment.Out && !inOther) || !shared.ClaimedHere(inOther, isArgument))
+                    {
+                        continue;
+                    }
+                    int expected = rule switch
+                    {
+                        BooleanVolumeRule.Fuse => inOther ? 1 : 0,
+                        BooleanVolumeRule.Common => inOther ? 0 : -1,
+                        _ => isArgument ? (inOther ? -1 : 0) : (inOther ? 0 : -1),
+                    };
                     Containment inResult = empty ? Containment.Out : result.Quick(point);
                     bool onResult = inResult == Containment.On;
-                    bool disagrees = inResult == Containment.Unknown || (expected == 0 ? !onResult : inResult != Containment.Out);
+                    bool disagrees = inResult == Containment.Unknown || expected switch
+                    {
+                        0 => !onResult,
+                        1 => inResult != Containment.In,
+                        _ => inResult != Containment.Out,
+                    };
                     if (!disagrees || !Fine(point, other, onResult))
                     {
                         continue;
                     }
                     if (found++ == 0)
                     {
-                        said = Where(point, isArgument, false, expected, onResult);
-                        claimed = true;
+                        said = Where(point, isArgument, inOther, expected, onResult);
+                        claimed = !inOther;
                         claimedIsArgument = isArgument;
                     }
                     if (found >= 2)
@@ -1924,6 +1942,18 @@ public static class BooleanVolumes
 
         public bool ClaimsToolInside { get; private set; }
 
+        // Whether the result says the inputs barely overlap, or don't at all: a common of nearly nothing, a cut that removed
+        // nearly nothing, a fuse as large as both (decision 5903). Two spheres of radius 100, 1e-6 to 5e-6 apart along x, the
+        // second's axis along y, had a common of 9e-10 that passed (review 2 of lane U5)
+        public bool ClaimsDisjoint { get; private set; }
+
+        // Whether the inputs are of one volume to the margin and their boxes mostly overlap: near-coincident, where a claim's
+        // error can be a thin sliver anywhere over a face, so every face is asked finely
+        public bool NearlyOne { get; private set; }
+
+        // Whether a point of an input, inside the other input or not, falls under a claim
+        public bool ClaimedHere(bool inOther, bool isArgument) => inOther ? ClaimsDisjoint : Claims(isArgument);
+
         // What the result claims of the input a point is on, for a message: a cut that left nothing, of the object; a common
         // as large as that input; a fuse as large as the other
         public string ClaimOf(BooleanVolumeRule rule, bool isArgument) => rule switch
@@ -1943,22 +1973,42 @@ public static class BooleanVolumes
             }
             switch (rule)
             {
-                case BooleanVolumeRule.Cut when empty || r <= margin:
-                    ClaimsArgumentInside = true;
-                    _empty = empty;
+                case BooleanVolumeRule.Cut:
+                    if (empty || r <= margin)
+                    {
+                        ClaimsArgumentInside = true;
+                        _empty = empty;
+                    }
+                    ClaimsDisjoint = !empty && Math.Abs(r - a) <= margin;
                     break;
                 case BooleanVolumeRule.Common:
                     ClaimsArgumentInside = Math.Abs(r - a) <= margin;
                     ClaimsToolInside = Math.Abs(r - b) <= margin;
+                    ClaimsDisjoint = r <= margin;
                     break;
                 case BooleanVolumeRule.Fuse:
                     ClaimsToolInside = Math.Abs(r - a) <= margin;
                     ClaimsArgumentInside = Math.Abs(r - b) <= margin;
+                    ClaimsDisjoint = Math.Abs(r - a - b) <= margin;
                     break;
+            }
+            if ((ClaimsArgumentInside || ClaimsToolInside || ClaimsDisjoint) && Math.Abs(a - b) <= margin)
+            {
+                BoundingBox one = Argument.Box, other = Tool.Box;
+                NearlyOne = !one.IsEmpty && !other.IsEmpty && Overlap(one, other) >= 0.5 * Math.Min(Overlap(one, one), Overlap(other, other));
             }
         }
 
         public bool Claims(bool isArgument) => isArgument ? ClaimsArgumentInside : ClaimsToolInside;
+
+        // The volume two boxes share
+        private static double Overlap(in BoundingBox one, in BoundingBox other)
+        {
+            double x = Math.Min(one.Max.X, other.Max.X) - Math.Max(one.Min.X, other.Min.X);
+            double y = Math.Min(one.Max.Y, other.Max.Y) - Math.Max(one.Min.Y, other.Min.Y);
+            double z = Math.Min(one.Max.Z, other.Max.Z) - Math.Max(one.Min.Z, other.Min.Z);
+            return x > 0 && y > 0 && z > 0 ? x * y * z : 0;
+        }
     }
 
     // A shape a check asks points of: its classifier and its box, each made when first asked

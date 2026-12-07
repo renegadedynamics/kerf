@@ -118,8 +118,8 @@ public static class BooleanOperations
 
     /// <summary>
     /// Where <paramref name="result"/>, a Boolean of <paramref name="arguments"/> and <paramref name="tools"/> by
-    /// <paramref name="rule"/>, has an edge or vertex whose tolerance grew past ten times its inputs', or says one input lies inside
-    /// the other (a cut of nothing, a common or fuse as large as one), and a pole of an input's sphere lies on the other inputs
+    /// <paramref name="rule"/>, has an edge or vertex whose tolerance grew past ten times its inputs', and a pole of an input's
+    /// sphere lies on the other inputs
     /// within ten times their tolerances, the Boolean made again with those spheres turned so that their poles and
     /// seams lie away from where the inputs cross, with the warning <see cref="BuiltWithSpheresTurned"/>, if that passes the check
     /// of volumes and is valid with no edge's tolerance grown so, and no vertex's past twice the given result's; null otherwise
@@ -132,7 +132,7 @@ public static class BooleanOperations
     {
         KernelArgumentNullException.ThrowIfNull(arguments);
         KernelArgumentNullException.ThrowIfNull(tools);
-        if (OverAPole(rule, arguments, tools, result) is not { } why)
+        if (OverAPole(arguments, tools, result) is not { } why)
         {
             return null;
         }
@@ -145,20 +145,17 @@ public static class BooleanOperations
     // Whether a result that passed the check is made again with the spheres turned (decision 5901), where an input's sphere has a
     // pole: true where its tolerance grew past the margin of tolerance, which a crossing over the pole makes, any edge's or
     // vertex's, approximated edges' too, over ten times the inputs' (spheres 1e-3 apart along (1, 1, 0) kept their edges at 1e-7,
-    // grew a vertex to 1.2e-3, and their common was the whole first sphere); false where it says one input lies inside the other
-    // (spheres of radius 1, 1e-4 apart along -x, cut to nothing), which near-coincident inputs make of a pole on the other; null
-    // for neither, or no pole. Only shapes with a sphere's pole are measured
-    private static bool? OverAPole(BooleanVolumeRule rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
+    // grew a vertex to 1.2e-3, and their common was the whole first sphere); null otherwise. A result the check passed with its
+    // tolerance as made is returned untouched, whatever it says of the inputs: a ball inscribed in a box, whose common is the ball,
+    // made again turned had its poles and vertices moved, and cost five times as much (review 2 of the lane). Only shapes with a
+    // sphere's pole are measured
+    private static bool? OverAPole(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
     {
         if (result.IsNull || !TurnedSpheres.HasPoles(arguments.Concat(tools)))
         {
             return null;
         }
-        if (result.Children.Any() && Grown(arguments, tools, result))
-        {
-            return true;
-        }
-        return BooleanVolumes.ClaimsInside(rule, arguments, tools, result) ? false : null;
+        return result.Children.Any() && Grown(arguments, tools, result) ? true : null;
     }
 
     // Whether an exact edge or a vertex of a result has a tolerance past ten times its inputs' largest, or an approximated edge past
@@ -556,7 +553,7 @@ public static class BooleanOperations
         // A result right only to a tolerance grown over a sphere's pole, or saying an input with a pole on the other lies inside it,
         // is made again with the spheres turned (decision 5901)
         if (options is not { CheckResult: false } && RuleOf(operation) is { } overPole && result.TryGetValue(out built)
-            && OverAPole(overPole, arguments, tools, built.Shape) is { } why
+            && OverAPole(arguments, tools, built.Shape) is { } why
             && WithSpheresTurned(overPole, arguments, tools, options, cancellationToken, why ? built.Shape : null, built.Shape) is { } turned)
         {
             return turned;

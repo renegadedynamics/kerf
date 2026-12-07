@@ -60,9 +60,18 @@ internal static class Unified
                 return Math.Abs(areaAfter - area) <= Rounding * Math.Max(area, areaAfter) + tolerance * Math.Sqrt(area);
             }
 
-            // The whole volumes: the faces changed alone don't tell, as what bounds them where they meet the faces left alone
-            // (the gaps closed inside a vertex's tolerance, decision 2257) isn't theirs. A thread's cut, unified to the same volume
-            // to 2e-12, had the faces it changed 3.3 apart
+            // First the faces changed alone, by the divergence theorem, which a face kept adds to both sides alike: where those
+            // agree, the boundary didn't move. Unify merges faces in every Kerf.Modeling Boolean, and the whole volumes cost a
+            // plate of 80 features half as much again as its unification (review 2 of the lane)
+            double changedBefore = Flux(before), changedAfter = Flux(after);
+            if (Math.Abs(changedAfter - changedBefore) <= tolerance * area + Rounding * Math.Max(Math.Abs(changedBefore), Math.Abs(changedAfter)))
+            {
+                return true;
+            }
+
+            // Then the whole volumes, which decide: the faces changed alone don't always tell, as what bounds them where they
+            // meet the faces left alone (the gaps closed inside a vertex's tolerance, decision 2257) isn't theirs. A thread's cut,
+            // unified to the same volume to 2e-12, had the faces it changed 3.3 apart
             double volumeBefore = given.IntegrateVolume(Precise), volumeAfter = unified.IntegrateVolume(Precise);
             return Math.Abs(volumeAfter - volumeBefore) <= tolerance * area + Rounding * Math.Max(Math.Abs(volumeBefore), Math.Abs(volumeAfter));
         }
@@ -70,6 +79,15 @@ internal static class Unified
         {
             return false;
         }
+    }
+
+    // The volume faces bound by the divergence theorem, from the origin, each as it is used: for faces that don't close, a share
+    // that only a difference of two sets with one boundary makes a volume of
+    private static double Flux(Shape faces)
+    {
+        var properties = new Properties();
+        MassPropertiesBuilder.VolumeProperties(faces, properties, Precise.Tolerance, massOnly: true);
+        return properties.Mass();
     }
 
     // The area of faces, each as it is used
