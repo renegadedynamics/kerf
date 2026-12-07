@@ -285,7 +285,7 @@ internal class ModelPreProcessor : ModelAlgo
 
             // Define two pcurves of the seam-edge.
             e = ShapeCasts.Edge(e.Oriented(Forward));
-            Curve2D? pc1 = Tool.CurveOnSurface(e, f, out double start, out double _);
+            Curve2D? pc1 = Tool.CurveOnSurface(e, f, out double _, out double _);
 
             e = ShapeCasts.Edge(e.Oriented(Reversed));
             Curve2D? pc2 = Tool.CurveOnSurface(e, f, out double _, out double _);
@@ -295,12 +295,15 @@ internal class ModelPreProcessor : ModelAlgo
                 return false;
             }
 
-            // Select the correct pcurve of the seam-edge. Not at the curve's own first parameter, as OCCT has it: a line's is
-            // far off, so one 2e-14 off vertical, as a STEP file's can be, is far from its edge, the pcurves swap, and the
-            // seam's inner nodes land on its other side, which leaves a cone's face with no triangles (#572, decision 1930)
-            Point2D fPntOfPC1 = pc1.Value(start);
+            // Select the correct pcurve of the seam-edge, matched at the parameter of the last stored point (upstream's
+            // b98a5bf471, #1605). Not at the curve's own first parameter, as 8.0.1 has it: a line's is far off, so one 2e-14
+            // off vertical, as a STEP file's can be, is far from its edge, the pcurves swap, and the seam's inner nodes land
+            // on its other side, which leaves a cone's face with no triangles (#572, decision 1930). Nor at the edge's start,
+            // as decision 1930 had it: a seam leaning 1e-8 over its length is then more than Confusion() from the last point
+            // at its own side, and the face had no triangles again (decision 6004)
+            Point2D pntOfPC1 = pc1.Value(ipc1.GetParameter(ipc1.ParametersNb() - 1));
 
-            if (Math.Abs(lPntOfIPC1.X - fPntOfPC1.X) > global::Kerf.Engine.Foundation.Precision.Confusion())
+            if (Math.Abs(lPntOfIPC1.X - pntOfPC1.X) > global::Kerf.Engine.Foundation.Precision.Confusion())
             {
                 (pc1, pc2) = (pc2, pc1);
             }

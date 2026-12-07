@@ -24,12 +24,17 @@ public static class Brep
     /// The shape keeps any meshes stored with it; the public API reads them only through <see cref="Brep.Write"/>.
     /// </summary>
     /// <remarks>
-    /// The read is bounded by what the data makes it do, not only by its size (decisions 5100 to 5104): the items its
-    /// table of placements makes (<see cref="ReadLimits.MaxPlacementItems"/>); the steps of its walks where shapes are
-    /// listed many times over, of each edge's curves and of version-1 faces (<see cref="ReadLimits.MaxWalkSteps"/>);
-    /// and, where the root's placement has a scale, the sub-shapes of the copy that makes it part of the geometry
-    /// (<see cref="ReadLimits.MaxExpandedShapes"/>). Each is counted before the work, and past its limit the data is
-    /// refused with <c>exchange.limit-exceeded</c>, its <c>count</c> and <c>limit</c>. Cancellation is heard throughout.
+    /// The read is bounded by what the data makes it do, not only by its size (decisions 5100 to 5104, 6201): the items
+    /// its table of placements makes (<see cref="ReadLimits.MaxPlacementItems"/>); the steps of its walks where shapes are
+    /// listed many times over, of each edge's curves and of version-1 faces (<see cref="ReadLimits.MaxWalkSteps"/>); the
+    /// sub-shapes its table of shapes lists, each built as it is read (<see cref="ReadLimits.MaxSubShapes"/>); and, where
+    /// the root's placement has a scale, the sub-shapes of the copy that makes it part of the geometry
+    /// (<see cref="ReadLimits.MaxExpandedShapes"/>, a refusal that gives the <c>scale</c> too). Each is counted before the
+    /// work, and past its limit the data is refused with <c>exchange.limit-exceeded</c>, its <c>count</c> and
+    /// <c>limit</c>. Cancellation is heard throughout, within one entry of the table too (decision 6203). A root scaled
+    /// uniformly is made part of the geometry, and said: the warning <see cref="RootScaled"/>, with the <c>scale</c>
+    /// (decision 6205). Nothing is written to the console: where OCCT's readers write a line ("Not a TShape table"), the
+    /// failure gives it (decision 6204).
     /// A placement that isn't rigid (a shear, or a scale that differs along its axes), which OCCT squares up without a
     /// word, is refused with <c>exchange.malformed</c> and the placement's number as <c>placement</c> (decision 5105); a
     /// turn written to ten or more significant digits is read as the turn, at the root and below it, and a uniform scale
@@ -39,21 +44,81 @@ public static class Brep
     /// (decision 5106).
     /// </remarks>
     /// <returns>
-    /// The shape, or a failure: <c>exchange.malformed</c>, <c>exchange.limit-exceeded</c>; <c>engine.fault</c> for a fault
-    /// of the reader's own.
+    /// The shape, with the warning <c>exchange.root-scaled</c> where its root was scaled; or a failure:
+    /// <c>exchange.malformed</c>, <c>exchange.limit-exceeded</c>; <c>engine.fault</c> for a fault of the reader's own.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result<Shape> Read(Stream stream, ReadLimits? limits = null, CancellationToken cancellationToken = default)
+        => Read(stream, limits, (BrepBudget?)null, cancellationToken);
+
+    /// <summary>
+    /// <see cref="Read(Stream, ReadLimits?, CancellationToken)"/> charging a budget shared between reads (decision 6202):
+    /// the read is bounded by what is left of <paramref name="budget"/> as well as by <paramref name="limits"/>, each count
+    /// by the smaller, and on return (a shape, a failure, or cancellation) the budget is charged what the read counted:
+    /// its placement items, walk steps and sub-shapes listed. A caller reading many shapes passes one budget to each read,
+    /// so they are bounded together in one read of each; or reads with a budget that bounds nothing
+    /// (<see cref="long.MaxValue"/> in each) to learn what a read counts.
+    /// </summary>
+    /// <remarks>
+    /// A read refused past what was left of the budget, rather than its own limit, is <c>exchange.limit-exceeded</c> with
+    /// what was left as its <c>limit</c>, names the budget's allowance in its words, and leaves that allowance in
+    /// <see cref="BrepBudget.Exceeded"/>. See the other form for everything else the read does.
+    /// </remarks>
+    /// <returns>
+    /// The shape, or a failure: <c>exchange.malformed</c>, <c>exchange.limit-exceeded</c>; <c>engine.fault</c> for a fault
+    /// of the reader's own.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="budget"/> is being charged by another read.</exception>
+    /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
+    public static Result<Shape> Read(Stream stream, ReadLimits? limits, BrepBudget? budget, CancellationToken cancellationToken = default)
     {
         KernelArgumentNullException.ThrowIfNull(stream);
         limits ??= ReadLimits.Default;
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        // What the data may make the read do, counted before it is done (decisions 5100 to 5102)
-        using OperationContext.Scope budgetScope = BrepReadBudget.Enter(limits.MaxPlacementItems, limits.MaxWalkSteps);
-        BrepReadBudget budget = BrepReadBudget.Current!;
+        if (budget is null)
+        {
+            using OperationContext.Scope own = BrepReadBudget.Enter(limits.MaxPlacementItems, limits.MaxWalkSteps, limits.MaxSubShapes);
+            return Read(stream, limits, BrepReadBudget.Current!, cancellationToken);
+        }
+
+        // The smaller of each limit and what is left of the budget, named as the caller set it (decision 6202)
+        (long items, long steps, long subShapes) = budget.Begin();
+        BrepReadBudget? counts = null;
+        try
+        {
+            using OperationContext.Scope shared = BrepReadBudget.Enter(
+                Bound(limits.MaxPlacementItems, "ReadLimits.MaxPlacementItems", items, "BrepBudget.PlacementItems"),
+                Bound(limits.MaxWalkSteps, "ReadLimits.MaxWalkSteps", steps, "BrepBudget.WalkSteps"),
+                Bound(limits.MaxSubShapes, "ReadLimits.MaxSubShapes", subShapes, "BrepBudget.SubShapes"));
+            counts = BrepReadBudget.Current!;
+            return Read(stream, limits, counts, cancellationToken);
+        }
+        finally
+        {
+            budget.End(counts?.PlacementItems ?? 0, counts?.WalkSteps ?? 0, counts?.SubShapes ?? 0, SharedExceeded(counts));
+        }
+    }
+
+    // A count's bound: the read's own limit, or what is left of the budget where that is smaller
+    private static BrepReadBudget.Bound Bound(long limit, string limitName, long left, string leftName)
+        => left < limit ? new(left, leftName, true) : new(limit, limitName, false);
+
+    // The budget's allowance that refused the read, if one did
+    private static BrepCount? SharedExceeded(BrepReadBudget? counts) => counts?.Exceeded switch
+    {
+        BrepReadBudget.Count.PlacementItems when counts.PlacementItemsBound.Shared => BrepCount.PlacementItems,
+        BrepReadBudget.Count.WalkSteps when counts.WalkStepsBound.Shared => BrepCount.WalkSteps,
+        BrepReadBudget.Count.SubShapes when counts.SubShapesBound.Shared => BrepCount.SubShapes,
+        _ => null,
+    };
+
+    // The read within the budget in force (decisions 5100 to 5106, 6201 to 6204)
+    private static Result<Shape> Read(Stream stream, ReadLimits limits, BrepReadBudget budget, CancellationToken cancellationToken)
+    {
         // The engine's own guards on a shape refuse the read with its limit, as STEP's do (decisions 7008, 5104)
         using OperationContext.Scope inRead = ReadLimitExceededException.EnterRead();
         Shape shape;
@@ -77,7 +142,14 @@ public static class Brep
             cancellationToken.ThrowIfCancellationRequested();
             if (shape.IsNull)
             {
-                return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.Malformed, "The BREP data holds no shape."));
+                return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.Malformed, "The BREP data holds no shape." + Said(budget)));
+            }
+
+            if (budget.Notes.Count > 0)
+            {
+                // A reader that found a table missing and read on (decision 6204): no data OCCT writes does, and what was
+                // read after it may not be what the data says
+                return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.Malformed, "The BREP data's tables aren't where OCCT writes them, so the shape read may not be the data's." + Said(budget)));
             }
 
             // Kerf (unit 15E17, decision 2452): a shape's placement with a scale, which the kernel's operations don't hold
@@ -101,9 +173,10 @@ public static class Brep
 
             if (scaled && uses > limits.MaxExpandedShapes)
             {
+                // with the scale, which tells this refusal from any other past a limit (decision 6205)
                 return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.LimitExceeded, FormattableString.Invariant(
                         $"The BREP data places its shape with a scale of {scale:G}, which Kerf makes part of the geometry by a copy holding {uses} sub-shapes, each at every place the shape uses it, more than the limit of {limits.MaxExpandedShapes} (ReadLimits.MaxExpandedShapes). Data this small that needs so large a copy may be made to fill memory; a real shape this large can be read with a higher limit, or scaled after it is read unscaled."))
-                    .WithValue("count", uses).WithValue(DiagnosticValue.Limit, limits.MaxExpandedShapes));
+                    .WithValue("count", uses).WithValue(DiagnosticValue.Limit, limits.MaxExpandedShapes).WithValue("scale", scale));
             }
 
             if (ScaleBelow(inner) is { } below)
@@ -131,7 +204,12 @@ public static class Brep
             {
                 try
                 {
-                    return global::Kerf.Engine.Construction.Api.Transform.Placed(inner, shape.Placement);
+                    // Said, not silent (decision 6205): the shape read is the data's scaled, which a caller placing it
+                    // where it took the data to be rigid may not want
+                    Shape placed = global::Kerf.Engine.Construction.Api.Transform.Placed(inner, shape.Placement);
+                    return Result<Shape>.Success(placed, [Diagnostic.Warning(RootScaled, FormattableString.Invariant(
+                            $"The BREP data places its shape with a scale of {scale:G}, which Kerf has made part of the geometry: the shape read is the data's shape scaled by it, as OCCT places it, at its root placement's turn and move without the scale. Kerf's operations don't take a scaled placement (a scale below the root is refused)."))
+                        .WithValue("scale", scale)]);
                 }
                 catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))
                 {
@@ -202,6 +280,17 @@ public static class Brep
         return null;
     }
 
+    /// <summary>
+    /// <c>exchange.root-scaled</c>, a warning: the data places its shape with a uniform scale, which the read made part of
+    /// the geometry (decisions 2452, 6205). Its <c>scale</c> is the scale.
+    /// </summary>
+    public static DiagnosticCode RootScaled { get; } = new("exchange.root-scaled");
+
+    // What the readers said where OCCT writes to the console, for the failure's words (decision 6204)
+    private static string Said(BrepReadBudget budget) => budget.Notes.Count == 0
+        ? ""
+        : " Its reader said: " + string.Join("; ", budget.Notes.Select(n => "\"" + n.Trim() + "\"")) + ".";
+
     // The scale of a placement within which a scale below the root may be a turn written short: a turn written to six
     // digits strays by about 5e-7
     private const double ShortTurn = 1e-6;
@@ -241,10 +330,23 @@ public static class Brep
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled (the task is cancelled).</exception>
     public static Task<Result<Shape>> ReadAsync(Stream stream, ReadLimits? limits = null, CancellationToken cancellationToken = default)
+        => ReadAsync(stream, limits, null, cancellationToken);
+
+    /// <summary>
+    /// <see cref="Read(Stream, ReadLimits?, BrepBudget?, CancellationToken)"/> with its input read asynchronously, as the
+    /// other asynchronous form reads it: the budget is charged when the parse ends.
+    /// </summary>
+    /// <returns>The shape, or a failure: <c>exchange.malformed</c>, <c>exchange.limit-exceeded</c>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="budget"/> is being charged by another read: not thrown, but the task faults with it.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">The operation was cancelled (the task is cancelled).</exception>
+    public static Task<Result<Shape>> ReadAsync(Stream stream, ReadLimits? limits, BrepBudget? budget, CancellationToken cancellationToken = default)
     {
         KernelArgumentNullException.ThrowIfNull(stream);
         limits ??= ReadLimits.Default;
-        return MemorySpool.ReadThenAsync(stream, limits.MaxBytes, data => Read(data, limits, cancellationToken), cancellationToken);
+        return MemorySpool.ReadThenAsync(stream, limits.MaxBytes, data => Read(data, limits, budget, cancellationToken), cancellationToken);
     }
 
     /// <summary>

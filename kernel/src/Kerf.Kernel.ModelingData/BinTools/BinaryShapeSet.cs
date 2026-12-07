@@ -383,6 +383,7 @@ internal class BinaryShapeSet : ShapeSetBase
     /// <summary>
     /// Clears the set and reads one written by <see cref="Write(Stream, ProgressRange)"/>. The shapes are frozen.
     /// If the stream has no header line of a known version, writes a message to the console and returns, as OCCT does.
+    /// (In a read through <c>Kerf.Exchange.Brep.Read</c>, the line is kept for the read's failure instead, decision 6204.)
     /// </summary>
     /// <exception cref="FailureException">The stream isn't a binary shape set OCCT can read; for input that can't be
     /// read safely, a <see cref="StreamFormatErrorException"/>.</exception>
@@ -457,7 +458,7 @@ internal class BinaryShapeSet : ShapeSetBase
 
         if (isFail)
         {
-            Console.Out.Write("BinTools_ShapeSet::Read: File was not written with this version of the topology" + "\n");
+            BrepReadBudget.Say("BinTools_ShapeSet::Read: File was not written with this version of the topology");
             return;
         }
 
@@ -501,10 +502,16 @@ internal class BinaryShapeSet : ShapeSetBase
             ReadFlagsAndSubs(ref s, t, IS, nbShapes);
             _shapes.Add(s);
 
-            // Kerf: untrusted input: cap the nesting, which recursive writers and explorers follow
-            int depth = 1;
+            // Kerf: untrusted input: cap the nesting, which recursive writers and explorers follow; in a read through
+            // Kerf.Exchange, the walk of a list of millions hears the cancellation (decision 6203)
+            int depth = 1, listed = 0;
             for (var its = new Iterator(s, false, false); its.More(); its.Next())
             {
+                if (_budget is not null && (++listed & 0xFFF) == 0)
+                {
+                    Cancellation.ThrowIfRequested();
+                }
+
                 int sub = _shapes.IndexOf(its.Value().Located(new Placement())) + 1;
                 depth = Math.Max(depth, _depths[sub - 1] + 1);
             }
@@ -553,6 +560,9 @@ internal class BinaryShapeSet : ShapeSetBase
             ReadSubs(ref ss, IS, nbShapes);
             if (!ss.IsNull)
             {
+                // Kerf: in a read through Kerf.Exchange, counted before it is added, the cancellation heard within an
+                // entry (decisions 6201, 6203)
+                _budget?.ChargeSubShape();
                 AddShapes(ref s, ss);
             }
         } while (!ss.IsNull);

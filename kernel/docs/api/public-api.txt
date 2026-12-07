@@ -3,10 +3,27 @@
 
 assembly Kerf.Kernel.DataExchange
 public static class Kerf.Exchange.Brep
+  public static DiagnosticCode RootScaled { get; }
   public static Result Write(Shape shape, Stream stream, BrepWriteOptions? options = default)
   public static Result<Shape> Read(Stream stream, ReadLimits? limits = default, CancellationToken cancellationToken = default)
+  public static Result<Shape> Read(Stream stream, ReadLimits? limits, BrepBudget? budget, CancellationToken cancellationToken = default)
   public static Task<Result<Shape>> ReadAsync(Stream stream, ReadLimits? limits = default, CancellationToken cancellationToken = default)
+  public static Task<Result<Shape>> ReadAsync(Stream stream, ReadLimits? limits, BrepBudget? budget, CancellationToken cancellationToken = default)
   public static Task<Result> WriteAsync(Shape shape, Stream stream, BrepWriteOptions? options = default, CancellationToken cancellationToken = default)
+public sealed class Kerf.Exchange.BrepBudget
+  public BrepBudget(long placementItems, long walkSteps, long subShapes)
+  public BrepCount? Exceeded { get; }
+  public long PlacementItems { get; }
+  public long PlacementItemsUsed { get; }
+  public long SubShapes { get; }
+  public long SubShapesUsed { get; }
+  public long WalkSteps { get; }
+  public long WalkStepsUsed { get; }
+  public override string ToString()
+public enum Kerf.Exchange.BrepCount
+  PlacementItems = 0
+  WalkSteps = 1
+  SubShapes = 2
 public sealed record Kerf.Exchange.BrepWriteOptions : IEquatable<BrepWriteOptions>
   public BrepWriteOptions()
   public bool Binary { get; init; }
@@ -80,6 +97,7 @@ public sealed record Kerf.Exchange.ReadLimits : IEquatable<ReadLimits>
   public long MaxBytes { get; init; }
   public long MaxExpandedShapes { get; init; }
   public long MaxPlacementItems { get; init; }
+  public long MaxSubShapes { get; init; }
   public long MaxTriangles { get; init; }
   public long MaxWalkSteps { get; init; }
   public static ReadLimits Default { get; }
@@ -2698,6 +2716,7 @@ public static class Kerf.Offsets.OffsetOperations
   public static DiagnosticCode JoinChanged { get; }
   public static DiagnosticCode JoinRefused { get; }
   public static DiagnosticCode MitreNotStraight { get; }
+  public static DiagnosticCode ShellOpen { get; }
   public static DiagnosticCode TooLarge { get; }
   public static DiagnosticCode Unverified { get; }
   public static Result<Built<Shape>> Offset2D(this Wire wire, double distance, Face plane, Offset2DOptions? options = default)

@@ -299,6 +299,15 @@ public sealed record ReadLimits
     /// curves). Counted before each walk, as an upper bound of it.
     /// </summary>
     public long MaxWalkSteps { get; init; } = 200_000_000;
+
+    /// <summary>
+    /// The most sub-shapes a BREP read's table of shapes may list (decision 6201): every shape each entry of the table
+    /// lists as part of it, in every entry, whether the root uses the entry or not, as the read builds each. Counted as
+    /// the table is read, before each is built. A sub-shape takes as little as five bytes of the data, and reading it
+    /// allocates a few hundred, so a shell listing one face 20 million times, 683 KB zipped, held 4 GB before its walk was
+    /// refused. OCCT's data lists at most 9,723 (<c>bug27845_shape.brep</c>); 20,000 distinct boxes, 1.24 million.
+    /// </summary>
+    public long MaxSubShapes { get; init; } = 10_000_000;
 }
 
 /// <summary>How STEP is read.</summary>

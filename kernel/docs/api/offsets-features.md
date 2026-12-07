@@ -48,6 +48,11 @@ public static class FeatureOperations
 }
 ```
 
+- **The side of a planar offset:** a closed wire, or a face's outer wire, goes outwards for a positive distance and
+  inwards for a negative one, whichever way it winds; an open wire with `Open` goes to its right as it runs, seen from
+  the side its plane (or face) faces, for a positive distance, and to its left for a negative one. One circle or arc
+  follows the same rule (#1760, decision 6006). A wire offset on a plane face with no wire of its own (`Offset2D(wire,
+  distance, plane)`) goes where the face made of the wire would send it; OCCT lost the sign there (decision 6006).
 - **Diagnostics:** `offset.self-intersection`, `offset.unknown-error`, `offset.not-planar`, `offset.not-at-distance`,
   `offset.crosses-itself` and `offset.wrong-side` (2D),
   `offset.c0-geometry` (OCCT's `BRepOffset_Error` values, by name); `draft.face-failed` (with the face),

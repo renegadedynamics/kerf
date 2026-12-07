@@ -83,7 +83,7 @@ public sealed class BSplineCurve3D : BoundedCurve3D
     public int Degree { get; }
     public bool IsRational { get; }
     public ReadOnlySpan<Point3D> Poles { get; }                 // 0-based
-    public ReadOnlySpan<double> Weights { get; }               // empty when not rational
+    public ReadOnlySpan<double> Weights { get; }               // empty when not rational; each positive and finite
     public ReadOnlySpan<double> Knots { get; }
     public ReadOnlySpan<int> Multiplicities { get; }
     public BSplineCurve3D WithPole(int index, Point3D pole);   // copies (immutability)

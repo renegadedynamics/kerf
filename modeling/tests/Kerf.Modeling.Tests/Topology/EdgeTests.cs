@@ -221,6 +221,43 @@ public class EdgeTests
         Assert.Throws<InvalidOperationException>(() => e1.TrimToLength(0.1, 2));
     }
 
+    /// <summary>
+    /// A length past what the edge has beyond the start is refused, naming both lengths (decision 6009): a spline gave
+    /// its whole rest, shorter than asked, without a word, and a line or arc ran on past the edge. Up to the end, and back
+    /// to the start with a negative length, it trims as before; a closed periodic edge may wrap round its seam, up to its
+    /// whole length.
+    /// </summary>
+    [Fact]
+    public void TrimToLengthPastTheEndIsRefused()
+    {
+        var spline = Edge.MakeSpline([new Point3D(0, 10, 0), new Point3D(-4, 5, 2), new Point3D(0, 0, 0)], tangents: [new Vector3D(-1, 0, 0), new Vector3D(1, 0, 0)]);
+        var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0));
+        var arc = Edge.MakeCircle(10, startAngle: 0, endAngle: 90);
+        foreach (var edge in new[] { spline, line, arc, line.Reversed(), arc.Reversed() })
+        {
+            double length = edge.Length;
+            // Up to the end, within its tolerance, and back to the start
+            Check.AlmostEqual(0.5 * length, edge.TrimToLength(0.5, 0.5 * length).Length, 5);
+            Check.AlmostEqual(0.5 * length, edge.TrimToLength(0.5, 0.5 * length + 1e-7).Length, 5);
+            Check.AlmostEqual(0.25 * length, edge.TrimToLength(0.25, -0.25 * length).Length, 5);
+            foreach (var (start, asked) in new[] { (0.5, 0.6 * length), (0.0, 2 * length), (0.25, -0.3 * length) })
+            {
+                var e = Assert.Throws<ModelingException>(() => edge.TrimToLength(start, asked));
+                Assert.Equal("measurement.length-past-end", e.Error.Code.Value);
+                Assert.Contains(length.ToString("G9", System.Globalization.CultureInfo.InvariantCulture), e.Error.Message);
+                Assert.Contains(Math.Abs(asked).ToString("G9", System.Globalization.CultureInfo.InvariantCulture), e.Error.Message);
+            }
+        }
+
+        // A whole circle wraps round its seam, up to its whole length, and no further
+        var circle = Edge.MakeCircle(10);
+        var wrapped = circle.TrimToLength(0.75, 0.5 * circle.Length);
+        Check.AlmostEqual(0.5 * circle.Length, wrapped.Length, 5);
+        Check.AlmostEqual(circle.PositionAt(0.75), wrapped.PositionAt(0), 5);
+        Check.AlmostEqual(circle.PositionAt(0.25), wrapped.PositionAt(1), 5);
+        Assert.Throws<ModelingException>(() => circle.TrimToLength(0.75, 1.5 * circle.Length));
+    }
+
     [Fact]
     public void TrimToLengthReversedEdge()
     {

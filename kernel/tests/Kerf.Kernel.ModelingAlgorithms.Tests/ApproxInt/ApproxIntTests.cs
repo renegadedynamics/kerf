@@ -107,19 +107,21 @@ public class ApproxIntTests
     }
 
     // occt-issues.md, 5F: Perform(line) on more than 2 * NbPntMax points with two knots adds a middle knot at
-    // (indicemax - indicemin) / 2, an index count: from indicemin > 1 the curve starts before indicemin.
+    // (indicemax - indicemin) / 2, an index count: from indicemin > 1 the curve starts before indicemin, so its first piece
+    // runs back from the middle knot's point and the second on from there: a cusp, which the join keeps since upstream's
+    // 3270746444 (decision 6005), one pole more than native's 8, which joined them as smooth
     [Theory]
-    [InlineData(1, 300, 1.0)]
-    [InlineData(150, 300, 75.0)]
-    [InlineData(200, 300, 50.0)]
-    public void WLApprox_PerformLine_MiddleKnotIsAnIndexCount(int theMin, int theMax, double theFirstX)
+    [InlineData(1, 300, 1.0, 8)]
+    [InlineData(150, 300, 75.0, 9)]
+    [InlineData(200, 300, 50.0, 9)]
+    public void WLApprox_PerformLine_MiddleKnotIsAnIndexCount(int theMin, int theMax, double theFirstX, int thePoles)
     {
         WLApprox app = new();
         app.Perform(StraightLine(300), true, true, true, theMin, theMax);
         Assert.True(app.IsDone());
         MultiBSpCurve mb = app.Value(1);
         int np = mb.NbPoles();
-        Assert.Equal(8, np);
+        Assert.Equal(thePoles, np);
         Assert.Equal(3, mb.Knots().Length());
         NCollection_Array1<Point3D> pp = new(1, np);
         mb.Curve(1, pp);

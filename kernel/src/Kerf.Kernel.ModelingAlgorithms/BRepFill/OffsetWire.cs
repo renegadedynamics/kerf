@@ -177,34 +177,28 @@ internal sealed class OffsetWire
         if ((c is CircleCurve3D && Tool.IsClosed(e)) || // closed circle
             isOpenResult)
         {
-            double offset = myOffset;
+            // Kerf: upstream's da3425a05d (#1760): the pcurve's offset signed by the edge's orientation alone, for every
+            // kind of pcurve; a circle's radius then grows by it only where the circle is direct. 8.0.1 flipped the sign
+            // again for an arc, and read neither the circle's sense, so one sign of an arc's offset, and a circle on a
+            // plane facing -Z, went to the wrong side (decision 6006)
+            double offset = e.Orientation == Forward ? -myOffset : myOffset;
 
             Curve2D pCurve = Tool.CurveOnSurface(e, mySpine, out f, out l)!;
             CurveAdaptor2D ahc = new(pCurve, f, l);
             Curve2D oc;
             if (ahc.GetType() == Line)
             {
-                if (e.Orientation == Forward)
-                {
-                    offset *= -1;
-                }
                 OffsetCurveAdaptor2D off = new(ahc, offset);
                 oc = new LineCurve2D(off.Line());
             }
             else if (ahc.GetType() == Circle)
             {
-                if (e.Orientation == Forward)
+                Circle2D circle = ahc.Circle();
+                // A positive curve offset increases the radius only for a direct circle.
+                double radius = circle.Radius + (circle.IsDirect ? offset : -offset);
+                if (radius > 0.0)
                 {
-                    offset *= -1;
-                }
-                if (!Tool.IsClosed(e))
-                {
-                    offset *= -1;
-                }
-                Circle2D theCirc = ahc.Circle();
-                if (offset > 0.0 || Math.Abs(offset) < theCirc.Radius)
-                {
-                    oc = new CircleCurve2D(theCirc.Position, theCirc.Radius + offset);
+                    oc = new CircleCurve2D(circle.Position, radius);
                 }
                 else
                 {
@@ -216,10 +210,6 @@ internal sealed class OffsetWire
             }
             else
             {
-                if (e.Orientation == Forward)
-                {
-                    offset *= -1;
-                }
                 TrimmedCurve2D g2dT = new(pCurve, f, l);
                 oc = new OffsetCurve2D(g2dT, offset);
             }

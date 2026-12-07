@@ -1,0 +1,1211 @@
+# The port's own values in the known items of this test's replay (decision 5006), compared exactly in place of native's.
+# Written by KERF_TAPE_SNAPSHOT=1, never by hand: review the diff of every refresh in its commit.
+item	#314
+	#314 bspline deg 5 rational x bspline deg 4 tol 1E-07 throws (native: ; port: ): port False
+	#314 bspline deg 5 rational x bspline deg 4 tol 1E-07 NbPoints: port 6; native 4
+	#314 bspline deg 5 rational x bspline deg 4 tol 1E-07 NbSegments: port 0
+	#314 bspline deg 5 rational x bspline deg 4 tol 1E-07 Point(1).X: port -4.6241306191244425
+	#314 bspline deg 5 rational x bspline deg 4 tol 1E-07 Point(1).Y: port 4.357984169980073
+	#314 bspline deg 5 rational x bspline deg 4 tol 1E-07 Point(2).X: port -4.281276877565452
+	#314 bspline deg 5 rational x bspline deg 4 tol 1E-07 Point(2).Y: port 2.1373480454452385
+	#314 bspline deg 5 rational x bspline deg 4 tol 1E-07 Point(3).X: port -4.117895920691048
+	#314 bspline deg 5 rational x bspline deg 4 tol 1E-07 Point(3).Y: port 4.614805991819746
+	#314 bspline deg 5 rational x bspline deg 4 tol 1E-07 Point(4).X: port -4.029953797359355
+	#314 bspline deg 5 rational x bspline deg 4 tol 1E-07 Point(4).Y: port 6.0386638538067725
+	tape: diverges at step 9150, native call Geom2dAPI_InterCurveCurve.Point(int) where the recording's item has ended; the arguments' running check 66744EC3
+	#314 bspline deg 5 rational x bspline deg 4 tol 1E-07 Point(5).X: port -3.7083640990183806
+	#314 bspline deg 5 rational x bspline deg 4 tol 1E-07 Point(5).Y: port 6.359593324445717
+	#314 bspline deg 5 rational x bspline deg 4 tol 1E-07 Point(6).X: port 8.307745375251837
+	#314 bspline deg 5 rational x bspline deg 4 tol 1E-07 Point(6).Y: port 5.378214842584355
+	tape: its body ends after 6 calls past its divergence; the arguments' running check 50439648
+item	#655
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 throws (native: ; port: ): port False
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 NbPoints: port 397; native 399
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 NbSegments: port 5
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(1).X: port -2.241434299151472
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(1).Y: port 4.329569490582898
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(2).X: port -2.244280648029629
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(2).Y: port 4.331756767285337
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(3).X: port -2.2471452859923815
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(3).Y: port 4.333958749306842
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(4).X: port -2.249985913349851
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(4).Y: port 4.336142919758056
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(5).X: port -2.2613633587597595
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(5).Y: port 4.34489751970016
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(6).X: port -2.261397553087413
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(6).Y: port 4.344923846715013
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(7).X: port -2.2727650755090365
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(7).Y: port 4.353681119247519
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(8).X: port -2.2727988221515893
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(8).Y: port 4.35370713215441
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(9).X: port -2.2841563437100962
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(9).Y: port 4.36246698173612
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(10).X: port -2.284189643103871
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(10).Y: port 4.362492680009548
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(11).X: port -2.2955370860302082
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(11).Y: port 4.371255011189771
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(12).X: port -2.295569938607491
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(12).Y: port 4.371280394304859
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(13).X: port -2.306907225234284
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(13).Y: port 4.380045111720095
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(14).X: port -2.306939631437135
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(14).Y: port 4.380070179163225
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(15).X: port -2.3182666841909456
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(15).Y: port 4.3888371875310135
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(16).X: port -2.318298644476496
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(16).Y: port 4.388861938803929
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(17).X: port -2.3296153858899142
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(17).Y: port 4.397631142932043
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(18).X: port -2.32964690071216
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(18).Y: port 4.3976555775377575
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(19).X: port -2.34095325340403
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(19).Y: port 4.406426882308708
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(20).X: port -2.3409843232461256
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(20).Y: port 4.4064509997765295
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(21).X: port -2.3522802099398477
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(21).Y: port 4.4152243101615865
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(22).X: port -2.3523108352784874
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(22).Y: port 4.415248110019505
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(23).X: port -2.363596178793866
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(23).Y: port 4.424023331072211
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(24).X: port -2.3636263601218883
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(24).Y: port 4.424046812864428
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(25).X: port -2.374901083388917
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(25).Y: port 4.432823849731162
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(26).X: port -2.37493082118899
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(26).Y: port 4.432847012997628
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(27).X: port -2.3861948472187464
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(27).Y: port 4.4416257708947855
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(28).X: port -2.386224142010944
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(28).Y: port 4.441648615208225
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(29).X: port -2.397477393911865
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(29).Y: port 4.4504289994347115
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(30).X: port -2.3975062462155114
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(30).Y: port 4.450451524370938
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(31).X: port -2.408748647199665
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(31).Y: port 4.459233440312901
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(32).X: port -2.408777057537543
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(32).Y: port 4.4592556454540695
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(33).X: port -2.4200085309136146
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(33).Y: port 4.468038998579265
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(34).X: port -2.4200364998197537
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(34).Y: port 4.468060883519953
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(35).X: port -2.4312569689990684
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(35).Y: port 4.476845579382304
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(36).X: port -2.4312844970077285
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(36).Y: port 4.476867143720882
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(37).X: port -2.442493885481928
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(37).Y: port 4.485653087942826
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(38).X: port -2.442520973160937
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(38).Y: port 4.485674331307578
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(39).X: port -2.4537192045296767
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(39).Y: port 4.4944614296016
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(40).X: port -2.453745852431868
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(40).Y: port 4.494482351612679
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(41).X: port -2.4649328503885752
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(41).Y: port 4.503270509769987
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(42).X: port -2.464959059086993
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(42).Y: port 4.5032911100670034
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(43).X: port -2.476134747428104
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(43).Y: port 4.512080233964626
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(44).X: port -2.4761605174914916
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(44).Y: port 4.512100512187406
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(45).X: port -2.4873248200970104
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(45).Y: port 4.520890507772746
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(46).X: port -2.4873501521238417
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(46).Y: port 4.5209104635880815
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(47).X: port -2.4985029929743514
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(47).Y: port 4.529701236892125
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(48).X: port -2.498527887558368
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(48).Y: port 4.529720869966681
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(49).X: port -2.5096691907334705
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(49).Y: port 4.5385123271026195
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(50).X: port -2.5096936484771377
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(50).Y: port 4.538531637113503
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(51).X: port -2.520823338149828
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(51).Y: port 4.547323684272139
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(52).X: port -2.5208473596670524
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(52).Y: port 4.5473426709090505
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(53).X: port -2.531965360096898
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(53).Y: port 4.556135214353232
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(54).X: port -2.5319889460210296
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(54).Y: port 4.556153877324806
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(55).X: port -2.543095181574397
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(55).Y: port 4.5649468234052675
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(56).X: port -2.543118332528234
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(56).Y: port 4.564965162415348
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(57).X: port -2.554212727663743
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(57).Y: port 4.573758417559041
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(58).X: port -2.554235444288837
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(58).Y: port 4.573776432329857
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(59).X: port -2.5653179235579526
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(59).Y: port 4.582569903040263
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(60).X: port -2.565340206503744
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(60).Y: port 4.582587593303836
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(61).X: port -2.576410694547818
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(61).Y: port 4.591381186158447
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(62).X: port -2.5764325444790117
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(62).Y: port 4.591398551662451
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(63).X: port -2.587490966036182
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(63).Y: port 4.600192173318084
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(64).X: port -2.58751238362076
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(64).Y: port 4.600209213816334
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(65).X: port -2.598558663532614
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(65).Y: port 4.6090027710142865
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(66).X: port -2.598579649436832
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(66).Y: port 4.6090194862627305
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(67).X: port -2.6096137126351184
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(67).Y: port 4.617812885818058
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(68).X: port -2.6096342675426434
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(68).Y: port 4.617829275590003
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(69).X: port -2.620656039041707
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(69).Y: port 4.626622424385311
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(70).X: port -2.620676163657121
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(70).Y: port 4.626638488474252
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(71).X: port -2.631685568576094
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(71).Y: port 4.635431293477237
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(72).X: port -2.6317052635938074
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(72).Y: port 4.635447031672054
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(73).X: port -2.642702227146406
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(73).Y: port 4.644239399927212
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(74).X: port -2.6427214932745513
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(74).Y: port 4.644254812031229
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(75).X: port -2.6537059407620482
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(75).Y: port 4.653046650654079
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(76).X: port -2.6537247787236176
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(76).Y: port 4.653061736485982
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(77).X: port -2.6646966355377333
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(77).Y: port 4.661852952665211
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(78).X: port -2.664715046066112
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(78).Y: port 4.661867712055495
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(79).X: port -2.6756742376975704
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(79).Y: port 4.670658213059655
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(80).X: port -2.6756922215264027
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(80).Y: port 4.6706726458425
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(81).X: port -2.6866386735636416
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(81).Y: port 4.679462339018831
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(82).X: port -2.6866562314317632
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(82).Y: port 4.679476445036034
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(83).X: port -2.6975898695484015
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(83).Y: port 4.688265237800249
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(84).X: port -2.6976070022147165
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(84).Y: port 4.688279016913177
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(85).X: port -2.7085277521809985
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(85).Y: port 4.697066816758499
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(86).X: port -2.708544460403979
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(86).Y: port 4.697080268831625
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(87).X: port -2.7194522480693064
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(87).Y: port 4.705866983314558
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(88).X: port -2.7194685326370394
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(88).Y: port 4.705880108239651
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(89).X: port -2.7303632839666334
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(89).Y: port 4.71466564500937
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(90).X: port -2.7303791456374875
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(90).Y: port 4.71467844265769
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(91).X: port -2.7412607866713277
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(91).Y: port 4.723462709422785
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(92).X: port -2.741276226248663
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(92).Y: port 4.723475179705301
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(93).X: port -2.752144683130251
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(93).Y: port 4.732258084256839
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(94).X: port -2.7521597013985843
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(94).Y: port 4.73227022707274
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(95).X: port -2.7630149003565236
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(95).Y: port 4.741051677269224
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(96).X: port -2.763029498127468
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(96).Y: port 4.741063492543008
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(97).X: port -2.7738713654780986
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(97).Y: port 4.749843396312348
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(98).X: port -2.773885543571179
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(98).Y: port 4.749854883978341
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(99).X: port -2.7847140057269333
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(99).Y: port 4.7586331493244565
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(100).X: port -2.784727764964698
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(100).Y: port 4.758644309322851
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(101).X: port -2.7955427484349085
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(101).Y: port 4.767420844326188
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(102).X: port -2.7955560896433242
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(102).Y: port 4.767431676603347
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(103).X: port -2.8063575210247316
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(103).Y: port 4.776206389413027
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(104).X: port -2.80637044504552
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(104).Y: port 4.776216893931489
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(105).X: port -2.817158251025512
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(105).Y: port 4.784989692767784
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(106).X: port -2.817170758707552
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(106).Y: port 4.7849998694992975
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(107).X: port -2.8279448660670266
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(107).Y: port 4.793770662655804
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(108).X: port -2.827956958265162
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(108).Y: port 4.793780511580353
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(109).X: port -2.838717293866133
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(109).Y: port 4.802549207413739
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(110).X: port -2.8387289714580413
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(110).Y: port 4.802558728533287
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(111).X: port -2.8494754622672307
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(111).Y: port 4.811325235482369
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(112).X: port -2.8494867261160137
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(112).Y: port 4.811334428790381
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(113).X: port -2.8602192991842235
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(113).Y: port 4.820098655359154
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(114).X: port -2.860230150178389
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(114).Y: port 4.820107520873186
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(115).X: port -2.870948732649083
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(115).Y: port 4.82886937563768
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(116).X: port -2.870959171677459
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(116).Y: port 4.828877913378911
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(117).X: port -2.8816636907851976
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(117).Y: port 4.8376373049857575
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(118).X: port -2.88167371874732
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(118).Y: port 4.837645514987481
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(119).X: port -2.892364101822142
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(119).Y: port 4.846402352157359
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(120).X: port -2.8923737196187282
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(120).Y: port 4.846410234457177
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(121).X: port -2.903049894072546
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(121).Y: port 4.855164425973511
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(122).X: port -2.903059102626714
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(122).Y: port 4.8551719806307245
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(123).X: port -2.913720995962041
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(123).Y: port 4.863923435346682
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(124).X: port -2.914552745226266
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(124).Y: port 4.864606525490767
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(125).X: port -3.088734229017024
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(125).Y: port 5.008862752468855
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(126).X: port -3.3411110754617543
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(126).Y: port 5.22219350451367
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(127).X: port -3.3728059324542516
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(127).Y: port 5.249352002823244
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(128).X: port -3.4092906546159965
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(128).Y: port 5.280717932519925
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(129).X: port -5.3287540369686734
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(129).Y: port 7.232623363036422
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(130).X: port -3.0887342290170237
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(130).Y: port 5.008862752468854
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(131).X: port -2.680639192655247
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(131).Y: port 4.544558859375694
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(132).X: port -2.623557020595045
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(132).Y: port 4.478688204527456
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(133).X: port -2.5802674562474732
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(133).Y: port 4.428583812793176
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(134).X: port -2.5195866855670674
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(134).Y: port 4.35813321704642
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(135).X: port -2.478838104579111
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(135).Y: port 4.3106818599515675
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(136).X: port -2.410394904222296
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(136).Y: port 4.230723655839265
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(137).X: port -2.3764167899839173
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(137).Y: port 4.190909505781923
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(138).X: port -2.376414461138962
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(138).Y: port 4.190906774220393
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(139).X: port -2.2721591608849985
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(139).Y: port 4.068249712153778
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(140).X: port -2.2468626262085265
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(140).Y: port 4.038375520034374
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(141).X: port -2.2468306078681133
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(141).Y: port 4.0383376797578086
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(142).X: port -2.222877843534984
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(142).Y: port 4.010009778626849
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(143).X: port -2.222846181583376
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(143).Y: port 4.00997230725735
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(144).X: port -2.1988492205171632
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(144).Y: port 3.9815524584899107
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(145).X: port -2.1988179176285185
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(145).Y: port 3.981515360239481
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(146).X: port -2.174777594202182
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(146).Y: port 3.953004302757644
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(147).X: port -2.1747466530034383
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(147).Y: port 3.9529675817966807
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(148).X: port -2.150663804343721
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(148).Y: port 3.9243660586709668
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(149).X: port -2.150633227425055
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(149).Y: port 3.9243297191405926
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(150).X: port -2.126508693384733
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(150).Y: port 3.895638477562136
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(151).X: port -2.1264784832900054
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(151).Y: port 3.8956025235627902
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(152).X: port -2.1023131064064158
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(152).Y: port 3.866822314799105
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(153).X: port -2.1022832656483126
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(153).Y: port 3.8667867504085
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(154).X: port -2.078077891121496
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(154).Y: port 3.837918329782515
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(155).X: port -2.0780484221623023
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(155).Y: port 3.837883159032694
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(156).X: port -2.0538038978138644
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(156).Y: port 3.8089272858787364
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(157).X: port -2.053774803083221
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(157).Y: port 3.808892512777182
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(158).X: port -2.0294919793253623
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(158).Y: port 3.7798499504089844
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(159).X: port -2.029463261212044
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(159).Y: port 3.779815578928779
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(160).X: port -2.0051429910218945
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(160).Y: port 3.7506870946137827
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(161).X: port -2.005114651867102
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(161).Y: port 3.750653128685518
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(162).X: port -1.9807577907458576
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(162).Y: port 3.721439493600897
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(163).X: port -1.980729832856159
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(163).Y: port 3.7214059371281047
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(164).X: port -1.9563372388021358
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(164).Y: port 3.6921079263333847
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(165).X: port -1.956309664437212
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(165).Y: port 3.6920747831778087
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(166).X: port -1.9318821979141985
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(166).Y: port 3.6626931755817775
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(167).X: port -1.9318550092892064
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(167).Y: port 3.662660449566122
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(168).X: port -1.9073935331840044
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(168).Y: port 3.6331960278806408
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(169).X: port -1.9073667324813028
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(169).Y: port 3.6331637228026428
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(170).X: port -1.8828721120796243
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(170).Y: port 3.603617273518459
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(171).X: port -1.8828457014329942
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(171).Y: port 3.603585393131839
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(172).X: port -1.8583188043830436
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(172).Y: port 3.573957706479486
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(173).X: port -1.8582927858873206
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(173).Y: port 3.573926254505506
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(174).X: port -1.8337344821700843
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(174).Y: port 3.544218124424225
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(175).X: port -1.833708857873267
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(175).Y: port 3.544187104542096
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(176).X: port -1.80912001976555
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(176).Y: port 3.5143993286398945
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(177).X: port -1.8090947916765223
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(177).Y: port 3.514368744496065
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(178).X: port -1.784476293721104
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(178).Y: port 3.4845021240183103
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(179).X: port -1.7844514638024707
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(179).Y: port 3.484471979217733
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(180).X: port -1.7598041827795867
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(180).Y: port 3.4545273190172905
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(181).X: port -1.7597797529437027
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(181).Y: port 3.4544976171185238
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(182).X: port -1.7351045678211765
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(182).Y: port 3.4244757255998595
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(183).X: port -1.7350805399535825
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(183).Y: port 3.4244464701434976
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(184).X: port -1.7103783318626113
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(184).Y: port 3.394348159237837
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(185).X: port -1.7103547078019699
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(185).Y: port 3.394319353722101
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(186).X: port -1.6856263600196073
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(186).Y: port 3.364145438870736
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(187).X: port -1.6856031415432833
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(187).Y: port 3.364117086733798
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(188).X: port -1.6608495394346832
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(188).Y: port 3.3338683868222403
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(189).X: port -1.6608267282961129
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(189).Y: port 3.3338404914877415
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(190).X: port -1.6360487592933661
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(190).Y: port 3.303517828824409
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(191).X: port -1.6360263571931506
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(191).Y: port 3.303490393666141
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(192).X: port -1.6112249107647427
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(192).Y: port 3.273094593949528
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(193).X: port -1.6112029193565316
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(193).Y: port 3.2730676222985378
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(194).X: port -1.5863788869700857
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(194).Y: port 3.242599514576085
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(195).X: port -1.586357307863693
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(195).Y: port 3.2425730097244263
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(196).X: port -1.5615115829439206
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(196).Y: port 3.2120334263453767
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(197).X: port -1.5614904177157993
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(197).Y: port 3.212007391558947
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(198).X: port -1.5366238956286107
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(198).Y: port 3.1813971681592474
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(199).X: port -1.5366031457949165
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(199).Y: port 3.1813716066446274
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(200).X: port -1.5117167238041518
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(200).Y: port 3.1506915820981196
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(201).X: port -1.5116963908428898
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(201).Y: port 3.1506664970297322
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(202).X: port -1.4867909680771925
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(202).Y: port 3.119917513411696
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(203).X: port -1.4867710534204215
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(203).Y: port 3.119892907922166
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(204).X: port -1.4618475308456758
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(204).Y: port 3.0890758104796516
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(205).X: port -1.4618280358742861
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(205).Y: port 3.0890516876532867
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(206).X: port -1.4368873162453553
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(206).Y: port 3.0581673247497543
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(207).X: port -1.4368682423106516
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(207).Y: port 3.0581436876491876
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(208).X: port -1.4119112301587509
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(208).Y: port 3.027192910753157
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(209).X: port -1.4118925785475303
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(209).Y: port 3.027169762376073
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(210).X: port -1.386920180136781
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(210).Y: port 2.9961534260115297
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(211).X: port -1.3869019520965202
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(211).Y: port 2.9961307693217676
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(212).X: port -1.3619150753820597
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(212).Y: port 2.965049731020349
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(213).X: port -1.3618972721237852
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(213).Y: port 2.9650275689514776
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(214).X: port -1.3368968267362438
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(214).Y: port 2.9338826892373415
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(215).X: port -1.3368794494099794
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(215).Y: port 2.933861024662051
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(216).X: port -1.3118663466065228
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(216).Y: port 2.902653166995055
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(217).X: port -1.3118493963303275
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(217).Y: port 2.902632002761261
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(218).X: port -1.286824548977708
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(218).Y: port 2.8713620335199455
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(219).X: port -1.2868080268062936
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(219).Y: port 2.8713413724115817
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(220).X: port -1.2617723493280906
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(220).Y: port 2.840010160831342
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(221).X: port -1.261756256289339
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(221).Y: port 2.8399900056139193
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(222).X: port -1.2367106646529078
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(222).Y: port 2.808598423774716
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(223).X: port -1.2366950017089258
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(223).Y: port 2.8085787771465593
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(224).X: port -1.2116404133808474
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(224).Y: port 2.777127699921123
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(225).X: port -1.211625181456177
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(225).Y: port 2.7771085645486084
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(226).X: port -1.186562515371537
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(226).Y: port 2.745598869567867
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(227).X: port -1.1865477153406725
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(227).Y: port 2.7455802480697367
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(228).X: port -1.1864581775249425
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(228).Y: port 2.745467590627186
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(229).X: port -1.1842602909291888
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(229).Y: port 2.7427019912003154
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(230).X: port -1.183490748879876
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(230).Y: port 2.741733588352732
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(231).X: port -1.181980224896838
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(231).Y: port 2.7398325895536884
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(232).X: port -1.181064776575183
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(232).Y: port 2.738680409049286
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(233).X: port -1.1797001046799005
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(233).Y: port 2.7369627163790797
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(234).X: port -1.1787211921094503
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(234).Y: port 2.7357304843318166
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(235).X: port -1.1774199309733433
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(235).Y: port 2.7340923723439814
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(236).X: port -1.1764055157046385
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(236).Y: port 2.73281526935329
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(237).X: port -1.175139704459603
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(237).Y: port 2.731221558100173
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(238).X: port -1.1741025984767974
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(238).Y: port 2.729915703921874
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(239).X: port -1.172859425849616
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(239).Y: port 2.7283502743353774
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(240).X: port -1.1718065583918404
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(240).Y: port 2.727024387152858
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(241).X: port -1.170579095819643
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(241).Y: port 2.7254785216937214
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(242).X: port -1.1695146357672392
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(242).Y: port 2.72413784664199
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(243).X: port -1.168298715086415
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(243).Y: port 2.722606300870368
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(244).X: port -1.1672253625797055
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(244).Y: port 2.7212542351269033
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(245).X: port -1.1660182843217146
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(245).Y: port 2.7197336125039246
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(246).X: port -1.1649379110575058
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(246).Y: port 2.7183725109421055
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(247).X: port -1.1637378042118098
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(247).Y: port 2.7168604572513058
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(248).X: port -1.162651740987301
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(248).Y: port 2.7154919941741618
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(249).X: port -1.1614572754715862
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(249).Y: port 2.7139868358055432
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(250).X: port -1.1603665011484052
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(250).Y: port 2.7126122427012374
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(251).X: port -1.1591766987817964
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(251).Y: port 2.711112748816732
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(252).X: port -1.1580819666777538
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(252).Y: port 2.709732973414916
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(253).X: port -1.1568960748330885
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(253).Y: port 2.7082381969474922
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(254).X: port -1.1557979634152267
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(254).Y: port 2.7068539669625027
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(255).X: port -1.1546154043392938
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(255).Y: port 2.7053631808897345
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(256).X: port -1.153514370548087
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(256).Y: port 2.7039750711261483
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(257).X: port -1.152334687977468
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(257).Y: port 2.7024877012890793
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(258).X: port -1.1512311047819184
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(258).Y: port 2.7010961809105734
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(259).X: port -1.1500539264493184
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(259).Y: port 2.699611758822284
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(260).X: port -1.1489480983135119
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(260).Y: port 2.6982172107973326
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(261).X: port -1.1477731204426644
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(261).Y: port 2.6967353541486605
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(262).X: port -1.1466653073321127
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(262).Y: port 2.695338105481296
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(263).X: port -1.1454922706376287
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(263).Y: port 2.6938584879178675
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(264).X: port -1.1443826860421211
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(264).Y: port 2.692458807121908
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(265).X: port -1.1432113777558899
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(265).Y: port 2.6909811608320555
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(266).X: port -1.1421001977484533
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(266).Y: port 2.6895792693274436
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(267).X: port -1.140930442476723
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(267).Y: port 2.6881033735399407
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(268).X: port -1.1398178216587134
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(268).Y: port 2.686699465746383
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(269).X: port -1.138649465496818
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(269).Y: port 2.685225126712277
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(270).X: port -1.137535536295045
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(270).Y: port 2.6838193691469385
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(271).X: port -1.1363684475103606
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(271).Y: port 2.682346421016723
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(272).X: port -1.1352533240431286
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(272).Y: port 2.6809389571581805
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(273).X: port -1.1340873892145418
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(273).Y: port 2.679467257124795
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(274).X: port -1.132971172045965
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(274).Y: port 2.6780582134017683
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(275).X: port -1.1318062912976483
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(275).Y: port 2.6765876356968303
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(276).X: port -1.130689068438692
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(276).Y: port 2.6751771227424275
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(277).X: port -1.1295251544620355
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(277).Y: port 2.673707557410991
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(278).X: port -1.1284070005827382
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(278).Y: port 2.6722956690590123
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(279).X: port -1.1272439794063627
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(279).Y: port 2.6708270229408426
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(280).X: port -1.126124964740026
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(280).Y: port 2.6694138474615356
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(281).X: port -1.124962766805145
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(281).Y: port 2.667946032929521
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(282).X: port -1.123842953341068
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(282).Y: port 2.6665316482174948
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(283).X: port -1.1226815173771683
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(283).Y: port 2.6650645880761377
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(284).X: port -1.1215609585990682
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(284).Y: port 2.6636490613140413
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(285).X: port -1.1204002318014148
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(285).Y: port 2.662182689029589
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(286).X: port -1.119278978603138
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(286).Y: port 2.66076608415629
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(287).X: port -1.1181189107769107
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(287).Y: port 2.659300336464164
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(288).X: port -1.1169970092786905
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(288).Y: port 2.657882711413456
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(289).X: port -1.1158375549938695
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(289).Y: port 2.6564175310430707
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(290).X: port -1.1147150432879998
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(290).Y: port 2.6549989336274122
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(291).X: port -1.113556165170407
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(291).Y: port 2.6535342734648473
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(292).X: port -1.1124330797053805
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(292).Y: port 2.652114749439138
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(293).X: port -1.111274741969049
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(293).Y: port 2.6506505643578433
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(294).X: port -1.1101511189534738
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(294).Y: port 2.6492301591930474
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(295).X: port -1.1089932861038214
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(295).Y: port 2.6477664044155524
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(296).X: port -1.1078691557480922
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(296).Y: port 2.6463451560179947
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(297).X: port -1.1067117982663552
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(297).Y: port 2.6448817943032377
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(298).X: port -1.1055871867418199
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(298).Y: port 2.6434597354877303
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(299).X: port -1.1044302791643132
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(299).Y: port 2.641996734706491
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(300).X: port -1.1033052147005624
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(300).Y: port 2.640573900904769
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(301).X: port -1.1021487294578114
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(301).Y: port 2.639111226250839
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(302).X: port -1.1010232349350881
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(302).Y: port 2.6376876461432457
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(303).X: port -1.0998671498971295
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(303).Y: port 2.636225269675907
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(304).X: port -1.0987412442891082
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(304).Y: port 2.6348009670127803
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(305).X: port -1.097585541134568
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(305).Y: port 2.633338865597462
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(306).X: port -1.0964592483504645
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(306).Y: port 2.631913870383829
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(307).X: port -1.0953039038726702
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(307).Y: port 2.630452014694875
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(308).X: port -1.094177241476193
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(308).Y: port 2.6290263489186154
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(309).X: port -1.093022238829111
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(309).Y: port 2.627564717666738
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(310).X: port -1.091895223784611
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(310).Y: port 2.6261384025664243
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(311).X: port -1.090740546673652
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(311).Y: port 2.62467697515108
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(312).X: port -1.0896131956369357
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(312).Y: port 2.623250031583654
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(313).X: port -1.08845882812403
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(313).Y: port 2.621788787846702
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(314).X: port -1.087331155772867
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(314).Y: port 2.620361234173737
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(315).X: port -1.0861770838599647
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(315).Y: port 2.6189001564043557
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(316).X: port -1.0850491059717395
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(316).Y: port 2.6174720123874113
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(317).X: port -1.0838953145808716
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(317).Y: port 2.6160110814997823
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(318).X: port -1.0827670430802379
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(318).Y: port 2.614582362029889
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(319).X: port -1.0816135209997566
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(319).Y: port 2.6131215638260055
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(320).X: port -1.0804849685632736
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(320).Y: port 2.6116922847527144
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(321).X: port -1.0793317037854793
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(321).Y: port 2.6102316040202003
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(322).X: port -1.0782028828648893
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(322).Y: port 2.6088017809149395
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(323).X: port -1.0770498636591381
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(323).Y: port 2.6073412027857694
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(324).X: port -1.0759207832919775
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(324).Y: port 2.605910846901116
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(325).X: port -1.074768001311919
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(325).Y: port 2.6044503607882943
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(326).X: port -1.0736386724878342
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(326).Y: port 2.603019485854941
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(327).X: port -1.0724861174276235
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(327).Y: port 2.6015590786840614
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(328).X: port -1.0713565518818375
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(328).Y: port 2.6001276993832714
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(329).X: port -1.070204212705789
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(329).Y: port 2.5986673571493526
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(330).X: port -1.0690744174532074
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(330).Y: port 2.5972354821859214
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(331).X: port -1.0679222878724481
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(331).Y: port 2.5957751968941034
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(332).X: port -1.0667922704116364
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(332).Y: port 2.5943428355895106
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(333).X: port -1.0656403435879738
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(333).Y: port 2.592882598545091
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(334).X: port -1.0645101150261125
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(334).Y: port 2.591449764799622
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(335).X: port -1.0633583805542206
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(335).Y: port 2.5899895627817324
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(336).X: port -1.0622279488053776
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(336).Y: port 2.588556266452744
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(337).X: port -1.0598513519202917
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(337).Y: port 2.585542601880507
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(338).X: port -1.0590187434125942
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(338).Y: port 2.5844866990976754
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(339).X: port -1.0482403973694818
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(339).Y: port 2.570812766190405
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(340).X: port -1.048233299863078
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(340).Y: port 2.570803758899963
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(341).X: port -1.037454495391439
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(341).Y: port 2.557119975121626
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(342).X: port -1.0374475565628347
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(342).Y: port 2.557111163231632
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(343).X: port -1.0266683672777766
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(343).Y: port 2.54341759951176
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(344).X: port -1.026661587200828
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(344).Y: port 2.5434089833755396
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(345).X: port -1.0158820867571752
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(345).Y: port 2.5297057107251115
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(346).X: port -1.0158754654937419
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(346).Y: port 2.5296972906817983
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(347).X: port -1.0050957275918249
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(347).Y: port 2.5159843802006314
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(348).X: port -1.0050892652139078
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(348).Y: port 2.515976156603303
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(349).X: port -0.9943093635899116
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(349).Y: port 2.5022536794678554
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(350).X: port -0.994303060150283
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(350).Y: port 2.5022456526461765
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(351).X: port -0.983523068589526
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(351).Y: port 2.4885136801264727
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(352).X: port -0.9835169241546163
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(352).Y: port 2.4885058504285493
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(353).X: port -0.9727369164741299
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(353).Y: port 2.4747644538660696
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(354).X: port -0.9727309310933347
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(354).Y: port 2.474756821619366
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(355).X: port -0.9619509811586666
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(355).Y: port 2.461006072448494
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(356).X: port -0.9619451548870958
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(356).Y: port 2.460998637988811
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(357).X: port -0.9511653365974166
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(357).Y: port 2.4472386077179067
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(358).X: port -0.9511596694854052
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(358).Y: port 2.447231371376017
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(359).X: port -0.9403800567836343
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(359).Y: port 2.433462131600386
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(360).X: port -0.9403745488661335
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(360).Y: port 2.4334550936884733
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(361).X: port -0.9295952157403493
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(361).Y: port 2.4196767160922237
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(362).X: port -0.9295898670606064
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(362).Y: port 2.419669876934119
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(363).X: port -0.9188108875293435
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(363).Y: port 2.4058824332714437
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(364).X: port -0.9188056981253119
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(364).Y: port 2.4058757931852672
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(365).X: port -0.9080271462468473
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(365).Y: port 2.392079355292342
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(366).X: port -0.9080221161528746
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(366).Y: port 2.392072914592667
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(367).X: port -0.8972440660234609
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(367).Y: port 2.378267554385455
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(368).X: port -0.8972391952699902
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(368).Y: port 2.378261313382911
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(369).X: port -0.886461721017873
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(369).Y: port 2.36444710284954
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(370).X: port -0.8864570096549194
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(370).Y: port 2.3644410618809193
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(371).X: port -0.8756801854383416
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(371).Y: port 2.350618073079169
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(372).X: port -0.8756756334709898
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(372).Y: port 2.3506122324247345
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(373).X: port -0.8648995335130831
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(373).Y: port 2.336780537526821
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(374).X: port -0.8648951409534348
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(374).Y: port 2.3367748974768676
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(375).X: port -0.854119839496055
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(375).Y: port 2.3229345687103136
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(376).X: port -0.8541156063901397
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(376).Y: port 2.322929129599774
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(377).X: port -0.8433411776949267
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(377).Y: port 2.309080239248786
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(378).X: port -0.843337104036327
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(378).Y: port 2.3090750013462986
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(379).X: port -0.8325636224283572
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(379).Y: port 2.295217621807864
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(380).X: port -0.8325597082401535
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(380).Y: port 2.2952125854210412
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(381).X: port -0.8217872480600807
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(381).Y: port 2.2813467891435137
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(382).X: port -0.8217834933392556
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(382).Y: port 2.2813419545474676
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(383).X: port -0.8110121289717818
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(383).Y: port 2.2674678140672047
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(384).X: port -0.811008533739787
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(384).Y: port 2.2674631815696205
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(385).X: port -0.8002383395904112
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(385).Y: port 2.2535807694811116
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(386).X: port -0.8002349038328951
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(386).Y: port 2.2535763393446273
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(387).X: port -0.7894659543573214
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(387).Y: port 2.2396857283384115
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(388).X: port -0.7894626780853422
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(388).Y: port 2.2396815008594904
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(389).X: port -0.7786950477554787
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(389).Y: port 2.2257827636783993
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(390).X: port -0.40205308734236156
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(390).Y: port 1.7332062192287976
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(391).X: port 2.398247422265895
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(391).Y: port -2.6395423934632376
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(392).X: port 2.3817155087953026
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(392).Y: port -2.6696313053261265
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(393).X: port 2.3817155087953035
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(393).Y: port -2.6696313053261247
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(394).X: port 2.3817155087953035
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(394).Y: port -2.6696313053261247
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(395).X: port 2.3817155087953026
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(395).Y: port -2.6696313053261265
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(396).X: port 2.3817155087953092
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(396).Y: port -2.6696313053261087
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(397).X: port 2.3982474222658943; native 2.3817155087953026
+	#655 trimmed same bspline deg 4 periodic rational x bspline deg 4 periodic rational tol 1E-07 Point(397).Y: port -2.639542393463237; native -2.6696313053261265
+	tape: ends short of the recording's item, after step 21341; the arguments' running check 7182EC81
+item	#1063
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 throws (native: ; port: ): port False
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 NbPoints: port 184; native 183
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 NbSegments: port 7
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(1).X: port -6.966829014604426
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(1).Y: port -2.9632326270439537
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(2).X: port -6.9647539512491115
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(2).Y: port -2.9548986684602747
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(3).X: port -6.964741431155866
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(3).Y: port -2.9548485916429192
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(4).X: port -6.9626498847971865
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(4).Y: port -2.946517442984512
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(5).X: port -6.962637889603035
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(5).Y: port -2.946469859498635
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(6).X: port -6.960529828569954
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(6).Y: port -2.9381418229190825
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(7).X: port -6.960518368855277
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(7).Y: port -2.938096736374974
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(8).X: port -6.958393760554958
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(8).Y: port -2.929772115974941
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(9).X: port -6.958382846948047
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(9).Y: port -2.9297295297246078
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(10).X: port -6.956241657859918
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(10).Y: port -2.921408631566107
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(11).X: port -6.956231301035889
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(11).Y: port -2.92136854869135
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(12).X: port -6.95407349670865
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(12).Y: port -2.913051680823787
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(13).X: port -6.954063707393378
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(13).Y: port -2.9130141041436293
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(14).X: port -6.951889252439075
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(14).Y: port -2.90470157661885
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(15).X: port -6.951880041409489
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(15).Y: port -2.9046665086829018
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(16).X: port -6.9496888994994785
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(16).Y: port -2.8963586335782705
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(17).X: port -6.949680277586983
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(17).Y: port -2.896326076671588
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(18).X: port -6.94747241144489
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(18).Y: port -2.8880231681018342
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(19).X: port -6.947464389541548
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(19).Y: port -2.88799312426012
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(20).X: port -6.945239760937976
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(20).Y: port -2.8796954983967376
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(21).X: port -6.945232349986978
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(21).Y: port -2.8796679693618454
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(22).X: port -6.942990919745715
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(22).Y: port -2.8713759444954103
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(23).X: port -6.942984130733534
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(23).Y: port -2.871350931679122
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(24).X: port -6.940725858726896
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(24).Y: port -2.8630648282409554
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(25).X: port -6.940719702712022
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(25).Y: port -2.8630423328234142
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(26).X: port -6.938444547841187
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(26).Y: port -2.8547624733521944
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(27).X: port -6.9384390359352235
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(27).Y: port -2.8547424962034973
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(28).X: port -6.936146956138427
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(28).Y: port -2.846469205416048
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(29).X: port -6.936142099516724
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(29).Y: port -2.8464517471270327
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(30).X: port -6.933833051758812
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(30).Y: port -2.838185351920256
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(31).X: port -6.919584668161394
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(31).Y: port -2.78862898555541
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(32).X: port -6.911096519511077
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(32).Y: port -2.760238965234833
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(33).X: port -6.911008797004336
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(33).Y: port -2.75994979119277
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(34).X: port -6.902332008309717
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(34).Y: port -2.731761781719344
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(35).X: port -6.90222653013279
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(35).Y: port -2.7314240940588896
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(36).X: port -6.8451711890005225
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(36).Y: port -2.564627030962858
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(37).X: port -6.523057734784853
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(37).Y: port -2.032431038632008
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(38).X: port -6.33481318978928
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(38).Y: port -1.9020258072648248
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(39).X: port -6.334665254979717
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(39).Y: port -1.9019485896963242
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(40).X: port -6.322853651643593
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(40).Y: port -1.8958845784584004
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(41).X: port -6.322710279276211
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(41).Y: port -1.895812185811935
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(42).X: port -6.310823036638946
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(42).Y: port -1.8899088520916596
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(43).X: port -5.990779720314051
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(43).Y: port -1.7860346303070287
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(44).X: port -5.977499663847715
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(44).Y: port -1.7834259154365106
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(45).X: port -5.9639259588271525
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(45).Y: port -1.780862833923154
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(46).X: port -5.950565137577081
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(46).Y: port -1.778438728707648
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(47).X: port -5.936933837893666
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(47).Y: port -1.7760633243202453
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(48).X: port -5.923497504420402
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(48).Y: port -1.77381547073458
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(49).X: port -5.908865353151865
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(49).Y: port -1.7714697697205455
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(50).X: port -5.602971708081866
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(50).Y: port -1.741267569387927
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(51).X: port -5.582214751565319
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(51).Y: port -1.7401861883860723
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(52).X: port -5.070095881301601; native -5.033637995023399
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(52).Y: port -1.7272278517588135; native -1.7262442247120393
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(53).X: port -5.033637995023399; native -4.86517097223027
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(53).Y: port -1.7262442247120393; native -1.719287027150078
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(54).X: port -4.86517097223027; native -4.700266881094117
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(54).Y: port -1.719287027150078; native -1.7064788948136398
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(55).X: port -4.700266881094117; native -4.464324031652132
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(55).Y: port -1.7064788948136398; native -1.6707557557338049
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(56).X: port -4.464324031652132; native -4.245648566423546
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(56).Y: port -1.6707557557338049; native -1.6072020679874734
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(57).X: port -4.245648566423546; native -4.24436281492959
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(57).Y: port -1.6072020679874734; native -1.6067037470556904
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(58).X: port -4.24436281492959; native -4.243072502991177
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(58).Y: port -1.6067037470556904; native -1.6062018878772308
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(59).X: port -4.243072502991177; native -4.241790196083564
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(59).Y: port -1.6062018878772308; native -1.6057013783781173
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(60).X: port -4.241790196083564; native -4.240503307883995
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(60).Y: port -1.6057013783781173; native -1.6051973064649974
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(61).X: port -4.240503307883995; native -4.239224448144987
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(61).Y: port -1.6051973064649974; native -1.6046946120400598
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(62).X: port -4.239224448144987; native -4.23794098593475
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(62).Y: port -1.6046946120400598; native -1.60418833075288
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(63).X: port -4.23794098593475; native -4.236665575663018
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(63).Y: port -1.60418833075288; native -1.6036834550367494
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(64).X: port -4.236665575663018; native -4.2353855418464965
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(64).Y: port -1.6036834550367494; native -1.6031749678990816
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(65).X: port -4.2353855418464965; native -4.234113583057562
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(65).Y: port -1.6031749678990816; native -1.602667914517142
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(66).X: port -4.234113583057562; native -4.232836979752572
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(66).Y: port -1.602667914517142; native -1.6021572250413223
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(67).X: port -4.232836979752572; native -4.231568474617794
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(67).Y: port -1.6021572250413223; native -1.601647997783049
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(68).X: port -4.231568474617794; native -4.230295303958929
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(68).Y: port -1.601647997783049; native -1.60113510958997
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(69).X: port -4.230295303958929; native -4.22903025450083
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(69).Y: port -1.60113510958997; native -1.6006237122883005
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(70).X: port -4.22903025450083; native -4.22776051840386
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(70).Y: port -1.6006237122883005; native -1.6001086290124393
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(71).X: port -4.22776051840386; native -4.226498926734284
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(71).Y: port -1.6001086290124393; native -1.599595065639469
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(72).X: port -4.226498926734284; native -4.225232627072942
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(72).Y: port -1.599595065639469; native -1.5990777909993346
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(73).X: port -4.225232627072942; native -4.223974495211987
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(73).Y: port -1.5990777909993346; native -1.5985620655938084
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(74).X: port -4.223974495211987; native -4.222711634023525
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(74).Y: port -1.5985620655938084; native -1.5980426034767399
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(75).X: port -4.222711634023525; native -4.221456963697762
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(75).Y: port -1.5980426034767399; native -1.5975247200604676
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(76).X: port -4.221456963697762; native -4.22019754270417
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(76).Y: port -1.5975247200604676; native -1.5970030743264247
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(77).X: port -4.22019754270417; native -4.218946335823344
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(77).Y: port -1.5970030743264247; native -1.5964830370992986
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(78).X: port -4.218946335823344; native -4.217690356726704
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(78).Y: port -1.5964830370992986; native -1.5959592117012313
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(79).X: port -4.217690356726704; native -4.216442615087661
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(79).Y: port -1.5959592117012313; native -1.5954370249202117
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(80).X: port -4.216442615087661; native -4.215190079622162
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(80).Y: port -1.5954370249202117; native -1.5949110239262858
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(81).X: port -4.215190079622162; native -4.2139458048579
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(81).Y: port -1.5949110239262858; native -1.5943866918832628
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(82).X: port -4.2139458048579; native -4.21269671464671
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(82).Y: port -1.5943866918832628; native -1.5938585194171846
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(83).X: port -4.21269671464671; native -4.211455908368684
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(83).Y: port -1.5938585194171846; native -1.5933320464979357
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(84).X: port -4.211455908368684; native -4.210210264826826
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(84).Y: port -1.5933320464979357; native -1.5928017066968227
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(85).X: port -4.210210264826826; native -4.208972928722336
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(85).Y: port -1.5928017066968227; native -1.5922730974228907
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(86).X: port -4.208972928722336; native -4.207730733426865
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(86).Y: port -1.5922730974228907; native -1.5917405945943757
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(87).X: port -4.207730733426865; native -4.206496868886873
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(87).Y: port -1.5917405945943757; native -1.5912098534647139
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(88).X: port -4.206496868886873; native -4.205258123332602
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(88).Y: port -1.5912098534647139; native -1.5906751919838076
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(89).X: port -4.205258123332602; native -4.204027731699519
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(89).Y: port -1.5906751919838076; native -1.5901423235790242
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(90).X: port -4.204027731699519; native -4.202792437092725
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(90).Y: port -1.5901423235790242; native -1.5896055077979376
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(91).X: port -4.202792437092725; native -4.201565519862719
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(91).Y: port -1.5896055077979376; native -1.5890705168683672
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(92).X: port -4.201565519862719; native -4.2003336775092315
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(92).Y: port -1.5890705168683672; native -1.588531551283755
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(93).X: port -4.2003336775092315; native -4.1991102359460255
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(93).Y: port -1.588531551283755; native -1.5879944425826023
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(94).X: port -4.1991102359460255; native -4.197881847086249
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(94).Y: port -1.5879944425826023; native -1.5874533317645265
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(95).X: port -4.197881847086249; native -4.196661882385571
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(95).Y: port -1.5874533317645265; native -1.5869141101182556
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(96).X: port -4.196661882385571; native -4.19543694817408
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(96).Y: port -1.5869141101182556; native -1.5863708587009189
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(97).X: port -4.19543694817408; native -4.194220461483824
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(97).Y: port -1.5863708587009189; native -1.5858295290179774
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(98).X: port -4.194220461483824; native -4.1929989828348475
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(98).Y: port -1.5858295290179774; native -1.5852841416301626
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(99).X: port -4.1929989828348475; native -4.191785975409969
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(99).Y: port -1.5852841416301626; native -1.5847407089702665
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(100).X: port -4.191785975409969; native -4.190567953370031
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(100).Y: port -1.5847407089702665; native -1.584193190400807
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(101).X: port -4.190567953370031; native -4.189358426197704
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(101).Y: port -1.584193190400807; native -1.5836476598080378
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(102).X: port -4.189358426197704; native -4.188143861791452
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(102).Y: port -1.5836476598080378; native -1.5830980149380944
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(103).X: port -4.188143861791452; native -4.186937815748703
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(103).Y: port -1.5830980149380944; native -1.5825503915097001
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(104).X: port -4.186937815748703; native -4.185726709806942
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(104).Y: port -1.5825503915097001; native -1.581998625234605
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(105).X: port -4.185726709806942; native -4.184524145828953
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(105).Y: port -1.581998625234605; native -1.5814489141970458
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(106).X: port -4.184524145828953; native -4.183316499237377
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(106).Y: port -1.5814489141970458; native -1.5808950315387789
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(107).X: port -4.183316499237377; native -4.182117418070977
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(107).Y: port -1.5808950315387789; native -1.5803432381357607
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(108).X: port -4.182117418070977; native -4.180913231523766
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(108).Y: port -1.5803432381357607; native -1.5797872441302399
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(109).X: port -4.180913231523766; native -4.1797176339727775
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(109).Y: port -1.5797872441302399; native -1.5792333737344626
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(110).X: port -4.1797176339727775; native -4.178516907986276
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(110).Y: port -1.5792333737344626; native -1.578675273436126
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(111).X: port -4.178516907986276; native -4.177324794897945
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(111).Y: port -1.578675273436126; native -1.57811933154424
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(112).X: port -4.177324794897945; native -4.176127529981842
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(112).Y: port -1.57811933154424; native -1.577559130104647
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(113).X: port -4.176127529981842; native -4.174938902074909
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(113).Y: port -1.577559130104647; native -1.5770011222577875
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(114).X: port -4.174938902074909; native -4.173745098942561
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(114).Y: port -1.5770011222577875; native -1.57643882502532
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(115).X: port -4.173745098942561; native -4.1725599565973965
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(115).Y: port -1.57643882502532; native -1.5758787567091002
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(116).X: port -4.1725599565973965; native -4.171369615729289
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(116).Y: port -1.5758787567091002; native -1.5753143690247497
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(117).X: port -4.171369615729289; native -4.170187959425583
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(117).Y: port -1.5753143690247497; native -1.5747522458734753
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(118).X: port -4.170187959425583; native -4.169001081084107
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(118).Y: port -1.5747522458734753; native -1.574185773075577
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(119).X: port -4.169001081084107; native -4.167822911383521
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(119).Y: port -1.574185773075577; native -1.5736216008657615
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(120).X: port -4.167822911383521; native -4.166639496083665
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(120).Y: port -1.5736216008657615; native -1.5730530485143124
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(121).X: port -4.166639496083665; native -4.165464813160315
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(121).Y: port -1.5730530485143124; native -1.5724868329403516
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(122).X: port -4.165464813160315; native -4.164284860785632
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(122).Y: port -1.5724868329403516; native -1.5719162063925558
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(123).X: port -4.164284860785632; native -4.163113665312507
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(123).Y: port -1.5719162063925558; native -1.5713479534917703
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(124).X: port -4.163113665312507; native -4.161937175931954
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(124).Y: port -1.5713479534917703; native -1.5707752582928571
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(125).X: port -4.161937175931954; native -4.160769468256936
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(125).Y: port -1.5707752582928571; native -1.570204974050658
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(126).X: port -4.160769468256936; native -4.1595964424208915
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(126).Y: port -1.570204974050658; native -1.5696302160820617
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(127).X: port -4.1595964424208915; native -4.15843222227917
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(127).Y: port -1.5696302160820617; native -1.5690579062872487
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(128).X: port -4.15843222227917; native -4.157262660165123
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(128).Y: port -1.5690579062872487; native -1.5684810913513338
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(129).X: port -4.157262660165123; native -4.156101927528124
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(129).Y: port -1.5684810913513338; native -1.567906762008177
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(130).X: port -4.156101927528124; native -4.154935828908189
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(130).Y: port -1.567906762008177; native -1.5673278958078718
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(131).X: port -4.154935828908189; native -4.153778584019055
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(131).Y: port -1.5673278958078718; native -1.5667515531573373
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(132).X: port -4.153778584019055; native -4.152615948497471
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(132).Y: port -1.5667515531573373; native -1.5661706414103151
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(133).X: port -4.152615948497471; native -4.151462191629827
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(133).Y: port -1.5661706414103151; native -1.5655922918134182
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(134).X: port -4.151462191629827; native -4.150303019015196
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(134).Y: port -1.5655922918134182; native -1.5650093404379577
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(135).X: port -4.150303019015196; native -4.149152750104213
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(135).Y: port -1.5650093404379577; native -1.5644289901909094
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(136).X: port -4.149152750104213; native -4.147997040237572
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(136).Y: port -1.5644289901909094; native -1.5638440052219345
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(137).X: port -4.147997040237572; native -4.146850259050004
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(137).Y: port -1.5638440052219345; native -1.5632616606385157
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(138).X: port -4.146850259050004; native -4.1456980116895155
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(138).Y: port -1.5632616606385157; native -1.5626746481697427
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(139).X: port -4.1456980116895155; native -4.1445547179406965
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(139).Y: port -1.5626746481697427; native -1.5620903156393702
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(140).X: port -4.1445547179406965; native -4.143405932777955
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(140).Y: port -1.5620903156393702; native -1.5615012818311487
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(141).X: port -4.143405932777955; native -4.1422661261134435
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(141).Y: port -1.5615012818311487; native -1.5609149678093228
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(142).X: port -4.1422661261134435; native -4.141120802760093
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(142).Y: port -1.5609149678093228; native -1.5603239188814018
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(143).X: port -4.141120802760093; native -4.139984482771174
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(143).Y: port -1.5603239188814018; native -1.5597356298973617
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(144).X: port -4.139984482771174; native -4.138842620385817
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(144).Y: port -1.5597356298973617; native -1.5591425719342993
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(145).X: port -4.138842620385817; native -4.137709786981375
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(145).Y: port -1.5591425719342993; native -1.5585523147843123
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(146).X: port -4.137709786981375; native -4.136571384981993
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(146).Y: port -1.5585523147843123; native -1.5579572541029607
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(147).X: port -4.136571384981993; native -4.135442037674574
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(147).Y: port -1.5579572541029607; native -1.5573650354813402
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(148).X: port -4.135442037674574; native -4.134307095569081
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(148).Y: port -1.5573650354813402; native -1.5567679785455824
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(149).X: port -4.134307095569081; native -4.1331812336481315
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(149).Y: port -1.5567679785455824; native -1.556173805131237
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(150).X: port -4.1331812336481315; native -4.132049750738404
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(150).Y: port -1.556173805131237; native -1.555574758396779
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(151).X: port -4.132049750738404; native -4.130927373562818
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(151).Y: port -1.555574758396779; native -1.5549786370059089
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(152).X: port -4.130927373562818; native -4.129799349086368
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(152).Y: port -1.5549786370059089; native -1.554377606993675
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(153).X: port -4.129799349086368; native -4.128680455945179
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(153).Y: port -1.554377606993675; native -1.5537795445069016
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(154).X: port -4.128680455945179; native -4.127555888941174
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(154).Y: port -1.5537795445069016; native -1.5531765377307452
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(155).X: port -4.127555888941174; native -4.126440479185932
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(155).Y: port -1.5531765377307452; native -1.5525765411638213
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(156).X: port -4.126440479185932; native -4.125319368665173
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(156).Y: port -1.5525765411638213; native -1.5519715642202307
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(157).X: port -4.125319368665173; native -4.069724538177241
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(157).Y: port -1.5519715642202307; native -1.51940020102016
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(158).X: port -4.069724538177241; native -4.0097205345495714
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(158).Y: port -1.51940020102016; native -1.4777373514294825
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(159).X: port -4.0097205345495714; native -3.9319426189989195
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(159).Y: port -1.4777373514294825; native -1.4108067079183455
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(160).X: port -3.9319426189989195; native -3.755887182201645
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(160).Y: port -1.4108067079183455; native -1.1702109740895374
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(161).X: port -3.755887182201645; native -3.753132199421702
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(161).Y: port -1.1702109740895374; native -1.164966910928719
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(162).X: port -3.753132199421702; native -3.752454866947203
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(162).Y: port -1.164966910928719; native -1.1636685988875013
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(163).X: port -3.752454866947203; native -3.751759444219828
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(163).Y: port -1.1636685988875013; native -1.162331890074944
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(164).X: port -3.751759444219828; native -3.751144875360666
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(164).Y: port -1.162331890074944; native -1.1611474496803276
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(165).X: port -3.751144875360666; native -3.751086820945013
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(165).Y: port -1.1611474496803276; native -1.161035410351829
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(166).X: port -3.751086820945013; native -3.7010826999594224
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(166).Y: port -1.161035410351829; native -1.0543774545554676
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(167).X: port -3.7010826999594224; native -3.6942574444041725
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(167).Y: port -1.0543774545554676; native -1.0382266884700984
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(168).X: port -3.6942574444041725; native -3.630170620589454
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(168).Y: port -1.0382266884700984; native -0.8691640218278002
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(169).X: port -3.630170620589454; native -3.621587655790739
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(169).Y: port -0.8691640218278002; native -0.8438921385208372
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(170).X: port -3.621587655790739; native -3.614839770358253
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(170).Y: port -0.8438921385208372; native -0.8233447351142515
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(171).X: port -3.614839770358253; native -3.576111121971235
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(171).Y: port -0.8233447351142515; native -0.6782701667793039
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(172).X: port -3.576111121971235; native -3.5693715477400856
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(172).Y: port -0.6782701667793039; native -0.6398023985614953
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(173).X: port -3.5693715477400856; native -3.5688371851309917
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(173).Y: port -0.6398023985614953; native -0.6362644373274966
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(174).X: port -3.5688371851309917; native -3.568521135711598
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(174).Y: port -0.6362644373274966; native -0.6341252744254703
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(175).X: port -3.568521135711598; native -3.5683213038686867
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(175).Y: port -0.6341252744254703; native -0.6327538162301574
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(176).X: port -3.5683213038686867; native -3.568169476990248
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(176).Y: port -0.6327538162301574; native -0.631701663108605
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(177).X: port -3.568169476990248; native -3.568016112535051
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(177).Y: port -0.631701663108605; native -0.630629696831771
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(178).X: port -3.568016112535051; native -3.5594418291345664
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(178).Y: port -0.630629696831771; native -0.5299395559085393
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(179).X: port -3.5594418291345664; native -3.5590985961358172
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(179).Y: port -0.5299395559085393; native -0.5142911379287135
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(180).X: port -3.5590985961358172; native -3.559026702657074
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(180).Y: port -0.5142911379287135; native -0.5074800170359244
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(181).X: port -3.559026702657074; native -3.6034614854312843
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(181).Y: port -0.5074800170359244; native -0.15623738850901123
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(182).X: port -3.6034614854312843; native -3.6255016380351335
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(182).Y: port -0.15623738850901123; native -0.06589456821981134
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(183).X: port -3.6255016380351335; native -3.6540007458597294
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(183).Y: port -0.06589456821981134; native 0.03700372856269073
+	tape: diverges at step 33480, native call Geom2dAPI_InterCurveCurve.Point(int) where the recording's item has ended; the arguments' running check 1E9E7743
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(184).X: port -3.6540007458597294
+	#1063 bspline deg 5 rational x trimmed same bspline deg 5 rational tol 1E-06 Point(184).Y: port 0.03700372856269073
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 60E06BA5
+item	#1235
+	#1235 bspline deg 3 rational x bspline deg 5 periodic rational tol 1E-07 throws (native: ; port: ): port False
+	#1235 bspline deg 3 rational x bspline deg 5 periodic rational tol 1E-07 NbPoints: port 6; native 5
+	#1235 bspline deg 3 rational x bspline deg 5 periodic rational tol 1E-07 NbSegments: port 0
+	#1235 bspline deg 3 rational x bspline deg 5 periodic rational tol 1E-07 Point(1).X: port -0.2963368261077579
+	#1235 bspline deg 3 rational x bspline deg 5 periodic rational tol 1E-07 Point(1).Y: port -0.4686073590248187
+	#1235 bspline deg 3 rational x bspline deg 5 periodic rational tol 1E-07 Point(2).X: port 0.2501058470394075
+	#1235 bspline deg 3 rational x bspline deg 5 periodic rational tol 1E-07 Point(2).Y: port 0.2630704085608229
+	#1235 bspline deg 3 rational x bspline deg 5 periodic rational tol 1E-07 Point(3).X: port 2.2667734431166435
+	#1235 bspline deg 3 rational x bspline deg 5 periodic rational tol 1E-07 Point(3).Y: port 0.02903586551133943
+	#1235 bspline deg 3 rational x bspline deg 5 periodic rational tol 1E-07 Point(4).X: port 2.5258202017272575
+	#1235 bspline deg 3 rational x bspline deg 5 periodic rational tol 1E-07 Point(4).Y: port -1.3611472570058547
+	#1235 bspline deg 3 rational x bspline deg 5 periodic rational tol 1E-07 Point(5).X: port 2.5349067160304752
+	#1235 bspline deg 3 rational x bspline deg 5 periodic rational tol 1E-07 Point(5).Y: port -1.4219045273850892
+	tape: diverges at step 38477, native call Geom2dAPI_InterCurveCurve.Point(int) where the recording's item has ended; the arguments' running check CFAD8AB1
+	#1235 bspline deg 3 rational x bspline deg 5 periodic rational tol 1E-07 Point(6).X: port 2.7224937359635257
+	#1235 bspline deg 3 rational x bspline deg 5 periodic rational tol 1E-07 Point(6).Y: port -3.586912657133818
+	tape: its body ends after 3 calls past its divergence; the arguments' running check F4591E99

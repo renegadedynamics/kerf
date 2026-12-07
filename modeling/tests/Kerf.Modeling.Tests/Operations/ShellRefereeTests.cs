@@ -85,7 +85,9 @@ public class ShellRefereeTests
     public void The_kernels_shell_of_a_letter_in_two_pieces_is_refused()
     {
         // The K3f sweep: Liberation Sans's h tapered 1° over 1, its concave corners curved, so the arc join is the kernel's;
-        // shelled 0.1 inwards open at the top, it came back in two solids, silently
+        // shelled 0.1 inwards open at the top, it came back in two solids, silently, and then the referee refused it ("it
+        // came out in 2 solids from 1"). Since kernel decision 6008 (upstream 88cc61507b) the kernel refuses it itself: the
+        // shell its walls were glued into is open, and the failure says along how many edges and near where
         var h = Kerf.Modeling.Tests.Topology.TaperProfiles.Letters("h")[0];
         var part = Extrude([h], 1, new ExtrudeOptions { Taper = 1 }).Value;
         var up = h.NormalAt().Normalized();
@@ -94,7 +96,8 @@ public class ShellRefereeTests
         var shelled = Offset(part, -0.1, new OffsetOptions { Openings = [.. top], Kind = Kind.Arc });
         Assert.False(shelled.IsSuccess);
         Assert.Equal(ModelingDiagnostics.OffsetFailed, shelled.Error!.Code);
-        Assert.Contains("2 solids", shelled.Error.Message);
+        Assert.Contains("the shell its offset walls and kept faces were glued into is open along", shelled.Error.Message);
+        Assert.Contains(shelled.Diagnostics, d => d.Code == Kerf.Offsets.OffsetOperations.ShellOpen && d.TryGetValue("edges", out double edges) && edges > 0);
     }
 
     [Fact]
