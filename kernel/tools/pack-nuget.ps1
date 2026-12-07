@@ -340,7 +340,8 @@ using Kerf.Modeling;
 
 '@
   $kerfTest = @'
-Part rounded = Operations.Fillet(new Box(10, 10, 10).Edges(), 1).Value;
+Part cube = new Box(10, 10, 10);
+Part rounded = Operations.Fillet(cube, cube.Edges(), 1).Value;
 Part part = rounded - new Cylinder(2, 20);
 var step = new MemoryStream();
 if (!Exporters3D.ExportStep(part, step).IsSuccess) throw new Exception("STEP export failed");
@@ -387,7 +388,7 @@ foreach (var (what, sketch, area) in new[] { ("rectangle", rectangle, 800.0), ("
             Kerf.Sketching.SketchArc a => [a.Center.X, a.Center.Y, a.Start.X, a.Start.Y, a.End.X, a.End.Y],
             _ => throw new Exception($"an entity of type {entity.GetType()}"),
         });
-    Sketch face = Operations.MakeFace(solution.Edges().Select(e => (Kerf.Topology.Shape)e.Edge));
+    Sketch face = Operations.MakeFace(solution.Edges().Select(e => (Kerf.Topology.Shape)e.Edge)).Value;
     if (Math.Abs(face.Area - area) > 1e-9 * area) throw new Exception($"the {what}'s face is {face.Area} mm2, not {area}");
     Console.WriteLine($"Kerf.Sketching: the {what} solved in {solution.Iterations} steps to within {solution.MaxResidual:G3} mm; its face is {face.Area:F6} mm2");
 }
@@ -425,7 +426,11 @@ Console.WriteLine($"Smoke test passed: volume {part.Volume:F6}, STEP {step.Lengt
 
 sealed class SecondCopy() : AssemblyLoadContext("second copy", isCollectible: true)
 {
-    public static double Volume() => (Operations.Fillet(new Box(10, 10, 10).Edges(), 1).Value - new Cylinder(2, 20)).Volume;
+    public static double Volume()
+    {
+        Part cube = new Box(10, 10, 10);
+        return (Operations.Fillet(cube, cube.Edges(), 1).Value - new Cylinder(2, 20)).Volume;
+    }
 
     public System.Reflection.Assembly FromBytes(string path)
     {
