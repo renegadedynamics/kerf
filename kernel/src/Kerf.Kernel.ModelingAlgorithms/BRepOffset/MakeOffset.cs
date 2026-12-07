@@ -1003,6 +1003,7 @@ internal sealed partial class MakeOffset
 
     private void InternalMakeThickSolid(ProgressRange range)
     {
+        OpenShellEdges = [];
         //--------------------------------------------------------------
         // Construction of shell parallel to shell (initial without cap).
         //--------------------------------------------------------------
@@ -1056,9 +1057,10 @@ internal sealed partial class MakeOffset
             for (exp.Init(_offsetShape, ShapeType.Shell); exp.More(); exp.Next())
             {
                 // Kerf: upstream's 88cc61507b (#1616): a shell the glue left open isn't the wall of a solid; 8.0.1 put it
-                // in the solid and marked it closed (decision 6008)
+                // in the solid and marked it closed (decision 6008). Kerf keeps the shell's free edges, to say where
                 if (!Tool.IsClosed(exp.Current()))
                 {
+                    OpenShellEdges = FreeEdges(exp.Current());
                     _done = false;
                     _error = global::Kerf.Engine.Offsets.Error.UnknownError;
                     return;
@@ -1099,6 +1101,29 @@ internal sealed partial class MakeOffset
 
     /// <summary>True if the last run succeeded.</summary>
     public bool IsDone => _done;
+
+    /// <summary>
+    /// Kerf: where the last thick solid wasn't done because a shell glued from the input's faces and the offset's was open,
+    /// that shell's free edges (met by one face; degenerate, internal and external ones aside), as OCCT's
+    /// <c>BRep_Tool::IsClosed</c> counts them; else empty (decision 6008).
+    /// </summary>
+    internal IReadOnlyList<Edge> OpenShellEdges { get; private set; } = [];
+
+    // The edges of the shell met once, as BRep_Tool::IsClosed(shell) counts them
+    private static List<Edge> FreeEdges(in Shape shell)
+    {
+        var count = new Dictionary<Shape, (int Count, Edge Edge)>(ShapeHasher.Instance);
+        for (Explorer exp = new(shell.Oriented(Orientation.Forward), ShapeType.Edge); exp.More(); exp.Next())
+        {
+            Edge e = ShapeCasts.Edge(exp.Current());
+            if (Tool.Degenerated(e) || e.Orientation is Orientation.Internal or Orientation.External)
+            {
+                continue;
+            }
+            count[e] = count.TryGetValue(e, out var seen) ? (seen.Count + 1, seen.Edge) : (1, e);
+        }
+        return [.. count.Values.Where(static c => c.Count % 2 == 1).Select(static c => c.Edge)];
+    }
 
     //=================================================================================================
 

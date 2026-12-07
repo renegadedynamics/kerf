@@ -341,7 +341,7 @@ public static partial class Shape3DExtensions
             if (!made.TryGetValue(out var thick))
                 throw PassedACentre(made) && !made.TryGetInvalid(out _)
                     ? Failures.Failed(made.Diagnostics)
-                    : Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : "The offset failed. " + OtherJoin(self.AsShape(), faceList.Count > 0, join, "Another kind of join may work."), made);
+                    : Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : "The offset failed. " + ShellOpenWhy(made) + OtherJoin(self.AsShape(), faceList.Count > 0, join, "Another kind of join may work."), made);
             var solid = thick.Shape;
             if (solid.IsNull)
                 throw Failures.Expected(ModelingDiagnostics.OffsetFailed, "The offset couldn't be built: the kernel made no shape. " + OtherJoin(self.AsShape(), faceList.Count > 0, join, "Another kind of join may work."));
@@ -504,6 +504,9 @@ public static partial class Shape3DExtensions
                 return true;
         return false;
     }
+
+    // The kernel's reason where its glued shell came out open (kernel decision 6008), which says where, else nothing
+    private static string ShellOpenWhy<T>(Result<T> made) => made.Error is { } error && error.Code == OffsetOperations.ShellOpen ? error.Message + " " : "";
 
     private static bool PassedACentre<T>(Result<T> made) => made.Error?.Code is { } code && (code == OffsetOperations.TooLarge || code == OffsetOperations.FacesMeet || code == OffsetOperations.FaceLeftOut);
 
