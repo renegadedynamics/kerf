@@ -348,6 +348,12 @@ internal class ExtPS
         }
     }
 
+    /// <summary>
+    /// Kerf (decision 6301): the nodes of the sample grid kept for the next point (<see cref="GenExtPS.GridNodes"/>), 0
+    /// where the extrema are worked out in closed form.
+    /// </summary>
+    internal int GridNodes => _extPS.GridNodes + (_extPExtS?.GridNodes ?? 0) + (_extPRevS?.GridNodes ?? 0);
+
     /// <summary>True if the distances are found.</summary>
     public bool IsDone => _done;
 
