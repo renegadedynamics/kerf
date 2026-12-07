@@ -385,6 +385,9 @@ internal class ExtPExtS : Transient
         _done = true;
     }
 
+    /// <summary>Kerf (decision 6301): the nodes of the sample grid kept, where the extrema are sampled (<see cref="GenExtPS.GridNodes"/>).</summary>
+    internal int GridNodes => _extPS.GridNodes;
+
     public bool IsDone => _done;
 
     /// <summary>

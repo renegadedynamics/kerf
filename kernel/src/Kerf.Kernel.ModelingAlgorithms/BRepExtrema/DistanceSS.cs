@@ -1375,6 +1375,12 @@ internal sealed class DistanceSS
             double u, v;
             double tol = Tool.Tolerance(s2);
 
+            // Kerf (decision 6301): one extrema of the face for every interval's end, as ExtPF is made to be used (initialised
+            // with the face, then performed with each vertex); OCCT makes one for each end, whose sample grid of the face is
+            // the same each time, and Perform sets the rest afresh, so each end gets the same, bit for bit
+            var extPF = new ExtPF();
+            extPF.Initialize(s2);
+
             int i;
             for (i = 1; i <= arrInter.Length(); i++)
             {
@@ -1383,7 +1389,7 @@ internal sealed class DistanceSS
                 // a local vertex, never handed out: not frozen
                 Vertex v1 = new MakeVertex(pnt).InternalVertex();
 
-                var extPF = new ExtPF(v1, s2);
+                extPF.Perform(v1, s2);
                 int nbExtremaPF = extPF.IsDone ? extPF.ExtCount : 0;
                 if (nbExtremaPF > 0)
                 {
