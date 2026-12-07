@@ -62,9 +62,11 @@ internal class SolidExplorer
     private FaceIndex? _faceIndex;
     private int _walked = -1;
     // Kerf (decision 6301): OtherSegment's point-surface extrema of each face, by the face's place in the shape's faces
-    // (from 1), and the nodes of their sample grids; see Extrema
+    // (from 1), the nodes of their sample grids, and the process's budget they are taken from (ExtremaBudget); see Extrema
     private ExtPS?[]? _extrema;
     private long _extremaNodes;
+    private ExtremaBudget? _extremaBudget;
+    private ExtremaBudget.Charge? _extremaCharge;
 
     /// <summary>
     /// A point <paramref name="APoint_"/> in the face <paramref name="_face"/>: <paramref name="param_"/>, in ]0, 1[,
@@ -1188,8 +1190,20 @@ internal class SolidExplorer
     internal const long ExtremaNodesKept = 1L << 19;
 
     /// <summary>For the tests: on this thread, the most nodes kept where positive; where negative none is kept, as before.</summary>
+    /// <remarks>
+    /// Thread-static, so it reaches only the explorers asked on the thread that sets it: the workers of a Boolean check's
+    /// parallel proof (<c>BooleanVolumes.InParallel</c>) and of anything else run on other threads keep their extrema as by
+    /// default. A test that compares kept and none kept classifies on its own thread (<c>ClassifierSweep</c>).
+    /// </remarks>
     [ThreadStatic]
     internal static long s_extremaNodesKept;
+
+    /// <summary>
+    /// For the tests: on this thread, the budget an explorer takes its nodes from when it first keeps a grid, in place of
+    /// <see cref="ExtremaBudget.Shared"/>; thread-static, as <see cref="s_extremaNodesKept"/> is.
+    /// </summary>
+    [ThreadStatic]
+    internal static ExtremaBudget? s_extremaBudget;
 
     /// <summary>For the tests: on this thread, the points whose extrema came from a kept algorithm.</summary>
     [ThreadStatic]
@@ -1204,9 +1218,10 @@ internal class SolidExplorer
     /// </summary>
     /// <remarks>
     /// Kept only for a frozen shape outside a working overlay (<see cref="GetMapEF"/>'s rule: an algorithm may still change
-    /// a shape that isn't frozen between points), and only while the grids kept hold no more than
-    /// <see cref="ExtremaNodesKept"/> nodes; a face past that is given a new algorithm for each point, as
-    /// before. An algorithm that throws is dropped. Like the rest of the explorer, not for two threads at once.
+    /// a shape that isn't frozen between points), and only while the grids this explorer keeps hold no more than
+    /// <see cref="ExtremaNodesKept"/> nodes and the grids every explorer keeps fit the process's budget
+    /// (<see cref="ExtremaBudget.Shared"/>); a face past either is given a new algorithm for each point, as before. An
+    /// algorithm that throws is dropped. Like the rest of the explorer, not for two threads at once.
     /// </remarks>
     private ExtPS Extrema(int index, in Face face, in Point3D p, double tolU, double tolV)
     {
@@ -1221,6 +1236,7 @@ internal class SolidExplorer
             {
                 extrema[index - 1] = null;
                 _extremaNodes -= kept.GridNodes;
+                _extremaBudget?.Give(_extremaCharge, kept.GridNodes);
                 throw;
             }
             s_extremaReused++;
@@ -1229,7 +1245,8 @@ internal class SolidExplorer
 
         var ext = new ExtPS(p, new SurfaceAdaptor(Tool.Surface(face)!), tolU, tolV, ExtFlag_MIN);
         long most = s_extremaNodesKept switch { 0 => ExtremaNodesKept, < 0 => -1, var n => n };
-        if (keep && _extremaNodes + ext.GridNodes <= most)
+        if (keep && _extremaNodes + ext.GridNodes <= most
+            && (_extremaBudget ??= s_extremaBudget ?? ExtremaBudget.Shared).TryTake(this, ref _extremaCharge, ext.GridNodes))
         {
             if (_extrema is null || index > _extrema.Length)
             {
@@ -1242,9 +1259,10 @@ internal class SolidExplorer
         return ext;
     }
 
-    // Kerf (decision 6301): the extrema kept dropped, with the shape they were made for
+    // Kerf (decision 6301): the extrema kept dropped, with the shape they were made for, and their nodes given back
     private void ForgetExtrema()
     {
+        _extremaBudget?.Give(_extremaCharge, _extremaNodes);
         _extrema = null;
         _extremaNodes = 0;
     }

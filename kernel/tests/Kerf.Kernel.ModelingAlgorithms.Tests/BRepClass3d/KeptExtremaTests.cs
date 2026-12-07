@@ -77,8 +77,9 @@ public class KeptExtremaTests(ITestOutputHelper output)
         Assert.True(SolidExplorer.s_extremaReused - reused > 50, $"only {SolidExplorer.s_extremaReused - reused} kept extrema used");
     }
 
-    // The surfaces: of B-spline, analytic and swept solids' faces, and swept surfaces of a B-spline (sampled) and of a circle
-    // (closed form), whose extrema ExtPS keeps in their own algorithms
+    // The surfaces: of B-spline, analytic and swept solids' faces, swept surfaces of a B-spline (sampled) and of a circle
+    // (closed form), whose extrema ExtPS keeps in their own algorithms, and offsets of the B-spline faces (sampled on their
+    // basis's knots, the review's N3)
     private static List<Surface> Surfaces()
     {
         var shapes = Splines.Values.Select(m => m()).Concat(
@@ -102,6 +103,20 @@ public class KeptExtremaTests(ITestOutputHelper output)
         surfaces.Add(new TrimmedSurface(new RevolutionSurface(circle, z), 0, 2 * Math.PI, 0, 2 * Math.PI));
         surfaces.Add(new TrimmedSurface(new ExtrusionSurface(spline, new Direction3D(0.2, 1, 0.1)), 0, 1, -5, 5));
         surfaces.Add(new TrimmedSurface(new ExtrusionSurface(circle, new Direction3D(0, 1, 0)), 0, 2 * Math.PI, -5, 5));
+        int offsets = 0;
+        foreach (BSplineSurface bspline in surfaces.OfType<BSplineSurface>().ToList())
+        {
+            try
+            {
+                surfaces.Add(new OffsetSurface(bspline, 0.5));
+                offsets++;
+            }
+            catch (Exception)
+            {
+                // A surface that can't be offset (its poles' singular corners) is left out
+            }
+        }
+        Assert.True(offsets >= 4, $"only {offsets} offset surfaces");
         return surfaces;
     }
 
@@ -247,5 +262,108 @@ public class KeptExtremaTests(ITestOutputHelper output)
         {
             SolidExplorer.s_extremaNodesKept = 0;
         }
+    }
+
+    // Classifiers of frozen B-spline solids, each asked a few points so that it keeps its faces' grids
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static List<SolidClassifier> Asked(int count, Action<ExtremaBudget>? check, ExtremaBudget budget)
+    {
+        var classifiers = new List<SolidClassifier>();
+        for (int k = 0; k < count; k++)
+        {
+            Shape shape = TestShapes.Frozen(Spline(Primitives.Sphere(3 + 0.1 * k).Value.Shape));
+            var classifier = new SolidClassifier(shape);
+            for (int i = 0; i < 4; i++)
+            {
+                classifier.Perform(new Point3D(0.3 * i, 0.2, 0.1), 1e-7);
+            }
+            classifiers.Add(classifier);
+            check?.Invoke(budget);
+        }
+        return classifiers;
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void AskedAndDropped(int count, ExtremaBudget budget) => Asked(count, null, budget);
+
+    /// <summary>
+    /// The review's S1: the grids every explorer keeps fit one budget across shapes, the classifiers kept alive or not; an
+    /// explorer gives its nodes back when it forgets its shape, and those of an explorer collected are given back when a grid
+    /// next doesn't fit.
+    /// </summary>
+    [Fact]
+    public void The_grids_kept_across_shapes_fit_the_process_budget()
+    {
+        // Room for three spheres' grids: the first sphere's grid sets the size
+        var probe = new ExtremaBudget(long.MaxValue);
+        SolidExplorer.s_extremaBudget = probe;
+        try
+        {
+            List<SolidClassifier> one = Asked(1, null, probe);
+            long grid = probe.Nodes;
+            Assert.True(grid > 0, "a sphere kept no grid");
+            GC.KeepAlive(one);
+
+            var budget = new ExtremaBudget(3 * grid + grid / 2);
+            SolidExplorer.s_extremaBudget = budget;
+            int reused = SolidExplorer.s_extremaReused;
+            List<SolidClassifier> alive = Asked(12, b => Assert.True(b.Nodes <= b.Most, $"{b.Nodes} nodes kept, past {b.Most}"), budget);
+            Assert.True(budget.Nodes > 0 && budget.Nodes <= budget.Most);
+            // Those that fitted reuse their grids; the rest are made for each point, as before
+            Assert.True(SolidExplorer.s_extremaReused > reused);
+
+            // Forgetting a shape gives its nodes back
+            long before = budget.Nodes;
+            foreach (SolidClassifier classifier in alive)
+            {
+                classifier.Destroy();
+            }
+            Assert.Equal(0, budget.Nodes);
+            Assert.True(before > 0);
+            GC.KeepAlive(alive);
+
+            // Classifiers dropped, not destroyed: their nodes count until collected, and are given back when a grid next
+            // doesn't fit
+            AskedAndDropped(12, budget);
+            Assert.True(budget.Nodes > 0 && budget.Nodes <= budget.Most);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            List<SolidClassifier> after = Asked(3, null, budget);
+            Assert.True(budget.Nodes <= 3 * grid, $"{budget.Nodes} nodes kept after the dropped explorers were collected");
+            GC.KeepAlive(after);
+        }
+        finally
+        {
+            SolidExplorer.s_extremaBudget = null;
+        }
+    }
+
+    /// <summary>Under a budget of 2,500 nodes (one 46 by 46 grid at most), every point of the B-spline solids is classified as with none kept.</summary>
+    [Theory]
+    [InlineData("spline:sphere")]
+    [InlineData("spline:torus")]
+    [InlineData("spline:box")]
+    public void Every_point_is_classified_alike_under_a_small_budget(string name)
+    {
+        Shape shape = Case(name);
+        var small = new ExtremaBudget(2_500);
+        ClassifierSweep.Report report;
+        try
+        {
+            report = ClassifierSweep.Compare(shape, kept =>
+            {
+                SolidExplorer.s_extremaNodesKept = kept ? 0 : -1;
+                SolidExplorer.s_extremaBudget = kept ? small : null;
+            });
+        }
+        finally
+        {
+            SolidExplorer.s_extremaNodesKept = 0;
+            SolidExplorer.s_extremaBudget = null;
+        }
+        output.WriteLine($"{name}: {report.Points} points, {small.Nodes} nodes kept of {small.Most}");
+        Assert.True(report.Differences.Count == 0, string.Join(Environment.NewLine, report.Differences));
+        Assert.True(small.Nodes <= small.Most);
     }
 }
