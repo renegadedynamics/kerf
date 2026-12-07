@@ -59,6 +59,14 @@ public static class MeasureOperations
     public static DiagnosticCode BoxUnknown { get; } = ShapeBox.UnknownCode;
 
     /// <summary>
+    /// The code of a box measured from a mesh where the box asked fell back: <c>measurement.box-measured</c> (decision 5501),
+    /// the warning a <see cref="ShapeBoxKind.Measured"/> box carries as its <see cref="ShapeBox.Reason"/>, saying the
+    /// tolerance it is known to (its value <c>tolerance</c>), the faces measured (<c>faces</c>), whether the mesh's distance
+    /// from the surface is proven or bounded by sampling (<c>proven</c>, 1 or 0), and why the box asked fell back.
+    /// </summary>
+    public static DiagnosticCode BoxMeasured { get; } = ShapeBox.MeasuredCode;
+
+    /// <summary>
     /// The code of a point by length that can't be given: <c>measurement.length-past-end</c> (decision 5411), the error
     /// <c>ParameterAtLength</c> throws (an <see cref="InvalidOperationException"/>; <see cref="Diagnostic.FromException"/>)
     /// where a length within the curve's range came back past its end, or one past its end came back within it because the
@@ -216,13 +224,17 @@ public static class MeasureOperations
         /// <see cref="BoundingBox"/> as far as it is known (decision 5051): <see cref="ShapeBoxKind.Known"/>, only an
         /// <see cref="ShapeBoxKind.Enclosure"/> where a face was held by a coarser enclosure than asked (decision 12701) or the
         /// tight box isn't finite and the loose one is, or <see cref="ShapeBoxKind.Unknown"/> where no finite box is known to
-        /// hold it, with the reason (<see cref="BoxFallback"/>). Its size where it isn't known throws (<see cref="BoxUnknown"/>):
-        /// an unknown box is never a figure.
+        /// hold it, with the reason (<see cref="BoxFallback"/>). Where the box asked falls back it is measured from a fine mesh
+        /// of the faces that fell back (decision 5501): <see cref="ShapeBoxKind.Measured"/>, a size to within its
+        /// <see cref="ShapeBox.Tolerance"/>, with the note <see cref="BoxMeasured"/>; where the mesh fails or can't keep to its
+        /// deflection it stays an enclosure or unknown. Its size where it is neither known nor measured throws
+        /// (<see cref="BoxUnknown"/>): an unknown box is never a figure.
         /// </summary>
         /// <remarks>
         /// Worked out once for a frozen shape at a placement and kept with its geometry, safely between threads; reading it
         /// reports nothing to any scope open (the reason is in the value, for every reader). Equal to <see cref="BoundingBox"/>,
-        /// to the bit, where it is known.
+        /// to the bit, where it is known. Measuring meshes the faces that fell back, once or twice each, only where the box
+        /// asked falls back; a cancellation inside it keeps nothing.
         /// </remarks>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         public ShapeBox CheckedBoundingBox(bool optimal = false, bool useTriangulation = false) =>

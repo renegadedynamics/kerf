@@ -21,7 +21,8 @@ public static class MeasureOperations   // extension members on Shape (and Edge,
     public static Point3D CentreOfArea(Shape shape, MassOptions? options = null);
     // BRepBndLib: Add, AddOptimal, AddOBB
     public static BoundingBox BoundingBox(Shape shape, bool optimal = false, bool useTriangulation = false);
-    // The box as far as it is known (decision 5051): Known, Enclosure or Unknown, with the reason; kept with the shape
+    // The box as far as it is known (decisions 5051, 5501): Known, Measured (to a tolerance), Enclosure or Unknown, with
+    // the reason; kept with the shape
     public static ShapeBox CheckedBoundingBox(Shape shape, bool optimal = false, bool useTriangulation = false);
     public static OrientedBox OrientedBox(Shape shape, bool optimal = false);
     // BRepExtrema_DistShapeShape
@@ -140,13 +141,21 @@ whole space (±1e100) where nothing finite is proved (a damaged face with an edg
 through a zero of its weight). Where the box is read as a size, ask `CheckedBoundingBox`, which says what is known
 (decision 5051): `Known`, the box; `Enclosure`, a finite box that holds the shape but may be larger by an amount not
 known; or `Unknown`, where no finite box is known to hold it (and for a face on a whole plane, which reaches infinity).
-`Reason` says why, with the code `measurement.box-fallback`. `Box` throws `measurement.box-unknown` where it isn't
-known, and `Enclosure` where no finite box is: an unknown box is never a figure. It is worked out once for a shape at a
-placement and kept with it, and reading it reports nothing to a scope open round it.
+`Reason` says why, with the code `measurement.box-fallback`. Where a face's box fell back, Kerf measures it from a fine
+mesh of that face (decision 5501): `Measured`, a size to within `Tolerance` on each side (the deflection the mesh is kept
+to, about a ten-thousandth of the face's size), holding the shape, its `Reason` the note `measurement.box-measured` saying
+the tolerance and whether the mesh's distance from the surface is proven. It stays `Enclosure` or `Unknown` where the
+mesh fails, misses its deflection, or can't be kept to a hundredth of the face's size (its edges' tolerances raise the
+deflection the mesher keeps it to): a box looser than that is no usable size, so "unknown" is said instead. A face whose
+mesh's distance is bounded by sampling rather than proven (an offset) is measured, its note saying "not proven". `Box` gives a known or measured box and throws `measurement.box-unknown`
+otherwise, and `Enclosure` throws where no finite box is: an unknown box is never a figure. `Tolerance` is 0 for a known
+box and infinite for an enclosure or unknown box. It is worked out once for a shape at a placement and kept with it, and
+reading it reports nothing to a scope open round it.
 
 ```csharp
 ShapeBox box = part.CheckedBoundingBox(optimal: true);
-if (box.TryGetBox(out BoundingBox size)) Console.WriteLine(size.Size);
+if (box.IsKnown) Console.WriteLine(box.Box.Size);
+else if (box.TryGetBox(out BoundingBox size)) Console.WriteLine($"{size.Size} to within {box.Tolerance}: {box.Reason!.Message}");
 else if (box.TryGetEnclosure(out BoundingBox within)) Console.WriteLine($"within {within}: {box.Reason!.Message}");
 else Console.WriteLine($"size unknown: {box.Reason!.Message}");
 ```

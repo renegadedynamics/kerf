@@ -38,9 +38,19 @@ public static class ModelingDiagnostics
     /// <summary>
     /// A shape's box isn't finite, so no box can be built of it (<c>Operations.BoundingBox</c>): a face's box fell back to
     /// the whole space where no finite bound could be proved, which <c>Bounds()</c> warns of with the kernel's
-    /// <c>measurement.box-fallback</c> (kernel decision 12701). The shape is the diagnostic's: <c>modeling.box-not-finite</c>.
+    /// <c>measurement.box-fallback</c> (kernel decision 12701), and it couldn't be measured from a mesh either (kernel
+    /// decision 5501). The shape is the diagnostic's: <c>modeling.box-not-finite</c>.
     /// </summary>
     public static DiagnosticCode BoxNotFinite { get; } = new("modeling.box-not-finite");
+
+    /// <summary>
+    /// A shape's box is only an enclosure, larger than the shape by an amount not known, so no box can be built of it
+    /// (<c>Operations.BoundingBox</c>): a face's box fell back to a coarser enclosure (kernel decision 12701), and it couldn't
+    /// be measured from a mesh either (kernel decision 5501): the mesh failed, missed its deflection, or couldn't be kept to a
+    /// hundredth of the face's size (its edges' tolerances raise the deflection the mesher keeps it to), as a box looser than
+    /// that is no usable size. The shape is the diagnostic's: <c>modeling.box-not-known</c>.
+    /// </summary>
+    public static DiagnosticCode BoxNotKnown { get; } = new("modeling.box-not-known");
 
     /// <summary>An offset couldn't be built: <c>modeling.offset-failed</c>.</summary>
     public static DiagnosticCode OffsetFailed { get; } = new("modeling.offset-failed");

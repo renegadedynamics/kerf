@@ -56,8 +56,9 @@ public static class Mesher
 
     /// <summary>
     /// A default deflection estimated where the shape's size isn't known: <c>meshing.deflection-estimated</c> (decision
-    /// 5052), a warning giving the deflection (its value <c>deflection</c>), what it was taken from (a box larger than the
-    /// shape, so the mesh may be coarser than the defaults mean; or the extent of its edges, so it may be finer or coarser, as
+    /// 5052), a warning giving the deflection (its value <c>deflection</c>), what it was taken from (its box measured from a
+    /// mesh, to within its tolerance, decision 5501; a box larger than the shape, so the mesh may be coarser than the
+    /// defaults mean; or the extent of its edges, so it may be finer or coarser, as
     /// the shape's size isn't known; its value <c>unbounded-edges</c> counting any edges left out as they have no finite box)
     /// and why the box isn't known (the box's reason, whose value <c>faces</c> it carries). Kerf's defaults
     /// (<c>Renderer.DefaultMeshOptions</c>, Kerf.Modeling's <c>MeshTolerances.For</c> and so <c>Triangulate()</c>) give it.
@@ -73,8 +74,8 @@ public static class Mesher
 
     /// <summary>
     /// A default deflection, <paramref name="fraction"/> of the shape's size, for a shape whose box may not be known
-    /// (decision 5052): of the box's diagonal where it is known, with no warning; where only an enclosure is, of its
-    /// diagonal, with the warning <see cref="DeflectionEstimated"/>; where no finite box is known, of the diagonal of its
+    /// (decision 5052): of the box's diagonal where it is known, with no warning; where it was measured (decision 5501) or
+    /// only an enclosure is known, of its diagonal, with the warning <see cref="DeflectionEstimated"/> saying which; where no finite box is known, of the diagonal of its
     /// edges' extent, each edge by its tight box (their 3D curves bound where its faces meet, not how far a face bulges
     /// between them; a rational edge's loose box is its control polygon's, which may be far larger), with that warning, which
     /// also says how many edges have no finite box and were left out (an infinite line beside a part); and where no edge has
@@ -102,10 +103,15 @@ public static class Mesher
         if (box.TryGetEnclosure(out BoundingBox enclosure) && Diagonal(enclosure) is > 0 and var size)
         {
             double deflection = size * fraction;
+            // A measured box is a size to within its tolerance (decision 5501): the figure is the default's for that size,
+            // said as taken from a measured box
+            string from = box.Kind == ShapeBoxKind.Measured
+                ? string.Create(culture, $"is taken from its box measured from a mesh, to within {box.Tolerance:G6} on each side, as the box asked fell back.")
+                : "is taken from a box larger than the shape by an amount not known, so the mesh may be coarser than the default means.";
             return box.IsKnown
                 ? deflection
                 : Result<double>.Success(deflection, [WithFaces(Diagnostic.Warning(DeflectionEstimated, string.Create(culture,
-                        $"The default deflection, {deflection:G6}, is taken from a box larger than the shape by an amount not known, so the mesh may be coarser than the default means. {box.Reason!.Message}"))
+                        $"The default deflection, {deflection:G6}, {from} {box.Reason!.Message}"))
                     .WithValue("deflection", deflection), box)]);
         }
 
@@ -210,10 +216,11 @@ public static class Mesher
         try
         {
             mesh = IncrementalMesh.ReadMeshed(drawn, parameters, target => Read(input, drawn, target, options, last), indicator.Start(),
-                                              out status, out exceeded, out int unproven, out unmeshed);
+                                              out status, out exceeded, out int unproven, out unmeshed, out double kept);
             if (mesh is not null)
             {
                 mesh.UnprovenFaces = unproven;
+                mesh.KeptDeflection = kept;
             }
         }
         catch (OperationCanceledException)

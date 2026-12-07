@@ -864,6 +864,7 @@ public static class Kerf.Modeling.ModelShapeOperations
   public static T op_Multiply<T>(Plane plane, T s) where T : ModelShape
 public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode BoxNotFinite { get; }
+  public static DiagnosticCode BoxNotKnown { get; }
   public static DiagnosticCode ChamferFailed { get; }
   public static DiagnosticCode ClassificationUnknown { get; }
   public static DiagnosticCode CurvesEncloseNothing { get; }
