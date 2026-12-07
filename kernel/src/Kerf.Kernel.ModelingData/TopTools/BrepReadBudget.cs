@@ -13,13 +13,14 @@ namespace Kerf.Engine.Exchange.Brep;
 
 /// <summary>
 /// What one BREP read (<c>Kerf.Exchange.Brep.Read</c>) may still make and walk: the items its table of placements makes
-/// (decision 5100), and the steps of its walks whose length the data's references set, not its size (decision 5101): the
+/// (decision 5100), the steps of its walks whose length the data's references set, not its size (decision 5101): the
 /// check of every sub-shape's placement for a scale, the curves of an edge compared as each is added, and the finishing
-/// of version-1 faces. Each is counted before the work it bounds, as an upper bound of it, and past its limit the read is
-/// refused with <see cref="ReadLimitExceededException"/>; each charge hears the cancellation. In force for one read
-/// (<see cref="Enter"/>), on the flow that reads; the readers take it when they start, and a read outside it (the
-/// engine's own, Draw's) is unbounded and unchecked, as OCCT's. A read is one flow, so nothing here is shared between
-/// threads.
+/// of version-1 faces; and the sub-shapes its table of shapes lists (decision 6201). Each is counted before the work it
+/// bounds, as an upper bound of it, and past its limit the read is refused with <see cref="ReadLimitExceededException"/>;
+/// each charge hears the cancellation. In force for one read (<see cref="Enter(long, long, long)"/>), on the flow that reads; the readers
+/// take it when they start, and a read outside it (the engine's own, Draw's) is unbounded and unchecked, as OCCT's. It
+/// also keeps what the readers would write to the console (<see cref="Say"/>, decision 6204). A read is one flow, so
+/// nothing here is shared between threads.
 /// </summary>
 internal sealed class BrepReadBudget
 {
@@ -31,26 +32,74 @@ internal sealed class BrepReadBudget
     /// </summary>
     public const double RigidTolerance = 1e-9;
 
+    // The most notes kept (Say): a reader says a line at most once a table, so a few
+    private const int MostNotes = 16;
+
     // What the counts need of each chain met, by its first node
     private readonly Dictionary<object, ChainSums> _chains = new(ReferenceEqualityComparer.Instance);
 
     // What a version-1 face's finishing walks below each wire (or other shape the walk enters), by TShape
     private readonly Dictionary<TShape, FaceSums> _faceWalks = new(ReferenceEqualityComparer.Instance);
 
+    private readonly List<string> _notes = [];
+
     private long _placementItems;
     private long _walkSteps;
+    private long _subShapes;
 
-    private BrepReadBudget(long maxPlacementItems, long maxWalkSteps)
+    private BrepReadBudget(Bound placementItems, Bound walkSteps, Bound subShapes)
     {
-        MaxPlacementItems = maxPlacementItems;
-        MaxWalkSteps = maxWalkSteps;
+        PlacementItemsBound = placementItems;
+        WalkStepsBound = walkSteps;
+        SubShapesBound = subShapes;
     }
 
+    /// <summary>
+    /// One of the counts' limits (decision 6202): the most it may reach, and where that figure comes from, as the refusal
+    /// names it: a read's own limit (<c>ReadLimits.MaxWalkSteps</c>), or what is left of a budget shared between reads.
+    /// </summary>
+    /// <param name="Limit">The most the count may reach.</param>
+    /// <param name="Name">The limit's name, as a caller sets it (<c>ReadLimits.MaxWalkSteps</c>, <c>ReadBudget.WalkSteps</c>).</param>
+    /// <param name="Shared">Whether it is what is left of a budget shared between reads, rather than the read's own limit.</param>
+    public readonly record struct Bound(long Limit, string Name, bool Shared)
+    {
+        // "more than the limit of 5 (ReadLimits.MaxWalkSteps)", or "more than the 5 left of the budget the read shares
+        // with others (ReadBudget.WalkSteps)"
+        internal string Words() => Shared
+            ? FormattableString.Invariant($"more than the {Limit} left of the budget the read shares with others ({Name})")
+            : FormattableString.Invariant($"more than the limit of {Limit} ({Name})");
+    }
+
+    /// <summary>The counts a read keeps, by the limit each passes (decision 6202).</summary>
+    public enum Count
+    {
+        /// <summary>The placement items (decision 5100).</summary>
+        PlacementItems,
+
+        /// <summary>The walk steps (decision 5101).</summary>
+        WalkSteps,
+
+        /// <summary>The sub-shapes the table of shapes lists (decision 6201).</summary>
+        SubShapes,
+    }
+
+    /// <summary>The bound of the placement items the table may make.</summary>
+    public Bound PlacementItemsBound { get; }
+
+    /// <summary>The bound of the steps the read's walks may take.</summary>
+    public Bound WalkStepsBound { get; }
+
+    /// <summary>The bound of the sub-shapes the table of shapes may list.</summary>
+    public Bound SubShapesBound { get; }
+
     /// <summary>The most placement items the table may make (<c>ReadLimits.MaxPlacementItems</c>).</summary>
-    public long MaxPlacementItems { get; }
+    public long MaxPlacementItems => PlacementItemsBound.Limit;
 
     /// <summary>The most steps the read's walks may take (<c>ReadLimits.MaxWalkSteps</c>).</summary>
-    public long MaxWalkSteps { get; }
+    public long MaxWalkSteps => WalkStepsBound.Limit;
+
+    /// <summary>The most sub-shapes the table of shapes may list (<c>ReadLimits.MaxSubShapes</c>).</summary>
+    public long MaxSubShapes => SubShapesBound.Limit;
 
     /// <summary>The placement items charged so far.</summary>
     public long PlacementItems => _placementItems;
@@ -58,12 +107,46 @@ internal sealed class BrepReadBudget
     /// <summary>The walk steps charged so far.</summary>
     public long WalkSteps => _walkSteps;
 
+    /// <summary>The sub-shapes charged so far.</summary>
+    public long SubShapes => _subShapes;
+
+    /// <summary>The count whose limit refused the read, or null where none has.</summary>
+    public Count? Exceeded { get; private set; }
+
+    /// <summary>What the readers said where OCCT writes to the console, in order (<see cref="Say"/>).</summary>
+    public IReadOnlyList<string> Notes => _notes;
+
     /// <summary>The budget of the read in progress on this flow, or null outside one.</summary>
     public static BrepReadBudget? Current => Key.Value;
 
-    /// <summary>A budget for the read that runs until the scope is disposed.</summary>
-    public static OperationContext.Scope Enter(long maxPlacementItems, long maxWalkSteps)
-        => OperationContext.Begin(Key, new BrepReadBudget(maxPlacementItems, maxWalkSteps));
+    /// <summary>A budget for the read that runs until the scope is disposed, its limits the read's own.</summary>
+    public static OperationContext.Scope Enter(long maxPlacementItems, long maxWalkSteps, long maxSubShapes = long.MaxValue)
+        => Enter(new Bound(maxPlacementItems, "ReadLimits.MaxPlacementItems", false), new Bound(maxWalkSteps, "ReadLimits.MaxWalkSteps", false),
+                 new Bound(maxSubShapes, "ReadLimits.MaxSubShapes", false));
+
+    /// <summary>A budget for the read that runs until the scope is disposed, with these bounds.</summary>
+    public static OperationContext.Scope Enter(Bound placementItems, Bound walkSteps, Bound subShapes)
+        => OperationContext.Begin(Key, new BrepReadBudget(placementItems, walkSteps, subShapes));
+
+    /// <summary>
+    /// A line a reader says where OCCT writes it to the console ("Not a TShape table"): kept by the read in progress on
+    /// this flow, which gives it in its failure (decision 6204); outside one (Draw's reads), written to the console, as
+    /// OCCT does.
+    /// </summary>
+    public static void Say(string line)
+    {
+        if (Current is { } budget)
+        {
+            if (budget._notes.Count < MostNotes)
+            {
+                budget._notes.Add(line);
+            }
+        }
+        else
+        {
+            Console.Out.Write(line + "\n");
+        }
+    }
 
     /// <summary>The reason of decision 5101's first charge: the check of every placement for a scale.</summary>
     public const string ScaleWalk = "to check every sub-shape's placement for a scale, each sub-shape at every place it is used and each item of its placement composed there";
@@ -87,8 +170,9 @@ internal sealed class BrepReadBudget
         _placementItems = Add(_placementItems, items);
         if (_placementItems > MaxPlacementItems)
         {
+            Exceeded = Count.PlacementItems;
             throw new ReadLimitExceededException(FormattableString.Invariant(
-                    $"The BREP data's table of placements makes at least {_placementItems} placement items (each item of every placement it builds, and of the products and powers it builds them from), more than the limit of {MaxPlacementItems} (ReadLimits.MaxPlacementItems). A real shape's placements are a few items each; data this small that makes so many may be made to fill memory. A real shape this large can be read with a higher limit."),
+                    $"The BREP data's table of placements makes at least {_placementItems} placement items (each item of every placement it builds, and of the products and powers it builds them from), {PlacementItemsBound.Words()}. A real shape's placements are a few items each; data this small that makes so many may be made to fill memory. A real shape this large can be read with a higher limit."),
                 _placementItems, MaxPlacementItems);
         }
     }
@@ -175,9 +259,34 @@ internal sealed class BrepReadBudget
         _walkSteps = Add(_walkSteps, steps);
         if (_walkSteps > MaxWalkSteps)
         {
+            Exceeded = Count.WalkSteps;
             throw new ReadLimitExceededException(FormattableString.Invariant(
-                    $"The BREP data needs at least {_walkSteps} steps of the read's walks {why}, more than the limit of {MaxWalkSteps} (ReadLimits.MaxWalkSteps): a shape the data lists many times over is walked at every place it is listed, so listings within listings multiply. Data this small that needs so much may be made to hold the read for minutes; a real shape this large can be read with a higher limit."),
+                    $"The BREP data needs at least {_walkSteps} steps of the read's walks {why}, {WalkStepsBound.Words()}: a shape the data lists many times over is walked at every place it is listed, so listings within listings multiply. Data this small that needs so much may be made to hold the read for minutes; a real shape this large can be read with a higher limit."),
                 _walkSteps, MaxWalkSteps);
+        }
+    }
+
+    /// <summary>
+    /// Charges one sub-shape a shape of the table lists, before it is added to the shape (decision 6201): each name in each
+    /// entry's list, whether the root uses the entry or not, as the reader builds each. Hears the cancellation every 4,096,
+    /// so a list of millions in one entry is heard within it (decision 6203).
+    /// </summary>
+    /// <exception cref="ReadLimitExceededException">The table lists more than the limit.</exception>
+    /// <exception cref="OperationCanceledException">The read was cancelled.</exception>
+    public void ChargeSubShape()
+    {
+        long listed = ++_subShapes;
+        if (listed > MaxSubShapes)
+        {
+            Exceeded = Count.SubShapes;
+            throw new ReadLimitExceededException(FormattableString.Invariant(
+                    $"The BREP data's table of shapes lists at least {listed} sub-shapes (every shape each entry lists as part of it, in every entry, used or not), {SubShapesBound.Words()}. Kerf builds each as it reads it, where the data may write one in a few bytes: data that lists so many may be made to fill memory or hold the read. A real shape this large can be read with a higher limit."),
+                listed, MaxSubShapes);
+        }
+
+        if ((listed & 0xFFF) == 0)
+        {
+            Cancellation.ThrowIfRequested();
         }
     }
 
@@ -282,6 +391,7 @@ internal sealed class BrepReadBudget
             long visits = 0, uses = 0, useItems = 0, composed = 0, reach = 0;
             for (var it = new Iterator(s, false, false); it.More(); it.Next())
             {
+                Tick();
                 Shape c = it.Value();
                 long items = Weight(c.Placement);
                 visits = Add(visits, 1 + items);
@@ -344,6 +454,7 @@ internal sealed class BrepReadBudget
             long most = 0;
             for (var it = new Iterator(s, false, false); it.More(); it.Next())
             {
+                Tick();
                 Shape c = it.Value();
                 most = Math.Max(most, Reach(c.Placement, reach[c.TShape()!]));
                 if (c.Placement.Chain is { } chain)
@@ -383,6 +494,7 @@ internal sealed class BrepReadBudget
             sums[kinds.Length] = 1;
             for (var it = new Iterator(s, false, false); it.More(); it.Next())
             {
+                Tick();
                 Shape c = it.Value();
                 long[] below = memo[c.TShape()!];
                 ChainSums chain = Chain(c.Placement);
@@ -406,6 +518,18 @@ internal sealed class BrepReadBudget
         }
 
         return (steps, top[kinds.Length]);
+    }
+
+    // The children the walks' counts have passed: the cancellation heard every 4,096, as one shape may list millions
+    // (decision 6203)
+    private int _ticks;
+
+    private void Tick()
+    {
+        if ((++_ticks & 0xFFF) == 0)
+        {
+            Cancellation.ThrowIfRequested();
+        }
     }
 
     private delegate void Visit(in Shape s);
@@ -437,6 +561,12 @@ internal sealed class BrepReadBudget
                 stack.Push((current, true));
                 for (var it = new Iterator(current, false, false); it.More(); it.Next())
                 {
+                    // a shape may list millions: the cancellation is heard within its list too (decision 6203)
+                    if ((++steps & 0xFFF) == 0)
+                    {
+                        Cancellation.ThrowIfRequested();
+                    }
+
                     Shape c = it.Value();
                     if (enter(c) && fresh(c) && !done.Contains(c.TShape()!))
                     {

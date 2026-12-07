@@ -976,6 +976,7 @@ internal class CurveSet
     /// <summary>
     /// Clears nothing and reads a set written by <see cref="Write"/>, adding its curves (frozen) to this one. Writes
     /// "Not a Curve table" to the console, as OCCT does, if the text doesn't start with "Curves".
+    /// (In a read through <c>Kerf.Exchange.Brep.Read</c>, the line is kept for the read's failure instead, decision 6204.)
     /// </summary>
     public void Read(TextReader IS, ProgressRange progress = default)
     {
@@ -984,7 +985,7 @@ internal class CurveSet
         bool isRead = StreamUtilities.ReadWord(IS, buffer);
         if (!isRead || StreamUtilities.CString(buffer) != "Curves")
         {
-            Console.Out.Write("Not a Curve table" + "\n");
+            BrepReadBudget.Say("Not a Curve table");
             return;
         }
 
