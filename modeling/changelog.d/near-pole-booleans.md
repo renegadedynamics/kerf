@@ -7,5 +7,5 @@
   move the boundary of faces on turned spheres is left out, with the note `modeling.not-cleaned`, as the kernel's `Unify`
   now refuses it (kernel decision 5904); other cleans are as before. A result claiming an input lay inside the other, or
   that the inputs barely overlapped, on the strength of a tolerance larger than the inputs' where it's tested, fails
-  instead (5903), as does one whose tolerance the Boolean grew past a tenth of its size (5902). Ordinary results are
+  instead (5903), as does one whose edges' tolerance the Boolean grew past three tenths of its size (5902). Ordinary results are
   unchanged: a part fused with a feature it holds, a ball inscribed in a box, keep their edges and vertices.

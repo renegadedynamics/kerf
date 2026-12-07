@@ -18,7 +18,7 @@
   no longer excuses it, and near-coincident inputs are asked more finely. A filleted box moved 1e-5 along its diagonal,
   whose common was the whole box, a ball on its corner patch moved 1e-5 out, cut to nothing, and a common of two spheres a
   hair apart that was a sliver of 9e-10 are now refused or made right.
-- **A result whose tolerance the Boolean grew past a tenth of its size is refused** (decision 5902): a hemisphere fused
+- **A result whose edges' tolerance the Boolean grew past three tenths of its size is refused** (decision 5902): a hemisphere fused
   with its copy 1e-4 along (1, 1, 1) succeeded with edges at 199, a third of it missing.
 - **A Boolean's simplification never moves a valid result's boundary on turned spheres** (decision 5904): where merging
   faces on a sphere made turned would, the result is returned as made, with the new warning `boolean.not-simplified`

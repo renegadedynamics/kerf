@@ -1020,18 +1020,28 @@ public static class BooleanVolumes
             $"The tolerance of the result's exact edges is {grown:G2}, grown from its inputs' {inputs:G2}: its faces meet, and its volume and area are sure, only to within that. Inputs nearly coincident make such results."));
     }
 
-    // How large a part of a result's size its tolerance, grown by the Boolean, may be before nothing can be shown of it (decision
-    // 5902): a hemisphere of radius 100 fused with its copy 1e-4 along (1, 1, 1) had its edges and vertices at 199, 0.8 of its
-    // box's diagonal, a third of it missing, and passed with only `boolean.tolerance-grown`. A tenth: a hole along y through a
-    // sphere of radius 1, fused with its copy 1e-5 along (0, 1, 1), grew a vertex to 0.055, 2% of its size, and is right; OCCT's
-    // corpus has results of tolerances up to twice their size that pass, from inputs whose tolerance was as large
-    private const double LooseOfSize = 0.1;
+    // How large a part of a result's size its edges' tolerance, grown by the Boolean, may be before nothing can be shown of it
+    // (decision 5902): a hemisphere of radius 100 fused with its copy 1e-4 along (1, 1, 1) had its edges and vertices at 199,
+    // two thirds of its box's diagonal, a third of it missing, and passed with only `boolean.tolerance-grown`; a sphere less a
+    // copy fused with a cap of it had edges at 141, 0.41 of its size. Three tenths: right results reach a fifth (a sphere cut
+    // through its middle, near the cut, its edges at 50 of 260, right to 5e-10; a hole through a sphere fused with its copy, a
+    // vertex at 2%), and OCCT's corpus has results of tolerances up to twice their size that pass, from inputs as loose
+    private const double LooseOfSize = 0.3;
 
-    // A result whose tolerance the Boolean grew past 300 times its inputs' and past a hundredth of its size: refused, as no point
-    // of it is known to within its size (decision 5902). Only the tolerances are measured, and the box only past that growth
+    // A result whose edges' tolerance the Boolean grew past 300 times its inputs' and past three tenths of its size: refused, as
+    // no point of its boundary is known to within that (decision 5902). Edges, not vertices: a vertex's tolerance is a ball about
+    // one point. Only the tolerances are measured, and the box only past that growth
     private static Diagnostic? Loose(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
     {
-        double tolerance = Validity.LargestTolerance(result);
+        double tolerance = 0;
+        for (var edges = new Explorer(result, ShapeType.Edge); edges.More(); edges.Next())
+        {
+            Edge edge = ShapeCasts.Edge(edges.Current());
+            if (!Tool.Degenerated(edge))
+            {
+                tolerance = Math.Max(tolerance, Tool.Tolerance(edge));
+            }
+        }
         double inputs = Math.Max(LargestTolerance(arguments, tools, null), Tolerances.Confusion);
         if (!(tolerance > GrownFactor * inputs))
         {
@@ -1044,7 +1054,7 @@ public static class BooleanVolumes
             return null;
         }
         return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
-            $"The result's tolerance, {Figure(tolerance)}, grown from its inputs' {Figure(inputs)}, is {Figure(tolerance / size)} of its size, {Figure(size)}: nothing of it can be shown right."));
+            $"The result's edges' tolerance, {Figure(tolerance)}, grown from its inputs' {Figure(inputs)}, is {Figure(tolerance / size)} of its size, {Figure(size)}: nothing of it can be shown right."));
     }
 
     // Whether an edge's curve is exact: a line, a circle or a conic
