@@ -1,0 +1,302 @@
+# The port's own values in the known items of this test's replay (decision 5006), compared exactly in place of native's.
+# Written by KERF_TAPE_SNAPSHOT=1, never by hand: review the diff of every refresh in its commit.
+item	single arc #0
+	single arc #0 open offset 2.4290103050549563 result: port 42 lines, SHA-256 8748E12B30AB71F4; native 42 lines, SHA-256 D469EE8044F9B18B
+	tape: replays as recorded, to step 37
+item	single arc #2
+	single arc #2 open offset 1.1200728638191115 result: port 42 lines, SHA-256 4FFB9B1F5B13D3F4; native 42 lines, SHA-256 B296C4E59DC882C1
+	tape: replays as recorded, to step 116
+item	single arc #4
+	single arc #4 open offset 2.2544916885693054 result: port 42 lines, SHA-256 904CD79AC622DBE2; native 42 lines, SHA-256 8A36F9D6AD62453C
+	tape: replays as recorded, to step 195
+item	single arc #6
+	single arc #6 open offset 1.2680706054754882 result: port 42 lines, SHA-256 A132D57AD2C660B5; native 42 lines, SHA-256 F74F85CC70A13E11
+	tape: replays as recorded, to step 274
+item	single arc #8
+	single arc #8 open offset 2.5157540121654764 result: port 42 lines, SHA-256 76B38D5D7B46F75B; native 42 lines, SHA-256 5D037273360F4048
+	tape: replays as recorded, to step 353
+item	single arc #10
+	single arc #10 open offset 1.46653871050409 result: port 42 lines, SHA-256 F6D87E8C314336E3; native 42 lines, SHA-256 93FA1CF458D3196F
+	tape: replays as recorded, to step 432
+item	single arc #12
+	single arc #12 open offset 0.9235682172810511 result: port 42 lines, SHA-256 85A46C6CF831014D; native 42 lines, SHA-256 0F10AEE1198A6F3B
+	tape: replays as recorded, to step 511
+item	single arc #14
+	single arc #14 open offset 1.720129351699785 result: port 42 lines, SHA-256 BB033646A908F03B; native 42 lines, SHA-256 523BCCC326E5A229
+	tape: replays as recorded, to step 590
+item	single arc #16
+	single arc #16 open offset 1.2662393226131048 result: port 42 lines, SHA-256 121D1D7DD75A8222; native 42 lines, SHA-256 5DC2684D47DBBD84
+	tape: replays as recorded, to step 669
+item	single arc #18
+	single arc #18 open offset 2.88995524234602 result: port 42 lines, SHA-256 0AF596D1A6A5C718; native 42 lines, SHA-256 5239869FB2650EDB
+	tape: replays as recorded, to step 748
+item	single arc #20
+	single arc #20 open offset 1.6738607991365066 result: port 42 lines, SHA-256 7DA223F81EA63C94; native 42 lines, SHA-256 FAD80416C377B6AA
+	tape: replays as recorded, to step 827
+item	single arc #22
+	single arc #22 open offset 2.434259992295066 result: port 42 lines, SHA-256 3100CEA4A303AE8C; native 42 lines, SHA-256 624942BDC09CE232
+	tape: replays as recorded, to step 906
+item	single arc #24
+	single arc #24 open offset 0.8060778057231 result: port 42 lines, SHA-256 C87CAD3EF9B25286; native 42 lines, SHA-256 56F738A2454C0408
+	tape: replays as recorded, to step 985
+item	single arc #26
+	single arc #26 open offset 0.9189863022970903 result: port 42 lines, SHA-256 547EE8D9AEBA29FB; native 42 lines, SHA-256 F02335C2EFCF285F
+	tape: replays as recorded, to step 1064
+item	single arc #28
+	single arc #28 open offset 1.2952250963054714 result: port 42 lines, SHA-256 6975B30DB79FFDD7; native 42 lines, SHA-256 4A9B8D3151739326
+	tape: replays as recorded, to step 1143
+item	single arc #30
+	single arc #30 open offset 0.9032376457020815 result: port 42 lines, SHA-256 0825E473E9F4C2E3; native 42 lines, SHA-256 717A22133AB2842A
+	tape: replays as recorded, to step 1222
+item	single arc #32
+	single arc #32 open offset 2.8149413451621967 result: port 42 lines, SHA-256 79875E18CBD30E88; native 42 lines, SHA-256 50BD8282B3B8C7E0
+	tape: replays as recorded, to step 1301
+item	single arc #34
+	single arc #34 open offset 0.6354753680692405 result: port 42 lines, SHA-256 A8B2AA255A8FDFBA; native 42 lines, SHA-256 06C4F77BD6C6471A
+	tape: replays as recorded, to step 1380
+item	single arc #36
+	single arc #36 open offset 1.0943316061023305 result: port 42 lines, SHA-256 073E40136F3C7879; native 42 lines, SHA-256 D5F6411A4458FA37
+	tape: replays as recorded, to step 1459
+item	single arc #38
+	single arc #38 open offset 1.9638494276273295 result: port 42 lines, SHA-256 8A3482B7D3F9C272; native 42 lines, SHA-256 C4498CBB3312CB67
+	tape: replays as recorded, to step 1538
+item	single arc #40
+	single arc #40 open offset 0.6493039180754236 result: port 42 lines, SHA-256 3BA38A484BF3AEFE; native 42 lines, SHA-256 1BF9D754B50DC7E6
+	tape: replays as recorded, to step 1617
+item	single arc #42
+	single arc #42 open offset 1.225334429054211 result: port 42 lines, SHA-256 A4FDD24B5669B52E; native 42 lines, SHA-256 7F36376B6E1CB06A
+	tape: replays as recorded, to step 1696
+item	single arc #44
+	single arc #44 open offset 1.34609244291023 result: port 42 lines, SHA-256 251BA5A125963AA0; native 42 lines, SHA-256 EE9602A6D927F889
+	tape: replays as recorded, to step 1775
+item	single arc #46
+	single arc #46 open offset 2.6816135568924313 result: port 42 lines, SHA-256 B1418F831C339089; native 42 lines, SHA-256 15D8F506821969F8
+	tape: replays as recorded, to step 1854
+item	single arc #48
+	single arc #48 open offset 1.311341015301338 result: port 42 lines, SHA-256 DF9B3D2F0BC96931; native 42 lines, SHA-256 5634E7A946151D1C
+	tape: replays as recorded, to step 1933
+item	single arc #50
+	single arc #50 open offset 0.8890225630668097 result: port 42 lines, SHA-256 CDD287B6AE2AA324; native 42 lines, SHA-256 B41013B1A883921F
+	tape: replays as recorded, to step 2012
+item	single arc #52
+	single arc #52 open offset 0.9353684805963973 result: port 42 lines, SHA-256 4D30DFE5640692D0; native 42 lines, SHA-256 21DCD9221D36FF62
+	tape: replays as recorded, to step 2091
+item	single arc #54
+	single arc #54 open offset 1.736986987635953 result: port 42 lines, SHA-256 7B9ACAFA203B4038; native 42 lines, SHA-256 E95E4F4B863DB47B
+	tape: replays as recorded, to step 2170
+item	single arc #56
+	single arc #56 open offset 1.4044501597082477 result: port 42 lines, SHA-256 6747616B352A9375; native 42 lines, SHA-256 A9026D0FC97E0CFF
+	tape: replays as recorded, to step 2249
+item	single arc #58
+	single arc #58 open offset 0.6550840645353702 result: port 42 lines, SHA-256 E9169F260E7D3278; native 42 lines, SHA-256 26485821B73952B1
+	tape: replays as recorded, to step 2328
+item	single arc #60
+	single arc #60 open offset 1.007654849443424 result: port 42 lines, SHA-256 F91BFF3E34226DA4; native 42 lines, SHA-256 D0C64303F6137D78
+	tape: replays as recorded, to step 2407
+item	single arc #62
+	single arc #62 open offset 0.9434887054113152 result: port 42 lines, SHA-256 650F7C416D447772; native 42 lines, SHA-256 85112BF2B3BFF0F7
+	tape: replays as recorded, to step 2486
+item	single arc #64
+	single arc #64 open offset 0.8901912576473276 result: port 42 lines, SHA-256 12FD4684464C0064; native 42 lines, SHA-256 6979928B219D3F69
+	tape: replays as recorded, to step 2565
+item	single arc #66
+	single arc #66 open offset 1.5371969272555768 result: port 42 lines, SHA-256 D2D77FA09AA38FB9; native 42 lines, SHA-256 264984A6D6759E1D
+	tape: replays as recorded, to step 2644
+item	single arc #68
+	single arc #68 open offset 0.5996476342434285 result: port 42 lines, SHA-256 B04BE95920AB253F; native 42 lines, SHA-256 347E63AFC7C9FEB7
+	tape: replays as recorded, to step 2723
+item	single arc #70
+	single arc #70 open offset 1.3057661614407627 result: port 42 lines, SHA-256 35CD14966336062C; native 42 lines, SHA-256 4533A3547963CA51
+	tape: replays as recorded, to step 2802
+item	single arc #72
+	single arc #72 open offset 1.933959535292331 result: port 42 lines, SHA-256 64BE4A696983873B; native 42 lines, SHA-256 D103B85495FA4055
+	tape: replays as recorded, to step 2881
+item	single arc #74
+	single arc #74 open offset 2.857149651440396 result: port 42 lines, SHA-256 6EA81355966ACB31; native 42 lines, SHA-256 51D16DDD3BD42849
+	tape: replays as recorded, to step 2960
+item	single arc #76
+	single arc #76 open offset 1.7438942451234414 result: port 42 lines, SHA-256 71139FDF91C25144; native 42 lines, SHA-256 16FADE312BF55C64
+	tape: replays as recorded, to step 3039
+item	single arc #78
+	single arc #78 open offset 1.486334755311876 result: port 42 lines, SHA-256 6BB9B7A2D0A1E294; native 42 lines, SHA-256 E3DB957F351F4133
+	tape: replays as recorded, to step 3118
+item	single arc #80
+	single arc #80 open offset 1.6064291599236564 result: port 42 lines, SHA-256 F2D4565A4F169F43; native 42 lines, SHA-256 98A1DCDD503A0470
+	tape: replays as recorded, to step 3197
+item	single arc #82
+	single arc #82 open offset 2.2208915433012377 result: port 42 lines, SHA-256 771055A3BFA050FE; native 42 lines, SHA-256 D3182585F9B6855F
+	tape: replays as recorded, to step 3276
+item	single arc #84
+	single arc #84 open offset 1.4188250805804623 result: port 42 lines, SHA-256 094ECA66B6898C50; native 42 lines, SHA-256 9A9CEF579B3F07DF
+	tape: replays as recorded, to step 3355
+item	single arc #86
+	single arc #86 open offset 2.056258301276834 result: port 42 lines, SHA-256 4F04318066D020FB; native 42 lines, SHA-256 DC57CCB43FE1AAD8
+	tape: replays as recorded, to step 3434
+item	single arc #88
+	single arc #88 open offset 2.110393633186069 result: port 42 lines, SHA-256 97BF1F29747CDDE8; native 42 lines, SHA-256 B2CDA8EA7BD7428A
+	tape: replays as recorded, to step 3513
+item	single arc #90
+	single arc #90 open offset 1.3856315472562013 result: port 42 lines, SHA-256 591935BD45D9A9A0; native 42 lines, SHA-256 1E95230C6BBA9758
+	tape: replays as recorded, to step 3592
+item	single arc #92
+	single arc #92 open offset 2.9903828429479073 result: port 42 lines, SHA-256 178857C665DCFB24; native 42 lines, SHA-256 91BB2C002ED846A2
+	tape: replays as recorded, to step 3671
+item	single arc #94
+	single arc #94 open offset 1.668443936001716 result: port 42 lines, SHA-256 F9D859ABE1CC5AA8; native 42 lines, SHA-256 DC6A6513CE8E2390
+	tape: replays as recorded, to step 3750
+item	single arc #96
+	single arc #96 open offset 2.78557067680432 result: port 42 lines, SHA-256 FBE79827A605E76C; native 42 lines, SHA-256 1AECE540F4464DE9
+	tape: replays as recorded, to step 3829
+item	single arc #98
+	single arc #98 open offset 2.930124247879779 result: port 42 lines, SHA-256 E67B48DCA812C678; native 42 lines, SHA-256 B6B69FA3502C71F7
+	tape: replays as recorded, to step 3908
+item	single arc #100
+	single arc #100 open offset 1.0250510797021217 result: port 42 lines, SHA-256 4ADDD4F92689DA9D; native 42 lines, SHA-256 C6785254D5846189
+	tape: replays as recorded, to step 3987
+item	single arc #102
+	single arc #102 open offset 2.048925605159684 result: port 42 lines, SHA-256 786BF0C52882DAE5; native 42 lines, SHA-256 454437414EA04AAE
+	tape: replays as recorded, to step 4066
+item	single arc #104
+	single arc #104 open offset 2.4582822578764905 result: port 42 lines, SHA-256 DC57053E9E0535CE; native 42 lines, SHA-256 8620E04F938D998F
+	tape: replays as recorded, to step 4145
+item	single arc #106
+	single arc #106 open offset 1.0585102890890605 result: port 42 lines, SHA-256 AC6EC4AC0988EB5C; native 42 lines, SHA-256 2B9F67F031D0C65A
+	tape: replays as recorded, to step 4224
+item	single arc #108
+	single arc #108 open offset 1.772999083750415 result: port 42 lines, SHA-256 98B4F72DB3D4DD1D; native 42 lines, SHA-256 2AB6EBAF6048730D
+	tape: replays as recorded, to step 4303
+item	single arc #110
+	single arc #110 open offset 1.573642678593119 result: port 42 lines, SHA-256 379A51E6CB7B0943; native 42 lines, SHA-256 96520DCE96D9DE09
+	tape: replays as recorded, to step 4382
+item	single arc #112
+	single arc #112 open offset 2.2011735212063295 result: port 42 lines, SHA-256 19DB895CE89BB4D6; native 42 lines, SHA-256 192677A3F3C0600A
+	tape: replays as recorded, to step 4461
+item	single arc #114
+	single arc #114 open offset 1.4223057170968063 result: port 42 lines, SHA-256 8606F046F6FF0888; native 42 lines, SHA-256 D5431689D595B14C
+	tape: replays as recorded, to step 4540
+item	single arc #116
+	single arc #116 open offset 2.4410616273251646 result: port 42 lines, SHA-256 2040BC404BC98B74; native 42 lines, SHA-256 1FCB9AACB8799BD8
+	tape: replays as recorded, to step 4619
+item	single arc #118
+	single arc #118 open offset 2.527158458729814 result: port 42 lines, SHA-256 7B0A0CC61C02737F; native 42 lines, SHA-256 5E4A727AA1928A34
+	tape: replays as recorded, to step 4698
+item	single arc #120
+	single arc #120 open offset 1.4448134996671294 result: port 42 lines, SHA-256 C44E5EB1701957C3; native 42 lines, SHA-256 61D9F5BA1D6A2C8F
+	tape: replays as recorded, to step 4777
+item	single arc #122
+	single arc #122 open offset 2.3060834842296707 result: port 42 lines, SHA-256 CB1C6CA231AF9FB4; native 42 lines, SHA-256 AE97D15A3EAEAC67
+	tape: replays as recorded, to step 4856
+item	single arc #124
+	single arc #124 open offset 2.083475552770996 result: port 42 lines, SHA-256 2DFC4B551EA4F73D; native 42 lines, SHA-256 0CB9C2BC91A17D05
+	tape: replays as recorded, to step 4935
+item	single arc #126
+	single arc #126 open offset 1.9274234366265235 result: port 42 lines, SHA-256 AF9DBD1778CD6DD9; native 42 lines, SHA-256 5FF7B1BFD6DE63E4
+	tape: replays as recorded, to step 5014
+item	single arc #128
+	single arc #128 open offset 2.7020510885408386 result: port 42 lines, SHA-256 3DCE09B9F14DD114; native 42 lines, SHA-256 AF9C42669F96096F
+	tape: replays as recorded, to step 5093
+item	single arc #130
+	single arc #130 open offset 0.5317143893482696 result: port 42 lines, SHA-256 BA6291EA92BF0D8E; native 42 lines, SHA-256 86CC310320CF5DF3
+	tape: replays as recorded, to step 5172
+item	single arc #132
+	single arc #132 open offset 1.4799839793611245 result: port 42 lines, SHA-256 EA65C94BC9A95626; native 42 lines, SHA-256 D1F68C001DD5D5BD
+	tape: replays as recorded, to step 5251
+item	single arc #134
+	single arc #134 open offset 2.9345945287191286 result: port 42 lines, SHA-256 22EEBC765C5E40D4; native 42 lines, SHA-256 05CCD73F75FF53CD
+	tape: replays as recorded, to step 5330
+item	single arc #136
+	single arc #136 open offset 1.736910730943508 result: port 42 lines, SHA-256 81B8D679CC4B19B2; native 42 lines, SHA-256 695173B5E88F43F3
+	tape: replays as recorded, to step 5409
+item	single arc #138
+	single arc #138 open offset 1.271074408325867 result: port 42 lines, SHA-256 42FC530FBD9A9FD3; native 42 lines, SHA-256 C7E36EFAD9C97021
+	tape: replays as recorded, to step 5488
+item	single arc #140
+	single arc #140 open offset 2.278139723128704 result: port 42 lines, SHA-256 7985B174CA0AABE5; native 42 lines, SHA-256 798FA6E846839C6F
+	tape: replays as recorded, to step 5567
+item	single arc #142
+	single arc #142 open offset 2.3948373288823466 result: port 42 lines, SHA-256 E30949E797CA0BBA; native 42 lines, SHA-256 CBAE73F46FF665F7
+	tape: replays as recorded, to step 5646
+item	single arc #144
+	single arc #144 open offset 2.7901621750975782 result: port 42 lines, SHA-256 8A05871B9EDEF78C; native 42 lines, SHA-256 6C7C84D7C00A92AD
+	tape: replays as recorded, to step 5725
+item	single arc #146
+	single arc #146 open offset 1.68425268618588 result: port 42 lines, SHA-256 AEBA795DDFF83D96; native 42 lines, SHA-256 7B82EA99FEA1741A
+	tape: replays as recorded, to step 5804
+item	single arc #148
+	single arc #148 open offset 1.2752345482703458 result: port 42 lines, SHA-256 87B6703A944F999D; native 42 lines, SHA-256 228B49C7CB8D7FD1
+	tape: replays as recorded, to step 5883
+item	single arc #150
+	single arc #150 open offset 2.244639549518302 result: port 42 lines, SHA-256 CF0220202B8427B8; native 42 lines, SHA-256 8303EEB28D18E35E
+	tape: replays as recorded, to step 5962
+item	single arc #152
+	single arc #152 open offset 1.78805098183828 result: port 42 lines, SHA-256 5CC317E949B9A4CF; native 42 lines, SHA-256 A92AF14E410481A2
+	tape: replays as recorded, to step 6041
+item	single arc #154
+	single arc #154 open offset 2.460894306870594 result: port 42 lines, SHA-256 CBCA8C4680960056; native 42 lines, SHA-256 E02FB3DC2EAD9A0D
+	tape: replays as recorded, to step 6120
+item	single arc #156
+	single arc #156 open offset 1.1489115176484508 result: port 42 lines, SHA-256 6BB4BD6C86F21CFC; native 42 lines, SHA-256 67245FEA760978CE
+	tape: replays as recorded, to step 6199
+item	single arc #158
+	single arc #158 open offset 2.5857440189392045 result: port 42 lines, SHA-256 25F900B512FF35B3; native 42 lines, SHA-256 E8CC5F7CD841F8CF
+	tape: replays as recorded, to step 6278
+item	single arc #160
+	single arc #160 open offset 2.1759061949215392 result: port 42 lines, SHA-256 0DC5D5014B41C472; native 42 lines, SHA-256 739E3B2BD44C060E
+	tape: replays as recorded, to step 6357
+item	single arc #162
+	single arc #162 open offset 2.2009979180064976 result: port 42 lines, SHA-256 2B6FC823F4BBDCC4; native 42 lines, SHA-256 F38DBD841AB82AE7
+	tape: replays as recorded, to step 6436
+item	single arc #164
+	single arc #164 open offset 2.6662907778128475 result: port 42 lines, SHA-256 687AD4B78B0AA1FE; native 42 lines, SHA-256 0E591132BB36A161
+	tape: replays as recorded, to step 6515
+item	single arc #166
+	single arc #166 open offset 0.8746861093094043 result: port 42 lines, SHA-256 7B8CE295F990EE6E; native 42 lines, SHA-256 D4FF751D67C53D8C
+	tape: replays as recorded, to step 6594
+item	single arc #168
+	single arc #168 open offset 2.791508102692435 result: port 42 lines, SHA-256 17B185797D8F18AB; native 42 lines, SHA-256 228538B63EE5039A
+	tape: replays as recorded, to step 6673
+item	single arc #170
+	single arc #170 open offset 1.5938948642434063 result: port 42 lines, SHA-256 F6C4764A1095FB7B; native 42 lines, SHA-256 0069B786E5007019
+	tape: replays as recorded, to step 6752
+item	single arc #172
+	single arc #172 open offset 1.9400516189355645 result: port 42 lines, SHA-256 197BDEF674923D73; native 42 lines, SHA-256 1D0C2E384B96DF82
+	tape: replays as recorded, to step 6831
+item	single arc #174
+	single arc #174 open offset 0.9659998232806101 result: port 42 lines, SHA-256 F910C2337409C88A; native 42 lines, SHA-256 0A2B94CF49B74A6C
+	tape: replays as recorded, to step 6910
+item	single arc #176
+	single arc #176 open offset 1.8612853090098525 result: port 42 lines, SHA-256 D5EE18FE8948BBBB; native 42 lines, SHA-256 8E85AB122F7ED159
+	tape: replays as recorded, to step 6989
+item	single arc #178
+	single arc #178 open offset 2.0615145357146463 result: port 42 lines, SHA-256 AB09C3EBD331C2AE; native 42 lines, SHA-256 D2C42ED8AD8F604C
+	tape: replays as recorded, to step 7068
+item	single arc #180
+	single arc #180 open offset 2.2866701780756333 result: port 42 lines, SHA-256 EA7EF7C8B79631BC; native 42 lines, SHA-256 4153A98E240C2964
+	tape: replays as recorded, to step 7147
+item	single arc #182
+	single arc #182 open offset 1.595001112481114 result: port 42 lines, SHA-256 7D61A3010A40EE50; native 42 lines, SHA-256 5B35C61BD8B6F1F0
+	tape: replays as recorded, to step 7226
+item	single arc #184
+	single arc #184 open offset 2.910962745738664 result: port 42 lines, SHA-256 2C6C8F6372E56772; native 42 lines, SHA-256 374681F58E39F4D5
+	tape: replays as recorded, to step 7305
+item	single arc #186
+	single arc #186 open offset 1.7395597301607764 result: port 42 lines, SHA-256 2AE54EF55FA308EF; native 42 lines, SHA-256 470B0171271FD63C
+	tape: replays as recorded, to step 7384
+item	single arc #188
+	single arc #188 open offset 2.148894816939204 result: port 42 lines, SHA-256 5D0448FD9AEB384A; native 42 lines, SHA-256 F7CD35855353C9F4
+	tape: replays as recorded, to step 7463
+item	single arc #190
+	single arc #190 open offset 1.0266047539313345 result: port 42 lines, SHA-256 2C98C229CE3D78B7; native 42 lines, SHA-256 0699614EB7DEFF23
+	tape: replays as recorded, to step 7542
+item	single arc #192
+	single arc #192 open offset 1.3311820173781281 result: port 42 lines, SHA-256 11B1171CF988FDE2; native 42 lines, SHA-256 5EAF1815EF17C309
+	tape: replays as recorded, to step 7621
+item	single arc #194
+	single arc #194 open offset 2.316455649359364 result: port 42 lines, SHA-256 E8FF84BB7EBE126F; native 42 lines, SHA-256 EDEB528BD0BB6613
+	tape: replays as recorded, to step 7700
+item	single arc #196
+	single arc #196 open offset 1.9278593631125331 result: port 42 lines, SHA-256 9CB6D96777CE674E; native 42 lines, SHA-256 DA641ECE84A68BB7
+	tape: replays as recorded, to step 7779
+item	single arc #198
+	single arc #198 open offset 0.5577875075665244 result: port 42 lines, SHA-256 A1092F9F6615ED0B; native 42 lines, SHA-256 283AF5E6CD09259C
+	tape: replays as recorded, to step 7858

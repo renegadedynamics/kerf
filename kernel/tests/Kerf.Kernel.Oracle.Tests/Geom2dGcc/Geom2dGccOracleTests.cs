@@ -1166,6 +1166,16 @@ public sealed partial class Geom2dGccOracleTests(ITestOutputHelper output) : IDi
         {
             output.WriteLine(aF);
         }
-        Assert.True(aFailures.Count == 0, $"{aFailures.Count} unattributed differences; first: {aFailures.FirstOrDefault()}");
+        // The unattributed differences a decision of Kerf's made, each written down exactly (decision 5006)
+        KnownDifferences.Check(output, aFailures, s_known);
     }
+
+    private static readonly Dictionary<string, string> s_known = new(StringComparer.Ordinal)
+    {
+        // Circ2d2TanRad(curve, curve) #105 [bspline5 OUTSIDE, offset of bspline2 UNQUALIFIED, r 2.562076659296675]: native's
+        // solution (2.526682092125954, -0.5802987154995323) r 2.562076659296675 is lost s.2.loc.x: native C000AD3802500079,
+        // port C000AD3802500082; s.2.loc.y: native C007BF44F961CA68, port C007BF44F961CA6E; t1.2.parsol, t1.2.pararg,
+        // t1.2.pnt.x, t1.2.pnt.y likewise, within 6 to 114 units in the last place
+        ["608D49158DE569F8"] = "decision 6003 (upstream 3270746444): the offset curves' intersection no longer skips the section points after a failed solve, so the solver reaches its second circle by another start and finds it a few units in the last place from native's",
+    };
 }
