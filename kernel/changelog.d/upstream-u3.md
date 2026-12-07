@@ -22,6 +22,10 @@
   (`offset.wrong-side`): 12 silent and 8 refused of upstream's matrix. The side is now stated in offsets-features.md:
   outwards for a positive distance on a closed wire, to the right as it runs on an open one. **What a caller does:**
   nothing; a caller that flipped the sign to get round it should stop.
-- **SVD skips a zero Givens pair** (decision 6007; upstream's 88cc61507b), where it gave NaN.
-- **A thick solid whose glued shell is open fails** (decision 6008; upstream's 88cc61507b) with `offset.unknown-error`,
-  where it made a solid marked closed that isn't one.
+- **SVD skips a zero Givens pair** (decision 6007; upstream's 88cc61507b), where it would divide by zero; no Kerf input is
+  known to reach it.
+- **A thick solid whose glued shell is open fails, saying where** (decision 6008; upstream's 88cc61507b): `ThickSolid`
+  and `Hollow` fail with `offset.shell-open` (`OffsetOperations.ShellOpen`, new), naming how many free edges the shell
+  has and near where one is, where OCCT made a solid marked closed that isn't one. A letter "h" tapered and shelled 0.1
+  with round joins is one such: it came out in 2 solids, which Kerf.Modeling's shell check refused; the kernel now
+  refuses it itself. **What a caller does:** nothing; read the new code where an offset's failure is read.
