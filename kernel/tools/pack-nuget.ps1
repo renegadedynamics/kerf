@@ -65,6 +65,10 @@
   A folder for the copies and the build; a new temporary folder if not given.
 .PARAMETER SkipVerify
   Don't run the smoke test (the packages are still read back).
+.PARAMETER PublicSource
+  Where the smoke test's packages other than Kerf's come from (the ReadyToRun publish's crossgen2 package): nuget.org
+  by default. On a machine without the network, a folder holding them, such as the global packages folder
+  ($env:USERPROFILE\.nuget\packages), which NuGet reads as a folder feed.
 #>
 param(
   [string] $Suffix = '',
@@ -74,7 +78,8 @@ param(
   [string] $DependencySource = '',
   [string] $Out = '',
   [string] $Work = (Join-Path ([IO.Path]::GetTempPath()) ('occtnet-pack-' + [guid]::NewGuid().ToString('N'))),
-  [switch] $SkipVerify
+  [switch] $SkipVerify,
+  [string] $PublicSource = 'https://api.nuget.org/v3/index.json'
 )
 $ErrorActionPreference = 'Stop'
 $withKerf = $Packages -ne 'Sketching'
@@ -305,7 +310,7 @@ if (-not $SkipVerify) {
   <packageSources>
     <clear />
     <add key="release" value="$Out" />
-$(if ($DependencySource) { "    <add key=`"dependency`" value=`"$DependencySource`" />`r`n" })    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+$(if ($DependencySource) { "    <add key=`"dependency`" value=`"$DependencySource`" />`r`n" })    <add key="nuget.org" value="$PublicSource" />
   </packageSources>
   <packageSourceMapping>
 $mapping
