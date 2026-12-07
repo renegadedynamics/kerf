@@ -18,10 +18,21 @@ public class GalleryTests(ITestOutputHelper output)
     private static Alignment Min2 => new(Align.Min, Align.Min);
 
     /// <summary>The toy truck (toy_truck.py): its body and its cab, two parts joined by a rigid joint.</summary>
-    internal static (Part Body, Part Cab) ToyTruck()
+    /// <remarks>
+    /// Kerf's differs from build123d's in two places (kernel decision 5804; the owner, 7 December 2026). build123d rounds its plan's
+    /// corners 1 and the body's top 1, but the body is extruded 10 at a taper of 4 degrees, so the top's corners are arcs of 0.3007
+    /// beside cone walls, round which no ball of more than 0.3225 rolls: the fillet it asks for can't exist, and OCCT built a
+    /// body that isn't it without a word (its corner faces a ball of 1.02 to 1.5, up to 0.56 off the wall; review 2 of lane U4).
+    /// So the plan's corners are 2 here, the top's arcs 1.3007, whose limit is 1.3949, and the top is rounded 1 as build123d's
+    /// is. And the ledge where the second extrusion stands out at 8 is chosen by its height, where build123d takes the sixth group
+    /// of edges from the top, which counts the top fillet's edges and so changed with the corners.
+    /// </remarks>
+    internal static (Part Body, Part Cab) ToyTruck() => ToyTruck(2);
+
+    internal static (Part Body, Part Cab) ToyTruck(double corner)
     {
         Sketch bodyPlan = new Rectangle(20, 35);
-        bodyPlan = (Sketch)Fillet(bodyPlan, bodyPlan.Vertices(), 1).Value;
+        bodyPlan = (Sketch)Fillet(bodyPlan, bodyPlan.Vertices(), corner).Value;
         Part body = Extrude(bodyPlan, 10, new ExtrudeOptions { Taper = 4 }).Value;
         body += Extrude(bodyPlan, 8, new ExtrudeOptions { Taper = 2 }).Value;
 
@@ -34,8 +45,8 @@ public class GalleryTests(ITestOutputHelper output)
         body -= Extrude(Plane.YZ.ShiftOrigin(P(0, 3.5, 0)) * well, 10.5, new ExtrudeOptions { Both = true }).Value;
 
         body = Fillet(body, body.Edges().GroupBy(Axis.Z)[^1], 1).Value;
-        var byZ = body.Edges().GroupBy(Axis.Z);
-        body = Fillet(body, byZ[byZ.Count - 6], 0.1).Value;
+        var ledge = body.Edges().GroupBy(Axis.Z).First(g => Math.Abs(g[0].Center().Z - 8) < 1e-6);
+        body = Fillet(body, ledge, 0.1).Value;
         var byX = body.Edges().GroupBy(Axis.X);
         var fenderEdges = new ShapeList<Edge>(byX[0].Concat(byX[^1])).GroupBy(Axis.Z);
         body = Fillet(body, fenderEdges.Skip(1).SelectMany(g => g), 0.4).Value;
@@ -455,17 +466,56 @@ public class GalleryTests(ITestOutputHelper output)
     public void CastBearingUnit_builds() =>
         ModelCheck.Solid(output, "cast bearing unit", CastBearingUnit(), solids: 1, faces: 37, edges: 85);
 
-    // Only with KERF_GALLERY_SLOW=1. build123d's truck rounds its body's top 1, but the top's corners, arcs of 1 tapered 4 degrees
-    // over 10, are arcs of 0.3007 there, round which no ball of more than 0.3225 rolls (kernel decision 5804): OCCT, and Kerf
-    // before, built a valid body that isn't that fillet. It's refused now, saying what fits; what the example should round it
-    // by instead is the owner's to say
+    // About 8 s, so only with KERF_GALLERY_SLOW=1
     [Fact]
-    public void ToyTruck_is_refused_at_its_tops_fillet()
+    public void ToyTruck_builds()
     {
         if (!ModelCheck.SlowEnabled)
             return;
-        var e = Assert.Throws<InvalidOperationException>(() => ToyTruck());
-        Assert.Contains("the most that fits is 0.322495458", e.Message, StringComparison.Ordinal);
+        var (body, cab) = ToyTruck();
+        // 145 faces as before, two edges more, as the top's corners are now rounded; the top's fillet is checked by Pappus apart
+        ModelCheck.Solid(output, "truck body", body, solids: 1, faces: 145, edges: 355);
+        ModelCheck.Solid(output, "truck cab", cab, solids: 1, faces: 43, edges: 111);
+    }
+
+    // build123d's dimensions, corners of 1 tapered to arcs of 0.3007 on top: the top's fillet of 1 is refused, saying what fits
+    [Fact]
+    public void ToyTruck_as_build123d_gives_it_is_refused_at_its_tops_fillet()
+    {
+        Sketch plan = new Rectangle(20, 35);
+        plan = (Sketch)Fillet(plan, plan.Vertices(), 1).Value;
+        Part body = Extrude(plan, 10, new ExtrudeOptions { Taper = 4 }).Value;
+        var refused = Fillet(body, body.Edges().GroupBy(Axis.Z)[^1], 1);
+        Assert.Equal(ModelingDiagnostics.FilletFailed, refused.Error!.Code);
+        Assert.Contains("the most that fits is 0.322495458", refused.Error.Message, StringComparison.Ordinal);
+    }
+
+    // The truck's tapered body with its corners of 2, its top rounded 1, against Pappus: the section a corner of two lines 86 degrees
+    // apart, r²(tan 43° - 43° in radians) cut off, swept along the top's straight runs and, round each corner's cone, about its
+    // axis at the top's arc of 1.3007 less the section's centroid's inset
+    [Fact]
+    public void ToyTrucks_tapered_top_rounded_1_is_right_by_pappus()
+    {
+        Sketch plan = new Rectangle(20, 35);
+        plan = (Sketch)Fillet(plan, plan.Vertices(), 2).Value;
+        Part body = Extrude(plan, 10, new ExtrudeOptions { Taper = 4 }).Value;
+        const double r = 1;
+        double taper = 4 * Math.PI / 180, inset = 10 * Math.Tan(taper), rho = 2 - inset, w = 20 - 2 * inset, h = 35 - 2 * inset;
+        double beta = Math.PI / 2 - taper, k = Math.Tan(beta / 2);
+
+        // In the section, x inward along the top from the edge, z down: the ball's centre C (r·k, r), its contacts T (r·k, 0) on
+        // the top and Wc on the wall, which runs down and out from the edge. What's cut off is the kite O-T-C-Wc less the sector
+        double wx = -Math.Sin(taper), wz = Math.Cos(taper), cx = r * k, cz = r, along = cx * wx + cz * wz;
+        double wcx = along * wx, wcz = along * wz;
+        double t1 = 0.5 * r * cx, t2 = 0.5 * Math.Abs(cx * wcz - cz * wcx); // the triangles O-T-C and O-C-Wc
+        double sector = 0.5 * r * r * beta;
+        double bx = -cx / Math.Sqrt(cx * cx + cz * cz); // the bisector from C towards O
+        double sectorX = cx + bx * 4 * r * Math.Sin(beta / 2) / (3 * beta);
+        double area = t1 + t2 - sector, moment = t1 * (cx + cx) / 3 + t2 * (cx + wcx) / 3 - sector * sectorX;
+        Assert.Equal(r * r * (k - beta / 2), area, 1e-12);
+        double removed = area * (2 * (w - 2 * rho) + 2 * (h - 2 * rho) + 2 * Math.PI * (rho - moment / area));
+        Part rounded = Fillet(body, body.Edges().GroupBy(Axis.Z)[^1], r).Value;
+        Assert.Equal(body.Volume - removed, rounded.Volume, 1e-5);
     }
 
     // The tea cup's bowl (a revolved spline, open at its planar top and bottom) shelled 3 inwards. Kerf refused it until
