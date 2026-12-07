@@ -1,0 +1,1384 @@
+kind	old	new	note
+make-internal	Kerf.Engine.Foundation.Transient		[N5] Geometry2D/Geometry3D derive from object and implement an internal ITransient (see part B.6)
+namespace	Kerf.Engine.Foundation	(none public)	[N5] its one public type becomes internal; the namespace leaves the public surface
+member	Kerf.Geometry.BoundingBox.Centre	Center	[N1]
+member	Kerf.Geometry.OrientedBox.Centre	Center	[N1]
+parameter	Kerf.Geometry.OrientedBox.OrientedBox(centre)	center	[N1]
+parameter	Kerf.Construction.ShapeTransforms.Scaled(centre)	center	[N1]
+member	Kerf.Measurement.MassProperties.CentreOfMass	CenterOfMass	[N1]
+member	Kerf.Measurement.MeasureOperations.CentreOfArea	CenterOfArea	[N1]
+member	Kerf.Geometry.Tangents2D.CirclesCentredAt	CirclesCenteredAt	[N1]
+member	Kerf.Geometry.Tangents2D.CirclesCentredOn	CirclesCenteredOn	[N1]
+parameter	Kerf.Geometry.Tangents2D.CirclesCentredAt(centre)	center	[N1]
+enum-member	Kerf.Exchange.LengthUnit.Millimetre	Millimeter	[N1]
+enum-member	Kerf.Exchange.LengthUnit.Micrometre	Micrometer	[N1]
+enum-member	Kerf.Exchange.LengthUnit.Centimetre	Centimeter	[N1]
+enum-member	Kerf.Exchange.LengthUnit.Metre	Meter	[N1]
+enum-member	Kerf.Drawing.SvgUnit.Millimetre	Millimeter	[N1]
+enum-member	Kerf.Drawing.SvgUnit.Centimetre	Centimeter	[N1]
+member	Kerf.Exchange.LengthUnits.Millimetres	MillimetersPerUnit	[N1,N6] returns the size of one unit in millimeters; a noun phrase that says so
+member	Kerf.DiagnosticCode.Cancelled	Canceled	[N1] .NET spells it Canceled (TaskStatus.Canceled, OperationCanceledException)
+member	Kerf.Offsets.OffsetOperations.MitreNotStraight	MiterNotStraight	[N1] moves to OffsetDiagnostics with the codes, see diagnostic rows
+parameter	Kerf.Geometry.GeometryOperations.Arc(counterClockwise)	counterclockwise	[N1] one word in American English
+enum-member	Kerf.Modeling.AngularDirection.CounterClockwise	Counterclockwise	[N1] one word in American English (WPF SweepDirection.Counterclockwise)
+member	Kerf.Geometry.Axis2D.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.Axis3D.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.Circle2D.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.Circle3D.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.Cone3D.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.ConicCurve2D.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.ConicCurve3D.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.CoordinateSystem.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.Cylinder3D.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.ElementarySurface.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.Ellipse2D.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.Ellipse3D.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.Frame2D.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.Frame3D.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.Hyperbola2D.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.Hyperbola3D.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.Line2D.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.Line3D.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.LineCurve2D.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.Parabola2D.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.Parabola3D.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.Plane3D.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.RevolutionSurface.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.Sphere3D.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.Torus3D.Location	Origin	[V1] a point that anchors the value
+member	Kerf.Geometry.Axis2D.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.Axis3D.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.Circle2D.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.Circle3D.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.Cone3D.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.ConicCurve2D.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.ConicCurve3D.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.CoordinateSystem.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.Cylinder3D.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.ElementarySurface.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.Ellipse2D.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.Ellipse3D.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.Frame2D.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.Frame3D.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.Hyperbola2D.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.Hyperbola3D.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.Line2D.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.Line3D.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.LineCurve2D.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.LineCurve3D.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.Parabola2D.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.Parabola3D.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.Plane3D.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.RevolutionSurface.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.Sphere3D.WithLocation	WithOrigin	[V1]
+member	Kerf.Geometry.Torus3D.WithLocation	WithOrigin	[V1]
+parameter	Kerf.Geometry.Cone3D.WithLocation(location)	origin	[V1] parameter of WithOrigin
+parameter	Kerf.Geometry.Cylinder3D.WithLocation(location)	origin	[V1] parameter of WithOrigin
+parameter	Kerf.Geometry.ElementarySurface.WithLocation(location)	origin	[V1] parameter of WithOrigin
+parameter	Kerf.Geometry.Plane3D.WithLocation(location)	origin	[V1] parameter of WithOrigin
+parameter	Kerf.Geometry.Sphere3D.WithLocation(location)	origin	[V1] parameter of WithOrigin
+parameter	Kerf.Geometry.Torus3D.WithLocation(location)	origin	[V1] parameter of WithOrigin
+member	Kerf.Geometry.Circle2D.Position	Frame	[V1] a Frame2D/Frame3D is a frame
+member	Kerf.Geometry.Circle3D.Position	Frame	[V1] a Frame2D/Frame3D is a frame
+member	Kerf.Geometry.ConicCurve2D.Position	Frame	[V1] a Frame2D/Frame3D is a frame
+member	Kerf.Geometry.ConicCurve3D.Position	Frame	[V1] a Frame2D/Frame3D is a frame
+member	Kerf.Geometry.Ellipse3D.Position	Frame	[V1] a Frame2D/Frame3D is a frame
+member	Kerf.Geometry.Hyperbola3D.Position	Frame	[V1] a Frame2D/Frame3D is a frame
+member	Kerf.Geometry.Parabola3D.Position	Frame	[V1] a Frame2D/Frame3D is a frame
+member	Kerf.Geometry.Cone3D.Position	CoordinateSystem	[V1] a CoordinateSystem-typed property
+member	Kerf.Geometry.Cylinder3D.Position	CoordinateSystem	[V1] a CoordinateSystem-typed property
+member	Kerf.Geometry.ElementarySurface.Position	CoordinateSystem	[V1] a CoordinateSystem-typed property
+member	Kerf.Geometry.Plane3D.Position	CoordinateSystem	[V1] a CoordinateSystem-typed property
+member	Kerf.Geometry.Sphere3D.Position	CoordinateSystem	[V1] a CoordinateSystem-typed property
+member	Kerf.Geometry.Torus3D.Position	CoordinateSystem	[V1] a CoordinateSystem-typed property
+member	Kerf.Geometry.Line2D.Position	Axis	[V1] an Axis2D/Axis3D-typed property
+member	Kerf.Geometry.Line3D.Position	Axis	[V1] an Axis2D/Axis3D-typed property
+member	Kerf.Geometry.LineCurve2D.Position	Axis	[V1] an Axis2D/Axis3D-typed property
+member	Kerf.Geometry.LineCurve3D.Position	Axis	[V1] an Axis2D/Axis3D-typed property
+member	Kerf.Geometry.Circle3D.WithPosition	WithFrame	[V1] takes a Frame3D
+member	Kerf.Geometry.Cone3D.WithPosition	WithCoordinateSystem	[V1] takes a CoordinateSystem
+member	Kerf.Geometry.ConicCurve3D.WithPosition	WithFrame	[V1] takes a Frame3D
+member	Kerf.Geometry.Cylinder3D.WithPosition	WithCoordinateSystem	[V1] takes a CoordinateSystem
+member	Kerf.Geometry.ElementarySurface.WithPosition	WithCoordinateSystem	[V1] takes a CoordinateSystem
+member	Kerf.Geometry.Ellipse3D.WithPosition	WithFrame	[V1] takes a Frame3D
+member	Kerf.Geometry.Hyperbola3D.WithPosition	WithFrame	[V1] takes a Frame3D
+member	Kerf.Geometry.Line2D.WithPosition	WithAxis	[V1] takes a Axis2D
+member	Kerf.Geometry.Line3D.WithPosition	WithAxis	[V1] takes a Axis3D
+member	Kerf.Geometry.LineCurve2D.WithPosition	WithAxis	[V1] takes a Axis2D
+member	Kerf.Geometry.LineCurve3D.WithPosition	WithAxis	[V1] takes a Axis3D
+member	Kerf.Geometry.Parabola3D.WithPosition	WithFrame	[V1] takes a Frame3D
+member	Kerf.Geometry.Plane3D.WithPosition	WithCoordinateSystem	[V1] takes a CoordinateSystem
+member	Kerf.Geometry.Sphere3D.WithPosition	WithCoordinateSystem	[V1] takes a CoordinateSystem
+member	Kerf.Geometry.Torus3D.WithPosition	WithCoordinateSystem	[V1] takes a CoordinateSystem
+parameter	Kerf.Geometry.Cone3D.WithPosition(position)	coordinateSystem	[V1] a CoordinateSystem parameter
+parameter	Kerf.Geometry.Cylinder3D.WithPosition(position)	coordinateSystem	[V1] a CoordinateSystem parameter
+parameter	Kerf.Geometry.ElementarySurface.WithPosition(position)	coordinateSystem	[V1] a CoordinateSystem parameter
+parameter	Kerf.Geometry.Plane3D.WithPosition(position)	coordinateSystem	[V1] a CoordinateSystem parameter
+parameter	Kerf.Geometry.Sphere3D.WithPosition(position)	coordinateSystem	[V1] a CoordinateSystem parameter
+parameter	Kerf.Geometry.Torus3D.WithPosition(position)	coordinateSystem	[V1] a CoordinateSystem parameter
+remove	Kerf.Geometry.Circle2D.Axis	Kerf.Geometry.Circle2D.Frame (was Position)	[N4] returns the same Frame2D as Position; one member, named for its type
+member	Kerf.Geometry.Circle2D.WithAxis(in Frame2D)	WithFrame	[V1] takes a Frame2D
+member	Kerf.Geometry.ConicCurve2D.WithAxis(in Frame2D)	WithFrame	[V1] takes a Frame2D
+remove	Kerf.Geometry.Ellipse2D.Axis	Kerf.Geometry.Ellipse2D.Frame (was Position)	[N4] returns the same Frame2D as Position; one member, named for its type
+member	Kerf.Geometry.Ellipse2D.WithAxis(in Frame2D)	WithFrame	[V1] takes a Frame2D
+member	Kerf.Geometry.Frame2D.WithAxis(in Frame2D)	WithFrame	[V1] takes a Frame2D
+remove	Kerf.Geometry.Hyperbola2D.Axis	Kerf.Geometry.Hyperbola2D.Frame (was Position)	[N4] returns the same Frame2D as Position; one member, named for its type
+member	Kerf.Geometry.Hyperbola2D.WithAxis(in Frame2D)	WithFrame	[V1] takes a Frame2D
+remove	Kerf.Geometry.Parabola2D.Axis	Kerf.Geometry.Parabola2D.Frame (was Position)	[N4] returns the same Frame2D as Position; one member, named for its type
+member	Kerf.Geometry.Parabola2D.WithAxis(in Frame2D)	WithFrame	[V1] takes a Frame2D
+parameter	Kerf.Geometry.Circle2D.Circle2D(axis)	frame	[V1,N8] a Frame2D parameter
+parameter	Kerf.Geometry.EllipseCurve2D.EllipseCurve2D(axis)	frame	[V1,N8] a Frame2D parameter
+parameter	Kerf.Geometry.HyperbolaCurve2D.HyperbolaCurve2D(axis)	frame	[V1,N8] a Frame2D parameter
+parameter	Kerf.Geometry.ParabolaCurve2D.ParabolaCurve2D(axis)	frame	[V1,N8] a Frame2D parameter
+member	Kerf.Geometry.Frame3D.Direction	ZDirection	[V1] the frame's main direction, beside XDirection and YDirection
+member	Kerf.Geometry.CoordinateSystem.Direction	ZDirection	[V1]
+member	Kerf.Topology.Placement.Transformation	Transform	[V1] Transform everywhere else
+member	Kerf.Topology.Placement.Predivided	LeftDivided	[N5] OCCT TopLoc_Location::Predivided: other⁻¹ × this
+member	Kerf.Topology.Placement.Powered	Power	[V11] with every Powered, see below
+parameter	Kerf.Topology.CompSolid.Moved(position)	placement	[V1,N8] a Placement parameter
+parameter	Kerf.Topology.Compound.Moved(position)	placement	[V1,N8] a Placement parameter
+parameter	Kerf.Topology.Edge.Moved(position)	placement	[V1,N8] a Placement parameter
+parameter	Kerf.Topology.Face.Moved(position)	placement	[V1,N8] a Placement parameter
+parameter	Kerf.Topology.Shape.Moved(position)	placement	[V1,N8] a Placement parameter
+parameter	Kerf.Topology.Shell.Moved(position)	placement	[V1,N8] a Placement parameter
+parameter	Kerf.Topology.Solid.Moved(position)	placement	[V1,N8] a Placement parameter
+parameter	Kerf.Topology.Vertex.Moved(position)	placement	[V1,N8] a Placement parameter
+parameter	Kerf.Topology.Wire.Moved(position)	placement	[V1,N8] a Placement parameter
+member	Kerf.Modeling.Axis.Position	Origin	[V1]
+member	Kerf.Modeling.Axis.WithPosition	WithOrigin	[V1]
+parameter	Kerf.Modeling.Axis.WithPosition(position)	origin	[V1]
+member	Kerf.Modeling.Location.Position	Origin	[V1] a placement's anchor point; Deconstruct(out origin, out orientation)
+member	Kerf.Modeling.Location.WithPosition	WithOrigin	[V1]
+parameter	Kerf.Modeling.Location.WithPosition(position)	origin	[V1]
+parameter	Kerf.Modeling.Location.Deconstruct(position)	origin	[V1]
+type	Kerf.Modeling.Pos	Kerf.Modeling.Translation	[N2,V1] a Location that only moves, beside Rotation; Position would be a point (V1)
+parameter	Kerf.Construction.ShapeTransforms.Mirrored(plane)	frame	[N8] a Frame3D parameter
+member	Kerf.Geometry.RevolutionSurface.ReferencePlane	ReferenceFrame	[V1] returns a Frame3D
+member	Kerf.Modeling.Plane.XDir	XDirection	[N2,V1] kernel Frame3D says XDirection
+member	Kerf.Modeling.Plane.YDir	YDirection	[N2,V1] kernel Frame3D says XDirection
+member	Kerf.Modeling.Plane.ZDir	ZDirection	[N2,V1] kernel Frame3D says XDirection
+member	Kerf.Modeling.Plane.WithXDir	WithXDirection	[N2,V1] kernel Frame3D says XDirection
+member	Kerf.Modeling.Plane.WithYDir	WithYDirection	[N2,V1] kernel Frame3D says XDirection
+parameter	Kerf.Modeling.FaceExtensions.LocationAt(xDir)	xDirection	[N2,V1]
+parameter	Kerf.Modeling.Operations.ProjectWorkplane(xDir)	xDirection	[N2,V1]
+parameter	Kerf.Modeling.Plane.FromXAndYDirections(xDir)	xDirection	[N2,V1]
+parameter	Kerf.Modeling.Plane.Plane(xDir)	xDirection	[N2,V1]
+parameter	Kerf.Modeling.Plane.WithXDir(xDir)	xDirection	[N2,V1]
+parameter	Kerf.Modeling.Shape1DExtensions.LocationAt(xDir)	xDirection	[N2,V1]
+parameter	Kerf.Modeling.Shape1DExtensions.Locations(xDir)	xDirection	[N2,V1]
+parameter	Kerf.Modeling.ShellExtensions.LocationAt(xDir)	xDirection	[N2,V1]
+parameter	Kerf.Sketching.ConstrainedSketch.OnFace(xDir)	xDirection	[N2,V1]
+parameter	Kerf.Modeling.Plane.FromXAndYDirections(yDir)	yDirection	[N2,V1]
+parameter	Kerf.Modeling.Plane.WithYDir(yDir)	yDirection	[N2,V1]
+parameter	Kerf.Modeling.Plane.Plane(zDir)	zDirection	[N2,V1]
+parameter	Kerf.Modeling.EllipticalStartArc.EllipticalStartArc(majorAxisDir)	majorAxisDirection	[N2]
+parameter	Kerf.Modeling.Operations.MakeEllipticalStartArc(majorAxisDir)	majorAxisDirection	[N2]
+parameter	Kerf.Modeling.Operations.ProjectWorkplane(projectionDir)	projectionDirection	[N2]
+member	Kerf.Geometry.OrientedBox.XAxis	XDirection	[V1] Direction3D-typed; OrientedBoundBox already said XDirection
+member	Kerf.Geometry.OrientedBox.YAxis	YDirection	[V1]
+member	Kerf.Geometry.OrientedBox.ZAxis	ZDirection	[V1]
+parameter	Kerf.Geometry.OrientedBox.OrientedBox(xAxis)	xDirection	[V1]
+parameter	Kerf.Geometry.OrientedBox.OrientedBox(yAxis)	yDirection	[V1]
+parameter	Kerf.Geometry.OrientedBox.OrientedBox(zAxis)	zDirection	[V1]
+member	Kerf.Modeling.Plane.ToLocalCoords	ToLocalCoordinates	[N2]
+member	Kerf.Modeling.Plane.FromLocalCoords	FromLocalCoordinates	[N2]
+parameter	Kerf.Features.FeatureOperations.Draft(pull)	pullDirection	[N8]
+member	Kerf.Geometry.Tolerances.Confusion	Linear	[V2,N5] OCCT Precision::Confusion; pairs with Tolerances.Angular
+member	Kerf.Healing.FixOptions.Precision	Tolerance	[V2]
+parameter	Kerf.Modeling.WireExtensions.FixDegenerateEdges(precision)	tolerance	[V2]
+member	Kerf.Booleans.BooleanOptions.FuzzyValue	FuzzyTolerance	[V2,N5]
+parameter	Kerf.Booleans.BooleanVolumes.Check(fuzzyValue)	fuzzyTolerance	[V2]
+type	Kerf.Exchange.StepPrecision	Kerf.Exchange.StepUncertainty	[V2] STEP's uncertainty mode; "precision" is not used for anything else
+member	Kerf.Exchange.StepWriteOptions.Precision	Uncertainty	[V2]
+enum-member	Kerf.Exchange.StepPrecision.Session	(remove)	[N5] OCCT write.precision.val, which no API sets; owner decision D9 if it should stay as Fixed
+member	Kerf.Exchange.GltfWriteOptions.Angle	AngularDeflection	[V2] as MeshOptions
+member	Kerf.Exchange.GltfWriteOptions.Tolerance	LinearDeflection	[V2] as MeshOptions
+member	Kerf.Exchange.ObjWriteOptions.Angle	AngularDeflection	[V2] as MeshOptions
+member	Kerf.Exchange.ObjWriteOptions.Tolerance	LinearDeflection	[V2] as MeshOptions
+member	Kerf.Exchange.StlWriteOptions.Angle	AngularDeflection	[V2] as MeshOptions
+member	Kerf.Exchange.StlWriteOptions.Tolerance	LinearDeflection	[V2] as MeshOptions
+member	Kerf.Exchange.ThreeMfWriteOptions.Angle	AngularDeflection	[V2] as MeshOptions
+member	Kerf.Exchange.ThreeMfWriteOptions.Tolerance	LinearDeflection	[V2] as MeshOptions
+member	Kerf.Meshing.MeshOptions.Relative	IsRelative	[V2,N6] deflection relative to each edge's size; a bool reads as Is…
+member	Kerf.Meshing.MeshOptions.InternalVertices	IncludeInternalVertices	[V8]
+parameter	Kerf.Modeling.ShapeExtensions.Tessellate(tolerance)	linearDeflection	[V2]
+parameter	Kerf.Modeling.ShapeExtensions.Tessellate(angularTolerance)	angularDeflection	[V2]
+parameter	Kerf.Modeling.ShapeExtensions.Triangulate(relative)	isRelative	[V2]
+member	Kerf.Geometry.BoundingBox.Min	Minimum	[V3] an extreme of a value, not a cap
+member	Kerf.Geometry.BoundingBox.Max	Maximum	[V3] an extreme of a value, not a cap
+member	Kerf.Geometry.Interval.Min	Minimum	[V3] an extreme of a value, not a cap
+member	Kerf.Geometry.Interval.Max	Maximum	[V3] an extreme of a value, not a cap
+member	Kerf.Modeling.BoxCorners.Min	Minimum	[V3] an extreme of a value, not a cap
+member	Kerf.Modeling.BoxCorners.Max	Maximum	[V3] an extreme of a value, not a cap
+member	Kerf.Modeling.GridLocations.Min	Minimum	[V3] an extreme of a value, not a cap
+member	Kerf.Modeling.GridLocations.Max	Maximum	[V3] an extreme of a value, not a cap
+member	Kerf.Topology.SurfaceCurvature.Min	Minimum	[V3] an extreme of a value, not a cap
+member	Kerf.Topology.SurfaceCurvature.Max	Maximum	[V3] an extreme of a value, not a cap
+parameter	Kerf.Geometry.BoundingBox.BoundingBox(min)	minimum	[V3]
+parameter	Kerf.Geometry.BoundingBox.BoundingBox(max)	maximum	[V3]
+parameter	Kerf.Geometry.Interval.Interval(Min)	Minimum	[V3]
+parameter	Kerf.Geometry.Interval.Interval(Max)	Maximum	[V3]
+parameter	Kerf.Modeling.BoxCorners.BoxCorners(Min)	Minimum	[V3] positional record parameter
+parameter	Kerf.Topology.SurfaceCurvature.SurfaceCurvature(Min)	Minimum	[V3] positional record parameter
+parameter	Kerf.Modeling.BoxCorners.BoxCorners(Max)	Maximum	[V3] positional record parameter
+parameter	Kerf.Topology.SurfaceCurvature.SurfaceCurvature(Max)	Maximum	[V3] positional record parameter
+parameter	Kerf.Modeling.Alignment.Offset(min)	minimum	[V3]
+parameter	Kerf.Modeling.Alignment.Offset(max)	maximum	[V3]
+enum-member	Kerf.Modeling.Align.Min	Minimum	[V3]
+enum-member	Kerf.Modeling.Align.Max	Maximum	[V3]
+member	Kerf.Modeling.Airfoil.MaxCamber	MaximumCamber	[V3] a measured extreme; also the ParseNaca4 tuple element
+member	Kerf.Sketching.SketchSolution.MaxResidual	MaximumResidual	[V3] a found extreme
+member	Kerf.Fillets.FilletOperations.FilletSizeLimit	FilletRadiusBound	[V3] a computed upper bound, not a cap the caller sets
+member	Kerf.Fillets.FilletOperations.ChamferSizeLimit	ChamferDistanceBound	[V3]
+member	Kerf.Modeling.Part.FilletSizeLimit	FilletRadiusBound	[V3]
+member	Kerf.Modeling.Part.ChamferSizeLimit	ChamferDistanceBound	[V3]
+type	Kerf.Fillets.SizeLimit	Kerf.Fillets.SizeBound	[V3]
+member	Kerf.Fillets.SizeLimit.JustBelow	SafeMaximum	[V3] the largest value below the bound that is taken as below it
+remove	Kerf.Fillets.FilletOperations.FilletLimit	Kerf.Fillets.FilletOperations.FilletRadiusBound(…)?.Value	[N4] it is FilletSizeLimit(edges)?.Value
+remove	Kerf.Fillets.FilletOperations.ChamferLimit	Kerf.Fillets.FilletOperations.ChamferDistanceBound(…)?.Value	[N4]
+member	Kerf.Modeling.Shape3DExtensions.MaxFillet	FindMaximumFilletRadius	[V3,N6] a search returning Result<double>; a verb phrase
+member	Kerf.Modeling.Shape3DExtensions.MaxChamfer	FindMaximumChamferDistance	[V3,N6]
+parameter	Kerf.Modeling.Shape3DExtensions.Chamfer(edgeList)	edges	[N2]
+parameter	Kerf.Modeling.Shape3DExtensions.Fillet(edgeList)	edges	[N2]
+parameter	Kerf.Modeling.Shape3DExtensions.MaxChamfer(edgeList)	edges	[N2]
+parameter	Kerf.Modeling.Shape3DExtensions.MaxFillet(edgeList)	edges	[N2]
+member	Kerf.Exchange.ReadLimits.MaxWalkSteps	MaxTraversalSteps	[V3] "walk" is the reader's internal traversal
+member	Kerf.Meshing.MeshSolidOptions.MemoryLimit	MaxMemoryBytes	[V3] a cap is Max…; the unit in the name, as MaxBytes
+member	Kerf.Fillets.ChamferOptions.TimeLimit	Timeout	[V3] .NET's word for a TimeSpan cap (HttpClient.Timeout)
+member	Kerf.Modeling.Operations.ExtrudeOptions.TaperDeviationLimit	MaxTaperDeviation	[V3] type renamed ModelExtrudeOptions, see V8
+member	Kerf.Modeling.Operations.ExtrudeOptions.DefaultTaperDeviationLimit	DefaultMaxTaperDeviation	[V3]
+parameter	Kerf.Modeling.SolidExtensions.ExtrudeTaper(deviationLimit)	maxDeviation	[V3]
+type	Kerf.Features.ExtrudeLimit	Kerf.Features.ExtrudeExtent	[V3] where a feature stops is its extent (Swarf's word too); Limit is a cap
+type	Kerf.Modeling.CurveLimit	Kerf.Modeling.CurveExtent	[V3] what an arc runs up to
+parameter	Kerf.Modeling.CenterArc.CenterArc(arcLimit)	arcExtent	[V3]
+parameter	Kerf.Modeling.EllipticalCenterArc.EllipticalCenterArc(arcLimit)	arcExtent	[V3]
+parameter	Kerf.Modeling.HyperbolicCenterArc.HyperbolicCenterArc(arcLimit)	arcExtent	[V3]
+parameter	Kerf.Modeling.JernArc.JernArc(arcLimit)	arcExtent	[V3]
+parameter	Kerf.Modeling.Operations.MakeCenterArc(arcLimit)	arcExtent	[V3]
+parameter	Kerf.Modeling.Operations.MakeEllipticalCenterArc(arcLimit)	arcExtent	[V3]
+parameter	Kerf.Modeling.Operations.MakeHyperbolicCenterArc(arcLimit)	arcExtent	[V3]
+parameter	Kerf.Modeling.Operations.MakeJernArc(arcLimit)	arcExtent	[V3]
+parameter	Kerf.Modeling.Operations.MakeParabolicCenterArc(arcLimit)	arcExtent	[V3]
+parameter	Kerf.Modeling.ParabolicCenterArc.ParabolicCenterArc(arcLimit)	arcExtent	[V3]
+parameter	Kerf.Modeling.Operations.MakePolarLine(lengthLimit)	lengthExtent	[V3]
+parameter	Kerf.Modeling.PolarLine.PolarLine(lengthLimit)	lengthExtent	[V3]
+parameter	Kerf.Modeling.EdgeExtensions.MakeSplineApprox(minDeg)	minDegree	[N2]
+parameter	Kerf.Modeling.FaceExtensions.MakeSurfaceFromArrayOfPoints(minDeg)	minDegree	[N2]
+parameter	Kerf.Modeling.EdgeExtensions.MakeSplineApprox(maxDeg)	maxDegree	[N2]
+parameter	Kerf.Modeling.FaceExtensions.MakeSurfaceFromArrayOfPoints(maxDeg)	maxDegree	[N2]
+parameter	Kerf.Modeling.SolidExtensions.MakeWedge(minX)	minimumX	[V3]
+parameter	Kerf.Modeling.SolidExtensions.MakeWedge(maxX)	maximumX	[V3]
+parameter	Kerf.Modeling.SolidExtensions.MakeWedge(minZ)	minimumZ	[V3]
+parameter	Kerf.Modeling.SolidExtensions.MakeWedge(maxZ)	maximumZ	[V3]
+parameter	Kerf.Modeling.SolidExtensions.MakeWedge(deltaX)	xSize	[N8] as Wedge(xSize, …)
+parameter	Kerf.Modeling.SolidExtensions.MakeWedge(deltaY)	ySize	[N8] as Wedge(xSize, …)
+parameter	Kerf.Modeling.SolidExtensions.MakeWedge(deltaZ)	zSize	[N8] as Wedge(xSize, …)
+parameter	Kerf.Modeling.Operations.MakeWedge(xMin)	minimumX	[V3] as MakeWedge
+parameter	Kerf.Modeling.Operations.MakeWedge(zMin)	minimumZ	[V3] as MakeWedge
+parameter	Kerf.Modeling.Operations.MakeWedge(xMax)	maximumX	[V3] as MakeWedge
+parameter	Kerf.Modeling.Operations.MakeWedge(zMax)	maximumZ	[V3] as MakeWedge
+parameter	Kerf.Modeling.Wedge.Wedge(xMin)	minimumX	[V3] as MakeWedge
+parameter	Kerf.Modeling.Wedge.Wedge(zMin)	minimumZ	[V3] as MakeWedge
+parameter	Kerf.Modeling.Wedge.Wedge(xMax)	maximumX	[V3] as MakeWedge
+parameter	Kerf.Modeling.Wedge.Wedge(zMax)	maximumZ	[V3] as MakeWedge
+parameter	Kerf.Construction.Primitives.Box(dx)	xSize	[N2]
+parameter	Kerf.Construction.Primitives.Wedge(dx)	xSize	[N2]
+parameter	Kerf.Construction.Primitives.Box(dy)	ySize	[N2]
+parameter	Kerf.Construction.Primitives.Wedge(dy)	ySize	[N2]
+parameter	Kerf.Construction.Primitives.Box(dz)	zSize	[N2]
+parameter	Kerf.Construction.Primitives.Wedge(dz)	zSize	[N2]
+member	Kerf.Construction.WedgeOptions.TopMin	TopMinimum	[N5,V3] OCCT xmin/zmin of the top face
+member	Kerf.Construction.WedgeOptions.TopMax	TopMaximum	[N5,V3]
+member	Kerf.Construction.WedgeOptions.TopLength	TopLengthX	[N5] OCCT ltx
+member	Kerf.Modeling.ModelingDiagnostics.LimitNotReached	ExtentNotReached	[V3] see diagnostic rows for the string
+member	Kerf.Geometry.Circle2D.SquareDistanceTo	DistanceSquaredTo	[V4] .NET Vector3.DistanceSquared
+member	Kerf.Geometry.Circle3D.SquareDistanceTo	DistanceSquaredTo	[V4] .NET Vector3.DistanceSquared
+member	Kerf.Geometry.Line2D.SquareDistanceTo	DistanceSquaredTo	[V4] .NET Vector3.DistanceSquared
+member	Kerf.Geometry.Line3D.SquareDistanceTo	DistanceSquaredTo	[V4] .NET Vector3.DistanceSquared
+member	Kerf.Geometry.Plane3D.SquareDistanceTo	DistanceSquaredTo	[V4] .NET Vector3.DistanceSquared
+member	Kerf.Geometry.Point2D.SquareDistanceTo	DistanceSquaredTo	[V4] .NET Vector3.DistanceSquared
+member	Kerf.Geometry.Point3D.SquareDistanceTo	DistanceSquaredTo	[V4] .NET Vector3.DistanceSquared
+member	Kerf.Geometry.Vector2D.SquareMagnitude	MagnitudeSquared	[V4]
+member	Kerf.Geometry.Vector3D.SquareMagnitude	MagnitudeSquared	[V4]
+member	Kerf.Geometry.Vector2D.CrossSquareMagnitude	CrossMagnitudeSquared	[V4]
+member	Kerf.Geometry.Vector3D.CrossSquareMagnitude	CrossMagnitudeSquared	[V4]
+member	Kerf.Geometry.Plane3D.SignedDistance	SignedDistanceTo	[V4]
+member	Kerf.Geometry.Direction3D.AngleWithRef	SignedAngleTo	[V4,N5]
+member	Kerf.Geometry.Vector3D.AngleWithRef	SignedAngleTo	[V4,N5]
+member	Kerf.Modeling.Axis.AngleBetween	AngleTo	[V4]
+remove	Kerf.Modeling.PointExtensions.GetAngle	Kerf.Geometry.Vector3D.AngleTo / Direction3D.AngleTo	[N4] the kernel member does the same
+member	Kerf.Modeling.PointExtensions.GetSignedAngle	SignedAngleTo	[V4] kept as an extension only where the optional normal differs from the kernel's required reference; else removed
+member	Kerf.Modeling.PointExtensions.SignedDistanceFromPlane	SignedDistanceTo	[V4] overload on Plane
+member	Kerf.Modeling.PointExtensions.DistanceToPlane	DistanceTo	[V4] overload on Plane
+remove	Kerf.Modeling.ShapeExtensions.Distance	Kerf.Modeling.ShapeExtensions.DistanceTo	[N4] two names, one value
+member	Kerf.Geometry.Direction3D.CrossCrossed	CrossOfCross	[N5]
+member	Kerf.Geometry.Vector3D.CrossCrossed	CrossOfCross	[N5]
+member	Kerf.Geometry.Direction3D.DotCross	ScalarTripleProduct	[N5]
+member	Kerf.Geometry.Vector3D.DotCross	ScalarTripleProduct	[N5]
+member	Kerf.Geometry.Direction2D.Crossed	Cross	[N5] gp participle for a product; Modeling PointExtensions.Cross already
+member	Kerf.Geometry.Direction3D.Crossed	Cross	[N5] gp participle for a product; Modeling PointExtensions.Cross already
+member	Kerf.Geometry.Vector2D.Crossed	Cross	[N5] gp participle for a product; Modeling PointExtensions.Cross already
+member	Kerf.Geometry.Vector3D.Crossed	Cross	[N5] gp participle for a product; Modeling PointExtensions.Cross already
+parameter	Kerf.Geometry.Direction3D.CrossCrossed(v1)	first	[N2]
+parameter	Kerf.Geometry.Direction3D.CrossCrossed(v2)	second	[N2]
+parameter	Kerf.Geometry.Direction3D.DotCross(v1)	first	[N2]
+parameter	Kerf.Geometry.Direction3D.DotCross(v2)	second	[N2]
+parameter	Kerf.Geometry.Vector3D.CrossCrossed(v1)	first	[N2]
+parameter	Kerf.Geometry.Vector3D.CrossCrossed(v2)	second	[N2]
+parameter	Kerf.Geometry.Vector3D.DotCross(v1)	first	[N2]
+parameter	Kerf.Geometry.Vector3D.DotCross(v2)	second	[N2]
+member	Kerf.Geometry.Vector2D.LinearForm	LinearCombination	[N5]
+member	Kerf.Geometry.Vector3D.LinearForm	LinearCombination	[N5]
+parameter	Kerf.Geometry.Vector2D.LinearForm(a1)	weight1	[N2]
+parameter	Kerf.Geometry.Vector2D.LinearForm(a2)	weight2	[N2]
+parameter	Kerf.Geometry.Vector2D.LinearForm(v1)	vector1	[N2]
+parameter	Kerf.Geometry.Vector2D.LinearForm(v2)	vector2	[N2]
+parameter	Kerf.Geometry.Vector2D.LinearForm(v3)	vector3	[N2]
+parameter	Kerf.Geometry.Vector3D.LinearForm(a1)	weight1	[N2]
+parameter	Kerf.Geometry.Vector3D.LinearForm(a2)	weight2	[N2]
+parameter	Kerf.Geometry.Vector3D.LinearForm(a3)	weight3	[N2]
+parameter	Kerf.Geometry.Vector3D.LinearForm(v1)	vector1	[N2]
+parameter	Kerf.Geometry.Vector3D.LinearForm(v2)	vector2	[N2]
+parameter	Kerf.Geometry.Vector3D.LinearForm(v3)	vector3	[N2]
+parameter	Kerf.Geometry.Vector3D.LinearForm(v4)	vector4	[N2]
+member	Kerf.Geometry.Vector2D.GetNormal	Perpendicular	[N6] a 2D vector's normal is its perpendicular; no Get on a value
+member	Kerf.Geometry.Point3D.BaryCentered	WeightedAverage	[N5]
+parameter	Kerf.Geometry.Point3D.BaryCentered(alpha)	weight	[N2]
+parameter	Kerf.Geometry.Point3D.BaryCentered(beta)	otherWeight	[N2]
+member	Kerf.Geometry.Line2D.Normal	PerpendicularThrough	[N6] returns the line through the point at right angles
+member	Kerf.Geometry.Line3D.Normal	PerpendicularThrough	[N6] returns the line through the point at right angles
+member	Kerf.Geometry.GeneralTransform2D.Powered	Power	[V11] Math.Pow; Location.Pow is renamed to Power too
+parameter	Kerf.Geometry.GeneralTransform2D.Powered(n)	exponent	[N2]
+member	Kerf.Geometry.GeneralTransform3D.Powered	Power	[V11] Math.Pow; Location.Pow is renamed to Power too
+parameter	Kerf.Geometry.GeneralTransform3D.Powered(n)	exponent	[N2]
+member	Kerf.Geometry.Matrix3x3.Powered	Power	[V11] Math.Pow; Location.Pow is renamed to Power too
+parameter	Kerf.Geometry.Matrix3x3.Powered(n)	exponent	[N2]
+member	Kerf.Geometry.Transform2D.Powered	Power	[V11] Math.Pow; Location.Pow is renamed to Power too
+parameter	Kerf.Geometry.Transform2D.Powered(n)	exponent	[N2]
+member	Kerf.Geometry.Transform3D.Powered	Power	[V11] Math.Pow; Location.Pow is renamed to Power too
+parameter	Kerf.Geometry.Transform3D.Powered(n)	exponent	[N2]
+parameter	Kerf.Topology.Placement.Powered(power)	exponent	[N8]
+member	Kerf.Modeling.Location.Pow	Power	[V11] one name with the kernel's Power
+member	Kerf.Geometry.GeneralTransform3D.VectorialPart	LinearPart	[N5]
+member	Kerf.Geometry.Transform3D.VectorialPart	LinearPart	[N5]
+member	Kerf.Geometry.GeneralTransform3D.WithVectorialPart	WithLinearPart	[N5]
+member	Kerf.Geometry.GeneralTransform2D.Affinity	ScaleAlong	[N5]
+member	Kerf.Geometry.GeneralTransform3D.Affinity	ScaleAlong	[N5]
+member	Kerf.Geometry.GeneralTransform2D.WithAffinity	WithScaleAlong	[N5]
+member	Kerf.Geometry.GeneralTransform3D.WithAffinity	WithScaleAlong	[N5]
+member	Kerf.Geometry.GeneralTransform3D.Mat4	FromMatrix4x4	[N2]
+member	Kerf.Geometry.GeneralTransform3D.WithMat4	WithMatrix4x4	[N2]
+member	Kerf.Geometry.GeneralTransform3D.GetMat4	CopyMatrix4x4To	[N2]
+parameter	Kerf.Geometry.GeneralTransform2D.this[](col)	column	[N2] indexer
+parameter	Kerf.Geometry.GeneralTransform3D.this[](col)	column	[N2] indexer
+parameter	Kerf.Geometry.Matrix3x3.op_Division(mat)	matrix	[N2]
+parameter	Kerf.Geometry.Matrix3x3.op_Multiply(mat)	matrix	[N2]
+parameter	Kerf.Geometry.Torus3D.Coefficients(coef)	coefficients	[N2]
+member	Kerf.Geometry.Transform2D.Values	FromValues	[V9] a static factory from parts; TransformExtensions.FromValues
+member	Kerf.Geometry.Transform3D.Values	FromValues	[V9] a static factory from parts; TransformExtensions.FromValues
+member	Kerf.Geometry.Transform2D.Transformation	ChangeOfCoordinates	[N6] which way it goes: into another coordinate system
+member	Kerf.Geometry.Transform2D.WithTransformation	WithChangeOfCoordinates	[N6]
+member	Kerf.Geometry.Transform3D.Transformation	ChangeOfCoordinates	[N6] which way it goes: into another coordinate system
+member	Kerf.Geometry.Transform3D.WithTransformation	WithChangeOfCoordinates	[N6]
+member	Kerf.Geometry.Transform3D.Displacement	MoveBetween	[N6] moves from one frame to another; pair of ChangeOfCoordinates
+member	Kerf.Geometry.Transform3D.WithDisplacement	WithMoveBetween	[N6]
+remove	Kerf.Geometry.Matrix3x3.WithIdentity	Kerf.Geometry.Matrix3x3.Identity	[N4] a With… copy that ignores the original
+member	Kerf.Modeling.TransformExtensions.Svd	SingularValueDecomposition	[N2]
+member	Kerf.Modeling.Axis.Reverse	Reversed	[V11]
+member	Kerf.Modeling.Plane.Reverse	Reversed	[V11]
+member	Kerf.Modeling.Location.Inverse	Inverted	[V11]
+member	Kerf.Modeling.Location.Mirror	Mirrored	[V11]
+member	Kerf.Modeling.PointExtensions.Rotate	Rotated	[V11]
+member	Kerf.Modeling.PointExtensions.Transform	Transformed	[V11]
+member	Kerf.Modeling.PointExtensions.Round	Rounded	[V11]
+remove	Kerf.Modeling.PointExtensions.Center	(the point itself)	[N4] returns its receiver
+member	Kerf.Modeling.ShapeOperations.Mirror	Mirrored	[V11] an extension returning a changed copy is a participle, as the kernel's ShapeTransforms
+member	Kerf.Modeling.ShapeOperations.Rotate	Rotated	[V11] an extension returning a changed copy is a participle, as the kernel's ShapeTransforms
+member	Kerf.Modeling.ShapeOperations.Scale	Scaled	[V11] an extension returning a changed copy is a participle, as the kernel's ShapeTransforms
+member	Kerf.Modeling.ShapeOperations.Translate	Translated	[V11] an extension returning a changed copy is a participle, as the kernel's ShapeTransforms
+parameter	Kerf.Modeling.ShapeOperations.Rotate(transform)	transformGeometry	[N6]
+parameter	Kerf.Modeling.ShapeOperations.Translate(transform)	transformGeometry	[N6]
+parameter	Kerf.Modeling.ShapeOperations.Transformed(rotate)	rotation	[N6]
+member	Kerf.Modeling.ModelShapeOperations.Mirror	Mirrored	[V11] an extension returning a changed copy is a participle, as the kernel's ShapeTransforms
+member	Kerf.Modeling.ModelShapeOperations.Rotate	Rotated	[V11] an extension returning a changed copy is a participle, as the kernel's ShapeTransforms
+member	Kerf.Modeling.ModelShapeOperations.Scale	Scaled	[V11] an extension returning a changed copy is a participle, as the kernel's ShapeTransforms
+member	Kerf.Modeling.ModelShapeOperations.Translate	Translated	[V11] an extension returning a changed copy is a participle, as the kernel's ShapeTransforms
+parameter	Kerf.Modeling.ModelShapeOperations.Rotate(transform)	transformGeometry	[N6]
+parameter	Kerf.Modeling.ModelShapeOperations.Translate(transform)	transformGeometry	[N6]
+parameter	Kerf.Modeling.ModelShapeOperations.Transformed(rotate)	rotation	[N6]
+member	Kerf.Geometry.Cone3D.RefRadius	ReferenceRadius	[N2]
+member	Kerf.Geometry.ConicalSurface.RefRadius	ReferenceRadius	[N2]
+parameter	Kerf.Geometry.CircleCurve2D.WithRadius(r)	radius	[N2]
+parameter	Kerf.Geometry.CircleCurve3D.CircleCurve3D(r)	radius	[N2]
+parameter	Kerf.Geometry.CircleCurve3D.WithRadius(r)	radius	[N2]
+parameter	Kerf.Geometry.Cone3D.WithRadius(r)	radius	[N2]
+parameter	Kerf.Geometry.ConicalSurface.WithRadius(r)	radius	[N2]
+parameter	Kerf.Geometry.Cylinder3D.WithRadius(r)	radius	[N2]
+parameter	Kerf.Geometry.CylindricalSurface.WithRadius(r)	radius	[N2]
+parameter	Kerf.Geometry.Sphere3D.WithRadius(r)	radius	[N2]
+parameter	Kerf.Geometry.SphericalSurface.WithRadius(r)	radius	[N2]
+member	Kerf.Geometry.Ellipse2D.Focal	FocalDistance	[N4,N5] parabola: focal length; ellipse/hyperbola: distance between the foci
+member	Kerf.Geometry.Ellipse3D.Focal	FocalDistance	[N4,N5] parabola: focal length; ellipse/hyperbola: distance between the foci
+member	Kerf.Geometry.EllipseCurve2D.Focal	FocalDistance	[N4,N5] parabola: focal length; ellipse/hyperbola: distance between the foci
+member	Kerf.Geometry.EllipseCurve3D.Focal	FocalDistance	[N4,N5] parabola: focal length; ellipse/hyperbola: distance between the foci
+member	Kerf.Geometry.Hyperbola2D.Focal	FocalDistance	[N4,N5] parabola: focal length; ellipse/hyperbola: distance between the foci
+member	Kerf.Geometry.Hyperbola3D.Focal	FocalDistance	[N4,N5] parabola: focal length; ellipse/hyperbola: distance between the foci
+member	Kerf.Geometry.HyperbolaCurve2D.Focal	FocalDistance	[N4,N5] parabola: focal length; ellipse/hyperbola: distance between the foci
+member	Kerf.Geometry.HyperbolaCurve3D.Focal	FocalDistance	[N4,N5] parabola: focal length; ellipse/hyperbola: distance between the foci
+member	Kerf.Geometry.Parabola2D.Focal	FocalLength	[N4,N5] parabola: focal length; ellipse/hyperbola: distance between the foci
+member	Kerf.Geometry.Parabola3D.Focal	FocalLength	[N4,N5] parabola: focal length; ellipse/hyperbola: distance between the foci
+member	Kerf.Geometry.ParabolaCurve2D.Focal	FocalLength	[N4,N5] parabola: focal length; ellipse/hyperbola: distance between the foci
+member	Kerf.Geometry.ParabolaCurve3D.Focal	FocalLength	[N4,N5] parabola: focal length; ellipse/hyperbola: distance between the foci
+member	Kerf.Geometry.Parabola2D.WithFocal	WithFocalLength	[N4]
+member	Kerf.Geometry.Parabola3D.WithFocal	WithFocalLength	[N4]
+member	Kerf.Geometry.ParabolaCurve2D.WithFocal	WithFocalLength	[N4]
+member	Kerf.Geometry.ParabolaCurve3D.WithFocal	WithFocalLength	[N4]
+parameter	Kerf.Geometry.Parabola2D.WithFocal(focal)	focalLength	[N4]
+parameter	Kerf.Geometry.Parabola3D.Parabola3D(focal)	focalLength	[N4]
+parameter	Kerf.Geometry.Parabola3D.WithFocal(focal)	focalLength	[N4]
+parameter	Kerf.Geometry.ParabolaCurve2D.ParabolaCurve2D(focal)	focalLength	[N4]
+parameter	Kerf.Geometry.ParabolaCurve2D.WithFocal(focal)	focalLength	[N4]
+parameter	Kerf.Geometry.ParabolaCurve3D.ParabolaCurve3D(focal)	focalLength	[N4]
+parameter	Kerf.Geometry.ParabolaCurve3D.WithFocal(focal)	focalLength	[N4]
+member	Kerf.Geometry.Ellipse2D.Parameter	SemiLatusRectum	[N5] gp's "parameter" of a conic; clashes with a curve parameter
+member	Kerf.Geometry.Ellipse3D.Parameter	SemiLatusRectum	[N5] gp's "parameter" of a conic; clashes with a curve parameter
+member	Kerf.Geometry.EllipseCurve2D.Parameter	SemiLatusRectum	[N5] gp's "parameter" of a conic; clashes with a curve parameter
+member	Kerf.Geometry.EllipseCurve3D.Parameter	SemiLatusRectum	[N5] gp's "parameter" of a conic; clashes with a curve parameter
+member	Kerf.Geometry.Hyperbola2D.Parameter	SemiLatusRectum	[N5] gp's "parameter" of a conic; clashes with a curve parameter
+member	Kerf.Geometry.Hyperbola3D.Parameter	SemiLatusRectum	[N5] gp's "parameter" of a conic; clashes with a curve parameter
+member	Kerf.Geometry.HyperbolaCurve2D.Parameter	SemiLatusRectum	[N5] gp's "parameter" of a conic; clashes with a curve parameter
+member	Kerf.Geometry.HyperbolaCurve3D.Parameter	SemiLatusRectum	[N5] gp's "parameter" of a conic; clashes with a curve parameter
+member	Kerf.Geometry.Parabola2D.Parameter	SemiLatusRectum	[N5] gp's "parameter" of a conic; clashes with a curve parameter
+member	Kerf.Geometry.Parabola3D.Parameter	SemiLatusRectum	[N5] gp's "parameter" of a conic; clashes with a curve parameter
+member	Kerf.Geometry.ParabolaCurve2D.Parameter	SemiLatusRectum	[N5] gp's "parameter" of a conic; clashes with a curve parameter
+member	Kerf.Geometry.ParabolaCurve3D.Parameter	SemiLatusRectum	[N5] gp's "parameter" of a conic; clashes with a curve parameter
+member	Kerf.Geometry.Cone3D.IsDirect	IsRightHanded	[N5] 3D; in 2D see next rows
+member	Kerf.Geometry.CoordinateSystem.IsDirect	IsRightHanded	[N5] 3D; in 2D see next rows
+member	Kerf.Geometry.Cylinder3D.IsDirect	IsRightHanded	[N5] 3D; in 2D see next rows
+member	Kerf.Geometry.Plane3D.IsDirect	IsRightHanded	[N5] 3D; in 2D see next rows
+member	Kerf.Geometry.Sphere3D.IsDirect	IsRightHanded	[N5] 3D; in 2D see next rows
+member	Kerf.Geometry.Torus3D.IsDirect	IsRightHanded	[N5] 3D; in 2D see next rows
+member	Kerf.Geometry.Circle2D.IsDirect	IsCounterclockwise	[N5]
+member	Kerf.Geometry.Ellipse2D.IsDirect	IsCounterclockwise	[N5]
+member	Kerf.Geometry.Hyperbola2D.IsDirect	IsCounterclockwise	[N5]
+member	Kerf.Geometry.Parabola2D.IsDirect	IsCounterclockwise	[N5]
+parameter	Kerf.Geometry.Circle2D.Circle2D(sense)	counterclockwise	[N5] gp's "sense"
+parameter	Kerf.Geometry.CircleCurve2D.CircleCurve2D(sense)	counterclockwise	[N5] gp's "sense"
+parameter	Kerf.Geometry.Ellipse2D.Ellipse2D(sense)	counterclockwise	[N5] gp's "sense"
+parameter	Kerf.Geometry.EllipseCurve2D.EllipseCurve2D(sense)	counterclockwise	[N5] gp's "sense"
+parameter	Kerf.Geometry.Frame2D.Frame2D(sense)	counterclockwise	[N5] gp's "sense"
+parameter	Kerf.Geometry.Hyperbola2D.Hyperbola2D(sense)	counterclockwise	[N5] gp's "sense"
+parameter	Kerf.Geometry.HyperbolaCurve2D.HyperbolaCurve2D(sense)	counterclockwise	[N5] gp's "sense"
+parameter	Kerf.Geometry.Parabola2D.Parabola2D(sense)	counterclockwise	[N5] gp's "sense"
+parameter	Kerf.Geometry.ParabolaCurve2D.ParabolaCurve2D(sense)	counterclockwise	[N5] gp's "sense"
+parameter	Kerf.Geometry.TrimmedCurve2D.TrimmedCurve2D(sense)	keepDirection	[N5] gp's "sense"
+parameter	Kerf.Geometry.TrimmedCurve2D.WithTrim(sense)	keepDirection	[N5] gp's "sense"
+parameter	Kerf.Geometry.TrimmedCurve3D.TrimmedCurve3D(sense)	keepDirection	[N5] gp's "sense"
+parameter	Kerf.Geometry.TrimmedCurve3D.WithTrim(sense)	keepDirection	[N5] gp's "sense"
+parameter	Kerf.Geometry.TrimmedSurface.TrimmedSurface(sense)	keepDirection	[N5] gp's "sense"
+parameter	Kerf.Geometry.TrimmedSurface.WithTrim(sense)	keepDirection	[N5] gp's "sense"
+parameter	Kerf.Geometry.TrimmedSurface.TrimmedSurface(uSense)	keepUDirection	[N5]
+parameter	Kerf.Geometry.TrimmedSurface.WithTrim(uSense)	keepUDirection	[N5]
+parameter	Kerf.Geometry.TrimmedSurface.TrimmedSurface(vSense)	keepVDirection	[N5]
+parameter	Kerf.Geometry.TrimmedSurface.WithTrim(vSense)	keepVDirection	[N5]
+parameter	Kerf.Geometry.TrimmedSurface.TrimmedSurface(param1)	start	[N2]
+parameter	Kerf.Geometry.TrimmedSurface.WithTrim(param1)	start	[N2]
+parameter	Kerf.Geometry.TrimmedSurface.TrimmedSurface(param2)	end	[N2]
+parameter	Kerf.Geometry.TrimmedSurface.WithTrim(param2)	end	[N2]
+parameter	Kerf.Geometry.TrimmedSurface.TrimmedSurface(uTrim)	trimInU	[N2]
+parameter	Kerf.Geometry.TrimmedSurface.WithTrim(uTrim)	trimInU	[N2]
+parameter	Kerf.Geometry.BSplineCurve2D.Segmented(u1)	start	[N2]
+parameter	Kerf.Geometry.BSplineCurve2D.Segmented(u2)	end	[N2]
+parameter	Kerf.Geometry.BSplineCurve3D.Segmented(u1)	start	[N2]
+parameter	Kerf.Geometry.BSplineCurve3D.Segmented(u2)	end	[N2]
+parameter	Kerf.Geometry.BSplineSurface.Segmented(u1)	start	[N2]
+parameter	Kerf.Geometry.BSplineSurface.Segmented(u2)	end	[N2]
+parameter	Kerf.Geometry.BezierCurve2D.Segmented(u1)	start	[N2]
+parameter	Kerf.Geometry.BezierCurve2D.Segmented(u2)	end	[N2]
+parameter	Kerf.Geometry.BezierCurve3D.Segmented(u1)	start	[N2]
+parameter	Kerf.Geometry.BezierCurve3D.Segmented(u2)	end	[N2]
+parameter	Kerf.Geometry.BezierSurface.Segmented(u1)	start	[N2]
+parameter	Kerf.Geometry.BezierSurface.Segmented(u2)	end	[N2]
+parameter	Kerf.Geometry.Curve3D.LengthBetween(u1)	start	[N2]
+parameter	Kerf.Geometry.Curve3D.LengthBetween(u2)	end	[N2]
+parameter	Kerf.Geometry.TrimmedCurve2D.TrimmedCurve2D(u1)	start	[N2]
+parameter	Kerf.Geometry.TrimmedCurve2D.TrimmedCurve2D(u2)	end	[N2]
+parameter	Kerf.Geometry.TrimmedCurve2D.WithTrim(u1)	start	[N2]
+parameter	Kerf.Geometry.TrimmedCurve2D.WithTrim(u2)	end	[N2]
+parameter	Kerf.Geometry.TrimmedCurve3D.TrimmedCurve3D(u1)	start	[N2]
+parameter	Kerf.Geometry.TrimmedCurve3D.TrimmedCurve3D(u2)	end	[N2]
+parameter	Kerf.Geometry.TrimmedCurve3D.WithTrim(u1)	start	[N2]
+parameter	Kerf.Geometry.TrimmedCurve3D.WithTrim(u2)	end	[N2]
+parameter	Kerf.Geometry.TrimmedSurface.TrimmedSurface(u1)	start	[N2]
+parameter	Kerf.Geometry.TrimmedSurface.TrimmedSurface(u2)	end	[N2]
+parameter	Kerf.Geometry.TrimmedSurface.WithTrim(u1)	start	[N2]
+parameter	Kerf.Geometry.TrimmedSurface.WithTrim(u2)	end	[N2]
+parameter	Kerf.Topology.EdgeCurve.LengthBetween(u1)	start	[N2]
+parameter	Kerf.Topology.EdgeCurve.LengthBetween(u2)	end	[N2]
+parameter	Kerf.Topology.WireCurve.LengthBetween(u1)	start	[N2]
+parameter	Kerf.Topology.WireCurve.LengthBetween(u2)	end	[N2]
+parameter	Kerf.Geometry.BSplineCurve2D.ReversedParameter(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.BSplineCurve3D.ReversedParameter(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.BezierCurve2D.ReversedParameter(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.BezierCurve3D.ReversedParameter(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.CircleCurve2D.ReversedParameter(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.CircleCurve3D.ReversedParameter(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.Curve2D.DerivativeN(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.Curve2D.Derivatives(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.Curve2D.Evaluate(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.Curve2D.ReversedParameter(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.Curve3D.DerivativeN(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.Curve3D.Derivatives(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.Curve3D.Evaluate(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.Curve3D.ReversedParameter(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.EllipseCurve2D.ReversedParameter(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.EllipseCurve3D.ReversedParameter(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.HyperbolaCurve2D.ReversedParameter(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.HyperbolaCurve3D.ReversedParameter(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.LineCurve2D.ReversedParameter(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.LineCurve3D.ReversedParameter(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.OffsetCurve2D.ReversedParameter(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.OffsetCurve3D.ReversedParameter(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.ParabolaCurve2D.ReversedParameter(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.ParabolaCurve3D.ReversedParameter(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.TrimmedCurve2D.ReversedParameter(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Geometry.TrimmedCurve3D.ReversedParameter(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Topology.EdgeCurve.ContinuityWith(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Topology.EdgeCurve.DerivativeN(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Topology.EdgeCurve.Derivatives(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Topology.EdgeCurve.Evaluate(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Topology.EdgeCurve.Tangent(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Topology.WireCurve.DerivativeN(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Topology.WireCurve.Derivatives(u)	parameter	[N2] u stays for surfaces (UV)
+parameter	Kerf.Topology.WireCurve.Evaluate(u)	parameter	[N2] u stays for surfaces (UV)
+member	Kerf.Geometry.BSplineCurve2D.Poles	ControlPoints	[V13]
+member	Kerf.Geometry.BSplineCurve3D.Poles	ControlPoints	[V13]
+member	Kerf.Geometry.BSplineSurface.Poles	ControlPoints	[V13]
+member	Kerf.Geometry.BezierCurve2D.Poles	ControlPoints	[V13]
+member	Kerf.Geometry.BezierCurve3D.Poles	ControlPoints	[V13]
+member	Kerf.Geometry.BezierSurface.Poles	ControlPoints	[V13]
+member	Kerf.Geometry.BSplineCurve2D.PoleCount	ControlPointCount	[V13]
+member	Kerf.Geometry.BSplineCurve3D.PoleCount	ControlPointCount	[V13]
+member	Kerf.Geometry.BezierCurve2D.PoleCount	ControlPointCount	[V13]
+member	Kerf.Geometry.BezierCurve3D.PoleCount	ControlPointCount	[V13]
+member	Kerf.Geometry.BSplineCurve2D.WithPole	WithControlPoint	[V13]
+member	Kerf.Geometry.BSplineCurve3D.WithPole	WithControlPoint	[V13]
+member	Kerf.Geometry.BSplineSurface.WithPole	WithControlPoint	[V13]
+member	Kerf.Geometry.BezierCurve2D.WithPole	WithControlPoint	[V13]
+member	Kerf.Geometry.BezierCurve3D.WithPole	WithControlPoint	[V13]
+member	Kerf.Geometry.BezierSurface.WithPole	WithControlPoint	[V13]
+member	Kerf.Geometry.BSplineSurface.UPoleCount	UControlPointCount	[V13]
+member	Kerf.Geometry.BezierSurface.UPoleCount	UControlPointCount	[V13]
+member	Kerf.Geometry.BSplineSurface.VPoleCount	VControlPointCount	[V13]
+member	Kerf.Geometry.BezierSurface.VPoleCount	VControlPointCount	[V13]
+member	Kerf.Geometry.BSplineCurve2D.DegreeIncreased	WithDegree	[N4] one name for raising the degree
+member	Kerf.Geometry.BSplineCurve3D.DegreeIncreased	WithDegree	[N4] one name for raising the degree
+member	Kerf.Geometry.BSplineSurface.DegreeIncreased	WithDegree	[N4] one name for raising the degree
+member	Kerf.Geometry.BezierCurve2D.Increased	WithDegree	[N4]
+member	Kerf.Geometry.BezierCurve3D.Increased	WithDegree	[N4]
+member	Kerf.Geometry.BezierSurface.Increased	WithDegree	[N4]
+member	Kerf.Geometry.BSplineCurve2D.WithNotPeriodic	WithNonPeriodic	[N6]
+member	Kerf.Geometry.BSplineCurve3D.WithNotPeriodic	WithNonPeriodic	[N6]
+member	Kerf.Geometry.BSplineSurface.WithUNotPeriodic	WithUNonPeriodic	[N6]
+member	Kerf.Geometry.BSplineSurface.WithVNotPeriodic	WithVNonPeriodic	[N6]
+member	Kerf.Geometry.BSplineSurface.ExchangedUV	SwappedUV	[N5]
+member	Kerf.Geometry.BezierSurface.ExchangedUV	SwappedUV	[N5]
+member	Kerf.Geometry.OffsetCurve2D.WithOffsetValue	WithOffset	[N4] the property is Offset
+member	Kerf.Geometry.OffsetCurve3D.WithOffsetValue	WithOffset	[N4] the property is Offset
+member	Kerf.Geometry.OffsetSurface.WithOffsetValue	WithOffset	[N4] the property is Offset
+parameter	Kerf.Geometry.OffsetCurve2D.WithOffsetValue(d)	offset	[N2]
+parameter	Kerf.Geometry.OffsetCurve3D.WithOffsetValue(d)	offset	[N2]
+parameter	Kerf.Geometry.OffsetSurface.WithOffsetValue(d)	offset	[N2]
+member	Kerf.Geometry.OffsetSurface.Surface	EquivalentSurface	[N6]
+parameter	Kerf.Construction.ShapeFactory.FromWire(onlyPlane)	planarOnly	[N6]
+parameter	Kerf.Construction.ShapeFactory.FromWires(onlyPlane)	planarOnly	[N6]
+parameter	Kerf.Construction.ShapeFactory.TryFindSurface(onlyPlane)	planarOnly	[N6]
+member	Kerf.Geometry.CurveDerivatives.D1	FirstDerivative	[V6,N2]
+parameter	Kerf.Geometry.CurveDerivatives.CurveDerivatives(D1)	FirstDerivative	[V6] positional record parameter
+member	Kerf.Geometry.CurveDerivatives.D2	SecondDerivative	[V6,N2]
+parameter	Kerf.Geometry.CurveDerivatives.CurveDerivatives(D2)	SecondDerivative	[V6] positional record parameter
+member	Kerf.Geometry.CurveDerivatives.D3	ThirdDerivative	[V6,N2]
+parameter	Kerf.Geometry.CurveDerivatives.CurveDerivatives(D3)	ThirdDerivative	[V6] positional record parameter
+member	Kerf.Geometry.CurveDerivatives2D.D1	FirstDerivative	[V6,N2]
+parameter	Kerf.Geometry.CurveDerivatives2D.CurveDerivatives2D(D1)	FirstDerivative	[V6] positional record parameter
+member	Kerf.Geometry.CurveDerivatives2D.D2	SecondDerivative	[V6,N2]
+parameter	Kerf.Geometry.CurveDerivatives2D.CurveDerivatives2D(D2)	SecondDerivative	[V6] positional record parameter
+member	Kerf.Geometry.CurveDerivatives2D.D3	ThirdDerivative	[V6,N2]
+parameter	Kerf.Geometry.CurveDerivatives2D.CurveDerivatives2D(D3)	ThirdDerivative	[V6] positional record parameter
+member	Kerf.Geometry.SurfaceDerivatives.DU	DerivativeU	[V6,N2]
+member	Kerf.Geometry.SurfaceDerivatives.DV	DerivativeV	[V6,N2]
+member	Kerf.Geometry.SurfaceDerivatives.DUU	DerivativeUU	[V6,N2]
+member	Kerf.Geometry.SurfaceDerivatives.DVV	DerivativeVV	[V6,N2]
+member	Kerf.Geometry.SurfaceDerivatives.DUV	DerivativeUV	[V6,N2]
+member	Kerf.Geometry.SurfaceDerivatives.DUUU	DerivativeUUU	[V6,N2]
+member	Kerf.Geometry.SurfaceDerivatives.DVVV	DerivativeVVV	[V6,N2]
+member	Kerf.Geometry.SurfaceDerivatives.DUUV	DerivativeUUV	[V6,N2]
+member	Kerf.Geometry.SurfaceDerivatives.DUVV	DerivativeUVV	[V6,N2]
+member	Kerf.Geometry.Curve2D.DerivativeN	Derivative	[V6,N5] OCCT DN; parameters (parameter, order), on surfaces (u, v, uOrder, vOrder)
+member	Kerf.Geometry.Curve3D.DerivativeN	Derivative	[V6,N5] OCCT DN; parameters (parameter, order), on surfaces (u, v, uOrder, vOrder)
+member	Kerf.Geometry.Surface.DerivativeN	Derivative	[V6,N5] OCCT DN; parameters (parameter, order), on surfaces (u, v, uOrder, vOrder)
+member	Kerf.Topology.EdgeCurve.DerivativeN	Derivative	[V6,N5] OCCT DN; parameters (parameter, order), on surfaces (u, v, uOrder, vOrder)
+member	Kerf.Topology.FaceSurface.DerivativeN	Derivative	[V6,N5] OCCT DN; parameters (parameter, order), on surfaces (u, v, uOrder, vOrder)
+member	Kerf.Topology.WireCurve.DerivativeN	Derivative	[V6,N5] OCCT DN; parameters (parameter, order), on surfaces (u, v, uOrder, vOrder)
+parameter	Kerf.Geometry.Curve2D.DerivativeN(n)	order	[V6]
+parameter	Kerf.Geometry.Curve3D.DerivativeN(n)	order	[V6]
+parameter	Kerf.Topology.EdgeCurve.DerivativeN(n)	order	[V6]
+parameter	Kerf.Topology.WireCurve.DerivativeN(n)	order	[V6]
+member	Kerf.Geometry.BSplineSurface.UIso	UIsoCurve	[V6,N2]
+member	Kerf.Geometry.BezierSurface.UIso	UIsoCurve	[V6,N2]
+member	Kerf.Geometry.ConicalSurface.UIso	UIsoCurve	[V6,N2]
+member	Kerf.Geometry.CylindricalSurface.UIso	UIsoCurve	[V6,N2]
+member	Kerf.Geometry.ExtrusionSurface.UIso	UIsoCurve	[V6,N2]
+member	Kerf.Geometry.OffsetSurface.UIso	UIsoCurve	[V6,N2]
+member	Kerf.Geometry.PlaneSurface.UIso	UIsoCurve	[V6,N2]
+member	Kerf.Geometry.RevolutionSurface.UIso	UIsoCurve	[V6,N2]
+member	Kerf.Geometry.SphericalSurface.UIso	UIsoCurve	[V6,N2]
+member	Kerf.Geometry.Surface.UIso	UIsoCurve	[V6,N2]
+member	Kerf.Geometry.ToroidalSurface.UIso	UIsoCurve	[V6,N2]
+member	Kerf.Geometry.TrimmedSurface.UIso	UIsoCurve	[V6,N2]
+member	Kerf.Geometry.BSplineSurface.VIso	VIsoCurve	[V6,N2]
+member	Kerf.Geometry.BezierSurface.VIso	VIsoCurve	[V6,N2]
+member	Kerf.Geometry.ConicalSurface.VIso	VIsoCurve	[V6,N2]
+member	Kerf.Geometry.CylindricalSurface.VIso	VIsoCurve	[V6,N2]
+member	Kerf.Geometry.ExtrusionSurface.VIso	VIsoCurve	[V6,N2]
+member	Kerf.Geometry.OffsetSurface.VIso	VIsoCurve	[V6,N2]
+member	Kerf.Geometry.PlaneSurface.VIso	VIsoCurve	[V6,N2]
+member	Kerf.Geometry.RevolutionSurface.VIso	VIsoCurve	[V6,N2]
+member	Kerf.Geometry.SphericalSurface.VIso	VIsoCurve	[V6,N2]
+member	Kerf.Geometry.Surface.VIso	VIsoCurve	[V6,N2]
+member	Kerf.Geometry.ToroidalSurface.VIso	VIsoCurve	[V6,N2]
+member	Kerf.Geometry.TrimmedSurface.VIso	VIsoCurve	[V6,N2]
+merge-type	Kerf.Modeling.ContinuityLevel	Kerf.Geometry.Continuity	[V7] members C0, C1, C2 map by name; numeric values differ (C1 = 2), so no cast; reject G1/G2/C3/CN where unsupported
+type	Kerf.Topology.ShapeType	Kerf.Topology.ShapeKind	[V10] classification enums end in Kind (CurveKind, SurfaceKind, ShapeHistoryKind); high churn, see D
+type	Kerf.Modeling.GeomType	Kerf.Modeling.GeometryKind	[N2,V10] build123d GeomType; one enum over curves and surfaces
+type	Kerf.Modeling.Selector.OfGeomType	Kerf.Modeling.Selector.OfGeometryKind	[N2,V10] nested record; its property GeomType → GeometryKind
+member	Kerf.Modeling.Selector.OfGeomType.GeomType	GeometryKind	[N2,V10]
+type	Kerf.Modeling.Selector.NotOfGeomType	Kerf.Modeling.Selector.NotOfGeometryKind	[N2,V10]
+member	Kerf.Modeling.Selector.NotOfGeomType.GeomType	GeometryKind	[N2,V10]
+parameter	Kerf.Modeling.ShapeSelection.Where(geomType)	geometryKind	[N2]
+parameter	Kerf.Modeling.ShapeSelection.WhereNot(geomType)	geometryKind	[N2]
+member	Kerf.Modeling.EdgeMesh.Type	Kind	[V10] as the kernel's FaceMesh.Kind
+member	Kerf.Modeling.FaceMesh.Type	Kind	[V10]
+type	Kerf.Geometry.ParametrizationType	Kerf.Geometry.ParametrizationKind	[V10]
+type	Kerf.Modeling.HeadType	Kerf.Modeling.HeadKind	[V10]
+type	Kerf.Modeling.HemType	Kerf.Modeling.HemKind	[V10]
+type	Kerf.Modeling.MeshType	Kerf.Modeling.MeshKind	[V10]
+type	Kerf.Modeling.ReliefType	Kerf.Modeling.ReliefKind	[V10]
+type	Kerf.Modeling.ApproxOption	Kerf.Modeling.ApproximationKind	[N2,V10]
+type	Kerf.Measurement.SupportKind	Kerf.Measurement.ClosestFeatureKind	[N5] BRepExtrema_SupportType
+enum-member	Kerf.Modeling.DerivationKind.OfItsKind	FromSameKind	[N6]
+enum-member	Kerf.Modeling.DerivationKind.OfAnotherKind	FromOtherKind	[N6]
+enum-member	Kerf.Modeling.DerivationKind.Between	BetweenShapes	[N6]
+enum-member	Kerf.Drawing.LineKind.Sewn	Seam	[N5] its own comment: such as a cylinder's seam
+enum-member	Kerf.Geometry.Tangency.Unqualified	Any	[N5] GccEnt_unqualified
+enum-member	Kerf.Fillets.ChamferMode.Classic	ByDistances	[N6]
+enum-member	Kerf.Modeling.SheetSurface.Mid	Middle	[N2]
+type	Kerf.Booleans.BooleanVolumeRule	Kerf.Booleans.BooleanKind	[N6] it is which Boolean, not a rule
+enum-member	Kerf.Booleans.BooleanVolumeRule.Common	Intersect	[N5] with BooleanOperations.Common → Intersect
+type	Kerf.Topology.CompSolid	Kerf.Topology.CompositeSolid	[N2,N5] TopoDS_CompSolid
+enum-member	Kerf.Topology.ShapeType.CompSolid	CompositeSolid	[N2,N5]
+member	Kerf.Topology.CompSolid.IsNull	IsEmpty	[N5] Kerf.Modeling and name-map already say IsEmpty
+member	Kerf.Topology.Compound.IsNull	IsEmpty	[N5] Kerf.Modeling and name-map already say IsEmpty
+member	Kerf.Topology.Edge.IsNull	IsEmpty	[N5] Kerf.Modeling and name-map already say IsEmpty
+member	Kerf.Topology.Face.IsNull	IsEmpty	[N5] Kerf.Modeling and name-map already say IsEmpty
+member	Kerf.Topology.Shape.IsNull	IsEmpty	[N5] Kerf.Modeling and name-map already say IsEmpty
+member	Kerf.Topology.Shell.IsNull	IsEmpty	[N5] Kerf.Modeling and name-map already say IsEmpty
+member	Kerf.Topology.Solid.IsNull	IsEmpty	[N5] Kerf.Modeling and name-map already say IsEmpty
+member	Kerf.Topology.Vertex.IsNull	IsEmpty	[N5] Kerf.Modeling and name-map already say IsEmpty
+member	Kerf.Topology.Wire.IsNull	IsEmpty	[N5] Kerf.Modeling and name-map already say IsEmpty
+member	Kerf.Topology.CompSolid.Complemented	WithComplementedOrientation	[N5]
+member	Kerf.Topology.Compound.Complemented	WithComplementedOrientation	[N5]
+member	Kerf.Topology.Edge.Complemented	WithComplementedOrientation	[N5]
+member	Kerf.Topology.Face.Complemented	WithComplementedOrientation	[N5]
+member	Kerf.Topology.Shape.Complemented	WithComplementedOrientation	[N5]
+member	Kerf.Topology.Shell.Complemented	WithComplementedOrientation	[N5]
+member	Kerf.Topology.Solid.Complemented	WithComplementedOrientation	[N5]
+member	Kerf.Topology.Vertex.Complemented	WithComplementedOrientation	[N5]
+member	Kerf.Topology.Wire.Complemented	WithComplementedOrientation	[N5]
+member	Kerf.Topology.CompSolid.Composed	WithComposedOrientation	[N5]
+member	Kerf.Topology.Compound.Composed	WithComposedOrientation	[N5]
+member	Kerf.Topology.Edge.Composed	WithComposedOrientation	[N5]
+member	Kerf.Topology.Face.Composed	WithComposedOrientation	[N5]
+member	Kerf.Topology.Shape.Composed	WithComposedOrientation	[N5]
+member	Kerf.Topology.Shell.Composed	WithComposedOrientation	[N5]
+member	Kerf.Topology.Solid.Composed	WithComposedOrientation	[N5]
+member	Kerf.Topology.Vertex.Composed	WithComposedOrientation	[N5]
+member	Kerf.Topology.Wire.Composed	WithComposedOrientation	[N5]
+member	Kerf.Topology.CompSolid.IsPartner	SharesGeometryWith	[N5] its doc needs OCCT's "TShape" to explain it
+member	Kerf.Topology.Compound.IsPartner	SharesGeometryWith	[N5] its doc needs OCCT's "TShape" to explain it
+member	Kerf.Topology.Edge.IsPartner	SharesGeometryWith	[N5] its doc needs OCCT's "TShape" to explain it
+member	Kerf.Topology.Face.IsPartner	SharesGeometryWith	[N5] its doc needs OCCT's "TShape" to explain it
+member	Kerf.Topology.Shape.IsPartner	SharesGeometryWith	[N5] its doc needs OCCT's "TShape" to explain it
+member	Kerf.Topology.Shell.IsPartner	SharesGeometryWith	[N5] its doc needs OCCT's "TShape" to explain it
+member	Kerf.Topology.Solid.IsPartner	SharesGeometryWith	[N5] its doc needs OCCT's "TShape" to explain it
+member	Kerf.Topology.Vertex.IsPartner	SharesGeometryWith	[N5] its doc needs OCCT's "TShape" to explain it
+member	Kerf.Topology.Wire.IsPartner	SharesGeometryWith	[N5] its doc needs OCCT's "TShape" to explain it
+member	Kerf.Topology.CompSolid.IsEqual	IsSameAndOriented	[N4] design-rules 2 keeps IsEqual(other, tolerance) for tolerant comparison
+member	Kerf.Topology.Compound.IsEqual	IsSameAndOriented	[N4] design-rules 2 keeps IsEqual(other, tolerance) for tolerant comparison
+member	Kerf.Topology.Edge.IsEqual	IsSameAndOriented	[N4] design-rules 2 keeps IsEqual(other, tolerance) for tolerant comparison
+member	Kerf.Topology.Face.IsEqual	IsSameAndOriented	[N4] design-rules 2 keeps IsEqual(other, tolerance) for tolerant comparison
+member	Kerf.Topology.Shape.IsEqual	IsSameAndOriented	[N4] design-rules 2 keeps IsEqual(other, tolerance) for tolerant comparison
+member	Kerf.Topology.Shell.IsEqual	IsSameAndOriented	[N4] design-rules 2 keeps IsEqual(other, tolerance) for tolerant comparison
+member	Kerf.Topology.Solid.IsEqual	IsSameAndOriented	[N4] design-rules 2 keeps IsEqual(other, tolerance) for tolerant comparison
+member	Kerf.Topology.Vertex.IsEqual	IsSameAndOriented	[N4] design-rules 2 keeps IsEqual(other, tolerance) for tolerant comparison
+member	Kerf.Topology.Wire.IsEqual	IsSameAndOriented	[N4] design-rules 2 keeps IsEqual(other, tolerance) for tolerant comparison
+member	Kerf.Topology.CompSolid.Explore	SubShapes	[N5] TopExp_Explorer
+member	Kerf.Topology.Compound.Explore	SubShapes	[N5] TopExp_Explorer
+member	Kerf.Topology.Edge.Explore	SubShapes	[N5] TopExp_Explorer
+member	Kerf.Topology.Face.Explore	SubShapes	[N5] TopExp_Explorer
+member	Kerf.Topology.Shape.Explore	SubShapes	[N5] TopExp_Explorer
+member	Kerf.Topology.Shell.Explore	SubShapes	[N5] TopExp_Explorer
+member	Kerf.Topology.Solid.Explore	SubShapes	[N5] TopExp_Explorer
+member	Kerf.Topology.Vertex.Explore	SubShapes	[N5] TopExp_Explorer
+member	Kerf.Topology.Wire.Explore	SubShapes	[N5] TopExp_Explorer
+parameter	Kerf.Topology.CompSolid.Explore(avoid)	skipInside	[N6]
+parameter	Kerf.Topology.Compound.Explore(avoid)	skipInside	[N6]
+parameter	Kerf.Topology.Edge.Explore(avoid)	skipInside	[N6]
+parameter	Kerf.Topology.Face.Explore(avoid)	skipInside	[N6]
+parameter	Kerf.Topology.Shape.Explore(avoid)	skipInside	[N6]
+parameter	Kerf.Topology.Shell.Explore(avoid)	skipInside	[N6]
+parameter	Kerf.Topology.Solid.Explore(avoid)	skipInside	[N6]
+parameter	Kerf.Topology.Vertex.Explore(avoid)	skipInside	[N6]
+parameter	Kerf.Topology.Wire.Explore(avoid)	skipInside	[N6]
+member	Kerf.Topology.Edge.IsDegenerated	IsDegenerate	[N5] English is "degenerate"
+member	Kerf.Topology.ShapeGraph.All	OfType	[N6]
+member	Kerf.Topology.ShapeGraph.Build	Of	[N5,V9] design-rules 1: no Build in the public API
+type	Kerf.Built<TShape>	Kerf.ShapeWithHistory<TShape>	[N6] a participle as a type name
+member	Kerf.Modeling.ShapeExtensions.SameAs	IsSame	[N6] the kernel's IsSame; a yes/no reads Is…
+member	Kerf.Modeling.ShapeExtensions.GetTopLevelShapes	TopLevelShapes	[N4]
+member	Kerf.Modeling.ShapeExtensions.Entities	SubShapesOfType	[N6]
+parameter	Kerf.Modeling.ShapeExtensions.ShowTopology(limitClass)	deepestKind	[N6,V10]
+member	Kerf.Booleans.BooleanOperations.Common	Intersect	[N5] build123d intersect; ShapeExtensions.Intersect already
+member	Kerf.Modeling.Part.Common	Intersect	[N5]
+member	Kerf.Modeling.Sketch.Common	Intersect	[N5]
+member	Kerf.Modeling.Curve.Common	Intersect	[N5]
+member	Kerf.Booleans.BooleanOperations.ToleranceGrowth	CheckToleranceGrowth	[N6]
+member	Kerf.Booleans.BooleanOperations.Retry	RetryWithVolumeCheck	[N6]
+member	Kerf.Booleans.BooleanOptions.Glue	CoincidentFaces	[N5]
+type	Kerf.Booleans.GlueMode	Kerf.Booleans.CoincidentFaces	[N5] members Off→None, Shift→Partial, Full
+enum-member	Kerf.Booleans.GlueMode.Off	None	[N5]
+enum-member	Kerf.Booleans.GlueMode.Shift	Partial	[N5]
+member	Kerf.Booleans.BooleanOptions.UseObb	UseOrientedBoxes	[N2]
+member	Kerf.Booleans.BooleanOptions.CheckInverted	CheckInsideOutInputs	[N5]
+parameter	Kerf.Modeling.ShapeExtensions.Fuse(glue)	coincidentFaces	[N5]
+member	Kerf.Construction.ExtrudeOptions.Canonize	UseAnalyticSurfaces	[N5]
+type	Kerf.Construction.FillBoundary	Kerf.Construction.FillConstraint	[N6]
+member	Kerf.Construction.FillBoundary.Support	AdjacentFace	[N5]
+member	Kerf.Construction.FillOptions.Anisotropy	Anisotropic	[V8]
+member	Kerf.Construction.FillOptions.PointsOnCurve	SamplesPerCurve	[N6]
+parameter	Kerf.Construction.Primitives.Cone(radius1)	bottomRadius	[N6]
+parameter	Kerf.Construction.Primitives.Cone(radius2)	topRadius	[N6]
+parameter	Kerf.Construction.Primitives.Cone(angle)	sweepAngle	[N6]
+parameter	Kerf.Construction.Primitives.Cylinder(angle)	sweepAngle	[N6]
+member	Kerf.Construction.ShapeFactory.At	VertexAt	[N6]
+member	Kerf.Construction.SphereOptions.Angle	SweepAngle	[N6]
+member	Kerf.Construction.TorusOptions.Angle	MajorAngle	[N6] as Kerf.Modeling Torus
+member	Kerf.Construction.TorusOptions.MinorStart	MinorStartAngle	[N6]
+member	Kerf.Construction.TorusOptions.MinorEnd	MinorEndAngle	[N6]
+member	Kerf.Construction.SweepOptions.AuxiliarySpine	AuxiliaryPath	[N5]
+parameter	Kerf.Construction.Sweeps.Sweep(spine)	path	[N5]
+member	Kerf.Construction.SweepOptions.CurvilinearEquivalence	MatchAuxiliaryPathByLength	[N5]
+member	Kerf.Construction.SweepOptions.WithContact	MoveProfileToPath	[N5]
+member	Kerf.Construction.SweepOptions.WithCorrection	TurnProfileNormalToPath	[N5]
+type	Kerf.Geometry.FrameLaw	Kerf.Geometry.CurveFrameMode	[V10,N5] "law" is OCCT's word; members Frenet, CorrectedFrenet
+merge-type	Kerf.Modeling.FrameMethod	Kerf.Geometry.CurveFrameMode	[N4] same two choices; Corrected → CorrectedFrenet
+parameter	Kerf.Modeling.Shape1DExtensions.LocationAt(frameMethod)	frameMode	[N8]
+parameter	Kerf.Modeling.Shape1DExtensions.Locations(frameMethod)	frameMode	[N8]
+merge-type	Kerf.Modeling.Transition	Kerf.Construction.TransitionMode	[N4] same three choices; Right → RightCorner, Round → RoundCorner
+merge-type	Kerf.Modeling.Kind	Kerf.Geometry.JoinKind	[N4] Arc, Intersection; Kerf.Modeling refuses Tangent, as now (decision 1982)
+member	Kerf.Modeling.Operations.OffsetOptions.Kind	Join	[N4] as the kernel's OffsetOptions.Join
+merge-type	Kerf.Modeling.PrecisionMode	Kerf.Exchange.StepPrecision	[N4] identical members; the merged enum is StepUncertainty
+merge-type	Kerf.Modeling.TightCorners	Kerf.Fillets.TightCorners	[N4] same members
+merge-type	Kerf.Modeling.Unit	Kerf.Exchange.LengthUnit	[N4,N1] Kerf.Modeling uses it only for lengths; Gram, Kilogram and Pound are unused (only in Symbol); Symbol() moves to LengthUnits
+merge-type	Kerf.Modeling.ImportLimits	Kerf.Exchange.ReadLimits	[N4] identical members
+merge-type	Kerf.Modeling.StlExportOptions	Kerf.Exchange.StlWriteOptions	[N4] identical members
+merge-type	Kerf.Modeling.GltfExportOptions	Kerf.Exchange.GltfWriteOptions	[N4] identical once Unit is LengthUnit
+merge-type	Kerf.Modeling.ThreeMfExportOptions	Kerf.Exchange.ThreeMfWriteOptions	[N4] kernel adds FileUnit
+merge-type	Kerf.Modeling.StepExportOptions	Kerf.Exchange.StepWriteOptions	[N4] StepWriteOptions gains Timestamp (string?, as now)
+merge-type	Kerf.Modeling.Operations.ChamferOptions	Kerf.Fillets.ChamferOptions	[N4] a subset of the kernel's (TightCorners, TimeLimit→Timeout)
+merge-type	Kerf.Modeling.OrientedBoundBox	Kerf.Geometry.OrientedBox	[N4] Location and Plane become OrientedBoxExtensions members; see B.5
+merge-type	Kerf.Modeling.MeshTolerances	Kerf.Meshing.MeshOptions	[N4,V2] Linear→LinearDeflection, Angular→AngularDeflection, Relative→IsRelative; For(…) → MeshOptions.For(shape, linearDeflection, angularDeflection) extension
+type	Kerf.Modeling.ShapeMesh	Kerf.Modeling.ViewerMesh	[N4] distinct from Kerf.Meshing.ShapeMesh; see B.5 for the merge considered
+type	Kerf.Modeling.FaceMesh	Kerf.Modeling.ViewerFaceMesh	[N4]
+type	Kerf.Modeling.EdgeMesh	Kerf.Modeling.ViewerEdgeMesh	[N4] with its siblings
+type	Kerf.Meshing.Triangle	Kerf.Meshing.MeshTriangle	[N4] three node or point indices; Kerf.Modeling.Triangle is a sketch object
+type	Kerf.Modeling.Operations.ExtrudeOptions	Kerf.Modeling.ModelExtrudeOptions	[V8,N4] out of the nested class; a name of its own beside the kernel's
+type	Kerf.Modeling.Operations.LoftOptions	Kerf.Modeling.ModelLoftOptions	[V8,N4] out of the nested class; a name of its own beside the kernel's
+type	Kerf.Modeling.Operations.OffsetOptions	Kerf.Modeling.ModelOffsetOptions	[V8,N4] out of the nested class; a name of its own beside the kernel's
+type	Kerf.Modeling.Operations.SweepOptions	Kerf.Modeling.ModelSweepOptions	[V8,N4] out of the nested class; a name of its own beside the kernel's
+type	Kerf.Modeling.Operations.ThickenOptions	Kerf.Modeling.ModelThickenOptions	[V8,N4] out of the nested class; a name of its own beside the kernel's
+member	Kerf.Modeling.Operations.ExtrudeOptions.Both	BothDirections	[N6]
+member	Kerf.Modeling.Operations.ThickenOptions.Both	BothDirections	[N6]
+member	Kerf.Modeling.ShapeMesh.Vertices	VertexPositions	[V5] the shape's topological vertices' points
+member	Kerf.Modeling.ShapeMesh.Tolerances	Options	[V2] a MeshOptions after the merge
+member	Kerf.Meshing.FaceMesh.Positions	NodePositions	[V5]
+member	Kerf.Meshing.ShapeMesh.Positions	NodePositions	[V5]
+member	Kerf.Meshing.ShapeMesh.Points	PointPositions	[V5]
+member	Kerf.Meshing.ShapeMesh.NodePoints	NodePointIndices	[V5] for each node, the index of its welded point
+member	Kerf.Meshing.ShapeMesh.EdgePoints	EdgePositions	[V5] coordinates arrays are …Positions
+member	Kerf.Meshing.EdgePolyline.Points	Positions	[V5]
+member	Kerf.Modeling.EdgeMesh.Points	Positions	[V5]
+member	Kerf.Modeling.FaceMesh.Positions	NodePositions	[V5]
+member	Kerf.Meshing.TriangleMesh.Positions	PointPositions	[V5] a welded mesh: its vertices are points
+member	Kerf.Meshing.TriangleMesh.Corners	Triangles	[V5] index triples, as FaceMesh.Triangles and ShapeMesh.Triangles
+parameter	Kerf.Meshing.TriangleMesh.Make(positions)	pointPositions	[V5]
+parameter	Kerf.Meshing.TriangleMesh.TriangleMesh(positions)	pointPositions	[V5]
+parameter	Kerf.Meshing.TriangleMesh.Make(corners)	triangles	[V5]
+parameter	Kerf.Meshing.TriangleMesh.TriangleMesh(corners)	triangles	[V5]
+member	Kerf.Meshing.MeshParts.Rest	Remainder	[N6]
+member	Kerf.Meshing.MeshSolid.RaisedFaces	FacesWithRaisedTolerance	[N6]
+member	Kerf.Exchange.StepWriteOptions.WritePcurves	WriteParametricCurves	[N5]
+member	Kerf.Exchange.StepReadOptions.ExternalReferences	ReadExternalReferences	[V8]
+member	Kerf.Exchange.StepReadOptions.ProductNames	ReadProductNames	[V8]
+member	Kerf.Healing.FixOptions.FixSameParameter	FixEdgeCurveAgreement	[N5]
+member	Kerf.Healing.HealingOperations.FreeBoundaries	OpenBoundaries	[N5]
+member	Kerf.Healing.HealingOperations.Unify	Simplify	[N5] BooleanOptions.Simplify already does this to a result
+type	Kerf.Healing.UnifyOptions	Kerf.Healing.SimplifyOptions	[N5]
+member	Kerf.Healing.UnifyOptions.Edges	MergeEdges	[V8]
+member	Kerf.Healing.UnifyOptions.Faces	MergeFaces	[V8]
+parameter	Kerf.Healing.HealingOperations.ConnectEdges(shared)	edgesShareVertices	[N6]
+member	Kerf.Healing.ValidationOptions.Geometry	CheckGeometry	[V8]
+parameter	Kerf.Healing.ValidationReport.ToDiagnostic(what)	operationName	[N6]
+parameter	Kerf.Offsets.OffsetVolumes.Check(what)	operationName	[N6]
+parameter	Kerf.Offsets.OffsetVolumes.CheckFaces(what)	operationName	[N6]
+member	Kerf.Healing.BSplineApproximationOptions.PreferDegree	LimitDegreeFirst	[N6]
+member	Kerf.Healing.BSplineConversionOptions.Extrusions	ConvertExtrusions	[V8]
+member	Kerf.Healing.BSplineConversionOptions.Offsets	ConvertOffsets	[V8]
+member	Kerf.Healing.BSplineConversionOptions.Planes	ConvertPlanes	[V8]
+member	Kerf.Healing.BSplineConversionOptions.Revolutions	ConvertRevolutions	[V8]
+member	Kerf.Offsets.OffsetOptions.Intersection	IntersectAllFaces	[N5,V8]
+member	Kerf.Offsets.Offset2DOptions.Open	OneSided	[V8]
+member	Kerf.Offsets.OffsetOperations.ThickSolid	Hollow	[N5] overload beside Hollow; see collisions
+member	Kerf.Features.ExtrudeUntilOptions.Fuse	AddMaterial	[V8]
+member	Kerf.Measurement.MassOptions.OnlyClosed	ClosedShellsOnly	[N5]
+member	Kerf.Measurement.MassOptions.SkipShared	CountSharedSubShapesOnce	[N5]
+member	Kerf.Measurement.MassProperties.Error	EstimatedError	[N4] Result.Error is a Diagnostic
+member	Kerf.Measurement.DistanceResult.IsInnerSolution	IsInside	[N5]
+member	Kerf.Measurement.DistanceResult.Allowance	Uncertainty	[N6]
+member	Kerf.Measurement.DistanceSolution.SupportA	FeatureKindA	[N5]
+member	Kerf.Measurement.DistanceSolution.SupportB	FeatureKindB	[N5]
+member	Kerf.Measurement.DistanceSolution.SupportShapeA	FeatureA	[N5]
+member	Kerf.Measurement.DistanceSolution.SupportShapeB	FeatureB	[N5]
+member	Kerf.Measurement.DistanceSolution.OnA	PointOnA	[N5]
+member	Kerf.Measurement.DistanceSolution.OnB	PointOnB	[N5]
+member	Kerf.Measurement.LineHit.State	Containment	[N6] its type
+remove	Kerf.Measurement.MeasureOperations.MassProperties	Kerf.Measurement.MeasureOperations.Measure	[N4] the same measurement twice
+member	Kerf.Measurement.MeasureOperations.BoundingBox	Bounds	[V12]
+member	Kerf.Measurement.MeasureOperations.CheckedBoundingBox	CheckedBounds	[V12]
+member	Kerf.Measurement.MeasureOperations.OrientedBox	OrientedBounds	[V12]
+member	Kerf.Modeling.ShapeExtensions.OrientedBoundingBox	OrientedBounds	[V12]
+member	Kerf.Measurement.MassProperties.PrincipalAxes	PrincipalAxes	[N2] tuple elements A1, A2, A3 → First, Second, Third
+member	Kerf.Fillets.FilletOptions.Shape	SurfaceForm	[N5,N4] beside the Shape type
+type	Kerf.Fillets.FilletShape	Kerf.Fillets.FilletSurfaceForm	[N5]
+member	Kerf.Fillets.FilletTolerances.Spine	EdgeChain	[N5]
+type	Kerf.Fillets.ChamferSpec	Kerf.Fillets.EdgeChamfer	[N2]
+type	Kerf.Fillets.FilletSpec	Kerf.Fillets.EdgeFillet	[N2]
+member	Kerf.Fillets.ChamferSpec.Distance2	SecondDistance	[N2]
+parameter	Kerf.Fillets.FilletOperations.Chamfer2D(distance2)	secondDistance	[N2]
+parameter	Kerf.Modeling.FaceExtensions.Chamfer2D(distance2)	secondDistance	[N2]
+parameter	Kerf.Modeling.WireExtensions.Chamfer2D(distance2)	secondDistance	[N2]
+parameter	Kerf.Modeling.Operations.Chamfer(length2)	secondLength	[N2]
+parameter	Kerf.Modeling.Shape3DExtensions.Chamfer(length2)	secondLength	[N2]
+member	Kerf.Geometry.GeometryOperations.ArcTangent	ArcFromTangent	[N6] reads as atan
+member	Kerf.Fonts.Font.GlyphOf	GlyphIndex	[N6]
+parameter	Kerf.Fonts.Font.Outline(glyph)	glyphIndex	[N6]
+parameter	Kerf.Fonts.Font.AdvanceWidth(glyph)	glyphIndex	[N6]
+parameter	Kerf.Fonts.Font.Kerning(left)	leftGlyphIndex	[N6]
+parameter	Kerf.Fonts.Font.Kerning(right)	rightGlyphIndex	[N6]
+member	Kerf.Drawing.NoteStyle.Horizontal	HorizontalAlignment	[N6]
+member	Kerf.Drawing.NoteStyle.Vertical	VerticalAlignment	[N6]
+member	Kerf.Fonts.TextOptions.Horizontal	HorizontalAlignment	[N6]
+member	Kerf.Fonts.TextOptions.Vertical	VerticalAlignment	[N6]
+member	Kerf.Drawing.RenderOptions.Ambient	AmbientLight	[N6]
+member	Kerf.Drawing.Sheet.Frame	Border	[N4] Frame2D/Frame3D are coordinate frames
+member	Kerf.Drawing.Sheet.PageOptions	ToSvgOptions	[N6]
+member	Kerf.Drawing.Sheet.ScaleText	FormatScale	[N6]
+member	Kerf.Drawing.LineDrawing.Of	EdgesOf	[N6]
+member	Kerf.Construction.ShapeFactory.Connect	FromEdgesInAnyOrder	[N4] beside FromEdges(edges), same signature; confirm the difference (D7)
+parameter	Kerf.ParallelVolumes.Use(on)	enabled	[N6]
+member	Kerf.Modeling.Airfoil.FiniteTE	FiniteTrailingEdge	[N2]
+member	Kerf.Modeling.Airfoil.CamberPos	CamberPosition	[N2]
+parameter	Kerf.Modeling.Airfoil.Airfoil(finiteTE)	finiteTrailingEdge	[N2]
+parameter	Kerf.Modeling.Operations.MakeAirfoil(finiteTE)	finiteTrailingEdge	[N2]
+member	Kerf.Modeling.Assembly.DoChildrenIntersect	FindIntersectingChildren	[N6]
+type	Kerf.Modeling.BaseLineObject	Kerf.Modeling.BaseWireObject	[N6] it holds a wire
+remove	Kerf.Modeling.BoundingBoxExtensions.Center	Kerf.Geometry.BoundingBox.Center (property, was Centre)	[N4,N1] two members, one value
+member	Kerf.Modeling.BoundingBoxExtensions.get_Measure	Volume	[N6] extension property Measure
+member	Kerf.Modeling.BoundingBoxExtensions.ToAlignOffset	AlignmentOffset	[N6]
+parameter	Kerf.Modeling.Axis.Equals(obj)	shape	[N2]
+parameter	Kerf.Modeling.BaseSketchObject.BaseSketchObject(obj)	shape	[N2]
+parameter	Kerf.Modeling.CompoundExtensions.Extrude(obj)	shape	[N2]
+parameter	Kerf.Modeling.EdgeExtensions.Extrude(obj)	shape	[N2]
+parameter	Kerf.Modeling.FaceExtensions.Extrude(obj)	shape	[N2]
+parameter	Kerf.Modeling.Location.Equals(obj)	shape	[N2]
+parameter	Kerf.Modeling.ModelShape.Equals(obj)	shape	[N2]
+parameter	Kerf.Modeling.Operations.BoundingBox(obj)	shape	[N2]
+parameter	Kerf.Modeling.Operations.Mirror(obj)	shape	[N2]
+parameter	Kerf.Modeling.Operations.Offset(obj)	shape	[N2]
+parameter	Kerf.Modeling.Operations.Project(obj)	shape	[N2]
+parameter	Kerf.Modeling.Operations.Scale(obj)	shape	[N2]
+parameter	Kerf.Modeling.Operations.Section(obj)	shape	[N2]
+parameter	Kerf.Modeling.Operations.Split(obj)	shape	[N2]
+parameter	Kerf.Modeling.Plane.Equals(obj)	shape	[N2]
+parameter	Kerf.Modeling.Selector.Equals(obj)	shape	[N2]
+parameter	Kerf.Modeling.ShapeList<T>.Equals(obj)	shape	[N2]
+parameter	Kerf.Modeling.ShellExtensions.Extrude(obj)	shape	[N2]
+parameter	Kerf.Modeling.SolidExtensions.Extrude(obj)	shape	[N2]
+parameter	Kerf.Modeling.WireExtensions.Extrude(obj)	shape	[N2]
+parameter	Kerf.Modeling.Operations.BoundingBox(objects)	shapes	[N2]
+parameter	Kerf.Modeling.Operations.Mirror(objects)	shapes	[N2]
+parameter	Kerf.Modeling.Operations.Offset(objects)	shapes	[N2]
+parameter	Kerf.Modeling.Operations.Project(objects)	shapes	[N2]
+parameter	Kerf.Modeling.Operations.Scale(objects)	shapes	[N2]
+parameter	Kerf.Modeling.Operations.Split(objects)	shapes	[N2]
+parameter	Kerf.Modeling.ShapeExtensions.CombinedCenter(objects)	shapes	[N2]
+parameter	Kerf.Modeling.ShellExtensions.MakeLoft(objects)	shapes	[N2]
+parameter	Kerf.Modeling.SolidExtensions.MakeLoft(objects)	shapes	[N2]
+parameter	Kerf.Modeling.Exporters3D.Export3mf(toExport)	shape	[N8]
+parameter	Kerf.Modeling.Exporters3D.Export3mfAsync(toExport)	shape	[N8]
+parameter	Kerf.Modeling.Exporters3D.ExportBrep(toExport)	shape	[N8]
+parameter	Kerf.Modeling.Exporters3D.ExportBrepAsync(toExport)	shape	[N8]
+parameter	Kerf.Modeling.Exporters3D.ExportGltf(toExport)	shape	[N8]
+parameter	Kerf.Modeling.Exporters3D.ExportGltfAsync(toExport)	shape	[N8]
+parameter	Kerf.Modeling.Exporters3D.ExportStep(toExport)	shape	[N8]
+parameter	Kerf.Modeling.Exporters3D.ExportStepAsync(toExport)	shape	[N8]
+parameter	Kerf.Modeling.Exporters3D.ExportStl(toExport)	shape	[N8]
+parameter	Kerf.Modeling.Exporters3D.ExportStlAsync(toExport)	shape	[N8]
+parameter	Kerf.Modeling.Exporters3D.Export3mf(filePath)	path	[N8]
+parameter	Kerf.Modeling.Exporters3D.Export3mfAsync(filePath)	path	[N8]
+parameter	Kerf.Modeling.Exporters3D.ExportBrep(filePath)	path	[N8]
+parameter	Kerf.Modeling.Exporters3D.ExportBrepAsync(filePath)	path	[N8]
+parameter	Kerf.Modeling.Exporters3D.ExportGltf(filePath)	path	[N8]
+parameter	Kerf.Modeling.Exporters3D.ExportGltfAsync(filePath)	path	[N8]
+parameter	Kerf.Modeling.Exporters3D.ExportStep(filePath)	path	[N8]
+parameter	Kerf.Modeling.Exporters3D.ExportStepAsync(filePath)	path	[N8]
+parameter	Kerf.Modeling.Exporters3D.ExportStl(filePath)	path	[N8]
+parameter	Kerf.Modeling.Exporters3D.ExportStlAsync(filePath)	path	[N8]
+parameter	Kerf.Modeling.Importers.ImportBrep(fileName)	path	[N8]
+parameter	Kerf.Modeling.Importers.ImportBrepAsync(fileName)	path	[N8]
+parameter	Kerf.Modeling.Importers.ImportGltf(fileName)	path	[N8]
+parameter	Kerf.Modeling.Importers.ImportGltfAsync(fileName)	path	[N8]
+parameter	Kerf.Modeling.Importers.ImportStep(fileName)	path	[N8]
+parameter	Kerf.Modeling.Importers.ImportStepAsync(fileName)	path	[N8]
+parameter	Kerf.Modeling.Importers.ImportStl(fileName)	path	[N8]
+parameter	Kerf.Modeling.Importers.ImportStlAsync(fileName)	path	[N8]
+parameter	Kerf.Modeling.ConstrainedArcs.CenteredOn(tangencyOne)	first	[N6]
+parameter	Kerf.Modeling.ConstrainedArcs.ConstrainedArcs(tangencyOne)	first	[N6]
+parameter	Kerf.Modeling.ConstrainedLines.ConstrainedLines(tangencyOne)	first	[N6]
+parameter	Kerf.Modeling.EdgeExtensions.MakeConstrainedArcs(tangencyOne)	first	[N6]
+parameter	Kerf.Modeling.EdgeExtensions.MakeConstrainedArcsCenteredOn(tangencyOne)	first	[N6]
+parameter	Kerf.Modeling.EdgeExtensions.MakeConstrainedLines(tangencyOne)	first	[N6]
+parameter	Kerf.Modeling.Operations.MakeConstrainedArcs(tangencyOne)	first	[N6]
+parameter	Kerf.Modeling.Operations.MakeConstrainedArcsCenteredOn(tangencyOne)	first	[N6]
+parameter	Kerf.Modeling.Operations.MakeConstrainedLines(tangencyOne)	first	[N6]
+parameter	Kerf.Modeling.ConstrainedArcs.CenteredOn(tangencyTwo)	second	[N6]
+parameter	Kerf.Modeling.ConstrainedArcs.ConstrainedArcs(tangencyTwo)	second	[N6]
+parameter	Kerf.Modeling.ConstrainedLines.ConstrainedLines(tangencyTwo)	second	[N6]
+parameter	Kerf.Modeling.EdgeExtensions.MakeConstrainedArcs(tangencyTwo)	second	[N6]
+parameter	Kerf.Modeling.EdgeExtensions.MakeConstrainedArcsCenteredOn(tangencyTwo)	second	[N6]
+parameter	Kerf.Modeling.EdgeExtensions.MakeConstrainedLines(tangencyTwo)	second	[N6]
+parameter	Kerf.Modeling.Operations.MakeConstrainedArcs(tangencyTwo)	second	[N6]
+parameter	Kerf.Modeling.Operations.MakeConstrainedArcsCenteredOn(tangencyTwo)	second	[N6]
+parameter	Kerf.Modeling.Operations.MakeConstrainedLines(tangencyTwo)	second	[N6]
+parameter	Kerf.Modeling.ConstrainedArcs.ConstrainedArcs(tangencyThree)	third	[N6]
+parameter	Kerf.Modeling.EdgeExtensions.MakeConstrainedArcs(tangencyThree)	third	[N6]
+parameter	Kerf.Modeling.Operations.MakeConstrainedArcs(tangencyThree)	third	[N6]
+member	Kerf.Modeling.EdgeExtensions.MakeSplineApprox	MakeSplineApproximation	[N2]
+member	Kerf.Modeling.EdgeExtensions.GeomEqual	IsGeometricallyEqual	[N2,N6]
+member	Kerf.Modeling.WireExtensions.GeomEqual	IsGeometricallyEqual	[N2,N6]
+parameter	Kerf.Modeling.EdgeExtensions.GeomEqual(numInterpolationPoints)	interpolationPointCount	[N2]
+parameter	Kerf.Modeling.WireExtensions.GeomEqual(numInterpolationPoints)	interpolationPointCount	[N2]
+parameter	Kerf.Modeling.EdgeExtensions.MakeHelix(angle)	coneAngle	[N4] Helix and Operations.MakeHelix say coneAngle
+member	Kerf.Modeling.EdgeExtensions.FindTangent	ParametersWithTangentAngle	[N6]
+member	Kerf.Modeling.Exporters3D.Export3mf	ExportThreeMf	[N4] as ThreeMf everywhere else
+member	Kerf.Modeling.Exporters3D.Export3mfAsync	ExportThreeMfAsync	[N4]
+member	Kerf.Modeling.FaceExtensions.ParamAtPoint	ParameterAtPoint	[N2]
+member	Kerf.Modeling.Shape1DExtensions.ParamAt	ParameterAt	[N2]
+member	Kerf.Modeling.Shape1DExtensions.ParamAtPoint	ParameterAtPoint	[N2]
+parameter	Kerf.Modeling.Shape1DExtensions.TangentAngleAt(locationParam)	parameter	[N2]
+parameter	Kerf.Modeling.Shape1DExtensions.PerpendicularLine(uValue)	parameter	[N2]
+member	Kerf.Modeling.FaceExtensions.MakeRect	MakeRectangle	[N2]
+member	Kerf.Modeling.WireExtensions.MakeRect	MakeRectangle	[N2]
+member	Kerf.Modeling.FaceExtensions.MakeSurfaceFromArrayOfPoints	MakeSurfaceFromPointGrid	[N6]
+parameter	Kerf.Modeling.HexLocations.HexLocations(majorRadius)	radiusToCorners	[N6]
+parameter	Kerf.Modeling.Operations.MakeRegularPolygon(majorRadius)	radiusToCorners	[N6]
+parameter	Kerf.Modeling.Operations.MakeTorus(majorRadius)	radiusToCorners	[N6]
+parameter	Kerf.Modeling.RegularPolygon.RegularPolygon(majorRadius)	radiusToCorners	[N6]
+parameter	Kerf.Modeling.SolidExtensions.MakeTorus(majorRadius)	radiusToCorners	[N6]
+parameter	Kerf.Modeling.Torus.Torus(majorRadius)	radiusToCorners	[N6]
+member	Kerf.Modeling.HexLocations.MajorRadius	IsRadiusToCorners	[N6] a bool named as a length
+type	Kerf.Modeling.JernArc	Kerf.Modeling.TangentRadiusArc	[N6] named after a person
+member	Kerf.Modeling.Operations.MakeJernArc	MakeTangentRadiusArc	[N6]
+member	Kerf.Modeling.JernArc.EndOfArc	End	[N4]
+member	Kerf.Modeling.JernArc.CenterPoint	Center	[N4]
+member	Kerf.Modeling.LoftReport.Columns	LateralFaceCount	[N6]
+member	Kerf.Modeling.LoftReport.PairingDeparture	PairingDeviation	[N6]
+member	Kerf.Modeling.LoftReport.EndReport.Asked	Requested	[N6]
+member	Kerf.Modeling.LoftReport.EndReport.OffNormal	AngleFromNormal	[N6]
+member	Kerf.Modeling.LoftReport.EndReport.OffAsked	AngleFromRequested	[N6]
+member	Kerf.Modeling.ModelHistory.Before	ExistingInputs	[N6]
+member	Kerf.Modeling.ModelHistory.Brought	AddedInputs	[N6]
+parameter	Kerf.Modeling.ModelHistory.AddModified(before)	existingInputs	[N6]
+parameter	Kerf.Modeling.ModelHistory.FromHistory(before)	existingInputs	[N6]
+parameter	Kerf.Modeling.ModelHistory.FromRelocation(before)	existingInputs	[N6]
+parameter	Kerf.Modeling.ModelHistory.ModelHistory(before)	existingInputs	[N6]
+parameter	Kerf.Modeling.ModelHistory.WithInputs(before)	existingInputs	[N6]
+parameter	Kerf.Modeling.ModelHistory.FromHistory(brought)	addedInputs	[N6]
+parameter	Kerf.Modeling.ModelHistory.ModelHistory(brought)	addedInputs	[N6]
+parameter	Kerf.Modeling.ModelHistory.WithInputs(brought)	addedInputs	[N6]
+member	Kerf.Modeling.Sphere.ArcSize1	MinLatitude	[N6] as the kernel's SphereOptions
+member	Kerf.Modeling.Sphere.ArcSize2	MaxLatitude	[N6] as the kernel's SphereOptions
+member	Kerf.Modeling.Sphere.ArcSize3	SweepAngle	[N6] as the kernel's SphereOptions
+parameter	Kerf.Modeling.Operations.MakeSphere(arcSize1)	minLatitude	[N6]
+parameter	Kerf.Modeling.Sphere.Sphere(arcSize1)	minLatitude	[N6]
+parameter	Kerf.Modeling.Operations.MakeSphere(arcSize2)	maxLatitude	[N6]
+parameter	Kerf.Modeling.Sphere.Sphere(arcSize2)	maxLatitude	[N6]
+parameter	Kerf.Modeling.Operations.MakeSphere(arcSize3)	sweepAngle	[N6]
+parameter	Kerf.Modeling.Sphere.Sphere(arcSize3)	sweepAngle	[N6]
+parameter	Kerf.Modeling.SolidExtensions.MakeSphere(angle1)	minLatitude	[N6]
+parameter	Kerf.Modeling.SolidExtensions.MakeSphere(angle2)	maxLatitude	[N6]
+parameter	Kerf.Modeling.SolidExtensions.MakeSphere(angle3)	sweepAngle	[N6]
+parameter	Kerf.Modeling.Operations.MakeText(txt)	text	[N2]
+parameter	Kerf.Modeling.Text.Text(txt)	text	[N2]
+member	Kerf.Modeling.Text.Txt	Content	[N2]
+member	Kerf.Modeling.Text.Font	FontName	[N4] beside the Kerf.Fonts.Font type
+member	Kerf.Modeling.ImportLimits.MaxWalkSteps	MaxTraversalSteps	[V3] moot once merged into ReadLimits
+parameter	Kerf.Modeling.MeshTolerances.For(deviation)	linearDeflection	[V2] moot once merged into MeshOptions
+parameter	Kerf.Modeling.SolidExtensions.MakeCone(baseRadius)	bottomRadius	[N4]
+parameter	Kerf.Modeling.Shape3DExtensions.DraftPrism(thruAll)	throughAll	[N2]
+parameter	Kerf.Modeling.ShellExtensions.MakeSheet(fresh)	newFaces	[N6]
+parameter	Kerf.Modeling.ShellExtensions.SweepMulti(binormal)	guide	[N6]
+parameter	Kerf.Modeling.SolidExtensions.SweepMulti(binormal)	guide	[N6]
+type	Kerf.Modeling.SweepMode	Kerf.Modeling.SweepGuide	[N6] a direction or an auxiliary path that turns the sections
+parameter	Kerf.Modeling.SolidExtensions.Sweep(mode)	guide	[N6]
+member	Kerf.Modeling.Superellipse.SuperOrder	Exponent	[N4]
+parameter	Kerf.Modeling.Superellipse.Superellipse(order)	exponent	[N4]
+member	Kerf.Modeling.Selector.Of	ShapeKind	[N6,V10]
+type	Kerf.Modeling.Selector.Step	Kerf.Modeling.Selector.Stage	[N4] beside Kerf.Exchange.Step
+parameter	Kerf.Modeling.PointExtensions.Center(p)	point	[N2]
+parameter	Kerf.Modeling.PointExtensions.Describe(p)	point	[N2]
+parameter	Kerf.Modeling.PointExtensions.DistanceToPlane(p)	point	[N2]
+parameter	Kerf.Modeling.PointExtensions.Intersect(p)	point	[N2]
+parameter	Kerf.Modeling.PointExtensions.IsNear(p)	point	[N2]
+parameter	Kerf.Modeling.PointExtensions.ProjectToPlane(p)	point	[N2]
+parameter	Kerf.Modeling.PointExtensions.Round(p)	point	[N2]
+parameter	Kerf.Modeling.PointExtensions.SignedDistanceFromPlane(p)	point	[N2]
+parameter	Kerf.Modeling.PointExtensions.ToVector(p)	point	[N2]
+parameter	Kerf.Modeling.PointExtensions.Transform(p)	point	[N2]
+parameter	Kerf.Modeling.PointExtensions.Cross(v)	vector	[N2]
+parameter	Kerf.Modeling.PointExtensions.Describe(v)	vector	[N2]
+parameter	Kerf.Modeling.PointExtensions.GetAngle(v)	vector	[N2]
+parameter	Kerf.Modeling.PointExtensions.GetSignedAngle(v)	vector	[N2]
+parameter	Kerf.Modeling.PointExtensions.IsNear(v)	vector	[N2]
+parameter	Kerf.Modeling.PointExtensions.ProjectToLine(v)	vector	[N2]
+parameter	Kerf.Modeling.PointExtensions.Rotate(v)	vector	[N2]
+parameter	Kerf.Modeling.PointExtensions.Round(v)	vector	[N2]
+parameter	Kerf.Modeling.PointExtensions.ToDirection(v)	vector	[N2]
+parameter	Kerf.Modeling.PointExtensions.ToPoint(v)	vector	[N2]
+parameter	Kerf.Modeling.PointExtensions.Transform(v)	vector	[N2]
+parameter	Kerf.Modeling.PointExtensions.Cross(d)	direction	[N2]
+parameter	Kerf.Modeling.PointExtensions.Describe(d)	direction	[N2]
+parameter	Kerf.Modeling.PointExtensions.Dot(d)	direction	[N2]
+parameter	Kerf.Modeling.PointExtensions.GetAngle(d)	direction	[N2]
+parameter	Kerf.Modeling.PointExtensions.GetSignedAngle(d)	direction	[N2]
+parameter	Kerf.Modeling.PointExtensions.IsNear(d)	direction	[N2]
+parameter	Kerf.Modeling.PointExtensions.ToDirection(d)	direction	[N2]
+parameter	Kerf.Modeling.TransformExtensions.At(m)	transform	[N2]
+parameter	Kerf.Modeling.TransformExtensions.Compose(m)	transform	[N2]
+parameter	Kerf.Modeling.TransformExtensions.Describe(m)	transform	[N2]
+parameter	Kerf.Modeling.TransformExtensions.Rotated(m)	transform	[N2]
+parameter	Kerf.Modeling.TransformExtensions.Svd(m)	transform	[N2]
+parameter	Kerf.Modeling.TransformExtensions.TransposedList(m)	transform	[N2]
+parameter	Kerf.Sketching.ConstrainedSketch.Rotated(k)	multiplier	[N2]
+parameter	Kerf.Sketching.ConstrainedSketch.Translated(k)	multiplier	[N2]
+member	Kerf.Sketching.SketchEllipse.Major	MajorAxisEnd	[N6]
+member	Kerf.Sketching.SketchEllipseArc.Major	MajorAxisEnd	[N6]
+parameter	Kerf.Sketching.ConstrainedSketch.Ellipse(major)	majorAxisEnd	[N6]
+parameter	Kerf.Sketching.ConstrainedSketch.EllipseArc(major)	majorAxisEnd	[N6]
+member	Kerf.Sketching.ConstrainedSketch.Sweep	SweepAngle	[N4] beside the Sweep operation; SketchArc.SweepAngle
+enum-member	Kerf.Sketching.SketchConstraintKind.Sweep	SweepAngle	[N4]
+member	Kerf.Sketching.ConstrainedSketch.WithDriven	AsDriven	[N6]
+member	Kerf.Sketching.SketchConstraint.IsImage	IsCopy	[N6]
+member	Kerf.Sketching.SketchSolution.Issues	Diagnostics	[N4] Diagnostics everywhere else
+member	Kerf.Sketching.SketchSolveOptions.Drag	Drags	[N6]
+member	Kerf.Sketching.SketchSolveOptions.OtherAnswerWithin	AlternativeSolutionDistance	[N6]
+diagnostic	Kerf.Booleans.BooleanOperations.BuiltOtherWayRound	Kerf.Booleans.BooleanDiagnostics.RetriedWithInputsSwapped	[N7]
+code	boolean.other-way-round	boolean.retried-with-inputs-swapped	[N7] Kerf.Booleans.BooleanOperations.BuiltOtherWayRound
+diagnostic	Kerf.Booleans.BooleanOperations.BuiltWithCrossingsApart	Kerf.Booleans.BooleanDiagnostics.RetriedWithSeparateCrossingVertices	[N7]
+code	boolean.crossings-apart	boolean.retried-with-separate-crossing-vertices	[N7] Kerf.Booleans.BooleanOperations.BuiltWithCrossingsApart
+diagnostic	Kerf.Booleans.BooleanOperations.BuiltWithFuzzyValue	Kerf.Booleans.BooleanDiagnostics.RetriedWithFuzzyTolerance	[N7]
+code	boolean.fuzzy-value	boolean.retried-with-fuzzy-tolerance	[N7] Kerf.Booleans.BooleanOperations.BuiltWithFuzzyValue
+diagnostic	Kerf.Booleans.BooleanOperations.BuiltWithSpheresTurned	Kerf.Booleans.BooleanDiagnostics.RetriedWithSpheresTurned	[N7]
+code	boolean.spheres-turned	boolean.retried-with-spheres-turned	[N7] Kerf.Booleans.BooleanOperations.BuiltWithSpheresTurned
+diagnostic	Kerf.Booleans.BooleanOperations.EmptyResult	Kerf.Booleans.BooleanDiagnostics.EmptyResult	[N7]
+diagnostic	Kerf.Booleans.BooleanOperations.NotSimplified	Kerf.Booleans.BooleanDiagnostics.NotSimplified	[N7]
+diagnostic	Kerf.Booleans.BooleanOperations.ToleranceGrown	Kerf.Booleans.BooleanDiagnostics.ToleranceGrown	[N7]
+diagnostic	BoxFallbacks.Code	Kerf.Measurement.MeasurementDiagnostics.BoxFallback	[N7] internal holder: the code becomes public on Kerf.Measurement.MeasurementDiagnostics
+diagnostic	Kerf.Exchange.Brep.RootScaled	Kerf.Exchange.ExchangeDiagnostics.RootScaled	[N7]
+diagnostic	Kerf.DiagnosticCode.Cancelled	Kerf.DiagnosticCode.Canceled	[N7]
+code	operation.cancelled	kerf.canceled	[N7] Kerf.DiagnosticCode.Cancelled
+diagnostic	Kerf.DiagnosticCode.DefaultResult	Kerf.DiagnosticCode.UninitializedResult	[N7]
+code	result.default	kerf.uninitialized-result	[N7] Kerf.DiagnosticCode.DefaultResult
+diagnostic	Kerf.DiagnosticCode.InvalidInput	Kerf.DiagnosticCode.InvalidInput	[N7]
+code	input.invalid	kerf.invalid-input	[N7] Kerf.DiagnosticCode.InvalidInput
+diagnostic	Kerf.DiagnosticCode.InvalidResult	Kerf.DiagnosticCode.InvalidResult	[N7]
+code	result.invalid	kerf.invalid-result	[N7] Kerf.DiagnosticCode.InvalidResult
+diagnostic	Kerf.DiagnosticCode.NotConverged	Kerf.DiagnosticCode.NotConverged	[N7]
+code	numerics.not-converged	kerf.not-converged	[N7] Kerf.DiagnosticCode.NotConverged
+diagnostic	Kerf.Drawing.DrawingOperations.FacesNotMeshed	Kerf.Drawing.DrawingDiagnostics.FacesNotMeshed	[N7]
+diagnostic	Kerf.Drawing.DrawingOperations.ProjectionFailed	Kerf.Drawing.DrawingDiagnostics.ProjectionFailed	[N7]
+code	drawing.failed	drawing.projection-failed	[N7] Kerf.Drawing.DrawingOperations.ProjectionFailed
+diagnostic	Kerf.Drawing.DrawingOperations.VisibilityWrong	Kerf.Drawing.DrawingDiagnostics.VisibilityWrong	[N7]
+diagnostic	ExchangeTree.EntitySkipped	Kerf.Exchange.ExchangeDiagnostics.EntitySkipped	[N7] internal holder: the code becomes public on Kerf.Exchange.ExchangeDiagnostics
+diagnostic	ExchangeTree.ExternalReferences	Kerf.Exchange.ExchangeDiagnostics.ExternalReferencesNotRead	[N7] internal holder: the code becomes public on Kerf.Exchange.ExchangeDiagnostics
+code	exchange.external-references	exchange.external-references-not-read	[N7] ExchangeTree.ExternalReferences
+diagnostic	ExchangeTree.InvalidFace	Kerf.Exchange.ExchangeDiagnostics.InvalidFace	[N7] internal holder: the code becomes public on Kerf.Exchange.ExchangeDiagnostics
+diagnostic	ExchangeTree.LimitExceeded	Kerf.Exchange.ExchangeDiagnostics.LimitExceeded	[N7] internal holder: the code becomes public on Kerf.Exchange.ExchangeDiagnostics
+diagnostic	ExchangeTree.Malformed	Kerf.Exchange.ExchangeDiagnostics.Malformed	[N7] internal holder: the code becomes public on Kerf.Exchange.ExchangeDiagnostics
+diagnostic	ExchangeTree.PartNotWritten	Kerf.Exchange.ExchangeDiagnostics.PartNotWritten	[N7] internal holder: the code becomes public on Kerf.Exchange.ExchangeDiagnostics
+diagnostic	ExchangeTree.WriteFailed	Kerf.Exchange.ExchangeDiagnostics.WriteFailed	[N7] internal holder: the code becomes public on Kerf.Exchange.ExchangeDiagnostics
+diagnostic	Kerf.Modeling.Exporters3D.NothingDone	Kerf.Modeling.ModelingDiagnostics.NothingExported	[N7] internal holder: the code becomes public on Kerf.Modeling.ModelingDiagnostics
+code	exchange.nothing-done	modeling.nothing-exported	[N7] Kerf.Modeling.Exporters3D.NothingDone
+diagnostic	Kerf.Modeling.Exporters3D.WriteFailed	Kerf.Exchange.ExchangeDiagnostics.WriteFailed	[N7] internal holder: the code becomes public on Kerf.Exchange.ExchangeDiagnostics (already defined: one property)
+diagnostic	Extras.Malformed	Kerf.Exchange.ExchangeDiagnostics.Malformed	[N7] internal holder: the code becomes public on Kerf.Exchange.ExchangeDiagnostics (already defined: one property)
+diagnostic	FailureDiagnostics.Fault	Kerf.DiagnosticCode.EngineFault	[N7] internal holder: the code becomes public on Kerf.DiagnosticCode
+code	engine.fault	kerf.engine-fault	[N7] FailureDiagnostics.Fault
+diagnostic	Kerf.Features.FeatureOperations.DraftFaceFailed	Kerf.Features.FeatureDiagnostics.DraftFaceFailed	[N7]
+code	draft.face-failed	feature.draft-face-failed	[N7] Kerf.Features.FeatureOperations.DraftFaceFailed
+diagnostic	Kerf.Features.FeatureOperations.Failed	Kerf.Features.FeatureDiagnostics.Failed	[N7]
+diagnostic	Kerf.Fillets.FilletOperations.ComputationError	Kerf.Fillets.FilletDiagnostics.SizeNotComputed	[N7]
+code	fillet.computation-error	fillet.size-not-computed	[N7] Kerf.Fillets.FilletOperations.ComputationError
+diagnostic	Kerf.Fillets.FilletOperations.Failed	Kerf.Fillets.FilletDiagnostics.Failed	[N7]
+diagnostic	Kerf.Fillets.FilletOperations.FaultInterrupted	Kerf.Fillets.FilletDiagnostics.InterruptedByFault	[N7]
+code	fillet.interrupted	fillet.interrupted-by-fault	[N7] Kerf.Fillets.FilletOperations.FaultInterrupted
+diagnostic	Kerf.Fillets.FilletOperations.LeavesSliver	Kerf.Fillets.FilletDiagnostics.LeavesSliver	[N7]
+diagnostic	Kerf.Fillets.FilletOperations.NotRounded	Kerf.Fillets.FilletDiagnostics.NotRounded	[N7]
+diagnostic	Kerf.Fillets.FilletOperations.ResultInvalid	Kerf.DiagnosticCode.InvalidResult	[N7] duplicate of Kerf.DiagnosticCode.InvalidResult: one property
+diagnostic	Kerf.Fillets.FilletOperations.SelfIntersecting	Kerf.Fillets.FilletDiagnostics.SelfIntersecting	[N7]
+diagnostic	Kerf.Fillets.FilletOperations.TangentEnd	Kerf.Fillets.FilletDiagnostics.TangentEnd	[N7]
+diagnostic	Kerf.Fillets.FilletOperations.TimeLimit	Kerf.Fillets.FilletDiagnostics.TimedOut	[N7]
+code	fillet.time-limit	fillet.timed-out	[N7] Kerf.Fillets.FilletOperations.TimeLimit
+diagnostic	Kerf.Fillets.FilletOperations.TooLarge	Kerf.Fillets.FilletDiagnostics.TooLarge	[N7]
+diagnostic	Kerf.Fillets.FilletOperations.TooSmall	Kerf.Fillets.FilletDiagnostics.TooSmall	[N7]
+diagnostic	Kerf.Fonts.Font.LimitExceeded	Kerf.Fonts.FontDiagnostics.LimitExceeded	[N7]
+diagnostic	Kerf.Fonts.Font.Malformed	Kerf.Fonts.FontDiagnostics.Malformed	[N7]
+diagnostic	Kerf.Fonts.Font.Unsupported	Kerf.Fonts.FontDiagnostics.Unsupported	[N7]
+diagnostic	Kerf.Fonts.FontLibrary.Substituted	Kerf.Fonts.FontDiagnostics.Substituted	[N7]
+diagnostic	Kerf.Geometry.GeometryOperations.ApproximationFailed	Kerf.Geometry.GeometryDiagnostics.ApproximationFailed	[N7]
+diagnostic	Kerf.Geometry.GeometryOperations.ConstructionFailed	Kerf.Geometry.GeometryDiagnostics.ConstructionFailed	[N7]
+diagnostic	Kerf.Geometry.GeometryOperations.ConversionFailed	Kerf.Geometry.GeometryDiagnostics.ConversionFailed	[N7]
+diagnostic	Kerf.Geometry.GeometryOperations.ConversionInexact	Kerf.Geometry.GeometryDiagnostics.ConversionInexact	[N7]
+diagnostic	Kerf.Geometry.GeometryOperations.InterpolationFailed	Kerf.Geometry.GeometryDiagnostics.InterpolationFailed	[N7]
+diagnostic	Kerf.Geometry.GeometryOperations.IntersectionFailed	Kerf.Geometry.GeometryDiagnostics.IntersectionFailed	[N7]
+diagnostic	Kerf.Geometry.GeometryOperations.NotConnected	Kerf.Geometry.GeometryDiagnostics.NotConnected	[N7]
+diagnostic	Kerf.Exchange.Gltf.ExtensionIgnored	Kerf.Exchange.ExchangeDiagnostics.ExtensionIgnored	[N7]
+diagnostic	Kerf.Exchange.Gltf.PrimitiveSkipped	Kerf.Exchange.ExchangeDiagnostics.PrimitiveSkipped	[N7]
+diagnostic	Kerf.Healing.HealingOperations.ConversionFailed	Kerf.Healing.HealingDiagnostics.ConversionFailed	[N7]
+diagnostic	Kerf.Healing.HealingOperations.FixFailed	Kerf.Healing.HealingDiagnostics.FixFailed	[N7]
+diagnostic	Kerf.Healing.HealingOperations.NotAClosedShell	Kerf.Healing.HealingDiagnostics.ShellNotClosed	[N7]
+code	healing.not-a-closed-shell	healing.shell-not-closed	[N7] Kerf.Healing.HealingOperations.NotAClosedShell
+diagnostic	Kerf.Healing.HealingOperations.SewingFailed	Kerf.Healing.HealingDiagnostics.SewingFailed	[N7]
+diagnostic	Kerf.Healing.HealingOperations.UnifyFailed	Kerf.Healing.HealingDiagnostics.SimplifyFailed	[N7]
+code	healing.unify-failed	healing.simplify-failed	[N7] Kerf.Healing.HealingOperations.UnifyFailed
+diagnostic	Kerf.Modeling.Importers.LimitExceeded	Kerf.Exchange.ExchangeDiagnostics.LimitExceeded	[N7] duplicate of Kerf.Exchange.ExchangeDiagnostics.LimitExceeded: one property
+diagnostic	InexactFits.Code	Kerf.Geometry.GeometryDiagnostics.ConversionInexact	[N7] internal holder: the code becomes public on Kerf.Geometry.GeometryDiagnostics (already defined: one property)
+diagnostic	LengthPastEndException.Code	Kerf.Measurement.MeasurementDiagnostics.LengthPastEnd	[N7] internal holder: the code becomes public on Kerf.Measurement.MeasurementDiagnostics
+diagnostic	Kerf.Measurement.MeasureOperations.ClassificationUnknown	Kerf.Measurement.MeasurementDiagnostics.ClassificationUnknown	[N7]
+diagnostic	Kerf.Measurement.MeasureOperations.DistanceFailed	Kerf.Measurement.MeasurementDiagnostics.DistanceFailed	[N7]
+diagnostic	Kerf.Measurement.MeasureOperations.DistanceUnproven	Kerf.Measurement.MeasurementDiagnostics.DistanceUnproven	[N7]
+diagnostic	Kerf.Measurement.MeasureOperations.Unconfirmed	Kerf.Measurement.MeasurementDiagnostics.AccuracyUnconfirmed	[N7]
+code	measurement.unconfirmed	measurement.accuracy-unconfirmed	[N7] Kerf.Measurement.MeasureOperations.Unconfirmed
+diagnostic	MeshAnalysis.NotFinite	Kerf.Exchange.ExchangeDiagnostics.NotFinite	[N7] internal holder: the code becomes public on Kerf.Exchange.ExchangeDiagnostics
+diagnostic	MeshAnalysis.OutOfRange	Kerf.Exchange.ExchangeDiagnostics.OutOfRange	[N7] internal holder: the code becomes public on Kerf.Exchange.ExchangeDiagnostics
+diagnostic	Kerf.Meshing.MeshDiagnostics.CavityAmbiguous	Kerf.Meshing.MeshDiagnostics.CavityAmbiguous	[N7]
+diagnostic	Kerf.Meshing.MeshDiagnostics.Degenerate	Kerf.Meshing.MeshDiagnostics.Degenerate	[N7]
+diagnostic	Kerf.Meshing.MeshDiagnostics.FacesMerged	Kerf.Meshing.MeshDiagnostics.FacesMerged	[N7]
+diagnostic	Kerf.Meshing.MeshDiagnostics.Flipped	Kerf.Meshing.MeshDiagnostics.Flipped	[N7]
+diagnostic	Kerf.Meshing.MeshDiagnostics.InsideOut	Kerf.Meshing.MeshDiagnostics.InsideOut	[N7]
+diagnostic	Kerf.Meshing.MeshDiagnostics.LimitExceeded	Kerf.Meshing.MeshDiagnostics.LimitExceeded	[N7]
+diagnostic	Kerf.Meshing.MeshDiagnostics.Nested	Kerf.Meshing.MeshDiagnostics.Nested	[N7]
+diagnostic	Kerf.Meshing.MeshDiagnostics.NonManifold	Kerf.Meshing.MeshDiagnostics.NonManifold	[N7]
+diagnostic	Kerf.Meshing.MeshDiagnostics.NonOrientable	Kerf.Meshing.MeshDiagnostics.NonOrientable	[N7]
+diagnostic	Kerf.Meshing.MeshDiagnostics.Open	Kerf.Meshing.MeshDiagnostics.Open	[N7]
+diagnostic	Kerf.Meshing.MeshDiagnostics.SelfIntersecting	Kerf.Meshing.MeshDiagnostics.SelfIntersecting	[N7]
+diagnostic	Kerf.Meshing.MeshParts.Mixed	Kerf.Meshing.MeshDiagnostics.MixedWithFaces	[N7]
+code	mesh.mixed	mesh.mixed-with-faces	[N7] Kerf.Meshing.MeshParts.Mixed
+diagnostic	Kerf.Meshing.Mesher.DeflectionEstimated	Kerf.Meshing.MeshDiagnostics.DeflectionEstimated	[N7]
+code	meshing.deflection-estimated	mesh.deflection-estimated	[N7] Kerf.Meshing.Mesher.DeflectionEstimated
+diagnostic	Kerf.Meshing.Mesher.DeflectionExceeded	Kerf.Meshing.MeshDiagnostics.DeflectionExceeded	[N7]
+code	meshing.deflection-exceeded	mesh.deflection-exceeded	[N7] Kerf.Meshing.Mesher.DeflectionExceeded
+diagnostic	Kerf.Meshing.Mesher.DeflectionUnknown	Kerf.Meshing.MeshDiagnostics.DeflectionUnknown	[N7]
+code	meshing.deflection-unknown	mesh.deflection-unknown	[N7] Kerf.Meshing.Mesher.DeflectionUnknown
+diagnostic	Kerf.Meshing.Mesher.FacesNotMeshed	Kerf.Meshing.MeshDiagnostics.FacesNotMeshed	[N7]
+code	meshing.faces-not-meshed	mesh.faces-not-meshed	[N7] Kerf.Meshing.Mesher.FacesNotMeshed
+diagnostic	Kerf.Meshing.Mesher.FacesRefused	Kerf.Meshing.MeshDiagnostics.FacesRefused	[N7]
+code	meshing.faces-refused	mesh.faces-refused	[N7] Kerf.Meshing.Mesher.FacesRefused
+diagnostic	Kerf.Meshing.Mesher.MeshFailed	Kerf.Meshing.MeshDiagnostics.Failed	[N7]
+code	meshing.failed	mesh.failed	[N7] Kerf.Meshing.Mesher.MeshFailed
+diagnostic	Kerf.Meshing.Mesher.PointsUnshared	Kerf.Meshing.MeshDiagnostics.PointsUnshared	[N7]
+code	meshing.points-unshared	mesh.points-unshared	[N7] Kerf.Meshing.Mesher.PointsUnshared
+diagnostic	Kerf.Meshing.Mesher.TooLarge	Kerf.Meshing.MeshDiagnostics.TooLarge	[N7]
+code	meshing.too-large	mesh.too-large	[N7] Kerf.Meshing.Mesher.TooLarge
+diagnostic	Kerf.Modeling.ModelingDiagnostics.BoxNotFinite	Kerf.Modeling.ModelingDiagnostics.BoxNotFinite	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.BoxNotKnown	Kerf.Modeling.ModelingDiagnostics.BoxNotKnown	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.ChamferFailed	Kerf.Modeling.ModelingDiagnostics.ChamferFailed	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.ClassificationUnknown	Kerf.Measurement.MeasurementDiagnostics.ClassificationUnknown	[N7] duplicate of Kerf.Measurement.MeasurementDiagnostics.ClassificationUnknown: one property
+code	modeling.classification-unknown	measurement.classification-unknown	[N7] Kerf.Modeling.ModelingDiagnostics.ClassificationUnknown
+diagnostic	Kerf.Modeling.ModelingDiagnostics.CurvesEncloseNothing	Kerf.Modeling.ModelingDiagnostics.CurvesEncloseNothing	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.CurvesLeftOut	Kerf.Modeling.ModelingDiagnostics.CurvesLeftOut	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.DerivationAmbiguous	Kerf.Modeling.ModelingDiagnostics.DerivationAmbiguous	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.DerivationUnrecorded	Kerf.Modeling.ModelingDiagnostics.DerivationUnrecorded	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.DraftFailed	Kerf.Modeling.ModelingDiagnostics.DraftFailed	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.DxfNotPlanar	Kerf.Modeling.ModelingDiagnostics.DxfNotPlanar	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.DxfTextAsOutlines	Kerf.Modeling.ModelingDiagnostics.DxfTextAsOutlines	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.ExtrudeFailed	Kerf.Modeling.ModelingDiagnostics.ExtrudeFailed	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.FaceFailed	Kerf.Modeling.ModelingDiagnostics.FaceFailed	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.FilletFailed	Kerf.Modeling.ModelingDiagnostics.FilletFailed	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.FilletInterrupted	Kerf.Modeling.ModelingDiagnostics.FilletInterrupted	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.ForeignSelection	Kerf.Modeling.ModelingDiagnostics.ForeignSelection	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.HoleChangedSolids	Kerf.Modeling.ModelingDiagnostics.HoleChangedSolids	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.HoleFailed	Kerf.Modeling.ModelingDiagnostics.HoleFailed	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.HullFailed	Kerf.Modeling.ModelingDiagnostics.HullFailed	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.KernelInvalidArgument	Kerf.DiagnosticCode.InvalidArgument	[N7]
+code	kernel.invalid-argument	kerf.invalid-argument	[N7] Kerf.Modeling.ModelingDiagnostics.KernelInvalidArgument
+diagnostic	Kerf.Modeling.ModelingDiagnostics.LimitNotReached	Kerf.Modeling.ModelingDiagnostics.ExtentNotReached	[N7]
+code	modeling.limit-not-reached	modeling.extent-not-reached	[N7] Kerf.Modeling.ModelingDiagnostics.LimitNotReached
+diagnostic	Kerf.Modeling.ModelingDiagnostics.LoftConnectorsCross	Kerf.Modeling.ModelingDiagnostics.LoftConnectorsCross	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.LoftFaceInSection	Kerf.Modeling.ModelingDiagnostics.LoftFaceInSection	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.LoftFaceOffSection	Kerf.Modeling.ModelingDiagnostics.LoftFaceOffSection	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.LoftFailed	Kerf.Modeling.ModelingDiagnostics.LoftFailed	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.LoftInexact	Kerf.Modeling.ModelingDiagnostics.LoftInexact	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.LoftNoSuchSection	Kerf.Modeling.ModelingDiagnostics.LoftNoSuchSection	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.LoftNoSuchVertex	Kerf.Modeling.ModelingDiagnostics.LoftNoSuchVertex	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.LoftNotProved	Kerf.Modeling.ModelingDiagnostics.LoftNotProved	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.LoftPairingApproximate	Kerf.Modeling.ModelingDiagnostics.LoftPairingApproximate	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.LoftPointOffSection	Kerf.Modeling.ModelingDiagnostics.LoftPointOffSection	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.LoftRingTwisted	Kerf.Modeling.ModelingDiagnostics.LoftRingTwisted	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.LoftSectionSideOn	Kerf.Modeling.ModelingDiagnostics.LoftSectionEdgeOn	[N7]
+code	modeling.loft-section-side-on	modeling.loft-section-edge-on	[N7] Kerf.Modeling.ModelingDiagnostics.LoftSectionSideOn
+diagnostic	Kerf.Modeling.ModelingDiagnostics.LoopNotClosed	Kerf.Modeling.ModelingDiagnostics.LoopNotClosed	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.LoopTouchesItself	Kerf.Modeling.ModelingDiagnostics.LoopTouchesItself	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.MadeByShared	Kerf.Modeling.ModelingDiagnostics.MadeByShared	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.MadeByUnknown	Kerf.Modeling.ModelingDiagnostics.MadeByUnknown	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.MixedDimensions	Kerf.Modeling.ModelingDiagnostics.MixedDimensions	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.NoFaces	Kerf.Modeling.ModelingDiagnostics.NoFaces	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.NoHistory	Kerf.Modeling.ModelingDiagnostics.NoHistory	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.NoRegions	Kerf.Modeling.ModelingDiagnostics.NoRegions	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.NoSolution	Kerf.Modeling.ModelingDiagnostics.NoSolution	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.NotCleaned	Kerf.Modeling.ModelingDiagnostics.NotCleaned	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.NotInHistory	Kerf.Modeling.ModelingDiagnostics.NotInHistory	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.NotMeasurable	Kerf.Modeling.ModelingDiagnostics.NotMeasurable	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.NotPlanar	Kerf.Modeling.ModelingDiagnostics.NotPlanar	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.NotSplit	Kerf.Modeling.ModelingDiagnostics.NotSplit	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.NothingProjected	Kerf.Modeling.ModelingDiagnostics.NothingProjected	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.ObjectFailed	Kerf.Modeling.ModelingDiagnostics.ConstructionFailed	[N7]
+code	modeling.object-failed	modeling.construction-failed	[N7] Kerf.Modeling.ModelingDiagnostics.ObjectFailed
+diagnostic	Kerf.Modeling.ModelingDiagnostics.OffsetFailed	Kerf.Modeling.ModelingDiagnostics.OffsetFailed	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.PathNotJoined	Kerf.Modeling.ModelingDiagnostics.PathNotJoined	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.RegionsNotPlanar	Kerf.Modeling.ModelingDiagnostics.RegionsNotPlanar	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.SelectorNotApplicable	Kerf.Modeling.ModelingDiagnostics.SelectorNotApplicable	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.SplineFailed	Kerf.Modeling.ModelingDiagnostics.SplineFailed	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.SweepWarning	Kerf.Modeling.ModelingDiagnostics.SweepFrameChanged	[N7]
+code	modeling.sweep-warning	modeling.sweep-frame-changed	[N7] Kerf.Modeling.ModelingDiagnostics.SweepWarning
+diagnostic	Kerf.Modeling.ModelingDiagnostics.TaperApproximate	Kerf.Modeling.ModelingDiagnostics.TaperApproximate	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.TaperChangesShape	Kerf.Modeling.ModelingDiagnostics.TaperChangesShape	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.TaperCornerUnmet	Kerf.Modeling.ModelingDiagnostics.TaperCornerGap	[N7]
+code	modeling.taper-corner-unmet	modeling.taper-corner-gap	[N7] Kerf.Modeling.ModelingDiagnostics.TaperCornerUnmet
+diagnostic	Kerf.Modeling.ModelingDiagnostics.TaperInexact	Kerf.Modeling.ModelingDiagnostics.TaperInexact	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.TaperNotOffset	Kerf.Modeling.ModelingDiagnostics.TaperNotOffset	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.TextFailed	Kerf.Modeling.ModelingDiagnostics.TextFailed	[N7]
+diagnostic	Kerf.Modeling.ModelingDiagnostics.ThickenFailed	Kerf.Modeling.ModelingDiagnostics.ThickenFailed	[N7]
+diagnostic	Kerf.Offsets.OffsetOperations.Approximate	Kerf.Offsets.OffsetDiagnostics.Approximated	[N7]
+code	offset.approximate	offset.approximated	[N7] Kerf.Offsets.OffsetOperations.Approximate
+diagnostic	Kerf.Offsets.OffsetOperations.ConeApex	Kerf.Offsets.OffsetDiagnostics.ConeApex	[N7]
+diagnostic	Kerf.Offsets.OffsetOperations.FaceLeftOut	Kerf.Offsets.OffsetDiagnostics.FaceLeftOut	[N7]
+diagnostic	Kerf.Offsets.OffsetOperations.FacesMeet	Kerf.Offsets.OffsetDiagnostics.FacesMeet	[N7]
+diagnostic	Kerf.Offsets.OffsetOperations.Failed	Kerf.Offsets.OffsetDiagnostics.Failed	[N7]
+diagnostic	Kerf.Offsets.OffsetOperations.JoinChanged	Kerf.Offsets.OffsetDiagnostics.JoinChanged	[N7]
+diagnostic	Kerf.Offsets.OffsetOperations.JoinRefused	Kerf.Offsets.OffsetDiagnostics.JoinRefused	[N7]
+diagnostic	Kerf.Offsets.OffsetOperations.MitreNotStraight	Kerf.Offsets.OffsetDiagnostics.MiterNotStraight	[N7]
+code	offset.mitre-not-straight	offset.miter-not-straight	[N7] Kerf.Offsets.OffsetOperations.MitreNotStraight
+diagnostic	Kerf.Offsets.OffsetOperations.ShellOpen	Kerf.Offsets.OffsetDiagnostics.ShellOpen	[N7]
+diagnostic	Kerf.Offsets.OffsetOperations.TooLarge	Kerf.Offsets.OffsetDiagnostics.TooLarge	[N7]
+diagnostic	Kerf.Offsets.OffsetOperations.Unverified	Kerf.Offsets.OffsetDiagnostics.Unverified	[N7]
+diagnostic	OperationDiagnostics.BooleanFailed	Kerf.Booleans.BooleanDiagnostics.Failed	[N7] internal holder: the code becomes public on Kerf.Booleans.BooleanDiagnostics
+diagnostic	Kerf.Drawing.Png.WriteFailed	Kerf.Drawing.DrawingDiagnostics.PngWriteFailed	[N7]
+code	png.write-failed	drawing.png-write-failed	[N7] Kerf.Drawing.Png.WriteFailed
+diagnostic	Kerf.Construction.Primitives.Failed	Kerf.Construction.ConstructionDiagnostics.Failed	[N7]
+diagnostic	Kerf.Drawing.Renderer.RenderFailed	Kerf.Drawing.DrawingDiagnostics.RenderFailed	[N7]
+code	render.failed	drawing.render-failed	[N7] Kerf.Drawing.Renderer.RenderFailed
+diagnostic	Kerf.Geometry.ShapeBox.MeasuredCode	Kerf.Measurement.MeasurementDiagnostics.BoxMeasured	[N7] internal holder: the code becomes public on Kerf.Measurement.MeasurementDiagnostics
+diagnostic	Kerf.Geometry.ShapeBox.UnknownCode	Kerf.Measurement.MeasurementDiagnostics.BoxUnknown	[N7] internal holder: the code becomes public on Kerf.Measurement.MeasurementDiagnostics
+diagnostic	Kerf.Construction.ShapeFactory.Curves3DIncomplete	Kerf.Construction.ConstructionDiagnostics.Curves3DIncomplete	[N7]
+diagnostic	Kerf.Construction.ShapeFactory.CurvesApart	Kerf.Construction.ConstructionDiagnostics.CurvesApart	[N7]
+diagnostic	Kerf.Construction.ShapeFactory.PieceTooShort	Kerf.Construction.ConstructionDiagnostics.PieceTooShort	[N7]
+diagnostic	Kerf.Construction.ShapeProjections.ProjectionEmpty	Kerf.Construction.ConstructionDiagnostics.ProjectionEmpty	[N7]
+diagnostic	Kerf.Construction.ShapeTransforms.TransformFailed	Kerf.Construction.ConstructionDiagnostics.TransformFailed	[N7]
+diagnostic	Kerf.Drawing.Sheet.Overflow	Kerf.Drawing.DrawingDiagnostics.SheetOverflow	[N7]
+diagnostic	Kerf.Sketching.SketchCodes.Ambiguous	Kerf.Sketching.SketchingDiagnostics.Ambiguous	[N7]
+diagnostic	Kerf.Sketching.SketchCodes.Conflicting	Kerf.Sketching.SketchingDiagnostics.Conflicting	[N7]
+diagnostic	Kerf.Sketching.SketchCodes.Degenerate	Kerf.Sketching.SketchingDiagnostics.Degenerate	[N7]
+diagnostic	Kerf.Sketching.SketchCodes.Flipped	Kerf.Sketching.SketchingDiagnostics.Flipped	[N7]
+diagnostic	Kerf.Sketching.SketchCodes.LineShrunk	Kerf.Sketching.SketchingDiagnostics.LineShrunk	[N7]
+diagnostic	Kerf.Sketching.SketchCodes.NotConverged	Kerf.Sketching.SketchingDiagnostics.NotConverged	[N7]
+diagnostic	Kerf.Sketching.SketchCodes.OtherAnswerNear	Kerf.Sketching.SketchingDiagnostics.OtherAnswerNear	[N7]
+diagnostic	Kerf.Sketching.SketchCodes.ProjectionDegenerate	Kerf.Sketching.SketchingDiagnostics.ProjectionDegenerate	[N7]
+diagnostic	Kerf.Sketching.SketchCodes.Redundant	Kerf.Sketching.SketchingDiagnostics.Redundant	[N7]
+diagnostic	Kerf.Sketching.SketchCodes.SideChosen	Kerf.Sketching.SketchingDiagnostics.SideChosen	[N7]
+diagnostic	Kerf.Sketching.SketchCodes.SuspectedConflict	Kerf.Sketching.SketchingDiagnostics.SuspectedConflict	[N7]
+diagnostic	Kerf.Sketching.SketchCodes.Unsatisfied	Kerf.Sketching.SketchingDiagnostics.Unsatisfied	[N7]
+diagnostic	Kerf.Exchange.Step.UnitMissing	Kerf.Exchange.ExchangeDiagnostics.UnitMissing	[N7]
+diagnostic	Kerf.Exchange.Step.UnitUnnamed	Kerf.Exchange.ExchangeDiagnostics.UnitUnnamed	[N7]
+diagnostic	Kerf.Exchange.Step.UnitsMixed	Kerf.Exchange.ExchangeDiagnostics.UnitsMixed	[N7]
+diagnostic	Kerf.Exchange.Stl.NotFinite	Kerf.Exchange.ExchangeDiagnostics.NotFinite	[N7] duplicate of Kerf.Exchange.ExchangeDiagnostics.NotFinite: one property
+diagnostic	Kerf.Exchange.Stl.OutOfRange	Kerf.Exchange.ExchangeDiagnostics.OutOfRange	[N7] duplicate of Kerf.Exchange.ExchangeDiagnostics.OutOfRange: one property
+diagnostic	Kerf.Exchange.Stl.TrailingData	Kerf.Exchange.ExchangeDiagnostics.TrailingData	[N7]
+diagnostic	Kerf.Exchange.Stl.TrianglesDropped	Kerf.Exchange.ExchangeDiagnostics.TrianglesDropped	[N7]
+diagnostic	Kerf.Exchange.Stl.Unterminated	Kerf.Exchange.ExchangeDiagnostics.Unterminated	[N7]
+diagnostic	Kerf.Construction.Surfaces.FillFailed	Kerf.Construction.ConstructionDiagnostics.FillFailed	[N7]
+diagnostic	Kerf.Drawing.Svg.WriteFailed	Kerf.Drawing.DrawingDiagnostics.SvgWriteFailed	[N7]
+code	svg.write-failed	drawing.svg-write-failed	[N7] Kerf.Drawing.Svg.WriteFailed
+diagnostic	Kerf.Construction.Sweeps.HelixFailed	Kerf.Construction.ConstructionDiagnostics.HelixFailed	[N7]
+diagnostic	Kerf.Construction.Sweeps.HelixTolerance	Kerf.Construction.ConstructionDiagnostics.HelixToleranceExceeded	[N7]
+code	construction.helix-tolerance	construction.helix-tolerance-exceeded	[N7] Kerf.Construction.Sweeps.HelixTolerance
+diagnostic	Kerf.Construction.Sweeps.LoftFolds	Kerf.Construction.ConstructionDiagnostics.LoftFolds	[N7]
+diagnostic	Kerf.Construction.Sweeps.LoftSectionsDiffer	Kerf.Construction.ConstructionDiagnostics.LoftSectionsDiffer	[N7]
+diagnostic	Kerf.Construction.Sweeps.NoVolume	Kerf.Construction.ConstructionDiagnostics.NoVolume	[N7]
+diagnostic	Kerf.Construction.Sweeps.NotSolid	Kerf.Construction.ConstructionDiagnostics.NotSolid	[N7]
+diagnostic	Kerf.Construction.Sweeps.SweepFailed	Kerf.Construction.ConstructionDiagnostics.SweepFailed	[N7]
+diagnostic	Kerf.Construction.Sweeps.SweepFolds	Kerf.Construction.ConstructionDiagnostics.SweepFolds	[N7]
+diagnostic	Kerf.Construction.Sweeps.SweepMissesSection	Kerf.Construction.ConstructionDiagnostics.SweepMissesSection	[N7]
+diagnostic	Kerf.Construction.Sweeps.SweptWithDiscrete	Kerf.Construction.ConstructionDiagnostics.SweptWithDiscrete	[N7]
+diagnostic	Kerf.Construction.Sweeps.SweptWithFrenet	Kerf.Construction.ConstructionDiagnostics.SweptWithFrenet	[N7]
+diagnostic	Kerf.Geometry.Tangents2D.TangentsFailed	Kerf.Geometry.GeometryDiagnostics.TangentsFailed	[N7]
+diagnostic	Kerf.Fonts.TextShapes.Empty	Kerf.Fonts.FontDiagnostics.TextEmpty	[N7]
+code	text.empty	font.text-empty	[N7] Kerf.Fonts.TextShapes.Empty
+diagnostic	Kerf.Fonts.TextShapes.MissingGlyph	Kerf.Fonts.FontDiagnostics.MissingGlyph	[N7]
+code	text.missing-glyph	font.missing-glyph	[N7] Kerf.Fonts.TextShapes.MissingGlyph
+diagnostic	Kerf.Meshing.TriangleMesh.Malformed	Kerf.Exchange.ExchangeDiagnostics.Malformed	[N7] duplicate of Kerf.Exchange.ExchangeDiagnostics.Malformed: one property
+diagnostic	Kerf.Meshing.TriangleMesh.NotFinite	Kerf.Exchange.ExchangeDiagnostics.NotFinite	[N7] duplicate of Kerf.Exchange.ExchangeDiagnostics.NotFinite: one property
+diagnostic	Kerf.Meshing.TriangleMesh.OutOfRange	Kerf.Exchange.ExchangeDiagnostics.OutOfRange	[N7] duplicate of Kerf.Exchange.ExchangeDiagnostics.OutOfRange: one property
+diagnostic	Kerf.Meshing.TriangleMesh.TrianglesDropped	Kerf.Exchange.ExchangeDiagnostics.TrianglesDropped	[N7] duplicate of Kerf.Exchange.ExchangeDiagnostics.TrianglesDropped: one property
+diagnostic	WireFillet.DisconnectedWire	Kerf.Construction.ConstructionDiagnostics.WireNotConnected	[N7] internal holder: the code becomes public on Kerf.Construction.ConstructionDiagnostics
+code	construction.disconnected-wire	construction.wire-not-connected	[N7] WireFillet.DisconnectedWire
+diagnostic	WireFillet.Fault	Kerf.DiagnosticCode.EngineFault	[N7] internal holder: the code becomes public on Kerf.DiagnosticCode (already defined: one property)
+diagnostic	Kerf.Exchange.Step.EntitySkipped	Kerf.Exchange.ExchangeDiagnostics.EntitySkipped	[N7] public forwarding property (=> an internal code); the internal one is folded in, see its row
+diagnostic	Kerf.Exchange.Step.InvalidFace	Kerf.Exchange.ExchangeDiagnostics.InvalidFace	[N7] public forwarding property (=> an internal code); the internal one is folded in, see its row
+diagnostic	Kerf.Booleans.BooleanOperations.Failed	Kerf.Booleans.BooleanDiagnostics.Failed	[N7] public forwarding property (=> an internal code); the internal one is folded in, see its row
+diagnostic	Kerf.Measurement.MeasureOperations.BoxFallback	Kerf.Measurement.MeasurementDiagnostics.BoxFallback	[N7] public forwarding property (=> an internal code); the internal one is folded in, see its row
+diagnostic	Kerf.Measurement.MeasureOperations.BoxMeasured	Kerf.Measurement.MeasurementDiagnostics.BoxMeasured	[N7] public forwarding property (=> an internal code); the internal one is folded in, see its row
+diagnostic	Kerf.Measurement.MeasureOperations.BoxUnknown	Kerf.Measurement.MeasurementDiagnostics.BoxUnknown	[N7] public forwarding property (=> an internal code); the internal one is folded in, see its row
+diagnostic	Kerf.Measurement.MeasureOperations.LengthPastEnd	Kerf.Measurement.MeasurementDiagnostics.LengthPastEnd	[N7] public forwarding property (=> an internal code); the internal one is folded in, see its row
+type	Kerf.Sketching.SketchCodes	Kerf.Sketching.SketchingDiagnostics	[N7] holder per area
+note	Kerf.*.*Operations codes	<Area>Diagnostics	[N7] every DiagnosticCode property leaves the operation classes for its area's holder; see diagnostic rows
+member	Kerf.Booleans.BooleanOperations.Turned	RetryWithSpheresTurned	[N6,V9] R1: a verb phrase, beside Retry -> RetryWithVolumeCheck; raises RetriedWithSpheresTurned
+member	Kerf.Exchange.BrepBudget.WalkSteps	TraversalSteps	[V3,N3] R1: one word with ReadLimits.MaxTraversalSteps
+member	Kerf.Exchange.BrepBudget.WalkStepsUsed	TraversalStepsUsed	[V3,N3] R1: as WalkSteps
+parameter	Kerf.Exchange.BrepBudget.BrepBudget(walkSteps)	traversalSteps	[N8] R1: follows the property
+enum-member	Kerf.Exchange.BrepCount.WalkSteps	TraversalSteps	[N3] R1: as BrepBudget.WalkSteps
+enum-member	Kerf.Modeling.FrameMethod.Corrected	CorrectedFrenet	[N4] R1: B.5, merged into CurveFrameMode
+enum-member	Kerf.Modeling.Transition.Right	RightCorner	[N4] R1: B.5, merged into TransitionMode
+enum-member	Kerf.Modeling.Transition.Round	RoundCorner	[N4] R1: B.5, merged into TransitionMode
+member	Kerf.Modeling.MeshTolerances.Linear	LinearDeflection	[V2] R1: B.5, merged into MeshOptions
+member	Kerf.Modeling.MeshTolerances.Angular	AngularDeflection	[V2] R1: B.5, merged into MeshOptions
+member	Kerf.Modeling.MeshTolerances.Relative	IsRelative	[V2] R1: B.5, merged into MeshOptions
