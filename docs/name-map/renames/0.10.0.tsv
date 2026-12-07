@@ -305,9 +305,9 @@ member	Kerf.Geometry.Vector3D.CrossSquareMagnitude	CrossMagnitudeSquared	[V4]
 member	Kerf.Geometry.Plane3D.SignedDistance	SignedDistanceTo	[V4]
 member	Kerf.Geometry.Direction3D.AngleWithRef	SignedAngleTo	[V4,N5]
 member	Kerf.Geometry.Vector3D.AngleWithRef	SignedAngleTo	[V4,N5]
-member	Kerf.Modeling.Axis.AngleBetween	AngleInDegreesTo	[V4] R1, owner 7 Dec (with ruling 4): degrees, so not AngleTo, which is radians on the kernel types
-member	Kerf.Modeling.PointExtensions.GetAngle	AngleInDegreesTo	[V4] R1, owner 7 Dec (with ruling 4): degrees; the kernel AngleTo is radians, so not removed
-member	Kerf.Modeling.PointExtensions.GetSignedAngle	SignedAngleInDegreesTo	[V4] R1, owner ruling 4 (7 Dec): degrees; the kernel SignedAngleTo stays radians
+member	Kerf.Modeling.Axis.AngleBetween	AngleInDegreesTo	[V4] R1, owner 7 Dec (with ruling 4): degrees, so not AngleTo, which is radians on the kernel types; interim until the Angle unit after R1
+member	Kerf.Modeling.PointExtensions.GetAngle	AngleInDegreesTo	[V4] R1, owner 7 Dec (with ruling 4): degrees; the kernel AngleTo is radians, so not removed; interim until the Angle unit after R1
+member	Kerf.Modeling.PointExtensions.GetSignedAngle	SignedAngleInDegreesTo	[V4] R1, owner ruling 4 (7 Dec): degrees; the kernel SignedAngleTo stays radians; interim until the Angle unit after R1
 member	Kerf.Modeling.PointExtensions.SignedDistanceFromPlane	SignedDistanceTo	[V4] overload on Plane
 member	Kerf.Modeling.PointExtensions.DistanceToPlane	DistanceTo	[V4] overload on Plane
 remove	Kerf.Modeling.ShapeExtensions.Distance	Kerf.Modeling.ShapeExtensions.DistanceTo	[N4] two names, one value
@@ -1386,7 +1386,7 @@ type	Kerf.Exchange.BrepCount	Kerf.Exchange.BrepCountKind	[V10] R1, owner ruling 
 parameter	Kerf.Booleans.BooleanOperations.Retry(rule)	kind	[N8] R1, owner ruling 8: follows BooleanKind
 parameter	Kerf.Booleans.BooleanOperations.Turned(rule)	kind	[N8] R1, owner ruling 8
 parameter	Kerf.Booleans.BooleanVolumes.Check(rule)	kind	[N8] R1, owner ruling 8
-remove	Kerf.Modeling.PointExtensions.Cross	Kerf.Geometry.Vector3D.Cross (was Crossed); for a Direction3D, d.ToVector().Cross(v)	[N4] R1 (proposed to the owner, 7 Dec): the kernel Crossed becomes Cross and hides these; the Vector3D one does the same, the Direction3D one returns an unnormalised vector where the kernel returns a direction, so its 9 callers keep their meaning through ToVector()
+remove	Kerf.Modeling.PointExtensions.Cross	Kerf.Geometry.Vector3D.Cross (was Crossed); for a Direction3D, d.ToVector().Cross(v)	[N4] R1, owner 7 Dec: the kernel Crossed becomes Cross and hides these; the Vector3D one does the same, the Direction3D one returns an unnormalised vector where the kernel returns a direction, so its 9 callers keep their meaning through ToVector()
 inline-code	boolean.passed	Kerf.Booleans.BooleanDiagnostics.Passed	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Booleans/BooleanVolumes.cs
 inline-code	construction.curve-projection-failed	Kerf.Construction.ConstructionDiagnostics.CurveProjectionFailed	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
 inline-code	construction.degenerate-polygon	Kerf.Construction.ConstructionDiagnostics.DegeneratePolygon	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Construction/ShapeFactory.cs
@@ -1419,7 +1419,7 @@ inline-code	exchange.invalid-data	Kerf.Exchange.ExchangeDiagnostics.InvalidData	
 inline-code	exchange.nothing-done	Kerf.Exchange.ExchangeDiagnostics.NothingDone	[N7] R1, owner ruling 7: the kernel bridge keeps exchange.nothing-done; kernel/src/Kerf.Kernel.DataExchange/Results/ExchangeStatusDiagnostics.cs
 inline-code	exchange.stopped	Kerf.Exchange.ExchangeDiagnostics.Stopped	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.DataExchange/Results/ExchangeStatusDiagnostics.cs
 inline-code	fillet.connexion-error	Kerf.Fillets.FilletDiagnostics.ConnectionError	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Fillets/FilletOperations.cs
-code	fillet.connexion-error	fillet.connection-error	[N1,N7] R1: the new property Kerf.Fillets.FilletDiagnostics.ConnectionError
+code	fillet.connexion-error	fillet.connection-error	[N1,N7] R1, owner 7 Dec (yes): the new property Kerf.Fillets.FilletDiagnostics.ConnectionError
 inline-code	fillet.creased	Kerf.Fillets.FilletDiagnostics.Creased	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
 inline-code	fillet.failed	Kerf.Fillets.FilletDiagnostics.Failed	[N7] R1, owner ruling 7: the existing property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
 inline-code	fillet.no-starting-solution	Kerf.Fillets.FilletDiagnostics.NoStartingSolution	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs

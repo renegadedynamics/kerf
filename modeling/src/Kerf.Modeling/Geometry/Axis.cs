@@ -148,6 +148,7 @@ public readonly struct Axis : IEquatable<Axis>, IFormattable, IGeometry
     }
 
     /// <summary>The angle between the directions, in degrees (0 to 180).</summary>
+    /// <remarks>Interim (unit R1): degrees as a <c>double</c>, named so that the kernel's radians can't be mistaken for them. The <c>Angle</c> unit that follows R1 replaces it, as every angle in both layers becomes an <c>Angle</c>.</remarks>
     public double AngleBetween(Axis other)
     {
         var a = ToAxis3D();

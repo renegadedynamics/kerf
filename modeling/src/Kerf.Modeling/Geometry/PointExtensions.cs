@@ -96,12 +96,14 @@ public static class PointExtensions
         public Vector3D Cross(Vector3D other) => v.Crossed(other);
 
         /// <summary>The unsigned angle to another vector, in degrees.</summary>
+        /// <remarks>Interim (unit R1): degrees as a <c>double</c>, named so that the kernel's radians can't be mistaken for them. The <c>Angle</c> unit that follows R1 replaces it, as every angle in both layers becomes an <c>Angle</c>.</remarks>
         public double GetAngle(Vector3D other) => v.AngleTo(other) * Constants.RadToDeg;
 
         /// <summary>
         /// The signed angle to another vector, in degrees, positive when the turn is anticlockwise seen from
         /// the tip of <paramref name="normal"/> (default -Z).
         /// </summary>
+        /// <remarks>Interim (unit R1): degrees as a <c>double</c>, named so that the kernel's radians can't be mistaken for them. The <c>Angle</c> unit that follows R1 replaces it, as every angle in both layers becomes an <c>Angle</c>.</remarks>
         public double GetSignedAngle(Vector3D other, Vector3D? normal = null) =>
             v.AngleWithRef(other, normal ?? new Vector3D(0, 0, -1)) * Constants.RadToDeg;
 
@@ -157,9 +159,11 @@ public static class PointExtensions
         public Vector3D Cross(Vector3D other) => d.ToVector().Crossed(other);
 
         /// <summary>The unsigned angle to a vector, in degrees.</summary>
+        /// <remarks>Interim (unit R1): degrees as a <c>double</c>, named so that the kernel's radians can't be mistaken for them. The <c>Angle</c> unit that follows R1 replaces it, as every angle in both layers becomes an <c>Angle</c>.</remarks>
         public double GetAngle(Vector3D other) => d.ToVector().GetAngle(other);
 
         /// <summary>The signed angle to a vector, in degrees, positive when the turn is anticlockwise seen from the tip of <paramref name="normal"/> (default -Z).</summary>
+        /// <remarks>Interim (unit R1): degrees as a <c>double</c>, named so that the kernel's radians can't be mistaken for them. The <c>Angle</c> unit that follows R1 replaces it, as every angle in both layers becomes an <c>Angle</c>.</remarks>
         public double GetSignedAngle(Vector3D other, Vector3D? normal = null) => d.ToVector().GetSignedAngle(other, normal);
 
         /// <summary>"Direction: (X=1, Y=0, Z=0)", with components to six significant figures.</summary>
