@@ -116,6 +116,13 @@ public class UpstreamU3Tests
         KernelAssert.Throws<ArgumentException>(() => new BSplineSurface(new Grid<Point3D>(grid, 2, 2), [0, 1], [0, 1], [2, 2], [2, 2], 1, 1,
                                                                           weights: new Grid<double>(gridWeights, 2, 2)));
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => new BezierSurface(new Grid<Point3D>(grid, 2, 2)).WithWeight(0, 1, weight));
+
+        // The setters behind the copies, which internal callers reach without CopyChecks (review 1: the 2D B-spline's let
+        // +infinity through)
+        var bspline2d = new BSplineCurve2D(poles2d, [0.0, 1.0], [3, 3], 2, false, [1.0, 2.0, 1.0]);
+        EngineAssert.Throws<ConstructionErrorException>(() => bspline2d.SetWeight(2, weight));
+        var bspline3d = new BSplineCurve3D(poles, [0.0, 1.0], [3, 3], 2, false, [1.0, 2.0, 1.0]);
+        EngineAssert.Throws<ConstructionErrorException>(() => bspline3d.SetWeight(2, weight));
     }
 
     /// <summary>The weights still allowed: a rational Bézier is rational, and equal weights are dropped as before.</summary>
