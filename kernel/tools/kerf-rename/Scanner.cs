@@ -56,6 +56,14 @@ internal sealed class Scanner(Plan plan, NameMap map, Scope scope)
                 continue;
             }
 
+            if (Keys.Of(type) is { } typeKey && plan.MoveTargets.ContainsKey(typeKey) && typeDeclaration is TypeDeclarationSyntax target)
+            {
+                TextLine line = scan.Text.Lines.GetLineFromPosition(target.SpanStart);
+                string text = scan.Text.ToString(line.Span);
+                scan.MoveTargets.Add((typeKey, scan.Text.Lines.GetLineFromPosition(target.CloseBraceToken.SpanStart).Start,
+                    text[..(text.Length - text.TrimStart().Length)] + "    "));
+            }
+
             inScope = true;
             if (typeDeclaration is TypeDeclarationSyntax withMembers)
             {
@@ -169,7 +177,7 @@ internal sealed class Scanner(Plan plan, NameMap map, Scope scope)
                     continue;
                 }
 
-                if (declared is IParameterSymbol parameter && _parameters)
+                if (declared is IParameterSymbol parameter && (_parameters || map.Params.ContainsKey(declaredKey)))
                 {
                     string? newName = map.Params.GetValueOrDefault(declaredKey) ?? Naming.Parameter(parameter.Name);
                     if (newName is not null && !IsPositional(parameter))
@@ -291,8 +299,26 @@ internal sealed class Scanner(Plan plan, NameMap map, Scope scope)
             _ => null,
         };
 
-        if (declared is null || Keys.Of(declared) is not { } key || !plan.Names.ContainsKey(key))
+        if (declared is null || Keys.Of(declared) is not { } key || !plan.Names.ContainsKey(key) || plan.Merges.ContainsKey(key))
         {
+            return;
+        }
+
+        if (plan.Moves.ContainsKey(key))
+        {
+            SyntaxNode? declaration = parent switch
+            {
+                PropertyDeclarationSyntax property => property,
+                VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Variables.Count: 1, Parent: FieldDeclarationSyntax field } } => field,
+                _ => null,
+            };
+            if (declaration is null)
+            {
+                plan.Cancel(key, "a moved member must be a property or a field declared alone");
+                return;
+            }
+
+            scan.Occurrences.Add(new(token.Span, key, OccurrenceKind.MovedDeclaration) { Extra = FullLines(scan.Text, declaration) });
             return;
         }
 
@@ -368,6 +394,15 @@ internal sealed class Scanner(Plan plan, NameMap map, Scope scope)
             return;
         }
 
+        if (!plan.Names.ContainsKey(key) && symbol is IParameterSymbol named && name.Parent is NameColonSyntax { Parent: ArgumentSyntax { Parent: BaseArgumentListSyntax { Parent: { } call } } }
+            && model.GetSymbolInfo(call, ct).Symbol is { } callee && Keys.Normalize(callee) is IMethodSymbol owner
+            && owner.Parameters.FirstOrDefault(p => p.Name == named.Name) is { } declared && Keys.Of(declared) is { } declaredKey && plan.Names.ContainsKey(declaredKey))
+        {
+            // A named argument of a call bound through another symbol than the declaration (an extension member called
+            // in its static form): the declared parameter's
+            key = declaredKey;
+        }
+
         if (!plan.Names.ContainsKey(key))
         {
             // A parameter of a method compiled elsewhere (another repository applying the map): the rule, unless kept
@@ -381,6 +416,18 @@ internal sealed class Scanner(Plan plan, NameMap map, Scope scope)
             {
                 return;
             }
+        }
+
+        if (plan.Merges.TryGetValue(key, out INamedTypeSymbol? mergeTarget))
+        {
+            ScanMerged(scan, model, name, key, mergeTarget, ct);
+            return;
+        }
+
+        if (plan.Moves.TryGetValue(key, out INamedTypeSymbol? moveTarget))
+        {
+            ScanMoved(scan, model, name, key, moveTarget, ct);
+            return;
         }
 
         if (Keys.Normalize(symbol) is INamedTypeSymbol)
@@ -427,7 +474,9 @@ internal sealed class Scanner(Plan plan, NameMap map, Scope scope)
         // A member named on its own (an enum member through using static, a field in its type): would its new name
         // mean something else here?
         bool simple = name.Parent is not (MemberAccessExpressionSyntax { Name: var right } and var _) || right != name;
-        if (simple && name.Parent is not MemberBindingExpressionSyntax && !name.IsPartOfStructuredTrivia()
+        // An object initializer's or a with expression's member is looked up in the type made, not in scope
+        bool initializer = name.Parent is AssignmentExpressionSyntax { Parent: InitializerExpressionSyntax } assigned && assigned.Left == name;
+        if (simple && !initializer && name.Parent is not (MemberBindingExpressionSyntax or NameColonSyntax or NameEqualsSyntax) && !name.IsPartOfStructuredTrivia()
             && symbol is IFieldSymbol or IPropertySymbol or IMethodSymbol or IEventSymbol && plan.NameOf(key) is { } newMemberName
             && model.LookupSymbols(name.SpanStart, name: newMemberName).Any(s => Keys.Of(s) != key))
         {
@@ -444,6 +493,121 @@ internal sealed class Scanner(Plan plan, NameMap map, Scope scope)
         scan.Occurrences.Add(new(name.Identifier.Span, key, OccurrenceKind.Name));
     }
 
+    /// <summary>
+    /// A declaration's span from the start of its first line (its documentation and attributes included) to the end of
+    /// its last line, so that removing it leaves no blank indentation behind.
+    /// </summary>
+    private static TextSpan FullLines(SourceText text, SyntaxNode declaration)
+    {
+        int start = text.Lines.GetLineFromPosition(declaration.FullSpan.Start).Start;
+        // Leading blank lines belong to the previous member's spacing: keep one
+        while (start < declaration.SpanStart && text.Lines.GetLineFromPosition(start) is var line && string.IsNullOrWhiteSpace(text.ToString(line.Span))
+               && line.EndIncludingLineBreak <= declaration.SpanStart)
+        {
+            start = line.EndIncludingLineBreak;
+        }
+
+        TextLine last = text.Lines.GetLineFromPosition(declaration.Span.End);
+        int end = last.EndIncludingLineBreak;
+        // And one blank line after it, if there is one
+        if (last.LineNumber + 1 < text.Lines.Count && string.IsNullOrWhiteSpace(text.ToString(text.Lines[last.LineNumber + 1].Span)))
+        {
+            end = text.Lines[last.LineNumber + 1].EndIncludingLineBreak;
+        }
+
+        return TextSpan.FromBounds(start, end);
+    }
+
+    /// <summary>How to write a type at a position: its simple name if that finds it there or finds nothing (then with a using).</summary>
+    private (string Text, string? Using) TypeText(SemanticModel model, SyntaxNode at, INamedTypeSymbol type)
+    {
+        int position = at.SpanStart;
+        if (at.IsPartOfStructuredTrivia() && at.FirstAncestorOrSelf<DocumentationCommentTriviaSyntax>()?.ParentTrivia.Token is { } token)
+        {
+            position = token.SpanStart;
+        }
+
+        // The target may itself be renamed or moved by the plan: found by its present name, written by its final one
+        string key = Keys.Of(type)!;
+        string finalName = plan.NameOf(key) ?? type.Name;
+        string finalNamespace = plan.Namespaces.GetValueOrDefault(key) ?? type.ContainingNamespace.ToDisplayString();
+        string full = finalNamespace + "." + finalName;
+        var found = (at is SimpleNameSyntax simple && SyntaxFacts.IsInTypeOnlyContext(simple)
+            ? model.LookupNamespacesAndTypes(position, name: type.Name)
+            : model.LookupSymbols(position, name: type.Name)).Select(s => s.OriginalDefinition).ToList();
+        if (found.Count == 0)
+        {
+            return (finalName, finalNamespace);
+        }
+
+        return found.Count == 1 && SymbolEqualityComparer.Default.Equals(found[0], type.OriginalDefinition) && finalNamespace == type.ContainingNamespace.ToDisplayString()
+            ? (finalName, null)
+            : (full, null);
+    }
+
+    /// <summary>A type's full name after the plan.</summary>
+    private string FullName(INamedTypeSymbol type)
+    {
+        string key = Keys.Of(type)!;
+        return (plan.Namespaces.GetValueOrDefault(key) ?? type.ContainingNamespace.ToDisplayString()) + "." + (plan.NameOf(key) ?? type.Name);
+    }
+
+    /// <summary>A merged type: its name (with its qualifier, if any) becomes the target's.</summary>
+    private void ScanMerged(DocumentScan scan, SemanticModel model, SimpleNameSyntax name, string key, INamedTypeSymbol target, CancellationToken ct)
+    {
+        SyntaxNode replaced = name;
+        if (name.Parent is QualifiedNameSyntax qualified && qualified.Right == name)
+        {
+            replaced = qualified;
+        }
+        else if (name.Parent is MemberAccessExpressionSyntax access && access.Name == name && model.GetSymbolInfo(access.Expression, ct).Symbol is INamespaceOrTypeSymbol)
+        {
+            replaced = access;
+        }
+        else if (name.Parent is NameMemberCrefSyntax { Parent: QualifiedCrefSyntax cref } member && cref.Member == member)
+        {
+            // cref="Outer.Merged": the container goes too
+            scan.Occurrences.Add(new(TextSpan.FromBounds(cref.Container.SpanStart, name.Span.End), key, OccurrenceKind.Merged)
+            {
+                Target = FullName(target),
+            });
+            return;
+        }
+
+        (string text, string? needsUsing) = replaced == name ? TypeText(model, name, target) : (FullName(target), null);
+        scan.Occurrences.Add(new(TextSpan.FromBounds(replaced.SpanStart, name.Identifier.Span.End), key, OccurrenceKind.Merged)
+        {
+            Target = text,
+            NeedsUsing = needsUsing,
+        });
+    }
+
+    /// <summary>A member that moves to another type: its qualifier becomes the target, or it gets the target as one.</summary>
+    private void ScanMoved(DocumentScan scan, SemanticModel model, SimpleNameSyntax name, string key, INamedTypeSymbol target, CancellationToken ct)
+    {
+        SyntaxNode? qualifier = name.Parent switch
+        {
+            MemberAccessExpressionSyntax access when access.Name == name && model.GetSymbolInfo(access.Expression, ct).Symbol is INamedTypeSymbol => access.Expression,
+            QualifiedNameSyntax qualified when qualified.Right == name => qualified.Left,
+            NameMemberCrefSyntax { Parent: QualifiedCrefSyntax cref } member when cref.Member == member => cref.Container,
+            _ => null,
+        };
+        (string text, string? needsUsing) = TypeText(model, qualifier ?? name, target);
+        if (qualifier is not null)
+        {
+            scan.Occurrences.Add(new(name.Identifier.Span, key, OccurrenceKind.MovedQualified) { Extra = qualifier.Span, Target = text, NeedsUsing = needsUsing });
+        }
+        else if (name.Parent is MemberAccessExpressionSyntax or MemberBindingExpressionSyntax)
+        {
+            // Through an instance or something else: only the name changes, the compile check will say if that's wrong
+            scan.Occurrences.Add(new(name.Identifier.Span, key, OccurrenceKind.Name));
+        }
+        else
+        {
+            scan.Occurrences.Add(new(name.Identifier.Span, key, OccurrenceKind.MovedSimple) { Target = text, NeedsUsing = needsUsing });
+        }
+    }
+
     /// <summary>A type's name after the plan, in full.</summary>
     private string QualifiedTypeName(INamedTypeSymbol type)
     {
@@ -458,7 +622,25 @@ internal sealed class Scanner(Plan plan, NameMap map, Scope scope)
     {
         if (!plan.Namespaces.TryGetValue(key, out string? newNamespace))
         {
-            scan.Occurrences.Add(new(name.Identifier.Span, key, OccurrenceKind.Name));
+            // A renamed type named on its own: would its new name find another type or member here (an internal
+            // enum of the new name in the modelling layer)? Then it's written in full
+            string renamed = plan.NameOf(key)!;
+            bool own = name.Parent is not (QualifiedNameSyntax { Right: var r } and var _) || r != name;
+            own &= name.Parent is not MemberAccessExpressionSyntax { Name: var n } || n != name;
+            int position = name.IsPartOfStructuredTrivia() && name.FirstAncestorOrSelf<DocumentationCommentTriviaSyntax>()?.ParentTrivia.Token is { } documented
+                ? documented.SpanStart
+                : name.SpanStart;
+            bool clash = own && name.Parent is not NameColonSyntax
+                         && (SyntaxFacts.IsInTypeOnlyContext(name)
+                             ? model.LookupNamespacesAndTypes(position, name: renamed)
+                             : model.LookupSymbols(position, name: renamed)).Any(s => Keys.Of(s) != key);
+            INamedTypeSymbol? renamedType = model.GetSymbolInfo(name, ct).Symbol is { } bound ? Keys.Normalize(bound) as INamedTypeSymbol : null;
+            scan.Occurrences.Add(new(name.Identifier.Span, key, OccurrenceKind.Name)
+            {
+                Qualified = clash && renamedType is not null
+                    ? (name.FirstAncestorOrSelf<InterpolationSyntax>() is null && !name.IsPartOfStructuredTrivia() ? "global::" : "") + QualifiedTypeName(renamedType)
+                    : null,
+            });
             return;
         }
 

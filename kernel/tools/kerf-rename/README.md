@@ -28,6 +28,37 @@ dotnet $TOOL apply --solution Kerf.slnx --assembly Kerf.Kernel.Foundation [--pac
 - **Another repository** (Bento): `--solution` is that repository's solution and `--assembly` names Kerf's assemblies,
   which it references as packages or projects; the map is the *applied* map of the kernel's run (below).
 
+## The release form: `apply-tsv` (unit R1)
+
+The public renames of a release are kept as a TSV (`docs/name-map/renames/<release>.tsv`: `kind`, `old`, `new`, `note`,
+names as the public API baselines print them). `apply-tsv` resolves its rows to ids against the loaded code, writes the
+map beside it (`--map`, with a `.resolution.txt` listing unresolved rows and hand work), and applies it:
+
+```sh
+dotnet $TOOL apply-tsv --solution Kerf.slnx --tsv renames.tsv --map r1.map \
+    --assembly Kerf.Kernel.Foundation --assembly Kerf.Kernel.ModelingData --assembly Kerf.Kernel.ModelingAlgorithms \
+    --assembly Kerf.Kernel.DataExchange --assembly Kerf.Modeling --assembly Kerf.Sketching \
+    [--overload Kerf.Offsets.OffsetOperations.ThickSolid] [--dry-run] --verify --report report.txt
+```
+
+- `type`, `member`, `enum-member` and `parameter` rows become the map's entries: every overload of a member (or the ones a
+  parameter list in `old` names), extension block members as their type's, a positional record's parameter with its
+  property, and interface members with their implementations.
+- `diagnostic` rows become **`move`** entries: the declaration leaves its type for the area's holder (which must exist),
+  made public, a field made a get-only property; where several declarations go to one name the defining one (`= new(...)`)
+  is kept and the others dropped, and a conflict of strings is reported. References through the old type are written
+  through the holder, with a using where needed.
+- `merge-type` rows become **`merge`** entries: references go to the survivor (its final name, qualified where its simple
+  name would mean something else); the merged type's members follow the survivor's renames; its declaration is left to
+  delete by hand.
+- `--overload` allows a rename that makes an overload on purpose (the tool otherwise drops it, as 10E's rule says).
+- `code`, `remove`, `make-internal` and `(remove)` rows are listed as hand work.
+
+**`--verify`** compiles the solution with the new text in memory and reports the errors the renames made (with each
+line's new text), then the **rebinding check**: every name whose text is an old or a new name of the plan is bound before
+and after; a site whose symbol after isn't the one before, renamed (found by the declaration's position mapped through
+the edits), is listed. That is where a new name captures a call that meant another member (rename spec, risk 2).
+
 ## The map
 
 A text file, one entry per line, sorted by kind and id, so a review is a diff. `#` starts a comment.

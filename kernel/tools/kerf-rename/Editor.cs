@@ -2,6 +2,7 @@
 
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Kerf.Tools.Rename;
@@ -13,13 +14,32 @@ internal sealed class Editor(Plan plan)
         .GroupBy(p => p.Value, p => plan.NameOf(p.Key)!)
         .ToDictionary(g => g.Key, g => g.ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
 
+    /// <summary>A document's changes, before moved declarations are placed in their targets.</summary>
+    internal sealed class Prepared(DocumentScan scan)
+    {
+        public DocumentScan Scan { get; } = scan;
+        public List<TextChange> Changes { get; } = [];
+        public List<TextSpan> Bodies { get; } = [];
+        public SortedSet<string> Usings { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>Declarations that leave: key, their text with their own changes made, and their indentation.</summary>
+        public List<(string Key, string Text, string Indentation)> MovedOut { get; } = [];
+    }
+
     /// <summary>The document's new text, or null when nothing changes; the number of changes made.</summary>
     public (string? Text, int Changes) Edit(DocumentScan scan)
     {
-        string newline = scan.Text.ToString().Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-        var changes = new List<TextChange>();
-        var bodies = new List<TextSpan>();
-        var usings = new SortedSet<string>(StringComparer.Ordinal);
+        (string? text, List<TextChange> changes) = Finish(Prepare(scan), new Dictionary<string, List<(string Text, string Indentation)>>());
+        return (text, changes.Count);
+    }
+
+    public Prepared Prepare(DocumentScan scan)
+    {
+        var prepared = new Prepared(scan);
+        List<TextChange> changes = prepared.Changes;
+        List<TextSpan> bodies = prepared.Bodies;
+        SortedSet<string> usings = prepared.Usings;
+        var movedOut = new List<(TextSpan Span, string Key)>();
 
         // Namespace declarations whose types all move
         var moved = new Dictionary<int, string>();
@@ -119,7 +139,151 @@ internal sealed class Editor(Plan plan)
                 case OccurrenceKind.AccessorName:
                     changes.Add(new TextChange(occurrence.Span, "\"" + newName + "\""));
                     break;
+                case OccurrenceKind.Merged:
+                    changes.Add(new TextChange(occurrence.Span, occurrence.Target!));
+                    break;
+                case OccurrenceKind.MovedQualified:
+                    changes.Add(new TextChange(occurrence.Extra, occurrence.Target!));
+                    changes.Add(new TextChange(occurrence.Span, newName));
+                    break;
+                case OccurrenceKind.MovedSimple:
+                    changes.Add(new TextChange(occurrence.Span, occurrence.Target + "." + newName));
+                    break;
+                case OccurrenceKind.MovedDeclaration:
+                    changes.Add(new TextChange(occurrence.Span, newName));
+                    movedOut.Add((occurrence.Extra, occurrence.Key));
+                    break;
             }
+
+            if (occurrence.NeedsUsing is { } needed)
+            {
+                usings.Add(needed);
+            }
+        }
+
+        // Declarations that leave: their own changes are made in their text, and the span is removed
+        foreach ((TextSpan span, string key) in movedOut)
+        {
+            var inner = changes.Where(c => span.Contains(c.Span)).ToList();
+            changes.RemoveAll(c => span.Contains(c.Span));
+            string text = SourceText.From(scan.Text.ToString(span))
+                .WithChanges(inner.Select(c => new TextChange(new TextSpan(c.Span.Start - span.Start, c.Span.Length), c.NewText!))).ToString();
+            prepared.MovedOut.Add((key, text, Indentation(scan.Text, scan.Text.Lines.GetLineFromPosition(span.Start).Start)));
+            changes.Add(new TextChange(span, ""));
+        }
+
+        return prepared;
+    }
+
+    /// <summary>
+    /// The moved declarations by target type: one per new name, the defining one (not a forwarder) kept, made public, a
+    /// field made a get-only property, indented for the target. None where the target already has the name.
+    /// </summary>
+    public Dictionary<string, List<(string Text, string Indentation)>> PlaceMoves(IEnumerable<Prepared> prepared, Loaded loaded, List<string> report)
+    {
+        var byTarget = new Dictionary<string, SortedDictionary<string, List<(string Key, string Text, string Indentation)>>>(StringComparer.Ordinal);
+        foreach (Prepared p in prepared)
+        {
+            foreach (var moved in p.MovedOut)
+            {
+                string target = Keys.Of(plan.Moves[moved.Key])!;
+                string name = plan.NameOf(moved.Key)!;
+                if (!byTarget.TryGetValue(target, out var names))
+                {
+                    byTarget[target] = names = new(StringComparer.Ordinal);
+                }
+
+                if (!names.TryGetValue(name, out var list))
+                {
+                    names[name] = list = [];
+                }
+
+                list.Add(moved);
+            }
+        }
+
+        var insertions = new Dictionary<string, List<(string Text, string Indentation)>>(StringComparer.Ordinal);
+        foreach ((string target, var names) in byTarget)
+        {
+            INamedTypeSymbol type = (INamedTypeSymbol)loaded.Find(target)!;
+            var texts = new List<(string Text, string Indentation)>();
+            foreach ((string name, var list) in names)
+            {
+                static bool Defines(string text) => Regex.IsMatch(text, @"=\s*new\s*(DiagnosticCode)?\s*\(");
+                if (type.GetMembers(name).Any())
+                {
+                    report.Add($"{type.ToDisplayString()}.{name}: already declared; {list.Count} declaration(s) dropped: {string.Join(", ", list.Select(m => m.Key))}");
+                    continue;
+                }
+
+                var defining = list.Where(m => Defines(m.Text)).ToList();
+                var kept = defining.FirstOrDefault();
+                if (kept.Text is null)
+                {
+                    kept = list[0];
+                    report.Add($"{type.ToDisplayString()}.{name}: no defining declaration among {string.Join(", ", list.Select(m => m.Key))}; kept the first");
+                }
+
+                var initializers = defining.Select(m => Regex.Match(m.Text, @"new\s*(DiagnosticCode)?\s*\(\s*(""[^""]*"")").Groups[2].Value).Distinct().ToList();
+                if (initializers.Count > 1)
+                {
+                    report.Add($"{type.ToDisplayString()}.{name}: CONFLICT, the merged declarations define {string.Join(" and ", initializers)}");
+                }
+
+                if (list.Count > 1)
+                {
+                    report.Add($"{type.ToDisplayString()}.{name}: one of {list.Count} declarations kept ({kept.Key}); dropped {string.Join(", ", list.Where(m => m.Key != kept.Key).Select(m => m.Key))}");
+                }
+
+                texts.Add((Publicize(kept.Text, name), kept.Indentation));
+            }
+
+            insertions[target] = texts;
+        }
+
+        return insertions;
+    }
+
+    /// <summary>A moved declaration as a public get-only property.</summary>
+    private static string Publicize(string text, string name)
+    {
+        string result = Regex.Replace(text, @"^(?<indent>[ \t]*)(?:(?:public|internal|private|protected)\s+)+(?<rest>static\s)", "${indent}public ${rest}", RegexOptions.Multiline);
+        result = Regex.Replace(result, @"public static readonly DiagnosticCode (?<name>\w+)\s*=", "public static DiagnosticCode ${name} { get; } =");
+        return result;
+    }
+
+    public (string? Text, List<TextChange> Changes) Finish(Prepared prepared, IReadOnlyDictionary<string, List<(string Text, string Indentation)>> insertions)
+    {
+        DocumentScan scan = prepared.Scan;
+        string newline = scan.Text.ToString().Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        var changes = new List<TextChange>(prepared.Changes);
+        List<TextSpan> bodies = prepared.Bodies;
+        SortedSet<string> usings = prepared.Usings;
+
+        foreach ((string key, int closeBrace, string indentation) in scan.MoveTargets)
+        {
+            if (!insertions.TryGetValue(key, out List<(string Text, string Indentation)>? pieces))
+            {
+                continue;
+            }
+
+            var text = new StringBuilder();
+            bool empty = scan.Text.ToString(TextSpan.FromBounds(Math.Max(0, closeBrace - 200), closeBrace)).TrimEnd().EndsWith('{');
+            foreach ((string pieceText, string from) in pieces)
+            {
+                if (!empty || text.Length > 0)
+                {
+                    text.Append(newline);
+                }
+
+                foreach (string line in pieceText.TrimEnd('\r', '\n').Split('\n'))
+                {
+                    string trimmed = line.TrimEnd('\r');
+                    text.Append(trimmed.StartsWith(from, StringComparison.Ordinal) ? indentation + trimmed[from.Length..] : trimmed).Append(newline);
+                }
+            }
+
+            changes.Add(new TextChange(new TextSpan(closeBrace, 0), text.ToString()));
         }
 
         foreach (string @namespace in usings)
@@ -150,7 +314,7 @@ internal sealed class Editor(Plan plan)
 
         if (changes.Count == 0)
         {
-            return (null, 0);
+            return (null, []);
         }
 
         // A method body that becomes a getter: its own changes first, then it is wrapped and re-indented
@@ -172,7 +336,7 @@ internal sealed class Editor(Plan plan)
             }
         }
 
-        return (scan.Text.WithChanges(ordered).ToString(), ordered.Count);
+        return (scan.Text.WithChanges(ordered).ToString(), ordered);
     }
 
     private static bool Visible(string @namespace, string from)
