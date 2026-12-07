@@ -4,6 +4,7 @@ using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests.Examples.Build123d;
 
+using Kerf.Fillets;
 using Kerf.Modeling;
 
 /// <summary>
@@ -19,7 +20,8 @@ public class GalleryTests(ITestOutputHelper output)
 
     /// <summary>The toy truck (toy_truck.py): its body and its cab, two parts joined by a rigid joint.</summary>
     /// <remarks>
-    /// Kerf's differs from build123d's in two places (kernel decision 5804; the owner, 7 December 2026). build123d rounds its plan's
+    /// Kerf's differs from build123d's in three places (kernel decisions 5804 and 6105; the owner, 7 December 2026, for the body; the
+    /// cab's corners by the same rule, below). build123d rounds its plan's
     /// corners 1 and the body's top 1, but the body is extruded 10 at a taper of 4 degrees, so the top's corners are arcs of 0.3007
     /// beside cone walls, round which no ball of more than 0.3225 rolls: the fillet it asks for can't exist, and OCCT built a
     /// body that isn't it without a word (its corner faces a ball of 1.02 to 1.5, up to 0.56 off the wall; review 2 of lane U4).
@@ -70,7 +72,9 @@ public class GalleryTests(ITestOutputHelper output)
         body += bumper;
 
         // The cab, built at the origin, then placed where the body's joint is
-        Sketch cabPlan = Split(new RectangleRounded(16, 16, 1), Plane.YZ).Value;
+        // The cab's plan corners 1.2 where build123d has 1 (kernel decision 6105, as for the body's above): extruded leaning 0.15
+        // forward, its front wall overhangs the top by 8.53°, k = 1.161, so a ball of 1 doesn't fit a corner arc of 1
+        Sketch cabPlan = Split(new RectangleRounded(16, 16, 1.2), Plane.YZ).Value;
         Part cab = Extrude(cabPlan, 7, new ExtrudeOptions { Direction = new Vector3D(0, 0.15, 1) }).Value;
         cab = Fillet(cab, cab.Edges().GroupBy(Axis.Z)[^1].GroupBy(Axis.X).Skip(1).SelectMany(g => g), 1).Value;
         cab -= Extrude(Plane.XZ.ShiftOrigin(P(0, 0, 3)) * new RectangleRounded(8, 4, 0.75), 10).Value;
@@ -475,7 +479,8 @@ public class GalleryTests(ITestOutputHelper output)
         var (body, cab) = ToyTruck();
         // 145 faces as before, two edges more, as the top's corners are now rounded; the top's fillet is checked by Pappus apart
         ModelCheck.Solid(output, "truck body", body, solids: 1, faces: 145, edges: 355);
-        ModelCheck.Solid(output, "truck cab", cab, solids: 1, faces: 43, edges: 111);
+        // The cab's corners 1.2 (kernel decision 6105): the same 43 faces, six edges more, where the wider corners meet the cuts
+        ModelCheck.Solid(output, "truck cab", cab, solids: 1, faces: 43, edges: 117);
     }
 
     // build123d's dimensions, corners of 1 tapered to arcs of 0.3007 on top: the top's fillet of 1 is refused, saying what fits
@@ -488,6 +493,27 @@ public class GalleryTests(ITestOutputHelper output)
         var refused = Fillet(body, body.Edges().GroupBy(Axis.Z)[^1], 1);
         Assert.Equal(ModelingDiagnostics.FilletFailed, refused.Error!.Code);
         Assert.Contains("the most that fits is 0.322495458", refused.Error.Message, StringComparison.Ordinal);
+    }
+
+    // build123d's cab, its plan's corners 1, extruded 7 leaning 0.15 forward: its front wall overhangs the top by atan 0.15, so at
+    // the front corners k = tan(98.53°/2) = 1.161 and no ball of more than 1/1.161 rolls round the arcs of 1. OCCT built the top's
+    // fillet of 1 valid and 0.038 off as a rolling ball; Kerf's port has corners of 1.2 (limit 1.0334), its fillet right to 1e-5
+    [Fact]
+    public void ToyTrucks_cab_as_build123d_gives_it_is_refused_at_its_tops_fillet()
+    {
+        Sketch cabPlan = Split(new RectangleRounded(16, 16, 1), Plane.YZ).Value;
+        Part cab = Extrude(cabPlan, 7, new ExtrudeOptions { Direction = new Vector3D(0, 0.15, 1) }).Value;
+        var top = cab.Edges().GroupBy(Axis.Z)[^1].GroupBy(Axis.X).Skip(1).SelectMany(g => g).ToList();
+        var refused = Fillet(cab, top, 1);
+        Assert.Equal(ModelingDiagnostics.FilletFailed, refused.Error!.Code);
+        Assert.Contains("the most that fits is 0.861178808", refused.Error.Message, StringComparison.Ordinal);
+        Assert.True(Fillet(cab, top, 0.86).IsSuccess);
+
+        Sketch widened = Split(new RectangleRounded(16, 16, 1.2), Plane.YZ).Value;
+        Part port = Extrude(widened, 7, new ExtrudeOptions { Direction = new Vector3D(0, 0.15, 1) }).Value;
+        var portTop = port.Edges().GroupBy(Axis.Z)[^1].GroupBy(Axis.X).Skip(1).SelectMany(g => g).ToList();
+        Assert.InRange(port.Shape.FilletLimit(portTop)!.Value, 1.0334, 1.0335);
+        Assert.True(Fillet(port, portTop, 1).IsSuccess);
     }
 
     // The truck's tapered body with its corners of 2, its top rounded 1, against Pappus: the section a corner of two lines 86 degrees
