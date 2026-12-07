@@ -179,7 +179,8 @@ internal static partial class FilletLimits
         return null;
     }
 
-    /// <summary>The error for a fillet past the tightest bend beside its contour, saying the most that fits.</summary>
+    /// <summary>The error for a fillet past the tightest bend beside its contour, saying the most that fits, or, where a guard binds
+    /// rather than a proof, the largest that Kerf can confirm.</summary>
     public static Diagnostic BendError(FilletBend tightest, IReadOnlyList<FilletBend> bends, FilletSpec[] specs, double radius)
     {
         Edge[] named = [.. specs.Select(static s => s.Edge)];
@@ -189,7 +190,12 @@ internal static partial class FilletLimits
             ? $"where its contact on a face beside {them} closes to the centre of a convex arc of radius {least}"
             : tightest.Judge is null
             ? $"where its contact on a face beside {them} comes to a cusp at the tightest curvature of a convex curve, radius {least}"
-            : $"where the ball cuts into a face beside {them} that curves more tightly than it, by a convex curve whose tightest radius is {least}";
+            : tightest.Judge.Reason switch
+            {
+                WallReason.TurnsBack => $"where the ball's path along {them} turns back on itself, beside a convex curve whose tightest radius is {least}",
+                WallReason.Closes => $"where its contact on the face beside {them} closes to the centre of the rim of radius {least}",
+                _ => $"where the ball cuts into a face beside {them} that curves more tightly than it, beside a convex curve whose tightest radius is {least}",
+            };
         double limit = tightest.Said;
         string most = limit.ToString("G12", CultureInfo.CurrentCulture);
         string asked = radius.ToString("G6", CultureInfo.CurrentCulture);
@@ -197,7 +203,17 @@ internal static partial class FilletLimits
         bool varies = specs.Any(static s => s.EndRadius is not null) || specs.Any(s => s.Radius != specs[0].Radius);
         string size = varies ? $"reaching a radius of {asked}" : $"with a radius of {asked}";
         Shape[] shapes = [.. bends.Where(b => b.Above(radius) || radius > b.Said).Select(static b => b.Edge).DistinctBy(static e => e, ShapeHasher.Instance).Select(static e => (Shape)e)];
-        return Diagnostic.Error(FilletOperations.TooLarge, $"The fillet {size} is too large for {Edges(named)}: the most that fits is {most}, {what}.")
+        // Where a guard binds, not a proof, the message says what Kerf can confirm, not what fits (decision 6105; the owner,
+        // 7 December 2026): fillets past it can exist
+        string message = tightest.Judge?.Reason switch
+        {
+            WallReason.Overhang =>
+                $"The fillet {size} is larger than Kerf can confirm for {Edges(named)}: the largest it can confirm is {most}. Past it the ball's contact on the plane would lie beyond the edge's centre of curvature (a convex curve whose tightest radius is {least}) beside a face that overhangs the plane or curves back under it, where Kerf can't confirm that the fillet is right.",
+            WallReason.Unreached =>
+                $"The fillet {size} is larger than Kerf can confirm for {Edges(named)}: the largest it can confirm is {most}. Past it no ball touches both the plane and the face beside {them} before that face ends at a sharp edge, or the face lets no larger ball in.",
+            _ => $"The fillet {size} is too large for {Edges(named)}: the most that fits is {most}, {what}.",
+        };
+        return Diagnostic.Error(FilletOperations.TooLarge, message)
                          .WithShapes(shapes)
                          .WithValue(DiagnosticValue.Limit, limit);
     }

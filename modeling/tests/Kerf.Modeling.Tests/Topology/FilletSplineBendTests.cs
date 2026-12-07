@@ -146,10 +146,12 @@ public class FilletSplineBendTests
     }
 
     // Review 2's rolling-ball check: at points of the result's faces near the contour that lie on none of the original faces,
-    // the ball's centre p - r·n must be at distance r from the plane and from the nearest face along the contour
+    // the ball's centre p - r·n must be at distance r from the plane and from the nearest face along the contour (a sample on any
+    // original face is skipped: it isn't the fillet's)
     private static double BallError(Part original, Part made, double z, double r)
     {
-        var near = original.Faces().Where(o => o.Edges().Any(e => Math.Abs(e.StartPoint().Z - z) < 1e-6 && Math.Abs(e.EndPoint().Z - z) < 1e-6)).ToList();
+        var all = original.Faces().ToList();
+        var near = all.Where(o => o.Edges().Any(e => Math.Abs(e.StartPoint().Z - z) < 1e-6 && Math.Abs(e.EndPoint().Z - z) < 1e-6)).ToList();
         double worst = 0;
         foreach (var f in made.Faces())
         {
@@ -159,7 +161,7 @@ public class FilletSplineBendTests
                 for (int j = 1; j < 8; j++)
                 {
                     var p = f.PositionAt(i / 8.0, j / 8.0);
-                    if (f.DistanceTo(p) > 1e-7 || near.Min(o => o.DistanceTo(p)) < 1e-6)
+                    if (f.DistanceTo(p) > 1e-7 || all.Min(o => o.DistanceTo(p)) < 1e-6)
                         continue;
                     var c = p - f.NormalAt(i / 8.0, j / 8.0) * r;
                     worst = Math.Max(worst, Math.Max(Math.Abs(z - c.Z - r), Math.Abs(near.Min(o => o.DistanceTo(c)) - r)));
@@ -171,13 +173,14 @@ public class FilletSplineBendTests
     [Theory]
     [InlineData(5.0, 0.515, 0.5219)]
     [InlineData(8.5, 0.170, 0.1753)]
-    public void A_loft_pinched_below_its_top_is_judged_where_its_sections_cross(double pinchAt, double low, double high)
+    public void A_loft_pinched_below_its_top_is_refused_past_what_Kerf_can_confirm(double pinchAt, double low, double high)
     {
         // Review 1 of this lane: the outline lofted through itself pinched 3 in, at mid-height or near the top. Its wall overhangs
-        // the top (k 3.37 and 10.0 at the tightest point), and the planes square to the edge cross before they reach the ball's
-        // contact from ρ/k there, 0.5219 (0.1753), where the wall's own curvature is still mild: the judge said 1.971 (1.781), and
-        // ChFi3d built valid solids 12% off as rolling balls between, with the check on. The limit is ρ/k at the edge now, the less
-        // of it and the contact measured (decision 6103)
+        // the top (k 3.37 and 10.0 at the tightest point). Round 1's judge said 1.971 (1.781), and ChFi3d built valid solids 12%
+        // off as rolling balls from about 1, with the check on. The limit now is the guard's (decision 6105), ρ/k at the edge less
+        // the margin, 0.5219 (0.1753): what Kerf can confirm, not what fits. Review 2 built 0.5468 and 0.57 right with the check
+        // off (about 10% more, at mid-height) and up to 0.3 near the top, beside a pinch at 9.5 (4 times): the refusals at 1.01
+        // times and at 1.5 below are the guard's, and only 1.5 is known to be past what ChFi3d builds right
         Sketch Pinch() => pinchAt == 5.0 ? Outline(5, 17, 12).Moved(new Location(new Vector3D(0, 0, 5))) : Outline(5, 18, 13).Moved(new Location(new Vector3D(0, 0, 8.5)));
         IShape[] sections = pinchAt == 5.0
             ? [Outline(), Pinch(), Outline().Moved(new Location(new Vector3D(0, 0, 10)))]
@@ -223,5 +226,74 @@ public class FilletSplineBendTests
         Edge[] top = [.. TopAt(plate, 10).Where(e => e.GeomType != GeomType.Line)];
         Assert.Null(plate.Shape.FilletSizeLimit(top));
         Assert.True(plate.MaxFillet(top, 1e-3).IsFailure);
+    }
+
+    [Fact]
+    public void A_wall_split_across_a_smooth_seam_is_judged_as_one()
+    {
+        // Review 2 of this lane: a ruled draft lofted through a collinear section at 9.7, so its wall is one surface stored as two
+        // faces. Past about 0.3 the ball touches the lower face: round 2 refused there (0.333), where the base built 1 and 1.5 right.
+        // The contact search now carries on across the tangent seam (decision 6105), and the limit is the unsplit wall's
+        Part one = Loft(new IShape[] { Outline(), Outline(5, 19, 14).Moved(new Location(new Vector3D(0, 0, 10))) }, ruled: true).Value;
+        Part split = Loft(new IShape[] { Outline(), Outline(5, 19.03, 14.03).Moved(new Location(new Vector3D(0, 0, 9.7))), Outline(5, 19, 14).Moved(new Location(new Vector3D(0, 0, 10))) }, ruled: true).Value;
+        Edge Tightest(Part part) => TopAt(part, 10).Where(e => e.GeomType == GeomType.BSpline).OrderBy(e => part.Shape.FilletLimit([e]) ?? double.MaxValue).First();
+        double whole = one.Shape.FilletLimit([Tightest(one)])!.Value;
+        Edge seed = Tightest(split);
+        Assert.Equal(whole, split.Shape.FilletLimit([seed])!.Value, 1e-6);
+        foreach (double r in new[] { 1.0, 1.5 })
+        {
+            Result<Part> made = Fillet(split, seed, r);
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.True(BallError(split, made.Value, 10, r) < 1e-4);
+        }
+    }
+
+    // A rim of revolution about z, its top at 10, from a profile in the xz plane closed along the axis
+    private static Part Revolved(Curve side, double bottom, double top)
+    {
+        Curve profile = new Curve().Add([new Polyline(new Point3D(0, 0, 10), new Point3D(0, 0, 0), new Point3D(bottom, 0, 0)), side,
+                                         new Line(new Point3D(top, 0, 10), new Point3D(0, 0, 10))]).Value;
+        return Revolve(MakeFace(profile).Value, Axis.Z).Value;
+    }
+
+    [Theory]
+    [InlineData("spool", 8.367263, 6.0, 8.5, "closes to the centre")]
+    [InlineData("vase", 6.120603, 4.0, 6.3, "before that face ends at a sharp edge")]
+    public void A_wall_of_revolution_that_curves_back_is_judged_by_its_contact(string name, double limit, double builds, double refused, string why)
+    {
+        // Review 2: beside a wall of revolution about the plane's normal the ball's contact is the same all round, so the contact
+        // measured, closing to the axis, is exact (decision 6105), where round 2 also applied ρ/k at the edge and said 4.2857 and
+        // 2.8676. The spool's meridian is an arc through (10, 0), (8, 5), (10, 10): its centre (15.25, 5), radius 7.25, and the ball
+        // closes its contact at 205/24.5 = 8.367 by hand. The vase's ball, past its limit, would touch its side only below where
+        // that meets the base at a sharp edge, and ChFi3d built a valid solid 0.2 off as a ball there
+        Part part = name == "spool"
+            ? Revolved(new ThreePointArc(new Point3D(10, 0, 0), new Point3D(8, 0, 5), new Point3D(10, 0, 10)), 10, 10)
+            : Revolved(new Spline([new Point3D(6, 0, 0), new Point3D(8, 0, 4), new Point3D(6.5, 0, 7.5), new Point3D(7.5, 0, 10)]), 6, 7.5);
+        Edge rim = part.Edges().First(e => Math.Abs(e.StartPoint().Z - 10) < 1e-7 && e.GeomType == GeomType.Circle);
+        Assert.Equal(limit, part.Shape.FilletLimit([rim])!.Value, 1e-4);
+        Result<Part> made = Fillet(part, rim, builds);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(BallError(part, made.Value, 10, builds) < 1e-4);
+        Result<Part> past = Fillet(part, rim, refused);
+        Assert.True(past.IsFailure);
+        Assert.Contains(why, past.Error!.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(3.0)]
+    [InlineData(-3.0)]
+    public void A_sphere_cut_off_its_centre_takes_a_ball_to_half_its_radius_and_height(double h)
+    {
+        // A ball inside a sphere of radius R, under a plane h above its centre, touches both only up to (R + h)/2, where its
+        // contact on the plane closes to the axis. Round 1 took a sphere's limit as its radius and ρ/k (R + h), both past that
+        // (ChFi3d failed loudly between); a sphere goes to the judge now, as a wall of revolution (decision 6105)
+        Part cap = new Sphere(10) - new Box(40, 40, 40, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(0, 0, h)));
+        Edge rim = cap.Edges().First(e => e.GeomType == GeomType.Circle);
+        double truth = (10 + h) / 2;
+        Assert.InRange(cap.Shape.FilletLimit([rim])!.Value, truth * (1 - 2e-5), truth);
+        Result<Part> made = Fillet(cap, rim, 0.98 * truth);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(BallError(cap, made.Value, h, 0.98 * truth) < 1e-4);
+        Assert.True(Fillet(cap, rim, 1.02 * truth).IsFailure);
     }
 }

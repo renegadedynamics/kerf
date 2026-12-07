@@ -495,9 +495,12 @@ public class GalleryTests(ITestOutputHelper output)
         Assert.Contains("the most that fits is 0.322495458", refused.Error.Message, StringComparison.Ordinal);
     }
 
-    // build123d's cab, its plan's corners 1, extruded 7 leaning 0.15 forward: its front wall overhangs the top by atan 0.15, so at
-    // the front corners k = tan(98.53°/2) = 1.161 and no ball of more than 1/1.161 rolls round the arcs of 1. OCCT built the top's
-    // fillet of 1 valid and 0.038 off as a rolling ball; Kerf's port has corners of 1.2 (limit 1.0334), its fillet right to 1e-5
+    // build123d's cab, its plan's corners 1, extruded 7 leaning 0.15 forward. Its wall is an oblique cylinder whose section square
+    // to its rulings is an ellipse of semi-axes 1 and 1/√1.0225; the balls' centres are its inward offset, which cusps where r
+    // reaches that ellipse's least radius of curvature, 1/1.0225 = 0.977995 (review 2 of the spline-bends lane): no fillet of 1
+    // is there, and OCCT built one valid and 0.038 off as a rolling ball. Kerf refuses it at its guard, 0.861178808, what it can
+    // confirm (decision 6105: the front wall overhangs the top by 8.53°, k 1.161, and ρ/k is 0.8612), not what fits: ChFi3d
+    // builds 0.87 to 0.975 right. The port's corners of 1.2 take the fillet of 1 (guard 1.0334, truth 1.1736), right to 1e-5
     [Fact]
     public void ToyTrucks_cab_as_build123d_gives_it_is_refused_at_its_tops_fillet()
     {
@@ -506,12 +509,14 @@ public class GalleryTests(ITestOutputHelper output)
         var top = cab.Edges().GroupBy(Axis.Z)[^1].GroupBy(Axis.X).Skip(1).SelectMany(g => g).ToList();
         var refused = Fillet(cab, top, 1);
         Assert.Equal(ModelingDiagnostics.FilletFailed, refused.Error!.Code);
-        Assert.Contains("the most that fits is 0.861178808", refused.Error.Message, StringComparison.Ordinal);
+        // The guard's figure, said as what Kerf can confirm; the true limit is 0.977995
+        Assert.Contains("the largest it can confirm is 0.861178808", refused.Error.Message, StringComparison.Ordinal);
         Assert.True(Fillet(cab, top, 0.86).IsSuccess);
 
         Sketch widened = Split(new RectangleRounded(16, 16, 1.2), Plane.YZ).Value;
         Part port = Extrude(widened, 7, new ExtrudeOptions { Direction = new Vector3D(0, 0.15, 1) }).Value;
         var portTop = port.Edges().GroupBy(Axis.Z)[^1].GroupBy(Axis.X).Skip(1).SelectMany(g => g).ToList();
+        // The guard's figure at corners of 1.2 (the truth, 1.1736, is the ellipse's 1.2/1.0225)
         Assert.InRange(port.Shape.FilletLimit(portTop)!.Value, 1.0334, 1.0335);
         Assert.True(Fillet(port, portTop, 1).IsSuccess);
     }
