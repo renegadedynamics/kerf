@@ -104,6 +104,7 @@ public sealed record Kerf.Exchange.ReadLimits : IEquatable<ReadLimits>
 public static class Kerf.Exchange.Step
   public static DiagnosticCode EntitySkipped { get; }
   public static DiagnosticCode InvalidFace { get; }
+  public static DiagnosticCode NothingDone { get; }
   public static DiagnosticCode UnitMissing { get; }
   public static DiagnosticCode UnitUnnamed { get; }
   public static DiagnosticCode UnitsMixed { get; }

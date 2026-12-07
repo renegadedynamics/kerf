@@ -109,7 +109,10 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   (with which limit), `exchange.unsupported-schema`; skipped entities are warnings (`exchange.entity-skipped`) with
   their STEP ids in the message (made since decision 2308: entities whose data failed its checks, an unresolved
   reference among them, or whose translation failed; the first eight ids and the first failure's text; and, where nothing
-  else was read, that the model is empty, decision 2315). Faces the STEP reader may have read wrongly are checked
+  else was read, that the model is empty, decision 2315). A STEP read that gives no shape at all, no face, edge or
+  vertex, from data that parsed fails with `exchange.nothing-done` (`Step.NothingDone`), saying why: no product or shape
+  representation, every entity of a type the reader doesn't support, or every root giving nothing, how many and of what
+  kinds; the warnings come with it (decision 13501). A read that gives some shapes succeeds with its warnings. Faces the STEP reader may have read wrongly are checked
   (decision 2314): those the healing reported on, those with a vertex off its edge's curve by more than the file's
   uncertainty and those bounded by two edges or fewer, slivers (decision 2427), as `Validate` checks a face; an invalid one is a warning (`exchange.invalid-face`) with how many faces and
   the STEP ids of the faces they were read from, on a read that still succeeds. `Step.InvalidFace` and

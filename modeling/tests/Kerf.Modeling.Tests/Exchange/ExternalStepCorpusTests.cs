@@ -381,10 +381,11 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     /// <summary>
-    /// The skipped-entity warning ends "Nothing else was read: the model is empty" when no vertex was read; NIST's FTC-08
-    /// "-tg" file read 273 tessellated faces (which have no vertices) and was told it was empty.
+    /// The skipped-entity warning ended "Nothing else was read: the model is empty" when no vertex was read; NIST's FTC-08
+    /// "-tg" file read 273 tessellated faces (which have no vertices) and was told it was empty. A model is empty where it
+    /// holds no face, edge or vertex (the kernel's decision 13501), and an empty one is now a failure.
     /// </summary>
-    [Fact(Skip = "Open: \"the model is empty\" is said of a model of tessellated faces, which has no vertices; DataExchange Exchange/Step.cs SkippedEntities")]
+    [Fact]
     public void ATessellatedModelIsNotCalledEmpty()
     {
         Result<ModelShape> read = Importers.ImportStep(Corpus("tessellated-skipped.stp"));

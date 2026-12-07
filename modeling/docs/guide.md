@@ -1004,7 +1004,10 @@ takes an `ImportOptions` (the `ImportLimits`, and for STEP a `Name` for the data
 token last. A missing folder or file is `DirectoryNotFoundException` or `FileNotFoundException`, as everywhere in .NET;
 data past the limits (size, nesting) fails with `exchange.limit-exceeded`. A STEP import that had to leave entities out, a
 reference to something that isn't in the file say, succeeds with a warning in its `Diagnostics`
-(`exchange.entity-skipped`) that names them, and says so if nothing else was read.
+(`exchange.entity-skipped`) that names them. One that reads nothing at all, from data that parsed (no product or shape
+representation in it, every entity of a type Kerf doesn't support, or every part lost), fails with
+`exchange.nothing-done` (the kernel's `Step.NothingDone`), saying which, with that warning beside it: an empty model is
+never a success (since 0.10).
 
 A STEP import checks the faces it may have read wrongly: those its healing changed (a seam added, a wire reversed, an
 edge fixed), those with a vertex off its edge's curve, and slivers bounded by two edges or fewer. Where one is invalid, the import succeeds with the warning
