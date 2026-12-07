@@ -198,6 +198,17 @@ public static class BooleanOperations
     // the circle it touches, has its B-spline sections at 30 times; OCCT #245's sphere, turned, had one at 17,500 times
     private const double Approximated = 300;
 
+    // The largest tolerance of a shape's edges, 0 for none
+    private static double EdgesTolerance(Shape shape)
+    {
+        double largest = 0;
+        for (var edges = new Engine.Topology.Explorer(shape, ShapeType.Edge); edges.More(); edges.Next())
+        {
+            largest = Math.Max(largest, Engine.Topology.Brep.Tool.Tolerance(Engine.Topology.ShapeCasts.Edge(edges.Current())));
+        }
+        return largest;
+    }
+
     // The most of a result's size a vertex grown by a first attempt's crossings may reach in one made with its spheres turned
     private const double SizeOfVertex = 1e-5;
 
@@ -746,12 +757,41 @@ public static class BooleanOperations
             || (options is { CheckResult: false } && !built.Shape.Validate().IsValid)
             || Grown(arguments, tools, built.Shape, Vertices(grown ?? first))
             || (grown is { } grownFirst && !WithinTolerance(grownFirst, built.Shape))
+            || !Consistent(rule, turned.Arguments, turned.Tools, built.Shape, options, cancellationToken)
             || BooleanVolumes.CheckAgain(rule, arguments, tools, built.Shape, options?.FuzzyValue ?? 0) is not null)
         {
             return null;
         }
         return Result<Built<Shape>>.Success(new Built<Shape>(built.Shape, turned.History.Then(built.History)), [.. result.Diagnostics,
             Diagnostic.Warning(BuiltWithSpheresTurned, "This Boolean was made with its inputs' spheres turned, their poles and seams away from where the inputs cross: made as given, it was wrong, or its tolerance grew over a pole. Its spherical faces have new seams and poles, so edges and vertices on them differ from the inputs': an edge may be split where a new seam crosses it.")]);
+    }
+
+    // Whether a result made with the spheres turned agrees with another Boolean of the same turned inputs, by their volumes (a
+    // union and a difference from the common, a common from the difference), to a tenth of what the inputs' tolerance over
+    // their faces holds (decision 5901): the two share their intersections, and right they agree far closer (spheres 1e-5 apart
+    // to 1e-11). A ball in a torus's tube 1e-5 off its circle, turned, was cut right and fused 60% of the difference out. One
+    // more Boolean, only where a turned result is about to be kept; one of several on a side isn't asked
+    private static bool Consistent(BooleanVolumeRule rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result,
+                                   BooleanOptions? options, CancellationToken cancellationToken)
+    {
+        if (arguments.Count != 1 || tools.Count != 1)
+        {
+            return true;
+        }
+        BooleanOperation other = rule == BooleanVolumeRule.Common ? new EngineCut() : new EngineCommon();
+        other.SetTools(List(tools, nameof(tools)));
+        Result<Built<Shape>> made = Run((BuilderAlgo)other, arguments, (options ?? BooleanOptions.Default) with { CheckResult = false }, null, cancellationToken);
+        if (!made.TryGetValue(out Built<Shape>? built) || built is null)
+        {
+            return false;
+        }
+        double a = BooleanVolumes.VolumeOf(arguments[0]), b = BooleanVolumes.VolumeOf(tools[0]);
+        double r = MeasureOperations.VolumeOrNaN(result, SameVolumeMeasured);
+        double o = built.Shape.Children.Any() ? MeasureOperations.VolumeOrNaN(built.Shape, SameVolumeMeasured) : 0;
+        double expected = rule == BooleanVolumeRule.Fuse ? a + b - o : a - o;
+        double band = Math.Max(BooleanVolumes.LargestTolerance(arguments, tools, null), Kerf.Geometry.Tolerances.Confusion)
+                      * (MeasureOperations.AreaOrNaN(arguments[0], SameVolumeMeasured) + MeasureOperations.AreaOrNaN(tools[0], SameVolumeMeasured));
+        return Math.Abs(r - expected) <= 0.1 * band + SameVolumeMeasured.Tolerance * (a + b);
     }
 
     // Whether a result's volume is a first one's to within what the first's largest tolerance over its faces holds: the band a
@@ -918,11 +958,12 @@ public static class BooleanOperations
             // them (a cut sphere's right common 1e-3 along z, 30 from the object's volume, is more than 1e-4 over its faces), which the check's points, a grid on each face, can miss where the
             // difference is a thin sliver of one face (a ball 0.01 along a torus's tube it fills; a filleted box 1e-5 along its
             // diagonal; decision 5903)
-            // Nor may it grow past ten times itself: the check can't see past such a tolerance, and a fuzzy value of 1e-4 cut a torus
-            // by a ball in its tube, 1e-4 along it, with a vertex of 0.157 and the ball's sliver past the tube lost
+            // Nor may its edges grow past ten times it: the check can't see past such a tolerance, and a fuzzy value of 1e-4 cut a
+            // torus by a ball in its tube, 1e-4 along it, with edges of 0.157 and the ball's sliver past the tube lost. Its vertices
+            // may: OCCT #245's right cut, made with 1e-4, has its edges at 5e-6 and a vertex of 1.11
             if (!result.TryGetValue(out Built<Shape>? built) || BooleanVolumes.CheckAgain(rule, arguments, tools, built.Shape, options.FuzzyValue) is not null
                 || BooleanVolumes.ClaimsInside(rule, arguments, tools, built.Shape, fuzzy)
-                || Validity.LargestTolerance(built.Shape) > TurnedSpheres.Band * (fuzzy + tolerance))
+                || EdgesTolerance(built.Shape) > TurnedSpheres.Band * (fuzzy + tolerance))
             {
                 continue;
             }
