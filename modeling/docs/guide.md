@@ -96,6 +96,28 @@ Result<Part> checkedHull = MakeConvexPolyhedron(points);   // modeling.hull-fail
 Part plate = new Box(100, 60, 5) - new GridLocations(40, 40, 3, 2) * new Cylinder(3, 5);   // six holes
 ```
 
+**Sections for a smooth loft: one parametrisation for all.** A smooth `Loft` makes its sections compatible by merging
+their knots, so each section's knots become every section's. A spline through points is parametrised by chord length
+unless you give it parameters (`Spline` and `MakeSpline` always are; `Edge.MakeSpline` takes `parameters`), so sections
+sampled differently each get knots of their own, and the loft's surface carries all of them: 28 sections of 72 points
+made a surface with 1,136 knots round it, where the same points at shared parameters made 73. Nothing fails or warns,
+and the shape is the same to within a hair, but everything done with the loft afterwards (measuring it, cutting it,
+sectioning or meshing it) is ten to twenty times slower. Interpolate every section through the same number of points at
+the same parameters, `i / n`:
+
+```csharp
+// The same count of points in every section; a closed section takes n + 1 parameters, the last of them 1
+Sketch Section(IReadOnlyList<Point3D> points)
+{
+    int n = points.Count;
+    var parameters = Enumerable.Range(0, n + 1).Select(i => (double)i / n).ToList();
+    return MakeFace([Edge.MakeSpline(points, periodic: true, parameters: parameters)]).Value;
+}
+```
+
+A section of several edges (an outline with corners) does the same edge by edge: each edge through the same number of
+points in every section, at `i / (m - 1)` for m points.
+
 **A loft you control: `ControlledLoft`.** Beside `Loft`, which stays the default, `ControlledLoft(sections, options)`
 joins the points you name and leaves its ends as you ask. `LoftOptions.Connectors` join a point of one section to a
 point of the next (`SectionPoint.Vertex(i)`, counted in the wire's own order, or `SectionPoint.Near(point)`), and
