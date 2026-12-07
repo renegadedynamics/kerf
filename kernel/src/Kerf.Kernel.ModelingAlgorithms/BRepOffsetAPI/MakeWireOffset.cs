@@ -170,19 +170,21 @@ internal class MakeWireOffset : MakeShape
     }
 
     // The wire as the face made of it on the plane of spine would hold it: reversed where it is closed and leaves the
-    // plane's infinite point inside (it runs clockwise), as the face maker's inside check and the restrictor turn it
-    private static Wire AsFaceWire(in Face spine, in Wire wire)
+    // plane's infinite point inside (it runs clockwise), as the face maker's inside check and the restrictor turn it; an
+    // open wire as it is for an open result, and none for a closed one, which lies round it on both sides
+    private static Wire? AsFaceWire(in Face spine, in Wire wire, bool isOpenResult)
     {
+        Exploration.Vertices(wire, out Vertex first, out Vertex last);
+        if (!(wire.ClosedFlag || first.IsSame(last)))
+        {
+            return isOpenResult ? wire : null;
+        }
         Face face = ShapeCasts.Face(spine.EmptyCopied());
         face.Orient(Forward);
         new BrepBuilder().Add(face, wire);
-        Exploration.Vertices(wire, out Vertex first, out Vertex last);
-        if ((wire.ClosedFlag || first.IsSame(last))
-            && new FClass2d(face, global::Kerf.Engine.Foundation.Precision.PConfusion()).PerformInfinitePoint() != Out)
-        {
-            return ShapeCasts.Wire(wire.Reversed());
-        }
-        return wire;
+        return new FClass2d(face, global::Kerf.Engine.Foundation.Precision.PConfusion()).PerformInfinitePoint() != Out
+            ? ShapeCasts.Wire(wire.Reversed())
+            : wire;
     }
 
     private static void BuildDomains(ref Face myFace,
@@ -214,10 +216,12 @@ internal class MakeWireOffset : MakeShape
         // were the first added, as when the face is made of it: an open wire as it is, a closed one as it bounds a
         // finite face. OCCT reversed nothing there, so the left and right domains were the same and the offset's sign
         // was lost: an open result went to one side for both signs, and a closed one was on the wrong side for one of
-        // them (decision 6006)
-        wire2 = anExp.More() ? anExp.Current() : AsFaceWire(myFace, ShapeCasts.Wire(wire1));
-        if ((wire1.Orientation == wire2.Orientation && isPositive)
-            || (wire1.Orientation == global::Kerf.Engine.Topology.TopAbs.Complement(wire2.Orientation) && !isPositive))
+        // them (decision 6006). A closed result round an open wire lies on both its sides, so there OCCT's way is kept
+        Wire? asFace = anExp.More() ? null : AsFaceWire(myFace, ShapeCasts.Wire(wire1), myIsOpenResult);
+        wire2 = anExp.More() ? anExp.Current() : asFace is { } own ? own : new Shape();
+        if (!wire2.IsNull
+            && ((wire1.Orientation == wire2.Orientation && isPositive)
+                || (wire1.Orientation == global::Kerf.Engine.Topology.TopAbs.Complement(wire2.Orientation) && !isPositive)))
         {
             NCollection_List<Shape> lWires = new();
             NCollection_List<Shape>.Iterator itl1 = new();
