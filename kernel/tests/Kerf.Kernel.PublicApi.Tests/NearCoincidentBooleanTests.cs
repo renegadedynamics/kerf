@@ -133,18 +133,50 @@ public class NearCoincidentBooleanTests
         }
     }
 
-    // The turned spheres' faces stand for the faces given: a face of the first sphere is modified into the result's faces
-    [Fact]
-    public void A_Boolean_made_with_its_spheres_turned_keeps_its_history()
+    // The turned spheres' history stands for the shapes given: every face, edge and vertex of both inputs is in the result, or
+    // modified into shapes of the result, or removed, as the old seams and poles are, gone with the turning; none is left
+    // unaccounted for (decision 5901)
+    [Theory]
+    [InlineData(1e-3, 'x', false)]
+    [InlineData(1e-4, 'y', false)]
+    [InlineData(1e-3, 'x', true)]
+    public void A_Boolean_made_with_its_spheres_turned_keeps_its_history(double d, char along, bool cutByPlane)
     {
-        Shape a = Sphere(100, new Vector3D(0, 0, 0)), b = Sphere(100, new Vector3D(1e-3, 0, 0));
-        Result<Built<Shape>> cut = BooleanOperations.Cut([a], [b]);
-        Assert.Contains(cut.Diagnostics, w => w.Code == BooleanOperations.BuiltWithSpheresTurned);
-        Shape face = a.Explore<Face>().First();
-        IReadOnlyList<Shape> images = cut.Value.History.Modified(face);
-        Assert.NotEmpty(images);
-        Assert.All(images, image => Assert.Contains(cut.Value.Shape.Explore<Face>(), f => ((Shape)f).IsSame(image)));
-        Assert.False(cut.Value.History.IsRemoved(face));
+        Shape a = Sphere(100, new Vector3D(0, 0, 0));
+        if (cutByPlane)
+        {
+            a = BooleanOperations.Cut([a], [Solid.Box(new Point3D(-200, -200, 50), new Point3D(200, 200, 200)).Value.Shape]).Value.Shape;
+        }
+        Shape b = a.Transformed(Transform3D.Translation(along == 'x' ? new Vector3D(d, 0, 0) : new Vector3D(0, d, 0))).Value.Shape;
+        foreach (Result<Built<Shape>> made in new[] { BooleanOperations.Cut([a], [b]), BooleanOperations.Fuse([a], [b]) })
+        {
+            Assert.Contains(made.Diagnostics, w => w.Code == BooleanOperations.BuiltWithSpheresTurned);
+            Shape result = made.Value.Shape;
+            ShapeHistory history = made.Value.History;
+            var inResult = result.Explore<Face>().Select(static f => (Shape)f).Concat(result.Explore<Edge>().Select(static e => (Shape)e))
+                .Concat(result.Explore<Vertex>().Select(static v => (Shape)v)).ToList();
+            int removed = 0;
+            foreach (Shape input in new[] { a, b })
+            {
+                foreach (Shape given in input.Explore<Face>().Select(static f => (Shape)f).Concat(input.Explore<Edge>().Select(static e => (Shape)e))
+                             .Concat(input.Explore<Vertex>().Select(static v => (Shape)v)))
+                {
+                    if (history.IsRemoved(given))
+                    {
+                        removed++;
+                        continue;
+                    }
+                    IReadOnlyList<Shape> images = history.Modified(given);
+                    if (images.Count == 0)
+                    {
+                        Assert.True(inResult.Exists(s => s.IsSame(given)), $"{given.Type} unaccounted for");
+                        continue;
+                    }
+                    Assert.All(images, image => Assert.True(inResult.Exists(s => s.IsSame(image)), $"{given.Type}'s image isn't in the result"));
+                }
+            }
+            Assert.True(removed > 0);
+        }
     }
 
     // Spheres whose poles lie away from the other input, or which only touch it, are made as given: a block cut by a ball at its

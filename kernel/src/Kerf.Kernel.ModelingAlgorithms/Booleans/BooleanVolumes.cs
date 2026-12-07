@@ -141,13 +141,26 @@ public static class BooleanVolumes
     /// <param name="tools">Its tools.</param>
     /// <param name="result">What it made.</param>
     /// <param name="fuzzyValue">Its fuzzy value, which widens the margin.</param>
-    public static Diagnostic? Check(BooleanVolumeRule rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double fuzzyValue = 0)
+    public static Diagnostic? Check(BooleanVolumeRule rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double fuzzyValue = 0) =>
+        Checked(rule, arguments, tools, result, fuzzyValue, remade: false);
+
+    /// <summary>
+    /// <see cref="Check(BooleanVolumeRule, IReadOnlyList{Shape}, IReadOnlyList{Shape}, Shape, double)"/> of a result made again:
+    /// judged by its inputs' tolerances alone, not by any tolerance its own making grew (decision
+    /// 5903). A retry with a fuzzy value as large as two near-coincident inputs' offset made them one solid, its tolerance grew to
+    /// that, and a check that took the result's tolerance for its margin let through a common of the whole first input.
+    /// </summary>
+    internal static Diagnostic? CheckAgain(BooleanVolumeRule rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double fuzzyValue) =>
+        Checked(rule, arguments, tools, result, fuzzyValue, remade: true);
+
+    private static Diagnostic? Checked(BooleanVolumeRule rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double fuzzyValue,
+                                       bool remade)
     {
         try
         {
             // A result that passes every other proof can still hold a shell that bounds nothing (decision 9602), asked last so
             // what the others say of a result is as it was
-            return Checked(rule, arguments, tools, result, fuzzyValue) ?? Membrane(rule, arguments, tools, result);
+            return Judged(rule, arguments, tools, result, fuzzyValue, remade) ?? Membrane(rule, arguments, tools, result);
         }
         catch (UnconfirmedMeasureException e)
         {
@@ -161,7 +174,8 @@ public static class BooleanVolumes
         }
     }
 
-    private static Diagnostic? Checked(BooleanVolumeRule rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double fuzzyValue)
+    private static Diagnostic? Judged(BooleanVolumeRule rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double fuzzyValue,
+                                      bool remade)
     {
         KernelArgumentNullException.ThrowIfNull(arguments);
         KernelArgumentNullException.ThrowIfNull(tools);
@@ -180,7 +194,7 @@ public static class BooleanVolumes
         }
         var outcome = new Measure();
         outcome.Add(result);
-        var shared = new Shared(arguments, tools, result);
+        var shared = new Shared(arguments, tools, result, remade);
         // A common that made nothing breaks no rule of volume, so nothing need be measured: only a point in both can prove it wrong
         if (rule == BooleanVolumeRule.Common && outcome.Count == 0)
         {
@@ -560,8 +574,9 @@ public static class BooleanVolumes
         List<(Face Face, Side Other, bool IsArgument)> shallow = [];
 
         // A point of an input the result says is inside the other, outside the other by more than ten times the inputs'
-        // tolerances, proves the claim false; where the result holds it on its boundary, it must be outside the other by more
-        // than the result's tolerance too, so a right result whose tolerance grew isn't refused (decision 5602)
+        // tolerances, proves the claim false, wherever the result holds it: the claim is decided by the inputs alone (decision
+        // 5602). Decision 5602 excused a point the result held on its boundary up to the result's own tolerance, which a vertex
+        // grown to 1.2e-3 or a fuzzy value as large as the inputs' offset made as large as the claim's error (decision 5903)
         bool Fine(in Point3D point, Side other, bool onResult)
         {
             if (fineDepth < 0)
@@ -569,7 +584,7 @@ public static class BooleanVolumes
                 BoundingBox both = shared.Argument.Box.Union(shared.Tool.Box);
                 fineDepth = MarginOfTolerance * (shared.InputTolerance + fuzzyValue) + ContainedFloor * both.Min.DistanceTo(both.Max);
             }
-            return other.Deep(point, onResult ? Math.Max(fineDepth, shared.ResultTolerance) : fineDepth) && (empty || onResult || result.Deep(point, fineDepth));
+            return other.Deep(point, fineDepth) && (empty || onResult || result.Deep(point, fineDepth));
         }
 
         Diagnostic Wrong() => Diagnostic.Error(DiagnosticCode.InvalidResult, $"The {Name(rule)}'s result is wrong: {(claimed ? shared.ClaimOf(rule, claimedIsArgument) + ", but " : "")}{said}.");
@@ -1811,7 +1826,7 @@ public static class BooleanVolumes
     // What one check has learnt of its shapes, each part made when a question first needs it and kept for the questions after
     // (unit 13K): a classifier fills its trees on its first point, about 3 ms on the door, and validating an input is a check of
     // the whole shape, so a check asking several questions of one input and one tool makes each once. One check's, on its thread
-    private sealed class Shared(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
+    private sealed class Shared(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, bool remade)
     {
         private Classified? _argument, _tool, _result;
         private ResultBoundary? _boundary;
@@ -1837,12 +1852,17 @@ public static class BooleanVolumes
 
         public ResultBoundary Boundary => _boundary ??= new ResultBoundary(result);
 
+        // The result's own largest tolerance: what a point must be clear of to be judged against it, and, where its inputs don't
+        // explain it, what makes the check refuse as unable to tell (decisions 1924, 5903)
         public double ResultTolerance => _resultTolerance >= 0 ? _resultTolerance : _resultTolerance = new ShapeToleranceAnalysis().Tolerance(result, 1);
 
         // The inputs' largest tolerance, without the result's
         public double InputTolerance => _inputTolerance >= 0 ? _inputTolerance : _inputTolerance = BooleanVolumes.LargestTolerance(arguments, tools, null);
 
-        public double LargestTolerance =>_largestTolerance >= 0 ? _largestTolerance : _largestTolerance = BooleanVolumes.LargestTolerance(arguments, tools, result);
+        // The largest tolerance, the result's too, that widens the margins and depths: for a result made again, its inputs' alone,
+        // not one its own making grew (decision 5903)
+        public double LargestTolerance => _largestTolerance >= 0 ? _largestTolerance
+            : _largestTolerance = remade ? InputTolerance : BooleanVolumes.LargestTolerance(arguments, tools, result);
 
         public bool Trustworthy => _trustworthy ??= BooleanVolumes.Trustworthy(arguments) && BooleanVolumes.Trustworthy(tools);
 

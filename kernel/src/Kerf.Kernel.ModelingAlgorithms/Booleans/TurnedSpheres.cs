@@ -154,7 +154,7 @@ internal static class TurnedSpheres
     private sealed class Others
     {
         private readonly List<(Face Face, BoundingBox Box)> _faces = [];
-        private readonly List<Edge> _edges = [];
+        private readonly List<(Edge Edge, BoundingBox Box)> _edges = [];
         private readonly List<Point3D> _vertices = [];
         private readonly IntersectionContext _context = new();
 
@@ -179,7 +179,7 @@ internal static class TurnedSpheres
                     Edge edge = ShapeCasts.Edge(edges.Current());
                     if (seen.Add(edge) && !Tool.Degenerated(edge))
                     {
-                        _edges.Add(edge);
+                        _edges.Add((edge, edges.Current().BoundingBox()));
                     }
                 }
                 for (var vertices = new Explorer(shape, ShapeType.Vertex); vertices.More(); vertices.Next())
@@ -211,8 +211,12 @@ internal static class TurnedSpheres
             {
                 nearest = Math.Min(nearest, vertex.DistanceTo(point));
             }
-            foreach (Edge edge in _edges)
+            foreach ((Edge edge, BoundingBox box) in _edges)
             {
+                if (box.IsEmpty || Outside(box, point) >= nearest)
+                {
+                    continue;
+                }
                 var projector = _context.ProjPC(edge);
                 projector.Perform(point);
                 if (projector.NbPoints() > 0)
@@ -752,6 +756,34 @@ internal static class TurnedSpheres
             reshape.Replace(old, made);
         }
         reshape.Replace(face, copy);
+
+        // The old seam and poles are gone from the solid, which their history says: each seam and degenerate edge, and each pole's
+        // vertex that no other edge of the face ends at
+        var kept = new HashSet<Shape>(ShapeHasher.Instance);
+        foreach (Edge use in uses)
+        {
+            for (var ends = new Explorer(use, ShapeType.Vertex); ends.More(); ends.Next())
+            {
+                kept.Add(ends.Current());
+            }
+        }
+        var gone = new HashSet<Shape>(ShapeHasher.Instance);
+        for (var edges = new Explorer(face, ShapeType.Edge); edges.More(); edges.Next())
+        {
+            Edge edge = ShapeCasts.Edge(edges.Current());
+            if (uses.Any(u => u.IsSame(edge)) || !gone.Add(edge))
+            {
+                continue;
+            }
+            reshape.Remove(edge.Oriented(Orientation.Forward));
+            for (var ends = new Explorer(edge, ShapeType.Vertex); ends.More(); ends.Next())
+            {
+                if (!kept.Contains(ends.Current()) && gone.Add(ends.Current()))
+                {
+                    reshape.Remove(ends.Current().Oriented(Orientation.Forward));
+                }
+            }
+        }
         return true;
     }
 
