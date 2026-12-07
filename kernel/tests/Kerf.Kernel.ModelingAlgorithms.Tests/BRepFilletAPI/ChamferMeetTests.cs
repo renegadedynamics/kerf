@@ -444,33 +444,33 @@ public class ChamferMeetTests
         Assert.Equal(29, made.AllFaces().Length);
         Assert.Null(EdgeCrossings.Problem(loft, made, "The chamfer's result", FilletOperations.SelfIntersecting));
 
-        // Each contact line (an edge of the result on the loft's faces, off its edges) lies at the length from the loft's
-        // nearest edge, sampled away from the corners, where another edge is nearer
-        Compound loftEdges = new();
-        var builder = new BrepBuilder();
-        builder.MakeCompound(ref loftEdges);
-        foreach (Edge e in loft.AllEdges())
-        {
-            builder.Add(loftEdges, e);
-        }
-        double furthest = 0;
+        // Each contact line (an edge of the result on the loft's faces, off its edges) lies at the length from the loft edge it
+        // chamfers: sampled where that edge is nearer than any other by 0.02 or more and 0.3 or more from its ends, so away
+        // from the corners, where the patches run into the vertex, each sample within 1e-4 of the length, from below as
+        // from above (review 1)
+        Edge[] loftEdges = [.. loft.AllEdges()];
+        int sampled = 0;
         foreach (Edge e in made.AllEdges())
         {
             Assert.True(e.TryGetCurve(out Curve3D? c, out Interval r));
-            double[] at = new double[9];
-            bool contact = true;
-            for (int k = 1; k < 10 && contact; k++)
+            for (int k = 1; k < 10; k++)
             {
                 Vertex v = new MakeVertex(c!.Value(r.Min + (r.Max - r.Min) * k / 10)).Vertex();
-                at[k - 1] = new DistanceShapeShape(loftEdges, v).Value();
-                contact = new DistanceShapeShape(loft, v).Value() <= 1e-6 && at[k - 1] >= 1e-3;
-            }
-            if (contact)
-            {
-                furthest = Math.Max(furthest, at.Max());
+                if (new DistanceShapeShape(loft, v).Value() > 1e-6)
+                {
+                    break; // not on the loft: a chamfer face's edge
+                }
+                (double Distance, Edge Edge)[] toEdges = [.. loftEdges.Select(le => (new DistanceShapeShape(le, v).Value(), le)).OrderBy(t => t.Item1)];
+                if (toEdges[0].Distance < 1e-3 || toEdges[1].Distance - toEdges[0].Distance < 0.02
+                    || toEdges[0].Edge.AllVertices().Any(end => new DistanceShapeShape(end, v).Value() < 0.3))
+                {
+                    continue; // on a loft edge itself, or near a corner: another edge as near, or the chamfered edge's end
+                }
+                Assert.InRange(toEdges[0].Distance, length - 1e-4, length + 1e-4);
+                sampled++;
             }
         }
-        Assert.InRange(furthest, length, length + 1e-4);
+        Assert.True(sampled > 100, $"{sampled} samples on the contact lines");
     }
 
     // Near 0.01 the loft's fuse ran 36 to 82 s and its pieces still weren't a chamfer (unit 15Y, decisions 2182 and 2183).
