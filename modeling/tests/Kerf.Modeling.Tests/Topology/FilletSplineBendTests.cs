@@ -18,23 +18,21 @@ public class FilletSplineBendTests
     // The review's least radius, by 20,000 samples of each corner (never below the true one), and the kernel's to nine places
     private const double Least = 1.756903081;
 
-    private static Curve Corner(double cx, double cy, double a0)
+    private static Curve Corner(double cx, double cy, double a0, double rho = 5)
     {
-        const double rho = 5;
         var points = Enumerable.Range(0, 5).Select(i => { double t = (a0 + 90.0 * i / 4) * Math.PI / 180; return new Point3D(cx + rho * Math.Cos(t), cy + rho * Math.Sin(t), 0); }).ToList();
         double t0 = a0 * Math.PI / 180, t1 = (a0 + 90) * Math.PI / 180;
         return new Spline(points, [new Vector3D(-Math.Sin(t0), Math.Cos(t0), 0), new Vector3D(-Math.Sin(t1), Math.Cos(t1), 0)]);
     }
 
-    private static Sketch Outline()
+    private static Sketch Outline(double rho = 5, double x = 20, double y = 15)
     {
-        const double rho = 5, x = 20, y = 15;
         Curve[] curves =
         [
-            new Line(new Point3D(-x + rho, -y, 0), new Point3D(x - rho, -y, 0)), Corner(x - rho, -y + rho, -90),
-            new Line(new Point3D(x, -y + rho, 0), new Point3D(x, y - rho, 0)), Corner(x - rho, y - rho, 0),
-            new Line(new Point3D(x - rho, y, 0), new Point3D(-x + rho, y, 0)), Corner(-x + rho, y - rho, 90),
-            new Line(new Point3D(-x, y - rho, 0), new Point3D(-x, -y + rho, 0)), Corner(-x + rho, -y + rho, 180),
+            new Line(new Point3D(-x + rho, -y, 0), new Point3D(x - rho, -y, 0)), Corner(x - rho, -y + rho, -90, rho),
+            new Line(new Point3D(x, -y + rho, 0), new Point3D(x, y - rho, 0)), Corner(x - rho, y - rho, 0, rho),
+            new Line(new Point3D(x - rho, y, 0), new Point3D(-x + rho, y, 0)), Corner(-x + rho, y - rho, 90, rho),
+            new Line(new Point3D(-x, y - rho, 0), new Point3D(-x, -y + rho, 0)), Corner(-x + rho, -y + rho, 180, rho),
         ];
         return MakeFace(curves).Value;
     }
@@ -126,5 +124,24 @@ public class FilletSplineBendTests
         Result<Part> made = Fillet(Plate, Plate.Edges(), 1);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(made.Value.IsValid);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_loft_is_judged_where_the_ball_touches_its_side(bool ruled)
+    {
+        // The outline lofted to the same scaled 0.8, 10 above: the side curves more tightly where the ball touches it than at
+        // the edge, so the limit, 1.4871, is well below ρ/k at the edge (2.06). Below it the probes found the fillet a true
+        // rolling ball to 2.3e-6; ChFi3d at 1.01 times it made an invalid solid, at 1.1 one 0.031 off as a ball. A first form of
+        // the judge said 1.723, and 1.55 built wrong with the check on
+        Sketch top = Outline(4, 16, 12);
+        Part loft = Loft(new IShape[] { Outline(), top.Moved(new Location(new Vector3D(0, 0, 10))) }, ruled).Value;
+        Edge seed = TopAt(loft, 10)[0];
+        double limit = loft.Shape.FilletLimit([seed])!.Value;
+        Assert.InRange(limit, 1.4870, 1.4872);
+        Assert.True(Fillet(loft, seed, 0.99 * limit).IsSuccess);
+        Assert.True(Fillet(loft, seed, 1.01 * limit).IsFailure);
+        Assert.True(Fillet(loft, seed, 1.55).IsFailure);
     }
 }
