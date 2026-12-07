@@ -1622,6 +1622,7 @@ public static class Kerf.Booleans.BooleanOperations
   public static DiagnosticCode BuiltWithSpheresTurned { get; }
   public static DiagnosticCode EmptyResult { get; }
   public static DiagnosticCode Failed { get; }
+  public static DiagnosticCode NotSimplified { get; }
   public static DiagnosticCode ToleranceGrown { get; }
   public static Diagnostic? ToleranceGrowth(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
   public static Result<Built<Shape>> Common(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, BooleanOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)

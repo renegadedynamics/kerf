@@ -244,8 +244,8 @@ public class NearCoincidentBooleanTests
         foreach ((Result<Built<Shape>> made, double exact) in new[] { (BooleanOperations.Cut([a], [b]), whole - common), (BooleanOperations.Common([a], [b]), common),
                                                                        (BooleanOperations.Fuse([a], [b]), 2 * whole - common) })
         {
-            Assert.True(made.IsFailure || Math.Abs(Volume(made) - exact) <= 1e-3 * (whole - common) || made.Diagnostics.Any(w => w.Code == BooleanOperations.ToleranceGrown),
-                        $"{Volume(made)} for {exact}");
+            Assert.True(!made.IsSuccess || Math.Abs(Volume(made) - exact) <= 1e-3 * (whole - common) || made.Diagnostics.Any(w => w.Code == BooleanOperations.ToleranceGrown),
+                        made.IsSuccess ? $"{Volume(made)} for {exact}" : "");
         }
     }
 
@@ -258,7 +258,7 @@ public class NearCoincidentBooleanTests
         Shape b = a.Transformed(Transform3D.Translation(new Vector3D(s, s, s))).Value.Shape;
         double difference = 1e-5 * (36 * Math.Sqrt(3) + 2 * 36 * Math.Sqrt(2.0 / 3) + 4 * Math.PI);
         Result<Built<Shape>> common = BooleanOperations.Common([a], [b]);
-        Assert.True(common.IsFailure || Math.Abs(Volume(common) - (a.IntegrateVolume() - difference)) <= 0.05 * difference, $"{Volume(common)}");
+        Assert.True(!common.IsSuccess || Math.Abs(Volume(common) - (a.IntegrateVolume() - difference)) <= 0.05 * difference, common.IsSuccess ? $"{Volume(common)}" : "");
     }
 
     // Spheres whose poles lie away from the other input, or which only touch it, are made as given: a block cut by a ball at its
