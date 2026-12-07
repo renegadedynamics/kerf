@@ -529,9 +529,8 @@ public static class FilletOperations
             }
             IReadOnlyList<FilletLimits.FilletBend> bends = FilletLimits.FilletBends(solid, fillet);
             SizeLimit? bend = null;
-            if (bends.Count > 0)
+            if (bends.Count > 0 && bends.MinBy(static b => b.Limit) is { } tightest && double.IsFinite(tightest.Limit))
             {
-                FilletLimits.FilletBend tightest = bends.MinBy(static b => b.Limit);
                 bend = new SizeLimit(tightest.Said, tightest.Band);
             }
             return bend is { } b && width is { } w ? (b.Value <= w.Value ? b : w) : bend ?? width;

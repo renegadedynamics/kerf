@@ -1,0 +1,481 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Engine.Geometry.Adaptors;
+using Kerf.Engine.Topology.Adaptors;
+using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
+using Kerf.Geometry;
+using Kerf.Topology;
+
+namespace Kerf.Fillets;
+
+/// <summary>
+/// The bends of decision 5804 on any curve in a plane, not only a circle or an ellipse (decisions 6101 to 6104): a B-spline
+/// or Bézier outline, from a sketch, a DXF or a STEP file, beside a wall swept square to the plane, a wall of revolution
+/// about its normal, or any other face. A rolling ball of radius r touching the plane and the wall has its centre on the
+/// wall's offset by r; that offset is singular where r reaches the wall's radius of curvature on the ball's side at the
+/// ball's contact, and there the contact on the plane comes to a cusp and the ball cuts into the wall: no fillet of that
+/// radius is there. Beside a wall swept square to the plane that radius is the edge's own (the contact on the plane is the
+/// edge stepped in by r), beside a wall of revolution about the plane's normal it's ρ/k as for a circle, and beside any other
+/// wall it's found where the ball touches it.
+/// </summary>
+internal static partial class FilletLimits
+{
+    /// <summary>
+    /// The bend of an edge on a plane where decision 5804's circles and ellipses don't take it: a curve that bends towards the
+    /// plane (a B-spline or Bézier curve by <see cref="PlanarCurvature"/>, a circle or an ellipse by its own form), beside a
+    /// wall of any kind. Null where it doesn't bend towards the plane, or where the curve's kind isn't one of those (an offset
+    /// curve, a parabola, a hyperbola: never made by Kerf's modelling, and left to the algorithm as before).
+    /// </summary>
+    private static FilletBend? CurveBend(Neighbours neighbours, Edge edge, Face plane, Face wall, Direction3D up, int contour)
+    {
+        if (Tool.Degenerated(edge))
+        {
+            return null;
+        }
+        var curve = new EdgeCurveAdaptor(edge);
+        double first = curve.FirstParameter(), last = curve.LastParameter();
+        if (!(last > first))
+        {
+            return null;
+        }
+
+        // The face lies to the left of its oriented edge, seen from outside: seen from the other side where it's reversed
+        bool reversed = neighbours.Oriented(plane, edge).Orientation == Orientation.Reversed;
+        Direction3D side = reversed ? up.Reversed() : up;
+        List<PlanarCurvature.Peak>? peaks = curve.GetType() switch
+        {
+            CurveKind.Circle or CurveKind.Ellipse => ConicPeaks(curve, first, last, side),
+            _ => PlanarCurvature.Peaks(curve, first, last, side),
+        };
+        if (peaks is null || peaks.Count == 0 || !InPlane(curve, first, last, plane, up))
+        {
+            return null;
+        }
+        PlanarCurvature.Peak tightest = peaks.MaxBy(static p => p.Curvature);
+        double tolerance = Math.Max(Tolerance, Math.Max(Tool.Tolerance(plane), Tool.Tolerance(edge)));
+        foreach (Vertex vertex in edge.AllVertices())
+        {
+            tolerance = Math.Max(tolerance, Tool.Tolerance(vertex));
+        }
+        if (WallNormal(edge, wall, tightest.Parameter) is not { } across)
+        {
+            return null;
+        }
+        double theta = up.AngleTo(across);
+        if (theta < 1e-6 || theta > Math.PI - 1e-6)
+        {
+            return null;
+        }
+        double radius = 1 / tightest.Curvature;
+        var surface = new FaceSurfaceAdaptor(wall);
+        if (SweptSquare(surface, up))
+        {
+            return new FilletBend(edge, radius, 1.0, tolerance, false, contour);
+        }
+        if (RevolvedAbout(surface, up))
+        {
+            return new FilletBend(edge, radius, Math.Tan(theta / 2), tolerance, false, contour);
+        }
+
+        // Any other wall: where the ball touches it
+        Vector3D toWall = new(across);
+        Vector3D inward = new(side.Crossed(Tangent(curve, tightest.Parameter)));
+        int ball = toWall.Dot(inward) < 0 ? 1 : -1;
+        var judge = new WallJudge(curve, edge, wall, up, ball, peaks, first, last);
+        return new FilletBend(edge, radius, Math.Tan(theta / 2), tolerance, false, contour, judge);
+    }
+
+    // The circle's curvature anywhere, or the ellipse's tightest on the edge, where the centre is on the face's side
+    private static List<PlanarCurvature.Peak> ConicPeaks(EdgeCurveAdaptor curve, double first, double last, Direction3D side)
+    {
+        double middle = (first + last) / 2;
+        curve.D2(middle, out _, out Vector3D d1, out Vector3D d2);
+        double turn = d1.Crossed(d2).Dot(new Vector3D(side));
+        if (turn <= 0)
+        {
+            return [];
+        }
+        if (curve.GetType() == CurveKind.Circle)
+        {
+            double r = curve.Circle().Radius;
+            return [new PlanarCurvature.Peak(middle, 1 / r), new PlanarCurvature.Peak(first, 1 / r), new PlanarCurvature.Peak(last, 1 / r)];
+        }
+        Ellipse3D ellipse = curve.Ellipse();
+        double a = ellipse.MajorRadius, b = ellipse.MinorRadius;
+        var peaks = new List<PlanarCurvature.Peak>();
+        foreach (double t in new[] { first, last }.Concat(Enumerable.Range((int)Math.Ceiling(first / Math.PI), Math.Max(0, (int)Math.Floor(last / Math.PI) - (int)Math.Ceiling(first / Math.PI) + 1)).Select(k => k * Math.PI)))
+        {
+            double s = Math.Sin(t), c = Math.Cos(t);
+            peaks.Add(new PlanarCurvature.Peak(t, a * b / Math.Pow(a * a * s * s + b * b * c * c, 1.5)));
+        }
+        return peaks;
+    }
+
+    // The edge lies in the plane, within its tolerance, at its ends and middle (its curvature is the plane curve's)
+    private static bool InPlane(EdgeCurveAdaptor curve, double first, double last, Face plane, Direction3D up)
+    {
+        Point3D origin = new FaceSurfaceAdaptor(plane).Plane().Location;
+        double tolerance = Math.Max(Tool.Tolerance(curve.Edge()), Tolerance);
+        foreach (double t in new[] { first, (first + last) / 2, last })
+        {
+            if (Math.Abs(new Vector3D(origin, curve.Value(t)).Dot(new Vector3D(up))) > tolerance)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Direction3D Tangent(EdgeCurveAdaptor curve, double t)
+    {
+        curve.D1(t, out _, out Vector3D d1);
+        return new Direction3D(d1);
+    }
+
+    // The face's outward normal at the edge's point of parameter t, through its curve on the face
+    private static Direction3D? WallNormal(Edge edge, Face face, double t)
+    {
+        if (Tool.CurveOnSurface(edge, face, out _, out _) is not { } pcurve)
+        {
+            return null;
+        }
+        Point2D uv = pcurve.EvalD0(t);
+        var surface = new FaceSurfaceAdaptor(face);
+        surface.D1(uv.X, uv.Y, out _, out Vector3D du, out Vector3D dv);
+        Vector3D n = du.Crossed(dv);
+        if (n.Magnitude <= 1e-12 * (du.Magnitude * dv.Magnitude + 1e-300))
+        {
+            return null;
+        }
+        return face.Orientation == Orientation.Reversed ? new Direction3D(n).Reversed() : new Direction3D(n);
+    }
+
+    /// <summary>
+    /// A wall swept square to the plane, whatever its storage: an extrusion along the normal, a cylinder about it, or a B-spline
+    /// or Bézier surface of degree 1 one way whose poles that way differ only along the normal, with the same weights (a STEP
+    /// file's or a Boolean's extrusion), which is C(u) + h(u)·n exactly. Its normal is square to the plane's everywhere, and the
+    /// ball's contact on the plane is the edge stepped in by the radius: the bend's limit is the edge's own radius of curvature.
+    /// </summary>
+    private static bool SweptSquare(SurfaceAdaptorBase surface, Direction3D up)
+    {
+        static bool Along(Direction3D d, Direction3D up) => Math.Abs(Math.Abs(d.Dot(up)) - 1) <= 1e-9;
+        switch (surface.GetType())
+        {
+            case SurfaceKind.SurfaceOfExtrusion:
+                return Along(surface.Direction(), up);
+            case SurfaceKind.Cylinder:
+                return Along(surface.Cylinder().Position.Direction, up);
+            case SurfaceKind.BSplineSurface:
+            {
+                BSplineSurface s = surface.BSpline();
+                return Ruled(s.Poles, s.Weights, s.UDegree, s.VDegree, up);
+            }
+            case SurfaceKind.BezierSurface:
+            {
+                BezierSurface s = surface.Bezier();
+                return Ruled(s.Poles, s.Weights, s.UDegree, s.VDegree, up);
+            }
+            default:
+                return false;
+        }
+    }
+
+    // Degree 1 one way, each step that way along the normal (or nothing), the weights the same along it
+    private static bool Ruled(Grid<Point3D> poles, Grid<double> weights, int uDegree, int vDegree, Direction3D up)
+    {
+        bool Rows(bool alongV)
+        {
+            int outer = alongV ? poles.RowCount : poles.ColumnCount, inner = alongV ? poles.ColumnCount : poles.RowCount;
+            bool moved = false;
+            for (int i = 0; i < outer; i++)
+            {
+                for (int j = 0; j + 1 < inner; j++)
+                {
+                    (Point3D a, Point3D b) = alongV ? (poles[i, j], poles[i, j + 1]) : (poles[j, i], poles[j + 1, i]);
+                    (double wa, double wb) = alongV ? (weights[i, j], weights[i, j + 1]) : (weights[j, i], weights[j + 1, i]);
+                    Vector3D step = new(a, b);
+                    if (Math.Abs(wa - wb) > 1e-12 * Math.Max(Math.Abs(wa), Math.Abs(wb)) || step.Crossed(new Vector3D(up)).Magnitude > 1e-9 * step.Magnitude)
+                    {
+                        return false;
+                    }
+                    moved |= step.Magnitude > 0;
+                }
+            }
+            return moved;
+        }
+        return (vDegree == 1 && Rows(alongV: true)) || (uDegree == 1 && Rows(alongV: false));
+    }
+
+    /// <summary>A wall of revolution about the plane's normal (a cone, a sphere, a torus or a revolved curve): the corner is the
+    /// same all round the circle the plane cuts from it, so its rate is constant, as for decision 5804's cones.</summary>
+    private static bool RevolvedAbout(SurfaceAdaptorBase surface, Direction3D up)
+    {
+        static bool Along(Direction3D d, Direction3D up) => Math.Abs(Math.Abs(d.Dot(up)) - 1) <= 1e-9;
+        return surface.GetType() switch
+        {
+            SurfaceKind.Cone => Along(surface.Cone().Position.Direction, up),
+            SurfaceKind.Sphere => true,
+            SurfaceKind.Torus => Along(surface.Torus().Position.Direction, up),
+            SurfaceKind.SurfaceOfRevolution => Along(surface.AxeOfRevolution().Direction, up),
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// Where a ball of radius r touching the plane beside an edge touches a wall of any kind beside it, and how tightly the wall
+    /// curves there on the ball's side (decision 6103). Its centre is at depth r from the plane (on the material's side for a
+    /// convex edge, the other for a concave one) and at distance r from the wall, in the plane square to the edge at the point
+    /// the ball stands for; it's found by Newton's method from the edge's point on the wall. The ball cuts into the wall where
+    /// r times the wall's principal curvature on the ball's side passes 1, as the wall's offset by r is singular there: past
+    /// the least such r there is no fillet. The edge's points it judges are every candidate for its tightest curvature (all
+    /// of them, from <see cref="PlanarCurvature"/>) and four to each of its spans, the worst refined by golden section: the
+    /// wall's curvature isn't a polynomial along the contact, so this is sampled, where the bend's curvature isn't.
+    /// </summary>
+    internal sealed class WallJudge
+    {
+        private readonly EdgeCurveAdaptor _curve;
+        private readonly FaceSurfaceAdaptor _wall;
+        private readonly Curve2D _pcurve;
+        private readonly Direction3D _up;
+        private readonly int _ball;
+        private readonly double _outward;
+        private readonly double[] _points;
+        private readonly double _first, _last;
+        private readonly double _uMin, _uMax, _vMin, _vMax;
+        private double? _limit;
+
+        public WallJudge(EdgeCurveAdaptor curve, Edge edge, Face wall, Direction3D up, int ball, List<PlanarCurvature.Peak> peaks, double first, double last)
+        {
+            _curve = curve;
+            _wall = new FaceSurfaceAdaptor(wall);
+            _pcurve = Tool.CurveOnSurface(edge, wall, out _, out _)!;
+            _up = up;
+            _ball = ball;
+            _outward = wall.Orientation == Orientation.Reversed ? -1 : 1;
+            (_first, _last) = (first, last);
+            int spans = Math.Max(1, curve.GetType() == CurveKind.BSplineCurve ? curve.NbIntervals(Continuity.CN) : 1);
+            int count = 4 * Math.Min(spans, 128);
+            _points = [.. peaks.Select(static p => p.Parameter).Concat(Enumerable.Range(0, count + 1).Select(i => first + (last - first) * i / count)).Distinct().Order()];
+            BrepTools.UVBounds(wall, out _uMin, out _uMax, out _vMin, out _vMax);
+        }
+
+        /// <summary>The worst of r times the wall's curvature on the ball's side where the ball touches it, over the edge: past 1,
+        /// the ball cuts into the wall. Infinity where a ball that should touch the wall there can't be found.</summary>
+        public double Reach(double r)
+        {
+            var values = new double[_points.Length];
+            // Each point's search starts where the last one's contact was, relative to the edge (else from the edge)
+            (double U, double V)? shift = null;
+            for (int i = 0; i < _points.Length; i++)
+            {
+                values[i] = At(r, _points[i], ref shift);
+                if (double.IsPositiveInfinity(values[i]))
+                {
+                    return values[i];
+                }
+            }
+            double worst = values.Max();
+            // Far from cutting in at every point, a peak between them is too: refining it can't bring it to 1
+            if (worst < 0.8)
+            {
+                return worst;
+            }
+            foreach (int i in Enumerable.Range(0, values.Length).OrderByDescending(i => values[i]).Take(3))
+            {
+                double a = _points[Math.Max(0, i - 1)], b = _points[Math.Min(_points.Length - 1, i + 1)];
+                const double golden = 0.6180339887498949;
+                double c = b - golden * (b - a), d = a + golden * (b - a);
+                (double U, double V)? near = null;
+                double fc = At(r, c, ref near), fd = At(r, d, ref near);
+                for (int k = 0; k < 30 && b - a > 1e-12 * (_last - _first); k++)
+                {
+                    if (fc > fd)
+                    {
+                        (b, d, fd) = (d, c, fc);
+                        c = b - golden * (b - a);
+                        fc = At(r, c, ref near);
+                    }
+                    else
+                    {
+                        (a, c, fc) = (c, d, fd);
+                        d = a + golden * (b - a);
+                        fd = At(r, d, ref near);
+                    }
+                }
+                worst = Math.Max(worst, Math.Max(fc, fd));
+            }
+            return worst;
+        }
+
+        /// <summary>The least radius at which the ball cuts into the wall, or infinity where none does up to a thousand times
+        /// the edge's tightest radius: the largest radius found whose ball doesn't, its bracket closed to 1e-13.</summary>
+        public double Limit(double guess)
+        {
+            if (_limit is { } known)
+            {
+                return known;
+            }
+
+            // Reach is r times a curvature that moves little with r, so r / Reach(r) is nearly the limit: a step to just past it,
+            // either way, kept inside the bracket of radii found either side of 1 (else the bracket halved), closes in a few
+            // tries where bisection alone took sixty
+            double lo = 0, hi = double.PositiveInfinity, r = guess;
+            for (int k = 0; k < 100; k++)
+            {
+                double reach = Reach(r);
+                if (reach < 1)
+                {
+                    lo = Math.Max(lo, r);
+                }
+                else
+                {
+                    hi = Math.Min(hi, r);
+                }
+                if (hi - lo <= 1e-13 * hi)
+                {
+                    break;
+                }
+                if (lo > 1000 * guess)
+                {
+                    _limit = double.PositiveInfinity;
+                    return _limit.Value;
+                }
+                double next = reach > 0 && double.IsFinite(reach) ? r / reach * (reach < 1 ? 1 + 1e-13 : 1 - 1e-13) : 0.5 * r;
+                r = next > lo && next < hi ? next : double.IsFinite(hi) ? 0.5 * (lo + hi) : 2 * Math.Max(r, lo);
+            }
+            // Short of what's found by Margin, as the wall's curvature along the contact is sampled, not bounded
+            _limit = lo * (1 - Margin);
+            return _limit.Value;
+        }
+
+        /// <summary>
+        /// How far short of the radius found the limit is taken, relatively: the same taper's limit found twice by different
+        /// searches differed by 1.4e-6, and ChFi3d can be wrong by whole cubic millimetres just past a limit (review 1 of lane U4:
+        /// 2.1 mm³ at 1e-7 past), so the found radius is not trusted to its last digits. A radius in the margin is refused, loud.
+        /// </summary>
+        public const double Margin = 1e-5;
+
+        // r times the wall's curvature on the ball's side where the ball for the edge's point t touches it; 0 where the ball's
+        // contact lies off the wall's face (another face takes it there), infinity where it can't be found
+        private double At(double r, double t, ref (double U, double V)? shift)
+        {
+            if (shift is { } warm)
+            {
+                double found = At(r, t, warm, out (double U, double V)? next);
+                if (!double.IsPositiveInfinity(found))
+                {
+                    shift = next;
+                    return found;
+                }
+            }
+            double cold = At(r, t, (0, 0), out shift);
+            return cold;
+        }
+
+        private double At(double r, double t, (double U, double V) from, out (double U, double V)? shift)
+        {
+            shift = null;
+            _curve.D1(t, out Point3D e, out Vector3D d1);
+            if (d1.Magnitude <= 1e-300)
+            {
+                return 0;
+            }
+            Vector3D along = d1 / d1.Magnitude, up = new(_up);
+            Point2D start = _pcurve.EvalD0(t);
+            double u = start.X + from.U, v = start.Y + from.V;
+            double scale = 1 + r;
+            double sr = _ball * r;
+            if (Contact(u, v, sr) is not { } c)
+            {
+                return double.PositiveInfinity;
+            }
+            double Residual(ContactPoint at, out double g1, out double g2)
+            {
+                Vector3D off = new(e, at.Centre);
+                (g1, g2) = (off.Dot(up) + sr, off.Dot(along));
+                return Math.Sqrt(g1 * g1 + g2 * g2);
+            }
+            double size = Residual(c, out double r1, out double r2);
+            for (int k = 0; size > 1e-11 * scale; k++)
+            {
+                double a11 = c.Du.Dot(up), a12 = c.Dv.Dot(up), a21 = c.Du.Dot(along), a22 = c.Dv.Dot(along);
+                double det = a11 * a22 - a12 * a21;
+                if (k == 60 || Math.Abs(det) <= 1e-300)
+                {
+                    return double.PositiveInfinity;
+                }
+                double du = -(r1 * a22 - r2 * a12) / det, dv = -(a11 * r2 - a21 * r1) / det;
+                // Damped where a full step doesn't bring the residual down; given up where no step does
+                double step = 1;
+                for (int h = 0; ; h++)
+                {
+                    if (h == 40)
+                    {
+                        // Settled at the arithmetic's floor, near enough; else nothing found
+                        if (size <= 1e-8 * scale)
+                        {
+                            goto Found;
+                        }
+                        return double.PositiveInfinity;
+                    }
+                    if (Contact(u + step * du, v + step * dv, sr) is { } next && Residual(next, out double n1, out double n2) is var nextSize && nextSize < size)
+                    {
+                        (u, v, c, size, r1, r2) = (u + step * du, v + step * dv, next, nextSize, n1, n2);
+                        break;
+                    }
+                    step /= 2;
+                }
+            }
+        Found:
+            ContactPoint at = c;
+
+            // The contact on another face's ground is that face's business
+            double slackU = 1e-7 * Math.Max(1, _uMax - _uMin), slackV = 1e-7 * Math.Max(1, _vMax - _vMin);
+            if (u < _uMin - slackU || u > _uMax + slackU || v < _vMin - slackV || v > _vMax + slackV)
+            {
+                return 0;
+            }
+            // A centre further from the edge than the ball and its contact can be is a stray root
+            if (at.Centre.DistanceTo(e) > 4 * r)
+            {
+                return double.PositiveInfinity;
+            }
+            shift = (u - start.X, v - start.Y);
+            return r * at.BallCurvature;
+        }
+
+        private readonly record struct ContactPoint(Point3D Centre, Vector3D Du, Vector3D Dv, double BallCurvature);
+
+        // The ball's centre for the wall's point (u, v), its derivatives in u and v, and the wall's largest principal curvature
+        // on the ball's side there
+        private ContactPoint? Contact(double u, double v, double sr)
+        {
+            _wall.D2(u, v, out Point3D p, out Vector3D su, out Vector3D sv, out Vector3D suu, out Vector3D svv, out Vector3D suv);
+            Vector3D cross = su.Crossed(sv);
+            double length = cross.Magnitude;
+            if (length <= 1e-14 * (su.Magnitude * sv.Magnitude) || length == 0)
+            {
+                return null;
+            }
+            Vector3D n = cross * (_outward / length);
+            // The normal's derivatives (the Weingarten map, from the cross product's)
+            Vector3D cu = (suu.Crossed(sv) + su.Crossed(suv)) * (_outward / length);
+            Vector3D cv = (suv.Crossed(sv) + su.Crossed(svv)) * (_outward / length);
+            Vector3D nu = cu - n * cu.Dot(n), nv = cv - n * cv.Dot(n);
+            // The centre: the material's side for a convex edge, the other for a concave one
+            Point3D centre = p.Translated(n * -sr);
+            Vector3D du = su - nu * sr, dv = sv - nv * sr;
+
+            // Principal curvatures against the outward normal, from the fundamental forms
+            double e = su.Dot(su), f = su.Dot(sv), g = sv.Dot(sv);
+            double l = suu.Dot(n), m = suv.Dot(n), nn = svv.Dot(n);
+            double metric = e * g - f * f;
+            double gauss = (l * nn - m * m) / metric, mean = (e * nn - 2 * f * m + g * l) / (2 * metric);
+            double root = Math.Sqrt(Math.Max(0, mean * mean - gauss));
+            // On the ball's side, a wall bending away from the outward normal for a convex edge, towards it for a concave one
+            double ball = -_ball * (_ball > 0 ? mean - root : mean + root);
+            return new ContactPoint(centre, du, dv, ball);
+        }
+    }
+}
