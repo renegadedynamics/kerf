@@ -913,14 +913,15 @@ public static class BooleanOperations
             // Checked at the fuzzy value asked for, not the one it was made with: that one is how it's made, not a wider idea of right,
             // and it would let through what the first attempt was proved wrong for (gdml_public/A5's cut, which removes nothing at
             // 0.0112 as at 0; unit 15AH)
-            // A fuzzy value the caller didn't ask for may not make the inputs one inside the other: that is what one as large as
-            // near-coincident inputs' offset makes of them, which the check's points, a grid on each face, can miss where the
+            // A fuzzy value the caller didn't ask for may not make the inputs one inside the other, where the difference is no
+            // more than it over the faces of the one inside: that is what one as large as near-coincident inputs' offset makes of
+            // them (a cut sphere's right common 1e-3 along z, 30 from the object's volume, is more than 1e-4 over its faces), which the check's points, a grid on each face, can miss where the
             // difference is a thin sliver of one face (a ball 0.01 along a torus's tube it fills; a filleted box 1e-5 along its
             // diagonal; decision 5903)
             // Nor may it grow past ten times itself: the check can't see past such a tolerance, and a fuzzy value of 1e-4 cut a torus
             // by a ball in its tube, 1e-4 along it, with a vertex of 0.157 and the ball's sliver past the tube lost
             if (!result.TryGetValue(out Built<Shape>? built) || BooleanVolumes.CheckAgain(rule, arguments, tools, built.Shape, options.FuzzyValue) is not null
-                || BooleanVolumes.ClaimsInside(rule, arguments, tools, built.Shape)
+                || BooleanVolumes.ClaimsInside(rule, arguments, tools, built.Shape, fuzzy)
                 || Validity.LargestTolerance(built.Shape) > TurnedSpheres.Band * (fuzzy + tolerance))
             {
                 continue;

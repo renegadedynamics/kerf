@@ -1012,11 +1012,13 @@ public static class BooleanVolumes
     }
 
     /// <summary>
-    /// Whether a result of one object and one tool says one lies inside the other, as decision 5602's claims are read: a cut that
-    /// left nothing or almost nothing, a common or a fuse within the margin of one input's volume (decision 5903). False where a
-    /// volume couldn't be measured, or for several on a side.
+    /// Whether a result of one object and one tool says one lies inside the other: a cut that left nothing or
+    /// almost nothing, a common or a fuse within the margin of one input's volume, as decision 5602's claims are read; and, where
+    /// <paramref name="swallowed"/> is more than 0, only where the difference is within that distance over the faces of the input
+    /// said to be inside, the most a fuzzy value of it can make of the inputs' difference (decision 5903). False where a volume
+    /// couldn't be measured, or for several on a side.
     /// </summary>
-    internal static bool ClaimsInside(BooleanVolumeRule rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
+    internal static bool ClaimsInside(BooleanVolumeRule rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double swallowed = 0)
     {
         if (arguments.Count != 1 || tools.Count != 1)
         {
@@ -1029,11 +1031,19 @@ public static class BooleanVolumes
             a.Add(arguments[0]);
             b.Add(tools[0]);
             r.Add(result);
-            double margin = Math.Max(a.Sum, b.Sum) * MarginOfSize;
-            return a.Count > 0 && b.Count > 0 && rule switch
+            if (a.Count == 0 || b.Count == 0)
             {
-                BooleanVolumeRule.Cut => r.Sum <= margin,
-                _ => Math.Abs(r.Sum - a.Sum) <= margin || Math.Abs(r.Sum - b.Sum) <= margin,
+                return false;
+            }
+            double margin = Math.Max(a.Sum, b.Sum) * MarginOfSize;
+            // Within the margin, and within what the distance over the faces of the input said to be inside holds
+            bool Near(double difference, Shape inside) =>
+                Math.Abs(difference) <= margin && (swallowed <= 0 || Math.Abs(difference) <= swallowed * MeasureOperations.AreaOrNaN(inside, Measured));
+            return rule switch
+            {
+                BooleanVolumeRule.Cut => Near(r.Sum, arguments[0]),
+                BooleanVolumeRule.Common => Near(r.Sum - a.Sum, arguments[0]) || Near(r.Sum - b.Sum, tools[0]),
+                _ => Near(r.Sum - a.Sum, tools[0]) || Near(r.Sum - b.Sum, arguments[0]),
             };
         }
         catch (UnconfirmedMeasureException)

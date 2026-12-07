@@ -580,10 +580,14 @@ internal sealed class FaceClassifier2D
         return (Perform(p, false));
     }
 
+    // The most periods of its surface a point is tried at (decision 5905)
+    private const int MostPeriods = 64;
+
     /// <summary>
     /// The state of the point <paramref name="_Puv"/> in the face. On a periodic surface the point is also tried at
     /// its periods within the face's UV box, if <paramref name="recadreOnPeriodic"/>.
     /// </summary>
+
     public Containment Perform(in Point2D _Puv, bool recadreOnPeriodic = true)
     {
         int nbtabclass = _tabClass.Length();
@@ -631,8 +635,17 @@ internal sealed class FaceClassifier2D
             } // if (IsVPer) {
         }
         //
+        // Kerf (decision 5905): a face spans a period or two of a periodic surface, so the point is tried at that many; a face
+        // whose curves on it reach billions of periods (a hemisphere fused with its copy 1e-4 along (1, 1, 0), its crossings held
+        // apart, spanned 1.7e9 turns of its sphere) would be tried at each, for hours, past any cancellation
+        int steps = 0;
         for (;;)
         {
+            if (++steps > MostPeriods)
+            {
+                Cancellation.ThrowIfRequested();
+                return status;
+            }
             dedans = 1;
             Point2D puv = new(u, v);
             bUseClassifier = (_tabOrien[1] == -1);
