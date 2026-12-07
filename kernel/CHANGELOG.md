@@ -82,6 +82,9 @@ Each of these was a success with no diagnostic.
 - **Files:** STEP B-splines with knots going down read as solids of the wrong volume; a STEP face whose outer loop
   failed became the whole plane; text STL with a bad vertex line was read in part; a binary STL with a header of zeros
   read as nothing; BREP placements that aren't rigid were squared up.
+- **Wires:** `Wire.FromEdges` left out an edge that didn't meet the wire built so far, so a square's four edges given
+  out of order made an open wire of three.
+- **Empty reads:** a STEP read that gave no shape at all was a success, a model of empty parts.
 - **2D:** `Curve2D.Intersect` skipped crossings after a failed solve (4 of 9); `Offset2D` of a circle on a plane facing
   −Z went to the wrong side.
 
@@ -128,6 +131,12 @@ These compile but behave differently; each says what to do.
   was.
 - **Distances:** a point within 0.001 inside a solid is 0 away (`IsInnerSolution`); `DistanceResult.Allowance` is what
   the method proves, often far less than a thousandth of the distance.
+- **Wires:** `Wire.FromEdges` fails with `construction.disconnected-wire` (values `edge` and `gap`, the edge as its
+  shape) at an edge that doesn't meet the wire built so far, where it left the edge out. Give the edges in order, or
+  use `Wire.Connect`, which takes them in any order.
+- **Empty STEP reads:** `Step.Read` and `ReadAsync` of data that parses but gives no shape fail with
+  `exchange.nothing-done` (`Step.NothingDone`), saying why, where an empty model was a success. Treat it as any failed
+  read; a test for an empty model after a successful read can go.
 - **Short pieces:** `Edge.FromCurve`, `Edge.Arc` and `Face.FromSurface` refuse a piece of a periodic curve or surface
   shorter than 1e-9 of its parameter (`construction.piece-too-short`), where it was the whole curve.
 - **Reads:** BREP data past the new limits, with a placement that isn't rigid, a reference of an unknown orientation,
@@ -1502,6 +1511,28 @@ break nothing from 0.9.0.
   (`ModelHistory.FromHistory`) takes the same wrong edges for those vertices; its own sweep through sections keeps no
   history, so its selections don't meet it. **What a caller does:** where it needs the edge along the path from a
   section's vertex, find it from the geometry (the edge through the vertex) until the fix.
+- **Breaking: `Wire.FromEdges` fails on an edge that doesn't meet the wire so far, where it left the edge out** (decision
+  3000). It takes the edges in the order given, each meeting the wire the edges before it make, as OCCT's
+  `BRepBuilderAPI_MakeWire` adds them one by one; but OCCT's builder leaves out an edge that doesn't and is done again
+  once a later one does, so a square's four edges given out of order came back as a wire of three, open, with no
+  diagnostic. It now fails with `construction.disconnected-wire` at the first such edge, never leaving one out. The
+  message names the edge by its index (from 0) and says how far each of its ends is from the wire's open ends ("Edge 1
+  doesn't meet the wire of edge 0: its ends, at (10, 10, 0) and (0, 10, 0), are 10 and 10 from the wire's open ends at
+  (0, 0, 0) and (10, 0, 0)…"), and points to `Wire.Connect` for edges in any order. New: the failure's values `edge`
+  (the index) and `gap` (the nearest of those distances), and the edge as its shape. Edges that meet in order make the
+  same wire as before. **What a caller does:** nothing, if its edges meet in the order given; otherwise pass them to
+  `Wire.Connect`, or put them in order.
+- **Breaking: a STEP read that gives nothing fails, saying why** (decision 3001; the owner's ruling of 7 December 2026,
+  amending decisions 2308 and 2315). `Step.Read` and `Step.ReadAsync` of data that parses but gives no shape (no face,
+  edge or vertex in the model) fail with `exchange.nothing-done`, now also `Step.NothingDone`, where a model of empty
+  parts was a success: an empty success looked like a valid model of nothing. The message says why: the data holds no
+  product or shape representation to read (how many of its entities are of types the reader doesn't support, naming
+  them), every entity is of such a type, or its roots for transfer, how many and of which STEP types, gave no shape, and
+  how many failed, with the first failure's text; the values `entities` and `roots`. The read's warnings come with the
+  error (`exchange.entity-skipped` naming what was left out). A read that gives some shapes and leaves others out is a
+  success with its warnings, as before. A model of tessellated faces, which have no vertices, is no longer called empty
+  in `exchange.entity-skipped`'s message. **What a caller does:** treat the failure as it treats any failed read; a
+  caller that tested a model for emptiness after a successful read can drop the test.
 
 ## 0.9.0
 

@@ -188,7 +188,7 @@ A status that says the work was done gives no diagnostic; each other value is an
 | `construction.line-through-identical-points` | `BRepBuilderAPI_EdgeError::BRepBuilderAPI_LineThroughIdenticPoints` | A line can't pass through two identical points. |
 | `construction.piece-too-short` | none (Kerf's; decision 2859) | The piece of the curve asked for spans less of its parameter than the kernel resolves: a piece that short of a periodic curve can't be told from the whole curve. |
 | `construction.empty-wire` | `BRepBuilderAPI_WireError::BRepBuilderAPI_EmptyWire` | The wire has no edges. |
-| `construction.disconnected-wire` | `BRepBuilderAPI_WireError::BRepBuilderAPI_DisconnectedWire` | An edge isn't connected to the rest of the wire. |
+| `construction.disconnected-wire` | `BRepBuilderAPI_WireError::BRepBuilderAPI_DisconnectedWire` | An edge isn't connected to the rest of the wire. From `Wire.FromEdges`, which takes the edges in the order given, the first edge that doesn't meet the wire so far: the message names it by its index and says how far its ends are from the wire's open ends; the edge is its shape, and its values are `edge` (the index, from 0) and `gap` (the nearest of those distances). Kerf's (decision 3000): OCCT's builder, given the edges one by one, leaves that edge out and is done again once a later edge meets the wire. |
 | `construction.non-manifold-wire` | `BRepBuilderAPI_WireError::BRepBuilderAPI_NonManifoldWire` | The edges branch: more than two meet at a vertex. |
 | `construction.no-face` | `BRepBuilderAPI_FaceError::BRepBuilderAPI_NoFace` | No face was built: the input gave no surface. |
 | `construction.not-planar` | `BRepBuilderAPI_FaceError::BRepBuilderAPI_NotPlanar` | The wire isn't planar, so no plane holds it. |
@@ -285,9 +285,18 @@ The message is BRepFeat's own description of the status (`BRepFeat::Print`).
 | `exchange.failed` | `IFSelect_ReturnStatus::IFSelect_RetFail` | Reading or writing failed. |
 | `exchange.stopped` | `IFSelect_ReturnStatus::IFSelect_RetStop` | Reading or writing was stopped. |
 
-`exchange.entity-skipped` is a warning on a STEP read that succeeded (decision 2308): entities of the file couldn't be
+`exchange.nothing-done` is also `Step.Read`'s error for data that parsed but gave no shape, with no face, edge or vertex
+in the model (decision 3001): its message says why, "Nothing was read: " and that the data holds no product or shape
+representation to read among its entities (how many of them of types the reader doesn't support, naming the types), that
+every one of them is of such a type, or that its roots for transfer (how many, of which STEP types) gave no shape, and
+how many of their transfers failed, with the first failure's text. It carries the values `entities` and `roots`, and the
+read's warnings come with it, `exchange.entity-skipped` among them. A read that gives some shapes and leaves others out
+succeeds with its warnings.
+
+`exchange.entity-skipped` is a warning on a STEP read (decision 2308): entities of the file couldn't be
 read, and what refers to them is missing from the model. Its message gives how many, the first eight identifiers and
-the first failure's text, and ends "Nothing else was read: the model is empty." where nothing is left (decision 2315).
+the first failure's text, and ends "Nothing else was read: the model is empty." where nothing is left (decision 2315), the read then failing
+with `exchange.nothing-done` (decision 3001).
 The entities the translation refused for their data come first, the first one's reason being the text (a B-spline
 whose knots go down, an element of a geometric set that made nothing, a face whose loop couldn't be made; decisions
 2956, 2957 and 2961), and the message then says that what refers to them is missing "or, where it could be, was made

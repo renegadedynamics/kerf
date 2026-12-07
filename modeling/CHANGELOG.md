@@ -70,6 +70,8 @@ Each of these was a success with no diagnostic.
 - `Bounds()` fell short of faces past their spline's knots, across a seam or with edges it can't read.
 - `Edge.Trim` of a piece of a circle shorter than 1e-9 of its parameter gave the whole circle; `Edge.TrimToLength`
   past the end ran on or stopped short; `Wire.Trim` dropped a short piece of a long edge.
+- `Wire.Stitch` left out an edge of the other wire that didn't meet the wire so far; `ImportStep` of STEP data that
+  gave no shape returned an empty `Assembly` as a success.
 - `Faces(Select.Last)` asked from several threads at once could throw `NullReferenceException`.
 
 ### Breaking changes
@@ -146,6 +148,10 @@ These compile but behave differently; each says what to do.
   and warns of missing or mixed units. `ImportStl` refuses malformed text and coordinates that aren't finite or lie past
   1e9 mm. `ImportBrep` refuses data past its new limits or with placements that aren't rigid. `ImportGltf` gives a face
   of triangles for each part.
+- **Empty STEP imports:** `Importers.ImportStep` and `ImportStepAsync` fail with `exchange.nothing-done` where the data
+  gives no shape, saying why, where they returned an empty `Assembly`. Handle it as any failed import.
+- **Wires:** `Wire.Stitch` throws `ModelingException` with `construction.disconnected-wire`, naming the edge, where it
+  built a wire missing an edge. Use `Wire.Make(edges)`, which takes the edges in any order.
 - **Boxes:** `Bounds()` gives a box measured from a mesh where a face's box falls back, with
   `measurement.box-measured` (or `measurement.box-fallback` where it can't be measured); its first read can take time
   and be cancelled. `Operations.BoundingBox` fails `modeling.box-not-known` or `modeling.box-not-finite` where it
@@ -1256,6 +1262,21 @@ These compile but behave differently; each says what to do.
 - **An approximation kept past its tolerance where the kernel had no operation watching fails with
   `geometry.conversion-inexact`** (kernel decision 2990), a `ModelingException`, where an `InvalidOperationException` from
   the kernel could have escaped.
+- **Breaking: `Wire.Stitch` fails where an edge doesn't meet the wire so far, where it left the edge out** (kernel
+  decision 3000). It adds this wire's edges, then the other's, one by one through the kernel's `Wire.FromEdges`, which
+  left out an edge that didn't meet the wire built so far and went on, so a wire whose first edge lay away from this one
+  was stitched on without it. It now throws `ModelingException` carrying the kernel's `construction.disconnected-wire`,
+  which names the edge by its index among the two wires' edges and says how far its ends are from the wire's open ends.
+  A face's and a loft's wires that Kerf.Modeling builds the same way (a controlled loft's faces and caps, a ruled taper's
+  caps and sides) fail the same way rather than come out with an edge missing; their edges meet in order, so they are
+  unchanged. **What a caller does:** nothing, if each edge meets the wire before it; otherwise use `Wire.Make` with the edges,
+  which takes them in any order.
+- **Breaking: `Importers.ImportStep` and `ImportStepAsync` fail where nothing is read** (the kernel's decision 3001;
+  the owner's ruling of 7 December 2026). STEP data that parses but gives no shape (no product or shape representation,
+  every entity of a type Kerf doesn't support, or every part lost to entities that couldn't be read) fails with
+  `exchange.nothing-done` (the kernel's `Step.NothingDone`), "Could not import <name>: Nothing was read: " and why, with
+  the reader's warnings beside it, where it was an empty `Assembly`, a success. An import that gives some shapes and
+  leaves others out still succeeds with `exchange.entity-skipped`.
 
 ## 0.9.0
 
