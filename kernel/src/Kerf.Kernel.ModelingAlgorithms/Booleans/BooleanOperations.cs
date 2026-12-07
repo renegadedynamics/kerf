@@ -971,7 +971,19 @@ public static class BooleanOperations
                 // (decision 5904)
                 Shape made = operation.InternalShape();
                 History? madeHistory = operation.InternalHistory() is { } history ? new History(history) : null;
-                operation.SimplifyResult();
+                try
+                {
+                    operation.SimplifyResult();
+                }
+                catch (Exception e) when (Refusal.IsFailure(e))
+                {
+                    // A simplification that fails leaves the result as made, which is what's judged: a sphere cut by a plane
+                    // and moved 1e-3 along y, made with its sphere turned, failed in the union of two edges' curves on a face
+                    // (decision 5904)
+                    unsimplified = true;
+                    made.TShape()?.FreezeGraph();
+                    return new EngineOutcome(done, () => made, madeHistory, operation.GetReport());
+                }
                 // Both measured frozen, as published: the unifier copied the result as made at its entry, so it's done with
                 made.TShape()?.FreezeGraph();
                 if (!Unified.Kept(made, operation.Shape(), InputsTolerance(operation) + options.FuzzyValue)
