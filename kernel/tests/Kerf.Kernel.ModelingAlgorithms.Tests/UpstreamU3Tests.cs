@@ -10,13 +10,14 @@ using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Kernel.ModelingData.Tests;
+using Kerf.Meshing;
 using Kerf.Offsets;
 using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Lane U3's algorithms: the cone seam's side at the stored point's parameter (upstream b98a5bf471, decision 6004), the
+/// Lane U3's algorithms: a bent polyline edge's mesh (upstream 4dbfdcc448, decision 6001), the cone seam's side at the stored point's parameter (upstream b98a5bf471, decision 6004), the
 /// offset of one circle or arc on its requested side (#1760, da3425a05d, decision 6006), 2D intersections after a failed
 /// solve (3270746444, decision 6003), and a thick solid whose glue leaves a shell open refused (88cc61507b, decision 6008).
 /// </summary>
@@ -85,8 +86,9 @@ public class UpstreamU3Tests
     /// <summary>
     /// Upstream's <c>ConeWithTiltedSeamPCurves_IsTriangulated</c>, with the leans it found failing: the seam's pcurves
     /// leaning by 2e-16 (decision 1930's case) up to 1e-6, both orientations, mesh as the upright seam does, the same
-    /// triangles and area, every node on the cone (within what the lean takes the pcurves off it). With 1930's choice at the edge's start, a lean of 1e-8 or more put the
-    /// seam's inner nodes on its other side and the face had no triangles.
+    /// triangles and area, every node on the cone (within what the lean takes the pcurves off it). This face, as upstream
+    /// builds it, meshed with decision 1930's choice too; where the pcurves come the other way round (the next test), a
+    /// lean of 1e-8 or more put the seam's inner nodes on its other side and the face had no triangles.
     /// </summary>
     [Theory]
     [InlineData(2e-16)]
@@ -110,6 +112,75 @@ public class UpstreamU3Tests
             Assert.Equal(reference.Triangles, meshed.Triangles);
             Assert.Equal(reference.Area, meshed.Area, 1e-9 * reference.Area);
         }
+    }
+
+    /// <summary>
+    /// Kerf's own natural face of the cone (ShapeFactory.FromSurface), its seam's two pcurves made to lean in its BREP
+    /// text, meshed through the public API at 0.01: as the upright seam, 2457 triangles, nothing said, both orientations.
+    /// With decision 1930's choice a lean of 1e-8 or more failed, <c>meshing.failed</c> (this face's pcurves come the
+    /// other way round from upstream's, which 1930 already meshed).
+    /// </summary>
+    [Theory]
+    [InlineData(2e-16)]
+    [InlineData(1e-9)]
+    [InlineData(1e-8)]
+    [InlineData(-1e-8)]
+    [InlineData(1e-7)]
+    [InlineData(-1e-7)]
+    [InlineData(1e-6)]
+    [InlineData(-1e-6)]
+    public void A_natural_cone_face_whose_seam_leans_meshes_through_the_public_api(double tilt)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var natural = ShapeFactory.FromSurface(s_cone, (new Interval(0, 2 * Math.PI), new Interval(s_vMin, 0))).Value;
+        using StringWriter writer = new();
+        global::Kerf.Engine.Topology.Tools.BrepTools.Write(natural, writer);
+        int changed = 0;
+        string text = System.Text.RegularExpressions.Regex.Replace(writer.ToString(), @"(?m)^1 (0|6\.283185\d*) (\S+) 0 (-?1) ?\r?$", m =>
+        {
+            changed++;
+            double dy = double.Parse(m.Groups[3].Value, inv), n = Math.Sqrt(tilt * tilt + 1);
+            return string.Format(inv, "1 {0} {1} {2:R} {3:R} ", m.Groups[1].Value, m.Groups[2].Value, tilt / n, dy / n);
+        });
+        Assert.Equal(2, changed);
+        string file = Path.GetTempFileName();
+        File.WriteAllText(file, text);
+        Assert.True(global::Kerf.Engine.Topology.Tools.BrepTools.Read(out Shape leaning, file));
+        File.Delete(file);
+        foreach (bool reversed in new[] { false, true })
+        {
+            var mesh = (reversed ? leaning.Reversed() : leaning).Mesh(new global::Kerf.Meshing.MeshOptions { LinearDeflection = 0.01, Parallel = false });
+            Assert.True(mesh.IsSuccess, mesh.IsSuccess ? "" : mesh.Error!.ToString());
+            Assert.Empty(mesh.Diagnostics);
+            Assert.Equal(2457, mesh.Value.TriangleCount);
+        }
+    }
+
+    // ---- A bent polyline edge's mesh (decision 6001)
+
+    /// <summary>
+    /// A planar face bounded by a degree-1 B-spline (0, 0) → (500, h) → (1000, 0) and two lines, meshed through the public
+    /// API at 0.01 and an angle of 0.1: its boundary keeps the deflection, the bend within 0.01 of the mesh's boundary
+    /// polyline. With 8.0.1's line test the edge was one chord at every h, 0.02 and 0.05 from the bend, and nothing said.
+    /// </summary>
+    [Theory]
+    [InlineData(0.005)]
+    [InlineData(0.02)]
+    [InlineData(0.05)]
+    public void A_face_bounded_by_a_bent_polyline_meshes_within_its_deflection(double height)
+    {
+        var bent = new BSplineCurve3D([new Point3D(0, 0, 0), new Point3D(500, height, 0), new Point3D(1000, 0, 0)], [0.0, 0.5, 1.0], [2, 1, 2], 1);
+        Wire wire = ShapeFactory.FromEdges([ShapeFactory.FromCurve(bent).Value, ShapeFactory.Line(new Point3D(1000, 0, 0), new Point3D(500, -300, 0)).Value,
+                                            ShapeFactory.Line(new Point3D(500, -300, 0), new Point3D(0, 0, 0)).Value]).Value;
+        Face face = ShapeFactory.FromPlane(new Plane3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), wire).Value;
+        var mesh = face.Mesh(new MeshOptions { LinearDeflection = 0.01, AngularDeflection = 0.1, Parallel = false });
+        Assert.True(mesh.IsSuccess);
+        // The boundary's nodes along the bent edge, in order of x; the polyline through them at x = 500
+        double[] xs = [.. mesh.Value.GetPoints().Where(p => p.Y > -1e-6 && p.Y <= height + 1e-9).Select(p => p.X).Order()];
+        double left = xs.Where(x => x <= 500 + 1e-9).Max(), right = xs.Where(x => x >= 500 - 1e-9).Min();
+        double yLeft = left * height / 500, yRight = (1000 - right) * height / 500;
+        double atBend = right - left < 1e-9 ? yLeft : yLeft + (yRight - yLeft) * (500 - left) / (right - left);
+        Assert.True(height - atBend <= 0.01 + 1e-9, $"the bend is {height - atBend} from the mesh's boundary");
     }
 
     // ---- One circle or arc offset in its plane (decision 6006)

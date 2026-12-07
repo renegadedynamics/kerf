@@ -4,6 +4,7 @@ using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Fillets.Api;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry.Api;
+using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Fillets;
@@ -397,11 +398,10 @@ public class ChamferMeetTests
     // rim one band through its vertices, the sides solved where they lie) build it, valid, at the lengths, without crossings
     // and of the volume the sections give, and the public chamfer returns it (decision 2179). Its 11 to 14 s can pass the
     // default 20 on a loaded machine, so the limit is raised (decision 2185)
-    [Theory]
-    [InlineData(0.05, 18)]
-    [InlineData(0.2, 18)]
-    public void A_loft_whose_side_faces_turn_tangent_at_its_top_corners_is_built_with_kerfs_own_bands(double length, int faces)
+    [Fact]
+    public void A_loft_whose_side_faces_turn_tangent_at_its_top_corners_is_built_with_kerfs_own_bands()
     {
+        const double length = 0.2;
         Shape loft = Loft();
         Edge[] edges = [.. loft.AllEdges()];
         ChamferSpec[] specs = [.. edges.Select(e => new ChamferSpec(e, length))];
@@ -415,9 +415,62 @@ public class ChamferMeetTests
         Shape made = chamfered.Value.Shape;
         Assert.Equal(ShapeType.Solid, made.Type);
         Assert.True(made.Validate().IsValid);
-        Assert.Equal(faces, made.AllFaces().Length);
+        Assert.Equal(18, made.AllFaces().Length);
         Assert.True(ChamferMeet.Proved(loft, made, specs, references, native, 1e-4));
         Assert.Null(EdgeCrossings.Problem(loft, made, "The chamfer's result", FilletOperations.SelfIntersecting));
+    }
+
+    // At 0.05 ChFi3d builds the loft's chamfer itself since its 2D intersections stopped skipping the crossings after a
+    // failed solve (upstream 3270746444, decision 6003): before, a crossing it needed at a stripe's end went missing and it
+    // failed, so Kerf's bands built it (740.8525, 18 faces). ChFi3d's is valid, of 29 faces (its corner patches, which
+    // ChamferMeet.Proved doesn't read), 740.8524, and each of its contact lines lies within 1.2e-5 of the length from the
+    // edge it chamfers (the bands' within 3.7e-5); the public chamfer returns it
+    [Fact]
+    public void A_loft_chamfered_by_005_is_chfi3ds_own_at_its_length()
+    {
+        const double length = 0.05;
+        Shape loft = Loft();
+        Edge[] edges = [.. loft.AllEdges()];
+        MakeChamfer native = Native(loft, [.. edges.Select(e => new ChamferSpec(e, length))]);
+        native.Build();
+        Assert.True(native.IsDone);
+        Assert.True(native.Shape().Validate().IsValid);
+
+        Result<Built<Shape>> chamfered = loft.Chamfer(edges, length, new ChamferOptions { TimeLimit = TimeSpan.FromMinutes(10) });
+        Assert.True(chamfered.IsSuccess, chamfered.Error?.ToString());
+        Shape made = chamfered.Value.Shape;
+        Assert.Single(made.AllSolids()); // ChFi3d's compound of the one solid
+        Assert.True(made.Validate().IsValid);
+        Assert.Equal(29, made.AllFaces().Length);
+        Assert.Null(EdgeCrossings.Problem(loft, made, "The chamfer's result", FilletOperations.SelfIntersecting));
+
+        // Each contact line (an edge of the result on the loft's faces, off its edges) lies at the length from the loft's
+        // nearest edge, sampled away from the corners, where another edge is nearer
+        Compound loftEdges = new();
+        var builder = new BrepBuilder();
+        builder.MakeCompound(ref loftEdges);
+        foreach (Edge e in loft.AllEdges())
+        {
+            builder.Add(loftEdges, e);
+        }
+        double furthest = 0;
+        foreach (Edge e in made.AllEdges())
+        {
+            Assert.True(e.TryGetCurve(out Curve3D? c, out Interval r));
+            double[] at = new double[9];
+            bool contact = true;
+            for (int k = 1; k < 10 && contact; k++)
+            {
+                Vertex v = new MakeVertex(c!.Value(r.Min + (r.Max - r.Min) * k / 10)).Vertex();
+                at[k - 1] = new DistanceShapeShape(loftEdges, v).Value();
+                contact = new DistanceShapeShape(loft, v).Value() <= 1e-6 && at[k - 1] >= 1e-3;
+            }
+            if (contact)
+            {
+                furthest = Math.Max(furthest, at.Max());
+            }
+        }
+        Assert.InRange(furthest, length, length + 1e-4);
     }
 
     // Near 0.01 the loft's fuse ran 36 to 82 s and its pieces still weren't a chamfer (unit 15Y, decisions 2182 and 2183).
@@ -517,7 +570,7 @@ public class ChamferMeetTests
         Result<Built<Shape>> chamfered;
         using (ChamferMeet.ClockScope(clock))
         {
-            chamfered = loft.Chamfer(loft.AllEdges(), 0.05, new ChamferOptions { TimeLimit = TimeSpan.FromSeconds(1) });
+            chamfered = loft.Chamfer(loft.AllEdges(), 0.2, new ChamferOptions { TimeLimit = TimeSpan.FromSeconds(1) });
         }
         Assert.False(chamfered.IsSuccess);
         Assert.Equal(FilletOperations.TimeLimit, chamfered.Error!.Code);
@@ -538,7 +591,7 @@ public class ChamferMeetTests
         Result<Built<Shape>> chamfered;
         using (ChamferMeet.ClockScope(clock))
         {
-            chamfered = loft.Chamfer(loft.AllEdges(), 0.05, new ChamferOptions { TimeLimit = TimeSpan.FromSeconds(1) });
+            chamfered = loft.Chamfer(loft.AllEdges(), 0.2, new ChamferOptions { TimeLimit = TimeSpan.FromSeconds(1) });
         }
         Assert.True(chamfered.IsSuccess, chamfered.Error?.ToString());
         Assert.True(clock.Readings > 2);
