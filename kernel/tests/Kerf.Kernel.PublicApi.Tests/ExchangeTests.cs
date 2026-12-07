@@ -138,7 +138,8 @@ public class ExchangeTests
     /// <summary>
     /// OCCT's issue 1578 (decision 2308): a reference to an entity that isn't in the file was bound to whatever the file
     /// has at the record of that number, here another point, and the model read as if nothing were wrong. It is unresolved:
-    /// what refers to it is left out, and the read says which entities.
+    /// what refers to it is left out, and the read says which entities. Nothing is left of this file, so the read fails
+    /// (decision 13501), where it was an empty model with the warning.
     /// </summary>
     [Fact]
     public void STEP_reference_to_an_entity_that_isnt_there_is_not_bound_to_another_and_is_reported()
@@ -146,16 +147,89 @@ public class ExchangeTests
         // no entity has the identifier 15; the fifteenth record of the file is the point #4
         Result<ModelNode> read = Step.Read(new MemoryStream(Encoding.ASCII.GetBytes(StripStep("#15"))));
 
-        Assert.True(read.IsSuccess, read.Error?.Message);
-        Diagnostic skipped = Assert.Single(read.Diagnostics);
+        Assert.False(read.IsSuccess);
+        Assert.Equal(Step.NothingDone, read.Error!.Code);
+        Assert.Equal("exchange.nothing-done", read.Error.Code.Value);
+        Assert.Equal("Nothing was read: its root for transfer in the STEP data (1 PRODUCT_DEFINITION) gave no shape.", read.Error.Message);
+        Diagnostic skipped = Assert.Single(read.Diagnostics, d => !d.IsError);
         Assert.Equal("exchange.entity-skipped", skipped.Code.Value);
         Assert.Equal(Severity.Warning, skipped.Severity);
         Assert.Contains("#11", skipped.Message);
         Assert.Equal(Step.EntitySkipped, skipped.Code);
         // nothing else is left, and the warning says so (decision 2315)
         Assert.EndsWith("Nothing else was read: the model is empty.", skipped.Message);
-        Assert.Empty(read.Value.ToShape().AllFaces());
     }
+
+    /// <summary>
+    /// The owner's ruling of 7 December 2026 (decision 13501): STEP data that parses but holds no product or shape
+    /// representation was read as a model of nothing, a success; it fails, saying why.
+    /// </summary>
+    [Fact]
+    public void STEP_data_with_no_product_or_shape_representation_fails_saying_so()
+    {
+        string step = StepOf("#1=CARTESIAN_POINT('',(0.,0.,0.));", "#2=DIRECTION('',(0.,0.,1.));");
+
+        Result<ModelNode> read = Step.Read(new MemoryStream(Encoding.ASCII.GetBytes(step)));
+
+        Assert.False(read.IsSuccess);
+        Assert.Equal(Step.NothingDone, read.Error!.Code);
+        Assert.Equal("Nothing was read: the STEP data holds no product or shape representation to read among its 2 entities.", read.Error.Message);
+        Assert.True(read.Error.TryGetValue("entities", out double entities));
+        Assert.Equal(2, entities);
+        Assert.True(read.Error.TryGetValue("roots", out double roots));
+        Assert.Equal(0, roots);
+
+        // a data section with no entities was refused before, by the parser, and still is
+        Result<ModelNode> none = Step.Read(new MemoryStream(Encoding.ASCII.GetBytes(StepOf())));
+        Assert.Equal("exchange.malformed", none.Error!.Code.Value);
+    }
+
+    /// <summary>
+    /// STEP data whose every entity is of a type the reader doesn't support fails, naming the types (decision 13501);
+    /// with one it supports beside them, it says how many it doesn't.
+    /// </summary>
+    [Fact]
+    public void STEP_data_whose_entities_are_all_unsupported_fails_naming_their_types()
+    {
+        string step = StepOf("#1=KERF_UNHEARD_OF('',1.);", "#2=KERF_UNHEARD_OF('',2.);", "#3=(KERF_FIRST('')KERF_SECOND(1));");
+
+        Result<ModelNode> read = Step.Read(new MemoryStream(Encoding.ASCII.GetBytes(step)));
+
+        Assert.False(read.IsSuccess);
+        Assert.Equal(Step.NothingDone, read.Error!.Code);
+        Assert.Equal("Nothing was read: the STEP data holds no product or shape representation to read, as every one of its 3 entities is of a type the reader doesn't support (KERF_UNHEARD_OF, (KERF_FIRST,KERF_SECOND)).",
+                     read.Error.Message);
+
+        Result<ModelNode> mixed = Step.Read(new MemoryStream(Encoding.ASCII.GetBytes(StepOf("#1=KERF_UNHEARD_OF('',1.);", "#2=CARTESIAN_POINT('',(0.,0.,0.));"))));
+        Assert.Equal(Step.NothingDone, mixed.Error!.Code);
+        Assert.Equal("Nothing was read: the STEP data holds no product or shape representation to read among its 2 entities, 1 of them of types the reader doesn't support (KERF_UNHEARD_OF).",
+                     mixed.Error.Message);
+    }
+
+    /// <summary>
+    /// A STEP read that gives some shapes and leaves others out stays a success with its warning (decision 13501): the
+    /// strip with a second shell whose face isn't in the file reads as the strip.
+    /// </summary>
+    [Fact]
+    public void STEP_read_that_leaves_some_shapes_out_succeeds_with_its_warning()
+    {
+        string step = StripStep("#1").Replace("#65=OPEN_SHELL('',(#64));", "#65=OPEN_SHELL('',(#64));\n#67=OPEN_SHELL('',(#99));", StringComparison.Ordinal)
+                                     .Replace("SHELL_BASED_SURFACE_MODEL('',(#65))", "SHELL_BASED_SURFACE_MODEL('',(#65,#67))", StringComparison.Ordinal);
+
+        Result<ModelNode> read = Step.Read(new MemoryStream(Encoding.ASCII.GetBytes(step)));
+
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Diagnostic skipped = Assert.Single(read.Diagnostics);
+        Assert.Equal(Step.EntitySkipped, skipped.Code);
+        Assert.DoesNotContain("the model is empty", skipped.Message);
+        Assert.Single(read.Value.ToShape().AllFaces());
+    }
+
+    /// <summary>STEP data of AP214 with the given entities and nothing else.</summary>
+    private static string StepOf(params string[] entities) => string.Join('\n',
+        new[] { "ISO-10303-21;", "HEADER;", "FILE_DESCRIPTION((''),'2;1');", "FILE_NAME('','',(''),(''),'','','');",
+                "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 3 1 1 1 }'));", "ENDSEC;", "DATA;" }
+            .Concat(entities).Concat(["ENDSEC;", "END-ISO-10303-21;", ""]));
 
     /// <summary>
     /// Upstream OCCT's `573b4be651` (decision 2395): an oriented edge that refers to itself, or two that refer to each

@@ -351,10 +351,20 @@ public class StepSplineChecksTests
         };
         Result<ModelNode> read = Read(text);
 
-        Assert.True(read.IsSuccess, read.Error?.Message);
-        Assert.All(Edges(read.Value), edge => Assert.True(double.IsFinite(edge.IntegrateLength())));
-        string skipped = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped").Message;
         string named = damage.StartsWith("free", StringComparison.Ordinal) ? "#25" : "#20";
+        if (named == "#20")
+        {
+            // The damaged curve is the set's only element: nothing is left, so the read fails, with the warning (decision
+            // 13501)
+            Assert.False(read.IsSuccess);
+            Assert.Equal(Kerf.Exchange.Step.NothingDone, read.Error!.Code);
+        }
+        else
+        {
+            Assert.True(read.IsSuccess, read.Error?.Message);
+            Assert.All(Edges(read.Value), edge => Assert.True(double.IsFinite(edge.IntegrateLength())));
+        }
+        string skipped = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped").Message;
         Assert.StartsWith(string.Create(CultureInfo.InvariantCulture, $"1 entities of the STEP data couldn't be read, and what refers to them is missing from the model or, where it could be, was made without them: {named}."), skipped, StringComparison.Ordinal);
         Assert.Contains($"The first says: {why}.", skipped, StringComparison.Ordinal);
         Assert.True(read.Diagnostics.Single(d => d.Code.Value == "exchange.entity-skipped").TryGetValue("count", out double count));
