@@ -511,14 +511,18 @@ internal static partial class Builder_0
         {
             if (!bSpline.IsPeriodic)
             {
+                // Upstream f2929057ea: the seam knot SetPeriodic makes is reduced where the closure isn't G2, as well as where a
+                // guide was approximated to C2 (8.0.1's only case, which left a C0 knot inside a closed fillet's surface), and only
+                // where its multiplicity is past what the continuity asked allows; an exact G2 guide keeps its periodic form (decision 5805)
+                int firstMultiplicity = bSpline.Multiplicity(bSpline.FirstUKnotIndex());
+                int lastMultiplicity = bSpline.Multiplicity(bSpline.LastUKnotIndex());
+                bool shouldSmoothClosure = Math.Max(firstMultiplicity, lastMultiplicity) > multMax
+                                           && (iToApproxByC2 != 0 || !ChFi3d_IsG2Closed(bSpline, tol));
                 bSpline.SetPeriodic();
-                // modified by NIZNHY-PKV Fri Dec 10 12:20:22 2010ft
-                if (iToApproxByC2 != 0)
+                if (shouldSmoothClosure)
                 {
                     bof = bSpline.RemoveKnot(1, multMax, Math.Abs(wl - wf) / 10);
                 }
-                // Bof = BSpline->RemoveKnot(1, MultMax, std::abs(WL-WF)/10);
-                // modified by NIZNHY-PKV Mon Dec 13 14:12:54 2010t
             }
         }
         else
@@ -570,6 +574,14 @@ internal static partial class Builder_0
 
     /// <summary>OCCT's tolerance of the C2 curve through the 101 points, a length whatever the shape's size.</summary>
     internal const double GuideTolerance = 1.000001e-3;
+
+    // Upstream f2929057ea: whether a closed curve's end meets its start with G2 continuity
+    private static bool ChFi3d_IsG2Closed(Curve3D curve, double tolerance)
+    {
+        var continuity = new CurveContinuity(curve, curve.FirstParameter, curve, curve.LastParameter, G2, Constants.Resolution(),
+                                             Math.Max(tolerance, Precision.Confusion()));
+        return continuity.IsDone && continuity.IsG2();
+    }
 
     /// <summary>A C2 B-spline through 101 points of <paramref name="c"/>, to <paramref name="tolerance"/> (OCCT's
     /// 1.000001e-3 unless a caller asks a nearer one, unit 15U4).</summary>

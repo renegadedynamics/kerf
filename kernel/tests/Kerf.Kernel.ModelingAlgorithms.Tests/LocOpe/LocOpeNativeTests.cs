@@ -49,6 +49,16 @@ public class LocOpeNativeTests(ITestOutputHelper output)
         // CFE900_cts60gdk.rle: 'SPLITTER 5 497823e040420b67 8 18 12 1 8 2c9d0fc8067d60ae 1,1,1,1,2,1,1' natively, 'SPLITTER 5
         // fb49b7dbebc35ad6 8 18 12 1 8 763d715b939391c6 1,1,1,1,2,1,1' in the port
         ["D36FEDE478A1FCE8"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): CFE900_cts60gdk.rle: 'SPLITTER 5 497823e040420b67 8 18 12 1 8 2c9d0fc8067d60ae 1,1,1,1,2,1,1' natively, 'SPLITTER 5 fb49b7dbebc35ad6 8 18 12 1 8 763d7",
+        // CFE900_id160gdu.rle: the PRISM result's shape hash, its counts and the rest of the record the same
+        ["E1FCF87C29745DD9"] = "decision 5803, a prism or revolution codes a profile's corner G1 only within 1e-12 radians, not 0.00175 (upstream 3f3d32d9f3, BRepSweep_Trsf): CFE900_id160gdu.rle's PRISM result, the regularity of its shallow corners' edges",
+        // CFE900_id160gdu.rle: the PRISMT result's shape hash, its counts and the rest of the record the same
+        ["849406B23193674C"] = "decision 5803, a prism or revolution codes a profile's corner G1 only within 1e-12 radians, not 0.00175 (upstream 3f3d32d9f3, BRepSweep_Trsf): CFE900_id160gdu.rle's PRISMT result, the regularity of its shallow corners' edges",
+        // CFE900_id160gdu.rle: the REVOL result's shape hash, its counts and the rest of the record the same
+        ["3DAD32578453AFAD"] = "decision 5803, a prism or revolution codes a profile's corner G1 only within 1e-12 radians, not 0.00175 (upstream 3f3d32d9f3, BRepSweep_Trsf): CFE900_id160gdu.rle's REVOL result, the regularity of its shallow corners' edges",
+        // CFE900_id160gdu.rle: the REVOLD result's shape hash, its counts and the rest of the record the same
+        ["49D4D096EBCC3C79"] = "decision 5803, a prism or revolution codes a profile's corner G1 only within 1e-12 radians, not 0.00175 (upstream 3f3d32d9f3, BRepSweep_Trsf): CFE900_id160gdu.rle's REVOLD result, the regularity of its shallow corners' edges",
+        // CFE900_id160gdu.rle: the LFORM result's shape hash, its counts and the rest of the record the same
+        ["CCC7DD8A4A3F1808"] = "decision 5803, a prism or revolution codes a profile's corner G1 only within 1e-12 radians, not 0.00175 (upstream 3f3d32d9f3, BRepSweep_Trsf): CFE900_id160gdu.rle's LFORM result, the regularity of its shallow corners' edges",
     };
 
     private static string Metadata(string theKey) =>
