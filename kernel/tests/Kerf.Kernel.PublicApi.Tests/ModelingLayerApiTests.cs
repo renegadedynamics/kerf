@@ -244,6 +244,28 @@ public class ModelingLayerApiTests
         Assert.Equal(96, onSurface.IntegrateArea(), 9);
     }
 
+    // What Wire.Connect does that Wire.FromEdges doesn't (rename spec, Q8): FromEdges adds the edges one by one, each
+    // meeting the wire so far (OCCT's MakeWire.Add(edge)); Connect takes them in any order, joining them where their
+    // vertices coincide (MakeWire.Add(list)). The same square's edges, out of order, show it. FromEdges today leaves out
+    // an edge that doesn't meet the wire so far and still succeeds, with no diagnostic: pinned here as found (R1's
+    // report to the owner), for a fix of its own.
+    [Fact]
+    public void FromEdges_needs_the_edges_in_order_and_Connect_takes_them_in_any_order()
+    {
+        Edge[] edges = [.. Square().AllEdges()];
+        Edge[] shuffled = [edges[0], edges[2], edges[1], edges[3]];
+
+        Assert.Equal(4, Wire.FromEdges(edges).Value.AllEdges().Length);
+        Result<Wire> inGivenOrder = Wire.FromEdges(shuffled);
+        Assert.True(inGivenOrder.IsSuccess);
+        Assert.Equal(3, inGivenOrder.Value.AllEdges().Length);
+        Assert.Empty(inGivenOrder.Diagnostics);
+
+        Wire connected = Wire.Connect(shuffled).Value;
+        Assert.Equal(4, connected.AllEdges().Length);
+        Assert.Equal(100, Math.Abs(Face.FromWire(connected).Value.IntegrateArea()), 9);
+    }
+
     [Fact]
     public void An_edge_on_a_surface_gets_its_3D_curve_when_asked()
     {

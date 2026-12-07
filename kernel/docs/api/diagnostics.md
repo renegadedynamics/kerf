@@ -42,7 +42,7 @@ the engine's edge by four bridges, each in the assembly of what it reads:
 | `FailureDiagnostics` | Foundation | An exception that escaped the engine |
 | `AlertDiagnostics` | ModelingData | A `Report`'s alerts (the Booleans'), with their shapes |
 | `StatusDiagnostics`, `OperationDiagnostics` | ModelingAlgorithms | The modelling algorithms' status enums; a failed operation's exception or report |
-| `ExchangeDiagnostics` | DataExchange | The exchange framework's `ReturnStatus` |
+| `ExchangeStatusDiagnostics` | DataExchange | The exchange framework's `ReturnStatus` |
 
 10L's operations add their own codes in the same form, as static properties per area where a program is likely to test
 for them, and list them here.

@@ -638,7 +638,7 @@ public static class Step
             {
                 return Result<ModelNode>.Failure(Diagnostic.Error(ExchangeTree.LimitExceeded, $"The STEP data is larger than the limits: its {limit} is above the limit."));
             }
-            if (ExchangeDiagnostics.ToDiagnostic(status) is { } error)
+            if (ExchangeStatusDiagnostics.ToDiagnostic(status) is { } error)
             {
                 return Result<ModelNode>.Failure(error);
             }
@@ -682,7 +682,7 @@ public static class Step
 
             if (ExchangeTree.FromTree(tree, options.ProductNames, meshes: false, share: true) is not { } model)
             {
-                return Result<ModelNode>.Failure(ExchangeDiagnostics.ToDiagnostic(ReturnStatus.RetVoid)!);
+                return Result<ModelNode>.Failure(ExchangeStatusDiagnostics.ToDiagnostic(ReturnStatus.RetVoid)!);
             }
             // The length units the file declares, which every length read was converted from: every representation's that
             // holds geometry, as a part in another unit, or in none, may sit under a root in millimetres (decision 4704)
