@@ -281,45 +281,68 @@ public class Geom2dAPIOracleTests(ITestOutputHelper output)
         }
     }
 
+    // Decision 6003 (upstream 3270746444): the intersection's error flag says whether the last solve failed, where native's
+    // stayed set after one failure and every later section point was skipped
+    private const string CrossingsAfterAFailedSolve =
+        "decision 6003 (upstream 3270746444): a failed solve no longer skips the section points after it, so the port finds crossings native's sticky error flag skipped";
+
+    // The known items and where the recording's item ends (KERF_TAPE_POINTS, from the base f96dabdeb)
+    private static readonly (string Item, Tape.TapePoint End)[] s_twoCurvesKnown =
+    [
+        ("#314", new Tape.TapePoint(9149, 42225, 1576037607, 4401, 9441)),
+        ("#655", new Tape.TapePoint(21347, 109557, 1163905054, 9947, 20094)),
+        ("#1063", new Tape.TapePoint(33479, 164241, 4220314928, 15806, 32848)),
+        ("#1235", new Tape.TapePoint(38476, 188963, 3089459467, 18231, 37903)),
+    ];
+
     [Fact]
     public void Geom2dAPI_InterCurveCurve_TwoCurves()
     {
         var anOracle = new Oracle(output, 20261031);
+        // Known items (decision 5006): each runs in port-only mode, its comparisons made with its snapshot
+        foreach ((string anItem, Tape.TapePoint anEnd) in s_twoCurvesKnown)
+        {
+            Tape.KnownItem(anItem, anEnd, CrossingsAfterAFailedSolve);
+        }
         int aPoints = 0, aSegments = 0;
         var aKinds = new Dictionary<string, int>();
         for (int c = 0; c < Pairs; c++)
         {
-            CurveSpec aS1 = RandomCurve(anOracle, 10);
-            (N.Geom2d_Curve aN1, Curve2D aP1) = aS1.Build();
-            CurveSpec aS2 = SecondCurve(anOracle, aS1, aP1);
-            (N.Geom2d_Curve aN2, Curve2D aP2) = aS2.Build();
-            double aTol = Tolerances[anOracle.Int(0, Tolerances.Length - 1)];
-            bool aSwap = anOracle.Bool();
-            if (aSwap)
+            // An item each (decision 5006), so a pair a decision moved is listed as known
+            Tape.Item($"#{c}", () =>
             {
-                (aN1, aN2) = (aN2, aN1);
-                (aP1, aP2) = (aP2, aP1);
-            }
-            string aW = $"#{c} {(aSwap ? aS2.Name : aS1.Name)} x {(aSwap ? aS1.Name : aS2.Name)} tol {aTol}";
-            string aKey = aSwap ? $"{aS2.Name} x {aS1.Name}" : $"{aS1.Name} x {aS2.Name}";
-            aKinds[aKey] = aKinds.GetValueOrDefault(aKey) + 1;
-            using (aN1)
-            using (aN2)
-            {
-                N.Geom2dAPI_InterCurveCurve? aN = null;
-                CurveCurveIntersection2D? aP = null;
-                if (!Both(anOracle, () => aN = new N.Geom2dAPI_InterCurveCurve(aN1, aN2, aTol),
-                          () => aP = new CurveCurveIntersection2D(aP1, aP2, aTol), aW))
+                CurveSpec aS1 = RandomCurve(anOracle, 10);
+                (N.Geom2d_Curve aN1, Curve2D aP1) = aS1.Build();
+                CurveSpec aS2 = SecondCurve(anOracle, aS1, aP1);
+                (N.Geom2d_Curve aN2, Curve2D aP2) = aS2.Build();
+                double aTol = Tolerances[anOracle.Int(0, Tolerances.Length - 1)];
+                bool aSwap = anOracle.Bool();
+                if (aSwap)
                 {
-                    continue;
+                    (aN1, aN2) = (aN2, aN1);
+                    (aP1, aP2) = (aP2, aP1);
                 }
-                using (aN)
+                string aW = $"#{c} {(aSwap ? aS2.Name : aS1.Name)} x {(aSwap ? aS1.Name : aS2.Name)} tol {aTol}";
+                string aKey = aSwap ? $"{aS2.Name} x {aS1.Name}" : $"{aS1.Name} x {aS2.Name}";
+                aKinds[aKey] = aKinds.GetValueOrDefault(aKey) + 1;
+                using (aN1)
+                using (aN2)
                 {
-                    SameIntersections(anOracle, aN!, aP!, aW);
-                    aPoints += aP!.NbPoints();
-                    aSegments += aP.NbSegments();
+                    N.Geom2dAPI_InterCurveCurve? aN = null;
+                    CurveCurveIntersection2D? aP = null;
+                    if (!Both(anOracle, () => aN = new N.Geom2dAPI_InterCurveCurve(aN1, aN2, aTol),
+                              () => aP = new CurveCurveIntersection2D(aP1, aP2, aTol), aW))
+                    {
+                        return;
+                    }
+                    using (aN)
+                    {
+                        SameIntersections(anOracle, aN!, aP!, aW);
+                        aPoints += aP!.NbPoints();
+                        aSegments += aP.NbSegments();
+                    }
                 }
-            }
+            }, anOracle);
         }
         output.WriteLine($"{Pairs} pairs, {aPoints} points, {aSegments} segments, {aKinds.Count} kinds of pairs");
         anOracle.Report("Geom2dAPI_InterCurveCurve");

@@ -121,8 +121,10 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   the end runs on along the curve, and where that search comes back within the curve it throws with
   `MeasureOperations.LengthPastEnd` (`measurement.length-past-end`, a kernel failure; decision 5411). A spline's search
   may be held at its end, and then the end itself is returned: a length past the end isn't sure to land past it. So in
-  Kerf.Modeling, `Edge.PositionAt` past 1 and `TrimToLength` past the edge's length can give the end, and an edge
-  trimmed that way can be shorter than asked. From outside the range, or along a periodic curve, it walks as OCCT does.
+  Kerf.Modeling, `Edge.PositionAt` past 1 can give the end (its full round reads the end there). `TrimToLength` past
+  what the edge has beyond its start refuses with `measurement.length-past-end`, naming both lengths (decision 6009),
+  where it gave the edge's whole rest, shorter than asked. From outside the range, or along a periodic curve, it walks as
+  OCCT does.
 
 ## Examples
 

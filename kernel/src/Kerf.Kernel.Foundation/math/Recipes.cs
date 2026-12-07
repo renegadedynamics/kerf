@@ -732,8 +732,19 @@ internal static class Recipes
                     g = c * g;
                     z = PYTHAG(f, h);
                     rv1[j] = z;
-                    c = f / z;
-                    s = h / z;
+                    if (z != 0.0)
+                    {
+                        c = f / z;
+                        s = h / z;
+                    }
+                    else
+                    {
+                        // Kerf: upstream's 88cc61507b (#1616): a zero pair needs no Givens rotation; 8.0.1 divided
+                        // 0 by 0 and carried NaN into w and v (decision 6007). Every other input is as before, bit
+                        // for bit (upstream's other change here, f / z for f * (1 / z) below, isn't taken).
+                        c = 1.0;
+                        s = 0.0;
+                    }
                     f = x * c + g * s;
                     g = g * c - x * s;
                     h = y * s;

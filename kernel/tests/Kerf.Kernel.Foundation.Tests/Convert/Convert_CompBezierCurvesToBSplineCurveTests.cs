@@ -140,6 +140,62 @@ public class Convert_CompBezierCurvesToBSplineCurveTest
         // Degree should be raised to the maximum
         Assert.Equal(3, aConv.Degree());
     }
+
+    // Upstream's 3270746444 (#1585): two Béziers whose tangents reverse at their join meet at a cusp, which is kept: the
+    // join's multiplicity is the degree and the curve reaches the cusp. 8.0.1 took opposite tangents for coherent and
+    // joined them as smooth (multiplicity degree - 1, the cusp's pole dropped), so the curve turned back at 0.75 short of
+    // it (decision 6005).
+    [Fact]
+    public void OppositeTangentsKeepCusp3d()
+    {
+        NCollection_Array1<Point3D> aFirst = new(1, 3);
+        NCollection_Array1<Point3D> aSecond = new(1, 3);
+        aFirst[1] = new Point3D(0, 0, 0);
+        aFirst[2] = new Point3D(0.5, 0, 0);
+        aFirst[3] = new Point3D(1, 0, 0);
+        aSecond[1] = aFirst[3];
+        aSecond[2] = aFirst[2];
+        aSecond[3] = aFirst[1];
+        CompBezierCurvesToBSplineCurve aConverter = new();
+        aConverter.AddCurve(aFirst);
+        aConverter.AddCurve(aSecond);
+        aConverter.Perform();
+        Assert.Equal(3, aConverter.KnotCount);
+        NCollection_Array1<double> aKnots = new(1, 3);
+        NCollection_Array1<int> aMults = new(1, 3);
+        aConverter.KnotsAndMults(aKnots, aMults);
+        Assert.Equal(2, aMults[2]);
+        NCollection_Array1<Point3D> aPoles = new(1, aConverter.PoleCount);
+        aConverter.Poles(aPoles);
+        // At a knot of multiplicity the degree the curve passes through the pole there: the cusp, (1, 0, 0)
+        Assert.Equal(5, aConverter.PoleCount);
+        Assert.Equal(1.0, aPoles[3].X);
+    }
+
+    // The joins that were smooth stay so: tangents in the same sense give multiplicity degree - 1 as before, and a right
+    // angle stays a corner (decision 6005).
+    [Theory]
+    [InlineData(1.5, 0.0, 1)]
+    [InlineData(1.0, 0.5, 2)]
+    public void SameSenseTangentsStillJoinSmoothly(double theX, double theY, int theMult)
+    {
+        NCollection_Array1<Point3D> aFirst = new(1, 3);
+        NCollection_Array1<Point3D> aSecond = new(1, 3);
+        aFirst[1] = new Point3D(0, 0, 0);
+        aFirst[2] = new Point3D(0.5, 0, 0);
+        aFirst[3] = new Point3D(1, 0, 0);
+        aSecond[1] = aFirst[3];
+        aSecond[2] = new Point3D(theX, theY, 0);
+        aSecond[3] = new Point3D(2, 1, 0);
+        CompBezierCurvesToBSplineCurve aConverter = new();
+        aConverter.AddCurve(aFirst);
+        aConverter.AddCurve(aSecond);
+        aConverter.Perform();
+        NCollection_Array1<double> aKnots = new(1, aConverter.KnotCount);
+        NCollection_Array1<int> aMults = new(1, aConverter.KnotCount);
+        aConverter.KnotsAndMults(aKnots, aMults);
+        Assert.Equal(theMult, aMults[2]);
+    }
 }
 
 public class Convert_CompBezierCurves2dToBSplineCurve2dTest
@@ -194,5 +250,35 @@ public class Convert_CompBezierCurves2dToBSplineCurve2dTest
         NCollection_Array1<double> aKnots = new(1, aConv.KnotCount);
         aConv.KnotsAndMults(aKnots, aMults);
         Assert.Equal(aConv.Degree() - 1, aMults[2]);
+    }
+
+    // Upstream's 3270746444 (#1585): two Béziers whose tangents reverse at their join meet at a cusp, which is kept: the
+    // join's multiplicity is the degree and the curve reaches the cusp. 8.0.1 took opposite tangents for coherent and
+    // joined them as smooth (multiplicity degree - 1, the cusp's pole dropped), so the curve turned back at 0.75 short of
+    // it (decision 6005).
+    [Fact]
+    public void OppositeTangentsKeepCusp2d()
+    {
+        NCollection_Array1<Point2D> aFirst = new(1, 3);
+        NCollection_Array1<Point2D> aSecond = new(1, 3);
+        aFirst[1] = new Point2D(0, 0);
+        aFirst[2] = new Point2D(0.5, 0);
+        aFirst[3] = new Point2D(1, 0);
+        aSecond[1] = aFirst[3];
+        aSecond[2] = aFirst[2];
+        aSecond[3] = aFirst[1];
+        CompBezierCurves2dToBSplineCurve2d aConverter = new();
+        aConverter.AddCurve(aFirst);
+        aConverter.AddCurve(aSecond);
+        aConverter.Perform();
+        Assert.Equal(3, aConverter.KnotCount);
+        NCollection_Array1<double> aKnots = new(1, 3);
+        NCollection_Array1<int> aMults = new(1, 3);
+        aConverter.KnotsAndMults(aKnots, aMults);
+        Assert.Equal(2, aMults[2]);
+        NCollection_Array1<Point2D> aPoles = new(1, aConverter.PoleCount);
+        aConverter.Poles(aPoles);
+        Assert.Equal(5, aConverter.PoleCount);
+        Assert.Equal(1.0, aPoles[3].X);
     }
 }

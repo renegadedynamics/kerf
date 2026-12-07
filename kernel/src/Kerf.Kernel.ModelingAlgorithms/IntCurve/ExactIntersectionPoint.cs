@@ -265,6 +265,9 @@ internal class ExactIntersectionPoint<TheCurve, TheCurveTool>
     {
         FunctionSetRoot fct = new(_fctDist, _toleranceVector, 60);
         fct.Perform(_fctDist, _startingPoint, _bInfVector, _bSupVector);
+        // Kerf: upstream's 3270746444 (#1585): the flag says whether this solve failed. 8.0.1 set it on a failure and
+        // never cleared it, so after one failed solve IntPolyPolyGen skipped every later section point, roots too.
+        _anErrorOccurred = !fct.IsDone;
 
         if (fct.IsDone)
         {
@@ -281,11 +284,10 @@ internal class ExactIntersectionPoint<TheCurve, TheCurveTool>
         }
         else
         {
-            _anErrorOccurred = true;
             _nbroots = 0;
         }
     }
 
-    /// <summary>True if the root search failed (not just found no root) at least once.</summary>
+    /// <summary>True if the last root search failed (not just found no root).</summary>
     public bool AnErrorOccurred() => _anErrorOccurred;
 }

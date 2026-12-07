@@ -161,6 +161,13 @@ public static class OffsetOperations
     /// </summary>
     public static DiagnosticCode MitreNotStraight { get; } = new("offset.mitre-not-straight");
 
+    /// <summary>
+    /// A thick solid or hollow solid whose offset walls and kept faces were glued into a shell that isn't closed:
+    /// <c>offset.shell-open</c>, naming how many free edges it has and where one is (its value <c>edges</c>). OCCT made a
+    /// solid of it marked closed; upstream's 88cc61507b refuses it (decision 6008).
+    /// </summary>
+    public static DiagnosticCode ShellOpen { get; } = new("offset.shell-open");
+
     private static readonly Diagnostic Failure = Diagnostic.Error(Failed, "The offset couldn't be built.");
 
     /// <summary>
@@ -685,8 +692,27 @@ public static class OffsetOperations
             {
                 return new EngineOutcome(false, static () => default, Failure: notExact);
             }
-            return Made(thick, s, () => StatusDiagnostics.ToDiagnostic(thick.MakeOffset().Error()));
+            return Made(thick, s, () => OpenShell(thick.MakeOffset(), what) ?? StatusDiagnostics.ToDiagnostic(thick.MakeOffset().Error()));
         }, Failure, progress, cancellationToken, options.CheckResult ? what : null);
+
+    // Decision 6008: a thick solid whose walls and kept faces were glued into a shell that isn't closed, said with its free
+    // edges, where OCCT's status says only an unknown error
+    private static Diagnostic? OpenShell(MakeOffset offset, string what)
+    {
+        if (offset.OpenShellEdges is not { Count: > 0 } open)
+        {
+            return null;
+        }
+        string near = "";
+        if (open[0].TryGetCurve(out Curve3D? curve, out Interval range) && curve is not null)
+        {
+            Point3D p = curve.Value(0.5 * (range.Min + range.Max));
+            near = FormattableString.Invariant($", one near ({p.X:G6}, {p.Y:G6}, {p.Z:G6})");
+        }
+        return Diagnostic.Error(ShellOpen, FormattableString.Invariant(
+            $"{what} couldn't be built: the shell its offset walls and kept faces were glued into is open along {open.Count} edge{(open.Count == 1 ? "" : "s")} met by one face{near}, so it doesn't enclose a solid."))
+            .WithValue("edges", open.Count);
+    }
 
     // Decision 5306: a mitred offset whose face couldn't be carried on straight exactly (GeomLib's StraightNotExactException,
     // past the checks NotStraight makes beforehand) is refused as NotStraight refuses, never built on an approximation
