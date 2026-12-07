@@ -442,6 +442,27 @@ public class UpstreamU3Tests
         }
     }
 
+    // ---- The law B-spline's weights (decision 6002)
+
+    /// <summary>
+    /// The law B-spline refuses a weight that isn't a positive finite number in its constructor and in its setter (review
+    /// 1: the setter let NaN and infinity through).
+    /// </summary>
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(0.0)]
+    public void The_law_bsplines_weights_are_positive_and_finite(double weight)
+    {
+        var poles = NCollection_Array1<double>.From([1.0, 2.0, 3.0]);
+        var knots = NCollection_Array1<double>.From([0.0, 1.0]);
+        var mults = NCollection_Array1<int>.From([3, 3]);
+        Assert.Throws<global::Kerf.Engine.Foundation.ConstructionErrorException>(() =>
+            new global::Kerf.Engine.Construction.Laws.BSpline(poles, NCollection_Array1<double>.From([1.0, weight, 1.0]), knots, mults, 2));
+        var law = new global::Kerf.Engine.Construction.Laws.BSpline(poles, NCollection_Array1<double>.From([1.0, 2.0, 1.0]), knots, mults, 2);
+        Assert.Throws<global::Kerf.Engine.Foundation.ConstructionErrorException>(() => law.SetWeight(2, weight));
+    }
+
     // ---- A thick solid whose glue leaves a shell open (decision 6008)
 
     /// <summary>

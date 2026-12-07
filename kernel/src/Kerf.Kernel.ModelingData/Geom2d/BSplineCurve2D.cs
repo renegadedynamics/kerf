@@ -1286,7 +1286,7 @@ public sealed partial class BSplineCurve2D : BoundedCurve2D
             throw Refusal.Range(new OutOfRangeException("BSpline curve: SetWeight: Index and #pole mismatch"));
         }
 
-        if (!(w > Constants.Resolution()))
+        if (!RationalWeights.IsAllowed(w))
         {
             throw Refusal.Argument(new ConstructionErrorException("BSpline curve: SetWeight: Weight too small"));
         }

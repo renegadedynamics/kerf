@@ -912,7 +912,7 @@ internal sealed class BSpline : Transient
             throw new OutOfRangeException();
         }
 
-        if (w <= Constants.Resolution())
+        if (!RationalWeights.IsAllowed(w))
         {
             throw new ConstructionErrorException();
         }
