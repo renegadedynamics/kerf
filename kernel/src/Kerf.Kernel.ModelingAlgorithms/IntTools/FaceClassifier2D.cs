@@ -642,9 +642,9 @@ internal sealed class FaceClassifier2D
         {
             if (++steps > MostPeriods)
             {
-                Cancellation.ThrowIfRequested();
                 return status;
             }
+            Cancellation.ThrowIfRequested();
             dedans = 1;
             Point2D puv = new(u, v);
             bUseClassifier = (_tabOrien[1] == -1);

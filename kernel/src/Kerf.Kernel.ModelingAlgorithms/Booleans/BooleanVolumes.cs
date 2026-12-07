@@ -192,6 +192,10 @@ public static class BooleanVolumes
                 return null;
             }
         }
+        if (Loose(arguments, tools, result) is { } loose)
+        {
+            return loose;
+        }
         var outcome = new Measure();
         outcome.Add(result);
         var shared = new Shared(arguments, tools, result, remade);
@@ -1014,6 +1018,33 @@ public static class BooleanVolumes
         }
         return Diagnostic.Warning(BooleanOperations.ToleranceGrown, string.Create(CultureInfo.InvariantCulture,
             $"The tolerance of the result's exact edges is {grown:G2}, grown from its inputs' {inputs:G2}: its faces meet, and its volume and area are sure, only to within that. Inputs nearly coincident make such results."));
+    }
+
+    // How large a part of a result's size its tolerance, grown by the Boolean, may be before nothing can be shown of it (decision
+    // 5902): a hemisphere of radius 100 fused with its copy 1e-4 along (1, 1, 1) had its edges and vertices at 199, 0.8 of its
+    // box's diagonal, a third of it missing, and passed with only `boolean.tolerance-grown`. A hundredth: OCCT's corpus has results
+    // of tolerances up to twice their size that pass, from inputs whose tolerance was as large; grown by the Boolean, past 300
+    // times its inputs', none past this
+    private const double LooseOfSize = 1e-2;
+
+    // A result whose tolerance the Boolean grew past 300 times its inputs' and past a hundredth of its size: refused, as no point
+    // of it is known to within its size (decision 5902). Only the tolerances are measured, and the box only past that growth
+    private static Diagnostic? Loose(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
+    {
+        double tolerance = Validity.LargestTolerance(result);
+        double inputs = Math.Max(LargestTolerance(arguments, tools, null), Tolerances.Confusion);
+        if (!(tolerance > GrownFactor * inputs))
+        {
+            return null;
+        }
+        BoundingBox box = result.BoundingBox();
+        double size = box.IsEmpty ? 0 : box.Min.DistanceTo(box.Max);
+        if (!(tolerance > LooseOfSize * size))
+        {
+            return null;
+        }
+        return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
+            $"The result's tolerance, {Figure(tolerance)}, grown from its inputs' {Figure(inputs)}, is {Figure(tolerance / size)} of its size, {Figure(size)}: nothing of it can be shown right."));
     }
 
     // Whether an edge's curve is exact: a line, a circle or a conic
