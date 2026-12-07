@@ -225,8 +225,10 @@ internal static partial class FilletLimits
     /// <summary>
     /// Where a ball of radius r touching the plane beside an edge touches a wall of any kind beside it, and how tightly the wall
     /// curves there on the ball's side (decision 6103). Its centre is at depth r from the plane (on the material's side for a
-    /// convex edge, the other for a concave one) and at distance r from the wall, in the plane square to the edge at the point
-    /// the ball stands for; it's found by Newton's method from the edge's point on the wall. The ball cuts into the wall where
+    /// convex edge, the other for a concave one) and at distance r from the wall, along the wall's parameter line that crosses
+    /// the edge at the point the ball stands for; it's the first such point from the edge, bracketed and bisected. A search
+    /// confined to the plane square to the edge, by Newton's method, found none on a cylinder cut on a slant as r neared the
+    /// cylinder's radius, and counted that as cutting in: a false refusal of the sphere corner. The ball cuts into the wall where
     /// r times the wall's principal curvature on the ball's side passes 1, as the wall's offset by r is singular there: past
     /// the least such r there is no fillet. The edge's points it judges are every candidate for its tightest curvature (all
     /// of them, from <see cref="PlanarCurvature"/>) and four to each of its spans, the worst refined by golden section: the
@@ -243,12 +245,14 @@ internal static partial class FilletLimits
         private readonly double[] _points;
         private readonly double _first, _last;
         private readonly double _uMin, _uMax, _vMin, _vMax;
+        private readonly bool _constant;
         private double? _limit;
 
         public WallJudge(EdgeCurveAdaptor curve, Edge edge, Face wall, Direction3D up, int ball, List<PlanarCurvature.Peak> peaks, double first, double last)
         {
             _curve = curve;
             _wall = new FaceSurfaceAdaptor(wall);
+            _constant = _wall.GetType() is SurfaceKind.Cylinder or SurfaceKind.Sphere;
             _pcurve = Tool.CurveOnSurface(edge, wall, out _, out _)!;
             _up = up;
             _ball = ball;
@@ -265,11 +269,9 @@ internal static partial class FilletLimits
         public double Reach(double r)
         {
             var values = new double[_points.Length];
-            // Each point's search starts where the last one's contact was, relative to the edge (else from the edge)
-            (double U, double V)? shift = null;
             for (int i = 0; i < _points.Length; i++)
             {
-                values[i] = At(r, _points[i], ref shift);
+                values[i] = At(r, _points[i]);
                 if (double.IsPositiveInfinity(values[i]))
                 {
                     return values[i];
@@ -286,21 +288,20 @@ internal static partial class FilletLimits
                 double a = _points[Math.Max(0, i - 1)], b = _points[Math.Min(_points.Length - 1, i + 1)];
                 const double golden = 0.6180339887498949;
                 double c = b - golden * (b - a), d = a + golden * (b - a);
-                (double U, double V)? near = null;
-                double fc = At(r, c, ref near), fd = At(r, d, ref near);
+                double fc = At(r, c), fd = At(r, d);
                 for (int k = 0; k < 30 && b - a > 1e-12 * (_last - _first); k++)
                 {
                     if (fc > fd)
                     {
                         (b, d, fd) = (d, c, fc);
                         c = b - golden * (b - a);
-                        fc = At(r, c, ref near);
+                        fc = At(r, c);
                     }
                     else
                     {
                         (a, c, fc) = (c, d, fd);
                         d = a + golden * (b - a);
-                        fd = At(r, d, ref near);
+                        fd = At(r, d);
                     }
                 }
                 worst = Math.Max(worst, Math.Max(fc, fd));
@@ -332,7 +333,7 @@ internal static partial class FilletLimits
                 {
                     hi = Math.Min(hi, r);
                 }
-                if (hi - lo <= 1e-13 * hi)
+                if (double.IsFinite(hi) && hi - lo <= 1e-13 * hi)
                 {
                     break;
                 }
@@ -344,8 +345,9 @@ internal static partial class FilletLimits
                 double next = reach > 0 && double.IsFinite(reach) ? r / reach * (reach < 1 ? 1 + 1e-13 : 1 - 1e-13) : 0.5 * r;
                 r = next > lo && next < hi ? next : double.IsFinite(hi) ? 0.5 * (lo + hi) : 2 * Math.Max(r, lo);
             }
-            // Short of what's found by Margin, as the wall's curvature along the contact is sampled, not bounded
-            _limit = lo * (1 - Margin);
+            // Short of what's found by Margin, as the wall's curvature along the contact is sampled, not bounded; where it's the
+            // same everywhere (a cylinder or a sphere at any angle to the plane), Reach is exact and the limit its radius
+            _limit = _constant ? lo : lo * (1 - Margin);
             return _limit.Value;
         }
 
@@ -356,99 +358,72 @@ internal static partial class FilletLimits
         /// </summary>
         public const double Margin = 1e-5;
 
-        // r times the wall's curvature on the ball's side where the ball for the edge's point t touches it; 0 where the ball's
-        // contact lies off the wall's face (another face takes it there), infinity where it can't be found
-        private double At(double r, double t, ref (double U, double V)? shift)
+        // r times the wall's curvature on the ball's side where the ball for the edge's point t touches it, or 0 where the ball's
+        // contact lies past the wall's face (another face takes it there). The wall is cut along its parameter line that crosses
+        // the edge there (u fixed where the edge runs along u, else v), and the contact is the first point along it, from the edge
+        // into the face, where the ball's centre is at depth r: the depth's residual, of the ball's side's sign at the edge,
+        // changes sign there, bracketed in 32 steps and closed by bisection. Every contact on the face is on such a line, so the
+        // search can't miss one for want of a starting point, as a search confined to the plane square to the edge could (a
+        // cylinder cut on a slant: its centres' ellipse shrinks off those planes as r nears its radius)
+        private double At(double r, double t)
         {
-            if (shift is { } warm)
-            {
-                double found = At(r, t, warm, out (double U, double V)? next);
-                if (!double.IsPositiveInfinity(found))
-                {
-                    shift = next;
-                    return found;
-                }
-            }
-            double cold = At(r, t, (0, 0), out shift);
-            return cold;
-        }
-
-        private double At(double r, double t, (double U, double V) from, out (double U, double V)? shift)
-        {
-            shift = null;
-            _curve.D1(t, out Point3D e, out Vector3D d1);
-            if (d1.Magnitude <= 1e-300)
-            {
-                return 0;
-            }
-            Vector3D along = d1 / d1.Magnitude, up = new(_up);
-            Point2D start = _pcurve.EvalD0(t);
-            double u = start.X + from.U, v = start.Y + from.V;
-            double scale = 1 + r;
+            _curve.D0(t, out Point3D e);
+            _pcurve.D1(t, out Point2D uv, out Vector2D duv);
+            bool alongU = Math.Abs(duv.X) >= Math.Abs(duv.Y);
+            double w0 = alongU ? uv.Y : uv.X;
+            (double lo, double hi) = alongU ? (_vMin, _vMax) : (_uMin, _uMax);
+            double far = w0 - lo > hi - w0 ? lo : hi;
             double sr = _ball * r;
-            if (Contact(u, v, sr) is not { } c)
+            Vector3D up = new(_up);
+            (double U, double V) At(double w) => alongU ? (uv.X, w) : (w, uv.Y);
+            double? Residual(double w)
+            {
+                (double u, double v) = At(w);
+                return Contact(u, v, sr) is { } c ? new Vector3D(e, c.Centre).Dot(up) + sr : null;
+            }
+            if (Residual(w0) is not { } previous || previous == 0)
             {
                 return double.PositiveInfinity;
             }
-            double Residual(ContactPoint at, out double g1, out double g2)
+            double a = w0;
+            const int steps = 32;
+            for (int k = 1; k <= steps; k++)
             {
-                Vector3D off = new(e, at.Centre);
-                (g1, g2) = (off.Dot(up) + sr, off.Dot(along));
-                return Math.Sqrt(g1 * g1 + g2 * g2);
-            }
-            double size = Residual(c, out double r1, out double r2);
-            for (int k = 0; size > 1e-11 * scale; k++)
-            {
-                double a11 = c.Du.Dot(up), a12 = c.Dv.Dot(up), a21 = c.Du.Dot(along), a22 = c.Dv.Dot(along);
-                double det = a11 * a22 - a12 * a21;
-                if (k == 60 || Math.Abs(det) <= 1e-300)
+                double b = w0 + (far - w0) * k / steps;
+                if (Residual(b) is not { } next)
                 {
                     return double.PositiveInfinity;
                 }
-                double du = -(r1 * a22 - r2 * a12) / det, dv = -(a11 * r2 - a21 * r1) / det;
-                // Damped where a full step doesn't bring the residual down; given up where no step does
-                double step = 1;
-                for (int h = 0; ; h++)
+                if ((next <= 0) != (previous <= 0))
                 {
-                    if (h == 40)
+                    for (int i = 0; i < 80 && Math.Abs(b - a) > 1e-15 * Math.Max(1, Math.Abs(a)); i++)
                     {
-                        // Settled at the arithmetic's floor, near enough; else nothing found
-                        if (size <= 1e-8 * scale)
+                        double middle = 0.5 * (a + b);
+                        if (Residual(middle) is not { } m)
                         {
-                            goto Found;
+                            return double.PositiveInfinity;
                         }
-                        return double.PositiveInfinity;
+                        if ((m <= 0) == (previous <= 0))
+                        {
+                            (a, previous) = (middle, m);
+                        }
+                        else
+                        {
+                            b = middle;
+                        }
                     }
-                    if (Contact(u + step * du, v + step * dv, sr) is { } next && Residual(next, out double n1, out double n2) is var nextSize && nextSize < size)
-                    {
-                        (u, v, c, size, r1, r2) = (u + step * du, v + step * dv, next, nextSize, n1, n2);
-                        break;
-                    }
-                    step /= 2;
+                    (double u, double v) = At(0.5 * (a + b));
+                    return Contact(u, v, sr) is { } at ? r * at.BallCurvature : double.PositiveInfinity;
                 }
+                (a, previous) = (b, next);
             }
-        Found:
-            ContactPoint at = c;
-
-            // The contact on another face's ground is that face's business
-            double slackU = 1e-7 * Math.Max(1, _uMax - _uMin), slackV = 1e-7 * Math.Max(1, _vMax - _vMin);
-            if (u < _uMin - slackU || u > _uMax + slackU || v < _vMin - slackV || v > _vMax + slackV)
-            {
-                return 0;
-            }
-            // A centre further from the edge than the ball and its contact can be is a stray root
-            if (at.Centre.DistanceTo(e) > 4 * r)
-            {
-                return double.PositiveInfinity;
-            }
-            shift = (u - start.X, v - start.Y);
-            return r * at.BallCurvature;
+            return 0;
         }
 
-        private readonly record struct ContactPoint(Point3D Centre, Vector3D Du, Vector3D Dv, double BallCurvature);
+        private readonly record struct ContactPoint(Point3D Centre, double BallCurvature);
 
-        // The ball's centre for the wall's point (u, v), its derivatives in u and v, and the wall's largest principal curvature
-        // on the ball's side there
+        // The ball's centre for the wall's point (u, v), and the wall's largest principal curvature on the ball's side there. Null
+        // where the wall's normal isn't defined
         private ContactPoint? Contact(double u, double v, double sr)
         {
             _wall.D2(u, v, out Point3D p, out Vector3D su, out Vector3D sv, out Vector3D suu, out Vector3D svv, out Vector3D suv);
@@ -459,13 +434,8 @@ internal static partial class FilletLimits
                 return null;
             }
             Vector3D n = cross * (_outward / length);
-            // The normal's derivatives (the Weingarten map, from the cross product's)
-            Vector3D cu = (suu.Crossed(sv) + su.Crossed(suv)) * (_outward / length);
-            Vector3D cv = (suv.Crossed(sv) + su.Crossed(svv)) * (_outward / length);
-            Vector3D nu = cu - n * cu.Dot(n), nv = cv - n * cv.Dot(n);
             // The centre: the material's side for a convex edge, the other for a concave one
             Point3D centre = p.Translated(n * -sr);
-            Vector3D du = su - nu * sr, dv = sv - nv * sr;
 
             // Principal curvatures against the outward normal, from the fundamental forms
             double e = su.Dot(su), f = su.Dot(sv), g = sv.Dot(sv);
@@ -475,7 +445,7 @@ internal static partial class FilletLimits
             double root = Math.Sqrt(Math.Max(0, mean * mean - gauss));
             // On the ball's side, a wall bending away from the outward normal for a convex edge, towards it for a concave one
             double ball = -_ball * (_ball > 0 ? mean - root : mean + root);
-            return new ContactPoint(centre, du, dv, ball);
+            return new ContactPoint(centre, ball);
         }
     }
 }

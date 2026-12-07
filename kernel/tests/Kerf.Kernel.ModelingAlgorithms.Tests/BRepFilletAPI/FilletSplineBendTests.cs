@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Features.Api;
@@ -196,5 +197,35 @@ public class FilletSplineBendTests
         Result<Built<Shape>> made = prism.Fillet(prism.AllEdges(), 0.5);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(FilletOperations.TooLarge, prism.Fillet(prism.AllEdges(), 1).Error!.Code);
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(12)]
+    public void A_cylinder_cut_on_a_slant_takes_a_ball_of_its_own_radius_and_no_more(double degrees)
+    {
+        // FilletSphereTests' tilted foot: a block's upright edges rounded 3, its foot cut on a slope, so each corner of the foot is
+        // an ellipse beside a cylinder whose axis isn't square to it. The ball's contact is judged on the cylinder (decision
+        // 6103), whose curvature is 1/3 everywhere: the limit is 3 exactly, the sphere corner, which builds. The first form of
+        // the judge stopped its search at its first guess, ρ/k (2.376 at 12°), and refused it
+        const double r = 3, w = 40, d = 30, h = 20;
+        double beta = degrees * Math.PI / 180;
+        Shape block = Solid.Box(w, d, h).Value.Shape;
+        Shape rounded = block.Fillet(block.AllEdges().Where(e => Math.Abs(e.AllVertices()[0].Point.Z - e.AllVertices()[^1].Point.Z) > 1e-9), r).Value.Shape;
+        var up = new Vector3D(0, -Math.Sin(beta), Math.Cos(beta));
+        var along = new Vector3D(0, Math.Cos(beta), Math.Sin(beta));
+        var through = new Point3D(w / 2, d / 2, 4);
+        Point3D origin = through.Translated(up * -50 + new Vector3D(-w, 0, 0) + along * -d * 2);
+        Shape tool = Solid.Box(3 * w, 4 * d, 50, new Frame3D(origin, new Direction3D(up.X, up.Y, up.Z), new Direction3D(1, 0, 0))).Value.Shape;
+        Shape tilted = rounded.Cut(tool).Value.Shape;
+        Edge foot = tilted.AllEdges().First(e => e.AllVertices().All(v => Math.Abs(v.Point.X) < 1e-9) && new EdgeCurveAdaptor(e).GetType() == CurveKind.Line
+            && e.AllVertices().All(v => Math.Abs((v.Point.X - through.X) * up.X + (v.Point.Y - through.Y) * up.Y + (v.Point.Z - through.Z) * up.Z) < 1e-9));
+
+        Assert.Equal(r, tilted.FilletLimit([foot])!.Value, 1e-12);
+        Assert.True(tilted.Fillet([foot], r).IsSuccess);
+        Result<Built<Shape>> past = tilted.Fillet([foot], r + 0.01);
+        Assert.Equal(FilletOperations.TooLarge, past.Error!.Code);
+        Assert.True(past.Error.TryGetValue(DiagnosticValue.Limit, out double most));
+        Assert.Equal(r, most, 1e-12);
     }
 }
