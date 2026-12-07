@@ -141,6 +141,7 @@ internal class SClassifier
         {
             for (int iFace = 0; iFace < faces.Count; ++iFace)
             {
+                Cancellation.ThrowIfRequested();
                 Face f = faces[iFace];
 
                 Containment state = global::Kerf.Topology.Containment.Out;
@@ -327,6 +328,7 @@ internal class SClassifier
         double parmin = 0.0;
         while (isFaultyLine)
         {
+            Cancellation.ThrowIfRequested();
             if (indFace == 0)
             {
                 iFlag = solidExplorer.Segment(p, ref l, ref par);
@@ -464,6 +466,7 @@ internal class SClassifier
                         for (solidExplorer.InitFace(); solidExplorer.MoreFace() && !isFaultyLine;
                              solidExplorer.NextFace())
                         {
+                            Cancellation.ThrowIfRequested();
                             if (!solidExplorer.RejectFace(l)
                                 && WalkFace(solidExplorer, solidExplorer.CurrentFace(), p, tol, l, par, ref parmin, ref isFaultyLine))
                             {
