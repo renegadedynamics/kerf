@@ -138,7 +138,7 @@ public static class BooleanOperations
         }
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-        Result<Built<Shape>> made = InexactFits.Watched(() => WithSpheresTurned(rule, arguments, tools, options, cancellationToken, why ? result : null, result, claimed: !why) ?? Result<Built<Shape>>.Failure(Failure));
+        Result<Built<Shape>> made = InexactFits.Watched(() => WithSpheresTurned(rule, arguments, tools, options, cancellationToken, why ? result : null, result) ?? Result<Built<Shape>>.Failure(Failure));
         return made.IsFailure ? (Result<Built<Shape>>?)null : made;
     }
 
@@ -557,7 +557,7 @@ public static class BooleanOperations
         // is made again with the spheres turned (decision 5901)
         if (options is not { CheckResult: false } && RuleOf(operation) is { } overPole && result.TryGetValue(out built)
             && OverAPole(overPole, arguments, tools, built.Shape) is { } why
-            && WithSpheresTurned(overPole, arguments, tools, options, cancellationToken, why ? built.Shape : null, built.Shape, claimed: !why) is { } turned)
+            && WithSpheresTurned(overPole, arguments, tools, options, cancellationToken, why ? built.Shape : null, built.Shape) is { } turned)
         {
             return turned;
         }
@@ -734,8 +734,7 @@ public static class BooleanOperations
     // volume is that one's to within what that tolerance over its faces holds; its history from the inputs as given, through the
     // turning. It costs a look at the poles of the inputs' spheres, and a Boolean only where one lies on the other inputs
     private static Result<Built<Shape>>? WithSpheresTurned(BooleanVolumeRule rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools,
-                                                           BooleanOptions? options, CancellationToken cancellationToken, Shape? grown = null, Shape? first = null,
-                                                           bool claimed = false)
+                                                           BooleanOptions? options, CancellationToken cancellationToken, Shape? grown = null, Shape? first = null)
     {
         if (TurnedSpheres.Turn(arguments, tools, options?.FuzzyValue ?? 0) is not { } turned)
         {
@@ -757,10 +756,7 @@ public static class BooleanOperations
             || Grown(arguments, tools, built.Shape, Vertices(grown ?? first))
             || (grown is { } grownFirst && !WithinTolerance(grownFirst, built.Shape))
             || !Consistent(rule, turned.Arguments, turned.Tools, built.Shape, options, cancellationToken)
-            || BooleanVolumes.CheckAgain(rule, arguments, tools, built.Shape, options?.FuzzyValue ?? 0) is not null
-            // Made again for a claim that one input lies inside the other, it stands in only where it says otherwise: one that
-            // says the same confirms the first, which is kept as made
-            || (claimed && BooleanVolumes.ClaimsInside(rule, arguments, tools, built.Shape)))
+            || BooleanVolumes.CheckAgain(rule, arguments, tools, built.Shape, options?.FuzzyValue ?? 0) is not null)
         {
             return null;
         }
