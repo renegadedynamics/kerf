@@ -230,7 +230,10 @@ public class ThreadCutTests
     // The third review: the same sphere 2e-5, 5e-6 and 1e-6 off the box, whose first result is right (32724.8845 for
     // 32724.8842 at 2e-5), was refused by decision 9603's first version. A point 18.75 inside the removed half was held by
     // the result's degenerate face at the pole, whose 2D classifier said inside, and so counted as on the result's
-    // boundary. The check now passes a first result that's right, and refuses one that's wrong
+    // boundary. The check passes a first result that's right, and refuses one that's wrong; and one right by volume whose
+    // edges' tolerance the Boolean grew to a large part of its size (50 of 75 at 5e-6) it refuses as well, as nothing after it
+    // was right (kernel decision 5902: a hole drilled through removed nothing). The checked cut is then made again, right to the
+    // tolerance it has, under 1e-4, over its faces (4e-7 of it)
     [Theory]
     [InlineData(2e-5)]
     [InlineData(5e-6)]
@@ -245,8 +248,14 @@ public class ThreadCutTests
         Assert.True(raw.IsSuccess);
         Shape made = raw.Value!.Shape;
         bool right = made.IsValid && Math.Abs(made.Volume - expected) <= 1e-7 * expected;
+        bool loose = made.Edges().Any(e => !e.IsDegenerated && e.Tolerance > 1);
         Diagnostic? check = BooleanVolumes.Check(BooleanVolumeRule.Cut, [sphere], [box], made);
-        Assert.True(right == check is null, $"{made.Volume} against {expected}, valid {made.IsValid}: {check?.Message ?? "passed"}");
+        Assert.True(right && !loose ? check is null : check is not null, $"{made.Volume} against {expected}, valid {made.IsValid}: {check?.Message ?? "passed"}");
+
+        Result<Built<Shape>> cut = BooleanOperations.Cut([sphere], [box]);
+        Assert.True(cut.IsSuccess, cut.Error?.Message);
+        Assert.Equal(1, cut.Value!.Shape.Volume / expected, 1e-6);
+        Assert.True(cut.Value.Shape.Edges().Max(e => e.Tolerance) < 1e-4);
     }
 
     /// <summary>

@@ -164,7 +164,8 @@ public static class HealingOperations
         {
             Shape input = NotNull(shape.AsShape());
             options ??= UnifyOptions.Default;
-            return EngineOperation.Run<Shape>(_ =>
+            Shape? moved = null;
+            Result<Built<Shape>> unified = EngineOperation.Run<Shape>(_ =>
             {
                 var unify = new UnifySameDomain(input, options.Edges, options.Faces, options.ConcatBSplines);
                 unify.AllowInternalEdges(options.AllowInternalEdges);
@@ -179,8 +180,17 @@ public static class HealingOperations
                 }
 
                 unify.Build();
+                // Only tidying: a unification that moved the shape's boundary, which merging faces can where their curves on the
+                // surface are fitted, fails, carrying what it made (decision 5904)
+                if (!Kerf.Booleans.Unified.Kept(input, unify.Shape(), () => Validity.LargestTolerance(input) + options.LinearTolerance))
+                {
+                    moved = unify.Shape();
+                }
                 return new EngineOutcome(true, () => unify.Shape(), unify.History());
             }, Diagnostic.Error(UnifyFailed, "The shape's faces and edges couldn't be unified."), checkedAs: options.CheckResult ? "The unified shape" : null);
+            return moved is not null && unified.TryGetValue(out Built<Shape>? built)
+                ? Result<Built<Shape>>.Invalid(built, Diagnostic.Error(UnifyFailed, "Unifying the shape's faces would have moved its boundary: its volume or area changed."), unified.Diagnostics)
+                : unified;
         }
 
         /// <summary>

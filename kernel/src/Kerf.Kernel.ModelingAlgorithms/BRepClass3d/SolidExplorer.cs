@@ -61,6 +61,12 @@ internal class SolidExplorer
     // (-1 not yet counted); see IndexForALine
     private FaceIndex? _faceIndex;
     private int _walked = -1;
+    // Kerf (decision 6301): OtherSegment's point-surface extrema of each face, by the face's place in the shape's faces
+    // (from 1), the nodes of their sample grids, and the process's budget they are taken from (ExtremaBudget); see Extrema
+    private ExtPS?[]? _extrema;
+    private long _extremaNodes;
+    private ExtremaBudget? _extremaBudget;
+    private ExtremaBudget.Charge? _extremaCharge;
 
     /// <summary>
     /// A point <paramref name="APoint_"/> in the face <paramref name="_face"/>: <paramref name="param_"/>, in ]0, 1[,
@@ -604,8 +610,7 @@ internal class SolidExplorer
                 _u = (u1 + u2) * 0.5;
                 _v = (v1 + v2) * 0.5;
 
-                var ga = new SurfaceAdaptor(Tool.Surface(face)!);
-                var ext = new ExtPS(p, ga, tolU, tolV, ExtFlag_MIN);
+                ExtPS ext = Extrema(nbFacesInSolid, face, p, tolU, tolV);
                 //
                 if (ext.IsDone && ext.ExtCount > 0)
                 {
@@ -904,6 +909,7 @@ internal class SolidExplorer
         ForgetIntersectors();
         _restricted?.Clear();
         _walked = -1;
+        ForgetExtrema();
     }
 
     /// <summary>
@@ -927,6 +933,7 @@ internal class SolidExplorer
         ForgetIntersectors();
         _restricted?.Clear();
         _walked = -1;
+        ForgetExtrema();
         _bounds = null;
         _finite = null;
         _unscaled = null;
@@ -1173,6 +1180,91 @@ internal class SolidExplorer
         }
 
         return patches;
+    }
+
+    /// <summary>
+    /// The most nodes of sample grids an explorer keeps for <see cref="OtherSegment"/> (decision 6301): 32 MiB at 64 bytes a
+    /// node. A B-spline face's grid has a node for each of its degree's steps in each knot span, 44 by 44 at least; the
+    /// perf repros' faces hold 6,762 to 10,074, and a loft of 1,136 knots by 25 about 270,000.
+    /// </summary>
+    internal const long ExtremaNodesKept = 1L << 19;
+
+    /// <summary>For the tests: on this thread, the most nodes kept where positive; where negative none is kept, as before.</summary>
+    /// <remarks>
+    /// Thread-static, so it reaches only the explorers asked on the thread that sets it: the workers of a Boolean check's
+    /// parallel proof (<c>BooleanVolumes.InParallel</c>) and of anything else run on other threads keep their extrema as by
+    /// default. A test that compares kept and none kept classifies on its own thread (<c>ClassifierSweep</c>).
+    /// </remarks>
+    [ThreadStatic]
+    internal static long s_extremaNodesKept;
+
+    /// <summary>
+    /// For the tests: on this thread, the budget an explorer takes its nodes from when it first keeps a grid, in place of
+    /// <see cref="ExtremaBudget.Shared"/>; thread-static, as <see cref="s_extremaNodesKept"/> is.
+    /// </summary>
+    [ThreadStatic]
+    internal static ExtremaBudget? s_extremaBudget;
+
+    /// <summary>For the tests: on this thread, the points whose extrema came from a kept algorithm.</summary>
+    [ThreadStatic]
+    internal static int s_extremaReused;
+
+    /// <summary>
+    /// Kerf (decision 6301): the extrema of the distance from <paramref name="p"/> to the surface of the face
+    /// <paramref name="index"/>th among the shape's faces, as OCCT's <c>OtherSegment</c> makes them,
+    /// <c>Extrema_ExtPS(P, GeomAdaptor_Surface(surface), tolU, tolV, Extrema_ExtFlag_MIN)</c>, for every face and point.
+    /// The algorithm is kept for the face's next point: its sample grid of the whole surface depends on the face alone,
+    /// and <see cref="ExtPS.Perform"/> sets everything else afresh, so it gives the same, bit for bit, as a new one.
+    /// </summary>
+    /// <remarks>
+    /// Kept only for a frozen shape outside a working overlay (<see cref="GetMapEF"/>'s rule: an algorithm may still change
+    /// a shape that isn't frozen between points), and only while the grids this explorer keeps hold no more than
+    /// <see cref="ExtremaNodesKept"/> nodes and the grids every explorer keeps fit the process's budget
+    /// (<see cref="ExtremaBudget.Shared"/>); a face past either is given a new algorithm for each point, as before. An
+    /// algorithm that throws is dropped. Like the rest of the explorer, not for two threads at once.
+    /// </remarks>
+    private ExtPS Extrema(int index, in Face face, in Point3D p, double tolU, double tolV)
+    {
+        bool keep = _shape.TShape() is { IsFrozen: true } && Kerf.Engine.Topology.Tools.WorkingOverlay.Current is null;
+        if (keep && _extrema is { } extrema && index <= extrema.Length && extrema[index - 1] is { } kept)
+        {
+            try
+            {
+                kept.Perform(p);
+            }
+            catch
+            {
+                extrema[index - 1] = null;
+                _extremaNodes -= kept.GridNodes;
+                _extremaBudget?.Give(_extremaCharge, kept.GridNodes);
+                throw;
+            }
+            s_extremaReused++;
+            return kept;
+        }
+
+        var ext = new ExtPS(p, new SurfaceAdaptor(Tool.Surface(face)!), tolU, tolV, ExtFlag_MIN);
+        long most = s_extremaNodesKept switch { 0 => ExtremaNodesKept, < 0 => -1, var n => n };
+        if (keep && _extremaNodes + ext.GridNodes <= most
+            && (_extremaBudget ??= s_extremaBudget ?? ExtremaBudget.Shared).TryTake(this, ref _extremaCharge, ext.GridNodes))
+        {
+            if (_extrema is null || index > _extrema.Length)
+            {
+                Array.Resize(ref _extrema, Math.Max(index, _extrema is null ? 16 : 2 * _extrema.Length));
+            }
+            _extrema[index - 1] = ext;
+            _extremaNodes += ext.GridNodes;
+        }
+
+        return ext;
+    }
+
+    // Kerf (decision 6301): the extrema kept dropped, with the shape they were made for, and their nodes given back
+    private void ForgetExtrema()
+    {
+        _extremaBudget?.Give(_extremaCharge, _extremaNodes);
+        _extrema = null;
+        _extremaNodes = 0;
     }
 
     /// <summary>Does nothing (OCCT's debug output).</summary>
