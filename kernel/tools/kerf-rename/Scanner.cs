@@ -545,6 +545,9 @@ internal sealed class Scanner(Plan plan, NameMap map, Scope scope)
             : (full, null);
     }
 
+    private static bool CanSee(Compilation compilation, INamedTypeSymbol type)
+        => compilation.Assembly.Name == type.ContainingAssembly.Name || compilation.ReferencedAssemblyNames.Any(n => n.Name == type.ContainingAssembly.Name);
+
     /// <summary>A type's full name after the plan.</summary>
     private string FullName(INamedTypeSymbol type)
     {
@@ -585,6 +588,12 @@ internal sealed class Scanner(Plan plan, NameMap map, Scope scope)
     /// <summary>A member that moves to another type: its qualifier becomes the target, or it gets the target as one.</summary>
     private void ScanMoved(DocumentScan scan, SemanticModel model, SimpleNameSyntax name, string key, INamedTypeSymbol target, CancellationToken ct)
     {
+        // Code that can't see the target (a lower layer) keeps naming the declaration that stays
+        if (plan.MoveStays.ContainsKey(key) && !CanSee(model.Compilation, target))
+        {
+            return;
+        }
+
         SyntaxNode? qualifier = name.Parent switch
         {
             MemberAccessExpressionSyntax access when access.Name == name && model.GetSymbolInfo(access.Expression, ct).Symbol is INamedTypeSymbol => access.Expression,

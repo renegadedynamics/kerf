@@ -40,6 +40,7 @@ internal sealed class Editor(Plan plan)
         List<TextSpan> bodies = prepared.Bodies;
         SortedSet<string> usings = prepared.Usings;
         var movedOut = new List<(TextSpan Span, string Key)>();
+        var stayingNames = new HashSet<TextSpan>();
 
         // Namespace declarations whose types all move
         var moved = new Dictionary<int, string>();
@@ -152,6 +153,11 @@ internal sealed class Editor(Plan plan)
                 case OccurrenceKind.MovedDeclaration:
                     changes.Add(new TextChange(occurrence.Span, newName));
                     movedOut.Add((occurrence.Extra, occurrence.Key));
+                    if (plan.MoveStays.ContainsKey(occurrence.Key))
+                    {
+                        stayingNames.Add(occurrence.Span);
+                    }
+
                     break;
             }
 
@@ -161,14 +167,21 @@ internal sealed class Editor(Plan plan)
             }
         }
 
-        // Declarations that leave: their own changes are made in their text, and the span is removed
+        // Declarations that leave: their own changes are made in their text, and the span is removed; a lower layer's
+        // code stays, under its own name, and the target gets a copy. Texts first, then the edits, as one declaration's
+        // changes must not be lost to another's
         foreach ((TextSpan span, string key) in movedOut)
         {
             var inner = changes.Where(c => span.Contains(c.Span)).ToList();
-            changes.RemoveAll(c => span.Contains(c.Span));
             string text = SourceText.From(scan.Text.ToString(span))
                 .WithChanges(inner.Select(c => new TextChange(new TextSpan(c.Span.Start - span.Start, c.Span.Length), c.NewText!))).ToString();
             prepared.MovedOut.Add((key, text, Indentation(scan.Text, scan.Text.Lines.GetLineFromPosition(span.Start).Start)));
+        }
+
+        changes.RemoveAll(c => stayingNames.Contains(c.Span));
+        foreach ((TextSpan span, string key) in movedOut.Where(m => !plan.MoveStays.ContainsKey(m.Key)))
+        {
+            changes.RemoveAll(c => span.Contains(c.Span));
             changes.Add(new TextChange(span, ""));
         }
 
@@ -216,7 +229,7 @@ internal sealed class Editor(Plan plan)
                     continue;
                 }
 
-                var defining = list.Where(m => Defines(m.Text)).ToList();
+                var defining = list.Where(m => Defines(m.Text)).OrderBy(m => plan.MoveStays.ContainsKey(m.Key) ? 1 : 0).ToList();
                 var kept = defining.FirstOrDefault();
                 if (kept.Text is null)
                 {

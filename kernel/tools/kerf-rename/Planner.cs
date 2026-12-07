@@ -92,6 +92,10 @@ internal static class Planner
             plan.OldNames[member.Name] = 0;
             plan.Moves[id] = holder;
             plan.MoveTargets[Keys.Of(holder)!] = 0;
+            if (!CanSee(loaded, member.ContainingAssembly.Name, holder.ContainingAssembly.Name))
+            {
+                plan.MoveStays[id] = 0;
+            }
         }
 
         // The map's parameters, planned before the scan so that named arguments in any document find them; a body that
@@ -168,6 +172,11 @@ internal static class Planner
         log.WriteLine($"Planned {plan.Names.Count} renames of types, members and fields; {plan.Cancelled.Count} cancelled");
         return plan;
     }
+
+    /// <summary>Whether code compiled into one assembly can name the types of another.</summary>
+    public static bool CanSee(Loaded loaded, string from, string to)
+        => from == to || loaded.Compilations.Values.FirstOrDefault(c => c.Assembly.Name == from) is { } compilation
+           && compilation.ReferencedAssemblyNames.Any(n => n.Name == to);
 
     /// <summary>A type by its full name (nested types with dots), in any compilation.</summary>
     public static INamedTypeSymbol? FindType(Loaded loaded, string fullName)

@@ -83,6 +83,12 @@ internal sealed class Plan
     /// <summary>Types merged into another: key to the target type.</summary>
     public ConcurrentDictionary<string, INamedTypeSymbol> Merges { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Moves whose declaration stays where it is: its assembly can't see the target's (a code a lower layer raises). The
+    /// target gets a public copy, with the same string; references that can see the target go to it, the others stay.
+    /// </summary>
+    public ConcurrentDictionary<string, byte> MoveStays { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Keys of the target types of moves: where moved declarations go.</summary>
     public ConcurrentDictionary<string, byte> MoveTargets { get; } = new(StringComparer.Ordinal);
 

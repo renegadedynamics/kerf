@@ -209,6 +209,11 @@ internal static class Verifier
 
         if (beforeKey is not null && plan.Moves.TryGetValue(beforeKey, out INamedTypeSymbol? moveTarget))
         {
+            if (plan.MoveStays.ContainsKey(beforeKey) && SameDeclaration(before, after, changesByPath))
+            {
+                return true;
+            }
+
             return after.Name == plan.NameOf(beforeKey) && after.ContainingType?.Name == moveTarget.Name;
         }
 
@@ -247,4 +252,66 @@ internal static class Verifier
 
     private static string Describe(ISymbol symbol) => symbol.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)
                                                       + (symbol.ContainingAssembly is { } assembly ? " [" + assembly.Name + "]" : "");
+}
+
+/// <summary>
+/// Call sites of a member that leave a parameter to its default (unit R1: a default that changes, and every caller that
+/// relied on the old one, to be given the old value explicitly).
+/// </summary>
+internal static class DefaultedCalls
+{
+    public static async Task<string> FindAsync(Loaded loaded, IReadOnlyCollection<ISymbol> members, string parameterName, TextWriter log)
+    {
+        var keys = members.Select(m => Keys.Of(m)).Where(k => k is not null).ToHashSet(StringComparer.Ordinal);
+        var names = members.Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
+        var sites = new System.Collections.Concurrent.ConcurrentBag<string>();
+        await Parallel.ForEachAsync(loaded.Documents, async (document, ct) =>
+        {
+            SyntaxNode root = (await document.GetSyntaxRootAsync(ct))!;
+            SemanticModel? model = null;
+            foreach (InvocationExpressionSyntax call in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+            {
+                string? called = call.Expression switch
+                {
+                    MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText,
+                    IdentifierNameSyntax identifier => identifier.Identifier.ValueText,
+                    MemberBindingExpressionSyntax binding => binding.Name.Identifier.ValueText,
+                    _ => null,
+                };
+                if (called is null || !names.Contains(called))
+                {
+                    continue;
+                }
+
+                model ??= await document.GetSemanticModelAsync(ct);
+                if (model!.GetSymbolInfo(call, ct).Symbol is not IMethodSymbol method || Keys.Of(method) is not { } key || !keys.Contains(key))
+                {
+                    continue;
+                }
+
+                IMethodSymbol declared = (IMethodSymbol)Keys.Normalize(method);
+                int ordinal = declared.Parameters.ToList().FindIndex(p => p.Name == parameterName);
+                // The receiver of an extension called as one is not in the argument list
+                int given = call.ArgumentList.Arguments.Count(a => a.NameColon is null);
+                bool named = call.ArgumentList.Arguments.Any(a => a.NameColon?.Name.Identifier.ValueText == parameterName);
+                bool staticForm = method.ReducedFrom is null && call.Expression is MemberAccessExpressionSyntax { Expression: var left }
+                                  && model.GetSymbolInfo(left, ct).Symbol is INamedTypeSymbol && declared.ContainingType?.IsExtension == true;
+                if (!named && given - (staticForm ? 1 : 0) <= ordinal)
+                {
+                    FileLinePositionSpan line = call.GetLocation().GetLineSpan();
+                    sites.Add($"  {line.Path}({line.StartLinePosition.Line + 1}): {call.ToString().Split('\n')[0].Trim()}");
+                }
+            }
+        });
+
+        log.WriteLine($"Calls leaving {parameterName} to its default: {sites.Count}");
+        var report = new StringBuilder();
+        report.AppendLine($"Calls of {string.Join(", ", members.Select(m => m.ToDisplayString()))} leaving {parameterName} to its default ({sites.Count}):");
+        foreach (string site in sites.Order(StringComparer.Ordinal))
+        {
+            report.AppendLine(site);
+        }
+
+        return report.ToString();
+    }
 }
