@@ -118,8 +118,9 @@ public static class BooleanOperations
 
     /// <summary>
     /// Where <paramref name="result"/>, a Boolean of <paramref name="arguments"/> and <paramref name="tools"/> by
-    /// <paramref name="rule"/>, has edges whose tolerance grew past ten times its inputs', and a pole of an input's sphere lies on
-    /// the other inputs within ten times their tolerances, the Boolean made again with those spheres turned so that their poles and
+    /// <paramref name="rule"/>, has an edge or vertex whose tolerance grew past ten times its inputs', or says one input lies inside
+    /// the other (a cut of nothing, a common or fuse as large as one), and a pole of an input's sphere lies on the other inputs
+    /// within ten times their tolerances, the Boolean made again with those spheres turned so that their poles and
     /// seams lie away from where the inputs cross, with the warning <see cref="BuiltWithSpheresTurned"/>, if that passes the check
     /// of volumes and is valid with no edge's tolerance grown so, and no vertex's past twice the given result's; null otherwise
     /// (decision 5901). Its spherical faces have new seams and poles, so edges and vertices on them differ from the inputs': an
@@ -131,24 +132,37 @@ public static class BooleanOperations
     {
         KernelArgumentNullException.ThrowIfNull(arguments);
         KernelArgumentNullException.ThrowIfNull(tools);
-        if (!GrownOverAPole(arguments, tools, result))
+        if (OverAPole(rule, arguments, tools, result) is not { } why)
         {
             return null;
         }
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-        Result<Built<Shape>> made = InexactFits.Watched(() => WithSpheresTurned(rule, arguments, tools, options, cancellationToken, result) ?? Result<Built<Shape>>.Failure(Failure));
+        Result<Built<Shape>> made = InexactFits.Watched(() => WithSpheresTurned(rule, arguments, tools, options, cancellationToken, why ? result : null, result) ?? Result<Built<Shape>>.Failure(Failure));
         return made.IsFailure ? (Result<Built<Shape>>?)null : made;
     }
 
-    // Whether a result's tolerance grew past the margin of tolerance where an input's sphere has a pole, which a crossing over the
-    // pole makes (decision 5901): any edge's or vertex's tolerance, approximated edges' too, over ten times the inputs'. Spheres
-    // 1e-3 apart along (1, 1, 0) kept their edges at 1e-7 and grew a vertex to 1.2e-3, and their common was the whole first
-    // sphere. Only shapes with a sphere's pole are measured
-    private static bool GrownOverAPole(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result) =>
-        !result.IsNull && TurnedSpheres.HasPoles(arguments.Concat(tools)) && result.Children.Any() && Grown(arguments, tools, result);
+    // Whether a result that passed the check is made again with the spheres turned (decision 5901), where an input's sphere has a
+    // pole: true where its tolerance grew past the margin of tolerance, which a crossing over the pole makes, any edge's or
+    // vertex's, approximated edges' too, over ten times the inputs' (spheres 1e-3 apart along (1, 1, 0) kept their edges at 1e-7,
+    // grew a vertex to 1.2e-3, and their common was the whole first sphere); false where it says one input lies inside the other
+    // (spheres of radius 1, 1e-4 apart along -x, cut to nothing), which near-coincident inputs make of a pole on the other; null
+    // for neither, or no pole. Only shapes with a sphere's pole are measured
+    private static bool? OverAPole(BooleanVolumeRule rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
+    {
+        if (result.IsNull || !TurnedSpheres.HasPoles(arguments.Concat(tools)))
+        {
+            return null;
+        }
+        if (result.Children.Any() && Grown(arguments, tools, result))
+        {
+            return true;
+        }
+        return BooleanVolumes.ClaimsInside(rule, arguments, tools, result) ? false : null;
+    }
 
-    // Whether any edge or vertex of a result has a tolerance past ten times its inputs' largest (decision 5901); a vertex may reach
+    // Whether an exact edge or a vertex of a result has a tolerance past ten times its inputs' largest, or an approximated edge past
+    // three hundred times (decision 5901); a vertex may reach
     // twice the largest a first attempt's had (vertices), as a clean may in Kerf.Modeling (decision 2277), the growth of the inputs' own crossings, not the turning's: a sphere cut by a
     // plane and moved 1e-5 along x grows a vertex to 8.75e-4 where the two planes' circles cross nearly tangentially, made as given
     // or turned, while turned its edges stay at 1e-7
@@ -157,7 +171,10 @@ public static class BooleanOperations
         double band = TurnedSpheres.Band * Math.Max(BooleanVolumes.LargestTolerance(arguments, tools, null), Kerf.Geometry.Tolerances.Confusion);
         for (var edges = new Engine.Topology.Explorer(result, ShapeType.Edge); edges.More(); edges.Next())
         {
-            if (Engine.Topology.Brep.Tool.Tolerance(Engine.Topology.ShapeCasts.Edge(edges.Current())) > band)
+            Edge edge = Engine.Topology.ShapeCasts.Edge(edges.Current());
+            double tolerance = Engine.Topology.Brep.Tool.Tolerance(edge);
+            if (tolerance > band && !Engine.Topology.Brep.Tool.Degenerated(edge)
+                && (tolerance > Approximated * band / TurnedSpheres.Band || BooleanVolumes.IsExact(edge)))
             {
                 return true;
             }
@@ -175,6 +192,11 @@ public static class BooleanOperations
         }
         return false;
     }
+
+    // How far an approximated edge's tolerance, its fit's error, may reach in a result made with its spheres turned, in its inputs'
+    // tolerance: decision 5605's 300, past which no Boolean of OCCT's corpus grew. A ball inscribed in a torus's tube, turned off
+    // the circle it touches, has its B-spline sections at 30 times; OCCT #245's sphere, turned, had one at 17,500 times
+    private const double Approximated = 300;
 
     // The most of a result's size a vertex grown by a first attempt's crossings may reach in one made with its spheres turned
     private const double SizeOfVertex = 1e-5;
@@ -522,9 +544,11 @@ public static class BooleanOperations
         {
             return ClosedAtTheSource(unmade, arguments, tools, options, mended, cancellationToken);
         }
-        // A result right only to a tolerance grown over a sphere's pole is made again with the spheres turned (decision 5901)
+        // A result right only to a tolerance grown over a sphere's pole, or saying an input with a pole on the other lies inside it,
+        // is made again with the spheres turned (decision 5901)
         if (options is not { CheckResult: false } && RuleOf(operation) is { } overPole && result.TryGetValue(out built)
-            && GrownOverAPole(arguments, tools, built.Shape) && WithSpheresTurned(overPole, arguments, tools, options, cancellationToken, built.Shape) is { } turned)
+            && OverAPole(overPole, arguments, tools, built.Shape) is { } why
+            && WithSpheresTurned(overPole, arguments, tools, options, cancellationToken, why ? built.Shape : null, built.Shape) is { } turned)
         {
             return turned;
         }
@@ -889,7 +913,15 @@ public static class BooleanOperations
             // Checked at the fuzzy value asked for, not the one it was made with: that one is how it's made, not a wider idea of right,
             // and it would let through what the first attempt was proved wrong for (gdml_public/A5's cut, which removes nothing at
             // 0.0112 as at 0; unit 15AH)
-            if (!result.TryGetValue(out Built<Shape>? built) || BooleanVolumes.CheckAgain(rule, arguments, tools, built.Shape, options.FuzzyValue) is not null)
+            // A fuzzy value the caller didn't ask for may not make the inputs one inside the other: that is what one as large as
+            // near-coincident inputs' offset makes of them, which the check's points, a grid on each face, can miss where the
+            // difference is a thin sliver of one face (a ball 0.01 along a torus's tube it fills; a filleted box 1e-5 along its
+            // diagonal; decision 5903)
+            // Nor may it grow past ten times itself: the check can't see past such a tolerance, and a fuzzy value of 1e-4 cut a torus
+            // by a ball in its tube, 1e-4 along it, with a vertex of 0.157 and the ball's sliver past the tube lost
+            if (!result.TryGetValue(out Built<Shape>? built) || BooleanVolumes.CheckAgain(rule, arguments, tools, built.Shape, options.FuzzyValue) is not null
+                || BooleanVolumes.ClaimsInside(rule, arguments, tools, built.Shape)
+                || Validity.LargestTolerance(built.Shape) > TurnedSpheres.Band * (fuzzy + tolerance))
             {
                 continue;
             }
@@ -931,12 +963,15 @@ public static class BooleanOperations
             bool done = operation.IsDone && !operation.HasErrors;
             if (done && options.Simplify)
             {
-                // The simplification only tidies: where it moved the result's boundary, the result as made is returned, and it's
-                // that one the check judges (decision 5904)
+                // The simplification only tidies: where it moved a valid result's boundary, the result as made is returned, and
+                // it's that one the check judges; where what it made isn't valid, that is what's judged, and fails, as before, as
+                // the result as made may be what's wrong: a ball cut by a torus, the ball moved 0.01 along the tube, was 36% out
+                // as made, and invalid simplified (decision 5904)
                 Shape made = operation.InternalShape();
                 History? madeHistory = operation.InternalHistory() is { } history ? new History(history) : null;
                 operation.SimplifyResult();
-                if (!Unified.Kept(made, operation.InternalShape(), InputsTolerance(operation) + options.FuzzyValue))
+                if (!Unified.Kept(made, operation.InternalShape(), InputsTolerance(operation) + options.FuzzyValue)
+                    && Validity.Problem(operation.InternalShape(), "The simplified result") is null)
                 {
                     unsimplified = true;
                     return new EngineOutcome(done, () =>

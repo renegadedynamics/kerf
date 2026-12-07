@@ -991,6 +991,10 @@ public static class BooleanVolumes
             $"The tolerance of the result's exact edges is {grown:G2}, grown from its inputs' {inputs:G2}: its faces meet, and its volume and area are sure, only to within that. Inputs nearly coincident make such results."));
     }
 
+    // Whether an edge's curve is exact: a line, a circle or a conic
+    internal static bool IsExact(Edge edge) =>
+        new EdgeCurveAdaptor(edge).GetType() is CurveKind.Line or CurveKind.Circle or CurveKind.Ellipse or CurveKind.Hyperbola or CurveKind.Parabola;
+
     // The largest tolerance of a shape's exact edges: lines, circles and conics, not degenerate
     internal static double ExactEdgesTolerance(Shape shape)
     {
@@ -1005,6 +1009,37 @@ public static class BooleanVolumes
             }
         }
         return largest;
+    }
+
+    /// <summary>
+    /// Whether a result of one object and one tool says one lies inside the other, as decision 5602's claims are read: a cut that
+    /// left nothing or almost nothing, a common or a fuse within the margin of one input's volume (decision 5903). False where a
+    /// volume couldn't be measured, or for several on a side.
+    /// </summary>
+    internal static bool ClaimsInside(BooleanVolumeRule rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
+    {
+        if (arguments.Count != 1 || tools.Count != 1)
+        {
+            return false;
+        }
+        try
+        {
+            // The volumes the check measured, kept for each solid
+            Measure a = new(), b = new(), r = new();
+            a.Add(arguments[0]);
+            b.Add(tools[0]);
+            r.Add(result);
+            double margin = Math.Max(a.Sum, b.Sum) * MarginOfSize;
+            return a.Count > 0 && b.Count > 0 && rule switch
+            {
+                BooleanVolumeRule.Cut => r.Sum <= margin,
+                _ => Math.Abs(r.Sum - a.Sum) <= margin || Math.Abs(r.Sum - b.Sum) <= margin,
+            };
+        }
+        catch (UnconfirmedMeasureException)
+        {
+            return false;
+        }
     }
 
     private static string Name(BooleanVolumeRule rule) => rule switch
