@@ -27,7 +27,7 @@ internal static class Extras
 
     /// <summary>
     /// The shape of BRep text, refused (a failure, <c>exchange.malformed</c>) if it holds NULs or a word too long to be
-    /// BRep, or if <see cref="Brep.Read"/> finds it truncated or malformed, or past <paramref name="limits"/>
+    /// BRep, or if <see cref="Brep.Read(Stream, ReadLimits?, CancellationToken)"/> finds it truncated or malformed, or past <paramref name="limits"/>
     /// (<c>exchange.limit-exceeded</c>); the token heard throughout.
     /// </summary>
     public static Result<Shape> ReadBRep(ReadOnlySpan<byte> data, ReadLimits? limits = null, CancellationToken cancellationToken = default)

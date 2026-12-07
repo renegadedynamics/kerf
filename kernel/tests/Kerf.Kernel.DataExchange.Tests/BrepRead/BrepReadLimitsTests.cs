@@ -553,6 +553,7 @@ public class BrepReadLimitsTests
         { "walkpow", 50 }, { "walkpow", 1_500 },
         { "walkpow-binary", 50 }, { "walkpow-binary", 1_500 },
         { "nested", 50 }, { "nested", 1_500 },
+        { "wide", 50 }, { "wide", 300 }, { "wide", 1_000 },
     };
 
     // Each walk made long by raising its limits far past the data, so Cancel lands in it
@@ -568,6 +569,9 @@ public class BrepReadLimitsTests
         "walkpow-binary" => (HostileBrep.Binary(HostileBrep.WalkPower(3_000, (1 << 30) + 1)), new ReadLimits { MaxWalkSteps = long.MaxValue, MaxPlacementItems = long.MaxValue }),
         // review 2's composition at 64 levels, each place an item to a power of up to about 2^30
         "nested" => (HostileBrep.Bytes(HostileBrep.Nested(64, 16, 1 << 24)), new ReadLimits { MaxWalkSteps = long.MaxValue }),
+        // Swarf's FreeCAD round 8: one entry of the table, a shell naming one face 4,000,000 times, read whole and deaf to
+        // Cancel for up to 2.2 s; heard within the entry now, and in the walks after it (decision 6203)
+        "wide" => (HostileBrep.Bytes(HostileBrep.Wide(4_000_000)), new ReadLimits()),
         _ => throw new ArgumentOutOfRangeException(nameof(walk)),
     };
 
@@ -643,7 +647,7 @@ public class BrepReadLimitsTests
     public static TheoryData<string> LargestReal =>
     [
         "bug28402_hugeassembly.brep", "bug30511_hugeassembly0.brep", "bug29502_split_faces.brep", "buc60753.brep", "bug26701_crash_tbb.brep",
-        "bug24867_pump.brep",
+        "bug24867_pump.brep", "bug27845_shape.brep",
     ];
 
     [Theory]
@@ -651,7 +655,8 @@ public class BrepReadLimitsTests
     public void OCCTs_largest_real_counts_read_with_each_limit_at_a_fifth_of_its_default(string file)
     {
         // The files of OCCT's data that charge each count most (the whole corpus measured: the most placement items 67,591,
-        // the most walk steps 17,684,602): read alike with every limit at a fifth, so the defaults keep a margin of five
+        // the most walk steps 17,684,602; the most sub-shapes listed 9,723, bug27845_shape.brep, decision 6201): read alike
+        // with every limit at a fifth, so the defaults keep a margin of five
         string path = Path.Combine(RWStlNativeTests.OcctTestDataDir, "brep", file);
         if (!File.Exists(path))
         {
@@ -660,10 +665,14 @@ public class BrepReadLimitsTests
         }
 
         byte[] data = File.ReadAllBytes(path);
-        ReadLimits fifth = new() { MaxPlacementItems = ReadLimits.Default.MaxPlacementItems / 5, MaxWalkSteps = ReadLimits.Default.MaxWalkSteps / 5 };
+        ReadLimits fifth = new()
+        {
+            MaxPlacementItems = ReadLimits.Default.MaxPlacementItems / 5, MaxWalkSteps = ReadLimits.Default.MaxWalkSteps / 5,
+            MaxSubShapes = ReadLimits.Default.MaxSubShapes / 5,
+        };
 
         Result<Shape> limited = Read(data, fifth);
-        Result<Shape> unlimited = Read(data, new ReadLimits { MaxPlacementItems = long.MaxValue, MaxWalkSteps = long.MaxValue });
+        Result<Shape> unlimited = Read(data, new ReadLimits { MaxPlacementItems = long.MaxValue, MaxWalkSteps = long.MaxValue, MaxSubShapes = long.MaxValue });
 
         Assert.True(limited.IsSuccess, limited.Error?.Message);
         var a = new MemoryStream();
