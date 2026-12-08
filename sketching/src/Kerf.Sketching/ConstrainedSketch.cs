@@ -424,7 +424,7 @@ public sealed partial class ConstrainedSketch
     /// constraint's is.
     /// </summary>
     /// <exception cref="ArgumentException">As for <see cref="Translated"/>; or <paramref name="center"/> isn't a point.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">k times <paramref name="angle"/> is a whole number of turns (the copy would lie on its original).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">k times <paramref name="angle"/> is a whole number of turns, to within 1e-9° (the copy would lie on its original).</exception>
     public ConstrainedSketch Rotated(string id, string copy, string original, string center, Kerf.Geometry.Angle angle, int multiplier)
     {
         CheckCopy(copy, original, multiplier);
@@ -466,13 +466,16 @@ public sealed partial class ConstrainedSketch
     }
 
     // A turn of k times the angle that is a whole number of turns puts the copy on its original, as k = 0 would
+    // within 1e-9° of one, whatever unit the angle was given in (FromRadians(2π/3) is 120.00000000000001°)
+    private const double WholeTurnTolerance = 1e-9;
+
     private static void CheckTurn(double degrees, int k, string parameter)
     {
         if (!double.IsFinite(degrees))
             throw new ArgumentOutOfRangeException(parameter, degrees, "An angle must be finite.");
-        if (Math.IEEERemainder(k * degrees, 360.0) == 0)
+        if (Math.Abs(Math.IEEERemainder(k * degrees, 360.0)) <= WholeTurnTolerance)
             throw new ArgumentOutOfRangeException(parameter, degrees,
-                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{k} times {degrees}° is a whole number of turns: the copy would lie on its original."));
+                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{k} times {degrees}° is a whole number of turns (to 1e-9°): the copy would lie on its original."));
     }
 
     // The checks every image constraint makes of its copy and original

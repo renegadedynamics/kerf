@@ -45,12 +45,73 @@ public class AngleTests
     }
 
     [Fact]
-    public void Is_sixteen_bytes_and_its_default_is_zero_radians()
+    public void Is_sixteen_bytes_and_its_default_is_the_unitless_zero()
     {
         Assert.Equal(16, Unsafe.SizeOf<Angle>());
         Assert.Equal(0.0, default(Angle).Radians);
+        Assert.Equal(0.0, default(Angle).Degrees);
         Assert.Equal(Angle.Zero, default);
-        Assert.Equal("0 rad", default(Angle).ToString());
+        Assert.Equal("0", default(Angle).ToString());
+        Assert.Equal("0", Angle.Zero.ToString());
+        Assert.Equal("0.00", Angle.Zero.ToString("F2", null));
+        Assert.Equal("0°", Angle.FromDegrees(0).ToString());
+        Assert.Equal("0 rad", Angle.FromRadians(0).ToString());
+        Assert.Equal("0°", Angle.FromDegrees(-0.0).ToString());
+        Assert.Equal("0 rad", Angle.FromRadians(-0.0).ToString());
+    }
+
+    private readonly record struct Held(int Count, Angle Turn);
+
+    [Fact]
+    public void The_unitless_zero_takes_the_unit_of_what_it_is_operated_on_with()
+    {
+        // The owner's ruling (review 1, F8): Zero ± x is x in x's unit, x ± Zero is x, Zero ± Zero is Zero
+        Assert.Equal(30.0, (Angle.Zero + Angle.FromDegrees(30)).Degrees);
+        Assert.Equal("30°", (Angle.Zero + Angle.FromDegrees(30)).ToString());
+        Assert.Equal("0.5 rad", (Angle.Zero + Angle.FromRadians(0.5)).ToString());
+        Assert.Equal("30°", (Angle.FromDegrees(30) + Angle.Zero).ToString());
+        Assert.Equal("-30°", (Angle.Zero - Angle.FromDegrees(30)).ToString());
+        Assert.Equal("30°", (Angle.FromDegrees(30) - Angle.Zero).ToString());
+        Assert.Equal("0", (Angle.Zero + Angle.Zero).ToString());
+        Assert.Equal("0", (Angle.Zero - Angle.Zero).ToString());
+        // A zero made in a unit keeps it: mixed with the other unit, in radians, as any two units
+        Assert.Equal("0°", (Angle.FromDegrees(0) + Angle.Zero).ToString());
+        Assert.Equal("30°", (Angle.FromDegrees(0) + Angle.FromDegrees(30)).ToString());
+        Assert.EndsWith(" rad", (Angle.FromDegrees(0) + Angle.FromRadians(0.5)).ToString());
+
+        // Sums folded from default, and a struct's field left at default
+        Assert.Equal(90.0, new[] { 30.0, 60.0 }.Select(Angle.FromDegrees).Aggregate(default(Angle), (sum, a) => sum + a).Degrees);
+        Assert.Equal("90°", new[] { 30.0, 60.0 }.Select(Angle.FromDegrees).Aggregate(Angle.Zero, (sum, a) => sum + a).ToString());
+        Held held = default;
+        Assert.Equal("45°", (held.Turn + Angle.FromDegrees(45)).ToString());
+        Assert.Equal("0", held.Turn.ToString());
+
+        // Negation, scaling, wrapping and absolute value keep it unitless, and never print a sign
+        Assert.Equal("0", (-Angle.Zero).ToString());
+        Assert.Equal("0", (Angle.Zero * -3).ToString());
+        Assert.Equal("0", (-2.5 * Angle.Zero).ToString());
+        Assert.Equal("0", (Angle.Zero / -4).ToString());
+        Assert.Equal("0", Angle.Zero.Wrapped().ToString());
+        Assert.Equal("0", Angle.Zero.WrappedSigned().ToString());
+        Assert.Equal("0", Angle.Zero.Absolute().ToString());
+        Assert.Throws<OverflowException>(() => Angle.Zero * double.PositiveInfinity);
+        Assert.Equal(0.0, Angle.Zero / Angle.FromDegrees(30));
+
+        // Equal to every zero, hashing alike, and ordered among angles
+        Assert.True(Angle.Zero == Angle.FromDegrees(0) && Angle.Zero == Angle.FromRadians(-0.0));
+        Assert.Equal(Angle.FromDegrees(0).GetHashCode(), Angle.Zero.GetHashCode());
+        Assert.Equal(0, Angle.Zero.CompareTo(Angle.FromRadians(0)));
+        Assert.True(Angle.Zero.CompareTo(Angle.FromDegrees(1)) < 0);
+        Assert.True(Angle.Zero.CompareTo(Angle.FromDegrees(-1)) > 0);
+    }
+
+    [Fact]
+    public void The_hand_conversion_with_pi_first_is_not_always_the_same_angle()
+    {
+        // As the remarks say: d * Math.PI / 180 differs from FromDegrees(d) for 93 of the 361 whole degrees
+        int differ = Enumerable.Range(0, 361).Count(d => Angle.FromDegrees(d) != Angle.FromRadians(d * Math.PI / 180));
+        Assert.Equal(93, differ);
+        Assert.All(Enumerable.Range(0, 361), d => Assert.Equal(Angle.FromDegrees(d), Angle.FromRadians(d * (Math.PI / 180))));
     }
 
     [Theory]

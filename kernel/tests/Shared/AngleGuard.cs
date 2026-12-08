@@ -21,7 +21,7 @@ public static partial class AngleGuard
     private static partial Regex AngleName();
 
     // A tolerance of a parallel or normal test is angular whatever it is called
-    [GeneratedRegex("Parallel|Normal|Coaxial|Opposite|Perpendicular|Coplanar")]
+    [GeneratedRegex("Parallel|Normal|Coaxial|Opposite|Perpendicular|Coplanar|Skew")]
     private static partial Regex AngularTest();
 
     [GeneratedRegex(@"\b(degrees|radians?|°)", RegexOptions.IgnoreCase)]

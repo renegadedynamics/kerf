@@ -211,11 +211,12 @@ internal static partial class ControlledLoft
                     }
             }
 
-        var startReport = closed ? null : EndReport(sections[0], options.Start, columns, vBasis, 0, faces);
-        var endReport = closed ? null : EndReport(sections[k - 1], options.End, columns, vBasis, 1, faces);
-        // An end condition is met, measured on the surfaces as made, or the loft is refused
-        foreach (var (report, s) in new[] { (startReport, 0), (endReport, k - 1) })
-            if (report is { AngleFromRequested: { Degrees: var offAsked } } && !(offAsked <= AngularTolerance * 180 / Math.PI))
+        var (startReport, startAsked) = closed ? (null, null) : EndReport(sections[0], options.Start, columns, vBasis, 0, faces);
+        var (endReport, endAsked) = closed ? (null, null) : EndReport(sections[k - 1], options.End, columns, vBasis, 1, faces);
+        // An end condition is met, measured on the surfaces as made, or the loft is refused: judged on the number measured,
+        // so a NaN refuses as it always did (the report holds no angle for it)
+        foreach (var (asked, s) in new[] { (startAsked, 0), (endAsked, k - 1) })
+            if (asked is { } offAsked && !(offAsked <= AngularTolerance * 180 / Math.PI))
                 throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
                     $"The loft meets section {s + 1} {offAsked:G3}° from the condition asked, beyond {AngularTolerance * 180 / Math.PI:G2}°."),
                     [("largest", offAsked * Math.PI / 180), ("tolerance", AngularTolerance)], sections[s].Given);
@@ -906,7 +907,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>How the loft meets an end section, measured on its surfaces at eight points across each column.</summary>
-    private static LoftReport.EndReport EndReport(Section section, LoftEnd asked, Column[] columns, LoftBasis vBasis, double v, FaceCache cache)
+    private static (LoftReport.EndReport? Report, double? Asked) EndReport(Section section, LoftEnd asked, Column[] columns, LoftBasis vBasis, double v, FaceCache cache)
     {
         double offNormal = 0, offAsked = 0;
         foreach (var column in columns)
@@ -941,8 +942,11 @@ internal static partial class ControlledLoft
             LoftEnd.Tangent => offAsked * degrees,
             _ => null,
         };
-        return new LoftReport.EndReport(asked, double.IsNaN(off) ? null : Kerf.Geometry.Angle.FromDegrees(off),
-            fromAsked is { } d && !double.IsNaN(d) ? Kerf.Geometry.Angle.FromDegrees(d) : null);
+        // An angle that isn't a number (a section that isn't planar, or a measure that failed) is null in the report; the
+        // caller judges the number itself
+        var report = new LoftReport.EndReport(asked, double.IsFinite(off) ? Kerf.Geometry.Angle.FromDegrees(off) : null,
+            fromAsked is { } d && double.IsFinite(d) ? Kerf.Geometry.Angle.FromDegrees(d) : null);
+        return (report, fromAsked);
     }
 
     /// <summary>A column's surface and its first derivatives at (u, v), from its homogeneous poles.</summary>

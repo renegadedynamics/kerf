@@ -83,12 +83,12 @@ public enum SketchConstraintKind
 
     /// <summary>
     /// An entity held as a copy of another turned about a point by a whole number of times a fixed angle
-    /// (<see cref="SketchConstraint.Value"/>, degrees; <see cref="ConstrainedSketch.Rotated"/>).
+    /// (<see cref="SketchConstraint.Angle"/>; <see cref="ConstrainedSketch.Rotated"/>).
     /// </summary>
     Rotated,
 
     /// <summary>
-    /// A line, circle or arc held as the offset of another by a fixed distance (<see cref="SketchConstraint.Value"/>, mm),
+    /// A line, circle or arc held as the offset of another by a fixed distance (<see cref="SketchConstraint.Distance"/>, mm),
     /// to the left as the original runs (<see cref="ConstrainedSketch.Offset"/>).
     /// </summary>
     Offset,

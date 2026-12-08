@@ -64,4 +64,17 @@ public class AngleValueTests
         Assert.Equal("angle", e.ParamName);
         Assert.Equal(90.0, ((SketchArc)arc.SweepAngle("s", "c", Angle.RightAngle).Solve().Value.Entity("c")).SweepAngle.Degrees, 9);
     }
+
+    [Fact]
+    public void A_whole_number_of_turns_is_refused_whatever_the_unit()
+    {
+        var lines = new ConstrainedSketch()
+            .Line("o", new Point2D(2, 0), new Point2D(5, 1))
+            .Line("k", new Point2D(1, 2), new Point2D(3, 4))
+            .Point("p", new Point2D(0, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => lines.Rotated("r", "k", "o", "p", Angle.FromDegrees(120), 3));
+        // 2π/3 radians is 120.00000000000001°: three of them are still a whole turn
+        Assert.Throws<ArgumentOutOfRangeException>(() => lines.Rotated("r", "k", "o", "p", Angle.FromRadians(2 * Math.PI / 3), 3));
+        Assert.Equal(1, lines.Rotated("r", "k", "o", "p", Angle.FromRadians(2 * Math.PI / 3), 1).Constraints.Count(c => c.Id == "r"));
+    }
 }

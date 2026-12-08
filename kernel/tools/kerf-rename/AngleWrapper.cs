@@ -31,7 +31,7 @@ namespace Kerf.Tools.Rename;
 /// </summary>
 internal static class AngleWrapper
 {
-    private sealed record Row(string Member, string Slot, bool Degrees, bool KeepsDouble, bool Retype);
+    private sealed record Row(string Member, string Slot, bool Degrees, bool KeepsDouble, bool Retype, bool Report = false);
 
     /// <summary>A retyped parameter's uses: the number it held, read from the angle, and whether the angle can be passed on as it is.</summary>
     private sealed record Retyped(string Access, bool PassesAsIs, bool Degrees);
@@ -41,7 +41,7 @@ internal static class AngleWrapper
     private sealed record Edit(int Position, int Length, string Text, int Order);
 
     public static async Task<int> RunAsync(Loaded loaded, string tablePath, IReadOnlyCollection<string> internalCallers, bool dryRun,
-        string? reportPath, TextWriter log)
+        string? reportPath, TextWriter log, string? renamesPath = null)
     {
         var rows = new Dictionary<(string, string), Row>();
         foreach (string raw in File.ReadLines(tablePath))
@@ -58,7 +58,39 @@ internal static class AngleWrapper
                 throw new FormatException("wrap-angles: bad row: " + raw);
             }
 
-            rows[(f[0], f[1])] = new Row(f[0], f[1], f[2] == "degrees", f.Length > 3 && f[3] == "keeps-double", f.Length > 3 && f[3] == "retype");
+            string flag = f.Length > 3 ? f[3] : "";
+            rows[(f[0], f[1])] = new Row(f[0], f[1], f[2] == "degrees", flag == "keeps-double", flag == "retype", flag == "report");
+        }
+
+        // A tree already renamed (apply-tsv run first, while it still compiles): a row also matches by the new name of its
+        // member or parameter, from the release's parameter and member rows
+        if (renamesPath is not null)
+        {
+            foreach (string raw in File.ReadLines(renamesPath))
+            {
+                string[] f = raw.Split('\t');
+                if (f.Length < 3 || f[0] is not ("parameter" or "member"))
+                {
+                    continue;
+                }
+
+                if (f[0] == "parameter" && f[1].IndexOf('(') is var open and > 0 && f[1].EndsWith(')'))
+                {
+                    string member = f[1][..open], oldName = f[1][(open + 1)..^1];
+                    if (rows.TryGetValue((member, oldName), out Row? row))
+                    {
+                        rows.TryAdd((member, f[2]), row with { Slot = f[2] });
+                    }
+                }
+                else if (f[0] == "member" && f[1].LastIndexOf('.') is var dot and > 0)
+                {
+                    string renamed = f[1][..dot] + "." + f[2];
+                    foreach (var key in rows.Keys.Where(k => k.Item1 == f[1]).ToList())
+                    {
+                        rows.TryAdd((renamed, key.Item2), rows[key] with { Member = renamed });
+                    }
+                }
+            }
         }
 
         var used = new ConcurrentDictionary<(string, string), int>();
@@ -78,6 +110,16 @@ internal static class AngleWrapper
             var carried = new Dictionary<TextSpan, (Row Row, ExpressionSyntax At, bool Nullable)>();
             foreach (SyntaxNode node in root.DescendantNodes())
             {
+                if (node is InvocationExpressionSyntax called && model.GetSymbolInfo(called, ct).Symbol is IMethodSymbol target
+                    && rows.TryGetValue((KeyOf(target), "call"), out Row? reported) && reported.Report
+                    && target.Parameters.Any(p => p.Type.SpecialType == SpecialType.System_Double))
+                {
+                    // A call that still compiles but may now be refused at run time (a number given where the member
+                    // wants an Angle for some of its cases): listed, never changed
+                    used.AddOrUpdate((reported.Member, reported.Slot), 1, (_, n) => n + 1);
+                    notices.Add($"{Where(called)}: {reported.Member} with a number, refused if the constraint is an angle's (give an Angle then): {called}");
+                }
+
                 if (node is InvocationExpressionSyntax invocation && model.GetSymbolInfo(invocation, ct).Symbol is IMethodSymbol method
                     && rows.TryGetValue((KeyOf(method), "return"), out Row? row))
                 {
@@ -412,8 +454,31 @@ internal static class AngleWrapper
         => name.Parent is NameColonSyntax or NameEqualsSyntax
            || name.Ancestors().Any(a => a is InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.Text: "nameof" } } or XmlCrefAttributeSyntax);
 
+    // Whether Kerf.Geometry's Angle needs no using here: the type is in scope (a tree with ANG), or the namespace is (a
+    // tree before ANG, where the type doesn't exist yet): imported by the file, its namespace or a global using, or the
+    // file is in it. Never a second using: CS0105 and CS8933 are errors under -warnaserror.
     private static bool HasAngleInScope(SemanticModel model, int position)
-        => model.LookupNamespacesAndTypes(position, name: "Angle").Any(s => s is INamedTypeSymbol { ContainingNamespace: { } ns } && ns.ToDisplayString() == "Kerf.Geometry");
+    {
+        if (model.LookupNamespacesAndTypes(position, name: "Angle").Any(s => s is INamedTypeSymbol { ContainingNamespace: { } ns } && ns.ToDisplayString() == "Kerf.Geometry"))
+        {
+            return true;
+        }
+
+        if (model.GetImportScopes(position).Any(scope => scope.Imports.Any(i => i.NamespaceOrType is INamespaceSymbol ns && ns.ToDisplayString() == "Kerf.Geometry")))
+        {
+            return true;
+        }
+
+        for (INamespaceSymbol? ns = model.GetEnclosingSymbol(position)?.ContainingNamespace; ns is { IsGlobalNamespace: false }; ns = ns.ContainingNamespace)
+        {
+            if (ns.ToDisplayString() == "Kerf.Geometry")
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static string AddUsing(string text)
     {

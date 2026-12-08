@@ -4,7 +4,9 @@
 made only by `Angle.FromDegrees(d)` and `Angle.FromRadians(r)`, and read only by `.Degrees` and `.Radians`; there is no
 conversion to or from a number. It reads back exactly in the unit it was made in, equality and order go by radians, and
 `ToString()` prints its own unit ("30°", "0.5 rad"). `Zero`, `RightAngle`, `HalfTurn` and `FullTurn`; `+`, `-`, `*`,
-`/` (a result that isn't finite throws); `Wrapped()` and `WrappedSigned()`.
+`/` (a result that isn't finite throws); `Wrapped()` and `WrappedSigned()`. `Zero` (and `default(Angle)`) is a
+zero with no unit, which takes the unit of what it is added to or subtracted from, so `Zero + Angle.FromDegrees(30)` is
+exactly 30°; it prints "0".
 
 **Every public angle in the kernel is an `Angle`**, so a number can't be read in the wrong unit (decision 41002). Every
 old call fails to compile rather than run with a wrong number: write `Angle.FromRadians(r)` where a radian number went,

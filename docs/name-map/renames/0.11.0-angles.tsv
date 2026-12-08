@@ -283,3 +283,5 @@ Kerf.Sketching.ConstrainedSketch.Angle	degrees	degrees
 Kerf.Sketching.ConstrainedSketch.Rotated	degrees	degrees
 Kerf.Sketching.ConstrainedSketch.SweepAngle	degrees	degrees
 Kerf.Sketching.SketchArc.SweepAngle	value	degrees
+Kerf.Sketching.ConstrainedSketch.WithValue	call	degrees	report
+Kerf.Modeling.Axis.AngleInDegreesTo	return	degrees

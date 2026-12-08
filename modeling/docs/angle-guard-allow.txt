@@ -25,3 +25,4 @@ Kerf.Modeling.ColorExtensions.Rgb(alpha)	an opacity from 0 to 1, not an angle
 Kerf.Modeling.EdgeExtensions.ParametersWithTangentAngle	the curve parameters (0 to 1) where the tangent has the angle given: not angles
 Kerf.Modeling.ModelExtrudeOptions.DefaultMaxTaperDeviation	a distance in millimetres: how far a tapered solid may stray from the taper
 Kerf.Modeling.ModelExtrudeOptions.MaxTaperDeviation	a distance in millimetres: how far a tapered solid may stray from the taper
+Kerf.Modeling.Axis.IsSkew(tolerance)	R2 deletes: a twin's member; one number is two units (degrees to IsParallel, a distance for the offset and coplanarity): R2 must split it into an angle and a distance, or make it linear only

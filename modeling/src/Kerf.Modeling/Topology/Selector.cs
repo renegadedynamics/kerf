@@ -172,7 +172,9 @@ public sealed class Selector : IEquatable<Selector>
         private static string AngleText(Angle angle)
         {
             string text = angle.ToString();
-            return text.EndsWith('°') ? $"Angle.FromDegrees({text[..^1]})" : $"Angle.FromRadians({text[..^" rad".Length]})";
+            return text.EndsWith('°') ? $"Angle.FromDegrees({text[..^1]})"
+                : text.EndsWith(" rad", StringComparison.Ordinal) ? $"Angle.FromRadians({text[..^" rad".Length]})"
+                : "Angle.Zero";   // the unitless zero prints its number alone
         }
 
         private protected static string Named(string name, bool value, bool byDefault) =>

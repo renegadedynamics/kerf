@@ -507,7 +507,7 @@ public class Triangle : BaseSketchObject
         : base(Failures.Building(() => "triangle", () => Make(t)), rotation, align)
     {
         (SideA, SideB, SideC) = (t.a, t.b, t.c);
-        (AngleA, AngleB, AngleC) = (Angle.FromRadians(t.angleA), Angle.FromRadians(t.angleB), Angle.FromRadians(t.angleC));
+        (AngleA, AngleB, AngleC) = (Angle.FromDegrees(t.angleA * Constants.RadToDeg), Angle.FromDegrees(t.angleB * Constants.RadToDeg), Angle.FromDegrees(t.angleC * Constants.RadToDeg));   // in degrees, as given; the same .Degrees bits
         var edges = Edges();
         EdgeA = Side(edges, t.a, null);
         EdgeB = Side(edges, t.b, EdgeA);

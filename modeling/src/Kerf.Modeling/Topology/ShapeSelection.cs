@@ -54,9 +54,10 @@ public static class ShapeSelection
 
         /// <summary>
         /// The faces, wires and edges parallel to <paramref name="plane"/> within <paramref name="tolerance"/>; null (the
-        /// default) for 1e-5° (about 1.7e-7 radians). A face is judged by its normal; an edge by its curve's planarity
-        /// against the plane's normal, with the tolerance's number of degrees taken as a distance, as before 0.11 (decision
-        /// 41003).
+        /// default) for 1e-5° (about 1.7e-7 radians). A face is judged by its normal, within the tolerance. An edge is judged
+        /// by its curve's planarity against the plane's normal, as before 0.11 (decision 41003): for a line or a conic the
+        /// tolerance is ignored (exact to 1e-7); for a spline its number of degrees is taken as a distance in millimetres,
+        /// the spread of its poles along the normal.
         /// </summary>
         public ShapeList<T> ParallelTo(Plane plane, Angle? tolerance = null)
         {

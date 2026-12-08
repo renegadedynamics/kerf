@@ -29,7 +29,9 @@ Angle s = v.SignedAngleTo(w, new Vector3D(0, 0, 1));                     // the 
 - **Unchanged until R2:** `Location`, `Rotation`, `Plane.Rotated`, `Orientation`/`WithOrientation`/`OrientationAngles`,
   `Transformed` and `Axis`'s `IsParallel` family keep their degrees; R2 replaces them with the kernel's `Placement`,
   `Frame3D` and `Axis3D`, in `Angle`.
-- **The selectors' tolerance is in degrees**, as it always was read (its documentation said radians; decision 41003).
+- **The selectors' tolerance is in degrees**, as faces and lines always read it (its documentation said radians;
+  decision 41003). For an edge in `ParallelTo(plane)` it is still, as before, ignored for a line or a conic (exact to
+  1e-7) and read as a distance in millimetres for a spline; a follow-up will judge edges by the angle.
 
 | Kind | Old | New |
 |---|---|---|
