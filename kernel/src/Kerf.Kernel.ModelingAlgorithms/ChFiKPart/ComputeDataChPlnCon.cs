@@ -42,7 +42,7 @@ internal static class ComputeDataChPlnCon
                                                in Circle3D spine, double first, Orientation ofpl,
                                                bool plandab)
     {
-        double angcon = con.SemiAngle;
+        double angcon = con.SemiAngle.Radians;
         double Dis1 = dis1, Dis2 = dis2;
         double alpha = Math.PI / 2 - angcon;
         double cosHalfAlpha = Math.Cos(alpha / 2);

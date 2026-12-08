@@ -294,7 +294,7 @@ internal static partial class BRepTestFeatureCommands
             if (Su.GetType() == typeof(PlaneSurface))
             {
                 Plane3D pl = ((PlaneSurface)Su).Plane;
-                if (pl.Contains(new Line3D(pl.Origin, new Direction3D(V)), global::Kerf.Engine.Foundation.Precision.Confusion(), global::Kerf.Engine.Foundation.Precision.Angular()))
+                if (pl.Contains(new Line3D(pl.Origin, new Direction3D(V)), global::Kerf.Engine.Foundation.Precision.Confusion(), Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())))
                 {
                     FEIF.Set(ToPrism, fac);
                     for (FEIF.Init(); FEIF.More(); FEIF.Next())
@@ -306,7 +306,7 @@ internal static partial class BRepTestFeatureCommands
             else if (Su.GetType() == typeof(CylindricalSurface))
             {
                 Cylinder3D cy = ((CylindricalSurface)Su).Cylinder;
-                if (V.IsParallel(new Vector3D(cy.Axis.Direction), global::Kerf.Engine.Foundation.Precision.Angular()))
+                if (V.IsParallel(new Vector3D(cy.Axis.Direction), Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())))
                 {
                     FEIF.Set(ToPrism, fac);
                     for (FEIF.Init(); FEIF.More(); FEIF.Next())
@@ -833,7 +833,7 @@ internal static partial class BRepTestFeatureCommands
             if (Su.GetType() == typeof(PlaneSurface))
             {
                 Plane3D pl = ((PlaneSurface)Su).Plane;
-                if (pl.Axis.IsParallel(theAxis, global::Kerf.Engine.Foundation.Precision.Angular()))
+                if (pl.Axis.IsParallel(theAxis, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())))
                 {
                     FEIF.Set(ToRotate, fac);
                     for (FEIF.Init(); FEIF.More(); FEIF.Next())
@@ -845,7 +845,7 @@ internal static partial class BRepTestFeatureCommands
             else if (Su.GetType() == typeof(CylindricalSurface))
             {
                 Cylinder3D cy = ((CylindricalSurface)Su).Cylinder;
-                if (cy.Axis.IsCoaxial(theAxis, global::Kerf.Engine.Foundation.Precision.Angular(), global::Kerf.Engine.Foundation.Precision.Confusion()))
+                if (cy.Axis.IsCoaxial(theAxis, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular()), global::Kerf.Engine.Foundation.Precision.Confusion()))
                 {
                     FEIF.Set(ToRotate, fac);
                     for (FEIF.Init(); FEIF.More(); FEIF.Next())

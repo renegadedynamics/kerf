@@ -50,7 +50,7 @@ internal static class BooleanIssueShapes
         var fuse = new Fuse(sweep.Shape(), new ApiMakeCylinder(inner, depth + pitch).Shape());
         fuse.SimplifyResult();
         Shape tool = new Transform(fuse.Shape(), new Transform3D().WithTranslation(new Vector3D(0, 0, -pitch)), true).Shape();
-        tool = new Transform(tool, new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0)), Math.PI), true).Shape();
+        tool = new Transform(tool, new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0)), Angle.FromRadians(Math.PI)), true).Shape();
         tool = new Transform(tool, new Transform3D().WithTranslation(new Vector3D(side / 2, side / 2, side)), true).Shape();
         return (part, tool);
     }

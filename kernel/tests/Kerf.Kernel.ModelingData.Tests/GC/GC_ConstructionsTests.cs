@@ -60,10 +60,10 @@ public class GC_ConstructionsTests
         CircleCurve3D aNormal = new MakeCircle(aCentre, Z, 2).Value();
         Near(aCentre, aNormal.Circle.Origin);
         Near(2, aNormal.Radius);
-        Assert.True(aNormal.Circle.Axis.Direction.IsParallel(Z, 1e-12));
+        Assert.True(aNormal.Circle.Axis.Direction.IsParallel(Z, Angle.FromRadians(1e-12)));
         CircleCurve3D anAxis = new MakeCircle(aCentre, new Point3D(1, 1, 8), 2).Value();
         Near(2, anAxis.Radius);
-        Assert.True(anAxis.Circle.Axis.Direction.IsParallel(Z, 1e-12));
+        Assert.True(anAxis.Circle.Axis.Direction.IsParallel(Z, Angle.FromRadians(1e-12)));
         Assert.Equal(NegativeRadius, new MakeCircle(aCentre, Z, -2).Status());
         Assert.Equal(NegativeRadius, new MakeCircle(ZAxis, -2).Status());
         Assert.Equal(NegativeRadius, new MakeCircle(aCentre, new Point3D(1, 1, 8), -2).Status());
@@ -417,7 +417,7 @@ public class GC_ConstructionsTests
         // ax + by + cz + d = 0: z = 3
         PlaneSurface anEquation = new MakePlane(0, 0, 1, -3).Value();
         Near(3, anEquation.Plane.Origin.Z);
-        Assert.True(anEquation.Plane.Axis.Direction.IsParallel(Z, 1e-12));
+        Assert.True(anEquation.Plane.Axis.Direction.IsParallel(Z, Angle.FromRadians(1e-12)));
 
         Plane3D aPlane = new(new CoordinateSystem(XY));
         Near(0, ((PlaneSurface)new MakePlane(aPlane)).Plane.Origin.Z);
@@ -431,7 +431,7 @@ public class GC_ConstructionsTests
         // three points of z = 7, anticlockwise from above
         Plane3D aThree = new MakePlane(new Point3D(0, 0, 7), new Point3D(1, 0, 7), new Point3D(0, 1, 7)).Value().Plane;
         Near(7, aThree.DistanceTo(O));
-        Assert.True(aThree.Axis.Direction.IsEqual(Z, 1e-12));
+        Assert.True(aThree.Axis.Direction.IsEqual(Z, Angle.FromRadians(1e-12)));
         Assert.Equal(ColinearPoints, new MakePlane(new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(2, 0, 0)).Status());
     }
 
@@ -452,19 +452,19 @@ public class GC_ConstructionsTests
     [Fact]
     public void Cone_every_form()
     {
-        Cone3D aCone = new(new CoordinateSystem(XY), 0.5, 2);
-        Near(0.5, new MakeConicalSurface(aCone).Value().SemiAngle);
-        Near(0.5, ((ConicalSurface)new MakeConicalSurface(XY, 0.5, 2)).SemiAngle);
+        Cone3D aCone = new(new CoordinateSystem(XY), Angle.FromRadians(0.5), 2);
+        Near(0.5, new MakeConicalSurface(aCone).Value().SemiAngle.Radians);
+        Near(0.5, ((ConicalSurface)new MakeConicalSurface(XY, 0.5, 2)).SemiAngle.Radians);
 
         // radius 3 at P1 to radius 1 at P2, 4 along: the semi-angle closes towards P2
         ConicalSurface aRadii = new MakeConicalSurface(O, new Point3D(0, 0, 4), 3, 1).Value();
         Near(3, aRadii.ReferenceRadius);
-        Near(Math.Atan(-2.0 / 4.0), aRadii.SemiAngle);
+        Near(Math.Atan(-2.0 / 4.0), aRadii.SemiAngle.Radians);
 
         // the same cone by the points at those radii
         ConicalSurface aPoints = new MakeConicalSurface(O, new Point3D(0, 0, 4), new Point3D(3, 0, 0), new Point3D(0, 1, 4)).Value();
         Near(3, aPoints.ReferenceRadius);
-        Near(Math.Abs(Math.Atan(-2.0 / 4.0)), Math.Abs(aPoints.SemiAngle));
+        Near(Math.Abs(Math.Atan(-2.0 / 4.0)), Math.Abs(aPoints.SemiAngle.Radians));
         Near(1, aPoints.Value(0, Math.Sqrt(20)).DistanceTo(new Point3D(0, 0, 4)));
 
         Assert.False(new MakeConicalSurface(O, O, 3, 1).IsDone);

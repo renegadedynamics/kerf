@@ -440,7 +440,7 @@ internal class CorrectedFrenet : TrihedronLaw
             }
 
             _frenet.D0(currParam, ref tangent, ref normal, ref bn);
-            if (prevTangent.AngleTo(tangent) < M_PI / 3 || i == 1)
+            if (prevTangent.AngleRadiansTo(tangent) < M_PI / 3 || i == 1)
             {
                 parameters.Append(currParam);
                 // OCC78
@@ -548,7 +548,7 @@ internal class CorrectedFrenet : TrihedronLaw
     {
         double angle;
         Vector3D Normal_rot, cross;
-        angle = tangent.AngleTo(prevTangent);
+        angle = tangent.AngleRadiansTo(prevTangent);
         if (Math.Abs(angle) > global::Kerf.Engine.Foundation.Precision.Angular() && Math.Abs(angle) < M_PI - global::Kerf.Engine.Foundation.Precision.Angular())
         {
             cross = tangent.Cross(prevTangent).Normalized();
@@ -559,7 +559,7 @@ internal class CorrectedFrenet : TrihedronLaw
         {
             Normal_rot = normal;
         }
-        double angleAT = Normal_rot.AngleTo(prevNormal);
+        double angleAT = Normal_rot.AngleRadiansTo(prevNormal);
         if (angleAT > global::Kerf.Engine.Foundation.Precision.Angular() && M_PI - angleAT > global::Kerf.Engine.Foundation.Precision.Angular())
         {
             if (Normal_rot.Cross(prevNormal).IsOpposite(prevTangent, global::Kerf.Engine.Foundation.Precision.Angular()))
@@ -848,7 +848,7 @@ internal class CorrectedFrenet : TrihedronLaw
                     vec = vec.WithXY(point2d.XY() - old.XY());
                     if (k > 2)
                     {
-                        double theAngle = prevVec.AngleTo(vec);
+                        double theAngle = prevVec.AngleRadiansTo(vec);
                         if (Math.Abs(theAngle) > maxAngle)
                         {
                             return Trihedron.IsDiscreteTrihedron; // DiscreteTrihedron

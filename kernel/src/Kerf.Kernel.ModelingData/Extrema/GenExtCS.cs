@@ -586,7 +586,7 @@ internal class GenExtCS
         double angMin = M_PI_2 - M_PI_2 / 10.0;
         double angMax = M_PI_2 + M_PI_2 / 10.0;
 
-        double angN = pcPs.AngleTo(n);
+        double angN = pcPs.AngleRadiansTo(n);
         if (angN >= angMin && angN <= angMax)
         {
             // PcPs is perpendicular to surface normal, it means that
@@ -616,7 +616,7 @@ internal class GenExtCS
                         break;
                     }
                     pcPs = pcPs.WithXYZ(pOnS.XYZ() - pOnC.XYZ());
-                    angN = pcPs.AngleTo(n);
+                    angN = pcPs.AngleRadiansTo(n);
                     if (angN < angMin || angN > angMax)
                     {
                         isBadSol = false;

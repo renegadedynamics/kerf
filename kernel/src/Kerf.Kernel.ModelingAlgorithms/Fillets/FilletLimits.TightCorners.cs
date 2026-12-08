@@ -195,7 +195,7 @@ internal static partial class FilletLimits
     {
         bool isReference = face.IsSame(reference);
         double onReference = spec.Distance;
-        double onOther = spec.Angle is { } angle ? spec.Distance * Math.Tan(angle) : spec.SecondDistance ?? spec.Distance;
+        double onOther = spec.Angle?.Radians is { } angle ? spec.Distance * Math.Tan(angle) : spec.SecondDistance ?? spec.Distance;
         return isReference ? (onReference, onOther) : (onOther, onReference);
     }
 
@@ -801,7 +801,7 @@ internal static partial class FilletLimits
                     // A cone about the arc's axis, its radius r at F: how fast that changes going down is the draft's tangent
                     Cone3D cone = sideSurface.Cone();
                     Point3D apex = cone.Apex;
-                    double apexDepth = frame.Depth(apex), spread = Math.Abs(Math.Tan(cone.SemiAngle));
+                    double apexDepth = frame.Depth(apex), spread = Math.Abs(Math.Tan(cone.SemiAngle.Radians));
                     bool onAxis = Math.Abs(Math.Abs(cone.Axis.Direction.Dot(frame.Up)) - 1) <= square
                                   && (frame.Flatten(apex) - frame.Flatten(circle.Origin)).Length <= TightTolerance(edge, face);
                     if (!onAxis || Math.Abs(Math.Abs(apexDepth) * spread - circle.Radius) > TightTolerance(edge, face))

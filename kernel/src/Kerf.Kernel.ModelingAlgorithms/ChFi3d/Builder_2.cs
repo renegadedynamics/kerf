@@ -2729,7 +2729,7 @@ internal static class Builder_2
         }
 
         double amin = 0.0, amax = 0.0;
-        amax = vec3d[1].SignedAngleTo(vec3d[0], normal);
+        amax = vec3d[1].SignedAngleRadiansTo(vec3d[0], normal);
         if (amax < 0)
         {
             amin = amax;
@@ -2751,7 +2751,7 @@ internal static class Builder_2
         Vector3D theProj = new(coord);
 
         // and finally...
-        double angle = theProj.SignedAngleTo(vec3d[0], normal);
+        double angle = theProj.SignedAngleRadiansTo(vec3d[0], normal);
         return ((angle >= amin) && (angle <= amax));
     }
 

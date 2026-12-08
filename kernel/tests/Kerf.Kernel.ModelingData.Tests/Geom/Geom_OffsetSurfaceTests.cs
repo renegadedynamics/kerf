@@ -205,7 +205,7 @@ public class Geom_OffsetSurface_EquivalentSurface
     {
         double aSemiAngle = M_PI / 6.0; // 30 degrees
         double aRefRadius = 10.0;
-        ConicalSurface aCone = new(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), aSemiAngle, aRefRadius);
+        ConicalSurface aCone = new(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(aSemiAngle), aRefRadius);
 
         double anOffset = 2.0;
         OffsetSurface anOffsetSurf = new(aCone, anOffset);
@@ -214,7 +214,7 @@ public class Geom_OffsetSurface_EquivalentSurface
         Assert.NotNull(anEquivCone);
 
         // Semi-angle should remain the same.
-        Assert.Equal(aSemiAngle, anEquivCone.SemiAngle, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(aSemiAngle, anEquivCone.SemiAngle.Radians, global::Kerf.Engine.Foundation.Precision.Confusion());
 
         // Reference radius should change by offset * cos(alpha).
         double anExpectedRadius = aRefRadius + anOffset * Math.Cos(aSemiAngle);
@@ -511,7 +511,7 @@ public class Geom_OffsetSurface_Derivatives
     [Fact]
     public void Cone_D0D1D2_Consistency()
     {
-        ConicalSurface aCone = new(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), M_PI / 6.0, 10.0);
+        ConicalSurface aCone = new(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(M_PI / 6.0), 10.0);
         var (anOffsetAdaptor, anEquivAdaptor) = OffsetSurfaceTestUtils.Adaptors(new OffsetSurface(aCone, 2.0));
 
         for (double u = 0.0; u < 2.0 * M_PI; u += M_PI / 4.0)
@@ -758,7 +758,7 @@ public class Geom_OffsetSurface_ThreeWay
     [Fact]
     public void Cone_D0D1_ThreeWayConsistency()
     {
-        ConicalSurface aCone = new(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), M_PI / 6.0, 10.0);
+        ConicalSurface aCone = new(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(M_PI / 6.0), 10.0);
         OffsetSurface anOffsetSurf = new(aCone, 2.0);
         var (anOffsetAdaptor, anEquivAdaptor) = OffsetSurfaceTestUtils.Adaptors(anOffsetSurf);
 

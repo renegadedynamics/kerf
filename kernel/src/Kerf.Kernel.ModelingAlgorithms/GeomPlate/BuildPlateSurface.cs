@@ -653,7 +653,7 @@ internal class BuildPlateSurface
                     d.ChangeValue(i) = pf.DistanceTo(pi);
                     v3i = v1i ^ v2i;
                     v3f = v1f ^ v2f;
-                    double angle = v3f.AngleTo(v3i);
+                    double angle = v3f.AngleRadiansTo(v3i);
                     if (angle > (M_PI / 2))
                     {
                         an.ChangeValue(i) = M_PI - angle;
@@ -1724,7 +1724,7 @@ internal class BuildPlateSurface
                                 _linCont.Value(j).D2(int2d.ParamOnSecond(), out p2, out v21, out v22, out v23, out v24, out v25);
                                 v16 = v11 ^ v12;
                                 v26 = v21 ^ v22;
-                                double ant = v16.AngleTo(v26);
+                                double ant = v16.AngleRadiansTo(v26);
                                 if (ant > (M_PI / 2))
                                 {
                                     ant = M_PI - ant;
@@ -1741,7 +1741,7 @@ internal class BuildPlateSurface
                                     Vector2D v1, v2;
                                     _linCont.Value(i).Curve2dOnSurf()!.D1(int2d.ParamOnFirst(), out p1temp, out v1);
                                     _linCont.Value(j).Curve2dOnSurf()!.D1(int2d.ParamOnSecond(), out p2temp, out v2);
-                                    a1 = v1.AngleTo(v2);
+                                    a1 = v1.AngleRadiansTo(v2);
                                     if (a1 > (M_PI / 2))
                                     {
                                         a1 = M_PI - a1;
@@ -1782,7 +1782,7 @@ internal class BuildPlateSurface
                                     _linCont.Value(i).D1(int2d.ParamOnFirst(), out p1, out vecU, out vecV);
                                 }
                                 n = vecU ^ vecV;
-                                double angle = vec.AngleTo(n);
+                                double angle = vec.AngleRadiansTo(n);
                                 angle = Math.Abs(M_PI / 2 - angle);
                                 if (angle > _tolAng / 10.0) //????????? //if (std::abs( scal ) > myTol3d/100)
                                 {
@@ -1795,7 +1795,7 @@ internal class BuildPlateSurface
                                     Vector2D v1, v2;
                                     _linCont.Value(i).Curve2dOnSurf()!.D1(int2d.ParamOnFirst(), out p1temp, out v1);
                                     _linCont.Value(j).Curve2dOnSurf()!.D1(int2d.ParamOnSecond(), out p2temp, out v2);
-                                    a1 = v1.AngleTo(v2);
+                                    a1 = v1.AngleRadiansTo(v2);
                                     if (a1 > M_PI / 2)
                                     {
                                         a1 = M_PI - a1;
@@ -2401,7 +2401,7 @@ internal class BuildPlateSurface
                     dist = pf.DistanceTo(pi);
                     v3i = v1i ^ v2i;
                     v3f = v1f ^ v2f;
-                    ang = v3f.AngleTo(v3i);
+                    ang = v3f.AngleRadiansTo(v3i);
                     if (ang > (M_PI / 2))
                     {
                         ang = M_PI - ang;

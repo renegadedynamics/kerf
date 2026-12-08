@@ -200,7 +200,7 @@ public class FitDeviationTests
     private static Surface Surface(string kind) => kind switch
     {
         "cylinder" => new CylindricalSurface(new CoordinateSystem(new Point3D(1, -2, 0), Direction3D.UnitZ, Direction3D.UnitX), 3),
-        "cone" => new ConicalSurface(new CoordinateSystem(new Point3D(1, 1, 1), Direction3D.UnitZ, Direction3D.UnitX), 0.4, 2),
+        "cone" => new ConicalSurface(new CoordinateSystem(new Point3D(1, 1, 1), Direction3D.UnitZ, Direction3D.UnitX), Angle.FromRadians(0.4), 2),
         "sphere" => new SphericalSurface(new CoordinateSystem(new Point3D(1, 2, 3), Direction3D.UnitZ, Direction3D.UnitX), 5),
         _ => new ToroidalSurface(new CoordinateSystem(new Point3D(-1, 0, 2), Direction3D.UnitY, Direction3D.UnitX), 5, 1.5),
     };

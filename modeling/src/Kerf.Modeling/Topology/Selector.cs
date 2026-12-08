@@ -116,7 +116,7 @@ public sealed class Selector : IEquatable<Selector>
     // ---- Steps ----
 
     // The defaults of ShapeSelection's own arguments, which a step's are too
-    private const double AngleTolerance = 1e-5;
+    private static readonly Angle AngleTolerance = Angle.FromDegrees(1e-5);
     private const int DefaultDigits = 6;
 
     /// <summary>
@@ -165,6 +165,18 @@ public sealed class Selector : IEquatable<Selector>
         private protected static string Named(string name, int value, int byDefault) =>
             value == byDefault ? "" : $", {name}: {value.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
 
+        // An angle as C#: in the unit it was made in, so that the text reads back as the same angle
+        private protected static string Named(string name, Angle value, Angle byDefault) =>
+            value == byDefault ? "" : $", {name}: {AngleText(value)}";
+
+        private static string AngleText(Angle angle)
+        {
+            string text = angle.ToString();
+            return text.EndsWith('°') ? $"Angle.FromDegrees({text[..^1]})"
+                : text.EndsWith(" rad", StringComparison.Ordinal) ? $"Angle.FromRadians({text[..^" rad".Length]})"
+                : "Angle.Zero";   // the unitless zero prints its number alone
+        }
+
         private protected static string Named(string name, bool value, bool byDefault) =>
             value == byDefault ? "" : $", {name}: {(value ? "true" : "false")}";
     }
@@ -211,11 +223,15 @@ public sealed class Selector : IEquatable<Selector>
     }
 
     /// <summary>
-    /// The planar faces or linear edges parallel to an axis within <paramref name="Tolerance"/> radians:
-    /// <c>ParallelTo(Axis.Z)</c>.
+    /// The planar faces or linear edges parallel to an axis within <paramref name="Tolerance"/>: <c>ParallelTo(Axis.Z)</c>.
     /// </summary>
-    public sealed record ParallelTo(Axis Axis, double Tolerance = AngleTolerance) : Stage
+    public sealed record ParallelTo(Axis Axis, Angle Tolerance) : Stage
     {
+        /// <summary>Within the default tolerance, 1e-5°.</summary>
+        public ParallelTo(Axis axis) : this(axis, AngleTolerance)
+        {
+        }
+
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.ParallelTo(Axis, Tolerance);
 
         /// <inheritdoc/>
@@ -223,8 +239,13 @@ public sealed class Selector : IEquatable<Selector>
     }
 
     /// <summary>The shapes <see cref="ParallelTo"/> leaves out: <c>NotParallelTo(Axis.Z)</c>.</summary>
-    public sealed record NotParallelTo(Axis Axis, double Tolerance = AngleTolerance) : Stage
+    public sealed record NotParallelTo(Axis Axis, Angle Tolerance) : Stage
     {
+        /// <summary>Within the default tolerance, 1e-5°.</summary>
+        public NotParallelTo(Axis axis) : this(axis, AngleTolerance)
+        {
+        }
+
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.NotParallelTo(Axis, Tolerance);
 
         /// <inheritdoc/>
@@ -232,8 +253,13 @@ public sealed class Selector : IEquatable<Selector>
     }
 
     /// <summary>The faces, wires and edges parallel to a plane within <paramref name="Tolerance"/>: <c>ParallelTo(Plane.XY)</c>.</summary>
-    public sealed record ParallelToPlane(Plane Plane, double Tolerance = AngleTolerance) : Stage
+    public sealed record ParallelToPlane(Plane Plane, Angle Tolerance) : Stage
     {
+        /// <summary>Within the default tolerance, 1e-5°.</summary>
+        public ParallelToPlane(Plane plane) : this(plane, AngleTolerance)
+        {
+        }
+
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.ParallelTo(Plane, Tolerance);
 
         /// <inheritdoc/>
@@ -241,8 +267,13 @@ public sealed class Selector : IEquatable<Selector>
     }
 
     /// <summary>The shapes <see cref="ParallelToPlane"/> leaves out: <c>NotParallelTo(Plane.XY)</c>.</summary>
-    public sealed record NotParallelToPlane(Plane Plane, double Tolerance = AngleTolerance) : Stage
+    public sealed record NotParallelToPlane(Plane Plane, Angle Tolerance) : Stage
     {
+        /// <summary>Within the default tolerance, 1e-5°.</summary>
+        public NotParallelToPlane(Plane plane) : this(plane, AngleTolerance)
+        {
+        }
+
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.NotParallelTo(Plane, Tolerance);
 
         /// <inheritdoc/>

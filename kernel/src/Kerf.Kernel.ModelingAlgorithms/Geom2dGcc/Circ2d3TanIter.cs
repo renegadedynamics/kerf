@@ -136,17 +136,17 @@ internal sealed class Circ2d3TanIter
                 Tol = 1.0e-12;
                 if (dot1 <= Tol && dot2 <= Tol && dot3 <= Tol)
                 {
-                    double angle1 = vec1.AngleTo(tan1);
+                    double angle1 = vec1.AngleRadiansTo(tan1);
                     if (qualified1.IsUnqualified || (qualified1.IsEnclosing && angle1 <= 0.0)
                             || (qualified1.IsOutside && angle1 >= 0.0)
                             || (qualified1.IsEnclosed && angle1 <= 0.0))
                     {
-                        angle1 = vec2.AngleTo(tan2);
+                        angle1 = vec2.AngleRadiansTo(tan2);
                         if (qualified2.IsUnqualified || (qualified2.IsEnclosing && angle1 <= 0.0)
                                 || (qualified2.IsOutside && angle1 >= 0)
                                 || (qualified2.IsEnclosed && angle1 <= 0.0))
                         {
-                            angle1 = vec3.AngleTo(tan3);
+                            angle1 = vec3.AngleRadiansTo(tan3);
                             if (qualified3.IsUnqualified || (qualified3.IsEnclosing && angle1 <= 0.0)
                                     || (qualified3.IsOutside && angle1 >= 0)
                                     || (qualified3.IsEnclosed && angle1 <= 0.0))
@@ -274,12 +274,12 @@ internal sealed class Circ2d3TanIter
                             || (qualified1.IsOutside && dist >= rsol)
                             || (qualified1.IsEnclosed && rsol <= r1 && dist <= rsol))
                     {
-                        double angle1 = vec2.AngleTo(tan2);
+                        double angle1 = vec2.AngleRadiansTo(tan2);
                         if (qualified2.IsUnqualified || (qualified2.IsEnclosing && angle1 <= 0.0)
                                 || (qualified2.IsOutside && angle1 >= 0)
                                 || (qualified2.IsEnclosed && angle1 <= 0.0))
                         {
-                            angle1 = vec3.AngleTo(tan3);
+                            angle1 = vec3.AngleRadiansTo(tan3);
                             if (qualified3.IsUnqualified || (qualified3.IsEnclosing && angle1 <= 0.0)
                                     || (qualified3.IsOutside && angle1 >= 0)
                                     || (qualified3.IsEnclosed && angle1 <= 0.0))
@@ -416,7 +416,7 @@ internal sealed class Circ2d3TanIter
                                 || (qualified2.IsEnclosed && rsol <= r2 && dist <= rsol))
                         {
                             Vector2D vec = new(point3, centre);
-                            double   angle1 = vec.AngleTo(tan3);
+                            double   angle1 = vec.AngleRadiansTo(tan3);
                             if (qualified3.IsUnqualified || (qualified3.IsEnclosing && angle1 <= 0.0)
                                     || (qualified3.IsOutside && angle1 >= 0)
                                     || (qualified3.IsEnclosed && angle1 <= 0.0))
@@ -545,13 +545,13 @@ internal sealed class Circ2d3TanIter
                             || (qualified1.IsEnclosed && pscal >= 0.0))
                     {
                         Vector2D vec = new(point2, centre);
-                        double   angle1 = vec.AngleTo(tan2);
+                        double   angle1 = vec.AngleRadiansTo(tan2);
                         if (qualified2.IsUnqualified || (qualified2.IsEnclosing && angle1 <= 0.0)
                                 || (qualified2.IsOutside && angle1 >= 0)
                                 || (qualified2.IsEnclosed && angle1 <= 0.0))
                         {
                             vec    = new Vector2D(point3, centre);
-                            angle1 = vec.AngleTo(tan3);
+                            angle1 = vec.AngleRadiansTo(tan3);
                             if (qualified3.IsUnqualified || (qualified3.IsEnclosing && angle1 <= 0.0)
                                     || (qualified3.IsOutside && angle1 >= 0)
                                     || (qualified3.IsEnclosed && angle1 <= 0.0))
@@ -679,7 +679,7 @@ internal sealed class Circ2d3TanIter
                         if (qualified2.IsUnqualified || (qualified2.IsOutside && pscal <= 0.0)
                                 || (qualified2.IsEnclosed && pscal >= 0.0))
                         {
-                            double angle1 = vec3.AngleTo(tan3);
+                            double angle1 = vec3.AngleRadiansTo(tan3);
                             if (qualified3.IsUnqualified || (qualified3.IsEnclosing && angle1 <= 0.0)
                                     || (qualified3.IsOutside && angle1 >= 0)
                                     || (qualified3.IsEnclosed && angle1 <= 0.0))
@@ -796,12 +796,12 @@ internal sealed class Circ2d3TanIter
                 Tol = 1.0e-12;
                 if (dot1 <= Tol && dot2 <= Tol && dot3 <= Tol)
                 {
-                    double angle1 = vec1.AngleTo(tan1);
+                    double angle1 = vec1.AngleRadiansTo(tan1);
                     if (qualified1.IsUnqualified || (qualified1.IsEnclosing && angle1 <= 0.0)
                             || (qualified1.IsOutside && angle1 >= 0) || (qualified1.IsEnclosed && angle1 <= 0.0))
                     {
                         // the second curve with its own qualifier (OCCT tested Qualified1 again: Kerf decision 1546)
-                        angle1 = vec2.AngleTo(tan2);
+                        angle1 = vec2.AngleRadiansTo(tan2);
                         if (qualified2.IsUnqualified || (qualified2.IsEnclosing && angle1 <= 0.0)
                                 || (qualified2.IsOutside && angle1 >= 0)
                                 || (qualified2.IsEnclosed && angle1 <= 0.0))
@@ -915,7 +915,7 @@ internal sealed class Circ2d3TanIter
                 Tol = 1.0e-12;
                 if (dot1 <= Tol && dot2 <= Tol && dot3 <= Tol)
                 {
-                    double angle1 = vec1.AngleTo(tan1);
+                    double angle1 = vec1.AngleRadiansTo(tan1);
                     if (qualified1.IsUnqualified || (qualified1.IsEnclosing && angle1 <= 0.0)
                             || (qualified1.IsOutside && angle1 >= 0) || (qualified1.IsEnclosed && angle1 <= 0.0))
                     {
@@ -1035,7 +1035,7 @@ internal sealed class Circ2d3TanIter
                     if (qualified1.IsUnqualified || (qualified1.IsOutside && pscal <= 0.0)
                             || (qualified1.IsEnclosed && pscal >= 0.0))
                     {
-                        double angle1 = vec2.AngleTo(tan2);
+                        double angle1 = vec2.AngleRadiansTo(tan2);
                         if (qualified2.IsUnqualified || (qualified2.IsEnclosing && angle1 <= 0.0)
                                 || (qualified2.IsOutside && angle1 >= 0)
                                 || (qualified2.IsEnclosed && angle1 <= 0.0))
@@ -1167,7 +1167,7 @@ internal sealed class Circ2d3TanIter
                         if (qualified2.IsUnqualified || (qualified2.IsOutside && pscal <= 0.0)
                                 || (qualified2.IsEnclosed && pscal >= 0.0))
                         {
-                            double angle1 = vec3.AngleTo(tan3);
+                            double angle1 = vec3.AngleRadiansTo(tan3);
                             if (qualified3.IsUnqualified || (qualified3.IsEnclosing && angle1 <= 0.0)
                                     || (qualified3.IsOutside && angle1 >= 0)
                                     || (qualified3.IsEnclosed && angle1 <= 0.0))
@@ -1292,7 +1292,7 @@ internal sealed class Circ2d3TanIter
                             || (qualified1.IsOutside && dist >= rsol)
                             || (qualified1.IsEnclosed && rsol <= r1 && dist <= rsol))
                     {
-                        double angle1 = vec2.AngleTo(tan2);
+                        double angle1 = vec2.AngleRadiansTo(tan2);
                         if (qualified2.IsUnqualified || (qualified2.IsEnclosing && angle1 <= 0.0)
                                 || (qualified2.IsOutside && angle1 >= 0)
                                 || (qualified2.IsEnclosed && angle1 <= 0.0))

@@ -38,7 +38,7 @@ public sealed record Offset2DOptions { public JoinKind Join { get; init; } = Joi
 public static class FeatureOperations
 {
     // BRepOffsetAPI_DraftAngle
-    public static Result<ShapeWithHistory<Shape>> Draft(Shape shape, IEnumerable<Face> faces, Direction3D pull, double angle,
+    public static Result<ShapeWithHistory<Shape>> Draft(Shape shape, IEnumerable<Face> faces, Direction3D pull, Angle angle,
                                              in Plane3D neutralPlane, DraftOptions? options = null);
     // BRepFeat_MakeDPrism: a profile on a face extruded with a taper up to a face, or through all
     public static Result<ShapeWithHistory<Shape>> ExtrudeUntil(Shape shape, Face profile, Face sketchFace, double taper,
@@ -73,7 +73,7 @@ Shape outline = sketchFace.Offset2D(3, new Offset2DOptions { Join = JoinKind.Int
 ```
 
 ```csharp
-var drafted = FeatureOperations.Draft(part, sideFaces, Direction3D.Z, angle: 3 * Math.PI / 180, basePlane);
+var drafted = FeatureOperations.Draft(part, sideFaces, Direction3D.Z, angle: Angle.FromDegrees(3), basePlane);
 ```
 
 ```csharp

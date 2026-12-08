@@ -188,8 +188,12 @@ public readonly partial struct Parabola2D : IEquatable<Parabola2D>
         return new Parabola2D(pos, _focalLength);
     }
 
+    /// <summary>Rotated about <paramref name="point"/> by <paramref name="angle"/>, anticlockwise.</summary>
+    public readonly Parabola2D Rotated(in Point2D point, Angle angle)
+        => Rotated(point, angle.Radians);
+
     /// <summary>Rotated about <paramref name="point"/> by <paramref name="angle"/> radians, anticlockwise.</summary>
-    public readonly Parabola2D Rotated(in Point2D point, double angle)
+    internal readonly Parabola2D Rotated(in Point2D point, double angle)
     {
         Frame2D pos = _pos;
         pos = pos.Rotated(point, angle);

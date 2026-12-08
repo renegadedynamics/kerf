@@ -206,8 +206,8 @@ public class AppDef_BSplineComputeTests
         aC.D1(1, 1.0, out Point3D aP1, out Vector3D aV1);
         Assert.True(aP0.DistanceTo(Circle(0.0)) < 1e-9);
         Assert.True(aP1.DistanceTo(Circle(1.0)) < 1e-9);
-        Assert.True(aV0.IsParallel(new Vector3D(0.0, 1.0, 0.0), 1e-9));
-        Assert.True(aV1.IsParallel(new Vector3D(-Math.Sin(3.0), Math.Cos(3.0), 0.0), 1e-9));
+        Assert.True(aV0.IsParallel(new Vector3D(0.0, 1.0, 0.0), Angle.FromRadians(1e-9)));
+        Assert.True(aV1.IsParallel(new Vector3D(-Math.Sin(3.0), Math.Cos(3.0), 0.0), Angle.FromRadians(1e-9)));
 
         // Without tangents, a TangencyPoint constraint falls back to a passing point.
         BSplineCompute aNoTangents = new(new MultiLine(Sample3d(aNb, Circle)), 3, 8, 1.0e-5, 1.0e-6, 5,
@@ -311,7 +311,7 @@ public class AppDef_BSplineComputeTests
         MultiBSpCurve aC = aComputer.Value();
         aC.D1(1, 0.0, out _, out Vector3D aV0);
         aC.D1(1, 1.0, out _, out Vector3D aV1);
-        Assert.True(aV0.IsParallel(aV1, 1e-9));
+        Assert.True(aV0.IsParallel(aV1, Angle.FromRadians(1e-9)));
         Assert.Equal(3, aC.Degree());
     }
 }

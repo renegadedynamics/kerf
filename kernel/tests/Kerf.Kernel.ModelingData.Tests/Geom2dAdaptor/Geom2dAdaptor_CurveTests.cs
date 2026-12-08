@@ -246,7 +246,7 @@ public class Geom2dAdaptor_Curve_Test
             aCurve.D3(U, out Point2D P, out Vector2D V1, out Vector2D V2, out Vector2D V3);
             anAdaptor.D3(U, out Point2D AP, out Vector2D AV1, out Vector2D AV2, out Vector2D AV3);
             Assert.True(P.IsEqual(AP, 1e-9), $"{theName} D0 at {U}");
-            Assert.True(V1.IsEqual(AV1, 1e-9, 1e-9) || (V1 - AV1).Magnitude < 1e-8, $"{theName} D1 at {U}");
+            Assert.True(V1.IsEqual(AV1, 1e-9, Angle.FromRadians(1e-9)) || (V1 - AV1).Magnitude < 1e-8, $"{theName} D1 at {U}");
             Assert.True((V2 - AV2).Magnitude < 1e-7, $"{theName} D2 at {U}");
             Assert.True((V3 - AV3).Magnitude < 1e-6, $"{theName} D3 at {U}: {V3} {AV3}");
             Assert.True(anAdaptor.Value(U).IsEqual(P, 1e-9));

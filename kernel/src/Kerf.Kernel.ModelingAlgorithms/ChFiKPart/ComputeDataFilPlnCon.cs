@@ -83,7 +83,7 @@ internal static class ComputeDataFilPlnCon
         {
             ddc = ddc.Reversed();
         }
-        double ang = ddp.AngleTo(ddc);
+        double ang = ddp.AngleRadiansTo(ddc);
         double rabio = radius / Math.Tan(ang / 2);
         double maxrad = cPln.DistanceTo(pv);
         double rad;

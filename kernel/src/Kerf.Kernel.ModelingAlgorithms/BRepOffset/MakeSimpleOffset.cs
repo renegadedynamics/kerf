@@ -448,7 +448,7 @@ internal sealed class MakeSimpleOffset
             }
 
             // Compute angle.
-            double currentAng = d1.AngleTo(d2);
+            double currentAng = d1.AngleRadiansTo(d2);
 
             resAngle = Max(resAngle, currentAng);
         }

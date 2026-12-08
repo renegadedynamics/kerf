@@ -130,7 +130,7 @@ public class GeomLib_IsPlanarSurfaceOracleTests(ITestOutputHelper output)
             {
                 double anAng = theOracle.Real(0.05, 1.5);
                 double R = theOracle.Real(0.1, 20);
-                return (new N.Geom_ConicalSurface(aNAx3, anAng, R), new ConicalSurface(anAx3, anAng, R));
+                return (new N.Geom_ConicalSurface(aNAx3, anAng, R), new ConicalSurface(anAx3, Angle.FromRadians(anAng), R));
             }
             case 3:
             {

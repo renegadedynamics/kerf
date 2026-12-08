@@ -54,7 +54,7 @@ public class GeometryValueLawsTests
         Row(new Parabola2D(Frame2, 2), new Parabola2D(Frame2, 2), new Parabola2D(Frame2, 3)),
         Row(new Plane3D(System), new Plane3D(P, Up), new Plane3D(OtherSystem)),
         Row(new Cylinder3D(System, 2), new Cylinder3D(System, 2), new Cylinder3D(System, 3)),
-        Row(new Cone3D(System, 0.5, 2), new Cone3D(System, 0.5, 2), new Cone3D(System, 0.25, 2)),
+        Row(new Cone3D(System, Angle.FromRadians(0.5), 2), new Cone3D(System, Angle.FromRadians(0.5), 2), new Cone3D(System, Angle.FromRadians(0.25), 2)),
         Row(new Sphere3D(System, 2), new Sphere3D(System, 2), new Sphere3D(System, 3)),
         Row(new Torus3D(System, 5, 2), new Torus3D(System, 5, 2), new Torus3D(System, 5, 3)),
         Row(Shift(1), Shift(1), Shift(2)),
@@ -102,7 +102,7 @@ public class GeometryValueLawsTests
         [new Hyperbola3D(Frame, 3, 4), "MajorRadius"],
         [new Parabola3D(Frame, 2), "FocalLength"],
         [new Cylinder3D(System, 2), "Radius"],
-        [new Cone3D(System, 0.5, 2), "ReferenceRadius"],
+        [new Cone3D(System, Angle.FromRadians(0.5), 2), "ReferenceRadius"],
         [new Sphere3D(System, 2), "Radius"],
         [new Torus3D(System, 5, 2), "MajorRadius"],
     ];
@@ -133,7 +133,7 @@ public class GeometryValueLawsTests
         Same(new Point3D(-1, -2, -3), Location(Call(value, "Mirrored", Point3D.Origin)));
         Same(new Point3D(-1, -2, 3), Location(Call(value, "Mirrored", Axis3D.ZAxis)));
         Same(new Point3D(1, 2, -3), Location(Call(value, "Mirrored", Frame3D.World)));
-        Same(new Point3D(-2, 1, 3), Location(Call(value, "Rotated", Axis3D.ZAxis, Math.PI / 2)));
+        Same(new Point3D(-2, 1, 3), Location(Call(value, "Rotated", Axis3D.ZAxis, Angle.FromRadians(Math.PI / 2))));
         Same(new Point3D(2, 4, 6), Location(Call(value, "Scaled", 2.0, Point3D.Origin)));
 
         object scaled = Call(value, "Scaled", 2.0, Point3D.Origin);
@@ -162,7 +162,7 @@ public class GeometryValueLawsTests
         Same(new Point2D(1, 3), Location2D(Call(value, "Translated", Point2D.Origin, new Point2D(0, 1))));
         Same(new Point2D(-1, -2), Location2D(Call(value, "Mirrored", Point2D.Origin)));
         Same(new Point2D(1, -2), Location2D(Call(value, "Mirrored", Axis2D.XAxis)));
-        Same(new Point2D(-2, 1), Location2D(Call(value, "Rotated", Point2D.Origin, Math.PI / 2)));
+        Same(new Point2D(-2, 1), Location2D(Call(value, "Rotated", Point2D.Origin, Angle.FromRadians(Math.PI / 2))));
         Same(new Point2D(2, 4), Location2D(Call(value, "Scaled", 2.0, Point2D.Origin)));
 
         object scaled = Call(value, "Scaled", 2.0, Point2D.Origin);
@@ -415,7 +415,7 @@ public class GeometryValueLawsTests
         Assert.False(cylinder.UReversed().IsRightHanded);
         Assert.False(cylinder.VReversed().IsRightHanded);
 
-        var cone = new Cone3D(CoordinateSystem.World, 0.5, 2);
+        var cone = new Cone3D(CoordinateSystem.World, Angle.FromRadians(0.5), 2);
         Same(P, cone.WithOrigin(P).Origin);
         Assert.Equal(1, cone.WithAxis(Axis3D.XAxis).Axis.Direction.X, 9);
         Assert.False(cone.UReversed().IsRightHanded);
@@ -464,17 +464,17 @@ public class GeometryValueLawsTests
     public void Axes_and_frames_compare()
     {
         var x = new Axis2D(Point2D.Origin, new Direction2D(1, 0));
-        Assert.True(x.IsCoaxial(new Axis2D(new Point2D(5, 0), new Direction2D(1, 0)), 1e-9, 1e-9));
-        Assert.False(x.IsCoaxial(new Axis2D(new Point2D(5, 1), new Direction2D(1, 0)), 1e-9, 1e-9));
-        Assert.True(x.IsNormal(Axis2D.YAxis, 1e-9));
-        Assert.True(x.IsOpposite(new Axis2D(Point2D.Origin, new Direction2D(-1, 0)), 1e-9));
+        Assert.True(x.IsCoaxial(new Axis2D(new Point2D(5, 0), new Direction2D(1, 0)), Angle.FromRadians(1e-9), 1e-9));
+        Assert.False(x.IsCoaxial(new Axis2D(new Point2D(5, 1), new Direction2D(1, 0)), Angle.FromRadians(1e-9), 1e-9));
+        Assert.True(x.IsNormal(Axis2D.YAxis, Angle.FromRadians(1e-9)));
+        Assert.True(x.IsOpposite(new Axis2D(Point2D.Origin, new Direction2D(-1, 0)), Angle.FromRadians(1e-9)));
 
-        Assert.Equal(Math.PI / 2, new Frame3D(Point3D.Origin, Up, Right).AngleTo(new Frame3D(Point3D.Origin, Right, Up)), 9);
-        Assert.True(Frame3D.World.IsCoplanar(new Frame3D(new Point3D(5, 5, 0), Up, Right), 1e-9, 1e-9));
-        Assert.False(Frame3D.World.IsCoplanar(Frame, 1e-9, 1e-9));
-        Assert.Equal(Math.PI / 2, CoordinateSystem.World.AngleTo(new CoordinateSystem(Point3D.Origin, Right, Up)), 9);
-        Assert.True(CoordinateSystem.World.IsCoplanar(new Axis3D(new Point3D(5, 5, 0), new Direction3D(1, 1, 0)), 1e-9, 1e-9));
-        Assert.False(CoordinateSystem.World.IsCoplanar(new Axis3D(new Point3D(5, 5, 1), new Direction3D(1, 1, 0)), 1e-9, 1e-9));
+        Assert.Equal(Math.PI / 2, new Frame3D(Point3D.Origin, Up, Right).AngleTo(new Frame3D(Point3D.Origin, Right, Up)).Radians, 9);
+        Assert.True(Frame3D.World.IsCoplanar(new Frame3D(new Point3D(5, 5, 0), Up, Right), 1e-9, Angle.FromRadians(1e-9)));
+        Assert.False(Frame3D.World.IsCoplanar(Frame, 1e-9, Angle.FromRadians(1e-9)));
+        Assert.Equal(Math.PI / 2, CoordinateSystem.World.AngleTo(new CoordinateSystem(Point3D.Origin, Right, Up)).Radians, 9);
+        Assert.True(CoordinateSystem.World.IsCoplanar(new Axis3D(new Point3D(5, 5, 0), new Direction3D(1, 1, 0)), 1e-9, Angle.FromRadians(1e-9)));
+        Assert.False(CoordinateSystem.World.IsCoplanar(new Axis3D(new Point3D(5, 5, 1), new Direction3D(1, 1, 0)), 1e-9, Angle.FromRadians(1e-9)));
 
         var frame2 = Frame2D.World;
         Assert.Equal(1, frame2.WithXAxis(new Axis2D(Point2D.Origin, new Direction2D(0, 1))).XDirection.Y, 9);

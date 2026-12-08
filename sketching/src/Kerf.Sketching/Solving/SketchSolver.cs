@@ -556,7 +556,7 @@ internal static partial class SketchSolver
         foreach (var constraint in solved.Constraints)
         {
             if (constraint.IsDriven)
-                driven.Add(new SketchMeasure(constraint.Id, Measures.Of(constraint, solved)));
+                driven.Add(SketchMeasure.Of(constraint, Measures.Of(constraint, solved)));
         }
 
         // 17B's diagnostics (sketching/docs/diagnostics.md): freedom, redundancy and flips; a conflict named on failure

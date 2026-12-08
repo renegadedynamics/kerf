@@ -100,7 +100,7 @@ public class GccAna_Lin2d2TanTests
             Assert.Equal(Side(aSol, aC.Origin) > 0.0 ? global::Kerf.Engine.Construction.Constraints.Qualifier.Enclosing : global::Kerf.Engine.Construction.Constraints.Qualifier.Outside, aQ1);
             Assert.Equal(global::Kerf.Engine.Construction.Constraints.Qualifier.Noqualifier, aQ2);
         }
-        Assert.False(anAlgo.ThisSolution(1).Direction.IsParallel(anAlgo.ThisSolution(2).Direction, 1.0e-6));
+        Assert.False(anAlgo.ThisSolution(1).Direction.IsParallel(anAlgo.ThisSolution(2).Direction, Angle.FromRadians(1.0e-6)));
     }
 
     [Fact]

@@ -54,7 +54,7 @@ internal static class Units
         else if (surf is ConicalSurface)
         {
             ConicalSurface conicS = (ConicalSurface)surf;
-            double semAng = conicS.SemiAngle;
+            double semAng = conicS.SemiAngle.Radians;
             uFact = angleFact;
             vFact = lengthFact * Math.Cos(semAng);
         }
@@ -171,7 +171,7 @@ internal static class Units
         else if (surface is ConicalSurface)
         {
             ConicalSurface conicS = (ConicalSurface)surface;
-            double semAng = conicS.SemiAngle;
+            double semAng = conicS.SemiAngle.Radians;
             uFact = angleFact;
             vFact = lengthFact / Math.Cos(semAng);
         }

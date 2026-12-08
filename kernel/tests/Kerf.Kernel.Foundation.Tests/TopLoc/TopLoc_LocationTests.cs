@@ -60,7 +60,7 @@ public class TopLoc_Location_Test
 public class TopLoc_LocationSemanticsTests
 {
     private static Transform3D Rotation(double theAngle)
-        => Transform3D.Rotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(0.2, 0.3, 0.9)), theAngle);
+        => Transform3D.Rotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(0.2, 0.3, 0.9)), Angle.FromRadians(theAngle));
 
     private static Transform3D Translation(double theX) => Transform3D.Translation(new Vector3D(theX, 2, -1));
 

@@ -60,12 +60,12 @@ internal class ConeProjector : Projector
             deltaV = 1.0; // == ||L.Direction()|| == 1.0
         }
 
-        global::Kerf.Engine.Geometry.ElSLib.ConeParameters(_cone.CoordinateSystem, _cone.ReferenceRadius, _cone.SemiAngle, pnt, out u, out v);
+        global::Kerf.Engine.Geometry.ElSLib.ConeParameters(_cone.CoordinateSystem, _cone.ReferenceRadius, _cone.SemiAngle.Radians, pnt, out u, out v);
         //
         Point3D p;
         Vector3D vu, vv;
 
-        global::Kerf.Engine.Geometry.ElSLib.ConeD1(u, v, _cone.CoordinateSystem, _cone.ReferenceRadius, _cone.SemiAngle, out p, out vu, out vv);
+        global::Kerf.Engine.Geometry.ElSLib.ConeD1(u, v, _cone.CoordinateSystem, _cone.ReferenceRadius, _cone.SemiAngle.Radians, out p, out vu, out vv);
 
         Direction3D dv = new(vv);
         if (dv.IsParallel(l.Direction, global::Kerf.Engine.Foundation.Precision.Angular()))
@@ -114,7 +114,7 @@ internal class ConeProjector : Projector
         {
             u = 0.0;
         }
-        else if (-_cone.ReferenceRadius > z * Math.Tan(_cone.SemiAngle))
+        else if (-_cone.ReferenceRadius > z * Math.Tan(_cone.SemiAngle.Radians))
         {
             u = Math.Atan2(-y, -x);
         }
@@ -127,7 +127,7 @@ internal class ConeProjector : Projector
             u += 2 * M_PI;
         }
 
-        v = z / Math.Cos(_cone.SemiAngle);
+        v = z / Math.Cos(_cone.SemiAngle.Radians);
 
         Point2D p2d1 = new(u, v);
         Direction2D d2d = new();

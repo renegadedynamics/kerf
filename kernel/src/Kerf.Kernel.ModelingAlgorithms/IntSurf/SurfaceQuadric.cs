@@ -79,7 +79,7 @@ internal partial struct SurfaceQuadric : IEquatable<SurfaceQuadric>
         _ax3direc = _ax3.IsRightHanded;
         _lin = _lin.WithAxis(_ax3.Axis);
         _prm1 = c.ReferenceRadius;
-        _prm2 = c.SemiAngle;
+        _prm2 = c.SemiAngle.Radians;
         _prm3 = Math.Cos(_prm2);
         _prm4 = 0.0;
     }
@@ -134,7 +134,7 @@ internal partial struct SurfaceQuadric : IEquatable<SurfaceQuadric>
         _ax3direc = _ax3.IsRightHanded;
         _lin = _lin.WithAxis(_ax3.Axis);
         _prm1 = c.ReferenceRadius;
-        _prm2 = c.SemiAngle;
+        _prm2 = c.SemiAngle.Radians;
         _prm3 = Math.Cos(_prm2);
         _prm4 = 0.0;
     }

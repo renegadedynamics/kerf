@@ -554,7 +554,7 @@ internal class SurfaceFilling
                 Wire curWire = ShapeCasts.Wire(wireSeq.Value(i));
                 Exploration.Vertices(curWire, out vfirst, out vlast);
 
-                double angle = finVec.AngleTo(new Vector3D(Tool.Pnt(theVertex), Tool.Pnt(vfirst)));
+                double angle = finVec.AngleRadiansTo(new Vector3D(Tool.Pnt(theVertex), Tool.Pnt(vfirst)));
                 if (angle < minAngle)
                 {
                     minAngle = angle;
@@ -562,7 +562,7 @@ internal class SurfaceFilling
                     minInd = i;
                     isLast = true;
                 }
-                angle = finVec.AngleTo(new Vector3D(Tool.Pnt(theVertex), Tool.Pnt(vlast)));
+                angle = finVec.AngleRadiansTo(new Vector3D(Tool.Pnt(theVertex), Tool.Pnt(vlast)));
                 if (angle < minAngle)
                 {
                     minAngle = angle;

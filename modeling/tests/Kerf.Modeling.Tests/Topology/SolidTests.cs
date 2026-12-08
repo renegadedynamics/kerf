@@ -65,7 +65,7 @@ public class SolidTests
         var face = flipped ? (Face)(-rect) : rect;
         var direction = new Vector3D(0, 0, directionZ);
         var offsetAmt = -direction.Magnitude * Math.Tan(taper * Math.PI / 180);
-        var taperSolid = Solid.ExtrudeTaper(face, direction, taper);
+        var taperSolid = Solid.ExtrudeTaper(face, direction, Angle.FromDegrees(taper));
         // V = 1/3 × h × (a² + b² + ab)
         var h = direction.Magnitude;
         var b = a + 2 * offsetAmt;
@@ -93,10 +93,10 @@ public class SolidTests
         var cross = (new Rectangle(5.3, 5.3 / 6) + new Rectangle(5.3 / 6, 5.3)).SingleFace();
         var inner = new ShapeList<Vertex>(cross.Vertices()).OrderByDistanceTo(new Point3D(0, 0, 0))[..4];
         var recess = cross.Fillet2D(5.3 / 3, inner);
-        var tapered = Solid.ExtrudeTaper(recess, new Vector3D(0, 0, -1.2), 20);
+        var tapered = Solid.ExtrudeTaper(recess, new Vector3D(0, 0, -1.2), Angle.FromDegrees(20));
         Assert.True(tapered.IsValid);
         Check.AlmostEqual(-1.2, tapered.Bounds().Minimum.Z, 5);
-        var e = Assert.Throws<ModelingException>(() => Solid.ExtrudeTaper(recess, new Vector3D(0, 0, -3.27), 20));
+        var e = Assert.Throws<ModelingException>(() => Solid.ExtrudeTaper(recess, new Vector3D(0, 0, -3.27), Angle.FromDegrees(20)));
         Assert.Equal(ModelingDiagnostics.TaperChangesShape, e.Error.Code);
         Assert.True(e.Error.TryGetValue(DiagnosticValue.Bound, out var bound));
         Check.AlmostEqual(5.3 / 12 / Math.Tan(20 * Math.PI / 180), bound, 4);
@@ -108,7 +108,7 @@ public class SolidTests
         var rectHole = Face.MakeRect(1, 1).MakeHoles([Wire.MakeCircle(0.25)]);
         var direction = new Vector3D(0, 0, 0.5);
         const double taper = 10;
-        var taperSolid = Solid.ExtrudeTaper(rectHole, direction, taper);
+        var taperSolid = Solid.ExtrudeTaper(rectHole, direction, Angle.FromDegrees(taper));
         var offsetAmt = -direction.Magnitude * Math.Tan(taper * Math.PI / 180);
         var hole = taperSolid.Edges().Where(GeometryKind.Circle).OrderBy(Axis.Z)[^1];
         Check.AlmostEqual(0.25 - offsetAmt, hole.Radius!.Value, 5);
@@ -120,8 +120,8 @@ public class SolidTests
         var rectHole = Face.MakeRect(1, 1).MakeHoles([Wire.MakeCircle(0.25)]);
         var direction = new Vector3D(0, 0, 1);
         const double taper = 10;
-        var taperSolidT = Solid.ExtrudeTaper(rectHole, direction, taper, true);
-        var taperSolidF = Solid.ExtrudeTaper(rectHole, direction, taper, false);
+        var taperSolidT = Solid.ExtrudeTaper(rectHole, direction, Angle.FromDegrees(taper), true);
+        var taperSolidF = Solid.ExtrudeTaper(rectHole, direction, Angle.FromDegrees(taper), false);
         var holeT = taperSolidT.Edges().Where(GeometryKind.Circle).OrderBy(Axis.Z)[^1];
         var holeF = taperSolidF.Edges().Where(GeometryKind.Circle).OrderBy(Axis.Z)[^1];
         Assert.True(holeT.Radius > holeF.Radius);
@@ -137,7 +137,7 @@ public class SolidTests
         // (decision 2937, amended)
         var rectHole = Face.MakeRect(20, 12).MakeHoles([Wire.MakeCircle(3)]);
         using var warnings = Warnings.Capture();
-        var taperSolid = Solid.ExtrudeTaper(rectHole, new Vector3D(0, 0, 5), 20);
+        var taperSolid = Solid.ExtrudeTaper(rectHole, new Vector3D(0, 0, 5), Angle.FromDegrees(20));
         var met = Assert.Single(warnings.Diagnostics, d => d.Code == ModelingDiagnostics.TaperChangesShape);
         Assert.True(met.TryGetValue(DiagnosticValue.Bound, out var bound));
         Assert.Equal(1.5 / Math.Tan(20 * Math.PI / 180), bound, 1e-6);
@@ -174,8 +174,8 @@ public class SolidTests
         var rect = Face.MakeRect(2, 1);
         var rectHole = rect.MakeHoles([Wire.MakeCircle(0.25)]);
         var oRectHole = rectHole.Moved(new Location(new Point3D(0, 0, 0), new Vector3D(1, 0.1, 0), 77));
-        var taper0 = Solid.ExtrudeTaper(rectHole, new Vector3D(0, 0, 1), 5);
-        var taper1 = Solid.ExtrudeTaper(oRectHole, oRectHole.NormalAt(), 5);
+        var taper0 = Solid.ExtrudeTaper(rectHole, new Vector3D(0, 0, 1), Angle.FromDegrees(5));
+        var taper1 = Solid.ExtrudeTaper(oRectHole, oRectHole.NormalAt(), Angle.FromDegrees(5));
         Check.AlmostEqual(taper0.Volume, taper1.Volume, 5);
     }
 
@@ -189,7 +189,7 @@ public class SolidTests
             var profile = Face.Make(Wire.MakePolygon(outline));
             foreach (var direction in new Vector3D[] { new Vector3D(0, 0, 5), new Vector3D(0, 0, -5) })
             {
-                var box = Solid.ExtrudeTaper(profile, direction, 1).Bounds();
+                var box = Solid.ExtrudeTaper(profile, direction, Angle.FromDegrees(1)).Bounds();
                 Check.AlmostEqual(5, box.Maximum.Z - box.Minimum.Z, 5);
                 Check.AlmostEqual(direction.Z / 2, box.Center.Z, 5);
             }
@@ -199,7 +199,7 @@ public class SolidTests
     [Fact]
     public void ExtrudeTaperKeepsPlanarSides()
     {
-        var tapered = Solid.ExtrudeTaper(Face.MakeRect(10, 10), new Vector3D(0, 0, 5), -10);
+        var tapered = Solid.ExtrudeTaper(Face.MakeRect(10, 10), new Vector3D(0, 0, 5), Angle.FromDegrees(-10));
         Assert.All(tapered.Faces(), f => Assert.Equal(GeometryKind.Plane, f.GeomType));
     }
 
@@ -208,8 +208,8 @@ public class SolidTests
     {
         // Issue #568: three thin bars crossing at the origin, widening taper
         var bar = Face.MakeRect(100, 1);
-        var star = (bar + bar.Rotated(Axis.Z, 60) + bar.Rotated(Axis.Z, 120)).SingleFace();
-        var tapered = Solid.ExtrudeTaper(star, new Vector3D(0, 0, -2), -15);
+        var star = (bar + bar.Rotated(Axis.Z, Angle.FromDegrees(60)) + bar.Rotated(Axis.Z, Angle.FromDegrees(120))).SingleFace();
+        var tapered = Solid.ExtrudeTaper(star, new Vector3D(0, 0, -2), Angle.FromDegrees(-15));
         Assert.True(tapered.IsValid);
         Assert.True(tapered.Volume > star.Area * 2);
     }
@@ -219,13 +219,13 @@ public class SolidTests
     {
         // The sides of an ellipse cannot be drafted, so it is lofted
         var ellipse = Face.Make(Wire.Make(Edge.MakeEllipse(8, 4)));
-        var tapered = Solid.ExtrudeTaper(ellipse, new Vector3D(0, 0, 5), 10);
+        var tapered = Solid.ExtrudeTaper(ellipse, new Vector3D(0, 0, 5), Angle.FromDegrees(10));
         Assert.True(tapered.IsValid);
         Assert.True(tapered.Volume < ellipse.Area * 5);
         Check.AlmostEqual(5, tapered.Bounds().Maximum.Z, 5);
 
         var holed = ellipse.MakeHoles([Wire.MakeCircle(1)]);
-        var taperedHoled = Solid.ExtrudeTaper(holed, new Vector3D(0, 0, 5), 10);
+        var taperedHoled = Solid.ExtrudeTaper(holed, new Vector3D(0, 0, 5), Angle.FromDegrees(10));
         Assert.True(taperedHoled.IsValid);
         Assert.True(taperedHoled.Volume < tapered.Volume);
     }
@@ -235,8 +235,8 @@ public class SolidTests
     {
         // Issue #567: a 15 degree taper over 2 closes up the 1 wide arms
         var cross = (Face.MakeRect(10, 1) + Face.MakeRect(1, 10)).SingleFace();
-        Assert.True(Solid.ExtrudeTaper(cross, new Vector3D(0, 0, 2), 10).IsValid);
-        var e = Assert.Throws<ModelingException>(() => Solid.ExtrudeTaper(cross, new Vector3D(0, 0, 2), 15));
+        Assert.True(Solid.ExtrudeTaper(cross, new Vector3D(0, 0, 2), Angle.FromDegrees(10)).IsValid);
+        var e = Assert.Throws<ModelingException>(() => Solid.ExtrudeTaper(cross, new Vector3D(0, 0, 2), Angle.FromDegrees(15)));
         Assert.Equal(ModelingDiagnostics.TaperChangesShape, e.Error.Code);
     }
 
@@ -246,16 +246,16 @@ public class SolidTests
         static void CheckTwist(Solid twist)
         {
             Check.AlmostEqual(1, twist.Volume, 5);
-            var top = twist.Faces().OrderBy(Axis.Z)[^1].Rotated(Axis.Z, 45);
+            var top = twist.Faces().OrderBy(Axis.Z)[^1].Rotated(Axis.Z, Angle.FromDegrees(45));
             var bottom = twist.Faces().OrderBy(Axis.Z)[0];
             var intersect = top.Translated(new Vector3D(0, 0, -1)).Intersect(bottom);
             var area = intersect.SelectMany(s => s.Faces()).Sum(f => f.Area);
             Check.AlmostEqual(1, area, 5);
         }
         // Face
-        CheckTwist(Solid.ExtrudeLinearWithRotation(Face.MakeRect(1, 1), center: new Point3D(0, 0, 0), normal: new Vector3D(0, 0, 1), angle: 45));
+        CheckTwist(Solid.ExtrudeLinearWithRotation(Face.MakeRect(1, 1), center: new Point3D(0, 0, 0), normal: new Vector3D(0, 0, 1), angle: Angle.FromDegrees(45)));
         // Wire
-        CheckTwist(Solid.ExtrudeLinearWithRotation(Wire.MakeRect(1, 1), center: new Point3D(0, 0, 0), normal: new Vector3D(0, 0, 1), angle: 45));
+        CheckTwist(Solid.ExtrudeLinearWithRotation(Wire.MakeRect(1, 1), center: new Point3D(0, 0, 0), normal: new Vector3D(0, 0, 1), angle: Angle.FromDegrees(45)));
     }
 
     [Fact]
@@ -350,7 +350,7 @@ public class SolidTests
         Assert.False(folded.IsValid);
         Assert.Throws<InvalidOperationException>(() => failed.Value);
 
-        var arc = Edge.MakeCircle(5, startAngle: 0, endAngle: 180);
+        var arc = Edge.MakeCircle(5, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180));
         var profiles = new[] { 0.0, 1.0 }.Select(u => new Plane(arc.PositionAt(u), zDirection: arc.TangentAt(u)) * Face.MakeRect(30, 30));
         var multi = Failures.Try(() => Solid.SweepMulti(profiles, arc));
         Assert.Equal(DiagnosticCode.InvalidResult, multi.Error!.Code);
@@ -364,7 +364,7 @@ public class SolidTests
     [Fact]
     public void Revolve()
     {
-        var r = Solid.Revolve(Face.MakeRect(1, 1, new Plane(new Point3D(10, 0, 0))).SingleWire(), 180, axis: Axis.Y);
+        var r = Solid.Revolve(Face.MakeRect(1, 1, new Plane(new Point3D(10, 0, 0))).SingleWire(), Angle.FromDegrees(180), axis: Axis.Y);
         Assert.Equal(6, r.Faces().Count);
     }
 
@@ -445,7 +445,7 @@ public class SolidDraftTests
     public void SuccessfulDraft()
     {
         // A draft operation completes successfully on planar faces
-        var drafted = _box.Draft(_sides, _neutralPlane, 5);
+        var drafted = _box.Draft(_sides, _neutralPlane, Angle.FromDegrees(5));
         Check.Is<Solid>(drafted);
         Assert.NotEqual(_box.Volume, drafted.Volume);
     }
@@ -455,7 +455,7 @@ public class SolidDraftTests
     {
         // Unsupported face geometry is rejected: a toroidal face
         var torus = Solid.MakeTorus(5, 1);
-        var e = Assert.Throws<ModelingException>(() => torus.Draft([torus.Faces()[0]], _neutralPlane, 5));
+        var e = Assert.Throws<ModelingException>(() => torus.Draft([torus.Faces()[0]], _neutralPlane, Angle.FromDegrees(5)));
         Assert.Equal(ModelingDiagnostics.DraftFailed, e.Error.Code);
         Assert.Contains("a draft takes planes, cylinders and cones only", e.Message);
     }

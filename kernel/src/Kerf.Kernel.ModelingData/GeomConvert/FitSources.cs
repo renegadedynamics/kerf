@@ -1758,8 +1758,8 @@ internal abstract class SurfaceSource
                     break;
                 case SurfaceKind.Cone:
                     Cone3D cone = surface.Cone();
-                    double sin = Math.Abs(Math.Sin(cone.SemiAngle));
-                    double rho = Math.Max(Math.Abs(cone.ReferenceRadius + v0 * Math.Sin(cone.SemiAngle)), Math.Abs(cone.ReferenceRadius + v1 * Math.Sin(cone.SemiAngle)));
+                    double sin = Math.Abs(Math.Sin(cone.SemiAngle.Radians));
+                    double rho = Math.Max(Math.Abs(cone.ReferenceRadius + v0 * Math.Sin(cone.SemiAngle.Radians)), Math.Abs(cone.ReferenceRadius + v1 * Math.Sin(cone.SemiAngle.Radians)));
                     sup[..Bounds].Clear();
                     (sup[0], sup[1], sup[2], sup[3], sup[5], sup[6]) = (rho, 1, rho, sin, rho, sin);
                     break;

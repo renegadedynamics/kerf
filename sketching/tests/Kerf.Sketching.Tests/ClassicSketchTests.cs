@@ -50,8 +50,8 @@ public class ClassicSketchTests
         At(solution, "top.end", 0, 5);
         At(solution, "left.start", 0, 5);
         At(solution, "left.end", 0, -5);
-        Near(180, ((SketchArc)solution.Entity("right")).SweepAngle, 1e-9);
-        Near(180, ((SketchArc)solution.Entity("left")).SweepAngle, 1e-9);
+        Near(180, ((SketchArc)solution.Entity("right")).SweepAngle.Degrees, 1e-9);
+        Near(180, ((SketchArc)solution.Entity("left")).SweepAngle.Degrees, 1e-9);
         Near(40 * 10 + Math.PI * 25, Area(solution), 1e-6);
     }
 
@@ -94,7 +94,7 @@ public class ClassicSketchTests
         At(solution, "left.start", 0, 35);
         At(solution, "left.end", 0, 5);
         foreach (string arc in new[] { "bl", "br", "tr", "tl" })
-            Near(90, ((SketchArc)solution.Entity(arc)).SweepAngle, 1e-9);
+            Near(90, ((SketchArc)solution.Entity(arc)).SweepAngle.Degrees, 1e-9);
         Near(60 * 40 - (4 - Math.PI) * 25, Area(solution), 1e-6);
     }
 

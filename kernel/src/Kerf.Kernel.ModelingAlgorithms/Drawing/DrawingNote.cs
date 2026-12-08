@@ -64,12 +64,8 @@ public sealed record NoteStyle
             : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The vertical alignment must be Bottom, Center, Top or TopFirstLine.");
     } = TextAlign.Bottom;
 
-    /// <summary>The rotation in degrees, counter-clockwise about the note's position.</summary>
-    public double Rotation
-    {
-        get;
-        init => field = double.IsFinite(value) ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The rotation must be finite.");
-    }
+    /// <summary>The rotation, counter-clockwise about the note's position.</summary>
+    public Angle Rotation { get; init; }
 }
 
 /// <summary>A line of a note as text, for <see cref="TextOutput.Text"/>: its characters (tabs as the spaces they
@@ -152,7 +148,7 @@ public sealed class DrawingNote
             return Result<DrawingNote>.Failure(shapes.Diagnostics);
         }
 
-        double angle = style.Rotation * Math.PI / 180, cos = Math.Cos(angle), sin = Math.Sin(angle);
+        double angle = style.Rotation.Degrees * Math.PI / 180, cos = Math.Cos(angle), sin = Math.Sin(angle);
         Point2D Place(double x, double y) => new(position.X + cos * x - sin * y, position.Y + sin * x + cos * y);
 
         var contours = ImmutableArray.CreateBuilder<ImmutableArray<Curve2D>>();

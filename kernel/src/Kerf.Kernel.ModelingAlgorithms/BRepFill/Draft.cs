@@ -175,7 +175,7 @@ internal sealed class Draft
         for (ii = 2; ii <= nb; ii++)
         {
             Vector3D R = new(centre, pnts[ii]);
-            angle += Ref.SignedAngleTo(R, normal);
+            angle += Ref.SignedAngleRadiansTo(R, normal);
             Ref = R;
         }
 
@@ -444,7 +444,7 @@ internal sealed class Draft
         _loc.Law(1).D0((f + l) / 2, ref m, ref bid);
         Direction3D bn = new(m.Column(2));
 
-        double ang = _dir.AngleTo(bn);
+        double ang = _dir.AngleRadiansTo(bn);
         if (ang > M_PI / 2)
         {
             d = d.Reversed();
@@ -501,7 +501,7 @@ internal sealed class Draft
             }
             if (V.Magnitude > 1.0e-10)
             {
-                @out = _dir.AngleTo(new Direction3D(V)) > M_PI / 2;
+                @out = _dir.AngleRadiansTo(new Direction3D(V)) > M_PI / 2;
             }
             if (@out == _isInternal)
             {
@@ -664,7 +664,7 @@ internal sealed class Draft
                 if (sp.IsNormalDefined)
                 {
                     // Subtract State1
-                    if (_dir.AngleTo(sp.Normal()) < M_PI / 2)
+                    if (_dir.AngleRadiansTo(sp.Normal()) < M_PI / 2)
                     {
                         state1 = In;
                     }

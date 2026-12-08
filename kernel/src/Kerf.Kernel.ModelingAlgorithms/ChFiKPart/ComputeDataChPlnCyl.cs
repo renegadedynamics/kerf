@@ -116,7 +116,7 @@ internal static class ComputeDataChPlnCyl
             dpl = dplr;
         }
         conRad = cyl.Radius;
-        semiAngl = vec1.AngleTo(vec2);
+        semiAngl = vec1.AngleRadiansTo(vec2);
         CoordinateSystem conAx3 = new(or, dpl, dx);
         ConicalSurface gcon = new(conAx3, semiAngl, conRad);
         // changes due to the fact the parameters of the chamfer must go increasing
@@ -125,7 +125,7 @@ internal static class ComputeDataChPlnCyl
         {
             gcon.VReverse(); // be careful : the SemiAngle was changed
             conAx3 = gcon.CoordinateSystem;
-            semiAngl = gcon.SemiAngle;
+            semiAngl = gcon.SemiAngle.Radians;
         }
         // changes due to the fact we have reversed the V direction of
         // parametrization

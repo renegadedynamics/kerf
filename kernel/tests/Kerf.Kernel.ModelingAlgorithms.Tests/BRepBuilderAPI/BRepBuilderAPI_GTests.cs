@@ -380,7 +380,7 @@ public class BRepBuilderAPI_TransformTest
 
         var aTrsf = new Transform3D();
         var aZAxis = new Axis3D(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0));
-        aTrsf = aTrsf.WithRotation(aZAxis, Math.PI / 2.0);
+        aTrsf = aTrsf.WithRotation(aZAxis, Angle.FromRadians(Math.PI / 2.0));
 
         var aTransform = new Transform(aBox, aTrsf);
         Shape aResult = aTransform.Shape();

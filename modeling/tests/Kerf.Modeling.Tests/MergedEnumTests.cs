@@ -32,19 +32,19 @@ public class MergedEnumTests
         // A sweep transforms its section at a corner unless told otherwise, as before the merge
         Assert.Equal(TransitionMode.Transformed, ModelSweepOptions.Default.Transition);
         // Exports without options keep the modelling layer's own settings, not the kernel's
-        Assert.Equal((0.01, 0.1, "Kerf.Modeling"), (ExportTolerances.Stl.LinearDeflection, ExportTolerances.Stl.AngularDeflection, ExportTolerances.Stl.Producer));
+        Assert.Equal((0.01, 0.1, "Kerf.Modeling"), (ExportTolerances.Stl.LinearDeflection, ExportTolerances.Stl.AngularDeflection?.Radians, ExportTolerances.Stl.Producer));
         Assert.False(ExportTolerances.Gltf.Binary);
         Assert.Equal(LengthUnit.Millimeter, ExportTolerances.Step.Unit);
         // A mesh tolerance from a shape is the kernel's options, as MeshTolerances was
         MeshOptions tolerances = MeshOptions.For(new Box(10, 10, 10).Shape);
-        Assert.Equal(0.2, tolerances.AngularDeflection);
+        Assert.Equal(0.2, tolerances.AngularDeflection?.Radians);
         Assert.False(tolerances.IsRelative);
     }
 
     [Fact]
     public void Each_continuity_the_modelling_layer_took_keeps_its_meaning_and_the_others_are_refused()
     {
-        var c0 = new CenterArc(new Point3D(0, 0, 0), 2, 0, 90);
+        var c0 = new CenterArc(new Point3D(0, 0, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(90));
         var c1 = new Spline(new Point3D(-3, 3, 0), new Point3D(-4, 5, 0), new Point3D(-2, 7, 0));
         // C0, C1 and C2 make the blends they made as ContinuityLevel (lengths from CurveDifferentialTests)
         Assert.Equal(3.16227766017, new BlendCurve(c0, c1, Continuity.C0).Length, 9);

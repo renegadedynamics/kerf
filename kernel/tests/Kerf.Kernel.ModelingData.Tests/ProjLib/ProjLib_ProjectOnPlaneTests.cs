@@ -112,7 +112,7 @@ public class ProjLib_ProjectOnPlaneTests
         Assert.Equal(CurveKind.Line, aProj.GetType());
         Assert.False(aProj.IsPeriodic);
         Line3D aLin = aProj.Line();
-        Assert.True(aLin.Direction.IsNormal(TiltedPlane().ZDirection, 1.0e-12));
+        Assert.True(aLin.Direction.IsNormal(TiltedPlane().ZDirection, Angle.FromRadians(1.0e-12)));
         AssertSameImage(aProj, aC, 1.0e-9);
         EngineAssert.Throws<NoSuchObjectException>(() => aProj.Circle());
         EngineAssert.Throws<NoSuchObjectException>(() => aProj.Degree());
@@ -240,7 +240,7 @@ public class ProjLib_ProjectOnPlaneTests
         // Oblique direction: every projected point is the curve's point moved along it.
         Point3D aP = aProj.Value(aProj.FirstParameter());
         Vector3D aV = new(aC.Value(0.3), aP);
-        Assert.True(aV.IsParallel(new Vector3D(0.1, 0.2, 1), 1.0e-9));
+        Assert.True(aV.IsParallel(new Vector3D(0.1, 0.2, 1), Angle.FromRadians(1.0e-9)));
     }
 
     [Fact]

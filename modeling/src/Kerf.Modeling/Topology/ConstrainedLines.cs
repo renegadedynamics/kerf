@@ -94,9 +94,9 @@ public static partial class EdgeExtensions
             return ConstrainedSolvers.TwoTanLines(sorted[0], sorted[1]);
         }
 
-        /// <summary>The planar lines on XY tangent to a curve at <paramref name="angle"/> degrees from a reference axis.</summary>
-        public static ShapeList<Edge> MakeConstrainedLines(Tangent first, Axis reference, double angle) =>
-            ConstrainedSolvers.TanOrientedLines(first.Resolved(), reference, angle * Constants.DegToRad);
+        /// <summary>The planar lines on XY tangent to a curve at <paramref name="angle"/> from a reference axis.</summary>
+        public static ShapeList<Edge> MakeConstrainedLines(Tangent first, Axis reference, Angle angle) =>
+            ConstrainedSolvers.TanOrientedLines(first.Resolved(), reference, angle.Degrees * Constants.DegToRad);
 
         /// <summary>The planar lines on XY tangent to a curve in a direction (its X and Y), measured from a reference axis.</summary>
         public static ShapeList<Edge> MakeConstrainedLines(Tangent first, Axis reference, Vector3D direction) =>
@@ -366,7 +366,7 @@ internal static class ConstrainedSolvers
     {
         var a1 = AsGccArg(one);
         var a2 = AsGccArg(two);
-        var lines = Solved(Tangents2D.Lines(a1.Target, a2.Target, Constants.Tolerance), "Unable to find common tangent line(s)");
+        var lines = Solved(Tangents2D.Lines(a1.Target, a2.Target, Angle.FromRadians(Constants.Tolerance)), "Unable to find common tangent line(s)");
         var edges = new List<Edge>();
         foreach (var line in lines)
         {
@@ -389,7 +389,7 @@ internal static class ConstrainedSolvers
         var refPnt = new Point2D(reference.Origin.X, reference.Origin.Y);
         var refDir = new Direction2D(reference.Direction.X, reference.Direction.Y);
         var refLin = new Line2D(new Axis2D(refPnt, refDir));
-        var solved = Tangents2D.LinesAtAngle(arg.Target, refLin, angle, Constants.Tolerance);
+        var solved = Tangents2D.LinesAtAngle(arg.Target, refLin, Angle.FromRadians(angle), Angle.FromRadians(Constants.Tolerance));
         // Lines parallel to the reference never meet it: no edge
         if (Math.Abs(dir2d.Cross(refDir)) <= Constants.Tolerance)
             return [];

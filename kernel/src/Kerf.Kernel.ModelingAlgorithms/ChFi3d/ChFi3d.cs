@@ -510,7 +510,7 @@ internal static class ChFi3d
         }
 
         // SurfaceContinuity's G1 angle: the angle between the normals, folded into [0, pi/2]
-        double angle = props1.Normal().AngleTo(props2.Normal());
+        double angle = props1.Normal().AngleRadiansTo(props2.Normal());
         if (angle > Math.PI / 2)
         {
             angle = Math.PI - angle;

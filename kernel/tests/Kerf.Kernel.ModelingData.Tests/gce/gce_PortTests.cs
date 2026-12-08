@@ -112,15 +112,15 @@ public class gce_PortTest
     {
         Point3D aP = new(1, 2, 3);
         Axis3D anAx = new(aP, new Direction3D(0, 1, 0));
-        Assert.Equal(Transform3D.Rotation(anAx, 0.5), new MakeRotation(anAx, 0.5).Value());
-        Assert.Equal(Transform3D.Rotation(anAx, 0.5), (Transform3D)new MakeRotation(new Line3D(anAx), 0.5));
+        Assert.Equal(Transform3D.Rotation(anAx, Angle.FromRadians(0.5)), new MakeRotation(anAx, 0.5).Value());
+        Assert.Equal(Transform3D.Rotation(anAx, Angle.FromRadians(0.5)), (Transform3D)new MakeRotation(new Line3D(anAx), 0.5));
         Assert.Equal(Transform3D.Scale(aP, 2.0), new MakeScale(aP, 2.0).Value());
         Assert.Equal(Transform3D.Translation(new Vector3D(1, 1, 1)), new MakeTranslation(new Point3D(0, 0, 0), new Point3D(1, 1, 1)).Value());
         Assert.Equal(Transform3D.Mirror(anAx), new MakeMirror(new Line3D(anAx)).Value());
         Assert.Equal(Transform3D.Mirror(new Frame3D(aP, new Direction3D(0, 0, 1))), new MakeMirror(new Plane3D(aP, new Direction3D(0, 0, 1))).Value());
 
         Point2D aP2 = new(1, 2);
-        Assert.Equal(Transform2D.Rotation(aP2, 0.5), new MakeRotation2d(aP2, 0.5).Value());
+        Assert.Equal(Transform2D.Rotation(aP2, Angle.FromRadians(0.5)), new MakeRotation2d(aP2, 0.5).Value());
         Assert.Equal(Transform2D.Scale(aP2, 3.0), new MakeScale2d(aP2, 3.0).Value());
         Assert.Equal(Transform2D.Translation(new Vector2D(1, 2)), new MakeTranslation2d(new Vector2D(1, 2)).Value());
         Assert.Equal(Transform2D.Mirror(aP2), new MakeMirror2d(aP2).Value());

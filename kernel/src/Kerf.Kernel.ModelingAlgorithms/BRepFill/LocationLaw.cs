@@ -175,11 +175,11 @@ internal abstract class LocationLaw : Transient
                 double alpha;
                 Vector3D cross = t1;
                 cross = cross.Cross(t2);
-                alpha = t2.SignedAngleTo(t1, cross);
+                alpha = t2.SignedAngleRadiansTo(t1, cross);
                 Axis3D axe = new(Constants.Origin(), new Direction3D(cross.XYZ()));
                 n2 = n2.Rotated(axe, alpha);
 
-                angle = n2.SignedAngleTo(n1, t1);
+                angle = n2.SignedAngleRadiansTo(n1, t1);
                 trsf = trsf.WithRotation(oz, angle);
             }
             _laws.Value(ipath).SetTrsf(trsf);
@@ -588,7 +588,7 @@ internal abstract class LocationLaw : Transient
         }
 
         if ((dv1.Magnitude > epsNul) && (dv2.Magnitude > epsNul)
-            && (dv1.AngleTo(dv2) > angularTolerance))
+            && (dv1.AngleRadiansTo(dv2) > angularTolerance))
         {
             isG1 = false;
         }

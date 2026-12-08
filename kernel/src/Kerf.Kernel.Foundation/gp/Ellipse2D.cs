@@ -288,8 +288,12 @@ public readonly partial struct Ellipse2D : IEquatable<Ellipse2D>
         return new Ellipse2D(pos, _majorRadius, _minorRadius);
     }
 
+    /// <summary>Rotated about <paramref name="point"/> by <paramref name="angle"/>, anticlockwise.</summary>
+    public readonly Ellipse2D Rotated(in Point2D point, Angle angle)
+        => Rotated(point, angle.Radians);
+
     /// <summary>Rotated about <paramref name="point"/> by <paramref name="angle"/> radians, anticlockwise.</summary>
-    public readonly Ellipse2D Rotated(in Point2D point, double angle)
+    internal readonly Ellipse2D Rotated(in Point2D point, double angle)
     {
         Frame2D pos = _pos;
         pos = pos.Rotated(point, angle);

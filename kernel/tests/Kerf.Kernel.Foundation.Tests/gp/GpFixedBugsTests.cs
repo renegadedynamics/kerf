@@ -62,10 +62,10 @@ public class GpFixedBugsTests
 
     private static IEnumerable<(string, Transform2D)> Transforms2D()
     {
-        yield return ("rotation about the origin", new Transform2D().WithRotation(new Point2D(), 0.7));
-        yield return ("rotation about a point", new Transform2D().WithRotation(new Point2D(1, -2), 0.7));
+        yield return ("rotation about the origin", new Transform2D().WithRotation(new Point2D(), Angle.FromRadians(0.7)));
+        yield return ("rotation about a point", new Transform2D().WithRotation(new Point2D(1, -2), Angle.FromRadians(0.7)));
         yield return ("scale", new Transform2D().WithScale(new Point2D(1, -2), 1.3));
-        yield return ("scaled rotation", new Transform2D().WithRotation(new Point2D(1, -2), 0.7)
+        yield return ("scaled rotation", new Transform2D().WithRotation(new Point2D(1, -2), Angle.FromRadians(0.7))
                                                          .Multiplied(new Transform2D().WithScale(new Point2D(-0.5, 3), 1.3)));
         yield return ("scaled mirror", new Transform2D().WithMirror(new Axis2D(new Point2D(0.5, 1), new Direction2D(1, 2)))
                                                        .Multiplied(new Transform2D().WithScale(new Point2D(2, 1), 0.8)));
@@ -127,7 +127,7 @@ public class GpFixedBugsTests
     [Fact]
     public void Powers_of_scaled_3d_transformations_are_repeated_products()
     {
-        Transform3D aT = new Transform3D().WithRotation(new Axis3D(new Point3D(1, 0, 2), new Direction3D(1, 2, 3)), 0.6)
+        Transform3D aT = new Transform3D().WithRotation(new Axis3D(new Point3D(1, 0, 2), new Direction3D(1, 2, 3)), Angle.FromRadians(0.6))
                                           .Multiplied(new Transform3D().WithScale(new Point3D(-1, 2, 0.5), 1.4));
         var aPoint = new Xyz(0.3, -1.7, 2.2);
         foreach (int n in new[] { 2, 3, 4, 5, -2, -3 })
@@ -164,8 +164,8 @@ public class GpFixedBugsTests
     [Fact]
     public void A_product_of_2d_rotations_applies_both()
     {
-        Transform2D aT1 = new Transform2D().WithRotation(new Point2D(), 0.4);
-        Transform2D aT2 = new Transform2D().WithRotation(new Point2D(2, -1), 1.1);
+        Transform2D aT1 = new Transform2D().WithRotation(new Point2D(), Angle.FromRadians(0.4));
+        Transform2D aT2 = new Transform2D().WithRotation(new Point2D(2, -1), Angle.FromRadians(1.1));
         var aPoint = new Xy(0.3, -1.7);
         Near(Apply(aT1, Apply(aT2, aPoint)), Apply(aT1.Multiplied(aT2), aPoint), "origin rotation times point rotation");
         Near(Apply(aT2, Apply(aT1, aPoint)), Apply(aT2.Multiplied(aT1), aPoint), "point rotation times origin rotation");

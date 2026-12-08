@@ -77,7 +77,7 @@ internal class AxisPlacement2 : Geometry2D
     }
 
     /// <summary>The angle, in [-PI, PI], between the directions of this axis and Other.</summary>
-    public double Angle(AxisPlacement2 other) => _axis.AngleTo(other.Ax2d());
+    public double Angle(AxisPlacement2 other) => _axis.AngleRadiansTo(other.Ax2d());
 
     // Non-mutating twins of the Set methods (Kerf)
 

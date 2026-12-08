@@ -33,9 +33,17 @@ public readonly partial struct Cone3D : IEquatable<Cone3D>
     }
 
     /// <exception cref="ArgumentException">
+    /// <paramref name="radius"/> is negative, or |<paramref name="angle"/>| is not in (Resolution, 90° − Resolution) (the resolution in radians).
+    /// </exception>
+    public Cone3D(in CoordinateSystem coordinateSystem, Angle angle, double radius)
+        : this(coordinateSystem, angle.Radians, radius)
+    {
+    }
+
+    /// <exception cref="ArgumentException">
     /// <paramref name="radius"/> is negative, or |<paramref name="angle"/>| is not in (Resolution, PI/2 - Resolution).
     /// </exception>
-    public Cone3D(in CoordinateSystem coordinateSystem, double angle, double radius)
+    internal Cone3D(in CoordinateSystem coordinateSystem, double angle, double radius)
     {
         _pos = coordinateSystem;
         _radius = radius;
@@ -81,9 +89,14 @@ public readonly partial struct Cone3D : IEquatable<Cone3D>
         return new Cone3D(_pos, _semiAngle, newRadius);
     }
 
+    /// <summary>A copy with this semi-angle.</summary>
+    /// <exception cref="ArgumentException">|<paramref name="angle"/>| is not between the resolution and 90°.</exception>
+    public readonly Cone3D WithSemiAngle(Angle angle)
+        => WithSemiAngle(angle.Radians);
+
     /// <summary>A copy with this semi-angle, in radians.</summary>
     /// <exception cref="ArgumentException">|<paramref name="angle"/>| is not between the resolution and PI/2.</exception>
-    public readonly Cone3D WithSemiAngle(double angle)
+    internal readonly Cone3D WithSemiAngle(double angle)
     {
         double semiAngle = _semiAngle;
         Refusal.ArgumentIf(Math.Abs(angle) <= Constants.Resolution()
@@ -176,8 +189,8 @@ public readonly partial struct Cone3D : IEquatable<Cone3D>
     /// <summary>The radius of the cone in the plane of its coordinate system.</summary>
     public readonly double ReferenceRadius => _radius;
 
-    /// <summary>The half-angle at the apex, in (-PI/2, PI/2), never 0.</summary>
-    public readonly double SemiAngle => _semiAngle;
+    /// <summary>The half-angle at the apex, between −90° and 90°, never 0.</summary>
+    public readonly Angle SemiAngle => Angle.FromRadians(_semiAngle);
 
     /// <summary>The axis through the origin along the X direction: where the angular parameter is 0.</summary>
     public readonly Axis3D XAxis => new(_pos.Origin, _pos.XDirection);
@@ -209,8 +222,12 @@ public readonly partial struct Cone3D : IEquatable<Cone3D>
         return new Cone3D(pos, _semiAngle, _radius);
     }
 
+    /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/>, anticlockwise looking against the axis's direction.</summary>
+    public readonly Cone3D Rotated(in Axis3D axis, Angle angle)
+        => Rotated(axis, angle.Radians);
+
     /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/> radians, anticlockwise looking against the axis's direction.</summary>
-    public readonly Cone3D Rotated(in Axis3D axis, double angle)
+    internal readonly Cone3D Rotated(in Axis3D axis, double angle)
     {
         CoordinateSystem pos = _pos;
         pos = pos.Rotated(axis, angle);

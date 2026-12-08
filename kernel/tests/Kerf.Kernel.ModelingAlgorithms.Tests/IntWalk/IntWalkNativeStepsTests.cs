@@ -186,7 +186,7 @@ public class IntWalkNativeStepsTests
         "sphere-bspline" => ImpPrm(new SphericalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 1.2),
                                    Patch(-2.0, 2.0, -2.0, 2.0), 0.01, 0.05),
         "cone-bspline" => ImpPrm(new ConicalSurface(new CoordinateSystem(new Point3D(0.1, -0.2, -1.0), new Direction3D(0, 0, 1)),
-                                                         M_PI / 6, 0.5),
+                                                         Angle.FromRadians(M_PI / 6), 0.5),
                                  Patch(-2.0, 2.0, -2.0, 2.0), 0.01, 0.05),
         "bspline-plane" => ImpPrm(Patch(-2.0, 2.0, -2.0, 2.0, 1),
                                   new PlaneSurface(new Point3D(0, 0, 0.05), new Direction3D(0.2, -0.1, 1.0)), 0.01, 0.05),

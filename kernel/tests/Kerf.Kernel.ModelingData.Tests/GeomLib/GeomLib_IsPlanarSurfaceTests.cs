@@ -31,7 +31,7 @@ public class GeomLib_IsPlanarSurfaceTests
 
     private static void AssertNormal(Plane3D thePln, in Direction3D theExpected)
     {
-        Assert.True(thePln.Axis.Direction.IsParallel(theExpected, 1e-9));
+        Assert.True(thePln.Axis.Direction.IsParallel(theExpected, Angle.FromRadians(1e-9)));
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public class GeomLib_IsPlanarSurfaceTests
     {
         Surface[] aSurfaces =
         [
-            new CylindricalSurface(TheAx3, 2), new ConicalSurface(TheAx3, 0.3, 2),
+            new CylindricalSurface(TheAx3, 2), new ConicalSurface(TheAx3, Angle.FromRadians(0.3), 2),
             new SphericalSurface(TheAx3, 2), new ToroidalSurface(TheAx3, 5, 1),
         ];
         foreach (Surface aS in aSurfaces)
@@ -77,8 +77,8 @@ public class GeomLib_IsPlanarSurfaceTests
         Assert.False(new IsPlanarSurface(aBz).IsPlanar);
         var anIs = new IsPlanarSurface(aBz, 1e-2);
         Assert.True(anIs.IsPlanar);
-        Assert.True(anIs.Plan().Axis.Direction.AngleTo(TheAx3.ZDirection) < 1e-3
-                    || anIs.Plan().Axis.Direction.AngleTo(TheAx3.ZDirection) > M_PI - 1e-3);
+        Assert.True(anIs.Plan().Axis.Direction.AngleTo(TheAx3.ZDirection).Radians < 1e-3
+                    || anIs.Plan().Axis.Direction.AngleTo(TheAx3.ZDirection).Radians > M_PI - 1e-3);
         Assert.True(new IsPlanarSurface(PlanarBezier(0.0)).IsPlanar);
     }
 
@@ -89,8 +89,8 @@ public class GeomLib_IsPlanarSurfaceTests
         Assert.True(anIs.IsPlanar);
         PlanarBezier(0.0).D1(0.5, 0.5, out Point3D _, out Vector3D DU, out Vector3D DV);
         CoordinateSystem aPos = anIs.Plan().CoordinateSystem;
-        Assert.True(aPos.XDirection.AngleTo(new Direction3D(DU)) <= M_PI / 2);
-        Assert.True(aPos.YDirection.AngleTo(new Direction3D(DV)) <= M_PI / 2);
+        Assert.True(aPos.XDirection.AngleTo(new Direction3D(DU)).Radians <= M_PI / 2);
+        Assert.True(aPos.YDirection.AngleTo(new Direction3D(DV)).Radians <= M_PI / 2);
     }
 
     [Fact]

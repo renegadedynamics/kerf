@@ -48,9 +48,9 @@ public class HLRBRep_ToolsLawsTests
     {
         FaceSurfaceAdaptor aPlane = FaceOf(new MakeBox(1, 2, 3).Shape(), SurfaceKind.Plane);
         Assert.Equal(SurfaceKind.Plane, BSurfaceTool.GetType(aPlane));
-        Assert.True(BSurfaceTool.Plane(aPlane).Axis.Direction.IsParallel(Direction3D.UnitX, 1e-12)
-                    || BSurfaceTool.Plane(aPlane).Axis.Direction.IsParallel(Direction3D.UnitY, 1e-12)
-                    || BSurfaceTool.Plane(aPlane).Axis.Direction.IsParallel(Direction3D.UnitZ, 1e-12));
+        Assert.True(BSurfaceTool.Plane(aPlane).Axis.Direction.IsParallel(Direction3D.UnitX, Angle.FromRadians(1e-12))
+                    || BSurfaceTool.Plane(aPlane).Axis.Direction.IsParallel(Direction3D.UnitY, Angle.FromRadians(1e-12))
+                    || BSurfaceTool.Plane(aPlane).Axis.Direction.IsParallel(Direction3D.UnitZ, Angle.FromRadians(1e-12)));
         Assert.Equal(2, BSurfaceTool.NbSamplesU(aPlane));
         Assert.Equal(2, BSurfaceTool.NbSamplesV(aPlane));
 
@@ -64,7 +64,7 @@ public class HLRBRep_ToolsLawsTests
         Assert.Equal(10, BSurfaceTool.NbSamplesU(aCylinder));
 
         FaceSurfaceAdaptor aCone = FaceOf(new ApiMakeCone(5, 2, 10).Shape(), SurfaceKind.Cone);
-        Assert.Equal(Math.Atan(0.3), Math.Abs(BSurfaceTool.Cone(aCone).SemiAngle), 12);
+        Assert.Equal(Math.Atan(0.3), Math.Abs(BSurfaceTool.Cone(aCone).SemiAngle.Radians), 12);
         FaceSurfaceAdaptor aSphere = FaceOf(new MakeSphere(4).Shape(), SurfaceKind.Sphere);
         Assert.Equal(4, BSurfaceTool.Sphere(aSphere).Radius);
         Assert.True(BSurfaceTool.IsVPeriodic(aSphere) == false);
@@ -92,7 +92,7 @@ public class HLRBRep_ToolsLawsTests
         Assert.Equal(aP, aP0);
         BSurfaceTool.D1(aCylinder, 1.0, 3.0, out _, out Vector3D aDu, out Vector3D aDv);
         Assert.Equal(2, aDu.Magnitude, 12);
-        Assert.True(aDv.IsParallel(Vector3D.UnitZ, 1e-12));
+        Assert.True(aDv.IsParallel(Vector3D.UnitZ, Angle.FromRadians(1e-12)));
         BSurfaceTool.D2(aCylinder, 1.0, 3.0, out _, out _, out _, out Vector3D aD2u, out Vector3D aD2v, out Vector3D aDuv);
         Assert.Equal(2, aD2u.Magnitude, 12);
         Assert.Equal(0, aD2v.Magnitude, 12);
@@ -146,9 +146,9 @@ public class HLRBRep_ToolsLawsTests
         Assert.False(BCurveTool.IsClosed(aLine) || BCurveTool.IsPeriodic(aLine));
         Assert.Equal(1, BCurveTool.NbIntervals(aLine, Continuity.C2));
         Assert.Equal(Continuity.CN, BCurveTool.Continuity(aLine));
-        Assert.True(BCurveTool.Line(aLine).Direction.IsParallel(Direction3D.UnitX, 1e-12)
-                    || BCurveTool.Line(aLine).Direction.IsParallel(Direction3D.UnitY, 1e-12)
-                    || BCurveTool.Line(aLine).Direction.IsParallel(Direction3D.UnitZ, 1e-12));
+        Assert.True(BCurveTool.Line(aLine).Direction.IsParallel(Direction3D.UnitX, Angle.FromRadians(1e-12))
+                    || BCurveTool.Line(aLine).Direction.IsParallel(Direction3D.UnitY, Angle.FromRadians(1e-12))
+                    || BCurveTool.Line(aLine).Direction.IsParallel(Direction3D.UnitZ, Angle.FromRadians(1e-12)));
 
         EdgeCurveAdaptor aCircle = EdgeOf(new ApiMakeCylinder(2, 10).Shape(), CurveKind.Circle);
         Assert.Equal(2, BCurveTool.Circle(aCircle).Radius);

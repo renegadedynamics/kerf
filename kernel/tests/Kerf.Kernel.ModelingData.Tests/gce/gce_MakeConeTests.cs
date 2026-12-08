@@ -10,7 +10,7 @@ namespace Kerf.Kernel.ModelingData.Tests;
 
 public class gce_MakeConeTest
 {
-    private static Cone3D BaseCone() => new(new CoordinateSystem(new Frame3D(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0))), M_PI / 6.0, 10.0);
+    private static Cone3D BaseCone() => new(new CoordinateSystem(new Frame3D(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0))), Angle.FromRadians(M_PI / 6.0), 10.0);
 
     [Fact]
     public void FromConeAndDist_Valid_Done()
@@ -23,18 +23,18 @@ public class gce_MakeConeTest
         Assert.Equal(Done, aMaker.Status());
 
         Cone3D aCone = aMaker.Value();
-        double anExpectedRadius = aBaseCone.ReferenceRadius + aDist / Math.Cos(aBaseCone.SemiAngle);
+        double anExpectedRadius = aBaseCone.ReferenceRadius + aDist / Math.Cos(aBaseCone.SemiAngle.Radians);
         Assert.Equal(anExpectedRadius, aCone.ReferenceRadius, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(aBaseCone.SemiAngle, aCone.SemiAngle, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(aBaseCone.SemiAngle.Radians, aCone.SemiAngle.Radians, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.True(aCone.Origin.IsEqual(aBaseCone.Origin, global::Kerf.Engine.Foundation.Precision.Confusion()));
-        Assert.True(aCone.Axis.Direction.IsParallel(aBaseCone.Axis.Direction, global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aCone.Axis.Direction.IsParallel(aBaseCone.Axis.Direction, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]
     public void FromConeAndDist_TooNegative_NegativeRadius()
     {
         Cone3D aBaseCone = BaseCone();
-        double aDist = -(aBaseCone.ReferenceRadius * Math.Cos(aBaseCone.SemiAngle) + 1.0);
+        double aDist = -(aBaseCone.ReferenceRadius * Math.Cos(aBaseCone.SemiAngle.Radians) + 1.0);
 
         MakeCone aMaker = new(aBaseCone, aDist);
         Assert.False(aMaker.IsDone);
@@ -47,7 +47,7 @@ public class gce_MakeConeTest
         Cone3D aBaseCone = BaseCone();
         double aVParam = 4.0;
         double aTargetRadius = 12.0;
-        double aPointRadius = aTargetRadius + aVParam * Math.Tan(aBaseCone.SemiAngle);
+        double aPointRadius = aTargetRadius + aVParam * Math.Tan(aBaseCone.SemiAngle.Radians);
         Point3D aPoint = new(aPointRadius, 0.0, aVParam);
 
         MakeCone aMaker = new(aBaseCone, aPoint);
@@ -81,8 +81,8 @@ public class gce_MakeConeTest
 
         double aRadius = new Line3D(aBaseCone.Axis).DistanceTo(aPoint);
         double aVParam = (aPoint.XYZ() - aBaseCone.Origin.XYZ()).Dot(aBaseCone.Axis.Direction.XYZ());
-        double aTan = Math.Tan(aBaseCone.SemiAngle);
-        double aCos = Math.Cos(aBaseCone.SemiAngle);
+        double aTan = Math.Tan(aBaseCone.SemiAngle.Radians);
+        double aCos = Math.Cos(aBaseCone.SemiAngle.Radians);
         double aCand1 = aRadius - aVParam * aTan;
         double aCand2 = -aRadius - aVParam * aTan;
         double aDist1 = Math.Abs((aCand1 - aBaseCone.ReferenceRadius) * aCos);
@@ -104,7 +104,7 @@ public class gce_MakeConeTest
 
         Cone3D aCone = aMaker.Value();
         Direction3D aAxis = new(aP2.XYZ() - aP1.XYZ());
-        Assert.True(aCone.Axis.Direction.IsParallel(aAxis, global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aCone.Axis.Direction.IsParallel(aAxis, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
         double aDot = aCone.Axis.Direction.XYZ().Dot(aCone.CoordinateSystem.XDirection.XYZ());
         Assert.Equal(0.0, aDot, global::Kerf.Engine.Foundation.Precision.Angular());
     }
@@ -120,7 +120,7 @@ public class gce_MakeConeTest
         Assert.Equal(Done, aMaker.Status());
 
         Cone3D aCone = aMaker.Value();
-        Assert.True(aCone.Axis.Direction.IsParallel(new Direction3D(aP2.XYZ() - aP1.XYZ()), global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aCone.Axis.Direction.IsParallel(new Direction3D(aP2.XYZ() - aP1.XYZ()), Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
         double aDot = aCone.Axis.Direction.XYZ().Dot(aCone.CoordinateSystem.XDirection.XYZ());
         Assert.Equal(0.0, aDot, global::Kerf.Engine.Foundation.Precision.Angular());
     }
@@ -139,7 +139,7 @@ public class gce_MakeConeTest
 
         Cone3D aCone = aMaker.Value();
         Direction3D aAxis = new(aP2.XYZ() - aP1.XYZ());
-        Assert.True(aCone.Axis.Direction.IsParallel(aAxis, global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aCone.Axis.Direction.IsParallel(aAxis, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
         double aDot = aCone.Axis.Direction.XYZ().Dot(aCone.CoordinateSystem.XDirection.XYZ());
         Assert.Equal(0.0, aDot, global::Kerf.Engine.Foundation.Precision.Angular());
     }
@@ -157,7 +157,7 @@ public class gce_MakeConeTest
         Assert.Equal(Done, aMaker.Status());
 
         Cone3D aCone = aMaker.Value();
-        Assert.True(aCone.Axis.Direction.IsParallel(new Direction3D(aP2.XYZ() - aP1.XYZ()), global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aCone.Axis.Direction.IsParallel(new Direction3D(aP2.XYZ() - aP1.XYZ()), Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
         double aDot = aCone.Axis.Direction.XYZ().Dot(aCone.CoordinateSystem.XDirection.XYZ());
         Assert.Equal(0.0, aDot, global::Kerf.Engine.Foundation.Precision.Angular());
     }

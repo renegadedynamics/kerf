@@ -126,7 +126,7 @@ public class BRepLib_FuseEdgesTests
     public void A_located_face_is_fused_in_place()
     {
         Face aF0 = SixEdgeRectangle(out _, out _);
-        var aLoc = new Placement(Transform3D.Rotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(0, 1, 1)), 0.7));
+        var aLoc = new Placement(Transform3D.Rotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(0, 1, 1)), Angle.FromRadians(0.7)));
         Face aF = ShapeCasts.Face(aF0.Moved(aLoc));
         ShapeSnapshot aBefore = ShapeSnapshot.Of(aF);
 

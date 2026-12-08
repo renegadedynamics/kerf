@@ -159,9 +159,9 @@ public static class HealingOperations
                     unify.SetLinearTolerance(options.LinearTolerance);
                 }
 
-                if (options.AngularTolerance != SimplifyOptions.Default.AngularTolerance)
+                if (options.AngularTolerance.Radians != SimplifyOptions.Default.AngularTolerance.Radians)
                 {
-                    unify.SetAngularTolerance(options.AngularTolerance);
+                    unify.SetAngularTolerance(options.AngularTolerance.Radians);
                 }
 
                 unify.Build();

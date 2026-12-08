@@ -75,7 +75,7 @@ public class ImpImpIntersectionOracleTests(ITestOutputHelper output)
         {
             Kind.Plane => new PlaneSurface(anAx),
             Kind.Cylinder => new CylindricalSurface(anAx, theR),
-            Kind.Cone => new ConicalSurface(anAx, theAng, theR),
+            Kind.Cone => new ConicalSurface(anAx, Angle.FromRadians(theAng), theR),
             Kind.Sphere => new SphericalSurface(anAx, theR),
             _ => new ToroidalSurface(anAx, theR + 1.0, 0.5 * theR),
         };

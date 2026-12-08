@@ -186,7 +186,7 @@ public class IntCurvesFaceTests
         var anExtrusion = new ExtrusionSurface(aBezier, new Direction3D(0.2, -0.1, 1));
         Face anExtruded = BRepGPropTestShapes.NaturalFace(new TrimmedSurface(anExtrusion, 0.1, 0.9, -0.5, 2.0));
         yield return anExtruded;
-        Transform3D aMove = new Transform3D().WithRotation(new Axis3D(new Point3D(1, 0, 0), new Direction3D(1, 1, 1)), 0.7);
+        Transform3D aMove = new Transform3D().WithRotation(new Axis3D(new Point3D(1, 0, 0), new Direction3D(1, 1, 1)), Angle.FromRadians(0.7));
         aMove = aMove.Multiplied(new Transform3D().WithTranslation(new Vector3D(2, -1, 3)));
         yield return ShapeCasts.Face(anExtruded.Moved(new Placement(aMove)));
         var aPoles = new NCollection_Array2<Point3D>(1, 3, 1, 3);

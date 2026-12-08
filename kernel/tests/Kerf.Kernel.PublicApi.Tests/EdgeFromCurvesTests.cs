@@ -47,7 +47,7 @@ public class EdgeFromCurvesTests
     {
         // A cone from its apex at the origin, half-angle 45°, cut to a quarter turn and a generatrix of length √2: its face is
         // bounded by the two rulings, the arc at the top and, at the apex, the degenerate edge v = 0 from u = 0 to π/2
-        var cone = new ConicalSurface(new CoordinateSystem(Point3D.Origin, Direction3D.UnitZ, Direction3D.UnitX), Math.PI / 4, 0);
+        var cone = new ConicalSurface(new CoordinateSystem(Point3D.Origin, Direction3D.UnitZ, Direction3D.UnitX), Angle.FromRadians(Math.PI / 4), 0);
         var apex = Vertex.VertexAt(Point3D.Origin);
         var length = Math.Sqrt(2);
         var (a, b) = (Vertex.VertexAt(new Point3D(1, 0, 1)), Vertex.VertexAt(new Point3D(0, 1, 1)));
@@ -72,7 +72,7 @@ public class EdgeFromCurvesTests
     [Fact]
     public void A_degenerate_edge_off_its_point_fails_saying_how_far()
     {
-        var cone = new ConicalSurface(new CoordinateSystem(Point3D.Origin, Direction3D.UnitZ, Direction3D.UnitX), Math.PI / 4, 0);
+        var cone = new ConicalSurface(new CoordinateSystem(Point3D.Origin, Direction3D.UnitZ, Direction3D.UnitX), Angle.FromRadians(Math.PI / 4), 0);
         var off = new LineCurve2D(new Point2D(0, 1e-3), new Direction2D(1, 0));
         var result = Edge.Degenerate(Vertex.VertexAt(Point3D.Origin), off, cone, new Interval(0, 1));
         Assert.Equal(ConstructionDiagnostics.CurvesApart, result.Error!.Code);

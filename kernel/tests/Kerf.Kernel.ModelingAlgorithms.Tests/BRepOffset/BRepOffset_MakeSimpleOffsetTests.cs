@@ -61,7 +61,7 @@ public class BRepOffset_MakeSimpleOffsetTests
         {
             Plane3D anIn = ((PlaneSurface)Tool.Surface(ShapeCasts.Face(anF))!).Plane;
             Plane3D anOut = ((PlaneSurface)Tool.Surface(ShapeCasts.Face(anAlgo.Generated(anF)))!).Plane;
-            Assert.True(anIn.Axis.IsParallel(anOut.Axis, 1e-12));
+            Assert.True(anIn.Axis.IsParallel(anOut.Axis, Angle.FromRadians(1e-12)));
             Assert.Equal(1.0, anIn.DistanceTo(anOut.Origin), 9);
         }
         Shape aFace = SubShapes(aBox, ShapeKind.Face)[0];

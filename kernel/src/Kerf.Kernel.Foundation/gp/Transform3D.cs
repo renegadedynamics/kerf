@@ -63,8 +63,12 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
     /// <summary>The reflection in a plane.</summary>
     public static Transform3D Mirror(in Frame3D frame) => new Transform3D().WithMirror(frame);
 
+    /// <summary>The rotation about <paramref name="axis"/> by <paramref name="angle"/>, anticlockwise looking against the axis's direction.</summary>
+    public static Transform3D Rotation(in Axis3D axis, Angle angle)
+        => Rotation(axis, angle.Radians);
+
     /// <summary>The rotation about <paramref name="axis"/> by <paramref name="angle"/> radians, anticlockwise looking against the axis's direction.</summary>
-    public static Transform3D Rotation(in Axis3D axis, double angle) => new Transform3D().WithRotation(axis, angle);
+    internal static Transform3D Rotation(in Axis3D axis, double angle) => new Transform3D().WithRotation(axis, angle);
 
     internal static Transform3D Rotation(in Quaternion3 r) => new Transform3D().WithRotation(r);
 
@@ -152,8 +156,12 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
         return new Transform3D(scale, shape, matrix, loc);
     }
 
+    /// <summary>The rotation about <paramref name="axis"/> by <paramref name="angle"/>, anticlockwise looking against the axis's direction. It replaces this value rather than composing with it.</summary>
+    public readonly Transform3D WithRotation(in Axis3D axis, Angle angle)
+        => WithRotation(axis, angle.Radians);
+
     /// <summary>The rotation about <paramref name="axis"/> by <paramref name="angle"/> radians, anticlockwise looking against the axis's direction. It replaces this value rather than composing with it.</summary>
-    public readonly Transform3D WithRotation(in Axis3D axis, double angle)
+    internal readonly Transform3D WithRotation(in Axis3D axis, double angle)
     {
         double scale = _scale;
         TransformForm shape = _shape;

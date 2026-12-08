@@ -475,7 +475,7 @@ internal class DelaunayDeflectionControlMeshAlgo<RangeSplitter> : DelaunayNodeIn
     {
         if (NodeNormal(nodeInfo1, node1, out Direction3D norm1) && NodeNormal(nodeInfo2, node2, out Direction3D norm2))
         {
-            double angle = norm1.AngleTo(norm2);
+            double angle = norm1.AngleRadiansTo(norm2);
             if (angle > GetParameters().AngleInterior)
             {
                 return false;

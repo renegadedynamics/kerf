@@ -796,7 +796,7 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
         Point3D aLoc = new(theTilted ? theOracle.Real(-0.5, 0.5) : 0, theTilted ? theOracle.Real(-0.5, 0.5) : 0, 3.0 * theIndex + (theTilted ? theOracle.Real(-0.5, 0.5) : 0));
         Direction3D aN = theTilted ? new Direction3D(theOracle.Real(-0.2, 0.2), theOracle.Real(-0.2, 0.2), 1) : new Direction3D(0, 0, 1);
         Frame3D anAx = new(aLoc, Oracle.Settled(aN));
-        return theTilted ? anAx.Rotated(new Axis3D(aLoc, anAx.ZDirection), theOracle.Real(-0.3, 0.3)) : anAx;
+        return theTilted ? anAx.Rotated(new Axis3D(aLoc, anAx.ZDirection), Angle.FromRadians(theOracle.Real(-0.3, 0.3))) : anAx;
     }
 
     private static Shape Varied(Oracle theOracle, Shape theWire)

@@ -140,7 +140,7 @@ public class EmptyShapePlacementTests
                 zero.Located(loc),
                 loc * zero,
                 Plane.XZ * zero,
-                zero.Rotated(Axis.Z, 30),
+                zero.Rotated(Axis.Z, Angle.FromDegrees(30)),
                 zero.Translated(new Vector3D(1, 2, 3)),
                 zero.Mirrored(Plane.XY),
                 zero.Scaled(2),

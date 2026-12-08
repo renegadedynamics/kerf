@@ -324,7 +324,7 @@ internal class EdgeFace
             if (dc < aTol)
             {
                 Point3D apex = cone.Apex;
-                semiAngle = cone.SemiAngle;
+                semiAngle = cone.SemiAngle.Radians;
                 ds = aP.DistanceTo(apex);
 
                 radius = ds * Math.Tan(semiAngle);

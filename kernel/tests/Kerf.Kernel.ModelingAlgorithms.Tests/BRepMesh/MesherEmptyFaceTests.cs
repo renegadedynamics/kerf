@@ -22,7 +22,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class MesherEmptyFaceTests
 {
-    private static readonly MeshOptions Options = new() { LinearDeflection = 0.01, AngularDeflection = 0.5 };
+    private static readonly MeshOptions Options = new() { LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(0.5) };
 
     // The revolved offset of a cusp: the mesher's grid on it gives no point, and the face no triangles, without a word
     internal static Shape Cusp() => ShapeFactory.FromSurface(
@@ -79,7 +79,7 @@ public class MesherEmptyFaceTests
     [Fact]
     public void A_face_left_empty_and_moved_is_named_where_it_is()
     {
-        var turn = new Placement(Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 0.5)
+        var turn = new Placement(Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(0.5))
             .Multiplied(Transform3D.Translation(new Vector3D(3, 4, 5))));
         Shape moved = Cusp().Moved(turn);
         Shape both = Beside(moved, Cube());
@@ -211,7 +211,7 @@ public class MesherEmptyFaceTests
     [Fact]
     public void At_a_relative_deflection_a_face_left_empty_is_said_and_a_face_of_no_area_isnt()
     {
-        var relative = new MeshOptions { LinearDeflection = 0.1, AngularDeflection = 0.5, IsRelative = true };
+        var relative = new MeshOptions { LinearDeflection = 0.1, AngularDeflection = Angle.FromRadians(0.5), IsRelative = true };
 
         Result<ShapeMesh> both = Beside(Cusp(), Cube()).Mesh(relative);
         Diagnostic missing = Assert.Single(both.Diagnostics, d => d.Code == MeshDiagnostics.FacesNotMeshed);

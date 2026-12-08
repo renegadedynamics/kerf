@@ -1074,7 +1074,7 @@ internal partial class UnifySameDomain
                 var    ax2            = new Frame3D(origin, vdir, dir1);
                 var    newCircle       = new CircleCurve3D(ax2, cir.Radius);
                 var    dirLastInChain   = new Direction3D(new Vector3D(origin, pointLastInChain));
-                double lpar             = dir1.SignedAngleTo(dirLastInChain, vdir);
+                double lpar             = dir1.SignedAngleRadiansTo(dirLastInChain, vdir);
                 if (lpar < 0.0)
                 {
                     lpar += 2 * M_PI;
@@ -1237,7 +1237,7 @@ internal partial class UnifySameDomain
             return false;
         }
 
-        if (diff1.AngleTo(diff2) > angTol)
+        if (diff1.AngleRadiansTo(diff2) > angTol)
         {
             return false;
         }
@@ -1263,7 +1263,7 @@ internal partial class UnifySameDomain
             // For symmetry, check the angle between vectors of:
             // - first edge and resulting curve, and
             // - the last edge and resulting curve.
-            if (directionVec.AngleTo(curV) > angTol || diff2.AngleTo(curV) > angTol)
+            if (directionVec.AngleRadiansTo(curV) > angTol || diff2.AngleRadiansTo(curV) > angTol)
             {
                 return false;
             }
@@ -1285,7 +1285,7 @@ internal partial class UnifySameDomain
         Point3D end2 = ade2.Value(forward2 ? first2 : last2), on2 = ade2.Value(forward2 ? first2 + theShareOfRange * (last2 - first2) : last2 - theShareOfRange * (last2 - first2));
         var chord1 = new Vector3D(back1, end1);
         var chord2 = new Vector3D(end2, on2);
-        return chord1.Magnitude > Constants.Resolution() && chord2.Magnitude > Constants.Resolution() && chord1.AngleTo(chord2) > theSharpest;
+        return chord1.Magnitude > Constants.Resolution() && chord2.Magnitude > Constants.Resolution() && chord1.AngleRadiansTo(chord2) > theSharpest;
     }
 
     private static bool GetLineEdgePoints(in Edge inpEdge, ref Point3D firstPoint, ref Vector3D directionVec)

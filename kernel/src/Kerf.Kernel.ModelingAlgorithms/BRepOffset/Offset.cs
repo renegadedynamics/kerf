@@ -243,7 +243,7 @@ internal sealed class Offset
                         Cone3D cone = s.Cone();
                         Point2D p = c.Line().Origin;
                         CoordinateSystem axis = cone.CoordinateSystem;
-                        Circle3D ci = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(axis, cone.ReferenceRadius, cone.SemiAngle, p.Y);
+                        Circle3D ci = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(axis, cone.ReferenceRadius, cone.SemiAngle.Radians, p.Y);
                         Direction3D dRev = axis.XDirection.Cross(axis.YDirection);
                         var axeRev = new Axis3D(axis.Origin, dRev);
                         ci = ci.Rotated(axeRev, p.X);
@@ -321,7 +321,7 @@ internal sealed class Offset
                     {
                         Cone3D cone = s.Cone();
                         Point2D p = c.Line().Origin;
-                        Line3D l = global::Kerf.Engine.Geometry.ElSLib.ConeUIso(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle, p.X);
+                        Line3D l = global::Kerf.Engine.Geometry.ElSLib.ConeUIso(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle.Radians, p.X);
                         var tr = new Vector3D(l.Direction);
                         tr = tr.Multiplied(p.Y);
                         l = l.Translated(tr);
@@ -468,11 +468,11 @@ internal sealed class Offset
             Point3D Apex = co.Apex;
             global::Kerf.Engine.Geometry.ElSLib.Parameters(co.Cone, Apex, out double uc, out double vc);
             BrepTools.UVBounds(face, out double uu1, out double uu2, out double vv1, out double vv2);
-            if (vv2 < vc && co.SemiAngle > 0)
+            if (vv2 < vc && co.SemiAngle.Radians > 0)
             {
                 myOffset *= -1;
             }
-            else if (vv1 > vc && co.SemiAngle < 0)
+            else if (vv1 > vc && co.SemiAngle.Radians < 0)
             {
                 myOffset *= -1;
             }
@@ -1175,7 +1175,7 @@ internal sealed class Offset
                 // As Init turns it
                 global::Kerf.Engine.Geometry.ElSLib.Parameters(co.Cone, co.Apex, out _, out double vc);
                 BrepTools.UVBounds(face, out _, out _, out double vv1, out double vv2);
-                if ((vv2 < vc && co.SemiAngle > 0) || (vv1 > vc && co.SemiAngle < 0))
+                if ((vv2 < vc && co.SemiAngle.Radians > 0) || (vv1 > vc && co.SemiAngle.Radians < 0))
                 {
                     myOffset *= -1;
                 }

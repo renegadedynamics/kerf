@@ -182,7 +182,7 @@ internal static partial class FilletLimits
             Vector3D axis = new(cone.Axis.Direction);
             double along = from.Dot(axis);
             double across = (from - axis * along).Magnitude;
-            return Math.Abs(across - (cone.ReferenceRadius + along * Math.Tan(cone.SemiAngle))) * Math.Cos(cone.SemiAngle);
+            return Math.Abs(across - (cone.ReferenceRadius + along * Math.Tan(cone.SemiAngle.Radians))) * Math.Cos(cone.SemiAngle.Radians);
         }
     }
 }

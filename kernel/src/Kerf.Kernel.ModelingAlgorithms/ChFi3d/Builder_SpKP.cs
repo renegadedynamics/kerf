@@ -100,7 +100,7 @@ internal partial class FilletBuilderBase
         p1 = surf.Value(pp1.X, pp1.Y);
         p2 = surf.Value(pp2.X, pp2.Y);
         bool tron = false;
-        double ang = dsp.AngleTo(ded);
+        double ang = dsp.AngleRadiansTo(ded);
         double dis1 = psp.DistanceTo(ped);
         double dis2 = p1.DistanceTo(p2);
         if (ang > M_PI / 18.0)

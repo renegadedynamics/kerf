@@ -97,7 +97,7 @@ public class NearCoincidentBooleanTests
     [InlineData(100.0, 1e-5)]
     public void Spheres_moved_past_their_poles_and_posed_are_right(double r, double d)
     {
-        Transform3D pose = Transform3D.Rotation(new Axis3D(new Point3D(1, -2, 3), new Direction3D(1, 2, 3)), 0.7);
+        Transform3D pose = Transform3D.Rotation(new Axis3D(new Point3D(1, -2, 3), new Direction3D(1, 2, 3)), Angle.FromRadians(0.7));
         Shape a = Sphere(r, new Vector3D(0, 0, 0)).Transformed(pose).Value.Shape, b = Sphere(r, new Vector3D(d, 0, 0)).Transformed(pose).Value.Shape;
         double cut = SphereCut(r, d), whole = 4.0 / 3 * Math.PI * r * r * r;
         Assert.Equal(cut, Volume(BooleanOperations.Cut([a], [b])), 1e-5 * cut);
@@ -562,7 +562,7 @@ public class NearCoincidentBooleanTests
     [InlineData(1e-5)]
     public void Tori_nearly_closed_on_their_axis_are_right(double d)
     {
-        Transform3D pose = Transform3D.Rotation(new Axis3D(new Point3D(1, -2, 3), new Direction3D(1, 2, 3)), 0.7);
+        Transform3D pose = Transform3D.Rotation(new Axis3D(new Point3D(1, -2, 3), new Direction3D(1, 2, 3)), Angle.FromRadians(0.7));
         foreach (Transform3D? at in new Transform3D?[] { null, pose })
         {
             Shape a = Solid.Torus(20, 19.99).Value.Shape;

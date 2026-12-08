@@ -21,8 +21,8 @@ public class GpOracleTests(ITestOutputHelper output)
             using var aN1 = Oracle.ToNative(aD1);
             using var aN2 = Oracle.ToNative(aD2);
             using var aNRef = Oracle.ToNative(aRef);
-            anOracle.Same(aN1.Angle(aN2), aD1.AngleTo(aD2), "Angle");
-            anOracle.Same(aN1.AngleWithRef(aN2, aNRef), aD1.SignedAngleTo(aD2, aRef), "AngleWithRef");
+            anOracle.Same(aN1.Angle(aN2), aD1.AngleTo(aD2).Radians, "Angle");
+            anOracle.Same(aN1.AngleWithRef(aN2, aNRef), aD1.SignedAngleTo(aD2, aRef).Radians, "AngleWithRef");
         }
 
         anOracle.Report("gp_Dir angles");
@@ -227,7 +227,7 @@ public class GpOracleTests(ITestOutputHelper output)
                 double anAngle = theOracle.Angle();
                 using var aNAxis = Oracle.ToNative(anAxis);
                 aNative.SetRotation(aNAxis, anAngle);
-                return (aNative, Transform3D.Rotation(anAxis, anAngle), "rotation");
+                return (aNative, Transform3D.Rotation(anAxis, Angle.FromRadians(anAngle)), "rotation");
             }
             case 1:
             {
@@ -284,7 +284,7 @@ public class GpOracleTests(ITestOutputHelper output)
             default:
             {
                 // A general matrix: SetValues extracts the scale and orthogonalises
-                var aRotation = Transform3D.Rotation(theOracle.Ax1(), theOracle.Angle()).WithScaleFactor(theOracle.Real(0.5, 2));
+                var aRotation = Transform3D.Rotation(theOracle.Ax1(), Angle.FromRadians(theOracle.Angle())).WithScaleFactor(theOracle.Real(0.5, 2));
                 double[] a = new double[12];
                 for (int r = 1; r <= 3; r++)
                 {

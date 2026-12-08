@@ -156,7 +156,7 @@ public class ChamferApexTests
         // its two top edges tie as the pivot, and either way the fill is the triangle of the points where the contacts meet
         Part pyramid = Pyramid();
         CarriesOn(pyramid, pyramid.Edges().Where(e => e.Vertices().Any(v => Math.Abs(v.X - 5) < 1e-9 && Math.Abs(v.Y - 5) < 1e-9 && Math.Abs(v.Z) < 1e-9)), 4.05230065, 7);
-        Part tapered = Extrude(new Rectangle(12, 10), 6, new ModelExtrudeOptions { Taper = Math.Atan(2.0 / 6) * 180 / Math.PI }).Value;
+        Part tapered = Extrude(new Rectangle(12, 10), 6, new ModelExtrudeOptions { Taper = Angle.FromDegrees(Math.Atan(2.0 / 6) * 180 / Math.PI) }).Value;
         CarriesOn(tapered, AtCorner(tapered), 6, 9);
         CarriesOn(tapered, tapered.Edges(), 3, 25);
     }

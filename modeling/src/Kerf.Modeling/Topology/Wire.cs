@@ -392,11 +392,12 @@ public static partial class WireExtensions
         public static Wire MakeCircle(double radius, Plane? plane = null) => Wire.Make([Edge.MakeCircle(radius, plane)]);
 
         /// <summary>An ellipse centred on the plane's origin (default XY); an arc is closed with a line unless <paramref name="closed"/> is false.</summary>
-        public static Wire MakeEllipse(double xRadius, double yRadius, Plane? plane = null, double startAngle = 360.0, double endAngle = 360.0,
+        /// <remarks>Left null, <paramref name="startAngle"/> 360° (2π radians), <paramref name="endAngle"/> 360° (2π radians).</remarks>
+        public static Wire MakeEllipse(double xRadius, double yRadius, Plane? plane = null, Angle? startAngle = null, Angle? endAngle = null,
                                        AngularDirection angularDirection = AngularDirection.Counterclockwise, bool closed = true)
         {
-            var ellipse = Edge.MakeEllipse(xRadius, yRadius, plane, startAngle, endAngle, angularDirection);
-            if (startAngle != endAngle && closed)
+            var ellipse = Edge.MakeEllipse(xRadius, yRadius, plane, Angle.FromDegrees((startAngle?.Degrees ?? 360.0)), Angle.FromDegrees((endAngle?.Degrees ?? 360.0)), angularDirection);
+            if ((startAngle?.Degrees ?? 360.0) != (endAngle?.Degrees ?? 360.0) && closed)
                 return Wire.Make([ellipse, Edge.MakeLine(ellipse.EndPoint(), ellipse.StartPoint())]);
             return Wire.Make([ellipse]);
         }

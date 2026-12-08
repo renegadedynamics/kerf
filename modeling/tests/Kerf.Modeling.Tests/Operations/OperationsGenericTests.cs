@@ -123,7 +123,7 @@ public class OperationsGenericTests
     public void PartChamferAsymAngle()
     {
         var box = new Box(10, 10, 10);
-        var test = Chamfer(box, box.Edges().ParallelTo(Axis.Z), length: 1, angle: 60).Value;
+        var test = Chamfer(box, box.Edges().ParallelTo(Axis.Z), length: 1, angle: Angle.FromDegrees(60)).Value;
         Check.AlmostEqual(1000 - 4 * 0.5 * 10 * Math.Sqrt(3), test.Volume, 5);
     }
 
@@ -141,7 +141,7 @@ public class OperationsGenericTests
     {
         var box = new Box(10, 10, 10);
         var face = box.Faces().OrderBy(Axis.Z)[^1];
-        var test = Chamfer(box, face.Edges()[0], length: 1, angle: 60, reference: face).Value;
+        var test = Chamfer(box, face.Edges()[0], length: 1, angle: Angle.FromDegrees(60), reference: face).Value;
         Check.AlmostEqual(1000 - 1 * 0.5 * 10 * Math.Sqrt(3), test.Volume, 5);
     }
 
@@ -189,7 +189,7 @@ public class OperationsGenericTests
     public void SketchChamferAsymAngle()
     {
         var square = new Rectangle(10, 10);
-        var test = Chamfer(square, square.Vertices(), length: 1, angle: 60).Value;
+        var test = Chamfer(square, square.Vertices(), length: 1, angle: Angle.FromDegrees(60)).Value;
         Check.AlmostEqual(100 - 4 * 0.5 * Math.Sqrt(3), test.Area, 5);
     }
 
@@ -199,7 +199,7 @@ public class OperationsGenericTests
         var rect = new Rectangle(10, 10);
         var edge = rect.Edges().OrderBy(Axis.Y)[0];
         var vertex = edge.Vertices()[0];
-        var test = Chamfer(rect, vertex, length: 1, angle: 60, reference: edge).Value;
+        var test = Chamfer(rect, vertex, length: 1, angle: Angle.FromDegrees(60), reference: edge).Value;
         Check.AlmostEqual(100 - 0.5 * Math.Sqrt(3), test.Area, 5);
     }
 
@@ -252,7 +252,7 @@ public class OperationsGenericTests
         Assert.Throws<ArgumentException>(() => Chamfer(square, square.Edges(), length: 1));
 
         var square10 = new Rectangle(10, 10);
-        Assert.Throws<ArgumentException>(() => Chamfer(square10, square10.Edges(), length: 1, secondLength: Math.Sqrt(3), angle: 60));
+        Assert.Throws<ArgumentException>(() => Chamfer(square10, square10.Edges(), length: 1, secondLength: Math.Sqrt(3), angle: Angle.FromDegrees(60)));
 
         Assert.Throws<ArgumentNullException>(() => Chamfer(square10, (IEnumerable<Edge>)null!, length: 1));
 
@@ -423,7 +423,7 @@ public class OperationsGenericTests
     {
         // Using gp_GTrsf for the mirror operation may change the nature of the object
         double ringR = 9, ringT = 2, wheelR = 10, wheelT = 6;
-        var side = new Trapezoid(wheelR, wheelT / 2, 90, 45, align: new Alignment(Align.Minimum, Align.Minimum))
+        var side = new Trapezoid(wheelR, wheelT / 2, Angle.FromDegrees(90), Angle.FromDegrees(45), align: new Alignment(Align.Minimum, Align.Minimum))
                    - new Translation(ringR, ringT / 2) * new Circle(ringT / 2)
                    - new Translation(wheelR, ringT / 2) * new Rectangle(2, 2);
         var p = Revolve(Plane.XZ * side, Axis.Z).Value;
@@ -832,8 +832,8 @@ public class OperationsGenericTests
     [Fact]
     public void SweepEdge()
     {
-        var arc = new PolarLine(new Point3D(1, 0, 0), 2, 135);
-        var arcPath = new PolarLine(arc.PositionAt(1), 10, 45);
+        var arc = new PolarLine(new Point3D(1, 0, 0), 2, Angle.FromDegrees(135));
+        var arcPath = new PolarLine(arc.PositionAt(1), 10, Angle.FromDegrees(45));
         var swept = Sweep(arc, arcPath).Value;
         Assert.IsType<Sketch>(swept);
         Check.AlmostEqual(2 * 10, swept.Area, 5);
@@ -851,13 +851,13 @@ public class OperationsGenericTests
     [Fact]
     public void SweepNoPath()
     {
-        Assert.Throws<ArgumentNullException>(() => Sweep(new PolarLine(new Point3D(1, 0, 0), 2, 135), (ModelShape)null!));
+        Assert.Throws<ArgumentNullException>(() => Sweep(new PolarLine(new Point3D(1, 0, 0), 2, Angle.FromDegrees(135)), (ModelShape)null!));
     }
 
     [Fact]
     public void SweepNoSections()
     {
-        Assert.Throws<ArgumentException>(() => Sweep([], new PolarLine(new Point3D(1, 0, 0), 2, 135)));
+        Assert.Throws<ArgumentException>(() => Sweep([], new PolarLine(new Point3D(1, 0, 0), 2, Angle.FromDegrees(135))));
     }
 
     [Fact]

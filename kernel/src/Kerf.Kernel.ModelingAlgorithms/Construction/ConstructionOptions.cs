@@ -12,13 +12,13 @@ public sealed record SphereOptions
     public static SphereOptions Default { get; } = new();
 
     /// <summary>The lowest latitude, from -π/2.</summary>
-    public double MinLatitude { get; init; } = -Math.PI / 2;
+    public Angle MinLatitude { get; init; } = Angle.FromRadians(-Math.PI / 2);
 
     /// <summary>The highest latitude, up to π/2.</summary>
-    public double MaxLatitude { get; init; } = Math.PI / 2;
+    public Angle MaxLatitude { get; init; } = Angle.FromRadians(Math.PI / 2);
 
     /// <summary>The sweep about the axis, up to 2π.</summary>
-    public double SweepAngle { get; init; } = 2 * Math.PI;
+    public Angle SweepAngle { get; init; } = Angle.FromRadians(2 * Math.PI);
 }
 
 /// <summary>A torus's angles, for a part of one, in radians.</summary>
@@ -32,13 +32,13 @@ public sealed record TorusOptions
     /// slice of the tube: the section is that arc closed by a straight line across its ends. (OCCT's
     /// <c>BRepPrimAPI_MakeTorus</c> makes the solid under the arc instead, closed by flat discs to the axis.)
     /// </summary>
-    public double MinorStartAngle { get; init; }
+    public Angle MinorStartAngle { get; init; }
 
     /// <summary>Where the minor circle ends, up to <see cref="MinorStartAngle"/> + 2π.</summary>
-    public double MinorEndAngle { get; init; } = 2 * Math.PI;
+    public Angle MinorEndAngle { get; init; } = Angle.FromRadians(2 * Math.PI);
 
     /// <summary>The sweep about the axis, up to 2π.</summary>
-    public double MajorAngle { get; init; } = 2 * Math.PI;
+    public Angle MajorAngle { get; init; } = Angle.FromRadians(2 * Math.PI);
 }
 
 /// <summary>A wedge's top face (OCCT's <c>BRepPrimAPI_MakeWedge</c>): either its X length (<see cref="TopLengthX"/>), or its

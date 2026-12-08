@@ -94,7 +94,7 @@ public class FullRoundTests(ITestOutputHelper output)
         foreach (var (width, height, angle, _) in Trapezoids())
         {
             var exact = Independent.FullRound(width, 0, height, angle);
-            Sketch trapezoid = new Trapezoid(width, height, angle, align: new Alignment(Align.Center, Align.Minimum));
+            Sketch trapezoid = new Trapezoid(width, height, Angle.FromDegrees(angle), align: new Alignment(Align.Center, Align.Minimum));
             if (Math.Abs(exact.Tangent) < 1e-9 * height)
                 continue;   // touching at the bottom corners: on the edge of taking a round
             if (exact.Tangent <= 0)
@@ -128,7 +128,7 @@ public class FullRoundTests(ITestOutputHelper output)
                     const double width = 2;
                     if (Math.Abs(left + right - 180) < 1e-9)
                         continue;   // parallel sides, a parallelogram: Parallel_neighbours_take_a_semicircle
-                    var made = MakeTrapezoid(width, height, left, right, align: new Alignment(Align.Center, Align.Minimum));
+                    var made = MakeTrapezoid(width, height, Angle.FromDegrees(left), Angle.FromDegrees(right), align: new Alignment(Align.Center, Align.Minimum));
                     if (made.IsFailure)
                         continue;
                     Sketch trapezoid = made.Value;
@@ -167,7 +167,7 @@ public class FullRoundTests(ITestOutputHelper output)
     [Fact]
     public void The_125_high_fin_is_rounded_by_the_touching_circle()
     {
-        Sketch fin = new Trapezoid(2.5, 125, 89.5, align: new Alignment(Align.Center, Align.Minimum));
+        Sketch fin = new Trapezoid(2.5, 125, Angle.FromDegrees(89.5), align: new Alignment(Align.Center, Align.Minimum));
         var rounded = FullRound(fin.Edges().OrderBy(ShapeKey.Length)[0], fin).Value;
         var exact = Independent.FullRound(2.5, 0, 125, 89.5);
         Assert.Equal(0.1605, exact.Radius, 1e-4);
@@ -209,7 +209,7 @@ public class FullRoundTests(ITestOutputHelper output)
     public void A_rounded_trapezoids_area_is_exact()
     {
         const double width = 0.5, height = 1, angle = 82;
-        Sketch trapezoid = new Trapezoid(width, height, angle, align: new Alignment(Align.Center, Align.Minimum));
+        Sketch trapezoid = new Trapezoid(width, height, Angle.FromDegrees(angle), align: new Alignment(Align.Center, Align.Minimum));
         var exact = Independent.FullRound(width, 0, height, angle);
         double cot = 1 / Math.Tan(angle * Math.PI / 180), halfAtTangent = width / 2 - exact.Tangent * cot;
         double polygon = (width / 2 + halfAtTangent) * exact.Tangent;
@@ -240,7 +240,7 @@ public class FullRoundTests(ITestOutputHelper output)
     [Fact]
     public void A_round_on_another_plane_is_the_same_circle()
     {
-        Sketch trapezoid = new Trapezoid(2.5, 4, 84, align: new Alignment(Align.Center, Align.Minimum));
+        Sketch trapezoid = new Trapezoid(2.5, 4, Angle.FromDegrees(84), align: new Alignment(Align.Center, Align.Minimum));
         var exact = Independent.FullRound(2.5, 0, 4, 84);
         foreach (var plane in new[] { Plane.XZ, Plane.YZ, new Plane(new Point3D(1, 2, 3), new Vector3D(1, 1, 0), new Vector3D(1, -1, 1)) })
         {
@@ -317,7 +317,7 @@ public class FullRoundTests(ITestOutputHelper output)
     {
         const double x0 = 2, a = 1, b = 2;
         var plane = new Plane(new Point3D(x0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
-        var end = Edge.MakeEllipse(a, b, plane, -30, 30);
+        var end = Edge.MakeEllipse(a, b, plane, Angle.FromDegrees(-30), Angle.FromDegrees(30));
         var (p1, p2) = (end.PositionAt(0), end.PositionAt(1));
         var face = MakeFace([end, Edge.MakeLine(p2, P(0, p2.Y)), Edge.MakeLine(P(0, p2.Y), P(0, p1.Y)), Edge.MakeLine(P(0, p1.Y), p1)]).Value;
         var rounded = FullRound(face.Edges().Where(GeometryKind.Ellipse)[0], face).Value;
@@ -333,14 +333,14 @@ public class FullRoundTests(ITestOutputHelper output)
     public void A_round_the_edges_cant_take_is_refused()
     {
         // Sides opening away from a short bottom: the circle touching them is larger than the trapezoid is high
-        Sketch opening = new Trapezoid(1, 0.2, 120);
+        Sketch opening = new Trapezoid(1, 0.2, Angle.FromDegrees(120));
         var result = FullRound(opening.Edges().OrderBy(Axis.Y)[0], opening);
         Assert.Equal(ModelingDiagnostics.NoSolution, result.Error!.Code);
         Assert.Contains("beyond its end", result.Error.Message);
         output.WriteLine(result.Error.Message);
 
         // A side of a trapezoid: the top and bottom are parallel, a circle of half the height, wider than the top
-        Sketch trapezoid = new Trapezoid(0.5, 1, 82);
+        Sketch trapezoid = new Trapezoid(0.5, 1, Angle.FromDegrees(82));
         var side = FullRound(trapezoid.Edges().OrderBy(Axis.X)[^1], trapezoid);
         Assert.Equal(ModelingDiagnostics.NoSolution, side.Error!.Code);
         Assert.Contains("beyond its end", side.Error.Message);
@@ -683,7 +683,7 @@ public class FullRoundTests(ITestOutputHelper output)
                 double a = 5 * s, b = 7 * s, yc = -2.5 * s, yt = 2.5 * s, yb = yc + delta;
                 var plane = new Plane(new Point3D(0, yc, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
                 double tt = Math.Asin((yt - yc) / b) * 180 / Math.PI, tb = Math.Asin((yb - yc) / b) * 180 / Math.PI;
-                return (Edge.MakeEllipse(a, b, plane, tb, tt), Edge.MakeEllipse(a, b, plane, 180 - tt, 180 - tb));
+                return (Edge.MakeEllipse(a, b, plane, Angle.FromDegrees(tb), Angle.FromDegrees(tt)), Edge.MakeEllipse(a, b, plane, Angle.FromDegrees(180 - tt), Angle.FromDegrees(180 - tb)));
             }, 5 * s, offsets);
             AssertNearFarEnds($"circular sides at {s}", delta =>
             {

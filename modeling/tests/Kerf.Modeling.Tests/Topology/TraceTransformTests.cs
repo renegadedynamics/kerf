@@ -24,7 +24,7 @@ public class TraceTransformTests
     {
         "mirror" => p.Mirrored(Plane.XY.Offset(20)),
         "scale" => p.Scaled(1.5),
-        "rotate" => p.Rotated(Axis.Z, 30, transformGeometry: true),
+        "rotate" => p.Rotated(Axis.Z, Angle.FromDegrees(30), transformGeometry: true),
         "clean" => p.Clean(),
         _ => throw new ArgumentOutOfRangeException(nameof(how)),
     };
@@ -69,7 +69,7 @@ public class TraceTransformTests
         var rounded = Rounded();
         var mirrored = rounded.Mirrored(Plane.XY.Offset(20));
         var scaled = mirrored.Scaled(1.5);
-        var turned = scaled.Rotated(Axis.Z, 30, transformGeometry: true);
+        var turned = scaled.Rotated(Axis.Z, Angle.FromDegrees(30), transformGeometry: true);
         var cleaned = turned.Clean();
         Part[] chain = [rounded, mirrored, scaled, turned, cleaned];
         for (int i = 1; i < chain.Length; i++)

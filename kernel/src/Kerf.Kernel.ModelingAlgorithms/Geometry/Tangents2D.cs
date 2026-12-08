@@ -124,11 +124,21 @@ public static class Tangents2D
     /// <c>Geom2dGcc_Lin2d2Tan</c>).</summary>
     /// <param name="first">The first target.</param>
     /// <param name="second">The second target.</param>
+    /// <param name="angularTolerance">The angular tolerance of the solver; null (the default) for <see cref="Tolerances.Angular"/>, 1e-12 radians (about 5.7e-11°).</param>
+    /// <exception cref="ArgumentException">Two points (a line through two points isn't a tangent), or a line target
+    /// qualified <see cref="Tangency.Enclosing"/>.</exception>
+    public static Result<ImmutableArray<TangentLine2D>> Lines(TangentTarget2D first, TangentTarget2D second, Angle? angularTolerance = null)
+        => Lines(first, second, angularTolerance?.Radians ?? Tolerances.AngularRadians);
+
+    /// <summary>The lines tangent to (or through) two targets, at least one of them a curve (OCCT's
+    /// <c>Geom2dGcc_Lin2d2Tan</c>).</summary>
+    /// <param name="first">The first target.</param>
+    /// <param name="second">The second target.</param>
     /// <param name="angularTolerance">The angular tolerance of the solver.</param>
     /// <exception cref="ArgumentException">Two points (a line through two points isn't a tangent), or a line target
     /// qualified <see cref="Tangency.Enclosing"/>.</exception>
-    public static Result<ImmutableArray<TangentLine2D>> Lines(TangentTarget2D first, TangentTarget2D second,
-                                                             double angularTolerance = Tolerances.Angular)
+    internal static Result<ImmutableArray<TangentLine2D>> Lines(TangentTarget2D first, TangentTarget2D second,
+                                                             double angularTolerance)
     {
         Check(first, nameof(first));
         Check(second, nameof(second));
@@ -313,11 +323,25 @@ public static class Tangents2D
     /// <param name="target">The curve touched.</param>
     /// <param name="reference">The line the angle is measured from.</param>
     /// <param name="angle">The angle, in radians.</param>
+    /// <param name="angularTolerance">The angular tolerance of the solver; null (the default) for <see cref="Tolerances.Angular"/>, 1e-12 radians (about 5.7e-11°).</param>
+    /// <exception cref="ArgumentException"><paramref name="target"/> is a point, or a line qualified
+    /// <see cref="Tangency.Enclosing"/>.</exception>
+    public static Result<ImmutableArray<TangentLine2D>> LinesAtAngle(TangentTarget2D target, Line2D reference, Angle angle, Angle? angularTolerance = null)
+        => LinesAtAngle(target, reference, angle.Radians, angularTolerance?.Radians ?? Tolerances.AngularRadians);
+
+    /// <summary>
+    /// The lines tangent to a curve at <paramref name="angle"/> (radians, anticlockwise) to <paramref name="reference"/>
+    /// (OCCT's <c>Geom2dGcc_Lin2dTanObl</c>). Each line's first contact is its tangency; its second is where it crosses
+    /// the reference, NaN throughout where it runs parallel to it.
+    /// </summary>
+    /// <param name="target">The curve touched.</param>
+    /// <param name="reference">The line the angle is measured from.</param>
+    /// <param name="angle">The angle, in radians.</param>
     /// <param name="angularTolerance">The angular tolerance of the solver.</param>
     /// <exception cref="ArgumentException"><paramref name="target"/> is a point, or a line qualified
     /// <see cref="Tangency.Enclosing"/>.</exception>
-    public static Result<ImmutableArray<TangentLine2D>> LinesAtAngle(TangentTarget2D target, Line2D reference, double angle,
-                                                                    double angularTolerance = Tolerances.Angular)
+    internal static Result<ImmutableArray<TangentLine2D>> LinesAtAngle(TangentTarget2D target, Line2D reference, double angle,
+                                                                    double angularTolerance)
     {
         Check(target, nameof(target));
         if (target.IsPoint)

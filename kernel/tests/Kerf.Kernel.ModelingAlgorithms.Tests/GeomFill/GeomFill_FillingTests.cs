@@ -649,7 +649,7 @@ public class GeomFill_FillingTests
         {
             Vector3D aN = du.Cross(dv).Normalized();
             Vector3D aSN = F.Boundary(0).Norm(0.5);
-            Assert.True(Math.Min(aN.AngleTo(aSN), Math.PI - aN.AngleTo(aSN)) < 0.05);
+            Assert.True(Math.Min(aN.AngleTo(aSN).Radians, Math.PI - aN.AngleTo(aSN).Radians) < 0.05);
         }
         double[] r = new double[12];
         Assert.Equal(0, F.Eval(0.5, 0, r));

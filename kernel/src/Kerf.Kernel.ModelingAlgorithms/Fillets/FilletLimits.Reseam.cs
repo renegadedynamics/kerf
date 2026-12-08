@@ -39,8 +39,8 @@ internal static partial class FilletLimits
         // ChFi3d, on the edges as the shape remade holds them
         var fillet = new MakeFillet(remade, options.SurfaceForm);
         FilletTolerances t = options.Tolerances;
-        fillet.SetParams(t.Angular, t.EdgeChain, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
-        fillet.SetContinuity(options.InternalContinuity, options.AngularTolerance);
+        fillet.SetParams(t.Angular.Radians, t.EdgeChain, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
+        fillet.SetContinuity(options.InternalContinuity, options.AngularTolerance.Radians);
         var asked = new List<Edge>();
         foreach (EdgeFillet spec in specs)
         {

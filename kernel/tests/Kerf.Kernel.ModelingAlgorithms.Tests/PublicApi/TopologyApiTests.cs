@@ -183,7 +183,7 @@ public class TopologyApiTests
         Assert.Equal(1, analytic.Radius);
         Assert.False(surface.TryGetPlane(out _));
         Direction3D normal = surface.Normal(0, 1);
-        Assert.True(normal.IsEqual(Direction3D.UnitX, 1e-9));
+        Assert.True(normal.IsEqual(Direction3D.UnitX, Angle.FromRadians(1e-9)));
         Assert.True(surface.Evaluate(0, 1).IsEqual(new Point3D(1, 0, 1), 1e-9));
         Assert.Equal(1, surface.Derivatives(0, 1, 1).Order);
 
@@ -198,7 +198,7 @@ public class TopologyApiTests
         Assert.Equal(circle, curve.Edge);
 
         Face top = Box().AllFaces().First(f => f.ToSurface().TryGetPlane(out Plane3D p) && p.Origin.Z > 2.5);
-        Assert.True(top.ToSurface().Normal(0, 0).IsEqual(Direction3D.UnitZ, 1e-9));
+        Assert.True(top.ToSurface().Normal(0, 0).IsEqual(Direction3D.UnitZ, Angle.FromRadians(1e-9)));
     }
 
     [Fact]

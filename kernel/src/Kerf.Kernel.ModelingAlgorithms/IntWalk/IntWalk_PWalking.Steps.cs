@@ -360,8 +360,8 @@ internal partial class PWalking
             Direction2D tg2dcourante2 = _intersectionOn2S.DirectionOnS2();
             cosi1 = du1 * tg2dcourante1.X + dv1 * tg2dcourante1.Y;
             cosi2 = du2 * tg2dcourante2.X + dv2 * tg2dcourante2.Y;
-            ang1 = Math.Abs(_previousd1.AngleTo(tg2dcourante1));
-            ang2 = Math.Abs(_previousd2.AngleTo(tg2dcourante2));
+            ang1 = Math.Abs(_previousd1.AngleRadiansTo(tg2dcourante1));
+            ang2 = Math.Abs(_previousd2.AngleRadiansTo(tg2dcourante2));
             angRef1 = AngRef2D * tolCoeff1;
             angRef2 = AngRef2D * tolCoeff2;
             //-------------------------------------------------------

@@ -20,7 +20,7 @@ public sealed record ModelExtrudeOptions
     public bool BothDirections { get; init; }
 
     /// <summary>
-    /// A taper angle in degrees: positive narrows the extrusion away from the face, negative widens it. The sides are
+    /// A taper angle: positive narrows the extrusion away from the face, negative widens it. The sides are
     /// drafted where they are planes, cylinders or cones, which keeps sharp corners sharp, and otherwise ruled exactly,
     /// each edge's side to its own offset (decision 2927), or lofted where they can't be. Only applied when extruding by
     /// an amount. Each section is the face's outline moved in (or out) with sharp corners (or rounded where they open,
@@ -29,7 +29,7 @@ public sealed record ModelExtrudeOptions
     /// <see cref="MaxTaperDeviation"/> (<see cref="ModelingDiagnostics.TaperChangesShape"/>,
     /// <see cref="ModelingDiagnostics.TaperInexact"/>).
     /// </summary>
-    public double Taper { get; init; }
+    public Angle Taper { get; init; }
 
     /// <summary>
     /// How far, in millimetres, a taper's sides that aren't drafted may stray from the taper's and still be built

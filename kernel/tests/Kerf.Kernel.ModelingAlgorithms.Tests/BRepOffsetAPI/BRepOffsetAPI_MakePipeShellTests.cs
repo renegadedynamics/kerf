@@ -55,7 +55,7 @@ public class BRepOffsetAPI_MakePipeShellTests
 
         Point3D aCircCenter = anOrigin.Origin.Translated(theMajorRadius * new Vector3D(anOrigin.XDirection));
         Axis3D aCircAxis = new(aCircCenter, anOrigin.YDirection);
-        Plane3D aCirc2Plane = aCirc1Plane.Rotated(aCircAxis, aBendAngle);
+        Plane3D aCirc2Plane = aCirc1Plane.Rotated(aCircAxis, Angle.FromRadians(aBendAngle));
 
         Frame3D aSpineAxis = new(aCircCenter, anOrigin.YDirection, anOrigin.XDirection.Reversed());
         Circle3D aSpineCircle = new(aSpineAxis, theMajorRadius);

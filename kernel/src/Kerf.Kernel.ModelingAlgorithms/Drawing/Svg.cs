@@ -342,10 +342,10 @@ public static class Svg
                 svg.Append(" text-anchor=\"").Append(anchor).Append('"');
             }
 
-            if (note.Style.Rotation != 0)
+            if (note.Style.Rotation.Degrees != 0)
             {
                 // Counter-clockwise in the view (Y up) is clockwise on the page (Y down)
-                svg.Append(" transform=\"rotate(").Append(format.N(-note.Style.Rotation)).Append(' ').Append(format.N(x)).Append(' ')
+                svg.Append(" transform=\"rotate(").Append(format.N(-note.Style.Rotation.Degrees)).Append(' ').Append(format.N(x)).Append(' ')
                    .Append(format.N(y)).Append(")\"");
             }
 

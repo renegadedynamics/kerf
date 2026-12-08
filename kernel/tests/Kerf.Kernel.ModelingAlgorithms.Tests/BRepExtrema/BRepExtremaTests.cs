@@ -277,7 +277,7 @@ public class BRepExtremaTests
     [Fact]
     public void LocatedShapes()
     {
-        var aT = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Math.PI / 2);
+        var aT = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(Math.PI / 2));
         Shape anEdge = E(0, 0, 0, 10, 0, 0).Moved(new Placement(aT)); // now along +Y
         var aD = new DistanceShapeShape(anEdge, V(3, 4, 0));
         Assert.Equal(3.0, aD.Value(), Tol);
@@ -670,8 +670,8 @@ public class BRepExtremaTests
     private static Edge Issue305Edge(Point3D centre, double angle, double major, double minor, double u1, double u2)
     {
         Direction3D z = new(0, 0, 1);
-        Frame3D frame = new Frame3D(centre, z).Rotated(new Axis3D(centre, z), angle);
-        TrimmedCurve3D arc = GeometryOperations.Arc(new Ellipse3D(frame, major, minor), u1, u2).Value;
+        Frame3D frame = new Frame3D(centre, z).Rotated(new Axis3D(centre, z), Angle.FromRadians(angle));
+        TrimmedCurve3D arc = GeometryOperations.Arc(new Ellipse3D(frame, major, minor), Angle.FromRadians(u1), Angle.FromRadians(u2)).Value;
         return global::Kerf.Topology.Edge.FromCurve(new OffsetCurve3D(arc, 1.358370, z)).Value;
     }
 

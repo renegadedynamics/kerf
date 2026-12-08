@@ -31,7 +31,7 @@ file static class B
         var endAngle = startAngle + normalized;
         if (normalized == 360.0)
             startAngle = endAngle;
-        return Edge.MakeCircle(radius, new Plane(center.ToPoint()), startAngle, endAngle);
+        return Edge.MakeCircle(radius, new Plane(center.ToPoint()), Angle.FromDegrees(startAngle), Angle.FromDegrees(endAngle));
     }
 
     /// <summary>RadiusArc(start, end, radius, short_sagitta), through SagittaArc and ThreePointArc as in build123d.</summary>
@@ -44,14 +44,14 @@ file static class B
         if (radius < 0)
             sagitta = -sagitta;
         var midPoint = ((end.ToVector() + start.ToVector()) * 0.5).ToPoint();
-        var sagittaVector = ((end - start).Normalized() * Math.Abs(sagitta)).Rotated(Axis.Z, sagitta > 0 ? 90 : -90);
+        var sagittaVector = ((end - start).Normalized() * Math.Abs(sagitta)).Rotated(Axis.Z.ToAxis3D(), Angle.FromDegrees(sagitta > 0 ? 90 : -90));
         return Edge.MakeThreePointArc(start, midPoint + sagittaVector, end);
     }
 
     /// <summary>EllipticalCenterArc(center, x_radius, y_radius, start_angle, arc_size=…) for a positive arc size.</summary>
     public static Edge EllipticalCenterArc(Point3D center, double xRadius, double yRadius, double startAngle, double arcSize) =>
-        Edge.MakeEllipse(xRadius, yRadius, startAngle: startAngle, endAngle: startAngle + arcSize)
-            .Rotated(Axis.Z, 0).Translated(center.ToVector());
+        Edge.MakeEllipse(xRadius, yRadius, startAngle: Angle.FromDegrees(startAngle), endAngle: Angle.FromDegrees(startAngle + arcSize))
+            .Rotated(Axis.Z, Angle.FromDegrees(0)).Translated(center.ToVector());
 
     /// <summary>GridLocations(spacing, 0, 2, 1) * shape: two copies along X.</summary>
     public static Shape[] Grid2(double spacing, Shape shape) => [new Translation(-spacing / 2) * shape, new Translation(spacing / 2) * shape];

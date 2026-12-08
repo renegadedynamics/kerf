@@ -570,7 +570,7 @@ internal static partial class FilletLimits
                     if (!pivots.ContainsKey(vertex))
                     {
                         // From the one edge's section to the other's, on the side the material is: the turn outside the corner
-                        double turn = common.Inward.AngleTo(otherCommon.Inward);
+                        double turn = common.Inward.AngleRadiansTo(otherCommon.Inward);
                         Direction3D up = common.Normal;
                         Direction3D start = common.Inward;
                         Vector3D swung = new Vector3D(up).Cross(new Vector3D(start));
@@ -584,7 +584,7 @@ internal static partial class FilletLimits
                 }
                 if (!mitres.ContainsKey(vertex))
                 {
-                    double crossing = new Direction3D(runs).AngleTo(new Direction3D(new Vector3D(here, corner.Start.DistanceTo(here) < corner.End.DistanceTo(here) ? corner.End : corner.Start)));
+                    double crossing = new Direction3D(runs).AngleTo(new Direction3D(new Vector3D(here, corner.Start.DistanceTo(here) < corner.End.DistanceTo(here) ? corner.End : corner.Start))).Radians;
                     mitres[vertex] = new Mitre(r, r * corner.ContactPerRadius, corner.Angle, crossing);
                 }
                 _ = beside;

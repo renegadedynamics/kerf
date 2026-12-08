@@ -123,7 +123,7 @@ internal sealed record ThreadFit(double Major, double Pitch, double HoleAllowanc
             double e = P / 4;
             Face section = Face.Make(Wire.MakePolygon([new Point3D(BoltMinor - e, 0, Tip - e), new Point3D(wall + e, 0, Tip - e),
                                                          new Point3D(wall + e, 0, Tip - e + (wall + 2 * e - BoltMinor))]));
-            Shape ring = Solid.Revolve(section, 360, Axis.Z);
+            Shape ring = Solid.Revolve(section, Angle.FromDegrees(360), Axis.Z);
             cut = Made(cut.Subtract([ring]));
         }
 
@@ -149,7 +149,7 @@ internal sealed record ThreadFit(double Major, double Pitch, double HoleAllowanc
         made.IsSuccess ? made.Value : throw new InvalidOperationException(string.Join(" ", made.Diagnostics.Select(d => d.Message)));
 
     private static List<Shape> TurnedAll(IEnumerable<Shape> tools, double angle) =>
-        [.. tools.Select(t => new Part(t).Rotated(Axis.Z, angle * 180 / Math.PI).Shape)];
+        [.. tools.Select(t => new Part(t).Rotated(Axis.Z, Angle.FromDegrees(angle * 180 / Math.PI)).Shape)];
 
     private int TurnsReaching(double bottom, double top) => Math.Max(1, (int)Math.Ceiling((top - bottom) / Lead - 1 - 1e-9));
 
@@ -163,7 +163,7 @@ internal sealed record ThreadFit(double Major, double Pitch, double HoleAllowanc
         profile.AddRange(side);
         profile.Add((wall, top));
         double centre = bottom + P / 2;
-        Edge Turn(double r, double z) => Edge.MakeHelix(Lead, Lead, r, new Point3D(0, 0, z), coneAngle: 0, leftHanded: LeftHanded);
+        Edge Turn(double r, double z) => Edge.MakeHelix(Lead, Lead, r, new Point3D(0, 0, z), coneAngle: Angle.FromDegrees(0), leftHanded: LeftHanded);
         var faces = new List<Face>();
         for (int t = 0; t < turns; t++)
         {

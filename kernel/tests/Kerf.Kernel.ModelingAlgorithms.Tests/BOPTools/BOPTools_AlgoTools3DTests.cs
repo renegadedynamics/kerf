@@ -344,7 +344,7 @@ public class BOPTools_AlgoTools3DTests
                     aPC.D0(AlgoTools2D.IntermediatePoint(aT1, aT2), out Point2D aUV);
                     Point3D aP = Tool.Surface(aF)!.Value(aUV.X, aUV.Y);
                     Direction3D anExpected = OutwardNormal(aName, aP, aF, aUV.X, aUV.Y);
-                    Assert.True(aN.IsEqual(anExpected, 1.0e-9), $"{aName}: {aN} vs {anExpected}");
+                    Assert.True(aN.IsEqual(anExpected, Angle.FromRadians(1.0e-9)), $"{aName}: {aN} vs {anExpected}");
                     if (aName == "box")
                     {
                         // the box's outward normals point away from its centre (0, 0, 0)
@@ -377,11 +377,11 @@ public class BOPTools_AlgoTools3DTests
                 Point3D aP = new();
                 Direction3D aN = new();
                 Assert.True(AlgoTools3D.GetApproxNormalToFaceOnEdge(aE, aF, aT, ref aP, ref aN, aCtx));
-                Assert.True(aN.IsEqual(anExact, 1.0e-12));
+                Assert.True(aN.IsEqual(anExact, Angle.FromRadians(1.0e-12)));
                 Assert.True(AlgoTools3D.GetApproxNormalToFaceOnEdge(aE, aF, aT, 1.0e-3, ref aP, ref aN, aCtx));
-                Assert.True(aN.IsEqual(anExact, 1.0e-12));
+                Assert.True(aN.IsEqual(anExact, Angle.FromRadians(1.0e-12)));
                 Assert.True(AlgoTools3D.GetApproxNormalToFaceOnEdge(aE, aF, aT, ref aP, ref aN, 1.0e-3));
-                Assert.True(aN.IsEqual(anExact, 1.0e-12));
+                Assert.True(aN.IsEqual(anExact, Angle.FromRadians(1.0e-12)));
                 Point3D aPE = Tool.Curve(aE, out _, out _)!.Value(aT);
                 Assert.Equal(1.0e-3, aPE.DistanceTo(aP), 1.0e-12);
             }
@@ -398,11 +398,11 @@ public class BOPTools_AlgoTools3DTests
         Assert.Equal(1, AlgoTools3D.SenseFlag(aZ, new Direction3D(1.0e-5, 0, 1)));
 
         SphericalSurface aS = new(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 2.0);
-        ConicalSurface aCone = new(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 0.5, 0.0);
+        ConicalSurface aCone = new(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(0.5), 0.0);
         Direction3D aD = new(0, 1, 0);
         Assert.True(AlgoTools3D.GetNormalToSurface(aS, 0.3, 0.2, ref aD));
         Point3D aP = aS.Value(0.3, 0.2);
-        Assert.True(aD.IsEqual(new Direction3D(aP.XYZ()), 1.0e-12));
+        Assert.True(aD.IsEqual(new Direction3D(aP.XYZ()), Angle.FromRadians(1.0e-12)));
         // at the apex of a cone, DU vanishes: false and the output unchanged
         Direction3D aKeep = new(0, 1, 0);
         Assert.False(AlgoTools3D.GetNormalToSurface(aCone, 0.3, 0.0, ref aKeep));

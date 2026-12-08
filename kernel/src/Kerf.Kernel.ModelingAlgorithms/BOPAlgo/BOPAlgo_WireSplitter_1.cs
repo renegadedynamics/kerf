@@ -809,7 +809,7 @@ internal partial class WireSplitter
         Direction2D refDir = new(Direction2D.D.X);
         double angle;
 
-        angle = refDir.AngleTo(aDir2D);
+        angle = refDir.AngleRadiansTo(aDir2D);
         if (angle < 0.0)
         {
             angle += M_PI + M_PI;

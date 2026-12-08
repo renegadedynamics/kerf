@@ -21,8 +21,8 @@ public class DistanceSolutionsTests
     // by 1.358370 in the plane
     private static Curve3D OffsetEllipseArc(Point3D centre, double angle, double major, double minor, double u1, double u2)
     {
-        Frame3D frame = new Frame3D(centre, Z).Rotated(new Axis3D(centre, Z), angle);
-        TrimmedCurve3D arc = GeometryOperations.Arc(new Ellipse3D(frame, major, minor), u1, u2).Value;
+        Frame3D frame = new Frame3D(centre, Z).Rotated(new Axis3D(centre, Z), Angle.FromRadians(angle));
+        TrimmedCurve3D arc = GeometryOperations.Arc(new Ellipse3D(frame, major, minor), Angle.FromRadians(u1), Angle.FromRadians(u2)).Value;
         return new OffsetCurve3D(arc, 1.358370, Z);
     }
 
@@ -34,11 +34,11 @@ public class DistanceSolutionsTests
 
     // An arc of the circle of radius r about (cx, 0, 0) offset outwards by d: an arc of radius r + d, as an offset curve
     private static Curve3D OffsetCircleArc(double cx, double r, double d, double u1, double u2) =>
-        new OffsetCurve3D(GeometryOperations.Arc(new Circle3D(new Frame3D(new Point3D(cx, 0, 0), Z), r), u1, u2).Value, d, Z);
+        new OffsetCurve3D(GeometryOperations.Arc(new Circle3D(new Frame3D(new Point3D(cx, 0, 0), Z), r), Angle.FromRadians(u1), Angle.FromRadians(u2)).Value, d, Z);
 
     // An arc of the ellipse about the origin with its major radius a along X and its minor radius b along Y
     private static Curve3D EllipseArc(double a, double b, double u1, double u2) =>
-        GeometryOperations.Arc(new Ellipse3D(new Frame3D(new Point3D(0, 0, 0), Z), a, b), u1, u2).Value;
+        GeometryOperations.Arc(new Ellipse3D(new Frame3D(new Point3D(0, 0, 0), Z), a, b), Angle.FromRadians(u1), Angle.FromRadians(u2)).Value;
 
     private static DistanceResult Distance(Curve3D a, Curve3D b) =>
         Edge.FromCurve(a).Value.Distance(Edge.FromCurve(b).Value).Value;

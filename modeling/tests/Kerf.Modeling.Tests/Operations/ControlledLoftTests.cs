@@ -186,7 +186,7 @@ public class ControlledLoftTests
         Assert.True(solid.IsValid);
         Assert.Equal(volume, solid.Volume, Math.Abs(volume) * 1e-8);
         Assert.Equal(columns, made.Report.LateralFaceCount);
-        Assert.All(made.Report.Twists, t => Assert.Equal(twist, t, 1e-3));
+        Assert.All(made.Report.Twists, t => Assert.Equal(twist, t.Degrees, 1e-3));
         Assert.Equal(c.Options.Pairing, made.Report.Pairing);
         Assert.Equal(c.Sections.Count, made.Report.Seams.Length);
         Assert.NotNull(made.Part.History);
@@ -210,21 +210,21 @@ public class ControlledLoftTests
     public void Ends_meet_their_conditions_as_the_report_says()
     {
         var duct = Built(Spike("duct, connectors, normal both ends")).Report;
-        Assert.InRange(duct.Start!.AngleFromNormal, 0, 1e-9);
-        Assert.InRange(duct.Start.AngleFromRequested!.Value, 0, 1e-9);
-        Assert.InRange(duct.End!.AngleFromRequested!.Value, 0, 1e-9);
+        Assert.InRange(duct.Start!.AngleFromNormal!.Value.Degrees, 0, 1e-9);
+        Assert.InRange(duct.Start.AngleFromRequested!.Value.Degrees, 0, 1e-9);
+        Assert.InRange(duct.End!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
         Assert.IsType<LoftEnd.Normal>(duct.Start.Requested);
 
         // The handle meets its cone bosses tangent within 1e-9°, and arrives 15° off square, as the cones do
         var handle = Built(Spike("handle, tangent both ends")).Report;
-        Assert.InRange(handle.Start!.AngleFromRequested!.Value, 0, 1e-9);
-        Assert.InRange(handle.End!.AngleFromRequested!.Value, 0, 1e-9);
-        Assert.Equal(15, handle.Start.AngleFromNormal, 1e-6);
+        Assert.InRange(handle.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
+        Assert.InRange(handle.End!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
+        Assert.Equal(15, handle.Start.AngleFromNormal!.Value.Degrees, 1e-6);
 
         // A free end says how far off square it arrives, and nothing asked
         var free = Built(Spike("duct, connectors")).Report;
-        Assert.Null(free.Start!.AngleFromRequested);
-        Assert.Equal(5.71, free.Start.AngleFromNormal, 0.01);
+        Assert.Null(free.Start!.AngleFromRequested?.Degrees);
+        Assert.Equal(5.71, free.Start.AngleFromNormal!.Value.Degrees, 0.01);
         Assert.Null(Built(Spike("ring, closed")).Report.Start);
     }
 
@@ -363,17 +363,17 @@ public class ControlledLoftTests
             var result = ControlledLoft([Square(16, 0), Square(16, 20, turn)], new ModelLoftOptions { Seams = [Near(OnCircle(Corner16, 45, 0)), Near(OnCircle(Corner16, seam, 20))] });
             Assert.True(result.IsSuccess, result.Error?.Message);
             Assert.Equal(1732.59, result.Value.Part.Solids().Single().Volume, 0.01);
-            Assert.Equal(turn < 0 ? 170 : -170, result.Value.Report.Twists[0], 1e-6);
+            Assert.Equal(turn < 0 ? 170 : -170, result.Value.Report.Twists[0].Degrees, 1e-6);
         }
         // Squares turned 179° and circles 179.5° are valid, and are built (the review: they were refused as folds)
         var squares = ControlledLoft([Square(16, 0), Square(16, 20, -1)], new ModelLoftOptions { Seams = [Near(OnCircle(Corner16, 45, 0)), Near(OnCircle(Corner16, 224, 20))] });
         Assert.True(squares.IsSuccess, squares.Error?.Message);
-        Assert.Equal(179, squares.Value.Report.Twists[0], 1e-6);
+        Assert.Equal(179, squares.Value.Report.Twists[0].Degrees, 1e-6);
         // Circles turned by their seams: a quarter, 179° and 179.5° build. At 179.9° the waist's two sides are nearer than
         // the crossing check can part, which is said as not shown, not as a fold; half a turn pinches at the middle
-        Assert.Equal(90, Circles(90).Value.Report.Twists[0], 1e-6);
-        Assert.Equal(179, Circles(179).Value.Report.Twists[0], 1e-6);
-        Assert.Equal(179.5, Circles(179.5).Value.Report.Twists[0], 1e-6);
+        Assert.Equal(90, Circles(90).Value.Report.Twists[0].Degrees, 1e-6);
+        Assert.Equal(179, Circles(179).Value.Report.Twists[0].Degrees, 1e-6);
+        Assert.Equal(179.5, Circles(179.5).Value.Report.Twists[0].Degrees, 1e-6);
         var close = Circles(179.9).Error!;
         Assert.Equal(ModelingDiagnostics.LoftNotProved, close.Code);
         Assert.Contains("couldn't be shown not to run into itself", close.Message, StringComparison.Ordinal);
@@ -422,8 +422,8 @@ public class ControlledLoftTests
         var made = Built(Make([Scaled(Circle(10, 0)), Scaled(Square(16, 20))], new ModelLoftOptions { Start = new LoftEnd.Normal(), End = new LoftEnd.Normal() }));
         var solid = made.Part.Solids().Single();
         Assert.Equal(5715.922004705751 * scale * scale * scale, solid.Volume, 1e-8 * 5715.9 * scale * scale * scale);
-        Assert.InRange(made.Report.Start!.AngleFromRequested!.Value, 0, 1e-9);
-        Assert.InRange(made.Report.End!.AngleFromRequested!.Value, 0, 1e-9);
+        Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
+        Assert.InRange(made.Report.End!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
     }
 
     [Fact]
@@ -451,14 +451,14 @@ public class ControlledLoftTests
             Seams = [new SectionPoint.Vertex(0), new SectionPoint.Vertex(1)],
             Connectors = [new LoftConnector(0, new SectionPoint.Vertex(1), new SectionPoint.Vertex(2)), new LoftConnector(0, new SectionPoint.Vertex(2), new SectionPoint.Vertex(3))],
         }));
-        Assert.Equal(90, byVertex.Report.Twists[0], 1e-6);
+        Assert.Equal(90, byVertex.Report.Twists[0].Degrees, 1e-6);
         Assert.Equal(3413.333333333333, byVertex.Part.Solids().Single().Volume, 1e-6);
         // With no seams the first connector is the seam, and the rest follow it
         var alone = Built(Make([Square(16, 0), Square(16, 20)], new ModelLoftOptions
         {
             Connectors = [new LoftConnector(0, new SectionPoint.Vertex(0), new SectionPoint.Vertex(1)), new LoftConnector(0, new SectionPoint.Vertex(2), new SectionPoint.Vertex(3))],
         }));
-        Assert.Equal(90, alone.Report.Twists[0], 1e-6);
+        Assert.Equal(90, alone.Report.Twists[0].Degrees, 1e-6);
         Assert.Equal(0, alone.Report.Seams[1].DistanceTo(Square(16, 20).Vertices()[1].Point), 1e-12);
     }
 
@@ -481,8 +481,8 @@ public class ControlledLoftTests
         var top = Wire.MakePolygon([P(10, 10, 10), P(-10, 10, 10), P(-10, -10, 10), P(10, -10, 10)]);
         var c = Make([top, Square(10, 30)], new ModelLoftOptions { Start = new LoftEnd.Tangent(sides) }, new() { [0] = new EndCondition.TangentTo(sides) });
         var made = Built(c);
-        Assert.InRange(made.Report.Start!.AngleFromRequested!.Value, 0, 1e-9);
-        Assert.InRange(made.Report.Start.AngleFromNormal, 0, 1e-9);
+        Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
+        Assert.InRange(made.Report.Start.AngleFromNormal!.Value.Degrees, 0, 1e-9);
         Assert.InRange(LoftMeasure.Measure(made.Part.Solids().Single(), c.Sections, false, c.Conditions, []).EndAngle[0], 0, 1e-9);
 
         // A frustum's slanted sides, and every face of it given (its caps hold the section too, and are passed over)
@@ -493,8 +493,8 @@ public class ControlledLoftTests
             var d = Make([Square(20, 0), Square(10, 20)], new ModelLoftOptions { Start = new LoftEnd.Tangent(faces), End = new LoftEnd.Normal() },
                          new() { [0] = new EndCondition.TangentTo(slants), [1] = new EndCondition.Normal() });
             var tapered = Built(d);
-            Assert.InRange(tapered.Report.Start!.AngleFromRequested!.Value, 0, 1e-9);
-            Assert.Equal(26.57, tapered.Report.Start.AngleFromNormal, 0.01);
+            Assert.InRange(tapered.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
+            Assert.Equal(26.57, tapered.Report.Start.AngleFromNormal!.Value.Degrees, 0.01);
             Assert.All(LoftMeasure.Measure(tapered.Part.Solids().Single(), d.Sections, false, d.Conditions, []).EndAngle.Where(double.IsFinite), a => Assert.InRange(a, 0, 1e-9));
         }
     }
@@ -532,7 +532,7 @@ public class ControlledLoftTests
                               Edge.MakeLine(P(10, 5, 0), P(-10, 5, 0)), Edge.MakeThreePointArc(P(-10, 5, 0), P(-15, 0, 0), P(-10, -5, 0))]);
         var made = Built(Make([slot, Circle(8, 25)], new ModelLoftOptions { Start = new LoftEnd.Normal(), End = new LoftEnd.Normal() }));
         Assert.Equal(6052.805775535298, made.Part.Solids().Single().Volume, 1e-6);
-        Assert.InRange(made.Report.Start!.AngleFromRequested!.Value, 0, 1e-9);
+        Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
         Assert.InRange(FacesOffEnds(made.Part.Solids().Single(), [slot, Circle(8, 25)]), 0, 1e-11);
         // A dodecagon to a triangle: every vertex of each splits the other, 15 faces round
         var dodecagon = Wire.MakePolygon([.. Enumerable.Range(0, 12).Select(i => OnCircle(10, 30 * i + 15, 0))]);
@@ -572,7 +572,7 @@ public class ControlledLoftTests
             Closed = true,
             Seams = [Near(ring[0].Edges()[0].PositionAt(0)), new SectionPoint.Vertex(0), Near(ring[2].Edges()[0].PositionAt(0)), new SectionPoint.Vertex(0)],
         }));
-        Assert.Equal(new double[] { 45, -45, 45, -45 }, made.Report.Twists.Select(t => Math.Round(t, 6)));
+        Assert.Equal(new double[] { 45, -45, 45, -45 }, made.Report.Twists.Select(t => Math.Round(t.Degrees, 6)));
         // 14238.214818869064 before decision 2978, the default's alone: every precision gives this now
         Assert.Equal(14238.215445182888, made.Part.Solids().Single().Volume, 1e-6);
     }

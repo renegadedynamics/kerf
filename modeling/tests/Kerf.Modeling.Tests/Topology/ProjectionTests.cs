@@ -14,7 +14,7 @@ public class ProjectionTests
         var sphere = Solid.MakeSphere(50);
         var projectionDirection = new Vector3D(0, -1, 0);
         var planarTextFaces = Operations.MakeText("Flat", 30, align: new Alignment(Align.Center, Align.Center)).Value
-            .Rotated(Axis.X, 90).Faces();
+            .Rotated(Axis.X, Angle.FromDegrees(90)).Faces();
         var projectedTextFaces = planarTextFaces.Select(f => f.ProjectToShape(sphere, projectionDirection)[0]).ToList();
         Assert.Equal(4, projectedTextFaces.Count);
     }
@@ -66,12 +66,12 @@ public class ProjectionTests
     public void ProjectCleanWire()
     {
         double radiusX = 45, radiusY = 30, width = 25, openingAngle = 80;
-        var centerArc = Edge.MakeEllipse(radiusX, radiusY, startAngle: 270 + openingAngle / 2, endAngle: 270 - openingAngle / 2);
+        var centerArc = Edge.MakeEllipse(radiusX, radiusY, startAngle: Angle.FromDegrees(270 + openingAngle / 2), endAngle: Angle.FromDegrees(270 - openingAngle / 2));
         var centerSurface = (Face)(-Face.Extrude(centerArc, new Vector3D(0, 0, 2 * width)).Moved(new Location(new Point3D(0, 0, -width), new Vector3D(0, 0, 180))));
         var tipCenterLoc = centerSurface.LocationAt(centerArc.PositionAt(1), xDirection: new Vector3D(1, 0, 0));
         var normalAtTipCenter = tipCenterLoc.ZAxis.Direction;
 
-        var planarTipArc = Edge.MakeCircle(width / 2, startAngle: 270, endAngle: 450).Located(tipCenterLoc);
+        var planarTipArc = Edge.MakeCircle(width / 2, startAngle: Angle.FromDegrees(270), endAngle: Angle.FromDegrees(450)).Located(tipCenterLoc);
         var tipArc = planarTipArc.ProjectToShape(centerSurface, -normalAtTipCenter)[0];
         Check.Is<Edge>(tipArc);
         Check.AlmostEqual(planarTipArc.PositionAt(0), tipArc.PositionAt(0), 5);

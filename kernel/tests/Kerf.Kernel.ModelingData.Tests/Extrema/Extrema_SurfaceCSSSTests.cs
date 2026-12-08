@@ -519,7 +519,7 @@ public class Extrema_SurfaceCSSSTests
     public void ExtSS_BSplineBSpline_AgainstSampling()
     {
         SurfaceAdaptor aS1 = new(MakeBump(1.0, 0.0));
-        SurfaceAdaptor aS2 = new((Surface)MakeBump(-1.0, 4.5).Rotated(new Axis3D(new Point3D(4, 4, 0), new Direction3D(0, 0, 1)), 0.4));
+        SurfaceAdaptor aS2 = new((Surface)MakeBump(-1.0, 4.5).Rotated(new Axis3D(new Point3D(4, 4, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(0.4)));
         ExtSS anExt = new(aS1, aS2, 1e-9, 1e-9);
         Assert.True(anExt.IsDone);
         Assert.True(anExt.ExtCount >= 1);

@@ -582,7 +582,7 @@ internal partial class FaceFace
         //
         d1 = pln1.CoordinateSystem.ZDirection;
         d2 = pln2.CoordinateSystem.ZDirection;
-        angle = d1.AngleTo(d2);
+        angle = d1.AngleRadiansTo(d2);
         //
         dt = IntersectionTools.ComputeIntRange(tolF1, tolF2, angle);
         double tangTol = Math.Sqrt(dt * dt + tolF1 * tolF1);

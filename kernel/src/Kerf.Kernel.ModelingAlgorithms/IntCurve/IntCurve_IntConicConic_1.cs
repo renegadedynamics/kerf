@@ -275,11 +275,11 @@ internal sealed partial class IntConicConic
         double dAngle1;
         if (axeO1O2.Magnitude <= Constants.Resolution())
         {
-            dAngle1 = axe1.AngleTo(new Vector2D(c2.XAxis.Direction));
+            dAngle1 = axe1.AngleRadiansTo(new Vector2D(c2.XAxis.Direction));
         }
         else
         {
-            dAngle1 = axe1.AngleTo(axeO1O2);
+            dAngle1 = axe1.AngleRadiansTo(axeO1O2);
         }
 
         if (!c1.IsCounterclockwise)
@@ -494,7 +494,7 @@ internal sealed partial class IntConicConic
         //--    Les calculs ont ete fait dans le repere x1,y1, (O1,O2)
         //--    On se ramene au repere propre a C1
 
-        double dAngle1 = circle.XAxis.Direction.AngleTo(line.Direction);
+        double dAngle1 = circle.XAxis.Direction.AngleRadiansTo(line.Direction);
 
         double a, b, c, d;
         line.Coefficients(out a, out b, out c);

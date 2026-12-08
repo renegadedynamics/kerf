@@ -140,9 +140,9 @@ public class ReferenceTests
         {
             var a = V(c.GetProperty("a"));
             var b = V(c.GetProperty("b"));
-            Assert.Equal(c.GetProperty("angle").GetDouble(), a.AngleInDegreesTo(b), 12);
-            Assert.Equal(c.GetProperty("signed").GetDouble(), a.SignedAngleInDegreesTo(b), 12);
-            Assert.Equal(c.GetProperty("signed_n").GetDouble(), a.SignedAngleInDegreesTo(b, V(c.GetProperty("n"))), 12);
+            Assert.Equal(c.GetProperty("angle").GetDouble(), a.AngleTo(b).Degrees, 12);
+            Assert.Equal(c.GetProperty("signed").GetDouble(), a.SignedAngleTo(b, new Vector3D(0, 0, -1)).Degrees, 12);
+            Assert.Equal(c.GetProperty("signed_n").GetDouble(), a.SignedAngleTo(b, V(c.GetProperty("n"))).Degrees, 12);
         }
     }
 

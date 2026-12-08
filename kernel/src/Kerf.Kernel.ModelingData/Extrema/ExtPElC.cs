@@ -111,7 +111,7 @@ internal class ExtPElC
             return;
         }
         Span<double> usol = stackalloc double[2];
-        usol[0] = c.XAxis.Direction.SignedAngleTo(new Direction3D(oPp), new Direction3D(axe)); // -M_PI<U1<M_PI
+        usol[0] = c.XAxis.Direction.SignedAngleRadiansTo(new Direction3D(oPp), new Direction3D(axe)); // -M_PI<U1<M_PI
 
         double angTol = global::Kerf.Engine.Foundation.Precision.Angular();
         if (usol[0] + M_PI < angTol)

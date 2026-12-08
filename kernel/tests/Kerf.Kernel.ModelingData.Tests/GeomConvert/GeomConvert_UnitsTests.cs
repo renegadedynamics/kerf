@@ -24,7 +24,7 @@ public class GeomConvert_UnitsTests
         aLine.Freeze();
         var aRes = Assert.IsType<LineCurve2D>(Units.DegreeToRadian(aLine, aCyl, 10.0, DegToRad));
         AssertNear(new Point2D(Math.PI, 20.0), aRes.Origin);
-        Assert.True(aRes.Direction.IsEqual(new Direction2D(0.0, 1.0), 1e-15));
+        Assert.True(aRes.Direction.IsEqual(new Direction2D(0.0, 1.0), Angle.FromRadians(1e-15)));
         Assert.NotSame(aLine, aRes);
         Assert.Equal(180.0, aLine.Origin.X);
 
@@ -54,7 +54,7 @@ public class GeomConvert_UnitsTests
         AssertNear(new Point2D(Math.PI, 30.0 * DegToRad), aRes.Pole(3));
         Assert.Equal(90.0, aBSpline.Pole(2).X);
 
-        var aCone = new ConicalSurface(new CoordinateSystem(Constants.XOY()), 0.3, 1.0);
+        var aCone = new ConicalSurface(new CoordinateSystem(Constants.XOY()), Angle.FromRadians(0.3), 1.0);
         var aConeRes = Assert.IsType<BSplineCurve2D>(Units.DegreeToRadian(aBSpline, aCone, 2.0, DegToRad));
         AssertNear(new Point2D(Math.PI / 2, 0.0), aConeRes.Pole(2));
         Assert.Equal(-45.0 * 2.0 / Math.Cos(0.3), aConeRes.Pole(1).Y, 12);
@@ -92,7 +92,7 @@ public class GeomConvert_UnitsTests
         var aLine = new LineCurve2D(new Point2D(1.0, 2.0), new Direction2D(1.0, 1.0));
         var aMirror = Assert.IsType<LineCurve2D>(Units.MirrorPCurve(aLine));
         AssertNear(new Point2D(1.0, -2.0), aMirror.Origin);
-        Assert.True(aMirror.Direction.IsEqual(new Direction2D(1.0, -1.0), 1e-15));
+        Assert.True(aMirror.Direction.IsEqual(new Direction2D(1.0, -1.0), Angle.FromRadians(1e-15)));
     }
 
     [Fact]

@@ -50,14 +50,14 @@ public class AxisFrameTransformTests
     [Fact]
     public void Transforms_compose_and_apply_with_operators()
     {
-        Transform3D rotate = Transform3D.Rotation(Axis3D.ZAxis, Math.PI / 2);
+        Transform3D rotate = Transform3D.Rotation(Axis3D.ZAxis, Angle.FromRadians(Math.PI / 2));
         Transform3D move = Transform3D.Translation(new Vector3D(10, 0, 0));
         Point3D p = (move * rotate) * new Point3D(1, 0, 0);
         Assert.True(p.IsEqual(new Point3D(10, 1, 0), 1e-12));
 
         Vector3D v = move * new Vector3D(1, 0, 0);
         Assert.Equal(new Vector3D(1, 0, 0), v);
-        Assert.True((rotate * Direction3D.UnitX).IsEqual(Direction3D.UnitY, 1e-12));
+        Assert.True((rotate * Direction3D.UnitX).IsEqual(Direction3D.UnitY, Angle.FromRadians(1e-12)));
         Assert.Equal(new Vector3D(10, 0, 0), move.TranslationPart);
         Assert.Equal(TransformForm.Translation, move.Form);
         Assert.Equal(1, rotate.ScaleFactor);
@@ -78,17 +78,17 @@ public class AxisFrameTransformTests
     [Fact]
     public void Euler_angles_round_trip()
     {
-        Transform3D t = Transform3D.Rotation(EulerSequence.YawPitchRoll, 0.3, 0.2, 0.1);
-        (double alpha, double beta, double gamma) = t.ToEulerAngles(EulerSequence.YawPitchRoll);
-        Assert.Equal(0.3, alpha, 12);
-        Assert.Equal(0.2, beta, 12);
-        Assert.Equal(0.1, gamma, 12);
+        Transform3D t = Transform3D.Rotation(EulerSequence.YawPitchRoll, Angle.FromRadians(0.3), Angle.FromRadians(0.2), Angle.FromRadians(0.1));
+        (Angle alpha, Angle beta, Angle gamma) = t.ToEulerAngles(EulerSequence.YawPitchRoll);
+        Assert.Equal(0.3, alpha.Radians, 12);
+        Assert.Equal(0.2, beta.Radians, 12);
+        Assert.Equal(0.1, gamma.Radians, 12);
     }
 
     [Fact]
     public void A_transform_converts_to_a_System_Numerics_matrix()
     {
-        Transform3D t = Transform3D.Translation(new Vector3D(1, 2, 3)) * Transform3D.Rotation(Axis3D.ZAxis, Math.PI / 2);
+        Transform3D t = Transform3D.Translation(new Vector3D(1, 2, 3)) * Transform3D.Rotation(Axis3D.ZAxis, Angle.FromRadians(Math.PI / 2));
         Matrix4x4 m = t.ToMatrix4x4();
         Vector3 moved = Vector3.Transform(new Vector3(1, 0, 0), m);
         Point3D expected = t * new Point3D(1, 0, 0);
@@ -100,10 +100,10 @@ public class AxisFrameTransformTests
     [Fact]
     public void The_2D_transform_applies_with_operators()
     {
-        Transform2D rotate = new Transform2D().WithRotation(Point2D.Origin, Math.PI / 2);
+        Transform2D rotate = new Transform2D().WithRotation(Point2D.Origin, Angle.FromRadians(Math.PI / 2));
         Assert.True((rotate * new Point2D(1, 0)).IsEqual(new Point2D(0, 1), 1e-12));
-        Assert.True((rotate * new Vector2D(1, 0)).IsEqual(new Vector2D(0, 1), 1e-12, 1e-12));
-        Assert.True((rotate * Direction2D.UnitX).IsEqual(Direction2D.UnitY, 1e-12));
+        Assert.True((rotate * new Vector2D(1, 0)).IsEqual(new Vector2D(0, 1), 1e-12, Angle.FromRadians(1e-12)));
+        Assert.True((rotate * Direction2D.UnitX).IsEqual(Direction2D.UnitY, Angle.FromRadians(1e-12)));
         Transform2D move = new Transform2D().WithTranslation(new Vector2D(2, 3));
         Assert.Equal(new Vector2D(2, 3), move.TranslationPart);
     }

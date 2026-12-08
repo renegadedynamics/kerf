@@ -178,12 +178,12 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Face boxTop = Top(box, 10);
         Edge edge = boxTop.AllEdges().First();
         double angle = Math.Atan(0.5);
-        Assert.Equal(1000 - 0.5 * 2 * 1 * 10, box.Chamfer([new EdgeChamfer(edge, 2, Angle: angle, ReferenceFace: boxTop)]).Value.Shape.IntegrateVolume(), 1e-6);
+        Assert.Equal(1000 - 0.5 * 2 * 1 * 10, box.Chamfer([new EdgeChamfer(edge, 2, Angle: Angle.FromRadians(angle), ReferenceFace: boxTop)]).Value.Shape.IntegrateVolume(), 1e-6);
 
         // So past the corner too
         Shape prism = Prism(40, 30, 30, 1.7);
         Face top = Top(prism, 30);
-        Right(prism.Chamfer(top.AllEdges().Select(e => new EdgeChamfer(e, 3, Angle: angle, ReferenceFace: top)), Collapse),
+        Right(prism.Chamfer(top.AllEdges().Select(e => new EdgeChamfer(e, 3, Angle: Angle.FromRadians(angle), ReferenceFace: top)), Collapse),
               PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 3, 1.5), 18);
     }
 
@@ -317,7 +317,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
     {
         double a = Math.Asin(0.75);
         Point3D right = new(20 * Math.Cos(a), -15, 0), left = new(-20 * Math.Cos(a), -15, 0);
-        Face d = Face.FromWire(Wire.FromEdges([Edge.Arc(CircleAt(0, 0, 20), -a, Math.PI + a).Value, Edge.Line(left, right).Value]).Value, planarOnly: true).Value;
+        Face d = Face.FromWire(Wire.FromEdges([Edge.Arc(CircleAt(0, 0, 20), Angle.FromRadians(-a), Angle.FromRadians(Math.PI + a)).Value, Edge.Line(left, right).Value]).Value, planarOnly: true).Value;
         return d.Fillet2D([.. d.AllVertices()], 1.5).Value.Shape.Extrude(new Vector3D(0, 0, 10)).Value.Shape;
     }
 
@@ -380,9 +380,9 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Point3D[] v = [new(0, 0, 0), new(20, 0, 0), new(10, 10 * Math.Sqrt(3), 0)];
         Edge[] arcs =
         [
-            Edge.Arc(CircleAt(v[2].X, v[2].Y, 20), -2 * Math.PI / 3, -Math.PI / 3).Value,
-            Edge.Arc(CircleAt(v[0].X, v[0].Y, 20), 0, Math.PI / 3).Value,
-            Edge.Arc(CircleAt(v[1].X, v[1].Y, 20), 2 * Math.PI / 3, Math.PI).Value,
+            Edge.Arc(CircleAt(v[2].X, v[2].Y, 20), Angle.FromRadians(-2 * Math.PI / 3), Angle.FromRadians(-Math.PI / 3)).Value,
+            Edge.Arc(CircleAt(v[0].X, v[0].Y, 20), Angle.FromRadians(0), Angle.FromRadians(Math.PI / 3)).Value,
+            Edge.Arc(CircleAt(v[1].X, v[1].Y, 20), Angle.FromRadians(2 * Math.PI / 3), Angle.FromRadians(Math.PI)).Value,
         ];
         Face face = Face.FromWire(Wire.FromEdges(arcs).Value, planarOnly: true).Value;
         Shape shape = face.Fillet2D([.. face.AllVertices()], 1.5).Value.Shape.Extrude(new Vector3D(0, 0, 10)).Value.Shape;
@@ -402,8 +402,8 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         for (int i = 0; i < 4; i++)
         {
             (double x, double y, double from) = corners[i];
-            edges.Add(Edge.Arc(CircleAt(x, y, R), from, from + Math.PI / 4).Value);
-            edges.Add(Edge.Arc(CircleAt(x, y, R), from + Math.PI / 4, from + Math.PI / 2).Value);
+            edges.Add(Edge.Arc(CircleAt(x, y, R), Angle.FromRadians(from), Angle.FromRadians(from + Math.PI / 4)).Value);
+            edges.Add(Edge.Arc(CircleAt(x, y, R), Angle.FromRadians(from + Math.PI / 4), Angle.FromRadians(from + Math.PI / 2)).Value);
             (double nx, double ny, double nextFrom) = corners[(i + 1) % 4];
             edges.Add(Edge.Line(At(x + R * Math.Cos(from + Math.PI / 2), y + R * Math.Sin(from + Math.PI / 2)),
                                 At(nx + R * Math.Cos(nextFrom), ny + R * Math.Sin(nextFrom))).Value);
@@ -426,7 +426,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Edge[] vertical = [.. box.AllEdges().Where(e => Math.Abs(e.AllVertices()[0].Point.Z - e.AllVertices()[1].Point.Z) > 1e-9).Take(rounded)];
         Shape prism = box.Fillet(vertical, 1.7).Value.Shape;
         Face[] sides = [.. prism.AllFaces().Where(f => !f.AllVertices().All(v => Math.Abs(v.Point.Z - 30) < 1e-9) && !f.AllVertices().All(v => Math.Abs(v.Point.Z) < 1e-9))];
-        return prism.Draft(sides, new Direction3D(0, 0, 1), degrees * Math.PI / 180, new Plane3D(new Point3D(0, 0, aboutTop ? 30 : 0), new Direction3D(0, 0, 1))).Value.Shape;
+        return prism.Draft(sides, new Direction3D(0, 0, 1), Angle.FromRadians(degrees * Math.PI / 180), new Plane3D(new Point3D(0, 0, aboutTop ? 30 : 0), new Direction3D(0, 0, 1))).Value.Shape;
     }
 
     private static readonly double Sine5 = Math.Sin(5 * Math.PI / 180);
@@ -493,7 +493,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Edge[] vertical = [.. box.AllEdges().Where(e => Math.Abs(e.AllVertices()[0].Point.Z - e.AllVertices()[1].Point.Z) > 1e-9 && e.AllVertices()[0].Point.X < 1e-9)];
         Shape prism = box.Fillet(vertical, 1.7).Value.Shape;
         Face end = prism.AllFaces().First(f => f.AllVertices().All(v => Math.Abs(v.Point.X - 40) < 1e-9));
-        Shape drafted = prism.Draft([end], new Direction3D(0, 0, 1), 5 * Math.PI / 180, new Plane3D(new Point3D(0, 0, 30), new Direction3D(0, 0, 1))).Value.Shape;
+        Shape drafted = prism.Draft([end], new Direction3D(0, 0, 1), Angle.FromRadians(5 * Math.PI / 180), new Plane3D(new Point3D(0, 0, 30), new Direction3D(0, 0, 1))).Value.Shape;
         Result<ShapeWithHistory<Shape>> made = drafted.Chamfer([.. Top(drafted, 30).AllEdges()], 2, Collapse);
         Assert.False(made.IsSuccess);
         Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
@@ -606,13 +606,13 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Edge[] edges =
         [
             Edge.FromCurve(new BSplineCurve3D([At(R, 0), At(10, 0), At(30, 0), At(40 - R, 0)], [0.0, 1.0], [4, 4], 3)).Value,
-            Edge.Arc(CircleAt(40 - R, R, R), -Math.PI / 2, 0).Value,
+            Edge.Arc(CircleAt(40 - R, R, R), Angle.FromRadians(-Math.PI / 2), Angle.FromRadians(0)).Value,
             Edge.Line(At(40, R), At(40, 30 - R)).Value,
-            Edge.Arc(CircleAt(40 - R, 30 - R, R), 0, Math.PI / 2).Value,
+            Edge.Arc(CircleAt(40 - R, 30 - R, R), Angle.FromRadians(0), Angle.FromRadians(Math.PI / 2)).Value,
             Edge.Line(At(40 - R, 30), At(R, 30)).Value,
-            Edge.Arc(CircleAt(R, 30 - R, R), Math.PI / 2, Math.PI).Value,
+            Edge.Arc(CircleAt(R, 30 - R, R), Angle.FromRadians(Math.PI / 2), Angle.FromRadians(Math.PI)).Value,
             Edge.Line(At(0, 30 - R), At(0, R)).Value,
-            Edge.Arc(CircleAt(R, R, R), Math.PI, 3 * Math.PI / 2).Value,
+            Edge.Arc(CircleAt(R, R, R), Angle.FromRadians(Math.PI), Angle.FromRadians(3 * Math.PI / 2)).Value,
         ];
         RefusedFor(Extruded(edges), 2, "doesn't bend as tightly as the chamfer is long anywhere");
     }
@@ -626,7 +626,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         [
             Edge.Line(new Point3D(0, 0, 0), new Point3D(20, 0, 0)).Value,
             Edge.Line(new Point3D(20, 0, 0), new Point3D(20, 5, 0)).Value,
-            Edge.Arc(CircleAt(20, 10, 5), Math.PI / 2, 3 * Math.PI / 2).Value,
+            Edge.Arc(CircleAt(20, 10, 5), Angle.FromRadians(Math.PI / 2), Angle.FromRadians(3 * Math.PI / 2)).Value,
             Edge.Line(new Point3D(20, 15, 0), new Point3D(20, 20, 0)).Value,
             Edge.Line(new Point3D(20, 20, 0), new Point3D(0, 20, 0)).Value,
             Edge.Line(new Point3D(0, 20, 0), new Point3D(0, 0, 0)).Value,
@@ -647,7 +647,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
             double turn = i * Math.PI / 2;
             Point3D P(double angle) => new(6.5 * Math.Cos(angle), 6.5 * Math.Sin(angle), 0);
             edges.Add(Edge.Line(P(turn - t), P(turn + t)).Value);
-            edges.Add(Edge.Arc(CircleAt(0, 0, 6.5), turn + t, turn + Math.PI / 2 - t).Value);
+            edges.Add(Edge.Arc(CircleAt(0, 0, 6.5), Angle.FromRadians(turn + t), Angle.FromRadians(turn + Math.PI / 2 - t)).Value);
         }
         RefusedFor(Extruded([.. edges]), 6.6, "a corner beside an arc is sharp");
     }
@@ -659,9 +659,9 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Edge[] slot =
         [
             Edge.Line(new Point3D(0, -3, 0), new Point3D(20, -3, 0)).Value,
-            Edge.Arc(CircleAt(20, 0, 3), -Math.PI / 2, Math.PI / 2).Value,
+            Edge.Arc(CircleAt(20, 0, 3), Angle.FromRadians(-Math.PI / 2), Angle.FromRadians(Math.PI / 2)).Value,
             Edge.Line(new Point3D(20, 3, 0), new Point3D(0, 3, 0)).Value,
-            Edge.Arc(CircleAt(0, 0, 3), Math.PI / 2, 3 * Math.PI / 2).Value,
+            Edge.Arc(CircleAt(0, 0, 3), Angle.FromRadians(Math.PI / 2), Angle.FromRadians(3 * Math.PI / 2)).Value,
         ];
         RefusedFor(Extruded(slot), 3.5, "too narrow");
     }
@@ -734,7 +734,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
             case "two lengths":
                 return (prism, [.. top.AllEdges().Select(e => new EdgeChamfer(e, 3, 1, ReferenceFace: top))], PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 3, 1));
             case "angle":
-                return (prism, [.. top.AllEdges().Select(e => new EdgeChamfer(e, 3, Angle: Math.Atan(0.5), ReferenceFace: top))], PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 3, 1.5));
+                return (prism, [.. top.AllEdges().Select(e => new EdgeChamfer(e, 3, Angle: Angle.FromRadians(Math.Atan(0.5)), ReferenceFace: top))], PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 3, 1.5));
             case "hole":
             {
                 Shape outer = Prism(60, 50, 20, 1.7);
@@ -751,7 +751,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
             case "turned":
             {
                 // Placed askew: F's normal along no axis, and the shape's location not the identity
-                Transform3D turn = Transform3D.Rotation(new Axis3D(new Point3D(3, -2, 5), new Direction3D(1, 1, 1)), 0.7);
+                Transform3D turn = Transform3D.Rotation(new Axis3D(new Point3D(3, -2, 5), new Direction3D(1, 1, 1)), Angle.FromRadians(0.7));
                 Shape turned = prism.Moved(turn);
                 Point3D origin = new Point3D(0, 0, 0).Transformed(turn), above = new Point3D(0, 0, 1).Transformed(turn);
                 Face moved = turned.AllFaces().First(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane

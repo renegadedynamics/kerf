@@ -97,7 +97,7 @@ public class FontReaderTests
         Assert.Equal(postScript, font.PostScriptName);
         Assert.Equal(style, font.Style);
         Assert.Equal(weight, font.Weight);
-        Assert.Equal(style is FontStyle.Italic or FontStyle.BoldItalic ? -12.0 : 0.0, font.ItalicAngle);
+        Assert.Equal(style is FontStyle.Italic or FontStyle.BoldItalic ? -12.0 : 0.0, font.ItalicAngle.Degrees);
         Assert.False(font.IsFixedPitch);
         Assert.Equal((2048, 1854, -434, 2355), (font.UnitsPerEm, font.Ascender, font.Descender, font.LineSpacing));
         Assert.Equal(style is FontStyle.Italic or FontStyle.BoldItalic ? 2622 : 2620, font.GlyphCount);

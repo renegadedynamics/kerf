@@ -41,7 +41,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
         if (t <= 0)
             return null;
         var q = at + n * r + dir * t;
-        return radius * (at - centre).AngleTo(q - centre);
+        return radius * (at - centre).AngleTo(q - centre).Radians;
     };
 
     private static Case ArcCase(double degrees)
@@ -107,7 +107,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
 
     private static Case Ellipse()
     {
-        var ellipse = Edge.MakeEllipse(10, 5, startAngle: 0, endAngle: 180);
+        var ellipse = Edge.MakeEllipse(10, 5, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180));
         var wire = Wire.Make([ellipse, Edge.MakeLine(P(-10, 0), P(10, 0))]);
         return new("ellipse arc", wire, ellipse, [P(10, 0), P(-10, 0)], SolvedAlong(wire, ellipse));
     }

@@ -63,7 +63,7 @@ public class FilletVolumeCheckTests
         global::Kerf.Topology.Shape hex = Kerf.Modeling.Operations.Extrude(new RegularPolygon(30, 6), 100).Value.Shape;
         var upright = (global::Kerf.Topology.Edge)new Part(hex).Edges().First(e => Math.Abs(e.PositionAt(0).Z - e.PositionAt(1).Z) > 50);
         double angle = degrees * Math.PI / 180, opening = 2 * Math.PI / 3;
-        var made = hex.Chamfer([new EdgeChamfer(upright, 1, Angle: angle)]);
+        var made = hex.Chamfer([new EdgeChamfer(upright, 1, Angle: Angle.FromRadians(angle))]);
         Assert.True(made.IsSuccess, made.Error?.Message);
         double leg = Math.Sin(angle) / Math.Sin(opening + angle);
         double change = new Part(hex).Volume - new Part(made.Value.Shape).Volume;

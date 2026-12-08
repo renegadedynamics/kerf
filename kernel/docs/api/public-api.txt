@@ -66,9 +66,9 @@ public sealed record Kerf.Exchange.GltfReadOptions : IEquatable<GltfReadOptions>
   public static GltfReadOptions Default { get; }
 public sealed record Kerf.Exchange.GltfWriteOptions : IEquatable<GltfWriteOptions>
   public GltfWriteOptions()
+  public Angle? AngularDeflection { get; init; }
   public LengthUnit Unit { get; init; }
   public bool? Binary { get; init; }
-  public double? AngularDeflection { get; init; }
   public double? LinearDeflection { get; init; }
   public static GltfWriteOptions Default { get; }
   public string? Producer { get; init; }
@@ -103,9 +103,9 @@ public static class Kerf.Exchange.Obj
   public static Task<Result> WriteAsync(ModelNode model, Stream obj, Stream? materials = default, string materialsName = "model.mtl", ObjWriteOptions? options = default, CancellationToken cancellationToken = default)
 public sealed record Kerf.Exchange.ObjWriteOptions : IEquatable<ObjWriteOptions>
   public ObjWriteOptions()
+  public Angle AngularDeflection { get; init; }
   public bool Normals { get; init; }
   public bool YUp { get; init; }
-  public double AngularDeflection { get; init; }
   public double LinearDeflection { get; init; }
   public double Scale { get; init; }
   public static ObjWriteOptions Default { get; }
@@ -171,8 +171,8 @@ public sealed record Kerf.Exchange.StlReadOptions : IEquatable<StlReadOptions>
   public static StlReadOptions Default { get; }
 public sealed record Kerf.Exchange.StlWriteOptions : IEquatable<StlWriteOptions>
   public StlWriteOptions()
+  public Angle? AngularDeflection { get; init; }
   public bool Ascii { get; init; }
-  public double? AngularDeflection { get; init; }
   public double? LinearDeflection { get; init; }
   public static StlWriteOptions Default { get; }
   public string? Producer { get; init; }
@@ -183,9 +183,9 @@ public static class Kerf.Exchange.ThreeMf
   public static Task<Result> WriteAsync(ModelNode model, Stream stream, ThreeMfWriteOptions? options = default, CancellationToken cancellationToken = default)
 public sealed record Kerf.Exchange.ThreeMfWriteOptions : IEquatable<ThreeMfWriteOptions>
   public ThreeMfWriteOptions()
+  public Angle? AngularDeflection { get; init; }
   public LengthUnit Unit { get; init; }
   public LengthUnit? FileUnit { get; init; }
-  public double? AngularDeflection { get; init; }
   public double? LinearDeflection { get; init; }
   public static ThreeMfWriteOptions Default { get; }
   public string? Producer { get; init; }
@@ -252,6 +252,37 @@ public readonly record struct Kerf.DiagnosticValue : IEquatable<DiagnosticValue>
   public double Value { get; }
   public string Name { get; }
   public override string ToString()
+public readonly struct Kerf.Geometry.Angle : IComparable, IComparable<Angle>, IEquatable<Angle>, IFormattable
+  public double Degrees { get; }
+  public double Radians { get; }
+  public static Angle FullTurn { get; }
+  public static Angle HalfTurn { get; }
+  public static Angle RightAngle { get; }
+  public static Angle Zero { get; }
+  public Angle Absolute()
+  public Angle Wrapped()
+  public Angle WrappedSigned()
+  public bool Equals(Angle other)
+  public int CompareTo(Angle other)
+  public override bool Equals(object? obj)
+  public override int GetHashCode()
+  public override string ToString()
+  public static Angle FromDegrees(double degrees)
+  public static Angle FromRadians(double radians)
+  public static Angle op_Addition(Angle a, Angle b)
+  public static Angle op_Division(Angle a, double divisor)
+  public static Angle op_Multiply(Angle a, double factor)
+  public static Angle op_Multiply(double factor, Angle a)
+  public static Angle op_Subtraction(Angle a, Angle b)
+  public static Angle op_UnaryNegation(Angle a)
+  public static bool op_Equality(Angle a, Angle b)
+  public static bool op_GreaterThan(Angle a, Angle b)
+  public static bool op_GreaterThanOrEqual(Angle a, Angle b)
+  public static bool op_Inequality(Angle a, Angle b)
+  public static bool op_LessThan(Angle a, Angle b)
+  public static bool op_LessThanOrEqual(Angle a, Angle b)
+  public static double op_Division(Angle a, Angle b)
+  public string ToString(string? format, IFormatProvider? provider)
 public readonly struct Kerf.Geometry.Axis2D : IEquatable<Axis2D>
   public Axis2D()
   public Axis2D(in Point2D point, in Direction2D direction)
@@ -259,10 +290,11 @@ public readonly struct Kerf.Geometry.Axis2D : IEquatable<Axis2D>
   public Point2D Origin { get; }
   public static Axis2D XAxis { get; }
   public static Axis2D YAxis { get; }
+  public Angle AngleTo(in Axis2D other)
   public Axis2D Mirrored(in Axis2D axis)
   public Axis2D Mirrored(in Point2D point)
   public Axis2D Reversed()
-  public Axis2D Rotated(in Point2D point, double angle)
+  public Axis2D Rotated(in Point2D point, Angle angle)
   public Axis2D Scaled(double factor, in Point2D center)
   public Axis2D Transformed(in Transform2D transform)
   public Axis2D Translated(in Point2D point1, in Point2D point2)
@@ -270,11 +302,10 @@ public readonly struct Kerf.Geometry.Axis2D : IEquatable<Axis2D>
   public Axis2D WithDirection(in Direction2D direction)
   public Axis2D WithOrigin(in Point2D point)
   public bool Equals(Axis2D other)
-  public bool IsCoaxial(in Axis2D other, double angularTolerance, double linearTolerance)
-  public bool IsNormal(in Axis2D other, double angularTolerance)
-  public bool IsOpposite(in Axis2D other, double angularTolerance)
-  public bool IsParallel(in Axis2D other, double angularTolerance)
-  public double AngleTo(in Axis2D other)
+  public bool IsCoaxial(in Axis2D other, Angle angularTolerance, double linearTolerance)
+  public bool IsNormal(in Axis2D other, Angle angularTolerance)
+  public bool IsOpposite(in Axis2D other, Angle angularTolerance)
+  public bool IsParallel(in Axis2D other, Angle angularTolerance)
   public override bool Equals(object? obj)
   public override int GetHashCode()
   public override string ToString()
@@ -288,11 +319,12 @@ public readonly struct Kerf.Geometry.Axis3D : IEquatable<Axis3D>
   public static Axis3D XAxis { get; }
   public static Axis3D YAxis { get; }
   public static Axis3D ZAxis { get; }
+  public Angle AngleTo(in Axis3D other)
   public Axis3D Mirrored(in Axis3D axis)
   public Axis3D Mirrored(in Frame3D frame)
   public Axis3D Mirrored(in Point3D point)
   public Axis3D Reversed()
-  public Axis3D Rotated(in Axis3D axis, double angle)
+  public Axis3D Rotated(in Axis3D axis, Angle angle)
   public Axis3D Scaled(double factor, in Point3D center)
   public Axis3D Transformed(in Transform3D transform)
   public Axis3D Translated(in Point3D point1, in Point3D point2)
@@ -300,11 +332,10 @@ public readonly struct Kerf.Geometry.Axis3D : IEquatable<Axis3D>
   public Axis3D WithDirection(in Direction3D direction)
   public Axis3D WithOrigin(in Point3D point)
   public bool Equals(Axis3D other)
-  public bool IsCoaxial(in Axis3D other, double angularTolerance, double linearTolerance)
-  public bool IsNormal(in Axis3D other, double angularTolerance)
-  public bool IsOpposite(in Axis3D other, double angularTolerance)
-  public bool IsParallel(in Axis3D other, double angularTolerance)
-  public double AngleTo(in Axis3D other)
+  public bool IsCoaxial(in Axis3D other, Angle angularTolerance, double linearTolerance)
+  public bool IsNormal(in Axis3D other, Angle angularTolerance)
+  public bool IsOpposite(in Axis3D other, Angle angularTolerance)
+  public bool IsParallel(in Axis3D other, Angle angularTolerance)
   public override bool Equals(object? obj)
   public override int GetHashCode()
   public override string ToString()
@@ -347,7 +378,7 @@ public readonly struct Kerf.Geometry.Circle2D : IEquatable<Circle2D>
   public Circle2D Mirrored(in Axis2D axis)
   public Circle2D Mirrored(in Point2D point)
   public Circle2D Reversed()
-  public Circle2D Rotated(in Point2D point, double angle)
+  public Circle2D Rotated(in Point2D point, Angle angle)
   public Circle2D Scaled(double factor, in Point2D center)
   public Circle2D Transformed(in Transform2D transform)
   public Circle2D Translated(in Point2D point1, in Point2D point2)
@@ -381,7 +412,7 @@ public readonly struct Kerf.Geometry.Circle3D : IEquatable<Circle3D>
   public Circle3D Mirrored(in Axis3D axis)
   public Circle3D Mirrored(in Frame3D frame)
   public Circle3D Mirrored(in Point3D point)
-  public Circle3D Rotated(in Axis3D axis, double angle)
+  public Circle3D Rotated(in Axis3D axis, Angle angle)
   public Circle3D Scaled(double factor, in Point3D center)
   public Circle3D Transformed(in Transform3D transform)
   public Circle3D Translated(in Point3D point1, in Point3D point2)
@@ -401,7 +432,8 @@ public readonly struct Kerf.Geometry.Circle3D : IEquatable<Circle3D>
   public static bool op_Inequality(in Circle3D left, in Circle3D right)
 public readonly struct Kerf.Geometry.Cone3D : IEquatable<Cone3D>
   public Cone3D()
-  public Cone3D(in CoordinateSystem coordinateSystem, double angle, double radius)
+  public Cone3D(in CoordinateSystem coordinateSystem, Angle angle, double radius)
+  public Angle SemiAngle { get; }
   public Axis3D Axis { get; }
   public Axis3D XAxis { get; }
   public Axis3D YAxis { get; }
@@ -410,11 +442,10 @@ public readonly struct Kerf.Geometry.Cone3D : IEquatable<Cone3D>
   public Point3D Origin { get; }
   public bool IsRightHanded { get; }
   public double ReferenceRadius { get; }
-  public double SemiAngle { get; }
   public Cone3D Mirrored(in Axis3D axis)
   public Cone3D Mirrored(in Frame3D frame)
   public Cone3D Mirrored(in Point3D point)
-  public Cone3D Rotated(in Axis3D axis, double angle)
+  public Cone3D Rotated(in Axis3D axis, Angle angle)
   public Cone3D Scaled(double factor, in Point3D center)
   public Cone3D Transformed(in Transform3D transform)
   public Cone3D Translated(in Point3D point1, in Point3D point2)
@@ -425,7 +456,7 @@ public readonly struct Kerf.Geometry.Cone3D : IEquatable<Cone3D>
   public Cone3D WithCoordinateSystem(in CoordinateSystem coordinateSystem)
   public Cone3D WithOrigin(in Point3D origin)
   public Cone3D WithRadius(double radius)
-  public Cone3D WithSemiAngle(double angle)
+  public Cone3D WithSemiAngle(Angle angle)
   public bool Equals(Cone3D other)
   public override bool Equals(object? obj)
   public override int GetHashCode()
@@ -454,10 +485,11 @@ public readonly struct Kerf.Geometry.CoordinateSystem : IEquatable<CoordinateSys
   public Point3D Origin { get; }
   public bool IsRightHanded { get; }
   public static CoordinateSystem World { get; }
+  public Angle AngleTo(in CoordinateSystem other)
   public CoordinateSystem Mirrored(in Axis3D axis)
   public CoordinateSystem Mirrored(in Frame3D frame)
   public CoordinateSystem Mirrored(in Point3D point)
-  public CoordinateSystem Rotated(in Axis3D axis, double angle)
+  public CoordinateSystem Rotated(in Axis3D axis, Angle angle)
   public CoordinateSystem Scaled(double factor, in Point3D center)
   public CoordinateSystem Transformed(in Transform3D transform)
   public CoordinateSystem Translated(in Point3D point1, in Point3D point2)
@@ -471,9 +503,8 @@ public readonly struct Kerf.Geometry.CoordinateSystem : IEquatable<CoordinateSys
   public CoordinateSystem YReversed()
   public CoordinateSystem ZReversed()
   public bool Equals(CoordinateSystem other)
-  public bool IsCoplanar(in Axis3D axis, double linearTolerance, double angularTolerance)
-  public bool IsCoplanar(in CoordinateSystem other, double linearTolerance, double angularTolerance)
-  public double AngleTo(in CoordinateSystem other)
+  public bool IsCoplanar(in Axis3D axis, double linearTolerance, Angle angularTolerance)
+  public bool IsCoplanar(in CoordinateSystem other, double linearTolerance, Angle angularTolerance)
   public override bool Equals(object? obj)
   public override int GetHashCode()
   public override string ToString()
@@ -526,7 +557,7 @@ public readonly struct Kerf.Geometry.Cylinder3D : IEquatable<Cylinder3D>
   public Cylinder3D Mirrored(in Axis3D axis)
   public Cylinder3D Mirrored(in Frame3D frame)
   public Cylinder3D Mirrored(in Point3D point)
-  public Cylinder3D Rotated(in Axis3D axis, double angle)
+  public Cylinder3D Rotated(in Axis3D axis, Angle angle)
   public Cylinder3D Scaled(double factor, in Point3D center)
   public Cylinder3D Transformed(in Transform3D transform)
   public Cylinder3D Translated(in Point3D point1, in Point3D point2)
@@ -552,20 +583,20 @@ public readonly struct Kerf.Geometry.Direction2D : IEquatable<Direction2D>
   public double Y { get; }
   public static Direction2D UnitX { get; }
   public static Direction2D UnitY { get; }
+  public Angle AngleTo(in Direction2D other)
   public Direction2D Mirrored(in Axis2D axis)
   public Direction2D Mirrored(in Direction2D direction)
   public Direction2D Reversed()
-  public Direction2D Rotated(double angle)
+  public Direction2D Rotated(Angle angle)
   public Direction2D Transformed(in Transform2D transform)
   public Direction2D WithX(double x)
   public Direction2D WithY(double y)
   public Vector2D ToVector()
   public bool Equals(Direction2D other)
-  public bool IsEqual(in Direction2D other, double angularTolerance)
-  public bool IsNormal(in Direction2D other, double angularTolerance)
-  public bool IsOpposite(in Direction2D other, double angularTolerance)
-  public bool IsParallel(in Direction2D other, double angularTolerance)
-  public double AngleTo(in Direction2D other)
+  public bool IsEqual(in Direction2D other, Angle angularTolerance)
+  public bool IsNormal(in Direction2D other, Angle angularTolerance)
+  public bool IsOpposite(in Direction2D other, Angle angularTolerance)
+  public bool IsParallel(in Direction2D other, Angle angularTolerance)
   public double Cross(in Direction2D right)
   public double Dot(in Direction2D other)
   public override bool Equals(object? obj)
@@ -587,13 +618,15 @@ public readonly struct Kerf.Geometry.Direction3D : IEquatable<Direction3D>
   public static Direction3D UnitX { get; }
   public static Direction3D UnitY { get; }
   public static Direction3D UnitZ { get; }
+  public Angle AngleTo(in Direction3D other)
+  public Angle SignedAngleTo(in Direction3D other, in Direction3D reference)
   public Direction3D Cross(in Direction3D right)
   public Direction3D CrossOfCross(in Direction3D first, in Direction3D second)
   public Direction3D Mirrored(in Axis3D axis)
   public Direction3D Mirrored(in Direction3D direction)
   public Direction3D Mirrored(in Frame3D frame)
   public Direction3D Reversed()
-  public Direction3D Rotated(in Axis3D axis, double angle)
+  public Direction3D Rotated(in Axis3D axis, Angle angle)
   public Direction3D Transformed(in Transform3D transform)
   public Direction3D WithX(double x)
   public Direction3D WithY(double y)
@@ -601,14 +634,12 @@ public readonly struct Kerf.Geometry.Direction3D : IEquatable<Direction3D>
   public Vector3 ToVector3()
   public Vector3D ToVector()
   public bool Equals(Direction3D other)
-  public bool IsEqual(in Direction3D other, double angularTolerance)
-  public bool IsNormal(in Direction3D other, double angularTolerance)
-  public bool IsOpposite(in Direction3D other, double angularTolerance)
-  public bool IsParallel(in Direction3D other, double angularTolerance)
-  public double AngleTo(in Direction3D other)
+  public bool IsEqual(in Direction3D other, Angle angularTolerance)
+  public bool IsNormal(in Direction3D other, Angle angularTolerance)
+  public bool IsOpposite(in Direction3D other, Angle angularTolerance)
+  public bool IsParallel(in Direction3D other, Angle angularTolerance)
   public double Dot(in Direction3D other)
   public double ScalarTripleProduct(in Direction3D first, in Direction3D second)
-  public double SignedAngleTo(in Direction3D other, in Direction3D reference)
   public override bool Equals(object? obj)
   public override int GetHashCode()
   public override string ToString()
@@ -643,7 +674,7 @@ public readonly struct Kerf.Geometry.Ellipse2D : IEquatable<Ellipse2D>
   public Ellipse2D Mirrored(in Axis2D axis)
   public Ellipse2D Mirrored(in Point2D point)
   public Ellipse2D Reversed()
-  public Ellipse2D Rotated(in Point2D point, double angle)
+  public Ellipse2D Rotated(in Point2D point, Angle angle)
   public Ellipse2D Scaled(double factor, in Point2D center)
   public Ellipse2D Transformed(in Transform2D transform)
   public Ellipse2D Translated(in Point2D point1, in Point2D point2)
@@ -682,7 +713,7 @@ public readonly struct Kerf.Geometry.Ellipse3D : IEquatable<Ellipse3D>
   public Ellipse3D Mirrored(in Axis3D axis)
   public Ellipse3D Mirrored(in Frame3D frame)
   public Ellipse3D Mirrored(in Point3D point)
-  public Ellipse3D Rotated(in Axis3D axis, double angle)
+  public Ellipse3D Rotated(in Axis3D axis, Angle angle)
   public Ellipse3D Scaled(double factor, in Point3D center)
   public Ellipse3D Transformed(in Transform3D transform)
   public Ellipse3D Translated(in Point3D point1, in Point3D point2)
@@ -738,7 +769,7 @@ public readonly struct Kerf.Geometry.Frame2D : IEquatable<Frame2D>
   public static Frame2D World { get; }
   public Frame2D Mirrored(in Axis2D axis)
   public Frame2D Mirrored(in Point2D point)
-  public Frame2D Rotated(in Point2D point, double angle)
+  public Frame2D Rotated(in Point2D point, Angle angle)
   public Frame2D Scaled(double factor, in Point2D center)
   public Frame2D Transformed(in Transform2D transform)
   public Frame2D Translated(in Point2D point1, in Point2D point2)
@@ -767,10 +798,11 @@ public readonly struct Kerf.Geometry.Frame3D : IEquatable<Frame3D>
   public static Frame3D World { get; }
   public static Frame3D YZ { get; }
   public static Frame3D ZX { get; }
+  public Angle AngleTo(in Frame3D other)
   public Frame3D Mirrored(in Axis3D axis)
   public Frame3D Mirrored(in Frame3D frame)
   public Frame3D Mirrored(in Point3D point)
-  public Frame3D Rotated(in Axis3D axis, double angle)
+  public Frame3D Rotated(in Axis3D axis, Angle angle)
   public Frame3D Scaled(double factor, in Point3D center)
   public Frame3D Transformed(in Transform3D transform)
   public Frame3D Translated(in Point3D point1, in Point3D point2)
@@ -781,9 +813,8 @@ public readonly struct Kerf.Geometry.Frame3D : IEquatable<Frame3D>
   public Frame3D WithXDirection(in Direction3D xDirection)
   public Frame3D WithYDirection(in Direction3D yDirection)
   public bool Equals(Frame3D other)
-  public bool IsCoplanar(in Axis3D axis, double linearTolerance, double angularTolerance)
-  public bool IsCoplanar(in Frame3D other, double linearTolerance, double angularTolerance)
-  public double AngleTo(in Frame3D other)
+  public bool IsCoplanar(in Axis3D axis, double linearTolerance, Angle angularTolerance)
+  public bool IsCoplanar(in Frame3D other, double linearTolerance, Angle angularTolerance)
   public override bool Equals(object? obj)
   public override int GetHashCode()
   public override string ToString()
@@ -878,7 +909,7 @@ public readonly struct Kerf.Geometry.Hyperbola2D : IEquatable<Hyperbola2D>
   public Hyperbola2D Mirrored(in Point2D point)
   public Hyperbola2D OtherBranch()
   public Hyperbola2D Reversed()
-  public Hyperbola2D Rotated(in Point2D point, double angle)
+  public Hyperbola2D Rotated(in Point2D point, Angle angle)
   public Hyperbola2D Scaled(double factor, in Point2D center)
   public Hyperbola2D Transformed(in Transform2D transform)
   public Hyperbola2D Translated(in Point2D point1, in Point2D point2)
@@ -921,7 +952,7 @@ public readonly struct Kerf.Geometry.Hyperbola3D : IEquatable<Hyperbola3D>
   public Hyperbola3D Mirrored(in Frame3D frame)
   public Hyperbola3D Mirrored(in Point3D point)
   public Hyperbola3D OtherBranch()
-  public Hyperbola3D Rotated(in Axis3D axis, double angle)
+  public Hyperbola3D Rotated(in Axis3D axis, Angle angle)
   public Hyperbola3D Scaled(double factor, in Point3D center)
   public Hyperbola3D Transformed(in Transform3D transform)
   public Hyperbola3D Translated(in Point3D point1, in Point3D point2)
@@ -961,11 +992,12 @@ public readonly struct Kerf.Geometry.Line2D : IEquatable<Line2D>
   public Axis2D Axis { get; }
   public Direction2D Direction { get; }
   public Point2D Origin { get; }
+  public Angle AngleTo(in Line2D other)
   public Line2D Mirrored(in Axis2D axis)
   public Line2D Mirrored(in Point2D point)
   public Line2D PerpendicularThrough(in Point2D point)
   public Line2D Reversed()
-  public Line2D Rotated(in Point2D point, double angle)
+  public Line2D Rotated(in Point2D point, Angle angle)
   public Line2D Scaled(double factor, in Point2D center)
   public Line2D Transformed(in Transform2D transform)
   public Line2D Translated(in Point2D point1, in Point2D point2)
@@ -975,7 +1007,6 @@ public readonly struct Kerf.Geometry.Line2D : IEquatable<Line2D>
   public Line2D WithOrigin(in Point2D point)
   public bool Contains(in Point2D point, double linearTolerance)
   public bool Equals(Line2D other)
-  public double AngleTo(in Line2D other)
   public double DistanceSquaredTo(in Line2D other)
   public double DistanceSquaredTo(in Point2D point)
   public double DistanceTo(in Line2D other)
@@ -993,12 +1024,13 @@ public readonly struct Kerf.Geometry.Line3D : IEquatable<Line3D>
   public Axis3D Axis { get; }
   public Direction3D Direction { get; }
   public Point3D Origin { get; }
+  public Angle AngleTo(in Line3D other)
   public Line3D Mirrored(in Axis3D axis)
   public Line3D Mirrored(in Frame3D frame)
   public Line3D Mirrored(in Point3D point)
   public Line3D PerpendicularThrough(in Point3D point)
   public Line3D Reversed()
-  public Line3D Rotated(in Axis3D axis, double angle)
+  public Line3D Rotated(in Axis3D axis, Angle angle)
   public Line3D Scaled(double factor, in Point3D center)
   public Line3D Transformed(in Transform3D transform)
   public Line3D Translated(in Point3D point1, in Point3D point2)
@@ -1008,7 +1040,6 @@ public readonly struct Kerf.Geometry.Line3D : IEquatable<Line3D>
   public Line3D WithOrigin(in Point3D point)
   public bool Contains(in Point3D point, double linearTolerance)
   public bool Equals(Line3D other)
-  public double AngleTo(in Line3D other)
   public double DistanceSquaredTo(in Line3D other)
   public double DistanceSquaredTo(in Point3D point)
   public double DistanceTo(in Line3D other)
@@ -1087,7 +1118,7 @@ public readonly struct Kerf.Geometry.Parabola2D : IEquatable<Parabola2D>
   public Parabola2D Mirrored(in Axis2D axis)
   public Parabola2D Mirrored(in Point2D point)
   public Parabola2D Reversed()
-  public Parabola2D Rotated(in Point2D point, double angle)
+  public Parabola2D Rotated(in Point2D point, Angle angle)
   public Parabola2D Scaled(double factor, in Point2D center)
   public Parabola2D Transformed(in Transform2D transform)
   public Parabola2D Translated(in Point2D point1, in Point2D point2)
@@ -1119,7 +1150,7 @@ public readonly struct Kerf.Geometry.Parabola3D : IEquatable<Parabola3D>
   public Parabola3D Mirrored(in Axis3D axis)
   public Parabola3D Mirrored(in Frame3D frame)
   public Parabola3D Mirrored(in Point3D point)
-  public Parabola3D Rotated(in Axis3D axis, double angle)
+  public Parabola3D Rotated(in Axis3D axis, Angle angle)
   public Parabola3D Scaled(double factor, in Point3D center)
   public Parabola3D Transformed(in Transform3D transform)
   public Parabola3D Translated(in Point3D point1, in Point3D point2)
@@ -1148,7 +1179,7 @@ public readonly struct Kerf.Geometry.Plane3D : IEquatable<Plane3D>
   public Plane3D Mirrored(in Axis3D axis)
   public Plane3D Mirrored(in Frame3D frame)
   public Plane3D Mirrored(in Point3D point)
-  public Plane3D Rotated(in Axis3D axis, double angle)
+  public Plane3D Rotated(in Axis3D axis, Angle angle)
   public Plane3D Scaled(double factor, in Point3D center)
   public Plane3D Transformed(in Transform3D transform)
   public Plane3D Translated(in Point3D point1, in Point3D point2)
@@ -1158,7 +1189,7 @@ public readonly struct Kerf.Geometry.Plane3D : IEquatable<Plane3D>
   public Plane3D WithAxis(in Axis3D axis)
   public Plane3D WithCoordinateSystem(in CoordinateSystem coordinateSystem)
   public Plane3D WithOrigin(in Point3D origin)
-  public bool Contains(in Line3D line, double linearTolerance, double angularTolerance)
+  public bool Contains(in Line3D line, double linearTolerance, Angle angularTolerance)
   public bool Contains(in Point3D point, double linearTolerance)
   public bool Equals(Plane3D other)
   public double DistanceSquaredTo(in Line3D line)
@@ -1183,7 +1214,7 @@ public readonly struct Kerf.Geometry.Point2D : IEquatable<Point2D>
   public static Point2D Origin { get; }
   public Point2D Mirrored(in Axis2D axis)
   public Point2D Mirrored(in Point2D point)
-  public Point2D Rotated(in Point2D point, double angle)
+  public Point2D Rotated(in Point2D point, Angle angle)
   public Point2D Scaled(double factor, in Point2D center)
   public Point2D Transformed(in Transform2D transform)
   public Point2D Translated(in Point2D point1, in Point2D point2)
@@ -1213,7 +1244,7 @@ public readonly struct Kerf.Geometry.Point3D : IEquatable<Point3D>, IGeometry
   public Point3D Mirrored(in Axis3D axis)
   public Point3D Mirrored(in Frame3D frame)
   public Point3D Mirrored(in Point3D point)
-  public Point3D Rotated(in Axis3D axis, double angle)
+  public Point3D Rotated(in Axis3D axis, Angle angle)
   public Point3D Scaled(double factor, in Point3D center)
   public Point3D Transformed(in Transform3D transform)
   public Point3D Translated(in Point3D point1, in Point3D point2)
@@ -1270,7 +1301,7 @@ public readonly struct Kerf.Geometry.Sphere3D : IEquatable<Sphere3D>
   public Sphere3D Mirrored(in Axis3D axis)
   public Sphere3D Mirrored(in Frame3D frame)
   public Sphere3D Mirrored(in Point3D point)
-  public Sphere3D Rotated(in Axis3D axis, double angle)
+  public Sphere3D Rotated(in Axis3D axis, Angle angle)
   public Sphere3D Scaled(double factor, in Point3D center)
   public Sphere3D Transformed(in Transform3D transform)
   public Sphere3D Translated(in Point3D point1, in Point3D point2)
@@ -1319,9 +1350,9 @@ public readonly record struct Kerf.Geometry.SurfacePoint : IEquatable<SurfacePoi
   public double U { get; init; }
   public double V { get; init; }
 public static class Kerf.Geometry.Tolerances
-  public const double Angular = 1E-12
   public const double Infinite = 2E+100
   public const double Linear = 1E-07
+  public static Angle Angular { get; }
   public static double Approximation { get; }
   public static double Intersection { get; }
   public static double Parametric { get; }
@@ -1341,7 +1372,7 @@ public readonly struct Kerf.Geometry.Torus3D : IEquatable<Torus3D>
   public Torus3D Mirrored(in Axis3D axis)
   public Torus3D Mirrored(in Frame3D frame)
   public Torus3D Mirrored(in Point3D point)
-  public Torus3D Rotated(in Axis3D axis, double angle)
+  public Torus3D Rotated(in Axis3D axis, Angle angle)
   public Torus3D Scaled(double factor, in Point3D center)
   public Torus3D Transformed(in Transform3D transform)
   public Torus3D Translated(in Point3D point1, in Point3D point2)
@@ -1363,10 +1394,10 @@ public readonly struct Kerf.Geometry.Torus3D : IEquatable<Torus3D>
 public readonly struct Kerf.Geometry.Transform2D : IEquatable<Transform2D>
   public Transform2D()
   public Transform2D(in Transform3D transform)
+  public Angle RotationAngle { get; }
   public TransformForm Form { get; }
   public Vector2D TranslationPart { get; }
   public bool IsNegative { get; }
-  public double RotationAngle { get; }
   public double ScaleFactor { get; }
   public static Transform2D Identity { get; }
   public Transform2D Inverted()
@@ -1377,7 +1408,7 @@ public readonly struct Kerf.Geometry.Transform2D : IEquatable<Transform2D>
   public Transform2D WithChangeOfCoordinates(in Axis2D from, in Axis2D to)
   public Transform2D WithMirror(in Axis2D axis)
   public Transform2D WithMirror(in Point2D point)
-  public Transform2D WithRotation(in Point2D point, double angle)
+  public Transform2D WithRotation(in Point2D point, Angle angle)
   public Transform2D WithScale(in Point2D point, double factor)
   public Transform2D WithScaleFactor(double factor)
   public Transform2D WithTranslation(in Point2D point1, in Point2D point2)
@@ -1395,7 +1426,7 @@ public readonly struct Kerf.Geometry.Transform2D : IEquatable<Transform2D>
   public static Transform2D FromValues(double a11, double a12, double a13, double a21, double a22, double a23)
   public static Transform2D Mirror(in Axis2D axis)
   public static Transform2D Mirror(in Point2D point)
-  public static Transform2D Rotation(in Point2D point, double angle)
+  public static Transform2D Rotation(in Point2D point, Angle angle)
   public static Transform2D Scale(in Point2D point, double factor)
   public static Transform2D Translation(in Point2D point1, in Point2D point2)
   public static Transform2D Translation(in Vector2D vector)
@@ -1413,7 +1444,7 @@ public readonly struct Kerf.Geometry.Transform3D : IEquatable<Transform3D>
   public bool IsNegative { get; }
   public double ScaleFactor { get; }
   public static Transform3D Identity { get; }
-  public (double Alpha, double Beta, double Gamma) ToEulerAngles(EulerSequence sequence)
+  public (Angle Alpha, Angle Beta, Angle Gamma) ToEulerAngles(EulerSequence sequence)
   public (double X, double Y, double Z, double W) ToQuaternion()
   public Matrix4x4 ToMatrix4x4()
   public Transform3D Inverted()
@@ -1427,7 +1458,7 @@ public readonly struct Kerf.Geometry.Transform3D : IEquatable<Transform3D>
   public Transform3D WithMirror(in Frame3D frame)
   public Transform3D WithMirror(in Point3D point)
   public Transform3D WithMoveBetween(in CoordinateSystem from, in CoordinateSystem to)
-  public Transform3D WithRotation(in Axis3D axis, double angle)
+  public Transform3D WithRotation(in Axis3D axis, Angle angle)
   public Transform3D WithScale(in Point3D point, double factor)
   public Transform3D WithScaleFactor(double factor)
   public Transform3D WithTranslation(in Point3D point1, in Point3D point2)
@@ -1447,8 +1478,8 @@ public readonly struct Kerf.Geometry.Transform3D : IEquatable<Transform3D>
   public static Transform3D Mirror(in Frame3D frame)
   public static Transform3D Mirror(in Point3D point)
   public static Transform3D MoveBetween(in CoordinateSystem from, in CoordinateSystem to)
-  public static Transform3D Rotation(EulerSequence sequence, double alpha, double beta, double gamma)
-  public static Transform3D Rotation(in Axis3D axis, double angle)
+  public static Transform3D Rotation(EulerSequence sequence, Angle alpha, Angle beta, Angle gamma)
+  public static Transform3D Rotation(in Axis3D axis, Angle angle)
   public static Transform3D Scale(in Point3D point, double factor)
   public static Transform3D Translation(in Point3D point1, in Point3D point2)
   public static Transform3D Translation(in Vector3D vector)
@@ -1477,6 +1508,7 @@ public readonly struct Kerf.Geometry.Vector2D : IEquatable<Vector2D>
   public static Vector2D UnitX { get; }
   public static Vector2D UnitY { get; }
   public static Vector2D Zero { get; }
+  public Angle AngleTo(in Vector2D other)
   public Vector2 ToVector2()
   public Vector2D Added(in Vector2D other)
   public Vector2D Divided(double scalar)
@@ -1486,18 +1518,17 @@ public readonly struct Kerf.Geometry.Vector2D : IEquatable<Vector2D>
   public Vector2D Normalized()
   public Vector2D Perpendicular()
   public Vector2D Reversed()
-  public Vector2D Rotated(double angle)
+  public Vector2D Rotated(Angle angle)
   public Vector2D Scaled(double factor)
   public Vector2D Subtracted(in Vector2D right)
   public Vector2D Transformed(in Transform2D transform)
   public Vector2D WithX(double x)
   public Vector2D WithY(double y)
   public bool Equals(Vector2D other)
-  public bool IsEqual(in Vector2D other, double linearTolerance, double angularTolerance)
-  public bool IsNormal(in Vector2D other, double angularTolerance)
-  public bool IsOpposite(in Vector2D other, double angularTolerance)
-  public bool IsParallel(in Vector2D other, double angularTolerance)
-  public double AngleTo(in Vector2D other)
+  public bool IsEqual(in Vector2D other, double linearTolerance, Angle angularTolerance)
+  public bool IsNormal(in Vector2D other, Angle angularTolerance)
+  public bool IsOpposite(in Vector2D other, Angle angularTolerance)
+  public bool IsParallel(in Vector2D other, Angle angularTolerance)
   public double Cross(in Vector2D right)
   public double CrossMagnitude(in Vector2D right)
   public double CrossMagnitudeSquared(in Vector2D right)
@@ -1533,6 +1564,8 @@ public readonly struct Kerf.Geometry.Vector3D : IEquatable<Vector3D>
   public static Vector3D UnitY { get; }
   public static Vector3D UnitZ { get; }
   public static Vector3D Zero { get; }
+  public Angle AngleTo(in Vector3D other)
+  public Angle SignedAngleTo(in Vector3D other, in Vector3D reference)
   public Vector3 ToVector3()
   public Vector3D Added(in Vector3D other)
   public Vector3D Cross(in Vector3D right)
@@ -1544,7 +1577,7 @@ public readonly struct Kerf.Geometry.Vector3D : IEquatable<Vector3D>
   public Vector3D Multiplied(double scalar)
   public Vector3D Normalized()
   public Vector3D Reversed()
-  public Vector3D Rotated(in Axis3D axis, double angle)
+  public Vector3D Rotated(in Axis3D axis, Angle angle)
   public Vector3D Scaled(double factor)
   public Vector3D Subtracted(in Vector3D right)
   public Vector3D Transformed(in Transform3D transformation)
@@ -1552,16 +1585,14 @@ public readonly struct Kerf.Geometry.Vector3D : IEquatable<Vector3D>
   public Vector3D WithY(double y)
   public Vector3D WithZ(double z)
   public bool Equals(Vector3D other)
-  public bool IsEqual(in Vector3D other, double linearTolerance, double angularTolerance)
-  public bool IsNormal(in Vector3D other, double angularTolerance)
-  public bool IsOpposite(in Vector3D other, double angularTolerance)
-  public bool IsParallel(in Vector3D other, double angularTolerance)
-  public double AngleTo(in Vector3D other)
+  public bool IsEqual(in Vector3D other, double linearTolerance, Angle angularTolerance)
+  public bool IsNormal(in Vector3D other, Angle angularTolerance)
+  public bool IsOpposite(in Vector3D other, Angle angularTolerance)
+  public bool IsParallel(in Vector3D other, Angle angularTolerance)
   public double CrossMagnitude(in Vector3D right)
   public double CrossMagnitudeSquared(in Vector3D right)
   public double Dot(in Vector3D other)
   public double ScalarTripleProduct(in Vector3D first, in Vector3D second)
-  public double SignedAngleTo(in Vector3D other, in Vector3D reference)
   public override bool Equals(object? obj)
   public override int GetHashCode()
   public override string ToString()
@@ -1751,11 +1782,11 @@ public sealed record Kerf.Construction.FillConstraint : IEquatable<FillConstrain
   public bool IsBoundary { get; init; }
 public sealed record Kerf.Construction.FillOptions : IEquatable<FillOptions>
   public FillOptions()
+  public Angle AngularTolerance { get; init; }
   public Face? InitialSurface { get; init; }
   public ImmutableArray<Point3D> Points { get; init; }
   public bool Anisotropic { get; init; }
   public bool CheckResult { get; init; }
-  public double AngularTolerance { get; init; }
   public double CurvatureTolerance { get; init; }
   public double Tolerance2D { get; init; }
   public double Tolerance3D { get; init; }
@@ -1788,10 +1819,10 @@ public static class Kerf.Construction.Primitives
   public static Result<ShapeWithHistory<Solid>> Box(Point3D corner1, Point3D corner2)
   public static Result<ShapeWithHistory<Solid>> Box(double xSize, double ySize, double zSize)
   public static Result<ShapeWithHistory<Solid>> Box(double xSize, double ySize, double zSize, in Frame3D frame)
-  public static Result<ShapeWithHistory<Solid>> Cone(double bottomRadius, double topRadius, double height, double sweepAngle = 6.283185307179586)
-  public static Result<ShapeWithHistory<Solid>> Cone(double bottomRadius, double topRadius, double height, in Frame3D frame, double sweepAngle = 6.283185307179586)
-  public static Result<ShapeWithHistory<Solid>> Cylinder(double radius, double height, double sweepAngle = 6.283185307179586)
-  public static Result<ShapeWithHistory<Solid>> Cylinder(double radius, double height, in Frame3D frame, double sweepAngle = 6.283185307179586)
+  public static Result<ShapeWithHistory<Solid>> Cone(double bottomRadius, double topRadius, double height, Angle? sweepAngle = default)
+  public static Result<ShapeWithHistory<Solid>> Cone(double bottomRadius, double topRadius, double height, in Frame3D frame, Angle? sweepAngle = default)
+  public static Result<ShapeWithHistory<Solid>> Cylinder(double radius, double height, Angle? sweepAngle = default)
+  public static Result<ShapeWithHistory<Solid>> Cylinder(double radius, double height, in Frame3D frame, Angle? sweepAngle = default)
   public static Result<ShapeWithHistory<Solid>> HalfSpace(Face boundary, Point3D inside)
   public static Result<ShapeWithHistory<Solid>> HalfSpace(Shell boundary, Point3D inside)
   public static Result<ShapeWithHistory<Solid>> Sphere(double radius, SphereOptions? options = default)
@@ -1801,7 +1832,7 @@ public static class Kerf.Construction.Primitives
   public static Result<ShapeWithHistory<Solid>> Wedge(double xSize, double ySize, double zSize, WedgeOptions options)
   public static Result<ShapeWithHistory<Solid>> Wedge(double xSize, double ySize, double zSize, WedgeOptions options, in Frame3D frame)
 public static class Kerf.Construction.ShapeFactory
-  public static Result<Edge> Arc(in Circle3D circle, double startAngle, double endAngle)
+  public static Result<Edge> Arc(in Circle3D circle, Angle startAngle, Angle endAngle)
   public static Result<Edge> Circle(in Circle3D circle)
   public static Result<Edge> Degenerate(Vertex vertex, Curve2D curve, Surface surface, Interval range, double tolerance = 1E-07)
   public static Result<Edge> FromCurve(Curve2D curve, Surface surface, Interval? range = default, bool computeCurve3D = true)
@@ -1835,9 +1866,9 @@ public static class Kerf.Construction.ShapeTransforms
   public static Result<ShapeWithHistory<Shape>> Transformed<TShape>(this TShape shape, in Transform3D transform, bool copyGeometry = false) where TShape : struct, IShape<TShape>
 public sealed record Kerf.Construction.SphereOptions : IEquatable<SphereOptions>
   public SphereOptions()
-  public double MaxLatitude { get; init; }
-  public double MinLatitude { get; init; }
-  public double SweepAngle { get; init; }
+  public Angle MaxLatitude { get; init; }
+  public Angle MinLatitude { get; init; }
+  public Angle SweepAngle { get; init; }
   public static SphereOptions Default { get; }
 public static class Kerf.Construction.Surfaces
   public static Result<ShapeWithHistory<Face>> Fill(IReadOnlyList<FillConstraint> boundaries, FillOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
@@ -1867,8 +1898,8 @@ public static class Kerf.Construction.Sweeps
   public static Result<ShapeWithHistory<Face>> Ruled(Edge first, Edge second)
   public static Result<ShapeWithHistory<Shape>> Extrude<TShape>(this TShape profile, Vector3D direction, ExtrudeOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
   public static Result<ShapeWithHistory<Shape>> Loft(IReadOnlyList<Shape> sections, LoftOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
-  public static Result<ShapeWithHistory<Shape>> Revolve<TShape>(this TShape profile, in Axis3D axis, double angle = 6.283185307179586, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
-  public static Result<ShapeWithHistory<Shape>> Revolve<TShape>(this TShape profile, in Axis3D axis, double angle, bool copyProfile, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
+  public static Result<ShapeWithHistory<Shape>> Revolve<TShape>(this TShape profile, in Axis3D axis, Angle angle, bool copyProfile, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
+  public static Result<ShapeWithHistory<Shape>> Revolve<TShape>(this TShape profile, in Axis3D axis, Angle? angle = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
   public static Result<ShapeWithHistory<Shape>> Sweep(IReadOnlyList<Shape> profiles, Wire path, SweepOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
   public static Result<ShapeWithHistory<Shape>> Sweep(Shape profile, Wire path, SweepOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
   public static Result<ShapeWithHistory<Shell>> Ruled(Wire first, Wire second)
@@ -1876,9 +1907,9 @@ public static class Kerf.Construction.Sweeps
   public static Result<Wire> Helix(in Frame3D frame, double radius, double pitch, double height, HelixOptions? options = default)
 public sealed record Kerf.Construction.TorusOptions : IEquatable<TorusOptions>
   public TorusOptions()
-  public double MajorAngle { get; init; }
-  public double MinorEndAngle { get; init; }
-  public double MinorStartAngle { get; init; }
+  public Angle MajorAngle { get; init; }
+  public Angle MinorEndAngle { get; init; }
+  public Angle MinorStartAngle { get; init; }
   public static TorusOptions Default { get; }
 public enum Kerf.Construction.TransitionMode
   Transformed = 0
@@ -1984,10 +2015,10 @@ public sealed record Kerf.Drawing.NoteLine : IEquatable<NoteLine>
   public string Text { get; init; }
 public sealed record Kerf.Drawing.NoteStyle : IEquatable<NoteStyle>
   public NoteStyle()
+  public Angle Rotation { get; init; }
   public Font Font { get; init; }
   public TextAlign HorizontalAlignment { get; init; }
   public TextAlign VerticalAlignment { get; init; }
-  public double Rotation { get; init; }
   public double Size { get; init; }
   public static NoteStyle Default { get; }
 public enum Kerf.Drawing.PageOrientation
@@ -2029,6 +2060,7 @@ public enum Kerf.Drawing.Projection
   Perspective = 1
 public sealed record Kerf.Drawing.RenderOptions : IEquatable<RenderOptions>
   public RenderOptions()
+  public Angle FeatureAngle { get; init; }
   public Color Background { get; init; }
   public Color EdgeColor { get; init; }
   public EdgeDisplay Edges { get; init; }
@@ -2037,7 +2069,6 @@ public sealed record Kerf.Drawing.RenderOptions : IEquatable<RenderOptions>
   public bool Parallel { get; init; }
   public double AmbientLight { get; init; }
   public double EdgeWidth { get; init; }
-  public double FeatureAngle { get; init; }
   public double Margin { get; init; }
   public double? Scale { get; init; }
   public int Height { get; init; }
@@ -2144,9 +2175,9 @@ public static class Kerf.Features.FeatureDiagnostics
   public static DiagnosticCode DraftFaceFailed { get; }
   public static DiagnosticCode Failed { get; }
 public static class Kerf.Features.FeatureOperations
-  public static Result<ShapeWithHistory<Shape>> Draft<TShape>(this TShape shape, IEnumerable<(Face Face, double Angle)> faces, Direction3D pullDirection, in Plane3D neutralPlane) where TShape : struct, IShape<TShape>
-  public static Result<ShapeWithHistory<Shape>> Draft<TShape>(this TShape shape, IEnumerable<Face> faces, Direction3D pullDirection, double angle, in Plane3D neutralPlane) where TShape : struct, IShape<TShape>
-  public static Result<ShapeWithHistory<Shape>> ExtrudeUntil<TShape>(this TShape shape, Face profile, Face sketchFace, double taper, ExtrudeUntilOptions options) where TShape : struct, IShape<TShape>
+  public static Result<ShapeWithHistory<Shape>> Draft<TShape>(this TShape shape, IEnumerable<(Face Face, Angle Angle)> faces, Direction3D pullDirection, in Plane3D neutralPlane) where TShape : struct, IShape<TShape>
+  public static Result<ShapeWithHistory<Shape>> Draft<TShape>(this TShape shape, IEnumerable<Face> faces, Direction3D pullDirection, Angle angle, in Plane3D neutralPlane) where TShape : struct, IShape<TShape>
+  public static Result<ShapeWithHistory<Shape>> ExtrudeUntil<TShape>(this TShape shape, Face profile, Face sketchFace, Angle taper, ExtrudeUntilOptions options) where TShape : struct, IShape<TShape>
   public static Result<ShapeWithHistory<Shape>> SplitFaces<TShape>(this TShape shape, IEnumerable<(Face Face, Shape Splitter)> splits) where TShape : struct, IShape<TShape>
   public static Result<SplitFacesResult> SplitAlong(Shape shape, IEnumerable<Edge> edges)
 public sealed record Kerf.Features.SplitFacesResult : IEquatable<SplitFacesResult>
@@ -2167,11 +2198,11 @@ public sealed record Kerf.Fillets.ChamferOptions : IEquatable<ChamferOptions>
   public bool CheckResult { get; init; }
   public static ChamferOptions Default { get; }
 public readonly record struct Kerf.Fillets.EdgeChamfer : IEquatable<EdgeChamfer>
-  public EdgeChamfer(Edge Edge, double Distance, double? SecondDistance = default, double? Angle = default, Face? ReferenceFace = default)
+  public EdgeChamfer(Edge Edge, double Distance, double? SecondDistance = default, Angle? Angle = default, Face? ReferenceFace = default)
+  public Angle? Angle { get; init; }
   public Edge Edge { get; init; }
   public Face? ReferenceFace { get; init; }
   public double Distance { get; init; }
-  public double? Angle { get; init; }
   public double? SecondDistance { get; init; }
 public readonly record struct Kerf.Fillets.EdgeFillet : IEquatable<EdgeFillet>
   public EdgeFillet(Edge Edge, double Radius, double? EndRadius = default)
@@ -2211,11 +2242,11 @@ public static class Kerf.Fillets.FilletOperations
   public static SizeBound? FilletRadiusBound<TShape>(this TShape shape, IEnumerable<Edge> edges) where TShape : struct, IShape<TShape>
 public sealed record Kerf.Fillets.FilletOptions : IEquatable<FilletOptions>
   public FilletOptions()
+  public Angle AngularTolerance { get; init; }
   public Continuity InternalContinuity { get; init; }
   public FilletSurfaceForm SurfaceForm { get; init; }
   public FilletTolerances Tolerances { get; init; }
   public bool CheckResult { get; init; }
-  public double AngularTolerance { get; init; }
   public static FilletOptions Default { get; }
 public enum Kerf.Fillets.FilletSurfaceForm
   Rational = 0
@@ -2223,7 +2254,7 @@ public enum Kerf.Fillets.FilletSurfaceForm
   Polynomial = 2
 public sealed record Kerf.Fillets.FilletTolerances : IEquatable<FilletTolerances>
   public FilletTolerances()
-  public double Angular { get; init; }
+  public Angle Angular { get; init; }
   public double Approximation2D { get; init; }
   public double Approximation3D { get; init; }
   public double Deflection { get; init; }
@@ -2239,11 +2270,11 @@ public enum Kerf.Fillets.TightCorners
   Refuse = 0
   Collapse = 1
 public sealed class Kerf.Fonts.Font
+  public Angle ItalicAngle { get; }
   public FontStyle Style { get; }
   public bool HasCubicOutlines { get; }
   public bool HasKerning { get; }
   public bool IsFixedPitch { get; }
-  public double ItalicAngle { get; }
   public int Ascender { get; }
   public int Descender { get; }
   public int FaceIndex { get; }
@@ -2332,11 +2363,11 @@ public enum Kerf.Fonts.TextAlign
   TopFirstLine = 5
 public sealed record Kerf.Fonts.TextOptions : IEquatable<TextOptions>
   public TextOptions()
+  public Angle Slant { get; init; }
   public TextAlign HorizontalAlignment { get; init; }
   public TextAlign VerticalAlignment { get; init; }
   public bool Kerning { get; init; }
   public bool SingleStroke { get; init; }
-  public double Slant { get; init; }
   public int TabSize { get; init; }
   public static TextOptions Default { get; }
 public static class Kerf.Fonts.TextShapes
@@ -2411,8 +2442,8 @@ public static class Kerf.Geometry.GeometryOperations
   public static Result<ImmutableArray<CurveCurveHit2D>> Intersect(this Curve2D curve, Curve2D other, double tolerance = 1E-06)
   public static Result<ImmutableArray<CurveCurveHit2D>> SelfIntersections(this Curve2D curve, double tolerance = 1E-06)
   public static Result<ImmutableArray<CurveSurfaceHit>> Intersect(this Curve3D curve, Surface surface)
-  public static Result<TrimmedCurve3D> Arc(in Circle3D circle, double startAngle, double endAngle, bool counterclockwise = true)
-  public static Result<TrimmedCurve3D> Arc(in Ellipse3D ellipse, double startAngle, double endAngle, bool counterclockwise = true)
+  public static Result<TrimmedCurve3D> Arc(in Circle3D circle, Angle startAngle, Angle endAngle, bool counterclockwise = true)
+  public static Result<TrimmedCurve3D> Arc(in Ellipse3D ellipse, Angle startAngle, Angle endAngle, bool counterclockwise = true)
   public static Result<TrimmedCurve3D> Arc(in Hyperbola3D hyperbola, double start, double end, bool counterclockwise = true)
   public static Result<TrimmedCurve3D> Arc(in Parabola3D parabola, double start, double end, bool counterclockwise = true)
   public static Result<TrimmedCurve3D> ArcFromTangent(Point3D start, Vector3D tangent, Point3D end)
@@ -2467,8 +2498,8 @@ public static class Kerf.Geometry.Tangents2D
   public static Result<ImmutableArray<TangentCircle2D>> CirclesCenteredAt(TangentTarget2D target, Point2D center, double tolerance = 1E-07)
   public static Result<ImmutableArray<TangentCircle2D>> CirclesCenteredOn(TangentTarget2D first, TangentTarget2D second, Curve2D locus, Interval? locusRange = default, double tolerance = 1E-07)
   public static Result<ImmutableArray<TangentCircle2D>> CirclesCenteredOn(TangentTarget2D target, Curve2D locus, double radius, Interval? locusRange = default, double tolerance = 1E-07)
-  public static Result<ImmutableArray<TangentLine2D>> Lines(TangentTarget2D first, TangentTarget2D second, double angularTolerance = 1E-12)
-  public static Result<ImmutableArray<TangentLine2D>> LinesAtAngle(TangentTarget2D target, Line2D reference, double angle, double angularTolerance = 1E-12)
+  public static Result<ImmutableArray<TangentLine2D>> Lines(TangentTarget2D first, TangentTarget2D second, Angle? angularTolerance = default)
+  public static Result<ImmutableArray<TangentLine2D>> LinesAtAngle(TangentTarget2D target, Line2D reference, Angle angle, Angle? angularTolerance = default)
 public sealed record Kerf.Healing.BSplineApproximationOptions : IEquatable<BSplineApproximationOptions>
   public BSplineApproximationOptions()
   public Continuity Continuity2D { get; init; }
@@ -2537,12 +2568,12 @@ public readonly record struct Kerf.Healing.ShapeProblem : IEquatable<ShapeProble
   public string Message { get; init; }
 public sealed record Kerf.Healing.SimplifyOptions : IEquatable<SimplifyOptions>
   public SimplifyOptions()
+  public Angle AngularTolerance { get; init; }
   public bool AllowInternalEdges { get; init; }
   public bool CheckResult { get; init; }
   public bool ConcatBSplines { get; init; }
   public bool MergeEdges { get; init; }
   public bool MergeFaces { get; init; }
-  public double AngularTolerance { get; init; }
   public double LinearTolerance { get; init; }
   public static SimplifyOptions Default { get; }
 public sealed record Kerf.Healing.ValidationOptions : IEquatable<ValidationOptions>
@@ -2692,11 +2723,11 @@ public static class Kerf.Meshing.MeshDiagnostics
   public static DiagnosticCode TooLarge { get; }
 public sealed record Kerf.Meshing.MeshOptions : IEquatable<MeshOptions>
   public MeshOptions()
+  public Angle? AngularDeflection { get; init; }
   public bool IncludeInternalVertices { get; init; }
   public bool IsRelative { get; init; }
   public bool Parallel { get; init; }
   public double MinSize { get; init; }
-  public double? AngularDeflection { get; init; }
   public double? EdgeDeflection { get; init; }
   public double? LinearDeflection { get; init; }
   public long MaxTriangles { get; init; }
@@ -3075,18 +3106,18 @@ public abstract class Kerf.Geometry.ConicCurve3D : Curve3D
   public ConicCurve3D WithOrigin(in Point3D point)
 public sealed class Kerf.Geometry.ConicalSurface : ElementarySurface
   public ConicalSurface(in Cone3D cone)
-  public ConicalSurface(in CoordinateSystem coordinateSystem, double angle, double radius)
+  public ConicalSurface(in CoordinateSystem coordinateSystem, Angle angle, double radius)
+  public Angle SemiAngle { get; }
   public Cone3D Cone { get; }
   public Point3D Apex { get; }
   public double ReferenceRadius { get; }
-  public double SemiAngle { get; }
   public sealed override bool IsUClosed { get; }
   public sealed override bool IsUPeriodic { get; }
   public sealed override bool IsVClosed { get; }
   public sealed override bool IsVPeriodic { get; }
   public ConicalSurface WithCone(in Cone3D cone)
   public ConicalSurface WithRadius(double radius)
-  public ConicalSurface WithSemiAngle(double angle)
+  public ConicalSurface WithSemiAngle(Angle angle)
   public sealed override Curve3D UIsoCurve(double u)
   public sealed override Curve3D VIsoCurve(double v)
   public sealed override Geometry3D Copy()
@@ -3207,7 +3238,7 @@ public sealed class Kerf.Geometry.ExtrusionSurface : SweptSurface
 public abstract class Kerf.Geometry.Geometry2D
   public Geometry2D Mirrored(in Axis2D axis)
   public Geometry2D Mirrored(in Point2D point)
-  public Geometry2D Rotated(in Point2D point, double angle)
+  public Geometry2D Rotated(in Point2D point, Angle angle)
   public Geometry2D Scaled(double factor, in Point2D center)
   public Geometry2D Transformed(in Transform2D transform)
   public Geometry2D Translated(in Point2D point1, in Point2D point2)
@@ -3217,7 +3248,7 @@ public abstract class Kerf.Geometry.Geometry3D
   public Geometry3D Mirrored(in Axis3D axis)
   public Geometry3D Mirrored(in Frame3D frame)
   public Geometry3D Mirrored(in Point3D point)
-  public Geometry3D Rotated(in Axis3D axis, double angle)
+  public Geometry3D Rotated(in Axis3D axis, Angle angle)
   public Geometry3D Scaled(double factor, in Point3D center)
   public Geometry3D Transformed(in Transform3D transform)
   public Geometry3D Translated(in Point3D point1, in Point3D point2)
@@ -3660,7 +3691,7 @@ public sealed class Kerf.Topology.EdgeCurve
   public bool IsPeriodic { get; }
   public double Length { get; }
   public double Period { get; }
-  public Continuity ContinuityWith(EdgeCurve other, double parameter, double otherU, double linearTolerance = 1E-07, double angularTolerance = 1E-12)
+  public Continuity ContinuityWith(EdgeCurve other, double parameter, double otherU, double linearTolerance = 1E-07, Angle? angularTolerance = default)
   public CurveDerivatives Derivatives(double parameter, int order)
   public ImmutableArray<double> Discretize(double deflection)
   public Point3D Evaluate(double parameter)

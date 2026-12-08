@@ -193,7 +193,7 @@ public class Poly_TriangulationTest
         {
             // each vertex normal points away from the centre, along the vertex
             Direction3D anExpected = new(aTri.Node(i).XYZ());
-            Assert.True(aTri.Normal(i).IsEqual(anExpected, 1e-6), $"node {i}");
+            Assert.True(aTri.Normal(i).IsEqual(anExpected, Angle.FromRadians(1e-6)), $"node {i}");
         }
     }
 
@@ -421,7 +421,7 @@ public class Poly_TriangulationTest
 
         // an accurate box with a rotation ignores the cache
         var aRot = new Transform3D();
-        aRot = aRot.WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Math.PI / 2);
+        aRot = aRot.WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(Math.PI / 2));
         var anAccurate = new Box();
         aTri.MinMax(ref anAccurate, aRot, true);
         Assert.Equal(-1.0, anAccurate.Get().Xmin, 1e-12);

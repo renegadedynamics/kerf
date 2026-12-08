@@ -72,7 +72,7 @@ internal static class TimingSketches
             if (i > 0)
             {
                 sketch = sketch.Coincident($"join{i}", $"l{i - 1}.end", $"l{i}.start")
-                               .Angle($"turn{i}", $"l{i - 1}", $"l{i}", i % 2 == 0 ? -60 : 60);
+                               .Angle($"turn{i}", $"l{i - 1}", $"l{i}", Angle.FromDegrees(i % 2 == 0 ? -60 : 60));
             }
 
             sketch = i % 4 == 3 ? sketch.Equal($"len{i}", $"l{i - 1}", $"l{i}") : sketch.Length($"len{i}", $"l{i}", 10 + i % 3);
@@ -180,7 +180,7 @@ internal static class TimingSketches
                            .Tangent($"ta{i}", $"line{i}.end", $"arc{i}.{toLine}").Tangent($"tb{i}", $"arc{i}.{toNext}", $"line{next}.start");
             sketch = i == 0 ? sketch.Radius("round", "arc0", rho) : sketch.Equal($"er{i}", "arc0", $"arc{i}");
             if (i < corners - 1)
-                sketch = sketch.Angle($"turn{i}", $"line{i}", $"line{next}", turnsLeft ? left : -right);
+                sketch = sketch.Angle($"turn{i}", $"line{i}", $"line{next}", Angle.FromDegrees(turnsLeft ? left : -right));
             if (i == 0)
                 sketch = sketch.Length("side", "line0", side);
             else if (i != corners / 3 && i != 2 * corners / 3)

@@ -68,8 +68,8 @@ internal abstract class AxisPlacement : Geometry3D
         return copy;
     }
 
-    /// <summary>The angle, in [0, PI], between the main directions of this and Other.</summary>
-    public double Angle(AxisPlacement other) => _axis.AngleTo(other.Axis());
+    /// <summary>The angle, from 0° to 180°, between the main directions of this and Other.</summary>
+    public double Angle(AxisPlacement other) => _axis.AngleRadiansTo(other.Axis());
 
     /// <summary>The main axis (origin, main direction).</summary>
     public Axis3D Axis() => _axis;

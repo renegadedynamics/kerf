@@ -559,7 +559,7 @@ internal sealed class FillingMultiLine : Function
                 {
                     Vector2D axis = new(theU.Circle().XAxis.Direction);
                     Vector2D d12d = theBis.DN(theBis.FirstParameter(), 1);
-                    double ang = axis.AngleTo(d12d);
+                    double ang = axis.AngleRadiansTo(d12d);
                     if (!theU.Circle().IsCounterclockwise)
                     {
                         ang = -ang;

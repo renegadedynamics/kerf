@@ -156,7 +156,7 @@ public class Geom2d_AxisPlacementTest
         AxisPlacement2 anAP =
             new AxisPlacement2(new Point2D(1.0, 0.0), new Direction2D(1.0, 0.0));
 
-        Transform2D aTrsf = new Transform2D().WithRotation(new Point2D(0.0, 0.0), M_PI / 2.0);
+        Transform2D aTrsf = new Transform2D().WithRotation(new Point2D(0.0, 0.0), Angle.FromRadians(M_PI / 2.0));
         anAP.Transform(aTrsf);
 
         Assert.Equal(0.0, anAP.Location().X, global::Kerf.Engine.Foundation.Precision.Confusion());

@@ -387,7 +387,7 @@ internal static class SpecialPoints
 
         Xyz[] tgILine = new Xyz[2];
         int nbTangent = !isIsoChoosen
-                             ? GetTangentToIntLineForCone(cone.SemiAngle, tgPlaneZ.Divided(Math.Sqrt(sqModTg)),
+                             ? GetTangentToIntLineForCone(cone.SemiAngle.Radians, tgPlaneZ.Divided(Math.Sqrt(sqModTg)),
                                                           tgILine)
                              : 0;
 
@@ -573,7 +573,7 @@ internal static class SpecialPoints
         {
             Cone3D co = qSurf.Cone();
             double radius = co.ReferenceRadius;
-            double semiAngle = co.SemiAngle;
+            double semiAngle = co.SemiAngle.Radians;
             vquad = -radius / Math.Sin(semiAngle);
         }
         else

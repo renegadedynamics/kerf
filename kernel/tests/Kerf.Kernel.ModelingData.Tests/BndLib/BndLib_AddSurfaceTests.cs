@@ -111,7 +111,7 @@ public class BndLib_AddSurfaceTest
     public void Cone_Full()
     {
         // Create a conical surface
-        ConicalSurface aCone = new(Ax3(0.0, 0.0, 0.0, 0.0, 0.0, 1.0), M_PI / 4.0, 2.0);
+        ConicalSurface aCone = new(Ax3(0.0, 0.0, 0.0, 0.0, 0.0, 1.0), Angle.FromRadians(M_PI / 4.0), 2.0);
         SurfaceAdaptor aSurf = new(aCone);
         Box aBox = new();
         double aTol = 0.0;

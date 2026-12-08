@@ -971,7 +971,7 @@ internal class EdgeEdge
         Direction3D d1 = l1.Direction;
         Direction3D d2 = l2.Direction;
 
-        double angle = d1.AngleTo(d2);
+        double angle = d1.AngleRadiansTo(d2);
         bool isCoincide = angle < global::Kerf.Engine.Foundation.Precision.Angular();
         if (isCoincide)
         {
@@ -1177,13 +1177,13 @@ internal class EdgeEdge
             {
                 if (bSmall_11_21 && bSmall_12_22)
                 {
-                    angle1 = v11.AngleTo(v21);
-                    angle2 = v12.AngleTo(v22);
+                    angle1 = v11.AngleRadiansTo(v21);
+                    angle2 = v12.AngleRadiansTo(v22);
                 }
                 else
                 {
-                    angle1 = v11.AngleTo(v22);
-                    angle2 = v12.AngleTo(v21);
+                    angle1 = v11.AngleRadiansTo(v22);
+                    angle2 = v12.AngleRadiansTo(v21);
                 }
             }
             //
@@ -1673,7 +1673,7 @@ internal class EdgeEdge
             if (v1.Magnitude > Constants.Resolution() && v2.Magnitude > Constants.Resolution())
             {
                 Direction3D d1 = new(v1), d2 = new(v2);
-                defl += d1.AngleTo(d2);
+                defl += d1.AngleRadiansTo(d2);
             }
             v1 = v2;
         }

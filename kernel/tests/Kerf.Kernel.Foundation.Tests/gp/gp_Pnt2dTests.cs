@@ -100,7 +100,7 @@ public class gp_Pnt2dTests
     {
         Point2D aPnt = new(1.0, 0.0);
         Point2D aCenter = new(0.0, 0.0);
-        Point2D aResult = aPnt.Rotated(aCenter, M_PI_2);
+        Point2D aResult = aPnt.Rotated(aCenter, Angle.FromRadians(M_PI_2));
         Assert.Equal(0.0, aResult.X, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(1.0, aResult.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
     }

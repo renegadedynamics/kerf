@@ -130,14 +130,14 @@ public class GeomLibTests
                         out double aZGap);
         Assert.Equal(2.0 / Math.Sqrt(2.0), aBary.X, 1e-12);
         Assert.Equal(0.5, aBary.Y, 1e-12);
-        Assert.True(aX.IsParallel(new Direction3D(1, 0, 1), 1e-9));
-        Assert.True(aY.IsParallel(new Direction3D(0, 1, 0), 1e-9));
+        Assert.True(aX.IsParallel(new Direction3D(1, 0, 1), Angle.FromRadians(1e-9)));
+        Assert.True(aY.IsParallel(new Direction3D(0, 1, 0), Angle.FromRadians(1e-9)));
         Assert.True(aXGap > aYGap);
         Assert.Equal(0.0, aZGap, 1e-7);
 
         global::Kerf.Engine.Geometry.Library.GeomLib.AxeOfInertia(aPoints, out Frame3D anAxe, out bool anIsSingular);
         Assert.False(anIsSingular);
-        Assert.True(anAxe.ZDirection.IsParallel(new Direction3D(-1, 0, 1), 1e-9));
+        Assert.True(anAxe.ZDirection.IsParallel(new Direction3D(-1, 0, 1), Angle.FromRadians(1e-9)));
 
         // Points on a line are singular
         NCollection_Array1<Point3D> aLine = new(1, 5);
@@ -147,7 +147,7 @@ public class GeomLibTests
         }
         global::Kerf.Engine.Geometry.Library.GeomLib.AxeOfInertia(aLine, out Frame3D aLineAxe, out bool aLineSingular);
         Assert.True(aLineSingular);
-        Assert.True(aLineAxe.XDirection.IsParallel(new Direction3D(1, 2, 0), 1e-9));
+        Assert.True(aLineAxe.XDirection.IsParallel(new Direction3D(1, 2, 0), Angle.FromRadians(1e-9)));
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -213,7 +213,7 @@ public class GeomLibTests
     public void GTransform_TrsfAndAffinity()
     {
         CircleCurve2D aCircle = new(new Axis2D(new Point2D(1, 0), new Direction2D(1, 0)), 2.0);
-        GeneralTransform2D aRotation = new(new Transform2D().WithRotation(new Point2D(0, 0), 0.3));
+        GeneralTransform2D aRotation = new(new Transform2D().WithRotation(new Point2D(0, 0), Angle.FromRadians(0.3)));
         Assert.IsType<CircleCurve2D>(global::Kerf.Engine.Geometry.Library.GeomLib.GTransform(aCircle, aRotation));
 
         GeneralTransform2D anAffinity = GeneralTransform2D.ScaleAlong(new Axis2D(new Point2D(0, 0), new Direction2D(1, 0)), 0.5);
@@ -413,9 +413,9 @@ public class GeomLibTests
         Assert.True(aRes.Value(aRes.FirstParameter).IsEqual(P1, 1e-12));
         Assert.True(aRes.Value(aRes.LastParameter).IsEqual(P2, 1e-12));
         aRes.D1(aRes.FirstParameter, out _, out Vector3D aD1);
-        Assert.True(aD1.IsParallel(T1, 1e-9));
+        Assert.True(aD1.IsParallel(T1, Angle.FromRadians(1e-9)));
         aRes.D1(aRes.LastParameter, out _, out Vector3D aD2);
-        Assert.True(aD2.IsParallel(T2, 1e-9));
+        Assert.True(aD2.IsParallel(T2, Angle.FromRadians(1e-9)));
         Assert.True(aCurve.Pole(1).IsEqual(new Point3D(1, Math.Sin(1), 0.3 * Math.Cos(2)), 0.0));
     }
 
@@ -574,16 +574,16 @@ public class GeomLibTests
     {
         Direction3D aNorm = new();
         Assert.Equal(0, global::Kerf.Engine.Geometry.Library.GeomLib.NormEstim(new PlaneSurface(new CoordinateSystem()), new Point2D(1, 2), 1e-7, ref aNorm));
-        Assert.True(aNorm.IsEqual(new Direction3D(0, 0, 1), 1e-15));
+        Assert.True(aNorm.IsEqual(new Direction3D(0, 0, 1), Angle.FromRadians(1e-15)));
 
         // The pole of a sphere: from D2
         SphericalSurface aSphere = new(new CoordinateSystem(), 2.0);
         aNorm = new Direction3D(1, 0, 0);
         Assert.Equal(1, global::Kerf.Engine.Geometry.Library.GeomLib.NormEstim(aSphere, new Point2D(0.3, Math.PI / 2), 1e-7, ref aNorm));
-        Assert.True(aNorm.IsParallel(new Direction3D(0, 0, 1), 1e-6));
+        Assert.True(aNorm.IsParallel(new Direction3D(0, 0, 1), Angle.FromRadians(1e-6)));
 
         // The apex of a cone: no normal; the result is left unchanged
-        ConicalSurface aCone = new(new CoordinateSystem(), 0.5, 1.0);
+        ConicalSurface aCone = new(new CoordinateSystem(), Angle.FromRadians(0.5), 1.0);
         double anApexV = -1.0 / Math.Sin(0.5);
         aNorm = new Direction3D(1, 0, 0);
         Assert.True(global::Kerf.Engine.Geometry.Library.GeomLib.NormEstim(aCone, new Point2D(0.3, anApexV), 1e-7, ref aNorm) >= 2);
@@ -600,7 +600,7 @@ public class GeomLibTests
         global::Kerf.Engine.Geometry.Library.GeomLib.IsClosed(new TrimmedSurface(new CylindricalSurface(new CoordinateSystem(), 1), 0, 3, 0, 1),
                          1e-7, out aU, out aV);
         Assert.False(aU || aV);
-        global::Kerf.Engine.Geometry.Library.GeomLib.IsClosed(new ConicalSurface(new CoordinateSystem(), 0.3, 1), 1e-7, out aU, out aV);
+        global::Kerf.Engine.Geometry.Library.GeomLib.IsClosed(new ConicalSurface(new CoordinateSystem(), Angle.FromRadians(0.3), 1), 1e-7, out aU, out aV);
         Assert.True(aU && !aV);
         global::Kerf.Engine.Geometry.Library.GeomLib.IsClosed(new SphericalSurface(new CoordinateSystem(), 1), 1e-7, out aU, out aV);
         Assert.True(aU && !aV);

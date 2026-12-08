@@ -594,7 +594,7 @@ internal sealed class WireExplorer
                                     }
                                 }
                                 Vector2D eDir = new Vector2D(pEb, pEe);
-                                dfCurAngle = Math.Abs(eDir.AngleTo(eRefDir));
+                                dfCurAngle = Math.Abs(eDir.AngleRadiansTo(eRefDir));
                             }
 
                             if (dfCurAngle <= dfMinAngle)

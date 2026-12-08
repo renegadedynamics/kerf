@@ -698,7 +698,7 @@ internal class BeanFaceIntersector
                     return false;
             }
 
-            double angle = dir.AngleTo(surfPlane.Axis.Direction);
+            double angle = dir.AngleRadiansTo(surfPlane.Axis.Direction);
             if (angle > global::Kerf.Engine.Foundation.Precision.Angular())
             {
                 return false;
@@ -736,7 +736,7 @@ internal class BeanFaceIntersector
             {
                 Circle3D circle = _curve.Circle();
 
-                double angle = cylDir.AngleTo(circle.Axis.Direction);
+                double angle = cylDir.AngleRadiansTo(circle.Axis.Direction);
                 if (angle > global::Kerf.Engine.Foundation.Precision.Angular())
                 {
                     return false;
@@ -854,7 +854,7 @@ internal class BeanFaceIntersector
         //
         dl = l.Axis.Direction;
         dp = p.CoordinateSystem.ZDirection;
-        angle = Math.Abs(M_PI_2 - dl.AngleTo(dp));
+        angle = Math.Abs(M_PI_2 - dl.AngleRadiansTo(dp));
         //
         dt = IntersectionTools.ComputeIntRange(_beanTolerance, _faceTolerance, angle);
         //

@@ -164,7 +164,7 @@ internal sealed class HiddenLineCurve
                         Direction3D d3 = d1.Cross(Constants.DZ());
                         Direction3D d2 = BCurveTool.Circle(_curve).XAxis.Direction;
                         d2 = d2.Transformed(Proj().Transformation());
-                        _ox = d3.SignedAngleTo(d2, d1);
+                        _ox = d3.SignedAngleRadiansTo(d2, d1);
                     }
                 }
                 break;

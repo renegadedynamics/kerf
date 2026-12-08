@@ -3,6 +3,9 @@ namespace Kerf.Sketching.Tests;
 /// <summary>Solving and comparing, for the tests.</summary>
 internal static class TestSupport
 {
+    /// <summary>A measure as the number the solver holds: an angle's degrees, or a distance's millimetres.</summary>
+    internal static double Number(this SketchMeasure measure) => measure.Angle is { } angle ? angle.Degrees : measure.Distance!.Value;
+
     /// <summary>The solution of a sketch that must solve.</summary>
     public static SketchSolution Solved(ConstrainedSketch sketch)
     {
@@ -69,7 +72,7 @@ internal static class TestSupport
         foreach (var r in solution.Residuals.OrderBy(r => r.Id, StringComparer.Ordinal))
             bits.Add(BitConverter.DoubleToInt64Bits(r.Residual));
         foreach (var d in solution.DrivenValues.OrderBy(d => d.Id, StringComparer.Ordinal))
-            bits.Add(BitConverter.DoubleToInt64Bits(d.Value));
+            bits.Add(BitConverter.DoubleToInt64Bits(d.Number()));
         bits.Add(solution.Iterations);
         return [.. bits];
 

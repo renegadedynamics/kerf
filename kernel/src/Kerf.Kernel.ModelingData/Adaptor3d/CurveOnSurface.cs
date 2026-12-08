@@ -1505,7 +1505,7 @@ internal class CurveOnSurface : CurveAdaptorBase
                         Cone3D cone = _surface.Cone();
                         Point2D p = _curve.Line().Origin;
                         CoordinateSystem axis = cone.CoordinateSystem;
-                        _circ = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(axis, cone.ReferenceRadius, cone.SemiAngle, p.Y);
+                        _circ = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(axis, cone.ReferenceRadius, cone.SemiAngle.Radians, p.Y);
                         Direction3D dRev = axis.XDirection.Cross(axis.YDirection);
                         Axis3D axeRev = new Axis3D(axis.Origin, dRev);
                         _circ = _circ.Rotated(axeRev, p.X);
@@ -1581,7 +1581,7 @@ internal class CurveOnSurface : CurveAdaptorBase
                         _type = global::Kerf.Geometry.CurveKind.Line;
                         Cone3D cone = _surface.Cone();
                         Point2D p = _curve.Line().Origin;
-                        _lin = global::Kerf.Engine.Geometry.ElSLib.ConeUIso(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle, p.X);
+                        _lin = global::Kerf.Engine.Geometry.ElSLib.ConeUIso(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle.Radians, p.X);
                         Vector3D tr = new Vector3D(_lin.Direction);
                         tr = tr.Multiplied(p.Y);
                         _lin = _lin.Translated(tr);

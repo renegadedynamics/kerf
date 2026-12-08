@@ -85,7 +85,7 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
     [
         ("plane", () => new PlaneSurface(Frame)),
         ("cylinder", () => new CylindricalSurface(Frame, 5)),
-        ("cone", () => new ConicalSurface(Frame, 0.3, 5)),
+        ("cone", () => new ConicalSurface(Frame, Angle.FromRadians(0.3), 5)),
         ("sphere", () => new SphericalSurface(Frame, 5)),
         ("torus", () => FaceBoundaryBoxTests.TiltedTorus()),
         ("bspline", () => KnotOverhangBoxTests.Make(KnotOverhangBoxTests.Kind.Open)),
@@ -232,7 +232,7 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
         Transform3D.Mirror(new Frame3D(new Point3D(0.5, -1, 2), new Direction3D(0.3, 0.2, 1), new Direction3D(1, 0, -0.3)));
 
     private static readonly Placement Located =
-        new(new Transform3D().WithRotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(1, 1, 0.3)), 0.7).WithTranslation(new Vector3D(17, -4, 9)));
+        new(new Transform3D().WithRotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(1, 1, 0.3)), Angle.FromRadians(0.7)).WithTranslation(new Vector3D(17, -4, 9)));
 
     // One kind's faces: one inside its bounds, and one past each finite end of each direction that isn't periodic
     private static IEnumerable<SweepCase> FacesOf(string name, Func<Surface> make)
@@ -286,7 +286,7 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
         // sheet, 2d from the equivalent's: the frame's variants sweep both readings
         foreach (double offset in new[] { 0.5, -0.5 })
         {
-            Func<Surface> cone = () => new OffsetSurface(new ConicalSurface(axisFrame, 0.3, 5), offset);
+            Func<Surface> cone = () => new OffsetSurface(new ConicalSurface(axisFrame, Angle.FromRadians(0.3), 5), offset);
             foreach (var (where, rect) in new[] { ("across its apex", (0.3, 1.5, -18.0123, -16.0123)), ("off its apex", (0.3, 1.5, -15.0, -13.0)),
                                                   ("past its apex", (0.3, 1.5, -21.0, -19.0)) })
             {

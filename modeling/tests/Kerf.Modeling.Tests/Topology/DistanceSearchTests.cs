@@ -11,7 +11,7 @@ public class DistanceSearchTests
 
     private static Solid Repro() =>
         Solid.Revolve(Wire.Make([Edge.MakeBSpline(Poles, [0, 0, 0, 0, 0.5, 1, 1, 1, 1], 3, [1, 20, 1, 20, 1]),
-                                 Edge.MakeLine(new Point3D(0, 0, 6), new Point3D(0, 0, 0))]), 360, Axis.Z);
+                                 Edge.MakeLine(new Point3D(0, 0, 6), new Point3D(0, 0, 0))]), Angle.FromDegrees(360), Axis.Z);
 
     // The least distance from (rho, z) to the profile in the point's meridian plane: scanned finely, then each sample less
     // than its neighbours refined by golden sections

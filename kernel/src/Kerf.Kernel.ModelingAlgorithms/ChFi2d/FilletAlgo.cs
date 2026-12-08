@@ -705,7 +705,7 @@ internal sealed class FilletAlgo
 
         circle.D1(param1, out point1, out Vector3D circleDir);
 
-        if ((circleDir.AngleTo(dir) > M_PI / 2.0) ? !isOut : isOut)
+        if ((circleDir.AngleRadiansTo(dir) > M_PI / 2.0) ? !isOut : isOut)
         {
             start = nearest.GetParam();
         }
@@ -737,7 +737,7 @@ internal sealed class FilletAlgo
 
         circle.D1(param2, out point2, out circleDir);
 
-        if ((circleDir.AngleTo(dir) > M_PI / 2.0) ? isOut : !isOut)
+        if ((circleDir.AngleRadiansTo(dir) > M_PI / 2.0) ? isOut : !isOut)
         {
             start = nearest.GetParam2();
         }

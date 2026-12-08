@@ -437,7 +437,7 @@ internal static class GeomStepRecorder
             Point3D p = new Point3D(v[i + 1], v[i + 2], v[i + 3]);
             switch ((int)v[i])
             {
-                case 1: t = t.WithRotation(new Axis3D(p, new Direction3D(v[i + 4], v[i + 5], v[i + 6])), v[i + 7]); break;
+                case 1: t = t.WithRotation(new Axis3D(p, new Direction3D(v[i + 4], v[i + 5], v[i + 6])), Angle.FromRadians(v[i + 7])); break;
                 case 2: t = t.WithTranslation(new Vector3D(v[i + 1], v[i + 2], v[i + 3])); break;
                 case 3: t = t.WithScale(p, v[i + 7]); break;
                 default: t = t.WithMirror(p); break;

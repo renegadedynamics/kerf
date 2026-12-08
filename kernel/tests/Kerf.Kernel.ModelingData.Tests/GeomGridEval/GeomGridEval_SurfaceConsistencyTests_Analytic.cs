@@ -262,7 +262,7 @@ public class GeomGridEval_AnalyticSurfaceConsistencyTest
                 {
                     anAng = 0.3;
                 }
-                ConicalSurface aS = new(RandomAx3(theRnd), anAng, aRef);
+                ConicalSurface aS = new(RandomAx3(theRnd), Angle.FromRadians(anAng), aRef);
                 return ("Cone", aS, new ConeGrid(aS));
             }
             case 4:

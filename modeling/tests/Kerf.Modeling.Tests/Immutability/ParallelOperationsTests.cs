@@ -66,7 +66,7 @@ public class ParallelOperationsTests
         var text = new StringBuilder();
         byte[] brep = Written(s => Exporters3D.ExportBrep(part, s));
         text.Append("brep ").Append(Hash(brep)).Append(" volume ").Append(part.Volume.ToString("R")).Append('\n');
-        var mesh = part.Shape.Mesh(new MeshOptions { LinearDeflection = 0.05, AngularDeflection = 0.3 }).Value;
+        var mesh = part.Shape.Mesh(new MeshOptions { LinearDeflection = 0.05, AngularDeflection = Angle.FromRadians(0.3) }).Value;
         text.Append("mesh ").Append(Hash(MemoryMarshalBytes(mesh.NodePositions.ToArray()))).Append(' ').Append(mesh.TriangleCount).Append('\n');
         byte[] step = Written(s => Exporters3D.ExportStep(part, s, Step));
         text.Append("step ").Append(Hash(step)).Append('\n');

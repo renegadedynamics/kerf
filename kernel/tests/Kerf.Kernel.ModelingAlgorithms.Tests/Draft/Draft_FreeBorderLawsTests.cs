@@ -115,7 +115,7 @@ public class Draft_FreeBorderLawsTests
         Shape aCup = Without(aCylinder, f => Tool.Surface(f) is PlaneSurface && AllAt(f, 10));
         Shape aResult = Drafted(aCup, Faces(aCup).Where(f => Tool.Surface(f) is CylindricalSurface), 5, theNeutral);
         ConicalSurface aCone = Assert.IsType<ConicalSurface>(Faces(aResult).Select(f => Tool.Surface(f)).Single(s => s is not PlaneSurface));
-        Assert.Equal(5 * Math.PI / 180, Math.Abs(aCone.SemiAngle), 1e-12);
+        Assert.Equal(5 * Math.PI / 180, Math.Abs(aCone.SemiAngle.Radians), 1e-12);
         // radius 5 at the neutral plane, smaller by tan(a) per unit above it, larger below
         double Radius(double z) => 5 - ((z - theNeutral) * Math.Tan(5 * Math.PI / 180));
         foreach (Shape anE in BRepOffset_MakeOffsetTests.SubShapes(aResult, ShapeKind.Edge))
@@ -137,7 +137,7 @@ public class Draft_FreeBorderLawsTests
         ConicalSurface aCone = Assert.IsType<ConicalSurface>(Tool.Surface(Faces(aResult).Single()));
         Assert.Equal(5, aCone.ReferenceRadius, 1e-9);
         Assert.Equal(0, aCone.CoordinateSystem.Origin.Z, 1e-9);
-        Assert.Equal(5 * Math.PI / 180, Math.Abs(aCone.SemiAngle), 1e-12);
+        Assert.Equal(5 * Math.PI / 180, Math.Abs(aCone.SemiAngle.Radians), 1e-12);
     }
 
     [Fact]
@@ -148,7 +148,7 @@ public class Draft_FreeBorderLawsTests
         Shape aCup = Without(aCone, f => Tool.Surface(f) is PlaneSurface && AllAt(f, 10));
         Shape aResult = Drafted(aCup, Faces(aCup).Where(f => Tool.Surface(f) is ConicalSurface), 5, 0);
         ConicalSurface aNew = Assert.IsType<ConicalSurface>(Faces(aResult).Select(f => Tool.Surface(f)).Single(s => s is not PlaneSurface));
-        Assert.Equal(5 * Math.PI / 180, Math.Abs(aNew.SemiAngle), 1e-12);
+        Assert.Equal(5 * Math.PI / 180, Math.Abs(aNew.SemiAngle.Radians), 1e-12);
         Assert.Equal(5, aNew.ReferenceRadius, 1e-9);
         Assert.Equal(0, aNew.CoordinateSystem.Origin.Z, 1e-9);
     }

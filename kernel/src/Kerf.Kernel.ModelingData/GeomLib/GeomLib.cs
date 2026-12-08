@@ -1654,7 +1654,7 @@ internal static partial class GeomLib
                         // Attention to cases where the segment given by the poles
                         // is opposite to the direction of the derivative
                         // Example: Certain portions of torus.
-                        if ((oldN > tgtol) && (curT.AngleTo(oldT) > 2))
+                        if ((oldN > tgtol) && (curT.AngleRadiansTo(oldT) > 2))
                         {
                             ok = false;
                         }
@@ -1684,7 +1684,7 @@ internal static partial class GeomLib
                         // Attention to cases where the segment given by the poles
                         // is opposite to the direction of the derivative
                         // Example: Certain portions of torus.
-                        if ((oldN > tgtol) && (curT.AngleTo(oldT) > 2))
+                        if ((oldN > tgtol) && (curT.AngleRadiansTo(oldT) > 2))
                         {
                             ok = false;
                         }

@@ -62,8 +62,11 @@ public readonly partial struct Line3D : IEquatable<Line3D>
     /// <summary>The axis the line is positioned by, which gives its location and sense.</summary>
     public readonly Axis3D Axis => _pos;
 
-    /// <summary>The angle between the directions of the two lines, in [0, PI].</summary>
-    public readonly double AngleTo(in Line3D other) => _pos.Direction.AngleTo(other._pos.Direction);
+    /// <summary>The angle between the directions of the two lines, from 0° to 180°.</summary>
+    public readonly Angle AngleTo(in Line3D other) => _pos.Direction.AngleTo(other._pos.Direction);
+
+    /// <summary><see cref="AngleTo"/> as a number of radians, for the engine's own calls.</summary>
+    internal readonly double AngleRadiansTo(in Line3D other) => _pos.Direction.AngleRadiansTo(other._pos.Direction);
 
     /// <summary>True when <paramref name="point"/> is within <paramref name="linearTolerance"/> of it.</summary>
     public readonly bool Contains(in Point3D point, double linearTolerance) => DistanceTo(point) <= linearTolerance;
@@ -141,8 +144,12 @@ public readonly partial struct Line3D : IEquatable<Line3D>
         return new Line3D(pos);
     }
 
+    /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/>, anticlockwise looking against the axis's direction.</summary>
+    public readonly Line3D Rotated(in Axis3D axis, Angle angle)
+        => Rotated(axis, angle.Radians);
+
     /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/> radians, anticlockwise looking against the axis's direction.</summary>
-    public readonly Line3D Rotated(in Axis3D axis, double angle)
+    internal readonly Line3D Rotated(in Axis3D axis, double angle)
     {
         Axis3D pos = _pos;
         pos = pos.Rotated(axis, angle);

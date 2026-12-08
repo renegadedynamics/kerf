@@ -72,7 +72,7 @@ public class Geom2dBSplineCurveOracleTests(ITestOutputHelper output)
         double aF = theCurve.FirstParameter, aL = theCurve.LastParameter, h = 1e-6 * (aL - aF);
         var aAfter = new Vector2D(theCurve.Value(aF), theCurve.Value(aF + h));
         var aBefore = new Vector2D(theCurve.Value(aL - h), theCurve.Value(aL));
-        return Math.Abs(aBefore.AngleTo(aAfter));
+        return Math.Abs(aBefore.AngleTo(aAfter).Radians);
     }
 
     [Fact]

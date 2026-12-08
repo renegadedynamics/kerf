@@ -63,7 +63,7 @@ public class ForeignSelectionTests
     [Fact]
     public void A_draft_of_another_copys_faces_fails()
     {
-        Foreign(Draft(s_box, s_copy.Faces().NotParallelTo(Axis.Z), Plane.XY, 5),
+        Foreign(Draft(s_box, s_copy.Faces().NotParallelTo(Axis.Z), Plane.XY, Angle.FromDegrees(5)),
                 "The 4 faces to draft aren't the shape's own: they were taken from another shape, or from another copy of this one. Select them from the shape itself.",
                 4);
     }

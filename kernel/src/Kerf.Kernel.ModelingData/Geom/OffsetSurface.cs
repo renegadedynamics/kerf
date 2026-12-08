@@ -822,7 +822,7 @@ public sealed class OffsetSurface : Surface
             ConicalSurface c = (ConicalSurface)Base;
             CoordinateSystem anAxis = c.CoordinateSystem;
             double sign = anAxis.IsRightHanded ? 1.0 : -1.0;
-            double alpha = c.SemiAngle;
+            double alpha = c.SemiAngle.Radians;
             double cos = Math.Cos(alpha);
             double sin = Math.Sin(alpha);
             double aRadius = c.ReferenceRadius + sign * _offsetValue * cos;

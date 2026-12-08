@@ -1109,7 +1109,7 @@ internal sealed class TrimShellCorner
                         continue;
                     }
 
-                    double angle = pln.Axis.AngleTo(_axeOfBisPlane.Axis);
+                    double angle = pln.Axis.AngleRadiansTo(_axeOfBisPlane.Axis);
                     if (angle > M_PI / 2)
                     {
                         angle = M_PI - angle;
@@ -2509,7 +2509,7 @@ internal sealed class TrimShellCorner
                     Point3D lastPnt = bAcurve.Value(bAcurve.LastParameter());
                     Vector3D edgeVec = new(firstPnt, lastPnt);
                     Axis3D edgeAxis = new(firstPnt, new Direction3D(edgeVec));
-                    angle = edgeAxis.Direction.AngleTo(axis.Direction);
+                    angle = edgeAxis.Direction.AngleRadiansTo(axis.Direction);
                     if (angle > M_PI / 2)
                     {
                         angle = M_PI - angle;
@@ -2518,7 +2518,7 @@ internal sealed class TrimShellCorner
                 }
                 else
                 {
-                    angle = pln.Axis.AngleTo(axis);
+                    angle = pln.Axis.AngleRadiansTo(axis);
                     if (angle > M_PI / 2)
                     {
                         angle = M_PI - angle;

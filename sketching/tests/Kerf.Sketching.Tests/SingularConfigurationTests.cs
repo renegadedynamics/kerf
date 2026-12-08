@@ -188,7 +188,7 @@ public class SingularConfigurationTests
         var angles = new ConstrainedSketch()
             .Line("l1", new(0, 0), new(10, 0)).Line("l2", new(0, 0), new(8, 5)).Line("l3", new(0, 0), new(5, 8))
             .Fix("f", "l1").Coincident("k2", "l2.start", "l1.start").Coincident("k3", "l3.start", "l1.start")
-            .Angle("a12", "l1", "l2", 30).Angle("a23", "l2", "l3", 30).Angle("a13", "l1", "l3", 60).Length("n2", "l2", 10).Length("n3", "l3", 10).Solve();
+            .Angle("a12", "l1", "l2", Angle.FromDegrees(30)).Angle("a23", "l2", "l3", Angle.FromDegrees(30)).Angle("a13", "l1", "l3", Angle.FromDegrees(60)).Length("n2", "l2", 10).Length("n3", "l3", 10).Solve();
         Assert.Equal(0, angles.Value.DegreesOfFreedom);
         Assert.Equal(["a23", "a12", "a13"], Assert.Single(angles.Value.Diagnostics).Ids.AsEnumerable());
 

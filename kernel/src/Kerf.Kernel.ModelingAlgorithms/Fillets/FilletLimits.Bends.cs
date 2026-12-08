@@ -162,7 +162,7 @@ internal static partial class FilletLimits
     // the other where the faces are square, as a cylinder about the plane's normal is, where it's the length times the angle's tangent
     private static double? LengthOn(Neighbours neighbours, in EdgeChamfer spec, Face face, Face beside, bool isReference)
     {
-        if (spec.Angle is { } angle)
+        if (spec.Angle?.Radians is { } angle)
         {
             if (isReference)
             {
@@ -283,7 +283,7 @@ internal static partial class FilletLimits
     public static double? AtLimit(Fit? width, IReadOnlyList<Bend> bends, EdgeChamfer[] specs)
     {
         if (width is { Above: true } || bends.Any(static b => b.Above)
-            || specs.Any(s => s.Angle is not null || (s.SecondDistance is { } d2 && d2 != s.Distance) || s.Distance != specs[0].Distance))
+            || specs.Any(s => s.Angle?.Radians is not null || (s.SecondDistance is { } d2 && d2 != s.Distance) || s.Distance != specs[0].Distance))
         {
             return null;
         }
@@ -327,7 +327,7 @@ internal static partial class FilletLimits
         string most = limit.ToString("G12", CultureInfo.CurrentCulture);
         string asked = tightest.Asked.ToString("G6", CultureInfo.CurrentCulture);
         asked = asked == limit.ToString("G6", CultureInfo.CurrentCulture) ? tightest.Asked.ToString("G15", CultureInfo.CurrentCulture) : asked;
-        bool oneLength = specs.All(s => s.Angle is null && (s.SecondDistance is null || s.SecondDistance == s.Distance)) && specs.All(s => s.Distance == specs[0].Distance);
+        bool oneLength = specs.All(s => s.Angle?.Radians is null && (s.SecondDistance is null || s.SecondDistance == s.Distance)) && specs.All(s => s.Distance == specs[0].Distance);
         string length = oneLength ? $"with a length of {asked}" : $"with a length of {asked} on a face beside {them}";
         return Diagnostic.Error(FilletDiagnostics.TooLarge,
             $"The chamfer {length} is too large for {Edges(named)}: the most that fits is {most}, {what}, where its edge on that face {(tightest.IsCircle ? "closes to a point" : "comes to a cusp")}.")

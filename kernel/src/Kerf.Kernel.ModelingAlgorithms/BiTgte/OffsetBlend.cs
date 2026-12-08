@@ -264,7 +264,7 @@ internal sealed class OffsetBlend
                         Cone3D cone = s.Cone();
                         Point2D p = c.Line().Origin;
                         CoordinateSystem axis = cone.CoordinateSystem;
-                        Circle3D ci = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(axis, cone.ReferenceRadius, cone.SemiAngle, p.Y);
+                        Circle3D ci = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(axis, cone.ReferenceRadius, cone.SemiAngle.Radians, p.Y);
                         Direction3D dRev = axis.XDirection.Cross(axis.YDirection);
                         Axis3D axeRev = new(axis.Origin, dRev);
                         ci = ci.Rotated(axeRev, p.X);
@@ -338,7 +338,7 @@ internal sealed class OffsetBlend
                     {
                         Cone3D cone = s.Cone();
                         Point2D p = c.Line().Origin;
-                        Line3D l = global::Kerf.Engine.Geometry.ElSLib.ConeUIso(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle, p.X);
+                        Line3D l = global::Kerf.Engine.Geometry.ElSLib.ConeUIso(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle.Radians, p.X);
                         Vector3D tr = new(l.Direction);
                         tr = tr.Multiplied(p.Y);
                         l = l.Translated(tr);

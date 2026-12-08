@@ -40,7 +40,7 @@ public class Fillet2DSmallSizeSweepTests(ITestOutputHelper output)
         var circle = new Circle3D(new Frame3D(centre, normal, x), r);
         var end = new Point3D(centre.X + r * (Math.Cos(sweep) * -side.X + Math.Sin(sweep) * way.X),
                               centre.Y + r * (Math.Cos(sweep) * -side.Y + Math.Sin(sweep) * way.Y), 0);
-        return (Edge.Arc(circle, 0, sweep).Value, end);
+        return (Edge.Arc(circle, Angle.FromRadians(0), Angle.FromRadians(sweep)).Value, end);
     }
 
     // A face with a corner at the origin between a first edge along +x and a second leaving at θ degrees: lines, a line

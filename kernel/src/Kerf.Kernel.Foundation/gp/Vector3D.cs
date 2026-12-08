@@ -117,8 +117,12 @@ public readonly partial struct Vector3D : IEquatable<Vector3D>
 
     internal readonly Xyz XYZ() => _coord;
 
+    /// <summary>True when the magnitudes differ by at most <paramref name="linearTolerance"/> and the angle between them is at most <paramref name="angularTolerance"/>. The angle isn't tested when either is no longer than <paramref name="linearTolerance"/>.</summary>
+    public readonly bool IsEqual(in Vector3D other, double linearTolerance, Angle angularTolerance)
+        => IsEqual(other, linearTolerance, angularTolerance.Radians);
+
     /// <summary>True when the magnitudes differ by at most <paramref name="linearTolerance"/> and the angle between them is at most <paramref name="angularTolerance"/> radians. The angle isn't tested when either is no longer than <paramref name="linearTolerance"/>.</summary>
-    public readonly bool IsEqual(in Vector3D other, double linearTolerance, double angularTolerance)
+    internal readonly bool IsEqual(in Vector3D other, double linearTolerance, double angularTolerance)
     {
         double magnitude = Magnitude;
         double otherMagnitude = other.Magnitude;
@@ -130,50 +134,71 @@ public readonly partial struct Vector3D : IEquatable<Vector3D>
         else
         {
             double val = Math.Abs(magnitude - otherMagnitude);
-            return val <= linearTolerance && AngleTo(other) <= angularTolerance;
+            return val <= linearTolerance && AngleRadiansTo(other) <= angularTolerance;
         }
     }
 
+    /// <summary>True when at right angles to <paramref name="other"/>, within <paramref name="angularTolerance"/>.</summary>
+    /// <exception cref="InvalidOperationException">Either vector is shorter than the resolution.</exception>
+    public readonly bool IsNormal(in Vector3D other, Angle angularTolerance)
+        => IsNormal(other, angularTolerance.Radians);
+
     /// <summary>True when at right angles to <paramref name="other"/>, within <paramref name="angularTolerance"/> radians.</summary>
     /// <exception cref="InvalidOperationException">Either vector is shorter than the resolution.</exception>
-    public readonly bool IsNormal(in Vector3D other, double angularTolerance)
+    internal readonly bool IsNormal(in Vector3D other, double angularTolerance)
     {
-        double ang = Math.Abs(M_PI_2 - AngleTo(other));
+        double ang = Math.Abs(M_PI_2 - AngleRadiansTo(other));
         return ang <= angularTolerance;
     }
+
+    /// <summary>True when pointing the opposite way to <paramref name="other"/>, within <paramref name="angularTolerance"/>.</summary>
+    /// <exception cref="InvalidOperationException">Either vector is shorter than the resolution.</exception>
+    public readonly bool IsOpposite(in Vector3D other, Angle angularTolerance)
+        => IsOpposite(other, angularTolerance.Radians);
 
     /// <summary>True when pointing the opposite way to <paramref name="other"/>, within <paramref name="angularTolerance"/> radians.</summary>
     /// <exception cref="InvalidOperationException">Either vector is shorter than the resolution.</exception>
-    public readonly bool IsOpposite(in Vector3D other, double angularTolerance)
+    internal readonly bool IsOpposite(in Vector3D other, double angularTolerance)
     {
-        double ang = M_PI - AngleTo(other);
+        double ang = M_PI - AngleRadiansTo(other);
         return ang <= angularTolerance;
     }
 
+    /// <summary>True when parallel to <paramref name="other"/>, in either sense, within <paramref name="angularTolerance"/>.</summary>
+    /// <exception cref="InvalidOperationException">Either vector is shorter than the resolution.</exception>
+    public readonly bool IsParallel(in Vector3D other, Angle angularTolerance)
+        => IsParallel(other, angularTolerance.Radians);
+
     /// <summary>True when parallel to <paramref name="other"/>, in either sense, within <paramref name="angularTolerance"/> radians.</summary>
     /// <exception cref="InvalidOperationException">Either vector is shorter than the resolution.</exception>
-    public readonly bool IsParallel(in Vector3D other, double angularTolerance)
+    internal readonly bool IsParallel(in Vector3D other, double angularTolerance)
     {
-        double ang = AngleTo(other);
+        double ang = AngleRadiansTo(other);
         return ang <= angularTolerance || M_PI - ang <= angularTolerance;
     }
 
-    /// <summary>The angle between them, in [0, PI] radians, with no sign.</summary>
+    /// <summary>The angle between them, from 0° to 180°, with no sign.</summary>
     /// <exception cref="InvalidOperationException">Either vector is shorter than the resolution.</exception>
-    public readonly double AngleTo(in Vector3D other)
+    public readonly Angle AngleTo(in Vector3D other) => Angle.FromRadians(AngleRadiansTo(other));
+
+    /// <summary><see cref="AngleTo"/> as a number of radians, for the engine's own calls.</summary>
+    internal readonly double AngleRadiansTo(in Vector3D other)
     {
         Refusal.StateIf(_coord.Modulus() <= Constants.Resolution() || other._coord.Modulus() <= Constants.Resolution(), FailureKind.NullVector, " ");
-        return new Direction3D(_coord).AngleTo(new Direction3D(other._coord));
+        return new Direction3D(_coord).AngleRadiansTo(new Direction3D(other._coord));
     }
 
-    /// <summary>The angle to <paramref name="other"/>, in [-PI, PI] radians: positive when this cross <paramref name="other"/> points to the same side as <paramref name="reference"/>.</summary>
+    /// <summary>The angle to <paramref name="other"/>, from −180° to 180°: positive when this cross <paramref name="other"/> points to the same side as <paramref name="reference"/>.</summary>
     /// <exception cref="InvalidOperationException">Any of the three vectors is shorter than the resolution.</exception>
-    public readonly double SignedAngleTo(in Vector3D other, in Vector3D reference)
+    public readonly Angle SignedAngleTo(in Vector3D other, in Vector3D reference) => Angle.FromRadians(SignedAngleRadiansTo(other, reference));
+
+    /// <summary><see cref="SignedAngleTo"/> as a number of radians, for the engine's own calls.</summary>
+    internal readonly double SignedAngleRadiansTo(in Vector3D other, in Vector3D reference)
     {
         Refusal.StateIf(_coord.Modulus() <= Constants.Resolution()
                                             || reference._coord.Modulus() <= Constants.Resolution()
                                             || other._coord.Modulus() <= Constants.Resolution(), FailureKind.NullVector, " ");
-        return new Direction3D(_coord).SignedAngleTo(new Direction3D(other._coord), new Direction3D(reference._coord));
+        return new Direction3D(_coord).SignedAngleRadiansTo(new Direction3D(other._coord), new Direction3D(reference._coord));
     }
 
     /// <summary>The length.</summary>
@@ -336,8 +361,12 @@ public readonly partial struct Vector3D : IEquatable<Vector3D>
         return new Vector3D(coord);
     }
 
+    /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/>, anticlockwise looking against the axis's direction. Only the axis's direction matters: a vector has no position.</summary>
+    public readonly Vector3D Rotated(in Axis3D axis, Angle angle)
+        => Rotated(axis, angle.Radians);
+
     /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/> radians, anticlockwise looking against the axis's direction. Only the axis's direction matters: a vector has no position.</summary>
-    public readonly Vector3D Rotated(in Axis3D axis, double angle)
+    internal readonly Vector3D Rotated(in Axis3D axis, double angle)
     {
         Xyz coord = _coord;
         Transform3D t = new Transform3D().WithRotation(axis, angle);

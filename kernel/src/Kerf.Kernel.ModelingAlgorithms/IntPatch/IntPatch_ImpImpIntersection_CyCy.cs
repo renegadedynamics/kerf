@@ -3443,7 +3443,7 @@ internal sealed partial class ImpImpIntersection
                                     }
 
                                     // Check of the bending
-                                    double angle = dir.AngleTo(tg);
+                                    double angle = dir.AngleRadiansTo(tg);
 
                                     if (angle > M_PI_2)
                                     {

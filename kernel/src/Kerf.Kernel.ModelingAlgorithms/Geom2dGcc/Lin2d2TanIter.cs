@@ -76,8 +76,8 @@ internal sealed class Lin2d2TanIter
                     || (qualified2.IsOutside && sign1 <= 0.0 && sign2 >= 0.0)
                     || (qualified2.IsEnclosed && sign1 >= 0.0 && sign2 >= 0.0))
                 {
-                    if (qualified1.IsUnqualified || (qualified1.IsOutside && vect1.AngleTo(vdir) <= 0.0)
-                        || (qualified1.IsEnclosing && vect1.AngleTo(vdir) >= 0.0))
+                    if (qualified1.IsUnqualified || (qualified1.IsOutside && vect1.AngleRadiansTo(vdir) <= 0.0)
+                        || (qualified1.IsEnclosing && vect1.AngleRadiansTo(vdir) >= 0.0))
                     {
                         Direction2D direc  = new(vect1);
                         double   r1     = c1.Radius;
@@ -164,13 +164,13 @@ internal sealed class Lin2d2TanIter
                 ConstraintCurveTool.D2(cu1, ufirst[1], out Point2D point1, out Vector2D vect11, out Vector2D vect12);
                 ConstraintCurveTool.D2(cu2, ufirst[2], out Point2D point2, out Vector2D vect21, out Vector2D vect22);
                 Vector2D vec    = new(new Point2D(point1.XY()), new Point2D(point2.XY()));
-                double   angle1 = vec.AngleTo(vect12);
+                double   angle1 = vec.AngleRadiansTo(vect12);
                 double   sign1  = vect11.Dot(vec);
                 if (qualified1.IsUnqualified || (qualified1.IsEnclosing && angle1 >= 0.0)
                     || (qualified1.IsOutside && angle1 <= 0.0 && sign1 <= 0.0)
                     || (qualified1.IsEnclosed && angle1 <= 0.0 && sign1 >= 0.0))
                 {
-                    angle1 = vec.AngleTo(vect22);
+                    angle1 = vec.AngleRadiansTo(vect22);
                     sign1  = vect21.Dot(vec);
                     if (qualified2.IsUnqualified || (qualified2.IsEnclosing && angle1 >= 0.0)
                         || (qualified2.IsOutside && angle1 <= 0.0 && sign1 <= 0.0)

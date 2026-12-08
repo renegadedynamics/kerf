@@ -127,7 +127,7 @@ public class ShapeUpgrade_UnifySameDomainTests
         // its curve on the other, under a tolerance of 2.7e-4. The normals taken through the two curves are then 1.4e-7
         // apart, and OCCT's test at the angular tolerance left the faces apart (decision 2292).
         // a surface each, as the issue's faces have
-        static ConicalSurface Cone() => new(new CoordinateSystem(), Math.PI / 4, 12);
+        static ConicalSurface Cone() => new(new CoordinateSystem(), Angle.FromRadians(Math.PI / 4), 12);
         var aSewing = new global::Kerf.Engine.Healing.Sewing(1.0e-6);
         aSewing.Add(new MakeFace(Cone(), 0, 1, 0, 3, 1e-7).InternalFace());
         aSewing.Add(new MakeFace(Cone(), 1, 2, 0, 3, 1e-7).InternalFace());

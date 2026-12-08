@@ -27,7 +27,7 @@ public class Bnd_B2dFormsTests
 
     private static Transform2D Rotation(double theAngle, double theX = 0, double theY = 0)
     {
-        Transform2D aTurn = new Transform2D().WithRotation(new Point2D(0, 0), theAngle);
+        Transform2D aTurn = new Transform2D().WithRotation(new Point2D(0, 0), Angle.FromRadians(theAngle));
         Transform2D aMove = new Transform2D().WithTranslation(new Vector2D(theX, theY));
         return aMove.Multiplied(aTurn);
     }

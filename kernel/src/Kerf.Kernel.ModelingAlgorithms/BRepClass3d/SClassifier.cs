@@ -1247,7 +1247,7 @@ internal class SClassifier
 
         Result<global::Kerf.Meshing.ShapeMesh> meshed = global::Kerf.Meshing.Mesher.Mesh(solid, new global::Kerf.Meshing.MeshOptions
         {
-            LinearDeflection = deflection, AngularDeflection = 0.5, IsRelative = false, Parallel = false, MaxTriangles = WindingBudget,
+            LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(0.5), IsRelative = false, Parallel = false, MaxTriangles = WindingBudget,
         });
         if (!meshed.TryGetValue(out global::Kerf.Meshing.ShapeMesh? mesh) || !meshed.IsSuccess
             || meshed.Diagnostics.Any(d => d.Code == MeshDiagnostics.DeflectionExceeded || d.Code == MeshDiagnostics.FacesNotMeshed))
@@ -1317,7 +1317,7 @@ internal class SClassifier
     {
         global::Kerf.Engine.Meshing.Tools.ToolParameters parameters = new global::Kerf.Meshing.MeshOptions
         {
-            LinearDeflection = deflection, AngularDeflection = angle, IsRelative = false,
+            LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(angle), IsRelative = false,
         }.ToEngine();
         double Step(double radius) =>
             global::Kerf.Engine.Measurement.TangentialDeflection.ArcAngularStep(radius, deflection, parameters.Angle, parameters.MinSize);
@@ -1381,7 +1381,7 @@ internal class SClassifier
         {
             // ConeRangeSplitter's grid: the step at the widest radius round, and along the side that over the log ratio
             Cone3D cone = surface.Cone();
-            double sin = Math.Sin(cone.SemiAngle);
+            double sin = Math.Sin(cone.SemiAngle.Radians);
             double radius = Math.Max(Math.Abs(cone.ReferenceRadius + v0 * sin), Math.Abs(cone.ReferenceRadius + v1 * sin));
             double su = step(radius), scale = su * radius;
             double ratio = Math.Max(1.0, Math.Log(dv / scale));
