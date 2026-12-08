@@ -75,12 +75,16 @@ if '--closing' in flags:
         write(p, lines, changed)
     sys.exit(0)
 
-paths = subprocess.run(['git', 'grep', '-lE', rf'\b({"|".join(mapping)})\b', '--', 'kernel/CHANGELOG.md', 'modeling/CHANGELOG.md', 'modeling/docs', 'modeling/tests', 'modeling/src', 'kernel/tests', 'kernel/src', 'kernel/tools/*.cs', 'kernel/docs/*.md', 'kernel/docs/decisions.d', 'kernel/changelog.d', 'modeling/changelog.d', 'sketching', 'kernel/README.md', 'modeling/README.md', 'README.md', ':!kernel/docs/benchmarks'],
+paths = subprocess.run(['git', 'grep', '-IlE', rf'\b({"|".join(mapping)})\b', '--', 'kernel/CHANGELOG.md', 'modeling/CHANGELOG.md', 'modeling/docs', 'modeling/tests', 'modeling/src', 'kernel/tests', 'kernel/src', 'kernel/tools/*.cs', 'kernel/docs/*.md', 'kernel/docs/decisions.d', 'kernel/changelog.d', 'modeling/changelog.d', 'sketching', 'kernel/README.md', 'modeling/README.md', 'README.md', ':!kernel/docs/benchmarks'],
                        capture_output=True, text=True).stdout.split()
 for p in paths:
     code = p.endswith('.cs')
     record = p == 'kernel/docs/decisions.md'
-    lines = open(p, encoding='utf-8', newline='').read().split('\n')
+    try:
+        lines = open(p, encoding='utf-8', newline='').read().split('\n')
+    except UnicodeDecodeError:
+        print('SKIP', p, '(not UTF-8)')
+        continue
     changed = 0
     for i, line in enumerate(lines):
         if 'ecision' not in line or record:
