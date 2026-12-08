@@ -49,6 +49,25 @@ public static class MeshOptionsExtensions
             return new MeshOptions { LinearDeflection = estimated, AngularDeflection = angular };
         }
     }
+
+    /// <summary>
+    /// The options as the modelling layer meshes a shape with them: none given is <c>For(shape)</c>; a tolerance left
+    /// unset (null) is <c>For(shape)</c>'s, so the modelling layer's default, not the kernel's (the owner's ruling,
+    /// 8 December 2026). A relative deflection must be given: the default is a distance.
+    /// </summary>
+    /// <exception cref="ArgumentException"><see cref="MeshOptions.IsRelative"/> is set with no
+    /// <see cref="MeshOptions.LinearDeflection"/>.</exception>
+    internal static MeshOptions Filled(MeshOptions? given, Shape shape)
+    {
+        if (given is null)
+            return MeshOptions.For(shape);
+        if (given.LinearDeflection is null && given.IsRelative)
+            throw new ArgumentException("A relative deflection must be given: set LinearDeflection with IsRelative, as the default is a distance.", "tolerances");
+        if (given.LinearDeflection is not null && given.AngularDeflection is not null)
+            return given;
+        var defaults = given.LinearDeflection is null ? MeshOptions.For(shape) : new MeshOptions { LinearDeflection = given.LinearDeflection, AngularDeflection = 0.2 };
+        return given with { LinearDeflection = defaults.LinearDeflection, AngularDeflection = given.AngularDeflection ?? defaults.AngularDeflection };
+    }
 }
 
 /// <summary>
@@ -230,14 +249,14 @@ public static partial class ShapeExtensions
             ViewerMesh.Of(self.AsShape(), new MeshOptions { LinearDeflection = linearDeflection, AngularDeflection = angularDeflection, IsRelative = isRelative });
 
         /// <summary>The shape's triangulation with the given tolerances, by default <see cref="MeshOptionsExtensions.extension(MeshOptions).For(Shape, double, double)"/> it.</summary>
-        public ViewerMesh Triangulate(MeshOptions? tolerances = null) => ViewerMesh.Of(self.AsShape(), tolerances ?? MeshOptions.For(self.AsShape()));
+        public ViewerMesh Triangulate(MeshOptions? tolerances = null) => ViewerMesh.Of(self.AsShape(), MeshOptionsExtensions.Filled(tolerances, self.AsShape()));
 
         /// <summary>
         /// The shape's assembly tree, triangulated (see <see cref="MeshNode"/>): labels, colours and locations, with each
         /// geometry meshed once however many instances there are. By default the tolerances are
         /// <see cref="MeshOptionsExtensions.extension(MeshOptions).For(Shape, double, double)"/> the whole shape, so every part is meshed to the same quality.
         /// </summary>
-        public MeshNode TriangulateTree(MeshOptions? tolerances = null) => MeshNode.Of(self, tolerances ?? MeshOptions.For(self.AsShape()));
+        public MeshNode TriangulateTree(MeshOptions? tolerances = null) => MeshNode.Of(self, MeshOptionsExtensions.Filled(tolerances, self.AsShape()));
     }
 
 }

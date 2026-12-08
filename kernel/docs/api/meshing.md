@@ -17,8 +17,8 @@ public static class Mesher   // extension member: shape.Mesh(options)
 public sealed record MeshOptions
 {
     public static MeshOptions Default { get; } = new();
-    public double LinearDeflection { get; init; } = 1e-3;
-    public double AngularDeflection { get; init; } = 0.5;       // radians
+    public double? LinearDeflection { get; init; }              // null: the caller's default (the kernel's 0.001)
+    public double? AngularDeflection { get; init; }             // radians; null: the caller's default (the kernel's 0.5)
     public bool Relative { get; init; }                         // deflection relative to each edge's size
     public bool Parallel { get; init; } = true;
     public double MinSize { get; init; }

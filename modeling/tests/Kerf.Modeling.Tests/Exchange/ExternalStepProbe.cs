@@ -200,7 +200,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
 
         // 5 first, as the boxes use the mesh's nodes among their samples. Kerf's default tolerance: 0.1% of the diagonal
         KernelMesh? mesh = null;
-        double deflection = MeshOptions.For(drawn).LinearDeflection;
+        double deflection = MeshOptions.For(drawn).LinearDeflection!.Value;
         Stage("mesh", stageSeconds, d =>
         {
             Result<KernelMesh> made = drawn.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = 0.2 });

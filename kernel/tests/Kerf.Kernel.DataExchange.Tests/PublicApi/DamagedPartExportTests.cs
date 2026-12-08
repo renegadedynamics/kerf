@@ -104,7 +104,7 @@ public class DamagedPartExportTests
         Diagnostic estimated = Assert.Single(options.Diagnostics);
         Assert.Equal(MeshDiagnostics.DeflectionEstimated, estimated.Code);
         Assert.True(estimated.TryGetValue("unbounded-edges", out double left) && left == 4);
-        Assert.Equal(Math.Sqrt(2) / 1000, options.Value.LinearDeflection, 6);
+        Assert.Equal(Math.Sqrt(2) / 1000, options.Value.LinearDeflection!.Value, 6);
         Result<ShapeMesh> mesh = part.Mesh(options.Value);
         Assert.Equal(2, mesh.Value.TriangleCount);
     }

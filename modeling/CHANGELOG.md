@@ -26,7 +26,12 @@ What changes behaviour, not only a name:
 - **An export's `Unit` is the shapes' unit**, as the kernel's: the modelling layer's shapes are millimetres, so another
   `Unit` is refused, naming `FileUnit`, which is the file's unit (before, `Unit` was the file's). Exports without options
   keep the modelling layer's settings (0.01 mm, 0.1 rad, "Kerf.Modeling", JSON glTF); given options take the kernel's
-  defaults for what they don't set.
+  defaults for what they don't set, but for the mesh tolerances.
+- **A tolerance left unset is the modelling layer's**: the merged records' `LinearDeflection` and `AngularDeflection`
+  (`StlWriteOptions`, `GltfWriteOptions`, `ThreeMfWriteOptions`, `MeshOptions`) are `double?`, null meaning not set, and
+  each layer fills in its own default. So `new StlWriteOptions { Ascii = false }` meshes to 0.01 mm and 0.1 rad, as in
+  0.10.0, and `Triangulate(new MeshOptions { … })` to `MeshOptions.For(shape)`'s where unset; a relative deflection must
+  be given. Reading one gives a `double?` (`!.Value` where it was set).
 - **Angles stay in degrees, under names that say so** (`AngleInDegreesTo`, `SignedAngleInDegreesTo`), beside the kernel's
   radians (`AngleTo`, `SignedAngleTo`). These names are interim: the `Angle` unit of 0.11 replaces them.
 - `Bounds` stays the modelling layer's form of the kernel's (tight, with the measured fallback and its warnings); the

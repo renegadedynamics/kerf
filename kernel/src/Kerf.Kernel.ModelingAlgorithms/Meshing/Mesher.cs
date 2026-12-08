@@ -332,8 +332,8 @@ public static class Mesher
     private static ShapeMesh Read(in Shape input, in Shape meshed, in Shape target, MeshOptions options, Transform3D? last)
     {
         List<Shape> faces = MeshExtraction.Faces(target), edges = MeshExtraction.Edges(target);
-        MeshBuffers buffers = MeshExtraction.Extract(target, faces, edges, options.EdgeDeflection ?? options.LinearDeflection,
-                                                     options.AngularDeflection, out Triangulation?[] triangulations, out Placement[] placements, last);
+        MeshBuffers buffers = MeshExtraction.Extract(target, faces, edges, options.EdgeDeflection ?? options.Linear,
+                                                     options.Angular, out Triangulation?[] triangulations, out Placement[] placements, last);
         // The edges whose points couldn't be shared, as the caller knows them: by their place among the edges
         IReadOnlyList<Shape> unshared = buffers.UnsharedEdges;
         List<Shape> targetEdges = edges;

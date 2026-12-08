@@ -98,7 +98,7 @@ public class CheckedBoundsTests
         using (var warnings = Warnings.Capture())
         {
             MeshOptions tolerances = MeshOptions.For(bowl);
-            Assert.InRange(tolerances.LinearDeflection, 0.01, 1);
+            Assert.InRange(tolerances.LinearDeflection!.Value, 0.01, 1);
             Diagnostic said = Assert.Single(warnings.Diagnostics);
             Assert.Equal(Estimated, said.Code.Value);
             Assert.Contains("edges", said.Message, StringComparison.Ordinal);
@@ -107,7 +107,7 @@ public class CheckedBoundsTests
         using (var warnings = Warnings.Capture())
         {
             ViewerMesh mesh = bowl.Triangulate();
-            Assert.InRange(mesh.Options.LinearDeflection, 0.01, 1);
+            Assert.InRange(mesh.Options.LinearDeflection!.Value, 0.01, 1);
             Assert.True(mesh.TriangleCount > 50, $"{mesh.TriangleCount} triangles");
             Assert.Contains(warnings.Diagnostics, d => d.Code.Value == Estimated);
         }
@@ -122,7 +122,7 @@ public class CheckedBoundsTests
         Shape patch = PastAZeroWeight();
         using var warnings = Warnings.Capture();
         MeshOptions tolerances = MeshOptions.For(patch);
-        Assert.InRange(tolerances.LinearDeflection, 2.5, 2.6);
+        Assert.InRange(tolerances.LinearDeflection!.Value, 2.5, 2.6);
         Assert.Equal(Estimated, Assert.Single(warnings.Diagnostics).Code.Value);
         ViewerMesh mesh = patch.Triangulate();
         Assert.Equal(tolerances.LinearDeflection, mesh.Options.LinearDeflection);
@@ -141,7 +141,7 @@ public class CheckedBoundsTests
         using (var warnings = Warnings.Capture())
         {
             MeshOptions tolerances = MeshOptions.For(cubeAndLine);
-            Assert.Equal(cube.Bounds().Diagonal * 0.1 / 100, tolerances.LinearDeflection, 6);
+            Assert.Equal(cube.Bounds().Diagonal * 0.1 / 100, tolerances.LinearDeflection!.Value, 6);
             Diagnostic said = Assert.Single(warnings.Diagnostics);
             Assert.Equal(Estimated, said.Code.Value);
             Assert.True(said.TryGetValue("unbounded-edges", out double left) && left == 1);
@@ -152,7 +152,7 @@ public class CheckedBoundsTests
         Shape bowlAndLine = Compound.Make([DamagedBowl(), line]);
         using (var warnings = Warnings.Capture())
         {
-            double bowlAlone = MeshOptions.For(DamagedBowl()).LinearDeflection;
+            double bowlAlone = MeshOptions.For(DamagedBowl()).LinearDeflection!.Value;
             Assert.Equal(bowlAlone, MeshOptions.For(bowlAndLine).LinearDeflection);
             Assert.True(bowlAndLine.Triangulate().TriangleCount > 50);
         }

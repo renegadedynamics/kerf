@@ -254,8 +254,8 @@ public class ShapeBoxTests
         }
 
         Vector3D size = edges.Size;
-        Assert.Equal(Math.Sqrt(size.X * size.X + size.Y * size.Y + size.Z * size.Z) / 1000, options.Value.LinearDeflection, 12);
-        Assert.InRange(options.Value.LinearDeflection, 1e-6, 1);
+        Assert.Equal(Math.Sqrt(size.X * size.X + size.Y * size.Y + size.Z * size.Z) / 1000, options.Value.LinearDeflection!.Value, 12);
+        Assert.InRange(options.Value.LinearDeflection!.Value, 1e-6, 1);
     }
 
     [Fact]

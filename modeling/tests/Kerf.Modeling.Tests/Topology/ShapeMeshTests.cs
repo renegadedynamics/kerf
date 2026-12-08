@@ -168,8 +168,8 @@ public class ShapeMeshTests
     {
         var small = MeshOptions.For(new Box(1, 1, 1));
         var large = MeshOptions.For(new Box(1000, 1000, 1000));
-        Assert.Equal(1000, large.LinearDeflection / small.LinearDeflection, 6);
-        Assert.Equal(Math.Sqrt(3) * 0.1 / 100, small.LinearDeflection, 9);
+        Assert.Equal(1000, large.LinearDeflection!.Value / small.LinearDeflection!.Value, 6);
+        Assert.Equal(Math.Sqrt(3) * 0.1 / 100, small.LinearDeflection!.Value, 9);
         var mesh = new Sphere(50).Triangulate();
         Assert.Equal(MeshOptions.For(new Sphere(50)), mesh.Options);
         Assert.True(mesh.TriangleCount > 100);

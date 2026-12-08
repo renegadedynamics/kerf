@@ -13,19 +13,27 @@ public sealed record MeshOptions
     public static MeshOptions Default { get; } = new();
 
     /// <summary>The largest distance between the mesh and the surface, in model units (or relative to each edge's
-    /// size with <see cref="IsRelative"/>).</summary>
-    public double LinearDeflection
+    /// size with <see cref="IsRelative"/>); null (the default) for the caller's default: the kernel's 0.001, or the
+    /// modelling layer's, in proportion to the shape.</summary>
+    public double? LinearDeflection
     {
         get;
-        init => field = value > 0 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The deflection must be more than zero.");
-    } = 1e-3;
+        init => field = value is null or > 0 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The deflection must be more than zero.");
+    }
 
-    /// <summary>The largest angle between neighbouring facets, in radians.</summary>
-    public double AngularDeflection
+    /// <summary>The largest angle between neighbouring facets, in radians; null (the default) for the caller's default:
+    /// the kernel's 0.5, or the modelling layer's 0.2.</summary>
+    public double? AngularDeflection
     {
         get;
-        init => field = value > 0 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The angle must be more than zero.");
-    } = 0.5;
+        init => field = value is null or > 0 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The angle must be more than zero.");
+    }
+
+    /// <summary>The distance the kernel meshes to: <see cref="LinearDeflection"/>, or its default, 0.001.</summary>
+    internal double Linear => LinearDeflection ?? 1e-3;
+
+    /// <summary>The angle the kernel meshes to: <see cref="AngularDeflection"/>, or its default, 0.5.</summary>
+    internal double Angular => AngularDeflection ?? 0.5;
 
     /// <summary>Whether <see cref="LinearDeflection"/> is relative to each edge's size; the faces then take their edges'
     /// largest.</summary>
@@ -69,8 +77,8 @@ public sealed record MeshOptions
     {
         var parameters = new Engine.Meshing.Tools.ToolParameters
         {
-            Deflection = LinearDeflection,
-            Angle = AngularDeflection,
+            Deflection = Linear,
+            Angle = Angular,
             Relative = IsRelative,
             InParallel = Parallel,
             InternalVerticesMode = IncludeInternalVertices,

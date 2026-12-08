@@ -131,7 +131,7 @@ public class MeasuredBoundsTests
         Diagnostic said = Assert.Single(warnings.Diagnostics);
         Assert.Equal("mesh.deflection-estimated", said.Code.Value);
         Assert.Contains("measured from a mesh", said.Message, StringComparison.Ordinal);
-        Assert.Equal(face.CheckedBounds().Box.Diagonal * 0.1 / 100, tolerances.LinearDeflection, 15);
+        Assert.Equal(face.CheckedBounds().Box.Diagonal * 0.1 / 100, tolerances.LinearDeflection!.Value, 15);
         Assert.True(face.Triangulate().TriangleCount > 0);
     }
 }

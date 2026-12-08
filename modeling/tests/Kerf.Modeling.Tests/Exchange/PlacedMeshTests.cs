@@ -170,7 +170,7 @@ public class PlacedMeshTests
             "stl" when writer == "stl text" => Stl.Write(mesh.ToTriangleMesh()!, stream, new StlWriteOptions { Ascii = true }),
             "stl" => Stl.Write(node, stream, new StlWriteOptions { LinearDeflection = 0.01, AngularDeflection = Options.AngularDeflection }),
             "3mf" => ThreeMf.Write(node, stream, new ThreeMfWriteOptions { LinearDeflection = 0.01, AngularDeflection = Options.AngularDeflection }),
-            "obj" => Obj.Write(node, stream, options: new ObjWriteOptions { LinearDeflection = 0.01, AngularDeflection = Options.AngularDeflection }),
+            "obj" => Obj.Write(node, stream, options: new ObjWriteOptions { LinearDeflection = 0.01, AngularDeflection = Options.AngularDeflection!.Value }),
             _ => Gltf.Write(node, stream, new GltfWriteOptions { LinearDeflection = 0.01, AngularDeflection = Options.AngularDeflection }),
         };
         Assert.True(written.IsSuccess, string.Join("; ", written.Diagnostics));

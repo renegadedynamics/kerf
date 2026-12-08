@@ -440,14 +440,19 @@ internal static class WriteTolerances
     public static double Checked(double value, string name) =>
         value > 0 && double.IsFinite(value) ? value : throw new KernelArgumentOutOfRangeException(name, value, "The tolerance must be a finite number more than zero.");
 
+    /// <summary>A tolerance that may be left unset (null): checked where it is set.</summary>
+    public static double? Checked(double? value, string name) => value is { } set ? Checked(set, name) : null;
+
     /// <summary>The producer's name, as it can be written in any of the formats: printable ASCII, at most 80 characters.</summary>
     public static string? Producer(string? value, string name) =>
         value is null || (value.Length <= 80 && value.All(c => c is >= ' ' and <= '~'))
             ? value
             : throw new KernelArgumentException("The producer's name must be printable ASCII of at most 80 characters, as an STL header holds it.", name);
 
-    /// <summary>The mesher's options of a distance and an angle (absolute, in parallel: the serial result).</summary>
-    public static MeshOptions Mesh(double tolerance, double angle) => new() { LinearDeflection = tolerance, AngularDeflection = angle, Parallel = true };
+    /// <summary>The mesher's options of a distance and an angle (absolute, in parallel: the serial result); either left unset
+    /// (null) is the kernel's default, <see cref="Tolerance"/> or <see cref="Angle"/>.</summary>
+    public static MeshOptions Mesh(double? tolerance, double? angle) =>
+        new() { LinearDeflection = tolerance ?? Tolerance, AngularDeflection = angle ?? Angle, Parallel = true };
 }
 
 /// <summary>How STL is written.</summary>
@@ -461,12 +466,13 @@ public sealed record StlWriteOptions
 
     /// <summary>
     /// The most a shape's mesh may stand off its surface, a distance in the model's units (decision 2705); only for parts
-    /// given as shapes.
+    /// given as shapes. Null (the default) for the caller's default: the kernel's 0.001, or the modelling layer's 0.01 mm.
     /// </summary>
-    public double LinearDeflection { get; init => field = WriteTolerances.Checked(value, nameof(LinearDeflection)); } = WriteTolerances.Tolerance;
+    public double? LinearDeflection { get; init => field = WriteTolerances.Checked(value, nameof(LinearDeflection)); }
 
-    /// <summary>The largest angle between neighbouring facets of a shape's mesh, in radians.</summary>
-    public double AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); } = WriteTolerances.Angle;
+    /// <summary>The largest angle between neighbouring facets of a shape's mesh, in radians; null (the default) for the caller's
+    /// default: the kernel's 0.5, or the modelling layer's 0.1.</summary>
+    public double? AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); }
 
     /// <summary>
     /// The writer's mark (decision 2706): the binary header's text (padded with zeros), or the name after <c>solid</c>
@@ -509,11 +515,13 @@ public sealed record GltfWriteOptions
     public LengthUnit Unit { get; init; } = LengthUnit.Millimeter;
 
     /// <summary>The most a part's mesh may stand off its surface, a distance in the shapes' unit (decision 2705); meshes
-    /// are written as they are.</summary>
-    public double LinearDeflection { get; init => field = WriteTolerances.Checked(value, nameof(LinearDeflection)); } = WriteTolerances.Tolerance;
+    /// are written as they are; null (the default) for the caller's default: the kernel's 0.001, or the modelling layer's
+    /// 0.01 mm.</summary>
+    public double? LinearDeflection { get; init => field = WriteTolerances.Checked(value, nameof(LinearDeflection)); }
 
-    /// <summary>The largest angle between neighbouring facets of a part's mesh, in radians.</summary>
-    public double AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); } = WriteTolerances.Angle;
+    /// <summary>The largest angle between neighbouring facets of a part's mesh, in radians; null (the default) for the caller's
+    /// default: the kernel's 0.5, or the modelling layer's 0.1.</summary>
+    public double? AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); }
 
     /// <summary>The writer's mark, the file's <c>asset.generator</c> (decision 2706); null for none. Printable ASCII, at most
     /// 80 characters; another throws as it is set.</summary>
@@ -536,11 +544,13 @@ public sealed record ThreeMfWriteOptions
     public LengthUnit? FileUnit { get; init; }
 
     /// <summary>The most a part's mesh may stand off its surface, a distance in the shapes' unit (decision 2705); meshes
-    /// are written as they are.</summary>
-    public double LinearDeflection { get; init => field = WriteTolerances.Checked(value, nameof(LinearDeflection)); } = WriteTolerances.Tolerance;
+    /// are written as they are; null (the default) for the caller's default: the kernel's 0.001, or the modelling layer's
+    /// 0.01 mm.</summary>
+    public double? LinearDeflection { get; init => field = WriteTolerances.Checked(value, nameof(LinearDeflection)); }
 
-    /// <summary>The largest angle between neighbouring facets of a part's mesh, in radians.</summary>
-    public double AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); } = WriteTolerances.Angle;
+    /// <summary>The largest angle between neighbouring facets of a part's mesh, in radians; null (the default) for the caller's
+    /// default: the kernel's 0.5, or the modelling layer's 0.1.</summary>
+    public double? AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); }
 
     /// <summary>The writer's mark, the model's <c>Application</c> metadata (decision 2706); null for none. Printable ASCII, at
     /// most 80 characters; another throws as it is set.</summary>

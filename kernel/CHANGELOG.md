@@ -28,6 +28,10 @@ What changes behaviour, not only a name:
 - `StepWriteOptions` gains `Timestamp`; `StepUncertainty` (was `StepPrecision`) loses `Session`; `OrientedBox` gains `Size`;
   `LengthUnits` gains `Symbol`.
 - Merged enums have explicit values: `TransitionMode`, `Continuity`, `LengthUnit`, `CurveFrameMode`.
+- `MeshOptions`' and the STL, glTF and 3MF write options' `LinearDeflection` and `AngularDeflection` are `double?`,
+  null (the default) meaning not set: the kernel meshes to its defaults, 0.001 and 0.5 rad, as before, and Kerf.Modeling
+  to its own (the records are shared with it since the merge). `new MeshOptions()` no longer equals one with 0.001 and
+  0.5 set.
 - `ThickSolid` keeps its name beside `Hollow`: on a solid with no openings it makes the offset turned inside out, where
   `Hollow` makes a wall.
 - Removed, one member per job: `Circle2D.Axis` (`Frame`), `FilletLimit`/`ChamferLimit` (`FilletRadiusBound(…)?.Value`,

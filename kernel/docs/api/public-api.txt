@@ -68,8 +68,8 @@ public sealed record Kerf.Exchange.GltfWriteOptions : IEquatable<GltfWriteOption
   public GltfWriteOptions()
   public LengthUnit Unit { get; init; }
   public bool Binary { get; init; }
-  public double AngularDeflection { get; init; }
-  public double LinearDeflection { get; init; }
+  public double? AngularDeflection { get; init; }
+  public double? LinearDeflection { get; init; }
   public static GltfWriteOptions Default { get; }
   public string? Producer { get; init; }
 public enum Kerf.Exchange.LengthUnit
@@ -172,8 +172,8 @@ public sealed record Kerf.Exchange.StlReadOptions : IEquatable<StlReadOptions>
 public sealed record Kerf.Exchange.StlWriteOptions : IEquatable<StlWriteOptions>
   public StlWriteOptions()
   public bool Ascii { get; init; }
-  public double AngularDeflection { get; init; }
-  public double LinearDeflection { get; init; }
+  public double? AngularDeflection { get; init; }
+  public double? LinearDeflection { get; init; }
   public static StlWriteOptions Default { get; }
   public string? Producer { get; init; }
 public static class Kerf.Exchange.ThreeMf
@@ -185,8 +185,8 @@ public sealed record Kerf.Exchange.ThreeMfWriteOptions : IEquatable<ThreeMfWrite
   public ThreeMfWriteOptions()
   public LengthUnit Unit { get; init; }
   public LengthUnit? FileUnit { get; init; }
-  public double AngularDeflection { get; init; }
-  public double LinearDeflection { get; init; }
+  public double? AngularDeflection { get; init; }
+  public double? LinearDeflection { get; init; }
   public static ThreeMfWriteOptions Default { get; }
   public string? Producer { get; init; }
 
@@ -2688,10 +2688,10 @@ public sealed record Kerf.Meshing.MeshOptions : IEquatable<MeshOptions>
   public bool IncludeInternalVertices { get; init; }
   public bool IsRelative { get; init; }
   public bool Parallel { get; init; }
-  public double AngularDeflection { get; init; }
-  public double LinearDeflection { get; init; }
   public double MinSize { get; init; }
+  public double? AngularDeflection { get; init; }
   public double? EdgeDeflection { get; init; }
+  public double? LinearDeflection { get; init; }
   public long MaxTriangles { get; init; }
   public static MeshOptions Default { get; }
 public sealed record Kerf.Meshing.MeshParts : IEquatable<MeshParts>
