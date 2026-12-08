@@ -964,6 +964,11 @@ public static partial class Operations
     }
 
     /// <summary>The objects split by a face or shell, keeping the pieces on top of it, beneath it, or both.</summary>
+    /// <remarks>
+    /// "Top" is the side a curved face's normal points to: the same face reversed swaps top and bottom. <see cref="Keep.All"/>
+    /// needs no sides: it returns every piece of each solid the splitter divides, once they are valid and their volumes sum to
+    /// the solid's.
+    /// </remarks>
     /// <returns>
     /// As the plane's form, judged solid by solid (a part and a list of the same solids give one answer). Where the face or
     /// shell doesn't divide a solid: for a planar splitter, a solid lying wholly on one side of its plane (touching it
@@ -971,13 +976,22 @@ public static partial class Operations
     /// both, and one the plane passes through (the face too small, or beside it) fails with
     /// <see cref="ModelingDiagnostics.NotSplit"/>, as there is no side of it to keep; a curved splitter must divide every solid
     /// it's given, and fails with <see cref="ModelingDiagnostics.NotSplit"/> where it doesn't, as the sides of its surface
-    /// can't be told reliably.
+    /// can't be told reliably. Where it divides a solid but every piece is judged to lie on one side of it (a closed splitter,
+    /// such as a sphere's face, or one that touches the solid tangentially), the sides can't be told:
+    /// <see cref="Keep.Top"/>, <see cref="Keep.Bottom"/> and <see cref="Keep.Both"/> fail with
+    /// <see cref="ModelingDiagnostics.NotSplit"/>, and <see cref="Keep.All"/> returns the pieces. Pieces that aren't valid, or
+    /// whose volumes (areas, lengths) don't sum to the solid's, fail with <c>result.invalid</c>.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="objects"/> or <paramref name="bisectBy"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="keep"/> is <see cref="Keep.Inside"/> or <see cref="Keep.Outside"/>,
+    /// which aren't sides of a split, as for a plane.</exception>
     public static Result<ModelShape> Split(IEnumerable<Shape> objects, IShape2D bisectBy, Keep keep = Keep.Top)
     {
         ArgumentNullException.ThrowIfNull(objects);
         ArgumentNullException.ThrowIfNull(bisectBy);
+        // As the plane's form refuses them: never every piece, as if Keep.All had been asked
+        if (keep is Keep.Inside or Keep.Outside)
+            throw new ArgumentException($"{keep} is invalid: a split keeps Top, Bottom, Both or All.", nameof(keep));
         return Failures.TryWarned(null, () => SplitCore(objects, keep, bisectBy.AsShape(), o => o.Split(bisectBy.AsShape(), keep),
                                                         o => o.SplitBoth(bisectBy.AsShape())));
     }
@@ -1015,11 +1029,20 @@ public static partial class Operations
                     var what = pieces.Count == 1 ? ObjectWord(obj)
                         : $"the {TopoUtil.KindName(piece).ToLowerInvariant()} at {Point(piece.Bounds().Center())} of {ObjectWord(obj)}";
                     var (top, bottom) = splitBoth(piece);
-                    // Divided, but with every piece on one side: a closed splitter (a sphere's face) or one that curls round has
-                    // no top or bottom, so which pieces to keep can't be told
+                    // Every piece needs no sides: where they couldn't be told, the kernel's pieces, once they're proved to be the
+                    // solid's (decision 50003, placeholder); where they could, top then bottom, as before, proved the same way
+                    if (keep == Keep.All && top.Count + bottom.Count > 1)
+                    {
+                        ShapeList<Shape> all = top.Count == 0 || bottom.Count == 0 ? piece.Split(by, Keep.All) : [.. top, .. bottom];
+                        WholeOf(piece, all, what, by);
+                        newObjects.AddRange(all);
+                        continue;
+                    }
+                    // Divided, but with every piece judged on one side: a closed splitter (a sphere's face) or one touching the solid
+                    // tangentially, whose half-space doesn't sort them, so which pieces to keep can't be told
                     if (top.Count + bottom.Count > 1 && (top.Count == 0 || bottom.Count == 0))
                         throw Failures.Expected(ModelingDiagnostics.NotSplit,
-                            $"The face or shell to split by divides {what}, but every piece lies on one side of it, so it has no top or bottom to keep: a closed splitter (a sphere's face, say) has neither. Split by a plane or an open face.",
+                            $"The face or shell to split by divides {what} into {top.Count + bottom.Count} pieces, but which side of it each lies on can't be told: every piece is judged to lie on one side, as for a closed splitter (a sphere's face, say) or one touching the solid tangentially. Keep.All returns the pieces; or split by a plane or an open face.",
                             shapes: [piece, by]);
                     if (top.Count + bottom.Count <= 1)
                     {
@@ -1053,6 +1076,29 @@ public static partial class Operations
                 newObjects.AddRange(split(obj));
         }
         return OfInputDimension(objectList, newObjects);
+    }
+
+    // The pieces a splitter divided a solid into, proved to be all of it: each valid, and their volumes (areas, lengths) summing to
+    // the solid's, to a part in a hundred thousand, as a Boolean's are measured (decision 50003, placeholder). Otherwise a failure
+    private static void WholeOf(Shape piece, ShapeList<Shape> pieces, string what, Shape by)
+    {
+        var broken = pieces.Where(p => !p.IsValid).ToList();
+        if (broken.Count > 0)
+            throw Failures.Expected(DiagnosticCode.InvalidResult,
+                $"The face or shell to split by divides {what}, but a piece of it isn't valid, so the pieces can't be returned.",
+                shapes: [piece, broken[0], by]);
+        double Measure(Shape shape) => TopoUtil.Dim(piece) switch
+        {
+            3 => shape.Volume,
+            2 => shape.Area,
+            _ => Kerf.Measurement.MeasureOperations.IntegrateLength(shape.AsShape()),
+        };
+        double whole = Measure(piece), sum = pieces.Sum(Measure);
+        if (!(Math.Abs(sum - whole) <= 1e-5 * Math.Abs(whole)))
+            throw Failures.Expected(DiagnosticCode.InvalidResult,
+                string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"The face or shell to split by divides {what}, but its pieces measure {sum:G9} together where it measures {whole:G9}, so they aren't all of it."),
+                shapes: [piece, by]);
     }
 
     // "the part", "the sketch", "the curve": an object by its dimension, as a caller names it
