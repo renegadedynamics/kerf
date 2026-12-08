@@ -1710,6 +1710,7 @@ public static class Kerf.Construction.ConstructionDiagnostics
   public static DiagnosticCode LineThroughIdenticalPoints { get; }
   public static DiagnosticCode LoftFailed { get; }
   public static DiagnosticCode LoftFolds { get; }
+  public static DiagnosticCode LoftKnotsMerged { get; }
   public static DiagnosticCode LoftNotDone { get; }
   public static DiagnosticCode LoftNullCurve { get; }
   public static DiagnosticCode LoftSectionsDiffer { get; }
