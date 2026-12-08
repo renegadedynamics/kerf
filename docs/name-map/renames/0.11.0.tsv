@@ -963,9 +963,8 @@ member	Kerf.Modeling.Shape1DExtensions.ParamAt	ParameterAt	[N2]
 member	Kerf.Modeling.Shape1DExtensions.ParamAtPoint	ParameterAtPoint	[N2]
 parameter	Kerf.Modeling.Shape1DExtensions.TangentAngleAt(locationParam)	parameter	[N2]
 parameter	Kerf.Modeling.Shape1DExtensions.PerpendicularLine(uValue)	parameter	[N2]
-parameter	Kerf.Modeling.HexLocations.HexLocations(majorRadius)	radiusToCorners	[N6]
-parameter	Kerf.Modeling.RegularPolygon.RegularPolygon(majorRadius)	radiusToCorners	[N6]
-parameter	Kerf.Modeling.Torus.Torus(majorRadius)	radiusToCorners	[N6]
+parameter	Kerf.Modeling.HexLocations.HexLocations(majorRadius)	radiusToCorners	[N6] only the bool "measured to the corners"; a torus's majorRadius is its ring's radius and stays (R1 fix, 8 Dec)
+parameter	Kerf.Modeling.RegularPolygon.RegularPolygon(majorRadius)	radiusToCorners	[N6] only the bool "measured to the corners"; a torus's majorRadius is its ring's radius and stays (R1 fix, 8 Dec)
 member	Kerf.Modeling.HexLocations.MajorRadius	IsRadiusToCorners	[N6] a bool named as a length
 type	Kerf.Modeling.JernArc	Kerf.Modeling.TangentRadiusArc	[N6] named after a person
 member	Kerf.Modeling.JernArc.EndOfArc	End	[N4]

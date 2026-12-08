@@ -138,14 +138,14 @@ public class Sphere : BasePartObject
 public class Torus : BasePartObject
 {
     /// <summary>A torus whose minor arc runs from <paramref name="minorStartAngle"/> to <paramref name="minorEndAngle"/>, revolved through <paramref name="majorAngle"/> degrees.</summary>
-    public Torus(double radiusToCorners, double minorRadius, double minorStartAngle = 0, double minorEndAngle = 360, double majorAngle = 360,
+    public Torus(double majorRadius, double minorRadius, double minorStartAngle = 0, double minorEndAngle = 360, double majorAngle = 360,
                  Rotation? rotation = null, Alignment? align = null)
-        : base(Failures.Building(() => "torus", () => Solid.MakeTorus(radiusToCorners, minorRadius, startAngle: minorStartAngle, endAngle: minorEndAngle,
+        : base(Failures.Building(() => "torus", () => Solid.MakeTorus(majorRadius, minorRadius, startAngle: minorStartAngle, endAngle: minorEndAngle,
                                                                    majorAngle: majorAngle)),
                rotation, align ?? Centered)
     {
         (MajorRadius, MinorRadius, MinorStartAngle, MinorEndAngle, MajorAngle, Align) =
-            (radiusToCorners, minorRadius, minorStartAngle, minorEndAngle, majorAngle, align ?? Centered);
+            (majorRadius, minorRadius, minorStartAngle, minorEndAngle, majorAngle, align ?? Centered);
     }
 
     /// <summary>The major radius.</summary>
