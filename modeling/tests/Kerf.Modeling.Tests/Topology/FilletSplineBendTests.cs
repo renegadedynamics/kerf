@@ -296,4 +296,82 @@ public class FilletSplineBendTests
         Assert.True(BallError(cap, made.Value, h, 0.98 * truth) < 1e-4);
         Assert.True(Fillet(cap, rim, 1.02 * truth).IsFailure);
     }
+
+    // A torus (major 10, minor 3) cut by the plane through (0, 0, zc) tilted about x, the part below kept, and the edges in that plane
+    private static (Part Part, Edge[] Rim) TorusCut(double zc, double degrees)
+    {
+        Part torus = Revolve(Plane.XZ * new Circle(3).Moved(new Location(new Vector3D(10, 0, 0))), Axis.Z).Value;
+        double a = degrees * Math.PI / 180;
+        var n = new Vector3D(0, Math.Sin(a), Math.Cos(a));
+        Part part = new(Split(torus.Shape, new Plane(new Point3D(0, 0, zc), new Vector3D(1, 0, 0), n), Keep.Bottom).Value.Shape);
+        double Off(Point3D q) => Math.Abs(q.X * n.X + q.Y * n.Y + (q.Z - zc) * n.Z);
+        return (part, [.. part.Edges().Where(e => Off(e.StartPoint()) < 1e-6 && Off(e.EndPoint()) < 1e-6 && Off(e.PositionAt(0.37)) < 1e-6)]);
+    }
+
+    // The worst a new face's point is off a ball of r touching the two nearest of the original's faces that are curved or hold the
+    // rim (review 2's check)
+    private static double BallOnRim(Part original, Part made, Edge[] rim, double r)
+    {
+        var all = original.Faces().ToList();
+        var faces = all.Where(f => f.GeomType != GeomType.Plane || f.Edges().Any(e => rim.Any(x => x.IsSame(e)))).ToList();
+        double worst = 0;
+        foreach (var f in made.Faces())
+            for (int i = 1; i < 8; i++)
+                for (int j = 1; j < 8; j++)
+                {
+                    var p = f.PositionAt(i / 8.0, j / 8.0);
+                    if (f.DistanceTo(p) > 1e-7 || all.Min(o => o.DistanceTo(p)) < 1e-6)
+                        continue;
+                    var c = p - f.NormalAt(i / 8.0, j / 8.0) * r;
+                    var d = faces.Select(o => o.DistanceTo(c)).OrderBy(x => x).Take(2).ToArray();
+                    worst = Math.Max(worst, Math.Max(Math.Abs(d[0] - r), Math.Abs(d[1] - r)));
+                }
+        return worst;
+    }
+
+    [Fact]
+    public void A_torus_cut_square_above_its_centre_takes_a_ball_until_its_contact_closes()
+    {
+        // In the tube's section a ball under the plane z = 1.5 touches the tube from inside, its centre at (x, 1.5 - r) with
+        // (x - 10)² + (1.5 - r)² = (3 - r)², up to r = 2.25, where its contact closes at the tube's foot. Its contact crosses the
+        // torus's outer equator at r = 1.5, where a cut torus is two faces of one surface: review 3 found the walk stopped there,
+        // 1.499985, "ends at a sharp edge" (decision 6105)
+        var (part, rim) = TorusCut(1.5, 0);
+        Edge[] outer = [.. rim.Where(e => e.PositionAt(0.3).X * e.PositionAt(0.3).X + e.PositionAt(0.3).Y * e.PositionAt(0.3).Y > 100)];
+        Assert.Single(outer);
+        Assert.InRange(part.Shape.FilletLimit(outer)!.Value, 2.25 * (1 - 2e-4), 2.25);
+        foreach (double r in new[] { 1.6, 2.1 })
+        {
+            Result<Part> made = Fillet(part, outer, r);
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.True(BallOnRim(part, made.Value, outer, r) < 1e-4);
+        }
+        Assert.True(Fillet(part, outer, 2.3).IsFailure);
+    }
+
+    [Theory]
+    [InlineData(0.3)]
+    [InlineData(1.0)]
+    public void A_torus_cut_at_a_tilt_across_its_equator_takes_a_fillet(double r)
+    {
+        // Tilted 8°, the cut's rims are B-splines that end on the torus's seams, where the face beside an end is a sliver. Review 3
+        // found the limit 0 there and these refused; the base built them right (decision 6105). Past what Kerf confirms, 1.546466,
+        // ChFi3d fails loudly
+        var (part, rim) = TorusCut(1.5, 8);
+        Assert.InRange(part.Shape.FilletLimit(rim)!.Value, 1.5, 1.55);
+        Result<Part> made = Fillet(part, rim, r);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.IsValid);
+        Assert.True(BallOnRim(part, made.Value, rim, r) < 1e-4);
+    }
+
+    [Fact]
+    public void A_torus_cut_at_a_tilt_under_its_tube_is_refused_loudly()
+    {
+        // Tilted 8° through z = -1.5, the plane passes under the tube's foot on one side: ChFi3d fails on these rims at any radius
+        // (as on the base), and the limit is small but not nothing, without an exception
+        var (part, rim) = TorusCut(-1.5, 8);
+        Assert.InRange(part.Shape.FilletLimit(rim)!.Value, 1e-3, 0.3);
+        Assert.True(Fillet(part, rim, 0.3).IsFailure);
+    }
 }

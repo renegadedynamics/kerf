@@ -313,6 +313,7 @@ internal static partial class FilletLimits
         private readonly Face _face;
         private readonly FaceSurfaceAdaptor _wall;
         private readonly Curve2D _pcurve;
+        private readonly double _left;
         private readonly Neighbours _neighbours;
         private readonly Direction3D _up;
         private readonly Direction3D _side;
@@ -358,6 +359,10 @@ internal static partial class FilletLimits
             _ball = ball;
             _revolved = revolved;
             _outward = wall.Orientation == Orientation.Reversed ? -1 : 1;
+            // The face lies to the left of its oriented edge seen from outside: in its parameters, left of the edge's curve there
+            // as the face holds it, and to the right where the face is reversed
+            Orientation held = neighbours.Oriented(wall, edge).Orientation;
+            _left = held == Orientation.Forward ? _outward : held == Orientation.Reversed ? -_outward : 0;
             (_first, _last) = (first, last);
             int spans = Math.Max(1, curve.GetType() == CurveKind.BSplineCurve ? curve.NbIntervals(Continuity.CN) : 1);
             int count = 4 * Math.Min(spans, 32);
@@ -608,12 +613,29 @@ internal static partial class FilletLimits
             double? into = null;
             double? period = variesV ? (_wall.IsVPeriodic ? _wall.VPeriod() : null) : (_wall.IsUPeriodic ? _wall.UPeriod() : null);
             double[] bounds = period is { } turn ? [w0 - turn, w0 + turn] : w0 - lo > hi - w0 ? [lo, hi] : [hi, lo];
-            foreach (double bound in bounds)
+            // First by the edge's orientation in the face, exact where a classifier near a vertex isn't (review 3: a torus cut at
+            // a tilt, its rim ending on the outer equator, classified points 1e-5 past the rim as on the face and walked away
+            // from it); by the classifier where the edge's orientation doesn't say
+            double inward = _left * (variesV ? duv.X : -duv.Y);
+            if (inward != 0)
             {
-                double step = 1e-4 * (period ?? hi - lo) * Math.Sign(bound - w0);
-                if (Math.Abs(bound - w0) > 2 * Math.Abs(step) && Inside(_face, variesV ? uv.X : w0 + step, variesV ? w0 + step : uv.Y))
+                into = period is { } whole ? w0 + Math.Sign(inward) * whole : inward > 0 ? hi : lo;
+            }
+            // (by a step a ten-thousandth of the range, else finer: where an edge ends on a seam the face beside its end is a
+            // sliver, 3e-7 wide on a torus cut at a tilt across its outer equator, review 3)
+            foreach (double fine in into is null ? (ReadOnlySpan<double>)[1e-4, 1e-6, 1e-8] : [])
+            {
+                foreach (double bound in bounds)
                 {
-                    into = bound;
+                    double step = fine * (period ?? hi - lo) * Math.Sign(bound - w0);
+                    if (Math.Abs(bound - w0) > 2 * Math.Abs(step) && Inside(_face, variesV ? uv.X : w0 + step, variesV ? w0 + step : uv.Y))
+                    {
+                        into = bound;
+                        break;
+                    }
+                }
+                if (into is not null)
+                {
                     break;
                 }
             }
@@ -858,6 +880,14 @@ internal static partial class FilletLimits
             double sign = Math.Sign((variesV ? nv : nu).Dot(way));
             BrepTools.UVBounds(next, out double uMin, out double uMax, out double vMin, out double vMax);
             double w0 = variesV ? start.Y : start.X;
+            // Along a periodic parameter, the start brought into the face's box by whole turns: two faces of one surface, split at
+            // its seam (a torus cut by a plane, its outer equator between them), share the edge's one curve on that surface, which
+            // gives the far face's side of the seam a turn away from its box (review 3: the walk then went the wrong way)
+            if ((variesV ? surface.IsVPeriodic : surface.IsUPeriodic) && (variesV ? surface.VPeriod() : surface.UPeriod()) is var turn and > 0)
+            {
+                double lo = variesV ? vMin : uMin, hi = variesV ? vMax : uMax, slack = 1e-9 * Math.Max(1, hi - lo);
+                w0 = w0 < lo - slack ? w0 + turn * Math.Ceiling((lo - slack - w0) / turn) : w0 > hi + slack ? w0 - turn * Math.Ceiling((w0 - hi - slack) / turn) : w0;
+            }
             double far = variesV ? (sign > 0 ? vMax : vMin) : (sign > 0 ? uMax : uMin);
             double nudge = 1e-4 * (variesV ? vMax - vMin : uMax - uMin) * sign;
             if (sign == 0 || Math.Abs(far - w0) <= 2 * Math.Abs(nudge)
