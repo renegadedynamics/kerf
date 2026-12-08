@@ -231,6 +231,60 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
 
     private readonly List<string> myNativeVaries = [];
 
+    // Decision 44002: a ruled loft's vertex history where native's walk along a seam went wrong and the port's didn't
+    private readonly List<string> myIntendedHistory = [];
+
+    // Native's chain for a vertex of a ruled loft, against the port's: an intended difference only where native lost the
+    // vertex (Standard_NoSuchObject) or, after the edges both give, named an edge that is a section's closed edge (by its
+    // index in the result, which both sides number alike where the results are identical), and the port's chain is lateral
+    // edges each meeting the next, none closed. Anything else stays a difference.
+    private static bool IsSeamWalkFix(string theNative, string thePort, IndexedSet<Shape> thePResMap)
+    {
+        string[] aP = thePort.Split(',');
+        var aPEdges = new List<Edge>();
+        foreach (string anIndex in aP)
+        {
+            if (!int.TryParse(anIndex, out int aI) || aI < 1 || aI > thePResMap.Count || thePResMap[aI - 1].Type != ShapeKind.Edge)
+            {
+                return false;
+            }
+            aPEdges.Add(ShapeCasts.Edge(thePResMap[aI - 1]));
+        }
+        for (int i = 0; i < aPEdges.Count; i++)
+        {
+            Exploration.Vertices(aPEdges[i], out Vertex aF, out Vertex aL);
+            if (aF.IsSame(aL))
+            {
+                return false;
+            }
+            if (i > 0)
+            {
+                Exploration.Vertices(aPEdges[i - 1], out Vertex aPF, out Vertex aPL);
+                if (!(aF.IsSame(aPF) || aF.IsSame(aPL) || aL.IsSame(aPF) || aL.IsSame(aPL)))
+                {
+                    return false;
+                }
+            }
+        }
+        if (theNative == "Standard_NoSuchObject")
+        {
+            return true;
+        }
+        string[] aN = theNative.Split(',');
+        int aFirst = 0;
+        while (aFirst < Math.Min(aN.Length, aP.Length) && aN[aFirst] == aP[aFirst])
+        {
+            aFirst++;
+        }
+        if (aFirst >= aN.Length || !int.TryParse(aN[aFirst], out int aNI) || aNI < 1 || aNI > thePResMap.Count
+            || thePResMap[aNI - 1].Type != ShapeKind.Edge)
+        {
+            return false;
+        }
+        Exploration.Vertices(ShapeCasts.Edge(thePResMap[aNI - 1]), out Vertex aNF, out Vertex aNL);
+        return aNF.IsSame(aNL);
+    }
+
     private int[] Counters() => [myBuilt, myNotDone, myExceptions, myIdentical, myFreeMasked, myCanonical, mySolids, myHistory, myLooping, myBoundsIdentical];
 
     private void Counters(int[] theC) =>
@@ -452,6 +506,12 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
                 {
                     aPG = global::Kerf.Engine.Foundation.OcctTypeNames.Of(Refusal.Unwrapped(f).GetType());
                 }
+                if (theO.Ruled && aPS.Type == ShapeKind.Vertex && aNG != aPG && IsSeamWalkFix(aNG, aPG, aPResMap))
+                {
+                    // Decision 44002: native's walk along a seam took a section's closed edge, or lost its vertex
+                    myIntendedHistory.Add($"{aWhat} {k}.{i}: native {aNG}, port {aPG}");
+                    aNG = aPG;
+                }
                 aNH.Add($"{k}.{i}:{aNG}");
                 aPH.Add($"{k}.{i}:{(aNG.StartsWith(aPG, StringComparison.Ordinal) ? aNG : aPG)}");
                 if (aPS.Type == ShapeKind.Edge)
@@ -525,6 +585,11 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
         foreach (string aVaries in myNativeVaries)
         {
             output.WriteLine("  native varies: " + aVaries);
+        }
+        output.WriteLine($"  ruled vertex histories intended to differ (decision 44002, native's walk along a seam): {myIntendedHistory.Count}");
+        foreach (string anIntended in myIntendedHistory)
+        {
+            output.WriteLine("    " + anIntended);
         }
         foreach (string aDiff in myDifferences.Take(40))
         {
