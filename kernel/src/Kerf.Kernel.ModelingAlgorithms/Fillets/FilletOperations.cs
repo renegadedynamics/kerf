@@ -1540,8 +1540,12 @@ public static class FilletOperations
         };
         DiagnosticCode code = status switch
         {
-            ConstructionError.NotPlanar or ConstructionError.NoFace or ConstructionError.ComputationError or ConstructionError.ConnexionError
-                or ConstructionError.TangencyError or ConstructionError.NotAuthorized => new("fillet." + FailureDiagnostics.Kebab(status.ToString())),
+            ConstructionError.NotPlanar => FilletDiagnostics.NotPlanar,
+            ConstructionError.NoFace => FilletDiagnostics.NoFace,
+            ConstructionError.ComputationError => FilletDiagnostics.SizeNotComputed,
+            ConstructionError.ConnexionError => FilletDiagnostics.ConnectionError,
+            ConstructionError.TangencyError => FilletDiagnostics.TangencyError,
+            ConstructionError.NotAuthorized => FilletDiagnostics.NotAuthorized,
             _ => FilletDiagnostics.Failed,
         };
         Diagnostic failure = Diagnostic.Error(code, message);

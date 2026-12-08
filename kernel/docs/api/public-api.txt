@@ -2182,11 +2182,15 @@ public static class Kerf.Fillets.FilletDiagnostics
   public static DiagnosticCode Failed { get; }
   public static DiagnosticCode InterruptedByFault { get; }
   public static DiagnosticCode LeavesSliver { get; }
+  public static DiagnosticCode NoFace { get; }
   public static DiagnosticCode NoStartingSolution { get; }
+  public static DiagnosticCode NotAuthorized { get; }
+  public static DiagnosticCode NotPlanar { get; }
   public static DiagnosticCode NotRounded { get; }
   public static DiagnosticCode RadiusChangesAtACorner { get; }
   public static DiagnosticCode SelfIntersecting { get; }
   public static DiagnosticCode SizeNotComputed { get; }
+  public static DiagnosticCode TangencyError { get; }
   public static DiagnosticCode TangentEnd { get; }
   public static DiagnosticCode TimedOut { get; }
   public static DiagnosticCode TooLarge { get; }

@@ -735,6 +735,10 @@ Migration, old to new:
 | New code property | `"exchange.nothing-done"` built inline | `Kerf.Exchange.ExchangeDiagnostics.NothingDone` |
 | New code property | `"exchange.stopped"` built inline | `Kerf.Exchange.ExchangeDiagnostics.Stopped` |
 | New code property | `"fillet.connexion-error"` built inline | `Kerf.Fillets.FilletDiagnostics.ConnectionError` |
+| New code property | `"fillet.no-face"` built from a 2D status | `Kerf.Fillets.FilletDiagnostics.NoFace` |
+| New code property | `"fillet.not-authorized"` built from a 2D status | `Kerf.Fillets.FilletDiagnostics.NotAuthorized` |
+| New code property | `"fillet.not-planar"` built from a 2D status | `Kerf.Fillets.FilletDiagnostics.NotPlanar` |
+| New code property | `"fillet.tangency-error"` built from a 2D status | `Kerf.Fillets.FilletDiagnostics.TangencyError` |
 | New code property | `"fillet.creased"` built inline | `Kerf.Fillets.FilletDiagnostics.Creased` |
 | New code property | `"fillet.no-starting-solution"` built inline | `Kerf.Fillets.FilletDiagnostics.NoStartingSolution` |
 | New code property | `"fillet.radius-changes-at-a-corner"` built inline | `Kerf.Fillets.FilletDiagnostics.RadiusChangesAtACorner` |

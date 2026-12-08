@@ -66,7 +66,7 @@ public static class FilletDiagnostics
     /// The size doesn't fit: more than the width of a face beside a straight or circular edge, or just that, where this case
     /// can't yet be built: <c>fillet.too-large</c>. It names the edges that don't fit, and carries the most that fits as its
     /// <see cref="DiagnosticValue.Limit"/> value where the message gives it (a size above it can't fit; one at it may not
-    /// be buildable either, as <c>MaxFillet</c> finds).
+    /// be buildable either, as <c>FindMaximumFilletRadius</c> finds).
     /// </summary>
     public static DiagnosticCode TooLarge { get; } = new("fillet.too-large");
 
@@ -90,6 +90,20 @@ public static class FilletDiagnostics
 
     /// <summary>An error: the fillet's radius is changing where the path of the rolling ball's centre has a corner (where its edges' curvature jumps, where the ball comes to rest on an edge or leaves it, or where the radius's rate of change jumps): the surface the ball sweeps has a piece of the ball or a crease there, which couldn't be built: <c>fillet.radius-changes-at-a-corner</c>.</summary>
     public static DiagnosticCode RadiusChangesAtACorner { get; } = new("fillet.radius-changes-at-a-corner");
+
+    /// <summary>An error: a 2D fillet or chamfer was asked on a face that isn't planar: <c>fillet.not-planar</c>.</summary>
+    public static DiagnosticCode NotPlanar { get; } = new("fillet.not-planar");
+
+    /// <summary>An error: a 2D fillet or chamfer was asked with no face: <c>fillet.no-face</c>.</summary>
+    public static DiagnosticCode NoFace { get; } = new("fillet.no-face");
+
+    /// <summary>An error: the edges at a 2D corner meet tangent to each other, so there is no corner to round or cut:
+    /// <c>fillet.tangency-error</c>.</summary>
+    public static DiagnosticCode TangencyError { get; } = new("fillet.tangency-error");
+
+    /// <summary>An error: a 2D fillet or chamfer at a corner where an edge is neither a line nor a circular arc, or is a
+    /// fillet or chamfer already: <c>fillet.not-authorized</c>.</summary>
+    public static DiagnosticCode NotAuthorized { get; } = new("fillet.not-authorized");
 
     /// <summary>An error: the fillet's surface would be twisted: <c>fillet.twisted-surface</c>.</summary>
     public static DiagnosticCode TwistedSurface { get; } = new("fillet.twisted-surface");
