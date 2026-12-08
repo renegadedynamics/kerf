@@ -1012,8 +1012,9 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
             ShapeProcessor.SetParameter("FixShape.NonManifold", "1", true, parameters);
             ShapeProcessor shapeProcessor = new ShapeProcessor(parameters);
             Shape fixedResult = shapeProcessor.InternalProcessShape(comp, GetProcessingFlags().Item1, ps1.Next());
-            fixedResult = HealedFaceCheck.Check(comp, fixedResult, shapeProcessor.GetContext(), tp); // Kerf: decisions 2314, 8001
+            fixedResult = HealedFaceCheck.Check(comp, fixedResult, shapeProcessor.GetContext(), tp, out var removed); // Kerf: decisions 2314, 8001
             shapeProcessor.InternalMergeTransferInfo(tp, nbTPitems);
+            HealedFaceCheck.ClearResults(tp, removed);
 
             if (fixedResult.Type == ShapeType.Compound)
             {
@@ -1719,8 +1720,9 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
                 ShapeProcessor shapeProcessor = new ShapeProcessor(parameters);
                 Shape unhealed = mappedShape;
                 mappedShape = shapeProcessor.InternalProcessShape(mappedShape, GetProcessingFlags().Item1, ps.Next());
-                mappedShape = HealedFaceCheck.Check(unhealed, mappedShape, shapeProcessor.GetContext(), tp); // Kerf: decisions 2314, 8001
+                mappedShape = HealedFaceCheck.Check(unhealed, mappedShape, shapeProcessor.GetContext(), tp, out var removed); // Kerf: decisions 2314, 8001
                 shapeProcessor.InternalMergeTransferInfo(tp, nbTPitems);
+                HealedFaceCheck.ClearResults(tp, removed);
             }
         }
         found = !mappedShape.IsNull;
@@ -1904,19 +1906,16 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
                 ShapeProcessor.SetParameter("FixShape.MaxTolerance3d", _maxTol, true, parameters);
                 ShapeProcessor shapeProcessor = new ShapeProcessor(parameters);
                 Shape shape = shapeProcessor.InternalProcessShape(s, GetProcessingFlags().Item1, progress);
-                shape = HealedFaceCheck.Check(s, shape, shapeProcessor.GetContext(), tp); // Kerf: decisions 2314, 8001
+                shape = HealedFaceCheck.Check(s, shape, shapeProcessor.GetContext(), tp, out var removed); // Kerf: decisions 2314, 8001
                 shapeProcessor.InternalMergeTransferInfo(tp, nbTPitems);
 
-                if (shape.IsNull)
+                if (shape != s)
                 {
-                    sb = null; // Kerf (decision 8001): the face was left out
-                }
-                else if (shape != s)
-                {
-                    sb.SetResult(shape);
+                    sb.SetResult(shape); // a null shape where the face was left out (decision 8001)
                 }
 
                 shapeProcessor.InternalMergeTransferInfo(tp, nbTPitems);
+                HealedFaceCheck.ClearResults(tp, removed);
             }
 
             if (oldSRContext is null && _srContext is not null)

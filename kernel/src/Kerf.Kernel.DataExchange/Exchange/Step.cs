@@ -428,7 +428,9 @@ public static class Step
             .Concat(external.Select(x => FormattableString.Invariant($"#{x.Number} of {x.File}")));
         string listed = string.Join(", ", named.Take(8));
         string more = count > 8 ? FormattableString.Invariant($" and {count - 8} more") : "";
-        string why = string.IsNullOrWhiteSpace(reason) ? "" : $" The first ({reasonOf}) says: {reason.Trim()}.";
+        // The first refused entity's reason leads the list; otherwise the reason is the first failure's text, of an
+        // entity that needn't be the first listed, so it is said as that entity's (review 2)
+        string why = string.IsNullOrWhiteSpace(reason) ? "" : anyRefused ? $" The first ({reasonOf}) says: {reason.Trim()}." : $" {reasonOf} says: {reason.Trim()}.";
         string nothing = empty ? " Nothing else was read: the model is empty." : "";
         return Diagnostic.Warning(ExchangeTree.EntitySkipped,
             FormattableString.Invariant($"{count} entities of the STEP data couldn't be read, and what refers to them is missing from the model{(anyRefused ? " or, where it could be, was made without them" : "")}: {listed}{more}.") + why + nothing)
@@ -701,6 +703,26 @@ public static class Step
     /// The warning for faces the read's check found invalid after healing (decision 2314): how many, and the STEP
     /// identifiers of the faces they were read from, the first eight. Null where there are none.
     /// </summary>
+    /// <summary>
+    /// Kerf (decision 8001): the faces the healing left with no edge on a surface of infinite extent that couldn't be
+    /// traced to the file's entity, so were kept as their surface's whole extent rather than left out unnamed, said as
+    /// such (<c>exchange.invalid-face</c>). Null where there are none.
+    /// </summary>
+    private static Diagnostic? BoundlessFaces(CafReader reader)
+    {
+        if (reader.Reader().WS() is not { } session || session.TransferReader()?.TransientProcess() is not { } process
+            || process.BoundlessFaces.Count == 0)
+        {
+            return null;
+        }
+
+        int count = process.BoundlessFaces.Count;
+        return Diagnostic.Warning(ExchangeTree.InvalidFace, count == 1
+            ? "1 face of the STEP data had all its edges removed by the healing, leaving its surface's whole extent, which is infinite; it couldn't be traced to its entity in the data, so the model holds it as healed rather than leave it out unnamed."
+            : FormattableString.Invariant($"{count} faces of the STEP data had all their edges removed by the healing, leaving their surfaces' whole extent, which is infinite; they couldn't be traced to their entities in the data, so the model holds them as healed rather than leave them out unnamed."))
+            .WithValue("count", count);
+    }
+
     private static Diagnostic? InvalidFaces(CafReader reader)
     {
         if (reader.Reader().WS() is not { } session || session.TransferReader()?.TransientProcess() is not { } process
@@ -820,7 +842,7 @@ public static class Step
             List<(string Part, string? Unit, double Millimetres)> declared = reader.Reader().GeometryLengthUnits();
             ImmutableArray<string> units = [.. declared.Select(d => d.Unit).OfType<string>().Distinct(StringComparer.Ordinal)];
             ImmutableArray<Diagnostic> warnings =
-                [.. new[] { SkippedEntities(reader, empty, refused), ExternUnread(reader), ExternFormatsNamed(reader), InvalidFaces(reader), ShortPieces(reader), UnitMissingWarning(declared) }.Concat(UnitUnnamedWarnings(declared)).Append(UnitsMixedWarning(units))
+                [.. new[] { SkippedEntities(reader, empty, refused), ExternUnread(reader), ExternFormatsNamed(reader), InvalidFaces(reader), BoundlessFaces(reader), ShortPieces(reader), UnitMissingWarning(declared) }.Concat(UnitUnnamedWarnings(declared)).Append(UnitsMixedWarning(units))
                     .Append(global::Kerf.Engine.Foundation.EngineOperation.Inexact(fits.Recorded)).OfType<Diagnostic>()];
             if (empty)
             {

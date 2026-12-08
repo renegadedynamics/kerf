@@ -268,6 +268,25 @@ public class StepFaceBoundsTests
         Assert.Equal(Step.EntitySkipped, skipped.Code);
         Assert.EndsWith($": #80. The first (#80) says: {Healed}.", skipped.Message, StringComparison.Ordinal);
 
+        // Review 2's G1: the face referred to again stays out. N8: the shell, then the disc again as its own item; N3: the
+        // disc and the square as items, and the disc again in a related representation; N9: the disc first, then the
+        // shell. The disc's entity was still bound to its healed face, its whole plane, which the second reference put back
+        string square = Outer + "\n#72=FACE_OUTER_BOUND('',#70,.T.);\n#83=ADVANCED_FACE('',(#72),#60,.T.);\n";
+        string disc = Plane + "\n" + NoRadius(Circle("#104")) + Disc + square;
+        foreach (string again in new[]
+                 {
+                     StepOf(disc + "#81=OPEN_SHELL('',(#80,#83));\n#82=SHELL_BASED_SURFACE_MODEL('',(#81));", "SHAPE_REPRESENTATION", "#82,#80"),
+                     StepOf(disc + "#81=OPEN_SHELL('',(#80,#83));\n#82=SHELL_BASED_SURFACE_MODEL('',(#81));", "SHAPE_REPRESENTATION", "#80,#82"),
+                     StepOf(disc + "#930=SHAPE_REPRESENTATION('',(#80),#904);\n#931=SHAPE_REPRESENTATION_RELATIONSHIP('','',#905,#930);", "SHAPE_REPRESENTATION", "#80,#83"),
+                 })
+        {
+            Result<ModelNode> read = Read(again);
+            Assert.True(read.IsSuccess, read.Error?.Message);
+            Assert.All(read.Value.ToShape().AllFaces(), f => Assert.Equal(100, f.IntegrateArea(), 1e-9));
+            Assert.NotEmpty(read.Value.ToShape().AllFaces());
+            Assert.EndsWith($": #80. The first (#80) says: {Healed}.", Assert.Single(read.Diagnostics).Message, StringComparison.Ordinal);
+        }
+
         Result<ModelNode> sphere = Read(StepOf(Surfaces["sphere"] + "\n" + NoRadius(Cap("#104")) + Disc + Shell));
         Assert.True(sphere.IsSuccess, sphere.Error?.Message);
         Assert.Equal(100 * Math.PI, Assert.Single(sphere.Value.ToShape().AllFaces()).IntegrateArea(), 1e-6);
