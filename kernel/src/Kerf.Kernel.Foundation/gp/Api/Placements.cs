@@ -7,7 +7,7 @@ using System.Numerics;
 
 namespace Kerf.Geometry;
 
-public readonly partial struct Axis3D
+public readonly partial struct Axis3D : IGeometry
 {
     /// <summary>The X axis: through the origin, along (1, 0, 0).</summary>
     public static Axis3D XAxis => new(Direction3D.D.X);
@@ -28,16 +28,43 @@ public readonly partial struct Axis2D
     public static Axis2D YAxis => new(Direction2D.D.Y);
 }
 
-public readonly partial struct Frame3D
+public readonly partial struct Frame3D : IGeometry
 {
-    /// <summary>The world frame: at the origin, normal Z, X direction X (gp::XOY()).</summary>
-    public static Frame3D World => new(Direction3D.D.Z);
+    // The presets (unit R2, decision 45003): the six axis pairs and the four views with no axis-pair twin. Each is one
+    // name for one frame (Top is XY, Front XZ, Right YZ; World was XY). Their components are exact: +0, never -0.
 
-    /// <summary>The frame of the YZ plane: at the origin, normal X, X direction Y (gp::YOZ()).</summary>
+    /// <summary>The XY plane's frame: at the origin, X direction X, Y direction Y, normal Z (gp::XOY()).</summary>
+    public static Frame3D XY => new(Direction3D.D.Z);
+
+    /// <summary>The YZ plane's frame: at the origin, X direction Y, Y direction Z, normal X (gp::YOZ()).</summary>
     public static Frame3D YZ => new(Direction3D.D.X);
 
-    /// <summary>The frame of the ZX plane: at the origin, normal Y, X direction Z (gp::ZOX()).</summary>
+    /// <summary>The ZX plane's frame: at the origin, X direction Z, Y direction X, normal Y (gp::ZOX()).</summary>
     public static Frame3D ZX => new(Direction3D.D.Y);
+
+    /// <summary>The XZ plane's frame, the front view: at the origin, X direction X, Y direction Z, normal -Y.</summary>
+    public static Frame3D XZ => new(new Point3D(), Direction3D.D.NY, Direction3D.D.X);
+
+    /// <summary>The YX plane's frame: at the origin, X direction Y, Y direction X, normal -Z.</summary>
+    public static Frame3D YX => new(new Point3D(), Direction3D.D.NZ, Direction3D.D.Y);
+
+    /// <summary>The ZY plane's frame: at the origin, X direction Z, Y direction Y, normal -X.</summary>
+    public static Frame3D ZY => new(new Point3D(), Direction3D.D.NX, Direction3D.D.Z);
+
+    /// <summary>The back view's frame: at the origin, X direction -X, Y direction Z, normal Y.</summary>
+    public static Frame3D Back => new(new Point3D(), Direction3D.D.Y, Direction3D.D.NX);
+
+    /// <summary>The left view's frame: at the origin, X direction -Y, Y direction Z, normal -X.</summary>
+    public static Frame3D Left => new(new Point3D(), Direction3D.D.NX, Direction3D.D.NY);
+
+    /// <summary>The bottom view's frame: at the origin, X direction X, Y direction -Y, normal -Z.</summary>
+    public static Frame3D Bottom => new(new Point3D(), Direction3D.D.NZ, Direction3D.D.X);
+
+    /// <summary>The isometric view's frame: at the origin, X direction (1, 1, 0)/√2, normal (1, -1, 1)/√3, Y direction
+    /// (-1, 1, 2)/√6.</summary>
+    public static Frame3D Isometric => new(new Point3D(),
+        new Direction3D(new Vector3D(1 / Math.Sqrt(3), -1 / Math.Sqrt(3), 1 / Math.Sqrt(3)).Normalized().Normalized()),
+        new Direction3D(new Vector3D(1 / Math.Sqrt(2), 1 / Math.Sqrt(2), 0).Normalized().Normalized()));
 }
 
 public readonly partial struct Frame2D

@@ -63,7 +63,7 @@ public class SilentWrongTests
     // An ellipse 20 by 2, in two halves (the offset of a wire of one closed edge isn't reliable)
     private static Face Ellipse()
     {
-        var curve = new EllipseCurve3D(Frame3D.World, 20, 2);
+        var curve = new EllipseCurve3D(Frame3D.XY, 20, 2);
         return Face.FromWire(Wire.FromEdges([Edge.FromCurve(curve, new Interval(0, Math.PI)).Value,
                                              Edge.FromCurve(curve, new Interval(Math.PI, 2 * Math.PI)).Value]).Value).Value;
     }
@@ -88,7 +88,7 @@ public class SilentWrongTests
     {
         // Outwards the ellipse bends away from the offset, which is exact
         Assert.Empty(Ellipse().Offset2D(0.705).Diagnostics);
-        Face disc = Face.FromWire(Wire.FromEdges([Edge.Circle(new Circle3D(Frame3D.World, 10)).Value]).Value).Value;
+        Face disc = Face.FromWire(Wire.FromEdges([Edge.Circle(new Circle3D(Frame3D.XY, 10)).Value]).Value).Value;
         Assert.Empty(disc.Offset2D(-2).Diagnostics);
     }
 }

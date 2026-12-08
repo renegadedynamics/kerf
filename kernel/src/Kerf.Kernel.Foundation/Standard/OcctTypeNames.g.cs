@@ -6153,7 +6153,6 @@ Kerf.Geometry.CurveKind.Line GeomAbs_Line
 Kerf.Geometry.CurveKind.OffsetCurve GeomAbs_OffsetCurve
 Kerf.Geometry.CurveKind.OtherCurve GeomAbs_OtherCurve
 Kerf.Geometry.CurveKind.Parabola GeomAbs_Parabola
-Kerf.Geometry.EulerSequence.EulerAngles gp_EulerAngles
 Kerf.Geometry.EulerSequence.ExtrinsicXYX gp_Extrinsic_XYX
 Kerf.Geometry.EulerSequence.ExtrinsicXYZ gp_Extrinsic_XYZ
 Kerf.Geometry.EulerSequence.ExtrinsicXZX gp_Extrinsic_XZX
@@ -6178,7 +6177,6 @@ Kerf.Geometry.EulerSequence.IntrinsicZXY gp_Intrinsic_ZXY
 Kerf.Geometry.EulerSequence.IntrinsicZXZ gp_Intrinsic_ZXZ
 Kerf.Geometry.EulerSequence.IntrinsicZYX gp_Intrinsic_ZYX
 Kerf.Geometry.EulerSequence.IntrinsicZYZ gp_Intrinsic_ZYZ
-Kerf.Geometry.EulerSequence.YawPitchRoll gp_YawPitchRoll
 Kerf.Geometry.JoinKind.Arc GeomAbs_Arc
 Kerf.Geometry.JoinKind.Intersection GeomAbs_Intersection
 Kerf.Geometry.JoinKind.Tangent GeomAbs_Tangent

@@ -49,8 +49,8 @@ public class ConstructionTests
         Edge line = Edge.Line(new(0, 0, 0), new(1, 0, 0)).Value;
         Assert.Equal(2, line.AllVertices().Length);
         Assert.Equal("construction.line-through-identical-points", Edge.Line(Point3D.Origin, Point3D.Origin).Error!.Code.Value);
-        Assert.Single(Edge.Circle(new Circle3D(Frame3D.World, 1)).Value.AllVertices());
-        Assert.Equal(2, Edge.Arc(new Circle3D(Frame3D.World, 1), Angle.FromRadians(0), Angle.FromRadians(Math.PI)).Value.AllVertices().Length);
+        Assert.Single(Edge.Circle(new Circle3D(Frame3D.XY, 1)).Value.AllVertices());
+        Assert.Equal(2, Edge.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromRadians(0), Angle.FromRadians(Math.PI)).Value.AllVertices().Length);
         Assert.Equal(new Point3D(2, 0, 0), Vertex.VertexAt(new Point3D(2, 0, 0)).Point);
 
         Edge far = Edge.Line(new(5, 5, 0), new(6, 5, 0)).Value;
@@ -262,7 +262,7 @@ public class ConstructionTests
     [Fact]
     public void A_sweep_follows_its_spine()
     {
-        Wire profile = Wire.FromEdges([Edge.Circle(new Circle3D(Frame3D.World, 1)).Value]).Value;
+        Wire profile = Wire.FromEdges([Edge.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value;
         Wire spine = Wire.FromEdges([Edge.Line(Point3D.Origin, new Point3D(0, 0, 20)).Value]).Value;
         ShapeWithHistory<Shape> tube = Sweeps.Sweep(profile, spine).Value;
         Assert.Equal(ShapeKind.Solid, tube.Shape.Type);
@@ -415,7 +415,7 @@ public class ConstructionTests
         Assert.Equal(ConstructionDiagnostics.NoVolume, loft.Error!.Code);
         // A path in the section's plane
         Empty(Sweeps.Sweep(square, path, new SweepOptions { MakeSolid = true }));
-        Empty(Sweeps.Sweep(square, path, new SweepOptions { MakeSolid = true, Frame = SweepFrame.Fixed, FixedFrame = Frame3D.World, TryOtherFrames = false }));
+        Empty(Sweeps.Sweep(square, path, new SweepOptions { MakeSolid = true, Frame = SweepFrame.Fixed, FixedFrame = Frame3D.XY, TryOtherFrames = false }));
 
         // What's left is its volume, however thin: base times height
         Assert.Equal(100 * 1e-6, face.Extrude(new Vector3D(1, 0, 1e-6)).Value.Shape.IntegrateVolume(), 1e-9);

@@ -112,7 +112,7 @@ public class ModelingLayerApiTests
     [Fact]
     public void An_edge_curve_measures_and_compares_its_continuity()
     {
-        Edge arc = Edge.Arc(new Circle3D(Frame3D.World, 2), Angle.FromRadians(0), Angle.FromRadians(Math.PI)).Value;
+        Edge arc = Edge.Arc(new Circle3D(Frame3D.XY, 2), Angle.FromRadians(0), Angle.FromRadians(Math.PI)).Value;
         EdgeCurve curve = arc.ToCurve();
         Assert.Equal(2 * Math.PI, curve.Length, 9);
         Assert.Equal(Math.PI, curve.LengthBetween(0, Math.PI / 2), 9);
@@ -122,7 +122,7 @@ public class ModelingLayerApiTests
         Assert.True(points.Length > 10);
         Assert.False(curve.TryGetOffsetCurve(out _));
 
-        Edge next = Edge.Arc(new Circle3D(Frame3D.World, 2), Angle.FromRadians(Math.PI), Angle.FromRadians(2 * Math.PI)).Value;
+        Edge next = Edge.Arc(new Circle3D(Frame3D.XY, 2), Angle.FromRadians(Math.PI), Angle.FromRadians(2 * Math.PI)).Value;
         Assert.Equal(Continuity.C2, curve.ContinuityWith(next.ToCurve(), Math.PI, Math.PI));
     }
 
@@ -145,7 +145,7 @@ public class ModelingLayerApiTests
         var line = new LineCurve3D(Point3D.Origin, Direction3D.UnitX);
         Assert.Equal(3, line.LengthBetween(1, 4), 12);
         Assert.Equal(6, line.ParameterAtLength(5, 1), 12);
-        var circle = new CircleCurve3D(new Circle3D(Frame3D.World, 1));
+        var circle = new CircleCurve3D(new Circle3D(Frame3D.XY, 1));
         Assert.True(circle.IsPlanar());
         Assert.True(circle.IsPlanar(Direction3D.UnitZ));
         Assert.False(circle.IsPlanar(Direction3D.UnitX));
@@ -190,7 +190,7 @@ public class ModelingLayerApiTests
         Curve2D eight = BSplineCurve3D.Interpolate(loop).Value.ToCurve2D(new Plane3D()).Value;
         Assert.NotEmpty(eight.SelfIntersections().Value);
 
-        EdgeCurve helixLike = Edge.Arc(new Circle3D(Frame3D.World, 1), Angle.FromRadians(0), Angle.FromRadians(Math.PI)).Value.ToCurve();
+        EdgeCurve helixLike = Edge.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromRadians(0), Angle.FromRadians(Math.PI)).Value.ToCurve();
         ImmutableArray<CurveFrame> frames = helixLike.Frames([0.1, 1.0, 2.0], CurveFrameMode.CorrectedFrenet);
         Assert.Equal(3, frames.Length);
         foreach (CurveFrame frame in frames)

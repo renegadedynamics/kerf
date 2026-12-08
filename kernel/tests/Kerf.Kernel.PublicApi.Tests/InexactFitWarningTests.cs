@@ -16,7 +16,7 @@ public class InexactFitWarningTests
 {
     private static (Wire Profile, Wire Spine) Bend()
     {
-        Wire profile = Wire.FromEdges([Edge.Circle(new Circle3D(Frame3D.World, 1)).Value]).Value;
+        Wire profile = Wire.FromEdges([Edge.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value;
         Curve3D cubic = new BezierCurve3D([new Point3D(0, 0, 0), new Point3D(0, 0, 15), new Point3D(15, 15, 15), new Point3D(15, 15, 0)]);
         return (profile, Wire.FromEdges([Edge.FromCurve(cubic).Value]).Value);
     }

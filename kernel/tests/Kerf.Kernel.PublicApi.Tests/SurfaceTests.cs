@@ -90,7 +90,7 @@ public class SurfaceTests
         var plane = new Plane3D(new Point3D(0, 0, 1), Direction3D.UnitZ);
         Assert.Equal(2, plane.DistanceTo(new Point3D(5, 5, 3)));
         Assert.Equal(new Point3D(0, 0, 1), plane.Origin);
-        var circle = new Circle3D(Frame3D.World, 2);
+        var circle = new Circle3D(Frame3D.XY, 2);
         Assert.Equal(4 * Math.PI, circle.Length, 12);
         Assert.Equal(4 * Math.PI, circle.Area, 12);
         Assert.Equal(1, circle.DistanceTo(new Point3D(3, 0, 0)), 12);

@@ -128,7 +128,7 @@ public class CurveEditTests
     [Fact]
     public void Conic_curves_move_their_frames()
     {
-        var circle = new CircleCurve3D(Frame3D.World, 2);
+        var circle = new CircleCurve3D(Frame3D.XY, 2);
         var there = new Point3D(1, 2, 3);
         Assert.True(circle.WithOrigin(there).Evaluate(0).IsEqual(new Point3D(3, 2, 3), 1e-12));
         Assert.True(circle.WithFrame(new Frame3D(there, Direction3D.UnitZ, Direction3D.UnitX)).Evaluate(0).IsEqual(new Point3D(3, 2, 3), 1e-12));
@@ -169,7 +169,7 @@ public class CurveEditTests
         Assert.Equal(-1, offset.ReversedParameter(1));
         Assert.Equal(Continuity.CN, offset.Continuity);
 
-        var round = new OffsetCurve3D(new CircleCurve3D(Frame3D.World, 2), 1, Direction3D.UnitZ);
+        var round = new OffsetCurve3D(new CircleCurve3D(Frame3D.XY, 2), 1, Direction3D.UnitZ);
         Assert.Equal(2 * Math.PI, round.Period, 12);
 
         var flat = new OffsetCurve2D(new LineCurve2D(Point2D.Origin, new Direction2D(1, 0)), 2);

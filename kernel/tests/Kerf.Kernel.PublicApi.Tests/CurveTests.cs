@@ -22,7 +22,7 @@ public class CurveTests
     [Fact]
     public void A_circle_has_its_derivatives_and_period()
     {
-        var circle = new CircleCurve3D(new Circle3D(Frame3D.World, 2));
+        var circle = new CircleCurve3D(new Circle3D(Frame3D.XY, 2));
         Assert.Equal(2, circle.Radius);
         Assert.Equal(CurveKind.Circle, circle.Kind);
         Assert.True(circle.IsPeriodic);
@@ -38,13 +38,13 @@ public class CurveTests
         Assert.True(circle.Derivative(0, 3).IsEqual(new Vector3D(0, -2, 0), 1e-12, Angle.FromRadians(1e-12)));
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => circle.Derivatives(0, 4));
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => circle.Derivative(0, 0));
-        Assert.Equal(new Circle3D(Frame3D.World, 2), circle.Circle);
+        Assert.Equal(new Circle3D(Frame3D.XY, 2), circle.Circle);
     }
 
     [Fact]
     public void A_trimmed_curve_is_its_basis_curves_kind_over_a_range()
     {
-        var arc = new TrimmedCurve3D(new CircleCurve3D(Frame3D.World, 1), 0, Math.PI);
+        var arc = new TrimmedCurve3D(new CircleCurve3D(Frame3D.XY, 1), 0, Math.PI);
         Assert.Equal(CurveKind.Circle, arc.Kind);
         Assert.Equal(new Interval(0, Math.PI), arc.Range);
         Assert.True(arc.StartPoint.IsEqual(new Point3D(1, 0, 0), 1e-12));

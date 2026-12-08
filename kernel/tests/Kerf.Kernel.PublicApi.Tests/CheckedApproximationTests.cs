@@ -86,7 +86,7 @@ public class CheckedApproximationTests
     public void A_curve_approximated_well_whole_is_as_before()
     {
         // An ellipse's offset is within the tolerance at once: one approximation, its parameter kept
-        var ellipse = new EllipseCurve3D(new Ellipse3D(Frame3D.World, 8, 4));
+        var ellipse = new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 8, 4));
         var curve = new TrimmedCurve3D(new OffsetCurve3D(ellipse, 0.5, Direction3D.UnitZ), 0, Math.PI);
         var fit = curve.ToBSpline(Fine).Value;
         Assert.True(Densely(curve, fit) <= 1e-7);

@@ -1755,7 +1755,6 @@ Kerf.Geometry.EllipseCurve3D.WithEllipse			member
 Kerf.Geometry.EllipseCurve3D.WithMajorRadius			member	
 Kerf.Geometry.EllipseCurve3D.WithMinorRadius			member	
 Kerf.Geometry.EulerSequence	gp_EulerSequence		enum	
-Kerf.Geometry.EulerSequence.EulerAngles			enum-member	
 Kerf.Geometry.EulerSequence.ExtrinsicXYX			enum-member	
 Kerf.Geometry.EulerSequence.ExtrinsicXYZ			enum-member	
 Kerf.Geometry.EulerSequence.ExtrinsicXZX			enum-member	
@@ -1780,7 +1779,6 @@ Kerf.Geometry.EulerSequence.IntrinsicZXY			enum-member
 Kerf.Geometry.EulerSequence.IntrinsicZXZ			enum-member	
 Kerf.Geometry.EulerSequence.IntrinsicZYX			enum-member	
 Kerf.Geometry.EulerSequence.IntrinsicZYZ			enum-member	
-Kerf.Geometry.EulerSequence.YawPitchRoll			enum-member	
 Kerf.Geometry.ExtrusionSurface	Geom_SurfaceOfLinearExtrusion		type	
 Kerf.Geometry.ExtrusionSurface.Copy			member	
 Kerf.Geometry.ExtrusionSurface.IsUClosed			member	
@@ -1817,9 +1815,13 @@ Kerf.Geometry.Frame2D.YDirection	gp_Ax22d::YDirection		member
 Kerf.Geometry.Frame3D	gp_Ax2		type	
 Kerf.Geometry.Frame3D.AngleTo	gp_Ax2::Angle		member	
 Kerf.Geometry.Frame3D.Axis	gp_Ax2::Axis		member	
+Kerf.Geometry.Frame3D.Back			member	to fill
+Kerf.Geometry.Frame3D.Bottom			member	to fill
 Kerf.Geometry.Frame3D.Equals			member	to fill
 Kerf.Geometry.Frame3D.GetHashCode			member	to fill
 Kerf.Geometry.Frame3D.IsCoplanar			member	
+Kerf.Geometry.Frame3D.Isometric			member	to fill
+Kerf.Geometry.Frame3D.Left			member	to fill
 Kerf.Geometry.Frame3D.Mirrored			member	
 Kerf.Geometry.Frame3D.Origin	gp_Ax2::Location		member	was Kerf.Geometry.Frame3D.Location
 Kerf.Geometry.Frame3D.Rotated			member	
@@ -1832,12 +1834,15 @@ Kerf.Geometry.Frame3D.WithDirection			member
 Kerf.Geometry.Frame3D.WithOrigin			member	was Kerf.Geometry.Frame3D.WithLocation
 Kerf.Geometry.Frame3D.WithXDirection			member	
 Kerf.Geometry.Frame3D.WithYDirection			member	
-Kerf.Geometry.Frame3D.World			member	
 Kerf.Geometry.Frame3D.XDirection	gp_Ax2::XDirection		member	
+Kerf.Geometry.Frame3D.XY			member	
+Kerf.Geometry.Frame3D.XZ			member	to fill
 Kerf.Geometry.Frame3D.YDirection	gp_Ax2::YDirection		member	
+Kerf.Geometry.Frame3D.YX			member	to fill
 Kerf.Geometry.Frame3D.YZ			member	
 Kerf.Geometry.Frame3D.ZDirection	gp_Ax2::Direction		member	was Kerf.Geometry.Frame3D.Direction
 Kerf.Geometry.Frame3D.ZX			member	
+Kerf.Geometry.Frame3D.ZY			member	to fill
 Kerf.Geometry.GeneralTransform2D	gp_GTrsf2d		type	
 Kerf.Geometry.GeneralTransform2D.Equals			member	to fill
 Kerf.Geometry.GeneralTransform2D.Form	gp_GTrsf2d::Form		member	
@@ -5149,16 +5154,28 @@ Kerf.Topology.Orientation.Forward			enum-member
 Kerf.Topology.Orientation.Internal			enum-member	
 Kerf.Topology.Orientation.Reversed			enum-member	
 Kerf.Topology.Placement	TopLoc_Location		type	
+Kerf.Topology.Placement.At			member	to fill
 Kerf.Topology.Placement.Divided			member	
 Kerf.Topology.Placement.Equals			member	to fill
+Kerf.Topology.Placement.Frame			member	to fill
+Kerf.Topology.Placement.FromFrame			member	to fill
+Kerf.Topology.Placement.FromTransform			member	to fill
 Kerf.Topology.Placement.GetHashCode			member	to fill
+Kerf.Topology.Placement.Identity			member	to fill
 Kerf.Topology.Placement.Inverted			member	
 Kerf.Topology.Placement.IsIdentity	TopLoc_Location::IsIdentity		member	
 Kerf.Topology.Placement.LeftDivided			member	was Kerf.Topology.Placement.Predivided
+Kerf.Topology.Placement.Mirrored			member	to fill
 Kerf.Topology.Placement.Multiplied			member	
+Kerf.Topology.Placement.Origin			member	to fill
 Kerf.Topology.Placement.Power			member	was Kerf.Topology.Placement.Powered
+Kerf.Topology.Placement.Rotation			member	to fill
+Kerf.Topology.Placement.ToEulerAngles			member	to fill
 Kerf.Topology.Placement.ToString			member	to fill
 Kerf.Topology.Placement.Transform	TopLoc_Location::Transformation		member	was Kerf.Topology.Placement.Transformation
+Kerf.Topology.Placement.Translation			member	to fill
+Kerf.Topology.Placement.WithEulerAngles			member	to fill
+Kerf.Topology.Placement.WithOrigin			member	to fill
 Kerf.Topology.Shape	TopoDS_Shape		type	
 Kerf.Topology.Shape.As			member	
 Kerf.Topology.Shape.AsShape			member	

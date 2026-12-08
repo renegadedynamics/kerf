@@ -195,16 +195,18 @@ public class GpOracleTests(ITestOutputHelper output)
             anOracle.Same(aNFromMat.X(), aFromMat.X(), "SetMatrix x");
             anOracle.Same(aNFromMat.W(), aFromMat.W(), "SetMatrix w");
 
-            var aSequence = (EulerSequence)anOracle.Int(0, 25);
+            // OCCT's number, drawn as before; Kerf's sequence by name (its enum is ordered differently, and has no aliases)
+            var aNSequence = (N.gp_EulerSequence)anOracle.Int(0, 25);
+            var aSequence = KerfSequence(aNSequence);
             double aNA = 0, aNB = 0, aNG = 0;
-            aNQ.GetEulerAngles((N.gp_EulerSequence)(int)aSequence, ref aNA, ref aNB, ref aNG);
+            aNQ.GetEulerAngles(aNSequence, ref aNA, ref aNB, ref aNG);
             aQ.GetEulerAngles(aSequence, out double anA, out double aB, out double aG);
             anOracle.Same(aNA, anA, $"{aSequence} alpha", 1e-9);
             anOracle.Same(aNB, aB, $"{aSequence} beta", 1e-9);
             anOracle.Same(aNG, aG, $"{aSequence} gamma", 1e-9);
 
             using var aNEuler = new N.gp_Quaternion();
-            aNEuler.SetEulerAngles((N.gp_EulerSequence)(int)aSequence, anA, aB, aG);
+            aNEuler.SetEulerAngles(aNSequence, anA, aB, aG);
             var anEuler = Quaternion3.FromEulerAngles(aSequence, anA, aB, aG);
             anOracle.Same(aNEuler.X(), anEuler.X(), "SetEulerAngles x");
             anOracle.Same(aNEuler.Y(), anEuler.Y(), "SetEulerAngles y");
@@ -299,4 +301,12 @@ public class GpOracleTests(ITestOutputHelper output)
             }
         }
     }
+
+    // OCCT's sequence as Kerf's, by name: gp_Intrinsic_XYZ is IntrinsicXYZ; OCCT's aliases are the sequences they name
+    private static EulerSequence KerfSequence(N.gp_EulerSequence theSequence) => theSequence switch
+    {
+        N.gp_EulerSequence.gp_EulerAngles => EulerSequence.IntrinsicZXZ,
+        N.gp_EulerSequence.gp_YawPitchRoll => EulerSequence.IntrinsicZYX,
+        _ => Enum.Parse<EulerSequence>(theSequence.ToString()["gp_".Length..].Replace("_", "")),
+    };
 }
