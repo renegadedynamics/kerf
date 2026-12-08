@@ -12,7 +12,7 @@ public class SplitByCurvedFaceTests
 {
     private static double Ball(double r) => 4.0 / 3.0 * Math.PI * r * r * r;
 
-    // A face that crosses a box of 20 right through: a cylinder's arc, its centre at (0, -20) in XZ and radius 25
+    // A face that crosses a box of 20 right through: a cylinder's arc, its center at (0, -20) in XZ and radius 25
     private static Face Arc() =>
         Face.Extrude(Edge.MakeThreePointArc(new Point3D(-20, -12, -5), new Point3D(0, -12, 5), new Point3D(20, -12, -5)), new Vector3D(0, 24, 0));
 

@@ -150,4 +150,43 @@ public class FilletHollowSphereRimTests
         Assert.Contains("The chamfer's result is wrong: its volume is", made.Error.Message, StringComparison.Ordinal);
         Assert.Contains(made.Diagnostics, d => d.Message.Contains("ends on a seam", StringComparison.Ordinal));
     }
+
+    // The seam-clear body's floor rim at 1.6, as ChFi3d makes it: the new faces (neither plane nor sphere), the faces the ball
+    // rolls on (the floor and the outer sphere) and a test for those or their images in the result
+    private static (Shape Middle, Shape Result, Face[] Blends, Face[] Supports, Func<Face, bool> Touched) ClearRimAt16()
+    {
+        Shape clear = Hollow(3 * Math.PI / 4);
+        Edge rim = Rim(clear, -3, outer: true);
+        Shape result = clear.Fillet([rim], 1.6).Value.Shape;
+        static bool Floor(Face f) => new FaceSurfaceAdaptor(f) is var s && s.GetType() == SurfaceKind.Plane
+                                     && Math.Abs(Math.Abs(s.Plane().Axis.Direction.Z) - 1) < 1e-9 && Math.Abs(s.Plane().Location.Z + 3) < 1e-9;
+        static bool Outer(Face f) => new FaceSurfaceAdaptor(f) is var s && s.GetType() == SurfaceKind.Sphere && Math.Abs(s.Sphere().Radius - 10) < 1e-9;
+        Face[] blends = [.. result.AllFaces().Distinct().Where(f => new FaceSurfaceAdaptor(f).GetType() is not (SurfaceKind.Plane or SurfaceKind.Sphere))];
+        Face[] supports = [.. clear.AllFaces().Distinct().Where(f => Floor(f) || Outer(f))];
+        return (clear, result, blends, supports, f => Floor(f) || Outer(f) || blends.Any(b => b.IsSame(f)));
+    }
+
+    [Fact]
+    public void The_seam_proof_accepts_the_fillet_held_to_its_supports_and_contacts()
+    {
+        var (middle, result, blends, supports, touched) = ClearRimAt16();
+        Assert.NotEmpty(blends);
+        Assert.Equal(2, supports.Length);
+        Assert.True(FilletLimits.BallOnFacesForTests(middle, result, blends, 1.6, supports, touched));
+        Assert.True(FilletLimits.ClearOfTheRest(result, [.. blends]));
+    }
+
+    [Fact]
+    public void The_seam_proof_refuses_what_its_supports_and_contacts_dont_allow()
+    {
+        var (middle, result, blends, supports, touched) = ClearRimAt16();
+        // Against every face of the body, the ball reaches the inner sphere (1.4 from its center): refused, as before decision 50002
+        Assert.False(FilletLimits.BallOnFacesForTests(middle, result, blends, 1.6, [.. middle.AllFaces().Distinct()], touched));
+        // Tangency asked across every edge: the fillet ends square on the window's sides, a kink
+        Assert.False(FilletLimits.BallOnFacesForTests(middle, result, blends, 1.6, supports, static _ => true));
+        // A face off the radius asked
+        Assert.False(FilletLimits.BallOnFacesForTests(middle, result, blends, 1.7, supports, touched));
+        // Contacts not found (a gap in the history): fewer than two edges checked, nothing proved
+        Assert.False(FilletLimits.BallOnFacesForTests(middle, result, blends, 1.6, supports, static _ => false));
+    }
 }

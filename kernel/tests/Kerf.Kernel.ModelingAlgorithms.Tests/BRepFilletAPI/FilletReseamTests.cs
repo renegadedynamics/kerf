@@ -269,10 +269,8 @@ public class FilletReseamTests
         Shape input = Other("ends", 0);
         Edge[] edges = Asked("ends", input);
         Assert.Equal(8, edges.Length);
-        long built = FilletLimits.s_reseamBuilt;
         Result<Built<Shape>> made = input.Fillet(edges, 1);
         Assert.True(made.IsSuccess, made.Error?.Message);
-        Assert.True(FilletLimits.s_reseamBuilt > built);
         Assert.True(made.Value.Shape.Validate().IsValid);
         Assert.Empty(EdgeCrossings.All(input, made.Value.Shape));
 

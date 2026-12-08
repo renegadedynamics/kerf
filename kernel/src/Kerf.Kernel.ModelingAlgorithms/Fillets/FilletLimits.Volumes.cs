@@ -2,6 +2,8 @@
 
 using System.Globalization;
 using Kerf.Booleans;
+using Kerf.Engine.Fillets.Api;
+using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Measurement;
@@ -11,68 +13,148 @@ namespace Kerf.Fillets;
 
 // The fillet's and the chamfer's result check by volume (decision 50001, placeholder): rounding or cutting an edge changes the
 // solid only near the edge, between it and where the ball or the chamfer meets its faces. However a result was built, by ChFi3d
-// or beside it, a volume that changed by more than every point within that reach of the edges together could hold is wrong,
+// or beside it, a volume that changed by far more than a loose estimate of what lies within that reach of the edges is wrong,
 // whatever the validity check says (the hollow sphere's floor rim, review 3 of lane splinebends: valid, and a fifth of the body).
+// The edges are those ChFi3d takes, each asked edge's whole tangent chain (its contour), not only those asked (review 1)
 internal static partial class FilletLimits
 {
-    // Volumes as Booleans measure them, a frozen shape's kept (BooleanVolumes.VolumeOf); the margin is theirs, of the larger
-    // volume, for the integration on B-spline faces (decision 1861)
+    // Volumes as Booleans measure them (BooleanVolumes.VolumeOf); the margin is theirs, of the larger volume, for the
+    // integration on B-spline faces (decision 1861)
     private const double VolumeMargin = 1e-4;
 
-    // Where the faces at an edge are this close to folding flat on one another, the reach is unbounded: no check
+    // Where the faces at an edge are this close to folding flat on one another, or a chamfer's legs to parallel, the reach is
+    // unbounded: no check
     private const double FoldedShut = 1e-3;
 
-    /// <summary>The edges' reach for a fillet of these specs: how far from an edge its ball's contacts can be.</summary>
-    internal static IEnumerable<(Edge Edge, double Reach)> FilletReaches(Shape solid, IEnumerable<FilletSpec> specs)
+    /// <summary>The reach of a fillet of these specs along every edge ChFi3d rounds for them: how far from an edge its ball's
+    /// contacts can be, estimated loosely. A contour takes the largest radius asked on it.</summary>
+    internal static IReadOnlyList<(Edge Edge, double Reach)> FilletReaches(Shape solid, IEnumerable<FilletSpec> specs)
     {
-        var neighbours = new Neighbours(solid);
-        foreach (FilletSpec spec in specs)
+        FilletSpec[] given = [.. specs];
+        IReadOnlyList<(Edge Edge, int[] Asked)> chains;
+        try
         {
-            double radius = Math.Max(spec.Radius, spec.EndRadius ?? 0.0);
-            double sinHalf = HalfAngleSine(neighbours, spec.Edge, out _);
-
-            // On planes the ball's centre is r / sin(α/2) from the edge, α the angle the faces make where the ball is, and its
-            // contacts nearer; a radius more for curved faces, which move the contacts by less than the ball itself
-            yield return (spec.Edge, sinHalf < FoldedShut ? double.PositiveInfinity : radius / sinHalf + radius);
+            var fillet = new MakeFillet(solid);
+            foreach (FilletSpec spec in given)
+            {
+                fillet.Add(1, spec.Edge);
+            }
+            chains = Chains(given.Select(static s => s.Edge).ToArray(), fillet.ContourCount, e => fillet.Contour(e), fillet.NbEdges, (i, j) => fillet.Edge(i, j));
         }
+        catch (Exception e) when (ModelAlgo.IsCaughtFailure(e))
+        {
+            return [(given[0].Edge, double.PositiveInfinity)]; // no contours known: nothing to bound by
+        }
+        var neighbours = new Neighbours(solid);
+        var reaches = new List<(Edge, double)>();
+        foreach ((Edge edge, int[] asked) in chains)
+        {
+            double radius = asked.Max(i => Math.Max(given[i].Radius, given[i].EndRadius ?? 0.0));
+            double sinHalf = Openings(neighbours, edge).Select(static c => Math.Sqrt((1 + c) / 2)).DefaultIfEmpty(1).Min();
+
+            // On planes the ball's center is r / sin(α/2) from the edge, α the angle the faces make where the ball is, and its
+            // contacts nearer; a radius more as an allowance for curved faces (an estimate, not a proof)
+            reaches.Add((edge, sinHalf < FoldedShut ? double.PositiveInfinity : radius / sinHalf + radius));
+        }
+        return reaches;
     }
 
-    /// <summary>The edges' reach for a chamfer of these specs: how far from an edge its faces can meet the faces beside it.</summary>
-    internal static IEnumerable<(Edge Edge, double Reach)> ChamferReaches(Shape solid, IEnumerable<ChamferSpec> specs, ChamferOptions options)
+    /// <summary>The reach of a chamfer of these specs along every edge ChFi3d cuts for them: how far from an edge its faces can
+    /// meet the faces beside it, estimated loosely. A contour takes the largest of the specs asked on it.</summary>
+    internal static IReadOnlyList<(Edge Edge, double Reach)> ChamferReaches(Shape solid, IEnumerable<ChamferSpec> specs, ChamferOptions options)
     {
-        var neighbours = new Neighbours(solid);
-        foreach (ChamferSpec spec in specs)
+        ChamferSpec[] given = [.. specs];
+        IReadOnlyList<(Edge Edge, int[] Asked)> chains;
+        try
         {
-            double sinHalf = HalfAngleSine(neighbours, spec.Edge, out double cosHalf);
-            double reach;
-            if (options.Mode != ChamferMode.Classic)
+            var chamfer = new MakeChamfer(solid);
+            foreach (ChamferSpec spec in given)
             {
-                // A throat: the chamfer's plane that far from the edge, its legs throat / cos(α/2) along the faces
-                reach = cosHalf < FoldedShut ? double.PositiveInfinity : spec.Distance / cosHalf;
+                chamfer.Add(1, spec.Edge);
             }
-            else if (spec.Angle is { } angle)
+            chains = Chains(given.Select(static s => s.Edge).ToArray(), chamfer.ContourCount, e => chamfer.Contour(e), chamfer.NbEdges, (i, j) => chamfer.Edge(i, j));
+        }
+        catch (Exception e) when (ModelAlgo.IsCaughtFailure(e))
+        {
+            return [(given[0].Edge, double.PositiveInfinity)];
+        }
+        var neighbours = new Neighbours(solid);
+        var reaches = new List<(Edge, double)>();
+        foreach ((Edge edge, int[] asked) in chains)
+        {
+            // The cosine of the faces' outward normals at points along the edge: the opening α where the chamfer cuts has
+            // cos α = −c, so sin α = √(1 − c²), and the worst point is taken
+            double[] openings = [.. Openings(neighbours, edge)];
+            if (openings.Length == 0)
             {
-                // A length and an angle from the reference face: the other leg by the sine rule, in the triangle the faces make
-                double opening = 2 * Math.Asin(Math.Min(1, sinHalf)), across = opening - angle;
-                reach = across < FoldedShut ? double.PositiveInfinity : Math.Max(spec.Distance, spec.Distance * Math.Sin(angle) / Math.Sin(across));
+                openings = [0];
             }
-            else
+            double reach = 0;
+            foreach (ChamferSpec spec in asked.Select(i => given[i]))
             {
-                reach = Math.Max(spec.Distance, spec.Distance2 ?? spec.Distance);
+                double leg = openings.Max(c => Leg(spec, Math.Acos(-c)));
+                reach = Math.Max(reach, leg);
             }
 
             // On planes the chamfer's corners are that far from the edge, and the region it cuts within that of it; half as much
-            // again for curved faces, whose contacts, that far along them, are nearer than that across
-            yield return (spec.Edge, 1.5 * reach);
+            // again as an allowance for curved faces (an estimate, not a proof)
+            reaches.Add((edge, 1.5 * reach));
         }
+        return reaches;
+
+        // The longer leg of the triangle the chamfer cuts, at an opening α
+        double Leg(ChamferSpec spec, double opening) => options.Mode switch
+        {
+            // A throat t: the chamfer's plane that far from the edge, square to the opening's bisector: legs t / cos(α/2)
+            ChamferMode.ConstantThroat => Math.Cos(opening / 2) < FoldedShut ? double.PositiveInfinity : spec.Distance / Math.Cos(opening / 2),
+            // A throat with penetration: the chamfer square to one face, the throat t on it: legs t / sin α and t·|cot α|
+            ChamferMode.ConstantThroatWithPenetration => Math.Sin(opening) < FoldedShut ? double.PositiveInfinity
+                : Math.Max(spec.Distance / Math.Sin(opening), spec.Distance * Math.Abs(Math.Cos(opening) / Math.Sin(opening))),
+            // A length d on the reference face and an angle θ from it: the triangle's corners are α at the edge and θ at the
+            // reference face's, so the other leg is d·sin θ / sin(α + θ), unbounded as α + θ nears π
+            _ when spec.Angle is { } angle => Math.Sin(opening + angle) < FoldedShut || opening + angle >= Math.PI ? double.PositiveInfinity
+                : Math.Max(spec.Distance, spec.Distance * Math.Sin(angle) / Math.Sin(opening + angle)),
+            _ => Math.Max(spec.Distance, spec.Distance2 ?? spec.Distance),
+        };
+    }
+
+    // Every edge of the contours ChFi3d made for the edges asked, with which of them (by index) brought it in; an asked edge in no
+    // contour (one passed over as smooth) is its own
+    private static List<(Edge Edge, int[] Asked)> Chains(Edge[] asked, int contours, Func<Edge, int> contourOf,
+                                                         Func<int, int> edgesOf, Func<int, int, Edge> edgeOf)
+    {
+        int[] contour = [.. asked.Select(e => contourOf(e))];
+        var chains = new List<(Edge, int[])>();
+        for (int ic = 1; ic <= contours; ic++)
+        {
+            int[] own = [.. Enumerable.Range(0, asked.Length).Where(i => contour[i] == ic)];
+            if (own.Length == 0)
+            {
+                continue;
+            }
+            for (int j = 1; j <= edgesOf(ic); j++)
+            {
+                chains.Add((edgeOf(ic, j), own));
+            }
+        }
+        for (int i = 0; i < asked.Length; i++)
+        {
+            if (contour[i] < 1 || contour[i] > contours)
+            {
+                chains.Add((asked[i], [i]));
+            }
+        }
+        return chains;
     }
 
     /// <summary>
     /// A failure if <paramref name="made"/>'s volume differs from <paramref name="solid"/>'s by more than the points within each
     /// edge's reach of it can hold (a tube of that radius along it, and a ball's worth at its ends); null if not, or if there's no
-    /// volume to compare: an open shell, an edge whose reach is unbounded, or a volume that couldn't be confirmed.
+    /// volume to compare: an open shell, or a volume that couldn't be confirmed. One edge whose reach is unbounded (its faces
+    /// folded shut) skips the whole check: what changes near it can't be bounded, and leaving it out of the sum would refuse right
+    /// results, not let wrong ones through.
     /// </summary>
-    internal static Diagnostic? VolumeChangeProblem(Shape solid, Shape made, IEnumerable<(Edge Edge, double Reach)> reaches, string what, string size)
+    internal static Diagnostic? VolumeChangeProblem(Shape solid, Shape made, IReadOnlyList<(Edge Edge, double Reach)> reaches, string what, string size)
     {
         if (solid.AllSolids().Length == 0 || made.AllSolids().Length == 0)
         {
@@ -106,31 +188,24 @@ internal static partial class FilletLimits
             $"{what} is wrong: its volume is {after:G6} where the shape's was {before:G6}, a change of {changed:G4}, and {size} on these edges can change it by at most {most:G4}."));
     }
 
-    // The sine and the cosine of half the angle the faces of an edge make on the side the ball or the chamfer is on, each at its
-    // least along the edge; 1 if the edge isn't between two faces
-    private static double HalfAngleSine(Neighbours neighbours, Edge edge, out double cosHalf)
+    // The cosines of the angle between an edge's faces' outward normals at five points along it (−1 folded shut, 1 flat); none
+    // if the edge isn't between two faces
+    private static IEnumerable<double> Openings(Neighbours neighbours, Edge edge)
     {
-        cosHalf = 1;
         IReadOnlyList<Face> faces = neighbours.Faces(edge);
         if (faces.Count != 2 || faces[0].IsSame(faces[1]) || Tool.Degenerated(edge))
         {
-            return 1;
+            yield break;
         }
         Tool.Range(edge, out double first, out double last);
-        double sinHalf = 1;
         for (int i = 0; i <= 4; i++)
         {
             double t = first + (last - first) * (0.05 + 0.9 * i / 4);
             Vector3D n1 = OutwardAt(faces[0], edge, t), n2 = OutwardAt(faces[1], edge, t);
-            if (n1.Magnitude <= 1e-12 || n2.Magnitude <= 1e-12)
+            if (n1.Magnitude > 1e-12 && n2.Magnitude > 1e-12)
             {
-                continue;
+                yield return Math.Clamp(n1.Dot(n2) / (n1.Magnitude * n2.Magnitude), -1, 1);
             }
-            // The outward normals: their angle is the faces' turn, π less the angle between the faces, on either side
-            double dot = Math.Clamp(n1.Dot(n2) / (n1.Magnitude * n2.Magnitude), -1, 1);
-            sinHalf = Math.Min(sinHalf, Math.Sqrt((1 + dot) / 2));
-            cosHalf = Math.Min(cosHalf, Math.Sqrt((1 - dot) / 2));
         }
-        return sinHalf;
     }
 }

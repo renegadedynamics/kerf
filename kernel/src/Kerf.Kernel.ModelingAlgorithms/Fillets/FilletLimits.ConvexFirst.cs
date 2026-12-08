@@ -11,6 +11,7 @@ using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Topology;
 using EngineCommon = Kerf.Engine.Booleans.Api.Common;
 using EngineCut = Kerf.Engine.Booleans.Api.Cut;
@@ -650,6 +651,7 @@ internal static partial class FilletLimits
             {
                 return false;
             }
+            int tangent = 0;
             foreach (Edge edge in resultNeighbours.Edges(face))
             {
                 IReadOnlyList<Face> faces = resultNeighbours.Faces(edge);
@@ -659,6 +661,7 @@ internal static partial class FilletLimits
                     continue;
                 }
                 Tool.Range(edge, out double a, out double b);
+                bool sampled = false;
                 foreach (double s in at)
                 {
                     double tm = a + s * (b - a);
@@ -671,6 +674,45 @@ internal static partial class FilletLimits
                     {
                         return false;
                     }
+                    sampled = true;
+                }
+                tangent += sampled ? 1 : 0;
+            }
+
+            // Held to its contacts, a new face is tangent across at least its two contact edges: fewer checked means its contacts
+            // weren't found (a gap in the history, or a face across that isn't the support's image), and nothing is proved
+            if (contacts is not null && tangent < 2)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // For the tests: the ball test with the faces it rolls on and the faces it touches given (decision 50002, placeholder)
+    internal static bool BallOnFacesForTests(Shape middle, Shape result, Face[] blends, double radius, Face[] supports, Func<Face, bool> contacts) =>
+        BallOnFaces(middle, result, [.. blends], radius, FilletOptions.Default.Tolerances, supports, contacts);
+
+    // Each new face clear of every face of the result it shares no vertex with, which the ball held to its supports doesn't see:
+    // a fillet's face passing through a third face (decision 50002, placeholder). Only faces whose boxes meet are measured
+    internal static bool ClearOfTheRest(Shape result, List<Face> blends)
+    {
+        Face[] faces = [.. result.AllFaces()];
+        foreach (Face blend in blends)
+        {
+            Cancellation.ThrowIfRequested();
+            var own = new HashSet<Shape>(blend.AllVertices().Select(static v => (Shape)v), ShapeHasher.Instance);
+            BoundingBox box = blend.BoundingBox();
+            foreach (Face face in faces)
+            {
+                if (face.IsSame(blend) || face.AllVertices().Any(v => own.Contains(v)) || box.IsEmpty || face.BoundingBox() is var other && (other.IsEmpty || !other.Intersects(box)))
+                {
+                    continue;
+                }
+                var distance = new DistanceShapeShape(blend, face);
+                if (!distance.IsDone || distance.Value() <= Tolerance)
+                {
+                    return false;
                 }
             }
         }

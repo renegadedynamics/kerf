@@ -1029,11 +1029,11 @@ public static partial class Operations
                     var what = pieces.Count == 1 ? ObjectWord(obj)
                         : $"the {TopoUtil.KindName(piece).ToLowerInvariant()} at {Point(piece.Bounds().Center())} of {ObjectWord(obj)}";
                     var (top, bottom) = splitBoth(piece);
-                    // Every piece needs no sides: where they couldn't be told, the kernel's pieces, once they're proved to be the
-                    // solid's (decision 50003, placeholder); where they could, top then bottom, as before, proved the same way
+                    // Every piece needs no sides: all the kernel's pieces, top then bottom as before where the sides were told, once
+                    // they're proved to be the solid's (decision 50003, placeholder)
                     if (keep == Keep.All && top.Count + bottom.Count > 1)
                     {
-                        ShapeList<Shape> all = top.Count == 0 || bottom.Count == 0 ? piece.Split(by, Keep.All) : [.. top, .. bottom];
+                        ShapeList<Shape> all = [.. top, .. bottom];
                         WholeOf(piece, all, what, by);
                         newObjects.AddRange(all);
                         continue;

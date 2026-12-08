@@ -67,8 +67,21 @@ internal static partial class FilletLimits
         {
             return null;
         }
+        // Every edge ChFi3d rounded: the asked edges' whole tangent chains (its contours), not only those asked (review 1)
+        var spine = new List<Edge>();
+        for (int ic = 1; ic <= fillet.ContourCount; ic++)
+        {
+            for (int j = 1; j <= fillet.NbEdges(ic); j++)
+            {
+                Edge edge = fillet.Edge(ic, j);
+                if (!spine.Any(e => e.IsSame(edge)))
+                {
+                    spine.Add(edge);
+                }
+            }
+        }
         var blends = new List<Face>();
-        foreach (Edge edge in asked)
+        foreach (Edge edge in spine)
         {
             foreach (Shape face in fillet.Generated(edge))
             {
@@ -79,11 +92,12 @@ internal static partial class FilletLimits
             }
         }
 
-        // The ball on the faces of the edges asked, which it rolls on, and tangency where a new face meets them or another new face:
-        // not where a fillet ends on a face across it (decision 50002, placeholder)
+        // The ball on the faces it rolls on, those of every edge rounded, and tangency where a new face meets them or another new
+        // face: not where a fillet ends on a face across it (decision 50002, placeholder). Each support's image in the result must
+        // be known, from ChFi3d's history or as a face of the result itself; where it isn't, nothing is proved
         var remadeNeighbours = new Neighbours(remade);
         var supports = new List<Face>();
-        foreach (Edge edge in asked)
+        foreach (Edge edge in spine)
         {
             foreach (Face face in remadeNeighbours.Faces(edge))
             {
@@ -93,21 +107,22 @@ internal static partial class FilletLimits
                 }
             }
         }
+        Face[] resultFaces = [.. result.AllFaces().Distinct()];
         var touched = new List<Face>(blends);
+        bool known = true;
         foreach (Face support in supports)
         {
-            IReadOnlyList<Shape> modified = fillet.Modified(support);
-            if (modified.Count > 0)
+            Face[] images = [.. fillet.Modified(support).Where(static m => m.Type == ShapeType.Face).Select(static m => ShapeCasts.Face(m))];
+            if (images.Length == 0 && !fillet.IsDeleted(support))
             {
-                touched.AddRange(modified.Where(static m => m.Type == ShapeType.Face).Select(static m => ShapeCasts.Face(m)));
+                images = [.. resultFaces.Where(f => f.IsSame(support))];
+                known &= images.Length > 0;
             }
-            else if (!fillet.IsDeleted(support))
-            {
-                touched.Add(support);
-            }
+            touched.AddRange(images);
         }
-        if (Validity.Problem(result, "The fillet") is not null || blends.Count == 0
-            || !BallOnFaces(remade, result, blends, radius, t, supports, f => touched.Any(x => x.IsSame(f))))
+        if (!known || Validity.Problem(result, "The fillet") is not null || blends.Count == 0
+            || !BallOnFaces(remade, result, blends, radius, t, supports, f => touched.Any(x => x.IsSame(f)))
+            || !ClearOfTheRest(result, blends))
         {
             Interlocked.Increment(ref s_reseamRefused);
             return null;
