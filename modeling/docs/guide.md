@@ -100,10 +100,10 @@ Part plate = new Box(100, 60, 5) - new GridLocations(40, 40, 3, 2) * new Cylinde
 their knots, so each section's knots become every section's. A spline through points is parametrised by chord length
 unless you give it parameters (`Spline` and `MakeSpline` always are; `Edge.MakeSpline` takes `parameters`), so sections
 sampled differently each get knots of their own, and the loft's surface carries all of them: 28 sections of 72 points
-made a surface with 1,136 knots round it, where the same points at shared parameters made 73. Nothing fails or warns,
-and the shape is the same to within a hair, but everything done with the loft afterwards (measuring it, cutting it,
-sectioning or meshing it) is ten to twenty times slower. Interpolate every section through the same number of points at
-the same parameters, `i / n`:
+made a surface with 1,136 knots round it, where the same points at shared parameters made 73. Nothing fails, and the
+shape is the same to within a hair, but everything done with the loft afterwards (measuring it, cutting it, sectioning or
+meshing it) is ten to twenty times slower, and `Loft`'s result warns of it (`construction.loft-knots-merged`).
+Interpolate every section through the same number of points at the same parameters, `i / n`:
 
 ```csharp
 // The same count of points in every section; a closed section takes n + 1 parameters, the last of them 1

@@ -168,7 +168,8 @@ public static partial class Operations
     public static Result<Part> Loft<T>(IEnumerable<T> sections, bool ruled = false, bool clean = true) where T : IShape
     {
         var given = Listed(sections);
-        return Failures.Try(() => LoftOrThrow(Shapes(given), ruled, clean, given));
+        // The kernel's warnings (construction.loft-knots-merged) on the result, each with its own code
+        return Failures.TryWarned(null, () => LoftOrThrow(Shapes(given), ruled, clean, given));
     }
 
     /// <inheritdoc cref="Revolve(IEnumerable{Shape}, Axis?, double, bool)"/>

@@ -162,13 +162,17 @@ internal static partial class TopoUtil
     /// A loft through wires, optionally starting or ending with a vertex (but with no vertex between wires), checked: a loft
     /// that folds back on itself fails (<c>construction.loft-folds</c>), a solid whose end section isn't planar, so its cap
     /// couldn't be made, fails with <see cref="ModelingDiagnostics.NotPlanar"/>, and another that isn't valid fails, carrying
-    /// it, unless <paramref name="recoverable"/>: then it's returned, for the caller to recover and check.
+    /// it, unless <paramref name="recoverable"/>: then it's returned, for the caller to recover and check. The kernel's
+    /// warnings on the loft it made (kernel decision 7901: <c>construction.loft-knots-merged</c>) are raised for the result of
+    /// the operation round it with <paramref name="forResult"/> (<see cref="Warnings.Warn(Diagnostic)"/>), else noted, as a
+    /// shorthand's are (<see cref="Warnings.Note(Diagnostic)"/>).
     /// </summary>
-    internal static Shape MakeLoft(IEnumerable<Shape> objs, bool filled, bool ruled = false, bool recoverable = false) =>
-        MakeLoft(objs, filled, ruled, recoverable, out _);
+    internal static Shape MakeLoft(IEnumerable<Shape> objs, bool filled, bool ruled = false, bool recoverable = false, bool forResult = false) =>
+        MakeLoft(objs, filled, ruled, recoverable, out _, forResult);
 
     // As the other, saying too the kernel loft's record of what each section's edges and vertices made (decision 2762)
-    internal static Shape MakeLoft(IEnumerable<Shape> objs, bool filled, bool ruled, bool recoverable, out ShapeHistory? history)
+    internal static Shape MakeLoft(IEnumerable<Shape> objs, bool filled, bool ruled, bool recoverable, out ShapeHistory? history,
+                                   bool forResult = false)
     {
         history = null;
         var list = objs.ToList();
@@ -207,6 +211,13 @@ internal static partial class TopoUtil
         if (built is null && made.Error!.Code == ConstructionDiagnostics.NoVolume && made.TryGetInvalid(out var flat))
             throw Failures.Expected(ConstructionDiagnostics.NoVolume, "The loft encloses no volume: its sections lie in one plane.", shapes: flat.Shape);
         var result = built ?? Failures.Get(made, () => "loft");
+        // The kernel's warnings on a loft it built, kept or to be recovered (kernel decision 7901: construction.loft-knots-merged)
+        foreach (var diagnostic in made.Diagnostics)
+            if (!diagnostic.IsError)
+                if (forResult)
+                    Warnings.Warn(diagnostic);
+                else
+                    Warnings.Note(diagnostic);
         history = result.History;
         return result.Shape;
     }

@@ -80,6 +80,7 @@ Kerf.Construction.ConstructionDiagnostics.ImpossibleContact			diagnostic	R1: new
 Kerf.Construction.ConstructionDiagnostics.LineThroughIdenticalPoints			diagnostic	R1: new property for the inline code construction.line-through-identical-points
 Kerf.Construction.ConstructionDiagnostics.LoftFailed			diagnostic	R1: new property for the inline code construction.loft-failed
 Kerf.Construction.ConstructionDiagnostics.LoftFolds			diagnostic	code construction.loft-folds; was Kerf.Construction.Sweeps.LoftFolds
+Kerf.Construction.ConstructionDiagnostics.LoftKnotsMerged			diagnostic	code construction.loft-knots-merged; decision 7901, the owner's perf decision 1 (lane LOFT)
 Kerf.Construction.ConstructionDiagnostics.LoftNotDone			diagnostic	R1: new property for the inline code construction.loft-not-done
 Kerf.Construction.ConstructionDiagnostics.LoftNullCurve			diagnostic	R1: new property for the inline code construction.loft-null-curve
 Kerf.Construction.ConstructionDiagnostics.LoftSectionsDiffer			diagnostic	code construction.loft-sections-differ; was Kerf.Construction.Sweeps.LoftSectionsDiffer
