@@ -177,4 +177,37 @@ public class BooleanVolumeKeptTests
         });
         Assert.All(figures, figure => Assert.Equal(Bits(fresh), Bits(figure)));
     }
+
+    // A figure whose integration kept a fit past its tolerance is that call's, with its warning, and isn't kept: whoever asks
+    // again measures it again, and is warned too (decision 42003); one whose integration warned of nothing is kept
+    [Fact]
+    public void A_figure_whose_integration_kept_an_inexact_fit_is_not_kept()
+    {
+        Shape box = Primitives.Box(4, 5, 6).Value.Shape;
+        Assert.True(box.TShape() is { IsFrozen: true });
+        static double Inexact(Shape s, MassOptions? o)
+        {
+            InexactFits.Report(1, 0.1, "a test's fit");
+            return 120;
+        }
+
+        for (int i = 0; i < 2; i++)
+        {
+            int measured = KeptVolumes.s_measured, read = KeptVolumes.s_read;
+            using InexactFits.Scope fits = InexactFits.Watch();
+            Assert.Equal(120, KeptVolumes.AtHome(box, KeptVolumes.Options, Inexact));
+            Assert.Equal(1, KeptVolumes.s_measured - measured);
+            Assert.Equal(0, KeptVolumes.s_read - read);
+            Assert.Equal(1, fits.Recorded.Count);
+        }
+
+        using (InexactFits.Scope quiet = InexactFits.Watch())
+        {
+            int measured = KeptVolumes.s_measured;
+            Assert.Equal(120, KeptVolumes.AtHome(box, KeptVolumes.Options, static (_, _) => 120));
+            Assert.Equal(120, KeptVolumes.AtHome(box, KeptVolumes.Options, Inexact));
+            Assert.Equal(1, KeptVolumes.s_measured - measured);
+            Assert.Equal(0, quiet.Recorded.Count);
+        }
+    }
 }
