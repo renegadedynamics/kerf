@@ -295,7 +295,7 @@ succeeds with its warnings.
 
 `exchange.entity-skipped` is a warning on a STEP read (decision 2308): entities of the file couldn't be
 read, and what refers to them is missing from the model. Its message gives how many, the first eight identifiers and
-the first failure's text with its entity ("The first (#n) says: …", since decision 8001), and ends "Nothing else was read: the model is empty." where nothing is left (decision 2315), the read then failing
+the first failure's text with its entity ("The first (#n) says: …" where entities were refused, else "#n says: …"; since decision 8001), and ends "Nothing else was read: the model is empty." where nothing is left (decision 2315), the read then failing
 with `exchange.nothing-done` (decision 3001).
 The entities the translation refused come first in the list, in the order refused, then the others by number
 (decision 8001), the first refused one's reason being the text (a B-spline
