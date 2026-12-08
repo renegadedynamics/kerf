@@ -44,7 +44,7 @@ internal static partial class FilletLimits
 
     /// <summary>Which faces and edges meet where, so that a large shape's edges aren't each a search of the whole shape. Every fillet
     /// asks this now, so only which faces an edge is on is found for the whole shape, and the rest when a case at a limit needs it.</summary>
-    private sealed class Neighbours
+    internal sealed class Neighbours
     {
         private readonly Shape _shape;
         private readonly Dictionary<Shape, List<Face>> _facesOfEdge = new(ShapeHasher.Instance);

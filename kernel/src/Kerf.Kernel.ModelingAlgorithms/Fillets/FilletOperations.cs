@@ -467,17 +467,26 @@ public static class FilletOperations
             Owned(solid, own);
             SizeBound? width = FilletLimits.LargestRadius(solid, own);
 
-            // And the tightest bend in a plane beside the contours they make (decision 2974), found without building
-            var fillet = new MakeFillet(solid);
-            foreach (Edge edge in own)
+            // And the tightest bend in a plane beside the contours they make (decision 2974), found without building. Where ChFi3d
+            // can't make the contours at all (a Bézier whose first two poles coincide has no tangent there), the fillet itself fails
+            // loudly, so no bend is known: the limit is the width's, as before U4, not an exception (review 1 of lane splinebends)
+            IReadOnlyList<FilletLimits.FilletBend> bends;
+            try
             {
-                fillet.Add(1, edge);
+                var fillet = new MakeFillet(solid);
+                foreach (Edge edge in own)
+                {
+                    fillet.Add(1, edge);
+                }
+                bends = FilletLimits.FilletBends(solid, fillet);
             }
-            IReadOnlyList<FilletLimits.FilletBend> bends = FilletLimits.FilletBends(solid, fillet);
-            SizeBound? bend = null;
-            if (bends.Count > 0)
+            catch (Exception e) when (ModelAlgo.IsCaughtFailure(e))
             {
-                FilletLimits.FilletBend tightest = bends.MinBy(static b => b.Limit);
+                bends = [];
+            }
+            SizeBound? bend = null;
+            if (bends.Count > 0 && bends.MinBy(static b => b.Limit) is { } tightest && double.IsFinite(tightest.Limit))
+            {
                 bend = new SizeBound(tightest.Said, tightest.Band);
             }
             return bend is { } b && width is { } w ? (b.Value <= w.Value ? b : w) : bend ?? width;
