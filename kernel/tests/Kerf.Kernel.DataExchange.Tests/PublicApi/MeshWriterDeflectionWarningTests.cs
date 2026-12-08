@@ -14,7 +14,7 @@ using Xunit;
 namespace Kerf.Kernel.DataExchange.Tests.PublicApi;
 
 /// <summary>
-/// The writers that mesh a model (glTF, 3MF, OBJ, STL) mesh it to a distance (decision 4702), and a model's scene passes
+/// The writers that mesh a model (glTF, 3MF, OBJ, STL) mesh it to a distance (decision 2705), and a model's scene passes
 /// on <c>meshing.deflection-exceeded</c> for a part whose faces are meshed further from their surfaces than the
 /// deflection, naming the part (decision 2071).
 /// </summary>
@@ -56,7 +56,7 @@ public class MeshWriterDeflectionWarningTests
     public void A_writer_meshes_to_a_distance_which_the_fillet_keeps(string writer)
     {
         // At the relative deflection that left the fillet 1.005 times out, the writers warned; their tolerance is a
-        // distance now (decision 4702), which the guards keep on every surface met (decision 1954), so nothing is said
+        // distance now (decision 2705), which the guards keep on every surface met (decision 1954), so nothing is said
         Shape part = FilletedCylinder();
         ModelNode model = ModelNode.Assembly([ModelNode.Part(part, "knob"), ModelNode.Part(new MakeBox(10, 10, 10).Shape(), "block")]);
         Result written = Write(writer, model, 0.005, new MemoryStream());

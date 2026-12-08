@@ -1,12 +1,12 @@
-// New in Kerf (Swarf's request 70, decisions 7003 and 7008): a read refused whole past one of its limits. Not a port.
+// New in Kerf (Swarf's request 70, decisions 2887 and 2892): a read refused whole past one of its limits. Not a port.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 namespace Kerf.Engine.Foundation;
 
 /// <summary>
 /// A read refused whole past one of its limits, met deep in the translation: the read's own bounds (a STEP read's
-/// expansion, decision 7003) and, while a read is in progress (<see cref="InRead"/>), the engine's own guards on a shape
-/// (decision 7008). It passes the catches that turn an entity's failure into a missing entity, as it is neither one of
+/// expansion, decision 2887) and, while a read is in progress (<see cref="InRead"/>), the engine's own guards on a shape
+/// (decision 2892). It passes the catches that turn an entity's failure into a missing entity, as it is neither one of
 /// the engine's failures nor of a bug's kinds, and the read gives it as its failure, <c>exchange.limit-exceeded</c> with
 /// the <see cref="Count"/> and the <see cref="Limit"/>. A part of the data left out with nothing said, or a model reported
 /// as read with its root missing, is what it prevents.

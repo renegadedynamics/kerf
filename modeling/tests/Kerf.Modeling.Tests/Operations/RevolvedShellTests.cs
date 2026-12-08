@@ -1,4 +1,4 @@
-// Solids turned from a spline shelled inwards by the kernel's offset, which its size check refused until decision 12101 (it
+// Solids turned from a spline shelled inwards by the kernel's offset, which its size check refused until decision 2826 (it
 // read the inner wall's loose box, which reaches twice the radius out). Each volume is checked against Pappus on the wall's
 // section, worked out apart from Kerf (Independent.TurnedBowlShell: the Bézier side and its offset curve integrated by
 // Gauss–Legendre, where the offset crosses the floor moved up or the opening's plane found by bisection), and the wall's

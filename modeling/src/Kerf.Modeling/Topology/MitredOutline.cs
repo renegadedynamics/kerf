@@ -234,7 +234,7 @@ internal sealed class MitredOutline
     /// <summary>
     /// <see cref="FirstChange"/>, and where the change is a corner whose sides, carried on past their ends (an arc round
     /// its circle, a line along itself), stop meeting, that corner's index and where it is on the profile
-    /// (decision 3216: no taper is defined there).
+    /// (decision 2936: no taper is defined there).
     /// </summary>
     public (double Distance, string Why, (double X, double Y)? Parted)? FirstChangeOrParting(double far)
     {
@@ -332,7 +332,7 @@ internal sealed class MitredOutline
     }
 
     /// <summary>
-    /// The wire with its corners at <paramref name="at"/> rounded (decision 3226): before each side starting there, a round, an
+    /// The wire with its corners at <paramref name="at"/> rounded (decision 2923): before each side starting there, a round, an
     /// arc of no radius about the vertex turning through the corner's turn, so offset by d it is the arc about the vertex of
     /// radius |d| tangent to both sides' offsets, followed in closed form as any arc is; the corner's two joins smooth. Null
     /// where a point isn't a corner of the wire, as it reads its corners (a join it takes as smooth is none), so the caller

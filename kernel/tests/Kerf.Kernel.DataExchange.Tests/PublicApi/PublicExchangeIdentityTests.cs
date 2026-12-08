@@ -59,7 +59,7 @@ public class PublicExchangeIdentityTests
     [Fact]
     public void STL_holds_the_triangles_the_engines_writer_wrote()
     {
-        // Kerf writes STL itself now, from the mesh's shared points (decision 4701): the engine's writer wrote the same
+        // Kerf writes STL itself now, from the mesh's shared points (decision 2704): the engine's writer wrote the same
         // triangles of a shape drawn at the origin, but for those of no area, at a sphere's poles
         foreach (Shape shape in Shapes())
         {

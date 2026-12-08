@@ -9,7 +9,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 5053: the intersections' polyhedra (IntPatch's and the curve-surface one's shared sampling) read a grid of
+/// Decision 2681: the intersections' polyhedra (IntPatch's and the curve-surface one's shared sampling) read a grid of
 /// points a grid evaluator gave, which is empty where a point can't be evaluated, and indexed past it. They now refuse
 /// with an undefined value, as a point that can't be evaluated is. The surface stands still over a band of its range
 /// (the ModelingData tests' <c>EmptyGridTests</c>), so every grid over it meets the band.

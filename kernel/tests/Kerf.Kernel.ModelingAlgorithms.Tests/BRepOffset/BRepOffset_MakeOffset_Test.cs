@@ -117,7 +117,7 @@ public class BRepOffset_MakeOffset_Test
     }
 
     // The thick solid, mitred (OCCT's intersection join), or null where its straight mitre can't be built exactly and the
-    // engine refuses it (decision 5306; review 2 of fix/straight-mitre: the engine is strict, with no OCCT continuation to
+    // engine refuses it (decision 2898; review 2 of fix/straight-mitre: the engine is strict, with no OCCT continuation to
     // fall back on): a curved loft face carried on along its tangent past its rim, whose offset surface has no B-spline within
     // the tolerance. These tests pin OCCT's mixed-connectivity regression, which a refusal doesn't hit
     private static MakeThickSolid? Thick(in Shape theShape, double theOffset, bool theInter = false)
@@ -139,14 +139,14 @@ public class BRepOffset_MakeOffset_Test
 
     // What the engine does with a thick solid, pinned so that a move either way shows (review 3 of fix/straight-mitre, NIT 4):
     // "refused" (StraightNotExactException: a face to be carried on straight past a parting edge has no exact straight
-    // continuation, decision 5306), "done" (then checked by a figure of its own) or "not done" (OCCT's own failure)
+    // continuation, decision 2898), "done" (then checked by a figure of its own) or "not done" (OCCT's own failure)
     private static string Outcome(MakeThickSolid? theMaker) => theMaker is null ? "refused" : theMaker.IsDone ? "done" : "not done";
 
     // Refused, and why: each of these lofts is offset outwards, so its lofted faces part at their convex edges (the rims, and
     // a ruled loft's edges from the circle to the polygon's corners) and are carried on straight past them; the lofted face's
     // offset surface (the offset of a B-spline that isn't developable: its normal turns along its lines, or its isos across
     // the edge aren't lines of curvature) has no exact straight continuation there (`ExtendSurfStraight` throws), so the
-    // engine refuses it rather than build OCCT's continuation round the curve (decision 5306; review 2: no fallback)
+    // engine refuses it rather than build OCCT's continuation round the curve (decision 2898; review 2: no fallback)
     private const string NoExactContinuation = "refused";
 
     private static readonly Direction3D Z = new(0, 0, 1);

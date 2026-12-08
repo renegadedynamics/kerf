@@ -174,14 +174,14 @@ internal sealed class ApproxCurve2D
     public bool HasResult => _hasResult;
 
     /// <summary>
-    /// Kerf (decision 11306): whether there is an approximation proved within the tolerance asked (its proved bound
+    /// Kerf (decision 2797): whether there is an approximation proved within the tolerance asked (its proved bound
     /// <see cref="Deviation"/> within it). AdvApprox's "done", which OCCT's callers read as that, is given when it stops cutting,
     /// within or not (an offset curve asked for 1e-7 came back done 0.238 off), so it isn't offered.
     /// </summary>
     public bool IsWithin => _hasResult && _deviation <= _tolerance;
 
     /// <summary>
-    /// Kerf (decision 11306): a proved bound on how far the approximation is from what it stands for at the same
+    /// Kerf (decision 2797): a proved bound on how far the approximation is from what it stands for at the same
     /// parameter (<see cref="FitDeviation"/>; infinite where none could be proved); infinity without an approximation.
     /// AdvApprox's own figure, made at the points it fitted, isn't read (it can overstate a proved fit, the review of
     /// f476fc251).

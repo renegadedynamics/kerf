@@ -221,7 +221,7 @@ internal static partial class TopoUtil
 
     // The one dimension of a compound's shapes below its compounds, as TopLevelShapes lists them, or null: walked without
     // listing them, as compounds placed in compounds can hold tens of millions (a BREP file of kilobytes), and hearing the
-    // cancellation in force every 4,096 (the kernel's decision 5103)
+    // cancellation in force every 4,096 (the kernel's decision 2696)
     private static int? CompoundDim(Shape shape)
     {
         int? found = null;
@@ -268,7 +268,7 @@ internal static partial class TopoUtil
         // Once each by IsSame (the same TShape at the same location), so orientations of one sub-shape count once, in the
         // place it was first reached and the orientation it was last reached in, as build123d keeps it. build123d keys
         // them by hash alone, and Kerf did, but a TShape's hash is 31 random bits: two different sub-shapes share one
-        // about once in 2³¹ pairs, and one of them went missing from the list (decision 11501). The hash only finds the
+        // about once in 2³¹ pairs, and one of them went missing from the list (decision 2790). The hash only finds the
         // candidates here; IsSame decides.
         var index = new Dictionary<Shape, int>(ShapeComparer.Same);
         var found = new List<Shape>();

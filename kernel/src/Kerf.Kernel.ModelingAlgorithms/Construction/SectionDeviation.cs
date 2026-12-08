@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Construction;
 
 /// <summary>
-/// Kerf: how far a sweep through several sections passes from them (decision 11801). A sweep through sections is meant to
+/// Kerf: how far a sweep through several sections passes from them (decision 2917). A sweep through sections is meant to
 /// pass through each, but nothing in OCCT's algorithm checks that it does, and for years it didn't along a spline (the
 /// sections were placed at their arc length, where the sweep shows a blend of them). So after building, each section is
 /// sampled and every sample measured to the swept shape.
@@ -35,7 +35,7 @@ namespace Kerf.Construction;
 /// true distance: a sample measured within the tolerance is proved within it, and one measured beyond it may be
 /// overstated, where the grid and the search miss the nearest point. Between the samples it is evidence, not proof: a
 /// section that strays only between them isn't seen, so a largest within the tolerance doesn't prove the sweep passes
-/// through the sections everywhere (decision 12202).
+/// through the sections everywhere (decision 2914).
 /// </remarks>
 internal static class SectionDeviation
 {
@@ -268,7 +268,7 @@ internal static class SectionDeviation
         // asked
         private readonly bool _natural;
 
-        // Proved, not sampled (decision 12201): each edge's curve on the surface lies along one side of the box, shown by
+        // Proved, not sampled (decision 2913): each edge's curve on the surface lies along one side of the box, shown by
         // a box of the curve that holds it (its poles' hull, a line's ends), and the edges along each side reach from one
         // end of it to the other, shown by their ends, as a curve along a line passes every point between its ends. The
         // boundary is then the box's rim, all of it, so a face whose wires don't run back over themselves is the whole box
@@ -305,7 +305,7 @@ internal static class SectionDeviation
             }
             // The rim bounds either the box or all of the surface but the box (a wire the other way round), which only the
             // side the face lies on tells apart: so the box's centre is classified once, and the proof stands without
-            // taking the face to be valid that way round (decision 12201, round 2)
+            // taking the face to be valid that way round (decision 2913, round 2)
             return Covers(along[0], v0, v1) && Covers(along[1], v0, v1) && Covers(along[2], u0, u1) && Covers(along[3], u0, u1)
                    && context.IsPointInOnFace(face, new Point2D((u0 + u1) / 2, (v0 + v1) / 2));
 
@@ -377,7 +377,7 @@ internal static class SectionDeviation
             }
             // The nearest few of the grid's points, nearest first: a search from the nearest alone can run off to the wrong
             // side of a seam or a fold and stop far from the nearest point, which only overstates, but would refuse or warn
-            // of a sweep that is right (decision 12201, round 2)
+            // of a sweep that is right (decision 2913, round 2)
             Span<int> starts = stackalloc int[Starts];
             Span<double> squares = stackalloc double[Starts];
             squares.Fill(double.PositiveInfinity);

@@ -12,7 +12,7 @@ public class MeshDeflectionWarningTests
 {
     // A cylinder of radius 10 and height 40, its top edge filleted at 0.3: at a relative deflection of 0.005 and an angle
     // of 0.5 the fillet, a torus, is 1.005 times its deflection by its guard's measure, and a point of it 1.032 times by the
-    // bound on every face's mesh once made (decisions 10201, 10209)
+    // bound on every face's mesh once made (decisions 2860, 2868)
     private static Part FilletedCylinder()
     {
         var cylinder = new Cylinder(10, 40);
@@ -35,7 +35,7 @@ public class MeshDeflectionWarningTests
     [MemberData(nameof(Exporters))]
     public void AnExporterMeshesToADistanceWhichTheFilletKeeps(string format)
     {
-        // The exporters' tolerance is a distance (the kernel's decision 4702), which the guards keep on every surface met
+        // The exporters' tolerance is a distance (the kernel's decision 2705), which the guards keep on every surface met
         // (decision 1954): at 0.005 mm the fillet that a relative 0.005 left 1.005 times out is within it, and nothing is said
         var written = Export(format, FilletedCylinder(), 0.005, new MemoryStream());
         Assert.True(written.IsSuccess);

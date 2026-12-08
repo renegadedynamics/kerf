@@ -227,13 +227,13 @@ public class ShapeUpgradeUnifySameDomainOracleTests(ITestOutputHelper output)
             }
             if (aNError is not null || aPError is not null)
             {
-                // in a known item, the port's result or error and its history are compared with its snapshot (decision 5006)
+                // in a known item, the port's result or error and its history are compared with its snapshot (decision 2994)
                 string aPRecord = aPError is not null ? "error " + aPError
                                   : Tape.TextOf(theRun.PortText(aPRes!.Value) + DeterminismHarness.HistoryText([aPIn], aPRes.Value, aPHistory));
                 if (Tape.PortOnly(aWhat + " result or error, and history", aPRecord, aNError is null ? "done" : "error " + aNError, aNError == aPError))
                 {
                     theTally.PortOnly++;
-                    // the port's own check of its result runs on the port's answer, whatever native's (decision 5006)
+                    // the port's own check of its result runs on the port's answer, whatever native's (decision 2994)
                     if (aPError is null)
                     {
                         CheckFrozen(theTally, aWhat, aPRes!.Value);
@@ -267,7 +267,7 @@ public class ShapeUpgradeUnifySameDomainOracleTests(ITestOutputHelper output)
 
             BRepTextDiff aDiff = BRepTextComparison.Compare(aNT, aPT);
             // in a known item, the port's result and its history are compared with its snapshot, and the comparisons below
-            // go on as if they were native's (decision 5006)
+            // go on as if they were native's (decision 2994)
             bool isPortOnly = Tape.PortOnly(aWhat + " result or error, and history", Tape.TextOf(aPT + DeterminismHarness.HistoryText([aPIn], aPR, aPHistory)),
                                             Tape.TextOf(aNT), aDiff.IsIdenticalMaskingFree);
             // both results as read from their texts (reading a plane orthogonalises its axes, so a shape read back

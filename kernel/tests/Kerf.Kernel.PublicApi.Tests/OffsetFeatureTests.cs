@@ -86,7 +86,7 @@ public class OffsetFeatureTests
     public void A_draft_tilted_past_the_far_side_fails_in_plain_words()
     {
         // 60 degrees about the foot of a side of a 10 box takes its top 17.3 in, past the opposite side: the failure was
-        // OCCT's status name, "The draft failed (EdgeRecomputation)." (decision 12303)
+        // OCCT's status name, "The draft failed (EdgeRecomputation)." (decision 2883)
         Solid box = Solid.Box(10, 10, 10).Value;
         Face side = box.AllFaces().First(f => f.AllVertices().All(v => Math.Abs(v.Point.X) < 1e-9));
         var tooFar = box.Draft([side], Direction3D.UnitZ, 60 * Math.PI / 180, new Plane3D(Point3D.Origin, Direction3D.UnitZ));

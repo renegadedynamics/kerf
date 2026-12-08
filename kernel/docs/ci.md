@@ -88,7 +88,7 @@ exactly at their limit, so they matter little in practice, but they are recorded
   where on Windows it failed at the loft's top corners and Kerf's own construction built it, 740.8526. On Windows the
   failure was a 2D intersection's error flag that stayed set after one failed solve and dropped the crossings after it
   (upstream 3270746444); most likely that solve failed on Windows' arithmetic and not on the others' (not run off Windows
-  here). Since decision 6003 Windows builds it with ChFi3d too, 740.85236, so the test runs on all three again; the next
+  here). Since decision 2964 Windows builds it with ChFi3d too, 740.85236, so the test runs on all three again; the next
   Linux and macOS runs confirm it.
 - **`OSD_ParallelAdditionsTest.A_loop_does_not_wait_for_a_busy_thread_pool`** (macOS and Linux, once). It read the pool's
   own count of queued items, which other tests' items move too. It now counts the requests for a helper that its own
@@ -100,7 +100,7 @@ exactly at their limit, so they matter little in practice, but they are recorded
   survived (on macOS, twice the growth). It is now the collector's own count of what survived, made during the
   collection, and the box the test keeps no longer replaces one made before the loop. Every run of the four rows now
   fails at the third reading, and a reading would have to be about 20 kB out early in the run to let one pass
-  (decision 9701).
+  (decision 2801).
 
 ## Time and runners
 

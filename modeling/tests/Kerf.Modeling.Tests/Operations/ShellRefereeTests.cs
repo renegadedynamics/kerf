@@ -1,4 +1,4 @@
-// The check of a shell the kernel's offset made (decision 3225): one solid in is one solid out, and points across each face
+// The check of a shell the kernel's offset made (decision 2922): one solid in is one solid out, and points across each face
 // it made lie at the thickness from the input's surface, by Kerf's proved distances. A failure proves the shell wrong; a pass
 // proves nothing beyond the points measured.
 using static Kerf.Modeling.Operations;
@@ -86,7 +86,7 @@ public class ShellRefereeTests
     {
         // The K3f sweep: Liberation Sans's h tapered 1° over 1, its concave corners curved, so the arc join is the kernel's;
         // shelled 0.1 inwards open at the top, it came back in two solids, silently, and then the referee refused it ("it
-        // came out in 2 solids from 1"). Since kernel decision 6008 (upstream 88cc61507b) the kernel refuses it itself: the
+        // came out in 2 solids from 1"). Since kernel decision 2969 (upstream 88cc61507b) the kernel refuses it itself: the
         // shell its walls were glued into is open, and the failure says along how many edges and near where
         var h = Kerf.Modeling.Tests.Topology.TaperProfiles.Letters("h")[0];
         var part = Extrude([h], 1, new ExtrudeOptions { Taper = 1 }).Value;

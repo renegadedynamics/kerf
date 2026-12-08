@@ -1,4 +1,4 @@
-// What each new sub-shape was derived from (K-26; decision 32716): a link from each to the sub-shapes its operation made it
+// What each new sub-shape was derived from (K-26; decision 2759): a link from each to the sub-shapes its operation made it
 // from, kept as keys and followed back through later steps. Each relation on a real chain, the stability a selection
 // "derived from this arc" gives across an edit of the sketch, and the loud answer where an operation didn't say.
 using Kerf.Geometry;
@@ -193,7 +193,7 @@ public class DerivationTests
     [Fact]
     public void AThickeningsWallsAreDerivedFromTheFacesEdges()
     {
-        // The kernel's record names the far side and far edges; the walls are named from them (decision 32716)
+        // The kernel's record names the far side and far edges; the walls are named from them (decision 2759)
         var face = new Rectangle(10, 20);
         var thick = Ops.Thicken(face, 3).Value;
         foreach (var edge in face.Edges())
@@ -460,7 +460,7 @@ public class DerivationTests
         Assert.Equal(2, both.FacesDerivedFrom([FrontTop(box, 20)], box).Value.Count);
         // Asked of the copy, only its own round. A move keeps its original's lineage, so which of the two the join was made
         // through isn't kept, and asked of the moved copy, the box's own round is loud, never taken for the copy's or left
-        // out quietly (decision 32716); every other copy has a lineage of its own
+        // out quietly (decision 2759); every other copy has a lineage of its own
         var ofCopy = both.FacesDerivedFrom([TopEdge(copy, x, y)], copy);
         if (kind == "move")
             Assert.Equal(ModelingDiagnostics.DerivationAmbiguous, ofCopy.Error!.Code);
@@ -673,7 +673,7 @@ public class DerivationTests
     [Fact]
     public void OfTwoMovedCopiesJoinedOnlyTheOneRoundedIsItsParent()
     {
-        // A move makes a copy, told apart from the original by its own mark (decision 32716, round 4): only one copy's edge
+        // A move makes a copy, told apart from the original by its own mark (decision 2759, round 4): only one copy's edge
         // is rounded, and asked of the join or of either copy, the round is that one's and never the other's
         Part a = new Box(10, 10, 10);
         var b = new Pos(30, 0, 0) * a;
@@ -753,7 +753,7 @@ public class DerivationTests
         // K3f's exact shell of a tapered extrusion (the taper less, or more, its sides moved by the thickness, by a Boolean):
         // its record names the taper's walls and caps it keeps, so made-by answers, the shell's new walls its own; they come
         // from a region the record has as no input, so what each was derived from isn't said, and asked, the answer is loud
-        // (decision 32717)
+        // (decision 2760)
         var taper = Ops.Extrude(new Rectangle(20, 10), 10, new Ops.ExtrudeOptions { Taper = 5 }).Value;
         var top = taper.Faces().Single(f => Near(f.Center().Z, 10, 1e-6));
         var shell = Ops.Offset(taper, thickness, new Ops.OffsetOptions { Openings = [top] }).Value;
@@ -771,7 +771,7 @@ public class DerivationTests
         else
         {
             // Outwards with the arc join, the kernel's offset builds it (K3f leaves that to it): every new face named, the
-            // rim the shell's and derived from the opening (decision 32715)
+            // rim the shell's and derived from the opening (decision 2758)
             Succeeds(derived);
             Assert.Contains(own.Value, f => Near(f.Center().Z, 10, 1e-6));
             Assert.Contains(shell.FacesDerivedFrom([top], taper, directly: true).Value, f => Near(f.Center().Z, 10, 1e-6));
@@ -782,7 +782,7 @@ public class DerivationTests
     public void APatternKeepsNothingOfItsSourceOnceOnlyItsResultIsHeld()
     {
         // A pattern's copies keep their source's keys and derivations as a move does, nothing of the source's lineage, so a
-        // part made from the copies, held alone, lets the source's lineage and the copies' go (decision 32718)
+        // part made from the copies, held alone, lets the source's lineage and the copies' go (decision 2761)
         // Made on a thread of its own, started and joined in a method of its own, so neither this one's stack nor the thread,
         // nor what flowed into it, can keep what it made
         var (lineages, final) = OnAThreadOfItsOwn();
@@ -824,7 +824,7 @@ public class DerivationTests
         // The case the primitive above can't test: a source with a history of its own (a holed box, rounded), patterned,
         // one copy mirrored by Ops.Mirror and moved, and joined. A copy keeps its source's keys and derivations, never its
         // lineage or its geometry, so with only the join held, the source's lineage, the raw part's, the copies' and the
-        // mirror's go, and so does the geometry each held (decision 32718)
+        // mirror's go, and so does the geometry each held (decision 2761)
         var (lineages, shapes, final) = APartWithAHistoryCopiedOnAThreadOfItsOwn();
         for (int i = 0; i < 3; i++)
         {
@@ -874,7 +874,7 @@ public class DerivationTests
     {
         // The reviewer's R1: b, a moved copy of a, has its edge rounded, then is joined beside a, whose own edge is rounded
         // too. Each round is its own copy's, asked of the join or the copies; asked of a, made before the copy, b's round is
-        // on a's edge moved, an image of it, as a pattern's copy's would be (decision 32716, round 6)
+        // on a's edge moved, an image of it, as a pattern's copy's would be (decision 2759, round 6)
         Part a = new Box(10, 10, 10);
         var b = new Pos(30, 0, 0) * a;
         Edge Front(Part p) => p.Edges().Single(e => Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
@@ -980,7 +980,7 @@ public class DerivationTests
     {
         // The reviewer's R13: a sketch and its moved copy each extruded, their caps cut away so no key of either is left in
         // the other's, then joined. Asked of the sketch, both sides are on its edge, the copy's moved, whether the caps were
-        // cut or not: nothing depends on what met in the join (decision 32716, round 6)
+        // cut or not: nothing depends on what met in the join (decision 2759, round 6)
         var s = new Rectangle(10, 10);
         var s2 = new Pos(30, 0, 0) * s;
         var edge = s.Edges().OrderBy(e => e.Center().Y).First();
@@ -1124,7 +1124,7 @@ public class DerivationTests
 
     // ---- loud where an operation didn't say ----
 
-    // ---- a loft's own naming (decision 32719) ----
+    // ---- a loft's own naming (decision 2762) ----
 
     [Fact]
     public void ALoftsSidesAreDerivedFromEachSectionsEdgeAndItsCapsAreTheEndFaces()
@@ -1173,7 +1173,7 @@ public class DerivationTests
         Assert.Equal(ModelingDiagnostics.DerivationUnrecorded, corners.Error!.Code);
     }
 
-    // ---- faces made from curves (decision 32719) ----
+    // ---- faces made from curves (decision 2762) ----
 
     [Fact]
     public void MakeRegionsAndMakeFaceFacesAreDerivedFromTheEdgesThatBoundThem()
@@ -1233,7 +1233,7 @@ public class DerivationTests
         }
     }
 
-    // ---- new edges where a new face meets an old one (decision 32717) ----
+    // ---- new edges where a new face meets an old one (decision 2760) ----
 
     [Fact]
     public void AFilletsSpringEdgesAreWhereItsRoundMeetsTheFaceBeside()

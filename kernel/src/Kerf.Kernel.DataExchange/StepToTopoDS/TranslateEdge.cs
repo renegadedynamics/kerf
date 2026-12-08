@@ -86,7 +86,7 @@ internal sealed class TranslateEdge : ImportRoot
                 tp.AddFail(orig, " Line through identic Points");
                 break;
             case LibraryEdgeError.PieceTooShort:
-                // Kerf: refused where OCCT made the whole curve (decision 12001)
+                // Kerf: refused where OCCT made the whole curve (decision 2859)
                 tp.AddFail(orig, " Piece of a periodic curve too short to resolve");
                 tp.AddShortPiece(tobind);
                 break;

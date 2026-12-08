@@ -654,7 +654,7 @@ internal static class StepToGeom
     //=============================================================================
 
     // The checks of a B-spline's data before it is made: upstream's for curves (573b4be651, OCCT 8.0.2's
-    // MakeBSplineCurveCommon), and Kerf's for surfaces and for the reasons said (decision 5701). OCCT 8.0.1 merged knots
+    // MakeBSplineCurveCommon), and Kerf's for surfaces and for the reasons said (decision 2956). OCCT 8.0.1 merged knots
     // that go down into the one before, ignored knots past the multiplicities and weights past the poles, and made curves
     // of infinite knots, poles or weights, so that a part read as another, valid, solid, or a free curve with a length of
     // NaN, without a word. Each check refuses the spline, noting why for the read to name it (EntityRefusals): a curve's
@@ -764,7 +764,7 @@ internal static class StepToGeom
     private static string WeightRefusal(double weight, string what) =>
         IsValidReal(weight) && weight > Constants.Resolution() ? null : $"A weight of {what} is {Number(weight)}";
 
-    // What the 3D and 2D forms of a B-spline curve share (the template's common part): the data checked (decision 5701),
+    // What the 3D and 2D forms of a B-spline curve share (the template's common part): the data checked (decision 2956),
     // its knots merged, its end multiplicities capped at Degree + 1 and the poles past them dropped, whether it is
     // periodic, and its weights kept
     private sealed class CurveData
@@ -921,7 +921,7 @@ internal static class StepToGeom
     //=============================================================================
 
     /// <summary>
-    /// Converts a B-spline curve with knots (rational or not); null where its data can't be a spline's (decision 5701:
+    /// Converts a B-spline curve with knots (rational or not); null where its data can't be a spline's (decision 2956:
     /// knots that go down, knots, poles or weights that aren't finite, counts that don't match), the refusal noted for
     /// the read in progress.
     /// </summary>
@@ -979,7 +979,7 @@ internal static class StepToGeom
 
     /// <summary>
     /// Converts a B-spline curve with knots (rational or not) into a 2D curve; null where its data can't be a spline's
-    /// (decision 5701), the refusal noted for the read in progress.
+    /// (decision 2956), the refusal noted for the read in progress.
     /// </summary>
     public static BSplineCurve2D? MakeBSplineCurve2d(StepBSplineCurve stepGeom_BSplineCurve, in Factors localFactors)
     {
@@ -1031,7 +1031,7 @@ internal static class StepToGeom
 
     /// <summary>
     /// Converts a B-spline surface with knots (rational or not); null where its data can't be a spline's (Kerf's checks,
-    /// a curve's in each direction, decision 5701), the refusal noted for the read in progress.
+    /// a curve's in each direction, decision 2956), the refusal noted for the read in progress.
     /// </summary>
     public static BSplineSurface? MakeBSplineSurface(StepBSplineSurface ss, in Factors localFactors) => MakeBSplineSurface(ss, localFactors, ss);
 
@@ -1090,7 +1090,7 @@ internal static class StepToGeom
             }
         }
 
-        // Kerf: each direction's knots checked and merged as a curve's (decision 5701); OCCT merged a knot that goes down
+        // Kerf: each direction's knots checked and merged as a curve's (decision 2956); OCCT merged a knot that goes down
         // into the one before, a valid surface of other knots, and ignored the knots past the multiplicities
         string why = MergeKnots(bs.UKnots(), bs.UMultiplicities(), (long)nuPoles + uDeg + 1, what + " in U",
                                 out NCollection_Array1<double> kUn, out NCollection_Array1<int> uMult);
@@ -1146,7 +1146,7 @@ internal static class StepToGeom
             shouldBeVPeriodic = true;
         }
 
-        // Kerf: the constructor's own count in each direction, as a curve's (decision 5701): a refusal saying why rather
+        // Kerf: the constructor's own count in each direction, as a curve's (decision 2956): a refusal saying why rather
         // than its throw
         if (global::Kerf.Engine.Geometry.Splines.BSplCLib.NbPoles(uDeg, shouldBeUPeriodic, uMult) != nuPoles)
         {
@@ -1161,7 +1161,7 @@ internal static class StepToGeom
         if (ss is StepBSplineSurfaceWithKnotsAndRationalBSplineSurface)
         {
             NCollection_HArray2<double> weight = bsr.WeightsData();
-            // Kerf: the weights as many as the poles, each positive and finite (decision 5701); OCCT ignored those past
+            // Kerf: the weights as many as the poles, each positive and finite (decision 2956); OCCT ignored those past
             // the poles and made a surface of infinite ones
             if (weight is null || weight.NbRows() != nuPoles || weight.NbColumns() != nvPoles)
             {
@@ -1843,7 +1843,7 @@ internal static class StepToGeom
                 CartesianPoint? p = MakeCartesianPoint(spl.PointsValue(i), localFactors);
                 if (p is not null)
                 {
-                    // Kerf: a point that isn't finite is refused, as a spline's pole is (decision 5701); OCCT made a
+                    // Kerf: a point that isn't finite is refused, as a spline's pole is (decision 2956); OCCT made a
                     // polyline through it, an edge of length NaN when free
                     if (PointRefusal(p.Pnt(), "point of a polyline") is { } far)
                     {
@@ -1891,7 +1891,7 @@ internal static class StepToGeom
                 CartesianPoint2? p = MakeCartesianPoint2d(spl.PointsValue(i), localFactors);
                 if (p is not null)
                 {
-                    // Kerf: a point that isn't finite is refused, as a spline's pole is (decision 5701)
+                    // Kerf: a point that isn't finite is refused, as a spline's pole is (decision 2956)
                     if (PointRefusal(p.Pnt2d(), "point of a polyline") is { } far)
                     {
                         return Refuse<BSplineCurve2D>(spl, far);

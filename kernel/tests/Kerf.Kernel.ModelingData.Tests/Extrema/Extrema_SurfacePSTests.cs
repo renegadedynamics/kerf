@@ -421,7 +421,7 @@ public class Extrema_SurfacePSTests
         Assert.Contains(", Face, ", aP.ToString(), StringComparison.Ordinal);
     }
 
-    // Decision 12701: a grid evaluator gives an empty grid where a point can't be evaluated, and GenExtPS returned with its
+    // Decision 2977: a grid evaluator gives an empty grid where a point can't be evaluated, and GenExtPS returned with its
     // samples unfilled, so a projection ran over default points without a word. A revolution of an offset of a curve that
     // stands still over its first span (a cubic B-spline whose first four poles are one point, C2 but of zero speed there),
     // whose normal isn't defined over that whole band, so every grid meets it: the search refuses, an undefined value

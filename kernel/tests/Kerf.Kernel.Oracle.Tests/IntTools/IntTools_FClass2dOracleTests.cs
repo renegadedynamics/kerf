@@ -41,7 +41,7 @@ public class IntTools_FClass2dOracleTests(ITestOutputHelper output)
         myComparisons++;
         if (Tape.PortOnly(theWhat, thePort, theNative))
         {
-            return; // a known item's: compared with its snapshot of the port's state (decision 5006)
+            return; // a known item's: compared with its snapshot of the port's state (decision 2994)
         }
         if (theNative != thePort)
         {
@@ -190,7 +190,7 @@ public class IntTools_FClass2dOracleTests(ITestOutputHelper output)
         string[] aFiles = Directory.GetFiles(Path.Combine(Metadata("OcctSourceDir"), "data", "occ"), "*.brep")
                                    .Order(StringComparer.Ordinal).ToArray();
         var aRandom = new CountedRandom(64110);
-        // Known items (decision 5006): each runs its whole body in port-only mode, every comparison it makes of the port's
+        // Known items (decision 2994): each runs its whole body in port-only mode, every comparison it makes of the port's
         // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
         // where the recording's item ends; the items after it are compared as before
         Tape.KnownItem("Ball.brep face 16", new Tape.TapePoint(12368, 57387, 2670697159, 2606, 7272), KnownCauses.BoxesPastTheKnots);
@@ -228,7 +228,7 @@ public class IntTools_FClass2dOracleTests(ITestOutputHelper output)
                                    .Where(f => new FileInfo(f).Length < 300_000)
                                    .Order(StringComparer.Ordinal).Where((_, i) => i % 4 == 0).ToArray();
         var aRandom = new CountedRandom(64111);
-        // Known items (decision 5006): each runs its whole body in port-only mode, every comparison it makes of the port's
+        // Known items (decision 2994): each runs its whole body in port-only mode, every comparison it makes of the port's
         // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
         // where the recording's item ends; the items after it are compared as before
         Tape.KnownItem("OCC10842-1.brep face 2", new Tape.TapePoint(19126, 88277, 3144731313, 4120, 12232), KnownCauses.LooseBoxes);

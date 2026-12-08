@@ -216,7 +216,7 @@ internal class MakeWireOffset : MakeShape
         // were the first added, as when the face is made of it: an open wire as it is, a closed one as it bounds a
         // finite face. OCCT reversed nothing there, so the left and right domains were the same and the offset's sign
         // was lost: an open result went to one side for both signs, and a closed one was on the wrong side for one of
-        // them (decision 6006). A closed result round an open wire lies on both its sides, so there OCCT's way is kept
+        // them (decision 2967). A closed result round an open wire lies on both its sides, so there OCCT's way is kept
         Wire? asFace = anExp.More() ? null : AsFaceWire(myFace, ShapeCasts.Wire(wire1), myIsOpenResult);
         wire2 = anExp.More() ? anExp.Current() : asFace is { } own ? own : new Shape();
         if (!wire2.IsNull

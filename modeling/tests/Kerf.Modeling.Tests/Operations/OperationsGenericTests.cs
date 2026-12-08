@@ -265,7 +265,7 @@ public class OperationsGenericTests
     [Fact]
     public void AChamferTakesItsTarget()
     {
-        // The form without a target, which found it from where the edges were selected, is gone (decision 4109): a lone edge
+        // The form without a target, which found it from where the edges were selected, is gone (decision 2835): a lone edge
         // given with itself as the target isn't a 3D object, which is misuse
         var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
         Assert.Throws<ArgumentException>(() => Chamfer(line, [line], length: 0.1));
@@ -582,7 +582,7 @@ public class OperationsGenericTests
         var cup = Loft([new Circle(35), new Pos(0, 0, 50) * new Circle(37.62)]).Value;
         var topf = cup.Faces().OrderBy(Axis.Z)[^1];
         // build123d's test expects the kernel's offset to fail here. The loft of two circles is a cone's frustum, which Kerf
-        // recognises as a taper and shells exactly (decision 3221): the cone moved in by 2 along its normal, its radius
+        // recognises as a taper and shells exactly (decision 2918): the cone moved in by 2 along its normal, its radius
         // r(z) − 2·√(1 + k²) for the frustum's r(z) = 35 + k·z, from the floor at 2 to the open top
         var shelled = Offset(cup, -2, new OffsetOptions { Openings = [topf] });
         Assert.True(shelled.IsSuccess, shelled.Error?.Message);
@@ -650,7 +650,7 @@ public class OperationsGenericTests
     public void ProjectEdgesKeepsOnlyFaces()
     {
         // As build123d's algebra mode, which keeps the faces of each projection: edges alone give none, which is a failure
-        // saying so (decision 4114), where it was an empty Curve
+        // saying so (decision 2840), where it was an empty Curve
         var projection = Project([Edge.MakeLine(new Point3D(0, 1, 2), new Point3D(3, 4, 5)), Edge.MakeLine(new Point3D(-1, 2, 3), new Point3D(-4, 5, -6))], Plane.XY);
         Assert.Equal(ModelingDiagnostics.NothingProjected, projection.Error!.Code);
     }
@@ -810,7 +810,7 @@ public class OperationsGenericTests
             sections.Add(plane * section);
         }
         var handle = Sweep(sections, handlePath, new SweepOptions { Multisection = true }).Value;
-        // 54.116 before kernel decision 11801, and 54.11 by native OCCT, both missing the sections between the ends: the
+        // 54.116 before kernel decision 2917, and 54.11 by native OCCT, both missing the sections between the ends: the
         // sweep now passes through them, blending between them by length along the path
         Check.AlmostEqual(53.786, handle.Volume, 2);
     }

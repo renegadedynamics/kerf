@@ -9,7 +9,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepGProp;
 
 /// <summary>
 /// Areas, volumes, centres and lengths over splines with a span short beside its neighbours, at each degree and multiplicity,
-/// and over rational splines with extreme weights (decision 5401): right to the tolerance asked for, or
+/// and over rational splines with extreme weights (decision 2978): right to the tolerance asked for, or
 /// <c>measurement.unconfirmed</c>, never a figure the span is left out of. Each is judged against a figure the test
 /// integrates itself, by Green's and Pappus's theorems over the curve, with Gauss-Legendre points on every span graded
 /// towards both its ends, from the curve's own points and derivatives.
@@ -83,7 +83,7 @@ public class ShortSpanMeasureTests
         }
 
         // A quintic's end weight of 1e-8: its graded breaks and the boundary's crossings of them make over sixty intervals, past
-        // which the integration's work vectors must grow with its subdivisions (decision 5401)
+        // which the integration's work vectors must grow with its subdivisions (decision 2978)
         data.Add(Rational(5, "end", 1e-8));
 
         // Review 1 of offsets3's prism: 719.06 for 735.87
@@ -319,7 +319,7 @@ public class ShortSpanMeasureTests
         double length = Integrate(t => [curve.Derivatives(t, 1).D1.Magnitude], 1, [.. s.Knots])[0];
         Right(ShapeFactory.FromCurve(curve).Value.IntegrateLength(), length, length, "length", 1e-8);
 
-        // The lengths along the curve, and the points by length, that positions and trims by length use (decision 5409)
+        // The lengths along the curve, and the points by length, that positions and trims by length use (decision 2986)
         EdgeCurve edge = ShapeFactory.FromCurve(curve).Value.ToCurve();
         Right(edge.Length, length, length, "the edge's curve's length", 1e-8);
         Right(curve.LengthBetween(0, 1), length, length, "the curve's length between its ends", 1e-8);
@@ -339,7 +339,7 @@ public class ShortSpanMeasureTests
     [InlineData(1e-5)]
     public void Points_by_length_backwards_past_the_end_and_from_outside_are_right_or_refused(double span)
     {
-        // The quintic arch with a short span at its end (review 2 of this branch; decisions 5409, 5411)
+        // The quintic arch with a short span at its end (review 2 of this branch; decisions 2986, 2988)
         BSplineCurve3D curve = ShortSpan(5, "end", span, 1).Curve(q => new Point3D(q.X, q.Y, 0));
         double length = SpanLength(curve, 0, 1);
 

@@ -20,7 +20,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepClass3d;
 /// A sweep that classifies the same points two ways and says where they differ: the solids of the repository's shape files
 /// and generated ones, at points on, near and far from their faces, edges and vertices and on their axes. Each point is
 /// classified by a kept classifier of each way, in turn, and every fifth by new ones too; the state, whether it failed, the
-/// deciding face, the undecided message and the route (each line, how it ended) must be the same (decisions kidx-1, kidx-2).
+/// deciding face, the undecided message and the route (each line, how it ended) must be the same (decisions 2701, 2702).
 /// </summary>
 internal static class ClassifierSweep
 {

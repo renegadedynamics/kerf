@@ -1,0 +1,11 @@
+rounded: Success []
+  Triangulate warnings 0
+  kernel relative: []
+sphere: Success []
+  Triangulate warnings 0
+  kernel relative: []
+filletedBar: Success []
+  Triangulate warnings 0
+  kernel relative: []
+filleted cylinder at 0.005 mm/0.5: []
+exit 0

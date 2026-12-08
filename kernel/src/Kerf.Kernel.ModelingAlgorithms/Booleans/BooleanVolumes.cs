@@ -98,7 +98,7 @@ public static class BooleanVolumes
     // The points tried in each direction, in the inputs' whole box, where a result's tolerance is that large
     private const int PointsGrid = 4;
 
-    // The points tried in each direction through the object's box of a cut by several tools (decision 9602)
+    // The points tried in each direction through the object's box of a cut by several tools (decision 2944)
     private const int InsideGrid = 4;
 
     // How far apart, for the sum of the faces' parts, a result's volume about two points may be, past what its inputs' own gaps
@@ -114,14 +114,14 @@ public static class BooleanVolumes
     private const int OffBoundaryGrid = 5;
 
     // The points tried in each direction on a face of an input a result says lies inside the other, where a point of the
-    // input's grid is outside the other but too shallowly to tell (decision 5602)
+    // input's grid is outside the other but too shallowly to tell (decision 2952)
     private const int ContainedGrid = 9;
 
     // The most faces of such an input asked again so
     private const int ContainedFaces = 8;
 
     // How far outside the other input, for the inputs' box, a point of an input must be past the inputs' tolerances to show it
-    // isn't inside it (decision 5602): a floor for the distance's rounding, far below any tolerance on parts of ordinary size
+    // isn't inside it (decision 2952): a floor for the distance's rounding, far below any tolerance on parts of ordinary size
     private const double ContainedFloor = 1e-9;
 
     // The points tried in each direction on each face of each input, for where it lies against the result (unit 15AM): 2 by 2
@@ -133,7 +133,7 @@ public static class BooleanVolumes
     /// <paramref name="tools"/>: <c>result.invalid</c>, naming the rule and the figures, or saying that its faces don't close,
     /// though no point shows it wrong, so the solid they bound isn't the one asked for; <c>measurement.unconfirmed</c> where a
     /// volume it needs couldn't be confirmed to its precision, as an unknown volume proves nothing right (decision 2460);
-    /// <c>measurement.classification-unknown</c> where a point it needs couldn't be classified (decision 9501). Null
+    /// <c>measurement.classification-unknown</c> where a point it needs couldn't be classified (decision 2941). Null
     /// if it may be right, or if no rule applies to these shapes.
     /// </summary>
     /// <param name="rule">The operation.</param>
@@ -147,7 +147,7 @@ public static class BooleanVolumes
     /// <summary>
     /// <see cref="Check(BooleanVolumeRule, IReadOnlyList{Shape}, IReadOnlyList{Shape}, Shape, double)"/> of a result made again:
     /// judged by its inputs' tolerances alone, not by any tolerance its own making grew (decision
-    /// 5903). A retry with a fuzzy value as large as two near-coincident inputs' offset made them one solid, its tolerance grew to
+    /// 2822). A retry with a fuzzy value as large as two near-coincident inputs' offset made them one solid, its tolerance grew to
     /// that, and a check that took the result's tolerance for its margin let through a common of the whole first input.
     /// </summary>
     internal static Diagnostic? CheckAgain(BooleanVolumeRule rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double fuzzyValue) =>
@@ -158,9 +158,9 @@ public static class BooleanVolumes
     {
         try
         {
-            // A result that passes every other proof can still hold a shell that bounds nothing (decision 9602), asked last so
+            // A result that passes every other proof can still hold a shell that bounds nothing (decision 2944), asked last so
             // what the others say of a result is as it was; and after it, one whose tolerance the Boolean grew to a part of its
-            // size, which nothing of can be shown (decision 5902)
+            // size, which nothing of can be shown (decision 2821)
             return Judged(rule, arguments, tools, result, fuzzyValue, remade) ?? Membrane(rule, arguments, tools, result)
                 ?? (AllSolids(arguments) && AllSolids(tools) && AllSolids([result]) ? Loose(arguments, tools, result) : null);
         }
@@ -171,7 +171,7 @@ public static class BooleanVolumes
         catch (UndecidedPointException e)
         {
             // A point the check needs that the classifier couldn't decide, at it and at the points beside it tried, proves
-            // nothing right: the check can't vouch for the result (decision 9501)
+            // nothing right: the check can't vouch for the result (decision 2941)
             return e.Diagnostic;
         }
     }
@@ -226,7 +226,7 @@ public static class BooleanVolumes
         {
             // Within the rules, but a cut that removed nothing, or a fuse that lost nothing, can still be proved wrong; and a
             // result whose tolerances say surfaces nearly touched is asked at points (decision 1924). A result as large as an
-            // input says that input lies inside the other, which its own faces are asked to the inputs' tolerances (decision 5602)
+            // input says that input lies inside the other, which its own faces are asked to the inputs' tolerances (decision 2952)
             shared.Claim(rule, a.Sum, b.Sum, r, margin, outcome.Count == 0);
             return (rule switch
             {
@@ -290,7 +290,7 @@ public static class BooleanVolumes
 
         Classified classifyA = shared.Argument, classifyB = shared.Tool;
         // A cut's result is asked whether it still holds a point in both; a common of nearly nothing, whether it holds one at all
-        // (decision 5903: spheres of radius 100, 1e-6 to 5e-6 apart, the second's axis along y and its seam at -z, had a
+        // (decision 2822: spheres of radius 100, 1e-6 to 5e-6 apart, the second's axis along y and its seam at -z, had a
         // common of 9e-10 that passed, its faces' points all within the offset of the other's boundary)
         bool sliver = rule == BooleanVolumeRule.Common && !shared.Result.Box.IsEmpty;
         Classified? classifyResult = rule == BooleanVolumeRule.Cut || sliver ? shared.Result : null;
@@ -332,7 +332,7 @@ public static class BooleanVolumes
             }
             if (classifyResult is not null && !sliver && !Deep(point, classifyResult.Shape, depth + 2 * shared.ResultTolerance))
             {
-                // Kerf (decision 9602): deep in the result by the inputs' tolerances, and not by the result's own, the point is
+                // Kerf (decision 2944): deep in the result by the inputs' tolerances, and not by the result's own, the point is
                 // hidden only by a tolerance the result grew for itself, which can't make a cut that removed nothing right: a
                 // sphere less a box over half of it, whose vertex grew to 49.9, was passed so, invalid
                 if (shared.ResultTolerance > shared.InputTolerance + fuzzyValue && Deep(point, classifyResult.Shape, depth) && hidden++ == 0)
@@ -450,7 +450,7 @@ public static class BooleanVolumes
     // So each face of each input is asked at the points of a 2 by 2 grid over its parameters that are inside it, and two whose
     // classifications disagree, each deep in or out of the other input and of the result, prove the result wrong. A distance is
     // measured only where they disagree, so a result that's right costs classifications alone. For inputs of one solid each,
-    // and for a cut of one solid by several (decision 9602): a compound's solids that share faces don't classify as one
+    // and for a cut of one solid by several (decision 2944): a compound's solids that share faces don't classify as one
     // (bug693's compound of three, whose common and cut are right, had points of their faces taken for outside it), so a cut's
     // tools are asked one by one, as what they are together: the object's faces against the tools' union, and each tool's
     // faces against the object less the other tools, at one point each, the middle of its parameters, as several tools have
@@ -492,7 +492,7 @@ public static class BooleanVolumes
         List<Side> pointSides = [];
         // Whether each point is on the result's boundary, known without classifying it against the result
         List<bool> pointHeld = [];
-        // The face each point is on, for decision 5602's points asked again
+        // The face each point is on, for decision 2952's points asked again
         List<Face?> pointFaces = [];
         foreach ((Classified own, Side other, bool isArgument, ResultBoundary[] otherBoundaries) in asks)
         {
@@ -502,7 +502,7 @@ public static class BooleanVolumes
             foreach (Face face in own.Shape.AllFaces())
             {
                 // A face of the input that's one of the result's is on its boundary all over, which is right only where the
-                // input's face belongs on it: so it's asked at one point against the other input alone (kernel decision 9602's
+                // input's face belongs on it: so it's asked at one point against the other input alone (kernel decision 2944's
                 // review: a thread's screw kept its inner wall in the result, deep inside the core that should have cut it
                 // away, and the wall, being the result's, was never asked). Its own bounds, from its wires; a face with none,
                 // such as an infinite plane, has nothing to sample. A face clear of the other input's box is outside it all
@@ -576,15 +576,15 @@ public static class BooleanVolumes
         double depth = -1, inputDepth = -1, fineDepth = -1;
         int found = 0, hidden = 0;
         string said = "", hiddenSaid = "";
-        // Kerf (decision 5602): whether the first point found was found by an input's claim, and the faces of a claimed input
+        // Kerf (decision 2952): whether the first point found was found by an input's claim, and the faces of a claimed input
         // where a point disagreed too shallowly to tell, to be asked again more finely
         bool claimed = false, claimedIsArgument = false;
         List<(Face Face, Side Other, bool IsArgument)> shallow = [];
 
         // A point of an input the result says is inside the other, outside the other by more than ten times the inputs'
         // tolerances, proves the claim false, wherever the result holds it: the claim is decided by the inputs alone (decision
-        // 5602). Decision 5602 excused a point the result held on its boundary up to the result's own tolerance, which a vertex
-        // grown to 1.2e-3 or a fuzzy value as large as the inputs' offset made as large as the claim's error (decision 5903)
+        // 2952). Decision 2952 excused a point the result held on its boundary up to the result's own tolerance, which a vertex
+        // grown to 1.2e-3 or a fuzzy value as large as the inputs' offset made as large as the claim's error (decision 2822)
         bool Fine(in Point3D point, Side other, bool onResult)
         {
             if (fineDepth < 0)
@@ -649,7 +649,7 @@ public static class BooleanVolumes
             // UNKNOWN can't be vouched for, so it counts against the result: the classifier never gives it here (StateOf
             // tries the points beside, then throws), and it stands for "not asked" only where the point is on the other
             // input's boundary, passed over above. On the result's boundary where the point belongs inside or outside it
-            // disagrees too (decision 9602's review): a right result's boundary is made of the inputs' faces on the right
+            // disagrees too (decision 2944's review): a right result's boundary is made of the inputs' faces on the right
             // side of the other input, so it's at least as far from the point as the other input's boundary is, and the
             // point is asked only if that's deep
             bool onResult = inResult == Containment.On;
@@ -661,7 +661,7 @@ public static class BooleanVolumes
                 // held so is classified against the result after all; one the classifier put on it says nothing
                 if (!pointHeld[k])
                 {
-                    // Kerf (decision 5602): said nothing of by the classifier, but a claimed input's face is asked again on
+                    // Kerf (decision 2952): said nothing of by the classifier, but a claimed input's face is asked again on
                     // the finer grid, where each point is measured: a common of spheres of radius 1, 1e-4 apart, that was the
                     // whole first sphere had its coarse points so, and passed
                     if (shared.ClaimedHere(inOther, isArgument) && pointFaces[k] is { } unsaidFace && !shallow.Exists(f => f.Face.IsSame(unsaidFace)))
@@ -717,7 +717,7 @@ public static class BooleanVolumes
                         }
                         // Its face is asked again on the finer grid for a second: a ball of radius 2 on a filleted box's
                         // corner patch, moved 1e-5 out along the diagonal, cut to nothing, had one coarse point 9.7e-6 out of
-                        // the box and no other, and passed (review 1 of lane U5; decision 5903)
+                        // the box and no other, and passed (review 1 of lane U5; decision 2822)
                         if (!shallow.Exists(f => f.Face.IsSame(claimedFace)))
                         {
                             shallow.Add((claimedFace, other, isArgument));
@@ -729,7 +729,7 @@ public static class BooleanVolumes
                         shallow.Add((claimedFace, other, isArgument));
                     }
                 }
-                // Kerf (decision 9602): deep by the inputs' own tolerances and not by the result's, the point disagrees only
+                // Kerf (decision 2944): deep by the inputs' own tolerances and not by the result's, the point disagrees only
                 // within a tolerance the result grew for itself, which can't make it right: a cut whose vertex grew to 2.07, as
                 // large as the hole it lost, was passed so
                 if (inputDepth < depth && other.Deep(point, inputDepth) && (empty || onResult || result.Deep(point, inputDepth)) && hidden++ == 0)
@@ -749,7 +749,7 @@ public static class BooleanVolumes
             }
         }
 
-        // Kerf (decision 5602): a claimed input's face where a point was outside the other too shallowly to tell is asked again
+        // Kerf (decision 2952): a claimed input's face where a point was outside the other too shallowly to tell is asked again
         // on a finer grid, its points outside the other alone, for points deep enough: the crescent of two spheres 1e-3 apart
         // is 4.3e-4 thick at the coarse grid's points and 1e-3 where it is thickest. Only where such a point was met, so a right
         // result costs nothing more. And where the result is as large as both inputs, of one volume to the margin (two spheres
@@ -850,7 +850,7 @@ public static class BooleanVolumes
         return null;
     }
 
-    // Kerf (decision 9602): a shell of a result's solid that bounds no volume is a membrane, and no Boolean of solids makes one:
+    // Kerf (decision 2944): a shell of a result's solid that bounds no volume is a membrane, and no Boolean of solids makes one:
     // its solid's volume leaves it out, and a classifier may read points beside it as outside. A thread's sleeve near a touch
     // kept the blank whole, its volume right for the blank, with the screw's 39 faces inside it as such a shell, their faces
     // internal where the solid builder couldn't use them, valid to the solid check, and the cut's points inside the screw read
@@ -894,7 +894,7 @@ public static class BooleanVolumes
         return null;
     }
 
-    // Kerf (decision 9602): a cut of one solid by several, whose result keeps faces of its tools, can have them all on its
+    // Kerf (decision 2944): a cut of one solid by several, whose result keeps faces of its tools, can have them all on its
     // boundary and still be wrong, as the faces' own points can't show: a thread's sleeve whose screw's faces were kept but
     // whose material between them wasn't cut, 188.7 for 103.4, valid, with the tools' faces all in the result. So points
     // through the object's box are asked too, as decision 1924's are for one tool (ProvedByPoints): inside the object and
@@ -992,12 +992,12 @@ public static class BooleanVolumes
         return null;
     }
 
-    // Kerf (decision 5605): how far a result's exact edges' tolerance may grow past its inputs' before it is said, as a factor
+    // Kerf (decision 2955): how far a result's exact edges' tolerance may grow past its inputs' before it is said, as a factor
     // of their largest tolerance (at least the kernel's confusion, 1e-7), and as a part of the result's box's diagonal
     private const double GrownFactor = 300;
     private const double GrownOfSize = 1e-7;
 
-    // The warning that a result's exact edges' tolerance grew far past its inputs' (decision 5605): two spheres 1e-3 apart
+    // The warning that a result's exact edges' tolerance grew far past its inputs' (decision 2955): two spheres 1e-3 apart
     // (OCCT #1766) made a lens and a union whose section circles grew to 5e-4 from the inputs' 1e-7 to take in the poles,
     // right only to that. Edges, not vertices: a vertex grows where crossings are brought to one point, as a T of two
     // cylinders' did to 5.3e-4 with its edges at 1.5e-7, and says only where that point is. Exact edges (lines, circles and
@@ -1027,7 +1027,7 @@ public static class BooleanVolumes
     }
 
     // How large a part of a result's size, its geometry's box without tolerance, its edges' tolerance grown by the Boolean may
-    // be before nothing can be shown of it (decision 5902): a hemisphere of radius 100 fused with its copy 1e-4 along (1, 1, 1)
+    // be before nothing can be shown of it (decision 2821): a hemisphere of radius 100 fused with its copy 1e-4 along (1, 1, 1)
     // had its edges at 199, a third of it missing, and passed with only `boolean.tolerance-grown`; a ball of radius 25 cut off a
     // box's face 5e-6 from it had edges at 50, two thirds of its 75, right by volume but nothing after it was: a hole drilled
     // through removed nothing, a block fused to it lost their overlap (review 3 of lane U5). A tenth, of the box without
@@ -1038,7 +1038,7 @@ public static class BooleanVolumes
     private const double LooseOfSize = 0.1;
 
     // A result whose edges' tolerance the Boolean grew past 300 times its inputs' and past a tenth of its size: refused, as no
-    // point of its boundary is known to within that (decision 5902). Edges, not vertices: a vertex's tolerance is a ball about
+    // point of its boundary is known to within that (decision 2821). Edges, not vertices: a vertex's tolerance is a ball about
     // one point. Only the tolerances are measured, and the box only past that growth
     private static Diagnostic? Loose(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
     {
@@ -1088,9 +1088,9 @@ public static class BooleanVolumes
 
     /// <summary>
     /// Whether a result of one object and one tool says one lies inside the other: a cut that left nothing or
-    /// almost nothing, a common or a fuse within the margin of one input's volume, as decision 5602's claims are read; and, where
+    /// almost nothing, a common or a fuse within the margin of one input's volume, as decision 2952's claims are read; and, where
     /// <paramref name="swallowed"/> is more than 0, only where the difference is within that distance over the faces of the input
-    /// said to be inside, the most a fuzzy value of it can make of the inputs' difference (decision 5903). False where a volume
+    /// said to be inside, the most a fuzzy value of it can make of the inputs' difference (decision 2822). False where a volume
     /// couldn't be measured, or for several on a side.
     /// </summary>
     internal static bool ClaimsInside(BooleanVolumeRule rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double swallowed = 0)
@@ -1134,7 +1134,7 @@ public static class BooleanVolumes
         _ => "fuse",
     };
 
-    // What a point of an input's face is asked against (decision 9602): the other input; or, in a cut by several tools, the
+    // What a point of an input's face is asked against (decision 2944): the other input; or, in a cut by several tools, the
     // tools' union (for the object's faces) or the object less the other tools (for a tool's). Inside the union is inside any
     // of them; inside the object less the others is inside it and outside each of them; on any of their boundaries is on
     private sealed class Side
@@ -1729,7 +1729,7 @@ public static class BooleanVolumes
         private readonly Dictionary<Surface, List<(Placement Placement, InFace Classifier)>> _onSurface = new(ReferenceEqualityComparer.Instance);
         private readonly List<ResultPlane> _planes = [];
 
-        // Kerf (decision kidx-3): the planes' numbers in _planes by the cell their normal falls in, made when a planar face
+        // Kerf (decision 2703): the planes' numbers in _planes by the cell their normal falls in, made when a planar face
         // first asks; see Parallel
         private Dictionary<(long X, long Y, long Z), List<int>>? _byNormal;
 
@@ -1744,7 +1744,7 @@ public static class BooleanVolumes
         // 0 the same cell), is in one cell, and the neighbours either side of it are looked in
         private const double NormalCell = 1e-6;
 
-        /// <summary>For the tests (decision kidx-3): on this thread, Near scans every plane, as before the cells.</summary>
+        /// <summary>For the tests (decision 2703): on this thread, Near scans every plane, as before the cells.</summary>
         [ThreadStatic]
         internal static bool s_scanAllPlanes;
 
@@ -1801,7 +1801,7 @@ public static class BooleanVolumes
             return new Here(faces, planes);
         }
 
-        // Kerf (decision kidx-3): the planes whose normal IsParallel to `normal` within 1e-9, in _planes' order: what the scan
+        // Kerf (decision 2703): the planes whose normal IsParallel to `normal` within 1e-9, in _planes' order: what the scan
         // of every plane keeps, from the cells that can hold them (NormalCell says why they can). Each input face scanned
         // every plane of the result, which on a mesh of 100,000 faces was 5e9 tests and most of a checked Boolean's time
         private void Parallel(in Direction3D normal, List<ResultPlane> into)
@@ -1956,7 +1956,7 @@ public static class BooleanVolumes
         // What the point questions are asked of: one object and one tool, as what several mean together isn't plain
         public bool OneEach => arguments.Count == 1 && tools.Count == 1;
 
-        // One object, for a cut of it by several tools (decision 9602)
+        // One object, for a cut of it by several tools (decision 2944)
         public bool OneArgument => arguments.Count == 1;
 
         private Classified[]? _tools;
@@ -1973,7 +1973,7 @@ public static class BooleanVolumes
         public ResultBoundary Boundary => _boundary ??= new ResultBoundary(result);
 
         // The result's own largest tolerance: what a point must be clear of to be judged against it, and, where its inputs don't
-        // explain it, what makes the check refuse as unable to tell (decisions 1924, 5903)
+        // explain it, what makes the check refuse as unable to tell (decisions 1924, 2822)
         public double ResultTolerance => _resultTolerance >= 0 ? _resultTolerance : _resultTolerance = new ShapeToleranceAnalysis().Tolerance(result, 1);
 
         // The inputs' largest tolerance, without the result's
@@ -1983,7 +1983,7 @@ public static class BooleanVolumes
         // margin of that tolerance. A vertex's tolerance is a ball about it, an edge's a tube: a tool of a sphere fused with a
         // cap, made with its spheres turned, had one vertex at 5.1e-4 and its faces at 1e-7, and a cut of a sphere by it to
         // nothing passed, every point of the crescent within ten times the vertex's tolerance of nothing but the faces (review 2
-        // of lane U5; decision 5903)
+        // of lane U5; decision 2822)
         public double ToleranceAt(in Point3D point)
         {
             if (_raised is null)
@@ -2037,20 +2037,20 @@ public static class BooleanVolumes
         private double _facesTolerance;
 
         // The largest tolerance, the result's too, that widens the margins and depths: for a result made again, its inputs' alone,
-        // not one its own making grew (decision 5903)
+        // not one its own making grew (decision 2822)
         public double LargestTolerance => _largestTolerance >= 0 ? _largestTolerance
             : _largestTolerance = remade ? InputTolerance : BooleanVolumes.LargestTolerance(arguments, tools, result);
 
         public bool Trustworthy => _trustworthy ??= BooleanVolumes.Trustworthy(arguments) && BooleanVolumes.Trustworthy(tools);
 
-        // Whether the result says the object, or the tool, lies inside the other (decision 5602): a cut that left nothing, a
+        // Whether the result says the object, or the tool, lies inside the other (decision 2952): a cut that left nothing, a
         // common as large as one input, a fuse as large as one (the other inside it)
         public bool ClaimsArgumentInside { get; private set; }
 
         public bool ClaimsToolInside { get; private set; }
 
         // Whether the result says the inputs barely overlap, or don't at all: a common of nearly nothing, a cut that removed
-        // nearly nothing, a fuse as large as both (decision 5903). Two spheres of radius 100, 1e-6 to 5e-6 apart along x, the
+        // nearly nothing, a fuse as large as both (decision 2822). Two spheres of radius 100, 1e-6 to 5e-6 apart along x, the
         // second's axis along y, had a common of 9e-10 that passed (review 2 of lane U5)
         public bool ClaimsDisjoint { get; private set; }
 
@@ -2192,7 +2192,7 @@ public static class BooleanVolumes
             return state;
         }
 
-        // Kerf (decision 9501): a point the classifier can't decide, tried a hair away each way along the axes, which the
+        // Kerf (decision 2941): a point the classifier can't decide, tried a hair away each way along the axes, which the
         // check's depths dwarf; where none of those is decided either, the check fails, as it can't vouch for the result
         double hair = 1e-6 * (1 + Math.Max(Math.Abs(point.X), Math.Max(Math.Abs(point.Y), Math.Abs(point.Z))));
         foreach (Vector3D step in Beside)

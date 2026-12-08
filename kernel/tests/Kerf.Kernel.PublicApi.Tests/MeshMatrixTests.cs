@@ -11,7 +11,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// Decisions 3806 and 3807: wherever a shape holds a mesh (alone, beside a block, a compound down, split over two faces,
+/// Decisions 2808 and 2809: wherever a shape holds a mesh (alone, beside a block, a compound down, split over two faces,
 /// open), every public measure, Boolean, query and writer of the kernel's goes through one resolver and is right, or fails
 /// with the mesh's own code. Every mesh here has a triangle wound against the rest and an inside-out piece, so a route
 /// that read the triangles as they come, not through the mesh's checks, would be wrong and seen.
@@ -361,7 +361,7 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Contains(projected.Value, w => w.AllVertices().All(v => Math.Abs(v.Point.Z - 30) < 1e-6));
     }
 
-    // ---- shells, however the pieces arrive (decision 3809) ----
+    // ---- shells, however the pieces arrive (decision 2811) ----
 
     private static (double[] Points, int[] Corners) Rev((double[] Points, int[] Corners) m)
     {
@@ -432,7 +432,7 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
 
     // Each case as one face of all its pieces (one object), each piece a face of its own, and the first piece split over two
     // open faces with the rest faces of their own; what each way should give: a volume, or the code of the refusal. Within
-    // one object, nesting is judged as one object's: a region inside twice is malformed (decision 3809)
+    // one object, nesting is judged as one object's: a region inside twice is malformed (decision 2811)
     public static TheoryData<string, string, string, string> Arrivals => new()
     {
         { "hollow", "936", "936", "936" },

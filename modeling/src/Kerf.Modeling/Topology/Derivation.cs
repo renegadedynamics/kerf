@@ -30,13 +30,13 @@ public enum DerivationKind
     /// <summary>
     /// Between a face a step made and a face it kept: an edge a fillet, chamfer, draft, offset or shell made and named
     /// nowhere, bounding exactly those two (a fillet's spring edge, between the round and the face beside it), from both.
-    /// Read from which faces the edge bounds, not the geometry (decision 32717).
+    /// Read from which faces the edge bounds, not the geometry (decision 2760).
     /// </summary>
     Between,
 }
 
 /// <summary>
-/// One refinement of a sub-shape's identity (decision 32716): a copy of an object that may be used beside the original,
+/// One refinement of a sub-shape's identity (decision 2759): a copy of an object that may be used beside the original,
 /// whose sub-shapes are then images of the original's (a move or transformation, <c>Pos * a</c>, <c>part.Mirror(plane)</c>;
 /// a copy by <c>Ops.Mirror</c>; each copy of a pattern), or a split of a sub-shape into pieces by a step (an edge a slot cut
 /// in two). Every kind of copy is marked alike, as a move (the owner's image rule, 28 November 2026). A value: a move's
@@ -68,7 +68,7 @@ internal readonly record struct Mark(object Token, long Code)
 
     /// <summary>
     /// Whether this is a move of what was made through <paramref name="step"/>: of an object whose history holds it, so what
-    /// it moved came from that step's result, moved on the way from it (decision 32716, round 6).
+    /// it moved came from that step's result, moved on the way from it (decision 2759, round 6).
     /// </summary>
     public bool Moves(HistoryStep step) => !IsPiece && Token switch
     {
@@ -124,7 +124,7 @@ internal sealed record CopyPath(CopyPath? Before, Mark Mark)
 /// A sub-shape where the step that first had it placed it: the step, its place among the step's result's tracked
 /// sub-shapes (vertices, then edges, faces and solids, as <see cref="ModelHistory.TrackedSubshapes"/> enumerates them), and
 /// the refinements since (copies by moves, pieces by splits). A key holds no shape, so a derivation naming it can't keep the
-/// geometry alive (decision 32716). Two sub-shapes of one object share a key only where the same object was given twice.
+/// geometry alive (decision 2759). Two sub-shapes of one object share a key only where the same object was given twice.
 /// </summary>
 internal readonly record struct SubKey(HistoryStep Step, int Index, CopyPath? Path = null)
 {
@@ -163,7 +163,7 @@ internal readonly record struct ParentLink(SubKey Key, DerivationKind Kind, Deri
 /// maker, its origins and its derivation. One a step made from nothing derived from nothing (a primitive's) has none.
 /// </para>
 /// <para>
-/// Kept small, as a part holds one for each derived sub-shape it has and has had (decision 32716): one or two parents
+/// Kept small, as a part holds one for each derived sub-shape it has and has had (decision 2759): one or two parents
 /// inline, as nearly all have; an unrecorded one is shared by every sub-shape of its step.
 /// </para>
 /// </remarks>
@@ -287,7 +287,7 @@ internal abstract class Derivation
     }
 
     // One or two parents refined (a copy's, a piece's) or shared: each with its path and whether it was shared, inline, so a
-    // link to a piece or a copy costs a field or two more than one to the original (decision 32718)
+    // link to a piece or a copy costs a field or two more than one to the original (decision 2761)
     private sealed class OneAt(ParentLink parent) : Derivation
     {
         // The index with the kind and whether shared in its top bits (Pack), so the link is one small object

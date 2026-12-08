@@ -31,7 +31,7 @@ public class IntroductoryExamplesTests
         [10] = (40848.10405858136, 8),
         [11] = (36177.365057283976, 36),
         // 12 and 30: their base face's area times the height, at 1e-12; the integration put 2.9e-8 and 3.2e-9 on them before
-        // it broke at every knot of the extruded spline (decision 5401)
+        // it broke at every knot of the extruded spline (decision 2978)
         [12] = (14628.059973873573, 6),
         [13] = (70872.25969468076, 23),
         [14] = (91398.2236861551, 10),

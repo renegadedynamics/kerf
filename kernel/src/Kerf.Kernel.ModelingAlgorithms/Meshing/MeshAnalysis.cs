@@ -5,7 +5,7 @@ using System.Globalization;
 namespace Kerf.Meshing;
 
 /// <summary>
-/// What a mesh's triangles are as a closed surface (decisions 3802 and 3803): its points made one where their numbers
+/// What a mesh's triangles are as a closed surface (decisions 2804 and 2805): its points made one where their numbers
 /// are equal, its edges and how many triangles each has, whether each point's triangles make one fan, each piece wound
 /// one way and facing out (a cavity facing in), whether any triangles cross, and the volume they enclose. Worked out once
 /// for a mesh and kept, as the mesh never changes. A mesh that can be made sound by turning triangles round is turned,
@@ -54,7 +54,7 @@ internal sealed class MeshAnalysis
         Of(positions, corners, [0], cancellationToken);
 
     /// <summary>
-    /// The analysis of triangles that come in units (decision 3809): each a face of its own, or the faces open alone
+    /// The analysis of triangles that come in units (decision 2811): each a face of its own, or the faces open alone
     /// gathered, starting at the triangles <paramref name="unitStarts"/>. Points are one where their numbers are equal within
     /// a unit, never across units, so separate faces share nothing however they lie.
     /// </summary>
@@ -144,7 +144,7 @@ internal sealed class MeshAnalysis
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        // The shells (decision 3809): each piece, its volume as wound consistently, about a point of its own so a piece
+        // The shells (decision 2811): each piece, its volume as wound consistently, about a point of its own so a piece
         // far from the origin isn't measured as a difference of large numbers
         int[] wound = Apply(tri, flip);
         double[] volume = new double[pieces];

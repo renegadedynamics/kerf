@@ -345,7 +345,7 @@ public class BndLibOracleTests(ITestOutputHelper output) : IDisposable
     };
 
     // The same level for a face on part of a Bézier surface, or of a trimmed or offset one (occt-issues.md, unit 4B's
-    // GeomBndLib_BezierSurface row; Kerf K-40, decision 12402): its box is the hull of the part's own poles, which holds it,
+    // GeomBndLib_BezierSurface row; Kerf K-40, decision 2847): its box is the hull of the part's own poles, which holds it,
     // where OCCT's samples a grid the surface bulges past, so it contains native's box and may be larger
     private static bool IsBezierPart(Surface theSurface, (double U1, double U2, double V1, double V2) theUV) => theSurface switch
     {
@@ -355,7 +355,7 @@ public class BndLibOracleTests(ITestOutputHelper output) : IDisposable
         _ => false,
     };
 
-    // Decision 12601: a torus's loose box is Kerf's own (the tube's arc enclosed by a circumscribed polygon), where OCCT's
+    // Decision 2950: a torus's loose box is Kerf's own (the tube's arc enclosed by a circumscribed polygon), where OCCT's
     // took the tube at eight points and fell short of a tilted torus, so it is checked against the torus, not native's:
     // the face's surface over its range, sampled on a grid. Null for any other surface
     private static List<global::Kerf.Engine.Geometry.Xyz>? TorusPoints(Surface theSurface, (double U1, double U2, double V1, double V2) theUV)
@@ -398,7 +398,7 @@ public class BndLibOracleTests(ITestOutputHelper output) : IDisposable
         theO.Same(theN.IsOpenZmax(), theP.IsOpenZmax, theWhat + " IsOpenZmax");
         if (theHolds is not null)
         {
-            // Native's sides read as recorded, then the port's box held to the surface's points instead (decision 12601)
+            // Native's sides read as recorded, then the port's box held to the surface's points instead (decision 2950)
             double[] aNative = [theN.GetXMin(), theN.GetXMax(), theN.GetYMin(), theN.GetYMax(), theN.GetZMin(), theN.GetZMax(), theN.GetGap()];
             theP.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
             double aSlack = 1e-12 * Math.Max(1.0, aNative.Take(6).Max(Math.Abs));
@@ -463,7 +463,7 @@ public class BndLibOracleTests(ITestOutputHelper output) : IDisposable
         double hx = theN.XHSize(), hy = theN.YHSize(), hz = theN.ZHSize();
         if (theHolds is not null)
         {
-            // Native's box read as recorded, then the port's held to the torus's points instead (decision 12601)
+            // Native's box read as recorded, then the port's held to the torus's points instead (decision 2950)
             double aSlack = 1e-12 * Math.Max(1.0, c.Modulus() + hx + hy + hz);
             foreach (global::Kerf.Engine.Geometry.Xyz q in theHolds)
             {
@@ -560,7 +560,7 @@ public class BndLibOracleTests(ITestOutputHelper output) : IDisposable
         else if (aST == SurfaceKind.OffsetSurface)
         {
             // OCCT's choice, mirrored to check the pieces against native; Bounds.CanUseEdges leaves out offsets of
-            // B-splines and Béziers, which aren't bounded by their edges (decision 12405)
+            // B-splines and Béziers, which aren't bounded by their edges (decision 2850)
             return CanUseEdges(BS.BasisSurface());
         }
         else if (aST == SurfaceKind.BSplineSurface)

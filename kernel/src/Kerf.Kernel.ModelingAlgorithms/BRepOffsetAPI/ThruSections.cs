@@ -1163,7 +1163,7 @@ internal class ThruSections : MakeShape
             {
                 Curve3D curveTrimmed = trimCurve; // to avoid ambiguity
                 ApproxCurve appr = new(curveTrimmed, global::Kerf.Engine.Foundation.Precision.Confusion(), C1, 16, 14);
-                // Kerf (decision 11303): only an approximation within its tolerance; a conic converts exactly otherwise
+                // Kerf (decision 2793): only an approximation within its tolerance; a conic converts exactly otherwise
                 if (appr.IsWithin)
                 {
                     bsCurve = appr.InternalCurve();
@@ -1367,7 +1367,7 @@ internal class ThruSections : MakeShape
     /// <summary>
     /// Kerf: the sections as the loft matched them, in order, after the compatibility check (BRepFill_CompatibleWires): each
     /// wire's edges, in its order, made by the surface from the next wire's edges in the same place. What the result's
-    /// check reads to see that no two consecutive sections are matched mirror-wise (decision 5001).
+    /// check reads to see that no two consecutive sections are matched mirror-wise (decision 2989).
     /// </summary>
     internal IReadOnlyList<Shape> MatchedSections()
     {

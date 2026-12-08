@@ -62,15 +62,15 @@ internal class IncrementalMesh : DiscretRoot
 
     // Kerf: the faces still over their deflection after their guards, by TShape, and the shape meshed (decision 2071)
     private Dictionary<object, MeshMeasure>? _exceeded;
-    // Kerf (decision 11307): how many faces' bounds on their distance from the surface weren't proven (sampled, or the
+    // Kerf (decision 2796): how many faces' bounds on their distance from the surface weren't proven (sampled, or the
     // face not measured), for a reader that may only trust a proven mesh
     private int _unproven;
 
-    // Kerf (decision 5501): the largest deflection a face's mesh was kept to, by its measure; infinite where a face's mesh
+    // Kerf (decision 2798): the largest deflection a face's mesh was kept to, by its measure; infinite where a face's mesh
     // wasn't measured (a triangulation kept from a file), as nothing then bounds it
     private double _kept;
     private Shape _target;
-    // Kerf (decision 5201): the faces not meshed, a step of the mesher said so or not, by their places in
+    // Kerf (decision 2742): the faces not meshed, a step of the mesher said so or not, by their places in
     // MeshExtraction.Faces of the shape meshed, each with whether it holds no triangle of any area
     private List<(int Index, bool Empty)>? _unmeshed;
 
@@ -159,7 +159,7 @@ internal class IncrementalMesh : DiscretRoot
     /// <param name="read">What to read of the meshes, given the shape they are on.</param>
     /// <param name="range">The progress range.</param>
     /// <param name="status">The status flags (<see cref="StatusModel"/>) met while meshing, with
-    /// <see cref="StatusModel.Failure"/> where a face was left without a triangle of any area (decision 5201).</param>
+    /// <see cref="StatusModel.Failure"/> where a face was left without a triangle of any area (decision 2742).</param>
     /// <returns>What <paramref name="read"/> returned, or default if the meshing was stopped.</returns>
     /// <exception cref="NumericErrorException">The deflection or the angle is too small.</exception>
     internal static T? ReadMeshed<T>(in Shape shape, in ToolParameters parameters, Func<Shape, T> read, ProgressRange range,
@@ -175,7 +175,7 @@ internal class IncrementalMesh : DiscretRoot
     /// <param name="read">What to read of the meshes, given the shape they are on.</param>
     /// <param name="range">The progress range.</param>
     /// <param name="status">The status flags (<see cref="StatusModel"/>) met while meshing, with
-    /// <see cref="StatusModel.Failure"/> where a face was left without a triangle of any area (decision 5201).</param>
+    /// <see cref="StatusModel.Failure"/> where a face was left without a triangle of any area (decision 2742).</param>
     /// <param name="exceeded">Those faces, as <paramref name="shape"/>'s, in the order of <see cref="MeshExtraction.Faces"/>.</param>
     /// <returns>What <paramref name="read"/> returned, or default if the meshing was stopped.</returns>
     /// <exception cref="NumericErrorException">The deflection or the angle is too small.</exception>
@@ -185,10 +185,10 @@ internal class IncrementalMesh : DiscretRoot
 
     /// <summary>
     /// <see cref="ReadMeshed{T}(in Shape, in ToolParameters, Func{Shape, T}, ProgressRange, out int, out ImmutableArray{ExceededFace})"/>,
-    /// with how many faces' bounds on their distance from the surface weren't proven (Kerf, decision 11307), and the faces
-    /// left without a triangle of any area (<paramref name="unmeshed"/>, decision 5201): each by its place in
+    /// with how many faces' bounds on their distance from the surface weren't proven (Kerf, decision 2796), and the faces
+    /// left without a triangle of any area (<paramref name="unmeshed"/>, decision 2742): each by its place in
     /// <see cref="MeshExtraction.Faces"/> of <paramref name="shape"/>, and as <paramref name="shape"/>'s; and the largest
-    /// deflection a face's mesh was kept to (<paramref name="kept"/>, decision 5501: its measure's limit, the deflection
+    /// deflection a face's mesh was kept to (<paramref name="kept"/>, decision 2798: its measure's limit, the deflection
     /// asked or the face's own where its edges' tolerances raise it; infinite where a face's mesh wasn't measured).
     /// </summary>
     internal static T? ReadMeshed<T>(in Shape shape, in ToolParameters parameters, Func<Shape, T> read, ProgressRange range,
@@ -222,7 +222,7 @@ internal class IncrementalMesh : DiscretRoot
     /// <param name="exceeded">Those faces, as <paramref name="shape"/>'s, in the order of <see cref="MeshExtraction.Faces"/>.</param>
     /// <param name="status">The status flags (<see cref="StatusModel"/>) met while meshing: <see cref="StatusModel.Failure"/>
     /// where a face couldn't be meshed, a step of the mesher said so or not: a face left without a triangle of any area
-    /// (decision 5201).</param>
+    /// (decision 2742).</param>
     /// <param name="unmeshed">Those faces, each by its place in <see cref="MeshExtraction.Faces"/> of
     /// <paramref name="shape"/>, and as <paramref name="shape"/>'s.</param>
     internal static Shape Meshed(in Shape shape, in ToolParameters parameters, out History history, out ImmutableArray<ExceededFace> exceeded,
@@ -240,7 +240,7 @@ internal class IncrementalMesh : DiscretRoot
         return algo.Shape();
     }
 
-    // Kerf (decision 5201): the status Kerf's readers take, OCCT's with Failure where a face was left without a triangle of
+    // Kerf (decision 2742): the status Kerf's readers take, OCCT's with Failure where a face was left without a triangle of
     // any area, though no step of the mesher said so (a revolved offset of a cusp, whose face's grid gives no triangle).
     // GetStatusFlags stays OCCT's, as the port's comparisons with native OCCT read it
     private int ReaderStatus => _unmeshed is null ? _status : _status | (int)StatusModel.Failure;
@@ -258,7 +258,7 @@ internal class IncrementalMesh : DiscretRoot
         return [.. _unmeshed.Where(f => f.Index < inputFaces.Count).Select(f => new UnmeshedFace(f.Index, inputFaces[f.Index], f.Empty))];
     }
 
-    // Kerf (decision 5201): the faces of the shape meshed, as MeshExtraction.Faces lists them, that aren't meshed: a face a
+    // Kerf (decision 2742): the faces of the shape meshed, as MeshExtraction.Faces lists them, that aren't meshed: a face a
     // step of the mesher marked failed, one it left without triangles without a word (a step that found nothing to mesh,
     // or an error the mesher swallows, as OCCT's does), and one whose triangles all have no area though the face is wider
     // than its deflection (shading_170's tori, area 891, meshed to strips whose corners meet in pairs). A face of no area
@@ -304,11 +304,11 @@ internal class IncrementalMesh : DiscretRoot
         : _parameters.DeflectionInterior;
 
     /// <summary>
-    /// The deflection a relative <paramref name="share"/> asks of a face (decision 5201): the share of its size as the
+    /// The deflection a relative <paramref name="share"/> asks of a face (decision 2742): the share of its size as the
     /// mesher works it out (<see cref="Deflection.ComputeAbsoluteDeflection"/>: half its box's longest side, times the
-    /// share). Where the face's box is open or void (decision 12701: a face whose surface can't be evaluated where its box
+    /// share). Where the face's box is open or void (decision 2977: a face whose surface can't be evaluated where its box
     /// reads it is held by the whole space), the share of its mesh's extent instead, as the rule already takes its length
-    /// from it: the share of the whole space, about 1e99, would pass any mesh of it (decision 5502).
+    /// from it: the share of the whole space, about 1e99, would pass any mesh of it (decision 2799).
     /// </summary>
     internal static double RelativeAsked(in Face face, double share, Triangulation triangulation)
     {
@@ -340,7 +340,7 @@ internal class IncrementalMesh : DiscretRoot
     /// <summary>
     /// Whether a face whose triangles have no area is wider than its deflection, so its mesh misses it: its area is more
     /// than the deflection times its length, the smaller of its mesh's extent and its own box's diagonal, so a stray node
-    /// far from the face doesn't lengthen it (decision 5201). It compares the face's mean width with the deflection, not
+    /// far from the face doesn't lengthen it (decision 2742). It compares the face's mean width with the deflection, not
     /// its greatest: a face mostly thinner than the deflection with a wide part (an L of a long thin arm and a small
     /// square) passes, as no greatest width is had without sampling the face. Read only for such a face, rare, so the
     /// area's integration costs nothing elsewhere; a face whose area or box can't be had counts as wider, as nothing says
@@ -380,7 +380,7 @@ internal class IncrementalMesh : DiscretRoot
     }
 
     // Whether a triangulation holds a triangle of any area: one whose sides' cross product isn't negligible against its
-    // longest side squared (decision 5201), so a triangle of three coincident or collinear nodes has none
+    // longest side squared (decision 2742), so a triangle of three coincident or collinear nodes has none
     internal static bool HasArea(Triangulation? triangulation)
     {
         if (triangulation is null)
@@ -404,7 +404,7 @@ internal class IncrementalMesh : DiscretRoot
     }
 
     // A triangle's twice-area under this share of its longest side squared has no area: its height is under a millionth
-    // of a millionth of that side, below any tolerance a model is drawn to (decision 5201)
+    // of a millionth of that side, below any tolerance a model is drawn to (decision 2742)
     internal const double DegenerateRatio = 1e-12;
 
     // The faces the guards marked, from the shape meshed (the input, or a copy of it with the same structure) to the
@@ -457,7 +457,7 @@ internal class IncrementalMesh : DiscretRoot
                 FaceModel dFace = model.GetFace(faceIt);
                 _status |= dFace.GetStatusMask();
                 // Kerf: a face whose mesh, once made, may be further from its surface than its deflection, whatever made it
-                // (decisions 10201, 10209 and 10210): by its own measure only, as a guard's figure (decision 2071) is the
+                // (decisions 2860, 2868 and 2869): by its own measure only, as a guard's figure (decision 2071) is the
                 // mesh's before the guard's last pass. A face left unmeasured that its guard marked keeps the guard's figure,
                 // unproven and with no point footed
                 MeshMeasure measure = dFace.Measured;
@@ -481,7 +481,7 @@ internal class IncrementalMesh : DiscretRoot
             }
         }
 
-        // Kerf: read while the meshes are still on the faces, before the overlay is finished (decision 5201)
+        // Kerf: read while the meshes are still on the faces, before the overlay is finished (decision 2742)
         FindUnmeshed(model, target);
 
         // Kerf: publish the meshed shape, sharing what meshing left unchanged (unit 10H6)

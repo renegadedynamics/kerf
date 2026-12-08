@@ -7,7 +7,7 @@ using Kerf.Topology;
 namespace Kerf.Engine.Measurement.Distance;
 
 /// <summary>
-/// Kerf (decisions 11401 and 11601): how far an edge's curve is from its pcurves' points on its faces' surfaces. A face is
+/// Kerf (decisions 2750 and 2949): how far an edge's curve is from its pcurves' points on its faces' surfaces. A face is
 /// the part of its surface its pcurves bound, and its edges' curves are measured in its boundary's place; the edge's
 /// tolerance says how far apart the two may be, and this proves how far apart they are, where it can.
 /// </summary>
@@ -17,7 +17,7 @@ internal static class EdgeGaps
     /// How far the face's own boundary along the edge (its pcurve's points on the face's surface, both of a seam's) may be
     /// from the edge's curve, which is measured in its place: the distance proved (<see cref="Apart"/>) where it can be,
     /// whatever the edge's tolerance says (a Boolean's section edges can be further off than theirs), else the edge's
-    /// tolerance, which says it is no more (decision 11601).
+    /// tolerance, which says it is no more (decision 2949).
     /// </summary>
     public static double Band(in Edge edge, in Face face)
     {

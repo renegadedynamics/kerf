@@ -143,7 +143,7 @@ internal class Profiler
         if (theCurve is ConicCurve3D)
         {
             ApproxCurve appr = new(curve, global::Kerf.Engine.Foundation.Precision.Confusion(), C1, 16, 14);
-            // Kerf (decision 11303): only an approximation within its tolerance; a conic converts exactly otherwise
+            // Kerf (decision 2793): only an approximation within its tolerance; a conic converts exactly otherwise
             if (appr.IsWithin)
             {
                 c = appr.InternalCurve();

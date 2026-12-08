@@ -6,9 +6,9 @@ namespace Kerf.Modeling;
 internal static partial class ControlledLoft
 {
     /// <summary>
-    /// The solid, built directly (decision 11205): one face per column (two for a ring, cut at a middle section, so no
+    /// The solid, built directly (decision 2715): one face per column (two for a ring, cut at a middle section, so no
     /// face meets itself), each breakpoint's edge carrying its curve on both faces it bounds, the end sections' edges
-    /// shared by the lateral faces and the caps. And its record (decision 11206), kept only where it names every piece of
+    /// shared by the lateral faces and the caps. And its record (decision 2716), kept only where it names every piece of
     /// the sections it was given.
     /// </summary>
     private static (Solid Solid, ModelHistory? Record) Assemble(List<Section> sections, Column[] columns, Point3D[,] points,

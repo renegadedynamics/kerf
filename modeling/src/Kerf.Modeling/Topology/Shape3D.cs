@@ -81,7 +81,7 @@ public static partial class Shape3DExtensions
                                         Shape3DExtensions.TooLargeMessage(chamfered.Diagnostics)
                                         // Run on to a vertex whose faces meet smoothly, where another length is unlikely to help (unit 16D)
                                         ?? chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletOperations.TangentEnd)?.Message
-                                        // An edge it would leave sharp, named (decision 5802)
+                                        // An edge it would leave sharp, named (decision 2972)
                                         ?? chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletOperations.NotRounded)?.Message
                                         ?? (chamfered.Diagnostics.Any(d => d.Code == FilletOperations.TimeLimit)
                                             ? $"The chamfer with a length of {Formatting.Number(length)} couldn't be built within its time limit of {Formatting.Number((options ?? Operations.ChamferOptions.Default).TimeLimit.TotalSeconds)} s; try another length, or a longer limit (ChamferOptions.TimeLimit; Timeout.InfiniteTimeSpan for none)."
@@ -151,7 +151,7 @@ public static partial class Shape3DExtensions
                 // What doesn't fit says so, and with several edges, which of them the algorithm failed on
                 string message = Shape3DExtensions.TooLargeMessage(filleted.Diagnostics) is { } tooLarge
                     ? edges.Count > 1 && details.Length > 0 ? $"{tooLarge} It failed{details}." : tooLarge
-                    // An edge it would leave sharp, named (decision 5802)
+                    // An edge it would leave sharp, named (decision 2972)
                     : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletOperations.NotRounded)?.Message is { } notRounded ? notRounded
                     : $"The fillet with a radius of {Formatting.Number(radius)}{details} failed; try a smaller radius, or MaxFillet "
                       + "to find the largest that works.";
@@ -276,7 +276,7 @@ public static partial class Shape3DExtensions
             }
             if (target.Type != ShapeType.Solid && solids.Count == 1)
                 target = solids[0];
-            // A tapered extrusion is shelled exactly, its other side its own sides moved, with no 3D offset (decision 3220);
+            // A tapered extrusion is shelled exactly, its other side its own sides moved, with no 3D offset (decision 2940);
             // any other solid as it always was
             if (TaperHollow.Shell((Solid)target, faceList, thickness, join) is { } exact)
                 return exact;
@@ -336,7 +336,7 @@ public static partial class Shape3DExtensions
                 Join = join,
                 RemoveInternalEdges = true,
             };
-            // A tapered extrusion opened somewhere is shelled exactly, with no 3D offset (decision 3220); its record is the
+            // A tapered extrusion opened somewhere is shelled exactly, with no 3D offset (decision 2940); its record is the
             // Boolean's that cut its inside away, each wall kept and the opening's rim what is left of the opening
             if (faceList.Count > 0 && self.AsShape().TryAs(out Solid tapered) && TaperHollow.Shell(tapered, faceList, thickness, join) is { } exact)
                 return exact;
@@ -354,12 +354,12 @@ public static partial class Shape3DExtensions
             var result = (solid);
             // The solid can be inverted: if so, reverse it
             result = result.Volume < 0 ? (result.Reversed()) : result;
-            // A shell the kernel made is checked as a hollow's is (decision 3225), and so is a whole solid offset where the solid
-            // has a cone's apex, which the kernel's offset can't move but has been seen to build all the same (decision 3228)
+            // A shell the kernel made is checked as a hollow's is (decision 2922), and so is a whole solid offset where the solid
+            // has a cone's apex, which the kernel's offset can't move but has been seen to build all the same (decision 2925)
             if (faceList.Count > 0 || HasConeApex(self.AsShape()))
                 result = Refereed(self.AsShape(), result, thickness, join, faceList, tolerance);
             // Turning the solid forward or over keeps its faces. With openings the kernel's record names the faces the wall keeps
-            // as modified into what stands for them (decision 32710); Operations.Offset checks that it names every one
+            // as modified into what stands for them (decision 2763); Operations.Offset checks that it names every one
             return result.MadeFrom(thick.History, [self.AsShape()]);
         }
 
@@ -400,14 +400,14 @@ public static partial class Shape3DExtensions
     }
 
     /// <summary>
-    /// A shell the kernel's 3D offset made, checked by <see cref="ShellReferee"/> (decision 3225): returned as it is where it
+    /// A shell the kernel's 3D offset made, checked by <see cref="ShellReferee"/> (decision 2922): returned as it is where it
     /// passes, the failure thrown where it doesn't.
     /// </summary>
     private static Shape Refereed(Shape input, Shape shell, double thickness, JoinKind join, IReadOnlyCollection<Face> openings, double tolerance)
     {
         if (ShellReferee.Check(input, shell, thickness, join, openings, tolerance) is not { } wrong)
             return shell;
-        // At a cone's apex, what may work instead, as the solid is (decision 3228)
+        // At a cone's apex, what may work instead, as the solid is (decision 2925)
         if (!HasConeApex(input))
             throw wrong;
         var apex = OtherJoin(input, openings.Count > 0, join, "");
@@ -478,15 +478,15 @@ public static partial class Shape3DExtensions
     // An offset that failed because a face was moved past a centre it curves about, or faces moved inwards met those facing them,
     // whose message says what fits
     // What to suggest where the kernel's offset failed: another join, unless the solid has a cone whose apex is one of its
-    // points (a rounded taper's corners are such cones, decision 3228; MakeCone(5, 0, 5) is one), which the kernel's offset
+    // points (a rounded taper's corners are such cones, decision 2925; MakeCone(5, 0, 5) is one), which the kernel's offset
     // can't move with either join
     private static string OtherJoin(Shape target, bool opened, JoinKind join, string otherwise)
     {
         if (!HasConeApex(target))
             return otherwise;
-        // A rounded taper shelled with a cap open is built exactly with the intersection join (decision 3221), so where the arc
+        // A rounded taper shelled with a cap open is built exactly with the intersection join (decision 2918), so where the arc
         // join failed that is the advice; offset whole it is the kernel's offset's with either join, which can't move its
-        // rounds' apexes; any other solid with a cone's apex is said as that alone (decision 3228)
+        // rounds' apexes; any other solid with a cone's apex is said as that alone (decision 2925)
         var rounded = target.TryAs(out Solid solid) && TaperHollow.Candidate(solid) is { Rounding: not null };
         if (rounded && opened && join == JoinKind.Arc)
             return "The solid is a tapered extrusion with rounded corners, each a cone from a vertex, and the kernel's offset, which the arc "
@@ -509,7 +509,7 @@ public static partial class Shape3DExtensions
         return false;
     }
 
-    // The kernel's reason where its glued shell came out open (kernel decision 6008), which says where, else nothing
+    // The kernel's reason where its glued shell came out open (kernel decision 2969), which says where, else nothing
     private static string ShellOpenWhy<T>(Result<T> made) => made.Error is { } error && error.Code == OffsetOperations.ShellOpen ? error.Message + " " : "";
 
     private static bool PassedACentre<T>(Result<T> made) => made.Error?.Code is { } code && (code == OffsetOperations.TooLarge || code == OffsetOperations.FacesMeet || code == OffsetOperations.FaceLeftOut);

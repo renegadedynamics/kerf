@@ -17,7 +17,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// Lane U4 of the upstream review (decisions 5801 to 5806): the trefoil's collapsed fillet (upstream 3f3d32d9f3, refused by
+/// Lane U4 of the upstream review (decisions 2971 to 2976): the trefoil's collapsed fillet (upstream 3f3d32d9f3, refused by
 /// Kerf's bend limit), shallow corners rounded and edges left out refused, and a closed fillet's seam knot (upstream f2929057ea).
 /// Every volume is checked against a closed form worked out apart from how the fillet is built.
 /// </summary>
@@ -82,7 +82,7 @@ public class FilletUpstreamU4Tests
     [InlineData(17.75)]
     public void The_trefoils_top_loop_at_or_past_its_tightest_lobe_is_refused(double r)
     {
-        // OCCT built each of these, valid and 68 to 1,360 mm³ low (decision 5804)
+        // OCCT built each of these, valid and 68 to 1,360 mm³ low (decision 2974)
         Result<Built<Shape>> made = Trefoil.Fillet([TopArc], r);
         Assert.True(made.IsFailure);
         Assert.False(made.TryGetInvalid(out _));
@@ -107,7 +107,7 @@ public class FilletUpstreamU4Tests
     [Fact]
     public void A_fillet_past_the_arcs_of_a_rounded_box_is_refused_where_a_chamfer_was()
     {
-        // A box with upright edges rounded 1.7: its top loop, filleted past 1.7, has no ball along the arcs (decision 5804)
+        // A box with upright edges rounded 1.7: its top loop, filleted past 1.7, has no ball along the arcs (decision 2974)
         Solid box = Solid.Box(40, 30, 30).Value;
         Edge[] upright = [.. box.AllEdges().Where(e => Math.Abs(e.AllVertices()[0].Point.Z - e.AllVertices()[1].Point.Z) > 1e-9)];
         Shape prism = box.Fillet(upright, 1.7).Value.Shape;
@@ -234,7 +234,7 @@ public class FilletUpstreamU4Tests
     [InlineData(0.11)]
     public void A_shallow_corner_with_a_sharp_one_is_rounded_and_right(double angle)
     {
-        // OCCT left a corner under 0.1 radians as it was, and the result was the sharp edge's alone (decision 5803)
+        // OCCT left a corner under 0.1 radians as it was, and the result was the sharp edge's alone (decision 2973)
         Shape prism = ShallowPrism(angle);
         Edge shallow = Upright(prism, 0, 0), sharp = Upright(prism, -10, 0);
         double volume = prism.IntegrateVolume();
@@ -289,7 +289,7 @@ public class FilletUpstreamU4Tests
     [Fact]
     public void A_free_edge_asked_for_with_another_is_refused_and_named()
     {
-        // An open box, a shell: the rim's edges each bound one face, and ChFi3d makes no contour of them (decision 5802)
+        // An open box, a shell: the rim's edges each bound one face, and ChFi3d makes no contour of them (decision 2972)
         Solid box = Solid.Box(20, 20, 20).Value;
         Face top = box.AllFaces().First(f => f.AllVertices().All(v => Math.Abs(v.Point.Z - 20) < 1e-9));
         var builder = new BrepBuilder();
@@ -312,7 +312,7 @@ public class FilletUpstreamU4Tests
     public void A_closed_fillet_round_a_tapered_loft_has_no_C0_knot_inside()
     {
         // Upstream f2929057ea's case: a ruled loft tapering 10 degrees, its upright edges filleted 10, then the bottom loop 5 from
-        // one of its edges. The seam knot of the closed guide was left C0 where the closure isn't G2 (decision 5805)
+        // one of its edges. The seam knot of the closed guide was left C0 where the closure isn't G2 (decision 2975)
         static Shape Rect(double w, double d, double z) =>
             Wire.Polygon([new(-w / 2, -d / 2, z), new(w / 2, -d / 2, z), new(w / 2, d / 2, z), new(-w / 2, d / 2, z)], closed: true).Value;
         double h = 30, g = 2 * h * Math.Tan(10 * Math.PI / 180);

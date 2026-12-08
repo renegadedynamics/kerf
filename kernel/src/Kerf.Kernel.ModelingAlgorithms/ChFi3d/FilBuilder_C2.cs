@@ -695,7 +695,7 @@ internal partial class FilBuilder
                     }
                 }
                 // Upstream 9065615d8f (#1710): checked once the search is over. Inside the loop, More() was always true, so the
-                // check never fired, and the corner went on with an edge not on the face (decision 5806)
+                // check never fired, and the corner went on with an edge not on the face (decision 2976)
                 if (!ex.More())
                 {
                     throw new FailureException("TwoCorner : No common face to loop the contour");

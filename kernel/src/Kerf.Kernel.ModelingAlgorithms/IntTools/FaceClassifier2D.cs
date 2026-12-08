@@ -580,7 +580,7 @@ internal sealed class FaceClassifier2D
         return (Perform(p, false));
     }
 
-    // The most periods of its surface a point is tried at (decision 5905)
+    // The most periods of its surface a point is tried at (decision 2824)
     private const int MostPeriods = 64;
 
     /// <summary>
@@ -634,7 +634,7 @@ internal sealed class FaceClassifier2D
             } // if (IsVPer) {
         }
         //
-        // Kerf (decision 5905): a face spans a period or two of a periodic surface, so the point is tried at that many; a face
+        // Kerf (decision 2824): a face spans a period or two of a periodic surface, so the point is tried at that many; a face
         // whose curves on it reach billions of periods (a hemisphere fused with its copy 1e-4 along (1, 1, 0), its crossings held
         // apart, spanned 1.7e9 turns of its sphere) would be tried at each, for hours, past any cancellation
         int steps = 0;

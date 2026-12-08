@@ -1,4 +1,4 @@
-// A sweep through several sections passes through each of them (kernel decision 11801). OCCT places each section at its
+// A sweep through several sections passes through each of them (kernel decision 2917). OCCT places each section at its
 // arc length along the path, but the sweep runs through the sections in proportion to the path's parameter, so along a
 // spline it reached each section's place showing a blend of it and its neighbours: build123d's handle missed its
 // rounded rectangles by up to 2.2e-3, 22 times the sweep's tolerance of 1e-4, and nothing said so. Each sweep through
@@ -49,7 +49,7 @@ public class SweepThroughSectionsTests
             Assert.True(worst <= Tolerance, $"section {i} is {worst:G3} from the sweep");
             Assert.True(global::Kerf.Construction.SectionDeviation.Measure(handle, [sections[i]]).Largest <= Tolerance);
         }
-        // 94.7809 before decision 11801, with the sections missed, and so build123d's (OCCT's), within 0.01% of it; the
+        // 94.7809 before decision 2917, with the sections missed, and so build123d's (OCCT's), within 0.01% of it; the
         // sweep now blends between the sections by length along the path
         Assert.Equal(94.9431, handle.Volume, 4);
     }
@@ -91,7 +91,7 @@ public class SweepThroughSectionsTests
         if (!result.IsSuccess)
         {
             // Seven or eight of these along the line or the arc can't be made to match edge for edge
-            // (BRepFill_CompatibleWires), before decision 11801 as after: a refusal, which is loud, not wrong
+            // (BRepFill_CompatibleWires), before decision 2917 as after: a refusal, which is loud, not wrong
             Assert.True(pathName != "spline" && count >= 7, result.Error!.Message);
             Assert.Contains("uncompatible wires", result.Error!.Message, StringComparison.Ordinal);
             return;
@@ -108,7 +108,7 @@ public class SweepThroughSectionsTests
     [Fact]
     public void A_single_section_sweep_is_as_it_was()
     {
-        // Figures from before decision 11801, which changes only sweeps through several sections
+        // Figures from before decision 2917, which changes only sweeps through several sections
         var line = HandleLine();
         Assert.Equal(SingleCircleVolume, Sweep(line.LocationAt(0) * new Circle(1), line).Value.Volume, 12);
         var wavy = PathOf("spline");
@@ -116,7 +116,7 @@ public class SweepThroughSectionsTests
     }
 
     // The figures every precision gives since the integration breaks where a boundary crosses the surface's knots
-    // (decision 5401): 81.45778651125124 and 35.55690672777819 before, the default's alone, 5.9e-6 and 6.6e-9 short of them
+    // (decision 2978): 81.45778651125124 and 35.55690672777819 before, the default's alone, 5.9e-6 and 6.6e-9 short of them
     private const double SingleCircleVolume = 81.45779243261475;
     private const double SingleRoundedVolume = 35.55690673435213;
 
@@ -191,7 +191,7 @@ public class SweepThroughSectionsTests
     public void A_sweep_through_several_sections_along_a_guide_in_contact_is_refused()
     {
         // A guide in contact fits its rotation to the sections by the path's parameter, so it can't sweep by length: through
-        // several sections the solid would depend on the parametrisation, so it is refused (decision 11801)
+        // several sections the solid would depend on the parametrisation, so it is refused (decision 2917)
         var line = HandleLine();
         var pipe = new global::Kerf.Engine.Construction.Api.MakePipeShell(Wire.Make(line.Edges()));
         Wire guide = Wire.Make([Edge.MakeSpline([P(-10, 3, 0), P(0, 3, 5), P(10, 3, 0)])]);
@@ -211,7 +211,7 @@ public class SweepThroughSectionsTests
     {
         // A rational quadratic of weights 1, w, 1 runs almost all its length near its ends when w is large: eight equal
         // pieces measured it 1.2e-5 short at w = 30 and 92% short at w = 10000, so the sweep's blend by length was
-        // distorted (decision 11801). Against the chord length of 2^21 and 2^22 equal steps, extrapolated
+        // distorted (decision 2917). Against the chord length of 2^21 and 2^22 equal steps, extrapolated
         var curve = new global::Kerf.Geometry.BSplineCurve3D([P(0, 0, 0), P(5, 5, 0), P(10, 0, 0)], [0.0, 1.0], [3, 3], 2,
                                                               weights: [1, weight, 1]);
         var length = new global::Kerf.Engine.Construction.Surfaces.PathLength(new global::Kerf.Engine.Geometry.Adaptors.CurveAdaptor(curve), 0, 1);
@@ -282,7 +282,7 @@ public class SweepThroughSectionsTests
         // A unit square in the plane z = 0 whose left side is a zigzag, x = 0 at every eighth of its parameter and 0.05 at
         // each sixteenth between: nine samples of each edge's curve on the surface, which decided whether a face was the
         // whole of its parameter box, saw it only at x = 0 and took the face as the box, so a point in a tooth of the zigzag,
-        // off the face, was measured nought from it (decision 12201)
+        // off the face, was measured nought from it (decision 2913)
         const double h = 0.05;
         Point3D[] teeth = [.. Enumerable.Range(0, 17).Select(i => P(i % 2 == 1 ? h : 0, 1 - i / 16.0))];
         double[] knots = [.. Enumerable.Range(0, 17).Select(i => i / 16.0)];
@@ -307,7 +307,7 @@ public class SweepThroughSectionsTests
     public void A_sweeps_sides_are_taken_as_their_parameter_boxes()
     {
         // The proof that a face is its whole box must still find a sweep's sides, or the measure asks the classifier of each
-        // and costs many times what it did (decision 11801's star sweep); the caps aren't
+        // and costs many times what it did (decision 2917's star sweep); the caps aren't
         var line = HandleLine();
         var handle = (Part)Sweep(HandleSections(line), line, new SweepOptions { Multisection = true }).Value;
         var faces = handle.Faces().ToList();
@@ -348,7 +348,7 @@ public class SweepThroughSectionsTests
     {
         // The guide is 1 + z/10 from the path, so the circle grows to it: a cone frustum of radii 1 and 2, 10 high,
         // π·10·(1 + 2 + 4)/3. By the plane normal to the path, the section was sized by its distance from the origin, as
-        // OCCT's trihedron never kept its point on the guide (decision 12201)
+        // OCCT's trihedron never kept its point on the guide (decision 2913)
         var (pipe, circle) = ContactOnBorder(curvilinear);
         pipe.Add(circle);
         pipe.Build();
@@ -373,7 +373,7 @@ public class SweepThroughSectionsTests
     public void A_guide_that_misses_the_sections_plane_is_refused_with_its_reason()
     {
         // A guide in the plane z = -1, which the section's plane, z = 0, doesn't meet: OCCT took the guide's point there as
-        // the origin, then failed the build with a plane said not to meet the guide (decision 12201)
+        // the origin, then failed the build with a plane said not to meet the guide (decision 2913)
         var (pipe, circle) = ContactOnBorder(false, Wire.Make([Edge.MakeLine(P(0, 0, -1), P(10, 0, -1))]));
         var refused = Assert.ThrowsAny<Exception>(() => pipe.Add(circle));
         Assert.Contains("guide doesn't cross the plane", refused.Message, StringComparison.Ordinal);
@@ -388,7 +388,7 @@ public class SweepThroughSectionsTests
     {
         // A circle of radius 1 and a guide parallel to the path, 3 or 0.5 from it: the section is sized by the guide's
         // distance relative to where it starts, so it stays the circle given, its border 2 or 0.5 off the guide all along.
-        // OCCT failed the first, IsDone false and the contact said to be impossible, and built the second (decision 12201)
+        // OCCT failed the first, IsDone false and the contact said to be impossible, and built the second (decision 2913)
         var (pipe, circle) = ContactOnBorder(curvilinear, Wire.Make([Edge.MakeLine(P(5 + from, 5, 0), P(5 + from, 5, 10))]));
         var refused = Assert.ThrowsAny<Exception>(() => pipe.Add(circle));
         Assert.Contains("must touch the guide where it is placed, but it is " + (from - 1 > 0 ? "2" : "0.5") + " from it", refused.Message, StringComparison.Ordinal);
@@ -400,7 +400,7 @@ public class SweepThroughSectionsTests
     {
         // The unit square's wire reversed, inside false: the plane all but the square, whose rim is the square's, so the
         // curves alone prove only that the face is the box or all but it, and the box's centre, 0.5 from the face, was
-        // measured nought (decision 12201, round 2)
+        // measured nought (decision 2913, round 2)
         var plane = new global::Kerf.Geometry.Plane3D();
         Shape patch = new global::Kerf.Engine.Construction.Api.MakeFace(plane, 0, 1, 0, 1).Face();
         Wire rim = patch.Faces()[0].OuterWire();
@@ -421,7 +421,7 @@ public class SweepThroughSectionsTests
     {
         // The circle of radius 0.5 is 0.5 from the guide, and is refused; the circle of radius 1, touching it, is then the
         // one section, and sweeps the frustum 70π/3. The refused one was kept, so the second was refused as a second
-        // section, and a build without it made a sweep with no law to keep it to the guide (decision 12201, round 2)
+        // section, and a build without it made a sweep with no law to keep it to the guide (decision 2913, round 2)
         var (pipe, circle) = ContactOnBorder(curvilinear);
         Assert.Contains("it is 0.5 from it", Assert.ThrowsAny<Exception>(() => pipe.Add(HalfCircle())).Message, StringComparison.Ordinal);
         pipe.Add(circle);
@@ -452,7 +452,7 @@ public class SweepThroughSectionsTests
         // A guide parallel to the path, as far from it as the circle's radius: the sweep ought to be the cylinder, but the
         // contact's turn about the path is free for a circle and comes out uneven. Of radius 1, the fitted surface strayed
         // from the guide by up to 0.38 between its spans and was built with nothing said; of radius 3, by curvilinear
-        // equivalence, an edge couldn't be made, and only the member's name was given (decision 12201, round 2)
+        // equivalence, an edge couldn't be made, and only the member's name was given (decision 2913, round 2)
         var (pipe, _) = ContactOnBorder(curvilinear, Wire.Make([Edge.MakeLine(P(5 + radius, 5, 0), P(5 + radius, 5, 10))]));
         pipe.Add(Wire.MakeCircle(radius, new Plane(P(5, 5, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))));
         var refused = Assert.ThrowsAny<Exception>(() => pipe.Build());
@@ -479,7 +479,7 @@ public class SweepThroughSectionsTests
         // A guide straight up to z = 5, then bent out to (8, 5, 10): the circle ought to stay of radius 1 to z = 5 and then
         // grow to 3, but its size is fitted to samples of the guide's distance, which smooths the corner away; by the plane
         // it missed the true contact circles by 6.2e-4 to 0.242, against a tolerance of 1e-4, and was built with nothing
-        // said (decision 12201, round 2)
+        // said (decision 2913, round 2)
         var (pipe, circle) = ContactOnBorder(curvilinear, Wire.Make([Edge.MakeLine(P(6, 5, 0), P(6, 5, 5)), Edge.MakeLine(P(6, 5, 5), P(8, 5, 10))]));
         pipe.Add(circle);
         var refused = Assert.ThrowsAny<Exception>(() => pipe.Build());
@@ -493,7 +493,7 @@ public class SweepThroughSectionsTests
     public void A_section_partway_along_a_cornered_guide_is_refused_in_words(bool curvilinear)
     {
         // The same guide, the circle at z = 5, at its corner: by curvilinear equivalence the sweep failed with only the name
-        // of the member that couldn't make an edge (decision 12201, round 2)
+        // of the member that couldn't make an edge (decision 2913, round 2)
         var pipe = new global::Kerf.Engine.Construction.Api.MakePipeShell(Wire.Make([Edge.MakeLine(P(5, 5, 0), P(5, 5, 10))]));
         pipe.SetMode(Wire.Make([Edge.MakeLine(P(6, 5, 0), P(6, 5, 5)), Edge.MakeLine(P(6, 5, 5), P(8, 5, 10))]), curvilinear,
                      global::Kerf.Engine.Construction.Filling.TypeOfContact.ContactOnBorder);
@@ -510,7 +510,7 @@ public class SweepThroughSectionsTests
     {
         // The circle of radius 1 on a helix of radius 1 sweeps the cylinder, 10π, within 9.2e-6 of the guide; the quick
         // measure read 9.8e-5 against the tolerance of 1e-4, so a less lucky grid would have refused it: a figure past the
-        // tolerance is measured exactly before the sweep is refused (decision 12201, round 3)
+        // tolerance is measured exactly before the sweep is refused (decision 2913, round 3)
         var (pipe, circle) = ContactOnBorder(true, HelixGuide());
         // A tolerance of 5e-5, which the quick measure's 9.8e-5 is past and the exact one's 9.2e-6 within
         pipe.SetTolerance(5e-5);
@@ -525,7 +525,7 @@ public class SweepThroughSectionsTests
     [Fact]
     public void A_circle_kept_on_a_helix_by_the_plane_is_refused()
     {
-        // By the plane normal to the path the same circle strays, as along a parallel guide (decision 12201, round 3)
+        // By the plane normal to the path the same circle strays, as along a parallel guide (decision 2913, round 3)
         var (pipe, circle) = ContactOnBorder(false, HelixGuide());
         pipe.Add(circle);
         Assert.Contains("passes up to", Assert.ThrowsAny<Exception>(() => pipe.Build()).Message, StringComparison.Ordinal);
@@ -537,7 +537,7 @@ public class SweepThroughSectionsTests
     public void A_narrow_bump_on_the_guide_is_refused(bool curvilinear)
     {
         // A bump 0.3 out between z = 6.42 and 6.48, between the size law's 21 samples and the measure's 33: the sweep smooths
-        // it away, and is still refused when the samples past the tolerance are measured exactly (decision 12201, round 3)
+        // it away, and is still refused when the samples past the tolerance are measured exactly (decision 2913, round 3)
         var (pipe, circle) = ContactOnBorder(curvilinear, Wire.Make([Edge.MakeLine(P(6, 5, 0), P(6, 5, 6.42)), Edge.MakeLine(P(6, 5, 6.42), P(6.3, 5, 6.45)),
                                                                     Edge.MakeLine(P(6.3, 5, 6.45), P(6, 5, 6.48)), Edge.MakeLine(P(6, 5, 6.48), P(6, 5, 10))]));
         pipe.Add(circle);

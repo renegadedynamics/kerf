@@ -5,7 +5,7 @@ namespace Kerf.Modeling.Tests.Exchange;
 using Kerf.Modeling;
 
 /// <summary>
-/// The kernel's decision 3806 in the modelling layer: wherever a shape holds a mesh (alone, beside a block, a compound
+/// The kernel's decision 2808 in the modelling layer: wherever a shape holds a mesh (alone, beside a block, a compound
 /// down, split over two faces, open), every measure and Boolean is right, or fails with the mesh's own code.
 /// </summary>
 public class MeshMatrixTests

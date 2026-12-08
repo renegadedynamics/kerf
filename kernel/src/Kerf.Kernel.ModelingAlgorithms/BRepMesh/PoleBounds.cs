@@ -9,7 +9,7 @@ namespace Kerf.Engine.Meshing;
 
 /// <summary>
 /// Kerf: bounds on a surface's first and second derivatives over a box of its parameters, proved from its poles (decision
-/// 10210), for <see cref="MeshDeviation"/>: a B-spline or a Bézier surface, rational or not and not periodic, or an
+/// 2869), for <see cref="MeshDeviation"/>: a B-spline or a Bézier surface, rational or not and not periodic, or an
 /// extrusion or a revolution of a line or of such a curve.
 /// </summary>
 /// <remarks>
@@ -59,7 +59,7 @@ internal sealed class PoleBounds
     }
 
     /// <summary>
-    /// Kerf (decision 10701): bounds for an edge's curve over its parameters, placed as the edge is: U and UU its speed's
+    /// Kerf (decision 2719): bounds for an edge's curve over its parameters, placed as the edge is: U and UU its speed's
     /// and its acceleration's, the others nothing; null where the curve isn't a B-spline or a Bézier. A periodic B-spline
     /// is bounded as its copy made non-periodic, which is the same curve over a period.
     /// </summary>
@@ -85,7 +85,7 @@ internal sealed class PoleBounds
     }
 
     /// <summary>
-    /// Kerf (decision 10701): as <see cref="Of(in Face)"/>, with a periodic B-spline surface bounded as its copy made
+    /// Kerf (decision 2719): as <see cref="Of(in Face)"/>, with a periodic B-spline surface bounded as its copy made
     /// non-periodic (the same surface over a period), for the distance's search; the mesher keeps <see cref="Of(in Face)"/>.
     /// </summary>
     public static PoleBounds? OfAny(in Face face)
@@ -127,7 +127,7 @@ internal sealed class PoleBounds
     }
 
     /// <summary>
-    /// Kerf (decision 10601): for a face on an offset surface, the bounds for the surface it is offset from (placed as the
+    /// Kerf (decision 2735): for a face on an offset surface, the bounds for the surface it is offset from (placed as the
     /// face is), that surface and the offset; null where the face isn't on one or its basis isn't bounded from poles.
     /// </summary>
     public static (PoleBounds Bounds, Surface Basis, double Offset)? OfOffsetBasis(in Face face)
@@ -149,7 +149,7 @@ internal sealed class PoleBounds
         }
     }
 
-    // A periodic curve is bounded as its copy made non-periodic where unperiodic (the distance's search, decision 10701);
+    // A periodic curve is bounded as its copy made non-periodic where unperiodic (the distance's search, decision 2719);
     // the mesher keeps periodic sweeps sampled
     private static PoleBounds? From(Surface? basis, Transform3D placing, in Face bounds, bool unperiodic = false)
     {
@@ -180,7 +180,7 @@ internal sealed class PoleBounds
 
     /// <summary>
     /// The parameters of the poles' knots. Outside them a B-spline is its end span's polynomial carried on, which its poles
-    /// don't bound; the first and last patches are carried on with it there (decision 12501), so a box past these is
+    /// don't bound; the first and last patches are carried on with it there (decision 2683), so a box past these is
     /// bounded too. A direction the bounds don't depend on is unbounded.
     /// </summary>
     public (double ULo, double UHi, double VLo, double VHi) Domain => _kind switch
@@ -332,7 +332,7 @@ internal sealed class PoleBounds
     }
 
     /// <summary>
-    /// Kerf (decision 10601): as <see cref="Over(double, double, double, double, bool)"/>, with a box holding the surface over
+    /// Kerf (decision 2735): as <see cref="Over(double, double, double, double, bool)"/>, with a box holding the surface over
     /// [u0, u1] × [v0, v1], placed as the face is: its poles cut to the box hold it (a B-spline's or a Bézier's points are
     /// weighted means of its poles, the weights positive). For a revolution the box holds its curve over [v0, v1]; null
     /// where the kind has no poles to cut (a line's sweep) or is an extrusion.
@@ -346,7 +346,7 @@ internal sealed class PoleBounds
     }
 
     /// <summary>
-    /// Kerf (decision 10701): as <see cref="Over(double, double, double, double, bool)"/>, with the poles cut to the box,
+    /// Kerf (decision 2719): as <see cref="Over(double, double, double, double, bool)"/>, with the poles cut to the box,
     /// placed as the face is, whose convex hull holds the surface there; empty where the kind isn't a B-spline's or a
     /// Bézier's own surface (or curve).
     /// </summary>
@@ -733,7 +733,7 @@ internal sealed class PoleBounds
                     }
                     else
                     {
-                        // The first and last patches carried on past the knots, as the spline is (decision 12501)
+                        // The first and last patches carried on past the knots, as the spline is (decision 2683)
                         s = Patch(a, b, a == 0 ? u0 : Math.Max(u0, _u[a]), a + 2 == _u.Length ? u1 : Math.Min(u1, _u[a + 1]),
                                   b == 0 ? v0 : Math.Max(v0, _v[b]), b + 2 == _v.Length ? v1 : Math.Min(v1, _v[b + 1]), out r, fromAxis, hull);
                     }

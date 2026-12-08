@@ -4,7 +4,7 @@ Kerf.Modeling is a .NET 10 CAD modelling library: build123d's API, in C#, over K
 Open CASCADE). This guide gets you from nothing to a part, a mesh and a STEP file, and covers what most often
 trips people up. If you know build123d, [name-map.md](name-map.md) lists every name that changed.
 
-Every example here was compiled and run against Kerf 0.9.0, and its volumes checked by hand.
+Every example here was compiled and run against Kerf 0.10.0, and its volumes checked by hand.
 
 ## 1. Setting up
 
@@ -12,7 +12,7 @@ You need the .NET 10 SDK (`dotnet --version` shows 10.0 or later). The quickest 
 `dotnet run`: no project file needed.
 
 ```csharp
-#:package Kerf.Modeling@0.9.0
+#:package Kerf.Modeling@0.10.0
 #:property PublishAot=false
 using Kerf;
 using Kerf.Geometry;
@@ -31,7 +31,7 @@ runs are quick.
 
 - `#:property PublishAot=false` stops a file-based app from pulling in the native-compilation package, which isn't
   needed and gives a NuGet warning.
-- In a project instead: `dotnet add package Kerf.Modeling --version 0.9.0`. It brings the four kernel packages with it.
+- In a project instead: `dotnet add package Kerf.Modeling --version 0.10.0`. It brings the four kernel packages with it.
 - The packages carry IL only (from 0.8.0), the same on every platform, so `dotnet run` compiles Kerf with the JIT as it
   goes. For a faster start, an application sets `PublishReadyToRun` when it publishes
   (`dotnet publish -r win-x64 -p:PublishReadyToRun=true`), which compiles Kerf ahead of time with it.
@@ -95,6 +95,28 @@ Result<Part> checkedHull = MakeConvexPolyhedron(points);   // modeling.hull-fail
 // Patterns: spacing first, then counts
 Part plate = new Box(100, 60, 5) - new GridLocations(40, 40, 3, 2) * new Cylinder(3, 5);   // six holes
 ```
+
+**Sections for a smooth loft: one parametrisation for all.** A smooth `Loft` makes its sections compatible by merging
+their knots, so each section's knots become every section's. A spline through points is parametrised by chord length
+unless you give it parameters (`Spline` and `MakeSpline` always are; `Edge.MakeSpline` takes `parameters`), so sections
+sampled differently each get knots of their own, and the loft's surface carries all of them: 28 sections of 72 points
+made a surface with 1,136 knots round it, where the same points at shared parameters made 73. Nothing fails or warns,
+and the shape is the same to within a hair, but everything done with the loft afterwards (measuring it, cutting it,
+sectioning or meshing it) is ten to twenty times slower. Interpolate every section through the same number of points at
+the same parameters, `i / n`:
+
+```csharp
+// The same count of points in every section; a closed section takes n + 1 parameters, the last of them 1
+Sketch Section(IReadOnlyList<Point3D> points)
+{
+    int n = points.Count;
+    var parameters = Enumerable.Range(0, n + 1).Select(i => (double)i / n).ToList();
+    return MakeFace([Edge.MakeSpline(points, periodic: true, parameters: parameters)]).Value;
+}
+```
+
+A section of several edges (an outline with corners) does the same edge by edge: each edge through the same number of
+points in every section, at `i / (m - 1)` for m points.
 
 **A loft you control: `ControlledLoft`.** Beside `Loft`, which stays the default, `ControlledLoft(sections, options)`
 joins the points you name and leaves its ends as you ask. `LoftOptions.Connectors` join a point of one section to a
@@ -438,7 +460,7 @@ the object it made:
 Part plate = new Box(60, 40, 10);
 Part boss = Extrude(new Pos(z: 5) * new Rectangle(20, 10), 8).Value;
 Part joined = plate + boss;
-Part rounded = Fillet(joined.EdgesMadeBy(boss).Value.Where(e => e.Center().Z > 12.9), 1).Value;
+Part rounded = Fillet(joined, joined.EdgesMadeBy(boss).Value.Where(e => e.Center().Z > 12.9), 1).Value;
 var bosses = rounded.FacesMadeBy(boss).Value;                                   // its four walls and its top, trimmed
 var withRounds = rounded.FacesMadeBy(boss, MadeByIncluding.Generated).Value;    // and the four rounds made from its edges
 ```
@@ -853,7 +875,7 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
   A retry is checked as the first attempt was, at the fuzzy value you asked for (none by default), so a fuzzy value
   that only hides what was wrong doesn't make it a success.
 - **A Boolean whose result's exact edges' tolerance grew far past its inputs' says so** with the warning `boolean.tolerance-grown`
-  (kernel decision 5605), naming both tolerances: its faces meet, and its volume and area are sure, only to within it.
+  (kernel decision 2955), naming both tolerances: its faces meet, and its volume and area are sure, only to within it.
   Nearly coincident inputs make such results (two spheres of radius 100, 1e-3 apart: 5e-4 from 1e-7). It's in
   `Diagnostics` from `Add`, `Subtract` and `Common`, and raised to `Warnings` from the others, as the retries' warnings are.
 - **A Boolean whose result's faces don't close fails,** even where every point of it is near where it should be: the
@@ -913,7 +935,7 @@ var m = result.Value;                                            // Positions, N
   large part asks for millions of triangles. `MeshOptions.MaxTriangles` (10 million by default) refuses a mesh it
   expects to go past the limit, as `meshing.too-large`.
 - `MeshOptions { Relative = true }` makes the deflection a proportion of each edge's size, as OCCT's relative mode.
-- **A closed solid's mesh is closed, wherever it is placed** (the kernel's decision 4701): the faces either side of an
+- **A closed solid's mesh is closed, wherever it is placed** (the kernel's decision 2704): the faces either side of an
   edge share its points (`m.Points`, and `m.GetPointTriangles()` for the triangles on them), and a part moved or turned
   meshes as it does where it was drawn, moved, the same triangles.
 - Exports mesh for you: `ExportStl`, `ExportGltf` and `Export3mf` take a `Tolerance`, the most a facet may stand off
@@ -982,7 +1004,10 @@ takes an `ImportOptions` (the `ImportLimits`, and for STEP a `Name` for the data
 token last. A missing folder or file is `DirectoryNotFoundException` or `FileNotFoundException`, as everywhere in .NET;
 data past the limits (size, nesting) fails with `exchange.limit-exceeded`. A STEP import that had to leave entities out, a
 reference to something that isn't in the file say, succeeds with a warning in its `Diagnostics`
-(`exchange.entity-skipped`) that names them, and says so if nothing else was read.
+(`exchange.entity-skipped`) that names them. One that reads nothing at all, from data that parsed (no product or shape
+representation in it, every entity of a type Kerf doesn't support, or every part lost), fails with
+`exchange.nothing-done` (the kernel's `Step.NothingDone`), saying which, with that warning beside it: an empty model is
+never a success (since 0.10).
 
 A STEP import checks the faces it may have read wrongly: those its healing changed (a seam added, a wire reversed, an
 edge fixed), those with a vertex off its edge's curve, and slivers bounded by two edges or fewer. Where one is invalid, the import succeeds with the warning
@@ -1266,7 +1291,7 @@ by id and as Kerf edges, which `MakeFace` and `MakeRegions` take. build123d has 
 exact positions), so nothing here has a build123d counterpart. Its own documentation is in
 [sketching/docs](../../sketching/docs/model.md).
 
-The examples in this section were run against Kerf.Sketching 0.9.0's packages, and their numbers checked by hand.
+The examples in this section were run against Kerf.Sketching 0.10.0's packages, and their numbers checked by hand.
 
 ### The package
 
@@ -1274,7 +1299,7 @@ Kerf.Sketching is a package of its own, versioned with Kerf from 0.8.0, its firs
 which it brings with it, with the kernel's packages.
 
 ```csharp
-#:package Kerf.Sketching@0.9.0
+#:package Kerf.Sketching@0.10.0
 #:property PublishAot=false
 using Kerf;
 using Kerf.Geometry;     // Point2D
@@ -1284,7 +1309,7 @@ using Kerf.Sketching;
 using static Kerf.Modeling.Operations;
 ```
 
-In a project: `dotnet add package Kerf.Sketching --version 0.9.0`. Each Kerf.Sketching names the Kerf.Modeling
+In a project: `dotnet add package Kerf.Sketching --version 0.10.0`. Each Kerf.Sketching names the Kerf.Modeling
 it was built and checked with as the least it takes; to use a later Kerf.Modeling, reference that too.
 
 ### The model

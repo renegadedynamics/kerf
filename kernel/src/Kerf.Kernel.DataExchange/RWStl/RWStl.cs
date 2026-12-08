@@ -161,9 +161,9 @@ internal static class RWStl
 
     /// <summary>
     /// <see cref="ReadFile(Stream, double, ProgressRange, StlReadLimits)"/>, with the reader, which says what stopped the
-    /// reading (Kerf): a triangle with a number that isn't finite, or one past <c>Reader.MaxCoordinate</c> (decision 4705),
-    /// or a fault (<c>Reader.Fault</c>: a line of text, or binary data, that can't be read; decision 4802). Null then, not
-    /// the triangles before it; and the triangles it left out for two corners at one point (decision 4803).
+    /// reading (Kerf): a triangle with a number that isn't finite, or one past <c>Reader.MaxCoordinate</c> (decision 2708),
+    /// or a fault (<c>Reader.Fault</c>: a line of text, or binary data, that can't be read; decision 2813). Null then, not
+    /// the triangles before it; and the triangles it left out for two corners at one point (decision 2814).
     /// </summary>
     public static Triangulation? ReadFile(Stream stream, out global::Kerf.Engine.Exchange.Stl.Reader report, double mergeAngle = Math.PI / 2.0,
                                           ProgressRange progress = default, StlReadLimits? limits = null)

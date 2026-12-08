@@ -133,7 +133,7 @@ public class OperationRecordTests
     // ---- the operations whose kernel record is incomplete: no record, and a failure, not a wrong list ----
 
     // A shell, a thickening, a sweep of a face and a taper keep records now (HistoryRecordsTests); these still don't
-    // A loft, clean or not, keeps a record of its own (decision 32719): no longer among these
+    // A loft, clean or not, keeps a record of its own (decision 2762): no longer among these
     public static TheoryData<string> Unrecorded => ["thicken both", "multisection sweep", "sketch offset", "given"];
 
     private static ModelShape Make(string name)
@@ -190,7 +190,7 @@ public class OperationRecordTests
         Assert.Equal(2, cut.Edges(Select.New).Value.Count);
         var sides = box.Faces().Where(f => Math.Abs(f.NormalAt().Z) < 0.5);
         Assert.Equal(4, Ops.Draft(box, sides, Plane.XY, 5).Value.Faces(Select.New).Value.Count);
-        // A loft's record names its sections kept, as the caps (decision 32719): its sides are new, its ends aren't, clean or not
+        // A loft's record names its sections kept, as the caps (decision 2762): its sides are new, its ends aren't, clean or not
         foreach (var clean in new[] { true, false })
         {
             var loft = Ops.Loft([Profile, new Pos(z: 10) * new Circle(3)], clean: clean).Value;

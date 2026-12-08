@@ -61,23 +61,23 @@ public class DrawCheapGapsCorpusTests(ITestOutputHelper output) : ICorpusTest
     };
 
     /// <summary>
-    /// Corpus cases that fail for a recorded reason, each pinned exactly (decision 5006): its status and every line of its
+    /// Corpus cases that fail for a recorded reason, each pinned exactly (decision 2994): its status and every line of its
     /// log that names an error, as they are now. <see cref="CheckExact"/> fails the case if it ends otherwise in any way:
     /// another figure, another error, a crash, or a pass.
     /// </summary>
     internal static readonly Dictionary<string, (string Status, string[] Errors, string Reason)> ExactFailures = new(StringComparer.Ordinal)
     {
-        // Correct over OCCT (decision 11801, fix/sweep-through-sections, 29 November 2026; recorded on Windows, decision
-        // 5006): a sweep through several sections runs through its section law by length along the path, not by the
+        // Correct over OCCT (decision 2917, fix/sweep-through-sections, 29 November 2026; recorded on Windows, decision
+        // 2994): a sweep through several sections runs through its section law by length along the path, not by the
         // path's parameter. This case's path is two rational quadratic Béziers (middle weight 3), whose parameter is far
         // from proportional to length, so the blend from the square to the circle comes out otherwise and the shell's area
         // is 27,405.7 where OCCT's script expects 28,569.4 (OCCT's blend depends on how the path is parametrised). The
         // shell is valid, with OCCT's counts (1 shell, 10 faces, 10 wires, 25 edges, 15 vertices), which the script checks.
-        // The estimate 6.40443e-06 before the integration broke where a boundary crosses the surface's spans (decision 5401)
+        // The estimate 6.40443e-06 before the integration broke where a boundary crosses the surface's spans (decision 2978)
         ["bugs/modalg_6/bug28468_2"] = ("FAILED (error)",
                                         ["Relative error of mass computation :     1.14967e-07",
                                          "Error : The area of result shape is 27405.7, expected 28569.4"],
-                                        "decision 11801: the sweep blends its sections by length, area 27405.7"),
+                                        "decision 2917: the sweep blends its sections by length, area 27405.7"),
     };
 
     /// <summary>

@@ -180,7 +180,7 @@ internal sealed class OffsetWire
             // Kerf: upstream's da3425a05d (#1760): the pcurve's offset signed by the edge's orientation alone, for every
             // kind of pcurve; a circle's radius then grows by it only where the circle is direct. 8.0.1 flipped the sign
             // again for an arc, and read neither the circle's sense, so one sign of an arc's offset, and a circle on a
-            // plane facing -Z, went to the wrong side (decision 6006)
+            // plane facing -Z, went to the wrong side (decision 2967)
             double offset = e.Orientation == Forward ? -myOffset : myOffset;
 
             Curve2D pCurve = Tool.CurveOnSurface(e, mySpine, out f, out l)!;

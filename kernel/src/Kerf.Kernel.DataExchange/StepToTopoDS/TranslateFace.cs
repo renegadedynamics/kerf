@@ -496,7 +496,7 @@ internal sealed class TranslateFace : ImportRoot
         // Is it sufficient (check that these are two outer-bounds... ?? How?)
         // Then we can say: face with two edges whose seam is missing
         // The seam is between the two vertex
-        bool edgeLoopLost = false; // Kerf (lane U2, decision 5706)
+        bool edgeLoopLost = false; // Kerf (lane U2, decision 2961)
         for (int boundIndex = 1; boundIndex <= faceSurface.NbBounds(); ++boundIndex)
         {
             StepFaceBound faceBound = faceSurface.BoundsValue(boundIndex);
@@ -651,7 +651,7 @@ internal sealed class TranslateFace : ImportRoot
             }
         }
 
-        // Kerf (lane U2, decision 5706): a face one of whose edge loops couldn't be made isn't the data's face: without
+        // Kerf (lane U2, decision 2961): a face one of whose edge loops couldn't be made isn't the data's face: without
         // its outer bound it would be its surface's whole extent (an area of 4E+100 on a plane), without a hole a face
         // too large. It is not made, so that the read names the loop (its failure, exchange.entity-skipped) and leaves the
         // face out; OCCT made it of the loops left and went on.

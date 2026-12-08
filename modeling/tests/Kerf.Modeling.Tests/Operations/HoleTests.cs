@@ -13,7 +13,7 @@ using Kerf.Modeling;
 /// cut the material behind its start too, the far arm of a U channel included.
 /// </summary>
 /// <remarks>
-/// What a hole removes (decision 9901): ahead of its start plane (through the location, square to its Z) everything
+/// What a hole removes (decision 2946): ahead of its start plane (through the location, square to its Z) everything
 /// inside its outline, to its depth or through; behind it, only what lies between the plane and the surface of the face it
 /// starts on, on that surface's material side (the wedge of a tilted or curved start face), never what stands proud of the
 /// face. Volumes are worked by hand in the comments, as multiples of pi where they are.

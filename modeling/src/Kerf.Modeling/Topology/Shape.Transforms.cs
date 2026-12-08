@@ -277,7 +277,7 @@ public static class ModelShapeOperations
     extension<T>(T shape) where T : ModelShape
     {
         // Placed somewhere else: a copy that may be used beside the original, so its sub-shapes are told apart from the
-        // original's (decision 32716, round 4)
+        // original's (decision 2759, round 4)
         private T MovedAs(Shape result) => (T)shape.Placed(result).AsMovedCopy();
 
         // The geometry itself transformed, and the history carried through

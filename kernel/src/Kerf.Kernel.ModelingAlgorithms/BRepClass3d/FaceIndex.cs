@@ -1,5 +1,5 @@
 // Kerf: the faces of a solid a classifier's line can reach, found by trees of their boxes (not a port of an OCCT file;
-// decision kidx-2).
+// decision 2702).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Intersection.CurveSurface;
@@ -23,7 +23,7 @@ namespace Kerf.Engine.Classification;
 /// asked for the whole line; and every other face, asked by every line. A face a tree's node rules out is one whose own
 /// test says the line misses it, as the node's box holds the face's and the slab test's interval is monotone in a box's
 /// sides; a face the tree reaches is asked its own test, so the faces left out are exactly those whose
-/// <c>Perform</c> would return nothing, done, with its flag of a line found parallel cleared (decision kidx-1), and which so
+/// <c>Perform</c> would return nothing, done, with its flag of a line found parallel cleared (decision 2701), and which so
 /// add nothing to the walk.
 /// </para>
 /// <para>
@@ -67,7 +67,7 @@ internal sealed class FaceIndex
 
     /// <summary>
     /// True if <paramref name="intersector"/> is the one this index holds for <paramref name="face"/>, whose box it tests:
-    /// the explorer drops the index wherever a face is given any other (decision kidx-2).
+    /// the explorer drops the index wherever a face is given any other (decision 2702).
     /// </summary>
     public bool Holds(in Shape face, CurveSurfaceIntersector? intersector) =>
         _byFace.TryGetValue(face, out CurveSurfaceIntersector? held) && ReferenceEquals(held, intersector);

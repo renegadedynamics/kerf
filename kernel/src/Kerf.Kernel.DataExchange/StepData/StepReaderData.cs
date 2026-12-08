@@ -2186,7 +2186,7 @@ internal class StepReaderData : FileReaderData
         {
             if ((num & 0xFFF) == 0)
             {
-                Cancellation.ThrowIfRequested(); // Kerf: a long load hears the cancellation (Swarf's request 70, decision 7006)
+                Cancellation.ThrowIfRequested(); // Kerf: a long load hears the cancellation (Swarf's request 70, decision 2890)
             }
             int ident = _theidents[num];
             if (ident < -2)

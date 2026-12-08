@@ -16,8 +16,8 @@ using StepToGeom = Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom;
 namespace Kerf.Kernel.DataExchange.Tests.STEPControl;
 
 /// <summary>
-/// The checks of a B-spline's data as STEP is read (lane U2, decision 5701: upstream 573b4be651's for curves, Kerf's
-/// for surfaces), and the refusals the read names (decisions 5701 and 5702). OCCT 8.0.1 merged knots that go down, so
+/// The checks of a B-spline's data as STEP is read (lane U2, decision 2956: upstream 573b4be651's for curves, Kerf's
+/// for surfaces), and the refusals the read names (decisions 2956 and 2957). OCCT 8.0.1 merged knots that go down, so
 /// that a part read as another valid solid (120.21 mm³ for 124.79), ignored knots past the multiplicities, and gave free
 /// curves of infinite data a length of NaN; a free curve that couldn't be made went missing without a word.
 /// </summary>
@@ -351,17 +351,27 @@ public class StepSplineChecksTests
         };
         Result<ModelNode> read = Read(text);
 
-        Assert.True(read.IsSuccess, read.Error?.Message);
-        Assert.All(Edges(read.Value), edge => Assert.True(double.IsFinite(edge.IntegrateLength())));
-        string skipped = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped").Message;
         string named = damage.StartsWith("free", StringComparison.Ordinal) ? "#25" : "#20";
+        if (named == "#20")
+        {
+            // The damaged curve is the set's only element: nothing is left, so the read fails, with the warning (decision
+            // 3001)
+            Assert.False(read.IsSuccess);
+            Assert.Equal(Kerf.Exchange.Step.NothingDone, read.Error!.Code);
+        }
+        else
+        {
+            Assert.True(read.IsSuccess, read.Error?.Message);
+            Assert.All(Edges(read.Value), edge => Assert.True(double.IsFinite(edge.IntegrateLength())));
+        }
+        string skipped = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped").Message;
         Assert.StartsWith(string.Create(CultureInfo.InvariantCulture, $"1 entities of the STEP data couldn't be read, and what refers to them is missing from the model or, where it could be, was made without them: {named}."), skipped, StringComparison.Ordinal);
         Assert.Contains($"The first says: {why}.", skipped, StringComparison.Ordinal);
         Assert.True(read.Diagnostics.Single(d => d.Code.Value == "exchange.entity-skipped").TryGetValue("count", out double count));
         Assert.Equal(1, count);
     }
 
-    // ---- external references (upstream 8f95c78c7c; decisions 5703 and 5705, the owner's ruling E1): an assembly of two
+    // ---- external references (upstream 8f95c78c7c; decisions 2958 and 2960, the owner's ruling E1): an assembly of two
     // boxes in external files, as Kerf's writer writes it (DRI 'data format' = 'STEP AP214' in a plain REPRESENTATION),
     // its format, representation, other properties and files changed
 
@@ -519,7 +529,7 @@ public class StepSplineChecksTests
         Assert.Contains("it names no file", warning.Message, StringComparison.Ordinal);
     }
 
-    // ---- BREP: a real longer than OCCT's 30 characters (upstream d9518ceb77; decision 5704)
+    // ---- BREP: a real longer than OCCT's 30 characters (upstream d9518ceb77; decision 2959)
 
     private static string BoxBrep()
     {

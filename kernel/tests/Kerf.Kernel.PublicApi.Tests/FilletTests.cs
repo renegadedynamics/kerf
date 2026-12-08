@@ -232,7 +232,7 @@ public class FilletTests
     public void A_2D_fillet_or_chamfer_too_small_to_build_names_a_size_shown_to_build()
     {
         // On a square's corner a radius of 1e-9 failed with "command not done", and one of 1e-12 was built with an arc
-        // shorter than the tolerance; a chamfer of 1e-10 made an invalid face (decision 12304)
+        // shorter than the tolerance; a chamfer of 1e-10 made an invalid face (decision 2884)
         Face square = Face.FromWire(ConstructionTests.Square(10)).Value;
         Vertex corner = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 0), 1e-9));
         SaysWhy(square.Fillet2D([corner], 1e-9), "fillet.too-small", "A fillet of radius 1E-09 is too small to build at the corner at (10, 0, 0): the "
@@ -263,7 +263,7 @@ public class FilletTests
     [Fact]
     public void A_2D_fillet_or_chamfer_that_all_but_uses_an_edge_up_says_so_and_names_the_edge()
     {
-        // OCCT's check called each of these an unorientable face; none is a size too small (decision 12304, round 4). At one
+        // OCCT's check called each of these an unorientable face; none is a size too small (decision 2884, round 4). At one
         // corner of the square the radius all but uses up both its edges
         Face square = Face.FromWire(ConstructionTests.Square(10)).Value;
         Vertex corner = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 0), 1e-9));

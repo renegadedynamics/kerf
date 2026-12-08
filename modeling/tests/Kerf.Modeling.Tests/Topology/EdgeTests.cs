@@ -222,7 +222,7 @@ public class EdgeTests
     }
 
     /// <summary>
-    /// A length past what the edge has beyond the start is refused, naming both lengths (decision 6009): a spline gave
+    /// A length past what the edge has beyond the start is refused, naming both lengths (decision 2970): a spline gave
     /// its whole rest, shorter than asked, without a word, and a line or arc ran on past the edge. Up to the end, and back
     /// to the start with a negative length, it trims as before; a closed periodic edge may wrap round its seam, up to its
     /// whole length.

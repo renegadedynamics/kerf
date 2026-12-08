@@ -12,7 +12,7 @@ using Xunit;
 namespace Kerf.Kernel.DataExchange.Tests.PublicApi;
 
 /// <summary>
-/// Decisions 5201 and 5202, from the boxes review's SHOULD 1 and NITs 2 and 3. A face that meshes to no triangle of any
+/// Decisions 2742 and 2743, from the boxes review's SHOULD 1 and NITs 2 and 3. A face that meshes to no triangle of any
 /// area (the revolved offset of a cusp) is said by every mesh writer and by <c>ToScene</c>, naming it; a part none of whose
 /// faces does fails, as <c>Mesh</c> does, in every format, where 3MF, glTF and OBJ wrote an empty file and STL refused for
 /// want of triangles. A part with no faces (a line, an edge, a wire) is said to put nothing in the file. And a writer

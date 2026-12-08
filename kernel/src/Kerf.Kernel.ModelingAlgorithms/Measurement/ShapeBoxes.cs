@@ -1,4 +1,4 @@
-// Kerf: a shape's box as far as it is known, worked out once and kept with its geometry (not a port of an OCCT file; decision 5051).
+// Kerf: a shape's box as far as it is known, worked out once and kept with its geometry (not a port of an OCCT file; decision 2679).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Runtime.CompilerServices;
@@ -26,7 +26,7 @@ namespace Kerf.Measurement;
 /// only the first (Swarf's request 66 found <c>Bounds()</c>'s warning landing on whichever reader asked first, once kept).
 /// </para>
 /// <para>
-/// <b>Measured boxes</b> (decision 5501) are kept in the same slots: where a face fell back, the box is measured from a fine
+/// <b>Measured boxes</b> (decision 2798) are kept in the same slots: where a face fell back, the box is measured from a fine
 /// mesh of the faces that did (<see cref="MeasuredBoxes"/>), each face's own box kept with that face, so a face shared by
 /// several shapes is meshed once. The mesher meshes in a working overlay of its own and leaves the shape as it was, and the
 /// same shape and options give the same mesh, so a box measured twice is the same box; a cancellation inside it keeps
@@ -82,7 +82,7 @@ internal static class ShapeBoxes
 
     /// <summary>
     /// The box worked out: its kind from the box and from what fell back, said by the box's own reports; where a face fell
-    /// back, measured from a fine mesh of the faces that did, where that can be had (decision 5501).
+    /// back, measured from a fine mesh of the faces that did, where that can be had (decision 2798).
     /// </summary>
     internal static ShapeBox Compute(Shape shape, bool optimal, bool useTriangulation)
     {

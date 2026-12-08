@@ -424,7 +424,7 @@ internal class CurveSurfaceIntersector : Transient
     /// </summary>
     public void Perform(in Line3D l, double parMin, double parMax)
     {
-        // Kerf (decision kidx-1): the flag is this call's, whichever way it returns; see IsParallel
+        // Kerf (decision 2701): the flag is this call's, whichever way it returns; see IsParallel
         if (!s_parallelCarriedOver)
         {
             _isParallel = false;
@@ -555,7 +555,7 @@ internal class CurveSurfaceIntersector : Transient
     /// </summary>
     public void Perform(CurveAdaptorBase hCu, double parMin, double parMax)
     {
-        // Kerf (decision kidx-1): the flag is this call's, whichever way it returns; see IsParallel
+        // Kerf (decision 2701): the flag is this call's, whichever way it returns; see IsParallel
         if (!s_parallelCarriedOver)
         {
             _isParallel = false;
@@ -650,7 +650,7 @@ internal class CurveSurfaceIntersector : Transient
     /// analytic pairs, a line and a plane for one).
     /// </summary>
     /// <remarks>
-    /// Kerf (decision kidx-1): each <c>Perform</c> clears it first, so it is that call's alone. OCCT sets it only where it
+    /// Kerf (decision 2701): each <c>Perform</c> clears it first, so it is that call's alone. OCCT sets it only where it
     /// intersects and finds no point, so a flag from an earlier curve carried over a call that returned early, and a solid
     /// classifier read it after a later line (unit 15C2 cleared every face's before each point for that). A classifier that
     /// leaves out the faces a line can't reach would read a different stale flag from one that asks them all.
@@ -658,7 +658,7 @@ internal class CurveSurfaceIntersector : Transient
     public bool IsParallel => _isParallel;
 
     /// <summary>
-    /// For the tests that compare the flag's old handling with the new (decision kidx-1): on this thread, <c>Perform</c>
+    /// For the tests that compare the flag's old handling with the new (decision 2701): on this thread, <c>Perform</c>
     /// leaves the flag as OCCT does, and the solid classifier clears every face's before each point, as unit 15C2 did.
     /// </summary>
     [ThreadStatic]
@@ -689,7 +689,7 @@ internal class CurveSurfaceIntersector : Transient
     // 52 faces was about 60 KB of curves, adaptors and lists, most of them for faces the ray never came near.
     // IsParallel is left false: a parallel line found nothing either, and the classifier asks it only to see whether its
     // point is within the tolerance of the surface inside the face, which a point outside the widened box isn't
-    // Kerf (decision kidx-2): the face index (Classification.FaceIndex) leaves a face out of a line's walk only where this
+    // Kerf (decision 2702): the face index (Classification.FaceIndex) leaves a face out of a line's walk only where this
     // test, the first Perform makes, says the line misses it: internal for that, and its box read by the index from FaceBox
     internal bool MissesFace(in Line3D l, double parMin, double parMax)
     {
@@ -752,13 +752,13 @@ internal class CurveSurfaceIntersector : Transient
     }
 
     /// <summary>
-    /// For the tests of the face index (decision kidx-2): on this thread, a face this picks out has the whole space for its box
-    /// when its intersector first works the box out, as a face whose box can't be had has (decision 12701's fallback).
+    /// For the tests of the face index (decision 2702): on this thread, a face this picks out has the whole space for its box
+    /// when its intersector first works the box out, as a face whose box can't be had has (decision 2977's fallback).
     /// </summary>
     [ThreadStatic]
     internal static Func<Face, bool>? s_boxUnknown;
 
-    /// <summary>What a face index may leave this face out of a line for (decision kidx-2).</summary>
+    /// <summary>What a face index may leave this face out of a line for (decision 2702).</summary>
     internal enum ReachKind
     {
         /// <summary>Nothing: every line asks the face (not ready, a torus, another surface with no hull, a box that can't be
@@ -773,7 +773,7 @@ internal class CurveSurfaceIntersector : Transient
     }
 
     /// <summary>
-    /// Kerf (decision kidx-2): the box of the test <see cref="Perform(in Line3D, double, double)"/> makes first, past which it
+    /// Kerf (decision 2702): the box of the test <see cref="Perform(in Line3D, double, double)"/> makes first, past which it
     /// returns with nothing: for an elementary surface but a torus, <see cref="MissesFace"/>'s widened box of the face, for a
     /// part of a line; for a spline face whose poles bound it, <see cref="MissesHullBox"/>'s box, for a whole line (the
     /// polyhedron's box is inside it, unit 15D, so a polyhedron already built is missed too); otherwise none.
@@ -829,7 +829,7 @@ internal class CurveSurfaceIntersector : Transient
     // hull's box enlarged by 1.2 times its diagonal and 1e-4, and a margin for rounding. Only for an extrusion of a Bézier
     // or B-spline curve and a Bézier or B-spline surface, over a range inside the curve's or surface's own; anything else
     // builds the polyhedron, as before
-    // Kerf (decision kidx-2): internal for the face index, which leaves a spline face out of a line only where this says so
+    // Kerf (decision 2702): internal for the face index, which leaves a spline face out of a line only where this says so
     internal bool MissesHullBox(in Line3D l)
     {
         if (_hullBoxState == 0)
@@ -949,7 +949,7 @@ internal class CurveSurfaceIntersector : Transient
     }
 
     // Narrows [from, to] to the parameters where the line is between low and high on one axis; false if none are
-    // Kerf (decision kidx-2): shared with the face index's trees, whose nodes' boxes hold their faces', so that a line clear of
+    // Kerf (decision 2702): shared with the face index's trees, whose nodes' boxes hold their faces', so that a line clear of
     // a node's box is clear of every face's below it: the interval a box gives is monotone in its sides, rounding and all
     internal static bool Slab(double origin, double direction, double low, double high, ref double from, ref double to)
     {

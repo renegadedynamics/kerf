@@ -30,13 +30,13 @@ public sealed record MassOptions
     /// Gauss integration, which is cheaper on analytic faces and several per cent out on faces bounded by a walked
     /// intersection, or on swept and B-spline faces (more than 20% where a spline has a short span). Areas and volumes only:
     /// lengths ignore it. The integration breaks at every knot of a face's surface, its basis and its boundary, and where the
-    /// boundary crosses the surface's spans (decision 5401). A face that isn't a plane, cylinder, cone, sphere or torus is
+    /// boundary crosses the surface's spans (decision 2978). A face that isn't a plane, cylinder, cone, sphere or torus is
     /// integrated again ten times finer, and the finer taken where the two differ by more than this (or 1e-10, where this is
     /// finer), centre and inertia too where they're wanted; the whole is measured again finer where the faces' differences
     /// could add up to more than half of this of the whole (5e-10 where this is finer than 1e-9). Where no integration down
     /// to 1e-4 of this confirms a face, or a face's boundary can't be read, or the whole doesn't settle a thousand times
     /// finer, the measure fails with <c>measurement.unconfirmed</c> rather than give a number not known to this precision
-    /// (decisions 2456, 2460, 5402, 5403).
+    /// (decisions 2456, 2460, 2979, 2980).
     /// </summary>
     public double Tolerance
     {
@@ -48,7 +48,7 @@ public sealed record MassOptions
     public bool SkipShared { get; init; }
 
     /// <summary>Measure faces and edges that carry a stored mesh on the mesh, whatever <see cref="Tolerance"/> says; the faces
-    /// that carry none are measured as <see cref="Tolerance"/> says (decision 5404).</summary>
+    /// that carry none are measured as <see cref="Tolerance"/> says (decision 2981).</summary>
     public bool UseTriangulation { get; init; }
 
     /// <summary>For volumes: count only the closed shells.</summary>
@@ -91,7 +91,7 @@ public sealed record MassProperties
 
     /// <summary>
     /// The most <see cref="Mass"/> may be off by its arithmetic's rounding, where that is known: a mesh's measures, which
-    /// are exact for its triangles in closed form (decision 3805). It bounds the mass only, not the centre or inertia.
+    /// are exact for its triangles in closed form (decision 2807). It bounds the mass only, not the centre or inertia.
     /// Null for a shape's, which are integrated to their <see cref="MassOptions.Tolerance"/> instead.
     /// </summary>
     public double? Error { get; init; }
@@ -179,14 +179,14 @@ public sealed record DistanceResult
 
     /// <summary>
     /// How far below <see cref="Value"/> the least distance may be: the value is proved the least to within this. It is
-    /// what the method that settled the distance proves (decision 11305): the deflection (at least the model's tolerance,
+    /// what the method that settled the distance proves (decision 2795): the deflection (at least the model's tolerance,
     /// 1e-7) where every pair near enough to matter is settled in closed form or by a search proved to that (two planes;
     /// two lines, a line and a circle, coplanar or coaxial circles; a line or circle against a plane, cylinder or sphere,
     /// a line not parallel to a plane nearest at its ends, which are measured apart; a whole sphere; two cylinders by their
     /// axes; coaxial cylinders and cones, and a cone a plane can't face; a vertex against a face; a thread's flanks, crests
     /// and roots, ruled helicoids of one screw, and the helices, edges, coaxial cylinders, cones and planes square to the
-    /// axis that meet them, decision 11401), and twice the model's tolerance (2e-7) where a solid was classified against
-    /// (twice its own edges' largest where the value is within that, decision 11402); up to a thousandth of the value where a pair is
+    /// axis that meet them, decision 2750), and twice the model's tolerance (2e-7) where a solid was classified against
+    /// (twice its own edges' largest where the value is within that, decision 2751); up to a thousandth of the value where a pair is
     /// proved only to that share (a free-form face, a spline edge, a cone against most things, two skew circles, whose
     /// extrema OCCT iterates to, a distance reached all along a curve). A Ø5.6 pin in a Ø6 hole gives 0.2 with an
     /// allowance of 2e-7; an M8 bolt in its tapped hole, allowances of 0.2 on each, 0.0998717 with 2e-7; a spline peg in its

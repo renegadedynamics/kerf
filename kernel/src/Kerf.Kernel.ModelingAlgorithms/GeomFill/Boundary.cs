@@ -69,7 +69,7 @@ internal abstract class Boundary : Transient
     public abstract bool IsDegenerated { get; }
 
     /// <summary>
-    /// Kerf (decision 11306): the curve the boundary runs along, in its own parameter, for a filling's distance from it to
+    /// Kerf (decision 2797): the curve the boundary runs along, in its own parameter, for a filling's distance from it to
     /// be proved; null where there is none (a degenerate boundary).
     /// </summary>
     internal virtual global::Kerf.Engine.Geometry.Adaptors.CurveAdaptorBase? Curve => null;

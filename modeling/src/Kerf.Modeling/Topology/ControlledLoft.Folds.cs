@@ -87,7 +87,7 @@ internal static partial class ControlledLoft
         }
 
         /// <summary>
-        /// Proves the surface's normal never vanishes over the patch (decision 11204). S_u = (A_u·w − A·w_u) / w², and the
+        /// Proves the surface's normal never vanishes over the patch (decision 2714). S_u = (A_u·w − A·w_u) / w², and the
         /// numerator is a Bézier patch whose control vectors are found exactly (a product of Béziers is one); its values
         /// are their weighted means, so every S_u lies in the cone they span, and likewise S_v. Where both cones are
         /// narrower than a right angle and neither holds a direction parallel to one the other holds, S_u × S_v can't
@@ -259,7 +259,7 @@ internal static partial class ControlledLoft
     private const int MostParts = 100000;
 
     /// <summary>
-    /// Whether the loft's lateral surfaces fold, pinch or cross themselves (decision 11204). Each surface is cut into its
+    /// Whether the loft's lateral surfaces fold, pinch or cross themselves (decision 2714). Each surface is cut into its
     /// Bézier patches, each halved until its normal is proved never to vanish within it (a fold or a pinch is a place where
     /// it does), and the patches' pole boxes are kept apart from those of every patch that doesn't touch them, halved
     /// until they part, and from the end caps' planes.

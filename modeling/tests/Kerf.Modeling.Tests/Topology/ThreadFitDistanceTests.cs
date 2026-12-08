@@ -1,4 +1,4 @@
-// Kernel decision 11401: a bolt in its tapped hole, threaded as Swarf threads them, is measured by the screw that carries the
+// Kernel decision 2750: a bolt in its tapped hole, threaded as Swarf threads them, is measured by the screw that carries the
 // threads' faces into themselves, and proved to the model's tolerance. Before, the flanks (B-splines ruled between helices)
 // were searched only to a thousandth of the gap, so Swarf's Check fit said "at most 0.0999 mm" at M3 to M6 and couldn't
 // check M8 to M12 to the end (measurement.distance-unproven). The reference is worked out from the thread form alone
@@ -238,10 +238,10 @@ public class ThreadFitDistanceTests
     [Fact]
     public void A_lead_in_s_section_edges_are_counted_once()
     {
-        // Kernel decision 11601: the screw's bound holds over the faces' own regions, so a fit the screw proves adds no edge
+        // Kernel decision 2949: the screw's bound holds over the faces' own regions, so a fit the screw proves adds no edge
         // gaps for its pairs; its round faces' bounds take off each edge's curve's distance from the flank and from the
         // face's own pcurve, which for the chamfer's section edges are 4.0e-6 each, so the sound figure is the proof, about
-        // 8e-6. Adding the gaps again on top (decision 11601's review, round 2) gave 1.21e-5
+        // 8e-6. Adding the gaps again on top (decision 2949's review, round 2) gave 1.21e-5
         var fit = new ThreadFit(8, 1.25, LeadIn: true, Chamfer: true);
         Shape bolt = fit.Bolt().Shape.Solids().Single(), hole = fit.Hole().Shape.Solids().Single();
         Result<DistanceResult> measured = MeasureOperations.Distance(bolt, hole, new DistanceOptions { Parallel = true });

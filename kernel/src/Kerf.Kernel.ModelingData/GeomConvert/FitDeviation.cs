@@ -6,7 +6,7 @@ using Kerf.Geometry;
 
 namespace Kerf.Engine.Geometry.Conversion;
 
-/// <summary>What a proof of a fit's deviation settled (decision 11306).</summary>
+/// <summary>What a proof of a fit's deviation settled (decision 2797).</summary>
 internal enum FitVerdict
 {
     /// <summary>Proved within the tolerance: the deviation's upper bound is no more than it.</summary>
@@ -20,7 +20,7 @@ internal enum FitVerdict
 }
 
 /// <summary>
-/// A proved deviation (decision 11306): its <see cref="Verdict"/>, a proved <see cref="Upper"/> bound on the distance
+/// A proved deviation (decision 2797): its <see cref="Verdict"/>, a proved <see cref="Upper"/> bound on the distance
 /// (infinite where none is known), and the largest distance <see cref="Lower"/> found at a point, which the true largest is
 /// at least.
 /// </summary>
@@ -31,7 +31,7 @@ internal readonly record struct FitProof(FitVerdict Verdict, double Upper, doubl
 }
 
 /// <summary>
-/// How far an approximation is from what it stands for, proved, not sampled (decision 11306): the one measure every
+/// How far an approximation is from what it stands for, proved, not sampled (decision 2797): the one measure every
 /// approximator's result and the corner fillings carry. AdvApprox's own figure, its error at the points it fitted, isn't
 /// a measure of the fit between them, and its "done" is given when it stops cutting, within the tolerance or not; and a
 /// sampled measure, however dense, misses what lies between its samples (it missed a narrow bump three times running).

@@ -44,7 +44,7 @@ internal sealed record ObjWriterOptions
 /// <remarks>
 /// OBJ has no instances: each placed part (<see cref="Tree.Flatten"/>) is written in world coordinates as an
 /// object (<c>o</c>) named by its path ("assembly/part"), with a <c>usemtl</c> per colour group. A part's faces share
-/// the vertices of their edges (Kerf, decision 4701, as the 3MF writer's do): a vertex is written once per point of the
+/// the vertices of their edges (Kerf, decision 2704, as the 3MF writer's do): a vertex is written once per point of the
 /// part, each placed once, and a node's normal is its face's (<c>f v//vn</c>), so a closed solid is closed by the
 /// vertices' indices. Materials are named
 /// <c>mat_N</c>: <c>Kd</c> the colour in sRGB, <c>d</c> and <c>Tr</c> its opacity and transparency; faces without colour

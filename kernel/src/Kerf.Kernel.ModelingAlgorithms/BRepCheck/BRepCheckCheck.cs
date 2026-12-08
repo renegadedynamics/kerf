@@ -157,7 +157,7 @@ internal static class BRepCheckCheck
             case StatusCheck.EnclosedRegion:
                 os.Write("BRepCheck_EnclosedRegion\n");
                 break;
-            // Kerf (decision 9502): no OCCT status
+            // Kerf (decision 2942): no OCCT status
             case StatusCheck.UndecidedPoint:
                 os.Write("Kerf_UndecidedPoint\n");
                 break;

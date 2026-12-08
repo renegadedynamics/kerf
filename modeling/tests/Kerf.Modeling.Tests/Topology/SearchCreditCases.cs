@@ -1,4 +1,4 @@
-// Kernel decision 11901: pairs of shapes of many kinds, each with a reference distance worked out without the kernel, from
+// Kernel decision 2852: pairs of shapes of many kinds, each with a reference distance worked out without the kernel, from
 // the shapes' own parametrisations: closed forms where the pair has one, else a dense search over both shapes' patches,
 // refined to 1e-14. Shared by SearchCreditTests and the lane's probe, which runs them against the kernel before and after.
 namespace Kerf.Modeling.Tests.Topology;

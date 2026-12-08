@@ -13,7 +13,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 public class GeomFill_SweepNativeTests(ITestOutputHelper output)
 {
     // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
-    // decision 5006), with its cause
+    // decision 2994), with its cause
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
         // sweep-evolved 10: CASE sweep-evolved 10 IN 3fb814cc24000000,3fff246d92efed58,3ffa2439069f96b4 3 1 4 SWEEP 1
@@ -61,7 +61,7 @@ public class GeomFill_SweepNativeTests(ITestOutputHelper output)
         // 4000000000000000 4000000000000000,0000000000000000 4000000000000000,3fe0000000000000
         // 4000000000000000,3ff0000000000000 4000000000000000,3ff8000000000000 4000000000000000,4000000000000000 ER
         // 0000000000000000 0000000000000000
-        ["1230169EE7409D87"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): sweep-evolved 10:",
+        ["1230169EE7409D87"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): sweep-evolved 10:",
         // sweep-evolved 11: CASE sweep-evolved 11 IN bffa34c8bf400000,c0023ee7d2e19691,3ff8e6b98f785a98 4 1 2 SWEEP 1
         // 3f1a36e2eb1c432d 0 0 0 0 SURF Geom_BSplineSurface 0000000000000000 401c000000000000 0000000000000000
         // 4008000000000000 BS 14 14 80 28 7 3 0 0 0 0 UK 0000000000000000x15 3ff0000000000000x13 4008000000000000x13
@@ -108,7 +108,7 @@ public class GeomFill_SweepNativeTests(ITestOutputHelper output)
         // 0000000000000000,4008000000000000 R2 Geom2d_TrimmedCurve 0000000000000000 4008000000000000
         // 401c000000000000,0000000000000000 401c000000000000,3fe8000000000000 401c000000000000,3ff8000000000000
         // 401c000000000000,4002000000000000 401c000000000000,4008000000000000 ER 0000000000000000 0000000000000000
-        ["5A23C9F17AA21357"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): sweep-evolved 11:",
+        ["5A23C9F17AA21357"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): sweep-evolved 11:",
         // sweep-evolved 25: CASE sweep-evolved 25 IN bffe29f5d3800000,bfc2207b9b81ee2c,bfdd8f46394dd026 0 0 4 SWEEP 1
         // 3f1a36e2eb1c432d 0 0 0 0 SURF Geom_BSplineSurface 0000000000000000 401921fb54442d18 0000000000000000
         // 4000000000000000 BS 14 10 15 128 2 15 0 0 0 0 UK 0000000000000000x15 401921fb54442d18x15 VK 0000000000000000x11
@@ -157,7 +157,7 @@ public class GeomFill_SweepNativeTests(ITestOutputHelper output)
         // 0000000000000000,4000000000000000 R2 Geom2d_TrimmedCurve 0000000000000000 4000000000000000
         // 401921fb54442d18,0000000000000000 401921fb54442d18,3fe0000000000000 401921fb54442d18,3ff0000000000000
         // 401921fb54442d18,3ff8000000000000 401921fb54442d18,4000000000000000 ER 0000000000000000 0000000000000000
-        ["487CFDF508648497"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): sweep-evolved 25:",
+        ["487CFDF508648497"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): sweep-evolved 25:",
         // sweep-evolved 26: CASE sweep-evolved 26 IN 3fd87fd2ad000000,400108d16390430a,bffcf1b7b1ffbedb 3 1 4 SWEEP 1
         // 3f1a36e2eb1c432d 0 0 0 0 SURF Geom_BSplineSurface 0000000000000000 4010000000000000 0000000000000000
         // 4008000000000000 BS 3 10 10 29 5 4 0 0 0 0 UK 0000000000000000x4 3ff0000000000000x2 4000000000000000x2
@@ -204,7 +204,7 @@ public class GeomFill_SweepNativeTests(ITestOutputHelper output)
         // 4008000000000000 4010000000000000,0000000000000000 4010000000000000,3fe8000000000000
         // 4010000000000000,3ff8000000000000 4010000000000000,4002000000000000 4010000000000000,4008000000000000 ER
         // 0000000000000000 0000000000000000
-        ["AEB7ABD00CCC0105"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): sweep-evolved 26:",
+        ["AEB7ABD00CCC0105"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): sweep-evolved 26:",
         // sweep-evolved 8: CASE sweep-evolved 8 IN bfdc4a20ec000000,bff99e728429efb4,3fdeb188f0c3b7d8 2 0 4 SWEEP 1
         // 3f1a36e2eb1c432d 0 0 0 0 SURF Geom_BSplineSurface 0000000000000000 40009724e2ec0000 0000000000000000
         // 4010000000000000 BS 3 14 4 210 2 17 0 0 0 0 UK 0000000000000000x4 40009724e2ec0000x4 VK 0000000000000000x15
@@ -257,7 +257,7 @@ public class GeomFill_SweepNativeTests(ITestOutputHelper output)
         // 4010000000000000 40009724e2ec0000,0000000000000000 40009724e2ec0000,3ff0000000000000
         // 40009724e2ec0000,4000000000000000 40009724e2ec0000,4008000000000000 40009724e2ec0000,4010000000000000 ER
         // 0000000000000000 0000000000000000
-        ["944E7C2B92512805"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): sweep-evolved 8:",
+        ["944E7C2B92512805"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): sweep-evolved 8:",
     };
 
     public static IEnumerable<object[]> KindNames() => SweepRecordingCases.Kinds.Select(k => new object[] { k.Name });

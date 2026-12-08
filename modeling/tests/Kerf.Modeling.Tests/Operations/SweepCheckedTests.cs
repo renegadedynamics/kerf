@@ -1,6 +1,6 @@
-// A sweep's result is checked for folding or crossing itself (kernel decision 10207), a shell's too: a circle of radius 4.5
+// A sweep's result is checked for folding or crossing itself (kernel decision 2866), a shell's too: a circle of radius 4.5
 // swept round a bend of radius 3 came back a valid solid of exactly the Pappus volume, 599.58, though it passes through
-// itself, and its shell unchecked. Also the 2D chamfers longer than their edges (decision 10208) and the multi-section
+// itself, and its shell unchecked. Also the 2D chamfers longer than their edges (decision 2867) and the multi-section
 // sweep made a shell.
 using static Kerf.Modeling.Operations;
 

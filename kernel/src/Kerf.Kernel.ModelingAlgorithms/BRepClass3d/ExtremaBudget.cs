@@ -1,11 +1,11 @@
-// Kerf: the process's budget of sample-grid nodes kept by solid explorers (not a port of an OCCT file; decision 6301).
+// Kerf: the process's budget of sample-grid nodes kept by solid explorers (not a port of an OCCT file; decision 2745).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 namespace Kerf.Engine.Classification;
 
 /// <summary>
 /// The nodes of the point-surface extrema's sample grids that solid explorers keep for their faces' next points
-/// (<see cref="SolidExplorer"/>, decision 6301), counted across every explorer, with the most they may hold together. An
+/// (<see cref="SolidExplorer"/>, decision 2745), counted across every explorer, with the most they may hold together. An
 /// explorer takes nodes for a grid before it keeps it, and keeps it only if they fit; one that doesn't fit is made again for
 /// each point, as before, so the budget changes only what is kept, never a result.
 /// </summary>

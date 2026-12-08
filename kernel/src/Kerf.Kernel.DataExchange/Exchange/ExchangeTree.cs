@@ -29,7 +29,7 @@ internal static class ExchangeTree
 
     /// <summary>
     /// A warning that a mesh writer wrote nothing of a part, as it has no faces to mesh (a wire, an edge, a line):
-    /// <c>exchange.part-not-written</c> (decision 5202), naming the part.
+    /// <c>exchange.part-not-written</c> (decision 2743), naming the part.
     /// </summary>
     public static DiagnosticCode PartNotWritten { get; } = new("exchange.part-not-written");
 
@@ -44,12 +44,12 @@ internal static class ExchangeTree
 
     /// <summary>
     /// The failure of a writer given a coordinate past <see cref="Stl.MaxCoordinate"/> once in the file's unit
-    /// (<paramref name="scale"/> from the model's): <c>exchange.out-of-range</c> (decision 4805), with the mesh's
+    /// (<paramref name="scale"/> from the model's): <c>exchange.out-of-range</c> (decision 2816), with the mesh's
     /// <c>point</c> (from 0) and the <c>limit</c>; null where every number fits. A file holds single precision (STL, 3MF,
     /// glTF), whose range ends at about 3.4e38, past which a number is written as infinity; and Kerf's readers refuse a
     /// corner past the limit, so no writer writes a file Kerf would refuse. A shape part is judged by its bounding box
     /// where that is known, or is an enclosure within the limit; otherwise by its points meshed as the writer meshes it,
-    /// with <paramref name="meshing"/>, as a box that isn't known is no figure to judge by (decision 5054: a damaged part's box
+    /// with <paramref name="meshing"/>, as a box that isn't known is no figure to judge by (decision 2682: a damaged part's box
     /// is the whole space, and was refused as reaching infinity though its mesh fits); its meshing's failure where it can't
     /// be meshed. A part judged by its mesh adds the box's reason to <paramref name="warnings"/>, naming the part
     /// (<c>measurement.box-fallback</c>: a damaged face, say), so the file's result says the part couldn't be bounded;
@@ -105,7 +105,7 @@ internal static class ExchangeTree
 
                 // Written, but not in silence: the box's reason says the part couldn't be bounded (a damaged face,
                 // which may also have no triangles: the writer's meshing says so). Its meshing's other warnings are the
-                // writer's own to give, as it meshes the part again with the same options. A measured box (decision 5501) past the
+                // writer's own to give, as it meshes the part again with the same options. A measured box (decision 2798) past the
                 // limit is judged by the mesh as an enclosure is, but it is a size to within its tolerance, so
                 // there is no unknown box to say
                 if (checkedBox.Reason is { } reason && checkedBox.Kind != Kerf.Geometry.ShapeBoxKind.Measured)
@@ -166,7 +166,7 @@ internal static class ExchangeTree
     }
 
     /// <summary>Whether meshing a part for a writer stopped at a limit: the mesh's size, or a face refused (decision 1942); or
-    /// failed, as no face of the part could be meshed (decision 5201).</summary>
+    /// failed, as no face of the part could be meshed (decision 2742).</summary>
     internal static bool IsMeshRefused(Exception e) => e is MeshTooLargeException or MeshFaceRefusedException or PartNotMeshedException;
 
     /// <summary>The error of a writer whose meshing of a part stopped (<see cref="IsMeshRefused"/>): the part's meshing
@@ -175,7 +175,7 @@ internal static class ExchangeTree
         e is PartNotMeshedException failed ? failed.Error : Diagnostic.Error(WriteFailed, e.Message);
 
     // No face of a part could be meshed, so it would be written as nothing: its writer fails with the mesher's error, as
-    // Mesher.Mesh and the STL writer do (decision 5201)
+    // Mesher.Mesh and the STL writer do (decision 2742)
     private sealed class PartNotMeshedException(Diagnostic error) : Exception(error.Message)
     {
         public Diagnostic Error { get; } = error;
@@ -183,7 +183,7 @@ internal static class ExchangeTree
 
     /// <summary>
     /// The warning (<see cref="PartNotWritten"/>) for a part a mesh writer writes nothing of, as it has no faces, though it
-    /// has edges or vertices; null for a part with faces, or with nothing (decision 5202). Kerf's mesh writers write faces'
+    /// has edges or vertices; null for a part with faces, or with nothing (decision 2743). Kerf's mesh writers write faces'
     /// triangles only, though glTF and OBJ can hold lines.
     /// </summary>
     internal static Diagnostic? NothingWritten(in Shape shape, string? name)
@@ -250,8 +250,8 @@ internal static class ExchangeTree
     /// XCAF's AddShape shares a compound's equal shapes), so a part placed many times is written once. Parts of one
     /// shape with other names or colours get copies of it: STEP's writer maps shapes to products. With
     /// <paramref name="mesh"/>, each part's shape is meshed first (the mesh formats), as drawn, its own rigid placement
-    /// left to its instance (decision 4701); a mesh part is written as one face holding its triangles on its points, in
-    /// its order (decision 4801). A part whose faces are meshed further from their surfaces than the deflection adds a
+    /// left to its instance (decision 2704); a mesh part is written as one face holding its triangles on its points, in
+    /// its order (decision 2812). A part whose faces are meshed further from their surfaces than the deflection adds a
     /// warning to <paramref name="warnings"/> (<c>meshing.deflection-exceeded</c>, decision 2071), and one with faces
     /// that couldn't be meshed, so the file lacks them, <c>meshing.faces-not-meshed</c>, as the mesher and the STL writer
     /// say.
@@ -281,7 +281,7 @@ internal static class ExchangeTree
         if (node.Mesh is { } triangles)
         {
             // One face holding the triangles on the points, so a mesh closed by its points' indices is closed by their
-            // indices in the file (decision 4701), its points and triangles in its order (decision 4801)
+            // indices in the file (decision 2704), its points and triangles in its order (decision 2812)
             Face face = triangles.MeshOnlyFace();
             face.TShape()!.FreezeGraph();
             part = face;
@@ -289,7 +289,7 @@ internal static class ExchangeTree
         else if (part is { } shape && mesh is not null)
         {
             ToolParameters parameters = mesh.ToEngine();
-            // Meshed as drawn, its own rigid placement its instance's (decision 4701): the same triangles wherever it is
+            // Meshed as drawn, its own rigid placement its instance's (decision 2704): the same triangles wherever it is
             Placement own = shape.Placement;
             bool rigid = !own.IsIdentity && Math.Abs(own.Transformation.ScaleFactor) == 1.0;
             Shape meshed = IncrementalMesh.Meshed(rigid ? shape.Located(new Placement()) : shape, parameters, out _, out ImmutableArray<ExceededFace> exceeded,
@@ -311,7 +311,7 @@ internal static class ExchangeTree
             if ((status & (int)Engine.Meshing.Model.StatusModel.Failure) != 0)
             {
                 // No face of the part holds a triangle of any area: it would be written as nothing, so the writer fails, as
-                // the mesher and STL do (decision 5201). A face not meshed, a step of the mesher said so or not, leaves the
+                // the mesher and STL do (decision 2742). A face not meshed, a step of the mesher said so or not, leaves the
                 // part written with a hole: said, naming the faces, as the mesher says it, so a 3MF, glTF or OBJ of a
                 // damaged part isn't written in silence where its STL is warned of
                 int faces = MeshExtraction.Faces(shape).Count;
@@ -326,7 +326,7 @@ internal static class ExchangeTree
             }
             else if (warnings is not null && NothingWritten(shape, node.Name) is { } nothing)
             {
-                // A part with no faces (a wire, an edge, a line) puts nothing in a mesh file: said (decision 5202)
+                // A part with no faces (a wire, an edge, a line) puts nothing in a mesh file: said (decision 2743)
                 warnings.Add(nothing);
             }
 
@@ -336,7 +336,7 @@ internal static class ExchangeTree
             }
 
             // Edges whose points the writer can't share between their faces leave its file open there: said, as the
-            // mesher says it (decision 4701)
+            // mesher says it (decision 2704)
             if (warnings is not null && SharedPoints.UnsharedOf(meshed) is { Count: > 0 } unshared)
             {
                 warnings.Add(Mesher.UnsharedWarning(rigid ? [.. unshared.Select(e => e.Moved(own))] : unshared, node.Name ?? "a part"));
@@ -384,8 +384,8 @@ internal static class ExchangeTree
     /// whose nodes name instances); coloured by the instance's surface, generic or curve colour, else the product's.
     /// With <paramref name="meshes"/>, parts are meshes (the mesh formats), each its faces' triangles in one
     /// <see cref="TriangleMesh"/>; a triangle with two corners at one node is left out, and said in
-    /// <paramref name="warnings"/> (<c>exchange.triangles-dropped</c>, decision 4803). With <paramref name="share"/>, an
-    /// instance placed in several assemblies gives one node, held by each (decision 7004): the model is the same in value,
+    /// <paramref name="warnings"/> (<c>exchange.triangles-dropped</c>, decision 2814). With <paramref name="share"/>, an
+    /// instance placed in several assemblies gives one node, held by each (decision 2888): the model is the same in value,
     /// built once an instance rather than once a place.
     /// </summary>
     /// <exception cref="InvalidDataException">The tree's assemblies are nested more than <see cref="ModelNode.MaxNesting"/> deep.</exception>
@@ -406,7 +406,7 @@ internal static class ExchangeTree
     /// The nodes <see cref="FromTree"/> makes of <paramref name="tree"/>, each shared product counted at every place it is
     /// placed (as a walk of the model meets them), saturating at <see cref="long.MaxValue"/>; and how deep it nests its
     /// assemblies (a part at the root is 0). The same walk as <see cref="FromTree"/>'s over the same tree, memoised by
-    /// product, so linear in the products and their components (Swarf's request 70, decision 7004).
+    /// product, so linear in the products and their components (Swarf's request 70, decision 2888).
     /// </summary>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static (long Nodes, int Nesting) Measure(Tree tree)

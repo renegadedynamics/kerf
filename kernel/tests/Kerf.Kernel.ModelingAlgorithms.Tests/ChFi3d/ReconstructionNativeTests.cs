@@ -21,7 +21,7 @@ public class ReconstructionNativeTests
     {
         // native's cone face is unorientable for BRepCheck: TopOpeBRepBuild leaves its degenerated edge at the apex
         // whole although the fillet's curve reaches the apex inside it; the reconstruction cuts it there (decision
-        // 10704) and its face is valid. Volume, area, counts, box and history are equal.
+        // 2722) and its face is valid. Volume, area, counts, box and history are equal.
         ["H8"] = ("native's face at the apex is unorientable", ["valid False | True native {FACE:UnorientableShape}"]),
         // a radius larger than the cube: native says done, but its result is degenerate (negative volume, an area of
         // -6e29, B-spline faces of 30 units on a cube of 10); Kerf.Modeling rejects it. Nothing to compare.
@@ -47,7 +47,7 @@ public class ReconstructionNativeTests
         ]),
         // corpus_simple_W4 (Draw's blend/simple W4, a degenerate fillet face, decision 1158) differed in its box alone: the
         // optimal box of native's shape reached 0.04 below its own face, at its surface's bounds; with the face's edges
-        // read both ways (decision 12505, its first round) AdjustFaceBox cuts that side back to them, and the boxes agree
+        // read both ways (decision 2747, its first round) AdjustFaceBox cuts that side back to them, and the boxes agree
         ["corpus_bug32929"] = ("the dump holds shapes not in the input", null),
     };
 

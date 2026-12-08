@@ -7,7 +7,7 @@ namespace Kerf.Modeling.Tests.Exchange;
 using Kerf.Modeling;
 
 /// <summary>
-/// Swarf's request 38: an STL is cut, joined and measured as a solid is (the kernel's decisions 3801 to 3805), and a
+/// Swarf's request 38: an STL is cut, joined and measured as a solid is (the kernel's decisions 2803 to 2807), and a
 /// mesh that bounds no solid is refused saying why, never quietly measured or cut.
 /// </summary>
 public class MeshBooleanTests

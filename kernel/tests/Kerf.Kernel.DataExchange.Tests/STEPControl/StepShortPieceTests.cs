@@ -10,7 +10,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.DataExchange.Tests.STEPControl;
 
 /// <summary>
-/// A STEP edge on a periodic curve too short for the kernel to resolve (decision 12001): the edge builder refuses it, and
+/// A STEP edge on a periodic curve too short for the kernel to resolve (decision 2859): the edge builder refuses it, and
 /// the reader, which then makes the edge from the file's vertices itself, says so with a warning,
 /// <c>construction.piece-too-short</c>, naming the edge.
 /// </summary>

@@ -9,7 +9,7 @@ using static Kerf.Engine.Measurement.Distance.Helicoids;
 namespace Kerf.Engine.Measurement.Distance;
 
 /// <summary>
-/// Kerf (decision 11401): pairs of a thread, answered by the screw that carries their shapes into themselves. Where one of
+/// Kerf (decision 2750): pairs of a thread, answered by the screw that carries their shapes into themselves. Where one of
 /// the pair is a ruled helicoid face or a helix edge (<see cref="Helicoids"/>), both are taken as strips of its screw: a
 /// helicoid face of the same screw, a helix, an edge on such a face, a coaxial cylinder's face, a coaxial circle, a line in
 /// a meridian. The strips' least distance is proved (<see cref="Helicoids.Nearest"/>); where the nearest pair of two faces
@@ -20,7 +20,7 @@ namespace Kerf.Engine.Measurement.Distance;
 /// turned through every angle is the same along each screw path, so its gradient (a unit vector) is square to the path,
 /// and seen in the meridian, as (radius, height less rise), it has no stationary point where it is positive; such a face
 /// maps onto the meridian with a Jacobian that doesn't vanish, so where the strip doesn't meet the face its least over the
-/// face is on the face's edges. That it doesn't meet the face is proved, not assumed (the review of 11401 found the bound
+/// face is on the face's edges. That it doesn't meet the face is proved, not assumed (the review of 2750 found the bound
 /// false where the strip crossed a plane inside it): the whole strip meets the face's surface in one arc (each profile
 /// point reaches the plane's height, or the cone's radius, at one angle), which enters the face only across an edge, which
 /// the edges' bounds would show, or from an end inside it, which is classified. Where it may meet, the bound is nothing.
@@ -33,7 +33,7 @@ internal static partial class PairNearest
 
     // A plane square to the axis (Plane, at height H on it) or a coaxial cone (radius R0 + v Sine at height H + v Rise along
     // the axis, v in [V0, V1]), its face's element and its edges' strips, each with how far the face's own boundary along it
-    // may be from its curve (EdgeGaps.Band, decision 11601)
+    // may be from its curve (EdgeGaps.Band, decision 2949)
     private sealed record Round(Element Element, List<(Strip Strip, double Band)> Edges, Plane3D? Plane, Cone3D? Cone, double H, double R0, double Sine, double Rise,
                                 double V0, double V1, double Misaligned);
 
@@ -142,13 +142,13 @@ internal static partial class PairNearest
         // The strips' least is the pair's to within the proof, and no pair is nearer than it. Each strip holds its shape's
         // whole region (a face's over its parameters' box, which holds its pcurves; an edge's within its curve's proved
         // distance from it), and a round face's bound has its edges' gaps taken off: so the bound is the faces' own, not
-        // their edges' curves', and their gaps aren't added again (decision 11601)
+        // their edges' curves', and their gaps aren't added again (decision 2949)
         return new Outcome(fa, fb, best, true, best, Floor: Bound.Of(floor), Whole: true);
     }
 
     /// <summary>
     /// The pair's screw outcome where it proves the pair; else, where one of them is a thread's shape, the search's, proved
-    /// to the higher of the screw's bound and what the search's own bounds proved, in place of its share (decisions 11401, 11403);
+    /// to the higher of the screw's bound and what the search's own bounds proved, in place of its share (decisions 2750, 2752);
     /// null where neither is a thread's shape.
     /// </summary>
     private static Outcome? WithScrew(Element ea, Element eb, in Shape a, in Shape b, double limit, double tolerance, Func<Outcome> search)
@@ -163,7 +163,7 @@ internal static partial class PairNearest
             return null;
         }
 
-        // The higher of the screw's bound and the search's own, each a floor over the pair (decision 11901); a search not
+        // The higher of the screw's bound and the search's own, each a floor over the pair (decision 2852); a search not
         // proven contributes its lower bound, not a floor
         Outcome found = search();
         if (found.Proven)
@@ -209,7 +209,7 @@ internal static partial class PairNearest
     private static bool Rises(in Screw screw) => Math.Abs(screw.C) > 1e-6;
 
     /// <summary>
-    /// A bound below a point's distance from an edge where the edge is a helix or lies on a helicoid face (decision 11401),
+    /// A bound below a point's distance from an edge where the edge is a helix or lies on a helicoid face (decision 2750),
     /// for pairs no further than <paramref name="limit"/>; null where it isn't.
     /// </summary>
     public static double? ScrewFloor(in Point3D point, in Edge edge, double limit)
@@ -371,7 +371,7 @@ internal static partial class PairNearest
         return round;
     }
 
-    // A bound below a round face's distance from a strip (decision 11401, as its review amended): its edges' against the
+    // A bound below a round face's distance from a strip (decision 2750, as its review amended): its edges' against the
     // strip turned through every angle, where the whole strip is proved not to meet the face; nothing where it may. Null
     // where a strips' search ran out
     private static double? RoundFloor(Round round, Strip strip, in Screw screw, double limit)
@@ -396,7 +396,7 @@ internal static partial class PairNearest
             // across an edge meets it, within the edge's deviation. Measured, the path's furthest from the helix is 1.87
             // times the misalignment (200,000 random tilts, radii and rises). The face itself is bounded by its pcurves,
             // which is where ArcEnters classifies, and an arc that enters across its boundary crosses the pcurves' points,
-            // which lie within the edge's band (its tolerance, or the gap proved less, decision 11601) of its curve: so the
+            // which lie within the edge's band (its tolerance, or the gap proved less, decision 2949) of its curve: so the
             // band is added too, both to what may touch and to what the edges bound (the review of K-30 found the arc
             // crossing a sliver of a sector whose edges' curves were its pcurves turned by ε, the bound 5.3e-6 for 0).
             // A coaxial circle's band of heights is exact here: against a whole strip a point's distance depends only on

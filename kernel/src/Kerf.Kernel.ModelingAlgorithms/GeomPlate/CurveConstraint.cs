@@ -286,7 +286,7 @@ internal class CurveConstraint : Transient
             Curve2d appr = new Curve2d(_hCurve2d, _hCurve2d.FirstParameter(), _hCurve2d.LastParameter(),
                                                      _tolU, _tolV, continuity, maxDegree, maxSeg);
             c2d = appr.Curve();
-            // Kerf (decision 11306): kept whatever its error, as OCCT does (a projection has no exact form); past its
+            // Kerf (decision 2797): kept whatever its error, as OCCT does (a projection has no exact form); past its
             // tolerances in the surface's parameters, measured, the operation says so: the coordinate further past its own, its
             // error and tolerance in the surface's parameters
             if (c2d is not null && !appr.IsWithin)

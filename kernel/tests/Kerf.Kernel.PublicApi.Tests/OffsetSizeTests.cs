@@ -7,7 +7,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// The offset's size check (decisions 1918 and 12101): a result is refused as reaching too far only by a box that encloses
+/// The offset's size check (decisions 1918 and 2826): a result is refused as reaching too far only by a box that encloses
 /// it, refined past its loose box where that is proved, so a right shell whose loose box is loose passes and one that truly
 /// reaches too far is refused, however its box was found.
 /// </summary>

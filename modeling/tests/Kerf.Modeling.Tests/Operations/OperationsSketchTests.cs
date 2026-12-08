@@ -123,7 +123,7 @@ public class OperationsSketchTests
         var positive = FullRound(trap.Edges().OrderBy(ShapeKey.Length)[0], trap).Value;
         var negative = FullRound(trap.Edges().OrderBy(ShapeKey.Length)[0], trap, invert: true).Value;
         Assert.True(negative.SingleFace().Area < positive.SingleFace().Area);
-        // The exact circle's (FullRoundTests.A_rounded_trapezoids_area_is_exact works them out, decision 11701), where
+        // The exact circle's (FullRoundTests.A_rounded_trapezoids_area_is_exact works them out, decision 2749), where
         // build123d's, from scipy's Voronoi circle, are 0.35458548403442275 and 0.3052168041379631
         Check.AlmostEqual(0.3545851493189132, positive.Area, 12);
         Check.AlmostEqual(0.30477383181531514, negative.Area, 12);

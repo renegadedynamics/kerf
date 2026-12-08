@@ -32,7 +32,7 @@ public class PlainValueSelectorTests
     [Fact]
     public void AMeasureAShapeLacksSaysSo()
     {
-        // The layer's failure, with a code naming the shape (decision 4102), where it was a plain InvalidOperationException
+        // The layer's failure, with a code naming the shape (decision 2828), where it was a plain InvalidOperationException
         var e = Assert.Throws<ModelingException>(() => Part.Vertices().OrderBy(ShapeKey.Length));
         Assert.Contains("has no length", e.Message);
         Assert.Equal(ModelingDiagnostics.NotMeasurable, e.Error.Code);

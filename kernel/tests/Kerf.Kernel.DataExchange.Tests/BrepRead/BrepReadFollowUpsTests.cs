@@ -7,7 +7,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.DataExchange.Tests.BrepRead;
 
 /// <summary>
-/// The BREP read's follow-ups for Swarf's FreeCAD reader (decisions 6201 to 6205): the sub-shapes a table of shapes lists
+/// The BREP read's follow-ups for Swarf's FreeCAD reader (decisions 2687 to 2691): the sub-shapes a table of shapes lists
 /// are counted as it is read and refused past <see cref="ReadLimits.MaxSubShapes"/>, with Cancel heard inside one entry;
 /// a budget shared between reads bounds them together and says what each counted; a scaled root is said; nothing is
 /// written to the console.
@@ -34,7 +34,7 @@ public class BrepReadFollowUpsTests
         return (budget.PlacementItemsUsed, budget.WalkStepsUsed, budget.SubShapesUsed);
     }
 
-    // ---- The sub-shapes a table lists (decision 6201) ----
+    // ---- The sub-shapes a table lists (decision 2687) ----
 
     [Fact]
     public void A_box_lists_its_sub_shapes_once_each_and_reads_at_that_limit_in_text_and_binary()
@@ -106,7 +106,7 @@ public class BrepReadFollowUpsTests
     public void A_reference_whose_orientation_isnt_OCCTs_is_refused_as_binary_refuses_it(char orientation, bool reads)
     {
         // Swarf's FreeCAD review 8: "x25 0" read as a forward reference without a word; OCCT writes only + - i e
-        // (decision 6206)
+        // (decision 2692)
         string box = HostileBrep.Box();
         string text = HostileBrep.Root(box, orientation + "1 0");
         Result<Shape> read = Read(text);
@@ -118,7 +118,7 @@ public class BrepReadFollowUpsTests
         }
     }
 
-    // ---- A budget shared between reads (decision 6202) ----
+    // ---- A budget shared between reads (decision 2688) ----
 
     [Fact]
     public void A_budget_reports_what_each_read_counted_exactly_as_the_limits_count_it()
@@ -162,7 +162,7 @@ public class BrepReadFollowUpsTests
         Result<Shape> own = Read(box, new ReadLimits { MaxSubShapes = 5 }, roomy);
         Assert.Contains("(ReadLimits.MaxSubShapes)", own.Error!.Message, StringComparison.Ordinal);
         Assert.Null(roomy.Exceeded);
-        // the refused name isn't built, nor charged (decision 6202)
+        // the refused name isn't built, nor charged (decision 2688)
         Assert.Equal(5, roomy.SubShapesUsed);
     }
 
@@ -242,7 +242,7 @@ public class BrepReadFollowUpsTests
         Assert.ThrowsAny<ArgumentOutOfRangeException>(() => new BrepBudget(-1, 0, 0));
     }
 
-    // ---- A scaled root (decision 6205) ----
+    // ---- A scaled root (decision 2691) ----
 
     [Fact]
     public void A_scaled_root_is_read_with_a_warning_giving_its_scale()
@@ -271,7 +271,7 @@ public class BrepReadFollowUpsTests
         Assert.Equal(2.0, scale);
     }
 
-    // ---- Nothing written to the console (decision 6204) ----
+    // ---- Nothing written to the console (decision 2690) ----
 
     [Theory]
     [InlineData("geometry")]

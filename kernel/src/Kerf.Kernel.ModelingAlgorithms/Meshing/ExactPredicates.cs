@@ -5,7 +5,7 @@ using System.Numerics;
 namespace Kerf.Meshing;
 
 /// <summary>
-/// The signs of the orientation determinants, exact on doubles (decision 3803): a mesh's checks decide whether two
+/// The signs of the orientation determinants, exact on doubles (decision 2805): a mesh's checks decide whether two
 /// triangles touch, and a sign read wrong there makes a crossing mesh look sound or a sound one look crossed. Each sign
 /// is first taken in floating point and kept where it is past Shewchuk's error bound for that sum (his
 /// <c>orient2d</c>/<c>orient3d</c> stage A bounds, which allow for the rounding of the differences too); otherwise it is

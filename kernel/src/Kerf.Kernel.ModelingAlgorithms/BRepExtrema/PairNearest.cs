@@ -13,7 +13,7 @@ using Kerf.Topology;
 namespace Kerf.Engine.Measurement.Distance;
 
 /// <summary>
-/// Kerf (decision 10701): the nearest points of two edges or faces (edge–edge, edge–face, face–face), looked for over both
+/// Kerf (decision 2719): the nearest points of two edges or faces (edge–edge, edge–face, face–face), looked for over both
 /// shapes' parameters by branch and bound, as <see cref="FaceNearest"/> does for a point, so that a pair of basins OCCT's
 /// sampled extrema step over (Extrema_GenExtSS, Extrema_GenExtCS, Extrema_GenExtCC) is found, and what can't be searched
 /// is known.
@@ -47,20 +47,20 @@ internal static partial class PairNearest
     /// What the search found: a pair nearer than the limit by more than the tolerance, if any, and whether none nearer
     /// than it is left; where not, <see cref="Lower"/> is a bound below the distance of every pair left unsearched.
     /// <see cref="CoversA"/> (<see cref="CoversB"/>): the proof holds for every point of the first (second) shape, its
-    /// boundary too, not only for those inside it, whose boundary's pairs are measured apart (decision 10711).
+    /// boundary too, not only for those inside it, whose boundary's pairs are measured apart (decision 2729).
     /// <see cref="Floor"/>: the least distance the outcome proves every pair inside both shapes that could be the nearest
-    /// no nearer than, its boundaries' pairs being measured apart (decision 11901): a search's least bound over the boxes it
+    /// no nearer than, its boundaries' pairs being measured apart (decision 2852): a search's least bound over the boxes it
     /// set aside or left, a closed form's figure; NaN where it proves none, the search's share then standing (decision
-    /// 10703). It holds whatever the limit, and may be above <see cref="Distance"/>. <see cref="Whole"/>: the proof holds over both faces' own
+    /// 2721). It holds whatever the limit, and may be above <see cref="Distance"/>. <see cref="Whole"/>: the proof holds over both faces' own
     /// regions, bounded by their pcurves, without taking their boundaries to be their edges' curves (the screw's strips
     /// over the faces' parameters, and its round faces with their edges' gaps taken off), so their edges' gaps from their
-    /// pcurves aren't added for this pair (decision 11601).
+    /// pcurves aren't added for this pair (decision 2949).
     /// </summary>
     internal readonly record struct Outcome(Foot? OnA, Foot? OnB, double Distance, bool Proven, double Lower, bool CoversA = false,
                                             bool CoversB = false, Bound Floor = default, bool Whole = false);
 
     /// <summary>
-    /// What an outcome proves no pair inside both shapes nearer than (decision 11901, as its review amended): a bound, or
+    /// What an outcome proves no pair inside both shapes nearer than (decision 2852, as its review amended): a bound, or
     /// none. Its figure is read only through <see cref="Read"/>, which gives nothing for an outcome that isn't proven, so
     /// no figure a search couldn't settle reaches the proved floor, alone or combined with another outcome's.
     /// </summary>
@@ -79,7 +79,7 @@ internal static partial class PairNearest
 
         /// <summary>
         /// The floor a proven outcome proves: its bound, or where it shows none its distance less the search's share
-        /// (decision 10703); NaN for an outcome that isn't proven, whatever its bound says.
+        /// (decision 2721); NaN for an outcome that isn't proven, whatever its bound says.
         /// </summary>
         public static double Read(in Outcome outcome, double tolerance) =>
             !outcome.Proven ? double.NaN
@@ -88,13 +88,13 @@ internal static partial class PairNearest
     }
 
     /// <summary>
-    /// The floor a proven outcome proves (decision 11901): its own, or, where it shows none, its distance less the search's
-    /// share (decision 10703).
+    /// The floor a proven outcome proves (decision 2852): its own, or, where it shows none, its distance less the search's
+    /// share (decision 2721).
     /// </summary>
     internal static double FloorOf(in Outcome outcome, double tolerance) => Bound.Read(outcome, tolerance);
 
     /// <summary>
-    /// Two edges' curves searched over both their parameters, without the closed forms first (decision 11902): for two
+    /// Two edges' curves searched over both their parameters, without the closed forms first (decision 2853): for two
     /// circles OCCT's extrema find by an iteration, whose result nothing bounds. Their derivatives' bounds are the circles'
     /// closed forms. Null where a curve can't be bounded.
     /// </summary>
@@ -112,7 +112,7 @@ internal static partial class PairNearest
     }
 
     /// <summary>
-    /// The boxes of a face's pcurves that the outside test reads (decision 11905), or null where it doesn't decide the face:
+    /// The boxes of a face's pcurves that the outside test reads (decision 2856), or null where it doesn't decide the face:
     /// for the tests, which check every point of every pcurve is in one.
     /// </summary>
     internal static IReadOnlyList<(double U0, double U1, double V0, double V1)>? TrimBoxes(in Shape face) =>
@@ -122,7 +122,7 @@ internal static partial class PairNearest
     private const int PointBudget = 4000;
 
     /// <summary>
-    /// A point's distance from an edge, searched along the edge's run (decision 11902): the nearest foot found nearer than
+    /// A point's distance from an edge, searched along the edge's run (decision 2853): the nearest foot found nearer than
     /// <paramref name="limit"/> by more than the tolerance (refined by Newton's method within the run), if any, and the least
     /// bound of the run's boxes, which no point of the edge is nearer than. A box is no nearer than the root of its middle's
     /// squared distance less its slope and its second derivative's bound allow, |C − p|² ≥ g − |g′| h − (S₁² + R S₂) h² with
@@ -225,7 +225,7 @@ internal static partial class PairNearest
         }
     }
 
-    // The boxes a tightening may divide besides as many as the settling took (decision 11903)
+    // The boxes a tightening may divide besides as many as the settling took (decision 2854)
     private const int TightenBudget = 256;
 
     // The most boxes one search divides the pair into: more for two curves, whose boxes are cheap and whose distance is
@@ -234,11 +234,11 @@ internal static partial class PairNearest
 
     // The share of the distance within which a pair is proved the least, besides the tolerance: a distance reached all
     // along a curve (a peg in its offset hole) is proved in boxes about as long as the root of this share, not the
-    // tolerance's (decision 10703)
+    // tolerance's (decision 2721)
     internal const double Share = 1e-3;
 
     /// <summary>
-    /// Whether OCCT's extrema for the pair are its own closed forms, complete (decision 10708): two planes
+    /// Whether OCCT's extrema for the pair are its own closed forms, complete (decision 2726): two planes
     /// (Extrema_ExtElSS); a line or a circle against a plane, a cylinder or a sphere (Extrema_ExtElCS); two lines or circles
     /// (Extrema_ExtElC). Every other pair is answered exactly (PairExact) or searched.
     /// </summary>
@@ -259,7 +259,7 @@ internal static partial class PairNearest
     }
 
     /// <summary>
-    /// Kerf (decision 11305, as the review of it amended): of the pairs <see cref="IsLeft"/> leaves to OCCT, those whose
+    /// Kerf (decision 2795, as the review of it amended): of the pairs <see cref="IsLeft"/> leaves to OCCT, those whose
     /// extrema OCCT finds by an iteration, not a closed form: two circles neither coplanar nor coaxial (Extrema_ExtCC's
     /// iterative solver), proved only to the search's share, as nothing bounds how near the iteration came.
     /// </summary>
@@ -311,7 +311,7 @@ internal static partial class PairNearest
                 return new Outcome(null, null, limit, false, Math.Max(0.0, boxDistance));
             }
 
-            // A thread's pair by its screw, where one of them is a helicoid or a helix (decision 11401); else as before
+            // A thread's pair by its screw, where one of them is a helicoid or a helix (decision 2750); else as before
             Shape sa = a, sb = b;
             return WithScrew(ea, eb, sa, sb, limit, tolerance, () => Searched(ea, eb, sa, sb, limit, tolerance, ref search)) ?? Searched(ea, eb, sa, sb, limit, tolerance, ref search);
         }
@@ -327,7 +327,7 @@ internal static partial class PairNearest
     // claim, no pair nearer than its distance less the share, relies on, as a box that slopes all across is set aside
     // unbounded, its pairs' nearest being on a boundary. An outcome's Floor doesn't rely on it: it bounds the pairs inside
     // both, and the boundaries' pairs are measured apart, each with its own floor in DistanceSS's proved floor (decision
-    // 11901). Checked where it can be cheaply, in debug builds: the boundary's distance is no more than any two vertices'
+    // 2852). Checked where it can be cheaply, in debug builds: the boundary's distance is no more than any two vertices'
     // (DistanceShapeShape measures those first), within the tolerance a distance is kept to
     [System.Diagnostics.Conditional("DEBUG")]
     private static void AssertLimit(in Shape a, in Shape b, double limit, double tolerance)
@@ -351,7 +351,7 @@ internal static partial class PairNearest
     // The pair by closed forms where it has one, else searched over both shapes' parameters
     private static Outcome Searched(Element ea, Element eb, in Shape a, in Shape b, double limit, double tolerance, ref State? search)
     {
-        // A closed form, where the pair has one (decision 10708)
+        // A closed form, where the pair has one (decision 2726)
         if (Exact(ea, eb, a, b, limit, tolerance) is { } exact)
         {
             return exact;
@@ -775,7 +775,7 @@ internal static partial class PairNearest
             return Classify(cu, cv);
         }
 
-        // Decision 11901, as its review amended: whether a box of the face's parameters is wholly outside it, known without
+        // Decision 2852, as its review amended: whether a box of the face's parameters is wholly outside it, known without
         // the search's limit: no piece of any edge's pcurve meets the box (each piece's box from its curve's bounds, the
         // poles' hull for a B-spline), so the box is wholly in or wholly out, and its centre says which. A face whose
         // pcurves can't all be had isn't decided
@@ -804,7 +804,7 @@ internal static partial class PairNearest
         internal IReadOnlyList<(double U0, double U1, double V0, double V1)>? TrimBoxes => _trims ??= Trims();
 
         // The boxes of the face's pcurves, each edge's in sixteen pieces, enlarged by a little more than their rounding;
-        // null where an edge has no pcurve on the face, or one whose box isn't proved (decision 11905, round 3)
+        // null where an edge has no pcurve on the face, or one whose box isn't proved (decision 2856, round 3)
         private List<(double U0, double U1, double V0, double V1)>? Trims()
         {
             if (_noTrims)
@@ -824,7 +824,7 @@ internal static partial class PairNearest
                 for (int i = 0; i < 16; i++)
                 {
                     var box = new Kerf.Engine.Geometry.Bounds.Box2d();
-                    // The bounds' own word whether the box is proved, not a list of kinds kept here (decision 11906): a box
+                    // The bounds' own word whether the box is proved, not a list of kinds kept here (decision 2857): a box
                     // from samples anywhere in the chain leaves the face undecided
                     Kerf.Engine.Geometry.Bounds.Add2dCurve.Add(curve, first + (last - first) * i / 16, first + (last - first) * (i + 1) / 16, 0, ref box, out bool proved);
                     if (box.IsVoid || !proved)
@@ -927,11 +927,11 @@ internal static partial class PairNearest
         public double Unsettled = double.PositiveInfinity;
         public Foot? FoundA, FoundB;
 
-        // The least bound of the boxes set aside by it (decision 11403): those set aside as holding no nearest pair inside
+        // The least bound of the boxes set aside by it (decision 2752): those set aside as holding no nearest pair inside
         // both (sloping, apart, outside) need none, their pairs' nearest being a boundary's, measured apart
         private double _setAside = double.PositiveInfinity;
 
-        /// <summary>The least distance the search proved its pairs inside both shapes no nearer than (decision 11901): its
+        /// <summary>The least distance the search proved its pairs inside both shapes no nearer than (decision 2852): its
         /// boxes' bounds where it set them aside by them, and what it left; the boxes set aside as holding no nearest pair
         /// inside both need none. Infinity where every box was of those.</summary>
         public double Floor => Math.Max(0, Math.Min(_setAside, Unsettled));
@@ -942,7 +942,7 @@ internal static partial class PairNearest
             boxes.Enqueue((new Box(a.U0, a.U1, a.V0, a.V1, default, double.NaN), new Box(b.U0, b.U1, b.V0, b.V1, default, double.NaN)), 0.0);
             if (Divide(boxes, tightening: false, a.IsFace || b.IsFace ? Budget : CurvesBudget) && _shift == 0)
             {
-                // Decision 11903: settled to the share, the boxes set aside within the tolerance of the nearest found are
+                // Decision 2854: settled to the share, the boxes set aside within the tolerance of the nearest found are
                 // divided further, with those still queued, for what that proves, within a budget of as many boxes as
                 // the settling took (and some). Nothing nearer is looked for, so the distance found stands; where
                 // the budget runs out, the boxes left bound the floor as they are
@@ -983,7 +983,7 @@ internal static partial class PairNearest
 
         // Divides the queued box pairs until the least left is within the proof of the nearest found (true), or the budget
         // runs out or a bound fails (false). Tightening, the proof is the tolerance, nothing nearer is looked for, and what
-        // isn't settled is left with its bound, not unsettled: the outcome's proof is the settling's (decision 11903)
+        // isn't settled is left with its bound, not unsettled: the outcome's proof is the settling's (decision 2854)
         private bool Divide(PriorityQueue<(Box A, Box B), double> boxes, bool tightening, int budget)
         {
             Span<double> m = stackalloc double[16];
@@ -1149,7 +1149,7 @@ internal static partial class PairNearest
                 }
 
                 // A box wholly outside its face holds no point of it: known from the face's pcurves, not from the limit, so the
-                // floor needs nothing of the limit (decision 11901, as its review amended). It was the limit's contract that
+                // floor needs nothing of the limit (decision 2852, as its review amended). It was the limit's contract that
                 // let any box whose pairs are all nearer than the nearest found be taken as wholly in or out
                 if (_shift == 0 && far < Best
                     && (a.WhollyOut(ba.U0, ba.U1, ba.V0, ba.V1, ba.CU, ba.CV) || b.WhollyOut(bb.U0, bb.U1, bb.V0, bb.V1, bb.CU, bb.CV)))
@@ -1715,7 +1715,7 @@ internal static partial class PairNearest
             double r = ball.Radius;
             // The point search takes a trimmed face's boundary to be no nearer than its limit, here limit + r: true of a
             // boundary point outside the ball (its distance from the sphere, at least limit, plus r), so each edge must be
-            // outside it: proved by its box, or else by the centre's distance from the edge (decision 10714); a face that is
+            // outside it: proved by its box, or else by the centre's distance from the edge (decision 2732); a face that is
             // its whole parameters' box isn't classified
             var box = new Kerf.Engine.Geometry.Bounds.Box();
             Bounds.Add(other, ref box, useTriangulation: false);
@@ -1763,7 +1763,7 @@ internal static partial class PairNearest
             lower = Math.Max(0, Math.Min(lower, best));
             // The point search proves no point inside the face nearer the centre than its nearest (or its limit) by more than
             // the tolerance, and every point of the sphere is r from the centre: the pair is proved to the tolerance, not the
-            // share (decision 11902)
+            // share (decision 2853)
             double floor = near.Proven ? Math.Max(0, (near.Nearest?.Distance ?? limit + r) - tolerance - r) : lower;
             // A whole sphere's every point is r from its centre: its seam and poles are covered as its inside is
             return sphereFirst ? new Outcome(onSphere, onOther, best, proven, lower, CoversA: proven, Floor: proven ? Bound.Of(floor) : Bound.None)
@@ -1960,7 +1960,7 @@ internal static partial class PairNearest
                 return null;
             }
 
-            // What the boxes were proved no nearer than (decision 11901)
+            // What the boxes were proved no nearer than (decision 2852)
             double floor = Math.Max(0, Math.Min(setAside, unsettled));
             return planeFirst ? new Outcome(onPlane, onOther, best, true, best, Floor: Bound.Of(floor))
                               : new Outcome(onOther, onPlane, best, true, best, Floor: Bound.Of(floor));

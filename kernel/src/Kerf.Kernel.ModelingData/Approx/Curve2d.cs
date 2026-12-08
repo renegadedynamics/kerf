@@ -150,7 +150,7 @@ internal sealed class Curve2d
             NCollection_HArray1<int> mults = approx.Multiplicities()!;
             int degree = approx.Degree();
             _curve = new BSplineCurve2D(poles2d, knots.Array1(), mults.Array1(), degree);
-            // Kerf (decision 11306): each coordinate's deviation proved; AdvApprox's own figure isn't read
+            // Kerf (decision 2797): each coordinate's deviation proved; AdvApprox's own figure isn't read
             var (proofU, proofV) = global::Kerf.Engine.Geometry.Conversion.FitDeviation.OfCoordinates(c2D, _curve, tolU, tolV);
             _maxError2dU = proofU.Upper;
             _maxError2dV = proofV.Upper;
@@ -161,7 +161,7 @@ internal sealed class Curve2d
     public bool HasResult => _hasResult;
 
     /// <summary>
-    /// Kerf (decision 11306): whether there is an approximation proved within the tolerances asked in U and V (its proved
+    /// Kerf (decision 2797): whether there is an approximation proved within the tolerances asked in U and V (its proved
     /// bounds <see cref="MaxError2dU"/> and <see cref="MaxError2dV"/> within them). AdvApprox's "done", which OCCT's callers read as that, is given when it stops cutting,
     /// within or not (an offset curve asked for 1e-7 came back done 0.238 off), so it isn't offered.
     /// </summary>
@@ -179,9 +179,9 @@ internal sealed class Curve2d
     // The result without freezing it, for ported code that discards this object.
     internal BSplineCurve2D? InternalCurve() => _curve;
 
-    /// <summary>A proved bound on the error in U (decision 11306; infinite where none could be proved; 0 without an approximation).</summary>
+    /// <summary>A proved bound on the error in U (decision 2797; infinite where none could be proved; 0 without an approximation).</summary>
     public double MaxError2dU() => _maxError2dU;
 
-    /// <summary>A proved bound on the error in V (decision 11306; infinite where none could be proved; 0 without an approximation).</summary>
+    /// <summary>A proved bound on the error in V (decision 2797; infinite where none could be proved; 0 without an approximation).</summary>
     public double MaxError2dV() => _maxError2dV;
 }

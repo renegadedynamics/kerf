@@ -41,7 +41,7 @@ public static partial class GeometryOperations
     /// <c>geometry.conversion-inexact</c>, with the largest distance found as its value <c>largest</c> and the tolerance
     /// as <c>tolerance</c>. Also a warning on an operation's result where the engine kept an approximation further off than
     /// its tolerance with no exact form to fall back on (an offset curve's or surface's B-spline in healing, a loft or a
-    /// sweep), the worst's figures as the same values (decision 11303).
+    /// sweep), the worst's figures as the same values (decision 2793).
     /// </summary>
     public static DiagnosticCode ConversionInexact { get; } = new("geometry.conversion-inexact");
 
@@ -239,7 +239,7 @@ public static partial class GeometryOperations
     /// <summary>
     /// The points of the curve nearest to <paramref name="point"/>, nearest first, as <c>Project</c> gives them, but
     /// empty only where OCCT's projection fails: a bug in the port (an exception that isn't OCCT's) is let through rather
-    /// than taken as no foot, for callers that must tell the two apart (the 2D fillet's measures, decision 12304, round 9).
+    /// than taken as no foot, for callers that must tell the two apart (the 2D fillet's measures, decision 2884, round 9).
     /// </summary>
     internal static ImmutableArray<CurvePoint> ProjectOrFail(Curve3D curve, Point3D point)
     {
@@ -293,7 +293,7 @@ public static partial class GeometryOperations
             {
                 if (!options.ForceApproximation)
                 {
-                    // Kerf (decision 11306): GeomConvert's conversion is exact but for an offset curve, which it
+                    // Kerf (decision 2797): GeomConvert's conversion is exact but for an offset curve, which it
                     // approximates within a fixed 1e-4 and keeps, reporting where it misses: a conversion that reported
                     // anything isn't exact, and is approximated within the tolerance asked below
                     using InexactFits.Scope inexact = InexactFits.Watch();
@@ -542,7 +542,7 @@ public static partial class GeometryOperations
         }
     }
 
-    // Kerf (decision 11306): an offset curve, or one trimmed from one, which has no exact B-spline
+    // Kerf (decision 2797): an offset curve, or one trimmed from one, which has no exact B-spline
     private static bool IsOffset(Curve3D curve) => (curve is TrimmedCurve3D trimmed ? trimmed.BasisCurve : curve) is OffsetCurve3D;
 
     private static void CheckDegrees(ApproximationOptions options)
@@ -585,7 +585,7 @@ public static partial class GeometryOperations
     {
         try
         {
-            // Kerf (decision 11306): watched for approximations kept past their tolerance, as every public boundary is
+            // Kerf (decision 2797): watched for approximations kept past their tolerance, as every public boundary is
             return InexactFits.Watched(run);
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))

@@ -211,7 +211,7 @@ public sealed class TrimmedSurface : BoundedSurface
                 // set uTrim2 in the range uTrim1 , uTrim1 + Period()
                 _utrim1 = u1;
                 _utrim2 = u2;
-                // Kerf: the span asked for kept where it is shorter than the period (decision 12001)
+                // Kerf: the span asked for kept where it is shorter than the period (decision 2859)
                 global::Kerf.Engine.Geometry.ElCLib.AdjustPeriodicKeepingSpan(udeb,
                                       ufin,
                                       Min(Math.Abs(_utrim2 - _utrim1) / 2, global::Kerf.Engine.Foundation.Precision.PConfusion()),
@@ -263,7 +263,7 @@ public sealed class TrimmedSurface : BoundedSurface
                 // set vTrim2 in the range vTrim1 , vTrim1 + Period()
                 _vtrim1 = v1;
                 _vtrim2 = v2;
-                // Kerf: the span asked for kept where it is shorter than the period (decision 12001)
+                // Kerf: the span asked for kept where it is shorter than the period (decision 2859)
                 global::Kerf.Engine.Geometry.ElCLib.AdjustPeriodicKeepingSpan(vdeb,
                                       vfin,
                                       Min(Math.Abs(_vtrim2 - _vtrim1) / 2, global::Kerf.Engine.Foundation.Precision.PConfusion()),

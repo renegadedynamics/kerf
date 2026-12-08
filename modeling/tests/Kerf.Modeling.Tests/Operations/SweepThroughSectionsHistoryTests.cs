@@ -1,6 +1,6 @@
 // The history of a sweep through several sections, against the faces and edges each should name (review 2 of
 // fix/windows-drift): no test compared it with an expectation of its own, and the only comparison, the oracle's with
-// native OCCT, now passes over these sweeps (decision 11801 changed them), so a history that dropped the first face it
+// native OCCT, now passes over these sweeps (decision 2917 changed them), so a history that dropped the first face it
 // named for every such sweep passed every suite. What each section's edge generated is checked against the side face
 // that holds it, found from the geometry alone; the first and last shapes (OCCT's FirstShape and LastShape, which the
 // kernel's history gives as what the first section's edges are rebuilt into and what the last section's generate)
@@ -68,7 +68,7 @@ public class SweepThroughSectionsHistoryTests
             for (int e = 0; e < edges.Count; e++)
             {
                 // The side face nearest the edge's middle, and the edge lies on it: the sweep passes within its tolerance
-                // of every section (decision 11801), and a rectangle's other sides are at least half its width away
+                // of every section (decision 2917), and a rectangle's other sides are at least half its width away
                 Point3D middle = edges[e].PositionAt(0.5);
                 Face expected = sides.MinBy(f => f.DistanceTo(middle));
                 Assert.True(expected.DistanceTo(middle) <= 1e-4, $"section {s} edge {e} is {expected.DistanceTo(middle):G3} from the sweep");
@@ -112,7 +112,7 @@ public class SweepThroughSectionsHistoryTests
         // review 3 of fix/windows-drift, S1: a history that gave each vertex its neighbour's edge along the path passed
         // every test, as only the sections' edges were checked. This pins what each vertex generates today, exactly: the
         // edge along the path through it, but for the two vertices of each section's first edge, which are given each
-        // other's: a known silent wrong of sweeps through several sections (decision 5008; one section maps them right),
+        // other's: a known silent wrong of sweeps through several sections (decision 2996; one section maps them right),
         // left for its own lane, and checked the right way by the skipped test below. So a vertex given any other edge
         // fails here, and the fix fails here too, to be written down then
         using var log = HistoryLog.Open();
@@ -131,7 +131,7 @@ public class SweepThroughSectionsHistoryTests
         }
     }
 
-    [Theory(Skip = "a known silent wrong (decision 5008): through two or more sections, the two vertices of each section's first edge "
+    [Theory(Skip = "a known silent wrong (decision 2996): through two or more sections, the two vertices of each section's first edge "
                    + "generate each other's edge along the path; left for its own lane")]
     [MemberData(nameof(Sweeps))]
     public void Each_sections_vertex_generates_the_edge_along_the_path_through_it(string pathName, int count)

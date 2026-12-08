@@ -102,14 +102,14 @@ public sealed record MeshOptions
 /// shared, read-only slices of a few arrays; the mesh never changes.
 /// </para>
 /// <para>
-/// <b>Points shared by topology</b> (decision 4701): the faces either side of an edge, and every face at a vertex, share
+/// <b>Points shared by topology</b> (decision 2704): the faces either side of an edge, and every face at a vertex, share
 /// its points. Each node is one of <see cref="Points"/> (<see cref="NodePoints"/>), and nodes of one point hold the same
 /// numbers in <see cref="Positions"/> and <see cref="FaceMesh.GetNodes"/>, so the mesh of a closed solid is closed
 /// whether it is read by the points' indices (<see cref="GetPointTriangles"/>) or by their values (an STL, a viewer
 /// joining equal points). Nothing is joined by distance.
 /// </para>
 /// <para>
-/// <b>Placed last</b> (decision 4701): a shape whose own placement is rigid (turns, moves and mirrors, no scale) is
+/// <b>Placed last</b> (decision 2704): a shape whose own placement is rigid (turns, moves and mirrors, no scale) is
 /// meshed as drawn, without it, and each point is then placed by it once, in double precision. So a shape moved or
 /// turned by any steps meshes as its as-drawn mesh, moved: the same triangles. A placement that scales is meshed placed,
 /// as the deflection is a distance in the placed shape's units.
@@ -184,7 +184,7 @@ public sealed class ShapeMesh
     public ReadOnlyMemory<float> EdgePoints { get; }
 
     /// <summary>
-    /// The points the faces' nodes are, each once, x, y, z each (decision 4701): a vertex of the shape is one point, and
+    /// The points the faces' nodes are, each once, x, y, z each (decision 2704): a vertex of the shape is one point, and
     /// so is each node along an edge, whichever faces meet there; the other nodes are each a point of their own.
     /// </summary>
     public ReadOnlyMemory<float> Points => LazyInitializer.EnsureInitialized(ref _single, () => Single(_points, PointCount));
@@ -269,14 +269,14 @@ public sealed class ShapeMesh
     internal IReadOnlyList<Shape> UnsharedEdges { get; init; } = [];
 
     /// <summary>
-    /// Kerf (decision 11307): how many faces' bounds on their distance from the surface weren't proven (sampled from
+    /// Kerf (decision 2796): how many faces' bounds on their distance from the surface weren't proven (sampled from
     /// the surface's curvature, or not measured): a reader that relies on the deflection, as the classifier's winding
     /// number does, reads a mesh only where this is 0.
     /// </summary>
     internal int UnprovenFaces { get; set; }
 
     /// <summary>
-    /// Kerf (decision 5501): the largest deflection a face's mesh was kept to, by the mesher's measure (the deflection asked,
+    /// Kerf (decision 2798): the largest deflection a face's mesh was kept to, by the mesher's measure (the deflection asked,
     /// or a face's own where its edges' tolerances raise it); infinite where a face's mesh wasn't measured.
     /// </summary>
     internal double KeptDeflection { get; set; }
@@ -310,7 +310,7 @@ public sealed class ShapeMesh
     }
 
     /// <summary>
-    /// The mesh as triangles on its points (decision 4801): <see cref="GetPoints"/> in double precision and
+    /// The mesh as triangles on its points (decision 2812): <see cref="GetPoints"/> in double precision and
     /// <see cref="GetPointTriangles"/> on them, in the faces' order, wound counter-clockwise seen from outside, those with
     /// two corners at one point left out. What every mesh writer writes of it: closed by its points' indices and by their
     /// values where the shape is closed. Null for a mesh with no triangles (a wire's, or a shape none of whose faces could

@@ -1,5 +1,5 @@
-// Kernel decisions 11901 to 11903: every distance search is credited with the bound it proves, not the share of decision
-// 10703. A credited allowance must still cover the truth: checked here against references worked out without the kernel
+// Kernel decisions 2852 to 2854: every distance search is credited with the bound it proves, not the share of decision
+// 2721. A credited allowance must still cover the truth: checked here against references worked out without the kernel
 // (SearchCreditCases), for the whole distance and, where a credit too generous could hide behind a value that is right
 // anyway, for each search's own floor.
 namespace Kerf.Modeling.Tests.Topology;
@@ -76,7 +76,7 @@ public class SearchCreditTests(ITestOutputHelper output)
     [Fact]
     public void A_search_s_floor_is_no_further_than_the_pair_it_bounds()
     {
-        // Decision 11901: a search's floor bounds every pair inside both shapes, whatever its limit. Where the pair's
+        // Decision 2852: a search's floor bounds every pair inside both shapes, whatever its limit. Where the pair's
         // nearest is inside both, the floor must be no further than it: the check a credit too generous fails, which the
         // distance's own value, right anyway, wouldn't show
         int checkedPairs = 0;
@@ -108,7 +108,7 @@ public class SearchCreditTests(ITestOutputHelper output)
     [InlineData(1.0, 0.05, 0.4)]
     public void A_point_s_search_along_a_curve_proves_no_further_than_the_curve_is(double x, double y, double z)
     {
-        // Decision 11902: a vertex against an edge that is no line or circle, OCCT's sampled extrema refined, is searched
+        // Decision 2853: a vertex against an edge that is no line or circle, OCCT's sampled extrema refined, is searched
         // along the edge; its floor is no further than the curve's nearest point, and within the tolerance of it
         Point3D[] poles = [new(-1, 0, 0), new(0, 0.4, 0.3), new(1, -0.2, 0.1), new(2, 0.5, 0)];
         Edge edge = Edge.MakeBezier(poles);
@@ -126,7 +126,7 @@ public class SearchCreditTests(ITestOutputHelper output)
     public void A_distance_proved_to_its_tolerance_says_so()
     {
         // Two Bézier patches facing each other, their nearest pair inside both: proved to within a few times the tolerance,
-        // where the share gave a thousandth of the distance (decision 11903's tightening)
+        // where the share gave a thousandth of the distance (decision 2854's tightening)
         CreditCase c = SearchCreditCases.All.Single(x => x.Name == "bezier-bezier");
         DistanceResult d = MeasureOperations.Distance(c.A(), c.B()).Value;
         Assert.InRange(d.Allowance, 0, 1e-6);
@@ -136,7 +136,7 @@ public class SearchCreditTests(ITestOutputHelper output)
     [Fact]
     public void Every_point_of_a_trimmed_faces_pcurves_is_in_the_boxes_its_outside_test_reads()
     {
-        // Decision 11905: a box of a face's parameters is taken as outside it only where none of these boxes meets it, so
+        // Decision 2856: a box of a face's parameters is taken as outside it only where none of these boxes meets it, so
         // they must hold every point of every pcurve, an arc's bulge between its ends included (a box from the ends alone,
         // the review's M3, misses it). Faces with curved trims: a plate's top with a round hole (twice, the second turned), the
         // hole's own side, a cylinder's side drilled
@@ -182,7 +182,7 @@ public class SearchCreditTests(ITestOutputHelper output)
     [Fact]
     public void A_pcurve_box_is_called_proved_only_where_it_is_not_sampled_and_then_it_holds_the_arc()
     {
-        // Decision 11906: the outside test reads the bounds' own word whether a box is proved. An offset circle's box is in
+        // Decision 2857: the outside test reads the bounds' own word whether a box is proved. An offset circle's box is in
         // closed form only where its radius stays positive and its basis is the circle itself; an inward offset past the
         // radius, an offset of a trimmed circle and an offset of an ellipse fall back to samples, and must say so
         var circle = new Kerf.Geometry.CircleCurve2D(new Circle2D(new Axis2D(new Point2D(0.3, -0.2), new Direction2D(1, 0)), 1));

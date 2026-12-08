@@ -47,13 +47,13 @@ public class ProcessKillerTests
     [InlineData("step-surfaces-too-deep", "exchange.limit-exceeded")]
     [InlineData("gltf-file-too-deep", "exchange.limit-exceeded")]
     // BREP: the engine's guard on compounds nested past 64, met in a read, refuses it as past a limit, as STEP's (decisions
-    // 7008, 5104); it was said as malformed or truncated, which the file isn't
+    // 2892, 2697); it was said as malformed or truncated, which the file isn't
     [InlineData("brep-file-too-deep", "exchange.limit-exceeded")]
     public void A_file_nested_too_deep_is_a_failure(string scenario, string code) => Assert.Equal(code, ChildProcess.Run(scenario));
 
     [Theory]
-    // BREP and STEP: a guard of the engine's own met in a read refuses the read whole, said as a limit (decisions 7008,
-    // 5104); STEP's was caught per entity and said as "Nothing was read or written", BREP's said as malformed
+    // BREP and STEP: a guard of the engine's own met in a read refuses the read whole, said as a limit (decisions 2892,
+    // 2697); STEP's was caught per entity and said as "Nothing was read or written", BREP's said as malformed
     [InlineData("doubling-brep", "exchange.limit-exceeded")]
     [InlineData("doubling-step", "exchange.limit-exceeded")]
     [InlineData("doubling-gltf", "exchange.malformed")]

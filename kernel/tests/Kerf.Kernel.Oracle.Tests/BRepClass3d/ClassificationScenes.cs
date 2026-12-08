@@ -386,7 +386,7 @@ internal static class ClassificationScenes
     public static List<Point3D> SamplePoints(Oracle theOracle, in Shape theShape, int theNbRandom, int thePerFace)
     {
         var aPoints = new List<Point3D>();
-        // About the shape's box as OCCT makes it, as the recordings' points were (decision 12601)
+        // About the shape's box as OCCT makes it, as the recordings' points were (decision 2950)
         Box aBox = OcctBoxes.Box(theShape);
         aBox.Get(out double x1, out double y1, out double z1, out double x2, out double y2, out double z2);
         double dx = (x2 - x1) * 0.2, dy = (y2 - y1) * 0.2, dz = (z2 - z1) * 0.2;

@@ -14,7 +14,7 @@ using Xunit;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 5201: a face left without triangles, or with triangles of no area though it is wider than its deflection,
+/// Decision 2742: a face left without triangles, or with triangles of no area though it is wider than its deflection,
 /// counts as not meshed, whether or not a step of the mesher said so. The revolved offset of a cusp meshed to no triangles
 /// in silence (the boxes review, SHOULD 1); it is now said by <c>meshing.faces-not-meshed</c>, naming the face, or fails
 /// with <c>meshing.failed</c> where no face of the shape is meshed. A face of no area (a patch whose poles lie on one
@@ -242,7 +242,7 @@ public class MesherEmptyFaceTests
     [Fact]
     public void The_rule_compares_a_faces_mean_width_not_its_greatest()
     {
-        // The rule's known limit (decision 5201): an L of an arm 1000 by 0.05 and a square 2 by 2 at its end, meshed to a
+        // The rule's known limit (decision 2742): an L of an arm 1000 by 0.05 and a square 2 by 2 at its end, meshed to a
         // strip along the arm, is 53.9 in area, under 0.1 times its length of 1,000, so it passes, though the square's far
         // corner is about 2 from the strip. A greatest width needs the face sampled; no mesher makes such a mesh known
         Face l = Planar(new(0, 0, 0), new(1000, 0, 0), new(1000, 2, 0), new(998, 2, 0), new(998, 0.05, 0), new(0, 0.05, 0));

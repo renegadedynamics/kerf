@@ -52,7 +52,7 @@ internal abstract class Reader : Transient
     private long _notFinite = -1; // the first triangle (from 1) with a corner that isn't a finite number (Kerf)
     private long _outOfRange = -1; // the first triangle (from 1) with a corner past MaxCoordinate (Kerf)
 
-    // Kerf (decision 4802): what stopped the reading, where OCCT only sent a message and kept what it had read
+    // Kerf (decision 2813): what stopped the reading, where OCCT only sent a message and kept what it had read
     private string? _fault;           // why the data can't be read, or null
     private long _faultLine = -1;     // the text line it names (from 1), or -1
     private long _faultTriangle = -1; // the binary triangle it names (from 1), or -1
@@ -61,15 +61,15 @@ internal abstract class Reader : Transient
     private long _trailingBytes;      // the bytes after a binary file's counted triangles that aren't another domain
     private long _firstCount = -1;    // the triangles the first binary header counts, or -1 for text
 
-    // Kerf (decision 4803): the triangles left out for two corners at one point, from 1 in the data's order
+    // Kerf (decision 2814): the triangles left out for two corners at one point, from 1 in the data's order
     private long _facet;              // the triangles given to the merge so far, over every domain
     private long _droppedCount;
     private readonly List<long> _dropped = []; // the first ten
 
     /// <summary>
-    /// The largest coordinate read, in the data's own unit (an addition, decision 4705): 1e9, a thousand kilometres in
+    /// The largest coordinate read, in the data's own unit (an addition, decision 2708): 1e9, a thousand kilometres in
     /// millimetres, past any model a file of triangles describes, so a coordinate beyond it is damaged data or not an STL
-    /// (text read as binary gives such numbers). A mesh's normals are sound at any size (decision 4705), so this is a
+    /// (text read as binary gives such numbers). A mesh's normals are sound at any size (decision 2708), so this is a
     /// judgement of the data, not a guard of the arithmetic.
     /// </summary>
     public const double MaxCoordinate = 1e9;
@@ -122,7 +122,7 @@ internal abstract class Reader : Transient
             else
             {
                 // Two corners at one point: no file format or triangulation can hold it, so it is left out, and said
-                // (Kerf, decision 4803; OCCT dropped it without a word)
+                // (Kerf, decision 2814; OCCT dropped it without a word)
                 _reader.Dropped();
             }
         }
@@ -178,7 +178,7 @@ internal abstract class Reader : Transient
         // thus assume files shorter than 134 as Ascii without probing
         // (probing may bring stream to fail state if EOF is reached)
         // Kerf: data whose length is a binary file's of the count it holds is binary, before any probing (Swarf's request
-        // 39, decision 4705: 10,800 triangles of small coordinates, a header of zeros, have no byte above '~')
+        // 39, decision 2708: 10,800 triangles of small coordinates, a header of zeros, have no byte above '~')
         bool isAscii = (ulong)theEnd < THE_STL_MIN_FILE_SIZE || (!IsBinaryByLength(aStream, theEnd) && IsAscii(aStream, true));
 
         var buffer = new ReadLineBuffer(THE_BUFFER_SIZE);
@@ -216,7 +216,7 @@ internal abstract class Reader : Transient
                     break;
                 }
 
-                // Kerf (decision 4802): bytes after the triangles a header counts are another binary domain only where
+                // Kerf (decision 2813): bytes after the triangles a header counts are another binary domain only where
                 // its own header's count fits them; otherwise they are bytes not read, said (OCCT read junk as a header,
                 // and lost the whole file to a garbage count, or quietly dropped a triangle a short count left over)
                 long remaining = aStream.BaseStream.Length - aStream.BaseStream.Position;
@@ -248,7 +248,7 @@ internal abstract class Reader : Transient
     }
 
     /// <summary>
-    /// Whether the data is a binary STL by its length (an addition, decision 4705): 84 bytes and 50 for each of the
+    /// Whether the data is a binary STL by its length (an addition, decision 2708): 84 bytes and 50 for each of the
     /// triangles its header counts, exactly. Text can't pass for it below 8 GB, as its count would be four printable or
     /// white-space bytes, at least 0x09090909 (a tab's; 151 million triangles, 7.6 GB). The stream goes back to its start.
     /// </summary>
@@ -264,19 +264,19 @@ internal abstract class Reader : Transient
     }
 
     /// <summary>
-    /// The first triangle (from 1) whose corners hold a number that isn't finite (an addition, decision 4705), which
+    /// The first triangle (from 1) whose corners hold a number that isn't finite (an addition, decision 2708), which
     /// stopped the reading; -1 for none.
     /// </summary>
     public long NotFinite() => _notFinite;
 
     /// <summary>
     /// The first triangle (from 1) with a corner past <see cref="MaxCoordinate"/>, which stopped the reading (an
-    /// addition, decision 4705); -1 for none.
+    /// addition, decision 2708); -1 for none.
     /// </summary>
     public long OutOfRange() => _outOfRange;
 
     /// <summary>
-    /// Why the data can't be read (an addition, decision 4802), which stopped the reading: a line of text that isn't what
+    /// Why the data can't be read (an addition, decision 2813), which stopped the reading: a line of text that isn't what
     /// STL has there (a vertex without three numbers, a facet without its lines), text ending inside a facet, or binary
     /// data ending before the triangles its header counts; null if nothing did. OCCT sent a message and kept the triangles
     /// before it, a quiet partial read.
@@ -285,11 +285,11 @@ internal abstract class Reader : Transient
 
     /// <summary>
     /// The bytes after the triangles a binary header counts that aren't another binary domain (an addition, decision
-    /// 4802): its count is short, or something follows the data; 0 for none.
+    /// 2813): its count is short, or something follows the data; 0 for none.
     /// </summary>
     public long TrailingBytes() => _trailingBytes;
 
-    /// <summary>The triangles the first binary header counts; -1 for text (an addition, decision 4802).</summary>
+    /// <summary>The triangles the first binary header counts; -1 for text (an addition, decision 2813).</summary>
     public long FirstCount() => _firstCount;
 
     // Whether the bytes from the stream's position are a binary domain: a header whose count's triangles fit them. The
@@ -316,13 +316,13 @@ internal abstract class Reader : Transient
     public long FaultTriangle() => _faultTriangle;
 
     /// <summary>
-    /// The last line (from 1) of text that ended where a facet or <c>endsolid</c> was due (an addition, decision 4802): its
+    /// The last line (from 1) of text that ended where a facet or <c>endsolid</c> was due (an addition, decision 2813): its
     /// facets read, but it may have been cut short at a facet's end; -1 for none.
     /// </summary>
     public long UnterminatedLine() => _unterminatedLine;
 
     /// <summary>
-    /// The number of triangles left out for two corners at one point (an addition, decision 4803): the nodes are merged
+    /// The number of triangles left out for two corners at one point (an addition, decision 2814): the nodes are merged
     /// where their numbers are equal, so such a triangle has no area, and can't be held.
     /// </summary>
     public long DroppedCount() => _droppedCount;
@@ -339,7 +339,7 @@ internal abstract class Reader : Transient
         }
     }
 
-    // A fault that stops the reading (decision 4802), said as OCCT said it too
+    // A fault that stops the reading (decision 2813), said as OCCT said it too
     private bool Faulted(string fault, long line = -1, long triangle = -1)
     {
         _fault ??= fault;
@@ -513,7 +513,7 @@ internal abstract class Reader : Transient
     }
 
     // A vertex line: the word "vertex" (any case), then three numbers, each followed by white space or the line's end, and
-    // nothing after them. Kerf (decision 4802): OCCT skipped any letters before the numbers, read as far as strtod could
+    // nothing after them. Kerf (decision 2813): OCCT skipped any letters before the numbers, read as far as strtod could
     // and ignored the rest, so "vertex 10 20 1,5" was the corner (10, 20, 1) and "vertex abc 1 2 3" was (1, 2, 3)
     private static bool ReadVertex(ReadOnlySpan<byte> str, out double x, out double y, out double z)
     {
@@ -614,7 +614,7 @@ internal abstract class Reader : Transient
         using var ps = new ProgressScope(progress, "Reading text STL file", nbSteps);
         long progressPos = startPos + stepB;
 
-        // Kerf (decision 4802): a line that isn't what STL has there stops the reading as a fault, naming the line, where
+        // Kerf (decision 2813): a line that isn't what STL has there stops the reading as a fault, naming the line, where
         // OCCT kept the triangles before it and reported success; blank lines between facets are passed over
         Span<Xyz> vertex = stackalloc Xyz[3];
         while (ps.More())
@@ -687,7 +687,7 @@ internal abstract class Reader : Transient
                 isLine = NextLine(stream, buffer, out line);
                 if (!isLine)
                 {
-                    // a facet without its end is malformed, as one without its vertices (decision 4802)
+                    // a facet without its end is malformed, as one without its vertices (decision 2813)
                     return Faulted("the text ends inside a facet", _line + 1);
                 }
                 if (!StrStartsWith(CStr(line), word, word.Length))
@@ -756,7 +756,7 @@ internal abstract class Reader : Transient
                 long nbRead = stream.Read(buffer.AsSpan(0, dataToRead));
                 if (nbRead != dataToRead)
                 {
-                    // Kerf (decision 4802): the data ends before the triangles its header counts, a quiet partial read in
+                    // Kerf (decision 2813): the data ends before the triangles its header counts, a quiet partial read in
                     // OCCT; the first missing one is named
                     return Faulted("the binary data ends after " + (nbFacetRead + nbRead / faceDataLen) + " of the " + nbFacets
                                    + " triangles its header counts", triangle: nbFacetRead + nbRead / faceDataLen + 1);

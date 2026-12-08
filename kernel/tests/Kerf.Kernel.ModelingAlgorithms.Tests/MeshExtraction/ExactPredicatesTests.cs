@@ -6,7 +6,7 @@ using Kerf.Meshing;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// The exact orientation signs a mesh's crossing check stands on (decision 3803): on points a few units in the last
+/// The exact orientation signs a mesh's crossing check stands on (decision 2805): on points a few units in the last
 /// place from a line or a plane, where floating point's sign is often wrong, each sign is the exact one, checked against
 /// integers worked out here independently.
 /// </summary>

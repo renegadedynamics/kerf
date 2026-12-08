@@ -839,7 +839,7 @@ internal class LocationGuide : SurfaceLocationLaw
 
     /// <summary>The distance from the path to the guide (the current point on it) at myNbPts parameters.</summary>
     /// <summary>
-    /// Kerf (decision 12201, round 2): the points of the guide the frame is found from at <paramref name="count"/> equal
+    /// Kerf (decision 2913, round 2): the points of the guide the frame is found from at <paramref name="count"/> equal
     /// steps of the path's parameter, ends included, where the sweep kept in contact ought to touch the guide; false if the
     /// frame can't be found at one of them.
     /// </summary>

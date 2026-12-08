@@ -1943,7 +1943,7 @@ internal sealed class Sweep
                 _loc.Law(iPath).GetDomain(out double lf, out double ll);
                 _loc.CurvilinearBounds(iPath, out _, out double Ll);
                 vi[ipath + 1] = secDeb + (Ll / length) * secDom;
-                // Kerf: run through the section law by length, as the sections are placed (decision 11801)
+                // Kerf: run through the section law by length, as the sections are placed (decision 2917)
                 sweep.SetDomain(lf, ll, vi[ipath], vi[ipath + 1], _loc.SweepsByLength(iPath));
             }
             else // section is constant

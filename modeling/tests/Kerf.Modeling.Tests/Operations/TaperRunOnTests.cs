@@ -1,5 +1,5 @@
 // K3e's fix round: a side a sharp corner needs carried on past its end is carried on round its end's circle of curvature
-// (decision 3216, rule C), so a circle tapers alike however it is stored, a corner's run-on shrinks to nothing with its
+// (decision 2936, rule C), so a circle tapers alike however it is stored, a corner's run-on shrinks to nothing with its
 // angle, and where two run-ons curve away from each other and part, the taper is refused as taper-corner-unmet. The
 // K3e review's cases (its probe, scratchpad/k3erev-probe) are here too.
 using Kerf.Modeling.Tests.Topology;
@@ -125,7 +125,7 @@ public class TaperRunOnTests
     [InlineData(5)]
     public void A_corners_run_on_shrinks_to_nothing_as_the_corner_turns_to_tangent(double taper)
     {
-        // A line along y = 0 meeting a Bézier that leaves (0, 0) at θ, the join smooth at θ = 0 (no run-on: decision 3208's
+        // A line along y = 0 meeting a Bézier that leaves (0, 0) at θ, the join smooth at θ = 0 (no run-on: decision 2927's
         // smooth corner). The far end's corner there is where the bottom's offset, y = −s (s the far end's move, out
         // positive), meets the Bézier's: s·tan(θ/2) from (0, −s), whichever way it moves, less the curve's sag over
         // the s·θ/2 it runs (κ·(s·θ/2)²/2, κ = 0.13 the Bézier's curvature there) over the corner's slope θ, about
@@ -147,7 +147,7 @@ public class TaperRunOnTests
         }
     }
 
-    // ---- Where two run-ons curve away from each other and part: taper-corner-unmet (decision 3216) ----
+    // ---- Where two run-ons curve away from each other and part: taper-corner-unmet (decision 2936) ----
 
     // A wire's corner at the vertex nearest `at`: its point, the unit direction the wire runs in along the side before
     // and the side after, and the signed curvature (positive turning left as the wire runs) of the side `curved` (the one

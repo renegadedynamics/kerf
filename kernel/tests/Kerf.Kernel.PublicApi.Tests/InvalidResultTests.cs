@@ -129,13 +129,13 @@ public class InvalidResultTests
     }
 
     // The over-filleted box's broken faces reach some 1e20 out, and the Boolean's builder must classify a point there, where
-    // no line from it can be placed near the box to better than about 1e4: it can't be decided (decision 9502), so the
+    // no line from it can be placed near the box to better than about 1e4: it can't be decided (decision 2942), so the
     // Boolean fails saying so, with its check or without, and names its invalid object. Before, the classifier's guess was
     // read as outside, the Boolean built an invalid result, and failed with result.invalid, or succeeded with the check off.
     // Whether that point is decided hangs on the broken faces' last bits, which the platforms' maths libraries round apart
     // (decision 2588): on the Mac it isn't; on Windows x64, the reference platform, it is, and the Boolean builds and fails
     // result.invalid, carrying its result, or with the check off succeeds as asked. Both are loud where checked, and neither
-    // is a wrong result, so either is taken (decision 5005)
+    // is a wrong result, so either is taken (decision 2993)
     [Fact]
     public void A_boolean_of_an_invalid_shape_fails()
     {
@@ -204,7 +204,7 @@ public class InvalidResultTests
     {
         Wire top = Wire.Polygon([new Point3D(0, 0, 10), new Point3D(0, 10, 10), new Point3D(10, 10, 10), new Point3D(10, 0, 10)], closed: true).Value;
         var options = new LoftOptions { MakeSolid = true, Ruled = true };
-        // Found crossing itself before its validity is checked (decision 10207), and carried as the invalid one was
+        // Found crossing itself before its validity is checked (decision 2866), and carried as the invalid one was
         Result<Built<Shape>> loft = Sweeps.Loft([Bowtie(), top], options);
         Assert.Equal(Sweeps.LoftFolds, loft.Error!.Code);
         Assert.True(loft.TryGetInvalid(out _));
@@ -216,7 +216,7 @@ public class InvalidResultTests
     {
         Face square = Face.FromPlane(new Plane3D(Point3D.Origin, new Direction3D(0, 0, 1)), Wire.Polygon([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0)], closed: true).Value).Value;
         // Chamfers of 6 at both ends of each side 10 long overlap: refused before they're built, checked or not, as their
-        // result can't be right (decision 10208), where it was built and found invalid
+        // result can't be right (decision 2867), where it was built and found invalid
         Assert.Equal(FilletOperations.TooLarge, square.Chamfer2D(square.AllVertices(), 6).Error!.Code);
         Assert.Equal(FilletOperations.TooLarge, square.Chamfer2D(square.AllVertices(), 6, checkResult: false).Error!.Code);
         Assert.True(square.Chamfer2D(square.AllVertices(), 2).IsSuccess);

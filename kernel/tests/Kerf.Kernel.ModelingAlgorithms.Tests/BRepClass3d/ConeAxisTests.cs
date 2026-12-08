@@ -8,7 +8,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepClass3d;
 
 /// <summary>
-/// A point on a cone's axis below its apex (decision 11307): every line the explorer offered from it ran through the apex's
+/// A point on a cone's axis below its apex (decision 2796): every line the explorer offered from it ran through the apex's
 /// vertex, each was given up as faulty, and the classifier, running out of lines, read the point as OUT at any tolerance.
 /// Lines in fixed directions decide it now; with none clean the point is undecided, never OUT.
 /// </summary>

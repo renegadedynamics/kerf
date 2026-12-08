@@ -32,7 +32,7 @@ internal abstract class LocationLaw : Transient
     protected double _tol;
     protected NCollection_HArray1<SurfaceLocationLaw>? _laws;
     protected NCollection_HArray1<double>? _length;
-    // Kerf: a sweep along this law runs through its section law by the path's parameter, not its length (decision 11801)
+    // Kerf: a sweep along this law runs through its section law by the path's parameter, not its length (decision 2917)
     private bool _byParameter;
     protected NCollection_HArray1<Shape>? _edges;
     protected NCollection_HArray1<int>? _disc;
@@ -739,20 +739,20 @@ internal abstract class LocationLaw : Transient
 
     /// <summary>
     /// Whether a sweep along the law of rank <paramref name="index"/> runs through an evolving section law by the length
-    /// along the law's curve (decision 11801): every law with a curve, guides too, unless <see cref="SweepByParameter"/>
+    /// along the law's curve (decision 2917): every law with a curve, guides too, unless <see cref="SweepByParameter"/>
     /// was asked for.
     /// </summary>
     public bool SweepsByLength(int index) => !_byParameter && _laws!.Value(index).GetCurve() is not null;
 
     /// <summary>
     /// Makes a sweep along this law run through its section law by the path's parameter, as OCCT's does (Kerf, decision
-    /// 11801): only for a guide with contact, whose rotation is fitted to the section law in proportion to the parameter.
+    /// 2917): only for a guide with contact, whose rotation is fitted to the section law in proportion to the parameter.
     /// </summary>
     internal void SweepByParameter(bool byParameter) => _byParameter = byParameter;
 
     /// <summary>
     /// The parameter of an evolving section law that a sweep along this path pairs with <paramref name="param"/> on the law
-    /// of rank <paramref name="index"/> (decision 11801).
+    /// of rank <paramref name="index"/> (decision 2917).
     /// </summary>
     /// <remarks>
     /// BRepFill_Sweep gives each edge of the path the stretch of the section law between the edge's curvilinear bounds;

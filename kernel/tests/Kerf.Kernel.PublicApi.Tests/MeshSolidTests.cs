@@ -11,7 +11,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// Swarf's request 38 (decisions 3801 to 3805): a closed mesh measured in closed form, and made a solid of flat faces
+/// Swarf's request 38 (decisions 2803 to 2807): a closed mesh measured in closed form, and made a solid of flat faces
 /// that Kerf's own Booleans cut and join; every mesh that doesn't bound a solid refused with its code, and what can be
 /// turned round turned and said.
 /// </summary>
@@ -371,7 +371,7 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(ShapeType.Solid, solid.Type);
         Assert.Equal(2, solid.AllShells().Length);
         Assert.Equal(1000 - 64, solid.IntegrateVolume(), 9);
-        // A box inside a box in one object, both facing out: the region inside twice, malformed (decision 3809)
+        // A box inside a box in one object, both facing out: the region inside twice, malformed (decision 2811)
         Fails(Join(Box(10, 10, 10), Box(4, 4, 4, 3, 3, 3)), MeshDiagnostics.Nested);
         // The whole of it inside out (outer facing in, cavity facing out) is turned round as a whole, and said
         Result<MassProperties> reversed = Mesh(Reversed(hollow)).Measure(Dimension.Volume);

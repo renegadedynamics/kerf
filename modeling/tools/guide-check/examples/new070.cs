@@ -9,10 +9,10 @@ using static Kerf.Modeling.Operations;
 
 // Section 3: MakeFace takes one loop, and every curve given must be in it
 Curve frame = new Polyline([new Point3D(0, 0, 0), new Point3D(40, 0, 0), new Point3D(40, 20, 0), new Point3D(0, 20, 0)], close: true);
-Sketch panel = MakeFace(frame);
+Sketch panel = MakeFace(frame).Value;
 Console.WriteLine($"1 panel {panel.Area:F3} (guide: 800)");
-try { MakeFace([frame, new Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0))]); Console.WriteLine("2 divider ACCEPTED"); }
-catch (ModelingException e) { Console.WriteLine($"2 divider refused: {e.Error.Code}"); }
+Result<Sketch> divided = MakeFace([frame, new Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0))]);
+Console.WriteLine(divided.IsSuccess ? "2 divider ACCEPTED" : $"2 divider refused: {divided.Error!.Code}");
 
 // Section 3: regions from any curves
 Curve divider = new Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0));
@@ -32,7 +32,7 @@ IReadOnlyList<Selector> forOne = Selector.For(box, box.Edges()[0]);
 var forTop = Selector.For(box, box.Edges().GroupBy(Axis.Z).Last().Upcast());
 Console.WriteLine($"6 for one: {forOne.Count} selectors, first {forOne[0]}");
 Console.WriteLine($"7 for top: {forTop[0]} (guide: Edges().GroupBy(Axis.Z).Last())");
-ShapeList<Shape> again = forTop[0].Apply(new Box(40, 30, 12));
+ShapeList<Shape> again = forTop[0].Apply(new Box(40, 30, 12)).Value;
 Console.WriteLine($"8 applied to a bigger box: {again.Count} edges (expect 4)");
 
 // Section 5: chamfer edges before filleting what they run into

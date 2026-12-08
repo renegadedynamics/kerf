@@ -20,7 +20,7 @@ internal readonly record struct ProvedPiece(double U0, double U1, double V0, dou
 /// [0, 1], grows past the poles' sizes as the rounding can. Null where the geometry is evaluated by another form.
 /// BezierPieces itself takes 1 − α, which differs from β by rounding only; the proved bounds use these pieces alone.
 /// Given a range, a non-periodic direction's first and last pieces are continued over the part of it past the knots
-/// (decision 12501): blossomed with the range's end in place of the end knot, so the pieces cover the range, as evaluating
+/// (decision 2683): blossomed with the range's end in place of the end knot, so the pieces cover the range, as evaluating
 /// the geometry there continues the end span's polynomial; the arguments past the knots leave α outside [0, 1], which the
 /// companion carries.
 /// </summary>

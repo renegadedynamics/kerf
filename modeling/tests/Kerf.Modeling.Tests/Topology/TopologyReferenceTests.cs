@@ -108,7 +108,7 @@ public class TopologyReferenceTests
             throw new XunitException($"{what}: expected {expected:R} got {actual:R}");
     }
 
-    // Kerf (decision 12701): boxes larger than build123d's until the face oracle proves a cut. box_and_sphere: its sphere face
+    // Kerf (decision 2977): boxes larger than build123d's until the face oracle proves a cut. box_and_sphere: its sphere face
     // is the sphere with six holes the box's faces cut, and the sphere's points furthest along x and y lie in the holes, so
     // no cut of those sides is proved, and they stay the sphere's, ±2.5, where the face reaches ±2
     static readonly Dictionary<string, (Vector3D Min, Vector3D Max)> LooserUntilProved = new()
@@ -157,7 +157,7 @@ public class TopologyReferenceTests
         var box = shape.Bounds();
         if (LooserUntilProved.TryGetValue(name, out var looser))
         {
-            // Kerf (decision 12701): a box larger than build123d's where the cut of a side back to the face's edges isn't
+            // Kerf (decision 2977): a box larger than build123d's where the cut of a side back to the face's edges isn't
             // proved yet, pinned: it holds build123d's box, and is this, so one closed by the face oracle (the next lane) or
             // moved fails
             double[] min = [box.Min.X, box.Min.Y, box.Min.Z], max = [box.Max.X, box.Max.Y, box.Max.Z];

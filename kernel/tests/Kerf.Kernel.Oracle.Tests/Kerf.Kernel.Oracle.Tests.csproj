@@ -10,7 +10,7 @@
     <Using Include="OcctNative.Tape" Alias="Tape" />
     <!-- Native OCCT's results, one file per test class; native's log of build123d.NET's suite (decision 1338) -->
     <EmbeddedResource Include="Recordings\*.tape.gz;Recordings\*.native.gz" LogicalName="Recordings.%(Filename)%(Extension)" />
-    <!-- The port's own values in the replays' known items, compared in place of native's (decision 5006; KERF_TAPE_SNAPSHOT=1 writes them) -->
+    <!-- The port's own values in the replays' known items, compared in place of native's (decision 2994; KERF_TAPE_SNAPSHOT=1 writes them) -->
     <EmbeddedResource Include="Recorded\Snapshots\*.txt" LogicalName="Snapshots.%(Filename)%(Extension)" />
   </ItemGroup>
 

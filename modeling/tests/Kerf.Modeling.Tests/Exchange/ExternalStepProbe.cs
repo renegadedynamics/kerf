@@ -290,7 +290,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
     /// <summary>
     /// The boxes stage alone over every BREP and STEP file under the folders <c>KERF_BOX_SWEEP_FOLDERS</c> names (separated by
     /// the path separator), one JSON line a file to <c>KERF_STEP_OUT</c>: each face's loose, optimal and proved boxes
-    /// against a dense sample of it, as <see cref="Probe"/> takes them (decision 12501's sweep of the repository's fixtures).
+    /// against a dense sample of it, as <see cref="Probe"/> takes them (decision 2683's sweep of the repository's fixtures).
     /// </summary>
     [Fact]
     public void BoxSweep()
@@ -837,7 +837,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
             }
             if (s is BSplineSurface or BezierSurface)
             {
-                // The range the face's pcurves reach, past the knots too, as the boxes take it (decision 12501)
+                // The range the face's pcurves reach, past the knots too, as the boxes take it (decision 2683)
                 BrepTools.ReachedUVBounds(face, out double u1, out double u2, out double v1, out double v2);
                 sw.Restart();
                 ProvedBox? box = s is BSplineSurface bs ? ProvedBounds.Surface(bs, u1, u2, v1, v2, offset: offset)

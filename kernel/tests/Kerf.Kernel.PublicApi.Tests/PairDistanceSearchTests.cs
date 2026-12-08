@@ -8,7 +8,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// The distance between two faces, or an edge and a face, where OCCT samples their extrema (decisions 10701 to 10705): a
+/// The distance between two faces, or an edge and a face, where OCCT samples their extrema (decisions 2719 to 2723): a
 /// small sphere by the narrow basin of a rational curve revolved about the axis it touches, which OCCT's face–face extrema
 /// gave 2e-4 too far, and a sphere crossing it, still no distance away.
 /// </summary>
@@ -125,7 +125,7 @@ public class PairDistanceSearchTests
         Assert.Equal(2, result.Value.Value, 12);
     }
 
-    // Decisions 10709 and 11305: the result says what it is proved to; two boxes' planes are OCCT's closed forms, proved to
+    // Decisions 2727 and 2795: the result says what it is proved to; two boxes' planes are OCCT's closed forms, proved to
     // the deflection (1e-7), where the allowance was a thousandth of the distance whatever settled it
     [Theory]
     [InlineData(12, 2)]

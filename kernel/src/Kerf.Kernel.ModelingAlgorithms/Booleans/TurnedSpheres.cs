@@ -15,7 +15,7 @@ namespace Kerf.Booleans;
 
 /// <summary>
 /// The inputs of a Boolean with each spherical face whose pole lies on the other inputs, within ten times their tolerances,
-/// remade on its sphere turned so that its poles and its seam lie as far from them as they can (decision 5901). A sphere's
+/// remade on its sphere turned so that its poles and its seam lie as far from them as they can (decision 2820). A sphere's
 /// poles and seam are only where its parameters close, not features of the solid, which a turned sphere is the same as. Where
 /// two near-coincident surfaces cross, a band about the crossing as wide as their tolerances over the angle between them lies
 /// on both within tolerance: a pole or a seam in it is taken by the pave filler as on the section, the section's edges grow
@@ -109,7 +109,7 @@ internal static class TurnedSpheres
     }
 
     // The spheres turned, each the surface of the faces remade on it and of their splits in the Booleans after: a merge of faces
-    // on one is measured (decision 5904). Weak, so a sphere no shape holds any more is forgotten
+    // on one is measured (decision 2823). Weak, so a sphere no shape holds any more is forgotten
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Surface, object> Made = new();
     private static readonly object Marker = new();
 
@@ -383,7 +383,7 @@ internal static class TurnedSpheres
         // frame, not two crossing near a pole, and turning one of them parts them. Only where that face holds the pole: a sphere
         // against its copy moved 1e-3, fused with a cap cut from the first, carried a face on the first's sphere far from the
         // crossing, and wasn't turned, 9% short (review 2 of the lane). A part fused with itself filleted (Too Tall Toby's light cap, a revolved crown on a sphere whose pole lies on its cut plane) claims
-        // the one inside the other, rightly, and was made again turned, its edges 42 for 44 (decision 5901)
+        // the one inside the other, rightly, and was made again turned, its edges 42 for 44 (decision 2820)
         if (others.OnSameSphere(sphere.Location, sphere.Radius, tolerance + Tool.Tolerance(face), near))
         {
             return false;

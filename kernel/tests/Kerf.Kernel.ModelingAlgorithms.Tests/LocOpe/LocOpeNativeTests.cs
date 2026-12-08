@@ -37,28 +37,28 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 public class LocOpeNativeTests(ITestOutputHelper output)
 {
     // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
-    // decision 5006), with its cause
+    // decision 2994), with its cause
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
         // CFE900_cts20gap.rle: 'SPLITTER 5 369546293e09e639 18 40 25 1 18 159586b9c8559d8b 1,1,1,1,2,1,1,1,1,1,1,1,1,1,1,1,1'
         // natively, 'SPLITTER 5 55d487b592462116 18 40 25 1 18 7fe87e0941b24d7e 1,1,1,1,2,1,1,1,1,1,1,1,1,1,1,1,1' in the port
-        ["32AE26C055CB30B5"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): CFE900_cts20gap.rle: 'SPLITTER 5 369546293e09e639 18 40 25 1 18 159586b9c8559d8b 1,1,1,1,2,1,1,1,1,1,1,1,1,1,1,1,1' natively, 'SPLITTER 5 55d487b59246",
+        ["32AE26C055CB30B5"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): CFE900_cts20gap.rle: 'SPLITTER 5 369546293e09e639 18 40 25 1 18 159586b9c8559d8b 1,1,1,1,2,1,1,1,1,1,1,1,1,1,1,1,1' natively, 'SPLITTER 5 55d487b59246",
         // CFE900_cts60gdk.rle: 'SPLITC 5 1 c22e33ba6c3652ad 8 16 11 2' natively, 'SPLITC 5 1 96d075e288775eaf 8 16 11 2' in
         // the port
-        ["191C82EFD42402ED"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): CFE900_cts60gdk.rle: 'SPLITC 5 1 c22e33ba6c3652ad 8 16 11 2' natively, 'SPLITC 5 1 96d075e288775eaf 8 16 11 2' in the port",
+        ["191C82EFD42402ED"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): CFE900_cts60gdk.rle: 'SPLITC 5 1 c22e33ba6c3652ad 8 16 11 2' natively, 'SPLITC 5 1 96d075e288775eaf 8 16 11 2' in the port",
         // CFE900_cts60gdk.rle: 'SPLITTER 5 497823e040420b67 8 18 12 1 8 2c9d0fc8067d60ae 1,1,1,1,2,1,1' natively, 'SPLITTER 5
         // fb49b7dbebc35ad6 8 18 12 1 8 763d715b939391c6 1,1,1,1,2,1,1' in the port
-        ["D36FEDE478A1FCE8"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): CFE900_cts60gdk.rle: 'SPLITTER 5 497823e040420b67 8 18 12 1 8 2c9d0fc8067d60ae 1,1,1,1,2,1,1' natively, 'SPLITTER 5 fb49b7dbebc35ad6 8 18 12 1 8 763d7",
+        ["D36FEDE478A1FCE8"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): CFE900_cts60gdk.rle: 'SPLITTER 5 497823e040420b67 8 18 12 1 8 2c9d0fc8067d60ae 1,1,1,1,2,1,1' natively, 'SPLITTER 5 fb49b7dbebc35ad6 8 18 12 1 8 763d7",
         // CFE900_id160gdu.rle: the PRISM result's shape hash, its counts and the rest of the record the same
-        ["E1FCF87C29745DD9"] = "decision 5803, a prism or revolution codes a profile's corner G1 only within 1e-12 radians, not 0.00175 (upstream 3f3d32d9f3, BRepSweep_Trsf): CFE900_id160gdu.rle's PRISM result, the regularity of its shallow corners' edges",
+        ["E1FCF87C29745DD9"] = "decision 2973, a prism or revolution codes a profile's corner G1 only within 1e-12 radians, not 0.00175 (upstream 3f3d32d9f3, BRepSweep_Trsf): CFE900_id160gdu.rle's PRISM result, the regularity of its shallow corners' edges",
         // CFE900_id160gdu.rle: the PRISMT result's shape hash, its counts and the rest of the record the same
-        ["849406B23193674C"] = "decision 5803, a prism or revolution codes a profile's corner G1 only within 1e-12 radians, not 0.00175 (upstream 3f3d32d9f3, BRepSweep_Trsf): CFE900_id160gdu.rle's PRISMT result, the regularity of its shallow corners' edges",
+        ["849406B23193674C"] = "decision 2973, a prism or revolution codes a profile's corner G1 only within 1e-12 radians, not 0.00175 (upstream 3f3d32d9f3, BRepSweep_Trsf): CFE900_id160gdu.rle's PRISMT result, the regularity of its shallow corners' edges",
         // CFE900_id160gdu.rle: the REVOL result's shape hash, its counts and the rest of the record the same
-        ["3DAD32578453AFAD"] = "decision 5803, a prism or revolution codes a profile's corner G1 only within 1e-12 radians, not 0.00175 (upstream 3f3d32d9f3, BRepSweep_Trsf): CFE900_id160gdu.rle's REVOL result, the regularity of its shallow corners' edges",
+        ["3DAD32578453AFAD"] = "decision 2973, a prism or revolution codes a profile's corner G1 only within 1e-12 radians, not 0.00175 (upstream 3f3d32d9f3, BRepSweep_Trsf): CFE900_id160gdu.rle's REVOL result, the regularity of its shallow corners' edges",
         // CFE900_id160gdu.rle: the REVOLD result's shape hash, its counts and the rest of the record the same
-        ["49D4D096EBCC3C79"] = "decision 5803, a prism or revolution codes a profile's corner G1 only within 1e-12 radians, not 0.00175 (upstream 3f3d32d9f3, BRepSweep_Trsf): CFE900_id160gdu.rle's REVOLD result, the regularity of its shallow corners' edges",
+        ["49D4D096EBCC3C79"] = "decision 2973, a prism or revolution codes a profile's corner G1 only within 1e-12 radians, not 0.00175 (upstream 3f3d32d9f3, BRepSweep_Trsf): CFE900_id160gdu.rle's REVOLD result, the regularity of its shallow corners' edges",
         // CFE900_id160gdu.rle: the LFORM result's shape hash, its counts and the rest of the record the same
-        ["CCC7DD8A4A3F1808"] = "decision 5803, a prism or revolution codes a profile's corner G1 only within 1e-12 radians, not 0.00175 (upstream 3f3d32d9f3, BRepSweep_Trsf): CFE900_id160gdu.rle's LFORM result, the regularity of its shallow corners' edges",
+        ["CCC7DD8A4A3F1808"] = "decision 2973, a prism or revolution codes a profile's corner G1 only within 1e-12 radians, not 0.00175 (upstream 3f3d32d9f3, BRepSweep_Trsf): CFE900_id160gdu.rle's LFORM result, the regularity of its shallow corners' edges",
     };
 
     private static string Metadata(string theKey) =>
