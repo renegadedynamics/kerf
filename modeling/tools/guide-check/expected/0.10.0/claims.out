@@ -6,7 +6,7 @@ capped False error meshing.too-large: The mesh would have more than 10000 triang
 b123d 8900.059
 glb Success 3mf Success brep Success
 brep True True
-fillet edges only True
+fillet part first True
 taper 835.228
 Value throws IOE
 exit 0
