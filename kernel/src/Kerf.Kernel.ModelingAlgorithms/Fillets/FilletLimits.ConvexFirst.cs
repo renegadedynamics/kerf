@@ -589,13 +589,17 @@ internal static partial class FilletLimits
 
     // The ball test on what ChFi3d made in the second step, apart from how: at points inside each new face the ball put back, on
     // whichever side, reaches the faces of the shape it was built on at the radius, to ChFi3d's approximation, and so touches them
-    // and enters none; and along each of the face's edges the face is tangent to the next, to ChFi3d's angle
-    private static bool BallOnFaces(Shape middle, Shape result, List<Face> blends, double radius, FilletTolerances t)
+    // and enters none; and along each of the face's edges the face is tangent to the next, to ChFi3d's angle. Given the faces the
+    // ball rolls on (supports, of middle), it's held to those alone, as a ball that reaches through another face beyond its
+    // contacts doesn't move the fillet's face; and tangency is asked only across the edges a new face shares with the result's
+    // faces that contacts says it touches, so not where a fillet ends on a face across it (decision 50002, placeholder)
+    private static bool BallOnFaces(Shape middle, Shape result, List<Face> blends, double radius, FilletTolerances t,
+                                    IReadOnlyCollection<Face>? supports = null, Func<Face, bool>? contacts = null)
     {
         var builder = new BrepBuilder();
         var boundary = new Compound();
         builder.MakeCompound(ref boundary);
-        foreach (Face face in middle.AllFaces())
+        foreach (Face face in supports ?? (IEnumerable<Face>)middle.AllFaces())
         {
             builder.Add(boundary, face);
         }
@@ -649,7 +653,8 @@ internal static partial class FilletLimits
             foreach (Edge edge in resultNeighbours.Edges(face))
             {
                 IReadOnlyList<Face> faces = resultNeighbours.Faces(edge);
-                if (faces.Count != 2 || faces[0].IsSame(faces[1]) || Tool.Degenerated(edge))
+                if (faces.Count != 2 || faces[0].IsSame(faces[1]) || Tool.Degenerated(edge)
+                    || contacts is not null && !contacts(faces[0].IsSame(face) ? faces[1] : faces[0]))
                 {
                     continue;
                 }

@@ -193,6 +193,12 @@ public static class FilletOperations
                                   + "sphere's or a torus's face closes on itself, which the fillet's algorithm can't start from, and moving the seam clear "
                                   + "of the edges couldn't be done, or its result proved. Making the body with its seam turned away from them builds it.";
 
+    // Where a chamfer fails, or is refused, with an edge that ends on a seam (OCCT #26655), why it may have: nothing moves the seam
+    // for a chamfer (decision 50002, placeholder)
+    private const string ChamferOnSeam = "An edge to chamfer ends on a seam, the line where a cylinder's, a cone's, a sphere's or a torus's face closes on "
+                                         + "itself, where the chamfer's algorithm fails or builds wrongly. Making the body with its seam turned away from "
+                                         + "the edges may build it.";
+
     // A chamfer whose faces are off the distance asked, along guides smoothed off their edges and along the edges too
     private static Diagnostic OffDistance(ChamferSpec[] specs) =>
         Diagnostic.Error(Failed, "The chamfer couldn't be built at the distance asked: its faces come out off the distance from their edges by more than "
@@ -479,9 +485,12 @@ public static class FilletOperations
                 return alone.IsDone ? alone.Shape() : null;
             }
 
+            // And by volume, against what rounding the edges asked can change (decision 50001, placeholder): the specs given, as
+            // one at a limit is within its tolerance of them
             Diagnostic? Check(Shape made) =>
                 Validity.ToleranceProblem(made, ToleranceLimit(solid, specs.Max(s => Math.Max(s.Radius, s.EndRadius ?? 0.0))), "The fillet's result")
-                ?? EdgeCrossings.Problem(solid, made, "The fillet's result", SelfIntersecting);
+                ?? EdgeCrossings.Problem(solid, made, "The fillet's result", SelfIntersecting)
+                ?? FilletLimits.VolumeChangeProblem(solid, made, FilletLimits.FilletReaches(solid, given), "The fillet's result", "a fillet of these radii");
 
             // What ChFi3d made isn't valid: as much a failure of it as any (decision 1910). It costs nothing unless that happens
             if (done.TryGetInvalid(out _))
@@ -801,9 +810,11 @@ public static class FilletOperations
                 return chamfer;
             }
 
+            // And by volume, as a fillet's is (decision 50001, placeholder)
             Diagnostic? Check(Shape made) =>
                 Validity.ToleranceProblem(made, ToleranceLimit(solid, specs.Max(s => Math.Max(s.Distance, s.Distance2 ?? 0.0))), "The chamfer's result")
-                ?? EdgeCrossings.Problem(solid, made, "The chamfer's result", SelfIntersecting);
+                ?? EdgeCrossings.Problem(solid, made, "The chamfer's result", SelfIntersecting)
+                ?? FilletLimits.VolumeChangeProblem(solid, made, FilletLimits.ChamferReaches(solid, given, options), "The chamfer's result", "a chamfer of these lengths");
 
             // What ChFi3d made is broken at a corner: its faces carried on until they meet instead, if that's proved (units 15U,
             // 15V), within its time limit, under the caller's token. Not where what's broken is that construction's own, which
@@ -838,10 +849,16 @@ public static class FilletOperations
                 {
                     all = [tooLarge, .. all];
                 }
+                if (SeamEnded())
+                {
+                    all = [.. all, Diagnostic.Error(Failed, ChamferOnSeam)];
+                }
                 return Result<Built<Shape>>.Invalid(invalid, tooLong ? [LateFailure(options.TimeLimit), .. all]
                                                              : tooLittle is { } refused ? [UnprovedFailure(refused, specs), .. all] : all);
             }
-            return done;
+            return !done.IsSuccess && SeamEnded() ? Result<Built<Shape>>.Failure([.. done.Diagnostics, Diagnostic.Error(Failed, ChamferOnSeam)]) : done;
+
+            bool SeamEnded() => FilletLimits.EndsOnSeam(solid, [.. specs.Select(static s => new FilletSpec(s.Edge, s.Distance))]);
         }
     }
 

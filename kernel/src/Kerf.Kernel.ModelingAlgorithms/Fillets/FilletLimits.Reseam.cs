@@ -78,7 +78,36 @@ internal static partial class FilletLimits
                 }
             }
         }
-        if (Validity.Problem(result, "The fillet") is not null || blends.Count == 0 || !BallOnFaces(remade, result, blends, radius, t))
+
+        // The ball on the faces of the edges asked, which it rolls on, and tangency where a new face meets them or another new face:
+        // not where a fillet ends on a face across it (decision 50002, placeholder)
+        var remadeNeighbours = new Neighbours(remade);
+        var supports = new List<Face>();
+        foreach (Edge edge in asked)
+        {
+            foreach (Face face in remadeNeighbours.Faces(edge))
+            {
+                if (!supports.Any(f => f.IsSame(face)))
+                {
+                    supports.Add(face);
+                }
+            }
+        }
+        var touched = new List<Face>(blends);
+        foreach (Face support in supports)
+        {
+            IReadOnlyList<Shape> modified = fillet.Modified(support);
+            if (modified.Count > 0)
+            {
+                touched.AddRange(modified.Where(static m => m.Type == ShapeType.Face).Select(static m => ShapeCasts.Face(m)));
+            }
+            else if (!fillet.IsDeleted(support))
+            {
+                touched.Add(support);
+            }
+        }
+        if (Validity.Problem(result, "The fillet") is not null || blends.Count == 0
+            || !BallOnFaces(remade, result, blends, radius, t, supports, f => touched.Any(x => x.IsSame(f))))
         {
             Interlocked.Increment(ref s_reseamRefused);
             return null;
