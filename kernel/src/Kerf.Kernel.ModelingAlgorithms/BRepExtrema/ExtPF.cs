@@ -46,6 +46,8 @@ internal sealed class ExtPF
     {
         // cette surface doit etre en champ. Extrema ne fait
         // pas de copie et prend seulement un pointeur dessus.
+        Flag = theFlag;
+        Algo = theAlgo;
         _surf.Initialize(theFace, false);
 
         if (_surf.GetType() == OtherSurface)
@@ -103,6 +105,12 @@ internal sealed class ExtPF
     }
 
     /// <summary>True if the distances are found.</summary>
+    /// <summary>Kerf (decision 46004): the flag <see cref="Initialize"/> was given.</summary>
+    internal ExtFlag Flag { get; private set; }
+
+    /// <summary>Kerf (decision 46004): the algorithm <see cref="Initialize"/> was given.</summary>
+    internal ExtAlgo Algo { get; private set; }
+
     public bool IsDone => _extPS.IsDone;
 
     /// <summary>

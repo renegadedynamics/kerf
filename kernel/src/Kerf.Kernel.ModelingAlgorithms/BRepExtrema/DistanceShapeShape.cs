@@ -309,6 +309,9 @@ internal sealed class DistanceShapeShape
         public double Eps;
         public double StartDist;
 
+        // Kerf (decision 46004): what this computation's pairs share, dropped with the functor
+        public readonly DistanceWork Work = new();
+
         public DistanceFunctor(NCollection_Array1<NCollection_Array1<BRepExtrema_CheckPair>> arrayOfArrays,
                                ProgressRange range)
         {
@@ -344,7 +347,7 @@ internal sealed class DistanceShapeShape
                 Box box2 = LBox2!.Value(pair.Index2);
                 Shape shape1 = Map1![pair.Index1 - 1];
                 Shape shape2 = Map2![pair.Index2 - 1];
-                var distTool = new DistanceSS(shape1, shape2, box1, box2, Solution.Dist[index], Eps);
+                var distTool = new DistanceSS(shape1, shape2, box1, box2, Solution.Dist[index], Eps, work: Work);
                 if (distTool.UnprovenBelow < double.PositiveInfinity)
                 {
                     Solution.Open[index].Add((shape1, shape2, distTool.UnprovenBelow));
