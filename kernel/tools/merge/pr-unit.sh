@@ -87,7 +87,7 @@ for ref in origin/main $(gh pr list --state open --json headRefName -q '.[].head
   [ -n "$m" ] && [ "$m" -gt "$floor" ] && floor=$m
 done
 echo "numbering after $floor"
-perl kernel/tools/merge/renumber.pl kernel "$floor"
+perl kernel/tools/merge/renumber.pl kernel "$floor" || { echo "Stopping: renumber.pl refused (above); nothing committed for the numbering."; exit 1; }
 "$PY" "$S/map-placeholders.py" "$prefix" | grep -v '^LOOK' | cut -c1-110
 "$PY" - "$prefix" <<'PY'
 import re, sys
