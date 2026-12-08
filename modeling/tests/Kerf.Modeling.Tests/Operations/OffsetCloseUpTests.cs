@@ -83,10 +83,10 @@ public class OffsetCloseUpTests
     [Fact]
     public void An_offset_kind_other_than_arc_or_intersection_is_refused()
     {
-        // Kind.Tangent has gone (decision 1982): in 2D it made nothing at a triangle's corners outwards (unit 12S)
-        Assert.Equal([JoinKind.Arc, JoinKind.Intersection], Enum.GetValues<JoinKind>());
-        var e = Assert.Throws<ArgumentOutOfRangeException>(() => new RegularPolygon(10, 3).Faces()[0].OuterWire().Offset2D(1, (JoinKind)2));
-        Assert.Contains("Kind.Arc or Kind.Intersection", e.Message);
+        // Kind.Tangent went (decision 1982): in 2D it made nothing at a triangle's corners outwards (unit 12S). Since the
+        // kernel's JoinKind replaced Kind (unit R1), the modelling layer refuses its Tangent
+        var e = Assert.Throws<ArgumentOutOfRangeException>(() => new RegularPolygon(10, 3).Faces()[0].OuterWire().Offset2D(1, JoinKind.Tangent));
+        Assert.Contains("JoinKind.Arc or JoinKind.Intersection", e.Message);
         Assert.True(Offset(new RegularPolygon(10, 3), 1, new ModelOffsetOptions { Join = JoinKind.Intersection }).IsSuccess);
     }
 

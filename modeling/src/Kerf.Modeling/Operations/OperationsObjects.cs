@@ -36,9 +36,9 @@ public static partial class Operations
     /// constructor would throw as a <see cref="ModelingException"/>, with the same error.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Part> MakeSphere(double radius, double arcSize1 = -90, double arcSize2 = 90,
-                                          double arcSize3 = 360, Rotation? rotation = null, Alignment? align = null) =>
-        Failures.Try<Part>(() => new Sphere(radius, arcSize1, arcSize2, arcSize3, rotation, align));
+    public static Result<Part> MakeSphere(double radius, double minLatitude = -90, double maxLatitude = 90,
+                                          double sweepAngle = 360, Rotation? rotation = null, Alignment? align = null) =>
+        Failures.Try<Part>(() => new Sphere(radius, minLatitude, maxLatitude, sweepAngle, rotation, align));
 
     /// <summary>
     /// <see cref="Torus"/> as a result rather than an exception (decision 2008): the part, or the failure the
@@ -55,10 +55,10 @@ public static partial class Operations
     /// constructor would throw as a <see cref="ModelingException"/>, with the same error.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Part> MakeWedge(double xSize, double ySize, double zSize, double xMin, double zMin,
-                                         double xMax, double zMax, Rotation? rotation = null,
+    public static Result<Part> MakeWedge(double xSize, double ySize, double zSize, double minimumX, double minimumZ,
+                                         double maximumX, double maximumZ, Rotation? rotation = null,
                                          Alignment? align = null) =>
-        Failures.Try<Part>(() => new Wedge(xSize, ySize, zSize, xMin, zMin, xMax, zMax, rotation, align));
+        Failures.Try<Part>(() => new Wedge(xSize, ySize, zSize, minimumX, minimumZ, maximumX, maximumZ, rotation, align));
 
     /// <summary>
     /// <see cref="CounterBoreHole"/> as a result rather than an exception (decision 2008): the part, or the failure the
@@ -140,9 +140,9 @@ public static partial class Operations
     /// constructor would throw as a <see cref="ModelingException"/>, with the same error.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Sketch> MakeRegularPolygon(double radius, int sideCount, bool majorRadius = true,
+    public static Result<Sketch> MakeRegularPolygon(double radius, int sideCount, bool radiusToCorners = true,
                                                     double rotation = 0, Alignment? align = null) =>
-        Failures.Try<Sketch>(() => new RegularPolygon(radius, sideCount, majorRadius, rotation, align));
+        Failures.Try<Sketch>(() => new RegularPolygon(radius, sideCount, radiusToCorners, rotation, align));
 
     /// <summary>
     /// <see cref="SlotCurve"/> as a result rather than an exception (decision 2008): the sketch, or the failure the
@@ -181,9 +181,9 @@ public static partial class Operations
     /// constructor would throw as a <see cref="ModelingException"/>, with the same error.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Sketch> MakeSuperellipse(double width, double height, double order = 4, int pointCount = 16,
+    public static Result<Sketch> MakeSuperellipse(double width, double height, double exponent = 4, int pointCount = 16,
                                                   double rotation = 0, Alignment? align = null) =>
-        Failures.Try<Sketch>(() => new Superellipse(width, height, order, pointCount, rotation, align));
+        Failures.Try<Sketch>(() => new Superellipse(width, height, exponent, pointCount, rotation, align));
 
     /// <summary>
     /// <see cref="Trapezoid"/> as a result rather than an exception (decision 2008): the sketch, or the failure the
@@ -262,73 +262,73 @@ public static partial class Operations
     /// constructor would throw as a <see cref="ModelingException"/>, with the same error.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Curve> MakeCenterArc(Point3D center, double radius, double startAngle, CurveExtent arcLimit) =>
-        Failures.Try<Curve>(() => new CenterArc(center, radius, startAngle, arcLimit));
+    public static Result<Curve> MakeCenterArc(Point3D center, double radius, double startAngle, CurveExtent arcExtent) =>
+        Failures.Try<Curve>(() => new CenterArc(center, radius, startAngle, arcExtent));
 
     /// <summary>
     /// <see cref="ConstrainedArcs"/> as a result rather than an exception (decision 2008): the curve, or the failure the
     /// constructor would throw as a <see cref="ModelingException"/>, with the same error.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Curve> MakeConstrainedArcs(Tangent tangencyOne, Tangent tangencyTwo, double radius,
+    public static Result<Curve> MakeConstrainedArcs(Tangent first, Tangent second, double radius,
                                                     Sagitta sagitta = Sagitta.Short,
                                                     Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
-        Failures.Try<Curve>(() => new ConstrainedArcs(tangencyOne, tangencyTwo, radius, sagitta, selector));
+        Failures.Try<Curve>(() => new ConstrainedArcs(first, second, radius, sagitta, selector));
 
     /// <summary>
     /// <see cref="ConstrainedArcs"/> as a result rather than an exception (decision 2008): the curve, or the failure the
     /// constructor would throw as a <see cref="ModelingException"/>, with the same error.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Curve> MakeConstrainedArcs(Tangent tangencyOne, Tangent tangencyTwo, Tangent tangencyThree,
+    public static Result<Curve> MakeConstrainedArcs(Tangent first, Tangent second, Tangent third,
                                                     Sagitta sagitta = Sagitta.Short,
                                                     Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
-        Failures.Try<Curve>(() => new ConstrainedArcs(tangencyOne, tangencyTwo, tangencyThree, sagitta, selector));
+        Failures.Try<Curve>(() => new ConstrainedArcs(first, second, third, sagitta, selector));
 
     /// <summary>
     /// <see cref="ConstrainedArcs"/> as a result rather than an exception (decision 2008): the curve, or the failure the
     /// constructor would throw as a <see cref="ModelingException"/>, with the same error.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Curve> MakeConstrainedArcs(Tangent tangencyOne, Point3D center,
+    public static Result<Curve> MakeConstrainedArcs(Tangent first, Point3D center,
                                                     Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
-        Failures.Try<Curve>(() => new ConstrainedArcs(tangencyOne, center, selector));
+        Failures.Try<Curve>(() => new ConstrainedArcs(first, center, selector));
 
     /// <summary>
     /// <see cref="ConstrainedArcs"/> as a result rather than an exception (decision 2008): the curve, or the failure the
     /// constructor would throw as a <see cref="ModelingException"/>, with the same error.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Curve> MakeConstrainedArcs(Tangent tangencyOne, double radius, Tangent centerOn,
+    public static Result<Curve> MakeConstrainedArcs(Tangent first, double radius, Tangent centerOn,
                                                     Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
-        Failures.Try<Curve>(() => new ConstrainedArcs(tangencyOne, radius, centerOn, selector));
+        Failures.Try<Curve>(() => new ConstrainedArcs(first, radius, centerOn, selector));
 
     /// <summary>
     /// <see cref="ConstrainedLines"/> as a result rather than an exception (decision 2008): the curve, or the failure the
     /// constructor would throw as a <see cref="ModelingException"/>, with the same error.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Curve> MakeConstrainedLines(Tangent tangencyOne, Tangent tangencyTwo,
+    public static Result<Curve> MakeConstrainedLines(Tangent first, Tangent second,
                                                      Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
-        Failures.Try<Curve>(() => new ConstrainedLines(tangencyOne, tangencyTwo, selector));
+        Failures.Try<Curve>(() => new ConstrainedLines(first, second, selector));
 
     /// <summary>
     /// <see cref="ConstrainedLines"/> as a result rather than an exception (decision 2008): the curve, or the failure the
     /// constructor would throw as a <see cref="ModelingException"/>, with the same error.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Curve> MakeConstrainedLines(Tangent tangencyOne, Axis reference, double angle,
+    public static Result<Curve> MakeConstrainedLines(Tangent first, Axis reference, double angle,
                                                      Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
-        Failures.Try<Curve>(() => new ConstrainedLines(tangencyOne, reference, angle, selector));
+        Failures.Try<Curve>(() => new ConstrainedLines(first, reference, angle, selector));
 
     /// <summary>
     /// <see cref="ConstrainedLines"/> as a result rather than an exception (decision 2008): the curve, or the failure the
     /// constructor would throw as a <see cref="ModelingException"/>, with the same error.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Curve> MakeConstrainedLines(Tangent tangencyOne, Axis reference, Vector3D direction,
+    public static Result<Curve> MakeConstrainedLines(Tangent first, Axis reference, Vector3D direction,
                                                      Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
-        Failures.Try<Curve>(() => new ConstrainedLines(tangencyOne, reference, direction, selector));
+        Failures.Try<Curve>(() => new ConstrainedLines(first, reference, direction, selector));
 
     /// <summary>
     /// <see cref="DoubleTangentArc"/> as a result rather than an exception (decision 2008): the curve, or the failure the
@@ -354,9 +354,9 @@ public static partial class Operations
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Curve> MakeEllipticalCenterArc(Point3D center, double xRadius, double yRadius,
-                                                        double startAngle, CurveExtent arcLimit,
+                                                        double startAngle, CurveExtent arcExtent,
                                                         double rotation = 0.0) =>
-        Failures.Try<Curve>(() => new EllipticalCenterArc(center, xRadius, yRadius, startAngle, arcLimit, rotation));
+        Failures.Try<Curve>(() => new EllipticalCenterArc(center, xRadius, yRadius, startAngle, arcExtent, rotation));
 
     /// <summary>
     /// <see cref="EllipticalStartArc"/> as a result rather than an exception (decision 2008): the curve, or the failure the
@@ -383,8 +383,8 @@ public static partial class Operations
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Curve> MakeParabolicCenterArc(Point3D vertex, double focalLength, double startAngle,
-                                                       CurveExtent arcLimit, double rotation = 0.0) =>
-        Failures.Try<Curve>(() => new ParabolicCenterArc(vertex, focalLength, startAngle, arcLimit, rotation));
+                                                       CurveExtent arcExtent, double rotation = 0.0) =>
+        Failures.Try<Curve>(() => new ParabolicCenterArc(vertex, focalLength, startAngle, arcExtent, rotation));
 
     /// <summary>
     /// <see cref="HyperbolicCenterArc"/> as a result rather than an exception (decision 2008): the curve, or the failure the
@@ -402,9 +402,9 @@ public static partial class Operations
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Curve> MakeHyperbolicCenterArc(Point3D center, double xRadius, double yRadius,
-                                                        double startAngle, CurveExtent arcLimit,
+                                                        double startAngle, CurveExtent arcExtent,
                                                         double rotation = 0.0) =>
-        Failures.Try<Curve>(() => new HyperbolicCenterArc(center, xRadius, yRadius, startAngle, arcLimit, rotation));
+        Failures.Try<Curve>(() => new HyperbolicCenterArc(center, xRadius, yRadius, startAngle, arcExtent, rotation));
 
     /// <summary>
     /// <see cref="Helix"/> as a result rather than an exception (decision 2008): the curve, or the failure the
@@ -436,7 +436,7 @@ public static partial class Operations
     /// constructor would throw as a <see cref="ModelingException"/>, with the same error.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Curve> MakeJernArc(Point3D start, Vector3D tangent, double radius, double arcSize) =>
+    public static Result<Curve> MakeTangentRadiusArc(Point3D start, Vector3D tangent, double radius, double arcSize) =>
         Failures.Try<Curve>(() => new TangentRadiusArc(start, tangent, radius, arcSize));
 
     /// <summary>
@@ -444,8 +444,8 @@ public static partial class Operations
     /// constructor would throw as a <see cref="ModelingException"/>, with the same error.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Curve> MakeJernArc(Point3D start, Vector3D tangent, double radius, CurveExtent arcLimit) =>
-        Failures.Try<Curve>(() => new TangentRadiusArc(start, tangent, radius, arcLimit));
+    public static Result<Curve> MakeTangentRadiusArc(Point3D start, Vector3D tangent, double radius, CurveExtent arcExtent) =>
+        Failures.Try<Curve>(() => new TangentRadiusArc(start, tangent, radius, arcExtent));
 
     /// <summary>
     /// <see cref="Line"/> as a result rather than an exception (decision 2008): the curve, or the failure the
@@ -486,8 +486,8 @@ public static partial class Operations
     /// constructor would throw as a <see cref="ModelingException"/>, with the same error.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Curve> MakePolarLine(Point3D start, CurveExtent lengthLimit, double? angle = null, Vector3D? direction = null) =>
-        Failures.Try<Curve>(() => new PolarLine(start, lengthLimit, angle, direction));
+    public static Result<Curve> MakePolarLine(Point3D start, CurveExtent lengthExtent, double? angle = null, Vector3D? direction = null) =>
+        Failures.Try<Curve>(() => new PolarLine(start, lengthExtent, angle, direction));
 
     /// <summary>
     /// <see cref="Polyline"/> as a result rather than an exception (decision 2008): the curve, or the failure the
@@ -575,8 +575,8 @@ public static partial class Operations
     /// failure it would throw as a <see cref="ModelingException"/>, with the same error.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the method.</exception>
-    public static Result<Curve> MakeConstrainedArcsCenteredOn(Tangent tangencyOne, Tangent tangencyTwo,
+    public static Result<Curve> MakeConstrainedArcsCenteredOn(Tangent first, Tangent second,
                                                               Tangent centerOn, Sagitta sagitta = Sagitta.Short,
                                                               Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
-        Failures.Try<Curve>(() => ConstrainedArcs.CenteredOn(tangencyOne, tangencyTwo, centerOn, sagitta, selector));
+        Failures.Try<Curve>(() => ConstrainedArcs.CenteredOn(first, second, centerOn, sagitta, selector));
 }

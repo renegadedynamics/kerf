@@ -331,7 +331,7 @@ internal static class OneD
         {
             JoinKind.Arc => JoinKind.Arc,
             JoinKind.Intersection => JoinKind.Intersection,
-            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "An offset's kind is Kind.Arc or Kind.Intersection."),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "An offset's kind is JoinKind.Arc or JoinKind.Intersection."),
         };
         var line = TopoUtil.AsWire(self);
         var lineEdges = line.Edges();

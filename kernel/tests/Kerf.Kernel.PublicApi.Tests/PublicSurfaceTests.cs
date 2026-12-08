@@ -20,13 +20,9 @@ public class PublicSurfaceTests
         "Kerf.Geometry", "Kerf.Healing", "Kerf.Measurement", "Kerf.Meshing", "Kerf.Offsets", "Kerf.Topology",
     ];
 
-    /// <summary>The engine's types left public, each with the reason it can't be internal.</summary>
-    private static readonly Dictionary<string, string> PublicEngineTypes = new()
-    {
-        ["Kerf.Engine.Foundation.Transient"] =
-            "The base of the public Geometry3D and Geometry2D: C# needs a public class's base to be public. It has no public "
-            + "or protected members and only the kernel can derive from it (question 55).",
-    };
+    /// <summary>The engine's types left public, each with the reason it can't be internal: none since unit R1, whose
+    /// public geometry implements the internal <c>ITransient</c> where it derived from the public <c>Transient</c>.</summary>
+    private static readonly Dictionary<string, string> PublicEngineTypes = [];
 
     private static IEnumerable<Type> ExportedTypes()
         => new[] { typeof(Point3D).Assembly, typeof(Shape).Assembly, typeof(GeometryOperations).Assembly, typeof(Kerf.Exchange.Step).Assembly }
@@ -48,12 +44,16 @@ public class PublicSurfaceTests
                         ExportedTypes().Where(t => IsEngineNamespace(t.Namespace)).Select(t => t.FullName!).Order(StringComparer.Ordinal));
 
     [Fact]
-    public void The_transient_base_shows_no_members()
+    public void The_geometry_derives_from_no_engine_type_and_its_engine_interface_is_internal()
     {
-        Type transient = typeof(Geometry3D).BaseType!;
-        Assert.Equal("Kerf.Engine.Foundation.Transient", transient.FullName);
-        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
-        Assert.Empty(transient.GetMembers(all).Where(IsVisible).Select(m => m.Name));
+        // Unit R1 (rename spec B.6): Transient is internal, the public geometry implements the internal ITransient
+        foreach (Type geometry in new[] { typeof(Geometry3D), typeof(Geometry2D) })
+        {
+            Assert.Equal(typeof(object), geometry.BaseType);
+            Type transient = Assert.Single(geometry.GetInterfaces(), i => i.Name == "ITransient");
+            Assert.Equal("Kerf.Engine.Foundation.ITransient", transient.FullName);
+            Assert.False(transient.IsPublic);
+        }
     }
 
     private static bool IsVisible(MemberInfo member) => member switch
@@ -84,7 +84,8 @@ public class PublicSurfaceTests
             return true;
         }
 
-        return IsEngineNamespace(type.Namespace) && type.Name != "Transient";
+        // An internal interface (ITransient) is the implementation's, not the signature's
+        return IsEngineNamespace(type.Namespace) && type.IsVisible;
     }
 
     [Fact]

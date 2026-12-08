@@ -488,7 +488,7 @@ public class OperationsPartTests
     public void SplitNoObjects()
     {
         var e = Assert.Throws<ArgumentNullException>(() => Split((IEnumerable<Shape>)null!));
-        Assert.Equal("objects", e.ParamName);
+        Assert.Equal("shapes", e.ParamName);
     }
 
     // ---- TestThicken ----

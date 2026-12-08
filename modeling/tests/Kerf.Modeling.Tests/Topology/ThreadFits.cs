@@ -163,7 +163,7 @@ internal sealed record ThreadFit(double Major, double Pitch, double HoleAllowanc
         profile.AddRange(side);
         profile.Add((wall, top));
         double centre = bottom + P / 2;
-        Edge Turn(double r, double z) => Edge.MakeHelix(Lead, Lead, r, new Point3D(0, 0, z), angle: 0, leftHanded: LeftHanded);
+        Edge Turn(double r, double z) => Edge.MakeHelix(Lead, Lead, r, new Point3D(0, 0, z), coneAngle: 0, leftHanded: LeftHanded);
         var faces = new List<Face>();
         for (int t = 0; t < turns; t++)
         {

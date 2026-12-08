@@ -71,7 +71,7 @@ public class ClosedMeshTests
     private static (int Triangles, double Volume) Stl(IShape shape)
     {
         var stream = new MemoryStream();
-        Assert.True(Exporters3D.ExportStl(shape, stream, new StlWriteOptions { Ascii = false }).IsSuccess);
+        Assert.True(Exporters3D.ExportStl(shape, stream, ExportTolerances.Stl with { Ascii = false }).IsSuccess);
         byte[] data = stream.ToArray();
         int count = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(80));
         var vertices = new List<(double, double, double)>();
@@ -206,7 +206,7 @@ public class ClosedMeshTests
         // glTF's vertices carry normals, so a crease keeps a vertex per face; but a node's copies are at one position
         Part plate = Plate(pocket, Turned);
         var stream = new MemoryStream();
-        Assert.True(Exporters3D.ExportGltf(plate, stream, new GltfWriteOptions { Binary = true }).IsSuccess);
+        Assert.True(Exporters3D.ExportGltf(plate, stream, ExportTolerances.Gltf with { Binary = true }).IsSuccess);
         var primitives = ReadGlb(stream.ToArray());
         var ids = new Dictionary<(float, float, float), int>();
         var triangles = primitives.SelectMany(p => p.Triangles.Select(t => t.Select(i => ids.TryGetValue(p.Positions[i], out int id) ? id : ids[p.Positions[i]] = ids.Count).ToArray()))

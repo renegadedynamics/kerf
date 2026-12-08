@@ -31,7 +31,7 @@ public class TopologyReferenceTests
             ["partial_cylinder"] = () => Solid.MakeCylinder(2, 5, Plane.XZ, angle: 120),
             ["cone"] = () => Solid.MakeCone(3, 1, 4),
             ["sphere"] = () => Solid.MakeSphere(2.5),
-            ["partial_sphere"] = () => Solid.MakeSphere(2, angle1: -45, angle2: 60, angle3: 270),
+            ["partial_sphere"] = () => Solid.MakeSphere(2, minLatitude: -45, maxLatitude: 60, sweepAngle: 270),
             ["torus"] = () => Solid.MakeTorus(5, 1),
             ["wedge"] = () => Solid.MakeWedge(4, 3, 2, 1, 0.5, 3, 1.5),
             // Booleans
@@ -74,7 +74,7 @@ public class TopologyReferenceTests
             ["spline_tangents"] = () => Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(2, 1, 0), new Point3D(4, 0, 0)], [new Vector3D(0, 1, 0), new Vector3D(0, -1, 0)]),
             ["bezier"] = () => Edge.MakeBezier(new Point3D(0, 0, 0), new Point3D(1, 2, 0), new Point3D(3, 2, 0), new Point3D(4, 0, 0)),
             ["helix"] = () => Edge.MakeHelix(1, 4, 2),
-            ["conical_helix"] = () => Edge.MakeHelix(1, 4, 2, angle: 15),
+            ["conical_helix"] = () => Edge.MakeHelix(1, 4, 2, coneAngle: 15),
             ["three_point_arc"] = () => Edge.MakeThreePointArc(new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)),
             ["tangent_arc"] = () => Edge.MakeTangentArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Point3D(2, 2, 0)),
             ["trimmed_spline"] = () => Edge.MakeSpline(splinePoints).Trim(0.2, 0.7),

@@ -616,21 +616,21 @@ public static partial class EdgeExtensions
         }
 
         /// <summary>
-        /// A helix of a given pitch, height and radius, on a cylinder or, with a cone <paramref name="angle"/> (degrees), on a cone.
+        /// A helix of a given pitch, height and radius, on a cylinder or, with a cone <paramref name="coneAngle"/> (degrees), on a cone.
         /// </summary>
         public static Edge MakeHelix(double pitch, double height, double radius, Point3D? center = null, Vector3D? normal = null,
-                                     double angle = 0.0, bool leftHanded = false)
+                                     double coneAngle = 0.0, bool leftHanded = false)
         {
             var c = (center ?? new Point3D(0, 0, 0));
             var n = (normal ?? new Vector3D(0, 0, 1)).ToDirection();
             var ax3 = new CoordinateSystem(c, n);
             // The surface the helix is wrapped around
-            Surface surface = angle == 0.0
+            Surface surface = coneAngle == 0.0
                 ? new CylindricalSurface(ax3, radius)
-                : new ConicalSurface(ax3, angle * Constants.DegToRad, radius);
+                : new ConicalSurface(ax3, coneAngle * Constants.DegToRad, radius);
             // A segment in the surface's (u, v) domain
             var lineDir = new Vector3D((leftHanded ? -1 : 1) * 2 * Math.PI, pitch, 0).Normalized();
-            var lineLength = height / lineDir.Y / Math.Cos(angle * Constants.DegToRad);
+            var lineLength = height / lineDir.Y / Math.Cos(coneAngle * Constants.DegToRad);
             var origin2d = new Point2D(0, 0);
             var dir2d = new Direction2D(lineDir.X, lineDir.Y);
             var line = new LineCurve2D(origin2d, dir2d);

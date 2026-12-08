@@ -777,7 +777,7 @@ public static partial class Operations
     /// <see cref="DiagnosticValue.Limit"/>.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><see cref="ModelOffsetOptions.Join"/> is neither Kind.Arc nor Kind.Intersection,
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="ModelOffsetOptions.Join"/> is neither JoinKind.Arc nor JoinKind.Intersection,
     /// or <paramref name="thickness"/> is zero or not a number.</exception>
     /// <exception cref="InvalidOperationException">The part is empty: misuse, as for <c>Measure</c>.</exception>
     public static Result<Part> Hollow(Part target, double thickness, ModelOffsetOptions? options = null)

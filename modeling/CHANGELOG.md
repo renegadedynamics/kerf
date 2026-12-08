@@ -113,6 +113,7 @@ Migration, old to new:
 | Member | `Kerf.Modeling.ImportLimits.MaxWalkSteps` | `MaxTraversalSteps` |
 | Member | `Kerf.Modeling.JernArc.CenterPoint` | `Center` |
 | Member | `Kerf.Modeling.JernArc.EndOfArc` | `End` |
+| Member | `Kerf.Modeling.Operations.MakeJernArc` | `MakeTangentRadiusArc` |
 | Member | `Kerf.Modeling.Location.Inverse` | `Inverted` |
 | Member | `Kerf.Modeling.Location.Mirror` | `Mirrored` |
 | Member | `Kerf.Modeling.Location.Position` | `Origin` |

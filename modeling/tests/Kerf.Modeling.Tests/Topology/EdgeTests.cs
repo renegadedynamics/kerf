@@ -467,7 +467,7 @@ public class EdgeTests
     [Fact]
     public void ConicalHelix()
     {
-        var helix = Edge.MakeHelix(1, 4, 1, normal: new Vector3D(-1, 0, 0), angle: 10, leftHanded: true);
+        var helix = Edge.MakeHelix(1, 4, 1, normal: new Vector3D(-1, 0, 0), coneAngle: 10, leftHanded: true);
         Check.AlmostEqual(-4, helix.Bounds().Minimum.X, 5);
     }
 

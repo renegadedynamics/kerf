@@ -62,17 +62,17 @@ public class ShapeLawsTests
         Assert.IsType(shape.GetType(), reversedTyped);   // a typed shape's Reversed keeps its type
         var reversed = ((IShape)reversedTyped).AsShape();
         Assert.Equal(Orientation.Reversed, reversed.Orientation);
-        Assert.Equal(Orientation.Reversed, ((Shape)Call(shape, "Complemented")).Orientation);
-        Assert.Equal(Orientation.Reversed, ((Shape)Call(shape, "Composed", Orientation.Reversed)).Orientation);
+        Assert.Equal(Orientation.Reversed, ((Shape)Call(shape, "WithComplementedOrientation")).Orientation);
+        Assert.Equal(Orientation.Reversed, ((Shape)Call(shape, "WithComposedOrientation", Orientation.Reversed)).Orientation);
         Assert.Equal(Orientation.Reversed, general.WithComposedOrientation(Orientation.Reversed).Orientation);
         Assert.Equal(Orientation.Internal, ((Shape)Call(shape, "Oriented", Orientation.Internal)).Orientation);
 
         // the same TShape: same, partner, not equal
         Assert.True((bool)Call(shape, "IsSame", general));
-        Assert.True((bool)Call(shape, "IsPartner", reversed));
-        Assert.False((bool)Call(shape, "IsEqual", reversed));
+        Assert.True((bool)Call(shape, "SharesGeometryWith", reversed));
+        Assert.False((bool)Call(shape, "IsSameAndOriented", reversed));
         var moved = (Shape)Call(shape, "Moved", Moved, true);
-        Assert.True((bool)Call(shape, "IsPartner", moved));
+        Assert.True((bool)Call(shape, "SharesGeometryWith", moved));
         Assert.False((bool)Call(shape, "IsSame", moved));
         Assert.Equal(Moved, ((Shape)Call(shape, "Located", Moved, true)).Placement);
 
@@ -82,7 +82,8 @@ public class ShapeLawsTests
         Assert.False(shape.Equals("something else"));
         Assert.Equal(shape.GetHashCode(), general.GetHashCode());
         Assert.False((bool)Call(null, shape.GetType(), "op_Inequality", shape, shape));
-        Assert.Contains(type.ToString(), shape.ToString(), StringComparison.OrdinalIgnoreCase);
+        // A shape's text is OCCT's (the replays read it): COMPSOLID for ShapeKind.CompositeSolid (renamed in unit R1)
+        Assert.Contains(type == ShapeKind.CompositeSolid ? "CompSolid" : type.ToString(), shape.ToString(), StringComparison.OrdinalIgnoreCase);
     }
 
     private static object Get(object target, string property) => target.GetType().GetProperty(property)!.GetValue(target)!;

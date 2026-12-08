@@ -112,7 +112,7 @@ public class Sphere : BasePartObject
     /// <summary>A sphere from latitude <paramref name="minLatitude"/> to <paramref name="maxLatitude"/>, revolved through <paramref name="sweepAngle"/> degrees.</summary>
     public Sphere(double radius, double minLatitude = -90, double maxLatitude = 90, double sweepAngle = 360, Rotation? rotation = null,
                   Alignment? align = null)
-        : base(Failures.Building(() => "sphere", () => Solid.MakeSphere(radius, angle1: minLatitude, angle2: maxLatitude, angle3: sweepAngle)), rotation,
+        : base(Failures.Building(() => "sphere", () => Solid.MakeSphere(radius, minLatitude: minLatitude, maxLatitude: maxLatitude, sweepAngle: sweepAngle)), rotation,
                align ?? Centered)
     {
         (Radius, MinLatitude, MaxLatitude, SweepAngle, Align) = (radius, minLatitude, maxLatitude, sweepAngle, align ?? Centered);

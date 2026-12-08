@@ -229,7 +229,7 @@ public static partial class Shape3DExtensions
         /// open it; with no faces, a closed hollow solid. The shorthand of <see cref="Operations.Hollow"/>, which returns the
         /// failure this throws.
         /// </summary>
-        /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is neither Kind.Arc nor Kind.Intersection, or
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is neither JoinKind.Arc nor JoinKind.Intersection, or
         /// <paramref name="thickness"/> is zero or not a number.</exception>
         /// <exception cref="InvalidOperationException">The shape is empty.</exception>
         /// <exception cref="ModelingException">The shell can't be built (<see cref="ModelingDiagnostics.OffsetFailed"/>, or the
@@ -243,7 +243,7 @@ public static partial class Shape3DExtensions
                 throw new ArgumentOutOfRangeException(nameof(thickness), thickness, "A hollow's thickness must be a non-zero number.");
             var faceList = faces?.ToList() ?? [];
             if (kind is not (JoinKind.Arc or JoinKind.Intersection))
-                throw new ArgumentOutOfRangeException(nameof(kind), kind, "An offset's kind is Kind.Arc or Kind.Intersection.");
+                throw new ArgumentOutOfRangeException(nameof(kind), kind, "An offset's kind is JoinKind.Arc or JoinKind.Intersection.");
             var join = kind == JoinKind.Arc ? JoinKind.Arc : JoinKind.Intersection;
             // As Offset's openings: the selection's failure, where the kernel refused the argument
             if (Failures.Foreign(self.Faces().Select(f => (Shape)f), faceList, "face", "to leave open") is { } foreign)
@@ -323,7 +323,7 @@ public static partial class Shape3DExtensions
         {
             var faceList = openings?.ToList() ?? [];
             if (kind is not (JoinKind.Arc or JoinKind.Intersection))
-                throw new ArgumentOutOfRangeException(nameof(kind), kind, "An offset's kind is Kind.Arc or Kind.Intersection.");
+                throw new ArgumentOutOfRangeException(nameof(kind), kind, "An offset's kind is JoinKind.Arc or JoinKind.Intersection.");
             var join = kind == JoinKind.Arc ? JoinKind.Arc : JoinKind.Intersection;
             // BRepOffsetAPI_MakeThickSolid by join (the skin, the only mode it builds), with intersections, internal edges removed
             var options = new OffsetOptions

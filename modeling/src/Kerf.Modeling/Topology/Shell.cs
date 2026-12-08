@@ -161,11 +161,11 @@ public static partial class ShellExtensions
 
         /// <summary>
         /// <see cref="MakeSheet(IEnumerable{Face}, bool)"/> joining only the touching coplanar pairs that include one of
-        /// <paramref name="fresh"/>: what has just arrived merges into what it touches, while seams already in the sheet stay.
+        /// <paramref name="newFaces"/>: what has just arrived merges into what it touches, while seams already in the sheet stay.
         /// </summary>
-        public static Shell MakeSheet(IEnumerable<Face> faces, IEnumerable<Face> fresh)
+        public static Shell MakeSheet(IEnumerable<Face> faces, IEnumerable<Face> newFaces)
         {
-            var list = TwoD.MergeCoplanarFaces(faces.ToList(), fresh).Faces;
+            var list = TwoD.MergeCoplanarFaces(faces.ToList(), newFaces).Faces;
             return ShellExtensions.SewnSheet(list, list.Select(f => ModelHistory.Of([f])).OfType<ModelHistory>().ToList());
         }
     }

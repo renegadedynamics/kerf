@@ -913,7 +913,7 @@ public class TangentRadiusArc : BaseEdgeObject
     /// <summary>An arc from <paramref name="start"/> along <paramref name="tangent"/> to its first intersection with <paramref name="arcExtent"/>, whichever way is shorter.</summary>
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.ExtentNotReached"/>: neither way meets the limit; or the arc couldn't be made
-    /// (<see cref="Operations.MakeJernArc(Point3D, Vector3D, double, CurveExtent)"/> gives the same as a result).
+    /// (<see cref="Operations.MakeTangentRadiusArc(Point3D, Vector3D, double, CurveExtent)"/> gives the same as a result).
     /// </exception>
     public TangentRadiusArc(Point3D start, Vector3D tangent, double radius, CurveExtent arcExtent)
         : this(start, Failures.Building(() => "arc", () => Make(start, tangent, radius, 360, arcExtent)))

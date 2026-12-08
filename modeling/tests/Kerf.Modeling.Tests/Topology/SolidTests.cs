@@ -358,7 +358,7 @@ public class SolidTests
 
     [Fact]
     public void Offset3D() =>
-        Assert.Throws<ArgumentOutOfRangeException>(() => Solid.MakeBox(1, 1, 1).Offset3D(null, 0.1, kind: (JoinKind)2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Solid.MakeBox(1, 1, 1).Offset3D(null, 0.1, kind: JoinKind.Tangent));
 
     [Fact]
     public void Revolve()

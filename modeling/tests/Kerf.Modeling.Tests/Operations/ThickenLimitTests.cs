@@ -223,7 +223,7 @@ public class ThickenLimitTests
     public void A_hemispheres_pole_and_a_turned_face_meeting_its_axis()
     {
         // A sphere's pole is a degenerate edge as a cone's apex is, and its offset is a sphere's: it builds both ways
-        var dome = Solid.MakeSphere(5, angle1: 0).Faces().Where(f => f.GeomType == GeometryKind.Sphere).ToList();
+        var dome = Solid.MakeSphere(5, minLatitude: 0).Faces().Where(f => f.GeomType == GeometryKind.Sphere).ToList();
         Assert.Equal(2.0 / 3 * Math.PI * (343 - 125), Thicken(dome, 2).Value.Volume, 6);
         Assert.Equal(2.0 / 3 * Math.PI * (125 - 27), Thicken(dome, -2).Value.Volume, 6);
         // A spline turned about an axis it meets: OCCT can't build its offset there, and says so

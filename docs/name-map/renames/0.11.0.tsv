@@ -1413,3 +1413,46 @@ inline-code	offset.null-input	Kerf.Offsets.OffsetDiagnostics.NullInput	[N7] R1, 
 inline-code	offset.null-offset	Kerf.Offsets.OffsetDiagnostics.NullOffset	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
 inline-code	offset.user-break	Kerf.Offsets.OffsetDiagnostics.UserBreak	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
 inline-code	offset.wall-face-failed	Kerf.Offsets.OffsetDiagnostics.WallFaceFailed	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+parameter	Kerf.Modeling.Operations.MakeCenterArc(arcLimit)	arcExtent	[V3]
+parameter	Kerf.Modeling.Operations.MakeEllipticalCenterArc(arcLimit)	arcExtent	[V3]
+parameter	Kerf.Modeling.Operations.MakeHyperbolicCenterArc(arcLimit)	arcExtent	[V3]
+parameter	Kerf.Modeling.Operations.MakeJernArc(arcLimit)	arcExtent	[V3]
+parameter	Kerf.Modeling.Operations.MakeParabolicCenterArc(arcLimit)	arcExtent	[V3]
+parameter	Kerf.Modeling.Operations.MakePolarLine(lengthLimit)	lengthExtent	[V3]
+parameter	Kerf.Modeling.SolidExtensions.MakeWedge(minX)	minimumX	[V3]
+parameter	Kerf.Modeling.SolidExtensions.MakeWedge(maxX)	maximumX	[V3]
+parameter	Kerf.Modeling.SolidExtensions.MakeWedge(minZ)	minimumZ	[V3]
+parameter	Kerf.Modeling.SolidExtensions.MakeWedge(maxZ)	maximumZ	[V3]
+parameter	Kerf.Modeling.SolidExtensions.MakeWedge(deltaX)	xSize	[N8] as Wedge(xSize, …)
+parameter	Kerf.Modeling.SolidExtensions.MakeWedge(deltaY)	ySize	[N8] as Wedge(xSize, …)
+parameter	Kerf.Modeling.SolidExtensions.MakeWedge(deltaZ)	zSize	[N8] as Wedge(xSize, …)
+parameter	Kerf.Modeling.Operations.MakeWedge(xMin)	minimumX	[V3] as MakeWedge
+parameter	Kerf.Modeling.Operations.MakeWedge(zMin)	minimumZ	[V3] as MakeWedge
+parameter	Kerf.Modeling.Operations.MakeWedge(xMax)	maximumX	[V3] as MakeWedge
+parameter	Kerf.Modeling.Operations.MakeWedge(zMax)	maximumZ	[V3] as MakeWedge
+parameter	Kerf.Modeling.EdgeExtensions.MakeConstrainedArcs(tangencyOne)	first	[N6]
+parameter	Kerf.Modeling.EdgeExtensions.MakeConstrainedArcsCenteredOn(tangencyOne)	first	[N6]
+parameter	Kerf.Modeling.EdgeExtensions.MakeConstrainedLines(tangencyOne)	first	[N6]
+parameter	Kerf.Modeling.Operations.MakeConstrainedArcs(tangencyOne)	first	[N6]
+parameter	Kerf.Modeling.Operations.MakeConstrainedArcsCenteredOn(tangencyOne)	first	[N6]
+parameter	Kerf.Modeling.Operations.MakeConstrainedLines(tangencyOne)	first	[N6]
+parameter	Kerf.Modeling.EdgeExtensions.MakeConstrainedArcs(tangencyTwo)	second	[N6]
+parameter	Kerf.Modeling.EdgeExtensions.MakeConstrainedArcsCenteredOn(tangencyTwo)	second	[N6]
+parameter	Kerf.Modeling.EdgeExtensions.MakeConstrainedLines(tangencyTwo)	second	[N6]
+parameter	Kerf.Modeling.Operations.MakeConstrainedArcs(tangencyTwo)	second	[N6]
+parameter	Kerf.Modeling.Operations.MakeConstrainedArcsCenteredOn(tangencyTwo)	second	[N6]
+parameter	Kerf.Modeling.Operations.MakeConstrainedLines(tangencyTwo)	second	[N6]
+parameter	Kerf.Modeling.EdgeExtensions.MakeConstrainedArcs(tangencyThree)	third	[N6]
+parameter	Kerf.Modeling.Operations.MakeConstrainedArcs(tangencyThree)	third	[N6]
+parameter	Kerf.Modeling.EdgeExtensions.MakeHelix(angle)	coneAngle	[N4] Helix and Operations.MakeHelix say coneAngle
+parameter	Kerf.Modeling.Operations.MakeRegularPolygon(majorRadius)	radiusToCorners	[N6] only the bool "measured to the corners"; a torus's majorRadius is its ring's radius and stays (R1 fix, 8 Dec)
+parameter	Kerf.Modeling.Operations.MakeSphere(arcSize1)	minLatitude	[N6]
+parameter	Kerf.Modeling.Operations.MakeSphere(arcSize2)	maxLatitude	[N6]
+parameter	Kerf.Modeling.Operations.MakeSphere(arcSize3)	sweepAngle	[N6]
+parameter	Kerf.Modeling.SolidExtensions.MakeSphere(angle1)	minLatitude	[N6]
+parameter	Kerf.Modeling.SolidExtensions.MakeSphere(angle2)	maxLatitude	[N6]
+parameter	Kerf.Modeling.SolidExtensions.MakeSphere(angle3)	sweepAngle	[N6]
+parameter	Kerf.Modeling.SolidExtensions.MakeCone(baseRadius)	bottomRadius	[N4]
+parameter	Kerf.Modeling.ShellExtensions.MakeSheet(fresh)	newFaces	[N6]
+parameter	Kerf.Modeling.Operations.MakeSuperellipse(order)	exponent	[N6] as its constructor (R1)
+member	Kerf.Modeling.Operations.MakeJernArc	MakeTangentRadiusArc	[V3] as its type (R1; held for D3 until the Make tests asked for it)

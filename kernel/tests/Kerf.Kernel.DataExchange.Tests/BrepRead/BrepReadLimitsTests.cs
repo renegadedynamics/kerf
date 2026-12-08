@@ -137,8 +137,8 @@ public class BrepReadLimitsTests
 
         // And with the table's limit raised, the walk is refused before it starts
         var tableRaised = new ReadLimits { MaxPlacementItems = long.MaxValue };
-        Diagnostic walk = Refused(() => Read(text, tableRaised), "MaxWalkSteps");
-        Diagnostic binary = Refused(() => Read(HostileBrep.Binary(text), tableRaised), "MaxWalkSteps");
+        Diagnostic walk = Refused(() => Read(text, tableRaised), "MaxTraversalSteps");
+        Diagnostic binary = Refused(() => Read(HostileBrep.Binary(text), tableRaised), "MaxTraversalSteps");
         Assert.Contains("check every sub-shape's placement for a scale", walk.Message, StringComparison.Ordinal);
         Assert.Equal(Value(walk, "count"), Value(binary, "count"));
 
@@ -283,7 +283,7 @@ public class BrepReadLimitsTests
 
         // At the default limit, review 2's widest (2^16 paths, a level of 11), at powers its count reaches fastest: refused
         // before the walk, with little allocated, where it walked for 22 s at round 2's bound
-        Refused(() => Read(HostileBrep.Nested(64, 16, 1 << 24)), "MaxWalkSteps", 20_000_000);
+        Refused(() => Read(HostileBrep.Nested(64, 16, 1 << 24)), "MaxTraversalSteps", 20_000_000);
 
         // Past what an item holds, the walk refuses its composition rather than wrap it: 64 levels of about 2^26 pass 2^31
         Result<Shape> past = Read(HostileBrep.Nested(64, 4, 1 << 26), new ReadLimits { MaxTraversalSteps = long.MaxValue });
@@ -300,8 +300,8 @@ public class BrepReadLimitsTests
         // Review 7's M1: 20,000 copies of a box, every sub-shape placed by a chain of 700 (794 KB). The check walked every
         // place composing each chain, deaf to Cancel: 117 s; refused now before the walk
         string walk = HostileBrep.Walk(20_000, 700);
-        Diagnostic text = Refused(() => Read(walk), "MaxWalkSteps");
-        Diagnostic binary = Refused(() => Read(HostileBrep.Binary(walk)), "MaxWalkSteps");
+        Diagnostic text = Refused(() => Read(walk), "MaxTraversalSteps");
+        Diagnostic binary = Refused(() => Read(HostileBrep.Binary(walk)), "MaxTraversalSteps");
 
         Assert.Contains("check every sub-shape's placement for a scale", text.Message, StringComparison.Ordinal);
         Assert.Equal(Value(text, "count"), Value(binary, "count"));
@@ -321,10 +321,10 @@ public class BrepReadLimitsTests
     {
         // A wire listing an edge 1,000 times in a face listing it 1,000 times, and so up: 10^12 places from 23 KB, which the
         // check walked for ever; 30 times each is read
-        Diagnostic text = Refused(() => Read(HostileBrep.Listed(1_000)), "MaxWalkSteps");
+        Diagnostic text = Refused(() => Read(HostileBrep.Listed(1_000)), "MaxTraversalSteps");
         Assert.True(Value(text, "count") > 1_000_000_000_000);
         Assert.True(Read(HostileBrep.Listed(30)).IsSuccess);
-        Refused(() => Read(HostileBrep.Binary(HostileBrep.Listed(100))), "MaxWalkSteps");
+        Refused(() => Read(HostileBrep.Binary(HostileBrep.Listed(100))), "MaxTraversalSteps");
     }
 
     [Fact]
@@ -352,15 +352,15 @@ public class BrepReadLimitsTests
         // Builder 8's: R curves on R planes cost R squared over two comparisons (100,000 took 14 s); and on one plane at
         // placements of 1,000 items that differ only at their far ends, each comparison reads them all
         Assert.True(Read(HostileBrep.Curves(3_000, longPlacements: false)).IsSuccess);
-        Diagnostic many = Refused(() => Read(HostileBrep.Curves(30_000, longPlacements: false)), "MaxWalkSteps");
+        Diagnostic many = Refused(() => Read(HostileBrep.Curves(30_000, longPlacements: false)), "MaxTraversalSteps");
         Assert.Contains("add each curve of an edge", many.Message, StringComparison.Ordinal);
-        Refused(() => Read(HostileBrep.Binary(HostileBrep.Curves(3_000, longPlacements: false)), new ReadLimits { MaxTraversalSteps = 1_000_000 }), "MaxWalkSteps");
+        Refused(() => Read(HostileBrep.Binary(HostileBrep.Curves(3_000, longPlacements: false)), new ReadLimits { MaxTraversalSteps = 1_000_000 }), "MaxTraversalSteps");
 
         // 300 curves on 300 planes compare cheaply; on one plane at long placements each comparison reads 1,000 items, and
         // is charged so: the same limit reads the one and refuses the other
         var limit = new ReadLimits { MaxTraversalSteps = 10_000_000 };
         Assert.True(Read(HostileBrep.Curves(300, longPlacements: false), limit).IsSuccess);
-        Diagnostic longOnes = Refused(() => Read(HostileBrep.Curves(300, longPlacements: true), limit), "MaxWalkSteps");
+        Diagnostic longOnes = Refused(() => Read(HostileBrep.Curves(300, longPlacements: true), limit), "MaxTraversalSteps");
         Assert.Contains("add each curve of an edge", longOnes.Message, StringComparison.Ordinal);
     }
 
@@ -369,13 +369,13 @@ public class BrepReadLimitsTests
     {
         // Builder 8's: a face the root doesn't use, its wire listing an edge 20,000 times and it listing the wire 20,000
         // times (217 KB): finished all the same in version-1 data, 12 s deaf to Cancel; version 3 doesn't finish faces
-        Diagnostic v1 = Refused(() => Read(HostileBrep.OrphanFace(20_000, 20_000, v1: true)), "MaxWalkSteps");
+        Diagnostic v1 = Refused(() => Read(HostileBrep.OrphanFace(20_000, 20_000, v1: true)), "MaxTraversalSteps");
         Assert.Contains("finish the faces of version-1 data", v1.Message, StringComparison.Ordinal);
         Assert.True(Read(HostileBrep.OrphanFace(20_000, 20_000, v1: false)).IsSuccess);
         Assert.True(Read(HostileBrep.OrphanFace(3_000, 3_000, v1: true)).IsSuccess);
 
         // Binary version 1 finishes its faces too: a face used beside the box
-        Diagnostic binary = Refused(() => Read(HostileBrep.Binary(HostileBrep.UsedFace(20_000, 20_000), version1: true)), "MaxWalkSteps");
+        Diagnostic binary = Refused(() => Read(HostileBrep.Binary(HostileBrep.UsedFace(20_000, 20_000), version1: true)), "MaxTraversalSteps");
         Assert.Contains("finish the faces of version-1 data", binary.Message, StringComparison.Ordinal);
     }
 

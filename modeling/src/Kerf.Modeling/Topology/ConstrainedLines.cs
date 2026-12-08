@@ -53,54 +53,54 @@ public static partial class EdgeExtensions
         /// </summary>
         /// <exception cref="ArgumentException">The radius isn't positive.</exception>
         /// <exception cref="ModelingException">No tangent arc exists (<see cref="ModelingDiagnostics.NoSolution"/>).</exception>
-        public static ShapeList<Edge> MakeConstrainedArcs(Tangent tangencyOne, Tangent tangencyTwo, double radius, Sagitta sagitta = Sagitta.Short)
+        public static ShapeList<Edge> MakeConstrainedArcs(Tangent first, Tangent second, double radius, Sagitta sagitta = Sagitta.Short)
         {
             if (radius <= 0)
                 throw new ArgumentException("radius must be > 0.0");
-            return ConstrainedSolvers.TwoTanRadArcs(EdgeExtensions.Sorted(tangencyOne, tangencyTwo), radius, sagitta);
+            return ConstrainedSolvers.TwoTanRadArcs(EdgeExtensions.Sorted(first, second), radius, sagitta);
         }
 
         /// <summary>
         /// The planar circular arcs on XY tangent to two objects whose centre lies on a curve (or axis): build123d's
         /// <c>make_constrained_arcs</c> with <c>center_on</c>.
         /// </summary>
-        public static ShapeList<Edge> MakeConstrainedArcsCenteredOn(Tangent tangencyOne, Tangent tangencyTwo, Tangent centerOn,
+        public static ShapeList<Edge> MakeConstrainedArcsCenteredOn(Tangent first, Tangent second, Tangent centerOn,
                                                                     Sagitta sagitta = Sagitta.Short) =>
-            ConstrainedSolvers.TwoTanOnArcs(EdgeExtensions.Sorted(tangencyOne, tangencyTwo), centerOn.Resolved(), sagitta);
+            ConstrainedSolvers.TwoTanOnArcs(EdgeExtensions.Sorted(first, second), centerOn.Resolved(), sagitta);
 
         /// <summary>The planar circular arcs on XY tangent to three curves, between the tangency points of the first two.</summary>
-        public static ShapeList<Edge> MakeConstrainedArcs(Tangent tangencyOne, Tangent tangencyTwo, Tangent tangencyThree, Sagitta sagitta = Sagitta.Short) =>
-            ConstrainedSolvers.ThreeTanArcs(EdgeExtensions.Sorted(tangencyOne, tangencyTwo, tangencyThree), sagitta);
+        public static ShapeList<Edge> MakeConstrainedArcs(Tangent first, Tangent second, Tangent third, Sagitta sagitta = Sagitta.Short) =>
+            ConstrainedSolvers.ThreeTanArcs(EdgeExtensions.Sorted(first, second, third), sagitta);
 
         /// <summary>The planar circles on XY with a fixed centre tangent to a curve or passing through a point.</summary>
-        public static ShapeList<Edge> MakeConstrainedArcs(Tangent tangencyOne, Point3D center) =>
-            ConstrainedSolvers.TanCenArcs(tangencyOne.Resolved(), center);
+        public static ShapeList<Edge> MakeConstrainedArcs(Tangent first, Point3D center) =>
+            ConstrainedSolvers.TanCenArcs(first.Resolved(), center);
 
         /// <summary>The planar circles on XY of a radius, tangent to a curve or through a point, whose centre lies on a curve.</summary>
         /// <exception cref="ArgumentException">The radius isn't positive.</exception>
-        public static ShapeList<Edge> MakeConstrainedArcs(Tangent tangencyOne, double radius, Tangent centerOn)
+        public static ShapeList<Edge> MakeConstrainedArcs(Tangent first, double radius, Tangent centerOn)
         {
             if (radius <= 0)
                 throw new ArgumentException("radius must be > 0.0");
-            return ConstrainedSolvers.TanOnRadArcs(tangencyOne.Resolved(), centerOn.Resolved(), radius);
+            return ConstrainedSolvers.TanOnRadArcs(first.Resolved(), centerOn.Resolved(), radius);
         }
 
         /// <summary>The planar lines on XY tangent to two curves, or to a curve and through a point.</summary>
-        public static ShapeList<Edge> MakeConstrainedLines(Tangent tangencyOne, Tangent tangencyTwo)
+        public static ShapeList<Edge> MakeConstrainedLines(Tangent first, Tangent second)
         {
-            var sorted = EdgeExtensions.Sorted(tangencyOne, tangencyTwo);
+            var sorted = EdgeExtensions.Sorted(first, second);
             if (sorted[0].IsPoint)
                 throw new ArgumentException("Internal error - 1st tangency can't be an Axis | point");
             return ConstrainedSolvers.TwoTanLines(sorted[0], sorted[1]);
         }
 
         /// <summary>The planar lines on XY tangent to a curve at <paramref name="angle"/> degrees from a reference axis.</summary>
-        public static ShapeList<Edge> MakeConstrainedLines(Tangent tangencyOne, Axis reference, double angle) =>
-            ConstrainedSolvers.TanOrientedLines(tangencyOne.Resolved(), reference, angle * Constants.DegToRad);
+        public static ShapeList<Edge> MakeConstrainedLines(Tangent first, Axis reference, double angle) =>
+            ConstrainedSolvers.TanOrientedLines(first.Resolved(), reference, angle * Constants.DegToRad);
 
         /// <summary>The planar lines on XY tangent to a curve in a direction (its X and Y), measured from a reference axis.</summary>
-        public static ShapeList<Edge> MakeConstrainedLines(Tangent tangencyOne, Axis reference, Vector3D direction) =>
-            ConstrainedSolvers.TanOrientedLines(tangencyOne.Resolved(), reference, Math.Atan2(direction.Y, direction.X));
+        public static ShapeList<Edge> MakeConstrainedLines(Tangent first, Axis reference, Vector3D direction) =>
+            ConstrainedSolvers.TanOrientedLines(first.Resolved(), reference, Math.Atan2(direction.Y, direction.X));
     }
 
 

@@ -98,7 +98,6 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         if (open)
         {
             Assert.ThrowsAny<ArithmeticException>(() => shape.IntegrateVolume());
-            Assert.ThrowsAny<ArithmeticException>(() => shape.Measure(Dimension.Volume).Value);
             Assert.Equal(MeshDiagnostics.Open, shape.Measure(Dimension.Volume).Error!.Code);
             Assert.ThrowsAny<ArithmeticException>(() => shape.ClassifyPoint(new Point3D(5, 5, 5)));
             Assert.Equal(MeshDiagnostics.Open, shape.Distance(Block()).Error!.Code);

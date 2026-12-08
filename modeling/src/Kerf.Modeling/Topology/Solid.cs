@@ -192,11 +192,11 @@ public static partial class SolidExtensions
             });
 
         /// <summary>A full or partial cone from the plane's origin (default XY).</summary>
-        public static Solid MakeCone(double baseRadius, double topRadius, double height, Plane? plane = null, double angle = 360) =>
-            Failures.Doing(() => $"cone of radii {Formatting.Number(baseRadius)} and {Formatting.Number(topRadius)}, height {Formatting.Number(height)}", () =>
+        public static Solid MakeCone(double bottomRadius, double topRadius, double height, Plane? plane = null, double angle = 360) =>
+            Failures.Doing(() => $"cone of radii {Formatting.Number(bottomRadius)} and {Formatting.Number(topRadius)}, height {Formatting.Number(height)}", () =>
             {
                 var ax2 = (plane ?? Plane.XY).ToFrame3D();
-                return Failures.Get(Solid.Cone(baseRadius, topRadius, height, ax2, angle * Constants.DegToRad),
+                return Failures.Get(Solid.Cone(bottomRadius, topRadius, height, ax2, angle * Constants.DegToRad),
                                               () => "cone").Shape;
             });
 
@@ -210,15 +210,15 @@ public static partial class SolidExtensions
             });
 
         /// <summary>A full or partial sphere centred on the plane's origin (default XY).</summary>
-        public static Solid MakeSphere(double radius, Plane? plane = null, double angle1 = -90, double angle2 = 90, double angle3 = 360) =>
+        public static Solid MakeSphere(double radius, Plane? plane = null, double minLatitude = -90, double maxLatitude = 90, double sweepAngle = 360) =>
             Failures.Doing(() => $"sphere of radius {Formatting.Number(radius)}", () =>
             {
                 var ax2 = (plane ?? Plane.XY).ToFrame3D();
                 var options = new SphereOptions
                 {
-                    MinLatitude = angle1 * Constants.DegToRad,
-                    MaxLatitude = angle2 * Constants.DegToRad,
-                    SweepAngle = angle3 * Constants.DegToRad,
+                    MinLatitude = minLatitude * Constants.DegToRad,
+                    MaxLatitude = maxLatitude * Constants.DegToRad,
+                    SweepAngle = sweepAngle * Constants.DegToRad,
                 };
                 return Failures.Get(Solid.Sphere(radius, ax2, options), () => "sphere").Shape;
             });
@@ -239,13 +239,13 @@ public static partial class SolidExtensions
             });
 
         /// <summary>A wedge on the plane (default XY).</summary>
-        public static Solid MakeWedge(double deltaX, double deltaY, double deltaZ, double minX, double minZ, double maxX, double maxZ,
+        public static Solid MakeWedge(double xSize, double ySize, double zSize, double minimumX, double minimumZ, double maximumX, double maximumZ,
                                       Plane? plane = null) =>
             Failures.Doing(() => "wedge", () =>
             {
                 var ax2 = (plane ?? Plane.XY).ToFrame3D();
-                var options = new WedgeOptions { TopMinimum = (minX, minZ), TopMaximum = (maxX, maxZ) };
-                return Failures.Get(Solid.Wedge(deltaX, deltaY, deltaZ, options, ax2), () => "wedge").Shape;
+                var options = new WedgeOptions { TopMinimum = (minimumX, minimumZ), TopMaximum = (maximumX, maximumZ) };
+                return Failures.Get(Solid.Wedge(xSize, ySize, zSize, options, ax2), () => "wedge").Shape;
             });
 
         /// <summary>A loft through wires, optionally starting or ending with a vertex; ruled (stepped) or smooth.</summary>

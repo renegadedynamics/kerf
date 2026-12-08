@@ -100,9 +100,9 @@ public class GeometryValueLawsTests
         [new Circle3D(Frame, 2), "Radius"],
         [new Ellipse3D(Frame, 3, 2), "MajorRadius"],
         [new Hyperbola3D(Frame, 3, 4), "MajorRadius"],
-        [new Parabola3D(Frame, 2), "Focal"],
+        [new Parabola3D(Frame, 2), "FocalLength"],
         [new Cylinder3D(System, 2), "Radius"],
-        [new Cone3D(System, 0.5, 2), "RefRadius"],
+        [new Cone3D(System, 0.5, 2), "ReferenceRadius"],
         [new Sphere3D(System, 2), "Radius"],
         [new Torus3D(System, 5, 2), "MajorRadius"],
     ];
@@ -150,7 +150,7 @@ public class GeometryValueLawsTests
         [new Circle2D(Frame2, 2), "Radius"],
         [new Ellipse2D(Frame2, 3, 2), "MajorRadius"],
         [new Hyperbola2D(Frame2, 3, 4), "MajorRadius"],
-        [new Parabola2D(Frame2, 2), "Focal"],
+        [new Parabola2D(Frame2, 2), "FocalLength"],
     ];
 
     [Theory]
@@ -180,9 +180,9 @@ public class GeometryValueLawsTests
         return method.Invoke(target, arguments)!;
     }
 
-    private static Point3D Location(object value) => (Point3D)value.GetType().GetProperty("Location")!.GetValue(value)!;
+    private static Point3D Location(object value) => (Point3D)value.GetType().GetProperty("Origin")!.GetValue(value)!;
 
-    private static Point2D Location2D(object value) => (Point2D)value.GetType().GetProperty("Location")!.GetValue(value)!;
+    private static Point2D Location2D(object value) => (Point2D)value.GetType().GetProperty("Origin")!.GetValue(value)!;
 
     [Fact]
     public void An_ellipse_knows_its_foci_and_directrices()
