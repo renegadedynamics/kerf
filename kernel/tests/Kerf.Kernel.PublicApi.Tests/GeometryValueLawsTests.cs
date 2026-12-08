@@ -133,7 +133,7 @@ public class GeometryValueLawsTests
         Same(new Point3D(-1, -2, -3), Location(Call(value, "Mirrored", Point3D.Origin)));
         Same(new Point3D(-1, -2, 3), Location(Call(value, "Mirrored", Axis3D.ZAxis)));
         Same(new Point3D(1, 2, -3), Location(Call(value, "Mirrored", Frame3D.World)));
-        Same(new Point3D(-2, 1, 3), Location(Call(value, "Rotated", Axis3D.ZAxis, Math.PI / 2)));
+        Same(new Point3D(-2, 1, 3), Location(Call(value, "Rotated", Axis3D.ZAxis, Angle.FromRadians(Math.PI / 2))));
         Same(new Point3D(2, 4, 6), Location(Call(value, "Scaled", 2.0, Point3D.Origin)));
 
         object scaled = Call(value, "Scaled", 2.0, Point3D.Origin);
@@ -162,7 +162,7 @@ public class GeometryValueLawsTests
         Same(new Point2D(1, 3), Location2D(Call(value, "Translated", Point2D.Origin, new Point2D(0, 1))));
         Same(new Point2D(-1, -2), Location2D(Call(value, "Mirrored", Point2D.Origin)));
         Same(new Point2D(1, -2), Location2D(Call(value, "Mirrored", Axis2D.XAxis)));
-        Same(new Point2D(-2, 1), Location2D(Call(value, "Rotated", Point2D.Origin, Math.PI / 2)));
+        Same(new Point2D(-2, 1), Location2D(Call(value, "Rotated", Point2D.Origin, Angle.FromRadians(Math.PI / 2))));
         Same(new Point2D(2, 4), Location2D(Call(value, "Scaled", 2.0, Point2D.Origin)));
 
         object scaled = Call(value, "Scaled", 2.0, Point2D.Origin);

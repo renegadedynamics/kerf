@@ -16,8 +16,8 @@ public class TaperExactTests
     private static Point3D P(double x, double y) => new(x, y, 0);
 
     private static Result<Part> Tapered(Face face, double length, double taper, Vector3D? slant = null) => slant is { } s
-        ? Extrude([face], s.Magnitude, new ModelExtrudeOptions { Taper = taper, Direction = s })
-        : Extrude([face], length, new ModelExtrudeOptions { Taper = taper });
+        ? Extrude([face], s.Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper), Direction = s })
+        : Extrude([face], length, new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper) });
 
     private static Face Letter(string letter, double size = 10) => TaperProfiles.Letters(letter, size)[0];
 

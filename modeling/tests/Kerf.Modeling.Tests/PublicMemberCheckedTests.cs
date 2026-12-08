@@ -23,8 +23,8 @@ public class PublicMemberCheckedTests
         Assert.Equal(6.0, box.Volume, 9);
 
         Alignment min = new(Align.Minimum, Align.Minimum);
-        var sector = new Circle(2, 90, min);
-        Assert.Equal((2.0, 90.0), (sector.Radius, sector.ArcSize));
+        var sector = new Circle(2, Angle.FromDegrees(90), min);
+        Assert.Equal((2.0, 90.0), (sector.Radius, sector.SweepAngle.Degrees));
         Assert.Equal(min, sector.Align);
         Assert.Equal(Math.PI, sector.Area, 9);
 
@@ -263,7 +263,7 @@ public class PublicMemberCheckedTests
     public void A_curves_tangent_by_default_is_at_its_middle()
     {
         // along a quarter circle, at 45 degrees
-        var arc = Edge.MakeCircle(1, Plane.XY, 0, 90);
+        var arc = Edge.MakeCircle(1, Plane.XY, Angle.FromDegrees(0), Angle.FromDegrees(90));
         Check.AlmostEqual(new Vector3D(-Math.Sqrt(0.5), Math.Sqrt(0.5), 0), arc.TangentAt());
     }
 

@@ -116,13 +116,13 @@ public static partial class ShellExtensions
         /// </summary>
         public static Shell MakeLoft(IEnumerable<Shape> shapes, bool ruled = false) => (Shell)TopoUtil.MakeLoft(shapes, false, ruled);
 
-        /// <summary>A 1D profile revolved through <paramref name="angle"/> degrees about an axis.</summary>
-        public static Shell Revolve(Shape profile, double angle, Axis axis)
+        /// <summary>A 1D profile revolved through <paramref name="angle"/> about an axis.</summary>
+        public static Shell Revolve(Shape profile, Angle angle, Axis axis)
         {
             var wire = Wire.Make(profile.Edges());
             var ax1 = axis.ToAxis3D();
             // On a copy of the profile, as build123d revolves (BRepPrimAPI_MakeRevol with copy)
-            var revolved = Failures.Get(wire.Revolve(ax1, Angle.FromDegrees(angle), copyProfile: true), () => "revolve");
+            var revolved = Failures.Get(wire.Revolve(ax1, angle, copyProfile: true), () => "revolve");
             return (Shell)revolved.Shape;
         }
 

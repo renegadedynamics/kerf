@@ -145,14 +145,14 @@ public sealed record LoftReport
     /// <param name="IsChosen">Whether the loft chose it (no seams or connectors given for these sections), rather than the caller.</param>
     public sealed record Connector(int Section, Point3D From, Point3D To, bool IsSeam, bool IsChosen);
 
-    /// <summary>How the loft leaves its first section or arrives at its last, in degrees.</summary>
+    /// <summary>How the loft leaves its first section or arrives at its last; the angles are held in degrees.</summary>
     /// <param name="Requested">The condition asked.</param>
     /// <param name="AngleFromNormal">The largest angle between the loft's surface and the section's normal along the section:
-    /// 0 where it meets the section square. NaN for a section that isn't planar.</param>
+    /// 0 where it meets the section square; null for a section that isn't planar (NaN before 0.11).</param>
     /// <param name="AngleFromRequested">The largest angle from what was asked: for <see cref="LoftEnd.Normal"/> the same as
     /// <paramref name="AngleFromNormal"/>, for <see cref="LoftEnd.Tangent"/> between the loft's surface and the faces'; null for
     /// <see cref="LoftEnd.Free"/>.</param>
-    public sealed record EndReport(LoftEnd Requested, double AngleFromNormal, double? AngleFromRequested);
+    public sealed record EndReport(LoftEnd Requested, Angle? AngleFromNormal, Angle? AngleFromRequested);
 
     /// <summary>The pairing used.</summary>
     public required LoftPairing Pairing { get; init; }
@@ -164,11 +164,11 @@ public sealed record LoftReport
     public required ImmutableArray<Connector> Connectors { get; init; }
 
     /// <summary>
-    /// For each pair of consecutive sections (the last and the first too, for a closed loft), the mean angle in degrees
-    /// that the loft turns about its way between them, each point of one taken to its partner, about their centers;
-    /// positive anticlockwise looking along the loft.
+    /// For each pair of consecutive sections (the last and the first too, for a closed loft), the mean angle that the
+    /// loft turns about its way between them, each point of one taken to its partner, about their centers; positive
+    /// anticlockwise looking along the loft; held in degrees.
     /// </summary>
-    public required ImmutableArray<double> Twists { get; init; }
+    public required ImmutableArray<Angle> Twists { get; init; }
 
     /// <summary>
     /// The largest share of a face's width by which the pairing within it strays from <see cref="Pairing"/>'s equal

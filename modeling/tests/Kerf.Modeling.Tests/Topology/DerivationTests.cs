@@ -173,7 +173,7 @@ public class DerivationTests
     public void ATapersFarEdgesAreDerivedFromItsProfileEdges()
     {
         var profile = new Rectangle(10, 20);
-        var taper = Ops.Extrude(profile, 5, new ModelExtrudeOptions { Taper = 5 }).Value;
+        var taper = Ops.Extrude(profile, 5, new ModelExtrudeOptions { Taper = Angle.FromDegrees(5) }).Value;
         foreach (var edge in profile.Edges())
         {
             var derived = taper.EdgesDerivedFrom([edge], profile, directly: true);
@@ -377,7 +377,7 @@ public class DerivationTests
     {
         "move" => (new Translation(30, 0, 0) * box, 50, -5),
         "transform" => (box.Mirrored(Plane.YZ), -20, -5),
-        "rotate" => (box.Rotated(Axis.Z, 180, transformGeometry: true), -20, 5),
+        "rotate" => (box.Rotated(Axis.Z, Angle.FromDegrees(180), transformGeometry: true), -20, 5),
         "mirror" => (Ops.Mirror(box, Plane.YZ), -20, -5),
         _ => ((new Locations(new Point3D(0, 0, 0), new Point3D(30, 0, 0)) * box)[1], 50, -5),
     };
@@ -605,7 +605,7 @@ public class DerivationTests
         {
             "mirror" => box.Mirrored(Plane.YZ.Offset(30)),
             "clean" => box.Clean(),
-            _ => box.Rotated(Axis.Z, 30, transformGeometry: true),
+            _ => box.Rotated(Axis.Z, Angle.FromDegrees(30), transformGeometry: true),
         };
         var edge = box.Edges().First(e => Near(e.Center().Z, 5));
         // Its image after the transformation, found as Trace finds it
@@ -645,7 +645,7 @@ public class DerivationTests
     public void ARevolvedAndASweptSketchsFacesAreDerivedFromItsEdges()
     {
         var profile = new Translation(10, 0) * new Rectangle(4, 6);
-        var revolved = Ops.Revolve(profile, Axis.Y, 360).Value;
+        var revolved = Ops.Revolve(profile, Axis.Y, Angle.FromDegrees(360)).Value;
         foreach (var edge in profile.Edges())
             Assert.Single(revolved.FacesDerivedFrom([edge], profile, directly: true).Value);
         var square = new Rectangle(4, 4);
@@ -754,7 +754,7 @@ public class DerivationTests
         // its record names the taper's walls and caps it keeps, so made-by answers, the shell's new walls its own; they come
         // from a region the record has as no input, so what each was derived from isn't said, and asked, the answer is loud
         // (decision 2760)
-        var taper = Ops.Extrude(new Rectangle(20, 10), 10, new ModelExtrudeOptions { Taper = 5 }).Value;
+        var taper = Ops.Extrude(new Rectangle(20, 10), 10, new ModelExtrudeOptions { Taper = Angle.FromDegrees(5) }).Value;
         var top = taper.Faces().Single(f => Near(f.Center().Z, 10, 1e-6));
         var shell = Ops.Offset(taper, thickness, new ModelOffsetOptions { Openings = [top] }).Value;
         var own = shell.FacesMadeBy(shell);

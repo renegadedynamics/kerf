@@ -18,22 +18,22 @@ public class PublicMemberTests
     [Fact]
     public void Solids_keep_their_parameters()
     {
-        var cone = new Cone(3, 1, 4, 360, new Rotation(0, 0, 0), new Alignment(Align.Center, Align.Center, Align.Minimum));
-        Assert.Equal((3.0, 1.0, 4.0, 360.0), (cone.BottomRadius, cone.TopRadius, cone.Height, cone.ArcSize));
+        var cone = new Cone(3, 1, 4, Angle.FromDegrees(360), new Rotation(0, 0, 0), new Alignment(Align.Center, Align.Center, Align.Minimum));
+        Assert.Equal((3.0, 1.0, 4.0, 360.0), (cone.BottomRadius, cone.TopRadius, cone.Height, cone.SweepAngle.Degrees));
         Assert.Equal(new Alignment(Align.Center, Align.Center, Align.Minimum), cone.Align);
         Assert.Equal(Math.PI * 4 / 3 * (9 + 3 + 1), cone.Volume, 6);
 
         var cylinder = new Cylinder(2, 5);
-        Assert.Equal((2.0, 5.0, 360.0), (cylinder.Radius, cylinder.Height, cylinder.ArcSize));
+        Assert.Equal((2.0, 5.0, 360.0), (cylinder.Radius, cylinder.Height, cylinder.SweepAngle.Degrees));
         Assert.Equal(Align.Center, cylinder.Align[0]);
 
         var sphere = new Sphere(2);
-        Assert.Equal((2.0, -90.0, 90.0, 360.0), (sphere.Radius, sphere.MinLatitude, sphere.MaxLatitude, sphere.SweepAngle));
+        Assert.Equal((2.0, -90.0, 90.0, 360.0), (sphere.Radius, sphere.MinLatitude.Degrees, sphere.MaxLatitude.Degrees, sphere.SweepAngle.Degrees));
         Assert.Equal(Align.Center, sphere.Align[0]);
 
         var torus = new Torus(5, 1);
         Assert.Equal((5.0, 1.0, 0.0, 360.0, 360.0),
-                     (torus.MajorRadius, torus.MinorRadius, torus.MinorStartAngle, torus.MinorEndAngle, torus.MajorAngle));
+                     (torus.MajorRadius, torus.MinorRadius, torus.MinorStartAngle.Degrees, torus.MinorEndAngle.Degrees, torus.MajorAngle.Degrees));
         Assert.Equal(Align.Center, torus.Align[0]);
 
         var wedge = new Wedge(10, 10, 10, 2, 2, 8, 8, new Rotation(), MinAlign);
@@ -55,8 +55,8 @@ public class PublicMemberTests
         var bore = new CounterBoreHole(1, 2, 1, 5);
         Assert.Equal((1.0, 2.0, 1.0), (bore.Radius, bore.CounterBoreRadius, bore.CounterBoreDepth));
         Assert.Equal(5.0, bore.HoleDepth);
-        var sink = new CounterSinkHole(1, 2, 5, 90);
-        Assert.Equal((1.0, 2.0, 90.0), (sink.Radius, sink.CounterSinkRadius, sink.CounterSinkAngle));
+        var sink = new CounterSinkHole(1, 2, 5, Angle.FromDegrees(90));
+        Assert.Equal((1.0, 2.0, 90.0), (sink.Radius, sink.CounterSinkRadius, sink.CounterSinkAngle.Degrees));
         Assert.Equal(5.0, sink.HoleDepth);
     }
 
@@ -78,26 +78,26 @@ public class PublicMemberTests
         Assert.Equal(Align.Center, hexagon.Align[0]);
 
         Point3D[] points = [new(0, 0, 0), new(2, 0, 0), new(2, 2, 0), new(0, 2, 0)];
-        var polygon = new Polygon(points, 0, MinAlign);
+        var polygon = new Polygon(points, Angle.FromDegrees(0), MinAlign);
         Assert.Equal(4, polygon.Points.Count);
         Assert.Equal(Align.Minimum, polygon.Align[0]);
         Assert.Equal(4, new Polygon(points).Area, 6);
 
-        var trapezoid = new Trapezoid(4, 2, 80);
+        var trapezoid = new Trapezoid(4, 2, Angle.FromDegrees(80));
         Assert.Equal((4.0, 2.0, 80.0, 80.0),
-                     (trapezoid.Width, trapezoid.Height, trapezoid.LeftSideAngle, trapezoid.RightSideAngle));
+                     (trapezoid.Width, trapezoid.Height, trapezoid.LeftSideAngle.Degrees, trapezoid.RightSideAngle.Degrees));
         Assert.Equal(Align.Center, trapezoid.Align[0]);
 
         // a 3-4-5 triangle
         var triangle = new Triangle(sideA: 3, sideB: 4, sideC: 5);
         Assert.Equal((3.0, 4.0, 5.0), (triangle.SideA, triangle.SideB, triangle.SideC));
-        Assert.Equal(90, triangle.AngleC, 6);
-        Assert.Equal(180, triangle.AngleA + triangle.AngleB + triangle.AngleC, 6);
+        Assert.Equal(90, triangle.AngleC.Degrees, 6);
+        Assert.Equal(180, triangle.AngleA.Degrees + triangle.AngleB.Degrees + triangle.AngleC.Degrees, 6);
         Assert.Equal(6, triangle.Area, 6);
         Assert.Equal(5, (triangle.VertexA.Center() - triangle.VertexB.Center()).Magnitude, 6);
         Assert.Equal(3, (triangle.VertexB.Center() - triangle.VertexC.Center()).Magnitude, 6);
 
-        var super = new Superellipse(4, 2, 2, 32, 0, new Alignment(Align.Center, Align.Center, Align.Center));
+        var super = new Superellipse(4, 2, 2, 32, Angle.FromDegrees(0), new Alignment(Align.Center, Align.Center, Align.Center));
         Assert.Equal((4.0, 2.0, 2.0, 32), (super.Width, super.Height, super.Exponent, super.PointCount));
         Assert.Equal(Align.Center, super.Align[0]);
         Assert.Equal(Math.PI * 2, super.Area, 1);
@@ -119,7 +119,7 @@ public class PublicMemberTests
         Assert.Equal(2, along.Height);
         Assert.Equal(4, ((Edge)along.Curve).Length, 6);
 
-        Edge arc = Edge.MakeCircle(5, Plane.XY, 0, 90);
+        Edge arc = Edge.MakeCircle(5, Plane.XY, Angle.FromDegrees(0), Angle.FromDegrees(90));
         var onArc = new SlotCurve(arc, 2);
         Assert.Equal(Math.PI * 5 / 2, ((Edge)onArc.Curve).Length, 6);
 
@@ -336,12 +336,12 @@ public class PublicMemberTests
     [Fact]
     public void Arcs_and_constrained_lines_read_back()
     {
-        var arc = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 2, 90);
+        var arc = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 2, Angle.FromDegrees(90));
         Check.Near(new Point3D(0, 2, 0), arc.Center);
         Assert.True((arc.End - new Point3D(2, 2, 0)).Magnitude < 1e-6);
 
         Edge circle = Edge.MakeCircle(1, new Plane(new Point3D(3, 0, 0)));
-        var lines = new ConstrainedLines(new Tangent(circle, Tangency.Any), Axis.X, 45, null);
+        var lines = new ConstrainedLines(new Tangent(circle, Tangency.Any), Axis.X, Angle.FromDegrees(45), null);
         Assert.NotEmpty(lines.Edges());
         Assert.Equal(Axis.X, new Tangent(Axis.X, Tangency.Any).Axis);
     }

@@ -12,17 +12,17 @@ public class PublicMemberDirectTests
         Edge.MakeLine(new Point3D(x1, y1, 0), new Point3D(x2, y2, 0));
 
     // A quarter of the unit circle in XY, from (1, 0) to (0, 1)
-    private static Edge Quarter() => Edge.MakeCircle(1, Plane.XY, 0, 90);
+    private static Edge Quarter() => Edge.MakeCircle(1, Plane.XY, Angle.FromDegrees(0), Angle.FromDegrees(90));
 
     [Fact]
     public void The_tangent_angle_of_a_line_and_a_quarter_circle()
     {
-        Assert.Equal(45, Segment(0, 0, 1, 1).TangentAngleAt(), 7);
-        Assert.Equal(135, Quarter().TangentAngleAt(0.5), 7);
-        Assert.Equal(90, Quarter().TangentAngleAt(0), 7);
-        Assert.Equal(180, Quarter().TangentAngleAt(1), 7);
+        Assert.Equal(45, Segment(0, 0, 1, 1).TangentAngleAt().Degrees, 7);
+        Assert.Equal(135, Quarter().TangentAngleAt(0.5).Degrees, 7);
+        Assert.Equal(90, Quarter().TangentAngleAt(0).Degrees, 7);
+        Assert.Equal(180, Quarter().TangentAngleAt(1).Degrees, 7);
         // the other way round
-        Assert.Equal(225, Segment(1, 1, 0, 0).TangentAngleAt(), 7);
+        Assert.Equal(225, Segment(1, 1, 0, 0).TangentAngleAt().Degrees, 7);
     }
 
     [Fact]
@@ -50,7 +50,7 @@ public class PublicMemberDirectTests
     public void A_parabola_arc_lies_on_its_parabola_from_its_vertex()
     {
         const double aFocal = 2;
-        Edge aParabola = Edge.MakeParabola(aFocal, Plane.XY, 0, 45);
+        Edge aParabola = Edge.MakeParabola(aFocal, Plane.XY, Angle.FromDegrees(0), Angle.FromDegrees(45));
         Check.Near(new Point3D(0, 0, 0), aParabola.StartPoint());
         // y^2 = 4 f x, along its length
         foreach (double t in new[] { 0.25, 0.5, 0.75, 1.0 })
@@ -63,14 +63,14 @@ public class PublicMemberDirectTests
     [Fact]
     public void A_hyperbola_arc_lies_on_its_hyperbola()
     {
-        Edge anAlongX = Edge.MakeHyperbola(3, 2, Plane.XY, -45, 45);
+        Edge anAlongX = Edge.MakeHyperbola(3, 2, Plane.XY, Angle.FromDegrees(-45), Angle.FromDegrees(45));
         foreach (double t in new[] { 0.0, 0.25, 0.5, 0.75, 1.0 })
         {
             Point3D aP = anAlongX.PositionAt(t);
             Assert.Equal(1, (aP.X * aP.X / 9) - (aP.Y * aP.Y / 4), 6);
         }
         // with the larger radius along y, it opens along y
-        Edge anAlongY = Edge.MakeHyperbola(2, 3, Plane.XY, 45, 135);
+        Edge anAlongY = Edge.MakeHyperbola(2, 3, Plane.XY, Angle.FromDegrees(45), Angle.FromDegrees(135));
         foreach (double t in new[] { 0.0, 0.25, 0.5, 0.75, 1.0 })
         {
             Point3D aP = anAlongY.PositionAt(t);

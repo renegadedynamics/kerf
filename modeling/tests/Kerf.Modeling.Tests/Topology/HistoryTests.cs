@@ -280,7 +280,7 @@ public class ShapeHistoryTests
         var repeated = recorded.Located(firstLocation).Located(secondLocation);
         operations.Add(("repeated absolute location", repeated, secondLocation.ToTransform3D().Inverted()));
 
-        operations.Add(("rotated copy", recorded.Rotated(Axis.Z, 31, transformGeometry: true), new Rotation(0, 0, -31).ToTransform3D()));
+        operations.Add(("rotated copy", recorded.Rotated(Axis.Z, Angle.FromDegrees(31), transformGeometry: true), new Rotation(0, 0, -31).ToTransform3D()));
 
         var mirrorTransform = new Transform3D();
         var origin = Plane.YZ.Origin;

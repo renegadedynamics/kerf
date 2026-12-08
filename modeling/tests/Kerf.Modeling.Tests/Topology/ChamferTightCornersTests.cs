@@ -78,7 +78,7 @@ public class ChamferTightCornersTests
         Face face = prism.Faces().OrderBy(Axis.Z).Last();
         double expected = Prism(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 3, 1);
         Assert.Equal(expected, Chamfer(prism, top, 3, 1, reference: face, options: Collapse).Value.Volume, 1e-6 * expected);
-        Assert.Equal(expected, Chamfer(prism, top, 3, angle: Math.Atan(1.0 / 3) * 180 / Math.PI, reference: face, options: Collapse).Value.Volume, 1e-6 * expected);
+        Assert.Equal(expected, Chamfer(prism, top, 3, angle: Angle.FromDegrees(Math.Atan(1.0 / 3) * 180 / Math.PI), reference: face, options: Collapse).Value.Volume, 1e-6 * expected);
     }
 
     [Fact]

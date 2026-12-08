@@ -314,12 +314,12 @@ public static partial class EdgeExtensions
         }
 
 
-        /// <summary>The parameters (0 to 1) where the tangent of this planar edge is at <paramref name="angle"/> degrees.</summary>
-        public IReadOnlyList<double> ParametersWithTangentAngle(double angle)
+        /// <summary>The parameters (0 to 1) where the tangent of this planar edge is at <paramref name="angle"/> (taken from 0° to 360°).</summary>
+        public IReadOnlyList<double> ParametersWithTangentAngle(Angle angle)
         {
-            angle = Numerics.FloorMod(angle, 360);
+            double degrees = Numerics.FloorMod(angle.Degrees, 360);
             if (self.GeomType == GeometryKind.Line)
-                return self.TangentAngleAt(0) == angle ? [0] : [];
+                return self.TangentAngleAt(0).Degrees == degrees ? [0] : [];
             // A curve of the tangent angle along the edge, intercepted by horizontal lines
             int periodic = self.IsClosed ? 1 : 0;   // a closed edge's end is its start
             var points = new List<Point3D>();
@@ -327,7 +327,7 @@ public static partial class EdgeExtensions
             double discontinuities = 0.0;
             for (int i = 0; i < 101 - periodic; i++)
             {
-                var tangent = self.TangentAngleAt(i / 100.0) + discontinuities * 360;
+                var tangent = self.TangentAngleAt(i / 100.0).Degrees + discontinuities * 360;
                 // An angle wrapping from 360 to 0 is a discontinuity: add 360 and intercept another line
                 if (previous is { } p && Math.Abs(p - tangent) > 300)
                 {
@@ -344,7 +344,7 @@ public static partial class EdgeExtensions
             var intercepts = new List<Point3D>();
             for (int i = minRange; i <= maxRange; i += 360)
             {
-                var line = Edge.MakeLine(new Point3D(0, angle + i, 0), new Point3D(100, angle + i, 0));
+                var line = Edge.MakeLine(new Point3D(0, degrees + i, 0), new Point3D(100, degrees + i, 0));
                 intercepts.AddRange(tanCurve.FindIntersections(line));
             }
             return [.. intercepts.Select(p => p.X)];
@@ -510,22 +510,24 @@ public static partial class EdgeExtensions
         public static Edge MakeBezier(params Point3D[] controlPoints) => Edge.MakeBezier((IReadOnlyList<Point3D>)controlPoints);
 
         /// <summary>A circle, or an arc of one, centred on the plane's origin (default XY).</summary>
-        public static Edge MakeCircle(double radius, Plane? plane = null, double startAngle = 360.0, double endAngle = 360.0,
+        /// <remarks>Left null, <paramref name="startAngle"/> 360° (2π radians), <paramref name="endAngle"/> 360° (2π radians).</remarks>
+        public static Edge MakeCircle(double radius, Plane? plane = null, Angle? startAngle = null, Angle? endAngle = null,
                                       AngularDirection angularDirection = AngularDirection.Counterclockwise)
         {
             plane ??= Plane.XY;
             var ax2 = plane.ToFrame3D();
             var circle = new Circle3D(ax2, radius);
-            if (startAngle == endAngle)   // a full circle
+            if ((startAngle?.Degrees ?? 360.0) == (endAngle?.Degrees ?? 360.0))   // a full circle
                 return Failures.Get(Edge.Circle(circle), () => "circle");
             bool ccw = angularDirection == AngularDirection.Counterclockwise;
-            var (start, end) = ccw ? (startAngle, endAngle) : (endAngle, startAngle);
+            var (start, end) = ccw ? ((startAngle?.Degrees ?? 360.0), (endAngle?.Degrees ?? 360.0)) : ((endAngle?.Degrees ?? 360.0), (startAngle?.Degrees ?? 360.0));
             var arc = Failures.Get(TrimmedCurve3D.Arc(circle, Angle.FromDegrees(start), Angle.FromDegrees(end), ccw), () => "arc of circle");
             return EdgeExtensions.FromCurve(arc);
         }
 
         /// <summary>An ellipse, or an arc of one, centred on the plane's origin (default XY).</summary>
-        public static Edge MakeEllipse(double xRadius, double yRadius, Plane? plane = null, double startAngle = 360.0, double endAngle = 360.0,
+        /// <remarks>Left null, <paramref name="startAngle"/> 360° (2π radians), <paramref name="endAngle"/> 360° (2π radians).</remarks>
+        public static Edge MakeEllipse(double xRadius, double yRadius, Plane? plane = null, Angle? startAngle = null, Angle? endAngle = null,
                                        AngularDirection angularDirection = AngularDirection.Counterclockwise)
         {
             plane ??= Plane.XY;
@@ -548,10 +550,10 @@ public static partial class EdgeExtensions
                 ellipse = new Ellipse3D(ax2, xRadius, yRadius);
             }
             {
-                if (startAngle == endAngle)   // a full ellipse
+                if ((startAngle?.Degrees ?? 360.0) == (endAngle?.Degrees ?? 360.0))   // a full ellipse
                     return EdgeExtensions.FromCurve(new EllipseCurve3D(ellipse));
-                double a1 = startAngle * Constants.DegToRad - correction;
-                double a2 = endAngle * Constants.DegToRad - correction;
+                double a1 = (startAngle?.Degrees ?? 360.0) * Constants.DegToRad - correction;
+                double a2 = (endAngle?.Degrees ?? 360.0) * Constants.DegToRad - correction;
                 double alpha1, alpha2;
                 bool sense;
                 if (angularDirection == AngularDirection.Counterclockwise)
@@ -572,19 +574,21 @@ public static partial class EdgeExtensions
         }
 
         /// <summary>An arc of a parabola with its vertex at the plane's origin, opening along the plane's x axis.</summary>
-        public static Edge MakeParabola(double focalLength, Plane? plane = null, double startAngle = 0.0, double endAngle = 90.0,
+        /// <remarks>Left null, <paramref name="endAngle"/> 90° (π/2 radians).</remarks>
+        public static Edge MakeParabola(double focalLength, Plane? plane = null, Angle startAngle = default, Angle? endAngle = null,
                                         AngularDirection angularDirection = AngularDirection.Counterclockwise)
         {
             plane ??= Plane.XY;
             var ax2 = plane.ToFrame3D();
             var parabola = new Parabola3D(ax2, focalLength);
-            var arc = Failures.Get(TrimmedCurve3D.Arc(parabola, startAngle * Constants.DegToRad, endAngle * Constants.DegToRad,
+            var arc = Failures.Get(TrimmedCurve3D.Arc(parabola, startAngle.Degrees * Constants.DegToRad, (endAngle?.Degrees ?? 90.0) * Constants.DegToRad,
                                                       angularDirection == AngularDirection.Counterclockwise), () => "arc of parabola");
             return EdgeExtensions.FromCurve(arc);
         }
 
         /// <summary>A hyperbola, or an arc of one, centred on the plane's origin (default XY).</summary>
-        public static Edge MakeHyperbola(double xRadius, double yRadius, Plane? plane = null, double startAngle = 360.0, double endAngle = 360.0,
+        /// <remarks>Left null, <paramref name="startAngle"/> 360° (2π radians), <paramref name="endAngle"/> 360° (2π radians).</remarks>
+        public static Edge MakeHyperbola(double xRadius, double yRadius, Plane? plane = null, Angle? startAngle = null, Angle? endAngle = null,
                                          AngularDirection angularDirection = AngularDirection.Counterclockwise)
         {
             plane ??= Plane.XY;
@@ -606,10 +610,10 @@ public static partial class EdgeExtensions
                 hyperbola = new Hyperbola3D(ax2, xRadius, yRadius);
             }
             {
-                if (startAngle == endAngle)
+                if ((startAngle?.Degrees ?? 360.0) == (endAngle?.Degrees ?? 360.0))
                     return EdgeExtensions.FromCurve(new HyperbolaCurve3D(hyperbola));
-                var arc = Failures.Get(TrimmedCurve3D.Arc(hyperbola, startAngle * Constants.DegToRad - correction,
-                                                          endAngle * Constants.DegToRad - correction,
+                var arc = Failures.Get(TrimmedCurve3D.Arc(hyperbola, (startAngle?.Degrees ?? 360.0) * Constants.DegToRad - correction,
+                                                          (endAngle?.Degrees ?? 360.0) * Constants.DegToRad - correction,
                                                           angularDirection == AngularDirection.Counterclockwise), () => "arc of hyperbola");
                 return EdgeExtensions.FromCurve(arc);
             }
@@ -619,18 +623,18 @@ public static partial class EdgeExtensions
         /// A helix of a given pitch, height and radius, on a cylinder or, with a cone <paramref name="coneAngle"/> (degrees), on a cone.
         /// </summary>
         public static Edge MakeHelix(double pitch, double height, double radius, Point3D? center = null, Vector3D? normal = null,
-                                     double coneAngle = 0.0, bool leftHanded = false)
+                                     Angle coneAngle = default, bool leftHanded = false)
         {
             var c = (center ?? new Point3D(0, 0, 0));
             var n = (normal ?? new Vector3D(0, 0, 1)).ToDirection();
             var ax3 = new CoordinateSystem(c, n);
             // The surface the helix is wrapped around
-            Surface surface = coneAngle == 0.0
+            Surface surface = coneAngle.Degrees == 0.0
                 ? new CylindricalSurface(ax3, radius)
-                : new ConicalSurface(ax3, Angle.FromDegrees(coneAngle), radius);
+                : new ConicalSurface(ax3, coneAngle, radius);
             // A segment in the surface's (u, v) domain
             var lineDir = new Vector3D((leftHanded ? -1 : 1) * 2 * Math.PI, pitch, 0).Normalized();
-            var lineLength = height / lineDir.Y / Math.Cos(coneAngle * Constants.DegToRad);
+            var lineLength = height / lineDir.Y / Math.Cos(coneAngle.Degrees * Constants.DegToRad);
             var origin2d = new Point2D(0, 0);
             var dir2d = new Direction2D(lineDir.X, lineDir.Y);
             var line = new LineCurve2D(origin2d, dir2d);

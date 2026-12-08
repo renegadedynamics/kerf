@@ -36,14 +36,14 @@ public class GalleryTests(ITestOutputHelper output)
     {
         Sketch bodyPlan = new Rectangle(20, 35);
         bodyPlan = (Sketch)Fillet(bodyPlan, bodyPlan.Vertices(), corner).Value;
-        Part body = Extrude(bodyPlan, 10, new ModelExtrudeOptions { Taper = 4 }).Value;
-        body += Extrude(bodyPlan, 8, new ModelExtrudeOptions { Taper = 2 }).Value;
+        Part body = Extrude(bodyPlan, 10, new ModelExtrudeOptions { Taper = Angle.FromDegrees(4) }).Value;
+        body += Extrude(bodyPlan, 8, new ModelExtrudeOptions { Taper = Angle.FromDegrees(2) }).Value;
 
-        Sketch fender = new Trapezoid(18, 6, 80, 88, align: Min2);
+        Sketch fender = new Trapezoid(18, 6, Angle.FromDegrees(80), Angle.FromDegrees(88), align: Min2);
         fender = (Sketch)Fillet(fender, fender.Vertices().GroupBy(Axis.Y)[^1], 1.5).Value;
         body += Extrude(Plane.YZ * fender, 10.5, new ModelExtrudeOptions { BothDirections = true }).Value;
 
-        Sketch well = new Trapezoid(12, 4, 70, 85, align: Min2);
+        Sketch well = new Trapezoid(12, 4, Angle.FromDegrees(70), Angle.FromDegrees(85), align: Min2);
         well = (Sketch)Fillet(well, well.Vertices().GroupBy(Axis.Y)[^1], 2).Value;
         body -= Extrude(Plane.YZ.ShiftOrigin(P(0, 3.5, 0)) * well, 10.5, new ModelExtrudeOptions { BothDirections = true }).Value;
 
@@ -66,7 +66,7 @@ public class GalleryTests(ITestOutputHelper output)
 
         // The bumper: an elliptical arc thickened to 2 and extruded 1 each way, every edge rounded
         Point3D frontCentre = body.Edges().GroupBy(Axis.Z)[0].OrderBy(Axis.Y)[^1].PositionAt(0.5) - new Vector3D(0, 3, 0);
-        Curve arc = new EllipticalCenterArc(frontCentre, 20, 4, startAngle: 60, arcSize: 60);
+        Curve arc = new EllipticalCenterArc(frontCentre, 20, 4, startAngle: Angle.FromDegrees(60), sweepAngle: Angle.FromDegrees(60));
         Curve band = Offset(arc, 1).Value;
         Part bumper = Extrude(MakeFace(band).Value, 1, new ModelExtrudeOptions { BothDirections = true }).Value;
         bumper = Fillet(bumper, bumper.Edges(), 0.25).Value;
@@ -80,7 +80,7 @@ public class GalleryTests(ITestOutputHelper output)
         cab = Fillet(cab, cab.Edges().GroupBy(Axis.Z)[^1].GroupBy(Axis.X).Skip(1).SelectMany(g => g), 1).Value;
         cab -= Extrude(Plane.XZ.ShiftOrigin(P(0, 0, 3)) * new RectangleRounded(8, 4, 0.75), 10).Value;
         cab -= Extrude(Plane.XZ * new RectangleRounded(15.2, 11, 0.75), -10).Value;
-        Sketch side = new Trapezoid(9, 5.5, 80, 100, align: new Alignment(Align.Center, Align.Minimum));
+        Sketch side = new Trapezoid(9, 5.5, Angle.FromDegrees(80), Angle.FromDegrees(100), align: new Alignment(Align.Center, Align.Minimum));
         side = (Sketch)Fillet(side, side.Vertices().GroupBy(Axis.Y)[^1], 0.5).Value;
         cab -= Extrude(Plane.YZ * (new Sketch() + new Translation(3.5, 0) * new GridLocations(10, 0, 2, 1) * side), 12, new ModelExtrudeOptions { BothDirections = true }).Value;
         cab += Mirror(cab, Plane.YZ);
@@ -130,7 +130,7 @@ public class GalleryTests(ITestOutputHelper output)
     /// <summary>The key cap (key_cap.py, as key_cap_algebra.py writes it): a tapered, dished, rounded and hollowed Cherry MX cap with ribs and a socket.</summary>
     internal static Part KeyCap()
     {
-        Part cap = Extrude(new Rectangle(18, 18), 10, new ModelExtrudeOptions { Taper = 15 }).Value;
+        Part cap = Extrude(new Rectangle(18, 18), 10, new ModelExtrudeOptions { Taper = Angle.FromDegrees(15) }).Value;
         cap -= new Location(P(0, -3, 47), new Vector3D(90, 0, 0)) * new Sphere(40);
         cap = Fillet(cap, cap.Edges().Between(Axis.Z, 0, 30, includeMinimum: false), 1).Value;
         cap -= Scale(cap, new Vector3D(0.925, 0.925, 0.85));
@@ -201,7 +201,7 @@ public class GalleryTests(ITestOutputHelper output)
         var boltCentres = new GridLocations(j, 0, 2, 1);
         Sketch plan = MakeHull((housing + boltCentres * new Circle((h - j) / 2)).Edges()).Value;
         Part unit = Extrude(plan, a1).Value + Extrude(housing, a).Value;
-        unit = Draft(unit, unit.Faces().NotParallelTo(Axis.Z), Plane.XY, 4).Value;
+        unit = Draft(unit, unit.Faces().NotParallelTo(Axis.Z), Plane.XY, Angle.FromDegrees(4)).Value;
         unit = Fillet(unit, unit.Edges(), 1).Value;
         Face top = unit.Faces().OrderBy(Axis.Z)[^1];
         unit = CutCounterBoreHole(unit, [new Location(new Plane(top))], 14.0 / 2, 47.0 / 2, 14).Value;
@@ -319,11 +319,11 @@ public class GalleryTests(ITestOutputHelper output)
         const double pegd = 6.35 + 0.1, c2c = 25.4, arcd = 7.2, both = 10, topx = 6, midx = 8, maind = 0.82 * pegd, midd = 1.0 * pegd;
         const double hookd = 23, hookx = 10, splitz = maind / 2 - 0.1, topangs = 70;
         var l1 = new Line(P(-both, 0), P(c2c - arcd / 2 - 0.5, 0));
-        var l2 = new TangentRadiusArc(l1.PositionAt(1), l1.TangentAt(1), arcd / 2, topangs);
+        var l2 = new TangentRadiusArc(l1.PositionAt(1), l1.TangentAt(1), arcd / 2, Angle.FromDegrees(topangs));
         var l3 = new PolarLine(l2.PositionAt(1), topx, direction: l2.TangentAt(1));
-        var l4 = new TangentRadiusArc(l3.PositionAt(1), l3.TangentAt(1), arcd / 2, -topangs);
+        var l4 = new TangentRadiusArc(l3.PositionAt(1), l3.TangentAt(1), arcd / 2, Angle.FromDegrees(-topangs));
         var l5 = new PolarLine(l4.PositionAt(1), topx, direction: l4.TangentAt(1));
-        var l6 = new TangentRadiusArc(l1.PositionAt(0), -l1.TangentAt(0), hookd / 2, 170);
+        var l6 = new TangentRadiusArc(l1.PositionAt(0), -l1.TangentAt(0), hookd / 2, Angle.FromDegrees(170));
         var l7 = new PolarLine(l6.PositionAt(1), hookx, direction: l6.TangentAt(1));
         Curve profile = new Curve().Add([l1, l2, l3, l4, l5, l6, l7]).Value;
         Wire path = Wire.Combine(profile.Edges())[0];
@@ -490,7 +490,7 @@ public class GalleryTests(ITestOutputHelper output)
     {
         Sketch plan = new Rectangle(20, 35);
         plan = (Sketch)Fillet(plan, plan.Vertices(), 1).Value;
-        Part body = Extrude(plan, 10, new ModelExtrudeOptions { Taper = 4 }).Value;
+        Part body = Extrude(plan, 10, new ModelExtrudeOptions { Taper = Angle.FromDegrees(4) }).Value;
         var refused = Fillet(body, body.Edges().GroupBy(Axis.Z)[^1], 1);
         Assert.Equal(ModelingDiagnostics.FilletFailed, refused.Error!.Code);
         Assert.Contains("the most that fits is 0.322495458", refused.Error.Message, StringComparison.Ordinal);
@@ -530,7 +530,7 @@ public class GalleryTests(ITestOutputHelper output)
     {
         Sketch plan = new Rectangle(20, 35);
         plan = (Sketch)Fillet(plan, plan.Vertices(), 2).Value;
-        Part body = Extrude(plan, 10, new ModelExtrudeOptions { Taper = 4 }).Value;
+        Part body = Extrude(plan, 10, new ModelExtrudeOptions { Taper = Angle.FromDegrees(4) }).Value;
         const double r = 1;
         double taper = 4 * Math.PI / 180, inset = 10 * Math.Tan(taper), rho = 2 - inset, w = 20 - 2 * inset, h = 35 - 2 * inset;
         double beta = Math.PI / 2 - taper, k = Math.Tan(beta / 2);

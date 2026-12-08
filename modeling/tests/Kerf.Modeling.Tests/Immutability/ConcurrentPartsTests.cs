@@ -25,7 +25,7 @@ public class ConcurrentPartsTests
             Shape a4 = Chamfer(a1, a1.Edges().GroupBy(Axis.Z)[^1], length: 4).Value;
             return Fillet(a4, a4.Edges().ParallelTo(Axis.Z), radius: 5).Value;
         }),
-        ("revolution", () => Revolve(new Translation(0, 50) * new Circle(6), Axis.X, revolutionArc: 180).Value),
+        ("revolution", () => Revolve(new Translation(0, 50) * new Circle(6), Axis.X, angle: Angle.FromDegrees(180)).Value),
     ];
 
     private static string Text(Shape shape)

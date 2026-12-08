@@ -421,7 +421,7 @@ internal static class OneD
             var wires = OneD.EdgesToWires(offsetEdges);
             if (normal is null)
             {
-                var angles = wires.Select(w => line.TangentAt(0).SignedAngleInDegreesTo(w.PositionAt(0.5) - line.PositionAt(0))).ToList();
+                var angles = wires.Select(w => line.TangentAt(0).SignedAngleTo(w.PositionAt(0.5) - line.PositionAt(0), new Vector3D(0, 0, -1)).Degrees).ToList();
                 offsetWire = side == Side.Left ? wires[angles[0] > angles[1] ? 1 : 0] : wires[angles[0] <= angles[1] ? 1 : 0];
             }
             else

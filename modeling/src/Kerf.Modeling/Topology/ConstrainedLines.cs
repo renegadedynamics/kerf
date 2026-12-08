@@ -94,9 +94,9 @@ public static partial class EdgeExtensions
             return ConstrainedSolvers.TwoTanLines(sorted[0], sorted[1]);
         }
 
-        /// <summary>The planar lines on XY tangent to a curve at <paramref name="angle"/> degrees from a reference axis.</summary>
-        public static ShapeList<Edge> MakeConstrainedLines(Tangent first, Axis reference, double angle) =>
-            ConstrainedSolvers.TanOrientedLines(first.Resolved(), reference, angle * Constants.DegToRad);
+        /// <summary>The planar lines on XY tangent to a curve at <paramref name="angle"/> from a reference axis.</summary>
+        public static ShapeList<Edge> MakeConstrainedLines(Tangent first, Axis reference, Angle angle) =>
+            ConstrainedSolvers.TanOrientedLines(first.Resolved(), reference, angle.Degrees * Constants.DegToRad);
 
         /// <summary>The planar lines on XY tangent to a curve in a direction (its X and Y), measured from a reference axis.</summary>
         public static ShapeList<Edge> MakeConstrainedLines(Tangent first, Axis reference, Vector3D direction) =>

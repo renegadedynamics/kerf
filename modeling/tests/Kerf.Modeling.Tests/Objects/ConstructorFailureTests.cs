@@ -86,7 +86,7 @@ public class ConstructorFailureTests
                                        [(Tangent)LineEdge(-5, 0, 5, 0), (Tangent)LineEdge(-5, 2, 5, 2), (Tangent)LineEdge(0, -5, 0, 5), D, D]),
         C<ConstrainedArcs>(NoSolution, [(Tangent)O, O, D], [(Tangent)X1, O, D]),
         C<ConstrainedArcs>(NoSolution, [(Tangent)new Point3D(0, 10, 0), 1.0, (Tangent)Axis.X, D], [(Tangent)new Point3D(0, 1, 0), 1.0, (Tangent)Axis.X, D]),
-        C<ConstrainedLines>(NoSolution, [(Tangent)new CenterArc(O, 2, 0, 360), (Tangent)O, D], [(Tangent)new CenterArc(O, 2, 0, 360), (Tangent)new Point3D(5, 0, 0), D]),
+        C<ConstrainedLines>(NoSolution, [(Tangent)new CenterArc(O, 2, Angle.FromDegrees(0), Angle.FromDegrees(360)), (Tangent)O, D], [(Tangent)new CenterArc(O, 2, Angle.FromDegrees(0), Angle.FromDegrees(360)), (Tangent)new Point3D(5, 0, 0), D]),
         C<ConstrainedLines>(NoSolution, [(Tangent)LineEdge(0, 0, 1, 0), Axis.X, 0.0, D], [(Tangent)Edge.MakeCircle(1.0, Plane.XY), Axis.X, 30.0, D]),
         C<ConstrainedLines>(NoSolution, [(Tangent)LineEdge(0, 0, 1, 0), Axis.X, Along, D], [(Tangent)Edge.MakeCircle(1.0, Plane.XY), Axis.X, new Vector3D(1, 1, 0), D]),
         C<DoubleTangentArc>(NoSolution, [O, Along, (IShape1D)new Line(X1, X2), D], [O, new Vector3D(0, 1, 0), (IShape1D)new Line(new Point3D(3, -1, 0), new Point3D(3, 5, 0)), D]),
@@ -260,7 +260,7 @@ public class ConstructorFailureTests
         Assert.Throws<ArgumentException>(() => new Bezier(new Point3D(0, 0, 0)));
         Assert.Throws<ArgumentException>(() => new FilletPolyline([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0)], [1.0, 2.0]));
         Assert.Throws<ArgumentException>(() => new PolarLine(new Point3D(0, 0, 0), 1.0));
-        Assert.Throws<ArgumentException>(() => new EllipticalStartArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 2, 1, 90));
+        Assert.Throws<ArgumentException>(() => new EllipticalStartArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 2, 1, Angle.FromDegrees(90)));
         Assert.Throws<ArgumentException>(() => new RectangleRounded(10, 4, -1));
         Assert.Throws<ArgumentException>(() => new ConstrainedArcs(new Point3D(0, 0, 0), new Point3D(4, 0, 0), -1));
         Assert.Throws<ArgumentException>(() => new ConstrainedArcs(new Point3D(0, 0, 0), new Point3D(4, 0, 0), 3, selector: _ => []));

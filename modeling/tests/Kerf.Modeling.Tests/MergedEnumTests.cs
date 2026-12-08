@@ -44,7 +44,7 @@ public class MergedEnumTests
     [Fact]
     public void Each_continuity_the_modelling_layer_took_keeps_its_meaning_and_the_others_are_refused()
     {
-        var c0 = new CenterArc(new Point3D(0, 0, 0), 2, 0, 90);
+        var c0 = new CenterArc(new Point3D(0, 0, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(90));
         var c1 = new Spline(new Point3D(-3, 3, 0), new Point3D(-4, 5, 0), new Point3D(-2, 7, 0));
         // C0, C1 and C2 make the blends they made as ContinuityLevel (lengths from CurveDifferentialTests)
         Assert.Equal(3.16227766017, new BlendCurve(c0, c1, Continuity.C0).Length, 9);

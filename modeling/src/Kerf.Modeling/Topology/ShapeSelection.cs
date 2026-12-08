@@ -45,25 +45,30 @@ public static class ShapeSelection
 
         /// <summary>
         /// The planar faces whose normal, and the linear edges whose direction, is parallel to <paramref name="axis"/>
-        /// within <paramref name="tolerance"/> radians.
+        /// within <paramref name="tolerance"/>; null (the default) for 1e-5° (about 1.7e-7 radians).
         /// </summary>
-        public ShapeList<T> ParallelTo(Axis axis, double tolerance = 1e-5) => Keep(shapes, s => IsParallelTo(s.AsShape(), axis, tolerance));
+        public ShapeList<T> ParallelTo(Axis axis, Angle? tolerance = null) => Keep(shapes, s => IsParallelTo(s.AsShape(), axis, (tolerance?.Degrees ?? 1e-5)));
 
         /// <summary>The shapes that <c>ParallelTo(axis)</c> leaves out.</summary>
-        public ShapeList<T> NotParallelTo(Axis axis, double tolerance = 1e-5) => Keep(shapes, s => !IsParallelTo(s.AsShape(), axis, tolerance));
+        public ShapeList<T> NotParallelTo(Axis axis, Angle? tolerance = null) => Keep(shapes, s => !IsParallelTo(s.AsShape(), axis, (tolerance?.Degrees ?? 1e-5)));
 
-        /// <summary>The faces, wires and edges parallel to <paramref name="plane"/> within <paramref name="tolerance"/>.</summary>
-        public ShapeList<T> ParallelTo(Plane plane, double tolerance = 1e-5)
+        /// <summary>
+        /// The faces, wires and edges parallel to <paramref name="plane"/> within <paramref name="tolerance"/>; null (the
+        /// default) for 1e-5° (about 1.7e-7 radians). A face is judged by its normal; an edge by its curve's planarity
+        /// against the plane's normal, with the tolerance's number of degrees taken as a distance, as before 0.11 (decision
+        /// 41003).
+        /// </summary>
+        public ShapeList<T> ParallelTo(Plane plane, Angle? tolerance = null)
         {
             var planeAxis = new Axis(plane.Origin, plane.ZDirection);
-            return Keep(shapes, s => IsParallelTo(s.AsShape(), plane, planeAxis, tolerance));
+            return Keep(shapes, s => IsParallelTo(s.AsShape(), plane, planeAxis, (tolerance?.Degrees ?? 1e-5)));
         }
 
         /// <summary>The shapes that <c>ParallelTo(plane)</c> leaves out.</summary>
-        public ShapeList<T> NotParallelTo(Plane plane, double tolerance = 1e-5)
+        public ShapeList<T> NotParallelTo(Plane plane, Angle? tolerance = null)
         {
             var planeAxis = new Axis(plane.Origin, plane.ZDirection);
-            return Keep(shapes, s => !IsParallelTo(s.AsShape(), plane, planeAxis, tolerance));
+            return Keep(shapes, s => !IsParallelTo(s.AsShape(), plane, planeAxis, (tolerance?.Degrees ?? 1e-5)));
         }
 
         /// <summary>

@@ -171,11 +171,12 @@ public static partial class Operations
         return Failures.Try(() => LoftOrThrow(Shapes(given), ruled, clean, given));
     }
 
-    /// <inheritdoc cref="Revolve(IEnumerable{Shape}, Axis?, double, bool)"/>
-    public static Result<Part> Revolve<T>(IEnumerable<T> profiles, Axis? axis = null, double revolutionArc = 360.0, bool clean = true) where T : IShape
+    /// <inheritdoc cref="Revolve(IEnumerable{Shape}, Axis?, Angle?, bool)"/>
+    /// <remarks>Left null, <paramref name="angle"/> 360° (2π radians).</remarks>
+    public static Result<Part> Revolve<T>(IEnumerable<T> profiles, Axis? axis = null, Angle? angle = null, bool clean = true) where T : IShape
     {
         var given = Listed(profiles);
-        return Failures.Try(() => RevolveOrThrow(Shapes(given), axis, revolutionArc, clean, given));
+        return Failures.Try(() => RevolveOrThrow(Shapes(given), axis, (angle?.Degrees ?? 360.0), clean, given));
     }
 
     // What an operation that consumes what it is given (a sweep, a loft, a revolution) was given, as objects where they are,
@@ -228,7 +229,7 @@ public static partial class Operations
 
     /// <summary>
     /// <paramref name="target"/>, a 3D object, with the edges chamfered: <paramref name="length"/> on one side and
-    /// <paramref name="secondLength"/> (or the length that makes <paramref name="angle"/> degrees) on the other, measured on
+    /// <paramref name="secondLength"/> (or the length that makes <paramref name="angle"/>) on the other, measured on
     /// <paramref name="reference"/> if given (which the edges must belong to). Past a convex arc whose radius is no more
     /// than the length on its face, it's refused, unless <paramref name="options"/> say to collapse such corners
     /// (<see cref="Kerf.Fillets.ChamferOptions.TightCorners"/>).
@@ -242,19 +243,19 @@ public static partial class Operations
     /// <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge or the reference face isn't the target's own (taken
     /// from another copy of it), carrying them.
     /// </returns>
-    public static Result<Part> Chamfer(IShape target, IEnumerable<Edge> edges, double length, double? secondLength = null, double? angle = null, Face? reference = null,
+    public static Result<Part> Chamfer(IShape target, IEnumerable<Edge> edges, double length, double? secondLength = null, Angle? angle = null, Face? reference = null,
                                        Kerf.Fillets.ChamferOptions? options = null) =>
-        Failures.Try(() => (Part)ChamferCore(Given(target), edges.Select(e => (Shape)e), length, secondLength, angle, reference, options, target as ModelShape));
+        Failures.Try(() => (Part)ChamferCore(Given(target), edges.Select(e => (Shape)e), length, secondLength, angle?.Degrees, reference, options, target as ModelShape));
 
-    /// <inheritdoc cref="Chamfer(IShape, IEnumerable{Edge}, double, double?, double?, Face?, Kerf.Fillets.ChamferOptions?)"/>
-    public static Result<Part> Chamfer(IShape target, Edge edge, double length, double? secondLength = null, double? angle = null, Face? reference = null,
+    /// <inheritdoc cref="Chamfer(IShape, IEnumerable{Edge}, double, double?, Angle?, Face?, Kerf.Fillets.ChamferOptions?)"/>
+    public static Result<Part> Chamfer(IShape target, Edge edge, double length, double? secondLength = null, Angle? angle = null, Face? reference = null,
                                        Kerf.Fillets.ChamferOptions? options = null) =>
         Chamfer(target, [edge], length, secondLength, angle, reference, options);
 
     /// <summary>
     /// <paramref name="target"/>, a 2D object (a Sketch), sheet (a Shell) or 1D object (a Wire), with the corners at
     /// the vertices chamfered: <paramref name="length"/> along one edge and <paramref name="secondLength"/> (or the length that
-    /// makes <paramref name="angle"/> degrees) along the other, <paramref name="length"/> being measured along
+    /// makes <paramref name="angle"/>) along the other, <paramref name="length"/> being measured along
     /// <paramref name="reference"/> if given. The vertices at the ends of an open wire are skipped.
     /// </summary>
     /// <exception cref="ArgumentException">
@@ -265,11 +266,11 @@ public static partial class Operations
     /// The object chamfered, or a failure: <see cref="ModelingDiagnostics.MixedDimensions"/> when the object mixes faces
     /// or curves with loose points (carrying them), <see cref="ModelingDiagnostics.NoFaces"/> when it has only points.
     /// </returns>
-    public static Result<ModelShape> Chamfer(IShape target, IEnumerable<Vertex> vertices, double length, double? secondLength = null, double? angle = null, Edge? reference = null) =>
-        Failures.Try(() => ChamferCore(Given(target), vertices.Select(v => (Shape)v), length, secondLength, angle, reference, null, target as ModelShape));
+    public static Result<ModelShape> Chamfer(IShape target, IEnumerable<Vertex> vertices, double length, double? secondLength = null, Angle? angle = null, Edge? reference = null) =>
+        Failures.Try(() => ChamferCore(Given(target), vertices.Select(v => (Shape)v), length, secondLength, angle?.Degrees, reference, null, target as ModelShape));
 
-    /// <inheritdoc cref="Chamfer(IShape, IEnumerable{Vertex}, double, double?, double?, Edge?)"/>
-    public static Result<ModelShape> Chamfer(IShape target, Vertex vertex, double length, double? secondLength = null, double? angle = null, Edge? reference = null) =>
+    /// <inheritdoc cref="Chamfer(IShape, IEnumerable{Vertex}, double, double?, Angle?, Edge?)"/>
+    public static Result<ModelShape> Chamfer(IShape target, Vertex vertex, double length, double? secondLength = null, Angle? angle = null, Edge? reference = null) =>
         Chamfer(target, [vertex], length, secondLength, angle, reference);
 
     private static ModelShape ChamferCore(Shape target, IEnumerable<Shape> objects, double length, double? length2, double? angle, Shape? reference,

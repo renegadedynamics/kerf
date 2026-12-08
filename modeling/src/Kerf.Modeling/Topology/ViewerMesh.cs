@@ -29,10 +29,11 @@ public static class MeshOptionsExtensions
         /// </summary>
         /// <param name="shape">The shape to be triangulated.</param>
         /// <param name="percentOfDiagonal">The linear deflection, as a percentage of the diagonal.</param>
-        /// <param name="angularDeflection">The angular deflection, in radians.</param>
+        /// <param name="angularDeflection">The angular deflection.</param>
         /// <exception cref="InvalidOperationException">The shape's size isn't known and its edges give none
         /// (<c>mesh.deflection-unknown</c>).</exception>
-        public static MeshOptions For(Shape shape, double percentOfDiagonal = 0.1, double angularDeflection = 0.2)
+        /// <remarks>Left null, <paramref name="angularDeflection"/> 0.2 radians (about 11.5°).</remarks>
+        public static MeshOptions For(Shape shape, double percentOfDiagonal = 0.1, Angle? angularDeflection = null)
         {
             var box = shape.CheckedBox();
             // Known: today's figure, to the bit. A measured box (the kernel's decision 2798) is taken by the kernel's estimate,
@@ -41,12 +42,12 @@ public static class MeshOptionsExtensions
             {
                 var diagonal = known.Diagonal;
                 // A point or an empty shape has no size: any small value does
-                return new MeshOptions { LinearDeflection = diagonal > Constants.Tolerance ? diagonal * percentOfDiagonal / 100 : 1e-3, AngularDeflection = Angle.FromRadians(angularDeflection) };
+                return new MeshOptions { LinearDeflection = diagonal > Constants.Tolerance ? diagonal * percentOfDiagonal / 100 : 1e-3, AngularDeflection = Angle.FromRadians((angularDeflection?.Radians ?? 0.2)) };
             }
 
             // Never a figure of the whole space, nor one of a box larger than the shape unsaid
             var estimated = Failures.GetWarnedWithCodes(global::Kerf.Meshing.Mesher.EstimatedDeflection(shape, box, percentOfDiagonal / 100), () => "mesh tolerances");
-            return new MeshOptions { LinearDeflection = estimated, AngularDeflection = Angle.FromRadians(angularDeflection) };
+            return new MeshOptions { LinearDeflection = estimated, AngularDeflection = Angle.FromRadians((angularDeflection?.Radians ?? 0.2)) };
         }
     }
 
@@ -242,19 +243,20 @@ public static partial class ShapeExtensions
         /// <summary>
         /// The shape's triangulation for display and picking (see <see cref="ViewerMesh"/>), with a linear deflection of
         /// <paramref name="linearDeflection"/> (relative to each edge's size if <paramref name="isRelative"/>) and an angular
-        /// one of <paramref name="angularDeflection"/> radians. An empty shape gives an empty mesh. The shape isn't
+        /// one of <paramref name="angularDeflection"/>. An empty shape gives an empty mesh. The shape isn't
         /// changed, and the same shape and tolerances always give the same mesh.
         /// </summary>
-        public ViewerMesh Triangulate(double linearDeflection, double angularDeflection = 0.2, bool isRelative = false) =>
-            ViewerMesh.Of(self.AsShape(), new MeshOptions { LinearDeflection = linearDeflection, AngularDeflection = Angle.FromRadians(angularDeflection), IsRelative = isRelative });
+        /// <remarks>Left null, <paramref name="angularDeflection"/> 0.2 radians (about 11.5°).</remarks>
+        public ViewerMesh Triangulate(double linearDeflection, Angle? angularDeflection = null, bool isRelative = false) =>
+            ViewerMesh.Of(self.AsShape(), new MeshOptions { LinearDeflection = linearDeflection, AngularDeflection = Angle.FromRadians((angularDeflection?.Radians ?? 0.2)), IsRelative = isRelative });
 
-        /// <summary>The shape's triangulation with the given tolerances, by default <see cref="MeshOptionsExtensions.extension(MeshOptions).For(Shape, double, double)"/> it.</summary>
+        /// <summary>The shape's triangulation with the given tolerances, by default <see cref="MeshOptionsExtensions.extension(MeshOptions).For(Shape, double, Angle?)"/> it.</summary>
         public ViewerMesh Triangulate(MeshOptions? tolerances = null) => ViewerMesh.Of(self.AsShape(), MeshOptionsExtensions.Filled(tolerances, self.AsShape()));
 
         /// <summary>
         /// The shape's assembly tree, triangulated (see <see cref="MeshNode"/>): labels, colours and locations, with each
         /// geometry meshed once however many instances there are. By default the tolerances are
-        /// <see cref="MeshOptionsExtensions.extension(MeshOptions).For(Shape, double, double)"/> the whole shape, so every part is meshed to the same quality.
+        /// <see cref="MeshOptionsExtensions.extension(MeshOptions).For(Shape, double, Angle?)"/> the whole shape, so every part is meshed to the same quality.
         /// </summary>
         public MeshNode TriangulateTree(MeshOptions? tolerances = null) => MeshNode.Of(self, MeshOptionsExtensions.Filled(tolerances, self.AsShape()));
     }

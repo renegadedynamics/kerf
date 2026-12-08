@@ -183,7 +183,7 @@ public class HoleTests
         // which is max(0, 4 - rho - u tan 30), integrated numerically
         var tan = Math.Tan(Math.PI / 6);
         var ring = Polar((rho, angle) => Math.Max(0, 4 - rho - rho * Math.Cos(angle) * tan), 2, 4);
-        Cut(CutCounterSinkHole(LongPlate, [Tilted(30)], 2, 4, 90), 60000 - 4 * Math.PI * t - ring, 1e-6);
+        Cut(CutCounterSinkHole(LongPlate, [Tilted(30)], 2, 4, Angle.FromDegrees(90)), 60000 - 4 * Math.PI * t - ring, 1e-6);
     }
 
     // The integral of f(rho, angle) rho over the ring from a to b, by Simpson's rule in both
@@ -235,7 +235,7 @@ public class HoleTests
         Near(13000, part.Volume);
         Near(1000, Within(Cut(CutCounterBoreHole(part, [Top], 2, 4, 3), 13000 - 76 * Math.PI), boss));
         // A countersink 4 across at 90 degrees: 40 pi + 32 pi / 3 (as on the plate), the boss untouched (it was 55.28 pi)
-        Near(1000, Within(Cut(CutCounterSinkHole(part, [Top], 2, 4, 90), 13000 - 40 * Math.PI - 32 * Math.PI / 3), boss));
+        Near(1000, Within(Cut(CutCounterSinkHole(part, [Top], 2, 4, Angle.FromDegrees(90)), 13000 - 40 * Math.PI - 32 * Math.PI / 3), boss));
         // A plain hole of radius 2 with the boss's face at x = 1: 40 pi (it was 41.56 pi)
         var (near, nearBoss) = WithBoss(1);
         Near(1000, Within(Cut(CutHole(near, [Top], 2), 13000 - 40 * Math.PI), nearBoss));
@@ -796,10 +796,10 @@ public class HoleTests
     public void A_countersink_whose_ring_is_on_the_far_face_has_nowhere_to_sit()
     {
         // (2, 4, 90) narrows to the hole 2 down: on a plate 2 thick its ring is on the far face, a knife edge
-        Fails(CutCounterSinkHole(new Box(40, 30, 2), [At(0, 0, 1)], 2, 4, 90), "the material at its start is only 2 thick along its axis");
+        Fails(CutCounterSinkHole(new Box(40, 30, 2), [At(0, 0, 1)], 2, 4, Angle.FromDegrees(90)), "the material at its start is only 2 thick along its axis");
         // On one 2.5 thick the hole carries on 0.5 below the cone: the frustum from radius 4 to 2 over 2,
         // pi 2 / 3 (16 + 8 + 4) = 56 pi / 3, and the hole's 4 pi * 0.5
-        Cut(CutCounterSinkHole(new Box(40, 30, 2.5), [At(0, 0, 1.25)], 2, 4, 90), 3000 - 56 * Math.PI / 3 - 2 * Math.PI);
+        Cut(CutCounterSinkHole(new Box(40, 30, 2.5), [At(0, 0, 1.25)], 2, 4, Angle.FromDegrees(90)), 3000 - 56 * Math.PI / 3 - 2 * Math.PI);
     }
 
     [Fact]
@@ -810,7 +810,7 @@ public class HoleTests
         // the 9 pi * 2 of it already gone: 44 pi / 3. The hole of radius 2 is inside the one there. This failed, saying the
         // material was only 10 thick, more than the 3 the ring was from the start
         var holed = Cut(CutHole(Plate, [Top], 3), 12000 - 90 * Math.PI);
-        Cut(CutCounterSinkHole(holed, [Top], 2, 5, 90), 12000 - 90 * Math.PI - 44 * Math.PI / 3);
+        Cut(CutCounterSinkHole(holed, [Top], 2, 5, Angle.FromDegrees(90)), 12000 - 90 * Math.PI - 44 * Math.PI / 3);
     }
 
     // ---- What the result records ----
@@ -842,7 +842,7 @@ public class HoleTests
         Assert.Equal([2.0, 4.0], bored.Edges(Select.New).Value.Where(GeometryKind.Circle).Select(e => e.Radius).Order());
         // Countersunk through at 90 degrees: the cone and the hole's wall, Last; the rim at the bottom, radius 2, new. The
         // rim at the top, radius 4, is the cone's own edge, where it is widest, so it is the tool's
-        var sunk = CutCounterSinkHole(Plate, [Top], 2, 4, 90).Value;
+        var sunk = CutCounterSinkHole(Plate, [Top], 2, 4, Angle.FromDegrees(90)).Value;
         Assert.Equal(2, sunk.Faces(Select.Last).Value.Count);
         Assert.Contains(sunk.Faces(Select.Last).Value, f => f.GeomType == GeometryKind.Cone);
         Assert.Equal([2.0], sunk.Edges(Select.New).Value.Where(GeometryKind.Circle).Select(e => e.Radius));
@@ -869,7 +869,7 @@ public class HoleTests
         Fails(CutHole(Plate, [At(0, 0, 20)], 2, depth: 5), "starts in the air, 15 from the part");
         // A counterbore from there came out a plain hole, as a success; a countersink from 1 above, cut short (42.33 pi)
         Fails(CutCounterBoreHole(Plate, [At(0, 0, 20)], 2, 4, 3), "starts in the air, 15 from the part");
-        Fails(CutCounterSinkHole(Plate, [At(0, 0, 6)], 2, 4, 90), "starts in the air, 1 from the part");
+        Fails(CutCounterSinkHole(Plate, [At(0, 0, 6)], 2, 4, Angle.FromDegrees(90)), "starts in the air, 1 from the part");
         // Off to the side, the start 100 - 20 = 80 off (the top's plane passes through it, but the top is beyond its outline),
         // and the second of two, named
         Fails(CutHole(Plate, [At(100, 0, 5)], 2), "starts in the air, 80 from the part, on no face of it");
@@ -898,7 +898,7 @@ public class HoleTests
         // From the channel's outer face (its arm 5 thick), a counterbore 6 deep: the step would land in the gap
         Fails(CutCounterBoreHole(Channel, [At(-20, 0, 12.5, zx: -1, zz: 0)], 2, 4, 6), "the material at its start is only 5 thick along its axis");
         // Through a plate 1 thick, a 90 degree countersink from radius 4 narrows to the hole's radius 2 only 2 down
-        Fails(CutCounterSinkHole(new Box(40, 30, 1), [At(0, 0, 0.5)], 2, 4, 90), "the material at its start is only 1 thick along its axis");
+        Fails(CutCounterSinkHole(new Box(40, 30, 1), [At(0, 0, 0.5)], 2, 4, Angle.FromDegrees(90)), "the material at its start is only 1 thick along its axis");
         // A counterbore near an edge, its floor partly on material, is fine: centred at x = 17.5 on the plate, the
         // counterbore of radius 4 hangs 1.5 over the edge. Its part on the plate: the circle of radius 4 less the segment
         // beyond x = 20, 16 acos(2.5 / 4) - 2.5 sqrt(16 - 2.5^2); less the hole's circle, times 3; and the hole's 40 pi
@@ -976,10 +976,10 @@ public class HoleTests
         Fails(CutHole(new Part(), [Top], 2), "no volume");
         Fails(CutCounterBoreHole(Plate, [Top], 2, 2, 1), "wider than the hole");
         Fails(CutCounterBoreHole(Plate, [Top], 2, 4, 3, depth: 3), "deeper than its counterbore");
-        Fails(CutCounterSinkHole(Plate, [Top], 2, 1, 90), "wider than the hole");
-        Fails(CutCounterSinkHole(Plate, [Top], 2, 4, 180), "angle");
+        Fails(CutCounterSinkHole(Plate, [Top], 2, 1, Angle.FromDegrees(90)), "wider than the hole");
+        Fails(CutCounterSinkHole(Plate, [Top], 2, 4, Angle.FromDegrees(180)), "angle");
         // A 90 degree countersink of radius 4 is a cone 4 deep: a hole 3 deep would have its tip poking out below
-        Fails(CutCounterSinkHole(Plate, [Top], 2, 4, 90, depth: 3), "at least 4 deep");
+        Fails(CutCounterSinkHole(Plate, [Top], 2, 4, Angle.FromDegrees(90), depth: 3), "at least 4 deep");
     }
 
     [Fact]

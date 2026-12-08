@@ -147,14 +147,8 @@ public readonly struct Axis : IEquatable<Axis>, IFormattable, IGeometry
         return Math.Abs(coplanarity) > tolerance;
     }
 
-    /// <summary>The angle between the directions, in degrees (0 to 180).</summary>
-    /// <remarks>Interim (unit R1): degrees as a <c>double</c>, named so that the kernel's radians can't be mistaken for them. The <c>Angle</c> unit that follows R1 replaces it, as every angle in both layers becomes an <c>Angle</c>.</remarks>
-    public double AngleInDegreesTo(Axis other)
-    {
-        var a = ToAxis3D();
-        var b = other.ToAxis3D();
-        return a.AngleTo(b).Degrees;
-    }
+    /// <summary>The angle between the directions, from 0° to 180° (the kernel's, held in radians).</summary>
+    public Angle AngleTo(Axis other) => ToAxis3D().AngleTo(other.ToAxis3D());
 
     /// <summary>This axis with its direction reversed.</summary>
     public Axis Reversed() => new(Origin, -Direction, true);

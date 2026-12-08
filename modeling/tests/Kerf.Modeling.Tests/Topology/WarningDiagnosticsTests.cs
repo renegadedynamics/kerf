@@ -32,7 +32,7 @@ public class WarningDiagnosticsTests
         var cylinder = new Cylinder(10, 40);
         var part = Operations.Fillet(cylinder, cylinder.Edges().Where(GeometryKind.Circle).GroupBy(Axis.Z).Last(), 0.3).Value;
         using var warnings = Warnings.Capture();
-        part.Tessellate(0.005, 0.5);
+        part.Tessellate(0.005, Angle.FromRadians(0.5));
         var warning = Assert.Single(warnings.Diagnostics);
         Assert.Equal("mesh.deflection-exceeded", warning.Code.Value);
         Assert.NotEmpty(warning.Shapes);

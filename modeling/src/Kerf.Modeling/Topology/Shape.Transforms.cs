@@ -186,14 +186,14 @@ public static class ShapeOperations
         }
 
         /// <summary>
-        /// A copy rotated about <paramref name="axis"/> by <paramref name="angle"/> degrees. With <paramref name="transformGeometry"/>
+        /// A copy rotated about <paramref name="axis"/> by <paramref name="angle"/>. With <paramref name="transformGeometry"/>
         /// the geometry is regenerated instead of just changing the location.
         /// </summary>
-        public T Rotated(Axis axis, double angle, bool transformGeometry = false)
+        public T Rotated(Axis axis, Angle angle, bool transformGeometry = false)
         {
             if (shape.IsEmpty)
                 return shape;
-            var t = ShapeTransforms.Rotation(axis, angle);
+            var t = ShapeTransforms.Rotation(axis, angle.Degrees);
             return transformGeometry ? shape.Narrowed(ShapeTransforms.Apply(shape.AsShape(), t).Shape) : shape.Moved(new Location(t));
         }
 
@@ -339,14 +339,14 @@ public static class ModelShapeOperations
         public T Mirrored(Plane? mirrorPlane = null) => shape.Applied(ShapeTransforms.Mirror(mirrorPlane));
 
         /// <summary>
-        /// A copy rotated about <paramref name="axis"/> by <paramref name="angle"/> degrees. With <paramref name="transformGeometry"/>
+        /// A copy rotated about <paramref name="axis"/> by <paramref name="angle"/>. With <paramref name="transformGeometry"/>
         /// the geometry is regenerated instead of just changing the location.
         /// </summary>
-        public T Rotated(Axis axis, double angle, bool transformGeometry = false)
+        public T Rotated(Axis axis, Angle angle, bool transformGeometry = false)
         {
             if (shape.IsEmpty)
                 return shape;
-            var t = ShapeTransforms.Rotation(axis, angle);
+            var t = ShapeTransforms.Rotation(axis, angle.Degrees);
             return transformGeometry ? shape.Applied(t) : shape.Moved(new Location(t));
         }
 

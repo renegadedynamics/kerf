@@ -53,7 +53,7 @@ public class GroupByTests
     }
 
     private static ShapeList<Edge> TangentLines() =>
-        Edge.MakeConstrainedLines(new CenterArc(new Point3D(-5, 0, 0), 2, 0, 360), new CenterArc(new Point3D(5, 0, 0), 4, 0, 360));
+        Edge.MakeConstrainedLines(new CenterArc(new Point3D(-5, 0, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(360)), new CenterArc(new Point3D(5, 0, 0), 4, Angle.FromDegrees(0), Angle.FromDegrees(360)));
 
     [Fact]
     public void Properties()

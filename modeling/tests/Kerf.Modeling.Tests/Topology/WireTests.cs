@@ -26,15 +26,15 @@ public class WireTests
     public void EllipseArc()
     {
         var fullEllipse = Wire.MakeEllipse(2, 1);
-        var halfEllipse = Wire.MakeEllipse(2, 1, startAngle: 0, endAngle: 180, closed: true);
+        var halfEllipse = Wire.MakeEllipse(2, 1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180), closed: true);
         Check.AlmostEqual(fullEllipse.Area / 2, halfEllipse.Area, 5);
     }
 
     [Fact]
     public void Stitch()
     {
-        var halfEllipse1 = Wire.MakeEllipse(2, 1, startAngle: 0, endAngle: 180, closed: false);
-        var halfEllipse2 = Wire.MakeEllipse(2, 1, startAngle: 180, endAngle: 360, closed: false);
+        var halfEllipse1 = Wire.MakeEllipse(2, 1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180), closed: false);
+        var halfEllipse2 = Wire.MakeEllipse(2, 1, startAngle: Angle.FromDegrees(180), endAngle: Angle.FromDegrees(360), closed: false);
         var ellipse = halfEllipse1.Stitch(halfEllipse2);
         Assert.Single(ellipse.Wires());
     }
@@ -106,8 +106,8 @@ public class WireTests
     {
         Edge[] adjoiningEdges =
         [
-            Edge.MakeCircle(10, endAngle: 45),
-            Edge.MakeCircle(10, startAngle: 315, endAngle: 360),
+            Edge.MakeCircle(10, endAngle: Angle.FromDegrees(45)),
+            Edge.MakeCircle(10, startAngle: Angle.FromDegrees(315), endAngle: Angle.FromDegrees(360)),
             Edge.MakeLine(new Point3D(-10, 10, 0), new Point3D(-10, -10, 0)),
         ];
         var hullWire = Wire.MakeConvexHull(adjoiningEdges);
@@ -183,7 +183,7 @@ public class WireTests
         var t8 = c.Trim(0.4, 0.9);
         Check.AlmostEqual(c.Length * 0.5, t8.Length, 5);
 
-        var reversedArc = Edge.MakeCircle(3, new Plane(new Point3D(5, 3, 0)), startAngle: -90, endAngle: 0).Reversed();
+        var reversedArc = Edge.MakeCircle(3, new Plane(new Point3D(5, 3, 0)), startAngle: Angle.FromDegrees(-90), endAngle: Angle.FromDegrees(0)).Reversed();
         var explicitReversedWire = Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(5, 0, 0)), reversedArc, Edge.MakeLine(new Point3D(8, 3, 0), new Point3D(12, 3, 0))]);
         var trimmedReversedWire = explicitReversedWire.Trim(0.2, 0.8);
         Assert.Equal(3, trimmedReversedWire.Edges().Count);
@@ -219,7 +219,7 @@ public class WireTests
     public void ParamAtPointReversedEdges()
     {
         var l1 = new Line(new Point3D(0, 65, 0), new Point3D(80.0 / 2 + 1.526 * 4, 65, 0));
-        var l2 = new PolarLine(l1.PositionAt(1), 20.371288916, direction: new Vector3D(0, 1, 0).Rotated(Axis.X, -75));
+        var l2 = new PolarLine(l1.PositionAt(1), 20.371288916, direction: new Vector3D(0, 1, 0).Rotated(Axis.X.ToAxis3D(), Angle.FromDegrees(-75)));
         var joined = l1 + l2;
         var w = Plane.YZ * (Wire)Ops.Fillet(joined, joined.Vertices(), 7).Value;
         var parameters = Enumerable.Range(0, 21).Select(i => w.ParameterAtPoint(w.PositionAt(i / 20.0))).ToList();
@@ -275,7 +275,7 @@ public class WireTests
         var wire = Wire.Make(
             [
                 Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0)),
-                Edge.MakeCircle(5, new Plane(new Point3D(10, 5, 0)), startAngle: 270, endAngle: 360),
+                Edge.MakeCircle(5, new Plane(new Point3D(10, 5, 0)), startAngle: Angle.FromDegrees(270), endAngle: Angle.FromDegrees(360)),
             ],
             sequenced: true);
         var reversedWire = ((Wire)wire.Reversed());
@@ -607,9 +607,9 @@ public class WireParamAtLengthModeTests
     /// </summary>
     private static Wire MakeTwoArcWire()
     {
-        var arc1 = Edge.MakeCircle(1.0, Plane.XY, 0, 180);   // center (0,0), from (1,0) to (-1,0)
+        var arc1 = Edge.MakeCircle(1.0, Plane.XY, Angle.FromDegrees(0), Angle.FromDegrees(180));   // center (0,0), from (1,0) to (-1,0)
         // arc2: radius 2, center shifted to (1,0), spans 180° → 360°
-        var arc2 = Edge.MakeCircle(2.0, Plane.XY, 180, 360).Moved(new Location(new Point3D(1, 0, 0)));
+        var arc2 = Edge.MakeCircle(2.0, Plane.XY, Angle.FromDegrees(180), Angle.FromDegrees(360)).Moved(new Location(new Point3D(1, 0, 0)));
         return Wire.Make([arc1, arc2]);
     }
 

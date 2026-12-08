@@ -50,13 +50,13 @@ public class Text : BaseSketchObject
     /// </exception>
     public Text(string text, double fontSize, string font = "Arial", string? fontPath = null, FontStyle fontStyle = FontStyle.Regular,
         (TextAlign Horizontal, TextAlign Vertical)? textAlign = null, Alignment? align = null, IShape1D? path = null,
-        double positionOnPath = 0.0, double? singleLineWidth = null, double rotation = 0.0)
+        double positionOnPath = 0.0, double? singleLineWidth = null, Angle rotation = default)
         : this(Make(text, fontSize, font, fontPath, fontStyle, textAlign ?? (Kerf.Fonts.TextAlign.Center, Kerf.Fonts.TextAlign.Center), align, path,
                     positionOnPath, singleLineWidth), rotation, text, fontSize, fontStyle, textAlign, align, path, positionOnPath)
     {
     }
 
-    private Text(Made made, double rotation, string text, double fontSize, FontStyle fontStyle,
+    private Text(Made made, Angle rotation, string text, double fontSize, FontStyle fontStyle,
         (TextAlign, TextAlign)? textAlign, Alignment? align, IShape1D? path, double positionOnPath)
         : base(made.Shape, rotation)
     {

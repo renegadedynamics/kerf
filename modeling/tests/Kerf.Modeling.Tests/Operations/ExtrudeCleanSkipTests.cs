@@ -305,7 +305,7 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
             foreach (var (name, options) in new (string, ModelExtrudeOptions)[]
             {
                 ("both", new ModelExtrudeOptions { BothDirections = true }),
-                ("taper", new ModelExtrudeOptions { Taper = 5 }),
+                ("taper", new ModelExtrudeOptions { Taper = Angle.FromDegrees(5) }),
                 ("skew", new ModelExtrudeOptions { Direction = new Vector3D(1, 0, 3) }),
                 ("skew both", new ModelExtrudeOptions { Direction = new Vector3D(1, 0, 3), BothDirections = true }),
             })

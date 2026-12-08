@@ -17,13 +17,13 @@ public static partial class SolidExtensions
 
         internal Solid TopoSolid => (Solid)self;
 
-        /// <summary>The solid with a draft of <paramref name="angle"/> degrees applied to planar, cylindrical or conical faces.</summary>
+        /// <summary>The solid with a draft of <paramref name="angle"/> applied to planar, cylindrical or conical faces.</summary>
         /// <exception cref="ModelingException">
         /// The draft can't be added to a face, or built, or a face isn't a plane, cylinder or cone: the shorthand's failure.
-        /// <see cref="Operations.Draft(IShape, IEnumerable{Face}, Plane, double)"/> returns it as a result, with the code
+        /// <see cref="Operations.Draft(IShape, IEnumerable{Face}, Plane, Angle)"/> returns it as a result, with the code
         /// <see cref="ModelingDiagnostics.DraftFailed"/> and the face as the error's shape.
         /// </exception>
-        public Solid Draft(IEnumerable<Face> faces, Plane neutralPlane, double angle)
+        public Solid Draft(IEnumerable<Face> faces, Plane neutralPlane, Angle angle)
         {
             var faceList = faces.ToList();
             foreach (var face in faceList)
@@ -32,7 +32,7 @@ public static partial class SolidExtensions
                         $"The face to draft is a {face.GeomType}: a draft takes planes, cylinders and cones only.", shapes: face);
             var dir = neutralPlane.ZDirection.ToDirection();
             var pln = neutralPlane.ToPlane3D();
-            var drafted = self.Draft(faceList.Select(f => f), dir, Angle.FromDegrees(angle), pln);
+            var drafted = self.Draft(faceList.Select(f => f), dir, angle, pln);
             if (!drafted.TryGetValue(out var built))
             {
                 var error = drafted.Error!;
@@ -192,48 +192,52 @@ public static partial class SolidExtensions
             });
 
         /// <summary>A full or partial cone from the plane's origin (default XY).</summary>
-        public static Solid MakeCone(double bottomRadius, double topRadius, double height, Plane? plane = null, double angle = 360) =>
+        /// <remarks>Left null, <paramref name="angle"/> 360° (2π radians).</remarks>
+        public static Solid MakeCone(double bottomRadius, double topRadius, double height, Plane? plane = null, Angle? angle = null) =>
             Failures.Doing(() => $"cone of radii {Formatting.Number(bottomRadius)} and {Formatting.Number(topRadius)}, height {Formatting.Number(height)}", () =>
             {
                 var ax2 = (plane ?? Plane.XY).ToFrame3D();
-                return Failures.Get(Solid.Cone(bottomRadius, topRadius, height, ax2, Angle.FromDegrees(angle)),
+                return Failures.Get(Solid.Cone(bottomRadius, topRadius, height, ax2, Angle.FromDegrees((angle?.Degrees ?? 360))),
                                               () => "cone").Shape;
             });
 
         /// <summary>A full or partial cylinder with its base centred on the plane's origin (default XY).</summary>
-        public static Solid MakeCylinder(double radius, double height, Plane? plane = null, double angle = 360) =>
+        /// <remarks>Left null, <paramref name="angle"/> 360° (2π radians).</remarks>
+        public static Solid MakeCylinder(double radius, double height, Plane? plane = null, Angle? angle = null) =>
             Failures.Doing(() => $"cylinder of radius {Formatting.Number(radius)}, height {Formatting.Number(height)}", () =>
             {
                 var ax2 = (plane ?? Plane.XY).ToFrame3D();
-                return Failures.Get(Solid.Cylinder(radius, height, ax2, Angle.FromDegrees(angle)),
+                return Failures.Get(Solid.Cylinder(radius, height, ax2, Angle.FromDegrees((angle?.Degrees ?? 360))),
                                               () => "cylinder").Shape;
             });
 
         /// <summary>A full or partial sphere centred on the plane's origin (default XY).</summary>
-        public static Solid MakeSphere(double radius, Plane? plane = null, double minLatitude = -90, double maxLatitude = 90, double sweepAngle = 360) =>
+        /// <remarks>Left null, <paramref name="minLatitude"/> -90° (−π/2 radians), <paramref name="maxLatitude"/> 90° (π/2 radians), <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
+        public static Solid MakeSphere(double radius, Plane? plane = null, Angle? minLatitude = null, Angle? maxLatitude = null, Angle? sweepAngle = null) =>
             Failures.Doing(() => $"sphere of radius {Formatting.Number(radius)}", () =>
             {
                 var ax2 = (plane ?? Plane.XY).ToFrame3D();
                 var options = new SphereOptions
                 {
-                    MinLatitude = Angle.FromDegrees(minLatitude),
-                    MaxLatitude = Angle.FromDegrees(maxLatitude),
-                    SweepAngle = Angle.FromDegrees(sweepAngle),
+                    MinLatitude = Angle.FromDegrees((minLatitude?.Degrees ?? -90)),
+                    MaxLatitude = Angle.FromDegrees((maxLatitude?.Degrees ?? 90)),
+                    SweepAngle = Angle.FromDegrees((sweepAngle?.Degrees ?? 360)),
                 };
                 return Failures.Get(Solid.Sphere(radius, ax2, options), () => "sphere").Shape;
             });
 
         /// <summary>A full or partial torus centred on the plane's origin (default XY).</summary>
-        public static Solid MakeTorus(double majorRadius, double minorRadius, Plane? plane = null, double startAngle = 0,
-                                      double endAngle = 360, double majorAngle = 360) =>
+        /// <remarks>Left null, <paramref name="endAngle"/> 360° (2π radians), <paramref name="majorAngle"/> 360° (2π radians).</remarks>
+        public static Solid MakeTorus(double majorRadius, double minorRadius, Plane? plane = null, Angle startAngle = default,
+                                      Angle? endAngle = null, Angle? majorAngle = null) =>
             Failures.Doing(() => $"torus of radii {Formatting.Number(majorRadius)} and {Formatting.Number(minorRadius)}", () =>
             {
                 var ax2 = (plane ?? Plane.XY).ToFrame3D();
                 var options = new TorusOptions
                 {
-                    MinorStartAngle = Angle.FromDegrees(startAngle),
-                    MinorEndAngle = Angle.FromDegrees(endAngle),
-                    MajorAngle = Angle.FromDegrees(majorAngle),
+                    MinorStartAngle = startAngle,
+                    MinorEndAngle = Angle.FromDegrees((endAngle?.Degrees ?? 360)),
+                    MajorAngle = Angle.FromDegrees((majorAngle?.Degrees ?? 360)),
                 };
                 return Failures.Get(Solid.Torus(majorRadius, minorRadius, ax2, options), () => "torus").Shape;
             });
@@ -273,19 +277,19 @@ public static partial class SolidExtensions
 
         /// <summary>
         /// A "twisted prism": a section (a face, or a wire with optional holes) extruded along <paramref name="normal"/> while
-        /// rotating through <paramref name="angle"/> degrees about it.
+        /// rotating through <paramref name="angle"/> about it.
         /// </summary>
-        public static Solid ExtrudeLinearWithRotation(IShape2D section, Point3D center, Vector3D normal, double angle) =>
+        public static Solid ExtrudeLinearWithRotation(IShape2D section, Point3D center, Vector3D normal, Angle angle) =>
             section.AsShape().TryAs(out Face face)
                 ? Solid.ExtrudeLinearWithRotation(face.OuterWire(), center, normal, angle, face.InnerWires())
                 : throw new ArgumentException("section must be a Face or a Wire");
 
-        /// <inheritdoc cref="ExtrudeLinearWithRotation(IShape2D, Point3D, Vector3D, double)"/>
-        public static Solid ExtrudeLinearWithRotation(Wire section, Point3D center, Vector3D normal, double angle, IEnumerable<Wire>? innerWires = null) =>
-            Failures.Doing(() => "extrude with rotation", () => SolidExtensions.ExtrudeLinearWithRotationCore(section, center, normal, angle, innerWires));
+        /// <inheritdoc cref="ExtrudeLinearWithRotation(IShape2D, Point3D, Vector3D, Angle)"/>
+        public static Solid ExtrudeLinearWithRotation(Wire section, Point3D center, Vector3D normal, Angle angle, IEnumerable<Wire>? innerWires = null) =>
+            Failures.Doing(() => "extrude with rotation", () => SolidExtensions.ExtrudeLinearWithRotationCore(section, center, normal, angle.Degrees, innerWires));
 
         /// <summary>
-        /// A face extruded with a taper (degrees; positive narrows away from the profile). Along the profile's normal with
+        /// A face extruded with a taper (positive narrows away from the profile). Along the profile's normal with
         /// planar, cylindrical or conical sides the sides are drafted, which keeps them planes and cones; otherwise each edge's
         /// side is ruled exactly to its own offset at the far end (decision 2927), or, where a wire's can't be, the wire is
         /// lofted to its offset, saying why. <paramref name="flipInner"/> tapers holes the opposite way, for mould release.
@@ -303,14 +307,14 @@ public static partial class SolidExtensions
         /// returns them as a failed result.
         /// </exception>
         /// <exception cref="ArgumentException">Vertices to round are given with sharp corners, or one isn't a vertex of the profile.</exception>
-        public static Solid ExtrudeTaper(Face profile, Vector3D direction, double taper, bool flipInner = true,
+        public static Solid ExtrudeTaper(Face profile, Vector3D direction, Angle taper, bool flipInner = true,
                                          double maxDeviation = ModelExtrudeOptions.DefaultMaxTaperDeviation,
                                          TaperCorners corners = TaperCorners.Sharp, IEnumerable<Vertex>? roundedAt = null)
         {
             if (!(double.IsFinite(maxDeviation) && maxDeviation >= 0))
                 throw new ArgumentOutOfRangeException(nameof(maxDeviation), maxDeviation, "A deviation limit must be a distance of zero or more.");
             var rounding = SolidExtensions.TaperRounding(corners, roundedAt?.ToList() ?? [], [profile]);
-            return Failures.Doing(() => "tapered extrude", () => SolidExtensions.ExtrudeTaperCore(profile, direction, taper, flipInner, maxDeviation, rounding: rounding));
+            return Failures.Doing(() => "tapered extrude", () => SolidExtensions.ExtrudeTaperCore(profile, direction, taper.Degrees, flipInner, maxDeviation, rounding: rounding));
         }
 
         /// <summary>
@@ -322,18 +326,18 @@ public static partial class SolidExtensions
         public static Solid ExtrudeUntil(Face profile, Shape target, Vector3D direction, Until until = Until.Next) =>
             Failures.Doing(() => "extrude until", () => SolidExtensions.ExtrudeUntilCore(profile, target, direction, until));
 
-        /// <summary>A cross section (a face, or a wire with optional holes) revolved through <paramref name="angle"/> degrees about an axis.</summary>
-        public static Solid Revolve(Face section, double angle, Axis axis) =>
+        /// <summary>A cross section (a face, or a wire with optional holes) revolved through <paramref name="angle"/> about an axis.</summary>
+        public static Solid Revolve(Face section, Angle angle, Axis axis) =>
             Failures.Doing(() => "revolve", () =>
             {
                 var ax1 = axis.ToAxis3D();
                 // On a copy of the profile, as build123d revolves (BRepPrimAPI_MakeRevol with copy)
-                var revolved = Failures.Get(section.Revolve(ax1, Angle.FromDegrees(angle), copyProfile: true), () => "revolve");
+                var revolved = Failures.Get(section.Revolve(ax1, angle, copyProfile: true), () => "revolve");
                 return ((Solid)revolved.Shape).MadeFrom(revolved.History, [section]);
             });
 
-        /// <inheritdoc cref="Revolve(Face, double, Axis)"/>
-        public static Solid Revolve(Wire section, double angle, Axis axis, IEnumerable<Wire>? innerWires = null) =>
+        /// <inheritdoc cref="Revolve(Face, Angle, Axis)"/>
+        public static Solid Revolve(Wire section, Angle angle, Axis axis, IEnumerable<Wire>? innerWires = null) =>
             Solid.Revolve(Face.Make(section, innerWires), angle, axis);
 
         /// <summary>

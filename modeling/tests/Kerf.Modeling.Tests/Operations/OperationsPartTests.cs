@@ -32,13 +32,13 @@ public class OperationsPartTests
     [Fact]
     public void SuccessfulDraft()
     {
-        var result = Draft(_box, Sides, NeutralPlane, 5).Value;
+        var result = Draft(_box, Sides, NeutralPlane, Angle.FromDegrees(5)).Value;
         Assert.IsType<Part>(result);
         Assert.True(_box.Volume < result.Volume);
         Assert.NotNull(result.History);
 
         var box = new Box(10, 10, 10);
-        var drafted = Draft(box, box.Faces().NotParallelTo(Axis.Z), Plane.XY.Offset(-5), 5).Value;
+        var drafted = Draft(box, box.Faces().NotParallelTo(Axis.Z), Plane.XY.Offset(-5), Angle.FromDegrees(5)).Value;
         Assert.True(drafted.Volume < 1000);
     }
 
@@ -48,7 +48,7 @@ public class OperationsPartTests
         // build123d raises "Draft not supported on face(s) with geometry: TORUS", as Kerf did; a failure names the face (Swarf's
         // request 14)
         var torus = new Torus(5, 1).SingleSolid();
-        var r = Draft(torus, [torus.Faces()[0]], NeutralPlane, 5);
+        var r = Draft(torus, [torus.Faces()[0]], NeutralPlane, Angle.FromDegrees(5));
         Assert.Equal(ModelingDiagnostics.DraftFailed, r.Error!.Code);
         Assert.Equal("The face to draft is a Torus: a draft takes planes, cylinders and cones only.", r.Error.Message);
         Assert.True(Assert.Single(r.Error.Shapes).IsSame(torus.Faces()[0]));
@@ -59,7 +59,7 @@ public class OperationsPartTests
     {
         var box2 = new Box(5, 5, 5).SingleSolid();
         // build123d raises "same topological parent"; here a failure names the face that isn't the box's (Swarf's request 12)
-        var r = Draft(_box, [Sides[0], box2.Faces()[0]], NeutralPlane, 5);
+        var r = Draft(_box, [Sides[0], box2.Faces()[0]], NeutralPlane, Angle.FromDegrees(5));
         Assert.Equal(ModelingDiagnostics.ForeignSelection, r.Error!.Code);
         Assert.StartsWith("1 of the 2 faces to draft isn't the shape's own", r.Error.Message, StringComparison.Ordinal);
     }
@@ -71,16 +71,16 @@ public class OperationsPartTests
         var part = new Part().Add(_box, new Translation(10) * box2).Value;
         Face[] mixed = [part.Faces().OrderBy(Axis.X)[0], part.Faces().OrderBy(Axis.X)[^1]];
         // Two solids aren't one solid to draft: misuse
-        Assert.Throws<ArgumentException>(() => Draft(part, mixed, NeutralPlane, 5));
+        Assert.Throws<ArgumentException>(() => Draft(part, mixed, NeutralPlane, Angle.FromDegrees(5)));
     }
 
     [Fact]
     public void BadDraftFaces()
     {
-        var drafted = Draft(_box, _box.Faces().OrderBy(Axis.Z)[0], NeutralPlane, 10);
+        var drafted = Draft(_box, _box.Faces().OrderBy(Axis.Z)[0], NeutralPlane, Angle.FromDegrees(10));
         Assert.Equal(ModelingDiagnostics.DraftFailed, drafted.Error!.Code);
         // The same failure from the faces' form
-        Assert.Equal(ModelingDiagnostics.DraftFailed, Draft(_box, [_box.Faces().OrderBy(Axis.Z)[0]], NeutralPlane, 10).Error!.Code);
+        Assert.Equal(ModelingDiagnostics.DraftFailed, Draft(_box, [_box.Faces().OrderBy(Axis.Z)[0]], NeutralPlane, Angle.FromDegrees(10)).Error!.Code);
     }
 
     // ---- TestExtrude ----
@@ -101,7 +101,7 @@ public class OperationsPartTests
     [Fact]
     public void ExtrudeTapered()
     {
-        var test = Extrude(new Rectangle(2, 2), 1, new ModelExtrudeOptions { Taper = 10 }).Value;
+        var test = Extrude(new Rectangle(2, 2), 1, new ModelExtrudeOptions { Taper = Angle.FromDegrees(10) }).Value;
         Assert.True(test.Volume < 4);
         Assert.True(test.Volume > 0);
     }
@@ -176,7 +176,7 @@ public class OperationsPartTests
         var section = new Rectangle(20, 10, align: new Alignment(Align.Center, Align.Minimum))
                       - new Translation(0, 1) * new Circle(6, align: new Alignment(Align.Center, Align.Minimum));
         var body = Extrude(Plane.YZ.Offset(-10) * section, 20).Value;
-        var cross = new RectangleRounded(10, 3, 1, rotation: 0) + new RectangleRounded(10, 3, 1, rotation: 90);
+        var cross = new RectangleRounded(10, 3, 1, rotation: Angle.FromDegrees(0)) + new RectangleRounded(10, 3, 1, rotation: Angle.FromDegrees(90));
         var rib = Extrude(cross, Until.Last, body).Value;
         Assert.True(rib.IsValid);
         Check.AlmostEqual(0, rib.Bounds().Minimum.Z, 6);
@@ -365,15 +365,15 @@ public class OperationsPartTests
         // The revolution matches revolution_arc's size and direction
         var ax = Axis.X;
         var profile = new RegularPolygon(10, 4, align: new Alignment(Align.Center, Align.Minimum));
-        var fullVolume = Revolve(profile, ax, 360).Value.Volume;
+        var fullVolume = Revolve(profile, ax, Angle.FromDegrees(360)).Value.Volume;
         int[] positive = [30, 90, 150, 180, 200, 360, 500, 720, 750];
         var sizes = positive.Reverse().Select(x => -x).Concat(positive);
         foreach (var size in sizes)
         {
-            var solid = Revolve(profile, axis: ax, revolutionArc: size).Value;
+            var solid = Revolve(profile, axis: ax, angle: Angle.FromDegrees(size)).Value;
 
             // A rotation edge, and the start tangent normal to the profile
-            var edge = Edge.MakeCircle(1, Plane.YZ, 0, PyMod(size, 360),
+            var edge = Edge.MakeCircle(1, Plane.YZ, Angle.FromDegrees(0), Angle.FromDegrees(PyMod(size, 360)),
                                        size > 0 ? AngularDirection.Counterclockwise : AngularDirection.Clockwise);
             var sign = edge.TangentAt(0).Z;
 
@@ -507,7 +507,7 @@ public class OperationsPartTests
     [Fact]
     public void ThickenSweptSurface()
     {
-        var wire = (IShape1D)(new TangentRadiusArc(new Point3D(0, -2, 0), new Vector3D(-1, 0, 0), 1, -180) + new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 2, -90));
+        var wire = (IShape1D)(new TangentRadiusArc(new Point3D(0, -2, 0), new Vector3D(-1, 0, 0), 1, Angle.FromDegrees(-180)) + new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 2, Angle.FromDegrees(-90)));
 
         var surface = Sweep((wire.LocationAt(0)) * new RadiusArc(new Point3D(0, 0, 0), new Point3D(0, -1, 0), 1), wire.AsShape()).Value;
         var part = Thicken(surface, 0.4).Value;
