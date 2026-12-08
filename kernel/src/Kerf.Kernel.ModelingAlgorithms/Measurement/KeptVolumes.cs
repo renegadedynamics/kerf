@@ -66,6 +66,24 @@ internal static class KeptVolumes
     }
 
     /// <summary>
+    /// The volume <see cref="OfCheck"/> keeps for <paramref name="shape"/>, if it is kept: at a rigid placement, forward or
+    /// reversed, its <c>TShape</c>'s in its own frame, signed; false, measuring nothing, if it isn't (lane volchk's split check,
+    /// decision 43002, which needs only a scale where nothing is kept).
+    /// </summary>
+    internal static bool TryKept(in Shape shape, out double volume)
+    {
+        volume = 0;
+        if (shape.Placement.Transform.ScaleFactor != 1.0 || shape.Orientation is not (Orientation.Forward or Orientation.Reversed)
+            || shape.TShape() is not { IsFrozen: true } tShape || WorkingOverlay.Current is not null
+            || !Table.TryGetValue(tShape, out Kept? kept) || Volatile.Read(ref kept.Home) is not { } home)
+        {
+            return false;
+        }
+        volume = shape.Orientation == Orientation.Reversed ? -home.Volume : home.Volume;
+        return true;
+    }
+
+    /// <summary>
     /// The volume the Boolean check takes for <paramref name="shape"/> (decision 7701): at a rigid placement, forward or
     /// reversed, the volume of its <c>TShape</c> in its own frame, negative where it's reversed, kept; a volume doesn't change
     /// under a motion. At a placement with a scale or a mirror, or another orientation, the shape as placed, kept for up to

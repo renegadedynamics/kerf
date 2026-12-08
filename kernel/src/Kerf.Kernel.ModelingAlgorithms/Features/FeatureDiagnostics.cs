@@ -8,6 +8,13 @@ public static class FeatureDiagnostics
     /// <summary>A face can't be drafted: <c>feature.draft-face-failed</c>, with the face.</summary>
     public static DiagnosticCode DraftFaceFailed { get; } = new("feature.draft-face-failed");
 
+    /// <summary>
+    /// A warning: the feature's result was made by Kerf's own Boolean of the shape and the feature's prism, where the engine's
+    /// was wrong, and its history is that Boolean's, of the shape and the prism: the faces the profile's edges generated aren't
+    /// in it: <c>feature.history-incomplete</c>.
+    /// </summary>
+    public static DiagnosticCode HistoryIncomplete { get; } = new("feature.history-incomplete");
+
     /// <summary>The feature failed without saying why: <c>feature.failed</c>.</summary>
     public static DiagnosticCode Failed { get; } = new("feature.failed");
 }

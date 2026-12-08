@@ -183,6 +183,30 @@ internal class DraftAngle : ModifyShape
 
     //=================================================================================================
 
+    /// <summary>
+    /// Kerf: every face of the shape the draft gave a new surface, with it, once built: the faces added and the tangent
+    /// neighbours added with them (the volume check's, decision 43002, placeholder). The new surfaces are where the modifier
+    /// puts the faces, in the shape's frame.
+    /// </summary>
+    /// <exception cref="DomainErrorException">The draft isn't done.</exception>
+    internal List<(Face Face, Surface Surface)> DraftedSurfaces()
+    {
+        var drafted = new List<(Face, Surface)>();
+        var seen = new HashSet<Shape>(ShapeHasher.Instance);
+        DraftModification dMod = this.Draft();
+        for (Explorer exp = new(_initialShape, ShapeKind.Face); exp.More(); exp.Next())
+        {
+            Face face = ShapeCasts.Face(exp.Current());
+            if (seen.Add(face) && dMod.NewSurface(face, out Surface? surface, out _, out _, out _, out _) && surface is not null)
+            {
+                drafted.Add((face, surface));
+            }
+        }
+        return drafted;
+    }
+
+    //=================================================================================================
+
     internal override NCollection_List<Shape> InternalGenerated(in Shape s)
     {
         _generated.Clear();
