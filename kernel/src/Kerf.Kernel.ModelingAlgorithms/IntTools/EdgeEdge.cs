@@ -159,7 +159,7 @@ internal class EdgeEdge
     /// <summary>Checks the data.</summary>
     protected void CheckData()
     {
-        if (_edge1.IsNull || _edge2.IsNull)
+        if (_edge1.IsDefault || _edge2.IsDefault)
         {
             _errorStatus = 1;
             return;
@@ -301,7 +301,7 @@ internal class EdgeEdge
                 //
                 _range1.Range(out t11, out t12);
                 _range2.Range(out t21, out t22);
-                AddSolution(t11, t12, t21, t22, ShapeType.Edge);
+                AddSolution(t11, t12, t21, t22, ShapeKind.Edge);
                 return;
             }
         }
@@ -758,7 +758,7 @@ internal class EdgeEdge
         ParameterRange ri1, ri2, rj1, rj2;
         bool bCond;
         int i, j;
-        ShapeType type;
+        ShapeKind type;
         double t11, t12, t21, t22;
         double ti11, ti12, ti21, ti22;
         double tj11, tj12, tj21, tj22;
@@ -772,7 +772,7 @@ internal class EdgeEdge
         _range2.Range(out t21, out t22);
         dTR1 = 20 * res1;
         dTR2 = 20 * res2;
-        type = ShapeType.Vertex;
+        type = ShapeKind.Vertex;
         //
         for (i = 1; i <= nbCP;)
         {
@@ -830,12 +830,12 @@ internal class EdgeEdge
             if (((Math.Abs(t11 - ti11) < _res1) && (Math.Abs(t12 - ti12) < _res1))
                 || ((Math.Abs(t21 - ti21) < _res2) && (Math.Abs(t22 - ti22) < _res2)))
             {
-                type = ShapeType.Edge;
+                type = ShapeKind.Edge;
                 _commonParts.Clear();
             }
             //
             AddSolution(ti11, ti12, ti21, ti22, type);
-            if (type == ShapeType.Edge)
+            if (type == ShapeKind.Edge)
             {
                 break;
             }
@@ -848,7 +848,7 @@ internal class EdgeEdge
     }
 
     /// <summary>Adds a common part of the given type.</summary>
-    protected void AddSolution(double aT11, double aT12, double aT21, double aT22, ShapeType type)
+    protected void AddSolution(double aT11, double aT12, double aT21, double aT22, ShapeKind type)
     {
         CommonPrt cPart = new();
         //
@@ -868,7 +868,7 @@ internal class EdgeEdge
             cPart.AppendRange2(aT11, aT12);
         }
         //
-        if (type == ShapeType.Vertex)
+        if (type == ShapeKind.Vertex)
         {
             double t1, t2;
             //
@@ -975,7 +975,7 @@ internal class EdgeEdge
         bool isCoincide = angle < global::Kerf.Engine.Foundation.Precision.Angular();
         if (isCoincide)
         {
-            if (l1.SquareDistanceTo(l2.Location) > tol)
+            if (l1.DistanceSquaredTo(l2.Origin) > tol)
             {
                 return;
             }
@@ -990,17 +990,17 @@ internal class EdgeEdge
 
         if (!isCoincide)
         {
-            Point3D o2 = l2.Location;
+            Point3D o2 = l2.Origin;
             if (!global::Kerf.Engine.Foundation.Precision.IsInfinite(aT21) && !global::Kerf.Engine.Foundation.Precision.IsInfinite(aT22))
             {
                 o2 = global::Kerf.Engine.Geometry.ElCLib.Value((aT21 + aT22) / 2.0, l2);
             }
 
-            Vector3D vec1 = new Vector3D(o2, p11).Crossed(new Vector3D(d2));
-            Vector3D vec2 = new Vector3D(o2, p12).Crossed(new Vector3D(d2));
+            Vector3D vec1 = new Vector3D(o2, p11).Cross(new Vector3D(d2));
+            Vector3D vec2 = new Vector3D(o2, p12).Cross(new Vector3D(d2));
 
-            double sqDist1 = vec1.SquareMagnitude;
-            double sqDist2 = vec2.SquareMagnitude;
+            double sqDist1 = vec1.MagnitudeSquared;
+            double sqDist2 = vec2.MagnitudeSquared;
 
             isCoincide = (sqDist1 <= tol && sqDist2 <= tol);
 
@@ -1050,12 +1050,12 @@ internal class EdgeEdge
                 commonPrt.SetRange1(t11 + (aT21 - t21), t12);
                 commonPrt.AppendRange2(aT21, t22);
             }
-            commonPrt.SetType(ShapeType.Edge);
+            commonPrt.SetType(ShapeKind.Edge);
             _commonParts.Append(commonPrt);
             return;
         }
 
-        Vector3D o1O2 = new(l1.Location, l2.Location);
+        Vector3D o1O2 = new(l1.Origin, l2.Origin);
         Xyz cross = d1.XYZ().Crossed(d2.XYZ());
         double distLL = o1O2.Dot(new Vector3D(cross.Normalized()));
         if (Math.Abs(distLL) > _tol)
@@ -1088,7 +1088,7 @@ internal class EdgeEdge
         }
 
         Point3D p2 = global::Kerf.Engine.Geometry.ElCLib.Value(t2, l2);
-        double t1 = new Vector3D(l1.Location, p2).Dot(new Vector3D(d1));
+        double t1 = new Vector3D(l1.Origin, p2).Dot(new Vector3D(d1));
 
         if (t1 < t11 || t1 > t12)
         {
@@ -1097,7 +1097,7 @@ internal class EdgeEdge
         }
 
         Point3D p1 = global::Kerf.Engine.Geometry.ElCLib.Value(t1, l1);
-        double dist = p1.SquareDistanceTo(p2);
+        double dist = p1.DistanceSquaredTo(p2);
 
         if (dist > tol)
         {
@@ -1111,7 +1111,7 @@ internal class EdgeEdge
 
         commonPrt.SetRange1(t1 - dt1, t1 + dt1);
         commonPrt.AppendRange2(t2 - dt2, t2 + dt2);
-        commonPrt.SetType(ShapeType.Vertex);
+        commonPrt.SetType(ShapeKind.Vertex);
         commonPrt.SetVertexParameter1(t1);
         commonPrt.SetVertexParameter2(t2);
         _commonParts.Append(commonPrt);
@@ -1149,10 +1149,10 @@ internal class EdgeEdge
         _geom2!.D1(aT21, out p21, out v21);
         _geom2.D1(aT22, out p22, out v22);
         //
-        d11_21 = p11.SquareDistanceTo(p21);
-        d11_22 = p11.SquareDistanceTo(p22);
-        d12_21 = p12.SquareDistanceTo(p21);
-        d12_22 = p12.SquareDistanceTo(p22);
+        d11_21 = p11.DistanceSquaredTo(p21);
+        d11_22 = p11.DistanceSquaredTo(p22);
+        d12_21 = p12.DistanceSquaredTo(p21);
+        d12_22 = p12.DistanceSquaredTo(p22);
         //
         bSmall_11_21 = d11_21 < criteria;
         bSmall_11_22 = d11_22 < criteria;
@@ -1170,10 +1170,10 @@ internal class EdgeEdge
             double angle1 = 0.0, angle2 = 0.0;
             //
             angleCriteria = 5.0e-3;
-            if (v11.SquareMagnitude > global::Kerf.Engine.Foundation.Precision.SquareConfusion()
-                && v12.SquareMagnitude > global::Kerf.Engine.Foundation.Precision.SquareConfusion()
-                && v21.SquareMagnitude > global::Kerf.Engine.Foundation.Precision.SquareConfusion()
-                && v22.SquareMagnitude > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+            if (v11.MagnitudeSquared > global::Kerf.Engine.Foundation.Precision.SquareConfusion()
+                && v12.MagnitudeSquared > global::Kerf.Engine.Foundation.Precision.SquareConfusion()
+                && v21.MagnitudeSquared > global::Kerf.Engine.Foundation.Precision.SquareConfusion()
+                && v22.MagnitudeSquared > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
             {
                 if (bSmall_11_21 && bSmall_12_22)
                 {

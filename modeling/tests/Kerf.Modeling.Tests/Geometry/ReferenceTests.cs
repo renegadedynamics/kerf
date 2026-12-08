@@ -38,16 +38,16 @@ public class ReferenceTests
     {
         var e = new Plane(new Location(new Point3D(0, 0, 0), expectedAngles));
         var a = new Plane(new Location(new Point3D(0, 0, 0), actualAngles));
-        Close(e.XDir, a.XDir, 1e-9, what + " x");
-        Close(e.ZDir, a.ZDir, 1e-9, what + " z");
+        Close(e.XDirection, a.XDirection, 1e-9, what + " x");
+        Close(e.ZDirection, a.ZDirection, 1e-9, what + " z");
     }
 
     static void SamePlane(JsonElement expected, Plane actual, double tolerance, string what)
     {
         Close(P(expected.GetProperty("origin")), actual.Origin, tolerance, what + " origin");
-        Close(V(expected.GetProperty("x")), actual.XDir, tolerance, what + " x");
-        Close(V(expected.GetProperty("y")), actual.YDir, tolerance, what + " y");
-        Close(V(expected.GetProperty("z")), actual.ZDir, tolerance, what + " z");
+        Close(V(expected.GetProperty("x")), actual.XDirection, tolerance, what + " x");
+        Close(V(expected.GetProperty("y")), actual.YDirection, tolerance, what + " y");
+        Close(V(expected.GetProperty("z")), actual.ZDirection, tolerance, what + " z");
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public class ReferenceTests
         {
             var loc = new Location(P(c.GetProperty("pos")), V(c.GetProperty("angles")), Order(c));
             string what = $"{Order(c)} {V(c.GetProperty("angles"))}";
-            Close(P(c.GetProperty("position")), loc.Position, 1e-12, what);
+            Close(P(c.GetProperty("position")), loc.Origin, 1e-12, what);
             Close(V(c.GetProperty("orientation")), loc.Orientation, 1e-9, what);
             SamePlane(c.GetProperty("plane"), new Plane(loc), 1e-12, what);
         }
@@ -74,12 +74,12 @@ public class ReferenceTests
             void Same(string name, Location actual)
             {
                 var expected = c.GetProperty(name);
-                Close(P(expected[0]), actual.Position, 1e-9, name);
+                Close(P(expected[0]), actual.Origin, 1e-9, name);
                 SameRotation(V(expected[1]), actual.Orientation, name);
             }
             Same("product", a * b);
-            Same("inverse", a.Inverse());
-            Same("power", a.Pow(n));
+            Same("inverse", a.Inverted());
+            Same("power", a.Power(n));
             Same("negated", -a);
         }
     }
@@ -90,8 +90,8 @@ public class ReferenceTests
         foreach (var c in Cases("location_mirror"))
         {
             var loc = new Location(P(c.GetProperty("pos")), V(c.GetProperty("orient")));
-            var mirrored = loc.Mirror(new Plane(P(c.GetProperty("plane_origin")), zDir: V(c.GetProperty("plane_z"))));
-            Close(P(c.GetProperty("position")), mirrored.Position, 1e-9, "mirror position");
+            var mirrored = loc.Mirrored(new Plane(P(c.GetProperty("plane_origin")), zDirection: V(c.GetProperty("plane_z"))));
+            Close(P(c.GetProperty("position")), mirrored.Origin, 1e-9, "mirror position");
             SameRotation(V(c.GetProperty("orientation")), mirrored.Orientation, "mirror orientation");
         }
     }
@@ -118,7 +118,7 @@ public class ReferenceTests
             var o = P(c.GetProperty("origin"));
             var z = V(c.GetProperty("z"));
             SamePlane(c.GetProperty("plane"), new Plane(o, V(c.GetProperty("x")), z), 1e-12, "plane");
-            SamePlane(c.GetProperty("no_x"), new Plane(o, zDir: z), 1e-12, "plane without x");
+            SamePlane(c.GetProperty("no_x"), new Plane(o, zDirection: z), 1e-12, "plane without x");
         }
     }
 
@@ -140,9 +140,9 @@ public class ReferenceTests
         {
             var a = V(c.GetProperty("a"));
             var b = V(c.GetProperty("b"));
-            Assert.Equal(c.GetProperty("angle").GetDouble(), a.GetAngle(b), 12);
-            Assert.Equal(c.GetProperty("signed").GetDouble(), a.GetSignedAngle(b), 12);
-            Assert.Equal(c.GetProperty("signed_n").GetDouble(), a.GetSignedAngle(b, V(c.GetProperty("n"))), 12);
+            Assert.Equal(c.GetProperty("angle").GetDouble(), a.AngleInDegreesTo(b), 12);
+            Assert.Equal(c.GetProperty("signed").GetDouble(), a.SignedAngleInDegreesTo(b), 12);
+            Assert.Equal(c.GetProperty("signed_n").GetDouble(), a.SignedAngleInDegreesTo(b, V(c.GetProperty("n"))), 12);
         }
     }
 

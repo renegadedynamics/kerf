@@ -34,7 +34,7 @@ internal static class SketchDiagnostics
     /// <summary>How many more rounds of the damped phase the second certificate may take to reach a stationary point.</summary>
     private const int MoreRounds = 5;
 
-    private static bool Searches(Diagnostic issue) => issue.Code == SketchCodes.NotConverged || issue.Code == SketchCodes.Degenerate;
+    private static bool Searches(Diagnostic issue) => issue.Code == SketchingDiagnostics.NotConverged || issue.Code == SketchingDiagnostics.Degenerate;
 
     public static Diagnosis Analyse(SketchSystem system, SketchSolver.Outcome outcome, ConstrainedSketch solved, Diagnostic? issue, DiagnosticsDepth depth,
                                     double otherAnswerWithin = 0)
@@ -54,7 +54,7 @@ internal static class SketchDiagnostics
         var warnings = ImmutableArray.CreateBuilder<Diagnostic>();
         var touching = Touching(context, solved);
         var paired = new HashSet<string>(touching.SelectMany(t => t.Ids.Take(2)), StringComparer.Ordinal);   // membership only
-        warnings.AddRange(freedom.Warnings.Where(w => w.Code != SketchCodes.Ambiguous || !w.Ids.Any(paired.Contains)));
+        warnings.AddRange(freedom.Warnings.Where(w => w.Code != SketchingDiagnostics.Ambiguous || !w.Ids.Any(paired.Contains)));
         warnings.AddRange(touching);
         var flipped = Flips(system.Sketch, solved);
         if (flipped is not null)
@@ -393,7 +393,7 @@ internal static class SketchDiagnostics
             string message = sources.Length == 0
                 ? $"'{id}' {how}: it holds whatever the other constraints do here."
                 : $"'{id}' {how}: it follows from {Names(sources)}. The sketch is solved; remove '{id}' or make it a driven dimension.";
-            redundant.Add(Issue.Warning(SketchCodes.Redundant, message, [id, .. sources])
+            redundant.Add(Issue.Warning(SketchingDiagnostics.Redundant, message, [id, .. sources])
                               .WithValue(SketchValues.Equations, rows).WithValue(SketchValues.RedundantEquations, refused));
         }
 
@@ -553,7 +553,7 @@ internal static class SketchDiagnostics
                   + $"for them touching; the positions where they touch are only within about {Mm(s.Precision)}."
                 : $"The constraints {Names(ids)} only just hold together here: their equations depend on one another at this point though not near "
                   + "it, so the degrees of freedom and redundancy can't be judged here for certain.";
-            var warning = Issue.Warning(SketchCodes.Ambiguous, message, ids);
+            var warning = Issue.Warning(SketchingDiagnostics.Ambiguous, message, ids);
             warnings.Add(counted ? Issue.With(warning, SketchValues.Within, s.Precision) : warning);
         }
 
@@ -702,7 +702,7 @@ internal static class SketchDiagnostics
 
         // Not certified: 17A's failure stands, and the smallest set the solver can't meet together is named apart from the
         // constraints still unmet, which the error names
-        if (issue.Code != SketchCodes.NotConverged)
+        if (issue.Code != SketchingDiagnostics.NotConverged)
             return (null, null);
         set.Sort();
         string[] ids = [.. set.Select(k => context.System.Owners[k])];
@@ -711,7 +711,7 @@ internal static class SketchDiagnostics
               + "solution the solver didn't reach from the drawing."
             : $"{Names(ids)} are the fewest constraints the solver can't meet together, but no conflict among them is certain: they may "
               + "have a solution it didn't reach from the drawing.";
-        return (null, Issue.Warning(SketchCodes.SuspectedConflict, message, ids));
+        return (null, Issue.Warning(SketchingDiagnostics.SuspectedConflict, message, ids));
     }
 
     /// <summary>The conflict a set found by the search is, if one of the two certificates holds; else null.</summary>
@@ -742,7 +742,7 @@ internal static class SketchDiagnostics
                       + (rest.Length == 0 ? "" : $"{Names(rest)} {(rest.Length == 1 ? "holds" : "hold")} and ")
                       + $"the projected geometry stays, '{cid}' is {Mm(residual)} from holding and can't be brought nearer; "
                       + (ids.Length == 1 ? $"remove or change '{cid}'." : "remove or change one of the constraints.");
-                return Issue.With(Issue.Error(SketchCodes.Conflicting, message, [cid, .. rest, .. projected]), SketchValues.Residual, residual);
+                return Issue.With(Issue.Error(SketchingDiagnostics.Conflicting, message, [cid, .. rest, .. projected]), SketchValues.Residual, residual);
             }
         }
 
@@ -753,7 +753,7 @@ internal static class SketchDiagnostics
             string message = (projected.Length == 0 ? $"The constraints {Names(ids)} conflict" : WithProjected(ids, projected))
                              + ": they can't all hold near the drawing. The nearest they come leaves "
                              + $"'{system.Owners[furthest]}' {Mm(far)} from holding; remove or change one of them.";
-            return Issue.With(Issue.Error(SketchCodes.Conflicting, message, ordered), SketchValues.Residual, far);
+            return Issue.With(Issue.Error(SketchingDiagnostics.Conflicting, message, ordered), SketchValues.Residual, far);
         }
 
         return null;
@@ -1289,7 +1289,7 @@ internal static class SketchDiagnostics
                                  + "there: the degrees of freedom and redundancy can't be judged there for certain, and the curves' positions there are only "
                                  + $"within about {Mm(near / 2)}. If they are meant to touch at one point, add a point there on each curve (On), and the "
                                  + "tangencies are written at it.";
-                var warning = Issue.Warning(SketchCodes.Ambiguous, message, [ida, idb, .. curves]);
+                var warning = Issue.Warning(SketchingDiagnostics.Ambiguous, message, [ida, idb, .. curves]);
                 found.Add(Issue.With(Issue.With(warning, SketchValues.Within, near / 2), SketchValues.Apart, SketchEntity.Distance(pa, pb)));
             }
         }
@@ -1372,8 +1372,8 @@ internal static class SketchDiagnostics
             {
                 // An ellipse whose minor radius has become the larger: the same ellipse, its axes' roles swapped (unit 19D1)
                 var afterEllipse = (IEllipse)solved.Entity(entity.Id);
-                double b = SketchEntity.Distance(beforeEllipse.Center, beforeEllipse.Major) - beforeEllipse.MinorRadius;
-                double a = SketchEntity.Distance(afterEllipse.Center, afterEllipse.Major) - afterEllipse.MinorRadius;
+                double b = SketchEntity.Distance(beforeEllipse.Center, beforeEllipse.MajorAxisEnd) - beforeEllipse.MinorRadius;
+                double a = SketchEntity.Distance(afterEllipse.Center, afterEllipse.MajorAxisEnd) - afterEllipse.MinorRadius;
                 if (Differ(b, a))
                     Flip($"'{entity.Id}' has its minor radius {(a < 0 ? "the larger, drawn the smaller" : "the smaller, drawn the larger")}: its major axis is now its minor", null, entity.Id);
             }
@@ -1447,7 +1447,7 @@ internal static class SketchDiagnostics
         if (what.Count == 0)
             return null;
         string message = "The solution differs from the drawing: " + string.Join("; ", what) + ". Check it is the shape meant, or redraw it nearer.";
-        return Issue.Warning(SketchCodes.Flipped, message, [.. entities, .. constraints]);
+        return Issue.Warning(SketchingDiagnostics.Flipped, message, [.. entities, .. constraints]);
     }
 
     // Both clearly signed (beyond the tolerance), and of opposite signs

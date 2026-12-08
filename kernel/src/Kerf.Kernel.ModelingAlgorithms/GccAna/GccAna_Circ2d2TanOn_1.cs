@@ -47,7 +47,7 @@ internal sealed partial class AnalyticCirc2d2TanOn
         CircleContact a2 = new(qualified2);
         // OCCT's limit case: the centre at the foot of C1's centre on the line (OCCT's retry for the other side
         // recomputed the same point)
-        AddFoot(c1.Location, onLine, a1, a2, tol);
+        AddFoot(c1.Origin, onLine, a1, a2, tol);
         // The centres are where the locus meets the bisectors; each is kept with the radii that touch both
         // arguments as asked (Kerf decision 1541)
         CircLin2dBisec bis = new(c1, l2);

@@ -89,8 +89,8 @@ public static class Gauge
             var angle = Math.Atan2(u.Y, u.X) * 180 / Math.PI;
             var seat = Seat(i);
             var len = STRAIGHT + 5;   // out past the edge
-            g -= new Pos(seat.X, seat.Y, T / 2) * new Cylinder(r, T + 2);
-            g -= new Pos(seat + u * (len / 2) + new Vector3D(0, 0, T / 2)) * new Rotation(0, 0, angle) * new Box(len, 2 * r, T + 2);
+            g -= new Translation(seat.X, seat.Y, T / 2) * new Cylinder(r, T + 2);
+            g -= new Translation(seat + u * (len / 2) + new Vector3D(0, 0, T / 2)) * new Rotation(0, 0, angle) * new Box(len, 2 * r, T + 2);
             mouths.Add(seat + u * STRAIGHT + across * r);
             mouths.Add(seat + u * STRAIGHT - across * r);
         }
@@ -114,7 +114,7 @@ public static class Gauge
     static Part Engraving(string text, double size, Point3D at, double angle)
     {
         var t = MakeText(text, size, "Liberation Sans", fontStyle: Kerf.Fonts.FontStyle.Bold).Ok($"text {text}");
-        Sketch placed = new Pos(at.X, at.Y, T) * new Rotation(0, 0, angle) * (Sketch)t;
+        Sketch placed = new Translation(at.X, at.Y, T) * new Rotation(0, 0, angle) * (Sketch)t;
         return Extrude(placed, -LABEL_DEPTH).Ok($"engrave {text}");
     }
 

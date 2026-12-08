@@ -53,10 +53,10 @@ public readonly partial struct Hyperbola3D : IEquatable<Hyperbola3D>
     }
 
     /// <summary>A copy moved so that its centre is <paramref name="point"/>; its directions stay.</summary>
-    public readonly Hyperbola3D WithLocation(in Point3D point)
+    public readonly Hyperbola3D WithOrigin(in Point3D point)
     {
         Frame3D pos = _pos;
-        pos = new Frame3D(point, pos.Direction, pos.XDirection);
+        pos = new Frame3D(point, pos.ZDirection, pos.XDirection);
         return new Hyperbola3D(pos, _majorRadius, _minorRadius);
     }
 
@@ -83,7 +83,7 @@ public readonly partial struct Hyperbola3D : IEquatable<Hyperbola3D>
     }
 
     /// <summary>A copy positioned by <paramref name="frame"/>, keeping its size.</summary>
-    public readonly Hyperbola3D WithPosition(in Frame3D frame)
+    public readonly Hyperbola3D WithFrame(in Frame3D frame)
     {
         Frame3D pos = _pos;
         pos = frame;
@@ -103,7 +103,7 @@ public readonly partial struct Hyperbola3D : IEquatable<Hyperbola3D>
             v1 = v1.Multiplied(_minorRadius / _majorRadius);
             Vector3D v = new(_pos.XDirection);
             v = v.Added(v1);
-            return new Axis3D(_pos.Location, new Direction3D(v));
+            return new Axis3D(_pos.Origin, new Direction3D(v));
         }
     }
 
@@ -119,7 +119,7 @@ public readonly partial struct Hyperbola3D : IEquatable<Hyperbola3D>
             v1 = v1.Multiplied(-_minorRadius / _majorRadius);
             Vector3D v = new(_pos.XDirection);
             v = v.Added(v1);
-            return new Axis3D(_pos.Location, new Direction3D(v));
+            return new Axis3D(_pos.Origin, new Direction3D(v));
         }
     }
 
@@ -128,14 +128,14 @@ public readonly partial struct Hyperbola3D : IEquatable<Hyperbola3D>
 
     /// <summary>The branch on the positive side of the Y axis: major and minor radii swapped.</summary>
     public readonly Hyperbola3D ConjugateBranch1()
-        => new(new Frame3D(_pos.Location, _pos.Direction, _pos.YDirection), _minorRadius, _majorRadius);
+        => new(new Frame3D(_pos.Origin, _pos.ZDirection, _pos.YDirection), _minorRadius, _majorRadius);
 
     /// <summary>The branch on the negative side of the Y axis: major and minor radii swapped.</summary>
     public readonly Hyperbola3D ConjugateBranch2()
     {
         Direction3D d = _pos.YDirection;
         d = d.Reversed();
-        return new Hyperbola3D(new Frame3D(_pos.Location, _pos.Direction, d), _minorRadius, _majorRadius);
+        return new Hyperbola3D(new Frame3D(_pos.Origin, _pos.ZDirection, d), _minorRadius, _majorRadius);
     }
 
     /// <summary>The first directrix, on the positive side of the major axis, parallel to the minor axis.</summary>
@@ -147,7 +147,7 @@ public readonly partial struct Hyperbola3D : IEquatable<Hyperbola3D>
             double e = Eccentricity;
             Xyz orig = _pos.XDirection.XYZ();
             orig.Multiply(_majorRadius / e);
-            orig.Add(_pos.Location.XYZ());
+            orig.Add(_pos.Origin.XYZ());
             return new Axis3D(new Point3D(orig), _pos.YDirection);
         }
     }
@@ -161,7 +161,7 @@ public readonly partial struct Hyperbola3D : IEquatable<Hyperbola3D>
             double e = Eccentricity;
             Xyz orig = _pos.XDirection.XYZ();
             orig.Multiply(-_majorRadius / e);
-            orig.Add(_pos.Location.XYZ());
+            orig.Add(_pos.Origin.XYZ());
             return new Axis3D(new Point3D(orig), _pos.YDirection);
         }
     }
@@ -178,7 +178,7 @@ public readonly partial struct Hyperbola3D : IEquatable<Hyperbola3D>
     }
 
     /// <summary>The distance between the two foci.</summary>
-    public readonly double Focal => 2.0 * Math.Sqrt(_majorRadius * _majorRadius + _minorRadius * _minorRadius);
+    public readonly double FocalDistance => 2.0 * Math.Sqrt(_majorRadius * _majorRadius + _minorRadius * _minorRadius);
 
     /// <summary>The focus on the positive side of the major axis.</summary>
     public readonly Point3D Focus1
@@ -186,7 +186,7 @@ public readonly partial struct Hyperbola3D : IEquatable<Hyperbola3D>
         get
         {
             double c = Math.Sqrt(_majorRadius * _majorRadius + _minorRadius * _minorRadius);
-            Point3D pp = _pos.Location;
+            Point3D pp = _pos.Origin;
             Direction3D dd = _pos.XDirection;
             return new Point3D(pp.X + c * dd.X, pp.Y + c * dd.Y, pp.Z + c * dd.Z);
         }
@@ -198,14 +198,14 @@ public readonly partial struct Hyperbola3D : IEquatable<Hyperbola3D>
         get
         {
             double c = Math.Sqrt(_majorRadius * _majorRadius + _minorRadius * _minorRadius);
-            Point3D pp = _pos.Location;
+            Point3D pp = _pos.Origin;
             Direction3D dd = _pos.XDirection;
             return new Point3D(pp.X - c * dd.X, pp.Y - c * dd.Y, pp.Z - c * dd.Z);
         }
     }
 
     /// <summary>The centre of the hyperbola.</summary>
-    public readonly Point3D Location => _pos.Location;
+    public readonly Point3D Origin => _pos.Origin;
 
     /// <summary>The distance from the centre to the apex of the branch, along the X axis.</summary>
     public readonly double MajorRadius => _majorRadius;
@@ -218,12 +218,12 @@ public readonly partial struct Hyperbola3D : IEquatable<Hyperbola3D>
     {
         Direction3D d = _pos.XDirection;
         d = d.Reversed();
-        return new Hyperbola3D(new Frame3D(_pos.Location, _pos.Direction, d), _majorRadius, _minorRadius);
+        return new Hyperbola3D(new Frame3D(_pos.Origin, _pos.ZDirection, d), _majorRadius, _minorRadius);
     }
 
     /// <summary>The focal parameter, Minor^2 / Major.</summary>
     /// <exception cref="InvalidOperationException">The major radius is zero.</exception>
-    public readonly double Parameter
+    public readonly double SemiLatusRectum
     {
         get
         {
@@ -233,13 +233,13 @@ public readonly partial struct Hyperbola3D : IEquatable<Hyperbola3D>
     }
 
     /// <summary>The frame the curve lies in: its main direction is the plane's normal, and its X direction is parameter 0's.</summary>
-    public readonly Frame3D Position => _pos;
+    public readonly Frame3D Frame => _pos;
 
     /// <summary>The major axis.</summary>
-    public readonly Axis3D XAxis => new(_pos.Location, _pos.XDirection);
+    public readonly Axis3D XAxis => new(_pos.Origin, _pos.XDirection);
 
     /// <summary>The minor axis.</summary>
-    public readonly Axis3D YAxis => new(_pos.Location, _pos.YDirection);
+    public readonly Axis3D YAxis => new(_pos.Origin, _pos.YDirection);
 
     /// <summary>The central symmetry through <paramref name="point"/>.</summary>
     public readonly Hyperbola3D Mirrored(in Point3D point)
@@ -273,8 +273,8 @@ public readonly partial struct Hyperbola3D : IEquatable<Hyperbola3D>
         return new Hyperbola3D(pos, _majorRadius, _minorRadius);
     }
 
-    /// <summary>Scaled about <paramref name="point"/> by <paramref name="factor"/>: both radii are multiplied by |factor|.</summary>
-    public readonly Hyperbola3D Scaled(in Point3D point, double factor)
+    /// <summary>Scaled about <paramref name="center"/> by <paramref name="factor"/>: both radii are multiplied by |factor|.</summary>
+    public readonly Hyperbola3D Scaled(double factor, in Point3D center)
     {
         Frame3D pos = _pos;
         double majorRadius = _majorRadius;
@@ -291,7 +291,7 @@ public readonly partial struct Hyperbola3D : IEquatable<Hyperbola3D>
             minorRadius = -minorRadius;
         }
 
-        pos = pos.Scaled(point, factor);
+        pos = pos.Scaled(factor, center);
         return new Hyperbola3D(pos, majorRadius, minorRadius);
     }
 

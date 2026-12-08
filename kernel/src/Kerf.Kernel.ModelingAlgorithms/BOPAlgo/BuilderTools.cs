@@ -339,7 +339,7 @@ internal static partial class BuilderTools
         // List of edges to process
         NCollection_List<Shape> le = new();
         //
-        Explorer exp = new(edges, ShapeType.Edge);
+        Explorer exp = new(edges, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             Edge e = ShapeCasts.Edge(exp.Current());
@@ -416,7 +416,7 @@ internal static partial class BuilderTools
         Compound lEdges = new();
         bb.MakeCompound(ref lEdges);
         //
-        exp.Init(sEdges, ShapeType.Edge);
+        exp.Init(sEdges, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             Edge e = ShapeCasts.Edge(exp.Current());
@@ -457,7 +457,7 @@ internal static partial class BuilderTools
             }
             //
             Plane3D plnI = dmEdgePln.ValueAt(i - 1);
-            Direction3D di = plnI.Position.Direction;
+            Direction3D di = plnI.CoordinateSystem.ZDirection;
             //
             lpFence.Append(di);
             //
@@ -465,18 +465,18 @@ internal static partial class BuilderTools
             mePln.Add(ei);
             //
             IndexedSet<Shape> mv = new(ShapeHasher.Instance);
-            Exploration.MapShapes(ei, ShapeType.Vertex, mv);
+            Exploration.MapShapes(ei, ShapeKind.Vertex, mv);
             //
             // look for other edges with the plane parallel to current one
             for (j = i + 1; j <= nbPlanes; ++j)
             {
-                Direction3D dj = dmEdgePln.ValueAt(j - 1).Position.Direction;
+                Direction3D dj = dmEdgePln.ValueAt(j - 1).CoordinateSystem.ZDirection;
                 if (di.IsParallel(dj, angTol))
                 {
                     Shape ej = dmEdgePln.KeyAt(j - 1);
                     mePln.Add(ej);
                     meFence.Add(ej);
-                    Exploration.MapShapes(ej, ShapeType.Vertex, mv);
+                    Exploration.MapShapes(ej, ShapeKind.Vertex, mv);
                 }
             }
             //
@@ -496,7 +496,7 @@ internal static partial class BuilderTools
             // make blocks of these edges and check blocks to be connected
             // to any of the already added edges or forming a wire themselves
             NCollection_List<Shape> lcbe = new();
-            AlgoTools.MakeConnexityBlocks(cePln, ShapeType.Vertex, ShapeType.Edge, lcbe);
+            AlgoTools.MakeConnexityBlocks(cePln, ShapeKind.Vertex, ShapeKind.Edge, lcbe);
             //
             // make wire from each block
             NCollection_List<Shape>.Iterator itLCB = new(lcbe);
@@ -505,7 +505,7 @@ internal static partial class BuilderTools
                 Shape cbe = itLCB.Value();
                 //
                 // check connectivity
-                Explorer expV = new(cbe, ShapeType.Vertex);
+                Explorer expV = new(cbe, ShapeKind.Vertex);
                 for (; expV.More(); expV.Next())
                 {
                     if (mv.Contains(expV.Current()))
@@ -537,7 +537,7 @@ internal static partial class BuilderTools
         //
         // make connection map from vertices to edges to find the connected pairs
         IndexedMap<Shape, NCollection_List<Shape>> dmve = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(lEdges, ShapeType.Vertex, ShapeType.Edge, dmve);
+        Exploration.MapShapesAndAncestors(lEdges, ShapeKind.Vertex, ShapeKind.Edge, dmve);
         //
         // find planes for connected edges
         int nbV = dmve.Count;
@@ -611,7 +611,7 @@ internal static partial class BuilderTools
         //
         // 4. Find unused edges and make wires from them
         IndexedSet<Shape> meAlone = new(ShapeHasher.Instance), meUsed = new(ShapeHasher.Instance);
-        Exploration.MapShapes(rWires, ShapeType.Edge, meUsed);
+        Exploration.MapShapes(rWires, ShapeKind.Edge, meUsed);
         //
         for (i = 1; i <= nbEdges; ++i)
         {
@@ -660,7 +660,7 @@ internal static partial class BuilderTools
         HashSet<Shape> mEdgesNoUniquePlane = new(ShapeHasher.Instance);
         //
         // Find planes for the wires
-        Explorer expW = new(aWires, ShapeType.Wire);
+        Explorer expW = new(aWires, ShapeKind.Wire);
         for (; expW.More(); expW.Next())
         {
             Wire wire = ShapeCasts.Wire(expW.Current());
@@ -669,7 +669,7 @@ internal static partial class BuilderTools
             {
                 dmWirePln.Add(wire, plane);
                 // find tolerance for the wire - max tolerance of its edges
-                dmWireTol[wire] = Tool.MaxTolerance(wire, ShapeType.Edge);
+                dmWireTol[wire] = Tool.MaxTolerance(wire, ShapeKind.Edge);
             }
         }
         //
@@ -702,12 +702,12 @@ internal static partial class BuilderTools
                 // check if the planes are the same
                 Plane3D plnJ = dmWirePln.ValueAt(j - 1);
                 // check direction of the planes
-                if (!plnI.Position.Direction.IsParallel(plnJ.Position.Direction, angTol))
+                if (!plnI.CoordinateSystem.ZDirection.IsParallel(plnJ.CoordinateSystem.ZDirection, angTol))
                 {
                     continue;
                 }
                 // check distance between the planes
-                double dist = plnI.DistanceTo(plnJ.Location);
+                double dist = plnI.DistanceTo(plnJ.Origin);
                 double tolJ = dmWireTol.GetValue(wireJ);
                 if (dist > (tolI + tolJ))
                 {
@@ -790,7 +790,7 @@ internal static partial class BuilderTools
         }
         //
         NCollection_List<Shape> lcbe = new();
-        AlgoTools.MakeConnexityBlocks(ce, ShapeType.Vertex, ShapeType.Edge, lcbe);
+        AlgoTools.MakeConnexityBlocks(ce, ShapeKind.Vertex, ShapeKind.Edge, lcbe);
         //
         // make wire from each block
         NCollection_List<Shape>.Iterator itLCB = new(lcbe);
@@ -848,7 +848,7 @@ internal static partial class BuilderTools
         // for the line the tangent is defined by the direction
         if (curve.GetType() == CurveKind.Line)
         {
-            tangent = new Vector3D(curve.Line().Position.Direction);
+            tangent = new Vector3D(curve.Line().Axis.Direction);
             return true;
         }
         //
@@ -884,16 +884,16 @@ internal static partial class BuilderTools
             case CurveKind.Line:
                 return false;
             case CurveKind.Circle:
-                vn = new Vector3D(curve.Circle().Position.Direction);
+                vn = new Vector3D(curve.Circle().Frame.ZDirection);
                 break;
             case CurveKind.Ellipse:
-                vn = new Vector3D(curve.Ellipse().Position.Direction);
+                vn = new Vector3D(curve.Ellipse().Frame.ZDirection);
                 break;
             case CurveKind.Hyperbola:
-                vn = new Vector3D(curve.Hyperbola().Position.Direction);
+                vn = new Vector3D(curve.Hyperbola().Frame.ZDirection);
                 break;
             case CurveKind.Parabola:
-                vn = new Vector3D(curve.Parabola().Position.Direction);
+                vn = new Vector3D(curve.Parabola().Frame.ZDirection);
                 break;
             default:
             {
@@ -935,7 +935,7 @@ internal static partial class BuilderTools
                                   IndexedMap<Shape, Direction3D> dmEdgeTgt,
                                   HashSet<Shape> mEdgesNoUniquePlane)
     {
-        Explorer expE1 = new(wire, ShapeType.Edge);
+        Explorer expE1 = new(wire, ShapeKind.Edge);
         if (!expE1.More())
         {
             return false;
@@ -955,7 +955,7 @@ internal static partial class BuilderTools
             }
             //
             // find the other edge not parallel to the first one
-            Explorer expE2 = new(wire, ShapeType.Edge);
+            Explorer expE2 = new(wire, ShapeKind.Edge);
             for (; expE2.More(); expE2.Next())
             {
                 Edge e2 = ShapeCasts.Edge(expE2.Current());
@@ -985,7 +985,7 @@ internal static partial class BuilderTools
         }
         //
         // try to compute normal on the single edge
-        expE1.Init(wire, ShapeType.Edge);
+        expE1.Init(wire, ShapeKind.Edge);
         for (; expE1.More(); expE1.Next())
         {
             Edge e = ShapeCasts.Edge(expE1.Current());
@@ -1047,7 +1047,7 @@ internal static partial class BuilderTools
                 double tolSum2 = tolV1 + tolV2 + _fuzzyValue;
                 tolSum2 *= tolSum2;
 
-                double d2 = p1.SquareDistanceTo(p2);
+                double d2 = p1.DistanceSquaredTo(p2);
                 if (d2 < tolSum2)
                 {
                     _pairs.Append(new PairIDs(anID1, anID2));
@@ -1256,8 +1256,8 @@ internal static partial class BuilderTools
             List<BOPAlgo_ShapeBox> vShapeBox = _vShapeBox!;
 
             IndexedSet<Shape> mse = new(ShapeHasher.Instance), msf = new(ShapeHasher.Instance);
-            Exploration.MapShapes(_solid, ShapeType.Edge, mse);
-            Exploration.MapShapes(_solid, ShapeType.Face, msf);
+            Exploration.MapShapes(_solid, ShapeKind.Edge, mse);
+            Exploration.MapShapes(_solid, ShapeKind.Face, msf);
 
             // Check if the Solid contains any faces
             bool bIsEmpty = msf.Count == 0;
@@ -1363,7 +1363,7 @@ internal static partial class BuilderTools
                     itLS.Initialize(lcbf);
                     for (; itLS.More() && !bOut; itLS.Next())
                     {
-                        Explorer expV = new(itLS.Value(), ShapeType.Vertex);
+                        Explorer expV = new(itLS.Value(), ShapeKind.Vertex);
                         for (; expV.More() && !bOut; expV.Next())
                         {
                             Vertex v = ShapeCasts.Vertex(expV.Current());
@@ -1379,7 +1379,7 @@ internal static partial class BuilderTools
                     }
                 }
 
-                if (faceToClassify.IsNull)
+                if (faceToClassify.IsDefault)
                 {
                     faceToClassify = fp;
                 }
@@ -1387,7 +1387,7 @@ internal static partial class BuilderTools
                 if (mefds.Count == 0)
                 {
                     // Fill EF map for Solid
-                    Exploration.MapShapesAndAncestors(_solid, ShapeType.Edge, ShapeType.Face, mefds);
+                    Exploration.MapShapesAndAncestors(_solid, ShapeKind.Edge, ShapeKind.Face, mefds);
                 }
 
                 // All vertices are interfere with the solids box, run classification.
@@ -1415,7 +1415,7 @@ internal static partial class BuilderTools
             for (; _itF.More(); _itF.Next())
             {
                 Shape w = _itF.Value();
-                if (w.Type != ShapeType.Wire)
+                if (w.Type != ShapeKind.Wire)
                 {
                     continue;
                 }
@@ -1457,7 +1457,7 @@ internal static partial class BuilderTools
                 for (; _itF.More(); _itF.Next())
                 {
                     Shape w = _itF.Value();
-                    if (w.Type != ShapeType.Wire)
+                    if (w.Type != ShapeKind.Wire)
                     {
                         continue;
                     }
@@ -1468,7 +1468,7 @@ internal static partial class BuilderTools
                         Edge e = ShapeCasts.Edge(_itW.Value());
                         if (meAvoid.Contains(e) || Tool.Degenerated(e))
                         {
-                            if (faceToClassify.IsNull)
+                            if (faceToClassify.IsDefault)
                             {
                                 faceToClassify = ShapeCasts.Face(f);
                             }
@@ -1644,11 +1644,11 @@ internal static partial class BuilderTools
         for (; itLS.More(); itLS.Next())
         {
             Shape solid = itLS.Value();
-            if (solid.Type == ShapeType.Solid)
+            if (solid.Type == ShapeKind.Solid)
             {
-                Exploration.MapShapes(solid, ShapeType.Vertex, msSolids);
-                Exploration.MapShapes(solid, ShapeType.Edge, msSolids);
-                Exploration.MapShapes(solid, ShapeType.Face, msSolids);
+                Exploration.MapShapes(solid, ShapeKind.Vertex, msSolids);
+                Exploration.MapShapes(solid, ShapeKind.Edge, msSolids);
+                Exploration.MapShapes(solid, ShapeKind.Face, msSolids);
             }
         }
 
@@ -1661,9 +1661,9 @@ internal static partial class BuilderTools
             Shape part = itLP.Value();
             switch (part.Type)
             {
-                case ShapeType.Vertex:
-                case ShapeType.Edge:
-                case ShapeType.Face:
+                case ShapeKind.Vertex:
+                case ShapeKind.Edge:
+                case ShapeKind.Face:
                 {
                     if (images.TryGetValue(part, out NCollection_List<Shape>? pIm))
                     {
@@ -1704,7 +1704,7 @@ internal static partial class BuilderTools
         for (; itLS.More(); itLS.Next())
         {
             Shape solid = itLS.Value();
-            if (solid.Type != ShapeType.Solid)
+            if (solid.Type != ShapeKind.Solid)
             {
                 continue;
             }
@@ -1718,7 +1718,7 @@ internal static partial class BuilderTools
                 Containment state = AlgoTools.ComputeStateByOnePoint(part, sd, global::Kerf.Engine.Foundation.Precision.Confusion(), context);
                 if (state == Containment.In)
                 {
-                    if (part.Type == ShapeType.Face)
+                    if (part.Type == ShapeKind.Face)
                     {
                         if (!inFaces.TryGetValue(sd, out NCollection_List<Shape>? pFaces))
                         {
@@ -1758,7 +1758,7 @@ internal static partial class BuilderTools
 
             // Build blocks from the faces
             NCollection_List<Shape> lcb = new();
-            AlgoTools.MakeConnexityBlocks(cf, ShapeType.Edge, ShapeType.Face, lcb);
+            AlgoTools.MakeConnexityBlocks(cf, ShapeKind.Edge, ShapeKind.Face, lcb);
 
             // Build shell from each block
             NCollection_List<Shape>.Iterator itCB = new(lcb);
@@ -1769,7 +1769,7 @@ internal static partial class BuilderTools
                 Shell shell = new();
                 new BrepBuilder().MakeShell(ref shell);
                 // Add faces of the block to the shell
-                Explorer expF = new(cb, ShapeType.Face);
+                Explorer expF = new(cb, ShapeKind.Face);
                 for (; expF.More(); expF.Next())
                 {
                     Face fInt = ShapeCasts.Face(expF.Current());

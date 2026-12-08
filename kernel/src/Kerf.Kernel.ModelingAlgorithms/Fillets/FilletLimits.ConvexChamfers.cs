@@ -26,9 +26,9 @@ internal static partial class FilletLimits
 
     /// <summary>The chamfer of one length on both faces of edges that meet, on a convex polyhedron, by its planes; null where it isn't
     /// that, or isn't proved. Only asked at a limit, where ChFi3d can't end the faces that close up.</summary>
-    public static EngineOutcome? ConvexChamfer(Shape shape, ChamferSpec[] specs, ChamferOptions options)
+    public static EngineOutcome? ConvexChamfer(Shape shape, EdgeChamfer[] specs, ChamferOptions options)
     {
-        if (options.Mode != ChamferMode.Classic || specs.Any(s => s.Angle is not null || (s.Distance2 is { } d2 && d2 != s.Distance) || s.Distance != specs[0].Distance))
+        if (options.Mode != ChamferMode.ByDistances || specs.Any(s => s.Angle is not null || (s.SecondDistance is { } d2 && d2 != s.Distance) || s.Distance != specs[0].Distance))
         {
             return null;
         }
@@ -54,7 +54,7 @@ internal static partial class FilletLimits
     private static (List<HalfSpace> Planes, List<(HalfSpace Plane, Shape Source)> Cuts, Point3D Low, Point3D High, double Tolerance, (double Volume, double Area) Expected)?
         Cuts(Shape shape, Edge[] chamfered, double length, bool meeting)
     {
-        if (shape.AllSolids().Length != 1 || shape.Type is not (ShapeType.Solid or ShapeType.Compound) || shape.AllShells().Length != 1)
+        if (shape.AllSolids().Length != 1 || shape.Type is not (ShapeKind.Solid or ShapeKind.Compound) || shape.AllShells().Length != 1)
         {
             return null;
         }
@@ -109,7 +109,7 @@ internal static partial class FilletLimits
             }
             Point3D p1 = corner.Start.Translated(new Vector3D(corner.One.Inward) * length);
             Point3D p2 = corner.Start.Translated(new Vector3D(corner.Two.Inward) * length);
-            Vector3D normal = new Vector3D(corner.Along).Crossed(new Vector3D(p1, p2));
+            Vector3D normal = new Vector3D(corner.Along).Cross(new Vector3D(p1, p2));
             if (normal.Magnitude <= 1e-12)
             {
                 return null;
@@ -208,7 +208,7 @@ internal static partial class FilletLimits
             {
                 history.AddGenerated(source, face);
             }
-            if (source.Type == ShapeType.Edge)
+            if (source.Type == ShapeKind.Edge)
             {
                 history.Remove(source);
             }
@@ -243,7 +243,7 @@ internal static partial class FilletLimits
         {
             return PivotCornerPlane(sides, at, length);
         }
-        Vector3D normal = new Vector3D(meets[0], meets[1]).Crossed(new Vector3D(meets[0], meets[2]));
+        Vector3D normal = new Vector3D(meets[0], meets[1]).Cross(new Vector3D(meets[0], meets[2]));
         if (normal.Magnitude <= 1e-12)
         {
             return null;
@@ -354,7 +354,7 @@ internal static partial class FilletLimits
         {
             return null;
         }
-        Vector3D normal = new Vector3D(a, b).Crossed(new Vector3D(a, c));
+        Vector3D normal = new Vector3D(a, b).Cross(new Vector3D(a, c));
         if (normal.Magnitude <= 1e-12)
         {
             return null;
@@ -418,7 +418,7 @@ internal static partial class FilletLimits
                 area += Area(polygon);
                 for (int i = 1; i + 1 < polygon.Count; i++)
                 {
-                    volume += polygon[0].Dot(polygon[i].Crossed(polygon[i + 1])) / 6;
+                    volume += polygon[0].Dot(polygon[i].Cross(polygon[i + 1])) / 6;
                 }
             }
             return volume > 0 ? (volume, area) : null;
@@ -481,7 +481,7 @@ internal static partial class FilletLimits
             double area = 0;
             for (int i = 1; i + 1 < polygon.Count; i++)
             {
-                area += (polygon[i] - polygon[0]).Crossed(polygon[i + 1] - polygon[0]).Magnitude / 2;
+                area += (polygon[i] - polygon[0]).Cross(polygon[i + 1] - polygon[0]).Magnitude / 2;
             }
             return area;
         }
@@ -578,9 +578,9 @@ internal static partial class FilletLimits
             }
             Vector3D centre = new(unique.Average(static p => p.X), unique.Average(static p => p.Y), unique.Average(static p => p.Z));
             Vector3D seed = Math.Abs(normal.X) < 0.6 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0);
-            Vector3D u = normal.Crossed(seed);
+            Vector3D u = normal.Cross(seed);
             u *= 1 / u.Magnitude;
-            Vector3D v = normal.Crossed(u);
+            Vector3D v = normal.Cross(u);
             return [.. unique.OrderBy(p => Math.Atan2((p - centre).Dot(v), (p - centre).Dot(u)))];
         }
     }

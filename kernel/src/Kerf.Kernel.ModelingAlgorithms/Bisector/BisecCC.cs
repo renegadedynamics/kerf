@@ -512,7 +512,7 @@ internal sealed class BisecCC : BisectorCurve
     {
         double k1;
         c.D2(u, out Point2D _, out Vector2D d1, out Vector2D d2);
-        double norm2 = d1.SquareMagnitude;
+        double norm2 = d1.MagnitudeSquared;
         if (norm2 < tol)
         {
             k1 = 0.0;
@@ -645,7 +645,7 @@ internal sealed class BisecCC : BisectorCurve
         {
             Point2D p2 = _curve2.Value(u2);
             Vector2D p2P1 = new(p1.X - p2.X, p1.Y - p2.Y);
-            double squareP2P1 = p2P1.SquareMagnitude;
+            double squareP2P1 = p2P1.MagnitudeSquared;
             double n1P2P1 = n1.Dot(p2P1);
             double eps = Epsilon(1.0);
 
@@ -661,7 +661,7 @@ internal sealed class BisecCC : BisectorCurve
             else
             {
                 pBis = p1.Translated(-(0.5 * squareP2P1 / n1P2P1) * n1);
-                distance = p1.SquareDistanceTo(pBis);
+                distance = p1.DistanceSquaredTo(pBis);
             }
         }
 
@@ -693,9 +693,9 @@ internal sealed class BisecCC : BisectorCurve
                     if (intersect.Point(i).ParamOnSecond() * _sign1 < global::Kerf.Engine.Foundation.Precision.PConfusion())
                     {
                         p = intersect.Point(i).Value();
-                        if (p.SquareDistanceTo(p1) < dMin)
+                        if (p.DistanceSquaredTo(p1) < dMin)
                         {
-                            dMin = p.SquareDistanceTo(p1);
+                            dMin = p.DistanceSquaredTo(p1);
                             pBis = p;
                             u2 = bisPC.LinkBisCurve(intersect.Point(i).ParamOnFirst());
                             distance = dMin;
@@ -808,14 +808,14 @@ internal sealed class BisecCC : BisectorCurve
                 uSol = solRoot.Value(j);
                 Point2D p2Curve2 = _curve2.Value(uSol);
                 Vector2D p2P1 = new(p1.X - p2Curve2.X, p1.Y - p2Curve2.Y);
-                double squareP2P1 = p2P1.SquareMagnitude;
+                double squareP2P1 = p2P1.MagnitudeSquared;
                 double n1P2P1 = n1.Dot(p2P1);
 
                 // Test if the solution is at the proper side of the curves.
                 if (n1P2P1 * _sign1 > 0)
                 {
                     p = p1.Translated(-(0.5 * squareP2P1 / n1P2P1) * n1);
-                    distPP1 = p1.SquareDistanceTo(p);
+                    distPP1 = p1.DistanceSquaredTo(p);
                     if (distPP1 < dMin)
                     {
                         dMin = distPP1;
@@ -1040,7 +1040,7 @@ internal sealed class BisecCC : BisectorCurve
         nuPuPv = nu.Dot(puPv);
         norTv = nor.Dot(tv);
 
-        a = 0.5 * puPv.SquareMagnitude;
+        a = 0.5 * puPv.MagnitudeSquared;
         b = -norPuPv;
         bb = b * b;
         dAdu = -tuPuPv;
@@ -1054,7 +1054,7 @@ internal sealed class BisecCC : BisectorCurve
         if (bb < Constants.Resolution())
         {
             v1 = tu.Normalized() + tv.Normalized();
-            v1 = 0.5 * tu.SquareMagnitude * v1;
+            v1 = 0.5 * tu.MagnitudeSquared * v1;
         }
         else
         {
@@ -1270,9 +1270,9 @@ internal sealed class BisecCC : BisectorCurve
                 if (intersect.Point(i).ParamOnSecond() * signA < global::Kerf.Engine.Foundation.Precision.PConfusion())
                 {
                     p = intersect.Point(i).Value();
-                    if (p.SquareDistanceTo(p1) < dMin)
+                    if (p.DistanceSquaredTo(p1) < dMin)
                     {
-                        dMin = p.SquareDistanceTo(p1);
+                        dMin = p.DistanceSquaredTo(p1);
                         pSol = p;
                         upc = intersect.Point(i).ParamOnFirst();
                         uOnB = bisPC.LinkBisCurve(upc);
@@ -1289,12 +1289,12 @@ internal sealed class BisecCC : BisectorCurve
             // Point found => Test distance curvature + Angular test
             //---------------------------------------------------------------
             p2 = cb.Value(uOnB);
-            if (p1.SquareDistanceTo(pSol) < 1.0e-32)
+            if (p1.DistanceSquaredTo(pSol) < 1.0e-32)
             {
                 yaSol = false;
                 return yaSol;
             }
-            if (p2.SquareDistanceTo(pSol) < 1.0e-32)
+            if (p2.DistanceSquaredTo(pSol) < 1.0e-32)
             {
                 yaSol = false;
                 return yaSol;

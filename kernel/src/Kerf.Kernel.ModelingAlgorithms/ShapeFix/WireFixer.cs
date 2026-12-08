@@ -712,7 +712,7 @@ internal partial class WireFixer : RootFixer
             }
             Edge  ePrev   = wireSBWD.Edge(n1Next);
             Shape refresh = Context()!.InternalApply(ePrev);
-            if (refresh.IsNull || refresh.IsSame(ePrev) || refresh.Type != ShapeType.Edge)
+            if (refresh.IsDefault || refresh.IsSame(ePrev) || refresh.Type != ShapeKind.Edge)
             {
                 continue;
             }
@@ -1831,7 +1831,7 @@ internal partial class WireFixer : RootFixer
             }
 
             Vertex v = sae.FirstVertex(e2);
-            if (v.IsNull)
+            if (v.IsDefault)
             {
                 continue;
             }
@@ -1905,7 +1905,7 @@ internal partial class WireFixer : RootFixer
                 }
                 else
                 {
-                    if (pdeg.SquareDistanceTo(p) < Precision() * Precision())
+                    if (pdeg.DistanceSquaredTo(p) < Precision() * Precision())
                     {
                         degn2 = n2;
                         // if ( stop < n2 ) { stop = n2; degstop = true; }
@@ -2618,7 +2618,7 @@ internal partial class WireFixer : RootFixer
         // replace verteces for new edges E1 and E2
         if (e.Orientation == Forward)
         {
-            if (!e1.IsNull)
+            if (!e1.IsDefault)
             {
                 e1 = sbe.InternalCopyReplaceVertices(e1, vfirst, vmid);
             }
@@ -2626,7 +2626,7 @@ internal partial class WireFixer : RootFixer
         }
         else
         {
-            if (!e1.IsNull)
+            if (!e1.IsDefault)
             {
                 e1 = sbe.InternalCopyReplaceVertices(e1, vmid, vlast);
             }
@@ -2635,7 +2635,7 @@ internal partial class WireFixer : RootFixer
 
         // Update edges by 2d and 3d curves
         EdgeFixer mySfe = new EdgeFixer();
-        if (!e1.IsNull)
+        if (!e1.IsDefault)
         {
             B.UpdateEdge(e1, trim1, face, 0.0);
             B.UpdateEdge(e1, trim3, 0.0);
@@ -2709,8 +2709,8 @@ internal partial class WireFixer : RootFixer
                 for (int i = 1; i <= points2d.Length(); i++)
                 {
                     Point3D pint   = points3d.Value(i);
-                    double dist21 = pnt1.SquareDistanceTo(pint);
-                    double dist22 = pnt2.SquareDistanceTo(pint);
+                    double dist21 = pnt1.DistanceSquaredTo(pint);
+                    double dist22 = pnt2.DistanceSquaredTo(pint);
                     if (dist21 < tol1 * tol1 || dist22 < tol2 * tol2)
                     {
                         continue;
@@ -2815,7 +2815,7 @@ internal partial class WireFixer : RootFixer
                 {
                     _lastFixStatus |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE4);
                     loopRemoved = true;
-                    if (!e1.IsNull)
+                    if (!e1.IsDefault)
                     {
                         ttss.Append(e1);
                         newtol = Max(Tool.Tolerance(e1), Tool.Tolerance(e2));
@@ -2855,7 +2855,7 @@ internal partial class WireFixer : RootFixer
             }
         }
 
-        if (LastFixStatus(ExtendStatus.Done) && !_shape.IsNull)
+        if (LastFixStatus(ExtendStatus.Done) && !_shape.IsDefault)
         {
             SendWarning(e, new Msg("FixAdvWire.FixIntersection.MSG5")); // Edge was self-intersecting, corrected
         }
@@ -3187,7 +3187,7 @@ internal partial class WireFixer : RootFixer
         {
             _lastFixStatus |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE7);
         }
-        if (!_shape.IsNull)
+        if (!_shape.IsDefault)
         {
             SendWarning(new Msg("FixAdvWire.FixIntersection.MSG10")); // Edges were intersecting, corrected
         }
@@ -3277,7 +3277,7 @@ internal partial class WireFixer : RootFixer
                 else if (Math.Abs(bs.LastParameter - par) < Kerf.Engine.Foundation.Precision.PConfusion()
                          && bs.Multiplicity(bs.KnotCount) > bs.Degree)
                 {
-                    bs.SetPole(bs.PoleCount, p2d);
+                    bs.SetPole(bs.ControlPointCount, p2d);
                 }
                 else
                 {
@@ -3290,7 +3290,7 @@ internal partial class WireFixer : RootFixer
                     else if (Math.Abs(bs.LastParameter - par) < Kerf.Engine.Foundation.Precision.PConfusion()
                              && bs.Multiplicity(bs.KnotCount) > bs.Degree)
                     {
-                        bs.SetPole(bs.PoleCount, p2d);
+                        bs.SetPole(bs.ControlPointCount, p2d);
                     }
                     else
                     {
@@ -3467,7 +3467,7 @@ internal partial class WireFixer : RootFixer
                 tol2 = Max(Tool.Tolerance(e2), dist2d3d2);
                 //: c5  double tol0 = Max ( tol1 + tol2, thepreci );
                 double tol0    = tol1 + tol2; //: c5 abv 26 Feb 98: CTS17806 #44418
-                double dist3d2 = p3d1.SquareDistanceTo(p3d2);
+                double dist3d2 = p3d1.DistanceSquaredTo(p3d2);
 
                 // is it OK to add a long 3d edge?
                 if (!_analyzer.LastCheckStatus(ExtendStatus.DONE2)
@@ -3846,7 +3846,7 @@ internal partial class WireFixer : RootFixer
                         lp         = tmp;
                     }
                     // bug OCC209 invalid location of pcurve in the edge after copying
-                    Placement newLoc = (fromLoc * l).Predivided(toLoc);
+                    Placement newLoc = (fromLoc * l).LeftDivided(toLoc);
                     toGC.SetRange(fp, lp);
                     toGC.PCurve(pcurve);
                     toGC.Location(newLoc);
@@ -3952,7 +3952,7 @@ internal partial class WireFixer : RootFixer
             {
                 continue;
             }
-            for (Explorer exp = new Explorer(s, ShapeType.Edge); exp.More(); exp.Next())
+            for (Explorer exp = new Explorer(s, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 sbwd.Add(exp.Current(), i++);
             }
@@ -4004,8 +4004,8 @@ internal partial class WireFixer : RootFixer
             }
 
             // Provide not less than 1 edge in the result wire.
-            int[] splitCounts = [eParts[0, 1].IsNull ? 0 : 1, eParts[1, 1].IsNull ? 0 : 1];
-            int   removeCount = (eParts[0, 0].IsNull ? 0 : 1) + (eParts[1, 0].IsNull ? 0 : 1);
+            int[] splitCounts = [eParts[0, 1].IsDefault ? 0 : 1, eParts[1, 1].IsDefault ? 0 : 1];
+            int   removeCount = (eParts[0, 0].IsDefault ? 0 : 1) + (eParts[1, 0].IsDefault ? 0 : 1);
             if (eCount + splitCounts[0] + splitCounts[1] < 1 + removeCount)
             {
                 eNs[0]     = eNs[1]++;
@@ -4101,7 +4101,7 @@ internal partial class WireFixer : RootFixer
             {
                 checkAngle = false;
                 --eCount;
-                int ri = eParts[0, 0].IsNull ? 1 : 0;
+                int ri = eParts[0, 0].IsDefault ? 1 : 0;
                 if (splitCounts[ri] != 0)
                 {
                     if (ri == 0)

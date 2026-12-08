@@ -69,7 +69,7 @@ public sealed record SceneItem
     {
         for (int i = 0; i < Mesh.Faces.Count; i++)
         {
-            if (!Mesh.Faces[i].Face.AsShape().IsNull && Mesh.Faces[i].Face.IsSame(face))
+            if (!Mesh.Faces[i].Face.AsShape().IsDefault && Mesh.Faces[i].Face.IsSame(face))
             {
                 return this with { FaceColors = FaceColors.SetItem(i, color) };
             }
@@ -127,7 +127,7 @@ public sealed record RenderOptions
         [new(new Vector3D(-0.35, 0.55, 1.0), 0.65), new(new Vector3D(0.6, -0.25, 0.6), 0.2)];
 
     /// <summary>The light everywhere, whatever a face's direction: 0 to 1.</summary>
-    public double Ambient
+    public double AmbientLight
     {
         get;
         init => field = value is >= 0 and <= 1 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The ambient light must be from 0 to 1.");

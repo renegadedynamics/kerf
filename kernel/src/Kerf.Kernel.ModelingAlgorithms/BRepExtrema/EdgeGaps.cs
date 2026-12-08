@@ -137,8 +137,8 @@ internal static class EdgeGaps
             // (R + v sin α)(cos u X + sin u Y) + v cos α Z: S_u and S_uu as long as the radius there, no more than at the
             // pcurve's furthest v; S_v of unit length, S_uv of |sin α|, S_vv nothing
             ConicalSurface co when FurthestV(pc, first, last) is var v && double.IsFinite(v)
-                => (Math.Abs(co.RefRadius) + v * Math.Abs(Math.Sin(co.SemiAngle)), 1.0,
-                    Math.Abs(co.RefRadius) + v * Math.Abs(Math.Sin(co.SemiAngle)), Math.Abs(Math.Sin(co.SemiAngle)), 0.0),
+                => (Math.Abs(co.ReferenceRadius) + v * Math.Abs(Math.Sin(co.SemiAngle)), 1.0,
+                    Math.Abs(co.ReferenceRadius) + v * Math.Abs(Math.Sin(co.SemiAngle)), Math.Abs(Math.Sin(co.SemiAngle)), 0.0),
             _ => (double.NaN, double.NaN, double.NaN, double.NaN, double.NaN),
         };
         if (!double.IsFinite(su + sv + suu + suv + svv) || Pieces(c3) is not var (breaks3, bounds3) || Pieces(pc) is not var (breaks2, bounds2)
@@ -185,7 +185,7 @@ internal static class EdgeGaps
             plan[i] = (a, b, (int)steps, m);
         }
 
-        Transform3D tc = cl.Transformation, ts = placed.Transformation;
+        Transform3D tc = cl.Transform, ts = placed.Transform;
         double most = 0, scale = 1, slack = 0;
         foreach (var (a, b, n, m) in plan)
         {
@@ -255,7 +255,7 @@ internal static class EdgeGaps
                     b.SetNotPeriodic();
                 }
 
-                return Spans([.. b.Poles.Select(p => new[] { p.X, p.Y, p.Z })], b.KnotSequence, b.Degree, false);
+                return Spans([.. b.ControlPoints.Select(p => new[] { p.X, p.Y, p.Z })], b.KnotSequence, b.Degree, false);
             default:
                 return null;
         }
@@ -277,7 +277,7 @@ internal static class EdgeGaps
                     b.SetNotPeriodic();
                 }
 
-                return Spans([.. b.Poles.Select(p => new[] { p.X, p.Y })], b.KnotSequence, b.Degree, true);
+                return Spans([.. b.ControlPoints.Select(p => new[] { p.X, p.Y })], b.KnotSequence, b.Degree, true);
             default:
                 return null;
         }
@@ -363,8 +363,8 @@ internal static class EdgeGaps
     private static double FurthestV(Curve2D pcurve, double first, double last) => pcurve switch
     {
         LineCurve2D line => Math.Max(Math.Abs(line.Value(first).Y), Math.Abs(line.Value(last).Y)),
-        CircleCurve2D circle => Math.Abs(circle.Location.Y) + circle.Radius,
-        BSplineCurve2D b => b.Poles.Max(p => Math.Abs(p.Y)),
+        CircleCurve2D circle => Math.Abs(circle.Origin.Y) + circle.Radius,
+        BSplineCurve2D b => b.ControlPoints.Max(p => Math.Abs(p.Y)),
         _ => double.PositiveInfinity,
     };
 
@@ -373,7 +373,7 @@ internal static class EdgeGaps
     private static (double Lo, double Hi) URange(Curve2D pcurve, double first, double last) => pcurve switch
     {
         LineCurve2D line => (Math.Min(line.Value(first).X, line.Value(last).X), Math.Max(line.Value(first).X, line.Value(last).X)),
-        CircleCurve2D circle => (circle.Location.X - circle.Radius, circle.Location.X + circle.Radius),
+        CircleCurve2D circle => (circle.Origin.X - circle.Radius, circle.Origin.X + circle.Radius),
         BSplineCurve2D b => SpanHull(b, first, last),
         _ => (double.NegativeInfinity, double.PositiveInfinity),
     };
@@ -385,11 +385,11 @@ internal static class EdgeGaps
     {
         if (b.IsPeriodic)
         {
-            return (b.Poles.Min(p => p.X), b.Poles.Max(p => p.X));
+            return (b.ControlPoints.Min(p => p.X), b.ControlPoints.Max(p => p.X));
         }
 
         IReadOnlyList<double> flat = b.KnotSequence;
-        IReadOnlyList<Point2D> poles = b.Poles;
+        IReadOnlyList<Point2D> poles = b.ControlPoints;
         int p = b.Degree, n = poles.Count;
         double lo = double.PositiveInfinity, hi = double.NegativeInfinity;
         for (int k = p; k < n; k++)
@@ -445,7 +445,7 @@ internal static class EdgeGaps
     // Bounds on a non-rational B-spline surface's derivatives, from its poles' differences along u, along v and both
     private static (double U, double V, double UU, double UV, double VV) SurfaceDerivatives(BSplineSurface b)
     {
-        Grid<Point3D> g = b.Poles;
+        Grid<Point3D> g = b.ControlPoints;
         IReadOnlyList<double> fu = b.UKnotSequence, fv = b.VKnotSequence;
         int nu = g.RowCount, nv = g.ColumnCount, p = b.UDegree, q = b.VDegree;
         List<double[]> Row(int j) => [.. Enumerable.Range(0, nu).Select(i => new[] { g[i, j].X, g[i, j].Y, g[i, j].Z })];

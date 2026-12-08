@@ -110,7 +110,7 @@ public class Adaptor2d_OffsetCurveFormsTests
     {
         Assert.Equal(3.0, new OffsetCurveAdaptor2D(new CurveAdaptor2D(new EllipseCurve2D(new Ellipse2D(XY, 5, 3))), 0).Ellipse().MinorRadius);
         Assert.Equal(3.0, new OffsetCurveAdaptor2D(new CurveAdaptor2D(new HyperbolaCurve2D(new Hyperbola2D(XY, 5, 3)), -1, 1), 0).Hyperbola().MinorRadius);
-        Assert.Equal(2.0, new OffsetCurveAdaptor2D(new CurveAdaptor2D(new ParabolaCurve2D(new Parabola2D(XY, 2)), -1, 1), 0).Parabola().Focal);
+        Assert.Equal(2.0, new OffsetCurveAdaptor2D(new CurveAdaptor2D(new ParabolaCurve2D(new Parabola2D(XY, 2)), -1, 1), 0).Parabola().FocalLength);
 
         BSplineCurve2D aSpline = TwoSpans();
         OffsetCurveAdaptor2D aZero = new(new CurveAdaptor2D(aSpline), 0);

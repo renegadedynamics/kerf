@@ -38,7 +38,7 @@ public class PlacementProductTests
             {
                 0 => result * item.Inverted(),
                 1 => item * result,
-                2 => result * item.Powered(random.Next(1, 3)),
+                2 => result * item.Power(random.Next(1, 3)),
                 _ => result * item,
             };
         }
@@ -62,8 +62,8 @@ public class PlacementProductTests
             }
 
             Placement product = left * right;
-            Assert.True(product.Transformation == Placement.ProductTransformation(left, right), $"round {round}");
-            Assert.True(left.Predivided(right).Transformation == Placement.ProductTransformation(right.Inverted(), left), $"round {round}, predivided");
+            Assert.True(product.Transform == Placement.ProductTransformation(left, right), $"round {round}");
+            Assert.True(left.LeftDivided(right).Transform == Placement.ProductTransformation(right.Inverted(), left), $"round {round}, predivided");
             if (product.IsIdentity && !left.IsIdentity)
             {
                 cancelled++;
@@ -88,7 +88,7 @@ public class PlacementProductTests
                 right *= new Placement(datums[i % 2]);
             }
 
-            Assert.True((left * right).Transformation == Placement.ProductTransformation(left, right), $"length {length}");
+            Assert.True((left * right).Transform == Placement.ProductTransformation(left, right), $"length {length}");
         }
     }
 }

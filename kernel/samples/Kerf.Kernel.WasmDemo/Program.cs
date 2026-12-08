@@ -38,7 +38,7 @@ namespace Kerf.Kernel.WasmDemo
         private static ShapeMesh Last => theLast?.Mesh ?? throw new InvalidOperationException("Nothing meshed yet.");
 
         [JSExport]
-        public static byte[] Positions() => MemoryMarshal.AsBytes(Last.Positions.Span).ToArray();
+        public static byte[] Positions() => MemoryMarshal.AsBytes(Last.NodePositions.Span).ToArray();
 
         [JSExport]
         public static byte[] Normals() => MemoryMarshal.AsBytes(Last.Normals.Span).ToArray();
@@ -62,7 +62,7 @@ namespace Kerf.Kernel.WasmDemo
         }
 
         [JSExport]
-        public static byte[] Points() => MemoryMarshal.AsBytes(Last.EdgePoints.Span).ToArray();
+        public static byte[] Points() => MemoryMarshal.AsBytes(Last.EdgePositions.Span).ToArray();
 
         /// <summary>Each edge's first point, then the total.</summary>
         [JSExport]

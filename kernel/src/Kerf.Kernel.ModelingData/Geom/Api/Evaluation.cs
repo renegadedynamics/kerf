@@ -26,12 +26,12 @@ public abstract partial class Curve3D
         _ => CurveKind.OtherCurve,
     };
 
-    /// <summary>The point at parameter <paramref name="u"/>.</summary>
-    public Point3D Evaluate(double u) => EvalD0(u);
+    /// <summary>The point at parameter <paramref name="parameter"/>.</summary>
+    public Point3D Evaluate(double parameter) => EvalD0(parameter);
 
-    /// <summary>The length of the curve between two parameters: never negative, whichever of <paramref name="u1"/> and
-    /// <paramref name="u2"/> comes first (OCCT's <c>GCPnts_AbscissaPoint::Length</c>).</summary>
-    public double LengthBetween(double u1, double u2) => Topology.CurveMeasures.Length(new Engine.Geometry.Adaptors.CurveAdaptor(this), u1, u2);
+    /// <summary>The length of the curve between two parameters: never negative, whichever of <paramref name="start"/> and
+    /// <paramref name="end"/> comes first (OCCT's <c>GCPnts_AbscissaPoint::Length</c>).</summary>
+    public double LengthBetween(double start, double end) => Topology.CurveMeasures.Length(new Engine.Geometry.Adaptors.CurveAdaptor(this), start, end);
 
     /// <summary>
     /// The parameter <paramref name="length"/> along the curve from the parameter <paramref name="from"/> (backwards for a
@@ -46,27 +46,27 @@ public abstract partial class Curve3D
     /// its end came back within it, where the extension of a spline turns back.</exception>
     public double ParameterAtLength(double length, double from) => Topology.CurveMeasures.ParameterAtLength(new Engine.Geometry.Adaptors.CurveAdaptor(this), length, from);
 
-    /// <summary>The point and the derivatives up to <paramref name="order"/> (0 to 3) at parameter <paramref name="u"/>.</summary>
+    /// <summary>The point and the derivatives up to <paramref name="order"/> (0 to 3) at parameter <paramref name="parameter"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="order"/> is not 0 to 3.</exception>
-    public CurveDerivatives Derivatives(double u, int order)
+    public CurveDerivatives Derivatives(double parameter, int order)
     {
         switch (order)
         {
             case 0:
-                return new CurveDerivatives(0, EvalD0(u));
+                return new CurveDerivatives(0, EvalD0(parameter));
             case 1:
             {
-                ResD1 r = EvalD1(u);
+                ResD1 r = EvalD1(parameter);
                 return new CurveDerivatives(1, r.Point, r.D1);
             }
             case 2:
             {
-                ResD2 r = EvalD2(u);
+                ResD2 r = EvalD2(parameter);
                 return new CurveDerivatives(2, r.Point, r.D1, r.D2);
             }
             case 3:
             {
-                ResD3 r = EvalD3(u);
+                ResD3 r = EvalD3(parameter);
                 return new CurveDerivatives(3, r.Point, r.D1, r.D2, r.D3);
             }
             default:
@@ -74,12 +74,12 @@ public abstract partial class Curve3D
         }
     }
 
-    /// <summary>The <paramref name="n"/>th derivative at parameter <paramref name="u"/>.</summary>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="n"/> is less than 1.</exception>
-    public Vector3D DerivativeN(double u, int n)
+    /// <summary>The <paramref name="order"/>th derivative at parameter <paramref name="parameter"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="order"/> is less than 1.</exception>
+    public Vector3D Derivative(double parameter, int order)
     {
-        KernelArgumentOutOfRangeException.ThrowIfLessThan(n, 1);
-        return EvalDN(u, n);
+        KernelArgumentOutOfRangeException.ThrowIfLessThan(order, 1);
+        return EvalDN(parameter, order);
     }
 }
 
@@ -104,30 +104,30 @@ public abstract partial class Curve2D
         _ => CurveKind.OtherCurve,
     };
 
-    /// <summary>The point at parameter <paramref name="u"/>.</summary>
-    public Point2D Evaluate(double u) => EvalD0(u);
+    /// <summary>The point at parameter <paramref name="parameter"/>.</summary>
+    public Point2D Evaluate(double parameter) => EvalD0(parameter);
 
-    /// <summary>The point and the derivatives up to <paramref name="order"/> (0 to 3) at parameter <paramref name="u"/>.</summary>
+    /// <summary>The point and the derivatives up to <paramref name="order"/> (0 to 3) at parameter <paramref name="parameter"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="order"/> is not 0 to 3.</exception>
-    public CurveDerivatives2D Derivatives(double u, int order)
+    public CurveDerivatives2D Derivatives(double parameter, int order)
     {
         switch (order)
         {
             case 0:
-                return new CurveDerivatives2D(0, EvalD0(u));
+                return new CurveDerivatives2D(0, EvalD0(parameter));
             case 1:
             {
-                ResD1 r = EvalD1(u);
+                ResD1 r = EvalD1(parameter);
                 return new CurveDerivatives2D(1, r.Point, r.D1);
             }
             case 2:
             {
-                ResD2 r = EvalD2(u);
+                ResD2 r = EvalD2(parameter);
                 return new CurveDerivatives2D(2, r.Point, r.D1, r.D2);
             }
             case 3:
             {
-                ResD3 r = EvalD3(u);
+                ResD3 r = EvalD3(parameter);
                 return new CurveDerivatives2D(3, r.Point, r.D1, r.D2, r.D3);
             }
             default:
@@ -135,12 +135,12 @@ public abstract partial class Curve2D
         }
     }
 
-    /// <summary>The <paramref name="n"/>th derivative at parameter <paramref name="u"/>.</summary>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="n"/> is less than 1.</exception>
-    public Vector2D DerivativeN(double u, int n)
+    /// <summary>The <paramref name="order"/>th derivative at parameter <paramref name="parameter"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="order"/> is less than 1.</exception>
+    public Vector2D Derivative(double parameter, int order)
     {
-        KernelArgumentOutOfRangeException.ThrowIfLessThan(n, 1);
-        return EvalDN(u, n);
+        KernelArgumentOutOfRangeException.ThrowIfLessThan(order, 1);
+        return EvalDN(parameter, order);
     }
 }
 
@@ -208,7 +208,7 @@ public abstract partial class Surface
     /// <summary>The derivative of order <paramref name="uOrder"/> in U and <paramref name="vOrder"/> in V at (<paramref name="u"/>,
     /// <paramref name="v"/>).</summary>
     /// <exception cref="ArgumentOutOfRangeException">An order is negative, or both are zero.</exception>
-    public Vector3D DerivativeN(double u, double v, int uOrder, int vOrder)
+    public Vector3D Derivative(double u, double v, int uOrder, int vOrder)
     {
         KernelArgumentOutOfRangeException.ThrowIfNegative(uOrder);
         KernelArgumentOutOfRangeException.ThrowIfNegative(vOrder);

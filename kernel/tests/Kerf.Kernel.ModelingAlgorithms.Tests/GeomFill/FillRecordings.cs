@@ -119,12 +119,12 @@ internal static class FillRecordings
             theW.Put("srf:null");
             return;
         }
-        theW.Put("sdeg:" + Int(theS.UDegree) + "," + Int(theS.VDegree) + "," + Int(theS.UPoleCount) + ","
-                 + Int(theS.VPoleCount) + "," + (theS.IsURational ? "1" : "0") + (theS.IsVRational ? "1" : "0"));
+        theW.Put("sdeg:" + Int(theS.UDegree) + "," + Int(theS.VDegree) + "," + Int(theS.UControlPointCount) + ","
+                 + Int(theS.VControlPointCount) + "," + (theS.IsURational ? "1" : "0") + (theS.IsVRational ? "1" : "0"));
         Digest aP = new(), aW = new();
-        for (int i = 1; i <= theS.UPoleCount; i++)
+        for (int i = 1; i <= theS.UControlPointCount; i++)
         {
-            for (int j = 1; j <= theS.VPoleCount; j++)
+            for (int j = 1; j <= theS.VControlPointCount; j++)
             {
                 aP.Add(theS.Pole(i, j));
                 aW.Add(theS.Weight(i, j));
@@ -166,9 +166,9 @@ internal static class FillRecordings
         theW.Put("sdeg:" + Int(theS.UDegree) + "," + Int(theS.VDegree) + "," + (theS.IsURational ? "1" : "0")
                  + (theS.IsVRational ? "1" : "0"));
         Digest aP = new(), aW = new();
-        for (int i = 1; i <= theS.UPoleCount; i++)
+        for (int i = 1; i <= theS.UControlPointCount; i++)
         {
-            for (int j = 1; j <= theS.VPoleCount; j++)
+            for (int j = 1; j <= theS.VControlPointCount; j++)
             {
                 aP.Add(theS.Pole(i, j));
                 aW.Add(theS.Weight(i, j));
@@ -473,10 +473,10 @@ internal static class FillRecordings
         {
             Curve3D anIso = theSide switch
             {
-                0 => theS.VIso(0.0),
-                1 => theS.UIso(1.0),
-                2 => theS.VIso(1.0),
-                _ => theS.UIso(0.0),
+                0 => theS.VIsoCurve(0.0),
+                1 => theS.UIsoCurve(1.0),
+                2 => theS.VIsoCurve(1.0),
+                _ => theS.UIsoCurve(0.0),
             };
             return new SimpleBound(new CurveAdaptor(anIso), theTol3d, theTolAng);
         }

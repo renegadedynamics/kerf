@@ -161,7 +161,7 @@ public class ChFi2d_NativeTests(ITestOutputHelper theOutput)
 
     private static string Desc(in Edge theE)
     {
-        if (theE.IsNull)
+        if (theE.IsDefault)
         {
             return "null";
         }
@@ -175,8 +175,8 @@ public class ChFi2d_NativeTests(ITestOutputHelper theOutput)
         s += theE.Orientation == Orientation.Forward ? ",F"
            : theE.Orientation == Orientation.Reversed ? ",R" : ",O";
         Exploration.Vertices(theE, out Vertex aV1, out Vertex aV2);
-        s += "," + (aV1.IsNull ? "nv" : Hex(Tool.Pnt(aV1)));
-        s += "," + (aV2.IsNull ? "nv" : Hex(Tool.Pnt(aV2)));
+        s += "," + (aV1.IsDefault ? "nv" : Hex(Tool.Pnt(aV1)));
+        s += "," + (aV2.IsDefault ? "nv" : Hex(Tool.Pnt(aV2)));
         return s;
     }
 
@@ -240,7 +240,7 @@ public class ChFi2d_NativeTests(ITestOutputHelper theOutput)
         {
             aOut.Add("edges:" + ExcName(e));
         }
-        if (anE1.IsNull || anE2.IsNull)
+        if (anE1.IsDefault || anE2.IsDefault)
         {
             aOut.Add("edges:0");
             return aOut;

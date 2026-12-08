@@ -10,7 +10,7 @@ using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using Kerf.Kernel.TestHarness;
 using static Kerf.Engine.Booleans.Operation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepAlgoAPI;
 
@@ -51,7 +51,7 @@ public class BRepAlgoAPI_ShellTests
         return true;
     }
 
-    private static HashSet<TShape> TShapes(in Shape theShape, ShapeType theType)
+    private static HashSet<TShape> TShapes(in Shape theShape, ShapeKind theType)
     {
         HashSet<TShape> aSet = new(ReferenceEqualityComparer.Instance);
         for (Explorer anExp = new(theShape, theType); anExp.More(); anExp.Next())
@@ -74,12 +74,12 @@ public class BRepAlgoAPI_ShellTests
         Shape anInternal = aFuse.InternalShape();
         Assert.False(anInternal.TShape()!.IsFrozen); // the internal read doesn't publish
         Shape aResult = aFuse.Shape();
-        Assert.Equal(ShapeType.Compound, aResult.Type);
+        Assert.Equal(ShapeKind.Compound, aResult.Type);
         Assert.True(AllFrozen(aResult));
 
         // the result shares every argument sub-shape (nothing split)
-        Assert.True(TShapes(aResult, ShapeType.Face).SetEquals(TShapes(a, ShapeType.Face).Concat(TShapes(b, ShapeType.Face))));
-        Assert.Equal(2, TShapes(aResult, ShapeType.Solid).Count);
+        Assert.True(TShapes(aResult, ShapeKind.Face).SetEquals(TShapes(a, ShapeKind.Face).Concat(TShapes(b, ShapeKind.Face))));
+        Assert.Equal(2, TShapes(aResult, ShapeKind.Solid).Count);
 
         sa.AssertUnchanged(a);
         sb.AssertUnchanged(b);
@@ -96,9 +96,9 @@ public class BRepAlgoAPI_ShellTests
         var aCut = new Cut(a, b);
         Assert.True(aCut.IsDone);
         Shape aResult = aCut.Shape();
-        Assert.Equal(TShapes(a, ShapeType.Solid), TShapes(aResult, ShapeType.Solid));
+        Assert.Equal(TShapes(a, ShapeKind.Solid), TShapes(aResult, ShapeKind.Solid));
         Assert.True(aCut.IsDeleted(b));
-        for (Explorer anExp = new(b, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(b, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.True(aCut.IsDeleted(anExp.Current()));
         }
@@ -122,7 +122,7 @@ public class BRepAlgoAPI_ShellTests
         var aCut = new Cut(a, b, aFiller, false);
         Assert.Equal(Operation.CUT21, aCut.Operation());
         Assert.True(aCut.IsDone);
-        Assert.Equal(TShapes(b, ShapeType.Solid), TShapes(aCut.Shape(), ShapeType.Solid));
+        Assert.Equal(TShapes(b, ShapeKind.Solid), TShapes(aCut.Shape(), ShapeKind.Solid));
         Assert.True(aCut.IsDeleted(a));
     }
 
@@ -132,7 +132,7 @@ public class BRepAlgoAPI_ShellTests
         var aCommon = new Common(Box(0), Box(5));
         Assert.True(aCommon.IsDone);
         Shape aResult = aCommon.Shape();
-        Assert.Equal(ShapeType.Compound, aResult.Type);
+        Assert.Equal(ShapeKind.Compound, aResult.Type);
         Assert.False(new Iterator(aResult).More());
     }
 
@@ -192,7 +192,7 @@ public class BRepAlgoAPI_ShellTests
         aGF.SetArguments(List(Box(0), Box(5)));
         aGF.Build();
         Assert.True(aGF.IsDone);
-        Assert.Equal(2, TShapes(aGF.Shape(), ShapeType.Solid).Count);
+        Assert.Equal(2, TShapes(aGF.Shape(), ShapeKind.Solid).Count);
 
         // OCCT's BOPAlgo_Builder::CheckData wants two arguments
         var aGF1 = new BuilderAlgo();
@@ -209,7 +209,7 @@ public class BRepAlgoAPI_ShellTests
         aBOP.SetArguments(List(Box(0)));
         aBOP.Build();
         Assert.True(aBOP.HasError(typeof(AlertTooFewArguments)));
-        Assert.True(aBOP.Shape().IsNull); // OCCT's BRepAlgoAPI_Algo::Shape() doesn't check IsDone
+        Assert.True(aBOP.Shape().IsDefault); // OCCT's BRepAlgoAPI_Algo::Shape() doesn't check IsDone
 
         aBOP.SetTools(List(Box(5)));
         aBOP.Build();
@@ -237,13 +237,13 @@ public class BRepAlgoAPI_ShellTests
         Shape aResult = aFuse.Shape();
         Assert.True(AllFrozen(aResult));
         Assert.Equal(1.5, Volume(aResult), 1e-9);
-        Assert.Single(TShapes(aResult, ShapeType.Solid));
+        Assert.Single(TShapes(aResult, ShapeKind.Solid));
         // the frozen arguments are worked on non-destructively: unchanged
         sa.AssertUnchanged(a);
         sb.AssertUnchanged(b);
         // faces crossing the other box are split (modified); a's face inside b is deleted. As in OCCT, the fused
         // solid is built by BOPAlgo_BOP::BuildSolid, not an image of an argument solid, so no solid is "modified"
-        Assert.Empty(aFuse.Modified(new Explorer(a, ShapeType.Solid).Current()));
+        Assert.Empty(aFuse.Modified(new Explorer(a, ShapeKind.Solid).Current()));
         Assert.True(aFuse.HasModified);
         Assert.True(aFuse.HasDeleted);
     }
@@ -266,7 +266,7 @@ public class BRepAlgoAPI_ShellTests
         aSplitter.SetTools(List(b));
         aSplitter.Build();
         Assert.True(aSplitter.IsDone);
-        Assert.Equal(TShapes(a, ShapeType.Solid), TShapes(aSplitter.Shape(), ShapeType.Solid));
+        Assert.Equal(TShapes(a, ShapeKind.Solid), TShapes(aSplitter.Shape(), ShapeKind.Solid));
         Assert.True(aSplitter.IsDeleted(b));
 
         var aNone = new SplitterOperation();
@@ -288,20 +288,20 @@ public class BRepAlgoAPI_ShellTests
 
         // a plane becomes an unbounded face; one far from the box doesn't interfere, one through it does
         var s2 = new SectionOperation(a, aFar);
-        Assert.Equal(ShapeType.Face, s2.Shape2().Type);
+        Assert.Equal(ShapeKind.Face, s2.Shape2().Type);
         Assert.True(s2.IsDone);
         Assert.False(new Iterator(s2.Shape()).More());
 
         var s2b = new SectionOperation(a, new Plane3D(new Point3D(0, 0, 0.5), new Direction3D(0, 0, 1)));
         Assert.True(s2b.IsDone);
-        Assert.Equal(4, TShapes(s2b.Shape(), ShapeType.Edge).Count);
+        Assert.Equal(4, TShapes(s2b.Shape(), ShapeKind.Edge).Count);
 
         var s3 = new SectionOperation(new PlaneSurface(aFar), a);
-        Assert.Equal(ShapeType.Face, s3.Shape1().Type);
+        Assert.Equal(ShapeKind.Face, s3.Shape1().Type);
         Assert.True(s3.IsDone);
 
         var s4 = new SectionOperation(new PlaneSurface(aFar), new PlaneSurface(new Plane3D(new Point3D(), new Direction3D(1, 0, 0))), false);
-        Assert.Equal(ShapeType.Face, s4.Shape1().Type);
+        Assert.Equal(ShapeKind.Face, s4.Shape1().Type);
         Assert.False(s4.IsDone);
 
         var s5 = new SectionOperation(a, Box(5), false);
@@ -314,7 +314,7 @@ public class BRepAlgoAPI_ShellTests
         s5.Build();
         Assert.True(s5.IsDone);
         Assert.False(s5.HasAncestorFaceOn1(new Shape(), out Shape aF));
-        Assert.True(aF.IsNull);
+        Assert.True(aF.IsDefault);
     }
 
     [Fact]
@@ -322,7 +322,7 @@ public class BRepAlgoAPI_ShellTests
     {
         AlgoApiOptions o = new();
         Assert.Equal(global::Kerf.Engine.Foundation.Precision.Confusion(), o.FuzzyValue);
-        Assert.Equal(global::Kerf.Booleans.GlueMode.Off, o.Glue);
+        Assert.Equal(global::Kerf.Booleans.CoincidentFaces.None, o.Glue);
         Assert.False(o.UseOBB);
         Assert.True(o.CheckInverted);
         Assert.False(o.RunParallel);
@@ -344,7 +344,7 @@ public class BRepAlgoAPI_ShellTests
         Dictionary<AlgoApiOptions, int> aCache = new() { [p] = 1 };
         Assert.Equal(1, aCache[q]);
         Assert.Contains("FuzzyValue=1E-05", p.ToString());
-        Assert.False(new AlgoApiOptions { Glue = global::Kerf.Booleans.GlueMode.Full }.Equals(o));
+        Assert.False(new AlgoApiOptions { Glue = global::Kerf.Booleans.CoincidentFaces.Full }.Equals(o));
     }
 
     [Fact]
@@ -362,11 +362,11 @@ public class BRepAlgoAPI_ShellTests
         Assert.False(aHistory.IsRemoved(a));
 
         Shape aFuse = Kerf.Engine.Booleans.Api.BRepAlgoApi.Fuse([Box(0)], [Box(5)], new AlgoApiOptions { RunParallel = true });
-        Assert.Equal(2, TShapes(aFuse, ShapeType.Solid).Count);
+        Assert.Equal(2, TShapes(aFuse, ShapeKind.Solid).Count);
         Shape aCommon = Kerf.Engine.Booleans.Api.BRepAlgoApi.Common([Box(0)], [Box(5)], new AlgoApiOptions());
         Assert.False(new Iterator(aCommon).More());
         Shape aSplit = Kerf.Engine.Booleans.Api.BRepAlgoApi.Split([a], [b], new AlgoApiOptions(), out History aSplitHistory);
-        Assert.Equal(TShapes(a, ShapeType.Solid), TShapes(aSplit, ShapeType.Solid));
+        Assert.Equal(TShapes(a, ShapeKind.Solid), TShapes(aSplit, ShapeKind.Solid));
         Assert.True(aSplitHistory.IsRemoved(b));
         Shape aSection = Kerf.Engine.Booleans.Api.BRepAlgoApi.Section([a], [b], new AlgoApiOptions(), new SectionAttribute(true, true, true));
         Assert.False(new Iterator(aSection).More());
@@ -428,8 +428,8 @@ public class BRepAlgoAPI_ShellTests
         Assert.True(aFuse.UseOBB());
         aFuse.SetRunParallel(true);
         Assert.True(aFuse.RunParallel());
-        aFuse.SetGlue(global::Kerf.Booleans.GlueMode.Shift);
-        Assert.Equal(global::Kerf.Booleans.GlueMode.Shift, aFuse.Glue());
+        aFuse.SetGlue(global::Kerf.Booleans.CoincidentFaces.Partial);
+        Assert.Equal(global::Kerf.Booleans.CoincidentFaces.Partial, aFuse.Glue());
         aFuse.SetNonDestructive(true);
         Assert.True(aFuse.NonDestructive());
         aFuse.SetCheckInverted(false);

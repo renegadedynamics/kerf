@@ -19,7 +19,7 @@ public class OffsetFeatureTests
     public void A_box_offset_outwards_grows_with_its_history()
     {
         Solid box = Solid.Box(10, 10, 10).Value;
-        Built<Shape> grown = box.Offset(1, new OffsetOptions { Join = JoinKind.Intersection }).Value;
+        ShapeWithHistory<Shape> grown = box.Offset(1, new OffsetOptions { Join = JoinKind.Intersection }).Value;
         Assert.Equal(11, MaxX(grown.Shape), 6);
         Assert.Equal(6, grown.Shape.AllFaces().Length);
         Assert.Single(grown.History.Generated(box.AllFaces()[0]));
@@ -30,7 +30,7 @@ public class OffsetFeatureTests
     public void A_hollow_box_has_an_opening_and_walls()
     {
         Solid box = Solid.Box(10, 10, 10).Value;
-        Built<Solid> shelled = box.Hollow([Top(box)], -1).Value;
+        ShapeWithHistory<Solid> shelled = box.Hollow([Top(box)], -1).Value;
         Assert.Equal(11, shelled.Shape.AllFaces().Length);
         Assert.NotEmpty(shelled.History.Generated(box.AllFaces()[0]));
         KernelAssert.Throws<ArgumentException>(() => box.Hollow([Face.FromWire(ConstructionTests.Square(1, 50)).Value], -1));
@@ -49,7 +49,7 @@ public class OffsetFeatureTests
     public void A_face_thickens_into_a_solid_and_a_wire_offsets_in_its_plane()
     {
         Face square = Face.FromWire(ConstructionTests.Square(10)).Value;
-        Built<Solid> slab = square.Thicken(2).Value;
+        ShapeWithHistory<Solid> slab = square.Thicken(2).Value;
         Assert.Equal(6, slab.Shape.AllFaces().Length);
         Shape outline = square.Offset2D(1, new Offset2DOptions { Join = JoinKind.Intersection }).Value.Shape;
         Assert.Equal(11, MaxX(outline), 6);
@@ -71,7 +71,7 @@ public class OffsetFeatureTests
         Solid box = Solid.Box(10, 10, 10).Value;
         Face side = box.AllFaces().First(f => f.AllVertices().All(v => Math.Abs(v.Point.X) < 1e-9));
         var basePlane = new Plane3D(Point3D.Origin, Direction3D.UnitZ);
-        Built<Shape> drafted = box.Draft([side], Direction3D.UnitZ, 5 * Math.PI / 180, basePlane).Value;
+        ShapeWithHistory<Shape> drafted = box.Draft([side], Direction3D.UnitZ, 5 * Math.PI / 180, basePlane).Value;
         Assert.Equal(6, drafted.Shape.AllFaces().Length);
         Assert.Single(drafted.History.Generated(side));
         Assert.Contains(drafted.Shape.AllVertices(), v => Math.Abs(Math.Abs(v.Point.X) - 10 * Math.Tan(5 * Math.PI / 180)) < 1e-6);
@@ -79,7 +79,7 @@ public class OffsetFeatureTests
         Face top = Top(box);
         var cant = box.Draft([top], Direction3D.UnitZ, 5 * Math.PI / 180, basePlane);
         Assert.False(cant.IsSuccess);
-        Assert.Equal(FeatureOperations.DraftFaceFailed, cant.Error!.Code);
+        Assert.Equal(FeatureDiagnostics.DraftFaceFailed, cant.Error!.Code);
     }
 
     [Fact]
@@ -91,7 +91,7 @@ public class OffsetFeatureTests
         Face side = box.AllFaces().First(f => f.AllVertices().All(v => Math.Abs(v.Point.X) < 1e-9));
         var tooFar = box.Draft([side], Direction3D.UnitZ, 60 * Math.PI / 180, new Plane3D(Point3D.Origin, Direction3D.UnitZ));
         Assert.True(tooFar.IsFailure);
-        Assert.Equal(FeatureOperations.DraftFaceFailed, tooFar.Error!.Code);
+        Assert.Equal(FeatureDiagnostics.DraftFaceFailed, tooFar.Error!.Code);
         Assert.Equal("The draft couldn't be built: where a drafted face meets a face beside it, the new edge between them couldn't be computed. This "
                      + "happens most often when the angle tilts a face so far that it would reach a face of the shape across from it; a smaller angle, or "
                      + "a neutral plane about which the faces are drafted less far, may build.", tooFar.Error.Message);
@@ -104,12 +104,12 @@ public class OffsetFeatureTests
         Solid box = Solid.Box(10, 10, 10).Value;
         Face top = Top(box);
         Face profile = Face.FromWire(Wire.Polygon([new(3, 3, 10), new(6, 3, 10), new(6, 6, 10), new(3, 6, 10)], closed: true).Value).Value;
-        Built<Shape> boss = box.ExtrudeUntil(profile, top, 0, new ExtrudeUntilOptions { Until = ExtrudeLimit.Height, Height = 5 }).Value;
+        ShapeWithHistory<Shape> boss = box.ExtrudeUntil(profile, top, 0, new ExtrudeUntilOptions { Until = ExtrudeExtent.Height, Height = 5 }).Value;
         Assert.Equal(15, boss.Shape.AllVertices().Max(v => v.Point.Z), 6);
-        KernelAssert.Throws<ArgumentException>(() => box.ExtrudeUntil(profile, top, 0, new ExtrudeUntilOptions { Until = ExtrudeLimit.Face }));
+        KernelAssert.Throws<ArgumentException>(() => box.ExtrudeUntil(profile, top, 0, new ExtrudeUntilOptions { Until = ExtrudeExtent.Face }));
 
         Edge across = Edge.Line(new(5, 0, 10), new(5, 10, 10)).Value;
-        Built<Shape> split = box.SplitFaces([(top, (Shape)across)]).Value;
+        ShapeWithHistory<Shape> split = box.SplitFaces([(top, (Shape)across)]).Value;
         Assert.Equal(7, split.Shape.AllFaces().Length);
         Assert.Equal(2, split.History.Modified(top).Count);
     }

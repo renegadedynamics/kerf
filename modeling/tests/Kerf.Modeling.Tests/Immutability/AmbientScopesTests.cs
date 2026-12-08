@@ -12,7 +12,7 @@ public class AmbientScopesTests
 {
     // A Boolean the clean changes: two boxes side by side fused, 6 faces cleaned, 10 not; it always cleans now that the
     // switch that skipped the clean is gone (decision 2836)
-    private static int FusedFaces() => (new Box(10, 10, 10) + new Pos(10, 0, 0) * new Box(10, 10, 10)).Faces().Count;
+    private static int FusedFaces() => (new Box(10, 10, 10) + new Translation(10, 0, 0) * new Box(10, 10, 10)).Faces().Count;
 
     private static void Warn(string message) => Warnings.Note(new DiagnosticCode("test.warning"), message);
 
@@ -35,7 +35,7 @@ public class AmbientScopesTests
                 Warn("mine");
                 try
                 {
-                    _ = new Box(1, 1, 1) + new Pos(1, 0, 0) * new Box(1, 1, 1);
+                    _ = new Box(1, 1, 1) + new Translation(1, 0, 0) * new Box(1, 1, 1);
                 }
                 catch (OperationCanceledException e)
                 {

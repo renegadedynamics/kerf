@@ -19,7 +19,7 @@ using Kerf.Topology;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.TestHarness;
 
@@ -52,7 +52,7 @@ internal sealed class CanonicalOptions
 internal sealed class CanonicalComparison
 {
     /// <summary>The number of unique sub-shapes (TShape and location) of each type: native, port.</summary>
-    public SortedDictionary<ShapeType, (int Native, int Port)> Counts { get; } = new();
+    public SortedDictionary<ShapeKind, (int Native, int Port)> Counts { get; } = new();
 
     /// <summary>Sub-shapes with no match on the other side: type, key description, count native, count port.</summary>
     public List<string> Unmatched { get; } = [];
@@ -83,7 +83,7 @@ internal sealed class CanonicalComparison
             return "canonically identical";
         }
         var aText = new StringBuilder("canonically different:");
-        foreach ((ShapeType aType, (int aNative, int aPort)) in Counts)
+        foreach ((ShapeKind aType, (int aNative, int aPort)) in Counts)
         {
             if (aNative != aPort)
             {
@@ -153,7 +153,7 @@ internal sealed class CanonicalKeys
                                       Func<Vertex, string?>? theVertexKeyOverride = null)
     {
         var aKeys = new CanonicalKeys(theCheckOrientation, theVertexKeyOverride);
-        if (!theShape.IsNull)
+        if (!theShape.IsDefault)
         {
             aKeys.Key(theShape);
         }
@@ -170,12 +170,12 @@ internal sealed class CanonicalKeys
         string aDescription;
         string aText = theShape.Type switch
         {
-            ShapeType.Vertex => VertexText(ShapeCasts.Vertex(theShape), out aDescription),
-            ShapeType.Edge => EdgeText(ShapeCasts.Edge(theShape), out aDescription),
-            ShapeType.Face => FaceText(ShapeCasts.Face(theShape), out aDescription),
+            ShapeKind.Vertex => VertexText(ShapeCasts.Vertex(theShape), out aDescription),
+            ShapeKind.Edge => EdgeText(ShapeCasts.Edge(theShape), out aDescription),
+            ShapeKind.Face => FaceText(ShapeCasts.Face(theShape), out aDescription),
             _ => ContainerText(theShape, out aDescription),
         };
-        aKey = theShape.Type == ShapeType.Vertex && aText.StartsWith('#') ? aText[1..] : Hash(aText);
+        aKey = theShape.Type == ShapeKind.Vertex && aText.StartsWith('#') ? aText[1..] : Hash(aText);
         myKeys[theShape] = aKey;
         myDescriptions.TryAdd(aKey, aDescription);
         return aKey;
@@ -214,14 +214,14 @@ internal sealed class CanonicalKeys
         }
         else
         {
-            Curve3D aGlobal = aLoc.IsIdentity ? aCurve : (Curve3D)aCurve.Transformed(aLoc.Transformation);
+            Curve3D aGlobal = aLoc.IsIdentity ? aCurve : (Curve3D)aCurve.Transformed(aLoc.Transform);
             using var aWriter = new StringWriter(CultureInfo.InvariantCulture);
             CurveSet.PrintCurve(aGlobal, aWriter, true);
             aText.Append(aWriter.ToString());
             aCurveName = global::Kerf.Engine.Foundation.OcctTypeNames.Of(aCurve.GetType());
         }
         aText.Append(" range ").Append(Bits(aFirst)).Append(Bits(aLast));
-        aText.Append(" vertices ").Append(ChildKeys(theE, ShapeType.Vertex, false));
+        aText.Append(" vertices ").Append(ChildKeys(theE, ShapeKind.Vertex, false));
         theDescription = string.Create(CultureInfo.InvariantCulture, $"edge {aCurveName} [{aFirst:R}, {aLast:R}]");
         return aText.ToString();
     }
@@ -232,14 +232,14 @@ internal sealed class CanonicalKeys
         Surface? aSurface = Tool.Surface(theF, out Placement aLoc);
         if (aSurface is not null)
         {
-            Surface aGlobal = aLoc.IsIdentity ? aSurface : (Surface)aSurface.Transformed(aLoc.Transformation);
+            Surface aGlobal = aLoc.IsIdentity ? aSurface : (Surface)aSurface.Transformed(aLoc.Transform);
             using var aWriter = new StringWriter(CultureInfo.InvariantCulture);
             SurfaceSet.PrintSurface(aGlobal, aWriter, true);
             aText.Append(aWriter.ToString());
         }
         // the face's edges as a multiset of keys (each unique edge once); with orientations, its wires
         var anEdges = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(theF, ShapeType.Edge, anEdges);
+        Exploration.MapShapes(theF, ShapeKind.Edge, anEdges);
         var aKeys = new List<string>();
         for (int i = 0; i < anEdges.Count; ++i)
         {
@@ -249,7 +249,7 @@ internal sealed class CanonicalKeys
         aText.Append(" edges ").AppendJoin(',', aKeys);
         if (myCheckOrientation)
         {
-            aText.Append(" wires ").Append(ChildKeys(theF, ShapeType.Wire, true));
+            aText.Append(" wires ").Append(ChildKeys(theF, ShapeKind.Wire, true));
         }
         int aNbEdges = aKeys.Count;
         theDescription = $"face {aSurface?.GetType().Name ?? "without surface"}, {aNbEdges} edges";
@@ -269,7 +269,7 @@ internal sealed class CanonicalKeys
     }
 
     // The sorted keys of the direct children (of the given type), with their orientations if asked.
-    private string ChildKeys(Shape theS, ShapeType? theType, bool theWithOrientation)
+    private string ChildKeys(Shape theS, ShapeKind? theType, bool theWithOrientation)
     {
         var aKeys = new List<string>();
         for (var anIt = new Iterator(theS); anIt.More(); anIt.Next())
@@ -296,8 +296,8 @@ internal sealed class CanonicalKeys
 /// <summary>Compares two shapes canonically (decision 581).</summary>
 internal static class CanonicalShapeComparer
 {
-    private static readonly ShapeType[] Types =
-        [ShapeType.Vertex, ShapeType.Edge, ShapeType.Wire, ShapeType.Face, ShapeType.Shell, ShapeType.Solid, ShapeType.CompSolid, ShapeType.Compound];
+    private static readonly ShapeKind[] Types =
+        [ShapeKind.Vertex, ShapeKind.Edge, ShapeKind.Wire, ShapeKind.Face, ShapeKind.Shell, ShapeKind.Solid, ShapeKind.CompositeSolid, ShapeKind.Compound];
 
     /// <summary>Compares <paramref name="theNative"/> with <paramref name="thePort"/>.</summary>
     public static CanonicalComparison Compare(Shape theNative, Shape thePort, CanonicalOptions? theOptions = null)
@@ -309,7 +309,7 @@ internal static class CanonicalShapeComparer
         CanonicalKeys aPortKeys = CanonicalKeys.Build(thePort, anOptions.CheckOrientation,
                                                       VertexMatcher(theNative, aNativeKeys, anOptions.VertexTolerance));
 
-        foreach (ShapeType aType in Types)
+        foreach (ShapeKind aType in Types)
         {
             List<Shape> aNativeShapes = SubShapes(theNative, aType);
             List<Shape> aPortShapes = SubShapes(thePort, aType);
@@ -337,13 +337,13 @@ internal static class CanonicalShapeComparer
             }
         }
 
-        if (anOptions.CheckOrientation && !theNative.IsNull && !thePort.IsNull
+        if (anOptions.CheckOrientation && !theNative.IsDefault && !thePort.IsDefault
             && theNative.Orientation != thePort.Orientation)
         {
             aResult.OrientationDifference = $"top-level orientation: native {theNative.Orientation}, port {thePort.Orientation}";
         }
 
-        if (anOptions.CheckProperties && !theNative.IsNull && !thePort.IsNull)
+        if (anOptions.CheckProperties && !theNative.IsDefault && !thePort.IsDefault)
         {
             CompareProperties(theNative, thePort, anOptions.PropertyRelativeTolerance, aResult);
         }
@@ -363,10 +363,10 @@ internal static class CanonicalShapeComparer
     }
 
     /// <summary>The unique sub-shapes of the type (TShape and location), in TopExp.MapShapes order.</summary>
-    internal static List<Shape> SubShapes(Shape theShape, ShapeType theType)
+    internal static List<Shape> SubShapes(Shape theShape, ShapeKind theType)
     {
         var aResult = new List<Shape>();
-        if (theShape.IsNull)
+        if (theShape.IsDefault)
         {
             return aResult;
         }
@@ -401,9 +401,9 @@ internal static class CanonicalShapeComparer
         string aFlags = $"closed={B(theShape.ClosedFlag)} orientable={B(theShape.OrientableFlag)} convex={B(theShape.ConvexFlag)} infinite={B(theShape.InfiniteFlag)}";
         return theShape.Type switch
         {
-            ShapeType.Vertex => $"tol={R(Tool.Tolerance(ShapeCasts.Vertex(theShape)))} {aFlags}",
-            ShapeType.Edge => $"tol={R(Tool.Tolerance(ShapeCasts.Edge(theShape)))} degenerated={B(Tool.Degenerated(ShapeCasts.Edge(theShape)))} sameparameter={B(Tool.SameParameter(ShapeCasts.Edge(theShape)))} samerange={B(Tool.SameRange(ShapeCasts.Edge(theShape)))} {aFlags}",
-            ShapeType.Face => $"tol={R(Tool.Tolerance(ShapeCasts.Face(theShape)))} naturalrestriction={B(Tool.NaturalRestriction(ShapeCasts.Face(theShape)))} {aFlags}",
+            ShapeKind.Vertex => $"tol={R(Tool.Tolerance(ShapeCasts.Vertex(theShape)))} {aFlags}",
+            ShapeKind.Edge => $"tol={R(Tool.Tolerance(ShapeCasts.Edge(theShape)))} degenerated={B(Tool.Degenerated(ShapeCasts.Edge(theShape)))} sameparameter={B(Tool.SameParameter(ShapeCasts.Edge(theShape)))} samerange={B(Tool.SameRange(ShapeCasts.Edge(theShape)))} {aFlags}",
+            ShapeKind.Face => $"tol={R(Tool.Tolerance(ShapeCasts.Face(theShape)))} naturalrestriction={B(Tool.NaturalRestriction(ShapeCasts.Face(theShape)))} {aFlags}",
             _ => aFlags,
         };
 
@@ -419,7 +419,7 @@ internal static class CanonicalShapeComparer
         {
             return null;
         }
-        var aNative = SubShapes(theNative, ShapeType.Vertex)
+        var aNative = SubShapes(theNative, ShapeKind.Vertex)
                       .Select(v => (Point: Tool.Pnt(ShapeCasts.Vertex(v)), Key: theNativeKeys.Key(v)))
                       .ToList();
         var anExact = new HashSet<string>(aNative.Select(v => v.Key), StringComparer.Ordinal);
@@ -491,5 +491,5 @@ internal static class CanonicalShapeComparer
         }
     }
 
-    private static bool IsValid(Shape theShape) => theShape.IsNull || new Analyzer(theShape).IsValid();
+    private static bool IsValid(Shape theShape) => theShape.IsDefault || new Analyzer(theShape).IsValid();
 }

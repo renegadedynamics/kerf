@@ -33,7 +33,7 @@ internal sealed class GeometryMakeHyperbola : GeometryRoot
         StepAxis2Placement2d ax2Step;
         double majorR, minorR;
 
-        MakeAxis2Placement2d mkAxis2 = new MakeAxis2Placement2d(gpHyp.Axis, localFactors);
+        MakeAxis2Placement2d mkAxis2 = new MakeAxis2Placement2d(gpHyp.Frame, localFactors);
         ax2Step = mkAxis2.Value();
         majorR = gpHyp.MajorRadius;
         minorR = gpHyp.MinorRadius;
@@ -65,7 +65,7 @@ internal sealed class GeometryMakeHyperbola : GeometryRoot
         StepAxis2Placement3d ax2Step;
         double majorR, minorR;
 
-        Axis2Placement3dMaker mkAxis2 = new Axis2Placement3dMaker(gpHyp.Position, localFactors);
+        Axis2Placement3dMaker mkAxis2 = new Axis2Placement3dMaker(gpHyp.Frame, localFactors);
         ax2Step = mkAxis2.Value();
         majorR = gpHyp.MajorRadius;
         minorR = gpHyp.MinorRadius;

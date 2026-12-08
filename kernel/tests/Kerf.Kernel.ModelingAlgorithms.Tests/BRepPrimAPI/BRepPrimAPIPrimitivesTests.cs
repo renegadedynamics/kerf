@@ -12,7 +12,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -23,7 +23,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class BRepPrimAPIPrimitivesTests
 {
-    private static int Count(in Shape theS, ShapeType theType)
+    private static int Count(in Shape theS, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theS, theType, aMap);
@@ -31,7 +31,7 @@ public class BRepPrimAPIPrimitivesTests
     }
 
     private static (int, int, int, int) Counts(in Shape theS) =>
-        (Count(theS, ShapeType.Shell), Count(theS, ShapeType.Face), Count(theS, ShapeType.Edge), Count(theS, ShapeType.Vertex));
+        (Count(theS, ShapeKind.Shell), Count(theS, ShapeKind.Face), Count(theS, ShapeKind.Edge), Count(theS, ShapeKind.Vertex));
 
     private static double Volume(in Shape theS)
     {
@@ -78,7 +78,7 @@ public class BRepPrimAPIPrimitivesTests
         ];
         foreach (Shape aBox in aBoxes)
         {
-            Assert.Equal(ShapeType.Solid, aBox.Type);
+            Assert.Equal(ShapeKind.Solid, aBox.Type);
             Assert.Equal((1, 6, 12, 8), Counts(aBox));
             Assert.Equal(24.0, Volume(aBox), 1e-9);
             Assert.Equal(2 * (6 + 8 + 12), Area(aBox), 1e-9);
@@ -108,7 +108,7 @@ public class BRepPrimAPIPrimitivesTests
         Face aBottom = aMaker.BottomFace();
         Assert.True(AllFrozen(aBottom));
         // each edge of the face already has its pcurves on both faces it bounds
-        for (Explorer anExp = new(aBottom, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aBottom, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             int aNbPCurves = 0;
             foreach (CurveRepresentation aRep in ((BrepTEdge)anExp.Current().TShape()!).Curves())
@@ -121,7 +121,7 @@ public class BRepPrimAPIPrimitivesTests
         Shape aSolid = aMaker.Shape();
         Face[] aFaces = [aBottom, aMaker.TopFace(), aMaker.BackFace(), aMaker.FrontFace(), aMaker.LeftFace(), aMaker.RightFace()];
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aSolid, ShapeType.Face, aMap);
+        Exploration.MapShapes(aSolid, ShapeKind.Face, aMap);
         foreach (Face aF in aFaces)
         {
             Assert.True(aMap.Contains(aF));
@@ -135,7 +135,7 @@ public class BRepPrimAPIPrimitivesTests
         // Shell() stores the shell as the result
         Shell aShell = aMaker.Shell();
         Assert.True(aMaker.Shape().IsSame(aShell));
-        Assert.Equal(ShapeType.Shell, aMaker.Shape().Type);
+        Assert.Equal(ShapeKind.Shell, aMaker.Shape().Type);
     }
 
     [Fact]
@@ -218,7 +218,7 @@ public class BRepPrimAPIPrimitivesTests
     {
         const double H = 4;
         Shape aCone = new ApiMakeCone(R1, R2, H, theAngle).Shape();
-        Assert.Equal(theNbFaces, Count(aCone, ShapeType.Face));
+        Assert.Equal(theNbFaces, Count(aCone, ShapeKind.Face));
         Assert.Equal(H / 3 * (R1 * R1 + R1 * R2 + R2 * R2) * theAngle / 2, Volume(aCone), 1e-6);
         Assert.True(IsValid(aCone));
     }
@@ -246,7 +246,7 @@ public class BRepPrimAPIPrimitivesTests
     {
         const double R = 3;
         Shape aSphere = new MakeSphere(new Point3D(1, 1, 1), R, a1, a2, theAngle).Shape();
-        Assert.Equal(theNbFaces, Count(aSphere, ShapeType.Face));
+        Assert.Equal(theNbFaces, Count(aSphere, ShapeKind.Face));
         Assert.Equal(ZoneVolume(R, a1, a2, theAngle), Volume(aSphere), 1e-6);
         Assert.True(IsValid(aSphere));
     }
@@ -257,7 +257,7 @@ public class BRepPrimAPIPrimitivesTests
         var aMaker = new MakeSphere(2, -Math.PI / 2);
         Face aFace = aMaker.Face();
         var aSurf = (SphericalSurface)Tool.Surface(aFace)!;
-        Assert.Equal(-1.0, aSurf.Position.Direction.Z);
+        Assert.Equal(-1.0, aSurf.CoordinateSystem.ZDirection.Z);
         Assert.Equal(ZoneVolume(2, -Math.PI / 2, Math.PI / 2, Math.PI / 2), Volume(aMaker.Shape()), 1e-6);
     }
 
@@ -270,7 +270,7 @@ public class BRepPrimAPIPrimitivesTests
         const double R1 = 5, R2 = 1.5;
         var aMaker = new MakeTorus(new Frame3D(new Point3D(0, 0, 1), new Direction3D(0, 1, 0)), R1, R2, theAngle);
         Shape aTorus = aMaker.Shape();
-        Assert.Equal(theNbFaces, Count(aTorus, ShapeType.Face));
+        Assert.Equal(theNbFaces, Count(aTorus, ShapeKind.Face));
         // Pappus: the disk's area times the path of its centre
         Assert.Equal(Math.PI * R2 * R2 * R1 * theAngle, Volume(aTorus), 1e-6);
         Assert.Equal(2 * Math.PI * R2 * R1 * theAngle, Area(aMaker.Face()), 1e-6);
@@ -283,7 +283,7 @@ public class BRepPrimAPIPrimitivesTests
         // V in [-pi/2, pi/2]: the outer half pipe, closed by the disks of radius R1 at z = -R2 and z = R2
         const double R1 = 5, R2 = 1.5;
         Shape aTorus = new MakeTorus(R1, R2, -Math.PI / 2, Math.PI / 2).Shape();
-        Assert.Equal(3, Count(aTorus, ShapeType.Face));
+        Assert.Equal(3, Count(aTorus, ShapeKind.Face));
         // the cylinder inside, and a half disk of area pi r^2 / 2 with its centroid 4r/(3pi) outside R1 revolved
         double aCentroid = R1 + 4 * R2 / (3 * Math.PI);
         Assert.Equal(Math.PI * R1 * R1 * 2 * R2 + Math.PI * R2 * R2 / 2 * 2 * Math.PI * aCentroid, Volume(aTorus), 1e-6);
@@ -297,7 +297,7 @@ public class BRepPrimAPIPrimitivesTests
         var aLine = new TrimmedCurve3D(new LineCurve3D(new Point3D(2, 0, 0), new Direction3D(0, 0, 1)), 0, 3);
         var aCyl = new MakeRevolution(aLine);
         Assert.Equal(Math.PI * 4 * 3, Volume(aCyl.Shape()), 1e-6);
-        Assert.Equal(3, Count(aCyl.Shape(), ShapeType.Face));
+        Assert.Equal(3, Count(aCyl.Shape(), ShapeKind.Face));
         Assert.IsType<RevolutionSurface>(Tool.Surface(aCyl.Face()));
 
         // a half circle in the XZ plane from the south pole to the north pole, over a quarter turn
@@ -375,17 +375,17 @@ public class BRepPrimAPIPrimitivesTests
             return aShape;
         }
 
-        Assert.Equal(ShapeType.Vertex, Preview(new Point3D(1, 2, 3), new Point3D(1, 2, 3)).Type);
+        Assert.Equal(ShapeKind.Vertex, Preview(new Point3D(1, 2, 3), new Point3D(1, 2, 3)).Type);
         Shape anEdge = Preview(new Point3D(1, 2, 3), new Point3D(1, 2, 7));
-        Assert.Equal(ShapeType.Edge, anEdge.Type);
+        Assert.Equal(ShapeKind.Edge, anEdge.Type);
         Properties aProps = new();
         MassPropertiesBuilder.LinearProperties(anEdge, aProps);
         Assert.Equal(4.0, aProps.Mass(), 1e-9);
         Shape aFace = Preview(new Point3D(1, 2, 3), new Point3D(4, 2, 7));
-        Assert.Equal(ShapeType.Face, aFace.Type);
+        Assert.Equal(ShapeKind.Face, aFace.Type);
         Assert.Equal(12.0, Area(aFace), 1e-9);
         Shape aSolid = Preview(new Point3D(1, 2, 3), new Point3D(4, 3, 7));
-        Assert.Equal(ShapeType.Solid, aSolid.Type);
+        Assert.Equal(ShapeKind.Solid, aSolid.Type);
         Assert.Equal(12.0, Volume(aSolid), 1e-9);
     }
 }

@@ -293,7 +293,7 @@ public class ElClibTests
         Circle2D aCirc2d = new(anAxis2d, aRadius);
         Circle3D aCirc3d = global::Kerf.Engine.Geometry.ElCLib.To3d(anAxis, aCirc2d);
         Assert.Equal(aRadius, aCirc3d.Radius, global::Kerf.Engine.Foundation.Precision.Confusion());
-        checkPointsEqual(aCirc3d.Location, aLoc, global::Kerf.Engine.Foundation.Precision.Confusion());
+        checkPointsEqual(aCirc3d.Origin, aLoc, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]

@@ -63,7 +63,7 @@ public class CanonicalRecognitionApproxTest
 
         Assert.True(aResult, "Polyline should be recognized as planar");
 
-        Point3D aOrigin = aResultPlane.Location;
+        Point3D aOrigin = aResultPlane.Origin;
         Direction3D aNormal = aResultPlane.Axis.Direction;
         Assert.Equal(1.0, Math.Abs(aNormal.Z), myTolerance);
         Assert.Equal(0.0, aOrigin.Z, myTolerance);
@@ -327,7 +327,7 @@ public class CanonicalRecognitionBaseSurfaceTest
         var aPlane = new PlaneSurface(new Plane3D());
         Shape aSewnShape = CanonicalRecognitionTestUtils.Sew(
             Face(aPlane, -1, 0, -1, 0), Face(aPlane, -1, 0, 0, 1), Face(aPlane, 0, 1, 0, 1), Face(aPlane, 0, 1, -1, 0));
-        Assert.False(aSewnShape.IsNull);
+        Assert.False(aSewnShape.IsDefault);
         Shape aNurbsShape = CanonicalRecognitionTestUtils.NurbsConverted(aSewnShape);
 
         myRecognizer.SetShape(aNurbsShape);

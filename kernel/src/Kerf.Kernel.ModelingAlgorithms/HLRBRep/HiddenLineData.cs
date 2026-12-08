@@ -1413,7 +1413,7 @@ internal class HiddenLineData : Transient
                     nrmFace = nrmFace.Reversed();
                 }
 
-                double scal = (tngEdge.SquareMagnitude > 1.0e-10) ? nrmFace.Dot(new Direction3D(tngEdge)) : 0.0;
+                double scal = (tngEdge.MagnitudeSquared > 1.0e-10) ? nrmFace.Dot(new Direction3D(tngEdge)) : 0.0;
 
                 if (scal > _toler * 10)
                 {
@@ -1615,7 +1615,7 @@ internal class HiddenLineData : Transient
                             tg = tg.Transformed(t);
                             pt = pt.Transformed(t);
                             nm = nm.Transformed(t);
-                            nm = nm.Crossed(tg);
+                            nm = nm.Cross(tg);
                             if (tg.Magnitude < Constants.Resolution())
                             {
                                 // OCCT_DEBUG trace left out
@@ -2141,7 +2141,7 @@ internal class HiddenLineData : Transient
                     {
                         douteux = true;
                         _feGeom.D2(psav, out ptsav, out tgsav, out nmsav);
-                        if (tgsav.SquareMagnitude <= DERIVEE_PREMIERE_NULLE)
+                        if (tgsav.MagnitudeSquared <= DERIVEE_PREMIERE_NULLE)
                         {
                             tgsav = nmsav;
                         }
@@ -2156,7 +2156,7 @@ internal class HiddenLineData : Transient
                     {
                         douteux = true;
                         _feGeom.D2(psav, out ptsav, out tgsav, out nmsav);
-                        if (tgsav.SquareMagnitude <= DERIVEE_PREMIERE_NULLE)
+                        if (tgsav.MagnitudeSquared <= DERIVEE_PREMIERE_NULLE)
                         {
                             tgsav = nmsav;
                         }
@@ -2192,7 +2192,7 @@ internal class HiddenLineData : Transient
                     {
                         douteux = true;
                         _leGeom.D2(psav, out ptsav, out tgsav, out nmsav);
-                        if (tgsav.SquareMagnitude <= DERIVEE_PREMIERE_NULLE)
+                        if (tgsav.MagnitudeSquared <= DERIVEE_PREMIERE_NULLE)
                         {
                             tgsav = nmsav;
                         }
@@ -2205,7 +2205,7 @@ internal class HiddenLineData : Transient
                     {
                         douteux = true;
                         _leGeom.D2(psav, out ptsav, out tgsav, out nmsav);
-                        if (tgsav.SquareMagnitude <= DERIVEE_PREMIERE_NULLE)
+                        if (tgsav.MagnitudeSquared <= DERIVEE_PREMIERE_NULLE)
                         {
                             tgsav = nmsav;
                         }
@@ -2286,14 +2286,14 @@ internal class HiddenLineData : Transient
         _leGeom!.D1(p1, out _, out Vector2D t1);
         _feGeom!.D2(p2, out Point2D f, out Vector2D t2, out Vector2D a2);
         double n1 = t1.Magnitude, n2 = t2.Magnitude;
-        if (n1 <= DERIVEE_PREMIERE_NULLE || n2 <= DERIVEE_PREMIERE_NULLE || Abs(t1.Crossed(t2)) >= EndNearTangent * n1 * n2)
+        if (n1 <= DERIVEE_PREMIERE_NULLE || n2 <= DERIVEE_PREMIERE_NULLE || Abs(t1.Cross(t2)) >= EndNearTangent * n1 * n2)
         {
             return type;
         }
 
         // the boundary's left normal and signed curvature (positive turning left) at the meeting point
         Vector2D left = new(-t2.Y / n2, t2.X / n2);
-        double kappa = t2.Crossed(a2) / (n2 * n2 * n2);
+        double kappa = t2.Cross(a2) / (n2 * n2 * n2);
         double range = _leGeom.Parameter3d(_leGeom.LastParameter()) - _leGeom.Parameter3d(_leGeom.FirstParameter());
         double tol = _bigSize * 1.0e-6;
         for (double fraction = 1.0 / 256; fraction <= 1.0 / 64; fraction *= 4)
@@ -2301,7 +2301,7 @@ internal class HiddenLineData : Transient
             Vector2D d = _leGeom.Value(head ? p1 + range * fraction : p1 - range * fraction) - f;
 
             // the signed distance from the osculating circle, positive on the left; d . left for a straight boundary
-            double side = (2 * d.Dot(left) - kappa * d.SquareMagnitude) / (1 + (d * kappa - left).Magnitude);
+            double side = (2 * d.Dot(left) - kappa * d.MagnitudeSquared) / (1 + (d * kappa - left).Magnitude);
             if (Abs(side) > tol)
             {
                 return (side > 0) != head ? TypeTrans.Out : TypeTrans.In;

@@ -109,7 +109,7 @@ internal class RevolutionSurfaceAdaptor : SurfaceAdaptor
 
         // Eval myAxeRev : axe of revolution ( Determination de Ox).
         Point3D p, q;
-        Point3D o = _axis.Location;
+        Point3D o = _axis.Origin;
         Direction3D ox;
         Direction3D oz = _axis.Direction;
         bool yrev = false;
@@ -124,7 +124,7 @@ internal class RevolutionSurfaceAdaptor : SurfaceAdaptor
 
         if (_basisCurve.GetType() == Circle)
         {
-            q = p = (_basisCurve.Circle()).Location;
+            q = p = (_basisCurve.Circle()).Origin;
         }
         else
         {
@@ -189,7 +189,7 @@ internal class RevolutionSurfaceAdaptor : SurfaceAdaptor
         else if (_basisCurve.GetType() == Circle)
         {
             Direction3D dc = (_basisCurve.Circle()).Axis.Direction;
-            if ((ox.Crossed(oz)).Dot(dc) < 0.0)
+            if ((ox.Cross(oz)).Dot(dc) < 0.0)
             {
                 _axeRev = _axeRev.ZReversed();
             }
@@ -272,12 +272,12 @@ internal class RevolutionSurfaceAdaptor : SurfaceAdaptor
         {
             case Line:
             {
-                Axis3D axe = _basisCurve.Line().Position;
+                Axis3D axe = _basisCurve.Line().Axis;
 
                 if (_axis.IsParallel(axe, tolAng))
                 {
                     Point3D p = Value(0.0, 0.0);
-                    double R = new Vector3D(_axeRev.Location, p) * new Vector3D(_axeRev.XDirection);
+                    double R = new Vector3D(_axeRev.Origin, p) * new Vector3D(_axeRev.XDirection);
                     if (R > tolConf)
                     {
                         return global::Kerf.Geometry.SurfaceKind.Cylinder;
@@ -304,7 +304,7 @@ internal class RevolutionSurfaceAdaptor : SurfaceAdaptor
                         if ((len - projlen) <= tolConf)
                         {
                             Point3D p = Value(0.0, 0.0);
-                            double R = new Vector3D(_axeRev.Location, p) * new Vector3D(_axeRev.XDirection);
+                            double R = new Vector3D(_axeRev.Origin, p) * new Vector3D(_axeRev.XDirection);
                             if (R > tolConf)
                             {
                                 return global::Kerf.Geometry.SurfaceKind.Cylinder;
@@ -315,11 +315,11 @@ internal class RevolutionSurfaceAdaptor : SurfaceAdaptor
                             return global::Kerf.Geometry.SurfaceKind.Plane;
                         }
                     }
-                    Vector3D v = new Vector3D(_axis.Location, _basisCurve.Line().Location);
+                    Vector3D v = new Vector3D(_axis.Origin, _basisCurve.Line().Origin);
                     Vector3D w = new Vector3D(axe.Direction);
                     Vector3D axisDir = new Vector3D(_axis.Direction);
                     double proj = Math.Abs(w.Dot(axisDir));
-                    if (Math.Abs(v.DotCross(axisDir, w)) <= tolConf
+                    if (Math.Abs(v.ScalarTripleProduct(axisDir, w)) <= tolConf
                         && (proj >= tolConeSemiAng && proj <= 1.0 - tolConeSemiAng))
                     {
                         return global::Kerf.Geometry.SurfaceKind.Cone;
@@ -334,11 +334,11 @@ internal class RevolutionSurfaceAdaptor : SurfaceAdaptor
                 Line3D lin = new Line3D(_axis);
                 //
                 Circle3D c = _basisCurve.Circle();
-                Point3D lc = c.Location;
+                Point3D lc = c.Origin;
                 r = c.Radius;
                 //
 
-                if (!c.Position.IsCoplanar(_axis, tolConf, tolAng))
+                if (!c.Frame.IsCoplanar(_axis, tolConf, tolAng))
                 {
                     return SurfaceOfRevolution;
                 }
@@ -373,10 +373,10 @@ internal class RevolutionSurfaceAdaptor : SurfaceAdaptor
 
         CoordinateSystem axe = _axeRev;
         Point3D ponCurve = Value(0.0, 0.0);
-        double dot = (ponCurve.XYZ() - _axis.Location.XYZ()).Dot(_axis.Direction.XYZ());
+        double dot = (ponCurve.XYZ() - _axis.Origin.XYZ()).Dot(_axis.Direction.XYZ());
 
-        Point3D p = new Point3D(_axis.Location.XYZ() + dot * _axis.Direction.XYZ());
-        axe = axe.WithLocation(p);
+        Point3D p = new Point3D(_axis.Origin.XYZ() + dot * _axis.Direction.XYZ());
+        axe = axe.WithOrigin(p);
         if (axe.XDirection.Dot(_basisCurve!.Line().Direction) >= -global::Kerf.Engine.Foundation.Precision.Confusion())
         {
             axe = axe.XReversed();
@@ -391,7 +391,7 @@ internal class RevolutionSurfaceAdaptor : SurfaceAdaptor
         Standard_NoSuchObject_Raise_if(GetType() != global::Kerf.Geometry.SurfaceKind.Cylinder, "GeomAdaptor_SurfaceOfRevolution::Cylinder");
 
         Point3D p = Value(0.0, 0.0);
-        double r = new Vector3D(_axeRev.Location, p) * new Vector3D(_axeRev.XDirection);
+        double r = new Vector3D(_axeRev.Origin, p) * new Vector3D(_axeRev.XDirection);
         return new Cylinder3D(_axeRev, r);
     }
 
@@ -402,17 +402,17 @@ internal class RevolutionSurfaceAdaptor : SurfaceAdaptor
 
         CoordinateSystem axe = _axeRev;
         Direction3D ldir = (_basisCurve!.Line()).Direction;
-        double angle = (axe.Direction).AngleTo(ldir);
+        double angle = (axe.ZDirection).AngleTo(ldir);
         Point3D p0 = Value(0.0, 0.0);
-        double r = (axe.Location).DistanceTo(p0);
+        double r = (axe.Origin).DistanceTo(p0);
         if (r >= global::Kerf.Engine.Foundation.Precision.Confusion())
         {
-            Point3D o = axe.Location;
+            Point3D o = axe.Origin;
             Vector3D op0 = new Vector3D(o, p0);
             double t = op0.Dot(new Vector3D(axe.XDirection));
             t /= ldir.Dot(axe.XDirection);
             op0 = op0.Added(-t * new Vector3D(ldir));
-            if (op0.Dot(new Vector3D(axe.Direction)) > 0.0)
+            if (op0.Dot(new Vector3D(axe.ZDirection)) > 0.0)
             {
                 angle = -angle;
             }
@@ -427,7 +427,7 @@ internal class RevolutionSurfaceAdaptor : SurfaceAdaptor
 
         Circle3D c = _basisCurve!.Circle();
         CoordinateSystem axe = _axeRev;
-        axe = axe.WithLocation(c.Location);
+        axe = axe.WithOrigin(c.Origin);
         return new Sphere3D(axe, c.Radius);
     }
 
@@ -437,7 +437,7 @@ internal class RevolutionSurfaceAdaptor : SurfaceAdaptor
         Standard_NoSuchObject_Raise_if(GetType() != global::Kerf.Geometry.SurfaceKind.Torus, "GeomAdaptor_SurfaceOfRevolution:Torus");
 
         Circle3D c = _basisCurve!.Circle();
-        double majorRadius = new Line3D(_axis).DistanceTo(c.Location);
+        double majorRadius = new Line3D(_axis).DistanceTo(c.Origin);
         return new Torus3D(_axeRev, majorRadius, c.Radius);
     }
 

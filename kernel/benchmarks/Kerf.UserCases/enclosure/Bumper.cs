@@ -27,8 +27,8 @@ namespace Renegade.BladeBumper;
 public static partial class Bumper
 {
     static readonly double S60 = Math.Sin(Math.PI / 3), C60 = Math.Cos(Math.PI / 3);
-    static readonly Alignment MIN = new(Align.Center, Align.Center, Align.Min);
-    static readonly Alignment MAX = new(Align.Center, Align.Center, Align.Max);
+    static readonly Alignment MIN = new(Align.Center, Align.Center, Align.Minimum);
+    static readonly Alignment MAX = new(Align.Center, Align.Center, Align.Maximum);
 
     /// <summary>The value of an operation that must succeed: a failure stops the model, with Kerf's reason.</summary>
     static T Ok<T>(this Result<T> r, string what) =>
@@ -62,24 +62,24 @@ public static partial class Bumper
 
     public static Sketch Poly(IEnumerable<(double Y, double Z)> pts) => new Polygon(pts.Select(Pt), align: Align.None);
 
-    static readonly ExtrudeOptions AlongX = new() { Direction = new Vector3D(1, 0, 0) };
-    static readonly ExtrudeOptions AlongZ = new() { Direction = new Vector3D(0, 0, 1) };
+    static readonly ModelExtrudeOptions AlongX = new() { Direction = new Vector3D(1, 0, 0) };
+    static readonly ModelExtrudeOptions AlongZ = new() { Direction = new Vector3D(0, 0, 1) };
 
     /// <summary>
     /// Extrude a (y, z) sketch from x0 to x1. The direction is given: Kerf, like build123d, extrudes along each face's
     /// normal by default, and a polygon whose points run clockwise faces -X.
     /// </summary>
     public static Part Ex(Sketch sketch, double x0, double x1) =>
-        new Pos(x0, 0, 0) * Extrude(new Location(Plane.YZ) * sketch, x1 - x0, AlongX).Ok("extrude");
+        new Translation(x0, 0, 0) * Extrude(new Location(Plane.YZ) * sketch, x1 - x0, AlongX).Ok("extrude");
 
     /// <summary>Extrude an (x, y) sketch up +Z by h.</summary>
     static Part ExZ(Sketch sketch, double h) => Extrude(sketch, h, AlongZ).Ok("extrude up");
 
-    static Sketch Off(Sketch sketch, double d) => Offset(sketch, d, new OffsetOptions { Kind = Kind.Arc }).Ok($"offset {d}");
+    static Sketch Off(Sketch sketch, double d) => Offset(sketch, d, new ModelOffsetOptions { Join = JoinKind.Arc }).Ok($"offset {d}");
 
-    public static Sketch Circle2(double r, double y = 0, double z = 0) => new Pos(y, z) * new Circle(r);
+    public static Sketch Circle2(double r, double y = 0, double z = 0) => new Translation(y, z) * new Circle(r);
 
-    static Sketch Rr(double w, double z0, double z1, double r) => new Pos(0, (z0 + z1) / 2) * new RectangleRounded(w, z1 - z0, r);
+    static Sketch Rr(double w, double z0, double z1, double r) => new Translation(0, (z0 + z1) / 2) * new RectangleRounded(w, z1 - z0, r);
 
     /// <summary>(y, z) of the four door screws: the top corners, and below the pockets on each side.</summary>
     public static List<(double Y, double Z)> DoorScrews()
@@ -142,9 +142,9 @@ public static partial class Bumper
     /// <summary>The body's section with its top trimmed to the housing's width: it fits inside the body's.</summary>
     public static Sketch HousingSection() => housingSection.Value;
 
-    static Part Above(double z) => new Pos(0, 0, z) * new Box(1000, 400, 400, align: MIN);
+    static Part Above(double z) => new Translation(0, 0, z) * new Box(1000, 400, 400, align: MIN);
 
-    static Part Below(double z) => new Pos(0, 0, z) * new Box(1000, 400, 400, align: MAX);
+    static Part Below(double z) => new Translation(0, 0, z) * new Box(1000, 400, 400, align: MAX);
 
     /// <summary>The door's cavity in section, an arch.</summary>
     static Sketch SealedFace()
@@ -197,7 +197,7 @@ public static partial class Bumper
     static Part FBox(int s, double x0, double x1, double u0, double u1, double n0, double n1)
     {
         var plane = new Plane(Point3D.Origin, new Vector3D(1, 0, 0), new Vector3D(0, s * S60, C60));
-        return new Location(plane) * new Pos((x0 + x1) / 2, -s * (u0 + u1) / 2, (n0 + n1) / 2) * new Box(x1 - x0, Math.Abs(u1 - u0), n1 - n0);
+        return new Location(plane) * new Translation((x0 + x1) / 2, -s * (u0 + u1) / 2, (n0 + n1) / 2) * new Box(x1 - x0, Math.Abs(u1 - u0), n1 - n0);
     }
 
     public static Sketch PocketFace(int s)
@@ -254,7 +254,7 @@ public static partial class Bumper
     public static double ShaftR(double x) => P.SHAFT_D / 2 + P.TAPER * (x - XSleeve());
 
     static Part Cone(double x0, double x1, double extra = 0.0) =>
-        new Pos(x0, 0, 0) * new Rotation(0, 90, 0) * new Kerf.Modeling.Cone(ShaftR(x0) + extra, ShaftR(x1) + extra, x1 - x0, align: MIN);
+        new Translation(x0, 0, 0) * new Rotation(0, 90, 0) * new Kerf.Modeling.Cone(ShaftR(x0) + extra, ShaftR(x1) + extra, x1 - x0, align: MIN);
 
     public static double XTip() => P.BODY_L + P.ARM_OUT;
 
@@ -328,7 +328,7 @@ public static partial class Bumper
 
     /// <summary>A ring round the boot's section, on its top and sides only.</summary>
     static Part Rib(double extra, double x0, double x1) =>
-        Ex(BootEndFace(extra), x0, x1) & (new Pos((x0 + x1) / 2, 0, P.RIB_LOW_Z) * new Box(x1 - x0 + 1, 60, 60, align: MIN));
+        Ex(BootEndFace(extra), x0, x1) & (new Translation((x0 + x1) / 2, 0, P.RIB_LOW_Z) * new Box(x1 - x0 + 1, 60, 60, align: MIN));
 
     /// <summary>
     /// The solids to add and cut for a ribbed socket running from its mouth, away from the boot's free length.
@@ -367,7 +367,7 @@ public static partial class Bumper
         foreach (var (y, z) in DoorScrews())
             b -= Ex(Circle2(P.M3_HOLE / 2, y, z), -1, P.BODY_L + 1);
         foreach (var (x, y) in ClampBolts())
-            b -= new Pos(x, y, -P.SPLIT_Z - 0.1) * new Cylinder(P.M3_INSERT_D / 2, P.M3_INSERT_HOLE + 0.1, align: MIN);
+            b -= new Translation(x, y, -P.SPLIT_Z - 0.1) * new Cylinder(P.M3_INSERT_D / 2, P.M3_INSERT_HOLE + 0.1, align: MIN);
         return b;
     }
 
@@ -384,8 +384,8 @@ public static partial class Bumper
         c -= Ex(Circle2(BodyBoreR()), -1, P.BODY_L + 1);
         foreach (var (x, y) in ClampBolts())
         {
-            c -= new Pos(x, y, -P.CLAMP_BOTTOM - 1) * new Cylinder(P.M3_HOLE / 2, 30.0, align: MIN);
-            c -= new Pos(x, y, -P.CLAMP_BOTTOM - 10) * new Cylinder(P.M3_CBORE_D / 2, P.CLAMP_SEAT_Z + P.CLAMP_BOTTOM + 10, align: MIN);
+            c -= new Translation(x, y, -P.CLAMP_BOTTOM - 1) * new Cylinder(P.M3_HOLE / 2, 30.0, align: MIN);
+            c -= new Translation(x, y, -P.CLAMP_BOTTOM - 10) * new Cylinder(P.M3_CBORE_D / 2, P.CLAMP_SEAT_Z + P.CLAMP_BOTTOM + 10, align: MIN);
         }
         return c;
     }
@@ -526,7 +526,7 @@ public static partial class Bumper
         var x0 = XCoil() - P.PLATE_L / 2;
         var x1 = XCoil() + P.PLATE_L / 2 + P.SADDLE_END;
         var z1 = ZPlateTop();
-        return new Pos((x0 + x1) / 2, 0, (P.SADDLE_LOW_Z + z1) / 2) * new Box(x1 - x0 + 2 * clr, P.SADDLE_W + 2 * clr, z1 - P.SADDLE_LOW_Z);
+        return new Translation((x0 + x1) / 2, 0, (P.SADDLE_LOW_Z + z1) / 2) * new Box(x1 - x0 + 2 * clr, P.SADDLE_W + 2 * clr, z1 - P.SADDLE_LOW_Z);
     }
 
     static Part SaddlePart() => SaddleBox() - Cone(XCoil() - 20, XCoil() + 20, P.SEAT_CLR) - Plate(extra: 0.1);
@@ -534,8 +534,8 @@ public static partial class Bumper
     static Part Plate(double extra = 0.0)
     {
         var x0 = XCoil() - P.PLATE_L / 2 - extra;
-        return new Pos(x0, 0, ZPlateTop() - P.PLATE_T - extra) *
-               new Box(P.PLATE_L + 2 * extra, P.PLATE_L + 2 * extra, P.PLATE_T + 2 * extra, align: new Alignment(Align.Min, Align.Center, Align.Min));
+        return new Translation(x0, 0, ZPlateTop() - P.PLATE_T - extra) *
+               new Box(P.PLATE_L + 2 * extra, P.PLATE_L + 2 * extra, P.PLATE_T + 2 * extra, align: new Alignment(Align.Minimum, Align.Center, Align.Minimum));
     }
 
     // --- the housing's outside: its section, the end chamfered, and a hull up to the boot's socket
@@ -550,7 +550,7 @@ public static partial class Bumper
         double Dist((double Y, double Z) a, (double Y, double Z) b) => Math.Max(Math.Abs(a.Y - b.Y), Math.Abs(a.Z - b.Z));
         foreach (var e in s.Faces()[0].OuterWire().Edges())
         {
-            int n = e.GeomType == GeomType.Line ? 1 : Math.Max(4, (int)Math.Ceiling(e.Length / 0.25));
+            int n = e.GeomType == GeometryKind.Line ? 1 : Math.Max(4, (int)Math.Ceiling(e.Length / 0.25));
             var along = Enumerable.Range(0, n + 1).Select(i => e.PositionAt(i / (double)n)).Select(p => (p.X, p.Y)).ToList();
             if (pts.Count > 0 && Dist(pts[^1], along[^1]) < Dist(pts[^1], along[0]))
                 along.Reverse();   // the edge runs against the wire
@@ -572,7 +572,7 @@ public static partial class Bumper
         var (x0, x1) = XHousing();
         var prism = Ex(HousingSection(), x0, x1);
         var end = prism.Edges().GroupBy(Axis.X).Last();
-        return Chamfer(prism, end, P.HOUSING_END_C, options: new ChamferOptions { TightCorners = TightCorners.Collapse }).Ok("housing end chamfer");
+        return Chamfer(prism, end, P.HOUSING_END_C, options: new Kerf.Fillets.ChamferOptions { TightCorners = Kerf.Fillets.TightCorners.Collapse }).Ok("housing end chamfer");
     });
 
     static readonly Lazy<Part> housingEnvelope = new(() =>
@@ -606,13 +606,13 @@ public static partial class Bumper
         h -= Ex(BootInFace(), x0 - 1, P.STADIUM_END);
         double y0 = 7.0, y1 = P.CHAMBER_Y, xe = XChamberEnd();
         var plan = Poly([(x0, y0), (x0 + 4.8, y1), (xe, y1), (xe, -y1), (x0 + 4.8, -y1), (x0, -y0)]);   // (x, y) here
-        h -= new Pos(0, 0, ZChamberFloor()) * ExZ(plan, ZChamberTop() - ZChamberFloor());
+        h -= new Translation(0, 0, ZChamberFloor()) * ExZ(plan, ZChamberTop() - ZChamberFloor());
         // nuts drop down shafts from the top onto a ledge; the bolts come up through it
         var zs = -P.HOUSING_SPLIT_Z;
         foreach (var (x, y) in HousingBolts())
         {
-            h -= new Pos(x, y, P.HOUSING_NUT_Z) * ExZ(Hexagon(P.NUT_SHAFT_AF), 80.0);
-            h -= new Pos(x, y, zs - 0.1) * new Cylinder(P.M3_HOLE / 2, P.HOUSING_NUT_Z - zs + 0.2, align: MIN);
+            h -= new Translation(x, y, P.HOUSING_NUT_Z) * ExZ(Hexagon(P.NUT_SHAFT_AF), 80.0);
+            h -= new Translation(x, y, zs - 0.1) * new Cylinder(P.M3_HOLE / 2, P.HOUSING_NUT_Z - zs + 0.2, align: MIN);
         }
         return h;
     }
@@ -622,7 +622,7 @@ public static partial class Bumper
     {
         var (x, y) = HousingBolts()[i];
         var z0 = P.HOUSING_NUT_Z + P.M3_NUT_H + P.PLUG_GAP;
-        return (new Pos(x, y, z0) * ExZ(Hexagon(P.PLUG_AF), 80.0)) & HousingEnvelope();
+        return (new Translation(x, y, z0) * ExZ(Hexagon(P.PLUG_AF), 80.0)) & HousingEnvelope();
     }
 
     static Sketch Hexagon(double af) => new RegularPolygon(af / 2 / Math.Cos(Math.PI / 6), 6);
@@ -642,8 +642,8 @@ public static partial class Bumper
         c -= Cone(x0 - 1, x1 + 1, P.SEAT_CLR);
         foreach (var (x, y) in HousingBolts())
         {
-            c -= new Pos(x, y, -P.HOUSING_BOTTOM - 1) * new Cylinder(P.M3_HOLE / 2, 30.0, align: MIN);
-            c -= new Pos(x, y, -P.HOUSING_BOTTOM - 10) * new Cylinder(P.M3_CBORE_D / 2, P.HOUSING_SEAT_Z + P.HOUSING_BOTTOM + 10, align: MIN);
+            c -= new Translation(x, y, -P.HOUSING_BOTTOM - 1) * new Cylinder(P.M3_HOLE / 2, 30.0, align: MIN);
+            c -= new Translation(x, y, -P.HOUSING_BOTTOM - 10) * new Cylinder(P.M3_CBORE_D / 2, P.HOUSING_SEAT_Z + P.HOUSING_BOTTOM + 10, align: MIN);
         }
         return c;
     }
@@ -654,7 +654,7 @@ public static partial class Bumper
         double xt = XTip(), za = ZArm();
         var a = Ex(Circle2(P.SPIGOT_D / 2, 0, za), xt - P.SPIGOT_L, xt) + Ex(Circle2(P.ARM_D / 2, 0, za), xt, xt + P.COLLAR_L);
         var xs0 = XCoil() - P.COIL_TAIL - 0.1;
-        a -= new Pos((xs0 + xt + P.COLLAR_L + 1) / 2, 0, za) * new Box(xt + P.COLLAR_L + 1 - xs0, P.SLOT_W, P.SLOT_T);
+        a -= new Translation((xs0 + xt + P.COLLAR_L + 1) / 2, 0, za) * new Box(xt + P.COLLAR_L + 1 - xs0, P.SLOT_W, P.SLOT_T);
         a -= Ex(Circle2(1.8, 0, za), xt - P.SPIGOT_L - 1, xs0 + 0.5);
         return a;
     }

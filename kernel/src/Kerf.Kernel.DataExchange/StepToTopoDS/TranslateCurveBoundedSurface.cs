@@ -124,7 +124,7 @@ internal sealed class TranslateCurveBoundedSurface : ImportRoot
             b.Add(_face, wire);
         }
 
-        _done = !_face.IsNull;
+        _done = !_face.IsDefault;
         return _done;
     }
 
@@ -142,7 +142,7 @@ internal sealed class TranslateCurveBoundedSurface : ImportRoot
         Face alone = ShapeCasts.Face(face.EmptyCopied());
         alone.Orient(Orientation.Forward);
         new BrepBuilder().Add(alone, wire);
-        for (var it = new Explorer(alone, ShapeType.Edge); it.More(); it.Next())
+        for (var it = new Explorer(alone, ShapeKind.Edge); it.More(); it.Next())
         {
             Edge edge = ShapeCasts.Edge(it.Current());
             if (Tool.Degenerated(edge) || Tool.IsClosed(edge, alone))

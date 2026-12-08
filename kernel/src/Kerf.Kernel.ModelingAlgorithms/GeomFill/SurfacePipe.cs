@@ -75,22 +75,22 @@ internal sealed class SurfacePipe
             no_sing = false;
         }
 
-        pos = axeRef.Location;
+        pos = axeRef.Origin;
         double alpha1, alpha2, alpha3;
         Point3D p1, p2;
         u = (f + l - h) / 2 - h;
         c1.D0(u, out p1);
         u += h;
         c1.D0(u, out p2);
-        alpha1 = new Vector3D(pos, p1).AngleWithRef(new Vector3D(pos, p2), new Vector3D(axeRef.Direction));
+        alpha1 = new Vector3D(pos, p1).SignedAngleTo(new Vector3D(pos, p2), new Vector3D(axeRef.ZDirection));
         p1 = p2;
         u += h;
         c1.D0(u, out p2);
-        alpha2 = new Vector3D(pos, p1).AngleWithRef(new Vector3D(pos, p2), new Vector3D(axeRef.Direction));
+        alpha2 = new Vector3D(pos, p1).SignedAngleTo(new Vector3D(pos, p2), new Vector3D(axeRef.ZDirection));
         p1 = p2;
         u += h;
         c1.D0(u, out p2);
-        alpha3 = new Vector3D(pos, p1).AngleWithRef(new Vector3D(pos, p2), new Vector3D(axeRef.Direction));
+        alpha3 = new Vector3D(pos, p1).SignedAngleTo(new Vector3D(pos, p2), new Vector3D(axeRef.ZDirection));
         seq2.Append(c1);
 
         for (int iseq = 2; iseq <= seq1.Length(); iseq++)
@@ -117,21 +117,21 @@ internal sealed class SurfacePipe
                 no_sing = false;
             }
 
-            pos = axe.Location;
+            pos = axe.Origin;
             double beta1, beta2, beta3;
             u = (f + l - h) / 2 - h;
             c2.D0(u, out p1);
             u += h;
             c2.D0(u, out p2);
-            beta1 = new Vector3D(pos, p1).AngleWithRef(new Vector3D(pos, p2), new Vector3D(axeRef.Direction));
+            beta1 = new Vector3D(pos, p1).SignedAngleTo(new Vector3D(pos, p2), new Vector3D(axeRef.ZDirection));
             p1 = p2;
             u += h;
             c2.D0(u, out p2);
-            beta2 = new Vector3D(pos, p1).AngleWithRef(new Vector3D(pos, p2), new Vector3D(axeRef.Direction));
+            beta2 = new Vector3D(pos, p1).SignedAngleTo(new Vector3D(pos, p2), new Vector3D(axeRef.ZDirection));
             p1 = p2;
             u += h;
             c2.D0(u, out p2);
-            beta3 = new Vector3D(pos, p1).AngleWithRef(new Vector3D(pos, p2), new Vector3D(axeRef.Direction));
+            beta3 = new Vector3D(pos, p1).SignedAngleTo(new Vector3D(pos, p2), new Vector3D(axeRef.ZDirection));
 
             // meme sens ?
             bool ok = true,
@@ -746,9 +746,9 @@ internal sealed class SurfacePipe
             && _adpLastSect!.GetType() == Line)
         {
             // try to generate a cylinder.
-            Axis3D a0 = _adpPath.Line().Position;
-            Axis3D a1 = _adpFirstSect.Line().Position;
-            Axis3D a2 = _adpLastSect.Line().Position;
+            Axis3D a0 = _adpPath.Line().Axis;
+            Axis3D a1 = _adpFirstSect.Line().Axis;
+            Axis3D a2 = _adpLastSect.Line().Axis;
             // direction must be the same.
             Direction3D d0 = a0.Direction;
             Direction3D d1 = a1.Direction;
@@ -780,9 +780,9 @@ internal sealed class SurfacePipe
 
             // the result is a cylindrical surface.
             Direction3D x = v1, y = v2, zRef;
-            zRef = x.Crossed(y);
+            zRef = x.Cross(y);
 
-            CoordinateSystem axis = new CoordinateSystem(a0.Location, d0, x);
+            CoordinateSystem axis = new CoordinateSystem(a0.Origin, d0, x);
             if (zRef.Dot(d0) < 0.0)
             {
                 axis = axis.YReversed();
@@ -792,7 +792,7 @@ internal sealed class SurfacePipe
             axis = axis.Rotated(new Axis3D(p0, zRef), -M_PI / 2.0);
 
             _surface = new CylindricalSurface(axis, _radius);
-            double alpha = v1.AngleWithRef(v2, zRef);
+            double alpha = v1.SignedAngleTo(v2, zRef);
             _surface = new TrimmedSurface(_surface,
                                                            M_PI / 2.0,
                                                            M_PI / 2.0 + alpha,
@@ -816,12 +816,12 @@ internal sealed class SurfacePipe
                 return ok;
             }
 
-            Frame3D a0 = _adpPath.Circle().Position;
-            Frame3D a1 = _adpFirstSect.Circle().Position;
-            Frame3D a2 = _adpLastSect.Circle().Position;
-            Direction3D d0 = a0.Direction;
-            Direction3D d1 = a1.Direction;
-            Direction3D d2 = a2.Direction;
+            Frame3D a0 = _adpPath.Circle().Frame;
+            Frame3D a1 = _adpFirstSect.Circle().Frame;
+            Frame3D a2 = _adpLastSect.Circle().Frame;
+            Direction3D d0 = a0.ZDirection;
+            Direction3D d1 = a1.ZDirection;
+            Direction3D d2 = a2.ZDirection;
             Point3D p0 = _adpPath.Value(_adpPath.FirstParameter());
             Point3D p1 = _adpFirstSect.Value(_adpFirstSect.FirstParameter());
             Point3D p2 = _adpLastSect.Value(_adpLastSect.FirstParameter());
@@ -834,7 +834,7 @@ internal sealed class SurfacePipe
 
             // les 3 ax1 doivent etre confondus.
             Line3D l = new Line3D(a0.Axis);
-            if (!l.Contains(a1.Location, global::Kerf.Engine.Foundation.Precision.Confusion()) || !l.Contains(a2.Location, global::Kerf.Engine.Foundation.Precision.Confusion()))
+            if (!l.Contains(a1.Origin, global::Kerf.Engine.Foundation.Precision.Confusion()) || !l.Contains(a2.Origin, global::Kerf.Engine.Foundation.Precision.Confusion()))
             {
                 return ok;
             }
@@ -852,11 +852,11 @@ internal sealed class SurfacePipe
 
             // OK it`s a Toroidal Surface !!  OUF !!
             Torus3D t = new Torus3D(new CoordinateSystem(a0), ci.Radius, _radius);
-            Vector3D xRef = new Vector3D(a0.Location, p0);
+            Vector3D xRef = new Vector3D(a0.Origin, p0);
             // au maximum on fait un tore d`ouverture en V = PI
-            double vv1 = v1.AngleWithRef(new Direction3D(xRef), new Direction3D(yRef));
-            double vv2 = v2.AngleWithRef(new Direction3D(xRef), new Direction3D(yRef));
-            double deltaV = v2.AngleWithRef(v1, new Direction3D(yRef));
+            double vv1 = v1.SignedAngleTo(new Direction3D(xRef), new Direction3D(yRef));
+            double vv2 = v2.SignedAngleTo(new Direction3D(xRef), new Direction3D(yRef));
+            double deltaV = v2.SignedAngleTo(v1, new Direction3D(yRef));
             if (deltaV < 0.0)
             {
                 t = t.VReversed();

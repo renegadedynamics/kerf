@@ -160,10 +160,10 @@ internal class Sewing : Transient
     // Kerf: publication and the working overlay (decision 583; Kerf unit 10H4).
 
     // The shape sewing worked with for a shape a caller passes: one it handed out stands for the shape it replaced.
-    private Shape ToWork(in Shape shape) => _overlay is null || shape.IsNull ? shape : _overlay.Initial(shape);
+    private Shape ToWork(in Shape shape) => _overlay is null || shape.IsDefault ? shape : _overlay.Initial(shape);
 
     // The shape a caller sees for a shape sewing worked with: what stands for it after the overlay.
-    private Shape FromWork(in Shape shape) => _overlay is null || shape.IsNull ? shape : _overlay.Final(shape);
+    private Shape FromWork(in Shape shape) => _overlay is null || shape.IsDefault ? shape : _overlay.Final(shape);
 
     // A working shape handed to a caller: the caller's view of it (fromWork), frozen.
     private Shape Published(in Shape shape)
@@ -286,10 +286,10 @@ internal class Sewing : Transient
     {
         double totLength = 0.0;
         var aexp = new Explorer();
-        for (aexp.Init(theshape, ShapeType.Edge); aexp.More(); aexp.Next())
+        for (aexp.Init(theshape, ShapeKind.Edge); aexp.More(); aexp.Next())
         {
             Edge aedge = ShapeCasts.Edge(aexp.Current());
-            if (aedge.IsNull)
+            if (aedge.IsDefault)
             {
                 continue;
             }
@@ -341,13 +341,13 @@ internal class Sewing : Transient
         Curve3D crv2;
         if (isUIsos)
         {
-            crv1 = thesurf.UIso(psurf1.X);
-            crv2 = thesurf.UIso(psurf2.X);
+            crv1 = thesurf.UIsoCurve(psurf1.X);
+            crv2 = thesurf.UIsoCurve(psurf2.X);
         }
         else
         {
-            crv1 = thesurf.VIso(psurf1.Y);
-            crv2 = thesurf.VIso(psurf2.Y);
+            crv1 = thesurf.VIsoCurve(psurf1.Y);
+            crv2 = thesurf.VIsoCurve(psurf2.Y);
         }
         Point3D p11 = new(), p1m = new(), p12 = new(), p21 = new(), p2m = new(), p22 = new();
         double af1 = crv1.FirstParameter;
@@ -560,7 +560,7 @@ internal class Sewing : Transient
                 int whichSec = 1; // Indicates on which edge the pCurve has been reported
                 Edge newEdge =
                     SameParameterEdge(edge1, edge2, listFaces1, listFaces2, orientation, ref whichSec);
-                if (newEdge.IsNull)
+                if (newEdge.IsDefault)
                 {
                     continue;
                 }
@@ -637,8 +637,8 @@ internal class Sewing : Transient
             Vertex v = ShapeCasts.Vertex(seqNMVert.Value(i));
             Point3D pt = Tool.Pnt(v);
 
-            double distF2 = pfirst.SquareDistanceTo(pt);
-            double distL2 = plast.SquareDistanceTo(pt);
+            double distF2 = pfirst.DistanceSquaredTo(pt);
+            double distL2 = plast.DistanceSquaredTo(pt);
             double apar = (distF2 > distL2 ? last : first);
             // Project current point on curve
             locProj.Perform(pt);
@@ -830,7 +830,7 @@ internal class Sewing : Transient
         if (!loc3d.IsIdentity)
         {
             c3d = (Curve3D)c3d!.Copy();
-            c3d.Transform(loc3d.Transformation);
+            c3d.Transform(loc3d.Transform);
         }
         builder.UpdateEdge(edge, c3d, Tool.Tolerance(edge1));
         builder.Range(edge, first, last);
@@ -1176,7 +1176,7 @@ internal class Sewing : Transient
                                                    secForward,
                                                    ref whichSecn,
                                                    false);
-            if (!s_edge.IsNull)
+            if (!s_edge.IsDefault)
             {
                 double tolReached_2 = Tool.Tolerance(s_edge);
                 second_ok = (Tool.SameParameter(s_edge) && tolReached_2 < tolReached);
@@ -1188,7 +1188,7 @@ internal class Sewing : Transient
                 }
             }
 
-            if (!second_ok && !edge.IsNull)
+            if (!second_ok && !edge.IsDefault)
             {
                 var c3dAdapt = new CurveAdaptor(c3d!);
 
@@ -1215,7 +1215,7 @@ internal class Sewing : Transient
                         Surface s = surf2!;
                         if (!loc2.IsIdentity)
                         {
-                            s = (Surface)surf2!.Transformed(loc2.Transformation);
+                            s = (Surface)surf2!.Transformed(loc2.Transform);
                         }
 
                         double dist2 = 0.0;
@@ -1225,7 +1225,7 @@ internal class Sewing : Transient
                             Point2D p2d = c2d2!.Value(first + (i - 1) * deltaT);
                             s.D0(p2d.X, p2d.Y, out Point3D p2);
                             Point3D p1 = c3dpnt[i];
-                            dist = p2.SquareDistanceTo(p1);
+                            dist = p2.DistanceSquaredTo(p1);
                             if (dist > dist2)
                             {
                                 dist2 = dist;
@@ -1296,7 +1296,7 @@ internal class Sewing : Transient
                 if (!loc.IsIdentity)
                 {
                     surf = (Surface)surf!.Copy();
-                    surf.Transform(loc.Transformation);
+                    surf.Transform(loc.Transform);
                 }
                 c2d = Tool.CurveOnSurface(edge, face, out first, out last);
             }
@@ -1313,7 +1313,7 @@ internal class Sewing : Transient
             if (!loc.IsIdentity)
             {
                 c3d = (Curve3D)c3d!.Copy();
-                c3d.Transform(loc.Transformation);
+                c3d.Transform(loc.Transform);
             }
 
             var adapt = new CurveAdaptor(c3d!);
@@ -1394,7 +1394,7 @@ internal class Sewing : Transient
             if (!loc.IsIdentity)
             {
                 c3d = (Curve3D)c3d.Copy();
-                c3d.Transform(loc.Transformation);
+                c3d.Transform(loc.Transform);
             }
 
             if (i == indRef)
@@ -1435,7 +1435,7 @@ internal class Sewing : Transient
                     ptsRef[j] = pt;
                     if (j > 1)
                     {
-                        lenSec2 += pt.SquareDistanceTo(ptsRef[j - 1]);
+                        lenSec2 += pt.DistanceSquaredTo(ptsRef[j - 1]);
                     }
                 }
                 else
@@ -1444,7 +1444,7 @@ internal class Sewing : Transient
                     // protection to avoid merging with small sections
                     if (j > 1)
                     {
-                        lenSec2 += pt.SquareDistanceTo(ptsSec[j - 1]);
+                        lenSec2 += pt.DistanceSquaredTo(ptsSec[j - 1]);
                     }
                     // To evaluate mutual orientation and distance
                     dist = pt.DistanceTo(ptsRef[j]);
@@ -2046,7 +2046,7 @@ internal class Sewing : Transient
     public void Load(in Shape shape)
     {
         _reShape.Clear();
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             _shape.Nullify();
         }
@@ -2082,7 +2082,7 @@ internal class Sewing : Transient
     /// <summary>Adds a shape to be sewn or controlled.</summary>
     public void Add(in Shape aShape)
     {
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             return;
         }
@@ -2129,7 +2129,7 @@ internal class Sewing : Transient
             }
         }
 
-        if (_nbShapes != 0 || !_shape.IsNull)
+        if (_nbShapes != 0 || !_shape.IsDefault)
         {
             FindFreeBoundaries();
 
@@ -2335,21 +2335,21 @@ internal class Sewing : Transient
     {
         Shape newShape = _reShape.InternalApply(ToWork(aShape));
         // Degenerated face
-        if (aShape.Type == ShapeType.Face)
+        if (aShape.Type == ShapeKind.Face)
         {
-            return newShape.IsNull;
+            return newShape.IsDefault;
         }
-        if (newShape.IsNull)
+        if (newShape.IsDefault)
         {
             return false;
         }
         // Degenerated edge
-        if (newShape.Type == ShapeType.Edge)
+        if (newShape.Type == ShapeKind.Edge)
         {
             return Tool.Degenerated(ShapeCasts.Edge(newShape));
         }
         // Degenerated wire
-        if (newShape.Type == ShapeType.Wire)
+        if (newShape.Type == ShapeKind.Wire)
         {
             bool isDegenerated = true;
             for (var it = new Iterator(newShape); it.More() && isDegenerated; it.Next())
@@ -2442,7 +2442,7 @@ internal class Sewing : Transient
             {
                 nbSections++;
             }
-            var exp = new Explorer(_reShape.InternalApply(bound), ShapeType.Edge);
+            var exp = new Explorer(_reShape.InternalApply(bound), ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 Edge e = ShapeCasts.Edge(exp.Current());
@@ -2485,7 +2485,7 @@ internal class Sewing : Transient
     /// <summary>Makes small edges degenerated and removes small faces. Called from Perform only.</summary>
     protected virtual void FaceAnalysis(ProgressRange progress = default)
     {
-        if (!_shape.IsNull && _oldShapes.Count == 0)
+        if (!_shape.IsDefault && _oldShapes.Count == 0)
         {
             Add(_shape);
             _shape.Nullify();
@@ -2498,7 +2498,7 @@ internal class Sewing : Transient
         using var ps = new ProgressScope(progress, "Shape analysis", _oldShapes.Count);
         for (i = 1; i <= _oldShapes.Count && ps.More(); i++, ps.Next())
         {
-            for (var fexp = new Explorer(_oldShapes.ValueAt(i - 1), ShapeType.Face); fexp.More(); fexp.Next())
+            for (var fexp = new Explorer(_oldShapes.ValueAt(i - 1), ShapeKind.Face); fexp.More(); fexp.Next())
             {
                 // Retrieve current face
                 Shape tmpShape = fexp.Current(); // for porting
@@ -2515,7 +2515,7 @@ internal class Sewing : Transient
                 {
                     // Retrieve current wire
                     tmpShape = witer.Value(); // for porting
-                    if (tmpShape.Type != ShapeType.Wire)
+                    if (tmpShape.Type != ShapeKind.Wire)
                     {
                         continue;
                     }
@@ -2736,7 +2736,7 @@ internal class Sewing : Transient
     {
         // Take into account the context shape if needed
         var newShapes = new IndexedSet<Shape>(ShapeHasher.Instance);
-        if (!_shape.IsNull)
+        if (!_shape.IsDefault)
         {
             if (_oldShapes.Count == 0)
             {
@@ -2746,7 +2746,7 @@ internal class Sewing : Transient
             else
             {
                 Shape newShape = _reShape.InternalApply(_shape);
-                if (!newShape.IsNull)
+                if (!newShape.IsDefault)
                 {
                     newShapes.Add(newShape);
                 }
@@ -2759,13 +2759,13 @@ internal class Sewing : Transient
         {
             // Retrieve new shape
             Shape shape = _oldShapes.ValueAt(i - 1);
-            if (shape.IsNull)
+            if (shape.IsDefault)
             {
                 continue;
             }
             newShapes.Add(shape);
             // Explore shape to find all boundaries
-            for (var eExp = new Explorer(shape, ShapeType.Edge); eExp.More(); eExp.Next())
+            for (var eExp = new Explorer(shape, ShapeKind.Edge); eExp.More(); eExp.Next())
             {
                 Shape edge = eExp.Current();
                 if (!edgeFaces.ContainsKey(edge))
@@ -2781,7 +2781,7 @@ internal class Sewing : Transient
         for (i = 1; i <= nbShapes; i++)
         {
             // Explore shape to find all faces
-            var fExp = new Explorer(newShapes[i - 1], ShapeType.Face);
+            var fExp = new Explorer(newShapes[i - 1], ShapeKind.Face);
             for (; fExp.More(); fExp.Next())
             {
                 Shape face = fExp.Current();
@@ -2796,7 +2796,7 @@ internal class Sewing : Transient
                 // Explore face to find all boundaries
                 for (var iw = new Iterator(face); iw.More(); iw.Next())
                 {
-                    if (iw.Value().Type != ShapeType.Wire)
+                    if (iw.Value().Type != ShapeKind.Wire)
                     {
                         continue;
                     }
@@ -2872,7 +2872,7 @@ internal class Sewing : Transient
                 _boundFaces.Add(edge, listFacesCopy);
                 // Process edge vertices
                 Exploration.Vertices(ShapeCasts.Edge(edge), out Vertex vFirst, out Vertex vLast);
-                if (vFirst.IsNull || vLast.IsNull)
+                if (vFirst.IsDefault || vLast.IsDefault)
                 {
                     continue;
                 }
@@ -3062,31 +3062,31 @@ internal class Sewing : Transient
                                         in Shape vtx2)
     {
         // Case of floating edges
-        if (face1.IsNull)
+        if (face1.IsDefault)
         {
             return (!IsClosedShape(e1, vtx1, vtx2)) ? 1 : 0;
         }
 
         // Find wires containing given edges
         Shape wire1 = new(), wire2 = new();
-        var itw = new Explorer(face1, ShapeType.Wire);
-        for (; itw.More() && (wire1.IsNull || wire2.IsNull); itw.Next())
+        var itw = new Explorer(face1, ShapeKind.Wire);
+        for (; itw.More() && (wire1.IsDefault || wire2.IsDefault); itw.Next())
         {
             var ite = new Iterator(itw.Current(), false);
-            for (; ite.More() && (wire1.IsNull || wire2.IsNull); ite.Next())
+            for (; ite.More() && (wire1.IsDefault || wire2.IsDefault); ite.Next())
             {
-                if (wire1.IsNull && e1.IsSame(ite.Value()))
+                if (wire1.IsDefault && e1.IsSame(ite.Value()))
                 {
                     wire1 = itw.Current();
                 }
-                if (wire2.IsNull && e2.IsSame(ite.Value()))
+                if (wire2.IsDefault && e2.IsSame(ite.Value()))
                 {
                     wire2 = itw.Current();
                 }
             }
         }
         int status = 0;
-        if (!wire1.IsNull && !wire2.IsNull)
+        if (!wire1.IsDefault && !wire2.IsDefault)
         {
             if (wire1.IsSame(wire2))
             {
@@ -3216,7 +3216,7 @@ internal class Sewing : Transient
                         var itf = new NCollection_List<Shape>.Iterator(lfac1);
                         for (; itf.More(); itf.Next())
                         {
-                            if (!itf.Value().IsNull)
+                            if (!itf.Value().IsDefault)
                             {
                                 faces1.Add(itf.Value());
                             }
@@ -3516,22 +3516,22 @@ internal class Sewing : Transient
         Exploration.Vertices(ShapeCasts.Edge(oldShape), out Vertex v1old, out Vertex v2old);
         Orientation orold = oldShape.Orientation;
         Orientation ornew = orold;
-        if (newShape.Type == ShapeType.Edge)
+        if (newShape.Type == ShapeKind.Edge)
         {
             Edge en = ShapeCasts.Edge(newShape);
             Exploration.Vertices(en, out v1new, out v2new);
             ornew = en.Orientation;
             ReplaceNMVertices(en, v1new, v2new, aReShape);
         }
-        else if (newShape.Type == ShapeType.Wire)
+        else if (newShape.Type == ShapeKind.Wire)
         {
-            for (var aex = new Explorer(newShape, ShapeType.Edge); aex.More(); aex.Next())
+            for (var aex = new Explorer(newShape, ShapeKind.Edge); aex.More(); aex.Next())
             {
                 Edge ed = ShapeCasts.Edge(aex.Current());
                 ornew = ed.Orientation;
                 Exploration.Vertices(ed, out Vertex v1, out Vertex v2);
                 ReplaceNMVertices(ed, v1, v2, aReShape);
-                if (v1new.IsNull)
+                if (v1new.IsDefault)
                 {
                     v1new = v1;
                 }
@@ -3713,7 +3713,7 @@ internal class Sewing : Transient
                                                                    actuallyMerged,
                                                                    _reShape);
                         bool isForward = false;
-                        if (!mergedEdge.IsNull)
+                        if (!mergedEdge.IsDefault)
                         {
                             isForward = (mergedEdge.Orientation == Forward);
                         }
@@ -3842,7 +3842,7 @@ internal class Sewing : Transient
                                                                        actuallyMerged,
                                                                        sectionsReShape);
                             bool isForward = false;
-                            if (!mergedEdge.IsNull)
+                            if (!mergedEdge.IsDefault)
                             {
                                 isForward = (mergedEdge.Orientation == Forward);
                             }
@@ -4262,7 +4262,7 @@ internal class Sewing : Transient
             if (!loc.IsIdentity)
             {
                 c3d = (Curve3D)c3d.Copy();
-                c3d.Transform(loc.Transformation);
+                c3d.Transform(loc.Transform);
             }
             // Create cutting sections
             var listSections = new NCollection_List<Shape>();
@@ -4479,7 +4479,7 @@ internal class Sewing : Transient
 
     private static bool IsDegeneratedWire(in Shape wire)
     {
-        if (wire.Type != ShapeType.Wire)
+        if (wire.Type != ShapeKind.Wire)
         {
             return false;
         }
@@ -4523,7 +4523,7 @@ internal class Sewing : Transient
                 c3d = (Curve3D)c3d.Copy();
                 if (!loc.IsIdentity)
                 {
-                    c3d.Transform(loc.Transformation);
+                    c3d.Transform(loc.Transform);
                 }
                 Point3D pfirst = c3d.Value(first);
                 Point3D plast = c3d.Value(last);
@@ -4580,7 +4580,7 @@ internal class Sewing : Transient
         if (!loc.IsIdentity)
         {
             c3d = (Curve3D)c3d.Copy();
-            c3d.Transform(loc.Transformation);
+            c3d.Transform(loc.Transform);
         }
 
         // Test if the new edge is degenerated
@@ -4631,7 +4631,7 @@ internal class Sewing : Transient
         builder.Range(ShapeCasts.Edge(anEdge), first, last);
         builder.Degenerated(edge, true);
         Curve3D? c3dNew = null;
-        if (!face.IsNull)
+        if (!face.IsDefault)
         {
             Curve2D? c2dt =
                 Tool.CurveOnSurface(ShapeCasts.Edge(section), ShapeCasts.Face(face), out double af, out double al);
@@ -4725,7 +4725,7 @@ internal class Sewing : Transient
                         face = edgeFace.GetValue(edge);
                     }
                     Shape degedge = DegeneratedSection(edge, face);
-                    if (degedge.IsNull)
+                    if (degedge.IsDefault)
                     {
                         continue;
                     }
@@ -4751,7 +4751,7 @@ internal class Sewing : Transient
     protected void EdgeRegularity(ProgressRange progress = default)
     {
         var mapEF = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(_sewedShape, ShapeType.Edge, ShapeType.Face, mapEF);
+        Exploration.MapShapesAndAncestors(_sewedShape, ShapeKind.Edge, ShapeKind.Face, mapEF);
 
         using var ps = new ProgressScope(progress, "Encode edge regularity", _mergedEdges.Count);
         // OCCT iterates its map in address order; the port in insertion order (decision 18). Each edge is encoded on
@@ -4785,7 +4785,7 @@ internal class Sewing : Transient
         // create the new shapes
         // ---------------------
         var quilt = new Quilt();
-        bool isLocal = !_shape.IsNull;
+        bool isLocal = !_shape.IsDefault;
         if (isLocal)
         {
             // Local sewing
@@ -4795,7 +4795,7 @@ internal class Sewing : Transient
         for (int iter = 0; iter < _oldShapes.Count; iter++)
         {
             Shape sh = _oldShapes.ValueAt(iter);
-            if (!sh.IsNull)
+            if (!sh.IsDefault)
             {
                 sh = _reShape.InternalApply(sh);
                 _oldShapes.ValueAt(iter) = sh;
@@ -4817,7 +4817,7 @@ internal class Sewing : Transient
         {
             Shape sh = expSh.Value();
             bool hasEdges = false;
-            if (sh.Type == ShapeType.Shell)
+            if (sh.Type == ShapeKind.Shell)
             {
                 if (_nonmanifold)
                 {
@@ -4827,7 +4827,7 @@ internal class Sewing : Transient
                 {
                     var face = new Shape();
                     int numf = 0;
-                    for (var expF = new Explorer(sh, ShapeType.Face); expF.More() && (numf < 2); expF.Next())
+                    for (var expF = new Explorer(sh, ShapeKind.Face); expF.More() && (numf < 2); expF.Next())
                     {
                         face = expF.Current();
                         numf++;
@@ -4846,7 +4846,7 @@ internal class Sewing : Transient
                     }
                 }
             }
-            else if (sh.Type == ShapeType.Face)
+            else if (sh.Type == ShapeKind.Face)
             {
                 if (_nonmanifold)
                 {
@@ -4882,7 +4882,7 @@ internal class Sewing : Transient
                 Shape sh = oldShells[0];
                 var face = new Shape();
                 int numf = 0;
-                for (var expF = new Explorer(sh, ShapeType.Face); expF.More() && (numf < 2); expF.Next())
+                for (var expF = new Explorer(sh, ShapeKind.Face); expF.More() && (numf < 2); expF.Next())
                 {
                     face = expF.Current();
                     numf++;
@@ -4915,7 +4915,7 @@ internal class Sewing : Transient
                             continue;
                         }
                         Shell shell = ShapeCasts.Shell(oldShells[i - 1]);
-                        if (newShell.IsNull)
+                        if (newShell.IsDefault)
                         {
                             b.MakeShell(ref newShell);
                             var itSS = new Iterator(shell);
@@ -4924,7 +4924,7 @@ internal class Sewing : Transient
                                 b.Add(newShell, itSS.Value());
                             }
                             // Fill map of edges
-                            for (var eexp = new Explorer(shell, ShapeType.Edge); eexp.More(); eexp.Next())
+                            for (var eexp = new Explorer(shell, ShapeKind.Edge); eexp.More(); eexp.Next())
                             {
                                 Shape edge = eexp.Current();
                                 newEdges.Add(edge);
@@ -4934,7 +4934,7 @@ internal class Sewing : Transient
                         else
                         {
                             bool hasSharedEdge = false;
-                            var eexp = new Explorer(shell, ShapeType.Edge);
+                            var eexp = new Explorer(shell, ShapeKind.Edge);
                             for (; eexp.More() && !hasSharedEdge; eexp.Next())
                             {
                                 hasSharedEdge = newEdges.Contains(eexp.Current());
@@ -4942,13 +4942,13 @@ internal class Sewing : Transient
                             if (hasSharedEdge)
                             {
                                 // Add edges to the map
-                                for (var eexp1 = new Explorer(shell, ShapeType.Edge); eexp1.More(); eexp1.Next())
+                                for (var eexp1 = new Explorer(shell, ShapeKind.Edge); eexp1.More(); eexp1.Next())
                                 {
                                     Shape edge = eexp1.Current();
                                     newEdges.Add(edge);
                                 }
                                 // Add faces to the shell
-                                for (var fexp = new Explorer(shell, ShapeType.Face); fexp.More(); fexp.Next())
+                                for (var fexp = new Explorer(shell, ShapeKind.Face); fexp.More(); fexp.Next())
                                 {
                                     Shape face = fexp.Current();
                                     b.Add(newShell, face);
@@ -4960,7 +4960,7 @@ internal class Sewing : Transient
                     // Process new shell
                     var face1 = new Shape();
                     int numf = 0;
-                    var expF = new Explorer(newShell, ShapeType.Face);
+                    var expF = new Explorer(newShell, ShapeKind.Face);
                     for (; expF.More() && (numf < 2); expF.Next())
                     {
                         face1 = expF.Current();
@@ -5019,7 +5019,7 @@ internal class Sewing : Transient
             {
                 lsect.Assign(_boundSections.GetValue(bound));
             }
-            var exp = new Explorer(_reShape.InternalApply(bound), ShapeType.Edge);
+            var exp = new Explorer(_reShape.InternalApply(bound), ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 Shape sec = bound;
@@ -5089,7 +5089,7 @@ internal class Sewing : Transient
                     }
                     // if (!myReShape->IsRecorded(section)) continue; // section is free
                     Shape nedge = _reShape.InternalApply(section);
-                    if (nedge.IsNull)
+                    if (nedge.IsDefault)
                     {
                         continue; // szv debug
                     }
@@ -5133,8 +5133,8 @@ internal class Sewing : Transient
         {
             Point3D pt = arrPnt[i1];
             double worktol = _tolerance;
-            double distF2 = pfirst.SquareDistanceTo(pt);
-            double distL2 = plast.SquareDistanceTo(pt);
+            double distF2 = pfirst.DistanceSquaredTo(pt);
+            double distL2 = plast.DistanceSquaredTo(pt);
             bool isProjected = false;
             try
             {
@@ -5160,7 +5160,7 @@ internal class Sewing : Transient
                         POnCurv pOnC = locProj.Point(indMin);
                         double paramProj = pOnC.Parameter();
                         Point3D ptProj = gac.Value(paramProj);
-                        double distProj2 = ptProj.SquareDistanceTo(pt);
+                        double distProj2 = ptProj.DistanceSquaredTo(pt);
                         if (!locProj.IsMin(indMin))
                         {
                             if (Min(distF2, distL2) < dist2Min)
@@ -5273,7 +5273,7 @@ internal class Sewing : Transient
             if (!loc.IsIdentity)
             {
                 c3d = (Curve3D)c3d!.Copy();
-                c3d.Transform(loc.Transformation);
+                c3d.Transform(loc.Transform);
             }
             var gac = new CurveAdaptor(c3d!);
             seqVert.Prepend(vfirst);
@@ -5359,7 +5359,7 @@ internal class Sewing : Transient
         {
             Shape cnode = nodeCuttingVertex.ValueAt(mIt);
             // Skip secondary nodes
-            if (cnode.IsNull)
+            if (cnode.IsDefault)
             {
                 continue;
             }
@@ -5566,7 +5566,7 @@ internal class Sewing : Transient
         {
             return;
         }
-        var exp = new Explorer(_sewedShape, ShapeType.Edge);
+        var exp = new Explorer(_sewedShape, ShapeKind.Edge);
         // Le flag sameparameter est a false pour chaque edge cousue
         for (; exp.More(); exp.Next())
         {

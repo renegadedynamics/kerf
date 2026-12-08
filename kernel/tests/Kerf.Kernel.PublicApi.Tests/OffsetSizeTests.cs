@@ -43,7 +43,7 @@ public class OffsetSizeTests
     public void The_tea_cups_bowl_shelled_passes_the_size_check()
     {
         Solid bowl = Bowl();
-        Result<Built<Shape>> shell = bowl.ThickSolid(Planes(bowl), -3);
+        Result<ShapeWithHistory<Shape>> shell = bowl.ThickSolid(Planes(bowl), -3);
         Assert.True(shell.IsSuccess, shell.Error?.Message);
         Assert.Null(OffsetVolumes.Check(bowl, -3, JoinKind.Arc, shell.Value.Shape, "The thick solid", isWall: true));
     }
@@ -72,8 +72,8 @@ public class OffsetSizeTests
     {
         Solid bowl = Bowl();
         Shape shell = bowl.ThickSolid(Planes(bowl), -3).Value.Shape;
-        BoundingBox tight = bowl.BoundingBox(optimal: true);
-        double allowance = 0.01 * tight.Min.DistanceTo(tight.Max) + 3;
+        BoundingBox tight = bowl.Bounds(optimal: true);
+        double allowance = 0.01 * tight.Minimum.DistanceTo(tight.Maximum) + 3;
         Shape moved = bowl.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(0, 0, allowance + past))));
         Diagnostic? wrong = OffsetVolumes.Check(moved, -3, JoinKind.Arc, shell, "The thick solid", isWall: true);
         if (passes)

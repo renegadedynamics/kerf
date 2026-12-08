@@ -94,7 +94,7 @@ internal class CurvPointRadInv : CurvPointFuncInv
         Vector3D t2 = inv2 * d1cur2;
 
         // The side OCCT's CenterCircleRst1Rst2 puts the centre on, from the first restriction's point to the second's.
-        Vector3D side = (_pointOnFirst ? new Vector3D(_point, ptcur2) : new Vector3D(ptcur2, _point)).Crossed(nplan);
+        Vector3D side = (_pointOnFirst ? new Vector3D(_point, ptcur2) : new Vector3D(ptcur2, _point)).Cross(nplan);
         if (_choix > 2)
         {
             side = side.Reversed();
@@ -109,7 +109,7 @@ internal class CurvPointRadInv : CurvPointFuncInv
             return;
         }
 
-        Vector3D dnplan = Vector3D.LinearForm(-nplan.Dot(d2cur1), nplan, d2cur1).Multiplied(unsurnormd1cur1);
+        Vector3D dnplan = Vector3D.LinearCombination(-nplan.Dot(d2cur1), nplan, d2cur1).Multiplied(unsurnormd1cur1);
         double dtheD = -nplan.XYZ().Dot(d1cur1.XYZ()) - dnplan.XYZ().Dot(ptcur1.XYZ());
         Vector3D dc = RstRstConstRad.BallCentreD1(center, _point, _tangent, ptcur2, 0.0, 0.0, -c2.Dot(d1cur2));
         d[1, 1] = (dnplan.XYZ().Dot(_point.XYZ()) + dnplan.XYZ().Dot(ptcur2.XYZ())) / 2 + dtheD;
@@ -161,7 +161,7 @@ internal class CurvPointRadInv : CurvPointFuncInv
         normd1cur1 = d1cur1.Magnitude;
         unsurnormd1cur1 = 1.0 / normd1cur1;
         nplan = unsurnormd1cur1 * d1cur1;
-        dnplan = Vector3D.LinearForm(-nplan.Dot(d2cur1), nplan, d2cur1);
+        dnplan = Vector3D.LinearCombination(-nplan.Dot(d2cur1), nplan, d2cur1);
         dnplan = dnplan.Multiplied(unsurnormd1cur1);
         dtheD = -nplan.XYZ().Dot(d1cur1.XYZ()) - dnplan.XYZ().Dot(ptcur1.XYZ());
         d[1, 1] = dnplan.XYZ().Dot(_point.XYZ()) + dtheD;

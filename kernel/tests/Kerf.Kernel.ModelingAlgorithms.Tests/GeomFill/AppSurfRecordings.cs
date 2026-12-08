@@ -7,7 +7,7 @@ using Kerf.Geometry;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
-using static Kerf.Geometry.ParametrizationType;
+using static Kerf.Geometry.ParametrizationKind;
 using static Kerf.Geometry.Continuity;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
@@ -202,8 +202,8 @@ internal static class AppSurfRecordings
         for (int c = 1; c <= theCurves.Count; c++)
         {
             BSplineCurve3D aC = (BSplineCurve3D)aP.Curve(c);
-            aCounts = Join(aCounts, Int(aC.PoleCount) + "," + Int(aC.KnotCount));
-            anEqual = anEqual && aC.PoleCount == aNbP && aC.KnotCount == aNbK;
+            aCounts = Join(aCounts, Int(aC.ControlPointCount) + "," + Int(aC.KnotCount));
+            anEqual = anEqual && aC.ControlPointCount == aNbP && aC.KnotCount == aNbK;
         }
         theW.Put("pn:" + aCounts);
         if (!anEqual)
@@ -229,13 +229,13 @@ internal static class AppSurfRecordings
 
     private static void PutBSplineSurface(Writer theW, BSplineSurface theS)
     {
-        theW.Put("sdeg:" + Int(theS.UDegree) + "," + Int(theS.VDegree) + "," + Int(theS.UPoleCount) + ","
-                 + Int(theS.VPoleCount) + "," + (theS.IsURational ? "1" : "0") + (theS.IsVRational ? "1" : "0")
+        theW.Put("sdeg:" + Int(theS.UDegree) + "," + Int(theS.VDegree) + "," + Int(theS.UControlPointCount) + ","
+                 + Int(theS.VControlPointCount) + "," + (theS.IsURational ? "1" : "0") + (theS.IsVRational ? "1" : "0")
                  + (theS.IsUPeriodic ? "1" : "0") + (theS.IsVPeriodic ? "1" : "0"));
         Digest aP = new(), aW = new();
-        for (int i = 1; i <= theS.UPoleCount; i++)
+        for (int i = 1; i <= theS.UControlPointCount; i++)
         {
-            for (int j = 1; j <= theS.VPoleCount; j++)
+            for (int j = 1; j <= theS.VControlPointCount; j++)
             {
                 aP.Add(theS.Pole(i, j));
                 aW.Add(theS.Weight(i, j));
@@ -408,7 +408,7 @@ internal static class AppSurfRecordings
             {
                 anApp.Init(aDMin, aDMax, aTol3d, aTol2d, aNbIt, aKnown);
                 Continuity[] aConts = [C0, C1, C2, C3];
-                global::Kerf.Geometry.ParametrizationType[] aPars = [ChordLength, Centripetal, IsoParametric];
+                global::Kerf.Geometry.ParametrizationKind[] aPars = [ChordLength, Centripetal, IsoParametric];
                 anApp.SetContinuity(aConts[aCont]);
                 anApp.SetParType(aPars[aParT]);
                 anApp.SetCriteriumWeight(aW1, aW2, aW3);

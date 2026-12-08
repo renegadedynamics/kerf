@@ -32,13 +32,13 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
     public Point3D Origin { get; }
 
     /// <summary>The local X direction.</summary>
-    public Direction3D XDir { get; }
+    public Direction3D XDirection { get; }
 
     /// <summary>The local Y direction.</summary>
-    public Direction3D YDir { get; }
+    public Direction3D YDirection { get; }
 
     /// <summary>The local Z direction, normal to the plane.</summary>
-    public Direction3D ZDir { get; }
+    public Direction3D ZDirection { get; }
 
 #pragma warning disable CS1591 // The standard planes are described in the remarks
     public static Plane XY { get; } = new(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
@@ -61,27 +61,27 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
     Plane(Plane3D pln, bool owned)
     {
         Pln = EnsureRightHanded(pln);
-        var loc = Pln.Location;
+        var loc = Pln.Origin;
         var axis = Pln.Axis;
         var z = axis.Direction;
         var xAxis = Pln.XAxis;
         var x = xAxis.Direction;
         var yAxis = Pln.YAxis;
         var y = yAxis.Direction;
-        (Origin, XDir, YDir, ZDir) = (loc, x, y, z);
+        (Origin, XDirection, YDirection, ZDirection) = (loc, x, y, z);
     }
 
     /// <summary>A plane from an OCCT gp_Pln.</summary>
     public Plane(Plane3D plane) : this(plane, owned: true) { }
 
     /// <summary>
-    /// A plane at <paramref name="origin"/> with normal <paramref name="zDir"/> (default +Z) and X direction
-    /// <paramref name="xDir"/>. Without an X direction, OCCT chooses one perpendicular to the normal.
+    /// A plane at <paramref name="origin"/> with normal <paramref name="zDirection"/> (default +Z) and X direction
+    /// <paramref name="xDirection"/>. Without an X direction, OCCT chooses one perpendicular to the normal.
     /// </summary>
     /// <exception cref="ArgumentException">A direction has zero length.</exception>
     /// <exception cref="Exception">The X direction is parallel to the normal (the kernel's construction error).</exception>
-    public Plane(Point3D origin, Vector3D? xDir = null, Vector3D? zDir = null)
-        : this(Build(origin, xDir is { } x ? NormalizedArg(x) : null, zDir is { } z ? NormalizedArg(z) : new Vector3D(0, 0, 1)), owned: true)
+    public Plane(Point3D origin, Vector3D? xDirection = null, Vector3D? zDirection = null)
+        : this(Build(origin, xDirection is { } x ? NormalizedArg(x) : null, zDirection is { } z ? NormalizedArg(z) : new Vector3D(0, 0, 1)), owned: true)
     {
     }
 
@@ -90,10 +90,10 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
 
     /// <summary>
     /// The plane of a planar face: at its centre of mass, normal to it, with X along the surface's own X direction (or
-    /// <paramref name="xDir"/>).
+    /// <paramref name="xDirection"/>).
     /// </summary>
     /// <exception cref="ArgumentException">The face isn't planar.</exception>
-    public Plane(Face face, Vector3D? xDir = null) : this(FromFace(face, xDir), owned: true) { }
+    public Plane(Face face, Vector3D? xDirection = null) : this(FromFace(face, xDirection), owned: true) { }
 
     static Plane3D FromFace(Face face, Vector3D? xDir)
     {
@@ -109,29 +109,29 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
     internal static Direction3D NormalOf(Face face)
     {
         var (x14, z14) = FaceDirections(face, null);
-        return new Plane(Build(Point3D.Origin, x14, z14), owned: true).ZDir;
+        return new Plane(Build(Point3D.Origin, x14, z14), owned: true).ZDirection;
     }
 
     static (Vector3D X, Vector3D Z) FaceDirections(Face face, Vector3D? xDir)
     {
-        if (face.IsPlanar is null)
+        if (!face.TryGetPlane(out _))
             throw new ArgumentException("Planes can only be created from planar faces");
         var topoFace = face;
         topoFace.TryGetSurface(out var surface);
         Vector3D faceXDir;
         if (surface is BoundedSurface bounded)
         {
-            faceXDir = (bounded.Derivatives(0.5, 0.5, 1).DU);
+            faceXDir = (bounded.Derivatives(0.5, 0.5, 1).DerivativeU);
         }
         else
         {
             var elementary = (surface as ElementarySurface)!;
-            var position = elementary.Position;
+            var position = elementary.CoordinateSystem;
             var x = position.XDirection;
             faceXDir = x;
         }
-        var x14 = (xDir ?? faceXDir).Round(14);
-        var z14 = FaceNormal(topoFace, surface).Round(14);
+        var x14 = (xDir ?? faceXDir).Rounded(14);
+        var z14 = FaceNormal(topoFace, surface).Rounded(14);
         return (x14, z14);
     }
 
@@ -144,24 +144,24 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
     }
 
     /// <summary>A plane through the axis position, normal to the axis, with an optional X direction.</summary>
-    public Plane(Axis axis, Vector3D? xDir = null) : this(Build(axis.Position, xDir, axis.Direction), owned: true) { }
+    public Plane(Axis axis, Vector3D? xDirection = null) : this(Build(axis.Origin, xDirection, axis.Direction), owned: true) { }
 
     /// <summary>
     /// A plane at <paramref name="origin"/> from its X and Y directions. The normal is X × Y, and Y is
     /// adjusted to be perpendicular to X.
     /// </summary>
     /// <exception cref="ArgumentException">A direction has zero length, or the two are parallel.</exception>
-    public static Plane FromXAndYDirections(Point3D origin, Vector3D xDir, Vector3D yDir)
+    public static Plane FromXAndYDirections(Point3D origin, Vector3D xDirection, Vector3D yDirection)
     {
-        if (xDir.Magnitude == 0.0)
-            throw new ArgumentException("The X direction can't be null.", nameof(xDir));
-        if (yDir.Magnitude == 0.0)
-            throw new ArgumentException("The Y direction can't be null.", nameof(yDir));
-        var x = xDir.Normalized();
-        var yInput = yDir.Normalized();
+        if (xDirection.Magnitude == 0.0)
+            throw new ArgumentException("The X direction can't be null.", nameof(xDirection));
+        if (yDirection.Magnitude == 0.0)
+            throw new ArgumentException("The Y direction can't be null.", nameof(yDirection));
+        var x = xDirection.Normalized();
+        var yInput = yDirection.Normalized();
         var zFromXy = x.Cross(yInput);
         if (zFromXy.Magnitude == 0.0)
-            throw new ArgumentException("The X and Y directions can't be parallel.", nameof(yDir));
+            throw new ArgumentException("The X and Y directions can't be parallel.", nameof(yDirection));
         var z = zFromXy.Normalized();
         var y = z.Cross(x).Normalized();
         x = y.Cross(z).Normalized();
@@ -231,24 +231,24 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
         // build123d moves a planar XY face to the location and reads back its surface's X direction and
         // its normal. Both follow from transforming the XY frame's directions as gp_Ax3::Transform does:
         // X and Y each transformed as a gp_Dir, and the normal their cross product.
-        var trsf = location.Wrapped.Transformation;
+        var trsf = location.Wrapped.Transform;
         var dx = new Direction3D(1, 0, 0);
         var dy = new Direction3D(0, 1, 0);
         var tx = dx.Transformed(trsf);
         var ty = dy.Transformed(trsf);
         Vector3D x = tx;
         var normal = x.Cross(ty);
-        return Build(location.Position, x.Round(14), normal.Round(14));
+        return Build(location.Origin, x.Rounded(14), normal.Rounded(14));
     }
 
     static Plane3D EnsureRightHanded(Plane3D pln)
     {
-        var position = pln.Position;
-        if (position.IsDirect)
+        var position = pln.CoordinateSystem;
+        if (position.IsRightHanded)
             return pln;
 
         Trace.TraceWarning("Trying to set a left-handed plane");
-        var loc = pln.Location;
+        var loc = pln.Origin;
         var axis = pln.Axis;
         var n = axis.Direction;
         var xAxis = pln.XAxis;
@@ -262,39 +262,39 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
     public Plane3D ToPlane3D() => Pln;
 
     /// <summary>A new OCCT gp_Ax3 for this plane's coordinate system.</summary>
-    public CoordinateSystem ToCoordinateSystem() => Pln.Position;
+    public CoordinateSystem ToCoordinateSystem() => Pln.CoordinateSystem;
 
     /// <summary>A new OCCT gp_Ax2 for this plane's coordinate system.</summary>
     public Frame3D ToFrame3D()
     {
-        var ax3 = Pln.Position;
+        var ax3 = Pln.CoordinateSystem;
         return ax3.Frame;
     }
 
     /// <summary>The plane moved by <paramref name="amount"/> along its Z direction.</summary>
-    public Plane Offset(double amount) => Create(Origin + ZDir * amount, XDir, ZDir);
+    public Plane Offset(double amount) => Create(Origin + ZDirection * amount, XDirection, ZDirection);
 
     /// <summary>The plane with its Z direction reversed (X unchanged, so Y reverses too).</summary>
-    public Plane Reverse() => -this;
+    public Plane Reversed() => -this;
 
     /// <summary>This plane with a new origin and the same directions.</summary>
-    public Plane WithOrigin(Point3D origin) => Create(origin, XDir, ZDir);
+    public Plane WithOrigin(Point3D origin) => Create(origin, XDirection, ZDirection);
 
     /// <summary>This plane with a new X direction, projected to be perpendicular to the normal.</summary>
-    public Plane WithXDir(Vector3D xDir)
+    public Plane WithXDirection(Vector3D xDirection)
     {
         var ax2 = ToFrame3D();
-        var d = xDir.ToDirection();
+        var d = xDirection.ToDirection();
         ax2 = ax2.WithXDirection(d);
         var ax3 = new CoordinateSystem(ax2);
         return new Plane(new Plane3D(ax3), owned: true);
     }
 
     /// <summary>This plane with a new Y direction, projected to be perpendicular to the normal.</summary>
-    public Plane WithYDir(Vector3D yDir)
+    public Plane WithYDirection(Vector3D yDirection)
     {
         var ax2 = ToFrame3D();
-        var d = yDir.ToDirection();
+        var d = yDirection.ToDirection();
         ax2 = ax2.WithYDirection(d);
         var ax3 = new CoordinateSystem(ax2);
         return new Plane(new Plane3D(ax3), owned: true);
@@ -308,7 +308,7 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
     {
         if (!Contains(point))
             throw new ArgumentException($"{point.Describe()} is not located within plane", nameof(point));
-        return Create(point, XDir, ZDir);
+        return Create(point, XDirection, ZDirection);
     }
 
     /// <summary>This plane with its origin moved to a vertex in it.</summary>
@@ -318,11 +318,11 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
         var point = vertex.Point;
         if (!Contains(point))
             throw new ArgumentException($"The vertex at {Formatting.Point(point)} isn't in the plane, so the plane's origin can't be moved to it.", nameof(vertex));
-        return Create(point, XDir, ZDir);
+        return Create(point, XDirection, ZDirection);
     }
 
     /// <summary>This plane with its origin moved by local (x, y) coordinates; the directions are unchanged.</summary>
-    public Plane ShiftOriginBy(double x, double y) => Create(FromLocalCoords(new Point3D(x, y, 0)), XDir, ZDir);
+    public Plane ShiftOriginBy(double x, double y) => Create(FromLocalCoordinates(new Point3D(x, y, 0)), XDirection, ZDirection);
 
     /// <summary>This plane with its origin moved to where an axis crosses it; the directions are unchanged.</summary>
     /// <exception cref="ArgumentException">The axis doesn't cross the plane at a single point.</exception>
@@ -330,7 +330,7 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
     {
         if (Intersect(axis) is not Point3D point)
             throw new ArgumentException($"{axis} doesn't intersect the plane", nameof(axis));
-        return Create(point, XDir, ZDir);
+        return Create(point, XDirection, ZDirection);
     }
 
     /// <summary>
@@ -355,9 +355,9 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
         get
         {
             var global = new CoordinateSystem();
-            var local = Pln.Position;
+            var local = Pln.CoordinateSystem;
             var t = new Transform3D();
-            t = t.WithTransformation(global, local);
+            t = t.WithChangeOfCoordinates(global, local);
             return new GeneralTransform3D(t);
         }
     }
@@ -368,45 +368,45 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
         get
         {
             var global = new CoordinateSystem();
-            var local = Pln.Position;
+            var local = Pln.CoordinateSystem;
             var t = new Transform3D();
-            t = t.WithTransformation(local, global);
+            t = t.WithChangeOfCoordinates(local, global);
             return new GeneralTransform3D(t);
         }
     }
 
     /// <summary>A global point in this plane's local coordinates.</summary>
-    public Point3D ToLocalCoords(Point3D point) => point.Transform(ForwardTransform);
+    public Point3D ToLocalCoordinates(Point3D point) => point.Transformed(ForwardTransform);
 
     /// <summary>A point in this plane's local coordinates in global ones.</summary>
-    public Point3D FromLocalCoords(Point3D point) => point.Transform(ReverseTransform);
+    public Point3D FromLocalCoordinates(Point3D point) => point.Transformed(ReverseTransform);
 
     /// <summary>A bounding box's corners in this plane's local coordinates, each as it lands.</summary>
-    public BoxCorners ToLocalCoords(BoundingBox box) => TransformBox(box, ForwardTransform);
+    public BoxCorners ToLocalCoordinates(BoundingBox box) => TransformBox(box, ForwardTransform);
 
     /// <summary>A bounding box's corners, in this plane's local coordinates, in global ones, each as it lands.</summary>
-    public BoxCorners FromLocalCoords(BoundingBox box) => TransformBox(box, ReverseTransform);
+    public BoxCorners FromLocalCoordinates(BoundingBox box) => TransformBox(box, ReverseTransform);
 
     /// <summary>A copy of the shape repositioned relative to this plane: its global coordinates become local ones.</summary>
-    public T ToLocalCoords<T>(T shape) where T : IShape => TopoUtil.Rewrap(shape, ShapeTransforms.TransformedBy(shape.AsShape(), ForwardTransform));
+    public T ToLocalCoordinates<T>(T shape) where T : IShape => TopoUtil.Rewrap(shape, ShapeTransforms.TransformedBy(shape.AsShape(), ForwardTransform));
 
     /// <summary>A copy of the shape repositioned from this plane's local coordinates to global ones.</summary>
-    public T FromLocalCoords<T>(T shape) where T : IShape => TopoUtil.Rewrap(shape, ShapeTransforms.TransformedBy(shape.AsShape(), ReverseTransform));
+    public T FromLocalCoordinates<T>(T shape) where T : IShape => TopoUtil.Rewrap(shape, ShapeTransforms.TransformedBy(shape.AsShape(), ReverseTransform));
 
     static BoxCorners TransformBox(BoundingBox box, GeneralTransform3D transform)
     {
         // The two corners are transformed as they are; the box isn't re-fitted around the result
-        var (min, max) = box.IsEmpty ? (Point3D.Origin, Point3D.Origin) : (box.Min, box.Max);
-        return new BoxCorners(min.Transform(transform), max.Transform(transform));
+        var (min, max) = box.IsEmpty ? (Point3D.Origin, Point3D.Origin) : (box.Minimum, box.Maximum);
+        return new BoxCorners(min.Transformed(transform), max.Transformed(transform));
     }
 
     /// <summary>The location taking this plane to another.</summary>
     public Location LocationBetween(Plane other)
     {
         var t = new Transform3D();
-        var from = Pln.Position;
-        var to = other.Pln.Position;
-        t = t.WithTransformation(from, to);
+        var from = Pln.CoordinateSystem;
+        var to = other.Pln.CoordinateSystem;
+        t = t.WithChangeOfCoordinates(from, to);
         return new Location(t);
     }
 
@@ -420,7 +420,7 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
     /// <summary>True if the whole axis lies in the plane, within the tolerance (linear and angular).</summary>
     public bool Contains(Axis axis, double tolerance = Constants.Tolerance)
     {
-        var p = axis.Position;
+        var p = axis.Origin;
         var d = axis.Direction.ToDirection();
         var line = new Line3D(p, d);
         return Pln.Contains(line, tolerance, tolerance);
@@ -428,7 +428,7 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
 
 #pragma warning disable CS1591 // Operators are self-describing
     /// <summary>The plane with its Z direction reversed.</summary>
-    public static Plane operator -(Plane p) => new(p.Origin, p.XDir, -p.ZDir);
+    public static Plane operator -(Plane p) => new(p.Origin, p.XDirection, -p.ZDirection);
 
     /// <summary>The plane's location composed with another location.</summary>
     public static Location operator *(Plane p, Location l) => new Location(p) * l;
@@ -470,7 +470,7 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
             return axis;
         var ax1 = axis.ToAxis3D();
         var line = new LineCurve3D(ax1);
-        var ax3 = Pln.Position;
+        var ax3 = Pln.CoordinateSystem;
         var plane = new PlaneSurface(ax3);
         if (line.Intersect(plane) is { IsSuccess: true, Value: [var hit] })
             return hit.Point;
@@ -480,14 +480,14 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
     /// <summary>The intersection with another plane: this plane if they coincide, the line where they cross, or null.</summary>
     public IGeometry? Intersect(Plane plane)
     {
-        if (Contains(plane.Origin) && ZDir.IsNear(plane.ZDir))
+        if (Contains(plane.Origin) && ZDirection.IsNear(plane.ZDirection))
             return this;
         var s1 = new PlaneSurface(Pln);
         var s2 = new PlaneSurface(plane.Pln);
         if (s1.Intersect(s2, Constants.Tolerance) is { IsSuccess: true, Value: [var curve, ..] })
         {
             var line = (curve as LineCurve3D) ?? throw new InvalidOperationException("plane intersection isn't a line");
-            var position = line.Position;
+            var position = line.Axis;
             return new Axis(position);
         }
         return null;
@@ -505,11 +505,11 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
         var locationPlane = new Plane(location);
         if (!Contains(locationPlane.Origin))
             return null;
-        return ZDir.IsNear(locationPlane.ZDir) ? location : locationPlane.Origin;
+        return ZDirection.IsNear(locationPlane.ZDirection) ? location : locationPlane.Origin;
     }
 
     internal ((double, double, double), (double, double, double), (double, double, double)) Key =>
-        (Origin.Key, XDir.Key, ZDir.Key);
+        (Origin.Key, XDirection.Key, ZDirection.Key);
 
     /// <inheritdoc/>
     public bool Equals(Plane? other) => other is not null && Key == other.Key;
@@ -522,9 +522,9 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
 
     /// <summary>"Plane: (origin=(0, 0, 0), x_dir=(1, 0, 0), z_dir=(0, 0, 1))".</summary>
     public override string ToString() =>
-        $"Plane: (origin={Origin.Describe("G6")}, x_dir={XDir.Describe("G6")}, z_dir={ZDir.Describe("G6")})";
+        $"Plane: (origin={Origin.Describe("G6")}, x_dir={XDirection.Describe("G6")}, z_dir={ZDirection.Describe("G6")})";
 
     /// <summary>"(origin, x_dir, z_dir)" with components formatted as <c>Describe(format)</c> does.</summary>
     public string ToString(string? format, IFormatProvider? formatProvider = null) =>
-        $"({Origin.Describe(format)}, {XDir.Describe(format)}, {ZDir.Describe(format)})";
+        $"({Origin.Describe(format)}, {XDirection.Describe(format)}, {ZDirection.Describe(format)})";
 }

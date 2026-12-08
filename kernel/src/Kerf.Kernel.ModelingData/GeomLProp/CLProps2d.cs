@@ -138,7 +138,7 @@ internal class CLProps2d
                         return false;
                 }
 
-                if (v.SquareMagnitude > tolSq)
+                if (v.MagnitudeSquared > tolSq)
                 {
                     _significantFirstDerivativeOrder = order;
                     _tangentStatus = Defined;

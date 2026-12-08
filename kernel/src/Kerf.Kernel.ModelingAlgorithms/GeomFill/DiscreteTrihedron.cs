@@ -132,7 +132,7 @@ internal class DiscreteTrihedron : TrihedronLaw
             else
             {
                 Frame3D lastAxis = _trihedrons.Value(_trihedrons.Length());
-                Vector3D lastTangent = new Vector3D(lastAxis.Direction);
+                Vector3D lastTangent = new Vector3D(lastAxis.ZDirection);
                 Vector3D axisOfRotation = lastTangent ^ tangent;
                 if (axisOfRotation.Magnitude <= Constants.Resolution()) // tangents are equal or opposite
                 {
@@ -155,7 +155,7 @@ internal class DiscreteTrihedron : TrihedronLaw
                 }
                 else // good value of angle
                 {
-                    double theAngle = lastTangent.AngleWithRef(tangent, axisOfRotation);
+                    double theAngle = lastTangent.SignedAngleTo(tangent, axisOfRotation);
                     Axis3D theAxisOfRotation = new Axis3D(origin, new Direction3D(axisOfRotation));
                     Frame3D newAxis = lastAxis.Rotated(theAxisOfRotation, theAngle);
                     newAxis = newAxis.WithDirection(tangDir); // to prevent accumulation of floating computations error
@@ -229,7 +229,7 @@ internal class DiscreteTrihedron : TrihedronLaw
 
                 Direction3D tangDir = new Direction3D(tangent); // normalize;
                 tangent = new Vector3D(tangDir);
-                Vector3D prevTangent = new Vector3D(prevAxis.Direction);
+                Vector3D prevTangent = new Vector3D(prevAxis.ZDirection);
                 Vector3D axisOfRotation = prevTangent ^ tangent;
                 if (axisOfRotation.Magnitude <= Constants.Resolution()) // tangents are equal
                 {
@@ -238,14 +238,14 @@ internal class DiscreteTrihedron : TrihedronLaw
                 }
                 else // good value of angle
                 {
-                    double theAngle = prevTangent.AngleWithRef(tangent, axisOfRotation);
+                    double theAngle = prevTangent.SignedAngleTo(tangent, axisOfRotation);
                     Axis3D theAxisOfRotation = new Axis3D(origin, new Direction3D(axisOfRotation));
                     theAxis = prevAxis.Rotated(theAxisOfRotation, theAngle);
                 }
                 theAxis = theAxis.WithDirection(tangDir); // to prevent accumulation of floating computations error
             } // end of else (Param is between knots)
 
-            tangent = new Vector3D(theAxis.Direction);
+            tangent = new Vector3D(theAxis.ZDirection);
             normal = new Vector3D(theAxis.XDirection);
             biNormal = new Vector3D(theAxis.YDirection);
         }
@@ -325,8 +325,8 @@ internal class DiscreteTrihedron : TrihedronLaw
         aNormal /= num + 1;
 
         aTangent = aTangent.Normalized();
-        aBiNormal = aTangent.Crossed(aNormal).Normalized();
-        aNormal = aBiNormal.Crossed(aTangent);
+        aBiNormal = aTangent.Cross(aNormal).Normalized();
+        aNormal = aBiNormal.Cross(aTangent);
     }
 
     public override bool IsConstant => _curve!.GetType() == Line;

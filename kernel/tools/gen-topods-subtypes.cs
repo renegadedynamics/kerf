@@ -1,6 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 //
-// Generates src/Kerf.Kernel.ModelingData/TopoDS/TopoDS_{Vertex,Edge,Wire,Face,Shell,Solid,CompSolid,Compound}.cs from
+// Generates src/Kerf.Kernel.ModelingData/TopoDS/TopoDS_{Vertex,Edge,Wire,Face,Shell,Solid,CompositeSolid,Compound}.cs from
 // TopoDS_Shape.cs (docs/phase3-design.md, section 2). C# structs can't inherit, so each subtype is a struct with
 // TopoDS_Shape's three fields and a copy of its members: the text between the "<generated-members>" and
 // "</generated-members>" markers of TopoDS_Shape.cs, verbatim, plus the type's own constructors, equality and the
@@ -41,7 +41,7 @@ string aMembers = aShapeText[aRegionStart..anEnd].TrimStart('\n').TrimEnd('\n', 
     ("Face", "face", "a face"),
     ("Shell", "shell", "a shell"),
     ("Solid", "solid", "a solid"),
-    ("CompSolid", "composite solid", "a composite solid"),
+    ("CompositeSolid", "composite solid", "a composite solid"),
     ("Compound", "compound", "a compound"),
 ];
 

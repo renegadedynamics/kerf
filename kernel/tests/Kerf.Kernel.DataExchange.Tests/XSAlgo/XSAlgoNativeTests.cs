@@ -14,7 +14,7 @@ using System.IO.Compression;
 using System.Reflection;
 using System.Text;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.DataExchange.Tests.XSAlgo;
 
@@ -81,9 +81,9 @@ public class XSAlgoNativeTests(ITestOutputHelper output)
         return Fnv(aRes.ToString());
     }
 
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
-        if (theShape.IsNull)
+        if (theShape.IsDefault)
         {
             return 0;
         }
@@ -92,23 +92,23 @@ public class XSAlgoNativeTests(ITestOutputHelper output)
         return aMap.Count;
     }
 
-    private static char TypeChar(in Shape theShape) => theShape.IsNull ? 'n' : theShape.Type switch
+    private static char TypeChar(in Shape theShape) => theShape.IsDefault ? 'n' : theShape.Type switch
     {
-        ShapeType.Compound => 'C',
-        ShapeType.CompSolid => 'c',
-        ShapeType.Solid => 'S',
-        ShapeType.Shell => 's',
-        ShapeType.Face => 'F',
-        ShapeType.Wire => 'W',
-        ShapeType.Edge => 'E',
-        ShapeType.Vertex => 'V',
+        ShapeKind.Compound => 'C',
+        ShapeKind.CompositeSolid => 'c',
+        ShapeKind.Solid => 'S',
+        ShapeKind.Shell => 's',
+        ShapeKind.Face => 'F',
+        ShapeKind.Wire => 'W',
+        ShapeKind.Edge => 'E',
+        ShapeKind.Vertex => 'V',
         _ => '?',
     };
 
     private static List<Shape> Keys(in Shape theShape)
     {
         var aKeys = new List<Shape> { theShape };
-        foreach (ShapeType aType in new[] { ShapeType.Solid, ShapeType.Shell, ShapeType.Face, ShapeType.Edge })
+        foreach (ShapeKind aType in new[] { ShapeKind.Solid, ShapeKind.Shell, ShapeKind.Face, ShapeKind.Edge })
         {
             var aMap = new IndexedSet<Shape>(global::Kerf.Engine.Topology.ShapeHasher.Instance);
             global::Kerf.Engine.Topology.Exploration.MapShapes(theShape, aType, aMap);
@@ -160,7 +160,7 @@ public class XSAlgoNativeTests(ITestOutputHelper output)
     {
         var aFP = new global::Kerf.Engine.Exchange.Framework.Transfer.FinderProcess();
         var aFaces = new IndexedSet<Shape>(global::Kerf.Engine.Topology.ShapeHasher.Instance);
-        global::Kerf.Engine.Topology.Exploration.MapShapes(theInput, ShapeType.Face, aFaces);
+        global::Kerf.Engine.Topology.Exploration.MapShapes(theInput, ShapeKind.Face, aFaces);
         for (int i = 1; i <= aFaces.Count; i++)
         {
             Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.SetTransientFromShape(aFP, aFaces[i - 1], new TCollection_HAsciiString(i));
@@ -186,15 +186,15 @@ public class XSAlgoNativeTests(ITestOutputHelper output)
     private static string Record(string theRun, in Shape theInput, in Shape theResult,
                                  global::Kerf.Engine.Healing.Process.ShapeContext? theContext, ulong theMerge)
     {
-        if (!theResult.IsNull && !theResult.IsSame(theInput) && !theResult.TShape()!.IsFrozen)
+        if (!theResult.IsDefault && !theResult.IsSame(theInput) && !theResult.TShape()!.IsFrozen)
         {
             throw new InvalidOperationException($"{theRun}: the result isn't frozen");
         }
         int aNbMsg = 0;
         string aMsgs = theContext is null ? "" : Messages(theContext.Messages(), out aNbMsg);
         return string.Create(CultureInfo.InvariantCulture,
-                             $"{theRun} {(theResult.IsSame(theInput) ? 1 : 0)} {BRepHash(theResult):x16} {Count(theResult, ShapeType.Face)} "
-                             + $"{Count(theResult, ShapeType.Edge)} {Count(theResult, ShapeType.Vertex)} {(theContext is null ? 0 : theContext.Map().Count)} "
+                             $"{theRun} {(theResult.IsSame(theInput) ? 1 : 0)} {BRepHash(theResult):x16} {Count(theResult, ShapeKind.Face)} "
+                             + $"{Count(theResult, ShapeKind.Edge)} {Count(theResult, ShapeKind.Vertex)} {(theContext is null ? 0 : theContext.Map().Count)} "
                              + $"{aNbMsg} {Fnv(aMsgs):x16} {theMerge:x16}");
     }
 
@@ -299,13 +299,13 @@ public class XSAlgoNativeTests(ITestOutputHelper output)
             Assert.True(BrepTools.Read(out Shape aRead, thePath));
             Shape anInput = TestCopies.ExactCopyForWrite(aRead, out _); // a reader's shape, not frozen
             var aFaces = new IndexedSet<Shape>(global::Kerf.Engine.Topology.ShapeHasher.Instance);
-            global::Kerf.Engine.Topology.Exploration.MapShapes(anInput, ShapeType.Face, aFaces);
+            global::Kerf.Engine.Topology.Exploration.MapShapes(anInput, ShapeKind.Face, aFaces);
             int aNb = 0, aNbTrue = 0;
             var aLines = new StringBuilder();
             for (int i = 0; i < aFaces.Count; i++)
             {
                 Face aFace = global::Kerf.Engine.Topology.ShapeCasts.Face(aFaces[i]);
-                for (var anExp = new global::Kerf.Engine.Topology.Explorer(aFace, ShapeType.Edge); anExp.More(); anExp.Next())
+                for (var anExp = new global::Kerf.Engine.Topology.Explorer(aFace, ShapeKind.Edge); anExp.More(); anExp.Next())
                 {
                     Edge anEdge = global::Kerf.Engine.Topology.ShapeCasts.Edge(anExp.Current());
                     bool isSeam = Tool.IsClosed(anEdge, aFace);

@@ -67,7 +67,7 @@ internal sealed class GeometryMakeEllipse : GeometryRoot
         StepAxis2Placement2d ax2Step;
         double majorR, minorR;
 
-        MakeAxis2Placement2d mkAxis2 = new MakeAxis2Placement2d(e2d.Axis, localFactors);
+        MakeAxis2Placement2d mkAxis2 = new MakeAxis2Placement2d(e2d.Frame, localFactors);
         ax2Step = mkAxis2.Value();
         majorR = e2d.MajorRadius;
         minorR = e2d.MinorRadius;
@@ -91,7 +91,7 @@ internal sealed class GeometryMakeEllipse : GeometryRoot
         StepAxis2Placement3d ax2Step;
         double majorR, minorR;
 
-        Axis2Placement3dMaker mkAxis2 = new Axis2Placement3dMaker(e.Position, localFactors);
+        Axis2Placement3dMaker mkAxis2 = new Axis2Placement3dMaker(e.Frame, localFactors);
         ax2Step = mkAxis2.Value();
         majorR = e.MajorRadius;
         minorR = e.MinorRadius;

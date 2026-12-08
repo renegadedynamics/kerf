@@ -6,7 +6,7 @@ using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingData.Tests;
 
@@ -71,7 +71,7 @@ internal static class BinTestShapes
         Solid aBox = TestShapes.Box(1, 2, 3);
         Edge anEdge = FirstEdge(aBox);
         Face aFace = FacesOf(aBox, anEdge)[0];
-        Vertex aVertex = ShapeCasts.Vertex(new Explorer(anEdge, ShapeType.Vertex).Current());
+        Vertex aVertex = ShapeCasts.Vertex(new Explorer(anEdge, ShapeKind.Vertex).Current());
         Vertex aFree = TestShapes.Vertex(new Point3D(0.25, 0.5, 0.75));
         theBuilder.UpdateVertex(aFree, 0.25, anEdge, global::Kerf.Engine.Foundation.Precision.Confusion());
         theBuilder.UpdateVertex(aFree, 0.5, anEdge, aFace, global::Kerf.Engine.Foundation.Precision.Confusion());
@@ -101,8 +101,8 @@ internal static class BinTestShapes
         aT2 = aT2.WithRotation(new Axis3D(new Point3D(), new Direction3D(0, 0, 1)), 0.3);
         var aL1 = new Placement(aT1);
         var aL2 = new Placement(aT2);
-        Placement aComplex = aL1 * aL2.Powered(2);
-        Placement aComplex2 = aL2.Powered(-3) * aL1 * aL2;
+        Placement aComplex = aL1 * aL2.Power(2);
+        Placement aComplex2 = aL2.Power(-3) * aL1 * aL2;
 
         Compound aCompound = new();
         theBuilder.MakeCompound(ref aCompound);
@@ -120,7 +120,7 @@ internal static class BinTestShapes
     /// <summary>A compsolid of two boxes.</summary>
     public static Shape CompSolid()
     {
-        CompSolid aCS = new();
+        CompositeSolid aCS = new();
         theBuilder.MakeCompSolid(ref aCS);
         theBuilder.Add(aCS, TestShapes.Box(1, 1, 1));
         var aT = new Transform3D();
@@ -137,11 +137,11 @@ internal static class BinTestShapes
     {
         Solid aBox = TestShapes.Box(1, 2, 3);
         int aFaceIndex = 0;
-        for (var aFaces = new Explorer(aBox, ShapeType.Face); aFaces.More(); aFaces.Next(), aFaceIndex++)
+        for (var aFaces = new Explorer(aBox, ShapeKind.Face); aFaces.More(); aFaces.Next(), aFaceIndex++)
         {
             Face aFace = ShapeCasts.Face(aFaces.Current());
             var aVertices = new List<Vertex>();
-            for (var aV = new Explorer(aFace, ShapeType.Vertex); aV.More(); aV.Next())
+            for (var aV = new Explorer(aFace, ShapeKind.Vertex); aV.More(); aV.Next())
             {
                 Vertex aVertex = ShapeCasts.Vertex(aV.Current());
                 if (!aVertices.Exists(theOther => theOther.IsSame(aVertex)))
@@ -171,7 +171,7 @@ internal static class BinTestShapes
             theBuilder.UpdateFace(aFace, aTri);
 
             int anEdgeIndex = 0;
-            for (var anE = new Explorer(aFace, ShapeType.Edge); anE.More(); anE.Next(), anEdgeIndex++)
+            for (var anE = new Explorer(aFace, ShapeKind.Edge); anE.More(); anE.Next(), anEdgeIndex++)
             {
                 Edge anEdge = ShapeCasts.Edge(anE.Current());
                 var aNodes = new NCollection_Array1<int>(1, 2);
@@ -214,7 +214,7 @@ internal static class BinTestShapes
         aTri.SetTriangle(1, new Triangle1(1, 2, 3));
         aTri.SetTriangle(2, new Triangle1(1, 3, 4));
         theBuilder.UpdateFace(aFace, aTri);
-        for (var anE = new Explorer(aFace, ShapeType.Edge); anE.More(); anE.Next())
+        for (var anE = new Explorer(aFace, ShapeKind.Edge); anE.More(); anE.Next())
         {
             Edge anEdge = ShapeCasts.Edge(anE.Current());
             if (Tool.IsClosed(anEdge, aFace))
@@ -260,16 +260,16 @@ internal static class BinTestShapes
     public static Edge NthEdge(in Shape theShape, int theN)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(theShape, ShapeType.Edge, aMap);
+        Exploration.MapShapes(theShape, ShapeKind.Edge, aMap);
         return ShapeCasts.Edge(aMap[theN - 1]);
     }
 
     public static List<Face> FacesOf(in Shape theShape, Edge theEdge)
     {
         var aFaces = new List<Face>();
-        for (var aF = new Explorer(theShape, ShapeType.Face); aF.More(); aF.Next())
+        for (var aF = new Explorer(theShape, ShapeKind.Face); aF.More(); aF.Next())
         {
-            for (var anE = new Explorer(aF.Current(), ShapeType.Edge); anE.More(); anE.Next())
+            for (var anE = new Explorer(aF.Current(), ShapeKind.Edge); anE.More(); anE.Next())
             {
                 if (anE.Current().IsSame(theEdge))
                 {

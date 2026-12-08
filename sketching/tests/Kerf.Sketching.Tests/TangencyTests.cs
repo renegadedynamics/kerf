@@ -37,7 +37,7 @@ public class TangencyTests
         // and 4 with the tangencies as curves, each tangency "redundant"
         var solved = Solved(SwarfSlot(curves, equal));
         Assert.Equal(freedom, solved.DegreesOfFreedom);
-        Assert.Empty(solved.Issues);
+        Assert.Empty(solved.Diagnostics);
         if (!equal)
             return;
         At(solved, "top.start", 0, 5);
@@ -95,10 +95,10 @@ public class TangencyTests
         var sketch = Classic(name, curves);
         var solved = Solved(sketch);
         Assert.Equal(0, solved.DegreesOfFreedom);
-        Assert.Empty(solved.Issues);
+        Assert.Empty(solved.Diagnostics);
         var open = Solved(sketch.Remove(Spare(name)));
         Assert.Equal(1, open.DegreesOfFreedom);
-        Assert.Empty(open.Issues);
+        Assert.Empty(open.Diagnostics);
     }
 
     [Theory]
@@ -132,7 +132,7 @@ public class TangencyTests
             .Circle("k", new(2.3, 5.2), 4.9).Point("p", new(2.1, 0.1))
             .On("o1", "p", "l").On("o2", "p", "k").Tangent("t", "l", "k").Radius("rk", "k", 5).HorizontalDistance("hx", "l.start", "p", 12));
         Assert.Equal(0, solved.DegreesOfFreedom);
-        Assert.Empty(solved.Issues);
+        Assert.Empty(solved.Diagnostics);
         At(solved, "p", 2, 0);
         At(solved, "k.center", 2, 5);
     }
@@ -145,7 +145,7 @@ public class TangencyTests
         var solved = Solved(new ConstrainedSketch().Line("l", new(-10, 0), new(0.2, 0.1)).Fix("fl", "l.start").Horizontal("hl", "l")
             .Length("len", "l", 10).Circle("k", new(0.3, 5), 5).On("o", "l.end", "k").Tangent("t", "l", "k").Radius("rk", "k", 5));
         Assert.Equal(0, solved.DegreesOfFreedom);
-        Assert.Empty(solved.Issues);
+        Assert.Empty(solved.Diagnostics);
         At(solved, "k.center", 0, 5);
     }
 
@@ -158,7 +158,7 @@ public class TangencyTests
             .Point("p", new(5, 0.1)).On("o1", "p", "k1").On("o2", "p", "k2").Tangent("t", "k1", "k2").Radius("r2", "k2", 3)
             .VerticalDistance("vy", "k1.center", "k2.center", 0));
         Assert.Equal(0, solved.DegreesOfFreedom);
-        Assert.Empty(solved.Issues);
+        Assert.Empty(solved.Diagnostics);
         At(solved, "k2.center", 8, 0);
         At(solved, "p", 5, 0);
     }
@@ -173,10 +173,10 @@ public class TangencyTests
         // the joint 2, the tangency, the radius and the sweep: 6
         var sketch = new ConstrainedSketch().Arc("a1", new(0, 0), new(5, 0), new(0, 5)).Fix("f1", "a1")
             .Arc("a2", new(0.1, 8.1), new(0.1, 5), new(3, 8.2)).Coincident("j", "a1.end", "a2.start")
-            .Radius("r2", "a2", 3).Sweep("s2", "a2", 90);
+            .Radius("r2", "a2", 3).SweepAngle("s2", "a2", 90);
         var solved = Solved(curves ? sketch.Tangent("t", "a1", "a2") : sketch.Tangent("t", "a1.end", "a2.start"));
         Assert.Equal(0, solved.DegreesOfFreedom);
-        Assert.Empty(solved.Issues);
+        Assert.Empty(solved.Diagnostics);
         At(solved, "a2.center", 0, 8);
         At(solved, "a2.end", 3, 8);
     }
@@ -187,9 +187,9 @@ public class TangencyTests
         // As above with a2's radius equal to a1's (5) rather than dimensioned: centre (0, 10), end (5, 10)
         var solved = Solved(new ConstrainedSketch().Arc("a1", new(0, 0), new(5, 0), new(0, 5)).Fix("f1", "a1")
             .Arc("a2", new(0.1, 10.1), new(0.1, 5), new(5, 10.2)).Coincident("j", "a1.end", "a2.start").Tangent("t", "a1", "a2")
-            .Equal("e", "a1", "a2").Sweep("s2", "a2", 90));
+            .Equal("e", "a1", "a2").SweepAngle("s2", "a2", 90));
         Assert.Equal(0, solved.DegreesOfFreedom);
-        Assert.Empty(solved.Issues);
+        Assert.Empty(solved.Diagnostics);
         At(solved, "a2.center", 0, 10);
     }
 
@@ -200,7 +200,7 @@ public class TangencyTests
         // took away). As a coincidence's two rows, q is held
         var solved = Solved(new ConstrainedSketch().Point("p", new(0, 0)).Point("q", new(0.1, 0.2)).Fix("fp", "p").Distance("d", "p", "q", 0));
         Assert.Equal(0, solved.DegreesOfFreedom);
-        Assert.Empty(solved.Issues);
+        Assert.Empty(solved.Diagnostics);
         At(solved, "q", 0, 0);
     }
 
@@ -212,8 +212,8 @@ public class TangencyTests
         var solved = Solved(new ConstrainedSketch().Line("a", new(0, 0), new(10, 0.1)).Line("b", new(10, 0), new(20, 0.3)).Fix("fa", "a")
             .Coincident("j", "a.end", "b.start").Collinear("col", "a", "b").Length("lb", "b", 10));
         Assert.Equal(0, solved.DegreesOfFreedom);
-        var issue = Assert.Single(solved.Issues);
-        Assert.Equal(SketchCodes.Redundant, issue.Code);
+        var issue = Assert.Single(solved.Diagnostics);
+        Assert.Equal(SketchingDiagnostics.Redundant, issue.Code);
         Assert.Equal(["j", "col"], issue.Ids.AsEnumerable());
         Assert.Contains("partly redundant (1 of its 2 equations)", issue.Message);
     }
@@ -232,14 +232,14 @@ public class TangencyTests
         double r = 10 - 5 * Math.Sqrt(2);
         var solved = Solved(Triangle());
         Assert.Equal(0, solved.DegreesOfFreedom);
-        Assert.Empty(solved.Issues);
+        Assert.Empty(solved.Diagnostics);
         At(solved, "k.center", r, r);
         Near(r, ((SketchCircle)solved.Entity("k")).Radius);
 
         // Its radius dimensioned as well: one tangency follows, truly, and the last by id is named
         var more = Solved(Triangle().Radius("rk", "k", r));
-        var issue = Assert.Single(more.Issues);
-        Assert.Equal(SketchCodes.Redundant, issue.Code);
+        var issue = Assert.Single(more.Diagnostics);
+        Assert.Equal(SketchingDiagnostics.Redundant, issue.Code);
         Assert.Equal("t3", issue.Ids[0]);
     }
 
@@ -252,7 +252,7 @@ public class TangencyTests
             .Circle("k", new(5, 5.2), 4.8).Tangent("t1", "lo", "k").Tangent("t2", "hi", "k").Radius("rk", "k", 5));
         Assert.Equal(1, solved.DegreesOfFreedom);
         Assert.Equal(["k.center.x"], solved.FreeEntities.Single().Coordinates.AsEnumerable());
-        var issue = Assert.Single(solved.Issues);
+        var issue = Assert.Single(solved.Diagnostics);
         Assert.Equal(["t2", "f1", "f2", "rk", "t1"], issue.Ids.AsEnumerable());
     }
 
@@ -270,10 +270,10 @@ public class TangencyTests
         // with k2 ~10⁻⁴ mm off with every residual within the tolerance. Loud: a warning names both and the curves
         var result = ThreeTouching().Solve();
         Assert.True(result.IsSuccess);
-        var issue = Assert.Single(result.Value.Issues, i => i.Code == SketchCodes.Ambiguous);
+        var issue = Assert.Single(result.Value.Diagnostics, i => i.Code == SketchingDiagnostics.Ambiguous);
         Assert.Equal(["t1", "t2", "k1", "k2", "l"], issue.Ids.AsEnumerable());
         Assert.Contains("'t1' and 't2' touch 'k2' at the same point", issue.Message);
-        Assert.Contains(result.Diagnostics, d => d.Code == SketchCodes.Ambiguous);
+        Assert.Contains(result.Diagnostics, d => d.Code == SketchingDiagnostics.Ambiguous);
     }
 
     [Fact]
@@ -283,7 +283,7 @@ public class TangencyTests
         // exactly where it must be, and nothing is ambiguous (one of the six equations follows from the others: k1 is
         // tangent to the line at p already)
         var solved = Solved(ThreeTouching().Point("p", new(0.1, 0.1)).On("o1", "p", "l").On("o2", "p", "k1").On("o3", "p", "k2"));
-        Assert.DoesNotContain(solved.Issues, i => i.Code == SketchCodes.Ambiguous);
+        Assert.DoesNotContain(solved.Diagnostics, i => i.Code == SketchingDiagnostics.Ambiguous);
         Assert.Equal(0, solved.DegreesOfFreedom);
         At(solved, "k2.center", 0, 3);
         At(solved, "p", 0, 0);
@@ -301,9 +301,9 @@ public class TangencyTests
             .Arc("a", new(10, 5), new(10, 0), new(15, 5)).Coincident("j", "l.end", "a.start").Tangent("t", "l", "a")
             .Fix("fc", "a.center", new(10, -5)).Solve();
         Assert.False(result.IsSuccess);
-        Assert.Equal(SketchCodes.Unsatisfied, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Unsatisfied, result.Error!.Code);
         Assert.True(result.TryGetInvalid(out var failed));
-        Assert.Equal(["t"], failed!.Issues[^1].Ids.AsEnumerable());
+        Assert.Equal(["t"], failed!.Diagnostics[^1].Ids.AsEnumerable());
         Assert.Contains("'t' touches on the other side of the line from the one drawn", result.Error.Message);
     }
 
@@ -315,7 +315,7 @@ public class TangencyTests
             .Arc("a2", new(0.1, 8.1), new(0.1, 5), new(3, 8.2)).Coincident("j", "a1.end", "a2.start").Tangent("t", "a1", "a2")
             .Fix("fc", "a2.center", new(0, 2)).Solve();
         Assert.False(result.IsSuccess);
-        Assert.Equal(SketchCodes.Unsatisfied, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Unsatisfied, result.Error!.Code);
         Assert.Contains("'t' touches with one inside the other, drawn outside each other", result.Error.Message);
     }
 
@@ -324,8 +324,8 @@ public class TangencyTests
     {
         var result = ClassicSketches.RectangleSketch().Angle("a", "bottom", "left", 80).Solve();
         Assert.False(result.IsSuccess);
-        Assert.Equal(SketchCodes.Conflicting, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Conflicting, result.Error!.Code);
         Assert.True(result.TryGetInvalid(out var failed));
-        Assert.Equal(["a", "h1", "v1"], failed!.Issues[^1].Ids.AsEnumerable());
+        Assert.Equal(["a", "h1", "v1"], failed!.Diagnostics[^1].Ids.AsEnumerable());
     }
 }

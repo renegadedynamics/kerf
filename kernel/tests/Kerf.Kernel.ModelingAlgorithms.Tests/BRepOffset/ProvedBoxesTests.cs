@@ -45,14 +45,14 @@ public class ProvedBoxesTests(ITestOutputHelper output)
     {
         var (_, shell) = TeaCup();
         var exact = new BoundingBox(new Point3D(-69, -69, 0), new Point3D(69, 69, 105));
-        var limit = exact.Enlarged(0.01 * exact.Min.DistanceTo(exact.Max) + 3);
-        Assert.False(ProvedBoxes.Within(shell.BoundingBox(), limit));
+        var limit = exact.Enlarged(0.01 * exact.Minimum.DistanceTo(exact.Maximum) + 3);
+        Assert.False(ProvedBoxes.Within(shell.Bounds(optimal: false), limit));
         BoundingBox box = ProvedBoxes.Enclosing(shell, limit);
-        output.WriteLine($"enclosure {box.Min} .. {box.Max}");
+        output.WriteLine($"enclosure {box.Minimum} .. {box.Maximum}");
         var inside = new BoundingBox(new Point3D(-69 + 1e-6, -69 + 1e-6, 1e-6), new Point3D(69 - 1e-6, 69 - 1e-6, 105 - 1e-6));
-        Assert.True(ProvedBoxes.Within(inside, box), $"the enclosure {box.Min} .. {box.Max} misses part of the shell");
+        Assert.True(ProvedBoxes.Within(inside, box), $"the enclosure {box.Minimum} .. {box.Maximum} misses part of the shell");
         Assert.True(ProvedBoxes.Within(box, limit));
-        Assert.InRange(box.Min.Z, -1e-5, 0);
+        Assert.InRange(box.Minimum.Z, -1e-5, 0);
         // A limit inside the shell's own box can't be met by anything that holds it
         var smaller = new BoundingBox(new Point3D(-68.5, -68.5, 0.5), new Point3D(68.5, 68.5, 104.5));
         Assert.False(ProvedBoxes.Within(ProvedBoxes.Enclosing(shell, smaller), smaller));
@@ -73,20 +73,20 @@ public class ProvedBoxesTests(ITestOutputHelper output)
                                                  select (first, k, face))
         {
             {
-                BoundingBox sampled = face.BoundingBox(optimal: true);
-                var size = sampled.Min.DistanceTo(sampled.Max);
+                BoundingBox sampled = face.Bounds(optimal: true);
+                var size = sampled.Minimum.DistanceTo(sampled.Maximum);
                 // Room for an offset face's bound, its basis's grown by 3 every way, so none stops past the limit
                 var limit = sampled.Enlarged(0.05 * size + 6);
                 BoundingBox box = ProvedBoxes.Enclosing(face, limit, sampledFirst);
                 double hair = 1e-6 * Math.Max(1, size);
                 // Drawn in by a hair where it has room (a planar face's box is flat one way)
                 static (double, double) In(double lo, double hi, double by) => hi - lo > 2 * by ? (lo + by, hi - by) : ((lo + hi) / 2, (lo + hi) / 2);
-                var (x0, x1) = In(sampled.Min.X, sampled.Max.X, hair);
-                var (y0, y1) = In(sampled.Min.Y, sampled.Max.Y, hair);
-                var (z0, z1) = In(sampled.Min.Z, sampled.Max.Z, hair);
+                var (x0, x1) = In(sampled.Minimum.X, sampled.Maximum.X, hair);
+                var (y0, y1) = In(sampled.Minimum.Y, sampled.Maximum.Y, hair);
+                var (z0, z1) = In(sampled.Minimum.Z, sampled.Maximum.Z, hair);
                 var points = BoundingBox.Of(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1));
                 face.TryGetSurface(out Surface? surface);
-                Assert.True(ProvedBoxes.Within(points, box), $"a {surface?.GetType().Name} face's enclosure {box.Min} .. {box.Max} misses its points {sampled.Min} .. {sampled.Max}");
+                Assert.True(ProvedBoxes.Within(points, box), $"a {surface?.GetType().Name} face's enclosure {box.Minimum} .. {box.Maximum} misses its points {sampled.Minimum} .. {sampled.Maximum}");
                 // The shell and the wave come within it; the rest are held to holding their points (the theory above)
                 Assert.True(k > 1 || ProvedBoxes.Within(box, limit));
             }
@@ -153,17 +153,17 @@ public class ProvedBoxesTests(ITestOutputHelper output)
     public void A_face_across_its_seam_is_refined(bool rational, bool sampledFirst)
     {
         Face face = AcrossSeam(rational);
-        Assert.True(face.UVBounds.U.Max > 8, $"the face's range {face.UVBounds.U} doesn't cross the seam");
-        BoundingBox sampled = face.BoundingBox(optimal: true);
-        double size = sampled.Min.DistanceTo(sampled.Max);
+        Assert.True(face.UVBounds.U.Maximum > 8, $"the face's range {face.UVBounds.U} doesn't cross the seam");
+        BoundingBox sampled = face.Bounds(optimal: true);
+        double size = sampled.Minimum.DistanceTo(sampled.Maximum);
         BoundingBox limit = sampled.Enlarged(0.01 * size);
-        Assert.False(ProvedBoxes.Within(face.BoundingBox(), limit));
+        Assert.False(ProvedBoxes.Within(face.Bounds(optimal: false), limit));
         BoundingBox box = ProvedBoxes.Enclosing(face, limit, sampledFirst);
-        output.WriteLine($"rational {rational}: {ProvedBoxes.s_lastPieces} pieces, enclosure {box.Min} .. {box.Max}, points {sampled.Min} .. {sampled.Max}");
+        output.WriteLine($"rational {rational}: {ProvedBoxes.s_lastPieces} pieces, enclosure {box.Minimum} .. {box.Maximum}, points {sampled.Minimum} .. {sampled.Maximum}");
         Assert.True(ProvedBoxes.s_lastPieces > 0);
         Assert.True(ProvedBoxes.Within(Drawn(sampled, 1e-6 * Math.Max(1, size)), box),
-                    $"the enclosure {box.Min} .. {box.Max} misses the face's points {sampled.Min} .. {sampled.Max}");
-        Assert.True(ProvedBoxes.Within(box, limit), $"the enclosure {box.Min} .. {box.Max} reaches past {limit.Min} .. {limit.Max}");
+                    $"the enclosure {box.Minimum} .. {box.Maximum} misses the face's points {sampled.Minimum} .. {sampled.Maximum}");
+        Assert.True(ProvedBoxes.Within(box, limit), $"the enclosure {box.Minimum} .. {box.Maximum} reaches past {limit.Minimum} .. {limit.Maximum}");
     }
 
     // One bicubic patch, its last pole (the corner at u = v = 1, a point of the surface, at 5) its highest point, its four
@@ -194,17 +194,17 @@ public class ProvedBoxesTests(ITestOutputHelper output)
     public void The_refinement_alone_holds_periodic_and_single_patch_faces(int degree, int multiplicity)
     {
         Face face = degree == 0 ? OnePatch() : Periodic(degree, multiplicity);
-        BoundingBox sampled = face.BoundingBox(optimal: true);
-        double size = sampled.Min.DistanceTo(sampled.Max);
+        BoundingBox sampled = face.Bounds(optimal: true);
+        double size = sampled.Minimum.DistanceTo(sampled.Maximum);
         foreach (double past in new[] { 0.01, 0.01 * size + 1 })
         {
             BoundingBox limit = sampled.Enlarged(past);
             BoundingBox box = ProvedBoxes.Enclosing(face, limit, sampledFirst: false);
             bool within = ProvedBoxes.Within(box, limit);
             output.WriteLine($"degree {degree}, multiplicity {multiplicity}, limit {past:G4} past: {(within ? "within" : "past")}, "
-                             + $"{ProvedBoxes.s_lastPieces} pieces, enclosure {box.Min} .. {box.Max}, points {sampled.Min} .. {sampled.Max}");
+                             + $"{ProvedBoxes.s_lastPieces} pieces, enclosure {box.Minimum} .. {box.Maximum}, points {sampled.Minimum} .. {sampled.Maximum}");
             Assert.True(ProvedBoxes.Within(Drawn(sampled, 1e-6 * Math.Max(1, size)), box),
-                        $"the enclosure {box.Min} .. {box.Max} misses the face's points {sampled.Min} .. {sampled.Max}");
+                        $"the enclosure {box.Minimum} .. {box.Maximum} misses the face's points {sampled.Minimum} .. {sampled.Maximum}");
         }
     }
 
@@ -212,9 +212,9 @@ public class ProvedBoxesTests(ITestOutputHelper output)
     private static BoundingBox Drawn(BoundingBox box, double hair)
     {
         static (double, double) In(double lo, double hi, double by) => hi - lo > 2 * by ? (lo + by, hi - by) : ((lo + hi) / 2, (lo + hi) / 2);
-        var (x0, x1) = In(box.Min.X, box.Max.X, hair);
-        var (y0, y1) = In(box.Min.Y, box.Max.Y, hair);
-        var (z0, z1) = In(box.Min.Z, box.Max.Z, hair);
+        var (x0, x1) = In(box.Minimum.X, box.Maximum.X, hair);
+        var (y0, y1) = In(box.Minimum.Y, box.Maximum.Y, hair);
+        var (z0, z1) = In(box.Minimum.Z, box.Maximum.Z, hair);
         return BoundingBox.Of(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1));
     }
 
@@ -231,7 +231,7 @@ public class ProvedBoxesTests(ITestOutputHelper output)
         for (int i = 0; i <= 50; i++)
         {
             Point3D p = curve.Evaluate(0.8 + 0.5 * i / 50);
-            Assert.True(ProvedBoxes.Within(new BoundingBox(p, p), box.Enlarged(1e-9)), $"{p} at {0.8 + 0.5 * i / 50} is outside {box.Min} .. {box.Max}");
+            Assert.True(ProvedBoxes.Within(new BoundingBox(p, p), box.Enlarged(1e-9)), $"{p} at {0.8 + 0.5 * i / 50} is outside {box.Minimum} .. {box.Maximum}");
         }
     }
 
@@ -289,10 +289,10 @@ public class ProvedBoxesTests(ITestOutputHelper output)
     public void A_dense_right_result_passes_quickly(int spans)
     {
         Shape prism = Wave(spans);
-        BoundingBox extent = prism.BoundingBox(optimal: true);
-        var size = extent.Max - extent.Min;
-        Shape input = Solid.Box(size.X, size.Y, size.Z).Value.Shape.Moved(new Placement(new Transform3D().WithTranslation(extent.Min - Origin)));
-        Assert.False(ProvedBoxes.Within(prism.BoundingBox(), input.BoundingBox(optimal: true).Enlarged(0.01 * extent.Min.DistanceTo(extent.Max) + 1e-3)));
+        BoundingBox extent = prism.Bounds(optimal: true);
+        var size = extent.Maximum - extent.Minimum;
+        Shape input = Solid.Box(size.X, size.Y, size.Z).Value.Shape.Moved(new Placement(new Transform3D().WithTranslation(extent.Minimum - Origin)));
+        Assert.False(ProvedBoxes.Within(prism.Bounds(optimal: false), input.Bounds(optimal: true).Enlarged(0.01 * extent.Minimum.DistanceTo(extent.Maximum) + 1e-3)));
         var (wrong, seconds, bytes) = Timed(input, -1e-3, prism);
         output.WriteLine($"{spans} × {spans} spans, right: {seconds:F3} s, {bytes / 1e6:F1} MB, {wrong?.Message ?? "passed"}");
         Assert.Null(wrong);
@@ -314,7 +314,7 @@ public class ProvedBoxesTests(ITestOutputHelper output)
         Face face = Face.FromSurface(torus, (new Interval(u1, u2), new Interval(v1, v2))).Value;
         // The face's points: the sampler refines past its rectangle, so its points are kept to it
         BoundingBox reach = BoundingBox.Of([.. FaceBoundaryBoxTests.Sampled(torus, u1, u2, v1, v2, q => q.X >= u1 && q.X <= u2 && q.Y >= v1 && q.Y <= v2)]);
-        double[] lows = [reach.Min.X, reach.Min.Y, reach.Min.Z], highs = [reach.Max.X, reach.Max.Y, reach.Max.Z];
+        double[] lows = [reach.Minimum.X, reach.Minimum.Y, reach.Minimum.Z], highs = [reach.Maximum.X, reach.Maximum.Y, reach.Maximum.Z];
         for (int side = 0; side < 6; side++)
         {
             // The face's own box, one side moved 0.1 inside it, the rest grown well clear
@@ -331,8 +331,8 @@ public class ProvedBoxesTests(ITestOutputHelper output)
             foreach (bool sampledFirst in new[] { true, false })
             {
                 BoundingBox box = ProvedBoxes.Enclosing(face, limit, sampledFirst);
-                output.WriteLine($"[{u1}, {u2}] × [{v1}, {v2}] side {side} sampled first {sampledFirst}: {box.Min} .. {box.Max}");
-                Assert.False(ProvedBoxes.Within(box, limit), $"side {side}: the enclosure {box.Min} .. {box.Max} passed a limit the face reaches past");
+                output.WriteLine($"[{u1}, {u2}] × [{v1}, {v2}] side {side} sampled first {sampledFirst}: {box.Minimum} .. {box.Maximum}");
+                Assert.False(ProvedBoxes.Within(box, limit), $"side {side}: the enclosure {box.Minimum} .. {box.Maximum} passed a limit the face reaches past");
             }
         }
     }

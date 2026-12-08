@@ -29,7 +29,7 @@ public class StepReadLimitsTests
     private static int Solids(Shape shape)
     {
         int solids = 0;
-        foreach (Solid _ in shape.Explore<Solid>())
+        foreach (Solid _ in shape.SubShapes<Solid>())
         {
             solids++;
         }
@@ -277,7 +277,7 @@ public class StepReadLimitsTests
         Shape box30 = box.Moved(Along(30)), box300 = box.Moved(Along(300));
         Shape pair = Compound.Create([box, box30]);
         Shape pair100 = pair.Moved(Along(100));
-        Shape face = box.Explore<Face>().First();
+        Shape face = box.SubShapes<Face>().First();
         Shape[] results = [pair100, box300, pair100, box, box30, face, pair, face.Moved(Along(5)), box300];
         var held = new Kerf.Engine.Exchange.Step.HeldShapes();
         var occt = new Kerf.Engine.Collections.IndexedSet<Shape>(Kerf.Engine.Topology.ShapeHasher.Instance);
@@ -441,7 +441,7 @@ public class StepReadLimitsTests
             Assert.True(File.Exists(Path.Combine(folder, "partA.stp")));
             File.WriteAllText(Path.Combine(folder, "partA.stp"), damaged);
 
-            Result<ModelNode> read = Step.Read(main, new StepReadOptions { ExternalReferences = true });
+            Result<ModelNode> read = Step.Read(main, new StepReadOptions { ReadExternalReferences = true });
 
             Assert.True(read.IsSuccess, read.Error?.Message);
             string skipped = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped").Message;

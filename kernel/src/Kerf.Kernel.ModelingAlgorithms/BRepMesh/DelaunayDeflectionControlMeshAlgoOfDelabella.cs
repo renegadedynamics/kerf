@@ -253,7 +253,7 @@ internal class DelaunayDeflectionControlMeshAlgoOfDelabella<RangeSplitter> : Del
         for (int i = 0; i < 3; ++i)
         {
             links[i] = new Vector3D(nodesInfo[(i + 1) % 3].Point - nodesInfo[i].Point);
-            if (links[i].SquareMagnitude < minimalSqLength3d)
+            if (links[i].MagnitudeSquared < minimalSqLength3d)
             {
                 return false;
             }
@@ -276,7 +276,7 @@ internal class DelaunayDeflectionControlMeshAlgoOfDelabella<RangeSplitter> : Del
     private static bool ComputeNormal(in Vector3D link1, in Vector3D link2, ref Vector3D normal)
     {
         Vector3D aNormal = link1 ^ link2;
-        if (aNormal.SquareMagnitude > Constants.Resolution())
+        if (aNormal.MagnitudeSquared > Constants.Resolution())
         {
             normal = aNormal.Normalized();
             return true;
@@ -470,7 +470,7 @@ internal class DelaunayDeflectionControlMeshAlgoOfDelabella<RangeSplitter> : Del
                     MeshVertex vertex = GetStructure().GetNode(nodes[i]);
                     Point3D point = GetNodesMap()[vertex.Location3d()];
 
-                    if (pnt3d.SquareDistanceTo(point) < _sqMinSize)
+                    if (pnt3d.DistanceSquaredTo(point) < _sqMinSize)
                     {
                         return true;
                     }

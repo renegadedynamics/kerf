@@ -49,7 +49,7 @@ internal sealed partial class BuildEdgeBuilder
     {
         var nmVertices = new NCollection_Sequence<Shape>();
         Vertex newV1 = v1, newV2 = v2;
-        if (newV1.IsNull || newV2.IsNull)
+        if (newV1.IsDefault || newV2.IsDefault)
         {
             var it = new Iterator();
             if (edge.Orientation == Forward || edge.Orientation == Reversed)
@@ -66,19 +66,19 @@ internal sealed partial class BuildEdgeBuilder
                 Vertex v = ShapeCasts.Vertex(it.Value());
                 if (v.Orientation == Forward)
                 {
-                    if (newV1.IsNull)
+                    if (newV1.IsDefault)
                     {
                         newV1 = v;
                     }
                 }
                 else if (v.Orientation == Reversed)
                 {
-                    if (newV2.IsNull)
+                    if (newV2.IsDefault)
                     {
                         newV2 = v;
                     }
                 }
-                else if (v1.IsNull && v2.IsNull)
+                else if (v1.IsDefault && v2.IsDefault)
                 {
                     nmVertices.Append(v);
                 }
@@ -92,12 +92,12 @@ internal sealed partial class BuildEdgeBuilder
         Edge e = ShapeCasts.Edge(sh);
 
         var b = new BrepBuilder();
-        if (!newV1.IsNull)
+        if (!newV1.IsDefault)
         {
             b.Add(e, newV1);
         }
 
-        if (!newV2.IsNull)
+        if (!newV2.IsDefault)
         {
             b.Add(e, newV2);
         }
@@ -359,7 +359,7 @@ internal sealed partial class BuildEdgeBuilder
                 toGC!.PCurve((Curve2D)pcurve.Copy());
 
                 // bug OCC209 invalid location of pcurve in the edge after copying
-                Placement newLoc = (fromLoc * l).Predivided(toLoc); //(L * fromLoc).Predivided(toLoc);
+                Placement newLoc = (fromLoc * l).LeftDivided(toLoc); //(L * fromLoc).Predivided(toLoc);
                 toGC.Location(newLoc);
                 if (fromGC.IsCurveOnClosedSurface)
                 {
@@ -474,7 +474,7 @@ internal sealed partial class BuildEdgeBuilder
     private static int CountPCurves(in Edge edge, in Face face)
     {
         Surface? s = Tool.Surface(face, out Placement L);
-        Placement l = L.Predivided(edge.Placement);
+        Placement l = L.LeftDivided(edge.Placement);
 
         // Kerf: frozen: the list is only read (OCCT takes it with ChangeCurves)
         for (var itcr = new NCollection_List<CurveRepresentation>.Iterator(((BrepTEdge)edge.TShape()!).Curves());
@@ -586,7 +586,7 @@ internal sealed partial class BuildEdgeBuilder
         }
 
         GeneralTransform2D tMatu = new GeneralTransform2D();
-        tMatu = tMatu.WithAffinity(new Axis2D(new Point2D(0, 0), new Direction2D(0, 1)), uFact); // gp::OY2d()
+        tMatu = tMatu.WithScaleAlong(new Axis2D(new Point2D(0, 0), new Direction2D(0, 1)), uFact); // gp::OY2d()
         Xy pXY;
 
         if (result is LineCurve2D aLine2d)
@@ -608,7 +608,7 @@ internal sealed partial class BuildEdgeBuilder
         else if (result is BezierCurve2D bezier)
         {
             // transform the Poles of the BSplineCurve
-            int nbPol = bezier.PoleCount;
+            int nbPol = bezier.ControlPointCount;
             Point2D pt1 = new Point2D();
             for (int i = 1; i <= nbPol; i++)
             {
@@ -650,7 +650,7 @@ internal sealed partial class BuildEdgeBuilder
             }
 
             // transform the Poles of the BSplineCurve
-            int nbPol = bSpline2d.PoleCount;
+            int nbPol = bSpline2d.ControlPointCount;
             Point2D pt1 = new Point2D();
             for (int i = 1; i <= nbPol; i++)
             {
@@ -809,8 +809,8 @@ internal sealed partial class BuildEdgeBuilder
 
             Exploration.Vertices(e, out Vertex v1, out Vertex v2);
             Point3D P1 = Tool.Pnt(v1), P2 = Tool.Pnt(v2);
-            b.UpdateVertex(v1, P1.Transformed(l.Transformation), 0.0);
-            b.UpdateVertex(v2, P2.Transformed(l.Transformation), 0.0);
+            b.UpdateVertex(v1, P1.Transformed(l.Transform), 0.0);
+            b.UpdateVertex(v2, P2.Transformed(l.Transform), 0.0);
         }
 
         edge = e;
@@ -854,8 +854,8 @@ internal sealed partial class BuildEdgeBuilder
 
             Exploration.Vertices(e, out Vertex v1, out Vertex v2);
             Point3D P1 = Tool.Pnt(v1), P2 = Tool.Pnt(v2);
-            b.UpdateVertex(v1, P1.Transformed(l.Transformation), 0.0);
-            b.UpdateVertex(v2, P2.Transformed(l.Transformation), 0.0);
+            b.UpdateVertex(v1, P1.Transformed(l.Transform), 0.0);
+            b.UpdateVertex(v2, P2.Transformed(l.Transform), 0.0);
         }
 
         edge = e;
@@ -869,7 +869,7 @@ internal sealed partial class BuildEdgeBuilder
 
     private static void FreezeNew(in Edge e)
     {
-        if (!e.IsNull)
+        if (!e.IsDefault)
         {
             e.TShape()!.FreezeGraph();
         }

@@ -77,8 +77,8 @@ public class IntTools_FaceFace_Test
         Face aFace1 = CreateCylinderFace(aCyl1Center, aCyl1Axis, aCyl1Radius, aCyl1VMin, aCyl1VMax);
         Face aFace2 = CreateCylinderFace(aCyl2Center, aCyl2Axis, aCyl2Radius, aCyl2VMin, aCyl2VMax);
 
-        Assert.False(aFace1.IsNull, "Failed to create first cylinder face");
-        Assert.False(aFace2.IsNull, "Failed to create second cylinder face");
+        Assert.False(aFace1.IsDefault, "Failed to create first cylinder face");
+        Assert.False(aFace2.IsDefault, "Failed to create second cylinder face");
 
         FaceFace aFF12 = new();
         aFF12.SetParameters(true, true, true, 1.0e-7);
@@ -119,8 +119,8 @@ public class IntTools_FaceFace_Test
         Face aCircularPlane = CreateCircularPlaneFace(aPlaneCenter, aPlaneNormal, aPlaneRadius);
         Face aHalfCylinder = CreateHalfCylinderFace(aCylCenter, aCylAxis, aCylRadius, aVMin, aVMax);
 
-        Assert.False(aCircularPlane.IsNull, "Failed to create circular plane face");
-        Assert.False(aHalfCylinder.IsNull, "Failed to create half-cylinder face");
+        Assert.False(aCircularPlane.IsDefault, "Failed to create circular plane face");
+        Assert.False(aHalfCylinder.IsDefault, "Failed to create half-cylinder face");
 
         FaceFace aFF = new();
         aFF.SetParameters(true, true, true, 1.0e-7);
@@ -151,8 +151,8 @@ public class IntTools_FaceFace_Test
         Face aCircularPlane = CreateCircularPlaneFace(aPlaneCenter, aPlaneNormal, aPlaneRadius);
         Face aHalfCylinder = CreateHalfCylinderFace(aCylCenter, aCylAxis, aCylRadius, aVMin, aVMax);
 
-        Assert.False(aCircularPlane.IsNull, "Failed to create circular plane face");
-        Assert.False(aHalfCylinder.IsNull, "Failed to create half-cylinder face");
+        Assert.False(aCircularPlane.IsDefault, "Failed to create circular plane face");
+        Assert.False(aHalfCylinder.IsDefault, "Failed to create half-cylinder face");
 
         FaceFace aFF = new();
         aFF.SetParameters(true, true, true, 1.0e-7);
@@ -183,8 +183,8 @@ public class IntTools_FaceFace_Test
         Face aHalfCylinder = CreateHalfCylinderFace(aCylCenter, aCylAxis, aCylRadius, aVMin, aVMax, Math.PI,
                                                            2.0 * Math.PI);
 
-        Assert.False(aCircularPlane.IsNull, "Failed to create circular plane face");
-        Assert.False(aHalfCylinder.IsNull, "Failed to create half-cylinder face");
+        Assert.False(aCircularPlane.IsDefault, "Failed to create circular plane face");
+        Assert.False(aHalfCylinder.IsDefault, "Failed to create half-cylinder face");
 
         FaceFace aFF = new();
         aFF.SetParameters(true, true, true, 1.0e-7);
@@ -214,8 +214,8 @@ public class IntTools_FaceFace_Test
         Face aHalfCylinder = CreateHalfCylinderFace(aCylCenter, aCylAxis, aCylRadius, aVMin, aVMax, 0.0,
                                                            Math.PI);
 
-        Assert.False(aCircularPlane.IsNull, "Failed to create circular plane face");
-        Assert.False(aHalfCylinder.IsNull, "Failed to create half-cylinder face");
+        Assert.False(aCircularPlane.IsDefault, "Failed to create circular plane face");
+        Assert.False(aHalfCylinder.IsDefault, "Failed to create half-cylinder face");
 
         FaceFace aFF = new();
         aFF.SetParameters(true, true, true, 1.0e-7);
@@ -246,8 +246,8 @@ public class IntTools_FaceFace_Test
         Face aHalfCylinder1 = CreateHalfCylinderFace(aCylCenter, aCylAxis, aCylRadius, aVMin, aVMax, 0.0,
                                                             Math.PI);
 
-        Assert.False(aCircularPlane.IsNull);
-        Assert.False(aHalfCylinder1.IsNull);
+        Assert.False(aCircularPlane.IsDefault);
+        Assert.False(aHalfCylinder1.IsDefault);
 
         FaceFace aFF1 = new();
         aFF1.SetParameters(true, true, true, 1.0e-7);
@@ -261,7 +261,7 @@ public class IntTools_FaceFace_Test
         Face aHalfCylinder2 = CreateHalfCylinderFace(aCylCenter, aCylAxis, aCylRadius, aVMin, aVMax, Math.PI,
                                                             2.0 * Math.PI);
 
-        Assert.False(aHalfCylinder2.IsNull);
+        Assert.False(aHalfCylinder2.IsDefault);
 
         FaceFace aFF2 = new();
         aFF2.SetParameters(true, true, true, 1.0e-7);

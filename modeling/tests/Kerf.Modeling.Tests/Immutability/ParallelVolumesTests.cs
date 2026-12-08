@@ -21,7 +21,7 @@ public class ParallelVolumesTests
     private static Part Plate() => new Box(100, 40, 6);
 
     private static IReadOnlyList<Part> Holes() =>
-        [.. Enumerable.Range(0, 20).Select(i => (Part)(new Pos(-45 + 9 * (i % 10), -10 + 20 * (i / 10), 0) * new Cylinder(1.5 + 0.05 * i, 10)))];
+        [.. Enumerable.Range(0, 20).Select(i => (Part)(new Translation(-45 + 9 * (i % 10), -10 + 20 * (i / 10), 0) * new Cylinder(1.5 + 0.05 * i, 10)))];
 
     private static byte[] BrepOf(Shape shape)
     {
@@ -66,7 +66,7 @@ public class ParallelVolumesTests
     public void A_fuse_and_an_intersect_are_the_same_on_and_off()
     {
         Part plate = Plate();
-        IReadOnlyList<Part> pins = [.. Holes().Select(h => (Part)(new Pos(0, 0, 4) * h))];
+        IReadOnlyList<Part> pins = [.. Holes().Select(h => (Part)(new Translation(0, 0, 4) * h))];
 
         Shape fused = plate.Fuse(pins, parallelVolumes: false);
         int before = Integrations;
@@ -74,8 +74,8 @@ public class ParallelVolumesTests
         Assert.True(Integrations > before);
 
         Shape stubs = new Box(100, 40, 6).Fuse(pins);
-        ShapeList<Shape> common = stubs.Intersect([new Box(100, 40, 4).AsShape()], parallelVolumes: false);
-        ShapeList<Shape> commonOn = stubs.Intersect([new Box(100, 40, 4).AsShape()], parallelVolumes: true);
+        ShapeList<Shape> common = stubs.Intersect([new Box(100, 40, 4).Shape], parallelVolumes: false);
+        ShapeList<Shape> commonOn = stubs.Intersect([new Box(100, 40, 4).Shape], parallelVolumes: true);
         Assert.Equal(common.Count, commonOn.Count);
         for (int i = 0; i < common.Count; i++)
             Assert.Equal(BrepOf(common[i]), BrepOf(commonOn[i]));
@@ -90,9 +90,9 @@ public class ParallelVolumesTests
         var moments = part.StaticMoments;
 
         int before = Integrations;
-        Assert.Equal(Bits(volume), Bits(part.ComputeVolume(parallelVolumes: false)));
+        Assert.Equal(Bits(volume), Bits(TopoUtil.KindMeasure(part, parallelVolumes: false)));
         Assert.Equal(before, Integrations);
-        Assert.Equal(Bits(volume), Bits(part.ComputeVolume(parallelVolumes: true)));
+        Assert.Equal(Bits(volume), Bits(TopoUtil.KindMeasure(part, parallelVolumes: true)));
         Assert.Equal(before + 1, Integrations);
 
         using (ParallelVolumes.Use())

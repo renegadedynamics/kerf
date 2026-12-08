@@ -29,10 +29,10 @@ internal sealed class FuncCurExt2d : FunctionWithDerivative
         f = 0.0; // OCCT leaves it unset when it returns false
 
         _curve.D3(u, out Point2D _, out Vector2D deriv1, out Vector2D deriv2, out Vector2D deriv3);
-        double cross12 = deriv1.Crossed(deriv2);
-        double cross13 = deriv1.Crossed(deriv3);
+        double cross12 = deriv1.Cross(deriv2);
+        double cross13 = deriv1.Cross(deriv3);
         double dot12 = deriv1.Dot(deriv2);
-        double sqNorm1 = deriv1.SquareMagnitude;
+        double sqNorm1 = deriv1.MagnitudeSquared;
         double norm1 = Math.Sqrt(sqNorm1);
         double norm1Cb = sqNorm1 * norm1;     // ||V1||^3
         double norm1Pow5 = norm1Cb * sqNorm1; // ||V1||^5
@@ -81,8 +81,8 @@ internal sealed class FuncCurExt2d : FunctionWithDerivative
 
         // Compute curvature at theU.
         _curve.D3(u, out Point2D pnt, out Vector2D deriv1, out Vector2D deriv2, out Vector2D deriv3);
-        double cross12 = deriv1.Crossed(deriv2);
-        double sqNorm1 = deriv1.SquareMagnitude;
+        double cross12 = deriv1.Cross(deriv2);
+        double sqNorm1 = deriv1.MagnitudeSquared;
         double norm1 = Math.Sqrt(sqNorm1);
         double norm1Cb = sqNorm1 * norm1;
 
@@ -100,8 +100,8 @@ internal sealed class FuncCurExt2d : FunctionWithDerivative
 
         // Compute curvature at the probe point.
         _curve.D3(u + deltaU, out pnt, out deriv1, out deriv2, out deriv3);
-        cross12 = deriv1.Crossed(deriv2);
-        sqNorm1 = deriv1.SquareMagnitude;
+        cross12 = deriv1.Cross(deriv2);
+        sqNorm1 = deriv1.MagnitudeSquared;
         norm1 = Math.Sqrt(sqNorm1);
         norm1Cb = sqNorm1 * norm1;
 

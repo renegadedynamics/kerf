@@ -67,7 +67,7 @@ internal class IntConicQuad
         _nbpts = 0;
 
         l.Direction.Coord(out lx, out ly, out lz);
-        l.Location.Coord(out lx0, out ly0, out lz0);
+        l.Origin.Coord(out lx0, out ly0, out lz0);
 
         quad.Coefficients(out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out qCte);
 
@@ -130,7 +130,7 @@ internal class IntConicQuad
 
         quad.Coefficients(out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out qCte);
         quad.NewCoefficients(ref qxx, ref qyy, ref qzz, ref qxy, ref qxz, ref qyz, ref qx, ref qy, ref qz, ref qCte,
-                             new CoordinateSystem(c.Position));
+                             new CoordinateSystem(c.Frame));
 
         double r = c.Radius;
         double rr = r * r;
@@ -165,7 +165,7 @@ internal class IntConicQuad
                 {
                     double t = circQuadPol.Value(i);
                     _paramonc[i - 1] = t;
-                    _pnts[i - 1] = global::Kerf.Engine.Geometry.ElCLib.CircleValue(t, c.Position, r);
+                    _pnts[i - 1] = global::Kerf.Engine.Geometry.ElCLib.CircleValue(t, c.Frame, r);
                 }
             }
         }
@@ -197,7 +197,7 @@ internal class IntConicQuad
 
         quad.Coefficients(out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out qCte);
         quad.NewCoefficients(ref qxx, ref qyy, ref qzz, ref qxy, ref qxz, ref qyz, ref qx, ref qy, ref qz, ref qCte,
-                             new CoordinateSystem(e.Position));
+                             new CoordinateSystem(e.Frame));
 
         double R = e.MajorRadius;
         double r = e.MinorRadius;
@@ -231,7 +231,7 @@ internal class IntConicQuad
                 {
                     double t = elipsQuadPol.Value(i);
                     _paramonc[i - 1] = t;
-                    _pnts[i - 1] = global::Kerf.Engine.Geometry.ElCLib.EllipseValue(t, e.Position, R, r);
+                    _pnts[i - 1] = global::Kerf.Engine.Geometry.ElCLib.EllipseValue(t, e.Frame, R, r);
                 }
             }
         }
@@ -263,9 +263,9 @@ internal class IntConicQuad
 
         quad.Coefficients(out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out qCte);
         quad.NewCoefficients(ref qxx, ref qyy, ref qzz, ref qxy, ref qxz, ref qyz, ref qx, ref qy, ref qz, ref qCte,
-                             new CoordinateSystem(p.Position));
+                             new CoordinateSystem(p.Frame));
 
-        double f = p.Focal;
+        double f = p.FocalLength;
         double Un_Sur_2p = 0.25 / f;
 
         double a4 = qxx * Un_Sur_2p * Un_Sur_2p;
@@ -291,7 +291,7 @@ internal class IntConicQuad
                 {
                     double t = parabQuadPol.Value(i);
                     _paramonc[i - 1] = t;
-                    _pnts[i - 1] = global::Kerf.Engine.Geometry.ElCLib.ParabolaValue(t, p.Position, f);
+                    _pnts[i - 1] = global::Kerf.Engine.Geometry.ElCLib.ParabolaValue(t, p.Frame, f);
                 }
             }
         }
@@ -323,7 +323,7 @@ internal class IntConicQuad
 
         quad.Coefficients(out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out qCte);
         quad.NewCoefficients(ref qxx, ref qyy, ref qzz, ref qxy, ref qxz, ref qyz, ref qx, ref qy, ref qz, ref qCte,
-                             new CoordinateSystem(h.Position));
+                             new CoordinateSystem(h.Frame));
 
         double R = h.MajorRadius;
         double r = h.MinorRadius;
@@ -358,7 +358,7 @@ internal class IntConicQuad
                     {
                         double lnt = Math.Log(t);
                         _paramonc[bonnessolutions] = lnt;
-                        _pnts[bonnessolutions] = global::Kerf.Engine.Geometry.ElCLib.HyperbolaValue(lnt, h.Position, R, r);
+                        _pnts[bonnessolutions] = global::Kerf.Engine.Geometry.ElCLib.HyperbolaValue(lnt, h.Frame, R, r);
                         bonnessolutions++;
                     }
                 }
@@ -414,7 +414,7 @@ internal class IntConicQuad
         double dis, direc;
 
         p.Coefficients(out a, out b, out c, out d);
-        Point3D orig = l.Location;
+        Point3D orig = l.Origin;
         l.Direction.Coord(out al, out bl, out cl);
 
         direc = a * al + b * bl + c * cl;
@@ -458,7 +458,7 @@ internal class IntConicQuad
     {
         _done = false;
 
-        Plane3D plconic = new(new CoordinateSystem(c.Position));
+        Plane3D plconic = new(new CoordinateSystem(c.Frame));
         QuadQuadGeo intP = new(plconic, p, tolang, tol);
         if (!intP.IsDone)
         {
@@ -467,7 +467,7 @@ internal class IntConicQuad
         if (intP.TypeInter() == Empty)
         {
             _parallel = true;
-            double distmax = p.DistanceTo(c.Location) + c.Radius * tolang;
+            double distmax = p.DistanceTo(c.Origin) + c.Radius * tolang;
             _inquadric = distmax < tol;
             _done = true;
         }
@@ -482,9 +482,9 @@ internal class IntConicQuad
             _parallel = false;
             Line3D ligsol = intP.Line(1);
 
-            Vector3D v0 = new(plconic.Location, ligsol.Location);
-            Vector3D axex = new(plconic.Position.XDirection);
-            Vector3D axey = new(plconic.Position.YDirection);
+            Vector3D v0 = new(plconic.Origin, ligsol.Origin);
+            Vector3D axex = new(plconic.CoordinateSystem.XDirection);
+            Vector3D axey = new(plconic.CoordinateSystem.YDirection);
 
             Point2D orig = new(axex.Dot(v0), axey.Dot(v0));
             Vector2D dire = new(axex.Dot(new Vector3D(ligsol.Direction)), axey.Dot(new Vector3D(ligsol.Direction)));
@@ -508,9 +508,9 @@ internal class IntConicQuad
                 Point2D resul = int2d.Point(i).Value();
                 double x = resul.X;
                 double y = resul.Y;
-                _pnts[i - 1] = _pnts[i - 1].WithCoord(plconic.Location.X + x * axex.X + y * axey.X,
-                                     plconic.Location.Y + x * axex.Y + y * axey.Y,
-                                     plconic.Location.Z + x * axex.Z + y * axey.Z);
+                _pnts[i - 1] = _pnts[i - 1].WithCoord(plconic.Origin.X + x * axex.X + y * axey.X,
+                                     plconic.Origin.Y + x * axex.Y + y * axey.Y,
+                                     plconic.Origin.Z + x * axex.Z + y * axey.Z);
                 _paramonc[i - 1] = int2d.Point(i).ParamOnSecond();
             }
             _done = true;

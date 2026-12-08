@@ -135,7 +135,7 @@ internal sealed class PipeShell : Transient
     private static bool PerformPlan(ref Shape s)
     {
         bool isDegen = true;
-        Explorer explo = new(s, ShapeType.Edge);
+        Explorer explo = new(s, ShapeKind.Edge);
         for (; explo.More(); explo.Next())
         {
             Edge edge = ShapeCasts.Edge(explo.Current());
@@ -152,7 +152,7 @@ internal sealed class PipeShell : Transient
 
         Wire w = ShapeCasts.Wire(s);
         bool ok = false;
-        if (!w.IsNull)
+        if (!w.IsDefault)
         {
             LibraryMakeFace mkplan = new(w, true);
             if (mkplan.IsDone)
@@ -169,9 +169,9 @@ internal sealed class PipeShell : Transient
     private static bool IsSameOriented(in Shape face, in Shape shell)
     {
         IndexedMap<Shape, NCollection_List<Shape>> edgeFaceMap = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(shell, ShapeType.Edge, ShapeType.Face, edgeFaceMap);
+        Exploration.MapShapesAndAncestors(shell, ShapeKind.Edge, ShapeKind.Face, edgeFaceMap);
 
-        for (Explorer faceExplorer = new(face, ShapeType.Edge); faceExplorer.More(); faceExplorer.Next())
+        for (Explorer faceExplorer = new(face, ShapeKind.Edge); faceExplorer.More(); faceExplorer.Next())
         {
             Shape currentEdge = faceExplorer.Current();
             if (!edgeFaceMap.ContainsKey(currentEdge))
@@ -181,7 +181,7 @@ internal sealed class PipeShell : Transient
 
             Orientation currentEdgeOrientation = currentEdge.Orientation;
             Shape adjFace = edgeFaceMap.GetValue(currentEdge).First();
-            for (Explorer adjFaceExplorer = new(adjFace, ShapeType.Edge); adjFaceExplorer.More(); adjFaceExplorer.Next())
+            for (Explorer adjFaceExplorer = new(adjFace, ShapeKind.Edge); adjFaceExplorer.More(); adjFaceExplorer.Next())
             {
                 // IsSame compares TShape and Location only; orientation may differ.
                 Shape adjEdge = adjFaceExplorer.Current();
@@ -289,7 +289,7 @@ internal sealed class PipeShell : Transient
     {
         _trihedron = Trihedron.IsFixed;
         Vector3D v1 = new(), v2 = new();
-        v1 = v1.WithXYZ(axe.Direction.XYZ());
+        v1 = v1.WithXYZ(axe.ZDirection.XYZ());
         v2 = v2.WithXYZ(axe.XDirection.XYZ());
         Fixed tLaw = new(v1, v2);
         CurveAndTrihedron loc = new(tLaw);
@@ -387,7 +387,7 @@ internal sealed class PipeShell : Transient
                 spOr = Tool.Pnt(vf);
                 Point3D p = Tool.Pnt(vl);
                 Vector3D v = new(p, spOr);
-                spOr = spOr.BaryCentered(0.5, p, 0.5);
+                spOr = spOr.WeightedAverage(0.5, p, 0.5);
                 dir = v;
             }
             else
@@ -813,7 +813,7 @@ internal sealed class PipeShell : Transient
             _location.InternalD0(length, ref _last);
             // eap 5 Jun 2002 occ332, myLast and myFirst must not share one TShape,
             // tolerances of shapes built on them may be quite different
-            if (_first.IsPartner(_last))
+            if (_first.SharesGeometryWith(_last))
             {
                 Copy copy = new(_last);
                 if (copy.IsDone)
@@ -893,13 +893,13 @@ internal sealed class PipeShell : Transient
                 Explorer explo = new();
                 bool degenFirst = true, degenLast = true;
 
-                for (explo.Init(_first, ShapeType.Edge); explo.More(); explo.Next())
+                for (explo.Init(_first, ShapeKind.Edge); explo.More(); explo.Next())
                 {
                     Edge edge = ShapeCasts.Edge(explo.Current());
                     degenFirst = degenFirst && Tool.Degenerated(edge);
                 }
 
-                for (explo.Init(_last, ShapeType.Edge); explo.More(); explo.Next())
+                for (explo.Init(_last, ShapeKind.Edge); explo.More(); explo.Next())
                 {
                     Edge edge = ShapeCasts.Edge(explo.Current());
                     degenLast = degenLast && Tool.Degenerated(edge);
@@ -994,7 +994,7 @@ internal sealed class PipeShell : Transient
     /// <exception cref="NotDoneException">The shell isn't built.</exception>
     public bool MakeSolid()
     {
-        if (_shape.IsNull)
+        if (_shape.IsDefault)
         {
             throw new NotDoneException("PipeShell is not built");
         }
@@ -1003,7 +1003,7 @@ internal sealed class PipeShell : Transient
 
         if (!b)
         {
-            if (!_first.IsNull && !_last.IsNull)
+            if (!_first.IsDefault && !_last.IsDefault)
             {
                 b = (_first.ClosedFlag && _last.ClosedFlag);
             }
@@ -1028,20 +1028,20 @@ internal sealed class PipeShell : Transient
                             }
                             _shape = shell;
                         }
-                        if (!_first.IsNull && !IsSameOriented(_first, _shape))
+                        if (!_first.IsDefault && !IsSameOriented(_first, _shape))
                         {
                             _first.Reverse();
                         }
-                        if (!_last.IsNull && !IsSameOriented(_last, _shape))
+                        if (!_last.IsDefault && !IsSameOriented(_last, _shape))
                         {
                             _last.Reverse();
                         }
 
-                        if (!_first.IsNull)
+                        if (!_first.IsDefault)
                         {
                             bs.Add(_shape, ShapeCasts.Face(_first));
                         }
-                        if (!_last.IsNull)
+                        if (!_last.IsDefault)
                         {
                             bs.Add(_shape, ShapeCasts.Face(_last));
                         }
@@ -1382,7 +1382,7 @@ internal sealed class PipeShell : Transient
                 // we save its splits
                 for (int ii = 1; ii <= _wSeq.Length(); ii++)
                 {
-                    Explorer explo = new(_wSeq[ii], ShapeType.Edge);
+                    Explorer explo = new(_wSeq[ii], ShapeKind.Edge);
                     for (; explo.More(); explo.Next())
                     {
                         Edge edge = ShapeCasts.Edge(explo.Current());
@@ -1609,7 +1609,7 @@ internal sealed class PipeShell : Transient
                 }
 
                 IndexedMap<Shape, NCollection_List<Shape>> vEmap = new(ShapeHasher.Instance);
-                Exploration.MapShapesAndAncestors(shell, ShapeType.Vertex, ShapeType.Edge, vEmap);
+                Exploration.MapShapesAndAncestors(shell, ShapeKind.Vertex, ShapeKind.Edge, vEmap);
                 for (int kk = 0; kk < 2; kk++)
                 {
                     if (_genMap.ContainsKey(vertex[kk]))
@@ -1644,7 +1644,7 @@ internal sealed class PipeShell : Transient
                     Wire wire = new();
                     bb.MakeWire(ref wire);
                     Edge firstEdge = ShapeCasts.Edge(seqEdges[1]);
-                    if (firstEdge.IsNull)
+                    if (firstEdge.IsDefault)
                     {
                         continue;
                     }
@@ -1751,7 +1751,7 @@ internal sealed class PipeShell : Transient
                 for (int i = 1; i <= faces.UpperRow(); i++)
                 {
                     Shape face = faces.Value(i, inde);
-                    if (face.Type == ShapeType.Face)
+                    if (face.Type == ShapeKind.Face)
                     {
                         flist.Append(face);
                     }
@@ -1763,11 +1763,11 @@ internal sealed class PipeShell : Transient
             for (int i = 1; i <= vEdges.UpperRow(); i++)
             {
                 Shape vshape = vEdges.Value(i, inde);
-                if (vshape.IsNull)
+                if (vshape.IsDefault)
                 {
                     continue;
                 }
-                if (vshape.Type == ShapeType.Edge || vshape.Type == ShapeType.Face)
+                if (vshape.Type == ShapeKind.Edge || vshape.Type == ShapeKind.Face)
                 {
                     listVshapes.Append(vshape);
                 }
@@ -1777,7 +1777,7 @@ internal sealed class PipeShell : Transient
                     for (; itvshape.More(); itvshape.Next())
                     {
                         Shape subshape = itvshape.Value();
-                        if (subshape.Type == ShapeType.Edge || subshape.Type == ShapeType.Face)
+                        if (subshape.Type == ShapeKind.Edge || subshape.Type == ShapeKind.Face)
                         {
                             listVshapes.Append(subshape);
                         }
@@ -1827,20 +1827,20 @@ internal sealed class PipeShell : Transient
         {
             Shape bottomEdge = vEdges.Value(i, vEdges.LowerCol());
 
-            if (!bottomEdge.IsNull && (bottomEdge.Type == ShapeType.Edge))
+            if (!bottomEdge.IsDefault && (bottomEdge.Type == ShapeKind.Edge))
             {
                 b.Add(bottomWire, bottomEdge);
                 bfoundbottom = true;
             }
             Shape topEdge = vEdges.Value(i, vEdges.UpperCol());
 
-            if (!topEdge.IsNull && (topEdge.Type == ShapeType.Edge))
+            if (!topEdge.IsDefault && (topEdge.Type == ShapeKind.Edge))
             {
                 b.Add(topWire, topEdge);
                 bfoundtop = true;
             }
 
-            if (!bottomEdge.IsNull && !topEdge.IsNull && !bottomEdge.IsSame(topEdge))
+            if (!bottomEdge.IsDefault && !topEdge.IsDefault && !bottomEdge.IsSame(topEdge))
             {
                 bAllSame = false;
             }

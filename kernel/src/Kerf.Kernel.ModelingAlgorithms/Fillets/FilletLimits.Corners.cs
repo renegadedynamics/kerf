@@ -133,7 +133,7 @@ internal static partial class FilletLimits
             return Triangle(At, a, contact) + Triangle(At, contact, b);
         }
 
-        private static double Triangle(in Point3D a, in Point3D b, in Point3D c) => new Vector3D(a, b).Crossed(new Vector3D(a, c)).Magnitude / 2;
+        private static double Triangle(in Point3D a, in Point3D b, in Point3D c) => new Vector3D(a, b).Cross(new Vector3D(a, c)).Magnitude / 2;
 
         // The solid angle of the triangle of normals (Van Oosterom and Strackee)
         private double SolidAngle
@@ -141,7 +141,7 @@ internal static partial class FilletLimits
             get
             {
                 Vector3D n1 = new(Normals[0]), n2 = new(Normals[1]), n3 = new(Normals[2]);
-                double triple = Math.Abs(n1.Dot(n2.Crossed(n3)));
+                double triple = Math.Abs(n1.Dot(n2.Cross(n3)));
                 return 2 * Math.Atan2(triple, 1 + n1.Dot(n2) + n2.Dot(n3) + n3.Dot(n1));
             }
         }
@@ -160,7 +160,7 @@ internal static partial class FilletLimits
                 return false;
             }
             Sphere3D sphere = surface.Sphere();
-            return Math.Abs(sphere.Radius - R) <= Tolerance && sphere.Location.DistanceTo(Centre) <= Tolerance;
+            return Math.Abs(sphere.Radius - R) <= Tolerance && sphere.Origin.DistanceTo(Centre) <= Tolerance;
         }
 
         /// <summary>This corner's patch: on its ball, which others can share, as a capsule's four at an end do, and between its normals.</summary>
@@ -171,11 +171,11 @@ internal static partial class FilletLimits
                 return false;
             }
             Vector3D a = new(Normals[0]), b = new(Normals[1]), c = new(Normals[2]);
-            double det = a.Dot(b.Crossed(c));
+            double det = a.Dot(b.Cross(c));
             foreach (Vertex vertex in face.AllVertices())
             {
                 Vector3D p = new(Centre, Kerf.Engine.Topology.Brep.Tool.Pnt(vertex));
-                if (p.Dot(b.Crossed(c)) / det < -1e-6 * R || p.Dot(c.Crossed(a)) / det < -1e-6 * R || p.Dot(a.Crossed(b)) / det < -1e-6 * R)
+                if (p.Dot(b.Cross(c)) / det < -1e-6 * R || p.Dot(c.Cross(a)) / det < -1e-6 * R || p.Dot(a.Cross(b)) / det < -1e-6 * R)
                 {
                     return false;
                 }
@@ -193,14 +193,14 @@ internal static partial class FilletLimits
             // than the reach, and of the solid's within the rays, the corner's add up to the most. At a sharp corner the normals beside
             // it nearly oppose one another, and that's more than the corner's distance from the centre (unit 18D)
             Vector3D a = new(Normals[0]), b = new(Normals[1]), c = new(Normals[2]);
-            double along = (Math.Abs(toCorner.Dot(b.Crossed(c))) + Math.Abs(toCorner.Dot(c.Crossed(a))) + Math.Abs(toCorner.Dot(a.Crossed(b)))) / Math.Abs(a.Dot(b.Crossed(c)));
+            double along = (Math.Abs(toCorner.Dot(b.Cross(c))) + Math.Abs(toCorner.Dot(c.Cross(a))) + Math.Abs(toCorner.Dot(a.Cross(b)))) / Math.Abs(a.Dot(b.Cross(c)));
             reach = Math.Max(reach, 2 * (along + R));
             Point3D q0 = Centre.Translated(new Vector3D(Normals[0]) * reach), q1 = Centre.Translated(new Vector3D(Normals[1]) * reach), q2 = Centre.Translated(new Vector3D(Normals[2]) * reach);
             Shape block = Tetrahedron(Centre, q0, q1, q2);
 
             // With the sphere's poles and seam away from the patch
             Direction3D middle = new(new Vector3D(Normals[0]) + new Vector3D(Normals[1]) + new Vector3D(Normals[2]));
-            Direction3D axis = new(new Vector3D(Normals[0]).Crossed(new Vector3D(Normals[1])) + new Vector3D(Normals[1]).Crossed(new Vector3D(Normals[2])) * 0.5);
+            Direction3D axis = new(new Vector3D(Normals[0]).Cross(new Vector3D(Normals[1])) + new Vector3D(Normals[1]).Cross(new Vector3D(Normals[2])) * 0.5);
             axis = new Direction3D(new Vector3D(axis) - new Vector3D(middle) * new Vector3D(axis).Dot(new Vector3D(middle)));
             Shape ball = new MakeSphere(new Frame3D(Centre, axis, middle.Reversed()), R).Shape();
             return Boolean(new Kerf.Engine.Booleans.Api.Cut(), block, [ball], out _) ?? throw new InvalidOperationException("The corner's tool couldn't be built.");
@@ -223,7 +223,7 @@ internal static partial class FilletLimits
             wire.Add(Line(i, j));
             wire.Add(Line(j, k));
             wire.Add(Line(k, i));
-            Vector3D normal = new Vector3D(points[i], points[j]).Crossed(new Vector3D(points[i], points[k]));
+            Vector3D normal = new Vector3D(points[i], points[j]).Cross(new Vector3D(points[i], points[k]));
             if (normal.Dot(new Vector3D(middle, points[i])) < 0)
             {
                 normal *= -1;
@@ -253,7 +253,7 @@ internal static partial class FilletLimits
             }
             Torus3D torus = surface.Torus();
             Point3D foot = At.Translated(new Vector3D(Up) * -R);
-            return Math.Abs(torus.MinorRadius - R) <= Tolerance && Math.Abs(torus.MajorRadius - R) <= Tolerance && torus.Location.DistanceTo(foot) <= Tolerance;
+            return Math.Abs(torus.MinorRadius - R) <= Tolerance && Math.Abs(torus.MajorRadius - R) <= Tolerance && torus.Origin.DistanceTo(foot) <= Tolerance;
         }
 
         public Shape Tool()
@@ -266,7 +266,7 @@ internal static partial class FilletLimits
             wire.Add(new MakeEdge(below, overAxis).Edge());
             wire.Add(new MakeEdge(overAxis, above).Edge());
             wire.Add(new MakeEdge(above, onTop).Edge());
-            Direction3D normal = new(new Vector3D(Up).Crossed(start));
+            Direction3D normal = new(new Vector3D(Up).Cross(start));
             Face section = new MakeFace(new Plane3D(At, normal), wire.Wire()).Face();
             var axis = new Axis3D(At, Up);
             Shape tool = new ApiMakeRevol(section, axis, Turn).Shape();
@@ -318,7 +318,7 @@ internal static partial class FilletLimits
 
     // A shape whose faces are split in one plane, or edges in one line, has vertices that stop nothing: ChFi3d's tangent chains run through
     // them. So the same, on the shape with them gone, each edge now being all of what it was part of
-    private static EngineOutcome? BuildCornersOnUnified(Shape shape, FilletSpec[] specs)
+    private static EngineOutcome? BuildCornersOnUnified(Shape shape, EdgeFillet[] specs)
     {
         var unifier = new UnifySameDomain(shape, true, true, true);
         unifier.SetSafeInputMode(true);
@@ -331,7 +331,7 @@ internal static partial class FilletLimits
         }
         History merged = unifier.InternalHistory()!;
         var own = new List<Edge>();
-        foreach (FilletSpec spec in specs)
+        foreach (EdgeFillet spec in specs)
         {
             Cancellation.ThrowIfRequested(); // every edge of the shape, for each spec
             foreach (Edge edge in unified.AllEdges().Where(e => e.IsSame(spec.Edge) || merged.Modified(spec.Edge).Any(m => m.IsSame(e))))
@@ -342,7 +342,7 @@ internal static partial class FilletLimits
                 }
             }
         }
-        if (own.Count == 0 || BuildCorners(unified, [.. own.Select(e => new FilletSpec(e, specs[0].Radius))]) is not { } outcome)
+        if (own.Count == 0 || BuildCorners(unified, [.. own.Select(e => new EdgeFillet(e, specs[0].Radius))]) is not { } outcome)
         {
             return null;
         }
@@ -350,7 +350,7 @@ internal static partial class FilletLimits
         history.Merge(outcome.History);
 
         // Each part of a merged edge made what the whole made
-        foreach (FilletSpec spec in specs)
+        foreach (EdgeFillet spec in specs)
         {
             foreach (Edge whole in own.Where(e => e.IsSame(spec.Edge) || merged.Modified(spec.Edge).Any(m => m.IsSame(e))))
             {
@@ -364,15 +364,15 @@ internal static partial class FilletLimits
         return outcome with { History = history };
     }
 
-    private static EngineOutcome? BuildCorners(Shape shape, FilletSpec[] specs)
+    private static EngineOutcome? BuildCorners(Shape shape, EdgeFillet[] specs)
     {
-        if (shape.AllSolids().Length != 1 || shape.Type is not (ShapeType.Solid or ShapeType.Compound) || specs.Any(s => s.Radius != specs[0].Radius))
+        if (shape.AllSolids().Length != 1 || shape.Type is not (ShapeKind.Solid or ShapeKind.Compound) || specs.Any(s => s.Radius != specs[0].Radius))
         {
             return null;
         }
         var neighbours = new Neighbours(shape);
         var corners = new Dictionary<Shape, Corner>(ShapeHasher.Instance);
-        foreach (FilletSpec spec in specs)
+        foreach (EdgeFillet spec in specs)
         {
             Cancellation.ThrowIfRequested();
             if (Read(neighbours, spec.Edge) is not { } corner)
@@ -388,7 +388,7 @@ internal static partial class FilletLimits
         {
             if (side.Width is { } width)
             {
-                double demand = corner.ContactPerRadius + (!side.Opposite.IsNull && corners.TryGetValue(side.Opposite, out Corner opposite) ? opposite.ContactPerRadius : 0);
+                double demand = corner.ContactPerRadius + (!side.Opposite.IsDefault && corners.TryGetValue(side.Opposite, out Corner opposite) ? opposite.ContactPerRadius : 0);
                 if (r * demand > width + side.Tolerance)
                 {
                     return null;
@@ -573,7 +573,7 @@ internal static partial class FilletLimits
                         double turn = common.Inward.AngleTo(otherCommon.Inward);
                         Direction3D up = common.Normal;
                         Direction3D start = common.Inward;
-                        Vector3D swung = new Vector3D(up).Crossed(new Vector3D(start));
+                        Vector3D swung = new Vector3D(up).Cross(new Vector3D(start));
                         if (swung.Dot(new Vector3D(otherCommon.Inward)) < 0)
                         {
                             start = otherCommon.Inward;
@@ -598,16 +598,16 @@ internal static partial class FilletLimits
                 }
                 Direction3D n0 = neighbours.Normal(faces[0])!.Value, n1 = neighbours.Normal(faces[1])!.Value, n2 = neighbours.Normal(faces[2])!.Value;
                 Vector3D a = new(n0), b = new(n1), c = new(n2);
-                double det = a.Dot(b.Crossed(c));
+                double det = a.Dot(b.Cross(c));
                 if (Math.Abs(det) < 1e-6)
                 {
                     return null;
                 }
 
                 // n . (V - C) = r on each face
-                Vector3D fromCentre = (b.Crossed(c) + c.Crossed(a) + a.Crossed(b)) * (r / det);
+                Vector3D fromCentre = (b.Cross(c) + c.Cross(a) + a.Cross(b)) * (r / det);
                 Point3D centre = here.Translated(fromCentre * -1);
-                if (fromCentre.Dot(b.Crossed(c)) / det < 0 || fromCentre.Dot(c.Crossed(a)) / det < 0 || fromCentre.Dot(a.Crossed(b)) / det < 0)
+                if (fromCentre.Dot(b.Cross(c)) / det < 0 || fromCentre.Dot(c.Cross(a)) / det < 0 || fromCentre.Dot(a.Cross(b)) / det < 0)
                 {
                     return null; // The corner isn't over the patch: the fillets would run past one another
                 }

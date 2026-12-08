@@ -29,14 +29,14 @@ internal partial class BooleanBuilder
 
         _histShapes.Clear();
 
-        if (s.IsNull)
+        if (s.IsDefault)
         {
             return _histShapes;
         }
 
         // Only EDGES and FACES should be considered
-        ShapeType type = s.Type;
-        if (type != ShapeType.Edge && type != ShapeType.Face)
+        ShapeKind type = s.Type;
+        if (type != ShapeKind.Edge && type != ShapeKind.Face)
         {
             // Wrong type
             return _histShapes;
@@ -69,7 +69,7 @@ internal partial class BooleanBuilder
         // Analyze each interference and find those in which the given shape has participated
 
         // No need to analyze Edge/Edge interferences for the shapes of type FACE
-        bool isFace = type == ShapeType.Face;
+        bool isFace = type == ShapeKind.Face;
 
         for (int k = isFace ? 1 : 0; k < 2; ++k)
         {
@@ -203,8 +203,8 @@ internal partial class BooleanBuilder
                     if (_mapShape.Contains(sp))
                     {
                         // Add modified shape with proper orientation
-                        ShapeType type = sp.Type;
-                        if (type == ShapeType.Vertex || type == ShapeType.Solid)
+                        ShapeKind type = sp.Type;
+                        if (type == ShapeKind.Vertex || type == ShapeKind.Solid)
                         {
                             sp.Orient(s.Orientation);
                         }

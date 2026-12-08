@@ -17,7 +17,7 @@ public class SweepFramesTests
         Result<ModelShape> swept = Sweep((Shape)Disc(), (Shape)Path());
         Assert.True(swept.IsSuccess, swept.ToString());
         var warning = Assert.Single(swept.Diagnostics);
-        Assert.Equal(ModelingDiagnostics.SweepWarning, warning.Code);
+        Assert.Equal(ModelingDiagnostics.SweepFrameChanged, warning.Code);
         Assert.Contains("the Frenet frame", warning.Message);
         Assert.True(swept.Value.IsValid);
         Assert.True(swept.Value.Volume > 100);
@@ -60,12 +60,12 @@ public class SweepFramesTests
     {
         var straight = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 10));
         var direction = new Vector3D(x, y, z);
-        var e = Assert.Throws<ModelingException>(() => Solid.Sweep(Disc(), straight, mode: direction));
+        var e = Assert.Throws<ModelingException>(() => Solid.Sweep(Disc(), straight, guide: direction));
         Assert.Contains("encloses no volume", e.Message);
         Assert.Contains("square to the path", e.Message);
-        Assert.Throws<ModelingException>(() => Solid.SweepMulti([Disc(), new Pos(0, 0, 10) * Disc()], straight, binormal: direction));
+        Assert.Throws<ModelingException>(() => Solid.SweepMulti([Disc(), new Translation(0, 0, 10) * Disc()], straight, guide: direction));
         // And as an operation's result, with the same words
-        var result = Sweep((Shape)Disc(), (Shape)straight, new SweepOptions { Normal = direction });
+        var result = Sweep((Shape)Disc(), (Shape)straight, new ModelSweepOptions { Normal = direction });
         Assert.True(result.IsFailure);
         Assert.Contains("encloses no volume", result.Error!.Message);
     }
@@ -84,7 +84,7 @@ public class SweepFramesTests
     public void A_slanting_direction_is_what_it_was(double z, double volume)
     {
         var straight = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 10));
-        Assert.Equal(volume, Solid.Sweep(Disc(), straight, mode: new Vector3D(1, 0, z)).Volume, volume * 1e-6);
+        Assert.Equal(volume, Solid.Sweep(Disc(), straight, guide: new Vector3D(1, 0, z)).Volume, volume * 1e-6);
     }
 
     [Fact]
@@ -92,11 +92,11 @@ public class SweepFramesTests
     {
         var straight = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 10));
         var beside = Edge.MakeLine(new Point3D(5, 0, 0), new Point3D(5, 0, 10));
-        SweepMode[] modes = [new Vector3D(0, 0, 1), new Direction3D(0, 0, 1), beside, Wire.Make(beside)];
+        SweepGuide[] modes = [new Vector3D(0, 0, 1), new Direction3D(0, 0, 1), beside, Wire.Make(beside)];
         foreach (var mode in modes)
-            Assert.Equal(Math.PI * 10, Solid.Sweep(Disc(), straight, mode: mode).Volume, 5);
+            Assert.Equal(Math.PI * 10, Solid.Sweep(Disc(), straight, guide: mode).Volume, 5);
         foreach (var mode in modes)
-            Assert.Equal(Math.PI * 10, Solid.SweepMulti([Disc(), new Pos(0, 0, 10) * Disc()], straight, binormal: mode).Volume, 5);
+            Assert.Equal(Math.PI * 10, Solid.SweepMulti([Disc(), new Translation(0, 0, 10) * Disc()], straight, guide: mode).Volume, 5);
     }
 
     [Fact]

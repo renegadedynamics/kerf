@@ -73,7 +73,7 @@ internal sealed class ShapeFixOracleRun(ITestOutputHelper output, string thePref
         }
         Assert.True(BrepTools.Read(out Shape aPShape, aFile), aFile);
         File.Delete(aFile);
-        if (aPShape.IsNull)
+        if (aPShape.IsDefault)
         {
             return null;
         }
@@ -109,7 +109,7 @@ internal sealed class ShapeFixOracleRun(ITestOutputHelper output, string thePref
         if (theNativeError is not null || thePortError is not null)
         {
             string aPRecord = thePortError ?? $"no exception, status {thePortStatus}, "
-                              + (thePort is Shape aR && !aR.IsNull ? Tape.TextOf(PortText(aR)) : "no result");
+                              + (thePort is Shape aR && !aR.IsDefault ? Tape.TextOf(PortText(aR)) : "no result");
             if (Tape.PortOnly(theWhat + " result", aPRecord, theNativeError ?? "no exception", theNativeError == thePortError))
             {
             }
@@ -128,9 +128,9 @@ internal sealed class ShapeFixOracleRun(ITestOutputHelper output, string thePref
         {
             Differences.Add($"{theWhat}: status {theNativeStatus} natively, {thePortStatus} in the port");
         }
-        if (theNative is null || theNative.IsNull() || thePort is not Shape aPRes || aPRes.IsNull)
+        if (theNative is null || theNative.IsNull() || thePort is not Shape aPRes || aPRes.IsDefault)
         {
-            bool isNativeNull = theNative is null || theNative.IsNull(), isPortNull = thePort is null || thePort.Value.IsNull;
+            bool isNativeNull = theNative is null || theNative.IsNull(), isPortNull = thePort is null || thePort.Value.IsDefault;
             if (Tape.PortOnly(theWhat + " result", isPortNull ? "null" : Tape.TextOf(PortText(thePort!.Value)), isNativeNull ? "null" : "a result",
                               isNativeNull == isPortNull))
             {
@@ -194,7 +194,7 @@ internal sealed class ShapeFixOracleRun(ITestOutputHelper output, string thePref
 
     private void CountKept(in Shape theInput, in Shape theResult)
     {
-        foreach ((ShapeType aType, bool isFace) in new[] { (ShapeType.Face, true), (ShapeType.Edge, false) })
+        foreach ((ShapeKind aType, bool isFace) in new[] { (ShapeKind.Face, true), (ShapeKind.Edge, false) })
         {
             var anInput = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
             foreach (Shape aS in CanonicalShapeComparer.SubShapes(theInput, aType))

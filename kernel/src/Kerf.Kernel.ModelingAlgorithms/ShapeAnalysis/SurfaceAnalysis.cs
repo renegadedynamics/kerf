@@ -243,7 +243,7 @@ internal class SurfaceAnalysis : Transient
 
         if (_surf is ConicalSurface conicS)
         {
-            double vApex = -conicS.RefRadius / Math.Sin(conicS.SemiAngle);
+            double vApex = -conicS.ReferenceRadius / Math.Sin(conicS.SemiAngle);
             _preci[0] = 0;
             _p3d[0]   = conicS.Apex;
             _firstP2d[0] = _firstP2d[0].WithCoord(su1, vApex);
@@ -491,10 +491,10 @@ internal class SurfaceAnalysis : Transient
         double gapMin = RealLast();
         for (int i = 0; i < _nbDeg && _preci[i] <= preci; i++)
         {
-            double gap2 = _p3d[i].SquareDistanceTo(p3d);
+            double gap2 = _p3d[i].DistanceSquaredTo(p3d);
             if (gap2 > preci * preci)
             {
-                gap2 = Min(gap2, _p3d[i].SquareDistanceTo(Value(result)));
+                gap2 = Min(gap2, _p3d[i].DistanceSquaredTo(Value(result)));
             }
 
             // rln S4135
@@ -544,10 +544,10 @@ internal class SurfaceAnalysis : Transient
         int    j      = (direct ? 1 : nbrPnt);
         for (int i = 0; i < _nbDeg && _preci[i] <= preci; i++)
         {
-            double gap2 = _p3d[i].SquareDistanceTo(points[j]);
+            double gap2 = _p3d[i].DistanceSquaredTo(points[j]);
             if (gap2 > prec2)
             {
-                gap2 = Min(gap2, _p3d[i].SquareDistanceTo(Value(pnt2d[j])));
+                gap2 = Min(gap2, _p3d[i].DistanceSquaredTo(Value(pnt2d[j])));
             }
 
             if (gap2 <= prec2 && gapMin > gap2)
@@ -570,7 +570,7 @@ internal class SurfaceAnalysis : Transient
         {
             pk = pnt2d[k];
             Point3D p1 = points[k];
-            if (_p3d[indMin].SquareDistanceTo(p1) > prec2 && _p3d[indMin].SquareDistanceTo(Value(pk)) > prec2)
+            if (_p3d[indMin].DistanceSquaredTo(p1) > prec2 && _p3d[indMin].DistanceSquaredTo(Value(pk)) > prec2)
             {
                 break;
             }
@@ -652,11 +652,11 @@ internal class SurfaceAnalysis : Transient
         {
             if (utype)
             {
-                iso = surf.UIso(par);
+                iso = surf.UIsoCurve(par);
             }
             else
             {
-                iso = surf.VIso(par);
+                iso = surf.VIsoCurve(par);
             }
         }
         catch (Exception caught) when (Refusal.IsFailure(caught))
@@ -771,9 +771,9 @@ internal class SurfaceAnalysis : Transient
                     {
                         Point3D p1 = crv.Value(f);
                         Point3D p2 = crv.Value(l);
-                        _uCloseVal = p1.SquareDistanceTo(p2);
+                        _uCloseVal = p1.DistanceSquaredTo(p2);
                         Point3D pm = crv.Value((f + l) / 2.0);
-                        umidVal = p1.SquareDistanceTo(pm);
+                        umidVal = p1.DistanceSquaredTo(pm);
                     }
                     else
                     {
@@ -785,7 +785,7 @@ internal class SurfaceAnalysis : Transient
                 case SurfaceKind.BSplineSurface:
                 {
                     var    bs      = (global::Kerf.Geometry.BSplineSurface)_surf;
-                    int    nbup    = bs.UPoleCount;
+                    int    nbup    = bs.UControlPointCount;
                     double distmin = RealLast();
                     if (bs.IsUPeriodic)
                     {
@@ -806,21 +806,21 @@ internal class SurfaceAnalysis : Transient
                         double v    = bs.VKnot(1);
                         Point3D p1   = surfAdapt.Value(uf, v);
                         Point3D p2   = surfAdapt.Value(ul, v);
-                        _uCloseVal = p1.SquareDistanceTo(p2);
+                        _uCloseVal = p1.DistanceSquaredTo(p2);
                         Point3D pm = surfAdapt.Value((uf + ul) / 2.0, v);
-                        umidVal = p1.SquareDistanceTo(pm);
+                        umidVal = p1.DistanceSquaredTo(pm);
                         distmin   = _uCloseVal;
                         for (int i = 2; i <= nbvk; i++)
                         {
                             v  = 0.5 * (bs.VKnot(i - 1) + bs.VKnot(i));
                             p1 = bs.Value(uf, v);
                             p2 = bs.Value(ul, v);
-                            double dist = p1.SquareDistanceTo(p2);
+                            double dist = p1.DistanceSquaredTo(p2);
                             if (dist > _uCloseVal)
                             {
                                 _uCloseVal = dist;
                                 pm          = bs.Value((uf + ul) / 2.0, v);
-                                umidVal   = p1.SquareDistanceTo(pm);
+                                umidVal   = p1.DistanceSquaredTo(pm);
                             }
                             else
                             {
@@ -833,17 +833,17 @@ internal class SurfaceAnalysis : Transient
                     }
                     else
                     {
-                        int nbvp = bs.VPoleCount;
-                        _uCloseVal = bs.Pole(1, 1).SquareDistanceTo(bs.Pole(nbup, 1));
-                        umidVal   = bs.Pole(1, 1).SquareDistanceTo(bs.Pole(nbup / 2 + 1, 1));
+                        int nbvp = bs.VControlPointCount;
+                        _uCloseVal = bs.Pole(1, 1).DistanceSquaredTo(bs.Pole(nbup, 1));
+                        umidVal   = bs.Pole(1, 1).DistanceSquaredTo(bs.Pole(nbup / 2 + 1, 1));
                         distmin     = _uCloseVal;
                         for (int i = 2; i <= nbvp; i++)
                         {
-                            double dist = bs.Pole(1, i).SquareDistanceTo(bs.Pole(nbup, i));
+                            double dist = bs.Pole(1, i).DistanceSquaredTo(bs.Pole(nbup, i));
                             if (dist > _uCloseVal)
                             {
                                 _uCloseVal = dist;
-                                umidVal   = bs.Pole(1, i).SquareDistanceTo(bs.Pole(nbup / 2 + 1, i));
+                                umidVal   = bs.Pole(1, i).DistanceSquaredTo(bs.Pole(nbup / 2 + 1, i));
                             }
                             else
                             {
@@ -860,7 +860,7 @@ internal class SurfaceAnalysis : Transient
                 case SurfaceKind.BezierSurface:
                 {
                     var    bz      = (global::Kerf.Geometry.BezierSurface)_surf;
-                    int    nbup    = bz.UPoleCount;
+                    int    nbup    = bz.UControlPointCount;
                     double distmin = RealLast();
                     if (nbup < 3)
                     {
@@ -868,17 +868,17 @@ internal class SurfaceAnalysis : Transient
                     }
                     else
                     {
-                        int nbvp = bz.VPoleCount;
-                        _uCloseVal = bz.Pole(1, 1).SquareDistanceTo(bz.Pole(nbup, 1));
-                        umidVal   = bz.Pole(1, 1).SquareDistanceTo(bz.Pole(nbup / 2 + 1, 1));
+                        int nbvp = bz.VControlPointCount;
+                        _uCloseVal = bz.Pole(1, 1).DistanceSquaredTo(bz.Pole(nbup, 1));
+                        umidVal   = bz.Pole(1, 1).DistanceSquaredTo(bz.Pole(nbup / 2 + 1, 1));
                         distmin     = _uCloseVal;
                         for (int i = 1; i <= nbvp; i++)
                         {
-                            double dist = bz.Pole(1, i).SquareDistanceTo(bz.Pole(nbup, i));
+                            double dist = bz.Pole(1, i).DistanceSquaredTo(bz.Pole(nbup, i));
                             if (dist > _uCloseVal)
                             {
                                 _uCloseVal = dist;
-                                umidVal   = bz.Pole(1, i).SquareDistanceTo(bz.Pole(nbup / 2 + 1, i));
+                                umidVal   = bz.Pole(1, i).DistanceSquaredTo(bz.Pole(nbup / 2 + 1, i));
                             }
                             else
                             {
@@ -898,21 +898,21 @@ internal class SurfaceAnalysis : Transient
                     int    nbpoints = 101; // can be revised
                     Point3D p1       = surfAdapt.Value(uf, vf);
                     Point3D p2       = surfAdapt.Value(ul, vf);
-                    _uCloseVal = p1.SquareDistanceTo(p2);
+                    _uCloseVal = p1.DistanceSquaredTo(p2);
                     Point3D pm = surfAdapt.Value((uf + ul) / 2, vf);
-                    umidVal = p1.SquareDistanceTo(pm);
+                    umidVal = p1.DistanceSquaredTo(pm);
                     distmin   = _uCloseVal;
                     for (int i = 1; i < nbpoints; i++)
                     {
                         double vparam = vf + (vl - vf) * i / (nbpoints - 1);
                         p1 = surfAdapt.Value(uf, vparam);
                         p2 = surfAdapt.Value(ul, vparam);
-                        double dist = p1.SquareDistanceTo(p2);
+                        double dist = p1.DistanceSquaredTo(p2);
                         if (dist > _uCloseVal)
                         {
                             _uCloseVal = dist;
                             pm          = surfAdapt.Value((uf + ul) / 2, vparam);
-                            umidVal   = p1.SquareDistanceTo(pm);
+                            umidVal   = p1.DistanceSquaredTo(pm);
                         }
                         else
                         {
@@ -988,13 +988,13 @@ internal class SurfaceAnalysis : Transient
                     Curve3D crv   = revol.BasisCurve;
                     Point3D     p1    = crv.Value(crv.FirstParameter);
                     Point3D     p2    = crv.Value(crv.LastParameter);
-                    _vCloseVal = p1.SquareDistanceTo(p2);
+                    _vCloseVal = p1.DistanceSquaredTo(p2);
                     break;
                 }
                 case SurfaceKind.BSplineSurface:
                 {
                     var    bs      = (global::Kerf.Geometry.BSplineSurface)_surf;
-                    int    nbvp    = bs.VPoleCount;
+                    int    nbvp    = bs.VControlPointCount;
                     double distmin = RealLast();
                     if (bs.IsVPeriodic)
                     {
@@ -1012,21 +1012,21 @@ internal class SurfaceAnalysis : Transient
                         double u    = bs.UKnot(1);
                         Point3D p1   = surfAdapt.Value(u, vf);
                         Point3D p2   = surfAdapt.Value(u, vl);
-                        _vCloseVal = p1.SquareDistanceTo(p2);
+                        _vCloseVal = p1.DistanceSquaredTo(p2);
                         Point3D pm = surfAdapt.Value(u, (vf + vl) / 2.0);
-                        vmidVal = p1.SquareDistanceTo(pm);
+                        vmidVal = p1.DistanceSquaredTo(pm);
                         distmin  = _vCloseVal;
                         for (int i = 2; i <= nbuk; i++)
                         {
                             u  = 0.5 * (bs.UKnot(i - 1) + bs.UKnot(i));
                             p1 = surfAdapt.Value(u, vf);
                             p2 = surfAdapt.Value(u, vl);
-                            double dist = p1.SquareDistanceTo(p2);
+                            double dist = p1.DistanceSquaredTo(p2);
                             if (dist > _vCloseVal)
                             {
                                 _vCloseVal = dist;
                                 pm          = surfAdapt.Value(u, (vf + vl) / 2);
-                                vmidVal    = p1.SquareDistanceTo(pm);
+                                vmidVal    = p1.DistanceSquaredTo(pm);
                             }
                             else
                             {
@@ -1039,17 +1039,17 @@ internal class SurfaceAnalysis : Transient
                     }
                     else
                     {
-                        int nbup = bs.UPoleCount;
-                        _vCloseVal = bs.Pole(1, 1).SquareDistanceTo(bs.Pole(1, nbvp));
-                        vmidVal    = bs.Pole(1, 1).SquareDistanceTo(bs.Pole(1, nbvp / 2 + 1));
+                        int nbup = bs.UControlPointCount;
+                        _vCloseVal = bs.Pole(1, 1).DistanceSquaredTo(bs.Pole(1, nbvp));
+                        vmidVal    = bs.Pole(1, 1).DistanceSquaredTo(bs.Pole(1, nbvp / 2 + 1));
                         distmin     = _vCloseVal;
                         for (int i = 2; i <= nbup; i++)
                         {
-                            double dist = bs.Pole(i, 1).SquareDistanceTo(bs.Pole(i, nbvp));
+                            double dist = bs.Pole(i, 1).DistanceSquaredTo(bs.Pole(i, nbvp));
                             if (dist > _vCloseVal)
                             {
                                 _vCloseVal = dist;
-                                vmidVal    = bs.Pole(i, 1).SquareDistanceTo(bs.Pole(i, nbvp / 2 + 1));
+                                vmidVal    = bs.Pole(i, 1).DistanceSquaredTo(bs.Pole(i, nbvp / 2 + 1));
                             }
                             else
                             {
@@ -1066,7 +1066,7 @@ internal class SurfaceAnalysis : Transient
                 case SurfaceKind.BezierSurface:
                 {
                     var    bz      = (global::Kerf.Geometry.BezierSurface)_surf;
-                    int    nbvp    = bz.VPoleCount;
+                    int    nbvp    = bz.VControlPointCount;
                     double distmin = RealLast();
                     if (nbvp < 3)
                     {
@@ -1074,17 +1074,17 @@ internal class SurfaceAnalysis : Transient
                     }
                     else
                     {
-                        int nbup = bz.UPoleCount;
-                        _vCloseVal = bz.Pole(1, 1).SquareDistanceTo(bz.Pole(1, nbvp));
-                        vmidVal    = bz.Pole(1, 1).SquareDistanceTo(bz.Pole(1, nbvp / 2 + 1));
+                        int nbup = bz.UControlPointCount;
+                        _vCloseVal = bz.Pole(1, 1).DistanceSquaredTo(bz.Pole(1, nbvp));
+                        vmidVal    = bz.Pole(1, 1).DistanceSquaredTo(bz.Pole(1, nbvp / 2 + 1));
                         distmin     = _vCloseVal;
                         for (int i = 2; i <= nbup; i++)
                         {
-                            double dist = bz.Pole(i, 1).SquareDistanceTo(bz.Pole(i, nbvp));
+                            double dist = bz.Pole(i, 1).DistanceSquaredTo(bz.Pole(i, nbvp));
                             if (dist > _vCloseVal)
                             {
                                 _vCloseVal = dist;
-                                vmidVal    = bz.Pole(i, 1).SquareDistanceTo(bz.Pole(i, nbvp / 2 + 1));
+                                vmidVal    = bz.Pole(i, 1).DistanceSquaredTo(bz.Pole(i, nbvp / 2 + 1));
                             }
                             else
                             {
@@ -1105,20 +1105,20 @@ internal class SurfaceAnalysis : Transient
                     Point3D p1       = surfAdapt.Value(uf, vf);
                     Point3D p2       = surfAdapt.Value(uf, vl);
                     Point3D pm       = surfAdapt.Value(uf, (vf + vl) / 2);
-                    _vCloseVal = p1.SquareDistanceTo(p2);
-                    vmidVal    = p1.SquareDistanceTo(pm);
+                    _vCloseVal = p1.DistanceSquaredTo(p2);
+                    vmidVal    = p1.DistanceSquaredTo(pm);
                     distmin     = _vCloseVal;
                     for (int i = 1; i < nbpoints; i++)
                     {
                         double uparam = uf + (ul - uf) * i / (nbpoints - 1);
                         p1 = surfAdapt.Value(uparam, vf);
                         p2 = surfAdapt.Value(uparam, vl);
-                        double dist = p1.SquareDistanceTo(p2);
+                        double dist = p1.DistanceSquaredTo(p2);
                         if (dist > _vCloseVal)
                         {
                             _vCloseVal = dist;
                             pm          = surfAdapt.Value(uparam, (vf + vl) / 2);
-                            vmidVal    = p1.SquareDistanceTo(pm);
+                            vmidVal    = p1.DistanceSquaredTo(pm);
                         }
                         else
                         {
@@ -1161,7 +1161,7 @@ internal class SurfaceAnalysis : Transient
         var    rsfirst = new Vector3D(p3D.XYZ() - Value(u, v).XYZ()); // pdn
         // Upstream ec0167b409 (decision 2424): a hint already at the point is kept, at a singular point too, where 8.0.1
         // broke off at the zero normal and the fallback moved the hint along the singular edge
-        if (!NativeHealingAtPoles.IsNative && rsfirst.SquareMagnitude <= Math.Min(preci * preci, tol2))
+        if (!NativeHealingAtPoles.IsNative && rsfirst.MagnitudeSquared <= Math.Min(preci * preci, tol2))
         {
             sol = p2dPrev;
             return 1;
@@ -1174,7 +1174,7 @@ internal class SurfaceAnalysis : Transient
             // normal
             double ru2  = ru * ru, rv2 = rv * rv;
             Vector3D n    = ru ^ rv;
-            double nrm2 = n.SquareMagnitude;
+            double nrm2 = n.MagnitudeSquared;
             if (nrm2 < 1e-10 || global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(nrm2))
             {
                 break; // n == 0, use standard
@@ -1210,8 +1210,8 @@ internal class SurfaceAnalysis : Transient
             }
 
             // pdn PRO10109 4517: protect against wrong result
-            double rs2 = rs.SquareMagnitude;
-            if (rs2 > rsfirst.SquareMagnitude)
+            double rs2 = rs.MagnitudeSquared;
+            if (rs2 > rsfirst.MagnitudeSquared)
             {
                 break;
             }
@@ -1449,7 +1449,7 @@ internal class SurfaceAnalysis : Transient
                             // if project point3D on SurfaceOfRevolution Extreme recompute 2d point, but
                             // returns an old distance from 3d to solution :-(
                             Point3D checkPnt = surfAdapt.Value(s, t);
-                            dist2Min = p3D.SquareDistanceTo(checkPnt);
+                            dist2Min = p3D.DistanceSquaredTo(checkPnt);
                             // end of WORKAROUND
                             double disSurf = Math.Sqrt(dist2Min); //, disCurv =1.e10;
 
@@ -1478,13 +1478,13 @@ internal class SurfaceAnalysis : Transient
                                     {
                                         double tol = global::Kerf.Engine.Foundation.Precision.Confusion();
                                         surfAdapt.D1(uu, vv, out Point3D pnt, out Vector3D d1U, out Vector3D d1V);
-                                        Vector3D b    = d1U.Crossed(d1V);
+                                        Vector3D b    = d1U.Cross(d1V);
                                         var    a    = new Vector3D(pnt, p3D);
                                         double ab   = a.Dot(b);
-                                        double nrm2 = b.SquareMagnitude;
+                                        double nrm2 = b.MagnitudeSquared;
                                         if (nrm2 > 1e-10)
                                         {
-                                            double dist = a.SquareMagnitude - (ab * ab) / nrm2;
+                                            double dist = a.MagnitudeSquared - (ab * ab) / nrm2;
                                             possLockal = (dist < tol * tol);
                                         }
                                     }

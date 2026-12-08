@@ -65,7 +65,7 @@ public class DrawFilletSphereTests(ITestOutputHelper output)
         chfi3d.Build();
         Assert.False(chfi3d.IsDone);
 
-        Result<Built<Shape>> result = shape.Fillet(edges, radius);
+        Result<ShapeWithHistory<Shape>> result = shape.Fillet(edges, radius);
         Assert.True(result.IsSuccess, result.Error?.Message);
         Shape made = result.Value.Shape;
         Assert.True(made.Validate().IsValid);

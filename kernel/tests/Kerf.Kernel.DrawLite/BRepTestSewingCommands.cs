@@ -108,7 +108,7 @@ internal static class BRepTestSewingCommands
             else
             {
                 Shape aShape = theDI.GetShape(theArgv[i]);
-                if (!aShape.IsNull)
+                if (!aShape.IsDefault)
                 {
                     aSeq.Append(aShape);
                     aPar++;
@@ -185,7 +185,7 @@ internal static class BRepTestSewingCommands
         aSewing.Dump(theDI.Output);
 
         Shape aRes = aSewing.SewedShape();
-        if (!aRes.IsNull)
+        if (!aRes.IsDefault)
         {
             theDI.SetShape(theArgv[1], aRes);
         }

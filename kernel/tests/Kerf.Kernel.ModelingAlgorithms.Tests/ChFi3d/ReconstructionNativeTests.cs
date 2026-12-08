@@ -117,6 +117,6 @@ public class ReconstructionNativeTests
             return;
         }
         ReconComparison.Run aRun = ReconComparison.Reconstruct(ReconRecordings.Cases[theName], theFreezeInput: true);
-        Assert.False(aRun.Result.IsNull);
+        Assert.False(aRun.Result.IsDefault);
     }
 }

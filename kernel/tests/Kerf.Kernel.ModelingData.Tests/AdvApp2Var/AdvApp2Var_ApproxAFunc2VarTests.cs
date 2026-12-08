@@ -325,11 +325,11 @@ public class AdvApp2Var_ApproxAFunc2VarTests
         for (int i = 0; i < aParallel.Length; i++)
         {
             BSplineSurface aRef = aSequential[i % aCases.Length], aS = aParallel[i];
-            Assert.Equal(aRef.UPoleCount, aS.UPoleCount);
-            Assert.Equal(aRef.VPoleCount, aS.VPoleCount);
-            for (int iu = 1; iu <= aRef.UPoleCount; iu++)
+            Assert.Equal(aRef.UControlPointCount, aS.UControlPointCount);
+            Assert.Equal(aRef.VControlPointCount, aS.VControlPointCount);
+            for (int iu = 1; iu <= aRef.UControlPointCount; iu++)
             {
-                for (int iv = 1; iv <= aRef.VPoleCount; iv++)
+                for (int iv = 1; iv <= aRef.VControlPointCount; iv++)
                 {
                     Assert.Equal(aRef.Pole(iu, iv), aS.Pole(iu, iv));
                 }

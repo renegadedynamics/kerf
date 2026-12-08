@@ -112,7 +112,7 @@ internal static class DrawVariableCommands
             return 1;
         }
 
-        if (aDrawable is DrawShape aShape && !aShape.Shape.IsNull)
+        if (aDrawable is DrawShape aShape && !aShape.Shape.IsDefault)
         {
             aShape.Shape.TShape()!.FreezeGraph();
         }

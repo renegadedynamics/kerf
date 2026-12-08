@@ -114,7 +114,7 @@ internal partial class EdgeFixer : Transient
         Surface transSurf = surface;
         if (!location.IsIdentity)
         {
-            Transform3D trsf = location.Transformation;
+            Transform3D trsf = location.Transform;
             transSurf = (Surface)surface.Transformed(trsf);
         }
         var sas = new SurfaceAnalysis(transSurf);
@@ -147,7 +147,7 @@ internal partial class EdgeFixer : Transient
         // case of a line
         if (aC2d is LineCurve2D theL2d)
         {
-            Point2D theLoc = theL2d.Location;
+            Point2D theLoc = theL2d.Origin;
             Direction2D theDir = theL2d.Direction;
 
             var         newLoc    = new Point2D();
@@ -401,11 +401,11 @@ internal partial class EdgeFixer : Transient
             {
                 double tolFirst = -1, tolLast = -1;
                 Exploration.Vertices(edge, out Vertex v1, out Vertex v2);
-                if (!v1.IsNull)
+                if (!v1.IsDefault)
                 {
                     tolFirst = Tool.Tolerance(v1);
                 }
-                if (!v2.IsNull)
+                if (!v2.IsDefault)
                 {
                     tolLast = Tool.Tolerance(v2);
                 }
@@ -520,7 +520,7 @@ internal partial class EdgeFixer : Transient
         if (Context() is not null)
         {
             Shape shape = Context()!.InternalApply(edge);
-            if (shape.IsNull || shape.Type != ShapeType.Edge)
+            if (shape.IsDefault || shape.Type != ShapeKind.Edge)
             {
                 return false;
             }
@@ -567,7 +567,7 @@ internal partial class EdgeFixer : Transient
         if (Context() is not null)
         {
             Shape shape = Context()!.InternalApply(edge);
-            if (shape.IsNull || shape.Type != ShapeType.Edge)
+            if (shape.IsDefault || shape.Type != ShapeKind.Edge)
             {
                 return false;
             }
@@ -712,8 +712,8 @@ internal partial class EdgeFixer : Transient
         var           copyedge = new Edge();
         Vertex v1       = sae.FirstVertex(edge);
         Vertex v2       = sae.LastVertex(edge);
-        double        tolFV    = (v1.IsNull ? 0.0 : Tool.Tolerance(v1));
-        double        tolLV    = (v2.IsNull ? 0.0 : Tool.Tolerance(v2));
+        double        tolFV    = (v1.IsDefault ? 0.0 : Tool.Tolerance(v1));
+        double        tolLV    = (v2.IsDefault ? 0.0 : Tool.Tolerance(v2));
         double        tol      = Tool.Tolerance(edge);
 
         bool wasSP = Tool.SameParameter(edge), sp = false;
@@ -790,19 +790,19 @@ internal partial class EdgeFixer : Transient
                 // copy pcurves and tolerances from copyedge
                 new BuildEdgeBuilder().CopyPCurves(edge, copyedge);
                 maxdev = brlTol;
-                sfst.SetTolerance(edge, brlTol, ShapeType.Edge);
+                sfst.SetTolerance(edge, brlTol, ShapeKind.Edge);
                 _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE5);
             }
         }
 
         // restore tolerances because they could be modified by BRepLib
-        if (!v1.IsNull)
+        if (!v1.IsDefault)
         {
-            sfst.SetTolerance(v1, Max(maxdev, tolFV), ShapeType.Vertex);
+            sfst.SetTolerance(v1, Max(maxdev, tolFV), ShapeKind.Vertex);
         }
-        if (!v2.IsNull)
+        if (!v2.IsDefault)
         {
-            sfst.SetTolerance(v2, Max(maxdev, tolLV), ShapeType.Vertex);
+            sfst.SetTolerance(v2, Max(maxdev, tolLV), ShapeKind.Vertex);
         }
 
         if (maxdev > tol)

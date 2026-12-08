@@ -105,8 +105,8 @@ public class Geom2dElementaryOracleTests(ITestOutputHelper output)
             CheckCurve(anOracle, aNative, aPort, "Ellipse", false);
 
             anOracle.Same(aNative.Eccentricity(), aPort.Eccentricity, "Ellipse Eccentricity");
-            anOracle.Same(aNative.Focal(), aPort.Focal, "Ellipse Focal");
-            anOracle.Same(aNative.Parameter(), aPort.Parameter, "Ellipse Parameter");
+            anOracle.Same(aNative.Focal(), aPort.FocalDistance, "Ellipse Focal");
+            anOracle.Same(aNative.Parameter(), aPort.SemiLatusRectum, "Ellipse Parameter");
             using (var aF1 = aNative.Focus1())
             using (var aF2 = aNative.Focus2())
             {
@@ -120,9 +120,9 @@ public class Geom2dElementaryOracleTests(ITestOutputHelper output)
             using (var aD2P = aD2.Location())
             using (var aD2D = aD2.Direction())
             {
-                anOracle.Same(Oracle.FromNative(aD1P), aPort.Directrix1.Location.XY(), "Ellipse Directrix1 P");
+                anOracle.Same(Oracle.FromNative(aD1P), aPort.Directrix1.Origin.XY(), "Ellipse Directrix1 P");
                 anOracle.Same(Oracle.FromNative(aD1D), aPort.Directrix1.Direction.XY(), "Ellipse Directrix1 D");
-                anOracle.Same(Oracle.FromNative(aD2P), aPort.Directrix2.Location.XY(), "Ellipse Directrix2 P");
+                anOracle.Same(Oracle.FromNative(aD2P), aPort.Directrix2.Origin.XY(), "Ellipse Directrix2 P");
                 anOracle.Same(Oracle.FromNative(aD2D), aPort.Directrix2.Direction.XY(), "Ellipse Directrix2 D");
             }
         }

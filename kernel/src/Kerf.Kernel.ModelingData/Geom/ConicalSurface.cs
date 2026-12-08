@@ -23,7 +23,7 @@ public sealed class ConicalSurface : ElementarySurface
 
     /// <summary>A cone of semi-angle Ang and reference radius Radius in the local coordinate system A3.</summary>
     /// <exception cref="ConstructionErrorException">Radius &lt; 0, or |Ang| &lt;= Resolution, or |Ang| &gt;= PI/2 - Resolution.</exception>
-    public ConicalSurface(in CoordinateSystem position, double angle, double radius)
+    public ConicalSurface(in CoordinateSystem coordinateSystem, double angle, double radius)
     {
         _radius = radius;
         _semiAngle = angle;
@@ -32,15 +32,15 @@ public sealed class ConicalSurface : ElementarySurface
         {
             throw Refusal.Argument(new ConstructionErrorException());
         }
-        _pos = position;
+        _pos = coordinateSystem;
     }
 
     /// <summary>A cone from a gp cone.</summary>
     public ConicalSurface(in Cone3D cone)
     {
-        _radius = cone.RefRadius;
+        _radius = cone.ReferenceRadius;
         _semiAngle = cone.SemiAngle;
-        _pos = cone.Position;
+        _pos = cone.CoordinateSystem;
     }
 
     /// <summary>A new surface with the same values, which can be changed independently of this one.</summary>
@@ -66,7 +66,7 @@ public sealed class ConicalSurface : ElementarySurface
     }
 
     /// <summary>The reference radius (in the XOY plane of the local system).</summary>
-    public double RefRadius => _radius;
+    public double ReferenceRadius => _radius;
 
     /// <summary>The semi-angle, in ]-PI/2, PI/2[, non-zero.</summary>
     public double SemiAngle => _semiAngle;
@@ -89,9 +89,9 @@ public sealed class ConicalSurface : ElementarySurface
     internal void SetCone(in Cone3D c)
     {
         CheckMutable();
-        _radius = c.RefRadius;
+        _radius = c.ReferenceRadius;
         _semiAngle = c.SemiAngle;
-        _pos = c.Position;
+        _pos = c.CoordinateSystem;
     }
 
     /// <exception cref="ConstructionErrorException">R &lt; 0.</exception>
@@ -126,10 +126,10 @@ public sealed class ConicalSurface : ElementarySurface
 
     /// <summary>A copy of reference radius R.</summary>
     /// <exception cref="ConstructionErrorException">R &lt; 0.</exception>
-    public ConicalSurface WithRadius(double r)
+    public ConicalSurface WithRadius(double radius)
     {
         ConicalSurface copy = (ConicalSurface)Copy();
-        copy.SetRadius(r);
+        copy.SetRadius(radius);
         return copy;
     }
 
@@ -147,9 +147,9 @@ public sealed class ConicalSurface : ElementarySurface
     {
         get
         {
-            Xyz coord = Position.Direction.XYZ();
+            Xyz coord = this.CoordinateSystem.ZDirection.XYZ();
             coord.Multiply(-_radius / Math.Tan(_semiAngle));
-            coord.Add(Position.Location.XYZ());
+            coord.Add(this.CoordinateSystem.Origin.XYZ());
             return new Point3D(coord);
         }
     }
@@ -178,7 +178,7 @@ public sealed class ConicalSurface : ElementarySurface
                              out double c3,
                              out double d)
     {
-        Transform3D t = new Transform3D().WithTransformation(_pos);
+        Transform3D t = new Transform3D().WithChangeOfCoordinates(_pos);
         double kAng = Math.Tan(_semiAngle);
         double t11 = t.Value(1, 1);
         double t12 = t.Value(1, 2);
@@ -270,14 +270,14 @@ public sealed class ConicalSurface : ElementarySurface
     }
 
     /// <summary>The U iso-parametric line (a Geom_Line).</summary>
-    public sealed override Curve3D UIso(double u)
+    public sealed override Curve3D UIsoCurve(double u)
     {
         LineCurve3D gl = new LineCurve3D(global::Kerf.Engine.Geometry.ElSLib.ConeUIso(_pos, _radius, _semiAngle, u));
         return gl;
     }
 
     /// <summary>The V iso-parametric circle (a Geom_Circle).</summary>
-    public sealed override Curve3D VIso(double v)
+    public sealed override Curve3D VIsoCurve(double v)
     {
         CircleCurve3D gc = new CircleCurve3D(global::Kerf.Engine.Geometry.ElSLib.ConeVIso(_pos, _radius, _semiAngle, v));
         return gc;
@@ -305,7 +305,7 @@ public sealed class ConicalSurface : ElementarySurface
     {
         GeneralTransform2D t2 = new GeneralTransform2D();
         Axis2D axis = new Axis2D(Constants.Origin2d(), Constants.DX2d());
-        t2 = t2.WithAffinity(axis, Math.Abs(transform.ScaleFactor));
+        t2 = t2.WithScaleAlong(axis, Math.Abs(transform.ScaleFactor));
         return t2;
     }
 }

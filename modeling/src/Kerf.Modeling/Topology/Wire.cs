@@ -32,7 +32,7 @@ public static partial class WireExtensions
                 explored.Add(edge);
                 edges.Add((Edge)edge);
             }
-            foreach (var edge in self.Explore<Edge>())
+            foreach (var edge in self.SubShapes<Edge>())
             {
                 if (explored.Add(edge))
                     edges.Add((Edge)edge);
@@ -96,16 +96,16 @@ public static partial class WireExtensions
             Edge closestEdge;
             double closestParam;
             var nearest = extrema.Solutions[0];
-            switch (nearest.SupportB)
+            switch (nearest.FeatureKindB)
             {
-                case SupportKind.Edge:
-                    closestEdge = (Edge)nearest.SupportShapeB;
+                case ClosestFeatureKind.Edge:
+                    closestEdge = (Edge)nearest.FeatureB;
                     closestParam = nearest.ParametersB.X;
                     break;
-                case SupportKind.Vertex:
+                case ClosestFeatureKind.Vertex:
                 {
-                    var hit = (Vertex)nearest.SupportShapeB;
-                    var edges = ShapeGraph.Build(self).Ancestors(hit, ShapeType.Edge);
+                    var hit = (Vertex)nearest.FeatureB;
+                    var edges = ShapeGraph.Of(self).Ancestors(hit, ShapeKind.Edge);
                     closestEdge = (Edge)edges.First();
                     closestParam = closestEdge.ParameterOf(hit);
                     break;
@@ -127,16 +127,16 @@ public static partial class WireExtensions
             // The lengths of the edges before the closest one
             foreach (var edge in self.OrderedEdges())
             {
-                if (edge.IsDegenerated)
+                if (edge.IsDegenerate)
                     continue;
-                if (edge.IsEqual(closestEdge))
+                if (edge.IsSameAndOriented(closestEdge))
                     break;
                 distanceAlongWire += edge.ToCurve().Length;
             }
             // The explorer follows the wire's orientation while positions measure a reversed wire from its other end
             var u = distanceAlongWire / self.Length;
             var normalized = self.IsForward ? u : 1 - u;
-            return normalize ? normalized : self.ParamAt(normalized);
+            return normalize ? normalized : self.ParameterAt(normalized);
         }
 
         internal (EdgeCurve Curve, double Param, bool Forward) OcctParamAtOfWire(double position, PositionMode mode = PositionMode.Parameter)
@@ -172,7 +172,7 @@ public static partial class WireExtensions
             var target = edges[index];
             var fraction = target.Length == 0 ? 0.0 : local / target.Length;
             // The fraction is measured the way the edge is traversed, which ParamAt honours for a reversed edge
-            var param = target.ParamAt(fraction);
+            var param = target.ParameterAt(fraction);
             return (target.AsCurve(), param, target.IsForward);
         }
 
@@ -188,26 +188,26 @@ public static partial class WireExtensions
 
         /// <summary>
         /// This planar wire with the given corners chamfered: <paramref name="distance"/> along the first edge at each corner
-        /// (along <paramref name="edge"/> if given) and <paramref name="distance2"/> along the other.
+        /// (along <paramref name="edge"/> if given) and <paramref name="secondDistance"/> along the other.
         /// </summary>
-        public Wire Chamfer2D(double distance, double distance2, IEnumerable<Vertex> vertices, Edge? edge = null)
+        public Wire Chamfer2D(double distance, double secondDistance, IEnumerable<Vertex> vertices, Edge? edge = null)
         {
             if (self.IsEmpty)
                 throw new InvalidOperationException("Can't chamfer empty wire");
             var unchamfered = TopoUtil.MakeFaceFromWires(self, checkResult: false);
-            var graph = ShapeGraph.Build(unchamfered);
+            var graph = ShapeGraph.Of(unchamfered);
             var corners = new List<(Edge, Edge)>();
             foreach (var v in vertices)
             {
                 if (v.IsEmpty)
                     continue;
-                var list = graph.Ancestors(v, ShapeType.Edge);
+                var list = graph.Ancestors(v, ShapeKind.Edge);
                 var pair = ((Edge)list.First(), (Edge)list.Last());
                 var (edge1, edge2) = Wire.OrderChamferEdges(edge, pair);
                 if (!edge1.IsEmpty && !edge2.IsEmpty)
                     corners.Add((edge1, edge2));
             }
-            var built = Failures.Get(unchamfered.Chamfer2D(corners, distance, distance2, checkResult: false), () => "2D chamfer");
+            var built = Failures.Get(unchamfered.Chamfer2D(corners, distance, secondDistance, checkResult: false), () => "2D chamfer");
             var chamfered = built.Shape;
             // The chamfered face shares the wire's other edges, which ShapeFix leaves untouched (it edits in a working
             // overlay)
@@ -219,14 +219,14 @@ public static partial class WireExtensions
             return (Wire)result.MadeBy(ModelHistory.FromAlgorithm(s => built.History.Modified(s), _ => [], [self], result));
         }
 
-        /// <summary>This wire with its very short edges (below <paramref name="precision"/>) and gaps fixed.</summary>
-        public Wire FixDegenerateEdges(double precision)
+        /// <summary>This wire with its very short edges (below <paramref name="tolerance"/>) and gaps fixed.</summary>
+        public Wire FixDegenerateEdges(double tolerance)
         {
             if (self.IsEmpty)
                 throw new InvalidOperationException("Can't fix an empty edge");
             // ShapeFix_Wireframe fixes in a working overlay, the wire untouched
             var options = new WireframeFixOptions { MaxTolerance = 1e-6, SmallEdgesFirst = true };
-            var fixedShape = Failures.Get(self.FixWireframe(precision, options), () => "fix degenerate edges").Shape;
+            var fixedShape = Failures.Get(self.FixWireframe(tolerance, options), () => "fix degenerate edges").Shape;
             return (Wire)TopoUtil.Downcast(fixedShape);
         }
 
@@ -235,7 +235,7 @@ public static partial class WireExtensions
         /// so far (the kernel's <c>Wire.FromEdges</c>). For edges in any order, use <c>Wire.Make</c>.
         /// </summary>
         /// <exception cref="ModelingException">An edge doesn't meet the wire so far: the kernel's
-        /// <c>construction.disconnected-wire</c>, naming the edge by its index in the two wires' edges together.</exception>
+        /// <c>construction.wire-not-connected</c>, naming the edge by its index in the two wires' edges together.</exception>
         public Wire Stitch(Wire other)
         {
             if (self.IsEmpty || other.IsEmpty)
@@ -257,10 +257,10 @@ public static partial class WireExtensions
             var curves = new List<BoundedCurve3D>();
             foreach (var edge in self.OrderedEdges())
             {
-                if (edge.IsDegenerated)
+                if (edge.IsDegenerate)
                     continue;
                 edge.TryGetCurve(out var curve, out var range);
-                curves.Add(new TrimmedCurve3D(curve!, range.Min, range.Max));
+                curves.Add(new TrimmedCurve3D(curve!, range.Minimum, range.Maximum));
             }
             if (!BSplineCurve3D.Join(curves, Constants.Tolerance).TryGetValue(out var spline)
                 || !Edge.FromCurve(spline).TryGetValue(out var made))
@@ -314,12 +314,12 @@ public static partial class WireExtensions
         /// Whether two wires have the same geometry, comparing their edges in order: two wires made independently along the
         /// same curves are equal.
         /// </summary>
-        public bool GeomEqual(Wire other, double tolerance = 1e-6, int numInterpolationPoints = 5)
+        public bool IsGeometricallyEqual(Wire other, double tolerance = 1e-6, int interpolationPointCount = 5)
         {
             var edges1 = self.OrderEdges();
             var edges2 = other.OrderEdges();
             return edges1.Count == edges2.Count
-                   && edges1.Zip(edges2).All(p => p.First.GeomEqual(p.Second, tolerance, numInterpolationPoints));
+                   && edges1.Zip(edges2).All(p => p.First.IsGeometricallyEqual(p.Second, tolerance, interpolationPointCount));
         }
 
         /// <summary>
@@ -393,7 +393,7 @@ public static partial class WireExtensions
 
         /// <summary>An ellipse centred on the plane's origin (default XY); an arc is closed with a line unless <paramref name="closed"/> is false.</summary>
         public static Wire MakeEllipse(double xRadius, double yRadius, Plane? plane = null, double startAngle = 360.0, double endAngle = 360.0,
-                                       AngularDirection angularDirection = AngularDirection.CounterClockwise, bool closed = true)
+                                       AngularDirection angularDirection = AngularDirection.Counterclockwise, bool closed = true)
         {
             var ellipse = Edge.MakeEllipse(xRadius, yRadius, plane, startAngle, endAngle, angularDirection);
             if (startAngle != endAngle && closed)
@@ -419,7 +419,7 @@ public static partial class WireExtensions
         {
             plane ??= Plane.XY;
             (double, double)[] corners = [(width / 2, height / 2), (width / 2, height / -2), (width / -2, height / -2), (width / -2, height / 2)];
-            return Wire.MakePolygon(corners.Select(c => plane.FromLocalCoords(new Point3D(c.Item1, c.Item2, 0))), close: true);
+            return Wire.MakePolygon(corners.Select(c => plane.FromLocalCoordinates(new Point3D(c.Item1, c.Item2, 0))), close: true);
         }
 
         /// <summary>
@@ -438,7 +438,7 @@ public static partial class WireExtensions
         public static Wire MakeConvexHull(IEnumerable<Edge> edges, double tolerance = 1e-3) => ConvexHullOfEdges.Make(edges, tolerance);
 
         /// <summary>A wire extruded: not possible.</summary>
-        public static Wire Extrude(Shape obj, Vector3D direction) => throw new ArgumentException("Wires can't be created by extrusion");
+        public static Wire Extrude(Shape shape, Vector3D direction) => throw new ArgumentException("Wires can't be created by extrusion");
 
         /// <summary>The two edges at a chamfered corner, the reference edge first if there is one.</summary>
         public static (Edge, Edge) OrderChamferEdges(Edge? referenceEdge, (Edge, Edge) edges)
@@ -471,7 +471,7 @@ public static partial class WireExtensions
         public static Wire Make(BaseEdgeObject curve) => Wire.Make(curve.Edge);
 
         /// <inheritdoc cref="Make(Edge)"/>
-        public static Wire Make(BaseLineObject curve) => curve.Wire;
+        public static Wire Make(BaseWireObject curve) => curve.Wire;
 
         /// <inheritdoc cref="Make(Edge)"/>
         public static Wire Make(Curve curve) => WireExtensions.MakeWire(curve.Edges());
@@ -516,7 +516,7 @@ public static partial class WireExtensions
             list = placed;
         }
         // The edges in any order, connected where they meet (BRepBuilderAPI_MakeWire given the list)
-        var made = Wire.Connect(list.Where(e => !e.IsEmpty).Select(e => e));
+        var made = Wire.FromEdgesInAnyOrder(list.Where(e => !e.IsEmpty).Select(e => e));
         if (!made.TryGetValue(out var wire))
         {
             switch (made.Error!.Code.Value)
@@ -526,7 +526,7 @@ public static partial class WireExtensions
                     break;
                 case "construction.empty-wire":
                     throw new InvalidOperationException("Wire is empty");
-                case "construction.disconnected-wire":
+                case "construction.wire-not-connected":
                     // Edges a caller drew that don't meet: the geometry's failure, said once here for every operation that
                     // joins edges (a sweep's path, a curve's offset, Wire.Make itself)
                     throw Failures.Expected(ModelingDiagnostics.PathNotJoined, "The edges don't join end to end into one wire.",

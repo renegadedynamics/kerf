@@ -11,7 +11,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.TestHarness;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -31,7 +31,7 @@ public class BOPAlgo_RemoveFeaturesTests
         return aProps.Mass();
     }
 
-    internal static List<Shape> SubShapes(in Shape theShape, ShapeType theType)
+    internal static List<Shape> SubShapes(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -40,11 +40,11 @@ public class BOPAlgo_RemoveFeaturesTests
 
     // The faces of theShape whose surface is of the given kind.
     internal static List<Shape> FacesOf<T>(in Shape theShape) where T : Surface
-        => [.. SubShapes(theShape, ShapeType.Face).Where(f => Tool.Surface(ShapeCasts.Face(f)) is T)];
+        => [.. SubShapes(theShape, ShapeKind.Face).Where(f => Tool.Surface(ShapeCasts.Face(f)) is T)];
 
     // The faces of theShape not lying on the planes x, y or z = 0 or 10 (the box's own planes).
     internal static List<Shape> NonBoxFaces(in Shape theShape)
-        => [.. SubShapes(theShape, ShapeType.Face).Where(f => !OnBoxPlane(f))];
+        => [.. SubShapes(theShape, ShapeKind.Face).Where(f => !OnBoxPlane(f))];
 
     private static bool OnBoxPlane(Shape theFace)
     {
@@ -54,7 +54,7 @@ public class BOPAlgo_RemoveFeaturesTests
         }
         Plane3D aPln = aPlane.Plane;
         Direction3D aN = aPln.Axis.Direction;
-        Point3D aP = aPln.Location;
+        Point3D aP = aPln.Origin;
         for (int i = 0; i < 3; ++i)
         {
             double aComp = i == 0 ? aN.X : i == 1 ? aN.Y : aN.Z;
@@ -126,9 +126,9 @@ public class BOPAlgo_RemoveFeaturesTests
         Shape aResult = aRF.Shape();
         // the result has the input's type (a Boolean's compound), with one solid
         Assert.Equal(aShape.Type, aResult.Type);
-        Assert.Single(SubShapes(aResult, ShapeType.Solid));
+        Assert.Single(SubShapes(aResult, ShapeKind.Solid));
         Assert.Equal(1000.0, Volume(aResult), 1.0e-6);
-        Assert.Equal(6, SubShapes(aResult, ShapeType.Face).Count);
+        Assert.Equal(6, SubShapes(aResult, ShapeKind.Face).Count);
         Assert.True(new Analyzer(aResult).IsValid());
         Assert.True(aResult.TShape()!.IsFrozen);
 
@@ -137,8 +137,8 @@ public class BOPAlgo_RemoveFeaturesTests
         {
             Assert.True(aRF.IsDeleted(aF));
         }
-        Shape aTop = SubShapes(aShape, ShapeType.Face).Single(f => Tool.Surface(ShapeCasts.Face(f)) is PlaneSurface p
-                                                                         && Math.Abs(p.Plane.Location.Z - 10.0) < 1.0e-9
+        Shape aTop = SubShapes(aShape, ShapeKind.Face).Single(f => Tool.Surface(ShapeCasts.Face(f)) is PlaneSurface p
+                                                                         && Math.Abs(p.Plane.Origin.Z - 10.0) < 1.0e-9
                                                                          && Math.Abs(p.Plane.Axis.Direction.Z) > 0.5);
         Assert.Single(aRF.Modified(aTop));
         Assert.False(aRF.IsDeleted(aTop));
@@ -148,11 +148,11 @@ public class BOPAlgo_RemoveFeaturesTests
         // the input is unchanged; a side face is in the result on its own surface (the result's own face, or its copy
         // where UnifySameDomain added p-curves to its edges: decisions 643 and 766)
         Assert.Equal(aBefore, BRepTextComparison.Write(aShape));
-        Shape aSide = SubShapes(aShape, ShapeType.Face).First(f => Tool.Surface(ShapeCasts.Face(f)) is PlaneSurface p
+        Shape aSide = SubShapes(aShape, ShapeKind.Face).First(f => Tool.Surface(ShapeCasts.Face(f)) is PlaneSurface p
                                                                          && Math.Abs(p.Plane.Axis.Direction.X) > 0.5);
         Assert.False(aRF.IsDeleted(aSide));
         Surface? aSideSurface = Tool.Surface(ShapeCasts.Face(aSide));
-        Assert.Contains(SubShapes(aResult, ShapeType.Face), f => f.IsSame(aSide) || ReferenceEquals(Tool.Surface(ShapeCasts.Face(f)), aSideSurface));
+        Assert.Contains(SubShapes(aResult, ShapeKind.Face), f => f.IsSame(aSide) || ReferenceEquals(Tool.Surface(ShapeCasts.Face(f)), aSideSurface));
     }
 
     [Fact]
@@ -165,7 +165,7 @@ public class BOPAlgo_RemoveFeaturesTests
         Assert.False(aRF.HasErrors);
         Assert.False(aRF.HasWarnings);
         Assert.Equal(1000.0, Volume(aRF.Shape()), 1.0e-6);
-        Assert.Equal(6, SubShapes(aRF.Shape(), ShapeType.Face).Count);
+        Assert.Equal(6, SubShapes(aRF.Shape(), ShapeKind.Face).Count);
     }
 
     [Fact]
@@ -206,19 +206,19 @@ public class BOPAlgo_RemoveFeaturesTests
         Assert.False(aRF.HasErrors);
         Assert.False(aRF.HasWarnings);
         Assert.Equal(1000.0, Volume(aRF.Shape()), 1.0e-6);
-        Assert.Equal(6, SubShapes(aRF.Shape(), ShapeType.Face).Count);
+        Assert.Equal(6, SubShapes(aRF.Shape(), ShapeKind.Face).Count);
     }
 
     [Fact]
     public void Input_errors_and_warnings()
     {
         // not a solid
-        Shape aFace = SubShapes(Box(), ShapeType.Face)[0];
+        Shape aFace = SubShapes(Box(), ShapeKind.Face)[0];
         RemoveFeaturesAlgorithm aRF = Remove(aFace, [aFace]);
         Assert.True(aRF.HasError(typeof(AlertTooFewArguments)));
 
         // faces not in the shape
-        aRF = Remove(Box(), SubShapes(Box(), ShapeType.Face));
+        aRF = Remove(Box(), SubShapes(Box(), ShapeKind.Face));
         Assert.True(aRF.HasError(typeof(AlertNoFacesToRemove)));
 
         // a compound of a solid and an edge: the edge is left out with a warning, and removed in the history
@@ -232,7 +232,7 @@ public class BOPAlgo_RemoveFeaturesTests
         Assert.False(aRF.HasErrors);
         Assert.True(aRF.HasWarning(typeof(AlertUnsupportedType)));
         Assert.True(aRF.IsDeleted(anEdge));
-        Assert.Equal(ShapeType.Compound, aRF.Shape().Type);
+        Assert.Equal(ShapeKind.Compound, aRF.Shape().Type);
         Assert.Equal(1000.0, Volume(aRF.Shape()), 1.0e-6);
 
         // an empty compound
@@ -247,7 +247,7 @@ public class BOPAlgo_RemoveFeaturesTests
     {
         // one face of a box: its extended neighbours don't close the gap
         Shape aBox = Box();
-        RemoveFeaturesAlgorithm aRF = Remove(aBox, [SubShapes(aBox, ShapeType.Face)[0]]);
+        RemoveFeaturesAlgorithm aRF = Remove(aBox, [SubShapes(aBox, ShapeKind.Face)[0]]);
         Assert.False(aRF.HasErrors);
         Assert.True(aRF.HasWarning(typeof(AlertUnableToRemoveTheFeature)));
         Assert.True(aRF.Shape().IsSame(aBox));
@@ -263,10 +263,10 @@ public class BOPAlgo_RemoveFeaturesTests
         aSplitter.Perform();
         Assert.False(aSplitter.HasErrors);
         Shape aShape = aSplitter.Shape();
-        Shape aFaceX0 = SubShapes(aShape, ShapeType.Face).Single(f => Tool.Surface(ShapeCasts.Face(f)) is PlaneSurface p
+        Shape aFaceX0 = SubShapes(aShape, ShapeKind.Face).Single(f => Tool.Surface(ShapeCasts.Face(f)) is PlaneSurface p
                                                                           && Math.Abs(p.Plane.Axis.Direction.X) > 0.5
-                                                                          && Math.Abs(p.Plane.Location.X) < 1.0e-9);
-        Shape anInternal = SubShapes(aFaceX0, ShapeType.Edge).Single(e => e.Orientation == Orientation.Internal);
+                                                                          && Math.Abs(p.Plane.Origin.X) < 1.0e-9);
+        Shape anInternal = SubShapes(aFaceX0, ShapeKind.Edge).Single(e => e.Orientation == Orientation.Internal);
         string aBefore = BRepTextComparison.Write(aShape);
 
         RemoveFeaturesAlgorithm aRF = Remove(aShape, FacesOf<CylindricalSurface>(aShape));
@@ -278,17 +278,17 @@ public class BOPAlgo_RemoveFeaturesTests
         // OCCT removes the internal wire from the input's face itself; the port's input is unchanged and the face is
         // modified into a copy without it
         Assert.Equal(aBefore, BRepTextComparison.Write(aShape));
-        Assert.DoesNotContain(SubShapes(aResult, ShapeType.Edge), e => e.Orientation == Orientation.Internal);
+        Assert.DoesNotContain(SubShapes(aResult, ShapeKind.Edge), e => e.Orientation == Orientation.Internal);
         Assert.True(aRF.IsDeleted(anInternal));
         Assert.False(aRF.IsDeleted(aFaceX0));
-        Assert.All(aRF.Modified(aFaceX0), f => Assert.Contains(SubShapes(aResult, ShapeType.Face), r => r.IsSame(f)));
+        Assert.All(aRF.Modified(aFaceX0), f => Assert.Contains(SubShapes(aResult, ShapeKind.Face), r => r.IsSame(f)));
     }
 
     internal static string RunText(Shape theShape, IReadOnlyList<Shape> theFaces, bool theParallel)
     {
         RemoveFeaturesAlgorithm aRF = Remove(theShape, theFaces, theParallel);
         Shape aResult = aRF.HasErrors ? new Shape() : aRF.Shape();
-        return (aResult.IsNull ? "" : BRepTextComparison.Write(aResult))
+        return (aResult.IsDefault ? "" : BRepTextComparison.Write(aResult))
                + DeterminismHarness.HistoryText([theShape], aResult, aRF.History());
     }
 

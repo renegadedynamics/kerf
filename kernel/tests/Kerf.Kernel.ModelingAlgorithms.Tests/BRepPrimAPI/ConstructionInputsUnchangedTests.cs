@@ -42,7 +42,7 @@ public class ConstructionInputsUnchangedTests
     private static Wire Circle(double z, double r) =>
         new MakeWire(new MakeEdge(new Circle3D(new Frame3D(P(0, 0, z), new Direction3D(0, 0, 1)), r)).Edge()).Wire();
 
-    private static List<Shape> SubShapes(in Shape shape, ShapeType type)
+    private static List<Shape> SubShapes(in Shape shape, ShapeKind type)
     {
         var map = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(shape, type, map);
@@ -60,7 +60,7 @@ public class ConstructionInputsUnchangedTests
         return SubShapes(shape, sub.Type).Exists(s => ReferenceEquals(s.TShape(), tShape));
     }
 
-    private static void AssertHoldsAll(in Shape result, in Shape input, ShapeType type)
+    private static void AssertHoldsAll(in Shape result, in Shape input, ShapeKind type)
     {
         foreach (Shape sub in SubShapes(input, type))
         {
@@ -81,7 +81,7 @@ public class ConstructionInputsUnchangedTests
         {
             snapshots[i].AssertUnchanged(inputs[i]);
         }
-        Assert.False(result.IsNull);
+        Assert.False(result.IsDefault);
         return result;
     }
 
@@ -94,10 +94,10 @@ public class ConstructionInputsUnchangedTests
         ApiMakePrism prism = null!;
         Shape result = Untouched(() => (prism = new ApiMakePrism(face, new Vector3D(0, 0, 5))).Shape(), face);
         Assert.True(Holds(result, face));
-        AssertHoldsAll(result, face, ShapeType.Edge);
-        AssertHoldsAll(result, face, ShapeType.Vertex);
+        AssertHoldsAll(result, face, ShapeKind.Edge);
+        AssertHoldsAll(result, face, ShapeKind.Vertex);
         Assert.Same(face.TShape(), prism.FirstShape().TShape());
-        foreach (Shape edge in SubShapes(face, ShapeType.Edge))
+        foreach (Shape edge in SubShapes(face, ShapeKind.Edge))
         {
             Assert.Single(prism.Generated(edge));
             Assert.Same(edge.TShape(), prism.FirstShape(edge).TShape());
@@ -111,8 +111,8 @@ public class ConstructionInputsUnchangedTests
         Face face = new MakeFace(Circle(0, 3)).Face();
         ApiMakePrism prism = null!;
         Shape result = Untouched(() => (prism = new ApiMakePrism(face, new Vector3D(0, 0, 5))).Shape(), face);
-        AssertHoldsAll(result, face, ShapeType.Vertex);
-        Edge circle = ShapeCasts.Edge(SubShapes(face, ShapeType.Edge)[0]);
+        AssertHoldsAll(result, face, ShapeKind.Vertex);
+        Edge circle = ShapeCasts.Edge(SubShapes(face, ShapeKind.Edge)[0]);
         Assert.False(Holds(result, circle));
         Shape bottom = prism.FirstShape(circle);
         Assert.True(Holds(result, bottom));
@@ -130,8 +130,8 @@ public class ConstructionInputsUnchangedTests
         ApiMakeRevol revol = null!;
         Shape result = Untouched(() => (revol = new ApiMakeRevol(face, new Axis3D(P(0, 0, 0), new Direction3D(0, 0, 1)), angle)).Shape(), face);
         // the new faces' pcurves go into the face's edges, its vertices stay as they are
-        AssertHoldsAll(result, face, ShapeType.Vertex);
-        foreach (Shape edge in SubShapes(face, ShapeType.Edge))
+        AssertHoldsAll(result, face, ShapeKind.Vertex);
+        foreach (Shape edge in SubShapes(face, ShapeKind.Edge))
         {
             // (a whole turn deletes the edges at right angles to the axis, as OCCT's history says)
             foreach (Shape generated in revol.Generated(edge))
@@ -154,7 +154,7 @@ public class ConstructionInputsUnchangedTests
         ApiMakePipe pipe = null!;
         Shape result = Untouched(() => (pipe = new ApiMakePipe(spine, face)).Shape(), face, spine);
         Assert.True(Holds(result, pipe.FirstShape()));
-        foreach (Shape edge in SubShapes(face, ShapeType.Edge))
+        foreach (Shape edge in SubShapes(face, ShapeKind.Edge))
         {
             Assert.NotEmpty(pipe.Generated(edge));
         }
@@ -179,12 +179,12 @@ public class ConstructionInputsUnchangedTests
         }, s1, s2, s3);
         foreach (Wire section in new[] { s1, s2, s3 })
         {
-            foreach (Shape edge in SubShapes(section, ShapeType.Edge))
+            foreach (Shape edge in SubShapes(section, ShapeKind.Edge))
             {
                 Assert.NotEmpty(loft.Generated(edge));
             }
         }
-        AssertHoldsAll(result, loft.FirstShape(), ShapeType.Face);
+        AssertHoldsAll(result, loft.FirstShape(), ShapeKind.Face);
     }
 
     [Fact]
@@ -220,7 +220,7 @@ public class ConstructionInputsUnchangedTests
             return generator.Shell();
         }, s1, s2);
         // the sides' pcurves go into the sections' edges: the shell holds what stands for them
-        foreach (Shape edge in SubShapes(s1, ShapeType.Edge))
+        foreach (Shape edge in SubShapes(s1, ShapeKind.Edge))
         {
             Assert.True(Holds(result, generator.ResultShape(edge)));
         }
@@ -232,12 +232,12 @@ public class ConstructionInputsUnchangedTests
         Edge e1 = new MakeEdge(P(0, 0, 0), P(10, 0, 0)).Edge();
         Edge e2 = new MakeEdge(P(0, 5, 3), P(10, 5, 3)).Edge();
         Shape face = Untouched(() => Fill.Face(e1, e2), e1, e2);
-        Assert.Single(SubShapes(face, ShapeType.Face));
+        Assert.Single(SubShapes(face, ShapeKind.Face));
 
         Wire w1 = Polygon(false, P(0, 0, 0), P(5, 0, 0), P(10, 0, 0));
         Wire w2 = Polygon(false, P(0, 5, 3), P(5, 5, 3), P(10, 5, 3));
         Shape shell = Untouched(() => Fill.Shell(w1, w2), w1, w2);
-        Assert.Equal(2, SubShapes(shell, ShapeType.Face).Count);
+        Assert.Equal(2, SubShapes(shell, ShapeKind.Face).Count);
     }
 
     // ------------------------------------------------------------------------------------- evolved and projections
@@ -261,7 +261,7 @@ public class ConstructionInputsUnchangedTests
         BrepBuilder b = new();
         Compound compound = new();
         b.MakeCompound(ref compound);
-        foreach (Shape f in SubShapes(cylinder, ShapeType.Face))
+        foreach (Shape f in SubShapes(cylinder, ShapeKind.Face))
         {
             b.Add(compound, f);
         }
@@ -283,11 +283,11 @@ public class ConstructionInputsUnchangedTests
     {
         Wire wire = Square(0);
         Shape face = Untouched(() => new MakeFace(wire).Face(), wire);
-        AssertHoldsAll(face, wire, ShapeType.Edge);
-        AssertHoldsAll(face, wire, ShapeType.Vertex);
+        AssertHoldsAll(face, wire, ShapeKind.Edge);
+        AssertHoldsAll(face, wire, ShapeKind.Vertex);
         Wire circle = Circle(0, 4);
         Shape disc = Untouched(() => new MakeFace(circle).Face(), circle);
-        AssertHoldsAll(disc, circle, ShapeType.Edge);
+        AssertHoldsAll(disc, circle, ShapeKind.Edge);
     }
 
     [Fact]
@@ -309,7 +309,7 @@ public class ConstructionInputsUnchangedTests
             return maker.Wire();
         }, e1, e2, e3);
         snapshotFirst.AssertUnchanged(first);
-        Assert.Equal(3, SubShapes(merged, ShapeType.Edge).Count);
+        Assert.Equal(3, SubShapes(merged, ShapeKind.Edge).Count);
         Assert.True(Holds(merged, e1));
     }
 
@@ -326,8 +326,8 @@ public class ConstructionInputsUnchangedTests
         polygon.Close();
         Wire closed = polygon.Wire();
         snapshotOpen.AssertUnchanged(open);
-        Assert.Equal(4, SubShapes(closed, ShapeType.Edge).Count);
-        AssertHoldsAll(closed, open, ShapeType.Edge);
+        Assert.Equal(4, SubShapes(closed, ShapeKind.Edge).Count);
+        AssertHoldsAll(closed, open, ShapeKind.Edge);
 
         MakeFace faceMaker = new(new MakeFace(closed).Face());
         Face face = faceMaker.Face();
@@ -336,7 +336,7 @@ public class ConstructionInputsUnchangedTests
         faceMaker.Add(hole);
         Face withHole = faceMaker.Face();
         snapshotFace.AssertUnchanged(face);
-        Assert.Equal(2, SubShapes(withHole, ShapeType.Wire).Count);
+        Assert.Equal(2, SubShapes(withHole, ShapeKind.Wire).Count);
         Assert.True(Holds(withHole, hole));
     }
 
@@ -350,10 +350,10 @@ public class ConstructionInputsUnchangedTests
         Shape updated = Untouched(() => BrepLibrary.TolerancesUpdated(box, out _), box);
         Untouched(() => BrepLibrary.SameParametered(box, out _), box);
         // EncodeRegularity writes the edges' continuities: the vertices are the box's
-        List<Shape> edges = SubShapes(box, ShapeType.Edge);
+        List<Shape> edges = SubShapes(box, ShapeKind.Edge);
         Shape encoded = Untouched(() => BrepLibrary.RegularityEncoded(box, edges.Take(2), out _), box);
         Assert.True(encoded.TShape()!.IsFrozen && updated.TShape()!.IsFrozen);
-        AssertHoldsAll(encoded, box, ShapeType.Vertex);
+        AssertHoldsAll(encoded, box, ShapeKind.Vertex);
         // a functional twin that changes nothing gives the input back
         Shape face = new MakeFace(Square(0)).Face();
         Assert.Same(face.TShape(), BrepLibrary.Curves3dBuilt(face, out bool isDone).TShape());

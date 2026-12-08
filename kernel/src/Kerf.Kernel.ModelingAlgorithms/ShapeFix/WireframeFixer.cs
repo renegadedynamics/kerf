@@ -99,7 +99,7 @@ internal class WireframeFixer : RootFixer
     private bool FixWireGapsCore()
     {
         _statusWireGaps = global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.OK);
-        if (_shape.IsNull)
+        if (_shape.IsDefault)
         {
             return false;
         }
@@ -122,7 +122,7 @@ internal class WireframeFixer : RootFixer
 
         double prec = (Precision() > 0.0) ? Precision() : Kerf.Engine.Foundation.Precision.Confusion();
         var    cont = new Dictionary<Shape, Shape>(ShapeHasher.Instance);
-        if (_shape.Type == ShapeType.Compound)
+        if (_shape.Type == ShapeKind.Compound)
         {
             bool locModified = false;
             var  c           = new Compound();
@@ -166,7 +166,7 @@ internal class WireframeFixer : RootFixer
         sfw.SetPrecision(prec);
 
         Face face;
-        for (var expf1 = new Explorer(_shape, ShapeType.Face); expf1.More(); expf1.Next())
+        for (var expf1 = new Explorer(_shape, ShapeKind.Face); expf1.More(); expf1.Next())
         {
             // smh#8
             Shape tmpF = context.InternalApply(expf1.Current());
@@ -177,7 +177,7 @@ internal class WireframeFixer : RootFixer
             }
             for (var itw = new Iterator(face); itw.More(); itw.Next())
             {
-                if (itw.Value().Type != ShapeType.Wire)
+                if (itw.Value().Type != ShapeKind.Wire)
                 {
                     continue;
                 }
@@ -215,7 +215,7 @@ internal class WireframeFixer : RootFixer
         // Purpose:  This block fixing a 3d wire which not lie on plane
         // Part 1
         //============================================================
-        for (var expw = new Explorer(_shape, ShapeType.Wire, ShapeType.Face); expw.More(); expw.Next())
+        for (var expw = new Explorer(_shape, ShapeKind.Wire, ShapeKind.Face); expw.More(); expw.Next())
         {
             Shape tmpW = context.InternalApply(expw.Current());
             sfw.Load(ShapeCasts.Wire(tmpW));
@@ -245,7 +245,7 @@ internal class WireframeFixer : RootFixer
 
             Wire wire;
             var         sfe = new EdgeFixer();
-            for (var expf2 = new Explorer(_shape, ShapeType.Face); expf2.More(); expf2.Next())
+            for (var expf2 = new Explorer(_shape, ShapeKind.Face); expf2.More(); expf2.Next())
             {
                 face = ShapeCasts.Face(expf2.Current());
                 if (face.Orientation == Reversed)
@@ -254,7 +254,7 @@ internal class WireframeFixer : RootFixer
                 }
                 for (var itw = new Iterator(face); itw.More(); itw.Next())
                 {
-                    if (itw.Value().Type != ShapeType.Wire)
+                    if (itw.Value().Type != ShapeKind.Wire)
                     {
                         continue;
                     }
@@ -270,7 +270,7 @@ internal class WireframeFixer : RootFixer
             }
 
             // enk Part 2
-            for (var expw2 = new Explorer(_shape, ShapeType.Wire, ShapeType.Face); expw2.More(); expw2.Next())
+            for (var expw2 = new Explorer(_shape, ShapeKind.Wire, ShapeKind.Face); expw2.More(); expw2.Next())
             {
                 wire = ShapeCasts.Wire(expw2.Current());
                 sfw.Load(wire);
@@ -476,7 +476,7 @@ internal class WireframeFixer : RootFixer
     private bool FixSmallEdgesCore()
     {
         _statusSmallEdges = global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.OK);
-        if (_shape.IsNull)
+        if (_shape.IsDefault)
         {
             return false;
         }
@@ -497,7 +497,7 @@ internal class WireframeFixer : RootFixer
         }
         ReShapeBuilder context = Context()!;
         var                cont     = new Dictionary<Shape, Shape>(ShapeHasher.Instance);
-        if (_shape.Type == ShapeType.Compound)
+        if (_shape.Type == ShapeKind.Compound)
         {
             bool locModified = false;
             var  c           = new Compound();
@@ -527,7 +527,7 @@ internal class WireframeFixer : RootFixer
                 }
 
                 // check if resulting shape if not empty
-                if (res.IsNull)
+                if (res.IsDefault)
                 {
                     continue;
                 }
@@ -576,7 +576,7 @@ internal class WireframeFixer : RootFixer
         Edge edge;
         var         saw = new WireAnalysis();
 
-        for (var expf1 = new Explorer(_shape, ShapeType.Face); expf1.More(); expf1.Next())
+        for (var expf1 = new Explorer(_shape, ShapeKind.Face); expf1.More(); expf1.Next())
         {
             var         theEdgeList = new NCollection_List<Shape>();
             Face facet       = ShapeCasts.Face(expf1.Current());
@@ -587,7 +587,7 @@ internal class WireframeFixer : RootFixer
             }
             for (var itw = new Iterator(face); itw.More(); itw.Next())
             {
-                if (itw.Value().Type != ShapeType.Wire)
+                if (itw.Value().Type != ShapeKind.Wire)
                 {
                     continue;
                 }
@@ -655,7 +655,7 @@ internal class WireframeFixer : RootFixer
         // Author : enk
         // Purpose: Analyzing of shape for small edges, if edge doesn't lie on face
         //=========================================================================
-        for (var expw1 = new Explorer(_shape, ShapeType.Wire, ShapeType.Face); expw1.More(); expw1.Next())
+        for (var expw1 = new Explorer(_shape, ShapeKind.Wire, ShapeKind.Face); expw1.More(); expw1.Next())
         {
             saw.SetPrecision(Precision());
             var         edgeMap = new Dictionary<Shape, int>(ShapeHasher.Instance);
@@ -745,7 +745,7 @@ internal class WireframeFixer : RootFixer
             var         SAE = new EdgeAnalysis();
             Edge edge1, edge2, edge3;
             // Iterate on map of faces with small edges
-            var expf2 = new Explorer(_shape, ShapeType.Face);
+            var expf2 = new Explorer(_shape, ShapeKind.Face);
             for (; expf2.More(); expf2.Next())
             {
                 if (faceWithSmall.ContainsKey(expf2.Current()))
@@ -757,7 +757,7 @@ internal class WireframeFixer : RootFixer
                         Face  facet    = ShapeCasts.Face(tmpShape);
                         if (!facet.IsSame(expf2.Current()))
                         { // gka
-                            var expEdge = new Explorer(expf2.Current(), ShapeType.Edge);
+                            var expEdge = new Explorer(expf2.Current(), ShapeKind.Edge);
                             for (; expEdge.More(); expEdge.Next())
                             {
                                 int stat = context.InternalStatus(expEdge.Current(), out Shape newEdge, true);
@@ -782,7 +782,7 @@ internal class WireframeFixer : RootFixer
                         //   face = TopoDS::Face(facet.Oriented(TopAbs_FORWARD));
                         for (var itw = new Iterator(face); itw.More(); itw.Next())
                         {
-                            if (itw.Value().Type != ShapeType.Wire)
+                            if (itw.Value().Type != ShapeKind.Wire)
                             {
                                 continue;
                             }
@@ -840,7 +840,7 @@ internal class WireframeFixer : RootFixer
                                             vec2 = vec2.Reversed();
                                         }
                                         double tol2 = Kerf.Engine.Foundation.Precision.SquareConfusion();
-                                        if (vec1.SquareMagnitude < tol2 || vec2.SquareMagnitude < tol2)
+                                        if (vec1.MagnitudeSquared < tol2 || vec2.MagnitudeSquared < tol2)
                                         {
                                             ang1 = Math.PI / 2.0;
                                         }
@@ -858,7 +858,7 @@ internal class WireframeFixer : RootFixer
                                         {
                                             vec2 = vec2.Reversed();
                                         }
-                                        if (vec1.SquareMagnitude < tol2 || vec2.SquareMagnitude < tol2)
+                                        if (vec1.MagnitudeSquared < tol2 || vec2.MagnitudeSquared < tol2)
                                         {
                                             ang2 = Math.PI / 2.0;
                                         }
@@ -968,7 +968,7 @@ internal class WireframeFixer : RootFixer
                                             // aF = aF.Oriented(TopAbs_FORWARD);
                                             for (var iw = new Iterator(f); iw.More(); iw.Next())
                                             {
-                                                if (iw.Value().Type != ShapeType.Wire)
+                                                if (iw.Value().Type != ShapeKind.Wire)
                                                 {
                                                     continue;
                                                 }
@@ -1001,7 +1001,7 @@ internal class WireframeFixer : RootFixer
                                         {
                                             edge3 = new Edge();
                                         }
-                                        if (edge3.IsNull)
+                                        if (edge3.IsDefault)
                                         {
                                             index++;
                                             _statusSmallEdges |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL1);
@@ -1343,7 +1343,7 @@ internal class WireframeFixer : RootFixer
 
             // enk block
             // Iterate on map of wires which not lie on faces
-            for (var expw1 = new Explorer(_shape, ShapeType.Wire, ShapeType.Face); expw1.More(); expw1.Next())
+            for (var expw1 = new Explorer(_shape, ShapeKind.Wire, ShapeKind.Face); expw1.More(); expw1.Next())
             {
                 Wire wire = ShapeCasts.Wire(expw1.Current());
                 sfw.Load(wire);
@@ -1392,7 +1392,7 @@ internal class WireframeFixer : RootFixer
                                 vec2 = vec2.Reversed();
                             }
                             double tol2 = Kerf.Engine.Foundation.Precision.SquareConfusion();
-                            if (vec1.SquareMagnitude < tol2 || vec2.SquareMagnitude < tol2)
+                            if (vec1.MagnitudeSquared < tol2 || vec2.MagnitudeSquared < tol2)
                             {
                                 ang1 = Math.PI / 2.0;
                             }
@@ -1410,7 +1410,7 @@ internal class WireframeFixer : RootFixer
                             {
                                 vec2 = vec2.Reversed();
                             }
-                            if (vec1.SquareMagnitude < tol2 || vec2.SquareMagnitude < tol2)
+                            if (vec1.MagnitudeSquared < tol2 || vec2.MagnitudeSquared < tol2)
                             {
                                 ang2 = Math.PI / 2.0;
                             }
@@ -1518,7 +1518,7 @@ internal class WireframeFixer : RootFixer
                                 // aF = aF.Oriented(TopAbs_FORWARD);
                                 for (var iw = new Iterator(f); iw.More(); iw.Next())
                                 {
-                                    if (iw.Value().Type != ShapeType.Wire)
+                                    if (iw.Value().Type != ShapeKind.Wire)
                                     {
                                         continue;
                                     }
@@ -1551,7 +1551,7 @@ internal class WireframeFixer : RootFixer
                             {
                                 edge3 = new Edge();
                             }
-                            if (edge3.IsNull)
+                            if (edge3.IsDefault)
                             {
                                 index++;
                                 _statusSmallEdges |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL1);
@@ -1937,7 +1937,7 @@ internal class WireframeFixer : RootFixer
             _toEnter     = false;
             _overlay     = null;
             _ownsOverlay = false;
-            if (!_shape.IsNull)
+            if (!_shape.IsDefault)
             {
                 if (Context() is null)
                 {

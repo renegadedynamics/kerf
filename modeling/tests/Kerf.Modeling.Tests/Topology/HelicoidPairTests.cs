@@ -48,7 +48,7 @@ public class HelicoidPairTests
 
         Result<DistanceResult> measured = MeasureOperations.Distance(helix, annulus);
         Assert.Equal(truth, measured.Value.Value, 7);
-        Assert.True(measured.Value.Value - measured.Value.Allowance <= truth + 1e-9);
+        Assert.True(measured.Value.Value - measured.Value.Uncertainty <= truth + 1e-9);
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public class HelicoidPairTests
         // the annulus is above that edge's highest point sampled (each a point of it), searched up to its ends' distance;
         // and the whole is 0.4
         Part bolt = new ThreadFit(8, 1.25).Bolt();
-        Part cutter = new Box(30, 30, 20, align: new Alignment(Align.Center, Align.Center, Align.Min)).Rotate(Axis.X, 20).Moved(new Location(new Vector3D(0, 0, 1.2)));
+        Part cutter = new Box(30, 30, 20, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Rotated(Axis.X, 20).Moved(new Location(new Vector3D(0, 0, 1.2)));
         Shape cut = bolt.Subtract([cutter.Shape]).Value.Shape;
         double top = cut.Vertices().Max(v => v.Point.Z);
         foreach (Edge e in cut.Edges())
@@ -81,7 +81,7 @@ public class HelicoidPairTests
         // The sampled top is a point of the bolt, so the distance is no more than 0.4 above it, and the samples (201 an edge)
         // are close enough that it is no less than 0.4 less 1e-3; the proof never claims more than the figure found
         Assert.InRange(measured.Value.Value, z - top - 1e-3, z - top + 1e-9);
-        Assert.True(measured.Value.Value - measured.Value.Allowance <= z - top + 1e-9);
+        Assert.True(measured.Value.Value - measured.Value.Uncertainty <= z - top + 1e-9);
     }
 
     [Fact]

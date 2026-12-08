@@ -38,8 +38,8 @@ internal static class ShapeTool
     {
         double maxTolerance = Tool.Tolerance(face);
 
-        double tolerance = Max(MaxTolerance(face, ShapeType.Edge),
-                                MaxTolerance(face, ShapeType.Vertex));
+        double tolerance = Max(MaxTolerance(face, ShapeKind.Edge),
+                                MaxTolerance(face, ShapeKind.Vertex));
 
         return Max(maxTolerance, tolerance);
     }
@@ -102,7 +102,7 @@ internal static class ShapeTool
         if (!edge.GetDegenerated() /* || theEdge->GetSameParam ()*/)
         {
             Exploration.Vertices(aEdge, out Vertex startVertex, out Vertex endVertex);
-            if (startVertex.IsNull || endVertex.IsNull)
+            if (startVertex.IsDefault || endVertex.IsDefault)
             {
                 edge.SetDegenerated(true);
                 return;
@@ -177,7 +177,7 @@ internal static class ShapeTool
         Placement loc = face.Placement;
         if (!loc.IsIdentity)
         {
-            Transform3D trsf = loc.Transformation;
+            Transform3D trsf = loc.Transform;
             trsf = trsf.Inverted();
             for (int nodeIter = 1; nodeIter <= triangulation.NodeCount; ++nodeIter)
             {
@@ -247,7 +247,7 @@ internal static class ShapeTool
             return pnt;
         }
 
-        return pnt.Transformed(loc.Transformation);
+        return pnt.Transformed(loc.Transform);
     }
 
     /// <summary>The UV points of the edge's ends on its pcurve on the face.</summary>
@@ -296,13 +296,13 @@ internal static class ShapeTool
 
     // Returns maximum tolerance of face element of the specified type (OCCT's template over the shape type and the
     // tolerance extractor).
-    private static double MaxTolerance(in Face face, ShapeType shapeType)
+    private static double MaxTolerance(in Face face, ShapeKind shapeType)
     {
         double maxTolerance = RealFirst();
         Explorer explorer = new(face, shapeType);
         for (; explorer.More(); explorer.Next())
         {
-            double tolerance = shapeType == ShapeType.Edge
+            double tolerance = shapeType == ShapeKind.Edge
                                     ? Tool.Tolerance(ShapeCasts.Edge(explorer.Current()))
                                     : Tool.Tolerance(ShapeCasts.Vertex(explorer.Current()));
             if (tolerance > maxTolerance)

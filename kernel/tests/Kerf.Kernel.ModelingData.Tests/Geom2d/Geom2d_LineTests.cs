@@ -17,8 +17,8 @@ public class Geom2d_LineTest
     {
         Assert.Equal(1.0, myLine.Direction.X, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(0.0, myLine.Direction.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(0.0, myLine.Location.X, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(0.0, myLine.Location.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(0.0, myLine.Origin.X, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(0.0, myLine.Origin.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -35,7 +35,7 @@ public class Geom2d_LineTest
     {
         Axis2D anAxis = new Axis2D(new Point2D(3.0, 4.0), new Direction2D(1.0, 0.0));
         LineCurve2D aLine = new LineCurve2D(anAxis);
-        Assert.Equal(3.0, aLine.Location.X, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(3.0, aLine.Origin.X, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -116,8 +116,8 @@ public class Geom2d_LineTest
     public void SetLocation()
     {
         myLine.SetLocation(new Point2D(3.0, 4.0));
-        Assert.Equal(3.0, myLine.Location.X, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(4.0, myLine.Location.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(3.0, myLine.Origin.X, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(4.0, myLine.Origin.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public class Geom2d_LineTest
     {
         Line2D aLin = myLine.Line;
         Assert.Equal(1.0, aLin.Direction.X, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(0.0, aLin.Location.X, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(0.0, aLin.Origin.X, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -144,8 +144,8 @@ public class Geom2d_LineTest
     {
         Transform2D aTrsf = new Transform2D().WithTranslation(new Vector2D(5.0, 10.0));
         myLine.Transform(aTrsf);
-        Assert.Equal(5.0, myLine.Location.X, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(10.0, myLine.Location.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(5.0, myLine.Origin.X, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(10.0, myLine.Origin.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]

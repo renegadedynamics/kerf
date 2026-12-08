@@ -114,7 +114,7 @@ internal sealed class FaceClassifier2D
         // it is necessary to process all of them for correct
         // calculation of Umin, Umax, Vmin, Vmax - ifv, 23.08.06
         //
-        expF.Init(_face, ShapeType.Wire);
+        expF.Init(_face, ShapeKind.Wire);
         for (; expF.More(); expF.Next())
         {
             Wire w = ShapeCasts.Wire(expF.Current());
@@ -135,7 +135,7 @@ internal sealed class FaceClassifier2D
             //
             // NbEdges
             nbEdges = 0;
-            exp.Init(w, ShapeType.Edge);
+            exp.Init(w, ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 nbEdges++;
@@ -173,7 +173,7 @@ internal sealed class FaceClassifier2D
                 //
                 tolVertex1 = 0.0;
                 tolVertex = 0.0;
-                if (va.IsNull)
+                if (va.IsDefault)
                 {
                     degenerated = true;
                 }
@@ -181,7 +181,7 @@ internal sealed class FaceClassifier2D
                 {
                     tolVertex1 = Tool.Tolerance(va);
                 }
-                if (vb.IsNull)
+                if (vb.IsDefault)
                 {
                     degenerated = true;
                 }
@@ -210,7 +210,7 @@ internal sealed class FaceClassifier2D
                     {
                         double U = pfbid + i * du / nbsteps;
                         Point3D p3db = c3d.Value(U);
-                        double r2 = p3da.SquareDistanceTo(p3db);
+                        double r2 = p3da.DistanceSquaredTo(p3db);
                         if (r2 > prec2)
                         {
                             degenerated = false;
@@ -310,7 +310,7 @@ internal sealed class FaceClassifier2D
                         {
                             if (ancienpnt3dinitialise)
                             {
-                                dstX = p3d.SquareDistanceTo(ancienpnt3d);
+                                dstX = p3d.DistanceSquaredTo(ancienpnt3d);
                             }
                         }
                     }
@@ -324,7 +324,7 @@ internal sealed class FaceClassifier2D
                             Point3D midP3d;
                             //
                             midP3d = c3d.Value(0.5 * (u + prms[iX - 1]));
-                            dstX1 = p3d.SquareDistanceTo(midP3d);
+                            dstX1 = p3d.DistanceSquaredTo(midP3d);
                             if (dstX1 < prCf2)
                             {
                                 isRealCurve3d = false;

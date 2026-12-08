@@ -71,8 +71,8 @@ internal static class GeomIsoCurveCompare
                 using N.gp_Ax1 aNPos = aNLine.Position();
                 using N.gp_Pnt aNLoc = aNPos.Location();
                 using N.gp_Dir aNDir = aNPos.Direction();
-                theOracle.Same(aNLoc, aLine.Position.Location, theWhat + " line location");
-                SameDir(theOracle, aNDir, aLine.Position.Direction, theWhat + " line direction");
+                theOracle.Same(aNLoc, aLine.Axis.Origin, theWhat + " line location");
+                SameDir(theOracle, aNDir, aLine.Axis.Direction, theWhat + " line direction");
                 break;
             }
             case CircleCurve3D aCircle:
@@ -83,9 +83,9 @@ internal static class GeomIsoCurveCompare
                 using N.gp_Dir aNDir = aNPos.Direction();
                 using N.gp_Dir aNXDir = aNPos.XDirection();
                 theOracle.Same(aNCircle.Radius(), aCircle.Radius, theWhat + " circle radius");
-                theOracle.Same(aNLoc, aCircle.Position.Location, theWhat + " circle location");
-                SameDir(theOracle, aNDir, aCircle.Position.Direction, theWhat + " circle direction");
-                SameDir(theOracle, aNXDir, aCircle.Position.XDirection, theWhat + " circle X direction");
+                theOracle.Same(aNLoc, aCircle.Frame.Origin, theWhat + " circle location");
+                SameDir(theOracle, aNDir, aCircle.Frame.ZDirection, theWhat + " circle direction");
+                SameDir(theOracle, aNXDir, aCircle.Frame.XDirection, theWhat + " circle X direction");
                 break;
             }
             case TrimmedCurve3D aTrimmed:
@@ -100,7 +100,7 @@ internal static class GeomIsoCurveCompare
                 using var aNBezier = N.Geom_BezierCurve.DownCast(theN)!;
                 theOracle.Same(aNBezier.Degree(), aBezier.Degree, theWhat + " Bezier degree");
                 theOracle.Same(aNBezier.IsRational(), aBezier.IsRational, theWhat + " Bezier IsRational");
-                for (int i = 1; i <= aBezier.PoleCount; i++)
+                for (int i = 1; i <= aBezier.ControlPointCount; i++)
                 {
                     using N.gp_Pnt aNPole = aNBezier.Pole(i);
                     theOracle.Same(aNPole, aBezier.Pole(i), theWhat + " Bezier pole");
@@ -113,9 +113,9 @@ internal static class GeomIsoCurveCompare
                 using var aNBSpline = N.Geom_BSplineCurve.DownCast(theN)!;
                 theOracle.Same(aNBSpline.Degree(), aBSpline.Degree, theWhat + " B-spline degree");
                 theOracle.Same(aNBSpline.IsRational(), aBSpline.IsRational, theWhat + " B-spline IsRational");
-                theOracle.Same(aNBSpline.NbPoles(), aBSpline.PoleCount, theWhat + " B-spline NbPoles");
+                theOracle.Same(aNBSpline.NbPoles(), aBSpline.ControlPointCount, theWhat + " B-spline NbPoles");
                 theOracle.Same(aNBSpline.NbKnots(), aBSpline.KnotCount, theWhat + " B-spline NbKnots");
-                for (int i = 1; i <= aBSpline.PoleCount; i++)
+                for (int i = 1; i <= aBSpline.ControlPointCount; i++)
                 {
                     using N.gp_Pnt aNPole = aNBSpline.Pole(i);
                     theOracle.Same(aNPole, aBSpline.Pole(i), theWhat + " B-spline pole");
@@ -196,7 +196,7 @@ internal static class GeomIsoCurveCompare
         N.Geom_Curve? aN = null;
         Curve3D? aP = null;
         Exception? aNErr = Catch(() => aN = theU ? theN.UIso(theParam) : theN.VIso(theParam));
-        Exception? aPErr = Catch(() => aP = theU ? theP.UIso(theParam) : theP.VIso(theParam));
+        Exception? aPErr = Catch(() => aP = theU ? theP.UIsoCurve(theParam) : theP.VIsoCurve(theParam));
         Assert.True((aNErr is null) == (aPErr is null), $"{theWhat}: native {aNErr?.Message ?? "ok"}, port {aPErr?.ToString() ?? "ok"}");
         if (aNErr is not null)
         {

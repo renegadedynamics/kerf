@@ -72,7 +72,7 @@ public class SweepThroughSectionsHistoryTests
                 Point3D middle = edges[e].PositionAt(0.5);
                 Face expected = sides.MinBy(f => f.DistanceTo(middle));
                 Assert.True(expected.DistanceTo(middle) <= 1e-4, $"section {s} edge {e} is {expected.DistanceTo(middle):G3} from the sweep");
-                var generated = history.Generated(edges[e]).Where(g => g.Type == ShapeType.Face).ToList();
+                var generated = history.Generated(edges[e]).Where(g => g.Type == ShapeKind.Face).ToList();
                 Assert.True(generated.Count == 1 && generated[0].IsSame(expected),
                             $"section {s} of {count} along the {pathName}, edge {e}: generated {generated.Count} faces, the side face holding it {(generated.Any(g => g.IsSame(expected)) ? "among them" : "not")}");
             }
@@ -98,7 +98,7 @@ public class SweepThroughSectionsHistoryTests
             int Through(Edge theEdge) => Enumerable.Range(0, vertices.Count).Single(k => theEdge.DistanceTo(vertices[k].Point) <= 1e-4);
             images.Add([.. vertices.Select(v =>
             {
-                var generated = history.Generated(v).Where(g => g.Type == ShapeType.Edge && along.Any(a => a.IsSame(g))).ToList();
+                var generated = history.Generated(v).Where(g => g.Type == ShapeKind.Edge && along.Any(a => a.IsSame(g))).ToList();
                 return generated.Count == 1 ? Through(along.First(a => a.IsSame(generated[0]))) : -1;
             })]);
         }
@@ -158,14 +158,14 @@ public class SweepThroughSectionsHistoryTests
         foreach (Edge edge in sections[0].Edges())
         {
             var rebuilt = history.Modified(edge);
-            Edge copy = Assert.Single(rebuilt.Where(m => m.Type == ShapeType.Edge).Select(m => (Edge)m));
+            Edge copy = Assert.Single(rebuilt.Where(m => m.Type == ShapeKind.Edge).Select(m => (Edge)m));
             Assert.Contains(first.Edges(), c => c.IsSame(copy));
             Assert.True(Off(edge, copy) <= 1e-7);
         }
         // OCCT's LastShape: each edge of the last section generates the last cap's edge on it, beside its side face
         foreach (Edge edge in sections[^1].Edges())
         {
-            var copies = history.Generated(edge).Where(g => g.Type == ShapeType.Edge).Select(g => (Edge)g).ToList();
+            var copies = history.Generated(edge).Where(g => g.Type == ShapeKind.Edge).Select(g => (Edge)g).ToList();
             Edge copy = Assert.Single(copies);
             Assert.Contains(last.Edges(), c => c.IsSame(copy));
             Assert.True(Off(edge, copy) <= 1e-7);
@@ -173,8 +173,8 @@ public class SweepThroughSectionsHistoryTests
         // the sections between are neither
         foreach (Edge edge in sections.Skip(1).SkipLast(1).SelectMany(s => s.Edges()))
         {
-            Assert.DoesNotContain(history.Modified(edge), m => m.Type == ShapeType.Edge);
-            Assert.DoesNotContain(history.Generated(edge), g => g.Type == ShapeType.Edge);
+            Assert.DoesNotContain(history.Modified(edge), m => m.Type == ShapeKind.Edge);
+            Assert.DoesNotContain(history.Generated(edge), g => g.Type == ShapeKind.Edge);
         }
     }
 
@@ -201,7 +201,7 @@ public class SweepThroughSectionsHistoryTests
         var sides = swept.Faces().Where(f => !f.IsSame(first) && !f.IsSame(last)).ToList();
         foreach (Wire section in sections)
         {
-            var named = section.Edges().SelectMany(e => part.History!.Generated(e).Where(g => g.Type == ShapeType.Face)).ToList();
+            var named = section.Edges().SelectMany(e => part.History!.Generated(e).Where(g => g.Type == ShapeKind.Face)).ToList();
             Assert.Equal(4, named.Count);
             Assert.All(sides, f => Assert.Single(named, n => n.IsSame(f)));
         }

@@ -9,7 +9,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Topology.Containment;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BOPTools;
@@ -45,7 +45,7 @@ internal static class BOPToolsTestShapes
     public static List<Face> Faces(in Shape theShape)
     {
         List<Face> aFaces = [];
-        for (Explorer anExp = new(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aFaces.Add(ShapeCasts.Face(anExp.Current()));
         }
@@ -55,7 +55,7 @@ internal static class BOPToolsTestShapes
     public static List<Edge> Edges(in Shape theShape)
     {
         List<Edge> anEdges = [];
-        for (Explorer anExp = new(theShape, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(theShape, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             anEdges.Add(ShapeCasts.Edge(anExp.Current()));
         }
@@ -318,7 +318,7 @@ public class BOPTools_AlgoTools3DTests
                     // the face's plane normal, outward
                     Surface aS = Tool.Surface(theF)!;
                     aS.D1(theU, theV, out _, out Vector3D aDU, out Vector3D aDV);
-                    Direction3D aN = new(aDU.Crossed(aDV));
+                    Direction3D aN = new(aDU.Cross(aDV));
                     return theF.Orientation == Reversed ? aN.Reversed() : aN;
                 }
             default:

@@ -30,7 +30,7 @@ internal struct AlgoApiOptions : IEquatable<AlgoApiOptions>
     public AlgoApiOptions()
     {
         FuzzyValue = global::Kerf.Engine.Foundation.Precision.Confusion();
-        Glue = global::Kerf.Booleans.GlueMode.Off;
+        Glue = global::Kerf.Booleans.CoincidentFaces.None;
         UseOBB = false;
         CheckInverted = true;
         RunParallel = false;
@@ -45,7 +45,7 @@ internal struct AlgoApiOptions : IEquatable<AlgoApiOptions>
     public double FuzzyValue;
 
     /// <summary>The glue option (<c>SetGlue</c>; off by default).</summary>
-    public global::Kerf.Booleans.GlueMode Glue;
+    public global::Kerf.Booleans.CoincidentFaces Glue;
 
     /// <summary>Filters the intersections with oriented bounding boxes (<c>SetUseOBB</c>; false by default).</summary>
     public bool UseOBB;

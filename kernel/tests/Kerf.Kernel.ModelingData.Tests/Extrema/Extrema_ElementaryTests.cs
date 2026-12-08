@@ -96,7 +96,7 @@ public class Extrema_ElementaryTest
                     POnCurv aPOn = theExt.Point(j);
                     (Point3D aC, Vector3D aT) = theD1(aPOn.Parameter());
                     Assert.Equal(0.0, aC.DistanceTo(aPOn.Value()), 1e-7);
-                    Assert.Equal(aP.SquareDistanceTo(aPOn.Value()), theExt.SquareDistance(j), 1e-6);
+                    Assert.Equal(aP.DistanceSquaredTo(aPOn.Value()), theExt.SquareDistance(j), 1e-6);
                     AssertNormal(aP, aC, aT);
                 }
             }
@@ -133,7 +133,7 @@ public class Extrema_ElementaryTest
             for (int j = 1; j <= 2; j++)
             {
                 Assert.Equal(0.0, aCirc.DistanceTo(anExt.Point(j).Value()), 1e-9);
-                Assert.Equal(aP.SquareDistanceTo(anExt.Point(j).Value()), anExt.SquareDistance(j), 1e-6);
+                Assert.Equal(aP.DistanceSquaredTo(anExt.Point(j).Value()), anExt.SquareDistance(j), 1e-6);
             }
 
             var anElips = new Ellipse2D(anAx, aR + 4, aR);
@@ -185,7 +185,7 @@ public class Extrema_ElementaryTest
                     _ => throw new InvalidOperationException(),
                 };
                 Assert.Equal(0.0, aS.DistanceTo(aPOn.Value()), 1e-7);
-                Assert.Equal(theP.SquareDistanceTo(aPOn.Value()), theExt.SquareDistance(j), 1e-6);
+                Assert.Equal(theP.DistanceSquaredTo(aPOn.Value()), theExt.SquareDistance(j), 1e-6);
             }
         }
     }

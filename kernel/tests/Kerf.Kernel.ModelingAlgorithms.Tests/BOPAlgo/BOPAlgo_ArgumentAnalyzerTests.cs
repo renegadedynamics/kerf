@@ -20,7 +20,7 @@ public class BOPAlgo_ArgumentAnalyzerTests
     {
         ArgumentAnalyzer anAnalyzer = new();
         anAnalyzer.SetShape1(theS1);
-        if (!theS2.IsNull)
+        if (!theS2.IsDefault)
         {
             anAnalyzer.SetShape2(theS2);
         }
@@ -76,7 +76,7 @@ public class BOPAlgo_ArgumentAnalyzerTests
         CheckResult aResult = anAnalyzer.GetCheckResult().First();
         Assert.Equal(CheckStatus.SelfIntersect, aResult.GetCheckStatus());
         Assert.True(aResult.GetShape1().IsSame(aC));
-        Assert.True(aResult.GetShape2().IsNull);
+        Assert.True(aResult.GetShape2().IsDefault);
         Assert.InRange(aResult.GetFaultyShapes1().Count, 1, 2);
         Assert.Empty(aResult.GetFaultyShapes2());
         // the published shapes are frozen

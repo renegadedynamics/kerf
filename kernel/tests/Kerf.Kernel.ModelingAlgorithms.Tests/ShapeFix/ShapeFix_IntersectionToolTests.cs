@@ -11,7 +11,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Kernel.ModelingData.Tests;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -44,7 +44,7 @@ public class ShapeFix_IntersectionToolTests
     private static int NbEdges(in Shape theShape)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(theShape, ShapeType.Edge, aMap);
+        Exploration.MapShapes(theShape, ShapeKind.Edge, aMap);
         return aMap.Count;
     }
 
@@ -210,7 +210,7 @@ public class ShapeFix_IntersectionToolTests
     private static void RaiseVertexTolerances(in Face theFace, double theTol)
     {
         var aB = new BrepBuilder();
-        for (var anExp = new Explorer(theFace, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theFace, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             aB.UpdateVertex(ShapeCasts.Vertex(anExp.Current()), theTol);
         }
@@ -358,7 +358,7 @@ public class ShapeFix_IntersectionToolTests
         new IntersectionToolFixer(aContext, 1.0e-7).FixIntersectingWires(ref aFace);
         // the corner is now one vertex
         var aAtCorner = new IndexedSet<Shape>(ShapeHasher.Instance);
-        for (var anExp = new Explorer(aFace, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aFace, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             if (Tool.Pnt(ShapeCasts.Vertex(anExp.Current())).DistanceTo(P(4, 4)) < 1e-2)
             {
@@ -490,7 +490,7 @@ public class ShapeFix_IntersectionToolTests
         var aAtTouch = new IndexedSet<Shape>(ShapeHasher.Instance);
         for (int i = 1; i <= aW.EdgeCount; i++)
         {
-            for (var anExp = new Explorer(aW.Edge(i), ShapeType.Vertex); anExp.More(); anExp.Next())
+            for (var anExp = new Explorer(aW.Edge(i), ShapeKind.Vertex); anExp.More(); anExp.Next())
             {
                 if (Tool.Pnt(ShapeCasts.Vertex(anExp.Current())).DistanceTo(P(2, 2)) < 1e-9)
                 {
@@ -614,7 +614,7 @@ public class ShapeFix_IntersectionToolTests
 
         var aSpans = new List<(double A, double B)>();
         var sae = new EdgeAnalysis();
-        for (var anExp = new Explorer(aFace, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aFace, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anE = ShapeCasts.Edge(anExp.Current());
             Assert.True(sae.PCurve(anE, aFace, out Curve2D? aC, out double aF, out double aL));

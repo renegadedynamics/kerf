@@ -48,13 +48,13 @@ public static partial class ShapeExtensions
         // wherever the shape holds it, beside the rest's (the kernel's decision 2808)
         if (Meshes.Parts(s) is { HasMesh: true } parts)
         {
-            return Meshes.Volume(parts) + (parts.Rest.IsNull ? 0 : VolumeOf(parts.Rest));
+            return Meshes.Volume(parts) + (parts.Remainder.IsDefault ? 0 : VolumeOf(parts.Remainder));
         }
         return s.Type switch
         {
-            ShapeType.Vertex or ShapeType.Edge or ShapeType.Wire or ShapeType.Face => 0.0,
-            ShapeType.Shell => ((Shell)s).VolumeOfShell,
-            ShapeType.Solid => ((Solid)s).ComputeVolume(),
+            ShapeKind.Vertex or ShapeKind.Edge or ShapeKind.Wire or ShapeKind.Face => 0.0,
+            ShapeKind.Shell => ((Shell)s).VolumeOfShell,
+            ShapeKind.Solid => TopoUtil.KindMeasure(((Solid)s)),
             _ => CompoundExtensions.VolumeOf(s),
         };
     }
@@ -65,19 +65,19 @@ public static partial class ShapeExtensions
         // A mesh's centre is its volume's, as a solid's is; beside other shapes, the whole's, its warnings raised
         if (Meshes.Parts(s) is { HasMesh: true } parts)
         {
-            if (parts is { Meshes: [var mesh], Rest.IsNull: true, Problem: null })
-                return Meshes.Measure(mesh, Kerf.Measurement.Dimension.Volume).CentreOfMass;
+            if (parts is { Meshes: [var mesh], Remainder.IsDefault: true, Problem: null })
+                return Meshes.Measure(mesh, Kerf.Measurement.Dimension.Volume).CenterOfMass;
             Meshes.Volume(parts);
             return CompoundExtensions.CenterOf(s, CenterOf.Mass);
         }
         return s.Type switch
         {
-            ShapeType.Vertex => ((Vertex)s).CenterOfVertex(),
-            ShapeType.Edge => ((Edge)s).CenterOfShape1D(CenterOf.Geometry),
-            ShapeType.Wire => ((Wire)s).CenterOfShape1D(CenterOf.Geometry),
-            ShapeType.Face => ((Face)s).CenterOfFace(CenterOf.Geometry),
-            ShapeType.Shell => ((Shell)s).CenterOfShell(),
-            ShapeType.Solid => ((Solid)s).CenterOfShape3D(CenterOf.Mass),
+            ShapeKind.Vertex => ((Vertex)s).CenterOfVertex(),
+            ShapeKind.Edge => ((Edge)s).CenterOfShape1D(CenterOf.Geometry),
+            ShapeKind.Wire => ((Wire)s).CenterOfShape1D(CenterOf.Geometry),
+            ShapeKind.Face => ((Face)s).CenterOfFace(CenterOf.Geometry),
+            ShapeKind.Shell => ((Shell)s).CenterOfShell(),
+            ShapeKind.Solid => ((Solid)s).CenterOfShape3D(CenterOf.Mass),
             _ => CompoundExtensions.CenterOf(s, CenterOf.Mass),
         };
     }
@@ -87,32 +87,32 @@ public static partial class ShapeExtensions
         if (TopoUtil.IsNothing(s))
             s.NeedsGeometry("center");
         if (Meshes.Parts(s) is { HasMesh: true })
-            return centerOf == CenterOf.BoundingBox ? s.Bounds().Center() : CenterOfShape(s);
+            return centerOf == CenterOf.BoundingBox ? s.BoxWithWarnings().Center : CenterOfShape(s);
         return (s.Type, centerOf) switch
         {
-            (ShapeType.Vertex, _) => ((Vertex)s).CenterOfVertex(),
-            (ShapeType.Edge, _) => ((Edge)s).CenterOfShape1D(centerOf),
-            (ShapeType.Wire, _) => ((Wire)s).CenterOfShape1D(centerOf),
-            (ShapeType.Face, _) => ((Face)s).CenterOfFace(centerOf),
+            (ShapeKind.Vertex, _) => ((Vertex)s).CenterOfVertex(),
+            (ShapeKind.Edge, _) => ((Edge)s).CenterOfShape1D(centerOf),
+            (ShapeKind.Wire, _) => ((Wire)s).CenterOfShape1D(centerOf),
+            (ShapeKind.Face, _) => ((Face)s).CenterOfFace(centerOf),
             // A solid, a compound and a shell have no geometric centre apart from their mass's or their box's
-            (ShapeType.Shell, CenterOf.BoundingBox) or (ShapeType.Solid or ShapeType.Compound or ShapeType.CompSolid, CenterOf.BoundingBox) =>
-                s.Bounds().Center(),
-            (ShapeType.Solid, CenterOf.Mass) => ((Solid)s).CenterOfShape3D(CenterOf.Mass),
-            (ShapeType.Compound or ShapeType.CompSolid, CenterOf.Mass) => CompoundExtensions.CenterOf(s, CenterOf.Mass),
+            (ShapeKind.Shell, CenterOf.BoundingBox) or (ShapeKind.Solid or ShapeKind.Compound or ShapeKind.CompositeSolid, CenterOf.BoundingBox) =>
+                s.BoxWithWarnings().Center,
+            (ShapeKind.Solid, CenterOf.Mass) => ((Solid)s).CenterOfShape3D(CenterOf.Mass),
+            (ShapeKind.Compound or ShapeKind.CompositeSolid, CenterOf.Mass) => CompoundExtensions.CenterOf(s, CenterOf.Mass),
             _ => null,
         };
     }
 
     private static ShapeList<Shape> TouchOf(Shape s, Shape other, double tolerance)
     {
-        if (s.IsNull)
+        if (s.IsDefault)
             return [];
         return s.Type switch
         {
-            ShapeType.Face => ((Face)s).TouchOfShape2D(other, tolerance),
-            ShapeType.Shell => ((Shell)s).TouchOfShape2D(other, tolerance),
-            ShapeType.Solid => ((Solid)s).TouchOfSolid(other, tolerance),
-            ShapeType.Compound or ShapeType.CompSolid => CompoundExtensions.Touch(s, other, tolerance),
+            ShapeKind.Face => ((Face)s).TouchOfShape2D(other, tolerance),
+            ShapeKind.Shell => ((Shell)s).TouchOfShape2D(other, tolerance),
+            ShapeKind.Solid => ((Solid)s).TouchOfSolid(other, tolerance),
+            ShapeKind.Compound or ShapeKind.CompositeSolid => CompoundExtensions.Touch(s, other, tolerance),
             _ => [],
         };
     }
@@ -128,12 +128,12 @@ public static partial class ShapeExtensions
         other = other is IShape held ? TopoUtil.Typed(held.AsShape()) : other;
         return s.Type switch
         {
-            ShapeType.Vertex => ((Vertex)s).IntersectCoreOfVertex(other, tolerance, includeTouched),
-            ShapeType.Edge => ((Edge)s).IntersectCoreOfShape1D(other, tolerance, includeTouched),
-            ShapeType.Wire => ((Wire)s).IntersectCoreOfShape1D(other, tolerance, includeTouched),
-            ShapeType.Face => ((Face)s).IntersectCoreOfShape2D(other, tolerance, includeTouched),
-            ShapeType.Shell => ((Shell)s).IntersectCoreOfShape2D(other, tolerance, includeTouched),
-            ShapeType.Solid => ((Solid)s).IntersectCoreOfShape3D(other, tolerance, includeTouched),
+            ShapeKind.Vertex => ((Vertex)s).IntersectCoreOfVertex(other, tolerance, includeTouched),
+            ShapeKind.Edge => ((Edge)s).IntersectCoreOfShape1D(other, tolerance, includeTouched),
+            ShapeKind.Wire => ((Wire)s).IntersectCoreOfShape1D(other, tolerance, includeTouched),
+            ShapeKind.Face => ((Face)s).IntersectCoreOfShape2D(other, tolerance, includeTouched),
+            ShapeKind.Shell => ((Shell)s).IntersectCoreOfShape2D(other, tolerance, includeTouched),
+            ShapeKind.Solid => ((Solid)s).IntersectCoreOfShape3D(other, tolerance, includeTouched),
             _ => CompoundExtensions.IntersectCore(s, other, tolerance, includeTouched),
         };
     }
@@ -151,13 +151,13 @@ public static partial class Shape1DExtensions
             Dispatch(self, e => e.OcctParamAtOfEdge(position, mode), w => w.OcctParamAtOfWire(position, mode));
 
         /// <summary>The kernel's curve parameter at a normalised arc-length position (0 at the start, 1 at the end).</summary>
-        public double ParamAt(double position) => Dispatch(self, e => e.ParamAtOfEdge(position), w => w.ParamAtOfWire(position));
+        public double ParameterAt(double position) => Dispatch(self, e => e.ParamAtOfEdge(position), w => w.ParamAtOfWire(position));
 
         /// <summary>
         /// The parameter of the point on this curve closest to <paramref name="point"/>: the arc-length fraction
         /// <see cref="PositionAt"/> uses, or with <paramref name="normalize"/> false the kernel's own parameter.
         /// </summary>
-        public double ParamAtPoint(Point3D point, bool normalize = true) =>
+        public double ParameterAtPoint(Point3D point, bool normalize = true) =>
             Dispatch(self, e => e.ParamAtPointOfEdge(point, normalize), w => w.ParamAtPointOfWire(point, normalize));
     }
 
@@ -169,8 +169,8 @@ public static partial class Shape1DExtensions
             return self is Wire ? wire(default) : edge(default);
         return shape.Type switch
         {
-            ShapeType.Edge => edge((Edge)shape),
-            ShapeType.Wire => wire((Wire)shape),
+            ShapeKind.Edge => edge((Edge)shape),
+            ShapeKind.Wire => wire((Wire)shape),
             _ => wire(Wire.Make(shape.Edges())),
         };
     }

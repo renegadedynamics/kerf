@@ -43,7 +43,7 @@ internal readonly struct CompBezierCurvesTraits3d : ICompBezierCurvesTraits<Poin
 
     public static Vector3D Vec(in Point3D p1, in Point3D p2) => new(p1, p2);
 
-    public static double SquareMagnitude(in Vector3D v) => v.SquareMagnitude;
+    public static double SquareMagnitude(in Vector3D v) => v.MagnitudeSquared;
 
     public static bool IsSameSense(in Vector3D v1, in Vector3D v2, double angularTolerance)
         => v1.AngleTo(v2) <= angularTolerance;
@@ -60,7 +60,7 @@ internal readonly struct CompBezierCurvesTraits2d : ICompBezierCurvesTraits<Poin
 
     public static Vector2D Vec(in Point2D p1, in Point2D p2) => new(p1, p2);
 
-    public static double SquareMagnitude(in Vector2D v) => v.SquareMagnitude;
+    public static double SquareMagnitude(in Vector2D v) => v.MagnitudeSquared;
 
     public static bool IsSameSense(in Vector2D v1, in Vector2D v2, double angularTolerance)
         => Math.Abs(v1.AngleTo(v2)) <= angularTolerance;

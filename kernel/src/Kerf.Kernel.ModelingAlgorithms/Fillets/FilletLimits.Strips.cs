@@ -71,13 +71,13 @@ internal static partial class FilletLimits
                 return null; // an edge that comes back to the edge itself, or crosses behind it: no strip
             }
             bool isParallel = Math.Abs(wa - wb) <= slack && hi - lo > slack;
-            if (least < nearest - slack || (isParallel && least <= nearest + slack && parallel.IsNull))
+            if (least < nearest - slack || (isParallel && least <= nearest + slack && parallel.IsDefault))
             {
                 parallel = isParallel ? other : default;
                 nearest = isParallel ? Math.Min(nearest, least) : least;
             }
         }
-        if (parallel.IsNull || !TurnsBack(neighbours, face, normal))
+        if (parallel.IsDefault || !TurnsBack(neighbours, face, normal))
         {
             return null; // a convex face's limit is its inset's
         }
@@ -108,7 +108,7 @@ internal static partial class FilletLimits
             {
                 tangent *= -1;
             }
-            Vector3D inward = new Vector3D(normal).Crossed(tangent);
+            Vector3D inward = new Vector3D(normal).Cross(tangent);
             foreach (Vertex end in edge.AllVertices())
             {
                 foreach (Edge other in neighbours.Edges(face))

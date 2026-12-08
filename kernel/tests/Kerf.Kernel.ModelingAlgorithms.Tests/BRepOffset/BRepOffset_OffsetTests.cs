@@ -9,7 +9,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -20,7 +20,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class BRepOffset_OffsetTests
 {
-    private static List<Shape> SubShapes(in Shape theShape, ShapeType theType)
+    private static List<Shape> SubShapes(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -36,7 +36,7 @@ public class BRepOffset_OffsetTests
 
     private static Face FaceOnPlane(in Shape theShape, Func<Plane3D, bool> thePredicate)
     {
-        foreach (Shape aF in SubShapes(theShape, ShapeType.Face))
+        foreach (Shape aF in SubShapes(theShape, ShapeKind.Face))
         {
             if (Tool.Surface(ShapeCasts.Face(aF)) is PlaneSurface aP && thePredicate(aP.Plane))
             {
@@ -49,11 +49,11 @@ public class BRepOffset_OffsetTests
     // The top (z = 30) and front (y = 0) faces of the box, and their common edge.
     private static (Face, Face, Edge) TopFrontAndEdge(in Shape theBox)
     {
-        Face aTop = FaceOnPlane(theBox, p => Math.Abs(p.Location.Z - 30) < 1e-9 && p.Axis.Direction.IsParallel(new Direction3D(0, 0, 1), 1e-9));
-        Face aFront = FaceOnPlane(theBox, p => Math.Abs(p.Location.Y) < 1e-9 && p.Axis.Direction.IsParallel(new Direction3D(0, 1, 0), 1e-9));
-        foreach (Shape anE in SubShapes(aTop, ShapeType.Edge))
+        Face aTop = FaceOnPlane(theBox, p => Math.Abs(p.Origin.Z - 30) < 1e-9 && p.Axis.Direction.IsParallel(new Direction3D(0, 0, 1), 1e-9));
+        Face aFront = FaceOnPlane(theBox, p => Math.Abs(p.Origin.Y) < 1e-9 && p.Axis.Direction.IsParallel(new Direction3D(0, 1, 0), 1e-9));
+        foreach (Shape anE in SubShapes(aTop, ShapeKind.Edge))
         {
-            foreach (Shape anE2 in SubShapes(aFront, ShapeType.Edge))
+            foreach (Shape anE2 in SubShapes(aFront, ShapeKind.Edge))
             {
                 if (anE.IsSame(anE2))
                 {
@@ -78,14 +78,14 @@ public class BRepOffset_OffsetTests
         Assert.Equal(OffsetStatus.Good, anOffset.Status());
         Assert.True(aFace.TShape()!.IsFrozen);
         Assert.True(new Analyzer(aFace).IsValid());
-        Assert.Equal(4, SubShapes(aFace, ShapeType.Edge).Count);
+        Assert.Equal(4, SubShapes(aFace, ShapeKind.Edge).Count);
         var aPln = ((PlaneSurface)Tool.Surface(aFace)!).Plane;
-        Assert.Equal(32.0, aPln.Location.Z, 9);
+        Assert.Equal(32.0, aPln.Origin.Z, 9);
 
         Shape aGen = anOffset.Generated(anEdge);
-        Assert.False(aGen.IsNull);
+        Assert.False(aGen.IsDefault);
         Assert.True(aGen.TShape()!.IsFrozen);
-        Assert.Contains(SubShapes(aFace, ShapeType.Edge), e => e.IsSame(aGen));
+        Assert.Contains(SubShapes(aFace, ShapeKind.Edge), e => e.IsSame(aGen));
         Tool.Range(ShapeCasts.Edge(aGen), out double aF, out double aL);
         Point3D aP = Tool.Curve(ShapeCasts.Edge(aGen), out _, out _)!.Value(0.5 * (aF + aL));
         Assert.Equal(32.0, aP.Z, 9);
@@ -97,7 +97,7 @@ public class BRepOffset_OffsetTests
     {
         Shape aCyl = new ApiMakeCylinder(5.0, 10.0).Shape();
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aCyl);
-        Face aSide = ShapeCasts.Face(SubShapes(aCyl, ShapeType.Face).First(f => Tool.Surface(ShapeCasts.Face(f)) is CylindricalSurface));
+        Face aSide = ShapeCasts.Face(SubShapes(aCyl, ShapeKind.Face).First(f => Tool.Surface(ShapeCasts.Face(f)) is CylindricalSurface));
 
         var anOffset = new Offset(aSide, 1.5);
         Face aFace = anOffset.Face();
@@ -106,7 +106,7 @@ public class BRepOffset_OffsetTests
         Assert.True(new Analyzer(aFace).IsValid());
         var aSurf = (CylindricalSurface)Tool.Surface(aFace)!;
         Assert.Equal(6.5, aSurf.Radius, 9);
-        foreach (Shape anE in SubShapes(aFace, ShapeType.Edge))
+        foreach (Shape anE in SubShapes(aFace, ShapeKind.Edge))
         {
             Assert.NotNull(Tool.Curve(ShapeCasts.Edge(anE), out _, out _));
         }
@@ -134,8 +134,8 @@ public class BRepOffset_OffsetTests
         aSnap1.AssertUnchanged(aFace1);
         aSnap2.AssertUnchanged(aFace2);
         Assert.True(aFace.TShape()!.IsFrozen);
-        Assert.Equal(4, SubShapes(aFace, ShapeType.Edge).Count);
-        Assert.DoesNotContain(SubShapes(aFace, ShapeType.Edge), e => e.IsSame(anE1) || e.IsSame(anE2));
+        Assert.Equal(4, SubShapes(aFace, ShapeKind.Edge).Count);
+        Assert.DoesNotContain(SubShapes(aFace, ShapeKind.Edge), e => e.IsSame(anE1) || e.IsSame(anE2));
         Assert.True(new Analyzer(aFace).IsValid());
         Assert.IsType<CylindricalSurface>(((TrimmedSurface)Tool.Surface(aFace)!).BasisSurface);
     }
@@ -155,7 +155,7 @@ public class BRepOffset_OffsetTests
         Face aFace = aPipe.InternalFace();
 
         // the pipe shares the offset faces' edges, which now have pcurves on it
-        List<Shape> anEdges = SubShapes(aFace, ShapeType.Edge);
+        List<Shape> anEdges = SubShapes(aFace, ShapeKind.Edge);
         Assert.Contains(anEdges, e => e.IsSame(anE1));
         Assert.Contains(anEdges, e => e.IsSame(anE2));
         Assert.NotNull(Tool.CurveOnSurface(anE1, aFace, out _, out _));
@@ -189,7 +189,7 @@ public class BRepOffset_OffsetTests
             aSnap.AssertUnchanged(anE);
         }
         Assert.IsType<SphericalSurface>(Tool.Surface(aFace));
-        List<Shape> anEdges = SubShapes(aFace, ShapeType.Edge);
+        List<Shape> anEdges = SubShapes(aFace, ShapeKind.Edge);
         Assert.Equal(3, anEdges.Count);
         foreach (Shape anE in anEdges)
         {
@@ -197,6 +197,6 @@ public class BRepOffset_OffsetTests
             Assert.DoesNotContain(aList, e => e.IsSame(anE));
         }
         // the vertices the construction left unchanged are the caller's own
-        Assert.Contains(SubShapes(aFace, ShapeType.Vertex), v => v.IsSame(aVX));
+        Assert.Contains(SubShapes(aFace, ShapeKind.Vertex), v => v.IsSame(aVX));
     }
 }

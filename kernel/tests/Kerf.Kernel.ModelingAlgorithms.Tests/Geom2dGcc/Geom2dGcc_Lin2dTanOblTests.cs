@@ -76,7 +76,7 @@ public class Geom2dGcc_Lin2dTanOblTests
         for (int i = 1; i <= 2; i++)
         {
             Line2D aSol = aLin.ThisSolution(i);
-            Assert.Equal(1.0, Math.Abs(aSol.Location.Y), 1e-6);
+            Assert.Equal(1.0, Math.Abs(aSol.Origin.Y), 1e-6);
             Assert.True(Math.Abs(aSol.Direction.Y) < 1e-9);
             EngineAssert.Throws<global::Kerf.Engine.Construction.Constraints.IsParallelException>(() => aLin.Intersection2(i, out _, out _, out _));
         }

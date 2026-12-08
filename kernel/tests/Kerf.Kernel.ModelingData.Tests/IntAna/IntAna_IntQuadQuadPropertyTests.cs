@@ -41,7 +41,7 @@ public class IntAna_IntQuadQuadPropertyTests
         {
             aX = RandomDir(theRnd);
         } while (aX.IsParallel(aN, 0.1));
-        return new CoordinateSystem(RandomPnt(theRnd, theSize), aN, aN.Crossed(aX).Crossed(aN));
+        return new CoordinateSystem(RandomPnt(theRnd, theSize), aN, aN.Cross(aX).Cross(aN));
     }
 
     /// <summary>A random quadric (sphere, cylinder, cone or, for cones only, plane) and the distance to it.</summary>
@@ -55,7 +55,7 @@ public class IntAna_IntQuadQuadPropertyTests
             case 0:
                 {
                     Sphere3D aS = new(anAx, 1.0 + 3.0 * theRnd.NextDouble());
-                    return (new Quadric(aS), P => Math.Abs(P.DistanceTo(aS.Location) - aS.Radius), "sphere");
+                    return (new Quadric(aS), P => Math.Abs(P.DistanceTo(aS.Origin) - aS.Radius), "sphere");
                 }
             case 1:
                 {
@@ -211,16 +211,16 @@ public class IntAna_IntQuadQuadPropertyTests
     private static Direction3D CylinderNormal(in Cylinder3D theCyl, in Point3D theP)
     {
         global::Kerf.Engine.Geometry.ElSLib.Parameters(theCyl, theP, out double aU, out double aV);
-        global::Kerf.Engine.Geometry.ElSLib.CylinderD1(aU, aV, theCyl.Position, theCyl.Radius, out _, out Vector3D aDu, out Vector3D aDv);
-        return new Direction3D(aDu.Crossed(aDv));
+        global::Kerf.Engine.Geometry.ElSLib.CylinderD1(aU, aV, theCyl.CoordinateSystem, theCyl.Radius, out _, out Vector3D aDu, out Vector3D aDv);
+        return new Direction3D(aDu.Cross(aDv));
     }
 
     private static Direction3D ConeNormal(in Cone3D theCone, in Point3D theP)
     {
         global::Kerf.Engine.Geometry.ElSLib.Parameters(theCone, theP, out double aU, out double aV);
-        global::Kerf.Engine.Geometry.ElSLib.ConeD1(aU, aV, theCone.Position, theCone.RefRadius, theCone.SemiAngle, out _, out Vector3D aDu,
+        global::Kerf.Engine.Geometry.ElSLib.ConeD1(aU, aV, theCone.CoordinateSystem, theCone.ReferenceRadius, theCone.SemiAngle, out _, out Vector3D aDu,
                       out Vector3D aDv);
-        return new Direction3D(aDu.Crossed(aDv));
+        return new Direction3D(aDu.Cross(aDv));
     }
 
     [Fact]
@@ -289,7 +289,7 @@ public class IntAna_IntQuadQuadPropertyTests
             for (int k = 0; k <= 100; k++)
             {
                 Point3D aP = aC.Value(aFirst + (aLast - aFirst) * k / 100);
-                Assert.Equal(2.0, aP.DistanceTo(aSph.Location), 1e-6);
+                Assert.Equal(2.0, aP.DistanceTo(aSph.Origin), 1e-6);
                 Assert.Equal(1.0, new Line3D(aCyl.Axis).DistanceTo(aP), 1e-6);
                 aMinNorth = Math.Min(aMinNorth, aP.DistanceTo(new Point3D(0, 0, 2)));
                 aMinSouth = Math.Min(aMinSouth, aP.DistanceTo(new Point3D(0, 0, -2)));

@@ -10,7 +10,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingData.Tests;
 
@@ -23,7 +23,7 @@ namespace Kerf.Kernel.ModelingData.Tests;
 /// </summary>
 public class BRepTools_ModifierTests
 {
-    private static List<Shape> SubShapes(in Shape theShape, ShapeType theType)
+    private static List<Shape> SubShapes(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -52,11 +52,11 @@ public class BRepTools_ModifierTests
     private static Solid MeshedBox()
     {
         Solid aBox = TestShapes.Box(1, 2, 3);
-        Face aFace = ShapeCasts.Face(new Explorer(aBox, ShapeType.Face).Current());
+        Face aFace = ShapeCasts.Face(new Explorer(aBox, ShapeKind.Face).Current());
         var aTri = new Triangulation(4, 2, false);
         var aBuilder = new BrepBuilder();
         aBuilder.UpdateFace(aFace, aTri);
-        for (var anExp = new Explorer(aFace, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aFace, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             aBuilder.UpdateEdge(ShapeCasts.Edge(anExp.Current()), new PolygonOnTriangulation(2, false), aTri, new Placement());
         }
@@ -70,8 +70,8 @@ public class BRepTools_ModifierTests
     public void History_records_modifications_generations_and_removals()
     {
         Solid aBox = TestShapes.Frozen(TestShapes.Box(1, 1, 1));
-        List<Shape> aFaces = SubShapes(aBox, ShapeType.Face);
-        List<Shape> anEdges = SubShapes(aBox, ShapeType.Edge);
+        List<Shape> aFaces = SubShapes(aBox, ShapeKind.Face);
+        List<Shape> anEdges = SubShapes(aBox, ShapeKind.Edge);
         var aHistory = new History();
         Assert.False(aHistory.HasModified || aHistory.HasGenerated || aHistory.HasRemoved);
 
@@ -97,7 +97,7 @@ public class BRepTools_ModifierTests
         Assert.Equal([aFaces[5]], aHistory.Modified(aFaces[0]));
 
         // unsupported types (wires, shells, compounds) aren't recorded
-        Shape aWire = SubShapes(aBox, ShapeType.Wire)[0];
+        Shape aWire = SubShapes(aBox, ShapeKind.Wire)[0];
         aHistory.AddModified(aWire, aWire);
         aHistory.Remove(aWire);
         Assert.Empty(aHistory.Modified(aWire));
@@ -120,8 +120,8 @@ public class BRepTools_ModifierTests
     public void History_merge_answers_for_the_first_inputs()
     {
         Solid aBox = TestShapes.Frozen(TestShapes.Box(1, 1, 1));
-        List<Shape> f = SubShapes(aBox, ShapeType.Face);
-        List<Shape> e = SubShapes(aBox, ShapeType.Edge);
+        List<Shape> f = SubShapes(aBox, ShapeKind.Face);
+        List<Shape> e = SubShapes(aBox, ShapeKind.Edge);
         var aH12 = new History();
         aH12.AddModified(f[0], f[1]);   // f0 -> f1 -> f2
         aH12.Remove(f[3]);              // f3 removed
@@ -162,18 +162,18 @@ public class BRepTools_ModifierTests
             Shape anInternal = aModifier.InternalModifiedShape(aBox);
             Assert.False(anInternal.TShape()!.IsFrozen);
             Shape aCopy = aModifier.ModifiedShape(aBox);
-            Assert.True(aCopy.IsEqual(anInternal));
+            Assert.True(aCopy.IsSameAndOriented(anInternal));
             Assert.True(aCopy.TShape()!.IsFrozen);
             AssertAllNew(aBox, aCopy);
             aSnapshot.AssertUnchanged(aBox);
 
             // the geometry is shared unless copied
-            Edge anEdge = ShapeCasts.Edge(SubShapes(aBox, ShapeType.Edge)[0]);
+            Edge anEdge = ShapeCasts.Edge(SubShapes(aBox, ShapeKind.Edge)[0]);
             Edge aNewEdge = ShapeCasts.Edge(aModifier.ModifiedShape(anEdge));
             Curve3D aCurve = Tool.Curve(anEdge, out _, out _)!;
             Curve3D aNewCurve = Tool.Curve(aNewEdge, out _, out _)!;
             Assert.Equal(!aCopyGeom, ReferenceEquals(aCurve, aNewCurve));
-            Face aFace = ShapeCasts.Face(SubShapes(aBox, ShapeType.Face)[0]);
+            Face aFace = ShapeCasts.Face(SubShapes(aBox, ShapeKind.Face)[0]);
             Triangulation? aNewTri = Tool.Triangulation(ShapeCasts.Face(aModifier.ModifiedShape(aFace)), out _);
             Assert.Equal(aCopyMesh, aNewTri is not null);
             if (aNewTri is not null)
@@ -191,21 +191,21 @@ public class BRepTools_ModifierTests
         Transform3D aScale = new Transform3D().WithScale(new Point3D(1, 1, 1), 2.0);
         var aModifier = new Modifier(aBox, new TrsfModification(aScale));
         Shape aResult = aModifier.ModifiedShape(aBox);
-        foreach (Shape aV in SubShapes(aBox, ShapeType.Vertex))
+        foreach (Shape aV in SubShapes(aBox, ShapeKind.Vertex))
         {
             Vertex aNewV = ShapeCasts.Vertex(aModifier.ModifiedShape(aV));
             Assert.True(Tool.Pnt(aNewV).IsEqual(Tool.Pnt(ShapeCasts.Vertex(aV)).Transformed(aScale), 1e-12));
             Assert.Equal(2.0 * Tool.Tolerance(ShapeCasts.Vertex(aV)), Tool.Tolerance(aNewV));
         }
 
-        Assert.Equal(Forward, aModifier.ModifiedShape(SubShapes(aBox, ShapeType.Face)[0]).Orientation);
+        Assert.Equal(Forward, aModifier.ModifiedShape(SubShapes(aBox, ShapeKind.Face)[0]).Orientation);
         aSnapshot.AssertUnchanged(aBox);
         AssertAllNew(aBox, aResult);
 
         // a mirror reverses the faces' new surfaces, so the faces are reversed
         Transform3D aMirror = new Transform3D().WithMirror(new Frame3D(new Point3D(), new Direction3D(0, 0, 1)));
         var aMirrored = new Modifier(aBox, new TrsfModification(aMirror));
-        Assert.Equal(Reversed, aMirrored.ModifiedShape(SubShapes(aBox, ShapeType.Face)[0]).Orientation);
+        Assert.Equal(Reversed, aMirrored.ModifiedShape(SubShapes(aBox, ShapeKind.Face)[0]).Orientation);
         aSnapshot.AssertUnchanged(aBox);
     }
 
@@ -256,10 +256,10 @@ public class BRepTools_ModifierTests
         AssertAllNew(aBox, aResult);
 
         // on a plane the parametrization doesn't change: the new pcurve of each edge has the old one's points
-        foreach (Shape aF in SubShapes(aBox, ShapeType.Face))
+        foreach (Shape aF in SubShapes(aBox, ShapeKind.Face))
         {
             Face aNewF = ShapeCasts.Face(aModifier.ModifiedShape(aF));
-            foreach (Shape anE in SubShapes(aF, ShapeType.Edge))
+            foreach (Shape anE in SubShapes(aF, ShapeKind.Edge))
             {
                 Edge aNewE = ShapeCasts.Edge(aModifier.ModifiedShape(anE));
                 Curve2D anOld = Tool.CurveOnSurface(ShapeCasts.Edge(anE), ShapeCasts.Face(aF), out double f, out double l)!;
@@ -285,7 +285,7 @@ public class BRepTools_ModifierTests
         AssertAllNew(aFace, aResult);
 
         // the seam stays a seam, its two pcurves a period apart on the B-spline surface
-        Edge aSeam = ShapeCasts.Edge(SubShapes(aResult, ShapeType.Edge).Single(e => Tool.IsClosed(ShapeCasts.Edge(e), aResult)));
+        Edge aSeam = ShapeCasts.Edge(SubShapes(aResult, ShapeKind.Edge).Single(e => Tool.IsClosed(ShapeCasts.Edge(e), aResult)));
         Curve2D aC1 = Tool.CurveOnSurface(aSeam, aResult, out double f, out double l)!;
         Curve2D aC2 = Tool.CurveOnSurface(ShapeCasts.Edge(aSeam.Reversed()), aResult, out _, out _)!;
         Surface aSurf = Tool.Surface(aResult)!;
@@ -298,14 +298,14 @@ public class BRepTools_ModifierTests
     // surface within the edge's tolerance of the 3D curve.
     private static void AssertNurbsAndConsistent(in Shape theResult, int theNbFaces, int theNbEdges)
     {
-        Assert.Equal(theNbFaces, SubShapes(theResult, ShapeType.Face).Count);
-        Assert.Equal(theNbEdges, SubShapes(theResult, ShapeType.Edge).Count);
-        foreach (Shape aS in SubShapes(theResult, ShapeType.Face))
+        Assert.Equal(theNbFaces, SubShapes(theResult, ShapeKind.Face).Count);
+        Assert.Equal(theNbEdges, SubShapes(theResult, ShapeKind.Edge).Count);
+        foreach (Shape aS in SubShapes(theResult, ShapeKind.Face))
         {
             Face aF = ShapeCasts.Face(aS);
             Surface aSurf = Tool.Surface(aF, out Placement aSL)!;
             Assert.IsType<BSplineSurface>(aSurf);
-            foreach (Shape anS in SubShapes(aF, ShapeType.Edge))
+            foreach (Shape anS in SubShapes(aF, ShapeKind.Edge))
             {
                 Edge anE = ShapeCasts.Edge(anS);
                 Curve3D aC = Tool.Curve(anE, out Placement aCL, out double f, out double l)!;
@@ -322,8 +322,8 @@ public class BRepTools_ModifierTests
                     {
                         double t = f + (l - f) * i / 10;
                         Point2D aUV = aPC.Value(t);
-                        Point3D aOnS = aSurf.Value(aUV.X, aUV.Y).Transformed(aSL.Transformation);
-                        Point3D aOnC = aC.Value(t).Transformed(aCL.Transformation);
+                        Point3D aOnS = aSurf.Value(aUV.X, aUV.Y).Transformed(aSL.Transform);
+                        Point3D aOnC = aC.Value(t).Transformed(aCL.Transform);
                         Assert.True(aOnS.DistanceTo(aOnC) <= aTol, $"{aOnS.DistanceTo(aOnC)} > {aTol}");
                     }
                 }
@@ -346,7 +346,7 @@ public class BRepTools_ModifierTests
     public void CopyForWrite_copies_the_structure_shares_the_geometry_and_keeps_the_meshes()
     {
         Solid aBox = MeshedBox();
-        Face aFace = ShapeCasts.Face(new Explorer(aBox, ShapeType.Face).Current());
+        Face aFace = ShapeCasts.Face(new Explorer(aBox, ShapeKind.Face).Current());
         // a second triangulation, active
         var aTri1 = Tool.Triangulation(aFace, out _)!;
         var aTri2 = new Triangulation(3, 1, false);
@@ -361,7 +361,7 @@ public class BRepTools_ModifierTests
         Assert.Same(Tool.Surface(aFace), Tool.Surface(aNewFace));
         Assert.Equal([aTri1, aTri2], ((BrepTFace)aNewFace.TShape()!).TriangulationList());
         Assert.Same(aTri2, Tool.Triangulation(aNewFace, out _));
-        foreach (Shape aS in SubShapes(aBox, ShapeType.Shape))
+        foreach (Shape aS in SubShapes(aBox, ShapeKind.Shape))
         {
             if (History.IsSupportedType(aS))
             {
@@ -373,7 +373,7 @@ public class BRepTools_ModifierTests
         new BrepBuilder().UpdateFace(aNewFace, 0.5);
         Assert.Equal(0.5, Tool.Tolerance(aNewFace));
         aSnapshot.AssertUnchanged(aBox);
-        Assert.True(BrepTools.CopyForWrite(new Shape(), out _).IsNull);
+        Assert.True(BrepTools.CopyForWrite(new Shape(), out _).IsDefault);
     }
 
     [Fact]
@@ -383,7 +383,7 @@ public class BRepTools_ModifierTests
         Solid aBox = TestShapes.Frozen(TestShapes.Box(1, 1, 1));
         var aSnapshot = ShapeSnapshot.Of(aBox);
         Shape aCopy = BrepTools.CopyForWrite(aBox, out History aHistory);
-        List<Shape> aFaces = SubShapes(aBox, ShapeType.Face);
+        List<Shape> aFaces = SubShapes(aBox, ShapeKind.Face);
         Shape aCopiedFace = aHistory.Modified(aFaces[0])[0];
         Shape aCopiedFace1 = aHistory.Modified(aFaces[1])[0];
 
@@ -394,7 +394,7 @@ public class BRepTools_ModifierTests
 
         Assert.True(aHistory.IsRemoved(aFaces[0]));
         Assert.Equal([aCopiedFace1], aHistory.Modified(aFaces[1]));
-        Assert.Equal(5, SubShapes(aResult, ShapeType.Face).Count);
+        Assert.Equal(5, SubShapes(aResult, ShapeKind.Face).Count);
         Assert.True(aResult.TShape()!.IsFrozen);
         aSnapshot.AssertUnchanged(aBox);
     }
@@ -447,7 +447,7 @@ public class BRepTools_ModifierTests
         AssertTwin(() =>
                    {
                        Solid aBox = MeshedBox();
-                       Face aFace = ShapeCasts.Face(new Explorer(aBox, ShapeType.Face).Current());
+                       Face aFace = ShapeCasts.Face(new Explorer(aBox, ShapeKind.Face).Current());
                        var aTri1 = Tool.Triangulation(aFace, out _)!;
                        ((BrepTFace)aFace.TShape()!).Triangulations(
                            new NCollection_List<Triangulation>([aTri1, new Triangulation(3, 1, false)]), null);
@@ -501,13 +501,13 @@ public class BRepTools_ModifierTests
         Exploration.MapShapes(aResult, aMap, false, false);
         foreach (Shape aS in aMap)
         {
-            Transform3D aT = aS.Placement.Transformation;
+            Transform3D aT = aS.Placement.Transform;
             Assert.False(aT.IsNegative);
             Assert.Equal(1.0, Math.Abs(aT.ScaleFactor), 1e-14);
         }
 
-        var aBefore = SubShapes(aPlaced, ShapeType.Vertex).Select(v => Tool.Pnt(ShapeCasts.Vertex(v))).ToList();
-        var anAfter = SubShapes(aResult, ShapeType.Vertex).Select(v => Tool.Pnt(ShapeCasts.Vertex(v))).ToList();
+        var aBefore = SubShapes(aPlaced, ShapeKind.Vertex).Select(v => Tool.Pnt(ShapeCasts.Vertex(v))).ToList();
+        var anAfter = SubShapes(aResult, ShapeKind.Vertex).Select(v => Tool.Pnt(ShapeCasts.Vertex(v))).ToList();
         Assert.Equal(aBefore.Count, anAfter.Count);
         for (int i = 0; i < aBefore.Count; i++)
         {
@@ -518,8 +518,8 @@ public class BRepTools_ModifierTests
         var aRigid = new PurgeLocations();
         Shape aMoved = aBox.Moved(new Placement(aMove));
         Assert.True(aRigid.Perform(aMoved));
-        Assert.True(aRigid.GetResult().IsEqual(aMoved));
-        Assert.True(aRigid.ModifiedShape(aBox).IsEqual(aBox));
+        Assert.True(aRigid.GetResult().IsSameAndOriented(aMoved));
+        Assert.True(aRigid.ModifiedShape(aBox).IsSameAndOriented(aBox));
     }
 
     [Theory]
@@ -529,7 +529,7 @@ public class BRepTools_ModifierTests
     {
         // Upstream 1349657592: a mirror never turned the triangles, and the normals weren't a normal's transformation.
         // x is mirrored and doubled, and y halved
-        Face face = ShapeCasts.Face(new Explorer(TestShapes.Box(1, 2, 3), ShapeType.Face).Current());
+        Face face = ShapeCasts.Face(new Explorer(TestShapes.Box(1, 2, 3), ShapeKind.Face).Current());
         var mesh = new Triangulation(3, 1, false);
         mesh.AddNormals();
         mesh.SetNode(1, new Point3D(1, 2, 3));
@@ -548,11 +548,11 @@ public class BRepTools_ModifierTests
             face = ShapeCasts.Face(face.Moved(placement));
         }
 
-        GeneralTransform3D stretch = GeneralTransform3D.Mat4([-2, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+        GeneralTransform3D stretch = GeneralTransform3D.FromMatrix4x4([-2, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
         Assert.True(new GTrsfModification(stretch).NewTriangulation(face, out Triangulation? made));
 
         // It stays in the face's placement, so what's read through that is the transformed point
-        Point3D Read(int k) => made!.Node(k).Transformed(face.Placement.Transformation);
+        Point3D Read(int k) => made!.Node(k).Transformed(face.Placement.Transform);
         Vector3D at = moved ? new Vector3D(5, 6, 7) : new Vector3D(0, 0, 0);
         Point3D start = new(1 + at.X, 2 + at.Y, 3 + at.Z);
         Assert.True(new Point3D(-2 * start.X, 0.5 * start.Y, start.Z).DistanceTo(Read(1)) < 1e-9);
@@ -560,8 +560,8 @@ public class BRepTools_ModifierTests
         // The triangle turned, so it faces as the input's does by the inverse transpose
         made!.Triangle(1).Get(out int n1, out int n2, out int n3);
         Assert.Equal((1, 3, 2), (n1, n2, n3));
-        Vector3D facing = new Vector3D(Read(n1), Read(n2)).Crossed(new Vector3D(Read(n1), Read(n3)));
-        Vector3D before = new Vector3D(new Point3D(1, 2, 3), new Point3D(4, 2, 3)).Crossed(new Vector3D(new Point3D(1, 2, 3), new Point3D(1, 5, 7)));
+        Vector3D facing = new Vector3D(Read(n1), Read(n2)).Cross(new Vector3D(Read(n1), Read(n3)));
+        Vector3D before = new Vector3D(new Point3D(1, 2, 3), new Point3D(4, 2, 3)).Cross(new Vector3D(new Point3D(1, 2, 3), new Point3D(1, 5, 7)));
         Assert.True(facing.Dot(new Vector3D(-0.5 * before.X, 2 * before.Y, before.Z)) > 0);
 
         // The normal by the inverse transpose, so it's still square to the stretched triangle

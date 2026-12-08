@@ -88,17 +88,17 @@ internal sealed class DsHDataStructure : Transient
     /// <summary>Adds to the data structure the wires, faces, shells and solids of <paramref name="s"/> that contain a shape of it.</summary>
     internal void AddAncestors(in Shape s)
     {
-        AddAncestors(s, ShapeType.Wire, ShapeType.Edge);
-        AddAncestors(s, ShapeType.Face, ShapeType.Wire);
-        AddAncestors(s, ShapeType.Shell, ShapeType.Face);
-        AddAncestors(s, ShapeType.Solid, ShapeType.Shell);
+        AddAncestors(s, ShapeKind.Wire, ShapeKind.Edge);
+        AddAncestors(s, ShapeKind.Face, ShapeKind.Wire);
+        AddAncestors(s, ShapeKind.Shell, ShapeKind.Face);
+        AddAncestors(s, ShapeKind.Solid, ShapeKind.Shell);
     }
 
     /// <summary>
     /// Adds the shapes of type <paramref name="t1"/> of <paramref name="s"/> containing a sub-shape of type
     /// <paramref name="t2"/> that is in the data structure, with <paramref name="s"/>'s ancestor rank.
     /// </summary>
-    internal void AddAncestors(in Shape s, ShapeType t1, ShapeType t2)
+    internal void AddAncestors(in Shape s, ShapeKind t1, ShapeKind t2)
     {
         DsDataStructure bds = ChangeDS();
         int rankS = _ds.AncestorRank(s);
@@ -367,7 +367,7 @@ internal sealed class DsHDataStructure : Transient
         int res = 0;
         const bool findKeep = false;
 
-        ShapeType s = DsTopOpeBRepDS.KindToShape(k);
+        ShapeKind s = DsTopOpeBRepDS.KindToShape(k);
         for (int i = 1; i <= NbTopology(); i++)
         {
             if (_ds.KeepShape(i, findKeep))
@@ -388,7 +388,7 @@ internal sealed class DsHDataStructure : Transient
         for (i = 1; i <= n; i++)
         {
             Shape s = _ds.Shape(i);
-            if (s.Type == ShapeType.Edge)
+            if (s.Type == ShapeKind.Edge)
             {
                 Edge e = ShapeCasts.Edge(s);
                 if (!Tool.SameParameter(e))

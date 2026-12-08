@@ -8,17 +8,17 @@ namespace Kerf.Geometry;
 public enum Continuity
 {
     /// <summary>Only geometric continuity.</summary>
-    C0,
+    C0 = 0,
     /// <summary>The tangent vectors on either side are collinear with the same orientation.</summary>
-    G1,
+    G1 = 1,
     /// <summary>Continuity of the first derivative (so also G1).</summary>
-    C1,
+    C1 = 2,
     /// <summary>The normalized normal vectors on either side are equal (for surfaces: B-splines only, the main curvature radii and directions agree at a knot).</summary>
-    G2,
+    G2 = 3,
     /// <summary>Continuity of the second derivative.</summary>
-    C2,
+    C2 = 4,
     /// <summary>Continuity of the third derivative.</summary>
-    C3,
+    C3 = 5,
     /// <summary>Continuity of the derivatives of every order.</summary>
-    CN,
+    CN = 6,
 }

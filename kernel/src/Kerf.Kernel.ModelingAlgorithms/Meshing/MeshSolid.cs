@@ -57,9 +57,66 @@ public static class MeshDiagnostics
     /// <c>tolerance</c> used, the <c>largest</c> tolerance given and how many <c>faces</c> carry more than 1e-7.</summary>
     public static DiagnosticCode FacesMerged { get; } = new("mesh.faces-merged");
 
-    /// <summary>An error: the solid would take more memory than <see cref="MeshSolidOptions.MemoryLimit"/>:
+    /// <summary>An error: the solid would take more memory than <see cref="MeshSolidOptions.MaxMemoryBytes"/>:
     /// <c>mesh.limit-exceeded</c>, with <c>faces</c>, the <c>estimate</c> and the <c>limit</c> in bytes.</summary>
     public static DiagnosticCode LimitExceeded { get; } = new("mesh.limit-exceeded");
+
+    /// <summary>
+    /// A default deflection estimated where the shape's size isn't known: <c>mesh.deflection-estimated</c> (decision
+    /// 2680), a warning giving the deflection (its value <c>deflection</c>), what it was taken from (its box measured from a
+    /// mesh, to within its tolerance, decision 2798; a box larger than the shape, so the mesh may be coarser than the
+    /// defaults mean; or the extent of its edges, so it may be finer or coarser, as
+    /// the shape's size isn't known; its value <c>unbounded-edges</c> counting any edges left out as they have no finite box)
+    /// and why the box isn't known (the box's reason, whose value <c>faces</c> it carries). Kerf's defaults
+    /// (<c>Renderer.DefaultMeshOptions</c>, Kerf.Modeling's <c>MeshOptions.For</c> and so <c>Triangulate()</c>) give it.
+    /// </summary>
+    public static DiagnosticCode DeflectionEstimated { get; } = new("mesh.deflection-estimated");
+
+    /// <summary>
+    /// Some faces' meshes are further from their surfaces than the deflection: <c>mesh.deflection-exceeded</c>, a
+    /// warning naming the faces (<c>Shapes</c>) and giving the furthest, as a share of the deflection and in model units
+    /// (decision 2071), and carrying them as its values <c>largest</c> (the most the mesh can be from the surface, never
+    /// understated where the bound's assumption holds), <c>measured</c> (the furthest point of it measured),
+    /// <c>tolerance</c> (the deflection that face was kept to) and <c>proven</c> (1 where a point is proven further than the
+    /// deflection, so the mesh is off; 0 where only the bound couldn't confirm it within, so it may be). Every face's mesh is bounded once made: a plane's, a cylinder's and a sphere's triangles exactly, a cone's
+    /// by a bound in closed form, any other surface's by its points' distances on a grid over each triangle plus the
+    /// interpolation's error from the surface's second derivatives (decision 2868). Each sphere and torus is also measured as
+    /// it's meshed and refined until it keeps to the deflection; a face that still misses it stays as it is, and the mesh
+    /// says so. A B-spline extrusion meshed at 0.001 was 0.0107 from its surface.
+    /// </summary>
+    public static DiagnosticCode DeflectionExceeded { get; } = new("mesh.deflection-exceeded");
+
+    /// <summary>
+    /// No default deflection can be had: <c>mesh.deflection-unknown</c> (decision 2680), an error where no finite box is
+    /// known to hold the shape and no edge of it has a finite box with an extent either, saying why: a deflection must be
+    /// given.
+    /// </summary>
+    public static DiagnosticCode DeflectionUnknown { get; } = new("mesh.deflection-unknown");
+
+    /// <summary>The code of a warning that some faces couldn't be meshed: <c>mesh.faces-not-meshed</c>.</summary>
+    public static DiagnosticCode FacesNotMeshed { get; } = new("mesh.faces-not-meshed");
+
+    /// <summary>
+    /// Some faces were refused, as what their mesh would take is out of proportion to the face, from a damaged surface or
+    /// range (decision 1942): <c>mesh.faces-refused</c>. The failure carries the rest of the mesh.
+    /// </summary>
+    public static DiagnosticCode FacesRefused { get; } = new("mesh.faces-refused");
+
+    /// <summary>The code of a mesh that couldn't be made: <c>mesh.failed</c>.</summary>
+    public static DiagnosticCode Failed { get; } = new("mesh.failed");
+
+    /// <summary>The code of <see cref="MeshParts.Problem"/>: <c>mesh.mixed-with-faces</c>.</summary>
+    public static DiagnosticCode MixedWithFaces { get; } = new("mesh.mixed-with-faces");
+
+    /// <summary>
+    /// A warning that some edges' points couldn't be shared between the faces meeting them, so the mesh may be open along
+    /// them: <c>mesh.points-unshared</c> (decision 2704), naming the edges (<c>Shapes</c>). An edge without a polygon on
+    /// one of its faces, or with polygons of different numbers of nodes; not met in a mesh the mesher made whole.
+    /// </summary>
+    public static DiagnosticCode PointsUnshared { get; } = new("mesh.points-unshared");
+
+    /// <summary>The mesh would pass <see cref="MeshOptions.MaxTriangles"/>.</summary>
+    public static DiagnosticCode TooLarge { get; } = new("mesh.too-large");
 }
 
 /// <summary>How <see cref="TriangleMesh.ToSolid"/> makes a solid of a mesh.</summary>
@@ -81,7 +138,7 @@ public sealed record MeshSolidOptions
     /// (measured: 214 MB for 99,904; a merged face costs more for its longer boundary): a gibibyte by default, about
     /// 500,000 such faces, so a model of that size leaves a 16 GB machine room for its Booleans.
     /// </summary>
-    public long MemoryLimit { get; init; } = 1L << 30;
+    public long MaxMemoryBytes { get; init; } = 1L << 30;
 
     /// <summary>
     /// The tolerance past which a merged face is warned of (<c>mesh.faces-merged</c>), in the mesh's units: 0.001 by
@@ -108,7 +165,7 @@ public sealed record MeshSolid
     public required double LargestTolerance { get; init; }
 
     /// <summary>How many merged faces carry a tolerance past 1e-7.</summary>
-    public required int RaisedFaces { get; init; }
+    public required int FacesWithRaisedTolerance { get; init; }
 }
 
 public sealed partial class TriangleMesh
@@ -150,8 +207,8 @@ public sealed partial class TriangleMesh
     // A shell's planar tolerance by default: 2^-22 of its size, at least 1e-7, and at least its file's floor
     private static double Shelled(BoundingBox box, double floor)
     {
-        double size = Math.Max(box.Max.X - box.Min.X, Math.Max(box.Max.Y - box.Min.Y, box.Max.Z - box.Min.Z));
-        return Math.Max(Math.Max(Tolerances.Confusion, Math.ScaleB(size, -22)), floor);
+        double size = Math.Max(box.Maximum.X - box.Minimum.X, Math.Max(box.Maximum.Y - box.Minimum.Y, box.Maximum.Z - box.Minimum.Z));
+        return Math.Max(Math.Max(Tolerances.Linear, Math.ScaleB(size, -22)), floor);
     }
 
     /// <summary>
@@ -229,7 +286,7 @@ public sealed partial class TriangleMesh
     /// The solid (or a compound of solids), checked valid by Kerf's own check, with the warnings <c>mesh.flipped</c> and
     /// <c>mesh.inside-out</c> where triangles were turned round to face out; or a failure: <c>mesh.open</c>,
     /// <c>mesh.non-manifold</c>, <c>mesh.non-orientable</c>, <c>mesh.degenerate</c>, <c>mesh.self-intersecting</c> (every
-    /// pair of triangles is checked, exactly, every time) or <c>mesh.limit-exceeded</c>; <c>result.invalid</c> would be a
+    /// pair of triangles is checked, exactly, every time) or <c>mesh.limit-exceeded</c>; <c>kerf.invalid-result</c> would be a
     /// fault of this code, as every mesh that passes the checks should build.
     /// </returns>
     public Result<Shape> ToSolid(MeshSolidOptions? options = null, CancellationToken cancellationToken = default) =>
@@ -275,7 +332,7 @@ public sealed partial class TriangleMesh
 
         // Each shell merges at its own tolerance by default: its size's and its file's floor (decisions 2803 and 2811)
         double[] tolerances = options.PlanarTolerance is { } given ? [.. Enumerable.Repeat(given, TriangleCount)] : PlanarTolerances(analysis);
-        double tolerance = tolerances.Length == 0 ? Tolerances.Confusion : tolerances.Max();
+        double tolerance = tolerances.Length == 0 ? Tolerances.Linear : tolerances.Max();
         var faces = MeshFaces.Merge(analysis, tolerances);
         if (faces.Narrow is { } narrow)
         {
@@ -284,11 +341,11 @@ public sealed partial class TriangleMesh
         }
 
         long estimate = FaceBytes * faces.Count + EdgeBytes * faces.EdgeCount + VertexBytes * faces.VertexCount;
-        if (estimate > options.MemoryLimit)
+        if (estimate > options.MaxMemoryBytes)
         {
             return Result<MeshSolid>.Failure(Diagnostic.Error(MeshDiagnostics.LimitExceeded, string.Create(CultureInfo.InvariantCulture,
-                    $"The solid would have {faces.Count} faces and take about {estimate / 1e6:F0} MB, past the limit of {options.MemoryLimit / 1e6:F0} MB (MeshSolidOptions.MemoryLimit): its flat faces are merged already, so the mesh has too many triangles off any plane to model with. Simplify it, or raise the limit where the memory is there."))
-                .WithValue("faces", faces.Count).WithValue("estimate", estimate).WithValue(DiagnosticValue.Limit, options.MemoryLimit));
+                    $"The solid would have {faces.Count} faces and take about {estimate / 1e6:F0} MB, past the limit of {options.MaxMemoryBytes / 1e6:F0} MB (MeshSolidOptions.MaxMemoryBytes): its flat faces are merged already, so the mesh has too many triangles off any plane to model with. Simplify it, or raise the limit where the memory is there."))
+                .WithValue("faces", faces.Count).WithValue("estimate", estimate).WithValue(DiagnosticValue.Limit, options.MaxMemoryBytes));
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -322,7 +379,7 @@ public sealed partial class TriangleMesh
                 .WithValue("tolerance", tolerance).WithValue("largest", faces.Largest).WithValue("faces", faces.Raised));
         }
 
-        var result = new MeshSolid { Solid = solid, PlanarTolerance = tolerance, LargestTolerance = Math.Max(Tolerances.Confusion, faces.Largest), RaisedFaces = faces.Raised };
+        var result = new MeshSolid { Solid = solid, PlanarTolerance = tolerance, LargestTolerance = Math.Max(Tolerances.Linear, faces.Largest), FacesWithRaisedTolerance = faces.Raised };
         return Result<MeshSolid>.Success(result, [.. warnings]);
     }
 
@@ -479,7 +536,7 @@ internal sealed class MeshFaces
                 // holds once it is merged away; the volume may differ from the triangles' by its area times that
                 double stated = faces.Honest(deviation);
                 faces.Slack += area * stated;
-                if (stated > Tolerances.Confusion)
+                if (stated > Tolerances.Linear)
                 {
                     faces.Raised++;
                     faces.Largest = Math.Max(faces.Largest, stated);
@@ -503,7 +560,7 @@ internal sealed class MeshFaces
                 double[] nn = [normals[3 * t], normals[3 * t + 1], normals[3 * t + 2]];
                 faces._faces.Add(new Region(o, nn, [t], [[tri[3 * t], tri[3 * t + 1], tri[3 * t + 2]]], Off(p, tri, t, o, nn)));
                 // A face narrower than the tolerance has edges within it of each other: no face can be made of it
-                if (2 * areas[t] / Longest(p, tri, t) <= Tolerances.Confusion && faces.Narrow is null)
+                if (2 * areas[t] / Longest(p, tri, t) <= Tolerances.Linear && faces.Narrow is null)
                 {
                     faces.Narrow = t;
                 }
@@ -704,7 +761,7 @@ internal sealed class MeshFaces
             }
 
             var vertex = new Vertex();
-            builder.MakeVertex(ref vertex, new Point3D(p[3 * v], p[3 * v + 1], p[3 * v + 2]), carryTolerances ? Honest(Math.Max(off[v], vertexTolerance[v])) : Tolerances.Confusion);
+            builder.MakeVertex(ref vertex, new Point3D(p[3 * v], p[3 * v + 1], p[3 * v + 2]), carryTolerances ? Honest(Math.Max(off[v], vertexTolerance[v])) : Tolerances.Linear);
             vertex.TShape()!.FreezeGraph();
             return vertices[v] = vertex;
         }
@@ -730,7 +787,7 @@ internal sealed class MeshFaces
 
                         // Taken before it is frozen, so its tolerance can be set, then frozen as a maker's edge is
                         edge = ShapeCasts.Edge(maker.InternalShape());
-                        builder.UpdateEdge(edge, carryTolerances ? Honest(edgeTolerance[key]) : Tolerances.Confusion);
+                        builder.UpdateEdge(edge, carryTolerances ? Honest(edgeTolerance[key]) : Tolerances.Linear);
                         edge.TShape()!.FreezeGraph();
                         edges[key] = edge;
                     }
@@ -813,7 +870,7 @@ internal sealed class MeshFaces
 
     // A distance as a tolerance: at least Kerf's, and a little over the distance as computed, so the check (which
     // computes it again its own way) can't find it a rounding past (decision 2803)
-    internal double Honest(double distance) => Math.Max(Tolerances.Confusion, distance * (1 + 1e-6) + 1e-15 * _scale);
+    internal double Honest(double distance) => Math.Max(Tolerances.Linear, distance * (1 + 1e-6) + 1e-15 * _scale);
 }
 
 public sealed partial class TriangleMesh
@@ -832,7 +889,7 @@ public sealed partial class TriangleMesh
     private static FaceKey KeyOf(Face face)
     {
         Tool.Triangulation(face, out Placement location);
-        return new FaceKey(face.TShape()!, location.Transformation, face.Orientation);
+        return new FaceKey(face.TShape()!, location.Transform, face.Orientation);
     }
 
     /// <summary>Kept for the face <see cref="ToFace"/> made, as it is: the same mesh, its precision floor with it, comes back.</summary>
@@ -849,7 +906,7 @@ public sealed partial class TriangleMesh
     /// in a shape that holds other things too.
     /// </summary>
     public static TriangleMesh? Of(Shape shape) =>
-        MeshParts.Of(shape) is { Meshes.Length: > 0, Rest.IsNull: true, Problem: null } parts
+        MeshParts.Of(shape) is { Meshes.Length: > 0, Remainder.IsDefault: true, Problem: null } parts
             ? parts.Meshes.Length == 1 ? parts.Meshes[0] : Gathered(parts.MeshFaces)
             : null;
 
@@ -962,7 +1019,7 @@ public sealed partial class TriangleMesh
     /// <summary>Whether a shape holds a mesh-only face anywhere (a face of triangles with no surface).</summary>
     internal static bool HasMeshOnlyFace(in Shape shape)
     {
-        for (var exp = new Explorer(shape, ShapeType.Face); exp.More(); exp.Next())
+        for (var exp = new Explorer(shape, ShapeKind.Face); exp.More(); exp.Next())
         {
             if (IsMeshOnly(ShapeCasts.Face(exp.Current())))
             {
@@ -1006,17 +1063,14 @@ public sealed record MeshParts
 
     /// <summary>The rest of the shape: itself where it holds no mesh, a compound of its other pieces where it does, a null
     /// shape where there are none.</summary>
-    public Shape Rest { get; init; }
+    public Shape Remainder { get; init; }
 
     /// <summary>Why part of the shape can't be taken apart: a mesh-only face in a shell or solid beside faces with
-    /// surfaces, which neither bounds alone (<c>mesh.mixed</c>); null otherwise. Such a shape's area is still measured.</summary>
+    /// surfaces, which neither bounds alone (<c>mesh.mixed-with-faces</c>); null otherwise. Such a shape's area is still measured.</summary>
     public Diagnostic? Problem { get; init; }
 
     /// <summary>Whether the shape holds a mesh at all.</summary>
     public bool HasMesh => Meshes.Length > 0 || Problem is not null;
-
-    /// <summary>The code of <see cref="Problem"/>: <c>mesh.mixed</c>.</summary>
-    public static DiagnosticCode Mixed { get; } = new("mesh.mixed");
 
     // Every mesh-only face, for the one mesh of them all; and the shells or solids holding both kinds of face
     internal IReadOnlyList<Face> MeshFaces { get; init; } = [];
@@ -1026,9 +1080,9 @@ public sealed record MeshParts
     /// <summary>The meshes in <paramref name="shape"/> and the rest of it.</summary>
     public static MeshParts Of(Shape shape)
     {
-        if (shape.IsNull || !TriangleMesh.HasMeshOnlyFace(shape))
+        if (shape.IsDefault || !TriangleMesh.HasMeshOnlyFace(shape))
         {
-            return new MeshParts { Rest = shape };
+            return new MeshParts { Remainder = shape };
         }
 
         var faces = new List<Face>();
@@ -1048,14 +1102,14 @@ public sealed record MeshParts
             Meshes = [.. meshes],
             MeshFaces = faces,
             MixedShapes = mixed,
-            Rest = rest.Count switch { 0 => default, 1 => rest[0], _ => Builder.MakeCompound(rest) },
-            Problem = mixed.Count == 0 ? null : Diagnostic.Error(Mixed,
+            Remainder = rest.Count switch { 0 => default, 1 => rest[0], _ => Builder.MakeCompound(rest) },
+            Problem = mixed.Count == 0 ? null : Diagnostic.Error(MeshDiagnostics.MixedWithFaces,
                 $"A {mixed[0].Type.ToString().ToLowerInvariant()} holds faces of triangles with no surface beside faces with surfaces: neither bounds anything alone, so it has no volume and can't be cut. Keep a mesh apart from faces with surfaces (in a compound beside them, not in their shell)."),
         };
 
         void Walk(Shape s)
         {
-            if (s.Type is ShapeType.Compound)
+            if (s.Type is ShapeKind.Compound)
             {
                 for (var children = new Iterator(s); children.More(); children.Next())
                 {
@@ -1066,7 +1120,7 @@ public sealed record MeshParts
             }
 
             int meshOnly = 0, other = 0;
-            for (var exp = new Explorer(s, ShapeType.Face); exp.More(); exp.Next())
+            for (var exp = new Explorer(s, ShapeKind.Face); exp.More(); exp.Next())
             {
                 if (TriangleMesh.IsMeshOnly(ShapeCasts.Face(exp.Current())))
                 {
@@ -1082,9 +1136,9 @@ public sealed record MeshParts
             {
                 rest.Add(s);
             }
-            else if (other == 0 && !new Explorer(s, ShapeType.Edge).More())
+            else if (other == 0 && !new Explorer(s, ShapeKind.Edge).More())
             {
-                for (var exp = new Explorer(s, ShapeType.Face); exp.More(); exp.Next())
+                for (var exp = new Explorer(s, ShapeKind.Face); exp.More(); exp.Next())
                 {
                     faces.Add(ShapeCasts.Face(exp.Current()));
                 }
@@ -1116,16 +1170,16 @@ public sealed record MeshParts
 
         foreach (Shape shape in MixedShapes)
         {
-            for (var exp = new Explorer(shape, ShapeType.Face); exp.More(); exp.Next())
+            for (var exp = new Explorer(shape, ShapeKind.Face); exp.More(); exp.Next())
             {
                 Face face = ShapeCasts.Face(exp.Current());
                 total.Add(TriangleMesh.IsMeshOnly(face) ? TriangleMesh.Gathered([face])!.PropertiesOf(dimension) : integrate(face));
             }
         }
 
-        if (!Rest.IsNull)
+        if (!Remainder.IsDefault)
         {
-            total.Add(integrate(Rest));
+            total.Add(integrate(Remainder));
         }
 
         return total;
@@ -1147,13 +1201,13 @@ public sealed record MeshParts
     /// </summary>
     public static Result<Shape> SolidOf(Shape shape)
     {
-        if (shape.IsNull || !TriangleMesh.HasMeshOnlyFace(shape))
+        if (shape.IsDefault || !TriangleMesh.HasMeshOnlyFace(shape))
         {
             return shape;
         }
 
         TShape? data = shape.TShape();
-        Transform3D placement = shape.Placement.Transformation;
+        Transform3D placement = shape.Placement.Transform;
         if (data is not null && SolidsKept.TryGetValue(data, out SolidKept? kept) && kept.Placement.Equals(placement) && kept.Orientation == shape.Orientation)
         {
             return kept.Solid;
@@ -1182,7 +1236,7 @@ public sealed record MeshParts
 
         if (Meshes.Length == 0)
         {
-            return Rest;
+            return Remainder;
         }
 
         var pieces = new List<Shape>();
@@ -1199,9 +1253,9 @@ public sealed record MeshParts
             pieces.Add(made);
         }
 
-        if (!Rest.IsNull)
+        if (!Remainder.IsDefault)
         {
-            pieces.Insert(0, Rest);
+            pieces.Insert(0, Remainder);
         }
 
         return Result<Shape>.Success(pieces.Count == 1 ? pieces[0] : Builder.MakeCompound(pieces), [.. warnings]);

@@ -292,7 +292,7 @@ public class ExtremaPC_BSplineCurveTest
         int aMinIdx = aResult.MinIndex();
         Point3D aPtOnCurve = aBSpline.Value(aResult[aMinIdx].Parameter);
         Assert.Equal(0.0, aResult[aMinIdx].Point.DistanceTo(aPtOnCurve), THE_TOL);
-        Assert.Equal(aPoint.SquareDistanceTo(aPtOnCurve), aResult[aMinIdx].SquareDistance, THE_TOL);
+        Assert.Equal(aPoint.DistanceSquaredTo(aPtOnCurve), aResult[aMinIdx].SquareDistance, THE_TOL);
     }
 
     [Fact]
@@ -397,7 +397,7 @@ public class ExtremaPC_BSplineCurveTest
         int aMinIdx = aResult.MinIndex();
         Point3D aPtOnCurve = aBSpline.Value(aResult[aMinIdx].Parameter);
         Assert.Equal(0.0, aResult[aMinIdx].Point.DistanceTo(aPtOnCurve), THE_TOL);
-        Assert.Equal(aPoint.SquareDistanceTo(aPtOnCurve), aResult[aMinIdx].SquareDistance, THE_TOL);
+        Assert.Equal(aPoint.DistanceSquaredTo(aPtOnCurve), aResult[aMinIdx].SquareDistance, THE_TOL);
     }
 
     //==================================================================================================
@@ -486,7 +486,7 @@ public class ExtremaPC_BSplineCurveTest
 
         // Verify distance matches point distance
         int aMinIdx = aResult.MinIndex();
-        double aComputedSq = aPoint.SquareDistanceTo(aResult[aMinIdx].Point);
+        double aComputedSq = aPoint.DistanceSquaredTo(aResult[aMinIdx].Point);
         Assert.Equal(aComputedSq, aResult[aMinIdx].SquareDistance, THE_TOL);
     }
 

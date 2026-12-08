@@ -138,13 +138,13 @@ internal static partial class FilletLimits
 
     /// <summary>The chamfer with tight corners collapsed, or a refusal saying what isn't built; null where no corner is tight, for
     /// ChFi3d to build as it always has.</summary>
-    public static EngineOutcome? CollapseTightCorners(Shape shape, ChamferSpec[] specs, Face[] referenceFaces, ChamferOptions options) =>
+    public static EngineOutcome? CollapseTightCorners(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options) =>
         CollapseTightCorners(shape, specs, referenceFaces, options, assemble: true);
 
     /// <summary>As above; <paramref name="assemble"/> false always builds by the Boolean, for the tests to compare the two.</summary>
-    internal static EngineOutcome? CollapseTightCorners(Shape shape, ChamferSpec[] specs, Face[] referenceFaces, ChamferOptions options, bool assemble)
+    internal static EngineOutcome? CollapseTightCorners(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options, bool assemble)
     {
-        if (options.TightCorners != TightCorners.Collapse || options.Mode != ChamferMode.Classic || shape.AllSolids().Length != 1)
+        if (options.TightCorners != TightCorners.Collapse || options.Mode != ChamferMode.ByDistances || shape.AllSolids().Length != 1)
         {
             return null;
         }
@@ -170,7 +170,7 @@ internal static partial class FilletLimits
         {
             if (ReadLoops(neighbours, first.Face, specs, referenceFaces, out string? why) is not { } loops)
             {
-                return Refused(FilletOperations.TooLarge, $"{asked}, and collapsing that corner isn't built here: {why}.", edges);
+                return Refused(FilletDiagnostics.TooLarge, $"{asked}, and collapsing that corner isn't built here: {why}.", edges);
             }
             if (BuildCollapsed(shape, neighbours, first.Face, loops, assemble) is { } built)
             {
@@ -180,7 +180,7 @@ internal static partial class FilletLimits
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
         }
-        return Refused(FilletOperations.Failed, $"{asked}, and the chamfer with that corner collapsed couldn't be built.", edges);
+        return Refused(FilletDiagnostics.Failed, $"{asked}, and the chamfer with that corner collapsed couldn't be built.", edges);
     }
 
     private static EngineOutcome Refused(DiagnosticCode code, string message, Edge[] edges)
@@ -191,16 +191,16 @@ internal static partial class FilletLimits
 
     // The distances of a spec on the face given and on the other: two lengths, or a length and the angle from the reference face,
     // its other length the reference's times the tangent with the faces square
-    private static (double OnFace, double OnOther) Lengths(in ChamferSpec spec, Face face, Face reference)
+    private static (double OnFace, double OnOther) Lengths(in EdgeChamfer spec, Face face, Face reference)
     {
         bool isReference = face.IsSame(reference);
         double onReference = spec.Distance;
-        double onOther = spec.Angle is { } angle ? spec.Distance * Math.Tan(angle) : spec.Distance2 ?? spec.Distance;
+        double onOther = spec.Angle is { } angle ? spec.Distance * Math.Tan(angle) : spec.SecondDistance ?? spec.Distance;
         return isReference ? (onReference, onOther) : (onOther, onReference);
     }
 
     // A convex arc of a planar face, chamfered on it by its radius or more
-    private static (Edge Edge, Face Face, double Radius, double Length)? FirstTight(Neighbours neighbours, ChamferSpec[] specs, Face[] referenceFaces)
+    private static (Edge Edge, Face Face, double Radius, double Length)? FirstTight(Neighbours neighbours, EdgeChamfer[] specs, Face[] referenceFaces)
     {
         for (int i = 0; i < specs.Length; i++)
         {
@@ -245,8 +245,8 @@ internal static partial class FilletLimits
                 {
                     tangent *= -1;
                 }
-                Vector3D inward = new Vector3D(up).Crossed(tangent);
-                if (inward.Dot(new Vector3D(at, circle.Location)) > 0)
+                Vector3D inward = new Vector3D(up).Cross(tangent);
+                if (inward.Dot(new Vector3D(at, circle.Origin)) > 0)
                 {
                     return (edge, face, circle.Radius, length);
                 }
@@ -258,7 +258,7 @@ internal static partial class FilletLimits
     private static double TightTolerance(in Edge edge, in Face face) => Math.Max(Tolerance, Math.Max(Tool.Tolerance(edge), Tool.Tolerance(face)));
 
     // The loops, each a whole wire of the face, every edge of them selected and nothing else; null, saying why, for what isn't built
-    private static List<TightLoop>? ReadLoops(Neighbours neighbours, Face face, ChamferSpec[] specs, Face[] referenceFaces, out string? why)
+    private static List<TightLoop>? ReadLoops(Neighbours neighbours, Face face, EdgeChamfer[] specs, Face[] referenceFaces, out string? why)
     {
         why = null;
         var selected = new Dictionary<Shape, int>(ShapeHasher.Instance);
@@ -273,8 +273,8 @@ internal static partial class FilletLimits
         }
         Direction3D up = neighbours.Normal(face)!.Value;
         Plane3D plane = new FaceSurfaceAdaptor(face).Plane();
-        Direction3D x = plane.Position.XDirection;
-        var frame = new FacePlane(plane.Location, x, up.Crossed(x), up);
+        Direction3D x = plane.CoordinateSystem.XDirection;
+        var frame = new FacePlane(plane.Origin, x, up.Cross(x), up);
 
         var loops = new List<TightLoop>();
         int covered = 0;
@@ -803,7 +803,7 @@ internal static partial class FilletLimits
                     Point3D apex = cone.Apex;
                     double apexDepth = frame.Depth(apex), spread = Math.Abs(Math.Tan(cone.SemiAngle));
                     bool onAxis = Math.Abs(Math.Abs(cone.Axis.Direction.Dot(frame.Up)) - 1) <= square
-                                  && (frame.Flatten(apex) - frame.Flatten(circle.Location)).Length <= TightTolerance(edge, face);
+                                  && (frame.Flatten(apex) - frame.Flatten(circle.Origin)).Length <= TightTolerance(edge, face);
                     if (!onAxis || Math.Abs(Math.Abs(apexDepth) * spread - circle.Radius) > TightTolerance(edge, face))
                     {
                         why = "a face beside an arc isn't a cylinder or cone about the arc's axis";
@@ -821,7 +821,7 @@ internal static partial class FilletLimits
                 {
                     tangent *= -1;
                 }
-                Flat centre = frame.Flatten(circle.Location), from = frame.Flatten(start) - centre;
+                Flat centre = frame.Flatten(circle.Origin), from = frame.Flatten(start) - centre;
                 Flat along = new(tangent.Dot(new Vector3D(frame.X)), tangent.Dot(new Vector3D(frame.Y)));
                 int turn = from.Cross(along) > 0 ? 1 : -1;
                 double sweep = turn * (last - first);
@@ -902,7 +902,7 @@ internal static partial class FilletLimits
                 // A trapezium: half the cross of its diagonals
                 Vector3D d1 = new(piece.TopEnd.X - piece.Start.X, piece.TopEnd.Y - piece.Start.Y, b);
                 Vector3D d2 = new(piece.TopStart.X - piece.End.X, piece.TopStart.Y - piece.End.Y, b);
-                change += d1.Crossed(d2).Magnitude / 2;
+                change += d1.Cross(d2).Magnitude / 2;
             }
             else if (!piece.Tight)
             {
@@ -941,8 +941,8 @@ internal static partial class FilletLimits
     {
         Plane3D plane = new FaceSurfaceAdaptor(face).Plane();
         Direction3D up = neighbours.Normal(face)!.Value;
-        Direction3D x = plane.Position.XDirection;
-        var frame = new FacePlane(plane.Location, x, up.Crossed(x), up);
+        Direction3D x = plane.CoordinateSystem.XDirection;
+        var frame = new FacePlane(plane.Origin, x, up.Cross(x), up);
         double size = shape.AllVertices().Select(v => Tool.Pnt(v)).Max(p => Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))));
         double sewing = Math.Max(1e-6, 1e-9 * size);
 

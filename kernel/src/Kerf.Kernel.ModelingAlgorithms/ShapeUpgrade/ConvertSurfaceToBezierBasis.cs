@@ -403,7 +403,7 @@ internal class ConvertSurfaceToBezierBasis : SplitSurface
             {
                 // OCCT down-casts the curve to a Bezier and dereferences it
                 var bez = (BezierCurve3D)curves.Value(k);
-                int nbPoles = bez.PoleCount;
+                int nbPoles = bez.ControlPointCount;
                 NCollection_Array1<Point3D> poles = bez.InternalPoles();
                 var resPoles = new NCollection_Array2<Point3D>(1, nbPoles, 1, 2);
                 for (int j = 1; j <= nbPoles; j++)

@@ -23,7 +23,7 @@ public class DrawShapeProcessCommandsTests
         return (anInterpreter, anOutput);
     }
 
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -43,28 +43,28 @@ public class DrawShapeProcessCommandsTests
 
         i.Eval("pcylinder c 10 20");
         Shape aCylinder = i.GetShape("c");
-        int aFaces = Count(aCylinder, ShapeType.Face);
+        int aFaces = Count(aCylinder, ShapeKind.Face);
 
         // without the environment variable, no file: nothing done
         i.Eval("DT_ApplySeq r c mine split");
-        Assert.Equal(aFaces, Count(i.GetShape("r"), ShapeType.Face));
+        Assert.Equal(aFaces, Count(i.GetShape("r"), ShapeKind.Face));
 
         i.Eval($"set env(CSF_mineDefaults) {{{aDir.Replace('\\', '/')}}}");
         anOutput.GetStringBuilder().Clear();
         Assert.Equal("", i.Eval("DT_ApplySeq r c mine split"));
-        Assert.Equal(aFaces + 3, Count(i.GetShape("r"), ShapeType.Face));
+        Assert.Equal(aFaces + 3, Count(i.GetShape("r"), ShapeKind.Face));
         // PrintPreparationResult (the message file's texts, their leading blanks removed as OCCT's loader removes them)
         Assert.StartsWith("Mapping:\nShells:\nResult is Shell                 : 1\nNo Result                       : 0\nFaces:\n",
                           anOutput.ToString(), StringComparison.Ordinal);
         Assert.EndsWith("Preparation ratio:\nShells: 100 per cent\nFaces : 100 per cent\n", anOutput.ToString(), StringComparison.Ordinal);
         // in place, as DRAWEXE: the input keeps its faces
-        Assert.Equal(aFaces, Count(i.GetShape("c"), ShapeType.Face));
-        Assert.Equal(aFaces, Count(aCylinder, ShapeType.Face));
+        Assert.Equal(aFaces, Count(i.GetShape("c"), ShapeKind.Face));
+        Assert.Equal(aFaces, Count(aCylinder, ShapeKind.Face));
 
         // SPApply: the same sequence through a context; PrintStatistics prints the same statistics
         anOutput.GetStringBuilder().Clear();
         Assert.Equal("", i.Eval("SPApply r c mine split"));
-        Assert.Equal(aFaces + 3, Count(i.GetShape("r"), ShapeType.Face));
+        Assert.Equal(aFaces + 3, Count(i.GetShape("r"), ShapeKind.Face));
         Assert.StartsWith("Mapping:\n", anOutput.ToString(), StringComparison.Ordinal);
         Assert.Equal("Shape not modified\n", i.Eval("SPApply r c mine nothing"));
     }

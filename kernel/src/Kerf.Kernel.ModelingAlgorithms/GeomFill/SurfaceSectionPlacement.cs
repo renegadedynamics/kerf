@@ -191,7 +191,7 @@ internal sealed class SurfaceSectionPlacement
         {
             Tangente(_adpSection, (_adpSection.FirstParameter() + _adpSection.LastParameter()) / 2, out Point3D p,
                      out Vector3D v);
-            _theAxe = _theAxe.WithLocation(p);
+            _theAxe = _theAxe.WithOrigin(p);
             _theAxe = _theAxe.WithDirection(new Direction3D(v));
 
             // y a t'il un Plan moyen ?
@@ -341,8 +341,8 @@ internal sealed class SurfaceSectionPlacement
                 if (!issing)
                 {
                     _isplan = true;
-                    _theAxe = _theAxe.WithLocation(axe.Location);
-                    _theAxe = _theAxe.WithDirection(axe.Direction);
+                    _theAxe = _theAxe.WithOrigin(axe.Origin);
+                    _theAxe = _theAxe.WithDirection(axe.ZDirection);
                 }
             }
 
@@ -412,7 +412,7 @@ internal sealed class SurfaceSectionPlacement
             {
                 // (1.1) Distances Point-Plan
                 double distPlan;
-                Vector3D v1 = new Vector3D(ponPath, _theAxe.Location);
+                Vector3D v1 = new Vector3D(ponPath, _theAxe.Origin);
                 distPlan = Math.Abs(v1.Dot(vRef));
                 if (distPlan <= intTol)
                 {
@@ -420,7 +420,7 @@ internal sealed class SurfaceSectionPlacement
                 }
 
                 Point3D plast = path.Value(path.LastParameter());
-                v1 = v1.WithXYZ(_theAxe.Location.XYZ() - plast.XYZ());
+                v1 = v1.WithXYZ(_theAxe.Origin.XYZ() - plast.XYZ());
                 distPlan = Math.Abs(v1.Dot(vRef));
                 if (distPlan <= intTol)
                 {
@@ -434,7 +434,7 @@ internal sealed class SurfaceSectionPlacement
                 }
 
                 // (1.2) Intersection Plan-courbe
-                CoordinateSystem axe = new CoordinateSystem(_theAxe.Location, _theAxe.Direction);
+                CoordinateSystem axe = new CoordinateSystem(_theAxe.Origin, _theAxe.Direction);
                 PlaneSurface plan = new PlaneSurface(axe);
                 SurfaceAdaptor adplan = new SurfaceAdaptor(plan);
                 HInter intersector = new HInter();
@@ -447,7 +447,7 @@ internal sealed class SurfaceSectionPlacement
                     {
                         w = intersector.Point(ii).W();
                         p = path.Value(w);
-                        dist = p.DistanceTo(_theAxe.Location);
+                        dist = p.DistanceTo(_theAxe.Origin);
                         if (dist < distCenter)
                         {
                             distCenter = dist;
@@ -463,8 +463,8 @@ internal sealed class SurfaceSectionPlacement
                     Point3D firstPoint = path.Value(path.FirstParameter());
                     Point3D lastPoint = path.Value(path.LastParameter());
                     Plane3D plane = plan.Plane;
-                    double firstDistance = plane.SquareDistanceTo(firstPoint);
-                    double lastDistance = plane.SquareDistanceTo(lastPoint);
+                    double firstDistance = plane.DistanceSquaredTo(firstPoint);
+                    double lastDistance = plane.DistanceSquaredTo(lastPoint);
 
                     if (((Math.Abs(firstDistance) < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                          && Math.Abs(lastDistance) < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
@@ -687,12 +687,12 @@ internal sealed class SurfaceSectionPlacement
             }
 
             Direction3D profileNormal = _theAxe.Direction;
-            Direction3D spineStartDir = paxe.Direction;
+            Direction3D spineStartDir = paxe.ZDirection;
             if (!profileNormal.IsParallel(spineStartDir, global::Kerf.Engine.Foundation.Precision.Angular()))
             {
                 Direction3D dirAxeOfRotation = profileNormal ^ spineStartDir;
-                angle = profileNormal.AngleWithRef(spineStartDir, dirAxeOfRotation);
-                Axis3D axeOfRotation = new Axis3D(_theAxe.Location, dirAxeOfRotation);
+                angle = profileNormal.SignedAngleTo(spineStartDir, dirAxeOfRotation);
+                Axis3D axeOfRotation = new Axis3D(_theAxe.Origin, dirAxeOfRotation);
                 rot = rot.WithRotation(axeOfRotation, angle);
             }
             pSection = pSection.Transformed(rot);
@@ -713,7 +713,7 @@ internal sealed class SurfaceSectionPlacement
         CoordinateSystem saxe = new CoordinateSystem(p, Constants.DZ(), Constants.DX());
 
         // Transfo
-        Transform3D tf = new Transform3D().WithTransformation(saxe, paxe);
+        Transform3D tf = new Transform3D().WithChangeOfCoordinates(saxe, paxe);
 
         if (withCorrection)
         {

@@ -54,7 +54,7 @@ internal sealed class TranslateSolid : ImportRoot
         }
 
         bool newSolid = false;
-        if (so.IsNull)
+        if (so.IsDefault)
         {
             b.MakeShell(ref sh);
             b.MakeSolid(ref so);

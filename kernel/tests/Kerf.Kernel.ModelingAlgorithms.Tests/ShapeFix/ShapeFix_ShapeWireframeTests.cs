@@ -10,7 +10,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Healing.Extend.ExtendStatus;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -51,7 +51,7 @@ internal static class ShapeFixPolylines
     public static int NbEdges(in Shape theWire)
     {
         int n = 0;
-        for (var anExp = new Explorer(theWire, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theWire, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             n++;
         }
@@ -93,8 +93,8 @@ public class ShapeFix_ShapeTests
         Shape aResult = aFix.Shape();
         aSnap.AssertUnchanged(aWire);
         Assert.True(aResult.TShape()!.IsFrozen);
-        Assert.Equal(ShapeType.Wire, aResult.Type);
-        Assert.Equal(4, ShapeFixShapes.Count(aResult, ShapeType.Vertex));
+        Assert.Equal(ShapeKind.Wire, aResult.Type);
+        Assert.Equal(4, ShapeFixShapes.Count(aResult, ShapeKind.Vertex));
         Assert.True(aFix.Context()!.Apply(aWire).IsSame(aResult));
     }
 
@@ -131,10 +131,10 @@ public class ShapeFix_ShapeTests
         Assert.True(aFix.Perform());
         Shape aResult = aFix.Shape();
         aSnap.AssertUnchanged(aComp);
-        Assert.Equal(ShapeType.Compound, aResult.Type);
-        Assert.Equal(3, ShapeFixShapes.Count(aResult, ShapeType.Vertex) - 2);
+        Assert.Equal(ShapeKind.Compound, aResult.Type);
+        Assert.Equal(3, ShapeFixShapes.Count(aResult, ShapeKind.Vertex) - 2);
         // the free edge needed nothing: it is the caller's
-        Assert.True(ShapeFixShapes.HasTShapeOf(aResult, anEdge, ShapeType.Edge));
+        Assert.True(ShapeFixShapes.HasTShapeOf(aResult, anEdge, ShapeKind.Edge));
     }
 
     [Fact]
@@ -234,7 +234,7 @@ public class ShapeFix_WireframeTests
         aSnap.AssertUnchanged(aWire);
         Assert.Equal(5, ShapeFixPolylines.NbEdges(aResult));
         // the edges far from the small one are the caller's
-        Assert.True(ShapeFixShapes.HasTShapeOf(aResult, ShapeFixShapes.SubShapes(aWire, ShapeType.Edge)[0], ShapeType.Edge));
+        Assert.True(ShapeFixShapes.HasTShapeOf(aResult, ShapeFixShapes.SubShapes(aWire, ShapeKind.Edge)[0], ShapeKind.Edge));
     }
 
     [Fact]
@@ -267,8 +267,8 @@ public class ShapeFix_WireframeTests
         Assert.True(aFix.FixSmallEdges());
         Shape aResult = aFix.Shape();
         aSnap.AssertUnchanged(aFace);
-        Assert.Equal(ShapeType.Face, aResult.Type);
-        Assert.Equal(4, ShapeFixShapes.Count(aResult, ShapeType.Edge));
+        Assert.Equal(ShapeKind.Face, aResult.Type);
+        Assert.Equal(4, ShapeFixShapes.Count(aResult, ShapeKind.Edge));
         Assert.True(aResult.TShape()!.IsFrozen);
     }
 
@@ -284,8 +284,8 @@ public class ShapeFix_WireframeTests
         // OCCT: on a compound the status is the last child's (each child's fix clears it), here the second wire's
         Assert.False(aFix.FixSmallEdges());
         Shape aResult = aFix.Shape();
-        Assert.Equal(8, ShapeFixShapes.Count(aResult, ShapeType.Edge));
+        Assert.Equal(8, ShapeFixShapes.Count(aResult, ShapeKind.Edge));
         // the second wire needed nothing: the caller's
-        Assert.True(ShapeFixShapes.HasTShapeOf(aResult, ShapeFixShapes.SubShapes(aComp, ShapeType.Wire)[1], ShapeType.Wire));
+        Assert.True(ShapeFixShapes.HasTShapeOf(aResult, ShapeFixShapes.SubShapes(aComp, ShapeKind.Wire)[1], ShapeKind.Wire));
     }
 }

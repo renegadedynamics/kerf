@@ -1,6 +1,6 @@
 // Where an edge bends tighter than the offset distance, the kernel's 2D offset puts a polyline in its place (decision 1980),
 // and the offset is near its distance, not exact: 7e-4 off for Liberation Sans's S at +0.705 and an ellipse 20 by 2 at
-// -0.705, a tenth of a percent of the distance, which nothing said. It now warns, offset.approximate, with the figure,
+// -0.705, a tenth of a percent of the distance, which nothing said. It now warns, offset.approximated, with the figure,
 // until the exact offset replaces the polyline.
 using static Kerf.Modeling.Operations;
 
@@ -10,7 +10,7 @@ using Kerf.Modeling;
 
 public class OffsetApproximateTests
 {
-    private const string Code = "offset.approximate";
+    private const string Code = "offset.approximated";
 
     // The furthest a point of the offset is from its distance, at 129 points of each edge, by Kerf's distance to the wire
     private static double Worst(Wire offset, Wire wire, double distance)

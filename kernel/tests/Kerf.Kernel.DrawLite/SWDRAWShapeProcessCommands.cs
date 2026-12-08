@@ -99,7 +99,7 @@ internal static class SWDRAWShapeProcessCommands
             arg4 = argv[4];
         }
         Shape Shape = theDI.GetShape(arg2);
-        if (Shape.IsNull)
+        if (Shape.IsDefault)
         {
             di.Append("Shape unknown : ").Append(arg2).Append("\n");
             return 1 /* Error */;
@@ -118,7 +118,7 @@ internal static class SWDRAWShapeProcessCommands
         context!.PrintStatistics();
 
         //  seq.PrintPreparationResult ();
-        if (result.IsNull)
+        if (result.IsDefault)
         {
             di.Append("No result\n");
         }
@@ -148,7 +148,7 @@ internal static class SWDRAWShapeProcessCommands
             arg4 = argv[4];
         }
         Shape Shape = theDI.GetShape(arg2);
-        if (Shape.IsNull)
+        if (Shape.IsDefault)
         {
             di.Append("Shape unknown : ").Append(arg2).Append("\n");
             return 1 /* Error */;

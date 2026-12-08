@@ -142,7 +142,7 @@ internal sealed class OffsetMakeLoops
             for (itl.Initialize(lif); itl.More(); itl.Next())
             {
                 Shape IF = itl.Value();
-                Explorer edExp = new(IF, ShapeType.Edge);
+                Explorer edExp = new(IF, ShapeKind.Edge);
                 for (; edExp.More(); edExp.Next())
                 {
                     Shape e = edExp.Current();
@@ -255,7 +255,7 @@ internal sealed class OffsetMakeLoops
             //--------------------------------------------------------
             // return edges of F not modified by definition.
             //--------------------------------------------------------
-            for (exp.Init(f.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(f.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Edge ce = ShapeCasts.Edge(exp.Current());
                 mBound.Add(ce);
@@ -412,7 +412,7 @@ internal sealed class OffsetMakeLoops
             for (itl.Initialize(lif); itl.More(); itl.Next())
             {
                 Shape IF = itl.Value();
-                Explorer edExp = new(IF, ShapeType.Edge);
+                Explorer edExp = new(IF, ShapeKind.Edge);
                 for (; edExp.More(); edExp.Next())
                 {
                     Shape e = edExp.Current();
@@ -624,7 +624,7 @@ internal sealed class OffsetMakeLoops
             for (itl.Initialize(lif); itl.More(); itl.Next())
             {
                 Shape IF = itl.Value();
-                Explorer edExp = new(IF, ShapeType.Edge);
+                Explorer edExp = new(IF, ShapeKind.Edge);
                 for (; edExp.More(); edExp.Next())
                 {
                     Shape e = edExp.Current();

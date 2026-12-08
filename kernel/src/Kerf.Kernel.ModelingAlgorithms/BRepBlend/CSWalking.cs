@@ -233,7 +233,7 @@ internal class CSWalking
             if (!_comptra)
             {
                 function.Tangent(pt2d.X, pt2d.Y, out tgp1, out nor1);
-                double testra = tgp1.Dot(nor1.Crossed(v1));
+                double testra = tgp1.Dot(nor1.Cross(v1));
                 if (Math.Abs(testra) > global::Kerf.Engine.Foundation.Precision.Confusion())
                 {
                     if (testra < 0.0)
@@ -307,8 +307,8 @@ internal class CSWalking
         tolv = HSurfaceTool.VResolution(_surf, _tolpoint3d);
 
         Vector3D corde = new(prevP, psurf);
-        norme = corde.SquareMagnitude;
-        prevNorme = prevTg.SquareMagnitude;
+        norme = corde.MagnitudeSquared;
+        prevNorme = prevTg.MagnitudeSquared;
 
         double toler3d = _tolpoint3d;
         if (norme <= toler3d * toler3d || prevNorme <= toler3d * toler3d)
@@ -347,7 +347,7 @@ internal class CSWalking
         }
 
         cosi = _sens * corde * tgsurf;
-        cosi2 = cosi * cosi / tgsurf.SquareMagnitude / norme;
+        cosi2 = cosi * cosi / tgsurf.MagnitudeSquared / norme;
         if (cosi2 < cosRef3D || cosi < 0.0)
         {
             return BlendStatus.StepTooLarge;
@@ -389,8 +389,8 @@ internal class CSWalking
         HCurve2dTool.D1(a, param, out p2d, out dp2d);
         HSurfaceTool.D1(_surf, p2d.X, p2d.Y, out pbid, out d1u, out d1v);
 
-        tgrst = Vector3D.LinearForm(dp2d.X, d1u, dp2d.Y, d1v);
-        normale = d1u.Crossed(d1v);
+        tgrst = Vector3D.LinearCombination(dp2d.X, d1u, dp2d.Y, d1v);
+        normale = d1u.Cross(d1v);
 
         global::Kerf.Engine.Intersection.Walking.IntSurf.MakeTransition(_previousP.TangentOnS(), tgrst, new Direction3D(normale), ref tLine, ref tArc);
     }

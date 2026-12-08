@@ -93,7 +93,7 @@ public class gp_Dir2dTests
         Direction2D aD1 = new(1.0, 0.0);
         Direction2D aD2 = new(0.0, 1.0);
         // D1.X*D2.Y - D1.Y*D2.X = 1*1 - 0*0 = 1
-        Assert.Equal(1.0, aD1.Crossed(aD2), global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(1.0, aD1.Cross(aD2), global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]

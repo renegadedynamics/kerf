@@ -22,7 +22,7 @@ public class GpOracleTests(ITestOutputHelper output)
             using var aN2 = Oracle.ToNative(aD2);
             using var aNRef = Oracle.ToNative(aRef);
             anOracle.Same(aN1.Angle(aN2), aD1.AngleTo(aD2), "Angle");
-            anOracle.Same(aN1.AngleWithRef(aN2, aNRef), aD1.AngleWithRef(aD2, aRef), "AngleWithRef");
+            anOracle.Same(aN1.AngleWithRef(aN2, aNRef), aD1.SignedAngleTo(aD2, aRef), "AngleWithRef");
         }
 
         anOracle.Report("gp_Dir angles");
@@ -63,7 +63,7 @@ public class GpOracleTests(ITestOutputHelper output)
             using var aNNewDir = Oracle.ToNative(aNewDir);
             aNSystem.SetDirection(aNNewDir);
             CoordinateSystem aChanged = aSystem.WithDirection(aNewDir);
-            anOracle.Same(aNSystem.Direct(), aChanged.IsDirect, "Direct");
+            anOracle.Same(aNSystem.Direct(), aChanged.IsRightHanded, "Direct");
             using (var aNX = aNSystem.XDirection())
             using (var aNY = aNSystem.YDirection())
             {
@@ -134,7 +134,7 @@ public class GpOracleTests(ITestOutputHelper output)
                 }
                 else
                 {
-                    anOracle.Same(aNPow, aT1.Powered(aPower), $"{aKind1} to the power {aPower}", 1e-10);
+                    anOracle.Same(aNPow, aT1.Power(aPower), $"{aKind1} to the power {aPower}", 1e-10);
                 }
                 anOracle.NotComparing = false;
             }
@@ -149,7 +149,7 @@ public class GpOracleTests(ITestOutputHelper output)
     // transformation applied |N| times (to the origin), native's read as recorded.
     private static void SamePowerOfScaled(Oracle theOracle, N.gp_Trsf theNative, in Transform3D theT, int thePower, string theWhat)
     {
-        Transform3D aPort = theT.Powered(thePower);
+        Transform3D aPort = theT.Power(thePower);
         Transform3D aStep = thePower > 0 ? theT : theT.Inverted();
         var aMoved = new Point3D();
         for (int k = 0; k < Math.Abs(thePower); k++)
@@ -271,7 +271,7 @@ public class GpOracleTests(ITestOutputHelper output)
                 using var aNFrom = Oracle.ToNative(aFrom);
                 using var aNTo = Oracle.ToNative(aTo);
                 aNative.SetTransformation(aNFrom, aNTo);
-                return (aNative, Transform3D.Transformation(aFrom, aTo), "transformation");
+                return (aNative, Transform3D.ChangeOfCoordinates(aFrom, aTo), "transformation");
             }
             case 7:
             {
@@ -279,7 +279,7 @@ public class GpOracleTests(ITestOutputHelper output)
                 using var aNFrom = Oracle.ToNative(aFrom);
                 using var aNTo = Oracle.ToNative(aTo);
                 aNative.SetDisplacement(aNFrom, aNTo);
-                return (aNative, Transform3D.Displacement(aFrom, aTo), "displacement");
+                return (aNative, Transform3D.MoveBetween(aFrom, aTo), "displacement");
             }
             default:
             {
@@ -295,7 +295,7 @@ public class GpOracleTests(ITestOutputHelper output)
                 }
 
                 aNative.SetValues(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11]);
-                return (aNative, Transform3D.Values(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11]), "values");
+                return (aNative, Transform3D.FromValues(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11]), "values");
             }
         }
     }

@@ -21,12 +21,12 @@ diagnostics, the same ids in the same order and the same numbers to the bit
 | Flipped | `sketching.flipped`, one issue for all the flips | warning |
 | Ambiguous | `sketching.ambiguous`, one issue for each pair of tangencies touching at one point (17E), and one for each set of constraints that only just hold together where curves touch (17F) | warning |
 | A side chosen | `sketching.side-chosen`, one for each distance met on a side nothing was drawn on (K4) | warning |
-| Another answer near | `sketching.other-answer-near`, with `SketchSolveOptions.OtherAnswerWithin` only, one at most (request 24) | warning |
+| Another answer near | `sketching.other-answer-near`, with `SketchSolveOptions.AlternativeSolutionDistance` only, one at most (request 24) | warning |
 | A line shrunk | `sketching.line-shrunk`, one for each line shrunk under a quarter of its drawn length to meet an angle drawn far from holding (K4) | warning |
 | Driven dimensions | `SketchSolution.DrivenValues` (17A's) | - |
 
 Every finding is one of Kerf's diagnostics (K4: Kerf.Sketching's own `SketchIssue` is gone). Warnings are in
-`Result.Diagnostics`; an error fails the solve, as `Result.Error`, after the warnings. `SketchSolution.Issues`, on a
+`Result.Diagnostics`; an error fails the solve, as `Result.Error`, after the warnings. `SketchSolution.Diagnostics`, on a
 success's solution or the one `TryGetInvalid` gives, is the same list in the same order, held with the solution. Every
 diagnostic's `Ids` (`Diagnostic.Ids`) lists the constraints and entities concerned, the most concerned first, so Swarf can
 colour them, and its `Values` carry the numbers a program needs (below): **nothing a program needs is only in the words**.
@@ -360,7 +360,7 @@ dependent by accident) remain judged to first order, as 17B left them. (17F test
 
 A sketch's equations can have answers close together: a hole 5.000001 mm from an edge's start and 5 mm from the edge has
 two, 0.006 mm apart, and a program following geometry step by step can step onto either with nothing said. Only within
-the tolerance does 17F's `sketching.ambiguous` see it. With **`SketchSolveOptions.OtherAnswerWithin`** set to a distance
+the tolerance does 17F's `sketching.ambiguous` see it. With **`SketchSolveOptions.AlternativeSolutionDistance`** set to a distance
 d (Swarf sets 0.01 mm), a success also says, `sketching.other-answer-near`, where the solve can't rule out another
 answer within d. **With the option off (0, the default), nothing is said about other answers beyond
 `sketching.ambiguous`.** It is not judged on a failure, nor with `Diagnose` false.

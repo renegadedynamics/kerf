@@ -10,7 +10,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -25,7 +25,7 @@ public class BRepPrimAPISweepTests
 {
     private const double Tol = 1e-9;
 
-    private static int Count(in Shape theS, ShapeType theType)
+    private static int Count(in Shape theS, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theS, theType, aMap);
@@ -87,7 +87,7 @@ public class BRepPrimAPISweepTests
         Vertex aV = new MakeVertex(new Point3D(1, 2, 3)).Vertex();
         var aMP = new ApiMakePrism(aV, new Vector3D(0, 3, 4));
         Shape aS = aMP.Shape();
-        Assert.Equal(ShapeType.Edge, aS.Type);
+        Assert.Equal(ShapeKind.Edge, aS.Type);
         Assert.Equal(5.0, MassPropertiesBuilder.LinearProperties(aS).Mass(), Tol);
         Assert.True(aMP.FirstShape().IsSame(aV));
         Assert.True(Tool.Pnt(ShapeCasts.Vertex(aMP.LastShape())).IsEqual(new Point3D(1, 5, 7), Tol));
@@ -99,17 +99,17 @@ public class BRepPrimAPISweepTests
     {
         Edge anE = new MakeEdge(new Point3D(0, 0, 0), new Point3D(2, 0, 0)).Edge();
         Shape aF = new ApiMakePrism(anE, new Vector3D(0, 0, 3)).Shape();
-        Assert.Equal(global::Kerf.Topology.ShapeType.Face, aF.Type);
+        Assert.Equal(global::Kerf.Topology.ShapeKind.Face, aF.Type);
         Assert.Equal(6.0, Area(aF), Tol);
         Assert.IsType<PlaneSurface>(Tool.Surface(ShapeCasts.Face(aF)));
-        Assert.Equal(4, Count(aF, ShapeType.Edge));
+        Assert.Equal(4, Count(aF, ShapeKind.Edge));
 
         Wire aW = Polygon(false, new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0), new Point3D(0, 1, 0));
         Shape aSh = new ApiMakePrism(aW, new Vector3D(0, 0, 2)).Shape();
-        Assert.Equal(ShapeType.Shell, aSh.Type);
-        Assert.Equal(3, Count(aSh, global::Kerf.Topology.ShapeType.Face));
-        Assert.Equal(10, Count(aSh, ShapeType.Edge));
-        Assert.Equal(8, Count(aSh, ShapeType.Vertex));
+        Assert.Equal(ShapeKind.Shell, aSh.Type);
+        Assert.Equal(3, Count(aSh, global::Kerf.Topology.ShapeKind.Face));
+        Assert.Equal(10, Count(aSh, ShapeKind.Edge));
+        Assert.Equal(8, Count(aSh, ShapeKind.Vertex));
         Assert.Equal(6.0, Area(aSh), Tol);
         Assert.False(aSh.ClosedFlag);
     }
@@ -120,10 +120,10 @@ public class BRepPrimAPISweepTests
         Face aF = Face(new Point3D(0, 0, 0), new Point3D(2, 0, 0), new Point3D(2, 1, 0), new Point3D(0, 1, 0));
         var aMP = new ApiMakePrism(aF, new Vector3D(0, 0, 3));
         Shape aS = aMP.Shape();
-        Assert.Equal(ShapeType.Solid, aS.Type);
-        Assert.Equal(6, Count(aS, global::Kerf.Topology.ShapeType.Face));
-        Assert.Equal(12, Count(aS, ShapeType.Edge));
-        Assert.Equal(8, Count(aS, ShapeType.Vertex));
+        Assert.Equal(ShapeKind.Solid, aS.Type);
+        Assert.Equal(6, Count(aS, global::Kerf.Topology.ShapeKind.Face));
+        Assert.Equal(12, Count(aS, ShapeKind.Edge));
+        Assert.Equal(8, Count(aS, ShapeKind.Vertex));
         Assert.Equal(6.0, Volume(aS), Tol);
         Assert.Equal(2 * (2 + 6 + 3), Area(aS), Tol);
         Assert.True(IsValid(aS));
@@ -143,10 +143,10 @@ public class BRepPrimAPISweepTests
 
         Shape aCyl = new ApiMakePrism(aDisk, new Vector3D(0, 0, 5)).Shape();
         Assert.Equal(Math.PI * 4 * 5, Volume(aCyl), 1e-9);
-        Assert.Equal(3, Count(aCyl, global::Kerf.Topology.ShapeType.Face));
-        Assert.Equal(3, Count(aCyl, ShapeType.Edge)); // two circles and the seam
+        Assert.Equal(3, Count(aCyl, global::Kerf.Topology.ShapeKind.Face));
+        Assert.Equal(3, Count(aCyl, ShapeKind.Edge)); // two circles and the seam
         bool aHasCylinder = false;
-        for (var anExp = new Explorer(aCyl, global::Kerf.Topology.ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aCyl, global::Kerf.Topology.ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aHasCylinder |= Tool.Surface(ShapeCasts.Face(anExp.Current())) is CylindricalSurface;
         }
@@ -155,7 +155,7 @@ public class BRepPrimAPISweepTests
 
         Shape anExtr = new ApiMakePrism(aDisk, new Vector3D(0, 0, 5), false, false).Shape();
         bool aHasExtrusion = false;
-        for (var anExp = new Explorer(anExtr, global::Kerf.Topology.ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(anExtr, global::Kerf.Topology.ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aHasExtrusion |= Tool.Surface(ShapeCasts.Face(anExp.Current())) is ExtrusionSurface;
         }
@@ -169,8 +169,8 @@ public class BRepPrimAPISweepTests
         // a shell of one face on a plane
         Shape aShell = new MakeShell(new PlaneSurface(new CoordinateSystem()), 0, 2, 0, 1).Shape();
         Shape aCS = new ApiMakePrism(aShell, new Vector3D(0, 0, 1)).Shape();
-        Assert.Equal(ShapeType.CompSolid, aCS.Type);
-        Assert.Equal(1, Count(aCS, ShapeType.Solid));
+        Assert.Equal(ShapeKind.CompositeSolid, aCS.Type);
+        Assert.Equal(1, Count(aCS, ShapeKind.Solid));
         Assert.Equal(2.0, Volume(aCS), Tol);
     }
 
@@ -180,17 +180,17 @@ public class BRepPrimAPISweepTests
         Face aF = UnitSquare();
         var aSemi = new ApiMakePrism(aF, new Direction3D(0, 0, 1), false);
         Shape aS = aSemi.Shape();
-        Assert.Equal(ShapeType.Solid, aS.Type);
-        Assert.Equal(5, Count(aS, global::Kerf.Topology.ShapeType.Face)); // the base and four half-infinite walls
+        Assert.Equal(ShapeKind.Solid, aS.Type);
+        Assert.Equal(5, Count(aS, global::Kerf.Topology.ShapeKind.Face)); // the base and four half-infinite walls
         Assert.True(aSemi.FirstShape().IsSame(aF));
-        Assert.True(aSemi.LastShape().IsNull);
+        Assert.True(aSemi.LastShape().IsDefault);
 
         var anInf = new ApiMakePrism(aF, new Direction3D(0, 0, 1), true);
         Shape anI = anInf.Shape();
-        Assert.Equal(4, Count(anI, global::Kerf.Topology.ShapeType.Face));
-        Assert.Equal(0, Count(anI, ShapeType.Vertex));
-        Assert.True(anInf.FirstShape().IsNull);
-        Assert.True(anInf.LastShape().IsNull);
+        Assert.Equal(4, Count(anI, global::Kerf.Topology.ShapeKind.Face));
+        Assert.Equal(0, Count(anI, ShapeKind.Vertex));
+        Assert.True(anInf.FirstShape().IsDefault);
+        Assert.True(anInf.LastShape().IsDefault);
     }
 
     [Fact]
@@ -213,34 +213,34 @@ public class BRepPrimAPISweepTests
         Assert.True(AllFrozen(aS));
 
         // the walls are planes, which need no pcurves: the result holds the face's own vertices and edges
-        for (var anExp = new Explorer(aF, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aF, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             Assert.True(Contains(aS, anExp.Current()));
             Assert.False(aMP.IsDeleted(anExp.Current()));
             Shape aGen = Assert.Single(aMP.Generated(anExp.Current()));
-            Assert.Equal(ShapeType.Edge, aGen.Type);
+            Assert.Equal(ShapeKind.Edge, aGen.Type);
             Assert.True(Contains(aS, aGen));
             Assert.True(aMP.FirstShape(anExp.Current()).IsSame(anExp.Current()));
         }
-        for (var anExp = new Explorer(aF, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aF, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.True(Contains(aS, anExp.Current()));
             Shape aFirst = aMP.FirstShape(anExp.Current());
-            Assert.Equal(ShapeType.Edge, aFirst.Type);
+            Assert.Equal(ShapeKind.Edge, aFirst.Type);
             Assert.True(Contains(aS, aFirst));
             Assert.True(Contains(aS, aMP.LastShape(anExp.Current())));
             Shape aWall = Assert.Single(aMP.Generated(anExp.Current()));
-            Assert.Equal(global::Kerf.Topology.ShapeType.Face, aWall.Type);
+            Assert.Equal(global::Kerf.Topology.ShapeKind.Face, aWall.Type);
             Assert.True(Contains(aS, aWall));
         }
         Shape aBottom = aMP.FirstShape();
-        Assert.Equal(global::Kerf.Topology.ShapeType.Face, aBottom.Type);
+        Assert.Equal(global::Kerf.Topology.ShapeKind.Face, aBottom.Type);
         Assert.True(Contains(aS, aBottom));
-        Assert.Equal(ShapeType.Solid, Assert.Single(aMP.Generated(aF)).Type);
+        Assert.Equal(ShapeKind.Solid, Assert.Single(aMP.Generated(aF)).Type);
 
         // a copy shares nothing with the base
         var aCopied = new ApiMakePrism(aF, new Vector3D(0, 0, 1), true);
-        for (var anExp = new Explorer(aF, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aF, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             Assert.False(Contains(aCopied.Shape(), anExp.Current()));
         }
@@ -277,7 +277,7 @@ public class BRepPrimAPISweepTests
         Assert.False(aBottom.IsSame(aDisk));
         Assert.True(aMP.FirstShape(aDisk).IsSame(aBottom));
         Assert.True(Contains(aS, aBottom));
-        Edge aCircle = ShapeCasts.Edge(new Explorer(aDisk, ShapeType.Edge).Current());
+        Edge aCircle = ShapeCasts.Edge(new Explorer(aDisk, ShapeKind.Edge).Current());
         Assert.False(Contains(aS, aCircle));
         Edge aCopy = ShapeCasts.Edge(aMP.FirstShape(aCircle));
         Assert.True(Contains(aS, aCopy));
@@ -298,7 +298,7 @@ public class BRepPrimAPISweepTests
         var aMP = new ApiMakePrism(aDisk, new Vector3D(0, 0, 1));
         Shape aS = aMP.Shape();
         Assert.True(aMP.FirstShape().IsSame(aDisk));
-        Edge aCircle = ShapeCasts.Edge(new Explorer(aDisk, ShapeType.Edge).Current());
+        Edge aCircle = ShapeCasts.Edge(new Explorer(aDisk, ShapeKind.Edge).Current());
         Assert.True(Contains(aS, aCircle));
         Face aWall = ShapeCasts.Face(Assert.Single(aMP.Generated(aCircle)));
         Assert.NotNull(Tool.CurveOnSurface(aCircle, aWall, out _, out _));
@@ -318,9 +318,9 @@ public class BRepPrimAPISweepTests
         Face aF = XZRectangle(1, 2, 0, 1);
         var aMR = new ApiMakeRevol(aF, OZ);
         Shape aS = aMR.Shape();
-        Assert.Equal(ShapeType.Solid, aS.Type);
+        Assert.Equal(ShapeKind.Solid, aS.Type);
         Assert.Equal(Math.PI * (4 - 1) * 1, Volume(aS), 1e-9); // Pappus
-        Assert.Equal(4, Count(aS, global::Kerf.Topology.ShapeType.Face));
+        Assert.Equal(4, Count(aS, global::Kerf.Topology.ShapeKind.Face));
         Assert.True(IsValid(aS));
         Assert.False(aMR.HasDegenerated);
         // whole turn: the first and last shapes are the generating face itself
@@ -329,7 +329,7 @@ public class BRepPrimAPISweepTests
         // half a turn: the two caps close it
         var aHalf = new ApiMakeRevol(aF, OZ, Math.PI);
         Assert.Equal(Math.PI * 3 / 2, Volume(aHalf.Shape()), 1e-9);
-        Assert.Equal(6, Count(aHalf.Shape(), global::Kerf.Topology.ShapeType.Face));
+        Assert.Equal(6, Count(aHalf.Shape(), global::Kerf.Topology.ShapeKind.Face));
         Assert.True(IsValid(aHalf.Shape()));
 
         // a negative angle turns the other way, the same volume
@@ -344,13 +344,13 @@ public class BRepPrimAPISweepTests
         var aMR = new ApiMakeRevol(aF, OZ);
         Shape aS = aMR.Shape();
         Assert.Equal(Math.PI * 2, Volume(aS), 1e-9);
-        Assert.Equal(3, Count(aS, global::Kerf.Topology.ShapeType.Face)); // the edge on the axis generates nothing
+        Assert.Equal(3, Count(aS, global::Kerf.Topology.ShapeKind.Face)); // the edge on the axis generates nothing
         Assert.True(IsValid(aS));
 
         // a quarter: two planar caps
         var aQ = new ApiMakeRevol(aF, OZ, Math.PI / 2);
         Assert.Equal(Math.PI / 2, Volume(aQ.Shape()), 1e-9);
-        Assert.Equal(5, Count(aQ.Shape(), global::Kerf.Topology.ShapeType.Face));
+        Assert.Equal(5, Count(aQ.Shape(), global::Kerf.Topology.ShapeKind.Face));
         Assert.True(IsValid(aQ.Shape()));
     }
 
@@ -387,7 +387,7 @@ public class BRepPrimAPISweepTests
         Shape aS = new ApiMakeRevol(aDisk, OZ).Shape();
         Assert.Equal(2 * Math.PI * Math.PI * 3 * 1, Volume(aS), 1e-6);
         bool aHasTorus = false;
-        for (var anExp = new Explorer(aS, global::Kerf.Topology.ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aS, global::Kerf.Topology.ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aHasTorus |= Tool.Surface(ShapeCasts.Face(anExp.Current())) is ToroidalSurface;
         }
@@ -400,25 +400,25 @@ public class BRepPrimAPISweepTests
     {
         Vertex aV = new MakeVertex(new Point3D(2, 0, 1)).Vertex();
         Shape aCircle = new ApiMakeRevol(aV, OZ).Shape();
-        Assert.Equal(ShapeType.Edge, aCircle.Type);
+        Assert.Equal(ShapeKind.Edge, aCircle.Type);
         Assert.Equal(4 * Math.PI, MassPropertiesBuilder.LinearProperties(aCircle).Mass(), 1e-9);
 
         Edge anE = new MakeEdge(new Point3D(1, 0, 0), new Point3D(1, 0, 2)).Edge();
         var aMR = new ApiMakeRevol(anE, OZ, Math.PI);
         Shape aF = aMR.Shape();
-        Assert.Equal(global::Kerf.Topology.ShapeType.Face, aF.Type);
+        Assert.Equal(global::Kerf.Topology.ShapeKind.Face, aF.Type);
         Assert.Equal(2 * Math.PI, Area(aF), 1e-9);
         Assert.IsType<CylindricalSurface>(Tool.Surface(ShapeCasts.Face(aF)));
         Exploration.Vertices(anE, out Vertex aV1, out Vertex _);
         Shape anArc = Assert.Single(aMR.Generated(aV1));
-        Assert.Equal(ShapeType.Edge, anArc.Type);
+        Assert.Equal(ShapeKind.Edge, anArc.Type);
         // the edge gets a pcurve on the cylinder: the result holds a changed copy of the frozen edge
         Shape aFirst = aMR.FirstShape();
-        Assert.Equal(ShapeType.Edge, aFirst.Type);
+        Assert.Equal(ShapeKind.Edge, aFirst.Type);
         Assert.False(aFirst.IsSame(anE));
         Assert.True(Contains(aF, aFirst));
         Assert.True(aMR.FirstShape(anE).IsSame(aFirst));
-        Assert.Equal(ShapeType.Edge, aMR.LastShape().Type);
+        Assert.Equal(ShapeKind.Edge, aMR.LastShape().Type);
         Assert.False(aMR.LastShape().IsSame(aFirst));
     }
 
@@ -441,16 +441,16 @@ public class BRepPrimAPISweepTests
         aSnap.AssertUnchanged(aF);
         Assert.True(AllFrozen(aS));
         Assert.True(IsValid(aS));
-        for (var anExp = new Explorer(aF, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aF, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.False(aMR.IsDeleted(anExp.Current()));
             Shape aGen = Assert.Single(aMR.Generated(anExp.Current()));
-            Assert.Equal(global::Kerf.Topology.ShapeType.Face, aGen.Type);
+            Assert.Equal(global::Kerf.Topology.ShapeKind.Face, aGen.Type);
             Assert.True(Contains(aS, aGen));
             Assert.True(Contains(aS, aMR.FirstShape(anExp.Current())));
             Assert.True(Contains(aS, aMR.LastShape(anExp.Current())));
         }
-        for (var anExp = new Explorer(aF, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aF, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             Assert.True(Contains(aS, anExp.Current())); // unchanged: the face's own
         }

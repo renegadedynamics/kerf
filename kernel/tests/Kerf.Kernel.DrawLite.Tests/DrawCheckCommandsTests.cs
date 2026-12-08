@@ -84,8 +84,8 @@ public class DrawCheckCommandsTests
                      + "WIRE\t:  1 Items -> compound named r_w\n"
                      + "FACE\t:  1 Items -> compound named r_f\n",
                      i.Eval("checkshape s r"));
-        Assert.Equal(ShapeType.Compound, i.GetShape("r_w").Type);
-        Assert.Equal(ShapeType.Face, new Iterator(i.GetShape("r_f")).Value().Type);
+        Assert.Equal(ShapeKind.Compound, i.GetShape("r_w").Type);
+        Assert.Equal(ShapeKind.Face, new Iterator(i.GetShape("r_f")).Value().Type);
         Assert.Equal("0", i.Eval("isdraw faulty_1"));
     }
 
@@ -185,7 +185,7 @@ public class DrawCheckCommandsTests
         Assert.Equal("Void box.\n", i.Eval("bounding c"));
         Assert.Equal("Void box.\n", i.Eval("bounding c -obb"));
         Assert.Equal("Void box.\n", i.Eval("bounding c -shape b"));
-        Assert.True(i.GetShape("b").IsNull);
+        Assert.True(i.GetShape("b").IsDefault);
     }
 
     [Fact]

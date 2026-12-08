@@ -141,9 +141,9 @@ public enum Severity { Warning, Error }
 
 public readonly record struct DiagnosticCode(string Value)   // well-known codes as static properties per area
 {
-    public static DiagnosticCode InvalidInput { get; }       // "input.invalid"
-    public static DiagnosticCode NotConverged { get; }       // "numerics.not-converged"
-    public static DiagnosticCode Cancelled { get; }          // "operation.cancelled"
+    public static DiagnosticCode InvalidInput { get; }       // "kerf.invalid-input"
+    public static DiagnosticCode NotConverged { get; }       // "kerf.not-converged"
+    public static DiagnosticCode Cancelled { get; }          // "kerf.canceled"
 }
 ```
 
@@ -192,16 +192,16 @@ made: `IsSuccess` is false, `Value` throws and the combinators don't pass it on,
 wants it asks.
 
 ```csharp
-Result<Built<Shape>> rounded = box.Fillet(box.AllEdges(), 11);
-if (rounded.TryGetInvalid(out Built<Shape>? invalid))
-    Show(invalid.Shape, rounded.Error!.Message);   // result.invalid: "The fillet's result isn't valid: Unorientable shape (and 1 more kind of fault)."
+Result<ShapeWithHistory<Shape>> rounded = box.Fillet(box.AllEdges(), 11);
+if (rounded.TryGetInvalid(out ShapeWithHistory<Shape>? invalid))
+    Show(invalid.Shape, rounded.Error!.Message);   // kerf.invalid-result: "The fillet's result isn't valid: Unorientable shape (and 1 more kind of fault)."
 ```
 
 The check is `Validate`'s, and `Error.Shapes` names the faulty sub-shapes. **Which operations check:**
 
 | Operations | Check | To leave it out |
 |---|---|---|
-| Booleans, `Fillet`, `Chamfer`, `Offset`, `Thicken`, `ThickSolid`, `Hollow`, `Offset2D`, `Sweep`, `Loft`, `ExtrudeUntil`, `Fill`, `Unify`, `Sew`, `FixWireframe`, `ConvertToBSpline`, `ApproximateBSplines` | The result | Their options' `CheckResult = false` |
+| Booleans, `Fillet`, `Chamfer`, `Offset`, `Thicken`, `ThickSolid`, `Hollow`, `Offset2D`, `Sweep`, `Loft`, `ExtrudeUntil`, `Fill`, `Simplify`, `Sew`, `FixWireframe`, `ConvertToBSpline`, `ApproximateBSplines` | The result | Their options' `CheckResult = false` |
 | `Fix` | The result, as it always did; it was a warning | `FixOptions.CheckResult = false` |
 | `Fillet2D`, `Chamfer2D`, `FixFace`, `Face.FromWire`, `FromWires`, `WithHoles`, `Solid.FromShells`, `Face.FromSurface` with a boundary | The result | The parameter `checkResult: false` |
 | `Extrude` | **The profile**, the only way an extrusion came out invalid, and then the result if the profile isn't valid | `ExtrudeOptions.CheckResult = false` |
@@ -215,16 +215,16 @@ doesn't check either, and an invalid shape read from one is caught by the next o
 
 ### 2.1 Shape results carry their history
 
-Operations that make shapes return `Result<Built<TShape>>`. `Built` converts to its shape, so the common case stays
+Operations that make shapes return `Result<ShapeWithHistory<TShape>>`. `ShapeWithHistory` converts to its shape, so the common case stays
 short, and history (which the modelling layer uses for its `Select.LAST` and to name new faces) is there when wanted.
 
 ```csharp
-public sealed record Built<TShape>(TShape Shape, ShapeHistory History) where TShape : struct, IShape<TShape>
+public sealed record ShapeWithHistory<TShape>(TShape Shape, ShapeHistory History) where TShape : struct, IShape<TShape>
 {
-    public static implicit operator TShape(Built<TShape> built);
+    public static implicit operator TShape(ShapeWithHistory<TShape> built);
 }
 
-Solid part = BooleanOperations.Cut(block, hole).Value;       // Built<Solid> converts to Solid
+Solid part = BooleanOperations.Cut(block, hole).Value;       // ShapeWithHistory<Solid> converts to Solid
 var cut = BooleanOperations.Cut(block, hole);
 if (!cut.IsSuccess) return cut.Error!.Message;
 IReadOnlyList<Shape> newFaces = cut.Value.History.Generated(holeFace);
@@ -246,7 +246,7 @@ IReadOnlyList<Shape> newFaces = cut.Value.History.Generated(holeFace);
 - **Progress** reports a fraction from 0 to 1. Inside, the engine keeps `Message_ProgressRange`; one adapter makes a
   range from `(IProgress<double>?, CancellationToken)`, and the range's `UserBreak` becomes
   `cancellationToken.ThrowIfCancellationRequested()`.
-- **Tolerances:** OCCT's `Precision` becomes `Kerf.Geometry.Tolerances` (`Confusion` 1e-7, `Angular` 1e-12,
+- **Tolerances:** OCCT's `Precision` becomes `Kerf.Geometry.Tolerances` (`Linear` 1e-7, `Angular` 1e-12,
   `Parametric`, `Approximation`); options take a `Tolerance` where OCCT takes one.
 
 ```csharp
@@ -254,7 +254,7 @@ public sealed record BooleanOptions
 {
     public static BooleanOptions Default { get; } = new();
     public double FuzzyValue { get; init; }
-    public GlueMode Glue { get; init; } = GlueMode.Off;
+    public CoincidentFaces Glue { get; init; } = CoincidentFaces.None;
     public bool Parallel { get; init; } = true;
 }
 
@@ -276,7 +276,7 @@ uses them everywhere, so a second set of values would mean a conversion at every
 | `gp_Ax3` | `CoordinateSystem` | | `Bnd_Box`, `Bnd_OBB` (classes) | `BoundingBox`, `OrientedBox` (new structs) |
 
 - **Engine, not public:** `gp_XYZ`/`gp_XY` (the coordinates inside points and vectors), `gp_Quaternion` (its name is
-  System.Numerics's; rotations are `Transform3D.Rotation(…)` and `GetEulerAngles(…)`), the interpolators, `gp_Mat2d`.
+  System.Numerics's; rotations are `Transform3D.Rotation(…)` and `ToEulerAngles(…)`), the interpolators, `gp_Mat2d`.
 - **Members:** `X`, `Y`, `Z` properties; `DistanceTo`, `AngleTo`; operators (`point + vector`, `point - point`,
   `transform * point`); `WithX(…)`; constants as static properties (`Point3D.Origin`, `Direction3D.Z`,
   `Frame3D.World`) in place of the `gp` class; exact `==`, and tolerant `IsEqual(other, tolerance)`.
@@ -298,13 +298,13 @@ namespace Kerf.Topology;
 
 public interface IShape<TSelf> where TSelf : struct, IShape<TSelf>
 {
-    static abstract ShapeType Type { get; }
+    static abstract ShapeKind Type { get; }
     Shape AsShape();
 }
 
 public readonly struct Shape : IEquatable<Shape>
 {
-    public ShapeType Type { get; }
+    public ShapeKind Type { get; }
     public Orientation Orientation { get; }
     public Placement Placement { get; }
     public bool IsNull { get; }                       // default(Shape)
@@ -314,7 +314,7 @@ public readonly struct Shape : IEquatable<Shape>
     public TShape As<TShape>() where TShape : struct, IShape<TShape>;   // InvalidCastException on the wrong type
 }
 
-public readonly struct Edge : IShape<Edge>, IEquatable<Edge>       // and Vertex, Wire, Face, Shell, Solid, CompSolid, Compound
+public readonly struct Edge : IShape<Edge>, IEquatable<Edge>       // and Vertex, Wire, Face, Shell, Solid, CompositeSolid, Compound
 {
     public static implicit operator Shape(Edge edge);
     public static explicit operator Edge(Shape shape);               // throws on the wrong type
@@ -322,7 +322,7 @@ public readonly struct Edge : IShape<Edge>, IEquatable<Edge>       // and Vertex
 ```
 
 - A typed sub-shape converts to `Shape` implicitly, and back explicitly or with `TryAs`; pattern matching works on
-  `shape.Type`. Generic traversal (`shape.Explore<Face>()`) uses `IShape<T>`'s static `Type`.
+  `shape.Type`. Generic traversal (`shape.SubShapes<Face>()`) uses `IShape<T>`'s static `Type`.
 - **Comparers:** `ShapeComparer.Same` and `ShapeComparer.Equal` (`IEqualityComparer<Shape>`), for dictionaries and sets;
   OCCTNET0002's rule (name the comparer) stays.
 - **Published shapes are immutable.** Nothing in the public API changes one; operations return new shapes that share
@@ -338,7 +338,7 @@ public readonly struct Edge : IShape<Edge>, IEquatable<Edge>       // and Vertex
 
 ## 6. Collections
 
-- **0-based everywhere public** (a B-spline's first pole is `Poles[0]`).
+- **0-based everywhere public** (a B-spline's first control point is `ControlPoints[0]`).
 - **Returns:** `ReadOnlySpan<T>` for numbers and small values the object owns (poles, knots, weights, mesh nodes), or
   `ReadOnlyMemory<T>` where the caller may keep it; `ImmutableArray<T>` for results built per call (the faces of a
   shape, a projection's solutions); `IReadOnlyList<T>`, `IReadOnlyDictionary`, `IReadOnlySet` where a type is lazy or
@@ -356,7 +356,7 @@ Every OCCT type the modelling layer uses has a public replacement in its area's 
 | Today (reached by `UnsafeAccessor`) | Public replacement |
 |---|---|
 | `TopoDS_TShape.FreezeGraph` | Not needed: every shape the public API returns is published |
-| `TopoDS_Builder` constructor, `MakeWire/Shell/Solid/CompSolid/Compound`, `Add` | `Compound.Create(shapes)`, `Wire.Create(edges)`, `Shell.Create(faces)`, `Solid.Create(shells)`, `CompSolid.Create(solids)`: raw assembly, unchecked (topology.md) |
+| `TopoDS_Builder` constructor, `MakeWire/Shell/Solid/CompositeSolid/Compound`, `Add` | `Compound.Create(shapes)`, `Wire.Create(edges)`, `Shell.Create(faces)`, `Solid.Create(shells)`, `CompositeSolid.Create(solids)`: raw assembly, unchecked (topology.md) |
 | `TopoDS_Builder.Remove` | `shape.WithChildren(…)`, `shape.WithoutChild(child)` |
 | `BRepTools_History`'s three maps | `ShapeHistory`'s read API (`Entries`, `Modified`, `Generated`, `IsRemoved`) and `ShapeHistory.Compose` |
 | `BRep_Builder` constructor and `MakeFace(face, triangulation)` | `Face.FromMesh(FaceMesh)` (meshing.md) |
@@ -427,7 +427,7 @@ Bento's 3D models extension uses only the modelling layer. What it needs from th
 *Unit 10L1, 3 November 2026: decisions 1514 to 1521; the maps it applied are [kerf-10l1.map](kerf-10l1.map).*
 
 **Public now:** the shared types (sections 2 to 6: `Interval`, `Tolerances`, `BoundingBox`, the derivative and
-curve/surface point records, `Grid<T>`, `ShapeHistory`, `Built<T>`), the gp values in their reshaped form, the curves
+curve/surface point records, `Grid<T>`, `ShapeHistory`, `ShapeWithHistory<T>`), the gp values in their reshaped form, the curves
 and surfaces of `Kerf.Geometry` (sealed; evaluation, ranges, kinds, 0-based poles and knots, constructors from spans and
 grids), and topology (`Shape`, the typed shapes, `IShape<T>`, casts, traversal, raw assembly, `Placement` compared by
 value, `ShapeComparer`, `ShapeGraph`, `EdgeCurve`, `FaceSurface`). Nothing in their public signatures is an engine type
@@ -436,7 +436,7 @@ value, `ShapeComparer`, `ShapeGraph`, `EdgeCurve`, `FaceSurface`). Nothing in th
 Where the implementation departs from sections 4 to 6 and geometry.md/topology.md:
 - `Direction3D.UnitX`, `UnitY`, `UnitZ` (and `Vector3D`'s), not `Direction3D.X`: `X` is the component.
 - Poles, knots and weights are `IReadOnlyList<T>` (10G) and the surfaces' `Grid<T>`, not spans: callers use LINQ on them.
-- `Explore<T>()` is an instance method of each shape type; the other traversal members are C# 14 extension members.
+- `SubShapes<T>()` is an instance method of each shape type; the other traversal members are C# 14 extension members.
 - Shapes keep comparing placements by identity (`IsSame`, `==`, `ShapeComparer`); only `Placement` itself compares by
   value (decision 1518).
 - `EdgeCurve` and `FaceSurface` cache, so they are one per thread.
@@ -445,7 +445,7 @@ Where the implementation departs from sections 4 to 6 and geometry.md/topology.m
 - **Geometry's operations** (geometry.md's extension members): `TrimmedCurve3D.ArcThrough`/`Arc`/`Segment`,
   `BSplineCurve3D.Interpolate`/`Approximate`/`Join`, `BSplineSurface.Approximate`, `ToBSpline`, `ToCurve2D`/`ToCurve3D`,
   `Project`/`TryProjectNearest`, `Intersect`, `Tangents2D`, `Surface.TryGetPlane`; the options records they take; and
-  0-based `WithPole`/`WithWeight`/`WithKnot` copies of the splines (OCCT's 1-based ones are internal).
+  0-based `WithControlPoint`/`WithWeight`/`WithKnot` copies of the splines (OCCT's 1-based ones are internal).
 - **Topology's remainder:** `WireCurve`, `Face.TryGetMesh`/`Face.FromMesh` (with meshing's `ShapeMesh`), `EdgeCurve`'s
   `Length`, `ParameterAtLength` and `Discretize` and `FaceSurface`'s `Curvature`, `Parameters` and `Classify` (with
   measurement and healing).
@@ -461,15 +461,15 @@ Where the implementation departs from sections 4 to 6 and geometry.md/topology.m
 *Unit 10L2, 4 November 2026: decisions 1523 to 1531; the map it applied is [kerf-10l2.map](kerf-10l2.map).*
 
 **Public now** (ModelingAlgorithms; each operation on `EngineOperation.Run` or, for values, a guarded call, with
-`Built<T>` and its `ShapeHistory`, the engine's statuses and alerts as diagnostics, and cancellation as
+`ShapeWithHistory<T>` and its `ShapeHistory`, the engine's statuses and alerts as diagnostics, and cancellation as
 `OperationCanceledException`):
 - **Geometry's operations,** `Kerf.Geometry.GeometryOperations` (one class, as section 3 says, not geometry.md's
-  separate names): `TrimmedCurve3D.ArcThrough`, `ArcTangent`, `Arc` (circle, ellipse, hyperbola, parabola) and
+  separate names): `TrimmedCurve3D.ArcThrough`, `ArcFromTangent`, `Arc` (circle, ellipse, hyperbola, parabola) and
   `Segment`; `BSplineCurve3D.Interpolate`, `Approximate` and `Join`; `BSplineSurface.Approximate`; `curve.ToBSpline`,
   `ToCurve2D`, `curve2d.ToCurve3D`; `Project` and `TryProjectNearest` for curves and surfaces; `Intersect` (curve and
   surface, two surfaces, two 2D curves); `surface.TryGetPlane`; with `InterpolationOptions`, `ApproximationOptions`
   (curves and surfaces both), `ConversionOptions`, `CurveSurfaceHit` and `CurveCurveHit2D`. The splines' 0-based
-  `WithPole`, `WithWeight` and `WithKnot` (OCCT's 1-based copies are `WithPoleOneBased`…, internal).
+  `WithControlPoint`, `WithWeight` and `WithKnot` (OCCT's 1-based copies are `WithPoleOneBased`…, internal).
 - **Construction,** `Kerf.Construction`: `Primitives` (`Solid.Box`, `Cylinder`, `Cone`, `Sphere`, `Torus`, `Wedge`,
   `HalfSpace`, each with and without a frame), `Sweeps` (`Extrude`, `Revolve` as extension members of any shape;
   `Sweep`, `Loft`, `Ruled`), `ShapeFactory` (`Vertex.At`, `Edge.Line`/`FromCurve`/`Circle`/`Arc`,
@@ -477,14 +477,14 @@ Where the implementation departs from sections 4 to 6 and geometry.md/topology.m
   `Shell.FromSurface`, `Solid.FromShells`, `shape.TryFindSurface`), `ShapeTransforms` (`Transformed`, `Mirrored`,
   `Scaled`) and `ShapeProjections.Project` (not `Projections`, the engine's `GeomAPI`); `SphereOptions`,
   `TorusOptions`, `WedgeOptions`, `ExtrudeOptions`, `SweepOptions`, `SweepFrame`, `LoftOptions`, `TransitionMode`.
-- **Booleans,** `Kerf.Booleans`: `BooleanOperations.Fuse`, `Cut`, `Common`, `Section` (two shapes, as extension
-  members of any shape types, or lists), `FuseAll`, `Split`, `Partition`; `BooleanOptions`, `GlueMode`.
+- **Booleans,** `Kerf.Booleans`: `BooleanOperations.Fuse`, `Cut`, `Intersect`, `Section` (two shapes, as extension
+  members of any shape types, or lists), `FuseAll`, `Split`, `Partition`; `BooleanOptions`, `CoincidentFaces`.
 - **Fillets,** `Kerf.Fillets`: `FilletOperations.Fillet`, `Chamfer` (by edges and a size, or per-edge specs),
-  `Fillet2D`, `Chamfer2D`; `FilletSpec`, `ChamferSpec`, `FilletOptions`, `FilletTolerances`, `ChamferOptions`,
-  `ChamferMode`, `FilletShape`.
+  `Fillet2D`, `Chamfer2D`; `EdgeFillet`, `EdgeChamfer`, `FilletOptions`, `FilletTolerances`, `ChamferOptions`,
+  `ChamferMode`, `FilletSurfaceForm`.
 - **Offsets and features,** `Kerf.Offsets` and `Kerf.Features`: `OffsetOperations.Offset`, `Thicken`, `Offset2D`,
   `solid.Hollow`; `FeatureOperations.Draft`, `ExtrudeUntil`, `SplitFaces`; `OffsetOptions`, `Offset2DOptions`,
-  `ExtrudeUntilOptions`, `ExtrudeLimit` (not `Until`, the modelling layer's name). `OffsetMode` was public up to 0.9.0 and is
+  `ExtrudeUntilOptions`, `ExtrudeExtent` (not `Until`, the modelling layer's name). `OffsetMode` was public up to 0.9.0 and is
   the engine's again: only the skin is built, so the options offer no mode (nor OCCT's self-intersection flag,
   which it never used).
 
@@ -497,12 +497,12 @@ offered.
 **Left** (for 10L3 or later; unit 10L5 marks what it did):
 - **Done (10L5):** `Revolve` runs without copy, sharing the profile; its history answers for the edges a whole turn
   leaves out, which OCCT's calls deleted (decision 1558, replacing 1526).
-- **Done (10L5):** `Surfaces.Fill` (`BRepOffsetAPI_MakeFilling`; `FillBoundary`, `FillOptions`) and `Sweeps.Helix`
+- **Done (10L5):** `Surfaces.Fill` (`BRepOffsetAPI_MakeFilling`; `FillConstraint`, `FillOptions`) and `Sweeps.Helix`
   (`HelixBRep_BuilderHelix`; `HelixOptions`), decision 1559.
 - **Done (10L5):** an extrusion's and a revolution's caps in their histories (OCCT's `FirstShape`/`LastShape`): the
   bottom one modified from the profile's sub-shape where the sweep rebuilt it, the top one generated (decision 1560).
 - **Done (10L5):** `Tangents2D` (`Lines`, `Circles` by two targets and a radius or by three targets,
-  `CirclesCentredAt`; `TangentTarget2D`, `Tangency`, `TangentCircle2D`, `TangentLine2D`, `TangentContact2D`), over
+  `CirclesCenteredAt`; `TangentTarget2D`, `Tangency`, `TangentCircle2D`, `TangentLine2D`, `TangentContact2D`), over
   Geom2dGcc after 10K4's fixes (decision 1564).
 - **Done (10L5):** the engine types of these areas that something public showed are internal but for the modelling
   layer's (decision 1563, and section 12).
@@ -517,22 +517,22 @@ offered.
 records with `Default`, `Result`s for expected failures, `ArgumentException` for a null shape):
 - **`Kerf.Measurement`** (ModelingAlgorithms): `MeasureOperations` (`Volume`, `Area`, `Length`, `MassProperties`,
   `BoundingBox`, `OrientedBox`, `Distance`, `Intersect`, and `Classify` on solids), `MassOptions`, `MassProperties`,
-  `Dimension`, `DistanceOptions`, `DistanceResult`, `DistanceSolution`, `SupportKind`, `LineHit`; and
+  `Dimension`, `DistanceOptions`, `DistanceResult`, `DistanceSolution`, `ClosestFeatureKind`, `LineHit`; and
   `Kerf.Geometry.OrientedBox` (Foundation).
-- **`Kerf.Healing`**: `HealingOperations` (`Validate`, `Fix`, `Sew`, `Unify`, `MakeSolid`, `FixWireframe`,
-  `ConvertToBSpline`, `ConnectEdges`, `FreeBoundaries`), `ValidationOptions`, `ValidationReport`, `ShapeProblem`,
-  `FixOptions`, `SewOptions`, `UnifyOptions`, `BSplineConversionOptions`.
-- **`Kerf.Meshing`**: `Mesher.Mesh` → `ShapeMesh` (`Positions`, `Normals`, `Triangles`, `EdgePoints`, `Faces`,
-  `Edges`), `FaceMesh` (per-face ranges, `Kind`, `GetNodes()` in double precision, `GetSurfaceParameters()`),
+- **`Kerf.Healing`**: `HealingOperations` (`Validate`, `Fix`, `Sew`, `Simplify`, `MakeSolid`, `FixWireframe`,
+  `ConvertToBSpline`, `ConnectEdges`, `OpenBoundaries`), `ValidationOptions`, `ValidationReport`, `ShapeProblem`,
+  `FixOptions`, `SewOptions`, `SimplifyOptions`, `BSplineConversionOptions`.
+- **`Kerf.Meshing`**: `Mesher.Mesh` → `ShapeMesh` (`Positions`, `Normals`, `Triangles`, `EdgePositions`, `Faces`,
+  `Edges`), `FaceMesh` (per-face ranges, `Kind`, `ToNodeArray()` in double precision, `ToSurfaceParameterArray()`),
   `EdgePolyline`, `MeshOptions`. The mesher meshes in its own working overlay and reads the meshes out before dropping
   it unfinished (decision 1444's route): the shape is never written and no meshed copy is assembled.
 - **`Kerf.Exchange`** (DataExchange, BREP included): `Step`, `Stl`, `Gltf`, `ThreeMf`, `Obj`, `Brep`, `ModelNode`,
-  `ReadLimits`, `LengthUnit`, `StepPrecision` and the options records; and the root `Kerf.Color` (Foundation), sRGB.
+  `ReadLimits`, `LengthUnit`, `StepUncertainty` and the options records; and the root `Kerf.Color` (Foundation), sRGB.
 
 Where the implementation departs from measurement.md, healing.md, meshing.md and exchange.md (decisions 1533 to 1537):
-- `Length` counts an edge once per face it bounds, as OCCT; `MassOptions.SkipShared` counts it once.
+- `Length` counts an edge once per face it bounds, as OCCT; `MassOptions.CountSharedSubShapesOnce` counts it once.
 - `FixOptions`' modes are `bool?` (null: OCCT decides, its -1), and its tolerances default to OCCT's (all 1e-7).
-- `ConnectEdges` and `FreeBoundaries` return wires, not results: they can't fail.
+- `ConnectEdges` and `OpenBoundaries` return wires, not results: they can't fail.
 - `ShapeMesh.Triangles` index each face's own nodes (one buffer, no copy); `FaceMesh.FirstNode` offsets them. No
   `Triangle` record (the engine has the name; the buffers are int triples). Double nodes are computed on demand.
 - **Faces hold no meshes in the public API** (question 59): no `Face.FromMesh` or `Face.TryGetMesh`. A mesh read from
@@ -552,7 +552,7 @@ WebAssembly sample, and `Transient` by NCollection (10J's); none by a test, Draw
   finishes each triangulation (deflection, parameters) before attaching it, frozen. The engine's own meshing
   (Draw-lite, HLR, the mesh writers' meshing) still stores meshes on faces, frozen.
 - **Done (10L5):** `StepReadOptions.Heal`, `StepWriteOptions.Schema` (`StepSchema`), the `Triangle` record
-  (`FaceMesh.GetTriangles()`, `ShapeMesh.GetTriangles()`) and `Fix`'s `healing.not-fixed` warning (decision 1562).
+  (`FaceMesh.ToTriangleArray()`, `ShapeMesh.ToTriangleArray()`) and `Fix`'s `healing.not-fixed` warning (decision 1562).
 - The modelling layer's STL and glTF readers (they give faces holding triangles) and BREP import stay on its glue
   until 10M.
 - Images (the hidden-line API, SVG, the PNG renderer) are a later unit's, on `ShapeMesh`.
@@ -587,9 +587,9 @@ same on every machine (decision 1556). No engine type changed, and none became i
 layer's public API shows no engine type (section 7's table is done). Its modelling tests keep `InternalsVisibleTo` to
 check the layer against the engine itself (4 files).
 
-**Public now,** for it, each in its area's page: `Tangents2D.CirclesCentredOn` and `LinesAtAngle`, a target's range
+**Public now,** for it, each in its area's page: `Tangents2D.CirclesCenteredOn` and `LinesAtAngle`, a target's range
 (geometry.md); `Curve2D.Project`, `Curve3D.IsPlanar`, `LengthBetween`, `ParameterAtLength`, `Frames`; `WireCurve`,
-`EdgeCurve`'s lengths, discretisation and continuity, `FaceSurface.TryGetCurvature` (topology.md); `Wire.Connect`,
+`EdgeCurve`'s lengths, discretisation and continuity, `FaceSurface.TryGetCurvature` (topology.md); `Wire.FromEdgesInAnyOrder`,
 `Face.FromWires`, holes on faces, `WithCurves3D`, `Edge.FromCurve(…, computeCurve3D)`, `Solid.HalfSpace(Shell…)`,
 `Transformed(…, copyGeometry)`, `Revolve(…, copyProfile)`, edges projected (construction.md);
 `BooleanOptions.SectionCurvesOnFaces` (booleans.md); `FixFace`, `FixWireframe`, `MisorientedEdges`,
@@ -611,7 +611,7 @@ throwing what `Value` throws; unit 10M3 replaced both with the plain form return
 the layer's own codes beside the kernel's ([diagnostics.md](diagnostics.md), "The
 modelling layer"); long parameter lists are options records with `XxxOptions? options = null`, nested in
 `Kerf.Modeling.Operations` since the kernel's records have the same names (`ExtrudeOptions`, `SweepOptions`,
-`OffsetOptions`); misuse throws .NET's argument exceptions. Section 2.1's `Built<T>` isn't used: the layer's shapes
+`OffsetOptions`); misuse throws .NET's argument exceptions. Section 2.1's `ShapeWithHistory<T>` isn't used: the layer's shapes
 carry their own history. modeling/docs/design.md, "The .NET API (unit 10M2)", has the rest.
 
 ## 16. Implemented: unit 10M3, expected failures are results
@@ -622,7 +622,7 @@ carry their own history. modeling/docs/design.md, "The .NET API (unit 10M2)", ha
   `Result<T>` gained `Match`, `Select` and `SelectMany`; `Result` gained `Match`.
 - **The modelling layer:** the operations that can fail as a caller should expect return `Result<T>`: `Operations`'
   `Fillet`, `Chamfer`, `Extrude`, `Loft`, `Revolve`, `Sweep`, `Offset`, `Thicken` and `Draft`, the algebra's `Add`,
-  `Subtract` and `Common` on Part, Sketch and Curve, and `Importers`' `ImportBrep`, `ImportStep`, `ImportStl` and
+  `Subtract` and `Intersect` on Part, Sketch and Curve, and `Importers`' `ImportBrep`, `ImportStep`, `ImportStl` and
   `ImportGltf`. Their `Try` twins went. The operators (`+ - &`), the objects' constructors (`new Box(…)`) and the
   topological shapes' own methods (`solid.Fillet(…)`, `Solid.Sweep(…)`) can't or don't return results: they are the
   shorthand for inputs known to work, and a failure there throws `InvalidOperationException` with the same message.

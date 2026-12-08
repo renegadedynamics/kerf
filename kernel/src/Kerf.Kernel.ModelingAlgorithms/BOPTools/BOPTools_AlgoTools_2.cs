@@ -130,7 +130,7 @@ internal static partial class AlgoTools
         e.EmptyCopy();
         //
         BrepBuilder bb = new();
-        if (!aV1.IsNull)
+        if (!aV1.IsDefault)
         {
             if (aP1 < aP2)
             {
@@ -141,7 +141,7 @@ internal static partial class AlgoTools
                 bb.Add(e, ShapeCasts.Vertex(aV1.Oriented(Reversed)));
             }
         }
-        if (!aV2.IsNull)
+        if (!aV2.IsDefault)
         {
             if (aP1 < aP2)
             {
@@ -410,16 +410,16 @@ internal static partial class AlgoTools
     {
         switch (s.Type)
         {
-            case ShapeType.Vertex:
+            case ShapeKind.Vertex:
                 return 0;
-            case ShapeType.Edge:
-            case ShapeType.Wire:
+            case ShapeKind.Edge:
+            case ShapeKind.Wire:
                 return 1;
-            case ShapeType.Face:
-            case ShapeType.Shell:
+            case ShapeKind.Face:
+            case ShapeKind.Shell:
                 return 2;
-            case ShapeType.Solid:
-            case ShapeType.CompSolid:
+            case ShapeKind.Solid:
+            case ShapeKind.CompositeSolid:
                 return 3;
             default:
                 return -1;
@@ -477,8 +477,8 @@ internal static partial class AlgoTools
     /// </summary>
     public static void TreatCompound(in Shape s, NCollection_List<Shape> ls, HashSet<Shape>? mFence = null)
     {
-        ShapeType type = s.Type;
-        if (type != ShapeType.Compound)
+        ShapeKind type = s.Type;
+        if (type != ShapeKind.Compound)
         {
             if (mFence is null || mFence.Add(s))
             {

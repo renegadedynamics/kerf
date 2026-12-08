@@ -174,12 +174,12 @@ internal abstract class LocationLaw : Transient
             {
                 double alpha;
                 Vector3D cross = t1;
-                cross = cross.Crossed(t2);
-                alpha = t2.AngleWithRef(t1, cross);
+                cross = cross.Cross(t2);
+                alpha = t2.SignedAngleTo(t1, cross);
                 Axis3D axe = new(Constants.Origin(), new Direction3D(cross.XYZ()));
                 n2 = n2.Rotated(axe, alpha);
 
-                angle = n2.AngleWithRef(n1, t1);
+                angle = n2.SignedAngleTo(n1, t1);
                 trsf = trsf.WithRotation(oz, angle);
             }
             _laws.Value(ipath).SetTrsf(trsf);
@@ -222,7 +222,7 @@ internal abstract class LocationLaw : Transient
     /// <summary>Removes the transformations set by <see cref="TransformInG0Law"/> or TransformInCompatibleLaw.</summary>
     public void DeleteTransform()
     {
-        Matrix3x3 id = new Matrix3x3().WithIdentity();
+        Matrix3x3 id = Matrix3x3.Identity;
         for (int ii = 1; ii <= _edges!.Length(); ii++)
         {
             _laws!.ChangeValue(ii).SetTrsf(id);

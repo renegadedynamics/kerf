@@ -135,7 +135,7 @@ internal class NetworkSurface
         {
             BSplineCurve3D? curve = curves.At(curveIdx);
             if (curve is null || curve.IsRational != isRational || curve.Degree != reference.Degree
-                || curve.PoleCount != reference.PoleCount || curve.KnotCount != reference.KnotCount)
+                || curve.ControlPointCount != reference.ControlPointCount || curve.KnotCount != reference.KnotCount)
             {
                 return false;
             }
@@ -366,14 +366,14 @@ internal class NetworkSurface
                                                         NCollection_Array1<double> vFlatKnots)
     {
         BSplineCurve3D baseProfile = profiles.At(0)!;
-        NCollection_Array2<Point3D> poles = new(1, baseProfile.PoleCount, 1, profiles.Length());
-        NCollection_Array2<double> weights = new(1, baseProfile.PoleCount, 1, profiles.Length());
+        NCollection_Array2<Point3D> poles = new(1, baseProfile.ControlPointCount, 1, profiles.Length());
+        NCollection_Array2<double> weights = new(1, baseProfile.ControlPointCount, 1, profiles.Length());
         NCollection_Array1<Point3D> column = new(1, profiles.Length());
         NCollection_Array1<double> columnWeights = new(1, profiles.Length());
         NCollection_Array1<int> contactOrders = new(1, profileParameters.Size());
         contactOrders.Init(0);
 
-        for (int uPoleIdx = 1; uPoleIdx <= baseProfile.PoleCount; ++uPoleIdx)
+        for (int uPoleIdx = 1; uPoleIdx <= baseProfile.ControlPointCount; ++uPoleIdx)
         {
             for (int profileIdx = 0; profileIdx < profiles.Size(); ++profileIdx)
             {
@@ -404,14 +404,14 @@ internal class NetworkSurface
                                                       NCollection_Array1<double> uFlatKnots)
     {
         BSplineCurve3D baseGuide = guides.At(0)!;
-        NCollection_Array2<Point3D> poles = new(1, guides.Length(), 1, baseGuide.PoleCount);
-        NCollection_Array2<double> weights = new(1, guides.Length(), 1, baseGuide.PoleCount);
+        NCollection_Array2<Point3D> poles = new(1, guides.Length(), 1, baseGuide.ControlPointCount);
+        NCollection_Array2<double> weights = new(1, guides.Length(), 1, baseGuide.ControlPointCount);
         NCollection_Array1<Point3D> row = new(1, guides.Length());
         NCollection_Array1<double> rowWeights = new(1, guides.Length());
         NCollection_Array1<int> contactOrders = new(1, guideParameters.Size());
         contactOrders.Init(0);
 
-        for (int vPoleIdx = 1; vPoleIdx <= baseGuide.PoleCount; ++vPoleIdx)
+        for (int vPoleIdx = 1; vPoleIdx <= baseGuide.ControlPointCount; ++vPoleIdx)
         {
             for (int guideIdx = 0; guideIdx < guides.Size(); ++guideIdx)
             {
@@ -580,10 +580,10 @@ internal class NetworkSurface
                                                                  BSplineSurface referenceSurface,
                                                                  ref ResultStatus status)
     {
-        if (profileSurface.UPoleCount != guideSurface.UPoleCount
-            || profileSurface.UPoleCount != referenceSurface.UPoleCount
-            || profileSurface.VPoleCount != guideSurface.VPoleCount
-            || profileSurface.VPoleCount != referenceSurface.VPoleCount)
+        if (profileSurface.UControlPointCount != guideSurface.UControlPointCount
+            || profileSurface.UControlPointCount != referenceSurface.UControlPointCount
+            || profileSurface.VControlPointCount != guideSurface.VControlPointCount
+            || profileSurface.VControlPointCount != referenceSurface.VControlPointCount)
         {
             status = ResultStatus.RationalConstructionFailed;
             return null;
@@ -687,12 +687,12 @@ internal class NetworkSurface
 
     private static bool CanSetPeriodic(BSplineSurface surface, bool alongU, double tolerance)
     {
-        int nbChecks = alongU ? surface.VPoleCount : surface.UPoleCount;
+        int nbChecks = alongU ? surface.VControlPointCount : surface.UControlPointCount;
         for (int checkIdx = 1; checkIdx <= nbChecks; ++checkIdx)
         {
             Point3D firstPole = alongU ? surface.Pole(1, checkIdx) : surface.Pole(checkIdx, 1);
-            Point3D lastPole = alongU ? surface.Pole(surface.UPoleCount, checkIdx)
-                                         : surface.Pole(checkIdx, surface.VPoleCount);
+            Point3D lastPole = alongU ? surface.Pole(surface.UControlPointCount, checkIdx)
+                                         : surface.Pole(checkIdx, surface.VControlPointCount);
             if (firstPole.DistanceTo(lastPole) > tolerance)
             {
                 return false;

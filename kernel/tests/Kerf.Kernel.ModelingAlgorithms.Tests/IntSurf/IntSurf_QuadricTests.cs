@@ -19,20 +19,20 @@ public class IntSurf_Quadric_Test
         Point3D anApex = aCone.Apex;
 
         Vector3D aGradient = aQuadric.Gradient(anApex);
-        Assert.True(aGradient.SquareMagnitude <= global::Kerf.Engine.Foundation.Precision.SquareConfusion());
+        Assert.True(aGradient.MagnitudeSquared <= global::Kerf.Engine.Foundation.Precision.SquareConfusion());
 
         double aDist = 1.0;
         Vector3D aGrad = new(1.0, 0.0, 0.0);
         aQuadric.ValAndGrad(anApex, ref aDist, ref aGrad);
         Assert.Equal(0.0, aDist, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.True(aGrad.SquareMagnitude <= global::Kerf.Engine.Foundation.Precision.SquareConfusion());
+        Assert.True(aGrad.MagnitudeSquared <= global::Kerf.Engine.Foundation.Precision.SquareConfusion());
     }
 }
 
 /// <summary>Known answers of IntSurf_Quadric and IntSurf_QuadricTool.</summary>
 public class IntSurf_QuadricTests
 {
-    private static readonly CoordinateSystem Frame = new(new Point3D(1.0, -2.0, 0.5), new Direction3D(0.3, 0.4, 0.866), new Direction3D(1.0, 0.0, 0.0).Crossed(new Direction3D(0.3, 0.4, 0.866)));
+    private static readonly CoordinateSystem Frame = new(new Point3D(1.0, -2.0, 0.5), new Direction3D(0.3, 0.4, 0.866), new Direction3D(1.0, 0.0, 0.0).Cross(new Direction3D(0.3, 0.4, 0.866)));
 
     public static TheoryData<int> Kinds => new() { 0, 1, 2, 3, 4 };
 
@@ -142,7 +142,7 @@ public class IntSurf_QuadricTests
         Cone3D aCone = new(Frame, 0.4, 1.5);
         SurfaceQuadric aQc = new(aCone);
         Assert.Equal(0.4, aQc.Cone().SemiAngle);
-        Assert.Equal(1.5, aQc.Cone().RefRadius);
+        Assert.Equal(1.5, aQc.Cone().ReferenceRadius);
 
         // SetValue rebuilds the whole quadric, as the constructor does
         SurfaceQuadric aQs = new(new Plane3D(Frame));

@@ -18,7 +18,7 @@ public class Tangents2DTests
 
     private static LineCurve2D Line(double x, double y, double dx, double dy) => new(new Point2D(x, y), new Direction2D(dx, dy));
 
-    private static double DistanceToCircle(Circle2D c, Point2D p) => Math.Abs(c.Location.DistanceTo(p) - c.Radius);
+    private static double DistanceToCircle(Circle2D c, Point2D p) => Math.Abs(c.Origin.DistanceTo(p) - c.Radius);
 
     private static double DistanceToLine(Line2D l, Point2D p) => l.DistanceTo(p);
 
@@ -27,11 +27,11 @@ public class Tangents2DTests
     {
         Assert.False(contact.IsCoincident);
         Assert.True(target.Evaluate(contact.TargetParameter).DistanceTo(contact.Point) < 1e-6);
-        Vector2D targetTangent = target.Derivatives(contact.TargetParameter, 1).D1;
-        Assert.True(Math.Abs(solutionTangent.Crossed(targetTangent)) < 1e-6 * solutionTangent.Magnitude * targetTangent.Magnitude);
+        Vector2D targetTangent = target.Derivatives(contact.TargetParameter, 1).FirstDerivative;
+        Assert.True(Math.Abs(solutionTangent.Cross(targetTangent)) < 1e-6 * solutionTangent.Magnitude * targetTangent.Magnitude);
     }
 
-    private static Vector2D TangentOf(Circle2D c, Point2D p) => new(-(p.Y - c.Location.Y), p.X - c.Location.X);
+    private static Vector2D TangentOf(Circle2D c, Point2D p) => new(-(p.Y - c.Origin.Y), p.X - c.Origin.X);
 
     [Fact]
     public void Two_circles_have_four_common_tangent_lines()
@@ -83,7 +83,7 @@ public class Tangents2DTests
         ImmutableArray<TangentCircle2D> enclosed = Tangents2D.Circles(TangentTarget2D.Tangent(x, Tangency.Enclosed),
                                                                       TangentTarget2D.Tangent(y, Tangency.Outside), 2).Value;
         TangentCircle2D one = Assert.Single(enclosed);
-        Assert.True(one.Circle.Location.DistanceTo(new Point2D(2, 2)) < Tol);
+        Assert.True(one.Circle.Origin.DistanceTo(new Point2D(2, 2)) < Tol);
 
         ImmutableArray<TangentCircle2D> throughTwo = Tangents2D.Circles(new Point2D(-1, 0), new Point2D(1, 0), 1).Value;
         Assert.Single(throughTwo);   // the two points a diameter apart
@@ -94,7 +94,7 @@ public class Tangents2DTests
     {
         // through three points: the circumcircle
         TangentCircle2D through = Assert.Single(Tangents2D.Circles(new Point2D(1, 0), new Point2D(0, 1), new Point2D(-1, 0)).Value);
-        Assert.True(through.Circle.Location.DistanceTo(Point2D.Origin) < Tol);
+        Assert.True(through.Circle.Origin.DistanceTo(Point2D.Origin) < Tol);
         Assert.Equal(1, through.Circle.Radius, 9);
 
         // three lines: the incircle and three excircles of the triangle
@@ -141,9 +141,9 @@ public class Tangents2DTests
     public void Circles_about_a_centre_touch_a_circle_twice()
     {
         CircleCurve2D circle = Circle(0, 0, 2);
-        ImmutableArray<TangentCircle2D> circles = Tangents2D.CirclesCentredAt(circle, new Point2D(5, 0)).Value;
+        ImmutableArray<TangentCircle2D> circles = Tangents2D.CirclesCenteredAt(circle, new Point2D(5, 0)).Value;
         Assert.Equal([3.0, 7.0], circles.Select(c => Math.Round(c.Circle.Radius, 9)).Order());
-        Assert.Empty(Tangents2D.CirclesCentredAt(TangentTarget2D.Tangent(circle, Tangency.Enclosed), new Point2D(5, 0)).Value);
+        Assert.Empty(Tangents2D.CirclesCenteredAt(TangentTarget2D.Tangent(circle, Tangency.Enclosed), new Point2D(5, 0)).Value);
     }
 
     [Fact]
@@ -153,7 +153,7 @@ public class Tangents2DTests
         KernelAssert.Throws<ArgumentException>(() => Tangents2D.Lines(new Point2D(0, 0), new Point2D(1, 1)));
         KernelAssert.Throws<ArgumentException>(() => Tangents2D.Circles(TangentTarget2D.Tangent(line, Tangency.Enclosing), Circle(0, 3, 1), 1));
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => Tangents2D.Circles(line, Circle(0, 3, 1), 0));
-        KernelAssert.Throws<ArgumentException>(() => Tangents2D.CirclesCentredAt(new Point2D(1, 1), Point2D.Origin));
+        KernelAssert.Throws<ArgumentException>(() => Tangents2D.CirclesCenteredAt(new Point2D(1, 1), Point2D.Origin));
         KernelAssert.Throws<ArgumentNullException>(() => TangentTarget2D.Tangent(null!));
     }
 }

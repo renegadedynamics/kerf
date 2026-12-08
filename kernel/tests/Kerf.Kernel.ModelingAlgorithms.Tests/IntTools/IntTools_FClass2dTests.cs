@@ -7,7 +7,7 @@ using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Topology.Containment;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
@@ -17,7 +17,7 @@ public class IntTools_FClass2dTests
 {
     private static Face FirstFace(in Shape theShape, SurfaceKind theType)
     {
-        for (Explorer anExp = new(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             Face aF = ShapeCasts.Face(anExp.Current());
             if (new FaceSurfaceAdaptor(aF).GetType() == theType)
@@ -63,7 +63,7 @@ public class IntTools_FClass2dTests
         // clockwise hole) reports a hole
         Assert.True(new FaceClassifier2D(ClassificationTestShapes.HoledSquare(), 1.0e-7).IsHole);
         Shape aBox = new MakeBox(1, 2, 3).Shape();
-        Face aF = ShapeCasts.Face(new Explorer(aBox, ShapeType.Face).Current());
+        Face aF = ShapeCasts.Face(new Explorer(aBox, ShapeKind.Face).Current());
         aF.Orient(Orientation.Forward);
         Assert.False(new FaceClassifier2D(aF, 1.0e-7).IsHole);
     }

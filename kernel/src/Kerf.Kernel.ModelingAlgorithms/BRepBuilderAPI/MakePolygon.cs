@@ -78,7 +78,7 @@ internal class MakePolygon : MakeShape
         if (_makePolygon.IsDone)
         {
             Done();
-            if (!_makePolygon.InternalLastVertex().IsNull) // OCCT: LastVertex()
+            if (!_makePolygon.InternalLastVertex().IsDefault) // OCCT: LastVertex()
             {
                 _shape = _makePolygon.InternalShape();
             }

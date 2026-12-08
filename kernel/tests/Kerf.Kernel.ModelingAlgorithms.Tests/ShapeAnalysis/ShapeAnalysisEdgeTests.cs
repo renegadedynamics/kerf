@@ -10,7 +10,7 @@ using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Healing.Extend.ExtendStatus;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -24,10 +24,10 @@ public class ShapeAnalysisEdgeTests
     private static IEnumerable<(Edge E, Face F)> EdgesOnFaces(in Shape theShape)
     {
         var aList = new List<(Edge, Face)>();
-        for (var aFExp = new Explorer(theShape, ShapeType.Face); aFExp.More(); aFExp.Next())
+        for (var aFExp = new Explorer(theShape, ShapeKind.Face); aFExp.More(); aFExp.Next())
         {
             Face aF = ShapeCasts.Face(aFExp.Current());
-            for (var anEExp = new Explorer(aF, ShapeType.Edge); anEExp.More(); anEExp.Next())
+            for (var anEExp = new Explorer(aF, ShapeKind.Edge); anEExp.More(); anEExp.Next())
             {
                 aList.Add((ShapeCasts.Edge(anEExp.Current()), aF));
             }

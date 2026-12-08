@@ -47,7 +47,7 @@ public class Geom_ElementarySurfacesTests
         Cone3D aCone = new(Frame, 0.3, 4);
         ConicalSurface aGCone = new(aCone);
         Assert.Equal(0.3, aGCone.Cone.SemiAngle);
-        Assert.Equal(4.0, aGCone.RefRadius);
+        Assert.Equal(4.0, aGCone.ReferenceRadius);
         Assert.True(aGCone.Apex.IsEqual(aCone.Apex, 1e-12));
         Assert.Equal(7.0, new SphericalSurface(new Sphere3D(Frame, 7)).Sphere.Radius);
         ToroidalSurface aTor = new(new Torus3D(Frame, 6, 2));
@@ -222,7 +222,7 @@ public class Geom_ElementarySurfacesTests
         Assert.Equal(1.0, aCyl.WithRadius(1).Radius);
         Assert.Equal(2.0, aCyl.WithCylinder(new Cylinder3D(Frame, 2)).Radius);
         Assert.Equal(0.2, aCone.WithSemiAngle(0.2).SemiAngle);
-        Assert.Equal(0.5, aCone.WithRadius(0.5).RefRadius);
+        Assert.Equal(0.5, aCone.WithRadius(0.5).ReferenceRadius);
         Assert.Equal(0.1, aCone.WithCone(new Cone3D(Frame, 0.1, 1)).SemiAngle);
         Assert.Equal(1.0, aSph.WithRadius(1).Radius);
         Assert.Equal(4.0, aSph.WithSphere(new Sphere3D(Frame, 4)).Radius);
@@ -236,18 +236,18 @@ public class Geom_ElementarySurfacesTests
     public void IsoCurves_Are_Lines_Circles_And_Half_Circles()
     {
         ElementarySurface[] aSurfaces = All();
-        Assert.IsType<LineCurve3D>(aSurfaces[0].UIso(0.5));
-        Assert.IsType<CircleCurve3D>(aSurfaces[0].VIso(0.5));
-        Assert.IsType<LineCurve3D>(aSurfaces[1].UIso(0.5));
-        Assert.IsType<CircleCurve3D>(aSurfaces[1].VIso(0.5));
-        TrimmedCurve3D aHalf = Assert.IsType<TrimmedCurve3D>(aSurfaces[2].UIso(0.5));
+        Assert.IsType<LineCurve3D>(aSurfaces[0].UIsoCurve(0.5));
+        Assert.IsType<CircleCurve3D>(aSurfaces[0].VIsoCurve(0.5));
+        Assert.IsType<LineCurve3D>(aSurfaces[1].UIsoCurve(0.5));
+        Assert.IsType<CircleCurve3D>(aSurfaces[1].VIsoCurve(0.5));
+        TrimmedCurve3D aHalf = Assert.IsType<TrimmedCurve3D>(aSurfaces[2].UIsoCurve(0.5));
         Assert.IsType<CircleCurve3D>(aHalf.BasisCurve);
         // [-PI/2, PI/2], brought into the circle's first period by Geom_TrimmedCurve
         Assert.Equal(1.5 * M_PI, aHalf.FirstParameter, 1e-15);
         Assert.Equal(2.5 * M_PI, aHalf.LastParameter, 1e-15);
-        Assert.IsType<CircleCurve3D>(aSurfaces[2].VIso(0.5));
-        Assert.IsType<CircleCurve3D>(aSurfaces[3].UIso(0.5));
-        Assert.IsType<CircleCurve3D>(aSurfaces[3].VIso(0.5));
+        Assert.IsType<CircleCurve3D>(aSurfaces[2].VIsoCurve(0.5));
+        Assert.IsType<CircleCurve3D>(aSurfaces[3].UIsoCurve(0.5));
+        Assert.IsType<CircleCurve3D>(aSurfaces[3].VIsoCurve(0.5));
 
         // Each iso-curve has the surface's parametrization in the other direction
         foreach (ElementarySurface S in aSurfaces)
@@ -256,8 +256,8 @@ public class Geom_ElementarySurfacesTests
             {
                 foreach (double T in new[] { -1.1, 0.25, 1.4 })
                 {
-                    Assert.True(S.UIso(P).Value(T).IsEqual(S.Value(P, T), 1e-12));
-                    Assert.True(S.VIso(P).Value(T).IsEqual(S.Value(T, P), 1e-12));
+                    Assert.True(S.UIsoCurve(P).Value(T).IsEqual(S.Value(P, T), 1e-12));
+                    Assert.True(S.VIsoCurve(P).Value(T).IsEqual(S.Value(T, P), 1e-12));
                 }
             }
         }

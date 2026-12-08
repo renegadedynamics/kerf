@@ -135,7 +135,7 @@ public sealed class BRepPrimAPIPrimitivesOracleTests(ITestOutputHelper output) :
             using var aD2 = aN2.Direction();
             using var aX2 = aN2.XDirection();
             using var aY2 = aN2.YDirection();
-            if (Same(aD2, anAx.Direction) && Same(aX2, anAx.XDirection) && Same(aY2, anAx.YDirection))
+            if (Same(aD2, anAx.ZDirection) && Same(aX2, anAx.XDirection) && Same(aY2, anAx.YDirection))
             {
                 return anAx;
             }
@@ -545,8 +545,8 @@ public sealed class BRepPrimAPIPrimitivesOracleTests(ITestOutputHelper output) :
         double a = theO.Real(1, 10), b = theO.Real(1, 10), c = theO.Real(1, 10);
         bool isShell = theO.Bool();
         int aFaceIndex = theO.Int(1, 6);
-        Point3D aRef = new(anAx.Location.X + theO.Real(-15, 15), anAx.Location.Y + theO.Real(-15, 15),
-                          anAx.Location.Z + theO.Real(-15, 15));
+        Point3D aRef = new(anAx.Origin.X + theO.Real(-15, 15), anAx.Origin.Y + theO.Real(-15, 15),
+                          anAx.Origin.Z + theO.Real(-15, 15));
 
         using var aNAx = Oracle.ToNative(anAx);
         using N.BRepBuilderAPI_MakeShape aNBase = aBase switch
@@ -570,14 +570,14 @@ public sealed class BRepPrimAPIPrimitivesOracleTests(ITestOutputHelper output) :
         {
             var aType = isShell ? N.TopAbs_ShapeEnum.TopAbs_SHELL : N.TopAbs_ShapeEnum.TopAbs_FACE;
             int aCount = 0;
-            for (var aPExp0 = new Explorer(aPSolid, isShell ? ShapeType.Shell : ShapeType.Face);
+            for (var aPExp0 = new Explorer(aPSolid, isShell ? ShapeKind.Shell : ShapeKind.Face);
                  aPExp0.More(); aPExp0.Next())
             {
                 aCount++;
             }
             int aK = Math.Min(aFaceIndex, aCount);
             using var aNExp = new N.TopExp_Explorer(aNSolid, aType);
-            var aPExp = new Explorer(aPSolid, isShell ? ShapeType.Shell : ShapeType.Face);
+            var aPExp = new Explorer(aPSolid, isShell ? ShapeKind.Shell : ShapeKind.Face);
             for (int i = 1; i < aK; i++)
             {
                 aNExp.Next();

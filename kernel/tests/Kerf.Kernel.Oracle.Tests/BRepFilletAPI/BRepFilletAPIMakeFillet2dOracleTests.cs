@@ -12,7 +12,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.TestHarness;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -78,7 +78,7 @@ public class BRepFilletAPIMakeFillet2dOracleTests(ITestOutputHelper output) : ID
     private static Face Face(in Wire theWire) => new MakeFace(theWire, true).Face();
 
     private static Point3D OnPlane(in Frame3D theAx, double theU, double theV)
-        => theAx.Location.Translated(new Vector3D(theAx.XDirection) * theU + new Vector3D(theAx.YDirection) * theV);
+        => theAx.Origin.Translated(new Vector3D(theAx.XDirection) * theU + new Vector3D(theAx.YDirection) * theV);
 
     // A polygon around the origin of the plane (theArcs: some sides arcs of circles)
     private static Face Profile(Oracle theOracle, bool theArcs, out double theSize)
@@ -112,7 +112,7 @@ public class BRepFilletAPIMakeFillet2dOracleTests(ITestOutputHelper output) : ID
             {
                 // an arc through a point off the middle of the side
                 var aSide = new Vector3D(a, b);
-                Vector3D aNormal = new Vector3D(anAx.Direction).Crossed(aSide);
+                Vector3D aNormal = new Vector3D(anAx.ZDirection).Cross(aSide);
                 Point3D aMid = a.Translated(aSide * 0.5).Translated(aNormal * theOracle.Real(-0.3, 0.3));
                 aWire.Add(new MakeEdge(new MakeArcOfCircle(a, aMid, b).Value()).Edge());
             }
@@ -180,9 +180,9 @@ public class BRepFilletAPIMakeFillet2dOracleTests(ITestOutputHelper output) : ID
         aRun.Maker = aMaker;
         aRun.Steps.Add("init " + (int)aMaker.Status());
         IndexedSet<Shape> aVertices = new(ShapeHasher.Instance);
-        Exploration.MapShapes(theFace, ShapeType.Vertex, aVertices);
+        Exploration.MapShapes(theFace, ShapeKind.Vertex, aVertices);
         IndexedMap<Shape, NCollection_List<Shape>> anAncestors = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(theFace, ShapeType.Vertex, ShapeType.Edge, anAncestors);
+        Exploration.MapShapesAndAncestors(theFace, ShapeKind.Vertex, ShapeKind.Edge, anAncestors);
         Edge aLastFillet = new(), aLastChamfer = new();
         foreach (Op anOp in theOps)
         {
@@ -196,7 +196,7 @@ public class BRepFilletAPIMakeFillet2dOracleTests(ITestOutputHelper output) : ID
                 {
                     case OpKind.Fillet:
                         anEdge = aMaker.AddFillet(aV, anOp.A);
-                        if (!anEdge.IsNull)
+                        if (!anEdge.IsDefault)
                         {
                             aLastFillet = anEdge;
                         }
@@ -214,7 +214,7 @@ public class BRepFilletAPIMakeFillet2dOracleTests(ITestOutputHelper output) : ID
                         anEdge = aMaker.ModifyFillet(aLastFillet, anOp.A);
                         break;
                     case OpKind.RemoveFillet:
-                        aStep = aMaker.RemoveFillet(aLastFillet).IsNull ? "v0" : "v1";
+                        aStep = aMaker.RemoveFillet(aLastFillet).IsDefault ? "v0" : "v1";
                         aRun.Steps.Add($"{anOp.Kind} {aStep} {(int)aMaker.Status()}");
                         continue;
                     case OpKind.ModifyChamfer:
@@ -229,11 +229,11 @@ public class BRepFilletAPIMakeFillet2dOracleTests(ITestOutputHelper output) : ID
                         {
                             aLastChamfer = ShapeCasts.Edge(aMaker.ChamferEdges()[aMaker.ChamferCount - 1]);
                         }
-                        aStep = aMaker.RemoveChamfer(aLastChamfer).IsNull ? "v0" : "v1";
+                        aStep = aMaker.RemoveChamfer(aLastChamfer).IsDefault ? "v0" : "v1";
                         aRun.Steps.Add($"{anOp.Kind} {aStep} {(int)aMaker.Status()}");
                         continue;
                 }
-                aStep = $"{anOp.Kind} {(anEdge.IsNull ? "e0" : "e1")} {(int)aMaker.Status()}";
+                aStep = $"{anOp.Kind} {(anEdge.IsDefault ? "e0" : "e1")} {(int)aMaker.Status()}";
             }
             catch (Exception e) when (Refusal.IsFailure(e))
             {
@@ -391,8 +391,8 @@ public class BRepFilletAPIMakeFillet2dOracleTests(ITestOutputHelper output) : ID
             {
                 myCanonical++;
             }
-            else if (Count(aNP, ShapeType.Wire) == 1 && Count(aPRes, ShapeType.Wire) == 2
-                     && Count(aNP, ShapeType.Edge) == Count(aPRes, ShapeType.Edge) && Math.Abs(Area(aNP) - Area(aPRes)) <= 1e-9 * Area(aNP))
+            else if (Count(aNP, ShapeKind.Wire) == 1 && Count(aPRes, ShapeKind.Wire) == 2
+                     && Count(aNP, ShapeKind.Edge) == Count(aPRes, ShapeKind.Edge) && Math.Abs(Area(aNP) - Area(aPRes)) <= 1e-9 * Area(aNP))
             {
                 // Plan 3.2's third level (occt-issues.md, unit 5R's ChFi2d_Builder BuildNewWire row; Kerf decision
                 // 16717): native put the outer and inner edges of a face with a hole into one wire, the port keeps its
@@ -417,11 +417,11 @@ public class BRepFilletAPIMakeFillet2dOracleTests(ITestOutputHelper output) : ID
         var aNResEdges = new N.TopTools_IndexedMapOfShape();
         N.TopExp.MapShapes(aNRes, N.TopAbs_ShapeEnum.TopAbs_EDGE, aNResEdges);
         IndexedSet<Shape> aPResEdges = new(ShapeHasher.Instance);
-        Exploration.MapShapes(aPRes, ShapeType.Edge, aPResEdges);
+        Exploration.MapShapes(aPRes, ShapeKind.Edge, aPResEdges);
         var aNEdges = new N.TopTools_IndexedMapOfShape();
         N.TopExp.MapShapes(aNFace, N.TopAbs_ShapeEnum.TopAbs_EDGE, aNEdges);
         IndexedSet<Shape> aPEdges = new(ShapeHasher.Instance);
-        Exploration.MapShapes(aPFace, ShapeType.Edge, aPEdges);
+        Exploration.MapShapes(aPFace, ShapeKind.Edge, aPEdges);
         var aNH = new List<string>();
         var aPH = new List<string>();
         for (int i = 1; i <= aNEdges.Extent(); i++)
@@ -482,7 +482,7 @@ public class BRepFilletAPIMakeFillet2dOracleTests(ITestOutputHelper output) : ID
         return Math.Abs(aProps.Mass());
     }
 
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
         IndexedSet<Shape> aMap = new(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -492,7 +492,7 @@ public class BRepFilletAPIMakeFillet2dOracleTests(ITestOutputHelper output) : ID
     private static int NbVertices(in Shape theShape)
     {
         IndexedSet<Shape> aMap = new(ShapeHasher.Instance);
-        Exploration.MapShapes(theShape, ShapeType.Vertex, aMap);
+        Exploration.MapShapes(theShape, ShapeKind.Vertex, aMap);
         return aMap.Count;
     }
 

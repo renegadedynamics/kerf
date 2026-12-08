@@ -25,7 +25,7 @@ public class DrawingDirectTests
         Assert.Equal(Projection.Orthographic, aCamera.Projection);
         // the view frame: X right, Y up, Z towards the eye
         Frame3D aFrame = aCamera.ViewFrame;
-        Assert.True(aFrame.Direction.IsEqual(Direction3D.UnitX, 1e-12));
+        Assert.True(aFrame.ZDirection.IsEqual(Direction3D.UnitX, 1e-12));
         Assert.True(aFrame.YDirection.IsEqual(Direction3D.UnitZ, 1e-12));
         Assert.Equal(new Point2D(0, 5), aCamera.Project(new Point3D(3, 0, 5)));
         // a camera moved to another target looks from the same eye
@@ -98,7 +98,7 @@ public class DrawingDirectTests
         Camera aCamera = View(theView);
         LineDrawing anExact = DrawingOperations.ProjectLines(aShapes, aCamera).Value;
         LineDrawing aPolygonal = DrawingOperations.ProjectLines(aShapes, aCamera, new DrawingOptions { Method = HiddenLineMethod.Polygonal }).Value;
-        double aSize = anExact.GetBounds()!.Value is var (aMin, aMax) ? aMin.DistanceTo(aMax) : 0;
+        double aSize = anExact.Bounds()!.Value is var (aMin, aMax) ? aMin.DistanceTo(aMax) : 0;
         foreach (bool aVisible in new[] { true, false })
         {
             // the visible sharp lines and outlines together, as an outline of a curved face may be drawn as its edge in
@@ -112,8 +112,8 @@ public class DrawingDirectTests
                         $"{(aVisible ? "visible" : "hidden")}: exact {anExactLength}, polygonal {aPolygonalLength}");
         }
         // every polygonal line is a polyline in the view plane, within the exact drawing's bounds
-        (Point2D eMin, Point2D eMax) = anExact.GetBounds()!.Value;
-        (Point2D pMin, Point2D pMax) = aPolygonal.GetBounds()!.Value;
+        (Point2D eMin, Point2D eMax) = anExact.Bounds()!.Value;
+        (Point2D pMin, Point2D pMax) = aPolygonal.Bounds()!.Value;
         Assert.True(pMin.X >= eMin.X - (0.002 * aSize) && pMin.Y >= eMin.Y - (0.002 * aSize));
         Assert.True(pMax.X <= eMax.X + (0.002 * aSize) && pMax.Y <= eMax.Y + (0.002 * aSize));
         Assert.All(aPolygonal.Edges, e => Assert.True(e.Curve is BSplineCurve2D { Degree: 1 } || e.Curve is TrimmedCurve2D, e.Curve.GetType().Name));
@@ -138,7 +138,7 @@ public class DrawingDirectTests
         SvgOptions d = SvgOptions.Default;
         Assert.Null(d.PageWidth);
         Assert.Null(d.PageHeight);
-        Assert.Equal(SvgUnit.Millimetre, d.Unit);
+        Assert.Equal(SvgUnit.Millimeter, d.Unit);
         Assert.Equal(5, d.Margin);
         Assert.Null(d.Scale);
         Assert.True(d.IncludeHidden);

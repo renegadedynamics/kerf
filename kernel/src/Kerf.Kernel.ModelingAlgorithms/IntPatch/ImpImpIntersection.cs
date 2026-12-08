@@ -453,7 +453,7 @@ internal sealed partial class ImpImpIntersection
                 {
                     case Plane:
                         {
-                            ptreference = (s1.Plane()).Location;
+                            ptreference = (s1.Plane()).Origin;
                         }
                         break;
                     case SurfaceKind.Cylinder:

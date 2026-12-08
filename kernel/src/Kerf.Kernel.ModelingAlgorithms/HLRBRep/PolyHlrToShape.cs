@@ -132,14 +132,14 @@ internal class PolyHlrToShape
     private Shape InternalCompound(int typ, bool visible, in Shape s)
     {
         HashSet<Shape> map = new(ShapeHasher.Instance);
-        if (!s.IsNull)
+        if (!s.IsDefault)
         {
             Explorer ex = new();
-            for (ex.Init(s, ShapeType.Edge); ex.More(); ex.Next())
+            for (ex.Init(s, ShapeKind.Edge); ex.More(); ex.Next())
             {
                 map.Add(ex.Current());
             }
-            for (ex.Init(s, ShapeType.Face); ex.More(); ex.Next())
+            for (ex.Init(s, ShapeKind.Face); ex.More(); ex.Next())
             {
                 map.Add(ex.Current());
             }
@@ -189,7 +189,7 @@ internal class PolyHlrToShape
                 }
                 if (todraw)
                 {
-                    if (!s.IsNull)
+                    if (!s.IsDefault)
                     {
                         todraw = map.Contains(bp.Shape());
                     }
@@ -198,7 +198,7 @@ internal class PolyHlrToShape
                 {
                     Point2D firstP2d = bp.P1();
                     Point2D lastP2d = bp.P2();
-                    if (firstP2d.SquareDistanceTo(lastP2d) > 1.0e-20)
+                    if (firstP2d.DistanceSquaredTo(lastP2d) > 1.0e-20)
                     {
                         b.Add(result, new LibraryMakeEdge2d(bp.P1(), bp.P2()).InternalEdge());
                         added = true;
@@ -232,7 +232,7 @@ internal class PolyHlrToShape
                 }
                 if (todraw)
                 {
-                    if (!s.IsNull)
+                    if (!s.IsDefault)
                     {
                         todraw = map.Contains(sbp);
                     }

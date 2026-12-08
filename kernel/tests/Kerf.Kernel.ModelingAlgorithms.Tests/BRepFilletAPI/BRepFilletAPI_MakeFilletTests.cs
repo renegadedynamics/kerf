@@ -17,9 +17,9 @@ using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Fillets.FilletShape;
+using static Kerf.Fillets.FilletSurfaceForm;
 using static Kerf.Geometry.Continuity;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -46,7 +46,7 @@ public class BRepFilletAPI_MakeFilletTests
         Shape aBox = aBoxMaker.Shape();
         Assert.True(aBoxMaker.IsDone);
 
-        Explorer anExp = new(aBox, ShapeType.Edge);
+        Explorer anExp = new(aBox, ShapeKind.Edge);
         Assert.True(anExp.More());
         Edge anEdge = ShapeCasts.Edge(anExp.Current());
 
@@ -66,7 +66,7 @@ public class BRepFilletAPI_MakeFilletTests
         Assert.True(aBoxMaker.IsDone);
 
         MakeFillet aFillet = new(aBox);
-        for (Explorer anExp = new(aBox, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aBox, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             aFillet.Add(1.0, ShapeCasts.Edge(anExp.Current()));
         }
@@ -84,7 +84,7 @@ public class BRepFilletAPI_MakeFilletTests
         Assert.True(aBoxMaker.IsDone);
 
         MakeFillet aFillet = new(aBox);
-        for (Explorer anExp = new(aBox, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aBox, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             aFillet.Add(1.0, ShapeCasts.Edge(anExp.Current()));
         }
@@ -92,7 +92,7 @@ public class BRepFilletAPI_MakeFilletTests
         Assert.True(aFillet.IsDone);
 
         int aFaceCount = 0;
-        for (Explorer aFaceExp = new(aResult, ShapeType.Face); aFaceExp.More(); aFaceExp.Next())
+        for (Explorer aFaceExp = new(aResult, ShapeKind.Face); aFaceExp.More(); aFaceExp.Next())
         {
             aFaceCount++;
         }
@@ -106,7 +106,7 @@ public class BRepFilletAPI_MakeFilletTests
         Shape aBox = aBoxMaker.Shape();
         Assert.True(aBoxMaker.IsDone);
 
-        Explorer anExp = new(aBox, ShapeType.Edge);
+        Explorer anExp = new(aBox, ShapeKind.Edge);
         Assert.True(anExp.More());
         Edge anEdge = ShapeCasts.Edge(anExp.Current());
 
@@ -127,10 +127,10 @@ public class BRepFilletAPI_MakeFilletTests
         Shape aBox = aBoxMaker.Shape();
 
         // Take the first wire of the box and its 4 edges
-        Explorer aWireExp = new(aBox, ShapeType.Wire);
+        Explorer aWireExp = new(aBox, ShapeKind.Wire);
         Assert.True(aWireExp.More());
 
-        Explorer anEdgeExp = new(aWireExp.Current(), ShapeType.Edge);
+        Explorer anEdgeExp = new(aWireExp.Current(), ShapeKind.Edge);
         Edge anE1 = ShapeCasts.Edge(anEdgeExp.Current());
         anEdgeExp.Next();
         Edge anE2 = ShapeCasts.Edge(anEdgeExp.Current());
@@ -196,7 +196,7 @@ public class BRepFilletAPI_MakeFilletTests
 
         Wire aWire = aWireMaker.Wire();
         Face aFace = new MakeFace(aWire).Face();
-        Assert.False(aFace.IsNull);
+        Assert.False(aFace.IsDefault);
 
         const double aSlabThick = 111.0;
         ApiMakePrism aSlab = new(aFace, new Vector3D(0, 0, aSlabThick), true);
@@ -205,7 +205,7 @@ public class BRepFilletAPI_MakeFilletTests
         Assert.True(new Analyzer(aSlabShape).IsValid(), "Prism shape should be valid");
 
         List<Edge> anEdges = [];
-        for (Explorer anExp = new(aSlabShape, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aSlabShape, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             anEdges.Add(ShapeCasts.Edge(anExp.Current()));
         }
@@ -226,7 +226,7 @@ public class BRepFilletAPI_MakeFilletTests
             {
                 try
                 {
-                    MakeFillet aFillet = new(aSlabShape, global::Kerf.Fillets.FilletShape.Rational);
+                    MakeFillet aFillet = new(aSlabShape, global::Kerf.Fillets.FilletSurfaceForm.Rational);
                     aFillet.SetParams(1.0e-2, 1.0e-4, 1.0e-5, 1.0e-4, 1.0e-5, 1.0e-3);
                     aFillet.SetContinuity(C1, 1.0e-2);
                     aFillet.Add(10.0, anEdges[anEdgeIndex1 - 1]);
@@ -237,7 +237,7 @@ public class BRepFilletAPI_MakeFilletTests
                         continue;
                     }
                     Shape aCandidateResult = aFillet.Shape();
-                    if (aCandidateResult.IsNull || !new Analyzer(aCandidateResult).IsValid())
+                    if (aCandidateResult.IsDefault || !new Analyzer(aCandidateResult).IsValid())
                     {
                         continue;
                     }
@@ -289,7 +289,7 @@ public class BRepFilletAPI_MakeFilletTests
         BrepBuilder aBuilder = new();
         aBuilder.MakeCompound(ref aResult);
 
-        for (Explorer anExp = new(aShapeCut, ShapeType.Solid); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aShapeCut, ShapeKind.Solid); anExp.More(); anExp.Next())
         {
             Shape aSolid = anExp.Current();
 
@@ -351,7 +351,7 @@ public class BRepFilletAPI_MakeFilletTests
         aFixer.Perform();
         aResult = aFixer.Shape();
 
-        Assert.False(aResult.IsNull, "Result shape must not be null");
+        Assert.False(aResult.IsDefault, "Result shape must not be null");
         if (KnownReconstructionGaps.Contains("OCC1077"))
         {
             // unit 7R's reconstruction (the oracle: the fillet faces are native's): a face with a seam keeps the band the
@@ -426,13 +426,13 @@ public class BRepFilletAPI_MakeFilletTests
 
         // --- Collect all unique edges and apply fillet of radius 1 ---
         IndexedMap<Shape, NCollection_List<Shape>> anEdgeMap = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aFuseUnif, ShapeType.Edge, ShapeType.Solid, anEdgeMap);
+        Exploration.MapShapesAndAncestors(aFuseUnif, ShapeKind.Edge, ShapeKind.Solid, anEdgeMap);
 
-        MakeFillet aBlend = new(aFuseUnif, global::Kerf.Fillets.FilletShape.Rational);
+        MakeFillet aBlend = new(aFuseUnif, global::Kerf.Fillets.FilletSurfaceForm.Rational);
         for (int i = 0; i < anEdgeMap.Count; i++)
         {
             Edge anEdge = ShapeCasts.Edge(anEdgeMap.KeyAt(i));
-            if (!anEdge.IsNull)
+            if (!anEdge.IsDefault)
             {
                 aBlend.Add(1.0, anEdge);
             }
@@ -450,7 +450,7 @@ public class BRepFilletAPI_MakeFilletTests
 
         Assert.True(aBlend.IsDone, "Fillet must be done");
         Shape aResult = aBlend.Shape();
-        Assert.False(aResult.IsNull, "Result shape must not be null");
+        Assert.False(aResult.IsDefault, "Result shape must not be null");
         if (KnownReconstructionGaps.Contains("OCC426"))
         {
             // unit 7R's reconstruction (the oracle: the fillet faces are native's): a face with a seam keeps the band the
@@ -472,7 +472,7 @@ public class BRepFilletAPI_MakeFilletTests
     {
         Shape aCone = new ApiMakeCone(10.0, 5.0, 20.0).Shape();
         Edge aTop = default;
-        for (Explorer anExp = new(aCone, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aCone, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Properties aLine = new();
             MassPropertiesBuilder.LinearProperties(anExp.Current(), aLine);
@@ -491,7 +491,7 @@ public class BRepFilletAPI_MakeFilletTests
         Assert.True(aFillet.IsDone);
         Assert.True(new Analyzer(aResult).IsValid());
         int aFaces = 0;
-        for (Explorer anExp = new(aResult, ShapeType.Face); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aResult, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aFaces++;
         }
@@ -510,7 +510,7 @@ public class BRepFilletAPI_MakeFilletTests
     {
         Shape aBox = new MakeBox(10.0, 20.0, 30.0).Shape();
         MakeFillet aFillet = new(aBox);
-        for (Explorer anExp = new(aBox, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aBox, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anEdge = ShapeCasts.Edge(anExp.Current());
             Properties aLine = new();
@@ -529,7 +529,7 @@ public class BRepFilletAPI_MakeFilletTests
         Assert.True(aFillet.IsDone);
 
         List<Face> aFaces = [];
-        for (Explorer anExp = new(aResult, ShapeType.Face); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aResult, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aFaces.Add(ShapeCasts.Face(anExp.Current()));
         }
@@ -539,12 +539,12 @@ public class BRepFilletAPI_MakeFilletTests
         int aTangent = 0;
         foreach (Face aRound in new[] { aSmall, aLarge })
         {
-            for (Explorer anExp = new(aRound, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (Explorer anExp = new(aRound, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 Edge anEdge = ShapeCasts.Edge(anExp.Current());
                 foreach (Face anOther in aFaces.Where(f => !f.IsSame(aRound)))
                 {
-                    for (Explorer anOn = new(anOther, ShapeType.Edge); anOn.More(); anOn.Next())
+                    for (Explorer anOn = new(anOther, ShapeKind.Edge); anOn.More(); anOn.Next())
                     {
                         if (anOn.Current().IsSame(anEdge) && Tool.Continuity(anEdge, aRound, anOther) == G1)
                         {

@@ -61,10 +61,10 @@ internal sealed partial class AnalyticCirc2d2TanRad
         Circle2D                     c1     = qualified1.Qualified();
         NCollection_Array1<Circle2D> c = new(1, 4);
         double                        r1       = c1.Radius;
-        double                        distance = (c1.Location).DistanceTo(point2);
+        double                        distance = (c1.Origin).DistanceTo(point2);
         double                        dispc1   = c1.DistanceTo(point2);
-        Direction2D dir1 = new(point2.XY() - (c1.Location.XY()));
-        Point2D center1 = c1.Location;
+        Direction2D dir1 = new(point2.XY() - (c1.Origin.XY()));
+        Point2D center1 = c1.Origin;
         if (radius < 0.0)
         {
             throw new NegativeValueException();

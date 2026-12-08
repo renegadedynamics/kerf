@@ -49,9 +49,9 @@ internal sealed class EdgeAnalysis
         c3d = Tool.Curve(edge, out Placement l, out cf, out cl);
         if (c3d is not null && !l.IsIdentity)
         {
-            c3d = (Curve3D)c3d.Transformed(l.Transformation);
-            cf = c3d.TransformedParameter(cf, l.Transformation);
-            cl = c3d.TransformedParameter(cl, l.Transformation);
+            c3d = (Curve3D)c3d.Transformed(l.Transform);
+            cf = c3d.TransformedParameter(cf, l.Transform);
+            cl = c3d.TransformedParameter(cl, l.Transform);
         }
 
         if (orient)
@@ -256,7 +256,7 @@ internal sealed class EdgeAnalysis
                     tang = new Vector2D(ptmp.XY() - pos.XY());
                 }
 
-                if (tang.SquareMagnitude < global::Kerf.Engine.Foundation.Precision.PConfusion() * global::Kerf.Engine.Foundation.Precision.PConfusion())
+                if (tang.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.PConfusion() * global::Kerf.Engine.Foundation.Precision.PConfusion())
                 {
                     dpnew = 0.0;
                 }
@@ -268,17 +268,17 @@ internal sealed class EdgeAnalysis
             // get non-null tangency searching until 3rd derivative, or as straight btw ends
             double par = (atEnd ? cl : cf);
             c2d!.D1(par, out pos, out tang);
-            if (tang.SquareMagnitude < global::Kerf.Engine.Foundation.Precision.PConfusion() * global::Kerf.Engine.Foundation.Precision.PConfusion())
+            if (tang.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.PConfusion() * global::Kerf.Engine.Foundation.Precision.PConfusion())
             {
                 c2d.D2(par, out pos, out Vector2D d1, out tang);
-                if (tang.SquareMagnitude < global::Kerf.Engine.Foundation.Precision.PConfusion() * global::Kerf.Engine.Foundation.Precision.PConfusion())
+                if (tang.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.PConfusion() * global::Kerf.Engine.Foundation.Precision.PConfusion())
                 {
                     c2d.D3(par, out pos, out d1, out Vector2D d2, out tang);
-                    if (tang.SquareMagnitude < global::Kerf.Engine.Foundation.Precision.PConfusion() * global::Kerf.Engine.Foundation.Precision.PConfusion())
+                    if (tang.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.PConfusion() * global::Kerf.Engine.Foundation.Precision.PConfusion())
                     {
                         c2d.D0((atEnd ? cf : cl), out Point2D p2);
                         tang = new Vector2D(p2.XY() - pos.XY());
-                        if (tang.SquareMagnitude < global::Kerf.Engine.Foundation.Precision.PConfusion() * global::Kerf.Engine.Foundation.Precision.PConfusion())
+                        if (tang.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.PConfusion() * global::Kerf.Engine.Foundation.Precision.PConfusion())
                         {
                             return false;
                         }
@@ -370,7 +370,7 @@ internal sealed class EdgeAnalysis
             Point3D p12d = surf!.Value(p1uv.X, p1uv.Y);
             if (!loc.IsIdentity)
             {
-                p12d = p12d.Transformed(loc.Transformation);
+                p12d = p12d.Transformed(loc.Transform);
             }
 
             if (p1v.DistanceTo(p12d) > (preci < 0 ? Tool.Tolerance(v1) : preci))
@@ -385,7 +385,7 @@ internal sealed class EdgeAnalysis
             Point3D p22d = surf!.Value(p2uv.X, p2uv.Y);
             if (!loc.IsIdentity)
             {
-                p22d = p22d.Transformed(loc.Transformation);
+                p22d = p22d.Transformed(loc.Transform);
             }
 
             if (p2v.DistanceTo(p22d) > (preci < 0 ? Tool.Tolerance(v2) : preci))
@@ -404,7 +404,7 @@ internal sealed class EdgeAnalysis
         var sae = new EdgeAnalysis();
         Vertex v1 = sae.FirstVertex(edge);
         Vertex v2 = sae.LastVertex(edge);
-        if (v1.IsNull || v2.IsNull)
+        if (v1.IsDefault || v2.IsDefault)
         { //: p1 abv 22 Feb 99: r76sy.stp
             status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL1);
             // OCCT leaves the tolerances unchanged here; the port's outputs are 0
@@ -429,8 +429,8 @@ internal sealed class EdgeAnalysis
         }
         else
         {
-            toler1 = pnt1.SquareDistanceTo(c3d!.Value(a));
-            toler2 = pnt2.SquareDistanceTo(c3d.Value(b));
+            toler1 = pnt1.DistanceSquaredTo(c3d!.Value(a));
+            toler2 = pnt2.DistanceSquaredTo(c3d.Value(b));
         }
 
         if (checkAll)
@@ -448,25 +448,25 @@ internal sealed class EdgeAnalysis
                 sae.PCurve(edge, s, l, out Curve2D? pcurve, out a, out b, true);
                 Point2D p1 = pcurve!.Value(a);
                 Point2D p2 = pcurve.Value(b);
-                Point3D P1 = s.Value(p1.X, p1.Y).Transformed(l.Transformation);
-                Point3D P2 = s.Value(p2.X, p2.Y).Transformed(l.Transformation);
-                toler1 = Max(toler1, pnt1.SquareDistanceTo(P1));
-                toler2 = Max(toler2, pnt2.SquareDistanceTo(P2));
+                Point3D P1 = s.Value(p1.X, p1.Y).Transformed(l.Transform);
+                Point3D P2 = s.Value(p2.X, p2.Y).Transformed(l.Transform);
+                toler1 = Max(toler1, pnt1.DistanceSquaredTo(P1));
+                toler2 = Max(toler2, pnt2.DistanceSquaredTo(P2));
             }
         }
         //: abv 10.06.02: porting C40 -> dev (CC670-12608.stp)
         // Check with given face is needed for plane surfaces (if no stored pcurves)
-        else if (!face.IsNull)
+        else if (!face.IsDefault)
         {
             Surface? s = Tool.Surface(face, out Placement l);
             if (sae.PCurve(edge, s, l, out Curve2D? pcurve, out a, out b, true))
             {
                 Point2D p1 = pcurve!.Value(a);
                 Point2D p2 = pcurve.Value(b);
-                Point3D P1 = s!.Value(p1.X, p1.Y).Transformed(l.Transformation);
-                Point3D P2 = s.Value(p2.X, p2.Y).Transformed(l.Transformation);
-                toler1 = Max(toler1, pnt1.SquareDistanceTo(P1));
-                toler2 = Max(toler2, pnt2.SquareDistanceTo(P2));
+                Point3D P1 = s!.Value(p1.X, p1.Y).Transformed(l.Transform);
+                Point3D P2 = s.Value(p2.X, p2.Y).Transformed(l.Transform);
+                toler1 = Max(toler1, pnt1.DistanceSquaredTo(P1));
+                toler2 = Max(toler2, pnt2.DistanceSquaredTo(P2));
             }
             else
             {
@@ -547,7 +547,7 @@ internal sealed class EdgeAnalysis
         Vertex firstVert = FirstVertex(edge);
         Vertex lastVert = LastVertex(edge);
 
-        if (firstVert.IsNull || lastVert.IsNull)
+        if (firstVert.IsDefault || lastVert.IsDefault)
         {
             return false;
         }
@@ -559,8 +559,8 @@ internal sealed class EdgeAnalysis
         // #39 rln 17.11.98 S4054, annie_surf.igs entity 39
         return CheckPoints(c3d!.Value(f3d),
                            c3d.Value(l3d),
-                           surface.Value(p2d1.X, p2d1.Y).Transformed(location.Transformation),
-                           surface.Value(p2d2.X, p2d2.Y).Transformed(location.Transformation),
+                           surface.Value(p2d1.X, p2d1.Y).Transformed(location.Transform),
+                           surface.Value(p2d2.X, p2d2.Y).Transformed(location.Transform),
                            preci1,
                            preci2);
     }
@@ -568,7 +568,7 @@ internal sealed class EdgeAnalysis
     private bool CheckPoints(in Point3D p1A, in Point3D p1B, in Point3D p2A, in Point3D p2B, double preci1, double preci2)
     {
         _status = global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.OK);
-        if (p1A.SquareDistanceTo(p2A) <= preci1 * preci1 && p1B.SquareDistanceTo(p2B) <= preci2 * preci2)
+        if (p1A.DistanceSquaredTo(p2A) <= preci1 * preci1 && p1B.DistanceSquaredTo(p2B) <= preci2 * preci2)
         {
             return false;
         }
@@ -624,7 +624,7 @@ internal sealed class EdgeAnalysis
 
         if (!curveLoc.IsIdentity)
         {
-            Transform3D trsf = curveLoc.Transformation;
+            Transform3D trsf = curveLoc.Transform;
             c3D = (Curve3D)c3D.Transformed(trsf);
             first = c3D.TransformedParameter(first, trsf);
             last = c3D.TransformedParameter(last, trsf);
@@ -635,7 +635,7 @@ internal sealed class EdgeAnalysis
 
         Surface? faceSurf = null;
         Placement faceLoc = new Placement();
-        if (!face.IsNull)
+        if (!face.IsDefault)
         {
             faceSurf = Tool.Surface(face, out faceLoc);
         }
@@ -672,7 +672,7 @@ internal sealed class EdgeAnalysis
             isPCurveFound = true;
 
             // Apply transformations for the surface
-            Surface st = (Surface)s!.Transformed(loc.Transformation);
+            Surface st = (Surface)s!.Transformed(loc.Transform);
 
             // Compute deviation between curves
             var ghpc = new CurveAdaptor2D(pc, f, l);
@@ -699,7 +699,7 @@ internal sealed class EdgeAnalysis
             {
                 var ghpc = new CurveAdaptor2D(pc, first, last);
 
-                Surface st = (Surface)faceSurf.Transformed(faceLoc.Transformation);
+                Surface st = (Surface)faceSurf.Transformed(faceLoc.Transform);
                 var gahs = new SurfaceAdaptor(st);
 
                 var acs = new CurveOnSurface(ghpc, gahs);

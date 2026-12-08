@@ -84,7 +84,7 @@ public class BRepCheck_FaceTest
     public void ClassifyWires_DisjointHolesAreValid()
     {
         Face aFace = makePlanarFace();
-        Assert.False(aFace.IsNull);
+        Assert.False(aFace.IsDefault);
 
         for (int aRow = 0; aRow < 5; ++aRow)
         {
@@ -104,7 +104,7 @@ public class BRepCheck_FaceTest
     public void ClassifyWires_OffsetPCurve()
     {
         Face aFace = makePlanarFace();
-        Assert.False(aFace.IsNull);
+        Assert.False(aFace.IsDefault);
 
         var aCenter2d = new Point2D(50.0, 50.0);
         var aBasis = new CircleCurve2D(new Axis2D(aCenter2d, new Direction2D(1.0, 0.0)), 4.0);
@@ -127,7 +127,7 @@ public class BRepCheck_FaceTest
     public void ClassifyWires_OpenWireFallbackIsOrientationIndependent()
     {
         Face aFace = makePlanarFace();
-        Assert.False(aFace.IsNull);
+        Assert.False(aFace.IsDefault);
 
         Edge anEdge = TestShapes.Edge(new Point3D(120.0, 10.0, 0.0), new Point3D(130.0, 10.0, 0.0));
         new BrepBuilder().Add(aFace, MakeWire(anEdge));
@@ -143,7 +143,7 @@ public class BRepCheck_FaceTest
     public void ClassifyWires_UnboundedWireFallbackIsOrientationIndependent()
     {
         Face aFace = makePlanarFace();
-        Assert.False(aFace.IsNull);
+        Assert.False(aFace.IsDefault);
 
         var aLine = new LineCurve3D(new Line3D(new Point3D(0.0, 120.0, 0.0), new Direction3D(1.0, 0.0, 0.0)));
         // BRepBuilderAPI_MakeEdge(line): the whole line, without vertices

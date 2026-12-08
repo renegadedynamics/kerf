@@ -180,7 +180,7 @@ public class AppDef_VariationalTests(ITestOutputHelper output)
             {
                 Assert.True(aD1.IsParallel(aLine.Value(i).Tang2d(1), 1.0e-8), $"tangent at {i}");
                 // curvature of the result
-                double aK = Math.Abs(aD1.Crossed(aD2)) / Math.Pow(aD1.Magnitude, 3);
+                double aK = Math.Abs(aD1.Cross(aD2)) / Math.Pow(aD1.Magnitude, 3);
                 Assert.Equal(0.5, aK, 1.0e-6);
             }
         }

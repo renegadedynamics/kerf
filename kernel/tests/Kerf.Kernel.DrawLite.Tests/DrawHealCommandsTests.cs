@@ -182,17 +182,17 @@ public class DrawHealCommandsTests
         Assert.Equal("Setting Tolerance to 0.01\n", i.Eval("settolerance b 0.01"));
         // DRAWEXE writes into the box's vertices, which b_1 holds; Draw-lite rebinds the variables to the changed copy
         Assert.Equal(0.01, Tool.Tolerance(ShapeCasts.Vertex(i.GetShape("b_1"))));
-        Assert.Equal(0.01, Tool.Tolerance(ShapeCasts.Edge(new Explorer(i.GetShape("b"), ShapeType.Edge).Current())));
-        Assert.True(ShapeCasts.Vertex(new Explorer(i.GetShape("b"), ShapeType.Vertex).Current()).IsSame(i.GetShape("b_1")));
+        Assert.Equal(0.01, Tool.Tolerance(ShapeCasts.Edge(new Explorer(i.GetShape("b"), ShapeKind.Edge).Current())));
+        Assert.True(ShapeCasts.Vertex(new Explorer(i.GetShape("b"), ShapeKind.Vertex).Current()).IsSame(i.GetShape("b_1")));
         // the frozen shapes the variables held are untouched
         Assert.Equal(1.0e-7, Tool.Tolerance(ShapeCasts.Vertex(aVertex)));
-        Assert.Equal(1.0e-7, Tool.Tolerance(ShapeCasts.Edge(new Explorer(aBox, ShapeType.Edge).Current())));
+        Assert.Equal(1.0e-7, Tool.Tolerance(ShapeCasts.Edge(new Explorer(aBox, ShapeKind.Edge).Current())));
         Assert.Equal("Maximum Tolerance to 0.001\n", i.Eval("settolerance b < 0.001"));
         Assert.Equal(0.001, Tool.Tolerance(ShapeCasts.Vertex(i.GetShape("b_1"))));
         Assert.Equal("Minimum Tolerance to 0.0050000000000000001\n", i.Eval("settolerance b v > 0.005"));
         Assert.Equal(0.005, Tool.Tolerance(ShapeCasts.Vertex(i.GetShape("b_1"))));
         Assert.Equal("Tolerance Limited between 1.0000000000000001e-05 and 0.002\n", i.Eval("settolerance b e 1e-5 0.002"));
-        Assert.Equal(0.001, Tool.Tolerance(ShapeCasts.Edge(new Explorer(i.GetShape("b"), ShapeType.Edge).Current())));
+        Assert.Equal(0.001, Tool.Tolerance(ShapeCasts.Edge(new Explorer(i.GetShape("b"), ShapeKind.Edge).Current())));
     }
 
     [Fact]

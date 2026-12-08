@@ -204,7 +204,7 @@ public readonly partial struct Direction2D : IEquatable<Direction2D>
     }
 
     /// <summary>The scalar cross product.</summary>
-    public readonly double Crossed(in Direction2D right) => _coord.Crossed(right._coord);
+    public readonly double Cross(in Direction2D right) => _coord.Crossed(right._coord);
 
     /// <summary>The dot product.</summary>
     public readonly double Dot(in Direction2D other) => _coord.Dot(other._coord);
@@ -296,7 +296,7 @@ public readonly partial struct Direction2D : IEquatable<Direction2D>
     public static double operator *(in Direction2D left, in Direction2D right) => left.Dot(right);
 
     /// <summary>The scalar cross product, as OCCT's <c>operator^</c>.</summary>
-    public static double operator ^(in Direction2D left, in Direction2D right) => left.Crossed(right);
+    public static double operator ^(in Direction2D left, in Direction2D right) => left.Cross(right);
 
     /// <summary>True when every component is exactly equal: no tolerance is applied.</summary>
     public readonly bool Equals(Direction2D other) => _coord.Equals(other._coord);

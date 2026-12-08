@@ -116,11 +116,11 @@ internal sealed partial class TaperOutline
                     // end, with no slack: a point held at the end for a little way past it would make the crossing of two
                     // sides meeting within a millionth of a radian, which lies that little way past, a flat for Newton's
                     // method (the K3e sweep: a line meeting a Bézier at 1e-6 rad, widening, read as its corner lost)
-                    var (first, last) = (Curve.Range.Min, Curve.Range.Max);
+                    var (first, last) = (Curve.Range.Minimum, Curve.Range.Maximum);
                     if (u < first || u > last)
                         return RunOn(u < first ? first : last, u);
                     var d = Curve.Derivatives(u, 2);
-                    return (new(d.Point.X, d.Point.Y), new(d.D1.X, d.D1.Y), new(d.D2.X, d.D2.Y));
+                    return (new(d.Point.X, d.Point.Y), new(d.FirstDerivative.X, d.FirstDerivative.Y), new(d.SecondDerivative.X, d.SecondDerivative.Y));
                 }
             }
         }
@@ -133,7 +133,7 @@ internal sealed partial class TaperOutline
         private (Flat P, Flat D1, Flat D2) RunOn(double end, double u)
         {
             var e = Curve.Derivatives(end, 2);
-            var (d1, d2) = (new Flat(e.D1.X, e.D1.Y), new Flat(e.D2.X, e.D2.Y));
+            var (d1, d2) = (new Flat(e.FirstDerivative.X, e.FirstDerivative.Y), new Flat(e.SecondDerivative.X, e.SecondDerivative.Y));
             var speed = d1.Length;
             var t = (1 / speed) * d1;
             var n = new Flat(-t.Y, t.X);
@@ -236,7 +236,7 @@ internal sealed partial class TaperOutline
     {
         var wire = _wires[i];
         var far = _far[i];
-        var (dx, dy, dz) = (Dot(_direction, _plane.XDir), Dot(_direction, _plane.YDir), Dot(_direction, _plane.ZDir));
+        var (dx, dy, dz) = (Dot(_direction, _plane.XDirection), Dot(_direction, _plane.YDirection), Dot(_direction, _plane.ZDirection));
         var lift = new Vector3D(dx, dy, dz);
         var alongNormal = Math.Abs(dx) <= 1e-12 * Math.Abs(dz) && Math.Abs(dy) <= 1e-12 * Math.Abs(dz);
 
@@ -350,18 +350,18 @@ internal sealed partial class TaperOutline
         var sides = new List<Side>();
         foreach (var edge in wire.OrderedEdges())
         {
-            if (edge.IsDegenerated)
+            if (edge.IsDegenerate)
                 continue;
             var curve = edge.ToCurve();
-            var (t0, t1) = (curve.Range.Min, curve.Range.Max);
+            var (t0, t1) = (curve.Range.Minimum, curve.Range.Maximum);
             var sense = edge.Orientation == Orientation.Reversed ? -1 : 1;
             var side = curve.TryGetLine(out _) ? SideKind.Line : curve.TryGetCircle(out _) ? SideKind.Arc : SideKind.Free;
             var made = new Side { Index = sides.Count, Edge = edge, Curve = curve, Kind = side, T0 = t0, T1 = t1, Sense = sense };
             if (side == SideKind.Line)
             {
                 var d = curve.Derivatives(t0, 1);
-                var speed = Math.Sqrt(d.D1.X * d.D1.X + d.D1.Y * d.D1.Y);
-                (made.Start, made.Along) = (new(d.Point.X, d.Point.Y), new(d.D1.X / speed, d.D1.Y / speed));
+                var speed = Math.Sqrt(d.FirstDerivative.X * d.FirstDerivative.X + d.FirstDerivative.Y * d.FirstDerivative.Y);
+                (made.Start, made.Along) = (new(d.Point.X, d.Point.Y), new(d.FirstDerivative.X / speed, d.FirstDerivative.Y / speed));
                 // A line's parameter must be its length, as its plane's is
                 if (Math.Abs(speed - 1) > 1e-12)
                     made.Kind = SideKind.Free;
@@ -370,7 +370,7 @@ internal sealed partial class TaperOutline
             {
                 curve.TryGetCircle(out var circle);
                 made.Circle = circle;
-                (made.Centre, made.Radius) = (new(circle.Location.X, circle.Location.Y), circle.Radius);
+                (made.Centre, made.Radius) = (new(circle.Origin.X, circle.Origin.Y), circle.Radius);
                 (made.X, made.Y) = (new(circle.XAxis.Direction.X, circle.XAxis.Direction.Y), new(circle.YAxis.Direction.X, circle.YAxis.Direction.Y));
                 // The arc's parameter must be its circle's angle, which a cone's is
                 var middle = made.At((t0 + t1) / 2).P;
@@ -677,7 +677,7 @@ internal sealed partial class TaperOutline
                                                   new InterpolationOptions { Parameters = [.. parameters.Select(h => scale * h)], Tolerance = 1e-13 });
         if (!made.TryGetValue(out var spline))
             throw new RuledFailure("a corner's trim couldn't be interpolated");
-        return new BSplineCurve2D([.. spline.Poles.Select(p => new Point2D(p.X, p.Y))], [.. spline.Knots], [.. spline.Multiplicities], spline.Degree);
+        return new BSplineCurve2D([.. spline.ControlPoints.Select(p => new Point2D(p.X, p.Y))], [.. spline.Knots], [.. spline.Multiplicities], spline.Degree);
     }
 
     // ---- The surfaces ----
@@ -714,9 +714,9 @@ internal sealed partial class TaperOutline
                 // its second parameter runs along the generatrix from the apex, 0 to ±its length (decision 2923)
                 var frame = side.RoundFrame;
                 var length = Math.Sqrt(lift.Z * lift.Z + far * far);
-                var up = Math.Sign(lift.Z * frame.Direction.Z);
+                var up = Math.Sign(lift.Z * frame.ZDirection.Z);
                 var angle = Math.Atan2(side.Away * far * up, Math.Abs(lift.Z));
-                side.Surface = new ConicalSurface(new CoordinateSystem(frame.Location, frame.Direction, frame.XDirection), angle, 0);
+                side.Surface = new ConicalSurface(new CoordinateSystem(frame.Origin, frame.ZDirection, frame.XDirection), angle, 0);
                 var v1 = up * length;
                 side.Up = v1 > 0;
                 side.Param = (u, fraction) => (u, fraction * v1);
@@ -732,13 +732,13 @@ internal sealed partial class TaperOutline
                 var arc = Failures.Get(unit.ToBSpline(new ConversionOptions { Parametrization = ConicParametrization.QuasiAngular }), () => "a round's arc as a B-spline");
                 if (arc.Multiplicities.Skip(1).SkipLast(1).Any(m => m >= arc.Degree))
                     throw new RuledFailure("a round's oblique cone would only be C0 as a B-spline");
-                var c = frame.Location;
-                var count = arc.Poles.Count;
+                var c = frame.Origin;
+                var count = arc.ControlPoints.Count;
                 var poles = new Point3D[2 * count];
                 var weights = new double[2 * count];
                 for (int k = 0; k < count; k++)
                 {
-                    var p = arc.Poles[k];
+                    var p = arc.ControlPoints[k];
                     poles[2 * k] = c;
                     poles[2 * k + 1] = new Point3D(c.X + lift.X + (p.X - c.X) * side.Away * far, c.Y + lift.Y + (p.Y - c.Y) * side.Away * far, lift.Z);
                     weights[2 * k] = weights[2 * k + 1] = arc.Weights[k];
@@ -747,7 +747,7 @@ internal sealed partial class TaperOutline
                                                   weights: new Grid<double>(weights, count, 2));
                 side.Basis = arc;
                 // The angle's parameter on the B-spline, found by Newton's method on the arc's angle
-                var (ta, tb) = (arc.Range.Min, arc.Range.Max);
+                var (ta, tb) = (arc.Range.Minimum, arc.Range.Maximum);
                 double T(double u)
                 {
                     var t = ta + (u - side.T0) / (side.T1 - side.T0) * (tb - ta);
@@ -757,7 +757,7 @@ internal sealed partial class TaperOutline
                         var radial = new Flat(d.Point.X - c.X, d.Point.Y - c.Y);
                         var at = Math.Atan2(radial.Dot(side.Y), radial.Dot(side.X));
                         var miss = u - (at + 2 * Math.PI * Math.Round((u - at) / (2 * Math.PI)));
-                        var rate = (radial.X * d.D1.Y - radial.Y * d.D1.X) / radial.Dot(radial) * Math.Sign(side.X.Cross(side.Y));
+                        var rate = (radial.X * d.FirstDerivative.Y - radial.Y * d.FirstDerivative.X) / radial.Dot(radial) * Math.Sign(side.X.Cross(side.Y));
                         if (Math.Abs(miss) <= 1e-15 || rate == 0)
                             break;
                         t = Math.Clamp(t + miss / rate, ta, tb);
@@ -776,7 +776,7 @@ internal sealed partial class TaperOutline
                 var length = Math.Sqrt(lift.Z * lift.Z + far * far);
                 var up = Math.Sign(lift.Z * axis.Z);
                 var angle = Math.Atan2(side.Away * far * up, Math.Abs(lift.Z));
-                side.Surface = new ConicalSurface(new CoordinateSystem(circle.Location, axis, circle.XAxis.Direction), angle, circle.Radius);
+                side.Surface = new ConicalSurface(new CoordinateSystem(circle.Origin, axis, circle.XAxis.Direction), angle, circle.Radius);
                 var v1 = up * length;
                 side.Up = v1 > 0;
                 side.Param = (u, fraction) => (u, fraction * v1);
@@ -797,13 +797,13 @@ internal sealed partial class TaperOutline
                 if (near.Multiplicities.Skip(1).SkipLast(1).Any(m => m >= near.Degree))
                     throw new RuledFailure("an arc's oblique cone would only be C0 as a B-spline");
                 var scale = (side.Radius + side.Away * far) / side.Radius;
-                var c = side.Circle.Location;
-                var farPoles = near.Poles.Select(p => new Point3D(c.X + lift.X + (p.X - c.X) * scale, c.Y + lift.Y + (p.Y - c.Y) * scale, lift.Z)).ToArray();
+                var c = side.Circle.Origin;
+                var farPoles = near.ControlPoints.Select(p => new Point3D(c.X + lift.X + (p.X - c.X) * scale, c.Y + lift.Y + (p.Y - c.Y) * scale, lift.Z)).ToArray();
                 var farCurve = new BSplineCurve3D(farPoles, [.. near.Knots], [.. near.Multiplicities], near.Degree, weights: [.. near.Weights]);
                 side.Surface = RuledBetween(near, farCurve);
                 side.Basis = near;
                 // The angle's parameter on the B-spline, found by Newton's method on the circle's angle
-                var (ta, tb) = (near.Range.Min, near.Range.Max);
+                var (ta, tb) = (near.Range.Minimum, near.Range.Maximum);
                 double T(double u)
                 {
                     var t = ta + (u - a) / (b - a) * (tb - ta);
@@ -813,7 +813,7 @@ internal sealed partial class TaperOutline
                         var radial = new Flat(d.Point.X - c.X, d.Point.Y - c.Y);
                         var at = Math.Atan2(radial.Dot(side.Y), radial.Dot(side.X));
                         var miss = u - (at + 2 * Math.PI * Math.Round((u - at) / (2 * Math.PI)));
-                        var rate = (radial.X * d.D1.Y - radial.Y * d.D1.X) / radial.Dot(radial) * Math.Sign(side.X.Cross(side.Y));
+                        var rate = (radial.X * d.FirstDerivative.Y - radial.Y * d.FirstDerivative.X) / radial.Dot(radial) * Math.Sign(side.X.Cross(side.Y));
                         if (Math.Abs(miss) <= 1e-15 || rate == 0)
                             break;
                         t = Math.Clamp(t + miss / rate, ta, tb);
@@ -918,11 +918,11 @@ internal sealed partial class TaperOutline
         if (curve.IsRational && curve.Weights.Any(w => w != curve.Weights[0]))
             throw new RuledFailure("a rational free-form side can't be carried on past its end exactly");
         if (curve.IsPeriodic)
-            curve = curve.WithNotPeriodic();
+            curve = curve.WithNonPeriodic();
         if (curve.Degree < 5)
-            curve = curve.DegreeIncreased(5);
+            curve = curve.WithDegree(5);
         var p = curve.Degree;
-        var (poles, knots, depths) = (curve.Poles.ToList(), curve.Knots.ToList(), curve.Multiplicities.ToList());
+        var (poles, knots, depths) = (curve.ControlPoints.ToList(), curve.Knots.ToList(), curve.Multiplicities.ToList());
         if (depths[0] != p + 1 || depths[^1] != p + 1)
             throw new RuledFailure("a free-form side's B-spline isn't clamped at its ends, so it can't be carried on past them");
         var z = poles[0].Z;
@@ -993,7 +993,7 @@ internal sealed partial class TaperOutline
                     var from = last + n * step;
                     // The end continued: its point, and its derivative there (the curve's own, then the span before's)
                     var end = carried[^1];
-                    var d = n == 0 ? curve.Derivatives(from, 1).D1 : (p / step) * (carried[^1] - carried[^2]);
+                    var d = n == 0 ? curve.Derivatives(from, 1).FirstDerivative : (p / step) * (carried[^1] - carried[^2]);
                     var (span, off) = Fit(end, end + (step / p) * d, from, from + step);
                     strays = Math.Max(strays, off);
                     // (the end pole the span starts from is the one the C1 join removes, as its knot is one less deep)
@@ -1023,7 +1023,7 @@ internal sealed partial class TaperOutline
                     // Spans fitted backwards from the start: in reversed parameter, then put in order
                     var to = first - n * step;
                     var start = carried[0];
-                    var d = n == 0 ? curve.Derivatives(to, 1).D1 : (p / step) * (carried[1] - carried[0]);
+                    var d = n == 0 ? curve.Derivatives(to, 1).FirstDerivative : (p / step) * (carried[1] - carried[0]);
                     var (reversed, off) = Fit(start, start + (-step / p) * d, to, to - step);
                     strays = Math.Max(strays, off);
                     carried.RemoveAt(0);
@@ -1095,10 +1095,10 @@ internal sealed partial class TaperOutline
         if (curve.IsRational && curve.Weights.Any(w => w != curve.Weights[0]))
             throw new RuledFailure("a rational free-form side can't be carried on past its end exactly");
         // Four poles at least, so pinning both ends moves different poles
-        while (curve.Poles.Count < 4)
-            curve = curve.DegreeIncreased(curve.Degree + 1);
+        while (curve.ControlPoints.Count < 4)
+            curve = curve.WithDegree(curve.Degree + 1);
         var p = curve.Degree;
-        var poles = curve.Poles.ToList();
+        var poles = curve.ControlPoints.ToList();
         var knots = curve.KnotSequence;
         var z = poles[0].Z;
         if (start is { } s)
@@ -1167,8 +1167,8 @@ internal sealed partial class TaperOutline
         var topA = Lifted(TruePoint(a, corner.U[^1], 1, far), 1);
         var topB = Lifted(TruePoint(b, corner.W[^1], 1, far), 1);
         var top = new Point3D((topA.X + topB.X) / 2, (topA.Y + topB.Y) / 2, (topA.Z + topB.Z) / 2);
-        corner.NearVertex = sharedNear ?? Vertex.At(bottom);
-        corner.FarVertex = Vertex.At(top);
+        corner.NearVertex = sharedNear ?? Vertex.VertexAt(bottom);
+        corner.FarVertex = Vertex.VertexAt(top);
         Curve3D curve;
         Interval range;
         double scale;
@@ -1227,8 +1227,8 @@ internal sealed partial class TaperOutline
             side.Near = Failures.Get(Edge.Degenerate(low.NearVertex, apex, side.Surface!, new Interval(s0, s1), EdgeTolerance), () => "a round's apex");
             var frame = side.RoundFrame;
             Curve3D arc = side.Surface is ConicalSurface
-                ? new CircleCurve3D(new Frame3D(new Point3D(frame.Location.X + lift.X, frame.Location.Y + lift.Y, lift.Z), frame.Direction, frame.XDirection), side.Away * far)
-                : ((BSplineSurface)side.Surface!).VIso(1);
+                ? new CircleCurve3D(new Frame3D(new Point3D(frame.Origin.X + lift.X, frame.Origin.Y + lift.Y, lift.Z), frame.ZDirection, frame.XDirection), side.Away * far)
+                : ((BSplineSurface)side.Surface!).VIsoCurve(1);
             try
             {
                 side.Far = MakeAlong(side, arc, 1, lows[^1], highs[^1], low.FarVertex, high.FarVertex);
@@ -1259,7 +1259,7 @@ internal sealed partial class TaperOutline
         var middle = (side.T0 + side.T1) / 2;
         var (sm, tm) = side.Param!(middle, 0.5);
         var d = side.Surface!.Derivatives(sm, tm, 1);
-        var normal = d.DU.Cross(d.DV);
+        var normal = d.DerivativeU.Cross(d.DerivativeV);
         var outward = side.NormalAt(middle);
         side.Face = normal.X * outward.X + normal.Y * outward.Y > 0 ? face : face.Reversed();
     }
@@ -1281,7 +1281,7 @@ internal sealed partial class TaperOutline
             case SideKind.Arc when side.Surface is ConicalSurface:
             {
                 var circle = side.Circle;
-                var top = new Point3D(circle.Location.X + lift.X, circle.Location.Y + lift.Y, lift.Z);
+                var top = new Point3D(circle.Origin.X + lift.X, circle.Origin.Y + lift.Y, lift.Z);
                 var frame = new Frame3D(top, circle.Axis.Direction, circle.XAxis.Direction);
                 return (new CircleCurve3D(circle), new CircleCurve3D(frame, side.Radius + side.Away * far));
             }
@@ -1289,7 +1289,7 @@ internal sealed partial class TaperOutline
             {
                 // The surface's own ends: its first parameter is u (a free-form side's) or the B-spline's (an oblique cone's)
                 var surface = (BSplineSurface)side.Surface!;
-                return (surface.VIso(0), surface.VIso(1));
+                return (surface.VIsoCurve(0), surface.VIsoCurve(1));
             }
         }
     }

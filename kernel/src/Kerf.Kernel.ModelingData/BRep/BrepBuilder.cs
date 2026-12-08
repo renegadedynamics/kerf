@@ -474,7 +474,7 @@ internal sealed class BrepBuilder : Builder
         BrepTFace tf = new BrepTFace();
         // Kerf: inside a working overlay a variable holding a frozen shape takes the new TShape, as one holding its
         // copy did (unit 10H5)
-        if (!f.IsNull && WorkingOverlay.IsLocked(f.TShape()!))
+        if (!f.IsDefault && WorkingOverlay.IsLocked(f.TShape()!))
         {
             throw new ImmutableObjectException("BRep_Builder::MakeFace");
         }
@@ -490,7 +490,7 @@ internal sealed class BrepBuilder : Builder
         BrepTFace tFace = new BrepTFace();
         // Kerf: inside a working overlay a variable holding a frozen shape takes the new TShape, as one holding its
         // copy did (unit 10H5)
-        if (!face.IsNull && WorkingOverlay.IsLocked(face.TShape()!))
+        if (!face.IsDefault && WorkingOverlay.IsLocked(face.TShape()!))
         {
             throw new ImmutableObjectException("BRep_Builder::MakeFace");
         }
@@ -507,7 +507,7 @@ internal sealed class BrepBuilder : Builder
         BrepTFace tFace = new BrepTFace();
         // Kerf: inside a working overlay a variable holding a frozen shape takes the new TShape, as one holding its
         // copy did (unit 10H5)
-        if (!face.IsNull && WorkingOverlay.IsLocked(face.TShape()!))
+        if (!face.IsDefault && WorkingOverlay.IsLocked(face.TShape()!))
         {
             throw new ImmutableObjectException("BRep_Builder::MakeFace");
         }
@@ -522,7 +522,7 @@ internal sealed class BrepBuilder : Builder
         BrepTFace tf = new BrepTFace();
         // Kerf: inside a working overlay a variable holding a frozen shape takes the new TShape, as one holding its
         // copy did (unit 10H5)
-        if (!f.IsNull && WorkingOverlay.IsLocked(f.TShape()!))
+        if (!f.IsDefault && WorkingOverlay.IsLocked(f.TShape()!))
         {
             throw new ImmutableObjectException("BRep_Builder::MakeFace");
         }
@@ -544,7 +544,7 @@ internal sealed class BrepBuilder : Builder
 
         tf.Surface(s);
         tf.Tolerance(tol);
-        tf.Location(l.Predivided(f.Placement));
+        tf.Location(l.LeftDivided(f.Placement));
         f.TShape()!.Modified(true);
     }
 
@@ -596,7 +596,7 @@ internal sealed class BrepBuilder : Builder
         BrepTEdge te = new BrepTEdge();
         // Kerf: inside a working overlay a variable holding a frozen shape takes the new TShape, as one holding its
         // copy did (unit 10H5)
-        if (!e.IsNull && WorkingOverlay.IsLocked(e.TShape()!))
+        if (!e.IsDefault && WorkingOverlay.IsLocked(e.TShape()!))
         {
             throw new ImmutableObjectException("BRep_Builder::MakeEdge");
         }
@@ -652,7 +652,7 @@ internal sealed class BrepBuilder : Builder
             throw new ImmutableObjectException("BRep_Builder::UpdateEdge");
         }
 
-        Placement l = L.Predivided(e.Placement);
+        Placement l = L.LeftDivided(e.Placement);
 
         UpdateCurves(te.ChangeCurves(), c, l);
 
@@ -686,7 +686,7 @@ internal sealed class BrepBuilder : Builder
             throw new ImmutableObjectException("BRep_Builder::UpdateEdge");
         }
 
-        Placement l = L.Predivided(e.Placement);
+        Placement l = L.LeftDivided(e.Placement);
 
         UpdateCurves(te.ChangeCurves(), c, s, l);
 
@@ -712,7 +712,7 @@ internal sealed class BrepBuilder : Builder
             throw new ImmutableObjectException("BRep_Builder::UpdateEdge");
         }
 
-        Placement l = L.Predivided(e.Placement);
+        Placement l = L.LeftDivided(e.Placement);
 
         UpdateCurves(te.ChangeCurves(), c, s, l, pf, pl);
 
@@ -737,7 +737,7 @@ internal sealed class BrepBuilder : Builder
             throw new ImmutableObjectException("BRep_Builder::UpdateEdge");
         }
 
-        Placement l = L.Predivided(e.Placement);
+        Placement l = L.LeftDivided(e.Placement);
 
         UpdateCurves(te.ChangeCurves(), c1, c2, s, l);
 
@@ -764,7 +764,7 @@ internal sealed class BrepBuilder : Builder
             throw new ImmutableObjectException("BRep_Builder::UpdateEdge");
         }
 
-        Placement l = L.Predivided(e.Placement);
+        Placement l = L.LeftDivided(e.Placement);
 
         UpdateCurves(te.ChangeCurves(), c1, c2, s, l, pf, pl);
 
@@ -811,7 +811,7 @@ internal sealed class BrepBuilder : Builder
             itcr.Next();
         }
 
-        Placement l = L.Predivided(e.Placement);
+        Placement l = L.LeftDivided(e.Placement);
         Polygon3DRepresentation p3d = new Polygon3DRepresentation(p, l, toFreeze);
         lcr.Append(p3d);
 
@@ -835,7 +835,7 @@ internal sealed class BrepBuilder : Builder
             throw new ImmutableObjectException("BRep_Builder::UpdateEdge");
         }
 
-        Placement l = L.Predivided(e.Placement);
+        Placement l = L.LeftDivided(e.Placement);
 
         bool isModified = false;
 
@@ -899,7 +899,7 @@ internal sealed class BrepBuilder : Builder
             throw new ImmutableObjectException("BRep_Builder::UpdateEdge");
         }
 
-        Placement l = L.Predivided(e.Placement);
+        Placement l = L.LeftDivided(e.Placement);
 
         bool isModified = false;
 
@@ -949,7 +949,7 @@ internal sealed class BrepBuilder : Builder
             throw new ImmutableObjectException("BRep_Builder::UpdateEdge");
         }
 
-        Placement l = L.Predivided(e.Placement);
+        Placement l = L.LeftDivided(e.Placement);
 
         NCollection_List<CurveRepresentation> lcr = te.ChangeCurves();
 
@@ -996,7 +996,7 @@ internal sealed class BrepBuilder : Builder
             throw new ImmutableObjectException("BRep_Builder::UpdateEdge");
         }
 
-        Placement l = L.Predivided(e.Placement);
+        Placement l = L.LeftDivided(e.Placement);
 
         NCollection_List<CurveRepresentation> lcr = te.ChangeCurves();
 
@@ -1063,8 +1063,8 @@ internal sealed class BrepBuilder : Builder
             throw new ImmutableObjectException("BRep_Builder::Continuity");
         }
 
-        Placement l1 = L1.Predivided(e.Placement);
-        Placement l2 = L2.Predivided(e.Placement);
+        Placement l1 = L1.LeftDivided(e.Placement);
+        Placement l2 = L2.LeftDivided(e.Placement);
 
         UpdateCurves(te.ChangeCurves(), s1, s2, l1, l2, c);
 
@@ -1155,7 +1155,7 @@ internal sealed class BrepBuilder : Builder
             throw new ImmutableObjectException("BRep_Builder::Range");
         }
 
-        Placement l = L.Predivided(e.Placement);
+        Placement l = L.LeftDivided(e.Placement);
 
         NCollection_List<CurveRepresentation> lcr = te.ChangeCurves();
         var itcr = new NCollection_List<CurveRepresentation>.Iterator(lcr);
@@ -1252,7 +1252,7 @@ internal sealed class BrepBuilder : Builder
             throw new ImmutableObjectException("BRep_Builder::UpdateVertex");
         }
 
-        tv.Pnt(p.Transformed(v.Placement.Inverted().Transformation));
+        tv.Pnt(p.Transformed(v.Placement.Inverted().Transform));
         tv.UpdateTolerance(tol);
         tv.Modified(true);
     }
@@ -1274,7 +1274,7 @@ internal sealed class BrepBuilder : Builder
             throw new ImmutableObjectException("BRep_Builder::UpdateVertex");
         }
 
-        Placement l = e.Placement.Predivided(v.Placement);
+        Placement l = e.Placement.LeftDivided(v.Placement);
 
         // Search the vertex in the edge
         Orientation ori = Internal;
@@ -1384,7 +1384,7 @@ internal sealed class BrepBuilder : Builder
         }
 
         // Find the curve representation
-        Placement l = L.Predivided(v.Placement);
+        Placement l = L.LeftDivided(v.Placement);
 
         BrepTVertex tv = (BrepTVertex)v.TShape()!;
         BrepTEdge te = (BrepTEdge)e.TShape()!;
@@ -1481,7 +1481,7 @@ internal sealed class BrepBuilder : Builder
         }
 
         Surface? s = Tool.Surface(f, out Placement l);
-        l = l.Predivided(ve.Placement);
+        l = l.LeftDivided(ve.Placement);
         NCollection_List<PointRepresentation> lpr = tv.ChangePoints();
         UpdatePoints(lpr, u, v, s, l);
 

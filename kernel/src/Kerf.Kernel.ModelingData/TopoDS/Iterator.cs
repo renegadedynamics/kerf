@@ -70,7 +70,7 @@ internal struct Iterator
             _orientation = Orientation.Forward;
         }
 
-        _children = s.IsNull ? null : WorkingOverlay.View(s.TShape()!)._shapes;
+        _children = s.IsDefault ? null : WorkingOverlay.View(s.TShape()!)._shapes;
         _position = 0;
 
         if (More())

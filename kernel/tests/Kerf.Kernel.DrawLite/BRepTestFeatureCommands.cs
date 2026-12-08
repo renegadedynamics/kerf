@@ -10,7 +10,7 @@ using System.Runtime.CompilerServices;
 using Kerf.Engine;
 using static Kerf.Engine.Features.FeatureStatus;
 using static Kerf.Engine.Foundation.Standard;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.DrawLite;
 
@@ -130,7 +130,7 @@ internal static partial class BRepTestFeatureCommands
         NCollection_List<Shape> LF = new();
         for (int i = 0; i <= narg - 6; i++)
         {
-            Shape aLocalShape = theDI.GetShape(a[i + 5], ShapeType.Face);
+            Shape aLocalShape = theDI.GetShape(a[i + 5], ShapeKind.Face);
             LF.Append(aLocalShape);
         }
 
@@ -283,7 +283,7 @@ internal static partial class BRepTestFeatureCommands
                                                 global::Kerf.Engine.Features.MakePrism thePFace)
     {
         FindEdgesInFace FEIF = new();
-        for (global::Kerf.Engine.Topology.Explorer exp = new(S, ShapeType.Face); exp.More(); exp.Next())
+        for (global::Kerf.Engine.Topology.Explorer exp = new(S, ShapeKind.Face); exp.More(); exp.Next())
         {
             Face fac = global::Kerf.Engine.Topology.ShapeCasts.Face(exp.Current());
             Surface Su = Tool.Surface(fac)!;
@@ -294,7 +294,7 @@ internal static partial class BRepTestFeatureCommands
             if (Su.GetType() == typeof(PlaneSurface))
             {
                 Plane3D pl = ((PlaneSurface)Su).Plane;
-                if (pl.Contains(new Line3D(pl.Location, new Direction3D(V)), global::Kerf.Engine.Foundation.Precision.Confusion(), global::Kerf.Engine.Foundation.Precision.Angular()))
+                if (pl.Contains(new Line3D(pl.Origin, new Direction3D(V)), global::Kerf.Engine.Foundation.Precision.Confusion(), global::Kerf.Engine.Foundation.Precision.Angular()))
                 {
                     FEIF.Set(ToPrism, fac);
                     for (FEIF.Init(); FEIF.More(); FEIF.Next())
@@ -333,13 +333,13 @@ internal static partial class BRepTestFeatureCommands
         }
         else if (borne == 9)
         {
-            if (!(FFrom.IsNull || FUntil.IsNull))
+            if (!(FFrom.IsDefault || FUntil.IsDefault))
             {
                 thePFace.Perform(FFrom, FUntil);
             }
-            else if (FFrom.IsNull)
+            else if (FFrom.IsDefault)
             {
-                if (!FUntil.IsNull)
+                if (!FUntil.IsDefault)
                 {
                     thePFace.PerformFromEnd(FUntil);
                 }
@@ -403,14 +403,14 @@ internal static partial class BRepTestFeatureCommands
                     return 1;
                 }
                 V = V.WithCoord(theDI.Atof(a[6]), theDI.Atof(a[7]), theDI.Atof(a[8]));
-                FFrom = theDI.GetShape(a[4], ShapeType.Shape);
-                FUntil = theDI.GetShape(a[5], ShapeType.Shape);
+                FFrom = theDI.GetShape(a[4], ShapeKind.Shape);
+                FUntil = theDI.GetShape(a[5], ShapeKind.Shape);
                 borne = 9;
             }
             else
             {
                 V = V.WithCoord(theDI.Atof(a[5]), theDI.Atof(a[6]), theDI.Atof(a[7]));
-                FUntil = theDI.GetShape(a[4], ShapeType.Shape);
+                FUntil = theDI.GetShape(a[4], ShapeKind.Shape);
                 borne = 8;
             }
         }
@@ -425,7 +425,7 @@ internal static partial class BRepTestFeatureCommands
             return 1;
         }
 
-        Shape aLocalShape = theDI.GetShape(a[borne], ShapeType.Face);
+        Shape aLocalShape = theDI.GetShape(a[borne], ShapeKind.Face);
         Face F = global::Kerf.Engine.Topology.ShapeCasts.Face(aLocalShape);
         global::Kerf.Engine.Features.SplitShape Spls = new(F);
         for (int i = borne + 1; i < narg; i++)
@@ -433,7 +433,7 @@ internal static partial class BRepTestFeatureCommands
             Wire wir;
             if (At(a[i], 0) != '-')
             {
-                aLocalShape = theDI.GetShape(a[i], ShapeType.Wire);
+                aLocalShape = theDI.GetShape(a[i], ShapeKind.Wire);
                 wir = global::Kerf.Engine.Topology.ShapeCasts.Wire(aLocalShape);
             }
             else
@@ -443,7 +443,7 @@ internal static partial class BRepTestFeatureCommands
                     return 1;
                 }
                 string Temp = a[i][1..];
-                aLocalShape = theDI.GetShape(Temp, ShapeType.Wire);
+                aLocalShape = theDI.GetShape(Temp, ShapeKind.Wire);
                 wir = global::Kerf.Engine.Topology.ShapeCasts.Wire(aLocalShape);
                 wir.Reverse();
             }
@@ -473,7 +473,7 @@ internal static partial class BRepTestFeatureCommands
 
         // Recherche des faces de glissement, si on n`a pas sketche sur une face
         // du shape de depart
-        global::Kerf.Engine.Topology.Explorer exp = new(S, ShapeType.Face);
+        global::Kerf.Engine.Topology.Explorer exp = new(S, ShapeKind.Face);
         for (; exp.More(); exp.Next())
         {
             if (exp.Current().IsSame(F))
@@ -530,14 +530,14 @@ internal static partial class BRepTestFeatureCommands
                 }
                 borne = 9;
                 V = V.WithCoord(theDI.Atof(a[6]), theDI.Atof(a[7]), theDI.Atof(a[8]));
-                FFrom = theDI.GetShape(a[4], ShapeType.Shape);
-                FUntil = theDI.GetShape(a[5], ShapeType.Shape);
+                FFrom = theDI.GetShape(a[4], ShapeKind.Shape);
+                FUntil = theDI.GetShape(a[5], ShapeKind.Shape);
             }
             else
             {
                 borne = 8;
                 V = V.WithCoord(theDI.Atof(a[5]), theDI.Atof(a[6]), theDI.Atof(a[7]));
-                FUntil = theDI.GetShape(a[4], ShapeType.Shape);
+                FUntil = theDI.GetShape(a[4], ShapeKind.Shape);
             }
         }
         else
@@ -554,7 +554,7 @@ internal static partial class BRepTestFeatureCommands
         Shape ToPrism;
         if (narg == borne + 1)
         {
-            Shape aLocalShape = theDI.GetShape(a[borne], ShapeType.Face);
+            Shape aLocalShape = theDI.GetShape(a[borne], ShapeKind.Face);
             Face F = global::Kerf.Engine.Topology.ShapeCasts.Face(aLocalShape);
             thePFace.Init(S, F, F, new Direction3D(V), fuse ? 1 : 0, true);
             ToPrism = F;
@@ -566,9 +566,9 @@ internal static partial class BRepTestFeatureCommands
             B.MakeShell(ref She);
             for (int i = borne; i < narg; i++)
             {
-                Shape aLocalShape = theDI.GetShape(a[i], ShapeType.Face);
+                Shape aLocalShape = theDI.GetShape(a[i], ShapeKind.Face);
                 Face F = global::Kerf.Engine.Topology.ShapeCasts.Face(aLocalShape);
-                if (!F.IsNull)
+                if (!F.IsDefault)
                 {
                     B.Add(She, F);
                 }
@@ -580,10 +580,10 @@ internal static partial class BRepTestFeatureCommands
 
         // Recherche des faces de glissement, on ne prisme pas une face
         // du shape de depart
-        global::Kerf.Engine.Topology.Explorer exp = new(ToPrism, ShapeType.Face);
+        global::Kerf.Engine.Topology.Explorer exp = new(ToPrism, ShapeKind.Face);
         for (; exp.More(); exp.Next())
         {
-            global::Kerf.Engine.Topology.Explorer exp2 = new(S, ShapeType.Face);
+            global::Kerf.Engine.Topology.Explorer exp2 = new(S, ShapeKind.Face);
             for (; exp2.More(); exp2.Next())
             {
                 if (exp2.Current().IsSame(exp.Current()))
@@ -622,7 +622,7 @@ internal static partial class BRepTestFeatureCommands
         }
 
         Shape S = theDI.GetShape(a[2]);
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             theDI.Output.WriteLine("Invalid input shape " + a[2]);
             return 1;
@@ -649,20 +649,20 @@ internal static partial class BRepTestFeatureCommands
         {
             // the interactive pick of a name starting with a dot is left out
             Shape aSh = theDI.GetShape(a[i]);
-            if (aSh.IsNull)
+            if (aSh.IsDefault)
             {
                 theDI.Output.WriteLine("Invalid input shape " + a[i]);
                 return 1;
             }
-            if (aSh.Type == ShapeType.Face)
+            if (aSh.Type == ShapeKind.Face)
             {
                 EF = global::Kerf.Engine.Topology.ShapeCasts.Face(aSh);
             }
             else
             {
-                if (aSh.Type == ShapeType.Compound || aSh.Type == ShapeType.Wire || aSh.Type == ShapeType.Edge)
+                if (aSh.Type == ShapeKind.Compound || aSh.Type == ShapeKind.Wire || aSh.Type == ShapeKind.Edge)
                 {
-                    global::Kerf.Engine.Topology.Explorer aExpE = new(aSh, ShapeType.Edge, ShapeType.Face);
+                    global::Kerf.Engine.Topology.Explorer aExpE = new(aSh, ShapeKind.Edge, ShapeKind.Face);
                     for (; aExpE.More(); aExpE.Next())
                     {
                         aSplitEdges.Append(aExpE.Current());
@@ -675,7 +675,7 @@ internal static partial class BRepTestFeatureCommands
         i++;
         while (i < newnarg)
         {
-            if (!isSplittingEdges && !EF.IsNull && EF.Type == ShapeType.Face)
+            if (!isSplittingEdges && !EF.IsDefault && EF.Type == ShapeKind.Face)
             {
                 // face wire/edge ...
 
@@ -690,20 +690,20 @@ internal static partial class BRepTestFeatureCommands
                             return 1;
                         }
                         string Temp = a[i][1..];
-                        W = theDI.GetShape(Temp, ShapeType.Shape, false);
+                        W = theDI.GetShape(Temp, ShapeKind.Shape, false);
                         rever = true;
                     }
                     else
                     {
-                        W = theDI.GetShape(a[i], ShapeType.Shape, false);
+                        W = theDI.GetShape(a[i], ShapeKind.Shape, false);
                     }
 
-                    if (W.IsNull)
+                    if (W.IsDefault)
                     {
                         return 1; // on n`a rien recupere
                     }
-                    ShapeType wtyp = W.Type;
-                    if (wtyp != ShapeType.Wire && wtyp != ShapeType.Edge && wtyp != ShapeType.Compound)
+                    ShapeKind wtyp = W.Type;
+                    if (wtyp != ShapeKind.Wire && wtyp != ShapeKind.Edge && wtyp != ShapeKind.Compound)
                     {
                         EF = theDI.GetShape(a[i]);
                         break;
@@ -714,11 +714,11 @@ internal static partial class BRepTestFeatureCommands
                         {
                             W.Reverse();
                         }
-                        if (wtyp == ShapeType.Wire)
+                        if (wtyp == ShapeKind.Wire)
                         {
                             Spls.Add(global::Kerf.Engine.Topology.ShapeCasts.Wire(W), global::Kerf.Engine.Topology.ShapeCasts.Face(EF));
                         }
-                        else if (wtyp == ShapeType.Edge)
+                        else if (wtyp == ShapeKind.Edge)
                         {
                             Spls.Add(global::Kerf.Engine.Topology.ShapeCasts.Edge(W), global::Kerf.Engine.Topology.ShapeCasts.Face(EF));
                         }
@@ -735,12 +735,12 @@ internal static partial class BRepTestFeatureCommands
                 if (isSplittingEdges)
                 {
                     Shape aSh = theDI.GetShape(a[i]);
-                    if (aSh.IsNull)
+                    if (aSh.IsDefault)
                     {
                         theDI.Output.WriteLine("Invalid input shape " + a[i]);
                         return 1;
                     }
-                    global::Kerf.Engine.Topology.Explorer aExpE = new(aSh, ShapeType.Edge, ShapeType.Face);
+                    global::Kerf.Engine.Topology.Explorer aExpE = new(aSh, ShapeKind.Edge, ShapeKind.Face);
                     for (; aExpE.More(); aExpE.Next())
                     {
                         aSplitEdges.Append(aExpE.Current());
@@ -764,15 +764,15 @@ internal static partial class BRepTestFeatureCommands
         for (; i < narg; i += 2)
         {
             Shape Ew, Es;
-            Shape aLocalShape = theDI.GetShape(a[i], ShapeType.Edge);
+            Shape aLocalShape = theDI.GetShape(a[i], ShapeKind.Edge);
             Es = global::Kerf.Engine.Topology.ShapeCasts.Edge(aLocalShape);
-            if (Es.IsNull)
+            if (Es.IsDefault)
             {
                 return 1;
             }
-            aLocalShape = theDI.GetShape(a[i + 1], ShapeType.Edge);
+            aLocalShape = theDI.GetShape(a[i + 1], ShapeKind.Edge);
             Ew = global::Kerf.Engine.Topology.ShapeCasts.Edge(aLocalShape);
-            if (Ew.IsNull)
+            if (Ew.IsDefault)
             {
                 theDI.Output.WriteLine("Invalid input shape " + a[i + 1]);
                 return 1;
@@ -789,8 +789,8 @@ internal static partial class BRepTestFeatureCommands
                                     ref Shape FFrom, ref Shape FUntil, int theMinArgs)
     {
         int i;
-        FFrom = theDI.GetShape(a[4], ShapeType.Shape);
-        if (FFrom.IsNull)
+        FFrom = theDI.GetShape(a[4], ShapeKind.Shape);
+        if (FFrom.IsDefault)
         {
             Angle = theDI.Atof(a[4]);
             Angle *= M_PI / 180.0;
@@ -798,8 +798,8 @@ internal static partial class BRepTestFeatureCommands
         }
         else
         {
-            FUntil = theDI.GetShape(a[5], ShapeType.Shape);
-            if (FUntil.IsNull)
+            FUntil = theDI.GetShape(a[5], ShapeKind.Shape);
+            if (FUntil.IsDefault)
             {
                 i = 5;
                 FUntil = FFrom;
@@ -822,7 +822,7 @@ internal static partial class BRepTestFeatureCommands
                                                 global::Kerf.Engine.Features.MakeRevol theRFace)
     {
         FindEdgesInFace FEIF = new();
-        for (global::Kerf.Engine.Topology.Explorer exp = new(S, ShapeType.Face); exp.More(); exp.Next())
+        for (global::Kerf.Engine.Topology.Explorer exp = new(S, ShapeKind.Face); exp.More(); exp.Next())
         {
             Face fac = global::Kerf.Engine.Topology.ShapeCasts.Face(exp.Current());
             Surface Su = Tool.Surface(fac)!;
@@ -864,7 +864,7 @@ internal static partial class BRepTestFeatureCommands
     {
         if (borne == 11)
         {
-            if (FUntil.IsNull)
+            if (FUntil.IsDefault)
             {
                 theRFace.Perform(Angle);
             }
@@ -926,7 +926,7 @@ internal static partial class BRepTestFeatureCommands
         Direction3D D = new(theDI.Atof(a[i + 3]), theDI.Atof(a[i + 4]), theDI.Atof(a[i + 5]));
         Axis3D theAxis = new(Or, D);
 
-        Shape aLocalShape = theDI.GetShape(a[borne], ShapeType.Face);
+        Shape aLocalShape = theDI.GetShape(a[borne], ShapeKind.Face);
         Face F = global::Kerf.Engine.Topology.ShapeCasts.Face(aLocalShape);
         global::Kerf.Engine.Features.SplitShape Spls = new(F);
         for (i = borne + 1; i < narg; i++)
@@ -934,7 +934,7 @@ internal static partial class BRepTestFeatureCommands
             Wire wir;
             if (At(a[i], 0) != '-')
             {
-                aLocalShape = theDI.GetShape(a[i], ShapeType.Wire);
+                aLocalShape = theDI.GetShape(a[i], ShapeKind.Wire);
                 wir = global::Kerf.Engine.Topology.ShapeCasts.Wire(aLocalShape);
             }
             else
@@ -944,7 +944,7 @@ internal static partial class BRepTestFeatureCommands
                     return 1;
                 }
                 string Temp = a[i][1..];
-                aLocalShape = theDI.GetShape(Temp, ShapeType.Wire);
+                aLocalShape = theDI.GetShape(Temp, ShapeKind.Wire);
                 wir = global::Kerf.Engine.Topology.ShapeCasts.Wire(aLocalShape);
                 wir.Reverse();
             }
@@ -973,7 +973,7 @@ internal static partial class BRepTestFeatureCommands
         }
 
         // Recherche des faces de glissement
-        global::Kerf.Engine.Topology.Explorer exp = new(S, ShapeType.Face);
+        global::Kerf.Engine.Topology.Explorer exp = new(S, ShapeKind.Face);
         for (; exp.More(); exp.Next())
         {
             if (exp.Current().IsSame(F))
@@ -1032,7 +1032,7 @@ internal static partial class BRepTestFeatureCommands
         Shape ToRotate;
         if (narg == borne + 1)
         {
-            Shape aLocalShape = theDI.GetShape(a[borne], ShapeType.Face);
+            Shape aLocalShape = theDI.GetShape(a[borne], ShapeKind.Face);
             Face F = global::Kerf.Engine.Topology.ShapeCasts.Face(aLocalShape);
             theRFace.Init(S, F, F, theAxis, fuse ? 1 : 0, true);
             ToRotate = F;
@@ -1045,9 +1045,9 @@ internal static partial class BRepTestFeatureCommands
 
             for (i = borne; i < narg; i++)
             {
-                Shape aLocalShape = theDI.GetShape(a[i], ShapeType.Face);
+                Shape aLocalShape = theDI.GetShape(a[i], ShapeKind.Face);
                 Face F = global::Kerf.Engine.Topology.ShapeCasts.Face(aLocalShape);
-                if (!F.IsNull)
+                if (!F.IsDefault)
                 {
                     B.Add(She, F);
                 }
@@ -1057,10 +1057,10 @@ internal static partial class BRepTestFeatureCommands
             ToRotate = She;
         }
 
-        global::Kerf.Engine.Topology.Explorer exp = new(ToRotate, ShapeType.Face);
+        global::Kerf.Engine.Topology.Explorer exp = new(ToRotate, ShapeKind.Face);
         for (; exp.More(); exp.Next())
         {
-            global::Kerf.Engine.Topology.Explorer exp2 = new(S, ShapeType.Face);
+            global::Kerf.Engine.Topology.Explorer exp2 = new(S, ShapeKind.Face);
             for (; exp2.More(); exp2.Next())
             {
                 if (exp2.Current().IsSame(exp.Current()))
@@ -1103,18 +1103,18 @@ internal static partial class BRepTestFeatureCommands
         {
             // the interactive picks of names starting with a dot are left out
             Fne = theDI.GetShape(a[i]);
-            if (Fne.IsNull)
+            if (Fne.IsDefault)
             {
                 return 1;
             }
-            ShapeType sht = Fne.Type;
-            if (first && sht != ShapeType.Face)
+            ShapeKind sht = Fne.Type;
+            if (first && sht != ShapeKind.Face)
             {
                 return 1;
             }
             first = false;
             Fba = theDI.GetShape(a[i + 1]);
-            if (Fba.IsNull)
+            if (Fba.IsDefault)
             {
                 return 1;
             }
@@ -1122,7 +1122,7 @@ internal static partial class BRepTestFeatureCommands
             {
                 return 1;
             }
-            if (sht == ShapeType.Face)
+            if (sht == ShapeKind.Face)
             {
                 Face f1 = global::Kerf.Engine.Topology.ShapeCasts.Face(Fne);
                 Face f2 = global::Kerf.Engine.Topology.ShapeCasts.Face(Fba);
@@ -1164,7 +1164,7 @@ internal static partial class BRepTestFeatureCommands
 
         FeatureState aState = State(theDI);
         Shape Sbase = theDI.GetShape(a[1]);
-        if (Sbase.IsNull)
+        if (Sbase.IsDefault)
         {
             theCommands.Append("null basis shape");
             return 1;
@@ -1186,14 +1186,14 @@ internal static partial class BRepTestFeatureCommands
         if (!EqualsNoCase(a0, "FEATLF") && !EqualsNoCase(a0, "FEATRF"))
         {
             Pbase = theDI.GetShape(a[2]);
-            if (Pbase.IsNull)
+            if (Pbase.IsDefault)
             {
                 theCommands.Append("null shape to transform");
                 return 1;
             }
-            Shape aLocalShape = theDI.GetShape(a[3], ShapeType.Face);
+            Shape aLocalShape = theDI.GetShape(a[3], ShapeKind.Face);
             Skface = global::Kerf.Engine.Topology.ShapeCasts.Face(aLocalShape);
-            if (Skface.IsNull)
+            if (Skface.IsDefault)
             {
                 theCommands.Append("null face of Sketch");
                 return 1;
@@ -1201,9 +1201,9 @@ internal static partial class BRepTestFeatureCommands
         }
         else
         {
-            Shape aLocalShape = theDI.GetShape(a[2], ShapeType.Wire);
+            Shape aLocalShape = theDI.GetShape(a[2], ShapeKind.Wire);
             W = global::Kerf.Engine.Topology.ShapeCasts.Wire(aLocalShape);
-            if (W.IsNull)
+            if (W.IsDefault)
             {
                 theCommands.Append("null profile for rib or slot");
                 return 1;
@@ -1281,7 +1281,7 @@ internal static partial class BRepTestFeatureCommands
         {
             if (EqualsNoCase(a0, "FEATDPRISM"))
             {
-                if (Pbase.Type != ShapeType.Face)
+                if (Pbase.Type != ShapeKind.Face)
                 {
                     theCommands.Append("Invalid DPrism base");
                     return 1;
@@ -1295,12 +1295,12 @@ internal static partial class BRepTestFeatureCommands
             }
             else
             { // FEATPIPE
-                Shape aLocalShape = theDI.GetShape(a[4], ShapeType.Wire);
+                Shape aLocalShape = theDI.GetShape(a[4], ShapeKind.Wire);
                 Wire Spine = global::Kerf.Engine.Topology.ShapeCasts.Wire(aLocalShape);
-                if (Spine.IsNull)
+                if (Spine.IsDefault)
                 {
-                    Shape Edspine = theDI.GetShape(a[4], ShapeType.Edge);
-                    if (Edspine.IsNull)
+                    Shape Edspine = theDI.GetShape(a[4], ShapeKind.Edge);
+                    if (Edspine.IsDefault)
                     {
                         theCommands.Append("null spine");
                         return 1;
@@ -1338,15 +1338,15 @@ internal static partial class BRepTestFeatureCommands
             }
             for (i = 2; i < narg; i += 2)
             {
-                Shape aLocalShape = theDI.GetShape(a[i], ShapeType.Edge);
+                Shape aLocalShape = theDI.GetShape(a[i], ShapeKind.Edge);
                 Edge edg = global::Kerf.Engine.Topology.ShapeCasts.Edge(aLocalShape);
-                if (edg.IsNull)
+                if (edg.IsDefault)
                 {
                     return 1;
                 }
-                aLocalShape = theDI.GetShape(a[i + 1], ShapeType.Face);
+                aLocalShape = theDI.GetShape(a[i + 1], ShapeKind.Face);
                 Face fac = global::Kerf.Engine.Topology.ShapeCasts.Face(aLocalShape);
-                if (fac.IsNull)
+                if (fac.IsDefault)
                 {
                     return 1;
                 }
@@ -1500,7 +1500,7 @@ internal static partial class BRepTestFeatureCommands
             else if (narg == 5)
             {
                 double Val = theDI.Atof(a[3]);
-                Shape FUntil = theDI.GetShape(a[4], ShapeType.Shape);
+                Shape FUntil = theDI.GetShape(a[4], ShapeKind.Shape);
                 if (Kas == 1)
                 {
                     aState.Prism.PerformUntilHeight(FUntil, Val);
@@ -1551,12 +1551,12 @@ internal static partial class BRepTestFeatureCommands
             }
             else if (narg == 4)
             { // Until
-                Shape Funtil = theDI.GetShape(a[3], ShapeType.Shape);
+                Shape Funtil = theDI.GetShape(a[3], ShapeKind.Shape);
                 switch (Kas)
                 {
                     case 1:
                     {
-                        if (Funtil.IsNull)
+                        if (Funtil.IsDefault)
                         {
                             aState.Prism.PerformUntilEnd();
                         }
@@ -1568,7 +1568,7 @@ internal static partial class BRepTestFeatureCommands
                     break;
                     case 2:
                     {
-                        if (!Funtil.IsNull)
+                        if (!Funtil.IsDefault)
                         {
                             aState.Revol.Perform(Funtil);
                         }
@@ -1580,7 +1580,7 @@ internal static partial class BRepTestFeatureCommands
                     break;
                     case 3:
                     {
-                        if (!Funtil.IsNull)
+                        if (!Funtil.IsDefault)
                         {
                             aState.Pipe.Perform(Funtil);
                         }
@@ -1593,7 +1593,7 @@ internal static partial class BRepTestFeatureCommands
                     break;
                     case 4:
                     {
-                        if (!Funtil.IsNull)
+                        if (!Funtil.IsDefault)
                         {
                             aState.DPrism.Perform(Funtil);
                         }
@@ -1619,9 +1619,9 @@ internal static partial class BRepTestFeatureCommands
             }
             else if (narg == 5)
             {
-                Shape Ffrom = theDI.GetShape(a[3], ShapeType.Shape);
-                Shape Funtil = theDI.GetShape(a[4], ShapeType.Shape);
-                if (Funtil.IsNull)
+                Shape Ffrom = theDI.GetShape(a[3], ShapeKind.Shape);
+                Shape Funtil = theDI.GetShape(a[4], ShapeKind.Shape);
+                if (Funtil.IsDefault)
                 {
                     return 1;
                 }
@@ -1629,7 +1629,7 @@ internal static partial class BRepTestFeatureCommands
                 {
                     case 1:
                     {
-                        if (Ffrom.IsNull)
+                        if (Ffrom.IsDefault)
                         {
                             aState.Prism.PerformFromEnd(Funtil);
                         }
@@ -1641,7 +1641,7 @@ internal static partial class BRepTestFeatureCommands
                     break;
                     case 2:
                     {
-                        if (Ffrom.IsNull)
+                        if (Ffrom.IsDefault)
                         {
                             return 1;
                         }
@@ -1650,7 +1650,7 @@ internal static partial class BRepTestFeatureCommands
                     break;
                     case 3:
                     {
-                        if (Ffrom.IsNull)
+                        if (Ffrom.IsDefault)
                         {
                             return 1;
                         }
@@ -1659,7 +1659,7 @@ internal static partial class BRepTestFeatureCommands
                     break;
                     case 4:
                     {
-                        if (Ffrom.IsNull)
+                        if (Ffrom.IsDefault)
                         {
                             aState.DPrism.PerformFromEnd(Funtil);
                         }
@@ -1840,7 +1840,7 @@ internal static partial class BRepTestFeatureCommands
             for (; it.More(); it.Next())
             {
                 global::Kerf.Engine.Topology.Explorer exp = new();
-                for (exp.Init(it.Value(), ShapeType.Edge); exp.More(); exp.Next())
+                for (exp.Init(it.Value(), ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     B.Add(theShapeTop, exp.Current());
                 }
@@ -1864,18 +1864,18 @@ internal static partial class BRepTestFeatureCommands
         Shape V = new();
         if (Kas == 2)
         {
-            V = theDI.GetShape(a[2], ShapeType.Shape);
+            V = theDI.GetShape(a[2], ShapeKind.Shape);
         }
         else
         {
             V = aState.DPrism.Shape();
         }
 
-        if (V.IsNull)
+        if (V.IsDefault)
         {
             return 1;
         }
-        global::Kerf.Fillets.FilletShape FSh = global::Kerf.Fillets.FilletShape.Rational;
+        global::Kerf.Fillets.FilletSurfaceForm FSh = global::Kerf.Fillets.FilletSurfaceForm.Rational;
         // the file's own tolerances (OCCT's file-scope statics, which no command of this file changes)
         const double tesp = 1.0e-4, t3d = 1.0e-4, t2d = 1.0e-5, ta = 1.0e-2, fl = 1.0e-3, tapp_angle = 1.0e-2;
         MakeFillet Rakk = new(V, FSh);
@@ -1893,12 +1893,12 @@ internal static partial class BRepTestFeatureCommands
                 {
                     continue;
                 }
-                Shape S = theDI.GetShape(a[2 * ii + 2], ShapeType.Shape);
+                Shape S = theDI.GetShape(a[2 * ii + 2], ShapeKind.Shape);
                 global::Kerf.Engine.Topology.Explorer exp = new();
-                for (exp.Init(S, ShapeType.Edge); exp.More(); exp.Next())
+                for (exp.Init(S, ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     Edge E = global::Kerf.Engine.Topology.ShapeCasts.Edge(exp.Current());
-                    if (!E.IsNull)
+                    if (!E.IsDefault)
                     {
                         Rakk.Add(Rad, E);
                         nbedge++;
@@ -1912,10 +1912,10 @@ internal static partial class BRepTestFeatureCommands
             if (Rad != 0.0)
             {
                 global::Kerf.Engine.Topology.Explorer exp = new();
-                for (exp.Init(theShapeTop, ShapeType.Edge); exp.More(); exp.Next())
+                for (exp.Init(theShapeTop, ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     Edge E = global::Kerf.Engine.Topology.ShapeCasts.Edge(exp.Current());
-                    if (!E.IsNull)
+                    if (!E.IsDefault)
                     {
                         Rakk.Add(Rad, E);
                         nbedge++;
@@ -1926,10 +1926,10 @@ internal static partial class BRepTestFeatureCommands
             if (Rad != 0.0)
             {
                 global::Kerf.Engine.Topology.Explorer exp = new();
-                for (exp.Init(theShapeBottom, ShapeType.Edge); exp.More(); exp.Next())
+                for (exp.Init(theShapeBottom, ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     Edge E = global::Kerf.Engine.Topology.ShapeCasts.Edge(exp.Current());
-                    if (!E.IsNull)
+                    if (!E.IsDefault)
                     {
                         Rakk.Add(Rad, E);
                         nbedge++;

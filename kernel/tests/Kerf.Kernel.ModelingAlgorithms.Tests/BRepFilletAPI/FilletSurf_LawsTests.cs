@@ -31,7 +31,7 @@ public class FilletSurf_LawsTests
 
     private static Edge EdgeBetween(in Shape theShape, Point3D theA, Point3D theB)
     {
-        for (var anExp = new Explorer(theShape, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anEdge = ShapeCasts.Edge(anExp.Current());
             Exploration.Vertices(anEdge, out Vertex aV1, out Vertex aV2);
@@ -47,11 +47,11 @@ public class FilletSurf_LawsTests
     // The circular edge at the top of a cylinder
     private static Edge TopCircle(in Shape theCylinder, double theZ)
     {
-        for (var anExp = new Explorer(theCylinder, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theCylinder, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anEdge = ShapeCasts.Edge(anExp.Current());
             Curve3D? aCurve = Tool.Curve(anEdge, out _, out _);
-            if (aCurve is CircleCurve3D aCircle && Math.Abs(aCircle.Circle.Location.Z - theZ) < 1e-7)
+            if (aCurve is CircleCurve3D aCircle && Math.Abs(aCircle.Circle.Origin.Z - theZ) < 1e-7)
             {
                 return anEdge;
             }
@@ -79,7 +79,7 @@ public class FilletSurf_LawsTests
                     double t = aCurve.FirstParameter + ((aCurve.LastParameter - aCurve.FirstParameter) * k / 4);
                     Point3D aP = aCurve.Value(t);
                     Point2D aUV = aOnFace.Value(t);
-                    Point3D aOn = aSupport.Value(aUV.X, aUV.Y).Transformed(aPlacement.Transformation);
+                    Point3D aOn = aSupport.Value(aUV.X, aUV.Y).Transformed(aPlacement.Transform);
                     Assert.True(aP.DistanceTo(aOn) < 1e-3, $"{aP} not on its face at {aOn}");
                     Point2D aFilletUV = aOnFillet.Value(t);
                     Assert.True(aP.DistanceTo(aFillet.Value(aFilletUV.X, aFilletUV.Y)) < 1e-3, "not on the fillet");
@@ -257,10 +257,10 @@ public class FilletSurf_LawsTests
     }
 
     [Theory]
-    [InlineData(global::Kerf.Fillets.FilletShape.Rational, 1e-6)]
-    [InlineData(global::Kerf.Fillets.FilletShape.QuasiAngular, 1e-6)]
-    [InlineData(global::Kerf.Fillets.FilletShape.Polynomial, 1e-3)]
-    public void Each_section_shape_gives_a_quarter_cylinder_of_the_radius(global::Kerf.Fillets.FilletShape theShape, double theTol)
+    [InlineData(global::Kerf.Fillets.FilletSurfaceForm.Rational, 1e-6)]
+    [InlineData(global::Kerf.Fillets.FilletSurfaceForm.QuasiAngular, 1e-6)]
+    [InlineData(global::Kerf.Fillets.FilletSurfaceForm.Polynomial, 1e-3)]
+    public void Each_section_shape_gives_a_quarter_cylinder_of_the_radius(global::Kerf.Fillets.FilletSurfaceForm theShape, double theTol)
     {
         // the fillet of radius 2 on the edge y = 0, z = 10 lies on the cylinder about y = 2, z = 8, between y = 0 and z = 10
         Shape aBox = new MakeBox(10, 10, 10).Shape();
@@ -295,7 +295,7 @@ public class FilletSurf_LawsTests
         }
         Shape aRounded = aFillet.Shape();
         var aTop = new List<Edge>();
-        for (var anExp = new Explorer(aRounded, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aRounded, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anEdge = ShapeCasts.Edge(anExp.Current());
             Exploration.Vertices(anEdge, out Vertex aV1, out Vertex aV2);

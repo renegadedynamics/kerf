@@ -15,7 +15,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Text;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Engine.Exchange.Brep.FormatVersion;
 
 namespace Kerf.Kernel.Oracle.Tests;
@@ -106,7 +106,7 @@ public sealed class BRepMeshIncrementalMeshOracleTests(ITestOutputHelper output)
         return aF1;
     }
 
-    private static IndexedSet<Shape> Map(in Shape theShape, ShapeType theType)
+    private static IndexedSet<Shape> Map(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -332,7 +332,7 @@ public sealed class BRepMeshIncrementalMeshOracleTests(ITestOutputHelper output)
     // Decision 2056: at a relative deflection too, and a torus's meshing may insert nodes native's doesn't
     private static bool MeshesDiffer(in Shape theShape, bool isRelative)
     {
-        for (var anExp = new Explorer(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             SurfaceKind aKind = new Kerf.Engine.Topology.Adaptors.FaceSurfaceAdaptor(ShapeCasts.Face(anExp.Current())).GetType();
             if (aKind == SurfaceKind.Sphere || (isRelative && aKind == SurfaceKind.Torus))
@@ -415,7 +415,7 @@ public sealed class BRepMeshIncrementalMeshOracleTests(ITestOutputHelper output)
             theTally.TextDifferences.Add($"{aWhat}: BRep text differs ({aF2}, {aP})");
         }
 
-        IndexedSet<Shape> aFaces = Map(aResult, ShapeType.Face);
+        IndexedSet<Shape> aFaces = Map(aResult, ShapeKind.Face);
         Assert.Equal(aNativeTris.Length, aFaces.Count);
         for (int i = 1; i <= aFaces.Count; i++)
         {
@@ -619,7 +619,7 @@ public sealed class BRepMeshIncrementalMeshOracleTests(ITestOutputHelper output)
         {
             Direction3D aZ = theO.Dir();
             Direction3D aRef = theO.Dir();
-            Direction3D aX = aZ.Crossed(aRef.IsParallel(aZ, 0.1) ? (aZ.IsParallel(new Direction3D(1, 0, 0), 0.1) ? new Direction3D(0, 1, 0) : new Direction3D(1, 0, 0)) : aRef);
+            Direction3D aX = aZ.Cross(aRef.IsParallel(aZ, 0.1) ? (aZ.IsParallel(new Direction3D(1, 0, 0), 0.1) ? new Direction3D(0, 1, 0) : new Direction3D(1, 0, 0)) : aRef);
             using var aNAx2 = new N.gp_Ax2(Oracle.ToNative(theO.Pnt()), Oracle.ToNative(aZ), Oracle.ToNative(aX));
             double r = theO.Real(0.5, 20), h = theO.Real(0.5, 30);
             N.TopoDS_Shape? aShape = null;
@@ -837,7 +837,7 @@ public sealed class BRepMeshIncrementalMeshOracleTests(ITestOutputHelper output)
     private string PortDump(in Shape theShape)
     {
         var aBuilder = new StringBuilder(Text(PortWrite(theShape)));
-        IndexedSet<Shape> aFaces = Map(theShape, ShapeType.Face);
+        IndexedSet<Shape> aFaces = Map(theShape, ShapeKind.Face);
         for (int i = 0; i < aFaces.Count; i++)
         {
             Triangulation? aT = Tool.Triangulation(ShapeCasts.Face(aFaces[i]), out _);

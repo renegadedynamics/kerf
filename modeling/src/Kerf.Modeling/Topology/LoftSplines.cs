@@ -336,14 +336,14 @@ internal sealed class HCurve
         var sequence = curve.KnotSequence;
         var (t0, t1) = (curve.FirstParameter, curve.LastParameter);
         var degree = curve.Degree;
-        var count = curve.PoleCount;
+        var count = curve.ControlPointCount;
         var knots = new double[count + degree + 1];
         // The clamped sequence's ends, then the inner knots mapped
         for (int i = 0; i < knots.Length; i++)
             knots[i] = Math.Clamp((sequence[i] - t0) / (t1 - t0), 0, 1);
         var poles = new H4[count];
         for (int i = 0; i < count; i++)
-            poles[i] = H4.Of(curve.Poles[i], curve.IsRational ? curve.Weights[i] : 1);
+            poles[i] = H4.Of(curve.ControlPoints[i], curve.IsRational ? curve.Weights[i] : 1);
         if (backwards)
         {
             Array.Reverse(poles);

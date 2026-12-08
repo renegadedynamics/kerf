@@ -603,13 +603,13 @@ internal static class BinTools
 
         if (budget is null)
         {
-            return location.Powered(power) * right;
+            return location.Power(power) * right;
         }
 
         budget.ChargePlacementItems(BrepReadBudget.ProductCost(location, power, right, index, factor));
         try
         {
-            return location.Powered(power) * right;
+            return location.Power(power) * right;
         }
         catch (Exception x) when (PowerOverflowException.In(x) is { } e)
         {

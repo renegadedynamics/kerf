@@ -69,7 +69,7 @@ internal sealed class Translation : Trsf
         Point3D p = Tool.Pnt(ShapeCasts.Vertex(aGenV));
         if (aDirV.Index() == 2)
         {
-            p = p.Transformed(_location.Transformation);
+            p = p.Transformed(_location.Transform);
         }
         Vertex v = new();
         ////// modified by jgv, 5.10.01, for buc61008 //////
@@ -106,10 +106,10 @@ internal sealed class Translation : Trsf
             if (c is not null)
             {
                 c = (Curve3D)c.Copy();
-                c.Transform(l.Transformation);
+                c.Transform(l.Transform);
                 if (aDirV.Index() == 2)
                 {
-                    c.Transform(_location.Transformation);
+                    c.Transform(_location.Transform);
                 }
             }
             _builder.Builder().MakeEdge(ref newE, c, Tool.Tolerance(ShapeCasts.Edge(aGenE)));
@@ -151,11 +151,11 @@ internal sealed class Translation : Trsf
         double toler;
         Face f = new();
         Surface? s;
-        if (_dirShapeTool.Type(aDirS) == ShapeType.Edge)
+        if (_dirShapeTool.Type(aDirS) == ShapeKind.Edge)
         {
             Curve3D c = Tool.Curve(ShapeCasts.Edge(aGenS), out Placement l, out double first, out double last)!;
             toler = Tool.Tolerance(ShapeCasts.Edge(aGenS));
-            Transform3D tr = l.Transformation;
+            Transform3D tr = l.Transform;
             c = (Curve3D)c.Copy();
             // extruded surfaces are inverted correspondingly to the topology, so reverse.
             c.Transform(tr);
@@ -187,7 +187,7 @@ internal sealed class Translation : Trsf
         {
             s = Tool.Surface(ShapeCasts.Face(aGenS), out Placement l)!;
             toler = Tool.Tolerance(ShapeCasts.Face(aGenS));
-            Transform3D tr = l.Transformation;
+            Transform3D tr = l.Transform;
             s = (Surface)s.Copy();
             s.Transform(tr);
             if (aDirS.Index() == 2)
@@ -239,7 +239,7 @@ internal sealed class Translation : Trsf
             {
                 v = -_vec.Magnitude;
             }
-            l = l.WithLocation(new Point2D(0, v));
+            l = l.WithOrigin(new Point2D(0, v));
             l = l.WithDirection(new Direction2D(Direction2D.D.X));
             //  }
             var gl = new LineCurve2D(l);
@@ -254,7 +254,7 @@ internal sealed class Translation : Trsf
         var l = new Line2D();
         if (AS.GetType() != Plane)
         {
-            l = l.WithLocation(new Point2D(Tool.Parameter(ShapeCasts.Vertex(aGenV), ShapeCasts.Edge(aGenE)), 0));
+            l = l.WithOrigin(new Point2D(Tool.Parameter(ShapeCasts.Vertex(aGenV), ShapeCasts.Edge(aGenE)), 0));
             l = l.WithDirection(new Direction2D(Direction2D.D.NY));
             // JAG: OCCT's commented-out computation on planes
             var gl = new LineCurve2D(l);
@@ -268,7 +268,7 @@ internal sealed class Translation : Trsf
         var surf = new FaceSurfaceAdaptor(ShapeCasts.Face(aGenS));
         surf.D1((surf.FirstUParameter() + surf.LastUParameter()) / 2.0,
                 (surf.FirstVParameter() + surf.LastVParameter()) / 2.0, out Point3D _, out Vector3D du, out Vector3D dv);
-        double x = _vec.DotCross(du, dv);
+        double x = _vec.ScalarTripleProduct(du, dv);
         Orientation orient = (x > 0) ? Reversed : Forward;
         return orient;
     }
@@ -293,9 +293,9 @@ internal sealed class Translation : Trsf
 
     public override bool HasShape(in Shape aGenS, in NumShape aDirS)
     {
-        if (_dirShapeTool.Type(aDirS) == ShapeType.Edge)
+        if (_dirShapeTool.Type(aDirS) == ShapeKind.Edge)
         {
-            if (_genShapeTool.Type(aGenS) == ShapeType.Edge)
+            if (_genShapeTool.Type(aGenS) == ShapeKind.Edge)
             {
                 Edge e = ShapeCasts.Edge(aGenS);
                 // check if the edge is degenerated
@@ -305,7 +305,7 @@ internal sealed class Translation : Trsf
                 }
                 // check if the edge is a sewing edge
                 //  modified by NIZHNY-EAP Fri Dec 24 11:13:09 1999 ___BEGIN___
-                var faceExp = new Explorer(_genShape, ShapeType.Face);
+                var faceExp = new Explorer(_genShape, ShapeKind.Face);
                 for (; faceExp.More(); faceExp.Next())
                 {
                     Face f = ShapeCasts.Face(faceExp.Current());

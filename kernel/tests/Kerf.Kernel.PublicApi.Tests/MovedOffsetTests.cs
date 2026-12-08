@@ -18,7 +18,7 @@ namespace Kerf.Kernel.PublicApi.Tests;
 /// </summary>
 public class MovedOffsetTests
 {
-    private static readonly OffsetOptions Mitred = new() { Tolerance = 1e-5, Intersection = true, Join = JoinKind.Intersection, RemoveInternalEdges = true };
+    private static readonly OffsetOptions Mitred = new() { Tolerance = 1e-5, IntersectAllFaces = true, Join = JoinKind.Intersection, RemoveInternalEdges = true };
     private static readonly OffsetOptions Round = OffsetOptions.Default;
 
     private static readonly double S = 1 / Math.Sqrt(5), C = 2 / Math.Sqrt(5), Alpha = Math.Atan(0.5), Slant = Math.Sqrt(500);
@@ -55,12 +55,12 @@ public class MovedOffsetTests
 
     private static Face Of<TSurface>(Shape shape) where TSurface : Surface => shape.AllFaces().First(f => f.TryGetSurface(out Surface? s) && s is TSurface);
 
-    private static void Exactly(double expected, Result<Built<Solid>> made, string what) => Exactly(expected, made.Map(b => new Built<Shape>(b.Shape, b.History)), what);
+    private static void Exactly(double expected, Result<ShapeWithHistory<Solid>> made, string what) => Exactly(expected, made.Map(b => new ShapeWithHistory<Shape>(b.Shape, b.History)), what);
 
-    private static void Exactly(double expected, Result<Built<Shape>> made, string what)
+    private static void Exactly(double expected, Result<ShapeWithHistory<Shape>> made, string what)
     {
         Assert.True(made.IsSuccess, $"{what}: {made.Error?.Code} {made.Error?.Message}");
-        Assert.DoesNotContain(made.Diagnostics, d => d.Code == OffsetOperations.JoinChanged);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == OffsetDiagnostics.JoinChanged);
         // Signed: a solid inside out has a negative volume
         Assert.Equal(expected, made.Value.Shape.IntegrateVolume(), 1e-7 * expected);
     }
@@ -170,8 +170,8 @@ public class MovedOffsetTests
         foreach (var options in new[] { Mitred, Round })
         {
             AsMirrored(mirrored.ThickSolid([mirroredBase], -1, options), reflected.ThickSolid([basePlane], -1, options));
-            AsMirrored(((Solid)mirrored).Hollow([mirroredBase], -1, options).Map(b => new Built<Shape>(b.Shape, b.History)),
-                       ((Solid)reflected).Hollow([basePlane], -1, options).Map(b => new Built<Shape>(b.Shape, b.History)));
+            AsMirrored(((Solid)mirrored).Hollow([mirroredBase], -1, options).Map(b => new ShapeWithHistory<Shape>(b.Shape, b.History)),
+                       ((Solid)reflected).Hollow([basePlane], -1, options).Map(b => new ShapeWithHistory<Shape>(b.Shape, b.History)));
         }
         // Its history answers for the reflected shape's own faces
         var offset = reflected.Offset(-1, Mitred).Value;
@@ -198,7 +198,7 @@ public class MovedOffsetTests
         Exactly(Turned((0, 20), (10, 0), (10 + 2 * C, 2 * S), (0, 20 + 2 / S)), side.Thicken(-2, Mitred), "side -2 mitred");
         // A refusal names the shape's own face
         var past = side.Thicken(12, Mitred);
-        Assert.Equal(OffsetOperations.TooLarge, past.Error!.Code);
+        Assert.Equal(OffsetDiagnostics.TooLarge, past.Error!.Code);
         Assert.True(past.Error.Shapes.Single().IsSame(side));
         // A compound of it, as the compound of its mirror image (which offsets to a shell, refused, as OCCT makes it)
         var compoundMirrored = Compound.Create([mirrored]).Offset(-1, Mitred);
@@ -212,7 +212,7 @@ public class MovedOffsetTests
     // Each vertex, edge and face of the reflected shape and the one of its mirror image in the same place became the same: what
     // it was modified into, or itself where the result holds it as it was, and what it generated, compared by where they are;
     // and everything the history names is in the result
-    private static void SameHistory(Shape reflected, Built<Shape> made, Shape mirrored, Built<Shape> madeMirrored)
+    private static void SameHistory(Shape reflected, ShapeWithHistory<Shape> made, Shape mirrored, ShapeWithHistory<Shape> madeMirrored)
     {
         Shape[] Subs(Shape s) => [.. s.AllFaces().Select(static f => (Shape)f), .. s.AllEdges().Select(static e => (Shape)e), .. s.AllVertices().Select(static v => (Shape)v)];
         Shape[] mine = Subs(reflected), theirs = Subs(mirrored), held = Subs(made.Shape);
@@ -221,7 +221,7 @@ public class MovedOffsetTests
         Shape[] heldMirrored = Subs(madeMirrored.Shape);
         foreach (Shape x in mine)
         {
-            Shape y = theirs.Where(z => z.Type == x.Type && (z.Type != ShapeType.Edge || ((Edge)z).IsDegenerated == ((Edge)x).IsDegenerated))
+            Shape y = theirs.Where(z => z.Type == x.Type && (z.Type != ShapeKind.Edge || ((Edge)z).IsDegenerate == ((Edge)x).IsDegenerate))
                             .MinBy(z => Centre(z).DistanceTo(Centre(x)))!;
             Assert.All(made.History.Modified(x).Concat(made.History.Generated(x)), r => Assert.True(In(r), $"{x.Type}: names a shape not in the result"));
             Assert.Equal(Places(Image(madeMirrored.History, y, z => heldMirrored.Any(h => h.IsSame(z)))), Places(Image(made.History, x, In)));
@@ -230,15 +230,15 @@ public class MovedOffsetTests
 
         static Point3D Centre(Shape s)
         {
-            BoundingBox b = s.BoundingBox();
-            return new Point3D((b.Min.X + b.Max.X) / 2, (b.Min.Y + b.Max.Y) / 2, (b.Min.Z + b.Max.Z) / 2);
+            BoundingBox b = s.Bounds(optimal: false);
+            return new Point3D((b.Minimum.X + b.Maximum.X) / 2, (b.Minimum.Y + b.Maximum.Y) / 2, (b.Minimum.Z + b.Maximum.Z) / 2);
         }
 
         static string[] Places(IEnumerable<Shape> shapes) =>
             [.. shapes.Select(Centre).Select(static p => FormattableString.Invariant($"{p.X:F6} {p.Y:F6} {p.Z:F6}")).Order(StringComparer.Ordinal)];
     }
 
-    private static void AsMirrored(Result<Built<Shape>> mirrored, Result<Built<Shape>> reflected)
+    private static void AsMirrored(Result<ShapeWithHistory<Shape>> mirrored, Result<ShapeWithHistory<Shape>> reflected)
     {
         Assert.True(reflected.IsSuccess, reflected.Error?.Message);
         double volume = mirrored.Value.Shape.IntegrateVolume();
@@ -292,7 +292,7 @@ public class MovedOffsetTests
         {
             var past = side.Thicken(-t, Mitred);
             Assert.False(past.IsSuccess);
-            Assert.Equal(OffsetOperations.TooLarge, past.Error!.Code);
+            Assert.Equal(OffsetDiagnostics.TooLarge, past.Error!.Code);
             Assert.Contains("the most that fits is 11.1803398875, where its wide end closes to a point on its axis.", past.Error.Message, StringComparison.Ordinal);
             Assert.True(past.Error.Shapes.Single().IsSame(side));
             Assert.True(past.Error.TryGetValue(DiagnosticValue.Bound, out double most));
@@ -322,7 +322,7 @@ public class MovedOffsetTests
         }
         Assert.Equal(584.3109026736, Math.PI / (2 * Math.PI) * Turned((0, 20), (10, 0), (10 - 2 * C, -2 * S), (0, 20 - 2 / S)), 9);
         // The wide end's limit holds for part of a turn too
-        Assert.Equal(OffsetOperations.TooLarge, side.Thicken(-12, Mitred).Error!.Code);
+        Assert.Equal(OffsetDiagnostics.TooLarge, side.Thicken(-12, Mitred).Error!.Code);
     }
 
     [Fact]
@@ -334,7 +334,7 @@ public class MovedOffsetTests
         Face side = Of<ConicalSurface>(Solid.Cone(0.005, 0, 10).Value.Shape);
         var made = side.Thicken(-0.01 * 0.005 / Math.Cos(Math.Atan(0.0005)), Round);
         Assert.False(made.IsSuccess);
-        Assert.Equal(OffsetOperations.ConeApex, made.Error!.Code);
+        Assert.Equal(OffsetDiagnostics.ConeApex, made.Error!.Code);
         Assert.Equal("The conical face comes to a point on its axis, and thickened towards its axis it couldn't be built, even split in two "
                      + "halves along the cone. A thick cone can be made as one cone less another.", made.Error.Message);
         Assert.True(made.Error.Shapes.Single().IsSame(side));

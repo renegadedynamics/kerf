@@ -38,7 +38,7 @@ public class gp_CircTest
         Point3D aCenter = new(1.0, 2.0, 3.0);
         Frame3D anAxis = new(aCenter, new Direction3D(0.0, 0.0, 1.0));
         Circle3D aCirc = new(anAxis, 5.0);
-        Assert.True(aCirc.Location.IsEqual(aCenter, global::Kerf.Engine.Foundation.Precision.Confusion()));
+        Assert.True(aCirc.Origin.IsEqual(aCenter, global::Kerf.Engine.Foundation.Precision.Confusion()));
     }
 
     [Fact]
@@ -48,9 +48,9 @@ public class gp_CircTest
         Circle3D aCirc = new(anAxis, 5.0);
         Vector3D aVec = new(10.0, 20.0, 30.0);
         Circle3D aTranslated = aCirc.Translated(aVec);
-        Assert.Equal(10.0, aTranslated.Location.X, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(20.0, aTranslated.Location.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(30.0, aTranslated.Location.Z, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(10.0, aTranslated.Origin.X, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(20.0, aTranslated.Origin.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(30.0, aTranslated.Origin.Z, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(5.0, aTranslated.Radius, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
@@ -61,8 +61,8 @@ public class gp_CircTest
         Circle3D aCirc = new(anAxis, 2.0);
         Axis3D aRotAxis = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0));
         Circle3D aRotated = aCirc.Rotated(aRotAxis, M_PI_2);
-        Assert.Equal(0.0, aRotated.Location.X, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(1.0, aRotated.Location.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(0.0, aRotated.Origin.X, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(1.0, aRotated.Origin.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(2.0, aRotated.Radius, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
@@ -73,9 +73,9 @@ public class gp_CircTest
         Circle3D aCirc = new(anAxis, 5.0);
         Point3D aMirrorPnt = new(0.0, 0.0, 0.0);
         Circle3D aMirrored = aCirc.Mirrored(aMirrorPnt);
-        Assert.Equal(-1.0, aMirrored.Location.X, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(-2.0, aMirrored.Location.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(-3.0, aMirrored.Location.Z, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(-1.0, aMirrored.Origin.X, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(-2.0, aMirrored.Origin.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(-3.0, aMirrored.Origin.Z, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]

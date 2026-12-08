@@ -46,10 +46,10 @@ internal sealed class ConeGrid : GeomGridEvalGrid.ISurfaceEvaluator
     private Data ExtractData()
     {
         Cone3D cone = _geom!.Cone;
-        Point3D center = cone.Location;
-        Direction3D xDir = cone.Position.XDirection;
-        Direction3D yDir = cone.Position.YDirection;
-        Direction3D zDir = cone.Position.Direction;
+        Point3D center = cone.Origin;
+        Direction3D xDir = cone.CoordinateSystem.XDirection;
+        Direction3D yDir = cone.CoordinateSystem.YDirection;
+        Direction3D zDir = cone.CoordinateSystem.ZDirection;
         return new Data
         {
             CX = center.X,
@@ -64,7 +64,7 @@ internal sealed class ConeGrid : GeomGridEvalGrid.ISurfaceEvaluator
             ZX = zDir.X,
             ZY = zDir.Y,
             ZZ = zDir.Z,
-            RefRadius = cone.RefRadius,
+            RefRadius = cone.ReferenceRadius,
             SinAng = Math.Sin(cone.SemiAngle),
             CosAng = Math.Cos(cone.SemiAngle),
         };

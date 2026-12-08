@@ -122,12 +122,12 @@ internal class WireEdgeClassifier : CompositeClassifier
             if (state == Unknown)
             {
                 Shape s1 = LoopToShape(l1);
-                if (s1.IsNull)
+                if (s1.IsDefault)
                 {
                     return state;
                 }
                 Shape s2 = LoopToShape(l2);
-                if (s2.IsNull)
+                if (s2.IsDefault)
                 {
                     return state;
                 }
@@ -214,7 +214,7 @@ internal class WireEdgeClassifier : CompositeClassifier
     {
         Containment state = Unknown;
 
-        Explorer ex1 = new(b1, ShapeType.Edge);
+        Explorer ex1 = new(b1, ShapeKind.Edge);
         if (!ex1.More())
         {
             return state; // NYIRAISE
@@ -231,7 +231,7 @@ internal class WireEdgeClassifier : CompositeClassifier
             ResetShape(e1);
             bool indy = false;
             Explorer ex = new();
-            for (ex.Init(b2, ShapeType.Edge); ex.More(); ex.Next())
+            for (ex.Init(b2, ShapeKind.Edge); ex.More(); ex.Next())
             {
                 Edge e = ShapeCasts.Edge(ex.Current());
                 if (e.IsSame(e1))
@@ -280,13 +280,13 @@ internal class WireEdgeClassifier : CompositeClassifier
         } // ex1
 
         bool resta = state == Unknown;
-        resta = resta && (b2.Type == ShapeType.Wire) && (b1.Type == ShapeType.Wire);
+        resta = resta && (b2.Type == ShapeKind.Wire) && (b1.Type == ShapeKind.Wire);
         if (resta)
         {
             // classifying first point of B2's first edge not in B1's edges, in face bounded by B1
             IndexedSet<Shape> mape1 = new(ShapeHasher.Instance);
-            Exploration.MapShapes(b1, ShapeType.Edge, mape1);
-            Explorer ex2 = new(b2, ShapeType.Edge);
+            Exploration.MapShapes(b1, ShapeKind.Edge, mape1);
+            Explorer ex2 = new(b2, ShapeKind.Edge);
             for (; ex2.More(); ex2.Next())
             {
                 Edge e2 = ShapeCasts.Edge(ex2.Current());
@@ -327,7 +327,7 @@ internal class WireEdgeClassifier : CompositeClassifier
         // isvalid edges : ~ (closed edge && ~reachable B)
         ResetElement(ee);
         Explorer ex = new();
-        for (ex.Init(b, ShapeType.Edge); ex.More(); ex.Next())
+        for (ex.Init(b, ShapeKind.Edge); ex.More(); ex.Next())
         {
             Shape e = ex.Current();
             CompareElement(e);
@@ -339,13 +339,13 @@ internal class WireEdgeClassifier : CompositeClassifier
     /// <summary>Prepares a classification involving the wire (or edge) <paramref name="b"/>: ResetElement on its first edge.</summary>
     public override void ResetShape(in Shape b)
     {
-        if (b.Type == ShapeType.Edge)
+        if (b.Type == ShapeKind.Edge)
         {
             ResetElement(b);
         }
         else
         {
-            Explorer ex = new(b, ShapeType.Edge);
+            Explorer ex = new(b, ShapeKind.Edge);
             if (ex.More())
             {
                 Shape e = ex.Current();

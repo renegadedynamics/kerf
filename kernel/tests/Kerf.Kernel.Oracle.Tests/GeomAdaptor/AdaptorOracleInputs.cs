@@ -468,7 +468,7 @@ internal static class AdaptorOracleInputs
 
     internal static bool IsOnIndirectPlane(Surface theSurface) => theSurface switch
     {
-        PlaneSurface aPlane => !aPlane.Position.IsDirect,
+        PlaneSurface aPlane => !aPlane.CoordinateSystem.IsRightHanded,
         TrimmedSurface aTrimmed => IsOnIndirectPlane(aTrimmed.BasisSurface),
         OffsetSurface anOffset => IsOnIndirectPlane(anOffset.BasisSurface),
         _ => false,
@@ -508,7 +508,7 @@ internal static class AdaptorOracleInputs
                 if (aPB is CylindricalSurface aCyl && theO.Int(0, 4) == 0)
                 {
                     // the equivalent cylinder flips or degenerates
-                    anOffset = -aCyl.Radius * (theO.Bool() ? 1 : 2) * (aCyl.Position.IsDirect ? 1 : -1);
+                    anOffset = -aCyl.Radius * (theO.Bool() ? 1 : 2) * (aCyl.CoordinateSystem.IsRightHanded ? 1 : -1);
                 }
                 bool aNotCheck = theO.Int(0, 4) == 0;
                 N.Geom_Surface? aN = null;
@@ -785,7 +785,7 @@ internal static class AdaptorOracleInputs
     {
         using N.gp_Pnt aLoc = theN.Location();
         using N.gp_Dir aDir = theN.Direction();
-        theO.Same(aLoc, theP.Location, theWhat + " location");
+        theO.Same(aLoc, theP.Origin, theWhat + " location");
         SameDir(theO, aDir, theP.Direction, theWhat + " direction");
     }
 
@@ -795,8 +795,8 @@ internal static class AdaptorOracleInputs
         using N.gp_Dir aDir = theN.Direction();
         using N.gp_Dir aXDir = theN.XDirection();
         using N.gp_Dir aYDir = theN.YDirection();
-        theO.Same(aLoc, theP.Location, theWhat + " location");
-        SameDir(theO, aDir, theP.Direction, theWhat + " direction");
+        theO.Same(aLoc, theP.Origin, theWhat + " location");
+        SameDir(theO, aDir, theP.ZDirection, theWhat + " direction");
         SameDir(theO, aXDir, theP.XDirection, theWhat + " X direction");
         SameDir(theO, aYDir, theP.YDirection, theWhat + " Y direction");
     }
@@ -807,8 +807,8 @@ internal static class AdaptorOracleInputs
         using N.gp_Dir aDir = theN.Direction();
         using N.gp_Dir aXDir = theN.XDirection();
         using N.gp_Dir aYDir = theN.YDirection();
-        theO.Same(aLoc, theP.Location, theWhat + " location");
-        SameDir(theO, aDir, theP.Direction, theWhat + " direction");
+        theO.Same(aLoc, theP.Origin, theWhat + " location");
+        SameDir(theO, aDir, theP.ZDirection, theWhat + " direction");
         SameDir(theO, aXDir, theP.XDirection, theWhat + " X direction");
         SameDir(theO, aYDir, theP.YDirection, theWhat + " Y direction");
     }

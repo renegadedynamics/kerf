@@ -178,7 +178,7 @@ internal partial class FaceFace
             Box2d box = new();
             Explorer exp = new();
 
-            for (exp.Init(face, ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(face, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 if (Tool.IsClosed(ShapeCasts.Edge(exp.Current()), face))
                 {
@@ -214,8 +214,8 @@ internal partial class FaceFace
                         Direction2D vDir = new(Direction2D.D.Y);
                         double angularTolerance = global::Kerf.Engine.Foundation.Precision.Angular();
 
-                        correctU = correctU || line.Position.Direction.IsParallel(vDir, angularTolerance);
-                        correctV = correctV || line.Position.Direction.IsParallel(uDir, angularTolerance);
+                        correctU = correctU || line.Axis.Direction.IsParallel(vDir, angularTolerance);
+                        correctV = correctV || line.Axis.Direction.IsParallel(uDir, angularTolerance);
 
                         Point2D pp1 = curve.Value(f);
                         box.Add(pp1);
@@ -407,22 +407,22 @@ internal partial class FaceFace
             eps = 1.0E-7;
             rc2 = r1 * r1;
             //
-            CoordinateSystem ax3Sph = sph.Position;
-            Point3D locSph = ax3Sph.Location;
-            Direction3D dirSph = ax3Sph.Direction;
+            CoordinateSystem ax3Sph = sph.CoordinateSystem;
+            Point3D locSph = ax3Sph.Origin;
+            Direction3D dirSph = ax3Sph.ZDirection;
             //
             Axis3D ax1Cyl = cyl.Axis;
             Line3D linCyl = new(ax1Cyl);
             //
             apexSph = apexSph.WithXYZ(locSph.XYZ() + r2 * dirSph.XYZ());
-            d2 = linCyl.SquareDistanceTo(apexSph);
+            d2 = linCyl.DistanceSquaredTo(apexSph);
             if (Math.Abs(d2 - rc2) < eps)
             {
                 return !bRes;
             }
             //
             apexSph = apexSph.WithXYZ(locSph.XYZ() - r2 * dirSph.XYZ());
-            d2 = linCyl.SquareDistanceTo(apexSph);
+            d2 = linCyl.DistanceSquaredTo(apexSph);
             if (Math.Abs(d2 - rc2) < eps)
             {
                 return !bRes;
@@ -436,7 +436,7 @@ internal partial class FaceFace
         }
         Line3D cylAx = new(cyl.Axis);
 
-        double dist = cylAx.DistanceTo(sph.Location);
+        double dist = cylAx.DistanceTo(sph.Origin);
         double dRel = Math.Abs(dist - r1) / r2;
 
         if (dRel > 0.2)
@@ -444,11 +444,11 @@ internal partial class FaceFace
             return bRes;
         }
 
-        double par = global::Kerf.Engine.Geometry.ElCLib.Parameter(cylAx, sph.Location);
+        double par = global::Kerf.Engine.Geometry.ElCLib.Parameter(cylAx, sph.Origin);
         Point3D p = global::Kerf.Engine.Geometry.ElCLib.Value(par, cylAx);
-        Vector3D v = new(p, sph.Location);
+        Vector3D v = new(p, sph.Origin);
 
-        double dd = v.Dot(new Vector3D(sph.Position.XDirection));
+        double dd = v.Dot(new Vector3D(sph.CoordinateSystem.XDirection));
 
         if (dist < r1 && dd > 0.0)
         {
@@ -580,8 +580,8 @@ internal partial class FaceFace
         double angle, dt;
         Direction3D d1, d2;
         //
-        d1 = pln1.Position.Direction;
-        d2 = pln2.Position.Direction;
+        d1 = pln1.CoordinateSystem.ZDirection;
+        d2 = pln2.CoordinateSystem.ZDirection;
         angle = d1.AngleTo(d2);
         //
         dt = IntersectionTools.ComputeIntRange(tolF1, tolF2, angle);

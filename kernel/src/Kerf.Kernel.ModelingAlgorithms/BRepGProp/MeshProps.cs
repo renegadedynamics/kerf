@@ -52,7 +52,7 @@ internal class MeshProps : Properties
         }
         else
         {
-            Transform3D tr = loc.Transformation;
+            Transform3D tr = loc.Transform;
             //
             bool isToCopy = tr.ScaleFactor * tr.RotationPart.Determinant < 0.0
                             || Math.Abs(Math.Abs(tr.ScaleFactor) - 1.0) > Constants.Resolution();

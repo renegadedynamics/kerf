@@ -1,5 +1,6 @@
 using System.Text;
 using Ops = Kerf.Modeling.Operations;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests.Errors;
 

@@ -18,78 +18,24 @@ namespace Kerf.Meshing;
 /// </summary>
 public static class Mesher
 {
-    /// <summary>The code of a mesh that couldn't be made: <c>meshing.failed</c>.</summary>
-    public static DiagnosticCode MeshFailed { get; } = new("meshing.failed");
-
-    /// <summary>The code of a warning that some faces couldn't be meshed: <c>meshing.faces-not-meshed</c>.</summary>
-    public static DiagnosticCode FacesNotMeshed { get; } = new("meshing.faces-not-meshed");
-
-    /// <summary>
-    /// A warning that some edges' points couldn't be shared between the faces meeting them, so the mesh may be open along
-    /// them: <c>meshing.points-unshared</c> (decision 2704), naming the edges (<c>Shapes</c>). An edge without a polygon on
-    /// one of its faces, or with polygons of different numbers of nodes; not met in a mesh the mesher made whole.
-    /// </summary>
-    public static DiagnosticCode PointsUnshared { get; } = new("meshing.points-unshared");
-
-    /// <summary>The mesh would pass <see cref="MeshOptions.MaxTriangles"/>.</summary>
-    public static DiagnosticCode TooLarge { get; } = new("meshing.too-large");
-
-    /// <summary>
-    /// Some faces were refused, as what their mesh would take is out of proportion to the face, from a damaged surface or
-    /// range (decision 1942): <c>meshing.faces-refused</c>. The failure carries the rest of the mesh.
-    /// </summary>
-    public static DiagnosticCode FacesRefused { get; } = new("meshing.faces-refused");
-
-    /// <summary>
-    /// Some faces' meshes are further from their surfaces than the deflection: <c>meshing.deflection-exceeded</c>, a
-    /// warning naming the faces (<c>Shapes</c>) and giving the furthest, as a share of the deflection and in model units
-    /// (decision 2071), and carrying them as its values <c>largest</c> (the most the mesh can be from the surface, never
-    /// understated where the bound's assumption holds), <c>measured</c> (the furthest point of it measured),
-    /// <c>tolerance</c> (the deflection that face was kept to) and <c>proven</c> (1 where a point is proven further than the
-    /// deflection, so the mesh is off; 0 where only the bound couldn't confirm it within, so it may be). Every face's mesh is bounded once made: a plane's, a cylinder's and a sphere's triangles exactly, a cone's
-    /// by a bound in closed form, any other surface's by its points' distances on a grid over each triangle plus the
-    /// interpolation's error from the surface's second derivatives (decision 2868). Each sphere and torus is also measured as
-    /// it's meshed and refined until it keeps to the deflection; a face that still misses it stays as it is, and the mesh
-    /// says so. A B-spline extrusion meshed at 0.001 was 0.0107 from its surface.
-    /// </summary>
-    public static DiagnosticCode DeflectionExceeded { get; } = new("meshing.deflection-exceeded");
-
-    /// <summary>
-    /// A default deflection estimated where the shape's size isn't known: <c>meshing.deflection-estimated</c> (decision
-    /// 2680), a warning giving the deflection (its value <c>deflection</c>), what it was taken from (its box measured from a
-    /// mesh, to within its tolerance, decision 2798; a box larger than the shape, so the mesh may be coarser than the
-    /// defaults mean; or the extent of its edges, so it may be finer or coarser, as
-    /// the shape's size isn't known; its value <c>unbounded-edges</c> counting any edges left out as they have no finite box)
-    /// and why the box isn't known (the box's reason, whose value <c>faces</c> it carries). Kerf's defaults
-    /// (<c>Renderer.DefaultMeshOptions</c>, Kerf.Modeling's <c>MeshTolerances.For</c> and so <c>Triangulate()</c>) give it.
-    /// </summary>
-    public static DiagnosticCode DeflectionEstimated { get; } = new("meshing.deflection-estimated");
-
-    /// <summary>
-    /// No default deflection can be had: <c>meshing.deflection-unknown</c> (decision 2680), an error where no finite box is
-    /// known to hold the shape and no edge of it has a finite box with an extent either, saying why: a deflection must be
-    /// given.
-    /// </summary>
-    public static DiagnosticCode DeflectionUnknown { get; } = new("meshing.deflection-unknown");
-
     /// <summary>
     /// A default deflection, <paramref name="fraction"/> of the shape's size, for a shape whose box may not be known
     /// (decision 2680): of the box's diagonal where it is known, with no warning; where it was measured (decision 2798) or
-    /// only an enclosure is known, of its diagonal, with the warning <see cref="DeflectionEstimated"/> saying which; where no finite box is known, of the diagonal of its
+    /// only an enclosure is known, of its diagonal, with the warning <see cref="MeshDiagnostics.DeflectionEstimated"/> saying which; where no finite box is known, of the diagonal of its
     /// edges' extent, each edge by its tight box (their 3D curves bound where its faces meet, not how far a face bulges
     /// between them; a rational edge's loose box is its control polygon's, which may be far larger), with that warning, which
     /// also says how many edges have no finite box and were left out (an infinite line beside a part); and where no edge has
-    /// a finite box with an extent, a failure with <see cref="DeflectionUnknown"/>. Never a figure of the whole space: the
+    /// a finite box with an extent, a failure with <see cref="MeshDiagnostics.DeflectionUnknown"/>. Never a figure of the whole space: the
     /// defaults took a thousandth of 3.5e100 from a damaged face's box, and meshed it with six triangles.
     /// </summary>
     /// <param name="shape">The shape to mesh.</param>
-    /// <param name="box">Its box (its <c>CheckedBoundingBox</c>).</param>
+    /// <param name="box">Its box (its <c>CheckedBounds</c>).</param>
     /// <param name="fraction">The deflection as a share of the size, more than zero.</param>
     /// <exception cref="ArgumentException">The shape is null, or <paramref name="fraction"/> isn't a finite number more than
     /// zero.</exception>
     public static Result<double> EstimatedDeflection(Shape shape, ShapeBox box, double fraction)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             throw new KernelArgumentException("The shape is null.", nameof(shape));
         }
@@ -110,7 +56,7 @@ public static class Mesher
                 : "is taken from a box larger than the shape by an amount not known, so the mesh may be coarser than the default means.";
             return box.IsKnown
                 ? deflection
-                : Result<double>.Success(deflection, [WithFaces(Diagnostic.Warning(DeflectionEstimated, string.Create(culture,
+                : Result<double>.Success(deflection, [WithFaces(Diagnostic.Warning(MeshDiagnostics.DeflectionEstimated, string.Create(culture,
                         $"The default deflection, {deflection:G6}, {from} {box.Reason!.Message}"))
                     .WithValue("deflection", deflection), box)]);
         }
@@ -122,10 +68,10 @@ public static class Mesher
         BoundingBox edges = BoundingBox.Empty;
         int unbounded = 0;
         var edgeSet = new Kerf.Engine.Collections.IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(shape, ShapeType.Edge, edgeSet);
+        Exploration.MapShapes(shape, ShapeKind.Edge, edgeSet);
         foreach (Shape edge in edgeSet)
         {
-            if (edge.CheckedBoundingBox(optimal: true).TryGetEnclosure(out BoundingBox edgeBox))
+            if (edge.CheckedBounds(optimal: true).TryGetEnclosure(out BoundingBox edgeBox))
             {
                 edges = edges.Union(edgeBox);
             }
@@ -140,14 +86,14 @@ public static class Mesher
             double deflection = extent * fraction;
             string leftOut = unbounded == 0 ? ""
                 : string.Create(culture, $" {unbounded} of its {edgeSet.Count} edges {(unbounded == 1 ? "has" : "have")} no finite box either, and {(unbounded == 1 ? "is" : "are")} left out.");
-            var warning = Diagnostic.Warning(DeflectionEstimated, string.Create(culture,
+            var warning = Diagnostic.Warning(MeshDiagnostics.DeflectionEstimated, string.Create(culture,
                     $"The default deflection, {deflection:G6}, is taken from the extent of the shape's edges, as no finite box is known to hold it; a face may reach past its edges, and the shape's size isn't known, so the mesh may be finer or coarser than the default would be for its size.{leftOut} {why}"))
                 .WithValue("deflection", deflection);
             return Result<double>.Success(deflection, [WithFaces(unbounded == 0 ? warning : warning.WithValue("unbounded-edges", unbounded), box)]);
         }
 
         string edgesSay = edgeSet.Count == 0 ? "it has no edges" : unbounded == edgeSet.Count ? "no edge of it has a finite box" : "its edges have no extent";
-        return Result<double>.Failure(Diagnostic.Error(DeflectionUnknown,
+        return Result<double>.Failure(Diagnostic.Error(MeshDiagnostics.DeflectionUnknown,
             $"No default deflection can be had: no finite box is known to hold the shape, and {edgesSay}, so give a deflection. {why}"));
     }
 
@@ -176,18 +122,18 @@ public static class Mesher
         /// triangles afterwards and it can be meshed from any thread. A face that already holds a mesh fine enough
         /// (one read from a BREP file) keeps it.
         /// </summary>
-        /// <returns>The mesh, with a warning (<see cref="FacesNotMeshed"/>) if some faces couldn't be meshed; or a
-        /// failure (<see cref="MeshFailed"/>, <see cref="TooLarge"/>, or the engine's error); or a failure
-        /// (<see cref="FacesRefused"/>) carrying the mesh of the other faces; or, if no face could be meshed, a failure
-        /// (<see cref="MeshFailed"/>) carrying the mesh, with its edges' polylines and no triangles. A success or a failure
-        /// carrying the mesh also warns (<see cref="DeflectionExceeded"/>) of faces further from their surfaces than the
+        /// <returns>The mesh, with a warning (<see cref="MeshDiagnostics.FacesNotMeshed"/>) if some faces couldn't be meshed; or a
+        /// failure (<see cref="MeshDiagnostics.Failed"/>, <see cref="MeshDiagnostics.TooLarge"/>, or the engine's error); or a failure
+        /// (<see cref="MeshDiagnostics.FacesRefused"/>) carrying the mesh of the other faces; or, if no face could be meshed, a failure
+        /// (<see cref="MeshDiagnostics.Failed"/>) carrying the mesh, with its edges' polylines and no triangles. A success or a failure
+        /// carrying the mesh also warns (<see cref="MeshDiagnostics.DeflectionExceeded"/>) of faces further from their surfaces than the
         /// deflection.</returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
         public Result<ShapeMesh> Mesh(MeshOptions? options = null, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
         {
             Shape input = shape.AsShape();
-            if (input.IsNull)
+            if (input.IsDefault)
             {
                 throw new KernelArgumentException("The shape is null.", nameof(shape));
             }
@@ -211,7 +157,7 @@ public static class Mesher
         // A rigid placement of the shape's own is applied last, once, to the as-drawn mesh (decision 2704): so the
         // shape moved or turned meshes as it does where drawn, and a point isn't worked out through two compositions
         Placement own = input.Placement;
-        Transform3D? last = own.IsIdentity || Math.Abs(own.Transformation.ScaleFactor) != 1.0 ? null : own.Transformation;
+        Transform3D? last = own.IsIdentity || Math.Abs(own.Transform.ScaleFactor) != 1.0 ? null : own.Transform;
         Shape drawn = last is null ? input : input.Located(new Placement());
         try
         {
@@ -229,7 +175,7 @@ public static class Mesher
         }
         catch (MeshTooLargeException e)
         {
-            return Result<ShapeMesh>.Failure(Diagnostic.Error(TooLarge, e.Message));
+            return Result<ShapeMesh>.Failure(Diagnostic.Error(MeshDiagnostics.TooLarge, e.Message));
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || e is UndecidedPointException)
         {
@@ -240,7 +186,7 @@ public static class Mesher
         cancellationToken.ThrowIfCancellationRequested();
         if (mesh is null)
         {
-            return Result<ShapeMesh>.Failure(Diagnostic.Error(MeshFailed, "The shape couldn't be meshed."));
+            return Result<ShapeMesh>.Failure(Diagnostic.Error(MeshDiagnostics.Failed, "The shape couldn't be meshed."));
         }
 
         if (last is not null)
@@ -250,14 +196,14 @@ public static class Mesher
             unmeshed = [.. unmeshed.Select(f => f with { Face = f.Face.Moved(own) })];
         }
 
-        ImmutableArray<Diagnostic> warnings = exceeded.IsEmpty ? [] : [DeflectionWarning(exceeded, options.Relative, null)];
+        ImmutableArray<Diagnostic> warnings = exceeded.IsEmpty ? [] : [DeflectionWarning(exceeded, options.IsRelative, null)];
         if (mesh.UnsharedEdges.Count > 0)
         {
             warnings = warnings.Add(UnsharedWarning(mesh.UnsharedEdges, null));
         }
         if (parameters.Budget is { RefusedFaces: > 0 and int refused })
         {
-            return Result<ShapeMesh>.Invalid(mesh, Diagnostic.Error(FacesRefused,
+            return Result<ShapeMesh>.Invalid(mesh, Diagnostic.Error(MeshDiagnostics.FacesRefused,
                 $"{refused} {(refused == 1 ? "face was" : "faces were")} refused and left without triangles: their mesh would "
                 + "take far more memory than their size and the deflection justify, as a damaged surface or range in a file does."), warnings);
         }
@@ -270,7 +216,7 @@ public static class Mesher
             if (mesh.TriangleCount == 0 || unmeshed.Count(f => f.Empty) >= mesh.Faces.Count)
             {
                 // Not one face meshed: an invalid result, never a success (decision 1742), carrying the edges' polylines
-                var failed = Diagnostic.Error(MeshFailed, mesh.TriangleCount == 0
+                var failed = Diagnostic.Error(MeshDiagnostics.Failed, mesh.TriangleCount == 0
                     ? "No face could be meshed: the mesh has no triangles."
                     : "No face could be meshed: the mesh has no triangle of any area.");
                 return Result<ShapeMesh>.Invalid(mesh, unmeshed.IsEmpty ? failed : failed.WithShapes(unmeshed.Select(f => f.Face)), warnings);
@@ -283,7 +229,7 @@ public static class Mesher
     }
 
     /// <summary>
-    /// The warning (<see cref="DeflectionExceeded"/>) for faces whose meshes are, or may be, further from the surface than
+    /// The warning (<see cref="MeshDiagnostics.DeflectionExceeded"/>) for faces whose meshes are, or may be, further from the surface than
     /// the deflection, naming them, of the part named <paramref name="part"/> if given (decisions 2071, 2868, 2869).
     /// </summary>
     internal static Diagnostic DeflectionWarning(ImmutableArray<ExceededFace> faces, bool relative, string? part)
@@ -334,7 +280,7 @@ public static class Mesher
             ? $"Face {worst.Index}{of} {(past ? "is" : "may be")} further from its surface than the deflection: {figures}. The mesher couldn't refine it further."
             : $"{faces.Length} faces{of} (faces {indices}) {(faces.All(Past) ? "are" : anyPast ? "are, or may be," : "may be")} further from their surfaces than the deflection: the furthest, face {worst.Index}: "
               + $"{figures}. The mesher couldn't refine them further.";
-        return Diagnostic.Warning(DeflectionExceeded, message).WithShapes(faces.Select(f => f.Face))
+        return Diagnostic.Warning(MeshDiagnostics.DeflectionExceeded, message).WithShapes(faces.Select(f => f.Face))
             .WithValue("largest", worst.Deviation).WithValue("measured", worst.Measured).WithValue("tolerance", worst.Limit)
             // Whether the mesh is off or only may be, as the words say, for a caller that can't read them: 1 where a point
             // is proven past its deflection, 0 where only the bound couldn't confirm the mesh within it
@@ -342,7 +288,7 @@ public static class Mesher
     }
 
     /// <summary>
-    /// The warning (<see cref="FacesNotMeshed"/>) for faces not meshed, naming them (their places among the shape's faces,
+    /// The warning (<see cref="MeshDiagnostics.FacesNotMeshed"/>) for faces not meshed, naming them (their places among the shape's faces,
     /// and <c>Shapes</c>), of the part named <paramref name="part"/> if given, which a file then lacks (decision 2742); saying
     /// they have no triangle of any area only where none has.
     /// </summary>
@@ -353,7 +299,7 @@ public static class Mesher
         if (faces.IsEmpty)
         {
             // Failed by a step of the mesher that names no face
-            return Diagnostic.Warning(FacesNotMeshed, $"Some faces{of} couldn't be meshed: they have no triangles{lacks}.");
+            return Diagnostic.Warning(MeshDiagnostics.FacesNotMeshed, $"Some faces{of} couldn't be meshed: they have no triangles{lacks}.");
         }
 
         const int listed = 10;
@@ -365,18 +311,18 @@ public static class Mesher
             ? $"Face {indices}{of} couldn't be meshed{(empty ? ": it has no triangle of any area" : "")}{lacks}."
             : string.Create(CultureInfo.InvariantCulture,
                 $"{faces.Length} faces{of} (faces {indices}) couldn't be meshed{(empty ? ": they have no triangle of any area" : "")}{lacks}.");
-        return Diagnostic.Warning(FacesNotMeshed, message).WithShapes(faces.Select(f => f.Face));
+        return Diagnostic.Warning(MeshDiagnostics.FacesNotMeshed, message).WithShapes(faces.Select(f => f.Face));
     }
 
     /// <summary>
-    /// The warning (<see cref="PointsUnshared"/>) for edges whose points couldn't be shared, naming them, of the part named
+    /// The warning (<see cref="MeshDiagnostics.PointsUnshared"/>) for edges whose points couldn't be shared, naming them, of the part named
     /// <paramref name="part"/> if given.
     /// </summary>
     internal static Diagnostic UnsharedWarning(IReadOnlyList<Shape> edges, string? part)
     {
         string of = part is null ? "" : $" of {part}";
         string count = edges.Count == 1 ? "An edge" : string.Create(CultureInfo.InvariantCulture, $"{edges.Count} edges");
-        return Diagnostic.Warning(PointsUnshared, $"{count}{of} couldn't share {(edges.Count == 1 ? "its" : "their")} points between the faces meeting there "
+        return Diagnostic.Warning(MeshDiagnostics.PointsUnshared, $"{count}{of} couldn't share {(edges.Count == 1 ? "its" : "their")} points between the faces meeting there "
             + "(no polygon on one face, or polygons of different lengths), so the mesh may be open along "
             + (edges.Count == 1 ? "it." : "them.")).WithShapes(edges);
     }
@@ -386,8 +332,8 @@ public static class Mesher
     private static ShapeMesh Read(in Shape input, in Shape meshed, in Shape target, MeshOptions options, Transform3D? last)
     {
         List<Shape> faces = MeshExtraction.Faces(target), edges = MeshExtraction.Edges(target);
-        MeshBuffers buffers = MeshExtraction.Extract(target, faces, edges, options.EdgeDeflection ?? options.LinearDeflection,
-                                                     options.AngularDeflection, out Triangulation?[] triangulations, out Placement[] placements, last);
+        MeshBuffers buffers = MeshExtraction.Extract(target, faces, edges, options.EdgeDeflection ?? options.Linear,
+                                                     options.Angular, out Triangulation?[] triangulations, out Placement[] placements, last);
         // The edges whose points couldn't be shared, as the caller knows them: by their place among the edges
         IReadOnlyList<Shape> unshared = buffers.UnsharedEdges;
         List<Shape> targetEdges = edges;

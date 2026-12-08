@@ -104,19 +104,19 @@ public class UnwrappedShapetypeTests
 {
     [Fact]
     public void SingleShape() =>
-        Assert.Equal(ShapeType.Solid, TopoUtil.UnwrappedShapeType(CompoundObjects.Box(1, 1, 1).SingleSolid()));
+        Assert.Equal(ShapeKind.Solid, TopoUtil.UnwrappedShapeType(CompoundObjects.Box(1, 1, 1).SingleSolid()));
 
     [Fact]
     public void UniformCompound()
     {
         var compound = Compound.Make([CompoundObjects.Box(1, 1, 1).SingleSolid(), CompoundObjects.Box(2, 2, 2).SingleSolid()]);
-        Assert.Equal(ShapeType.Solid, TopoUtil.UnwrappedShapeType(compound));
+        Assert.Equal(ShapeKind.Solid, TopoUtil.UnwrappedShapeType(compound));
     }
 
     [Fact]
     public void MixedCompound()
     {
         var compound = Compound.Make([CompoundObjects.Box(1, 1, 1).SingleSolid(), Edge.MakeLine(new Point3D(5, 0, 0), new Point3D(6, 0, 0))]);
-        Assert.Equal(ShapeType.Compound, TopoUtil.UnwrappedShapeType(compound));
+        Assert.Equal(ShapeKind.Compound, TopoUtil.UnwrappedShapeType(compound));
     }
 }

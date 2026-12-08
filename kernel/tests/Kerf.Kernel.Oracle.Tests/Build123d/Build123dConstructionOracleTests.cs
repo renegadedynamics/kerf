@@ -471,7 +471,7 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
                 case 2:
                 {
                     var anAx = new Frame3D();
-                    anAx = anAx.WithLocation(new Point3D(theCall.Start!.Value.X, theCall.Start.Value.Y, theCall.Start.Value.Z));
+                    anAx = anAx.WithOrigin(new Point3D(theCall.Start!.Value.X, theCall.Start.Value.Y, theCall.Start.Value.Z));
                     anAx = anAx.WithDirection(new Direction3D(theCall.Dir!.Value.X, theCall.Dir.Value.Y, theCall.Dir.Value.Z));
                     aB.SetMode(anAx);
                     break;
@@ -542,7 +542,7 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
             var aLoft = new ThruSections(theFilled, theRuled);
             foreach (Shape aS in o)
             {
-                if (aS.Type == ShapeType.Vertex)
+                if (aS.Type == ShapeKind.Vertex)
                 {
                     aLoft.AddVertex(ShapeCasts.Vertex(aS));
                 }
@@ -787,7 +787,7 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
         {
             var aB = new MakeFillet2D(ShapeCasts.Face(o[0]));
             var aMap = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-            Exploration.MapShapesAndAncestors(o[0], ShapeType.Vertex, ShapeType.Edge, aMap);
+            Exploration.MapShapesAndAncestors(o[0], ShapeKind.Vertex, ShapeKind.Edge, aMap);
             for (int i = 1; i <= aNbV; i++)
             {
                 NCollection_List<Shape> aList = aMap.GetValue(o[i]);

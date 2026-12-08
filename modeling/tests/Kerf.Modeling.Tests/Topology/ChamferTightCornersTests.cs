@@ -4,12 +4,12 @@ using static Kerf.Modeling.Operations;
 namespace Kerf.Modeling.Tests.Topology;
 
 /// <summary>
-/// Chamfers past tight corners through <see cref="Operations.Chamfer(IEnumerable{Edge}, double, double?, double?, Face?, ChamferOptions?)"/>
+/// Chamfers past tight corners through <see cref="Operations.Chamfer(IEnumerable{Edge}, double, double?, double?, Face?, Kerf.Fillets.ChamferOptions?)"/>
 /// (the kernel's docs/chamfer-corners.md): the user's prism and a housing, against closed forms worked out here.
 /// </summary>
 public class ChamferTightCornersTests
 {
-    private static readonly ChamferOptions Collapse = new() { TightCorners = TightCorners.Collapse };
+    private static readonly Kerf.Fillets.ChamferOptions Collapse = new() { TightCorners = Kerf.Fillets.TightCorners.Collapse };
 
     private static Part Rounded(double w, double h, double height, double r)
     {

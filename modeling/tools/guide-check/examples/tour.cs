@@ -3,6 +3,7 @@
 using Kerf;
 using Kerf.Geometry;
 using Kerf.Topology;
+using Kerf.Exchange;
 using Kerf.Modeling;
 using Kerf.Meshing;
 using static Kerf.Modeling.Operations;
@@ -34,11 +35,11 @@ Console.WriteLine($"5 chamfered {chamfered.IsSuccess} {chamfered.Value.Volume:F3
 
 // 6. Shell: hollow the box out, open at the top
 Face top = box.Faces().OrderBy(Axis.Z).Last();
-Result<Part> cup = Offset(box, -1.5, new OffsetOptions { Openings = [top] });
+Result<Part> cup = Offset(box, -1.5, new ModelOffsetOptions { Openings = [top] });
 Console.WriteLine($"6 cup {cup.IsSuccess} {(cup.IsSuccess ? cup.Value.Volume : 0):F3}");
 
 // 7. Revolve a profile on the XZ plane about Z
-Sketch profile = new Location(Plane.XZ) * new Rectangle(5, 10, align: new Alignment(Align.Min, Align.Min));
+Sketch profile = new Location(Plane.XZ) * new Rectangle(5, 10, align: new Alignment(Align.Minimum, Align.Minimum));
 Result<Part> ring = Revolve(profile.Moved(new Location(new Vector3D(10, 0, 0))), Axis.Z);
 Console.WriteLine($"7 ring {ring.IsSuccess} {(ring.IsSuccess ? ring.Value.Volume : 0):F3}");
 
@@ -57,7 +58,7 @@ var mesh = rounded.Value.Triangulate(0.05);
 Console.WriteLine($"10 mesh {mesh.TriangleCount} triangles, {mesh.Faces.Count} faces");
 
 // 11. Export
-Console.WriteLine($"11 step {Exporters3D.ExportStep(rounded.Value, "rounded.step")}, stl {Exporters3D.ExportStl(rounded.Value, "rounded.stl", new StlExportOptions { Tolerance = 0.01 })}");
+Console.WriteLine($"11 step {Exporters3D.ExportStep(rounded.Value, "rounded.step")}, stl {Exporters3D.ExportStl(rounded.Value, "rounded.stl", new StlWriteOptions { LinearDeflection = 0.01 })}");
 
 // 12. Import, and check
 Result<ModelShape> back = Importers.ImportStep("rounded.step");
@@ -66,7 +67,7 @@ Console.WriteLine($"12 import {back.IsSuccess} volume {back.Value.Volume:F3} val
 // 13. Warnings
 using (var w = Warnings.Capture())
 {
-    var r = Offset(box, -1.5, new OffsetOptions { Openings = [top] });
+    var r = Offset(box, -1.5, new ModelOffsetOptions { Openings = [top] });
     Console.WriteLine($"13 warnings: {string.Join("; ", w.Messages)} | result diagnostics: {string.Join("; ", r.Diagnostics)}");
 }
 

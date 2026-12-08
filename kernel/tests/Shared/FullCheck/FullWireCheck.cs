@@ -83,7 +83,7 @@ internal class WireCheck : ResultCheck
             NCollection_List<StatusCheck> lst = _map.SetValueRef(_shape, newList);
 
             // check that the wire is "connex"
-            var exp = new Explorer(_shape, ShapeType.Edge);
+            var exp = new Explorer(_shape, ShapeKind.Edge);
             int nbedge = 0;
             _mapVE.Clear();
             // fill myMapVE
@@ -91,7 +91,7 @@ internal class WireCheck : ResultCheck
             {
                 nbedge++;
                 var expv = new Explorer();
-                for (expv.Init(exp.Current(), ShapeType.Vertex); expv.More(); expv.Next())
+                for (expv.Init(exp.Current(), ShapeKind.Vertex); expv.More(); expv.Next())
                 {
                     Shape vtx = expv.Current();
                     int index = _mapVE.IndexOf(vtx) + 1;
@@ -172,7 +172,7 @@ internal class WireCheck : ResultCheck
         NCollection_List<StatusCheck> lst = hList;
 
         // check if my wire is in <S>
-        var exp = new Explorer(s, ShapeType.Wire);
+        var exp = new Explorer(s, ShapeKind.Wire);
         for (; exp.More(); exp.Next())
         {
             if (exp.Current().IsSame(_shape))
@@ -188,10 +188,10 @@ internal class WireCheck : ResultCheck
         }
 
         StatusCheck st = StatusCheck.NoError;
-        ShapeType styp = s.Type;
+        ShapeKind styp = s.Type;
         switch (styp)
         {
-            case ShapeType.Face:
+            case ShapeKind.Face:
             {
                 Edge ed1 = new(), ed2 = new();
                 if (_gctrl)
@@ -282,7 +282,7 @@ internal class WireCheck : ResultCheck
         _mapVE.Clear();
         // Checks if the oriented edges of the wire give a "closed" wire,
         // i-e if each oriented vertex on oriented edges is found 2 times...
-        for (exp.Init(_shape, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(_shape, ShapeKind.Edge); exp.More(); exp.Next())
         {
             if (IsOriented(exp.Current()))
             {
@@ -295,7 +295,7 @@ internal class WireCheck : ResultCheck
                 cradoc.GetValue(exp.Current()).Append(exp.Current());
 
                 mapS.Add(exp.Current());
-                for (expv.Init(exp.Current(), ShapeType.Vertex); expv.More(); expv.Next())
+                for (expv.Init(exp.Current(), ShapeKind.Vertex); expv.More(); expv.Next())
                 {
                     if (IsOriented(expv.Current()))
                     {
@@ -466,7 +466,7 @@ internal class WireCheck : ResultCheck
 
         // count edges having FORWARD or REVERSED orientation
         int nbOrirntedEdges = 0;
-        var edgeExp = new Explorer(_shape, ShapeType.Edge);
+        var edgeExp = new Explorer(_shape, ShapeKind.Edge);
         for (; edgeExp.More(); edgeExp.Next())
         {
             if (IsOriented(edgeExp.Current()))
@@ -542,7 +542,7 @@ internal class WireCheck : ResultCheck
 
             return closedStat;
         }
-        else if (firstVertex.IsNull)
+        else if (firstVertex.IsDefault)
         {
             closedStat = StatusCheck.NotClosed;
 
@@ -643,7 +643,7 @@ internal class WireCheck : ResultCheck
         Edge theEdge = new(), theRef = new();
 
         // Checks the orientation of the edges
-        for (exp.Init(_shape, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(_shape, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge edg = ShapeCasts.Edge(exp.Current());
             orient = edg.Orientation;
@@ -652,7 +652,7 @@ internal class WireCheck : ResultCheck
                 mapS.Add(edg);
                 theEdge = edg;
                 theRef = edg;
-                for (vte.Init(edg, ShapeType.Vertex); vte.More(); vte.Next())
+                for (vte.Init(edg, ShapeKind.Vertex); vte.More(); vte.Next())
                 {
                     Orientation vto = vte.Current().Orientation;
                     if (vto == Forward)
@@ -664,13 +664,13 @@ internal class WireCheck : ResultCheck
                         vl = ShapeCasts.Vertex(vte.Current());
                     }
 
-                    if (!vf.IsNull && !vl.IsNull)
+                    if (!vf.IsDefault && !vl.IsDefault)
                     {
                         break;
                     }
                 }
 
-                if (vf.IsNull && vl.IsNull)
+                if (vf.IsDefault && vl.IsDefault)
                 {
                     theOstat = StatusCheck.InvalidDegeneratedFlag;
                 }
@@ -685,7 +685,7 @@ internal class WireCheck : ResultCheck
             int nbOriNoDegen = _mapVE.Count;
             bool isGoFwd = true;
 
-            if (vl.IsNull)
+            if (vl.IsDefault)
             {
                 isGoFwd = false;
             }
@@ -698,11 +698,11 @@ internal class WireCheck : ResultCheck
                 // otherwise on VF.
 
                 int ind;
-                if (!vl.IsNull)
+                if (!vl.IsDefault)
                 {
                     ind = _mapVE.IndexOf(vl) + 1;
                 }
-                else if (!vf.IsNull)
+                else if (!vf.IsDefault)
                 {
                     ind = _mapVE.IndexOf(vf) + 1;
                 }
@@ -725,10 +725,10 @@ internal class WireCheck : ResultCheck
                     // Add to list already passed outcoming edges
                     if (mapS.Contains(edg) && ortmp == orient && !edg.IsSame(theEdge))
                     {
-                        for (vte.Init(edg, ShapeType.Vertex); vte.More(); vte.Next())
+                        for (vte.Init(edg, ShapeKind.Vertex); vte.More(); vte.Next())
                         {
                             Orientation vto = vte.Current().Orientation;
-                            if (!vl.IsNull)
+                            if (!vl.IsDefault)
                             {
                                 if (vto == Forward && vl.IsSame(vte.Current()))
                                 {
@@ -749,16 +749,16 @@ internal class WireCheck : ResultCheck
 
                     if (!mapS.Contains(edg) || ortmp != orient)
                     {
-                        for (vte.Init(edg, ShapeType.Vertex); vte.More(); vte.Next())
+                        for (vte.Init(edg, ShapeKind.Vertex); vte.More(); vte.Next())
                         {
                             Orientation vto = vte.Current().Orientation;
-                            if (!vl.IsNull)
+                            if (!vl.IsDefault)
                             {
                                 if (vto == Forward && vl.IsSame(vte.Current()))
                                 {
                                     // If the processing is in 2d (face not null) or
                                     // if the edge is not degenerated it is added
-                                    if (!f.IsNull || !Tool.Degenerated(edg))
+                                    if (!f.IsDefault || !Tool.Degenerated(edg))
                                     {
                                         ledge.Append(edg);
                                     }
@@ -772,7 +772,7 @@ internal class WireCheck : ResultCheck
                                 {
                                     // If the processing is in 2d (face not null) or
                                     // if the edge is not degenerated it is added
-                                    if (!f.IsNull || !Tool.Degenerated(edg))
+                                    if (!f.IsDefault || !Tool.Degenerated(edg))
                                     {
                                         ledge.Append(edg);
                                     }
@@ -790,7 +790,7 @@ internal class WireCheck : ResultCheck
                 {
                     if (_cstat == StatusCheck.NotClosed)
                     {
-                        if (vl.IsNull)
+                        if (vl.IsDefault)
                         {
                             if (update)
                             {
@@ -820,10 +820,10 @@ internal class WireCheck : ResultCheck
                 }
 
                 // JAG 03/07   else if (nbconnex >= 2 && !F.IsNull())  // Try to see in 2d
-                else if (!f.IsNull)
+                else if (!f.IsDefault)
                 { // Try to see in 2d
                     Vertex pivot;
-                    if (!vl.IsNull)
+                    if (!vl.IsDefault)
                     {
                         pivot = vl;
                     }
@@ -851,10 +851,10 @@ internal class WireCheck : ResultCheck
                 else if (nbconnex == 1)
                 {
                     // offset the vertex
-                    for (vte.Init(ledge.First(), ShapeType.Vertex); vte.More(); vte.Next())
+                    for (vte.Init(ledge.First(), ShapeKind.Vertex); vte.More(); vte.Next())
                     {
                         Orientation vto = vte.Current().Orientation;
-                        if (!vl.IsNull)
+                        if (!vl.IsDefault)
                         {
                             if (vto == Reversed)
                             {
@@ -876,7 +876,7 @@ internal class WireCheck : ResultCheck
                     theEdge = ShapeCasts.Edge(ledge.First());
                     if (!vte.More())
                     {
-                        if (!vl.IsNull)
+                        if (!vl.IsDefault)
                         {
                             vl.Nullify();
                         }
@@ -902,18 +902,18 @@ internal class WireCheck : ResultCheck
                 Vertex vRef = new();
                 bool isCheckClose = false;
 
-                if (isGoFwd && !vf.IsNull)
+                if (isGoFwd && !vf.IsDefault)
                 {
                     vRef = vf;
                     isCheckClose = true;
                 }
-                else if (!isGoFwd && !vl.IsNull)
+                else if (!isGoFwd && !vl.IsDefault)
                 {
                     vRef = vl;
                     isCheckClose = true;
                 }
 
-                if (index == 1 && _cstat != StatusCheck.NotClosed && isCheckClose && !f.IsNull)
+                if (index == 1 && _cstat != StatusCheck.NotClosed && isCheckClose && !f.IsDefault)
                 {
                     ledge.Clear();
                     ind = _mapVE.IndexOf(vRef) + 1;
@@ -924,7 +924,7 @@ internal class WireCheck : ResultCheck
                         orient = edg.Orientation;
                         if (!theRef.IsSame(edg))
                         {
-                            for (vte.Init(edg, ShapeType.Vertex); vte.More(); vte.Next())
+                            for (vte.Init(edg, ShapeKind.Vertex); vte.More(); vte.Next())
                             {
                                 Orientation vto = vte.Current().Orientation;
                                 if (vto == Reversed && vRef.IsSame(vte.Current()))
@@ -996,7 +996,7 @@ internal class WireCheck : ResultCheck
         //
         for (var iter1 = new Iterator(_shape); iter1.More(); iter1.Next())
         {
-            if (iter1.Value().Type == ShapeType.Edge)
+            if (iter1.Value().Type == ShapeKind.Edge)
             {
                 eMap.Add(iter1.Value());
             }
@@ -1093,7 +1093,7 @@ internal class WireCheck : ResultCheck
                         {
                             //-- try to test in 3d. (ParamOnSecond gives the same result)
                             p3d = conS.Value(ip.ParamOnFirst());
-                            p3d = p3d.Transformed(l.Transformation);
+                            p3d = p3d.Transformed(l.Transform);
                         }
                         else
                         {
@@ -1102,7 +1102,7 @@ internal class WireCheck : ResultCheck
                         }
 
                         var explVtx = new Explorer();
-                        for (explVtx.Init(e1, ShapeType.Vertex); !localok && explVtx.More(); explVtx.Next())
+                        for (explVtx.Init(e1, ShapeKind.Vertex); !localok && explVtx.More(); explVtx.Next())
                         {
                             Point3D p3dvtt;
                             double tolvtt, p3dvttDistanceP3d;
@@ -1111,7 +1111,7 @@ internal class WireCheck : ResultCheck
                             p3dvtt = Tool.Pnt(vtt);
                             tolvtt = Tool.Tolerance(vtt);
                             tolvtt = tolvtt * tolvtt;
-                            p3dvttDistanceP3d = p3dvtt.SquareDistanceTo(p3d);
+                            p3dvttDistanceP3d = p3dvtt.DistanceSquaredTo(p3d);
                             if (p3dvttDistanceP3d <= tolvtt)
                             {
                                 localok = true;
@@ -1257,7 +1257,7 @@ internal class WireCheck : ResultCheck
                             if (conS is not null)
                             {
                                 p3d = conS.Value(IP_ParamOnFirst);
-                                p3d = p3d.Transformed(l.Transformation);
+                                p3d = p3d.Transformed(l.Transform);
                             }
                             else
                             {
@@ -1269,7 +1269,7 @@ internal class WireCheck : ResultCheck
                             if (conS2 is not null)
                             {
                                 p3d2 = conS2.Value(IP_ParamOnSecond);
-                                p3d2 = p3d2.Transformed(L2.Transformation);
+                                p3d2 = p3d2.Transformed(L2.Transform);
                             }
                             else
                             {
@@ -1288,8 +1288,8 @@ internal class WireCheck : ResultCheck
                                 tolvtt = Tool.Tolerance(vtt);
                                 tolvtt = 1.1 * tolvtt;
                                 tolvtt = tolvtt * tolvtt;
-                                p3dvttDistanceP3d = p3dvtt.SquareDistanceTo(p3d);
-                                p3dvttDistanceP3d2 = p3dvtt.SquareDistanceTo(p3d2);
+                                p3dvttDistanceP3d = p3dvtt.DistanceSquaredTo(p3d);
+                                p3dvttDistanceP3d2 = p3dvtt.DistanceSquaredTo(p3d2);
                                 //
                                 if (p3dvttDistanceP3d <= tolvtt && p3dvttDistanceP3d2 <= tolvtt)
                                 {
@@ -1369,7 +1369,7 @@ internal class WireCheck : ResultCheck
                                         if (conS is not null)
                                         {
                                             p1 = conS.Value(u);
-                                            p1 = p1.Transformed(l.Transformation);
+                                            p1 = p1.Transformed(l.Transform);
                                         }
                                         else
                                         {
@@ -1402,7 +1402,7 @@ internal class WireCheck : ResultCheck
                                         if (conS2 is not null)
                                         {
                                             p2 = conS2.Value(u);
-                                            p2 = p2.Transformed(L2.Transformation);
+                                            p2 = p2.Transformed(L2.Transform);
                                         }
                                         else
                                         {
@@ -1497,7 +1497,7 @@ internal class WireCheck : ResultCheck
                                         t1m = (1.0 - par_T) * t11 + par_T * t12;
                                         p1m = c1.Value(t1m);
                                         //
-                                        aD2 = aL2.SquareDistanceTo(p1m);
+                                        aD2 = aL2.DistanceSquaredTo(p1m);
                                         if (aD2 < tol2)
                                         {
                                             t2m = global::Kerf.Engine.Geometry.ElCLib.Parameter(aL2, p1m);
@@ -1526,7 +1526,7 @@ internal class WireCheck : ResultCheck
                                 if (conS is not null)
                                 {
                                     p3d = conS.Value(IP_ParamOnFirst);
-                                    p3d = p3d.Transformed(l.Transformation);
+                                    p3d = p3d.Transformed(l.Transform);
                                 }
                                 else
                                 {
@@ -1537,7 +1537,7 @@ internal class WireCheck : ResultCheck
                                 if (conS2 is not null)
                                 {
                                     p3d2 = conS2.Value(IP_ParamOnSecond);
-                                    p3d2 = p3d2.Transformed(L2.Transformation);
+                                    p3d2 = p3d2.Transformed(L2.Transform);
                                 }
                                 else
                                 {
@@ -1556,8 +1556,8 @@ internal class WireCheck : ResultCheck
                                     tolvtt = Tool.Tolerance(vtt);
                                     tolvtt = 1.1 * tolvtt;
                                     tolvtt = tolvtt * tolvtt;
-                                    p3dvttDistanceP3d = p3dvtt.SquareDistanceTo(p3d);
-                                    p3dvttDistanceP3d2 = p3dvtt.SquareDistanceTo(p3d2);
+                                    p3dvttDistanceP3d = p3dvtt.DistanceSquaredTo(p3d);
+                                    p3dvttDistanceP3d2 = p3dvtt.DistanceSquaredTo(p3d2);
                                     if (p3dvttDistanceP3d <= tolvtt && p3dvttDistanceP3d2 <= tolvtt)
                                     {
                                         localok = true;
@@ -1643,7 +1643,7 @@ internal class WireCheck : ResultCheck
                     mapE.Add(edge);
                 }
 
-                var ex = new Explorer(edge, ShapeType.Vertex);
+                var ex = new Explorer(edge, ShapeKind.Vertex);
                 for (; ex.More(); ex.Next())
                 {
                     Vertex vtx = ShapeCasts.Vertex(ex.Current());
@@ -1807,7 +1807,7 @@ internal class WireCheck : ResultCheck
                 bool isFound = true; // all right
                 eFound = ShapeCasts.Edge(lOfShape.First());
 
-                if (eFound.IsNull || Tool.Degenerated(edge) || Tool.Degenerated(eFound))
+                if (eFound.IsDefault || Tool.Degenerated(edge) || Tool.Degenerated(eFound))
                 {
                     isFound = false; // bad
                 }
@@ -1916,7 +1916,7 @@ internal class WireCheck : ResultCheck
         var seamEdges = new NCollection_List<Shape>();
         var notSeams = new HashSet<Shape>(ShapeHasher.Instance);
         var closedEdges = new HashSet<Shape>(ShapeHasher.Instance);
-        var exp = new Explorer(face, ShapeType.Edge);
+        var exp = new Explorer(face, ShapeKind.Edge);
 
         for (; exp.More(); exp.Next())
         {
@@ -1958,7 +1958,7 @@ internal class WireCheck : ResultCheck
         {
             Edge seamEdge = ShapeCasts.Edge(iter.Value());
 
-            exp.Init(seamEdge, ShapeType.Vertex);
+            exp.Init(seamEdge, ShapeKind.Vertex);
             for (; exp.More(); exp.Next())
             {
                 Shape vtx = exp.Current();

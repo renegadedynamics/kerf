@@ -264,7 +264,7 @@ public class IntPatch_ImpImpIntersectionTests
         Lines(aR, PatchLineType.Circle);
         Transitions(aR.Inter.Line(1), WalkingTypeTrans.In, WalkingTypeTrans.Out);
         Circle3D aC = G(aR, 1).Circle();
-        Assert.Equal(new Point3D(0, 0, 2), aC.Location);
+        Assert.Equal(new Point3D(0, 0, 2), aC.Origin);
         Assert.Equal(3.0, aC.Radius);
         // AdjustToSeam: the circle starts on the cylinder's seam (its X direction)
         Assert.Equal(new Direction3D(0, 1, 0), aC.XAxis.Direction);
@@ -292,8 +292,8 @@ public class IntPatch_ImpImpIntersectionTests
         Lines(aTwo, PatchLineType.Lin, PatchLineType.Lin);
         Transitions(aTwo.Inter.Line(1), WalkingTypeTrans.Out, WalkingTypeTrans.In);
         Transitions(aTwo.Inter.Line(2), WalkingTypeTrans.In, WalkingTypeTrans.Out);
-        Near(-Math.Sqrt(8.0), G(aTwo, 1).Line().Location.Y, 1.0e-15);
-        Near(Math.Sqrt(8.0), G(aTwo, 2).Line().Location.Y, 1.0e-15);
+        Near(-Math.Sqrt(8.0), G(aTwo, 1).Line().Origin.Y, 1.0e-15);
+        Near(Math.Sqrt(8.0), G(aTwo, 2).Line().Origin.Y, 1.0e-15);
 
         // a tangent plane: one tangent line, the plane "outside" (its normal and the cylinder's agree) and the
         // cylinder "inside" (its axis is behind the plane's normal), as OCCT's IntPCy decides them
@@ -365,7 +365,7 @@ public class IntPatch_ImpImpIntersectionTests
         for (int i = 1; i <= 4; i++)
         {
             GLine aL = G(aLines, i);
-            Assert.True(aL.Line().Location.DistanceTo(anApex) < 1.0e-15);
+            Assert.True(aL.Line().Origin.DistanceTo(anApex) < 1.0e-15);
             Assert.Contains(Enumerable.Range(1, aL.VertexCount).Select(aL.Vertex),
                             v => v.IsMultiple && v.Value().DistanceTo(anApex) < 1.0e-12);
         }
@@ -395,7 +395,7 @@ public class IntPatch_ImpImpIntersectionTests
                              aSemiAngle, 0));
         Lines(aR, PatchLineType.Ellipse);
         Ellipse3D anE = G(aR, 1).Ellipse();
-        Assert.True(anE.Location.X < 1.0e-9);
+        Assert.True(anE.Origin.X < 1.0e-9);
         Assert.Equal(new Direction3D(1, 0, 0), anE.Axis.Direction);
     }
 
@@ -419,8 +419,8 @@ public class IntPatch_ImpImpIntersectionTests
     {
         Result aR = Run(Tor(Ax(0, 0, 0, 0, 0, 1), 100, 10), Pln(Ax(0, 0, 0, 0, 1, 0)));
         Lines(aR, PatchLineType.Circle, PatchLineType.Circle);
-        Assert.Equal(new Point3D(-100, 0, 0), G(aR, 1).Circle().Location);
-        Assert.Equal(new Point3D(100, 0, 0), G(aR, 2).Circle().Location);
+        Assert.Equal(new Point3D(-100, 0, 0), G(aR, 1).Circle().Origin);
+        Assert.Equal(new Point3D(100, 0, 0), G(aR, 2).Circle().Origin);
         Assert.All(new[] { G(aR, 1), G(aR, 2) }, l => Assert.Equal(10.0, l.Circle().Radius));
         // meridians: their axis is the plane's normal (IntPTo adjusts to the seam only planes not through the axis)
         Assert.Equal(new Direction3D(0, 1, 0), G(aR, 1).Circle().Axis.Direction);
@@ -435,7 +435,7 @@ public class IntPatch_ImpImpIntersectionTests
 
         Result aParallel = Run(Cyl(Ax(0, 0, 0, 0, 0, 1), 3), Cyl(Ax(4, 0, 0, 0, 0, 1), 3));
         Lines(aParallel, PatchLineType.Lin, PatchLineType.Lin);
-        Near(Math.Sqrt(5.0), Math.Abs(G(aParallel, 1).Line().Location.Y), 1.0e-15);
+        Near(Math.Sqrt(5.0), Math.Abs(G(aParallel, 1).Line().Origin.Y), 1.0e-15);
 
         Result aTangent = Run(Cyl(Ax(0, 0, 0, 0, 0, 1), 3), Cyl(Ax(5, 0, 0, 0, 0, 1), 2));
         Lines(aTangent, PatchLineType.Lin);
@@ -530,7 +530,7 @@ public class IntPatch_ImpImpIntersectionTests
     {
         Result aCySp = Run(Cyl(Ax(0, 0, 0, 0, 0, 1), 1), Sph(Ax(0, 0, 0, 0, 0, 1), 2));
         Lines(aCySp, PatchLineType.Circle, PatchLineType.Circle);
-        Assert.Equal(Math.Sqrt(3.0), G(aCySp, 1).Circle().Location.Z);
+        Assert.Equal(Math.Sqrt(3.0), G(aCySp, 1).Circle().Origin.Z);
         Transitions(aCySp.Inter.Line(1), WalkingTypeTrans.Out, WalkingTypeTrans.In);
 
         Result aCyCo = Run(Cyl(Ax(0, 0, 0, 0, 0, 1), 1), Cone(Ax(0, 0, 0, 0, 0, 1), Math.PI / 4, 0.5));
@@ -544,7 +544,7 @@ public class IntPatch_ImpImpIntersectionTests
 
         Result aSpSp = Run(Sph(Ax(0, 0, 0, 0, 0, 1), 2), Sph(Ax(2, 0, 0, 0, 0, 1), 2));
         Lines(aSpSp, PatchLineType.Circle);
-        Assert.Equal(new Point3D(1, 0, 0), G(aSpSp, 1).Circle().Location);
+        Assert.Equal(new Point3D(1, 0, 0), G(aSpSp, 1).Circle().Origin);
     }
 
     [Fact]
@@ -609,7 +609,7 @@ public class IntPatch_ImpImpIntersectionTests
     {
         Result aCyTo = Run(Cyl(Ax(0, 0, 0, 0, 0, 1), 10), Tor(Ax(0, 0, 0, 0, 0, 1), 10, 2));
         Lines(aCyTo, PatchLineType.Circle, PatchLineType.Circle);
-        Assert.Equal(2.0, G(aCyTo, 1).Circle().Location.Z);
+        Assert.Equal(2.0, G(aCyTo, 1).Circle().Origin.Z);
 
         Result aSpTo = Run(Sph(Ax(0, 0, 0, 0, 0, 1), 10), Tor(Ax(0, 0, 0, 0, 0, 1), 10, 2));
         Lines(aSpTo, PatchLineType.Circle, PatchLineType.Circle);
@@ -617,7 +617,7 @@ public class IntPatch_ImpImpIntersectionTests
 
         Result aToTo = Run(Tor(Ax(0, 0, 0, 0, 0, 1), 10, 2), Tor(Ax(0, 0, 1, 0, 0, 1), 10, 2));
         Lines(aToTo, PatchLineType.Circle, PatchLineType.Circle);
-        Assert.Equal(0.5, G(aToTo, 1).Circle().Location.Z);
+        Assert.Equal(0.5, G(aToTo, 1).Circle().Origin.Z);
 
         SameSurfaces(Run(Tor(Ax(0, 0, 0, 0, 0, 1), 10, 2), Tor(Ax(0, 0, 0, 0, 0, 1), 10, 2)), theOpposite: false);
     }

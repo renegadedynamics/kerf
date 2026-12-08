@@ -14,10 +14,7 @@ namespace Kerf.Construction;
 /// </summary>
 public static class Primitives
 {
-    /// <summary>A primitive the engine couldn't build: <c>construction.failed</c>.</summary>
-    public static DiagnosticCode Failed { get; } = new("construction.failed");
-
-    private static readonly Diagnostic PrimitiveFailed = Diagnostic.Error(Failed, "The primitive couldn't be built.");
+    private static readonly Diagnostic PrimitiveFailed = Diagnostic.Error(ConstructionDiagnostics.Failed, "The primitive couldn't be built.");
 
     // The size under which a primitive's result is checked (decision 2029). OCCT builds a cylinder, sphere or torus whose
     // radius is under the confusion tolerance, an arc of a nanometre, or a wedge's top of one, and the solid isn't valid;
@@ -34,25 +31,25 @@ public static class Primitives
     extension(Solid)
     {
         /// <summary>A box of the given sizes with a corner at the origin, along the world axes.</summary>
-        public static Result<Built<Solid>> Box(double dx, double dy, double dz) => Box(dx, dy, dz, Frame3D.World);
+        public static Result<ShapeWithHistory<Solid>> Box(double xSize, double ySize, double zSize) => Box(xSize, ySize, zSize, Frame3D.World);
 
         /// <summary>A box of the given sizes with a corner at <paramref name="frame"/>'s origin, along its axes.</summary>
-        public static Result<Built<Solid>> Box(double dx, double dy, double dz, in Frame3D frame)
+        public static Result<ShapeWithHistory<Solid>> Box(double xSize, double ySize, double zSize, in Frame3D frame)
         {
-            MakerOutcome.Positive(dx, nameof(dx));
-            MakerOutcome.Positive(dy, nameof(dy));
-            MakerOutcome.Positive(dz, nameof(dz));
+            MakerOutcome.Positive(xSize, nameof(xSize));
+            MakerOutcome.Positive(ySize, nameof(ySize));
+            MakerOutcome.Positive(zSize, nameof(zSize));
             MakerOutcome.Valid(frame, nameof(frame));
             Frame3D f = frame;
-            return Run(() => new MakeBox(f, dx, dy, dz), checkedAs: CheckedIf(Math.Min(dx, Math.Min(dy, dz)), "The box"));
+            return Run(() => new MakeBox(f, xSize, ySize, zSize), checkedAs: CheckedIf(Math.Min(xSize, Math.Min(ySize, zSize)), "The box"));
         }
 
         /// <summary>The box between two opposite corners, along the world axes.</summary>
         /// <exception cref="ArgumentException">The corners share a coordinate.</exception>
-        public static Result<Built<Solid>> Box(Point3D corner1, Point3D corner2)
+        public static Result<ShapeWithHistory<Solid>> Box(Point3D corner1, Point3D corner2)
         {
-            if (Math.Abs(corner1.X - corner2.X) <= Tolerances.Confusion || Math.Abs(corner1.Y - corner2.Y) <= Tolerances.Confusion
-                || Math.Abs(corner1.Z - corner2.Z) <= Tolerances.Confusion)
+            if (Math.Abs(corner1.X - corner2.X) <= Tolerances.Linear || Math.Abs(corner1.Y - corner2.Y) <= Tolerances.Linear
+                || Math.Abs(corner1.Z - corner2.Z) <= Tolerances.Linear)
             {
                 throw new KernelArgumentException("The corners must differ in every coordinate.", nameof(corner2));
             }
@@ -61,54 +58,54 @@ public static class Primitives
         }
 
         /// <summary>A cylinder on the world Z axis, its base at the origin.</summary>
-        public static Result<Built<Solid>> Cylinder(double radius, double height, double angle = 2 * Math.PI) =>
-            Cylinder(radius, height, Frame3D.World, angle);
+        public static Result<ShapeWithHistory<Solid>> Cylinder(double radius, double height, double sweepAngle = 2 * Math.PI) =>
+            Cylinder(radius, height, Frame3D.World, sweepAngle);
 
-        /// <summary>A cylinder on <paramref name="frame"/>'s axis, its base at its origin, swept by <paramref name="angle"/>
+        /// <summary>A cylinder on <paramref name="frame"/>'s axis, its base at its origin, swept by <paramref name="sweepAngle"/>
         /// from its X direction.</summary>
-        public static Result<Built<Solid>> Cylinder(double radius, double height, in Frame3D frame, double angle = 2 * Math.PI)
+        public static Result<ShapeWithHistory<Solid>> Cylinder(double radius, double height, in Frame3D frame, double sweepAngle = 2 * Math.PI)
         {
             MakerOutcome.Positive(radius, nameof(radius));
             MakerOutcome.Positive(height, nameof(height));
-            Angle(angle, nameof(angle));
+            Angle(sweepAngle, nameof(sweepAngle));
             MakerOutcome.Valid(frame, nameof(frame));
             Frame3D f = frame;
-            return Run(() => new ApiMakeCylinder(f, radius, height, angle),
-                       checkedAs: CheckedIf(Math.Min(radius, Math.Min(height, radius * angle)), "The cylinder"));
+            return Run(() => new ApiMakeCylinder(f, radius, height, sweepAngle),
+                       checkedAs: CheckedIf(Math.Min(radius, Math.Min(height, radius * sweepAngle)), "The cylinder"));
         }
 
-        /// <summary>A cone (or truncated cone) on the world Z axis, of radius <paramref name="radius1"/> at the origin and
-        /// <paramref name="radius2"/> at <paramref name="height"/>; one radius may be zero.</summary>
-        public static Result<Built<Solid>> Cone(double radius1, double radius2, double height, double angle = 2 * Math.PI) =>
-            Cone(radius1, radius2, height, Frame3D.World, angle);
+        /// <summary>A cone (or truncated cone) on the world Z axis, of radius <paramref name="bottomRadius"/> at the origin and
+        /// <paramref name="topRadius"/> at <paramref name="height"/>; one radius may be zero.</summary>
+        public static Result<ShapeWithHistory<Solid>> Cone(double bottomRadius, double topRadius, double height, double sweepAngle = 2 * Math.PI) =>
+            Cone(bottomRadius, topRadius, height, Frame3D.World, sweepAngle);
 
         /// <summary>A cone on <paramref name="frame"/>'s axis.</summary>
-        public static Result<Built<Solid>> Cone(double radius1, double radius2, double height, in Frame3D frame, double angle = 2 * Math.PI)
+        public static Result<ShapeWithHistory<Solid>> Cone(double bottomRadius, double topRadius, double height, in Frame3D frame, double sweepAngle = 2 * Math.PI)
         {
-            KernelArgumentOutOfRangeException.ThrowIfNegative(radius1);
-            KernelArgumentOutOfRangeException.ThrowIfNegative(radius2);
-            if (Math.Abs(radius1 - radius2) <= Tolerances.Confusion)
+            KernelArgumentOutOfRangeException.ThrowIfNegative(bottomRadius);
+            KernelArgumentOutOfRangeException.ThrowIfNegative(topRadius);
+            if (Math.Abs(bottomRadius - topRadius) <= Tolerances.Linear)
             {
-                throw new KernelArgumentException("A cone's radii must differ; use a cylinder.", nameof(radius2));
+                throw new KernelArgumentException("A cone's radii must differ; use a cylinder.", nameof(topRadius));
             }
             MakerOutcome.Positive(height, nameof(height));
-            Angle(angle, nameof(angle));
+            Angle(sweepAngle, nameof(sweepAngle));
             MakerOutcome.Valid(frame, nameof(frame));
             Frame3D f = frame;
-            double ends = Math.Min(radius1 > 0 ? radius1 : double.PositiveInfinity, radius2 > 0 ? radius2 : double.PositiveInfinity);
-            double smallest = Math.Min(Math.Min(ends, height), Math.Min(Math.Abs(radius1 - radius2), Math.Max(radius1, radius2) * angle));
-            return Run(() => new ApiMakeCone(f, radius1, radius2, height, angle), checkedAs: CheckedIf(smallest, "The cone"));
+            double ends = Math.Min(bottomRadius > 0 ? bottomRadius : double.PositiveInfinity, topRadius > 0 ? topRadius : double.PositiveInfinity);
+            double smallest = Math.Min(Math.Min(ends, height), Math.Min(Math.Abs(bottomRadius - topRadius), Math.Max(bottomRadius, topRadius) * sweepAngle));
+            return Run(() => new ApiMakeCone(f, bottomRadius, topRadius, height, sweepAngle), checkedAs: CheckedIf(smallest, "The cone"));
         }
 
         /// <summary>A sphere centred at the origin.</summary>
-        public static Result<Built<Solid>> Sphere(double radius, SphereOptions? options = null) => Sphere(radius, Frame3D.World, options);
+        public static Result<ShapeWithHistory<Solid>> Sphere(double radius, SphereOptions? options = null) => Sphere(radius, Frame3D.World, options);
 
         /// <summary>A sphere centred at <paramref name="frame"/>'s origin, its poles on its axis.</summary>
-        public static Result<Built<Solid>> Sphere(double radius, in Frame3D frame, SphereOptions? options = null)
+        public static Result<ShapeWithHistory<Solid>> Sphere(double radius, in Frame3D frame, SphereOptions? options = null)
         {
             options ??= SphereOptions.Default;
             MakerOutcome.Positive(radius, nameof(radius));
-            Angle(options.Angle, nameof(options));
+            Angle(options.SweepAngle, nameof(options));
             if (!(options.MinLatitude < options.MaxLatitude) || options.MinLatitude < -Math.PI / 2 - Tolerances.Angular
                 || options.MaxLatitude > Math.PI / 2 + Tolerances.Angular)
             {
@@ -116,79 +113,79 @@ public static class Primitives
             }
             MakerOutcome.Valid(frame, nameof(frame));
             Frame3D f = frame;
-            double smallest = radius * Math.Min(1, Math.Min(options.MaxLatitude - options.MinLatitude, options.Angle));
-            return Run(() => new MakeSphere(f, radius, options.MinLatitude, options.MaxLatitude, options.Angle),
+            double smallest = radius * Math.Min(1, Math.Min(options.MaxLatitude - options.MinLatitude, options.SweepAngle));
+            return Run(() => new MakeSphere(f, radius, options.MinLatitude, options.MaxLatitude, options.SweepAngle),
                        checkedAs: CheckedIf(smallest, "The sphere"));
         }
 
         /// <summary>A torus about the world Z axis.</summary>
-        public static Result<Built<Solid>> Torus(double majorRadius, double minorRadius, TorusOptions? options = null) =>
+        public static Result<ShapeWithHistory<Solid>> Torus(double majorRadius, double minorRadius, TorusOptions? options = null) =>
             Torus(majorRadius, minorRadius, Frame3D.World, options);
 
         /// <summary>A torus about <paramref name="frame"/>'s axis.</summary>
         /// <exception cref="ArgumentException">The minor circle reaches the axis: the solid would pass through itself.</exception>
-        public static Result<Built<Solid>> Torus(double majorRadius, double minorRadius, in Frame3D frame, TorusOptions? options = null)
+        public static Result<ShapeWithHistory<Solid>> Torus(double majorRadius, double minorRadius, in Frame3D frame, TorusOptions? options = null)
         {
             options ??= TorusOptions.Default;
             MakerOutcome.Positive(majorRadius, nameof(majorRadius));
             MakerOutcome.Positive(minorRadius, nameof(minorRadius));
-            if (majorRadius + minorRadius * LeastCosine(options.MinorStart, options.MinorEnd) <= Tolerances.Confusion)
+            if (majorRadius + minorRadius * LeastCosine(options.MinorStartAngle, options.MinorEndAngle) <= Tolerances.Linear)
             {
                 throw new KernelArgumentException("The torus's minor circle reaches its axis, so the solid would pass through itself.", nameof(minorRadius));
             }
 
-            Angle(options.Angle, nameof(options));
+            Angle(options.MajorAngle, nameof(options));
             MakerOutcome.Valid(frame, nameof(frame));
             Frame3D f = frame;
-            double span = options.MinorEnd - options.MinorStart;
+            double span = options.MinorEndAngle - options.MinorStartAngle;
             // The minor circle, its arc if partial, and its nearest approach to the axis, each as long as the revolution
-            double clearance = majorRadius + minorRadius * LeastCosine(options.MinorStart, options.MinorEnd);
+            double clearance = majorRadius + minorRadius * LeastCosine(options.MinorStartAngle, options.MinorEndAngle);
             double arc = span > 0 ? Math.Min(span, 2 * Math.PI) : 2 * Math.PI;
-            double smallest = Math.Min(Math.Min(minorRadius, minorRadius * arc), Math.Min(clearance, clearance * options.Angle));
+            double smallest = Math.Min(Math.Min(minorRadius, minorRadius * arc), Math.Min(clearance, clearance * options.MajorAngle));
             string? checkedAs = CheckedIf(smallest, "The torus");
             return span > 0 && span < 2 * Math.PI - Tolerances.Angular
-                ? Run(() => TubeSlice(f, majorRadius, minorRadius, options.MinorStart, options.MinorEnd, options.Angle), checkedAs: checkedAs)
-                : Run(() => new MakeTorus(f, majorRadius, minorRadius, options.MinorStart, options.MinorEnd, options.Angle), checkedAs: checkedAs);
+                ? Run(() => TubeSlice(f, majorRadius, minorRadius, options.MinorStartAngle, options.MinorEndAngle, options.MajorAngle), checkedAs: checkedAs)
+                : Run(() => new MakeTorus(f, majorRadius, minorRadius, options.MinorStartAngle, options.MinorEndAngle, options.MajorAngle), checkedAs: checkedAs);
         }
 
         /// <summary>A wedge: a box of the given sizes whose face at Y = dy is narrowed as <paramref name="options"/> says.</summary>
-        public static Result<Built<Solid>> Wedge(double dx, double dy, double dz, WedgeOptions options) =>
-            Wedge(dx, dy, dz, options, Frame3D.World);
+        public static Result<ShapeWithHistory<Solid>> Wedge(double xSize, double ySize, double zSize, WedgeOptions options) =>
+            Wedge(xSize, ySize, zSize, options, Frame3D.World);
 
         /// <summary>A wedge along <paramref name="frame"/>'s axes.</summary>
         /// <exception cref="ArgumentException">The options give neither a top length nor both top corners.</exception>
-        public static Result<Built<Solid>> Wedge(double dx, double dy, double dz, WedgeOptions options, in Frame3D frame)
+        public static Result<ShapeWithHistory<Solid>> Wedge(double xSize, double ySize, double zSize, WedgeOptions options, in Frame3D frame)
         {
             KernelArgumentNullException.ThrowIfNull(options);
-            MakerOutcome.Positive(dx, nameof(dx));
-            MakerOutcome.Positive(dy, nameof(dy));
-            MakerOutcome.Positive(dz, nameof(dz));
+            MakerOutcome.Positive(xSize, nameof(xSize));
+            MakerOutcome.Positive(ySize, nameof(ySize));
+            MakerOutcome.Positive(zSize, nameof(zSize));
             MakerOutcome.Valid(frame, nameof(frame));
             Frame3D f = frame;
             // A top of no length or width is a ridge or a point, and is checked as a small one is
-            double sides = Math.Min(dx, Math.Min(dy, dz));
-            if (options.TopLength is { } ltx)
+            double sides = Math.Min(xSize, Math.Min(ySize, zSize));
+            if (options.TopLengthX is { } ltx)
             {
                 KernelArgumentOutOfRangeException.ThrowIfNegative(ltx, nameof(options));
-                return Run(() => new MakeWedge(f, dx, dy, dz, ltx), checkedAs: CheckedIf(Math.Min(sides, ltx), "The wedge"));
+                return Run(() => new MakeWedge(f, xSize, ySize, zSize, ltx), checkedAs: CheckedIf(Math.Min(sides, ltx), "The wedge"));
             }
-            if (options is { TopMin: { } min, TopMax: { } max })
+            if (options is { TopMinimum: { } min, TopMaximum: { } max })
             {
                 double top = Math.Min(Math.Abs(max.X - min.X), Math.Abs(max.Z - min.Z));
-                return Run(() => new MakeWedge(f, dx, dy, dz, min.X, min.Z, max.X, max.Z), checkedAs: CheckedIf(Math.Min(sides, top), "The wedge"));
+                return Run(() => new MakeWedge(f, xSize, ySize, zSize, min.X, min.Z, max.X, max.Z), checkedAs: CheckedIf(Math.Min(sides, top), "The wedge"));
             }
             throw new KernelArgumentException("Give the wedge's top length, or both of its top corners.", nameof(options));
         }
 
         /// <summary>The half-space on <paramref name="inside"/>'s side of a face (an infinite solid, for Booleans).</summary>
-        public static Result<Built<Solid>> HalfSpace(Face boundary, Point3D inside)
+        public static Result<ShapeWithHistory<Solid>> HalfSpace(Face boundary, Point3D inside)
         {
             MakerOutcome.NotNull(boundary, nameof(boundary));
             return Run(() => new MakeHalfSpace(boundary, inside), boundary);
         }
 
         /// <summary>The half-space on <paramref name="inside"/>'s side of a shell (an infinite solid, for Booleans).</summary>
-        public static Result<Built<Solid>> HalfSpace(Shell boundary, Point3D inside)
+        public static Result<ShapeWithHistory<Solid>> HalfSpace(Shell boundary, Point3D inside)
         {
             MakerOutcome.NotNull(boundary, nameof(boundary));
             return Run(() => new MakeHalfSpace(boundary, inside), boundary);
@@ -209,8 +206,8 @@ public static class Primitives
     /// </summary>
     private static ApiMakeRevol TubeSlice(in Frame3D frame, double major, double minor, double start, double end, double angle)
     {
-        Direction3D x = frame.XDirection, y = frame.YDirection, z = frame.Direction;
-        Point3D centre = frame.Location.Translated(new Vector3D(x) * major);
+        Direction3D x = frame.XDirection, y = frame.YDirection, z = frame.ZDirection;
+        Point3D centre = frame.Origin.Translated(new Vector3D(x) * major);
         // In the plane of X and Z, angles running from X towards Z as a torus's V does; the plane faces the way it's revolved
         var circle = new Circle3D(new Frame3D(centre, y.Reversed(), x), minor);
         Edge arc = new MakeEdge(circle, start, end).Edge();
@@ -218,10 +215,10 @@ public static class Primitives
         Point3D to = centre.Translated(new Vector3D(x) * (minor * Math.Cos(end)) + new Vector3D(z) * (minor * Math.Sin(end)));
         var section = new MakeWire(arc, new MakeEdge(to, from).Edge()).Wire();
         Face face = new MakeFace(new Plane3D(new CoordinateSystem(new Frame3D(centre, y, x))), section).Face();
-        return new ApiMakeRevol(face, new Axis3D(frame.Location, z), angle);
+        return new ApiMakeRevol(face, new Axis3D(frame.Origin, z), angle);
     }
 
     // checkedAs: what to call the result if it's checked, which a failure carrying it then says isn't valid (decision 1742)
-    private static Result<Built<Solid>> Run(Func<MakeShape> make, Shape input = default, string? checkedAs = null) =>
-        EngineOperation.Run<Solid>(range => MakerOutcome.Of(make(), range, input.IsNull ? [] : [input]), PrimitiveFailed, checkedAs: checkedAs);
+    private static Result<ShapeWithHistory<Solid>> Run(Func<MakeShape> make, Shape input = default, string? checkedAs = null) =>
+        EngineOperation.Run<Solid>(range => MakerOutcome.Of(make(), range, input.IsDefault ? [] : [input]), PrimitiveFailed, checkedAs: checkedAs);
 }

@@ -52,7 +52,7 @@ public class DistanceSearchTests
     public void A_point_near_a_rational_revolution_is_as_far_as_its_nearest_basin()
     {
         Solid solid = Repro();
-        Face face = solid.Faces().Single(f => f.GeomType == GeomType.Revolution);
+        Face face = solid.Faces().Single(f => f.GeomType == GeometryKind.Revolution);
         var point = new Point3D(-1.45837, -1.53059, 5.5763);
         double expected = Meridian(point);
         Assert.True(expected < 0.001);

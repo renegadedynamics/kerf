@@ -86,7 +86,7 @@ internal sealed class TrimSurfaceTool
         double v = 0.0;
         Tool.UVPoints(edge, face, out Point2D pe1, out Point2D _);
         vDeg = pe1.Y;
-        Explorer exp = new(face, global::Kerf.Topology.ShapeType.Edge);
+        Explorer exp = new(face, global::Kerf.Topology.ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             if (!ShapeCasts.Edge(exp.Current()).IsSame(edge))
@@ -98,7 +98,7 @@ internal sealed class TrimSurfaceTool
         }
         Point3D p = gas.Value(0.0, v);
 
-        if (new Vector3D(axis.Location, p).Dot(new Vector3D(axis.XDirection)) < 0.0)
+        if (new Vector3D(axis.Origin, p).Dot(new Vector3D(axis.XDirection)) < 0.0)
         {
             return Math.PI;
         }
@@ -129,7 +129,7 @@ internal sealed class TrimSurfaceTool
         {
             Curve3D c = Tool.Curve(edge, out Placement L, out double f, out double l)!;
             ct = new TrimmedCurve3D(c, f, l);
-            ct.Transform(L.Transformation);
+            ct.Transform(L.Transform);
             // projection of 3d curves in the plane xOy
             Curve2D c2d = global::Kerf.Engine.Geometry.Projection.GeomProjLib.Curve2d(ct, plane)!;
 
@@ -272,7 +272,7 @@ internal sealed class TrimSurfaceTool
             switch (gas.GetType())
             {
                 case SurfaceKind.Sphere:
-                    axis = gas.Sphere().Position;
+                    axis = gas.Sphere().CoordinateSystem;
                     break;
                 case SurfaceKind.Cone:
                     {
@@ -280,15 +280,15 @@ internal sealed class TrimSurfaceTool
                         // if myFace1 is not at the same side of the apex as the point
                         // of parameter 0 0 on the cone => phase = M_PI.
                         //----------------------------------------------------------
-                        axis = gas.Cone().Position;
+                        axis = gas.Cone().CoordinateSystem;
                         phase = EvalPhase(edge, face, gas, axis);
                         break;
                     }
                 case SurfaceKind.Torus:
-                    axis = gas.Torus().Position;
+                    axis = gas.Torus().CoordinateSystem;
                     break;
                 case SurfaceKind.Cylinder:
-                    axis = gas.Cylinder().Position;
+                    axis = gas.Cylinder().CoordinateSystem;
                     break;
                 case SurfaceOfRevolution:
                     {
@@ -310,7 +310,7 @@ internal sealed class TrimSurfaceTool
             Vector2D d12d = bis.DN(uBis, 1);
             Vector3D d1 = new(d12d.X, d12d.Y, 0.0);
 
-            double u = axis.XDirection.AngleWithRef(new Direction3D(d1), axis.XDirection ^ axis.YDirection);
+            double u = axis.XDirection.SignedAngleTo(new Direction3D(d1), axis.XDirection ^ axis.YDirection);
             u += phase;
             if (u < 0.0)
             {
@@ -375,7 +375,7 @@ internal sealed class TrimSurfaceTool
     {
         Curve3D c1 = Tool.Curve(edge, out Placement L, out double f, out double l)!;
         TrimmedCurve3D ct = new(c1, f, l);
-        ct.Transform(L.Transformation);
+        ct.Transform(L.Transform);
 
         // projection of curves 3d in the plane xOy
         PlaneSurface plane = new(0, 0, 1, 0);

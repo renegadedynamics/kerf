@@ -112,9 +112,9 @@ internal sealed class LocalPrism
         _lastShape = thePrism.LastShape();
 
         Explorer exp = new();
-        if (theBase.Type == ShapeType.Face)
+        if (theBase.Type == ShapeKind.Face)
         {
-            for (exp.Init(theBase, ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(theBase, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Edge edg = ShapeCasts.Edge(exp.Current());
                 if (!_map.ContainsKey(edg))
@@ -122,7 +122,7 @@ internal sealed class LocalPrism
                     NCollection_List<Shape> thelist = new();
                     _map[edg] = thelist;
                     Shape desc = thePrism.Shape(edg);
-                    if (!desc.IsNull)
+                    if (!desc.IsDefault)
                     {
                         _map.GetValue(edg).Append(desc);
                     }
@@ -135,7 +135,7 @@ internal sealed class LocalPrism
         {
             // Cas base != FACE
             IndexedMap<Shape, NCollection_List<Shape>> theEFMap = new(ShapeHasher.Instance);
-            Exploration.MapShapesAndAncestors(theBase, ShapeType.Edge, ShapeType.Face, theEFMap);
+            Exploration.MapShapesAndAncestors(theBase, ShapeKind.Edge, ShapeKind.Face, theEFMap);
             NCollection_List<Shape> lfaces = new();
             bool toremove = false;
             for (int i = 0; i < theEFMap.Count; i++)
@@ -144,7 +144,7 @@ internal sealed class LocalPrism
                 NCollection_List<Shape> thelist1 = new();
                 _map[edg] = thelist1;
                 Shape desc = thePrism.Shape(edg);
-                if (!desc.IsNull)
+                if (!desc.IsDefault)
                 {
                     if (theEFMap.ValueAt(i).Extent() >= 2)
                     {
@@ -160,11 +160,11 @@ internal sealed class LocalPrism
             if (toremove)
             {
                 // Rajouter les faces de FirstShape et LastShape
-                for (exp.Init(_firstShape, ShapeType.Face); exp.More(); exp.Next())
+                for (exp.Init(_firstShape, ShapeKind.Face); exp.More(); exp.Next())
                 {
                     lfaces.Append(exp.Current());
                 }
-                for (exp.Init(_lastShape, ShapeType.Face); exp.More(); exp.Next())
+                for (exp.Init(_lastShape, ShapeKind.Face); exp.More(); exp.Next())
                 {
                     lfaces.Append(exp.Current());
                 }
@@ -174,7 +174,7 @@ internal sealed class LocalPrism
             }
             else
             {
-                for (exp.Init(theBase, ShapeType.Edge); exp.More(); exp.Next())
+                for (exp.Init(theBase, ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     Edge edg = ShapeCasts.Edge(exp.Current());
                     if (!_map.ContainsKey(edg))
@@ -182,7 +182,7 @@ internal sealed class LocalPrism
                         NCollection_List<Shape> thelist2 = new();
                         _map[edg] = thelist2;
                         Shape desc = thePrism.Shape(edg);
-                        if (!desc.IsNull)
+                        if (!desc.IsDefault)
                         {
                             _map.GetValue(edg).Append(desc);
                         }
@@ -196,7 +196,7 @@ internal sealed class LocalPrism
         {
             // m-a-j des descendants
             Explorer anExp = new();
-            for (anExp.Init(_base, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (anExp.Init(_base, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 Edge edg = ShapeCasts.Edge(anExp.Current());
                 Edge edgbis = ShapeCasts.Edge(modif.InternalModifiedShape(edg));

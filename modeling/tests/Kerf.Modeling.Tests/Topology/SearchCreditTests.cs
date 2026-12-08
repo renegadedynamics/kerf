@@ -27,11 +27,11 @@ public class SearchCreditTests(ITestOutputHelper output)
         Result<DistanceResult> measured = MeasureOperations.Distance(c.A(), c.B());
         Assert.True(measured.IsSuccess);
         DistanceResult d = measured.Value;
-        output.WriteLine($"{name}: value {d.Value:R}, truth {truth:R}, allowance {d.Allowance:G3}, warnings {measured.Diagnostics.Length}");
+        output.WriteLine($"{name}: value {d.Value:R}, truth {truth:R}, allowance {d.Uncertainty:G3}, warnings {measured.Diagnostics.Length}");
         // The value is a pair of the shapes' points, so no nearer than the truth (the reference's refinement is as exact
         // as its doubles); and the allowance is what was proved, so the truth is no nearer than the value less it
         Assert.True(d.Value >= truth - 1e-9, $"{name}: the value {d.Value:R} is below the truth {truth:R}");
-        Assert.True(d.Value - d.Allowance <= truth + Slack(c), $"{name}: {d.Value:R} less {d.Allowance:G3} is above the truth {truth:R}");
+        Assert.True(d.Value - d.Uncertainty <= truth + Slack(c), $"{name}: {d.Value:R} less {d.Uncertainty:G3} is above the truth {truth:R}");
         foreach (Diagnostic warning in measured.Diagnostics)
         {
             output.WriteLine($"  {warning.Code}: {warning.Message}");
@@ -52,14 +52,14 @@ public class SearchCreditTests(ITestOutputHelper output)
 
         static (Shape Shape, Reference Ref)? One(Shape s, Reference r)
         {
-            if (s.Type == ShapeType.Solid)
+            if (s.Type == ShapeKind.Solid)
             {
                 var faces = s.Faces();
-                var sides = faces.Count == 1 ? faces : [.. faces.Where(f => f.GeomType is GeomType.Cylinder or GeomType.Cone)];
+                var sides = faces.Count == 1 ? faces : [.. faces.Where(f => f.GeomType is GeometryKind.Cylinder or GeometryKind.Cone)];
                 return sides.Count == 1 ? ((Shape)sides[0], new Reference([r.Patches[0]])) : null;
             }
 
-            return s.Type is ShapeType.Face or ShapeType.Edge ? (s, r) : null;
+            return s.Type is ShapeKind.Face or ShapeKind.Edge ? (s, r) : null;
         }
     }
 
@@ -68,8 +68,8 @@ public class SearchCreditTests(ITestOutputHelper output)
     private static bool Inside(double[] at, Shape a, Shape b)
     {
         static bool In(double x) => x > 1e-4 && x < 1 - 1e-4;
-        bool insideA = a.Type == ShapeType.Edge ? In(at[0]) : In(at[0]) && In(at[1]);
-        bool insideB = b.Type == ShapeType.Edge ? In(at[2]) : In(at[2]) && In(at[3]);
+        bool insideA = a.Type == ShapeKind.Edge ? In(at[0]) : In(at[0]) && In(at[1]);
+        bool insideB = b.Type == ShapeKind.Edge ? In(at[2]) : In(at[2]) && In(at[3]);
         return insideA && insideB;
     }
 
@@ -129,8 +129,8 @@ public class SearchCreditTests(ITestOutputHelper output)
         // where the share gave a thousandth of the distance (decision 2854's tightening)
         CreditCase c = SearchCreditCases.All.Single(x => x.Name == "bezier-bezier");
         DistanceResult d = MeasureOperations.Distance(c.A(), c.B()).Value;
-        Assert.InRange(d.Allowance, 0, 1e-6);
-        Assert.True(d.Allowance < 1e-3 * d.Value / 10, $"the allowance {d.Allowance:G3} is the share's of {d.Value:G6}");
+        Assert.InRange(d.Uncertainty, 0, 1e-6);
+        Assert.True(d.Uncertainty < 1e-3 * d.Value / 10, $"the allowance {d.Uncertainty:G3} is the share's of {d.Value:G6}");
     }
 
     [Fact]
@@ -150,12 +150,12 @@ public class SearchCreditTests(ITestOutputHelper output)
         Shape bitten = Solid.MakeSphere(1) - Solid.MakeBox(2, 3, 3, new Plane(new Point3D(0.2, -1.5, -1.5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
         Face[] faces =
         [
-            plate.Faces().Where(f => f.GeomType == GeomType.Plane).OrderByDescending(f => f.Center().Z).First(),
-            turned.Faces().Where(f => f.GeomType == GeomType.Plane).OrderByDescending(f => f.Center().Z).First(),
-            turned.Faces().First(f => f.GeomType == GeomType.Cylinder),
-            drilled.Faces().Where(f => f.GeomType == GeomType.Cylinder).OrderByDescending(f => f.Area).First(),
-            windowed.Faces().First(f => f.GeomType == GeomType.Cylinder),
-            bitten.Faces().First(f => f.GeomType == GeomType.Sphere),
+            plate.Faces().Where(f => f.GeomType == GeometryKind.Plane).OrderByDescending(f => f.Center().Z).First(),
+            turned.Faces().Where(f => f.GeomType == GeometryKind.Plane).OrderByDescending(f => f.Center().Z).First(),
+            turned.Faces().First(f => f.GeomType == GeometryKind.Cylinder),
+            drilled.Faces().Where(f => f.GeomType == GeometryKind.Cylinder).OrderByDescending(f => f.Area).First(),
+            windowed.Faces().First(f => f.GeomType == GeometryKind.Cylinder),
+            bitten.Faces().First(f => f.GeomType == GeometryKind.Sphere),
         ];
         int samples = 0;
         foreach (Face face in faces)

@@ -23,7 +23,7 @@ using Face = Kerf.Topology.Face;
 using Edge = Kerf.Topology.Edge;
 using KernelMesh = Kerf.Meshing.ShapeMesh;
 using FaceMesh = Kerf.Meshing.FaceMesh;
-using Triangle = Kerf.Meshing.Triangle;
+using Triangle = Kerf.Meshing.MeshTriangle;
 
 /// <summary>
 /// A probe of one outside STEP file, from end to end: import (the kernel's reader and ImportStep), validity, measures by
@@ -64,7 +64,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
         // 1. Import: the kernel's reader, then the modelling layer's
         Stage("read", stageSeconds, d =>
         {
-            Result<ModelNode> read = Step.Read(path, new StepReadOptions { ExternalReferences = false });
+            Result<ModelNode> read = Step.Read(path, new StepReadOptions { ReadExternalReferences = false });
             d["ok"] = read.IsSuccess;
             d["diagnostics"] = Diagnostics(read.Diagnostics);
             if (read.IsSuccess)
@@ -97,7 +97,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
         }
         // Everything is measured where drawn: the root's own placement (if any) taken off, as the mesher does, so a mesh's
         // faces and the shape's are the same faces
-        Shape shape = model.AsShape();
+        Shape shape = model.Shape;
         Shape drawn = shape.Located(new Placement());
         Emit("counts", Counts(drawn));
 
@@ -170,7 +170,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
                 if (m.IsSuccess)
                 {
                     row["volume"] = m.Value.Mass;
-                    row["centre"] = P(m.Value.CentreOfMass);
+                    row["centre"] = P(m.Value.CenterOfMass);
                     volume += m.Value.Mass;
                 }
                 else
@@ -192,7 +192,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
             d["unconfirmedSolids"] = unconfirmed;
             d["area"] = area.IsSuccess ? area.Value.Mass : null;
             d["areaError"] = area.Error?.ToString();
-            d["areaCentre"] = area.IsSuccess ? P(area.Value.CentreOfMass) : null;
+            d["areaCentre"] = area.IsSuccess ? P(area.Value.CenterOfMass) : null;
             d["solidsDetail"] = solids;
             exactVolume = volume;
             exactArea = area.IsSuccess ? area.Value.Mass : double.NaN;
@@ -200,7 +200,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
 
         // 5 first, as the boxes use the mesh's nodes among their samples. Kerf's default tolerance: 0.1% of the diagonal
         KernelMesh? mesh = null;
-        double deflection = MeshTolerances.For(drawn).Linear;
+        double deflection = MeshOptions.For(drawn).LinearDeflection!.Value;
         Stage("mesh", stageSeconds, d =>
         {
             Result<KernelMesh> made = drawn.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = 0.2 });
@@ -238,7 +238,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
                 string threeMf = Path.Combine(scratch, "probe.3mf");
                 using (var file = File.Create(threeMf))
                 {
-                    Result r = ThreeMf.Write(new ModelNode { Shape = drawn }, file, new ThreeMfWriteOptions { Tolerance = Math.Max(0.01, deflection) });
+                    Result r = ThreeMf.Write(new ModelNode { Shape = drawn }, file, new ThreeMfWriteOptions { LinearDeflection = Math.Max(0.01, deflection) });
                     d["threeMfOk"] = r.IsSuccess;
                     d["threeMfDiagnostics"] = Diagnostics(r.Diagnostics);
                 }
@@ -267,7 +267,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
             {
                 return;
             }
-            Shape b = back.Value.AsShape();
+            Shape b = back.Value.Shape;
             d["countsBefore"] = Counts(drawn);
             d["countsAfter"] = Counts(b);
             double volume = 0;
@@ -278,11 +278,11 @@ public class ExternalStepProbe(ITestOutputHelper output)
             }
             d["volumeBefore"] = exactVolume;
             d["volumeAfter"] = volume;
-            BoundingBox before = drawn.BoundingBox(optimal: true), after = b.BoundingBox(optimal: true);
+            BoundingBox before = Kerf.Measurement.MeasureOperations.Bounds(drawn, optimal: true), after = Kerf.Measurement.MeasureOperations.Bounds(b, optimal: true);
             d["boxBefore"] = B(before);
             d["boxAfter"] = B(after);
             d["boxDelta"] = before.IsEmpty || after.IsEmpty ? null
-                : Math.Max((before.Min - after.Min).Magnitude, (before.Max - after.Max).Magnitude);
+                : Math.Max((before.Minimum - after.Minimum).Magnitude, (before.Maximum - after.Maximum).Magnitude);
         });
         Emit("done", new() { ["peakWorkingSetMB"] = _peakWorkingSet / 1048576.0 });
     }
@@ -319,7 +319,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
                     d["ok"] = imported.IsSuccess;
                     if (imported.IsSuccess)
                     {
-                        Boxes(imported.Value.AsShape().Located(new Placement()), null, d);
+                        Boxes(imported.Value.Shape.Located(new Placement()), null, d);
                     }
                 }
                 catch (Exception e)
@@ -347,7 +347,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
         }
         string folder = Environment.GetEnvironmentVariable("KERF_STEP_EXTRACT_OUT") ?? Path.GetTempPath();
         Directory.CreateDirectory(folder);
-        Shape drawn = Importers.ImportStep(file).Value.AsShape().Located(new Placement());
+        Shape drawn = Importers.ImportStep(file).Value.Shape.Located(new Placement());
         Face[] faces = [.. drawn.AllFaces()];
         foreach (string item in (Environment.GetEnvironmentVariable("KERF_STEP_FACES") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
         {
@@ -561,13 +561,13 @@ public class ExternalStepProbe(ITestOutputHelper output)
 
     private static double[] P(Point3D p) => [p.X, p.Y, p.Z];
 
-    private static double[]? B(BoundingBox b) => b.IsEmpty ? null : [b.Min.X, b.Min.Y, b.Min.Z, b.Max.X, b.Max.Y, b.Max.Z];
+    private static double[]? B(BoundingBox b) => b.IsEmpty ? null : [b.Minimum.X, b.Minimum.Y, b.Minimum.Z, b.Maximum.X, b.Maximum.Y, b.Maximum.Z];
 
     // The mesh: closed on its shared points, each solid's part of it; triangles' distances from their surfaces; its volume
     private static void MeshCheck(KernelMesh mesh, Shape drawn, double deflection, double exactVolume, double exactArea, Dictionary<string, object?> d)
     {
-        Point3D[] points = mesh.GetPoints();
-        ReadOnlySpan<int> nodePoints = mesh.NodePoints.Span;
+        Point3D[] points = mesh.ToPointArray();
+        ReadOnlySpan<int> nodePoints = mesh.NodePointIndices.Span;
         // Closed is asked of each solid's faces alone: a free shell (a surface model beside the solid) is open by nature
         var faceSolid = new Dictionary<Face, int>();
         Solid[] solids = [.. drawn.AllSolids()];
@@ -594,14 +594,14 @@ public class ExternalStepProbe(ITestOutputHelper output)
             {
                 int a = nodePoints[fm.FirstNode + idx[i]], b = nodePoints[fm.FirstNode + idx[i + 1]], c = nodePoints[fm.FirstNode + idx[i + 2]];
                 Vector3D ab = points[b] - points[a], ac = points[c] - points[a];
-                double ar = 0.5 * ab.Crossed(ac).Magnitude;
+                double ar = 0.5 * ab.Cross(ac).Magnitude;
                 area += ar;
                 if (a == b || b == c || a == c)
                 {
                     // Two corners at one point: at an apex or pole, left out of every written mesh
                     continue;
                 }
-                degenerate += ar <= 1e-14 * Math.Max(1, Math.Max(ab.SquareMagnitude, ac.SquareMagnitude)) ? 1 : 0;
+                degenerate += ar <= 1e-14 * Math.Max(1, Math.Max(ab.MagnitudeSquared, ac.MagnitudeSquared)) ? 1 : 0;
                 if (solid < 0)
                 {
                     freeFaceTriangles++;
@@ -612,7 +612,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
                 {
                     directed[e] = directed.GetValueOrDefault(e) + 1;
                 }
-                solidVolume[solid] += points[a].ToVector().Dot(points[b].ToVector().Crossed(points[c].ToVector())) / 6;
+                solidVolume[solid] += points[a].ToVector().Dot(points[b].ToVector().Cross(points[c].ToVector())) / 6;
             }
         }
         int open = 0, doubled = 0, openSolids = 0;
@@ -676,16 +676,16 @@ public class ExternalStepProbe(ITestOutputHelper output)
             }
             faces++;
             bool inSolid = faceSolid.ContainsKey(fm.Face);
-            Point2D[] uv = fm.GetSurfaceParameters();
-            Point3D[] nodes = fm.GetNodes();
-            Triangle[] tris = fm.GetTriangles();
+            Point2D[] uv = fm.ToSurfaceParameterArray();
+            Point3D[] nodes = fm.ToNodeArray();
+            Triangle[] tris = fm.ToTriangleArray();
             if (uv.Length != nodes.Length)
             {
                 continue;
             }
             var adaptor = new FaceSurfaceAdaptor(fm.Face);
             Surface? surface = Tool.Surface(fm.Face, out Placement placement);
-            Transform3D? toLocal = placement.IsIdentity ? null : placement.Transformation.Inverted();
+            Transform3D? toLocal = placement.IsIdentity ? null : placement.Transform.Inverted();
             ReadOnlySpan<float> normals = fm.Normals.Span;
             int stride = Math.Max(1, tris.Length / 400);
             for (int i = 0; i < tris.Length; i += stride)
@@ -716,7 +716,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
                 }
                 worstRatio = Math.Max(worstRatio, dist / deflection);
                 // The triangle's winding against the node normals: a facet facing against its surface is flipped
-                Vector3D n = (nodes[t.B] - nodes[t.A]).Crossed(nodes[t.C] - nodes[t.A]);
+                Vector3D n = (nodes[t.B] - nodes[t.A]).Cross(nodes[t.C] - nodes[t.A]);
                 var avg = new Vector3D(normals[3 * t.A] + normals[3 * t.B] + normals[3 * t.C], normals[3 * t.A + 1] + normals[3 * t.B + 1] + normals[3 * t.C + 1],
                                        normals[3 * t.A + 2] + normals[3 * t.B + 2] + normals[3 * t.C + 2]);
                 if (inSolid && n.Magnitude > 0 && avg.Magnitude > 0 && n.Dot(avg) < -0.5 * n.Magnitude * avg.Magnitude)
@@ -745,7 +745,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
         {
             foreach (FaceMesh fm in mesh.Faces)
             {
-                meshNodes[fm.Face] = fm.GetNodes();
+                meshNodes[fm.Face] = fm.ToNodeArray();
             }
         }
         int faces = 0, optimalShort = 0, looseShort = 0, provedTaken = 0, provedShort = 0, provedLoose = 0, provedExhausted = 0, provedNull = 0;
@@ -777,9 +777,9 @@ public class ExternalStepProbe(ITestOutputHelper output)
                 whole = whole.Including(p);
             }
             string kind = BasisKind(face);
-            BoundingBox loose = face.BoundingBox();
+            BoundingBox loose = Kerf.Measurement.MeasureOperations.Bounds(face, optimal: false);
             sw.Restart();
-            BoundingBox optimal = face.BoundingBox(optimal: true);
+            BoundingBox optimal = Kerf.Measurement.MeasureOperations.Bounds(face, optimal: true);
             optimalSeconds += sw.Elapsed.TotalSeconds;
             double so = Shortfall(optimal, samples, out double rawOptimal), sl = Shortfall(loose, samples);
             worstRawOptimal = Math.Max(worstRawOptimal, rawOptimal);
@@ -879,14 +879,14 @@ public class ExternalStepProbe(ITestOutputHelper output)
         }
         // The whole shape's boxes, timed alone: K-40b's timing gate reads these
         sw.Restart();
-        BoundingBox shapeLoose = drawn.BoundingBox();
+        BoundingBox shapeLoose = Kerf.Measurement.MeasureOperations.Bounds(drawn, optimal: false);
         d["shapeLooseSeconds"] = sw.Elapsed.TotalSeconds;
         sw.Restart();
-        BoundingBox shapeOptimal = drawn.BoundingBox(optimal: true);
+        BoundingBox shapeOptimal = Kerf.Measurement.MeasureOperations.Bounds(drawn, optimal: true);
         d["shapeOptimalSeconds"] = sw.Elapsed.TotalSeconds;
         long before = GC.GetTotalAllocatedBytes(precise: true);
         sw.Restart();
-        _ = drawn.BoundingBox(optimal: true);
+        _ = Kerf.Measurement.MeasureOperations.Bounds(drawn, optimal: true);
         d["shapeOptimalSecondsAgain"] = sw.Elapsed.TotalSeconds;
         d["shapeOptimalAllocatedMB"] = (GC.GetTotalAllocatedBytes(precise: true) - before) / 1048576.0;
         d["faces"] = faces;
@@ -915,10 +915,10 @@ public class ExternalStepProbe(ITestOutputHelper output)
         d["shapeLoose"] = B(shapeLoose);
         d["shapeOptimal"] = B(shapeOptimal);
         d["sampled"] = B(whole);
-        d["shapeOptimalShortfall"] = whole.IsEmpty || shapeOptimal.IsEmpty ? null : Shortfall(shapeOptimal, [whole.Min, whole.Max]);
+        d["shapeOptimalShortfall"] = whole.IsEmpty || shapeOptimal.IsEmpty ? null : Shortfall(shapeOptimal, [whole.Minimum, whole.Maximum]);
         // How much bigger the loose box is than the sample, per side at most: a measure of looseness, not a fault
-        d["looseExcess"] = whole.IsEmpty || shapeLoose.IsEmpty ? null : Math.Max((shapeLoose.Min - whole.Min).Magnitude, (shapeLoose.Max - whole.Max).Magnitude);
-        d["optimalExcess"] = whole.IsEmpty || shapeOptimal.IsEmpty ? null : Math.Max((shapeOptimal.Min - whole.Min).Magnitude, (shapeOptimal.Max - whole.Max).Magnitude);
+        d["looseExcess"] = whole.IsEmpty || shapeLoose.IsEmpty ? null : Math.Max((shapeLoose.Minimum - whole.Minimum).Magnitude, (shapeLoose.Maximum - whole.Maximum).Magnitude);
+        d["optimalExcess"] = whole.IsEmpty || shapeOptimal.IsEmpty ? null : Math.Max((shapeOptimal.Minimum - whole.Minimum).Magnitude, (shapeOptimal.Maximum - whole.Maximum).Magnitude);
     }
 
     // The largest tolerance of a face's edges and vertices
@@ -940,7 +940,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
     private static BoundingBox Placed(double[] outer, Placement placement)
     {
         var box = new BoundingBox();
-        Transform3D? t = placement.IsIdentity ? null : placement.Transformation;
+        Transform3D? t = placement.IsIdentity ? null : placement.Transform;
         for (int k = 0; k < 8; k++)
         {
             var p = new Point3D(outer[(k & 1) == 0 ? 0 : 3], outer[(k & 2) == 0 ? 1 : 4], outer[(k & 4) == 0 ? 2 : 5]);
@@ -961,7 +961,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
             return double.PositiveInfinity;
         }
         double worst = 0;
-        Point3D lo = box.Min, hi = box.Max;
+        Point3D lo = box.Minimum, hi = box.Maximum;
         foreach (var (p, allow) in samples)
         {
             double sh = Math.Max(Math.Max(lo.X - p.X, p.X - hi.X), Math.Max(Math.Max(lo.Y - p.Y, p.Y - hi.Y), Math.Max(lo.Z - p.Z, p.Z - hi.Z)));
@@ -978,7 +978,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
             return double.PositiveInfinity;
         }
         double worst = 0;
-        Point3D lo = box.Min, hi = box.Max;
+        Point3D lo = box.Minimum, hi = box.Maximum;
         foreach (Point3D p in samples)
         {
             worst = Math.Max(worst, Math.Max(Math.Max(lo.X - p.X, p.X - hi.X), Math.Max(Math.Max(lo.Y - p.Y, p.Y - hi.Y), Math.Max(lo.Z - p.Z, p.Z - hi.Z))));

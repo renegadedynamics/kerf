@@ -179,7 +179,7 @@ internal class InterferencePolygonPolyhedron<Polygon3d, ToolPolygon3d, Polyhedro
         while (iCl.More())
         {
             indTri = iCl.Value();
-            Intersect(lin.Location, lin.Location.Translated(new Vector3D(lin.Direction)), true, indTri,
+            Intersect(lin.Origin, lin.Origin.Translated(new Vector3D(lin.Direction)), true, indTri,
                       polyh);
             iCl.Next();
         }
@@ -215,8 +215,8 @@ internal class InterferencePolygonPolyhedron<Polygon3d, ToolPolygon3d, Polyhedro
             while (ilC.More())
             {
                 indTri = ilC.Value();
-                Intersect(lins[_iLin].Location,
-                          lins[_iLin].Location.Translated(new Vector3D(lins[_iLin].Direction)), true, indTri,
+                Intersect(lins[_iLin].Origin,
+                          lins[_iLin].Origin.Translated(new Vector3D(lins[_iLin].Direction)), true, indTri,
                           polyh);
                 ilC.Next();
             }
@@ -264,7 +264,7 @@ internal class InterferencePolygonPolyhedron<Polygon3d, ToolPolygon3d, Polyhedro
         while (lCi.More())
         {
             indTri = lCi.Value();
-            Intersect(lin.Location, lin.Location.Translated(new Vector3D(lin.Direction)), true, indTri,
+            Intersect(lin.Origin, lin.Origin.Translated(new Vector3D(lin.Direction)), true, indTri,
                       polyh);
             lCi.Next();
         }
@@ -298,8 +298,8 @@ internal class InterferencePolygonPolyhedron<Polygon3d, ToolPolygon3d, Polyhedro
             while (tlC.More())
             {
                 indTri = tlC.Value();
-                Intersect(lins[_iLin].Location,
-                          lins[_iLin].Location.Translated(new Vector3D(lins[_iLin].Direction)), true, indTri,
+                Intersect(lins[_iLin].Origin,
+                          lins[_iLin].Origin.Translated(new Vector3D(lins[_iLin].Direction)), true, indTri,
                           polyh);
                 tlC.Next();
             }
@@ -340,7 +340,7 @@ internal class InterferencePolygonPolyhedron<Polygon3d, ToolPolygon3d, Polyhedro
                 Point3D pc = ToolPolyh.Point(polyh, pTri2);
                 Vector3D paPb = new(pa, pb);
                 Vector3D paPc = new(pa, pc);
-                Vector3D normale = paPb.Crossed(paPc);
+                Vector3D normale = paPb.Cross(paPc);
                 double Norm_Normale = normale.Magnitude;
                 if (Norm_Normale < 1e-14)
                 {
@@ -385,7 +385,7 @@ internal class InterferencePolygonPolyhedron<Polygon3d, ToolPolygon3d, Polyhedro
         while (iCl.More())
         {
             indTri = iCl.Value();
-            Intersect(lin.Location, lin.Location.Translated(new Vector3D(lin.Direction)), true, indTri,
+            Intersect(lin.Origin, lin.Origin.Translated(new Vector3D(lin.Direction)), true, indTri,
                       polyh);
             iCl.Next();
         }
@@ -420,8 +420,8 @@ internal class InterferencePolygonPolyhedron<Polygon3d, ToolPolygon3d, Polyhedro
             while (ilC.More())
             {
                 indTri = ilC.Value();
-                Intersect(lins[_iLin].Location,
-                          lins[_iLin].Location.Translated(new Vector3D(lins[_iLin].Direction)), true, indTri,
+                Intersect(lins[_iLin].Origin,
+                          lins[_iLin].Origin.Translated(new Vector3D(lins[_iLin].Direction)), true, indTri,
                           polyh);
                 ilC.Next();
             }
@@ -466,7 +466,7 @@ internal class InterferencePolygonPolyhedron<Polygon3d, ToolPolygon3d, Polyhedro
         while (lCi.More())
         {
             indTri = lCi.Value();
-            Intersect(lin.Location, lin.Location.Translated(new Vector3D(lin.Direction)), true, indTri,
+            Intersect(lin.Origin, lin.Origin.Translated(new Vector3D(lin.Direction)), true, indTri,
                       polyh);
             lCi.Next();
         }
@@ -497,8 +497,8 @@ internal class InterferencePolygonPolyhedron<Polygon3d, ToolPolygon3d, Polyhedro
             while (tlC.More())
             {
                 indTri = tlC.Value();
-                Intersect(lins[_iLin].Location,
-                          lins[_iLin].Location.Translated(new Vector3D(lins[_iLin].Direction)), true, indTri,
+                Intersect(lins[_iLin].Origin,
+                          lins[_iLin].Origin.Translated(new Vector3D(lins[_iLin].Direction)), true, indTri,
                           polyh);
                 tlC.Next();
             }
@@ -891,7 +891,7 @@ internal class InterferencePolygonPolyhedron<Polygon3d, ToolPolygon3d, Polyhedro
                 {
                     Point3D po = global::Kerf.Engine.Geometry.ElCLib.Value(u1, linPol);
                     Point3D pt = global::Kerf.Engine.Geometry.ElCLib.Value(u2, linTri);
-                    dist2 = po.SquareDistanceTo(pt);
+                    dist2 = po.DistanceSquaredTo(pt);
                     if (dist2 <= _tolerance * _tolerance)
                     {
                         if (IsInSegment(vecPol, new Vector3D(begO, po), nVecPol, out double paramOnO, _tolerance))

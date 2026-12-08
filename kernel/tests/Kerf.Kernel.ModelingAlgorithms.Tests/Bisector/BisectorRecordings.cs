@@ -239,7 +239,7 @@ internal static class BisectorRecordings
             if (Type1 == typeof(ParabolaCurve2D))
             {
                 Parabola2D gpParabola = ((ParabolaCurve2D)BasisCurve).Parabola;
-                double Focus = gpParabola.Focal;
+                double Focus = gpParabola.FocalLength;
                 double Val1 = Math.Sqrt(Limit * Focus);
                 double Val2 = Math.Sqrt(Limit * Limit);
                 Param2 = (Val1 <= Val2 ? Val1 : Val2);

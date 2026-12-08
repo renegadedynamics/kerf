@@ -84,21 +84,20 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
 
         // Area and boxes are the triangles' whatever else is true
         Assert.Equal(area, shape.IntegrateArea(), 6);
-        Assert.Equal(area, shape.MassProperties(Dimension.Area).Mass, 6);
-        _ = shape.CentreOfArea();
+        Assert.Equal(area, shape.Measure(Dimension.Area).Value.Mass, 6);
+        _ = shape.CenterOfArea();
         foreach (bool optimal in new[] { false, true })
         {
-            BoundingBox box = shape.BoundingBox(optimal);
-            Assert.InRange(box.Min.X, -1e-5, 1e-9);
-            Assert.InRange(box.Max.X, maxX - 1e-9, maxX + 1e-5);
-            Assert.InRange(box.Max.Z, 30 - 1e-9, 30 + 1e-5);
-            Assert.InRange(shape.CheckedBoundingBox(optimal).Box.Max.X, maxX - 1e-9, maxX + 1e-5);
+            BoundingBox box = shape.Bounds(optimal);
+            Assert.InRange(box.Minimum.X, -1e-5, 1e-9);
+            Assert.InRange(box.Maximum.X, maxX - 1e-9, maxX + 1e-5);
+            Assert.InRange(box.Maximum.Z, 30 - 1e-9, 30 + 1e-5);
+            Assert.InRange(shape.CheckedBounds(optimal).Box.Maximum.X, maxX - 1e-9, maxX + 1e-5);
         }
 
         if (open)
         {
             Assert.ThrowsAny<ArithmeticException>(() => shape.IntegrateVolume());
-            Assert.ThrowsAny<ArithmeticException>(() => shape.MassProperties(Dimension.Volume));
             Assert.Equal(MeshDiagnostics.Open, shape.Measure(Dimension.Volume).Error!.Code);
             Assert.ThrowsAny<ArithmeticException>(() => shape.ClassifyPoint(new Point3D(5, 5, 5)));
             Assert.Equal(MeshDiagnostics.Open, shape.Distance(Block()).Error!.Code);
@@ -106,9 +105,9 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         }
 
         Assert.Equal(volume, shape.IntegrateVolume(), 6);
-        MassProperties mass = shape.MassProperties(Dimension.Volume);
+        MassProperties mass = shape.Measure(Dimension.Volume).Value;
         Assert.Equal(volume, mass.Mass, 6);
-        Assert.True(mass.CentreOfMass.DistanceTo(centre) < 1e-6, $"{name}: centre {mass.CentreOfMass}, expected {centre}");
+        Assert.True(mass.CenterOfMass.DistanceTo(centre) < 1e-6, $"{name}: centre {mass.CenterOfMass}, expected {centre}");
         Result<MassProperties> measured = shape.Measure(Dimension.Volume);
         Assert.Equal(volume, measured.Value.Mass, 6);
         Warned(measured.Diagnostics);
@@ -132,7 +131,7 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         double rest = 8 + (block ? 125 : 0);
         var cut = BooleanOperations.Cut([shape], [pin]);
         var fuse = BooleanOperations.Fuse([shape], [lid]);
-        var common = BooleanOperations.Common([shape], [lid.AsShape().Moved(new Placement(Transform3D.Translation(new Vector3D(0, 0, -10))))]);
+        var common = BooleanOperations.Intersect([shape], [lid.AsShape().Moved(new Placement(Transform3D.Translation(new Vector3D(0, 0, -10))))]);
         var section = BooleanOperations.Section([shape], [pin]);
         var asTool = BooleanOperations.Cut([Solid.Box(100, 100, 100, new Frame3D(new Point3D(-20, -20, -20), Direction3D.UnitZ)).Value.Shape], [shape]);
         if (open)
@@ -337,7 +336,7 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         Shape mixed = shell.WithChildren([.. shell.AllFaces().Select(f => (Shape)f), MeshFace()]);
         Assert.Equal(600 + 2224, mixed.IntegrateArea(), 6);
         Diagnostic refused = mixed.Measure(Dimension.Volume).Error!;
-        Assert.Equal(MeshParts.Mixed, refused.Code);
+        Assert.Equal(MeshDiagnostics.MixedWithFaces, refused.Code);
         Assert.DoesNotContain("ToSolid", refused.Message);
     }
 

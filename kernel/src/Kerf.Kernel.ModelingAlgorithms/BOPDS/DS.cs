@@ -610,7 +610,7 @@ internal class DS
         for (Iterator shapeIter = new(Shape(index)); shapeIter.More(); shapeIter.Next())
         {
             Shape vertex = shapeIter.Value();
-            if (vertex.Type == ShapeType.Vertex)
+            if (vertex.Type == ShapeKind.Vertex)
             {
                 int vertexIndex = GetSameDomainIndex(Index(vertex));
                 faceInfo.ChangeVerticesIn().Add(vertexIndex);
@@ -657,7 +657,7 @@ internal class DS
     {
         foreach (int subShapeIndex in ShapeInfo(index).SubShapes())
         {
-            if (ShapeInfo(subShapeIndex).ShapeType() == ShapeType.Edge)
+            if (ShapeInfo(subShapeIndex).ShapeType() == ShapeKind.Edge)
             {
                 foreach (PaveBlock paveBlock in PaveBlocks(subShapeIndex))
                 {
@@ -686,7 +686,7 @@ internal class DS
         for (Iterator faceIter = new(face); faceIter.More(); faceIter.Next())
         {
             Shape subShape = faceIter.Value();
-            if (subShape.Type == ShapeType.Vertex)
+            if (subShape.Type == ShapeKind.Vertex)
             {
                 int vertexIndex = GetSameDomainIndex(Index(subShape));
                 indexMap.Add(vertexIndex);
@@ -833,7 +833,7 @@ internal class DS
         for (int i = 0; i < _nbSourceShapes; ++i)
         {
             ShapeInfo shapeInfo = ShapeInfo(i);
-            if (shapeInfo.ShapeType() != ShapeType.Face || !shapeInfo.HasReference)
+            if (shapeInfo.ShapeType() != ShapeKind.Face || !shapeInfo.HasReference)
             {
                 continue;
             }
@@ -981,7 +981,7 @@ internal class DS
         foreach (int subShapeIndex in ShapeInfo(faceIndex1).SubShapes())
         {
             ShapeInfo subShapeInfo = ChangeShapeInfo(subShapeIndex);
-            if (subShapeInfo.ShapeType() != ShapeType.Edge)
+            if (subShapeInfo.ShapeType() != ShapeKind.Edge)
             {
                 continue;
             }
@@ -1004,7 +1004,7 @@ internal class DS
         foreach (int subShapeIndex in ShapeInfo(faceIndex2).SubShapes())
         {
             ShapeInfo subShapeInfo = ChangeShapeInfo(subShapeIndex);
-            if (subShapeInfo.ShapeType() != ShapeType.Edge)
+            if (subShapeInfo.ShapeType() != ShapeKind.Edge)
             {
                 continue;
             }
@@ -1169,8 +1169,8 @@ internal class DS
         if (projector.NbPoints() != 0)
         {
             double distance = projector.LowerDistance();
-            double tolerance = Tool.MaxTolerance(edge1, ShapeType.Vertex)
-                                + Tool.MaxTolerance(edge2, ShapeType.Vertex)
+            double tolerance = Tool.MaxTolerance(edge1, ShapeKind.Vertex)
+                                + Tool.MaxTolerance(edge2, ShapeKind.Vertex)
                                 + Max(fuzzyValue, global::Kerf.Engine.Foundation.Precision.Confusion());
             // If the distance is less than tolerance, check that the projection
             // point lies within the parameter range of the second pave block.
@@ -1250,7 +1250,7 @@ internal class DS
         foreach (int subShapeIndex in shapeInfo.SubShapes())
         {
             ShapeInfo shellInfo = ShapeInfo(subShapeIndex);
-            if (shellInfo.ShapeType() != ShapeType.Shell)
+            if (shellInfo.ShapeType() != ShapeKind.Shell)
             {
                 continue;
             }
@@ -1258,7 +1258,7 @@ internal class DS
             foreach (int faceIndex in shellInfo.SubShapes())
             {
                 ShapeInfo faceInfo = ShapeInfo(faceIndex);
-                if (faceInfo.ShapeType() != ShapeType.Face)
+                if (faceInfo.ShapeType() != ShapeKind.Face)
                 {
                     continue;
                 }
@@ -1449,7 +1449,7 @@ internal class DS
         bool IsMatch(double parameter)
         {
             curve.D0(parameter, out Point3D pointOnCurve);
-            return pointOnCurve.SquareDistanceTo(vertexPoint) < edgeToleranceSqr;
+            return pointOnCurve.DistanceSquaredTo(vertexPoint) < edgeToleranceSqr;
         }
 
         // Note: only start and end parameters are checked.
@@ -1465,7 +1465,7 @@ internal class DS
         for (int vertexIndex = 0; vertexIndex < _nbSourceShapes; ++vertexIndex)
         {
             ShapeInfo vertexInfo = ChangeShapeInfo(vertexIndex);
-            if (vertexInfo.ShapeType() != ShapeType.Vertex)
+            if (vertexInfo.ShapeType() != ShapeKind.Vertex)
             {
                 continue;
             }
@@ -1488,7 +1488,7 @@ internal class DS
         for (int edgeIndex = 0; edgeIndex < _nbSourceShapes; ++edgeIndex)
         {
             ShapeInfo edgeInfo = ChangeShapeInfo(edgeIndex);
-            if (edgeInfo.ShapeType() != ShapeType.Edge)
+            if (edgeInfo.ShapeType() != ShapeKind.Edge)
             {
                 continue;
             }
@@ -1521,7 +1521,7 @@ internal class DS
 
                     ShapeInfo vertexInfo = new();
                     vertexInfo.SetShape(vertex);
-                    vertexInfo.SetShapeType(ShapeType.Vertex);
+                    vertexInfo.SetShapeType(ShapeKind.Vertex);
                     vertexInfo.SetFlag(1); // infinite flag
 
                     vertexIndices.Append(Append(vertexInfo));
@@ -1566,7 +1566,7 @@ internal class DS
         {
             // Iterate over all faces.
             ShapeInfo faceInfo = ChangeShapeInfo(faceIndex);
-            if (faceInfo.ShapeType() != ShapeType.Face)
+            if (faceInfo.ShapeType() != ShapeKind.Face)
             {
                 continue;
             }
@@ -1618,7 +1618,7 @@ internal class DS
             for (Iterator faceIter = new(face); faceIter.More(); faceIter.Next())
             {
                 Shape subShape = faceIter.Value();
-                if (subShape.Type == ShapeType.Vertex)
+                if (subShape.Type == ShapeKind.Vertex)
                 {
                     newSubShapeIndices.Add(Index(subShape));
                 }
@@ -1652,7 +1652,7 @@ internal class DS
         for (int solidIndex = 0; solidIndex < _nbSourceShapes; ++solidIndex)
         {
             ShapeInfo solidInfo = ChangeShapeInfo(solidIndex);
-            if (solidInfo.ShapeType() != ShapeType.Solid)
+            if (solidInfo.ShapeType() != ShapeKind.Solid)
             {
                 continue;
             }
@@ -1673,7 +1673,7 @@ internal class DS
             foreach (int shellIndex in solidSubShapes)
             {
                 ShapeInfo shellInfo = ChangeShapeInfo(shellIndex);
-                if (shellInfo.ShapeType() != ShapeType.Shell)
+                if (shellInfo.ShapeType() != ShapeKind.Shell)
                 {
                     continue;
                 }
@@ -1681,7 +1681,7 @@ internal class DS
                 foreach (int faceIndex in shellInfo.SubShapes())
                 {
                     ShapeInfo faceInfo = ChangeShapeInfo(faceIndex);
-                    if (faceInfo.ShapeType() != ShapeType.Face)
+                    if (faceInfo.ShapeType() != ShapeKind.Face)
                     {
                         continue;
                     }
@@ -1712,7 +1712,7 @@ internal class DS
         for (int shapeIndex = 0; shapeIndex < _nbSourceShapes; ++shapeIndex)
         {
             ShapeInfo edgeInfo = ChangeShapeInfo(shapeIndex);
-            if (edgeInfo.ShapeType() != ShapeType.Edge)
+            if (edgeInfo.ShapeType() != ShapeKind.Edge)
             {
                 continue;
             }

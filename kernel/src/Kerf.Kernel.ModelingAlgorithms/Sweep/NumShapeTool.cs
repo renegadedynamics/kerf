@@ -20,7 +20,7 @@ internal sealed class NumShapeTool
 
     public int NbShapes()
     {
-        if (_numShape.Type() == ShapeType.Edge)
+        if (_numShape.Type() == ShapeKind.Edge)
         {
             if (_numShape.Closed())
             {
@@ -39,7 +39,7 @@ internal sealed class NumShapeTool
 
     public int Index(in NumShape aShape)
     {
-        if (aShape.Type() == ShapeType.Edge)
+        if (aShape.Type() == ShapeKind.Edge)
         {
             return 1;
         }
@@ -64,17 +64,17 @@ internal sealed class NumShapeTool
         }
         else
         {
-            return new NumShape((anIndex - 1), ShapeType.Vertex, _numShape.Closed(), false, false);
+            return new NumShape((anIndex - 1), ShapeKind.Vertex, _numShape.Closed(), false, false);
         }
     }
 
-    public ShapeType Type(in NumShape aShape) => aShape.Type();
+    public ShapeKind Type(in NumShape aShape) => aShape.Type();
 
     public Orientation Orientation(in NumShape aShape) => aShape.Orientation();
 
     public bool HasFirstVertex()
     {
-        if (_numShape.Type() == ShapeType.Edge)
+        if (_numShape.Type() == ShapeKind.Edge)
         {
             return !_numShape.BegInfinite();
         }
@@ -83,7 +83,7 @@ internal sealed class NumShapeTool
 
     public bool HasLastVertex()
     {
-        if (_numShape.Type() == ShapeType.Edge)
+        if (_numShape.Type() == ShapeKind.Edge)
         {
             return !_numShape.EndInfinite();
         }
@@ -92,11 +92,11 @@ internal sealed class NumShapeTool
 
     public NumShape FirstVertex()
     {
-        if (_numShape.Type() == ShapeType.Edge)
+        if (_numShape.Type() == ShapeKind.Edge)
         {
             if (HasFirstVertex())
             {
-                return new NumShape(1, ShapeType.Vertex, _numShape.Closed(), false, false);
+                return new NumShape(1, ShapeKind.Vertex, _numShape.Closed(), false, false);
             }
             else
             {
@@ -108,11 +108,11 @@ internal sealed class NumShapeTool
 
     public NumShape LastVertex()
     {
-        if (_numShape.Type() == ShapeType.Edge)
+        if (_numShape.Type() == ShapeKind.Edge)
         {
             if (HasLastVertex())
             {
-                return new NumShape(NbShapes() - 1, ShapeType.Vertex, _numShape.Closed(), false, false);
+                return new NumShape(NbShapes() - 1, ShapeKind.Vertex, _numShape.Closed(), false, false);
             }
             else
             {

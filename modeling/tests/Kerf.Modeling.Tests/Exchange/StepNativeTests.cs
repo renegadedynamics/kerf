@@ -1,3 +1,4 @@
+using Kerf.Exchange;
 using System.Text;
 using System.Text.RegularExpressions;
 using Ops = Kerf.Modeling.Operations;
@@ -54,7 +55,7 @@ public partial class StepNativeTests
     private static byte[] Write(Shape shape)
     {
         var stream = new MemoryStream();
-        Assert.True(Exporters3D.ExportStep(shape, stream, new StepExportOptions { Timestamp = Timestamp }).IsSuccess);
+        Assert.True(Exporters3D.ExportStep(shape, stream, new StepWriteOptions { Timestamp = Timestamp }).IsSuccess);
         return stream.ToArray();
     }
 

@@ -215,7 +215,7 @@ public class ThreadCutTests
     {
         const double r = 25, y = 1e-5;
         Part sphere = new Sphere(r).Moved(new Location(new Vector3D(0, y, 0)));
-        Result<Part> made = sphere.Subtract(new Box(120, 60, 120, align: new Alignment(Align.Center, Align.Min, Align.Center)).Shape);
+        Result<Part> made = sphere.Subtract(new Box(120, 60, 120, align: new Alignment(Align.Center, Align.Minimum, Align.Center)).Shape);
         double expected = 4.0 / 3 * Math.PI * r * r * r - Math.PI * (r + y) * (r + y) * (3 * r - (r + y)) / 3;
         if (!made.TryGetValue(out Part? cut))
         {
@@ -242,17 +242,17 @@ public class ThreadCutTests
     {
         const double r = 25;
         Shape sphere = new Sphere(r).Moved(new Location(new Vector3D(0, y, 0))).Shape;
-        Shape box = new Box(120, 60, 120, align: new Alignment(Align.Center, Align.Min, Align.Center)).Shape;
+        Shape box = new Box(120, 60, 120, align: new Alignment(Align.Center, Align.Minimum, Align.Center)).Shape;
         double expected = 4.0 / 3 * Math.PI * r * r * r - Math.PI * (r + y) * (r + y) * (3 * r - (r + y)) / 3;
-        Result<Built<Shape>> raw = BooleanOperations.Cut([sphere], [box], new BooleanOptions { CheckResult = false });
+        Result<ShapeWithHistory<Shape>> raw = BooleanOperations.Cut([sphere], [box], new BooleanOptions { CheckResult = false });
         Assert.True(raw.IsSuccess);
         Shape made = raw.Value!.Shape;
         bool right = made.IsValid && Math.Abs(made.Volume - expected) <= 1e-7 * expected;
-        bool loose = made.Edges().Any(e => !e.IsDegenerated && e.Tolerance > 1);
-        Diagnostic? check = BooleanVolumes.Check(BooleanVolumeRule.Cut, [sphere], [box], made);
+        bool loose = made.Edges().Any(e => !e.IsDegenerate && e.Tolerance > 1);
+        Diagnostic? check = BooleanVolumes.Check(global::Kerf.Booleans.BooleanKind.Cut, [sphere], [box], made);
         Assert.True(right && !loose ? check is null : check is not null, $"{made.Volume} against {expected}, valid {made.IsValid}: {check?.Message ?? "passed"}");
 
-        Result<Built<Shape>> cut = BooleanOperations.Cut([sphere], [box]);
+        Result<ShapeWithHistory<Shape>> cut = BooleanOperations.Cut([sphere], [box]);
         Assert.True(cut.IsSuccess, cut.Error?.Message);
         Assert.Equal(1, cut.Value!.Shape.Volume / expected, 1e-6);
         Assert.True(cut.Value.Shape.Edges().Max(e => e.Tolerance) < 1e-4);
@@ -308,8 +308,8 @@ public class ThreadCutTests
         Part blank = sleeve.Blank();
         Result<Part> made = blank.Subtract(sleeve.Tools());
         Assert.True(made.IsSuccess, $"{sleeve}: {string.Join(" ", made.Diagnostics.Select(d => d.Message))}");
-        Assert.DoesNotContain(made.Diagnostics, d => d.Code == BooleanOperations.BuiltOtherWayRound || d.Code == BooleanOperations.BuiltWithFuzzyValue
-                                                      || d.Code == BooleanOperations.BuiltWithCrossingsApart);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == BooleanDiagnostics.RetriedWithInputsSwapped || d.Code == BooleanDiagnostics.RetriedWithFuzzyTolerance
+                                                      || d.Code == BooleanDiagnostics.RetriedWithSeparateCrossingVertices);
         Part cut = made.Value;
         Assert.True(cut.IsValid, sleeve.ToString());
         double expected = sleeve.BlankVolume - sleeve.Removed();

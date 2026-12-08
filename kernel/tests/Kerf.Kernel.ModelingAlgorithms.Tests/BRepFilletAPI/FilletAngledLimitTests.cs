@@ -111,7 +111,7 @@ public class FilletAngledLimitTests
         return taken;
     }
 
-    private static Shape Made(Result<Built<Shape>> made, string what)
+    private static Shape Made(Result<ShapeWithHistory<Shape>> made, string what)
     {
         Assert.True(made.IsSuccess, $"{what}: {(made.IsFailure ? made.Error!.Message : "")}");
         Shape shape = made.Value.Shape;
@@ -119,11 +119,11 @@ public class FilletAngledLimitTests
         return shape;
     }
 
-    private static void Refused(Result<Built<Shape>> made, double limit, string what)
+    private static void Refused(Result<ShapeWithHistory<Shape>> made, double limit, string what)
     {
         Assert.True(made.IsFailure, what + ": built past its limit");
         Assert.False(made.TryGetInvalid(out _), what);
-        Assert.Equal(FilletOperations.TooLarge, made.Error!.Code);
+        Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
         Assert.Contains($"the most that fits is {limit.ToString("G12", System.Globalization.CultureInfo.InvariantCulture)}, ", made.Error.Message, StringComparison.Ordinal);
     }
 
@@ -131,7 +131,7 @@ public class FilletAngledLimitTests
     private static void AtTheLimit(Shape shape, Edge[] edges, double limit, double expected, bool chamfer, string what)
     {
         double stated = Math.Round(limit, 9);
-        Result<Built<Shape>> Make(double size) => chamfer ? shape.Chamfer(edges, size) : shape.Fillet(edges, size);
+        Result<ShapeWithHistory<Shape>> Make(double size) => chamfer ? shape.Chamfer(edges, size) : shape.Fillet(edges, size);
         foreach (double size in new[] { stated, stated - 1e-9, stated + 1e-9 })
         {
             Assert.Equal(expected, Made(Make(size), $"{what} at {size:R}").IntegrateVolume(Precise), 1e-6 * expected);
@@ -140,7 +140,7 @@ public class FilletAngledLimitTests
         {
             Refused(Make(size), stated, $"{what} at {size:R}");
         }
-        SizeLimit? claimed = chamfer ? shape.ChamferSizeLimit(edges) : shape.FilletSizeLimit(edges);
+        SizeBound? claimed = chamfer ? shape.ChamferDistanceBound(edges) : shape.FilletRadiusBound(edges);
         Assert.NotNull(claimed);
         Assert.Equal(limit, claimed.Value.Value, 1e-9);
     }
@@ -252,11 +252,11 @@ public class FilletAngledLimitTests
         // At one length on both faces the contacts are the polygon's sides stepped in by it: the top loop's limit is the inradius; three
         // at the obtuse corner, the top used up at the foot of the corner's bisector (it said 5.66, the upright's on the next side)
         Shape obtuse = Prism(6, Obtuse);
-        Assert.Equal(Inradius(Obtuse), obtuse.ChamferSizeLimit(TopLoop(obtuse, 6))!.Value.Value, 1e-9);
+        Assert.Equal(Inradius(Obtuse), obtuse.ChamferDistanceBound(TopLoop(obtuse, 6))!.Value.Value, 1e-9);
         double ab = Math.Sqrt(212), ac = Math.Sqrt(32);
         double foot = 10 * ab / (ab + ac); // from (0, 0) along the base, by the bisector theorem
         double expected = DistanceToLine((foot, 0), Obtuse[2], Obtuse[1]);
-        Assert.Equal(expected, obtuse.ChamferSizeLimit(AtCorner(obtuse, 6, Obtuse[2]))!.Value.Value, 1e-9);
+        Assert.Equal(expected, obtuse.ChamferDistanceBound(AtCorner(obtuse, 6, Obtuse[2]))!.Value.Value, 1e-9);
     }
 
     [Theory]
@@ -270,14 +270,14 @@ public class FilletAngledLimitTests
         Shape hex = Prism(8, Hexagon);
         Edge[] edges = [.. AtCorner(hex, 8, Hexagon[1]).Where(e => Upright(e) || e.AllVertices().Any(v => Math.Abs(v.Point.X - Hexagon[0].X) < 1e-9 && Math.Abs(v.Point.Y - Hexagon[0].Y) < 1e-9))];
         Assert.Equal(2, edges.Length);
-        Result<Built<Shape>> Make(IEnumerable<Edge> on, double size) => chamfer ? hex.Chamfer(on, size) : hex.Fillet(on, size);
+        Result<ShapeWithHistory<Shape>> Make(IEnumerable<Edge> on, double size) => chamfer ? hex.Chamfer(on, size) : hex.Fillet(on, size);
         double Common(double size)
         {
             Shape a = Made(Make([edges[0]], size), "first alone"), b = Made(Make([edges[1]], size), "second alone");
-            return Kerf.Booleans.BooleanOperations.Common([a], [b]).Value.Shape.IntegrateVolume(Precise);
+            return Kerf.Booleans.BooleanOperations.Intersect([a], [b]).Value.Shape.IntegrateVolume(Precise);
         }
         Assert.Equal(Common(4.3), Made(Make(edges, 4.3), "at 4.3").IntegrateVolume(Precise), 1e-6 * 418);
-        Result<Built<Shape>> wrong = Make(edges, 4.4);
+        Result<ShapeWithHistory<Shape>> wrong = Make(edges, 4.4);
         if (chamfer)
         {
             // The chamfer from its planes in ChFi3d's place (unit 18C's construction): what the two have in common, 413.994452
@@ -285,7 +285,7 @@ public class FilletAngledLimitTests
             return;
         }
         Assert.True(wrong.IsFailure);
-        Assert.Contains(wrong.Diagnostics, d => d.Code == FilletOperations.Failed && d.Message.Contains("is wrong where two of them meet at a corner at different angles", StringComparison.Ordinal));
+        Assert.Contains(wrong.Diagnostics, d => d.Code == FilletDiagnostics.Failed && d.Message.Contains("is wrong where two of them meet at a corner at different angles", StringComparison.Ordinal));
     }
 
     private static double DistanceToLine((double X, double Y) p, (double X, double Y) a, (double X, double Y) b) =>

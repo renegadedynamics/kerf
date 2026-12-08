@@ -38,7 +38,7 @@ internal sealed class FindPlane
 
         // compute the tolerance
         var ex = new Explorer();
-        for (ex.Init(s, ShapeType.Edge); ex.More(); ex.Next())
+        for (ex.Init(s, ShapeKind.Edge); ex.More(); ex.Next())
         {
             double t = Tool.Tolerance(ShapeCasts.Edge(ex.Current()));
             if (t > tolerance)
@@ -54,13 +54,13 @@ internal sealed class FindPlane
         var points = new NCollection_Sequence<Point3D>();
         int nbPnts;
 
-        for (ex.Init(s, ShapeType.Edge); ex.More(); ex.Next())
+        for (ex.Init(s, ShapeKind.Edge); ex.More(); ex.Next())
         {
             Curve3D? c3d = Tool.Curve(ShapeCasts.Edge(ex.Current()), out Placement loc, out double first,
                                               out double last);
             if (c3d is not null)
             {
-                var c3dptr = (Curve3D)c3d.Transformed(loc.Transformation);
+                var c3dptr = (Curve3D)c3d.Transformed(loc.Transform);
 
                 Type cType = c3dptr.GetType();
 
@@ -77,18 +77,18 @@ internal sealed class FindPlane
                     {
                         found = true;
                         var co = (ConicCurve3D)c3dptr;
-                        p = new PlaneSurface(new CoordinateSystem(co.Position));
+                        p = new PlaneSurface(new CoordinateSystem(co.Frame));
                     }
                 }
                 else if (cType == typeof(BezierCurve3D))
                 {
                     var co = (BezierCurve3D)c3dptr;
-                    nbPnts = co.PoleCount;
+                    nbPnts = co.ControlPointCount;
                 }
                 else if (cType == typeof(BSplineCurve3D))
                 {
                     var co = (BSplineCurve3D)c3dptr;
-                    nbPnts = co.PoleCount;
+                    nbPnts = co.ControlPointCount;
                 }
                 else
                 {
@@ -125,7 +125,7 @@ internal sealed class FindPlane
                 Point3D p1 = new();
                 for (int i = 2; i <= points.Length(); i++)
                 {
-                    double dist = p0.SquareDistanceTo(points[i]);
+                    double dist = p0.DistanceSquaredTo(points[i]);
                     if (dist > disMax)
                     {
                         disMax = dist;
@@ -141,7 +141,7 @@ internal sealed class FindPlane
                     for (int j = 2; j <= points.Length(); j++)
                     {
                         v3 = v1 ^ new Vector3D(p0, points[j]);
-                        double pro = v3.SquareMagnitude;
+                        double pro = v3.MagnitudeSquared;
                         if (pro > proMax)
                         {
                             proMax = pro;
@@ -149,12 +149,12 @@ internal sealed class FindPlane
                         }
                     }
 
-                    if (p0.SquareDistanceTo(p2) > tol2)
+                    if (p0.DistanceSquaredTo(p2) > tol2)
                     {
                         Direction3D d1 = new(v1), d2 = new(new Vector3D(p0, p2));
                         if (!d1.IsParallel(d2, global::Kerf.Engine.Foundation.Precision.Angular()))
                         {
-                            p = new PlaneSurface(new CoordinateSystem(p0, d1.Crossed(d2), d1));
+                            p = new PlaneSurface(new CoordinateSystem(p0, d1.Cross(d2), d1));
                             found = true;
                         }
                     }
@@ -168,7 +168,7 @@ internal sealed class FindPlane
             Plane3D pln = p!.Plane;
             for (int i = 1; i <= points.Length(); i++)
             {
-                if (pln.SquareDistanceTo(points[i]) > tol2)
+                if (pln.DistanceSquaredTo(points[i]) > tol2)
                 {
                     found = false;
                     break;

@@ -14,7 +14,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Engine.HiddenLines.TypeOfResultingEdge;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -41,12 +41,12 @@ public class HLRBRepAlgoTests
 
     private static int NbEdges(in Shape theShape)
     {
-        if (theShape.IsNull)
+        if (theShape.IsDefault)
         {
             return 0;
         }
         IndexedSet<Shape> aMap = new(ShapeHasher.Instance);
-        Exploration.MapShapes(theShape, ShapeType.Edge, aMap);
+        Exploration.MapShapes(theShape, ShapeKind.Edge, aMap);
         return aMap.Count;
     }
 
@@ -84,8 +84,8 @@ public class HLRBRepAlgoTests
         Assert.Equal(4, NbEdges(aH));
         Assert.True(aV.TShape()!.IsFrozen);
         Assert.True(aH.TShape()!.IsFrozen);
-        Assert.True(aToShape.OutLineVCompound().IsNull); // no outline on planes
-        Assert.True(aToShape.IsoLineVCompound().IsNull);
+        Assert.True(aToShape.OutLineVCompound().IsDefault); // no outline on planes
+        Assert.True(aToShape.IsoLineVCompound().IsDefault);
         // 2D edges: on the XOY plane; their total length is the top face's perimeter
         Properties aProps = new();
         MassPropertiesBuilder.LinearProperties(aV, aProps);
@@ -126,8 +126,8 @@ public class HLRBRepAlgoTests
         Shape anUnfrozen = new MakeBox(10.0, 20.0, 30.0).Shape();
         HlrToShape anUnfrozenToShape = new(Hide(Axo, 0, anUnfrozen, aSph));
         int anEdgeResults = 0;
-        Explorer anExp = new(aBox, ShapeType.Edge);
-        Explorer anUnfrozenExp = new(anUnfrozen, ShapeType.Edge);
+        Explorer anExp = new(aBox, ShapeKind.Edge);
+        Explorer anUnfrozenExp = new(anUnfrozen, ShapeKind.Edge);
         for (; anExp.More(); anExp.Next(), anUnfrozenExp.Next())
         {
             int aNb = NbEdges(aToShape.VCompound(anExp.Current())) + NbEdges(aToShape.HCompound(anExp.Current()));
@@ -153,7 +153,7 @@ public class HLRBRepAlgoTests
 
         // the outlined shapes are rebuilt after OutLinedShapeNullify
         anAlgo.OutLinedShapeNullify();
-        Assert.True(anAlgo.ShapeBounds(1).Shape()!.OutLinedShape().IsNull);
+        Assert.True(anAlgo.ShapeBounds(1).Shape()!.OutLinedShape().IsDefault);
         anAlgo.Update();
         anAlgo.Hide();
         Assert.True(NbEdges(new HlrToShape(anAlgo).OutLineVCompound()) > 0);
@@ -173,7 +173,7 @@ public class HLRBRepAlgoTests
         anAlgo.ShowAll();
         Assert.Equal(16, NbEdges(new HlrToShape(anAlgo).VCompound())); // not hidden: both tops and bottoms
         anAlgo.HideAll();
-        Assert.True(new HlrToShape(anAlgo).VCompound().IsNull);
+        Assert.True(new HlrToShape(anAlgo).VCompound().IsDefault);
         anAlgo.ShowAll(1);
         anAlgo.Select();
         Assert.Equal(8, NbEdges(new HlrToShape(anAlgo).VCompound()));
@@ -247,7 +247,7 @@ public class HLRBRepAlgoTests
         Assert.Equal(60.0, aProps.Mass(), 1.0e-6); // the top face's perimeter, in segments
         Assert.True(NbEdges(aToShape.HCompound()) > 0);
         Assert.True(NbEdges(aToShape.VCompound(aBox)) > 0);
-        Assert.True(aToShape.VCompound(new MakeBox(1.0, 1.0, 1.0).Shape()).IsNull);
+        Assert.True(aToShape.VCompound(new MakeBox(1.0, 1.0, 1.0).Shape()).IsDefault);
         // shown without hiding: all the segments, the bottom's too
         aToShape.Show();
         Assert.True(NbEdges(aToShape.VCompound()) > NbEdges(aV));
@@ -260,7 +260,7 @@ public class HLRBRepAlgoTests
         Assert.True(anAlgo.MoreHide());
         anAlgo.Hide(aStatus, out Shape anEdge, out _, out _, out _, out _);
         IndexedSet<Shape> anEdges = new(ShapeHasher.Instance);
-        Exploration.MapShapes(aBox, ShapeType.Edge, anEdges);
+        Exploration.MapShapes(aBox, ShapeKind.Edge, anEdges);
         Assert.True(anEdges.Contains(anEdge));
 
         Assert.Equal(aBefore, BRepText(aBox));
@@ -286,7 +286,7 @@ public class HLRBRepAlgoTests
         Shape anOutLined = anAlgo.OutLinedShape(aSph);
         Assert.True(NbChildren(anOutLined) >= 1);
         Assert.True(anOutLined.TShape()!.IsFrozen);
-        Assert.True(anAlgo.OutLinedShape(new Shape()).IsNull);
+        Assert.True(anAlgo.OutLinedShape(new Shape()).IsDefault);
     }
 
     private static int NbChildren(in Shape theShape) => theShape.ChildCount;
@@ -331,7 +331,7 @@ public class HLRBRepAlgoTests
         Assert.Equal(new Point3D(1.0, 2.0, 3.0), p.P2());
         Assert.True(p.RgNLine() && p.IntLine());
         Assert.False(p.WithRgNLine(false).RgNLine());
-        Assert.True(new BiPoint().Shape().IsNull);
+        Assert.True(new BiPoint().Shape().IsDefault);
     }
 
     [Fact]

@@ -140,8 +140,8 @@ internal sealed class SurfToAnaSurf
         {
             param1 = u1;
             param2 = u2;
-            firstiso = surf.VIso(v1);
-            lastiso = surf.VIso(v2);
+            firstiso = surf.VIsoCurve(v1);
+            lastiso = surf.VIsoCurve(v2);
             midisocirc = vmidiso as CircleCurve3D;
             isoline = ((LineCurve3D)umidiso).Line.Direction;
         }
@@ -149,8 +149,8 @@ internal sealed class SurfToAnaSurf
         {
             param1 = v1;
             param2 = v2;
-            firstiso = surf.UIso(u1);
-            lastiso = surf.UIso(u2);
+            firstiso = surf.UIsoCurve(u1);
+            lastiso = surf.UIsoCurve(u2);
             midisocirc = umidiso as CircleCurve3D;
             isoline = ((LineCurve3D)vmidiso).Line.Direction;
         }
@@ -179,7 +179,7 @@ internal sealed class SurfToAnaSurf
             if (firstisocirc is not null)
             {
                 r1 = firstisocirc.Circle.Radius;
-                p1 = firstisocirc.Circle.Location;
+                p1 = firstisocirc.Circle.Origin;
             }
             else
             {
@@ -188,11 +188,11 @@ internal sealed class SurfToAnaSurf
                 p1 = firstiso.Value((firstiso.LastParameter - firstiso.FirstParameter) / 2);
             }
             r2 = midisocirc!.Circle.Radius;
-            p2 = midisocirc.Circle.Location;
+            p2 = midisocirc.Circle.Origin;
             if (lastisocirc is not null)
             {
                 r3 = lastisocirc.Circle.Radius;
-                p3 = lastisocirc.Circle.Location;
+                p3 = lastisocirc.Circle.Origin;
             }
             else
             {
@@ -240,12 +240,12 @@ internal sealed class SurfToAnaSurf
     {
         gap = 0.0;
         int i;
-        Xyz loc = pos.Location.XYZ();
-        Direction3D dir = pos.Direction;
+        Xyz loc = pos.Origin.XYZ();
+        Direction3D dir = pos.ZDirection;
         for (i = points.Lower(); i <= points.Upper(); ++i)
         {
             Vector3D d = new(points.Value(i) - loc);
-            d = d.Crossed(new Vector3D(dir));
+            d = d.Cross(new Vector3D(dir));
             gap = Max(gap, Math.Abs((d.Magnitude - r)));
         }
     }
@@ -275,9 +275,9 @@ internal sealed class SurfToAnaSurf
                               //[R - aRelDev*R, R + aRelDev*R]. This interval is set
                               //  for R as boundary values for optimization algo.
 
-        startPoint[1] = pos.Location.X;
-        startPoint[2] = pos.Location.Y;
-        startPoint[3] = pos.Location.Z;
+        startPoint[1] = pos.Origin.X;
+        startPoint[2] = pos.Origin.Y;
+        startPoint[3] = pos.Origin.Z;
         startPoint[4] = r;
         double dr = relDev * r;
         double dxyz = dr;
@@ -292,7 +292,7 @@ internal sealed class SurfToAnaSurf
         //
         double aTol = global::Kerf.Engine.Foundation.Precision.Confusion();
         MultipleVarFunction pFunc;
-        FuncCylinderLSDist funcCyl = new(points, pos.Direction);
+        FuncCylinderLSDist funcCyl = new(points, pos.ZDirection);
         pFunc = funcCyl;
         //
         math_Vector steps = new(1, nbVar);
@@ -306,7 +306,7 @@ internal sealed class SurfToAnaSurf
         globSolver.Perform(steps, out lsDist, startPoint);
         //
         Point3D loc = new(startPoint[1], startPoint[2], startPoint[3]);
-        pos = pos.WithLocation(loc);
+        pos = pos.WithOrigin(loc);
         r = startPoint[4];
 
         GetLSGap(points, pos, r, out gap);
@@ -323,10 +323,10 @@ internal sealed class SurfToAnaSurf
 
         // Set search direction for location to be perpendicular to axis to avoid
         // searching along axis
-        Direction3D dir = pos.Direction;
-        Plane3D pln = new(pos.Location, dir);
-        Direction3D uDir = pln.Position.XDirection;
-        Direction3D vDir = pln.Position.YDirection;
+        Direction3D dir = pos.ZDirection;
+        Plane3D pln = new(pos.Origin, dir);
+        Direction3D uDir = pln.CoordinateSystem.XDirection;
+        Direction3D vDir = pln.CoordinateSystem.YDirection;
         for (i = 1; i <= 3; ++i)
         {
             dirMatrix[i, 1] = uDir.Coord(i);
@@ -343,7 +343,7 @@ internal sealed class SurfToAnaSurf
             CoordinateSystem pos2 = pos;
             solver.Location(startPoint);
             loc = loc.WithCoord(startPoint[1], startPoint[2], startPoint[3]);
-            pos2 = pos2.WithLocation(loc);
+            pos2 = pos2.WithOrigin(loc);
             double r2 = startPoint[4], gap2;
             //
             GetLSGap(points, pos2, r2, out gap2);
@@ -490,12 +490,12 @@ internal sealed class SurfToAnaSurf
 
         if (leastSquare)
         {
-            CoordinateSystem pos = cyl.Position;
+            CoordinateSystem pos = cyl.CoordinateSystem;
             double r = cyl.Radius;
             bool isDone = GetCylByLS(points!, toler, ref pos, ref r, out double _);
             if (isDone)
             {
-                cyl = cyl.WithPosition(pos);
+                cyl = cyl.WithCoordinateSystem(pos);
                 cyl = cyl.WithRadius(r);
             }
         }
@@ -528,13 +528,13 @@ internal sealed class SurfToAnaSurf
 
         if (isTryUMajor)
         {
-            isoCrv1 = surf.VIso(param1 + ((param2 - param1) / 3.0));
-            isoCrv2 = surf.VIso(param1 + ((param2 - param1) * 2.0 / 3));
+            isoCrv1 = surf.VIsoCurve(param1 + ((param2 - param1) / 3.0));
+            isoCrv2 = surf.VIsoCurve(param1 + ((param2 - param1) * 2.0 / 3));
         }
         else
         {
-            isoCrv1 = surf.UIso(param1 + ((param2 - param1) / 3.0));
-            isoCrv2 = surf.UIso(param1 + ((param2 - param1) * 2.0 / 3));
+            isoCrv1 = surf.UIsoCurve(param1 + ((param2 - param1) / 3.0));
+            isoCrv2 = surf.UIsoCurve(param1 + ((param2 - param1) * 2.0 / 3));
         }
 
         Curve3D? crv1 = CurveToAnaCurve.ComputeCurve(isoCrv1,
@@ -571,9 +571,9 @@ internal sealed class SurfToAnaSurf
 
         // get centers of the major radius
         Point3D pnt1, pnt2, pnt3;
-        pnt1 = circle.Circle.Location;
-        pnt2 = circle1.Circle.Location;
-        pnt3 = circle2.Circle.Location;
+        pnt1 = circle.Circle.Origin;
+        pnt2 = circle1.Circle.Origin;
+        pnt3 = circle2.Circle.Origin;
 
         // double eps = 1.e-09;  // angular resolution
         double d0 = pnt1.DistanceTo(pnt2);
@@ -584,7 +584,7 @@ internal sealed class SurfToAnaSurf
         {
             // compute sphere
             Direction3D mainDir = otherCircle.Circle.Axis.Direction;
-            CoordinateSystem axes = new(circle.Circle.Location, mainDir);
+            CoordinateSystem axes = new(circle.Circle.Origin, mainDir);
             SphericalSurface anObject = new(axes, r);
             newSurface = anObject;
 
@@ -597,7 +597,7 @@ internal sealed class SurfToAnaSurf
         }
 
         double majorR = circ.Radius;
-        Point3D center = circ.Location;
+        Point3D center = circ.Origin;
         Direction3D dir = new((pnt1.XYZ() - center.XYZ()) ^ (pnt3.XYZ() - center.XYZ()));
         CoordinateSystem ax3 = new(center, dir);
         newSurface = new ToroidalSurface(ax3, majorR, r);
@@ -894,8 +894,8 @@ internal sealed class SurfToAnaSurf
         double uMid = 0.5 * (u1 + u2);
         // occ::handle<Geom_Surface> TrSurf = aTempS;
 
-        Curve3D uIso = tempS.UIso(uMid);
-        Curve3D vIso = tempS.VIso(vMid);
+        Curve3D uIso = tempS.UIsoCurve(uMid);
+        Curve3D vIso = tempS.VIsoCurve(vMid);
 
         double cuf, cul, cvf, cvl, gap1 = 0.0, gap2 = 0.0;
         bool lineIso = false;
