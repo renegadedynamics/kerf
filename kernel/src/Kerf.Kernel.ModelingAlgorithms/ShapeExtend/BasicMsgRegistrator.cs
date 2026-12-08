@@ -22,7 +22,7 @@ internal class BasicMsgRegistrator : Transient
     }
 
     /// <summary>Sends a message to be attached to the object; an object of any type a derived class interprets.</summary>
-    public virtual void Send(Transient? @object, Msg message, Gravity gravity)
+    public virtual void Send(ITransient? @object, Msg message, Gravity gravity)
     {
     }
 

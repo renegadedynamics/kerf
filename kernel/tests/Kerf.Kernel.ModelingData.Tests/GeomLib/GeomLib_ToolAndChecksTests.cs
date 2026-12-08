@@ -98,7 +98,7 @@ public class GeomLib_ToolAndChecksTests
         Assert.Equal(0.0, aPrmOn, 1e-7);
         Assert.Equal(1.0, aPt.X, 1e-12);
         Assert.Equal(-(1.0 - Math.Cos(a)), aVec.X, 1e-12);
-        Assert.Equal(Math.Cos(a), aLin.Location.X, 1e-15);
+        Assert.Equal(Math.Cos(a), aLin.Origin.X, 1e-15);
         Assert.Equal(1.0, Math.Abs(aLin.Direction.Y), 1e-15);
         Assert.Equal(aDefl, GeometryLibraryTool.ComputeDeviation(anAC, -a, a, aPrm));
 

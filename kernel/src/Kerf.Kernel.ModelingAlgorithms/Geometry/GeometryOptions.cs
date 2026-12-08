@@ -8,7 +8,7 @@ namespace Kerf.Geometry;
 /// B-spline through points (OCCT's <c>GeomAPI_Interpolate</c>).</summary>
 public sealed record InterpolationOptions
 {
-    /// <summary>The defaults: open, no tangents, chord-length parameters, <see cref="Tolerances.Confusion"/>.</summary>
+    /// <summary>The defaults: open, no tangents, chord-length parameters, <see cref="Tolerances.Linear"/>.</summary>
     public static InterpolationOptions Default { get; } = new();
 
     /// <summary>A closed, periodic curve through the points (the last point mustn't repeat the first).</summary>
@@ -26,7 +26,7 @@ public sealed record InterpolationOptions
     public ImmutableArray<double> Parameters { get; init; } = [];
 
     /// <summary>Points closer than this count as one, which is a failure.</summary>
-    public double Tolerance { get; init; } = Tolerances.Confusion;
+    public double Tolerance { get; init; } = Tolerances.Linear;
 }
 
 /// <summary>How a B-spline is fitted to points without passing through them exactly (OCCT's
@@ -49,7 +49,7 @@ public sealed record ApproximationOptions
     public double Tolerance { get; init; } = 1e-3;
 
     /// <summary>How the points are given parameters.</summary>
-    public ParametrizationType Parametrization { get; init; } = ParametrizationType.ChordLength;
+    public ParametrizationKind Parametrization { get; init; } = ParametrizationKind.ChordLength;
 
     /// <summary>
     /// The weights of a smoothing criterion instead of a plain fit (OCCT's variational approximation, which

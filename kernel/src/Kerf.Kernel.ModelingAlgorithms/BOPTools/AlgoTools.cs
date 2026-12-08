@@ -50,8 +50,8 @@ internal static partial class AlgoTools
     /// <paramref name="connectionType"/>, each as a list, and fills the connection map.
     /// </summary>
     public static void MakeConnexityBlocks(in Shape s,
-                                           ShapeType connectionType,
-                                           ShapeType elementType,
+                                           ShapeKind connectionType,
+                                           ShapeKind elementType,
                                            NCollection_List<NCollection_List<Shape>> lcb,
                                            IndexedMap<Shape, NCollection_List<Shape>> connectionMap)
     {
@@ -103,8 +103,8 @@ internal static partial class AlgoTools
     /// <paramref name="connectionType"/>, each as a compound.
     /// </summary>
     public static void MakeConnexityBlocks(in Shape s,
-                                           ShapeType connectionType,
-                                           ShapeType elementType,
+                                           ShapeKind connectionType,
+                                           ShapeKind elementType,
                                            NCollection_List<Shape> lcb)
     {
         NCollection_List<NCollection_List<Shape>> lBlocks = new();
@@ -134,8 +134,8 @@ internal static partial class AlgoTools
     /// elements, no element given twice).
     /// </summary>
     public static void MakeConnexityBlocks(NCollection_List<Shape> ls,
-                                           ShapeType connectionType,
-                                           ShapeType elementType,
+                                           ShapeKind connectionType,
+                                           ShapeKind elementType,
                                            NCollection_List<ConnexityBlock> lcb)
     {
         BrepBuilder bb = new();
@@ -209,7 +209,7 @@ internal static partial class AlgoTools
     {
         // make vertex-edges connexity map
         IndexedMap<Shape, NCollection_List<Shape>> veMap = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(wire, ShapeType.Vertex, ShapeType.Edge, veMap);
+        Exploration.MapShapesAndAncestors(wire, ShapeKind.Vertex, ShapeKind.Edge, veMap);
         //
         if (veMap.Count == 0)
         {
@@ -316,9 +316,9 @@ internal static partial class AlgoTools
         IndexedSet<Shape> processedFaces = new(ShapeHasher.Instance);
         BrepBuilder bb = new();
         //
-        MakeContainer(ShapeType.Shell, ref shellNew);
+        MakeContainer(ShapeKind.Shell, ref shellNew);
         //
-        Exploration.MapShapesAndAncestors(aShell, ShapeType.Edge, ShapeType.Face, efMap);
+        Exploration.MapShapesAndAncestors(aShell, ShapeKind.Edge, ShapeKind.Face, efMap);
         nbE = efMap.Count;
         //
         // One seam edge  in aEFMap contains  2 equivalent faces.
@@ -457,7 +457,7 @@ internal static partial class AlgoTools
         Orientation or = Internal;
 
         Explorer exp = new();
-        exp.Init(aF, ShapeType.Edge);
+        exp.Init(aF, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             Shape ef1 = exp.Current();
@@ -492,7 +492,7 @@ internal static partial class AlgoTools
         for (; it.More(); it.Next())
         {
             Shape f = it.Value();
-            Exploration.MapShapesAndAncestors(f, ShapeType.Edge, ShapeType.Face, mef);
+            Exploration.MapShapesAndAncestors(f, ShapeKind.Edge, ShapeKind.Face, mef);
         }
         //
         // 2. aMCB
@@ -508,7 +508,7 @@ internal static partial class AlgoTools
                 Shape f = mAdd[i - 1];
                 //
                 // aMAdd1.Clear();
-                exp.Init(f, ShapeType.Edge);
+                exp.Init(f, ShapeKind.Edge);
                 for (; exp.More(); exp.Next())
                 {
                     Shape e = exp.Current();
@@ -569,20 +569,20 @@ internal static partial class AlgoTools
                                                       IntersectionContext context)
     {
         Containment state = Unknown;
-        ShapeType type = s.Type;
+        ShapeKind type = s.Type;
 
         switch (type)
         {
-            case ShapeType.Vertex:
+            case ShapeKind.Vertex:
                 state = ComputeState(ShapeCasts.Vertex(s), theRef, tol, context);
                 break;
-            case ShapeType.Edge:
+            case ShapeKind.Edge:
                 state = ComputeState(ShapeCasts.Edge(s), theRef, tol, context);
                 break;
-            case ShapeType.Face:
+            case ShapeKind.Face:
                 {
                     IndexedSet<Shape> bounds = new(ShapeHasher.Instance);
-                    Exploration.MapShapes(theRef, ShapeType.Edge, bounds);
+                    Exploration.MapShapes(theRef, ShapeKind.Edge, bounds);
                     state = ComputeState(ShapeCasts.Face(s), theRef, tol, bounds, context);
                     break;
                 }
@@ -616,7 +616,7 @@ internal static partial class AlgoTools
         // points off the solid, so the next such edge is tried, then a point inside the face; only if none is decided does
         // the first undecided point's error go on
         UndecidedPointException? undecided = null;
-        Explorer exp = new(f, ShapeType.Edge);
+        Explorer exp = new(f, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             Edge se = ShapeCasts.Edge(exp.Current());
@@ -647,7 +647,7 @@ internal static partial class AlgoTools
         if (iErr != 0)
         {
             // Hatcher fails to find the point -> get point near some edge
-            exp.Init(f, ShapeType.Edge);
+            exp.Init(f, ShapeKind.Edge);
             for (; exp.More() && iErr != 0; exp.Next())
             {
                 Edge se = ShapeCasts.Edge(exp.Current());
@@ -707,7 +707,7 @@ internal static partial class AlgoTools
         {
             // it means that we are in degenerated edge
             Vertex v = Exploration.FirstVertex(e);
-            if (v.IsNull)
+            if (v.IsDefault)
             {
                 return Unknown;
             }
@@ -780,7 +780,7 @@ internal static partial class AlgoTools
         // iRet=2;  - state can not be found by the method of angles
         int iRet = 0;
         // 1 Try to find an edge from theFace in theMEF
-        exp.Init(face, ShapeType.Edge);
+        exp.Init(face, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             Edge e = ShapeCasts.Edge(exp.Current());
@@ -839,7 +839,7 @@ internal static partial class AlgoTools
         Containment state;
         IndexedSet<Shape> bounds = new(ShapeHasher.Instance);
         //
-        Exploration.MapShapes(solid, ShapeType.Edge, bounds);
+        Exploration.MapShapes(solid, ShapeKind.Edge, bounds);
         //
         state = ComputeState(face, solid, tol, bounds, context);
         return state == In;
@@ -934,7 +934,7 @@ internal static partial class AlgoTools
             // error, unable to classify face by this edge
             iRet = 2;
         }
-        else if (face.IsEqual(fOff))
+        else if (face.IsSameAndOriented(fOff))
         {
             // theFace is internal
             iRet = 1;
@@ -1052,7 +1052,7 @@ internal static partial class AlgoTools
         or1 = e1.Orientation;
         or1C = global::Kerf.Engine.Topology.TopAbs.Reverse(or1);
         //
-        exp.Init(f2, ShapeType.Edge);
+        exp.Init(f2, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             Edge ef2 = ShapeCasts.Edge(exp.Current());
@@ -1111,7 +1111,7 @@ internal static partial class AlgoTools
         // it does not matter which face to explore.
         {
             double tolEMax = -1.0;
-            Explorer expE = new(f1, ShapeType.Edge);
+            Explorer expE = new(f1, ShapeKind.Edge);
             for (; expE.More(); expE.Next())
             {
                 Edge e = ShapeCasts.Edge(expE.Current());
@@ -1154,7 +1154,7 @@ internal static partial class AlgoTools
         Edge e1 = new(), e2 = new();
         Explorer exp = new();
         //
-        exp.Init(f1, ShapeType.Edge);
+        exp.Init(f1, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             e1 = ShapeCasts.Edge(exp.Current());
@@ -1167,7 +1167,7 @@ internal static partial class AlgoTools
             }
         }
         //
-        exp.Init(f2, ShapeType.Edge);
+        exp.Init(f2, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             e2 = ShapeCasts.Edge(exp.Current());
@@ -1212,7 +1212,7 @@ internal static partial class AlgoTools
     public static bool IsSplitToReverse(in Shape sp, in Shape sr, IntersectionContext? context, out int error)
     {
         bool bRet;
-        ShapeType type;
+        ShapeKind type;
         //
         bRet = false;
         error = 0; // the edge and face forms always set it
@@ -1220,7 +1220,7 @@ internal static partial class AlgoTools
         type = sp.Type;
         switch (type)
         {
-            case ShapeType.Edge:
+            case ShapeKind.Edge:
                 {
                     Edge eSp = ShapeCasts.Edge(sp);
                     Edge eSr = ShapeCasts.Edge(sr);
@@ -1228,7 +1228,7 @@ internal static partial class AlgoTools
                 }
                 break;
             //
-            case ShapeType.Face:
+            case ShapeKind.Face:
                 {
                     Face fSp = ShapeCasts.Face(sp);
                     Face fSr = ShapeCasts.Face(sr);
@@ -1303,7 +1303,7 @@ internal static partial class AlgoTools
             // Hatcher has failed to find a point.
             // Try to get the point near some not closed and
             // not degenerated edge on the split face.
-            Explorer exp = new(fSp, ShapeType.Edge);
+            Explorer exp = new(fSp, ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 Edge eSp = ShapeCasts.Edge(exp.Current());
@@ -1541,13 +1541,13 @@ internal static partial class AlgoTools
     /// Makes an empty container of the type (compound, compsolid, solid, shell or wire); other types leave
     /// <paramref name="c"/> unchanged.
     /// </summary>
-    public static void MakeContainer(ShapeType type, ref Shape c)
+    public static void MakeContainer(ShapeKind type, ref Shape c)
     {
         BrepBuilder bb = new();
         //
         switch (type)
         {
-            case ShapeType.Compound:
+            case ShapeKind.Compound:
                 {
                     Compound aC = new();
                     bb.MakeCompound(ref aC);
@@ -1555,15 +1555,15 @@ internal static partial class AlgoTools
                 }
                 break;
             //
-            case ShapeType.CompSolid:
+            case ShapeKind.CompositeSolid:
                 {
-                    CompSolid cs = new();
+                    CompositeSolid cs = new();
                     bb.MakeCompSolid(ref cs);
                     c = cs;
                 }
                 break;
             //
-            case ShapeType.Solid:
+            case ShapeKind.Solid:
                 {
                     Solid solid = new();
                     bb.MakeSolid(ref solid);
@@ -1572,7 +1572,7 @@ internal static partial class AlgoTools
                 break;
             //
             //
-            case ShapeType.Shell:
+            case ShapeKind.Shell:
                 {
                     Shell shell = new();
                     bb.MakeShell(ref shell);
@@ -1580,7 +1580,7 @@ internal static partial class AlgoTools
                 }
                 break;
             //
-            case ShapeType.Wire:
+            case ShapeKind.Wire:
                 {
                     Wire wire = new();
                     bb.MakeWire(ref wire);
@@ -1686,7 +1686,7 @@ internal static partial class AlgoTools
         //
         p1 = Tool.Pnt(aV1);
         //
-        d2 = p1.SquareDistanceTo(aP2);
+        d2 = p1.DistanceSquaredTo(aP2);
         if (d2 > tolSum2)
         {
             return 1;
@@ -1712,7 +1712,7 @@ internal static partial class AlgoTools
         p1 = Tool.Pnt(aV1);
         p2 = Tool.Pnt(aV2);
         //
-        d2 = p1.SquareDistanceTo(p2);
+        d2 = p1.DistanceSquaredTo(p2);
         if (d2 > tolSum2)
         {
             return 1;
@@ -2140,7 +2140,7 @@ internal static partial class AlgoTools
             aPOut = aProjPL.NearestPoint();
             //
             Vector3D v = new(ps, aPOut);
-            if (v.SquareMagnitude < eps)
+            if (v.MagnitudeSquared < eps)
             {
                 return bRet;
             }
@@ -2278,7 +2278,7 @@ internal static partial class AlgoTools
         //
         bRet = false;
         //
-        Exploration.MapShapesAndAncestors(aSh, ShapeType.Edge, ShapeType.Face, mef);
+        Exploration.MapShapesAndAncestors(aSh, ShapeKind.Edge, ShapeKind.Face, mef);
         //
         nbE = mef.Count;
         for (i = 1; i <= nbE; ++i)

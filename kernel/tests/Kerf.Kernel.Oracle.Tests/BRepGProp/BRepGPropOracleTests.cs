@@ -9,7 +9,7 @@ using Kerf.Topology;
 using Xunit.Abstractions;
 using static Kerf.Engine.Geometry.IsoType;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -62,7 +62,7 @@ public class BRepGPropOracleTests(ITestOutputHelper output)
             }
 
             aShape.P.TShape()!.FreezeGraph();
-            foreach (Twin<N.TopoDS_Shape, Shape> aF in Explore(aShape, ShapeType.Face))
+            foreach (Twin<N.TopoDS_Shape, Shape> aF in Explore(aShape, ShapeKind.Face))
             {
                 CompareFace(anOracle, new(N.TopoDS.Face(aF.N), ShapeCasts.Face(aF.P)), $"scene {aScene}", aCounts);
             }
@@ -403,7 +403,7 @@ public class BRepGPropOracleTests(ITestOutputHelper output)
 
         // the edges, then the sides of the UV rectangle
         var aNE = new N.TopExp_Explorer(theFace.N.Oriented(N.TopAbs_Orientation.TopAbs_FORWARD), N.TopAbs_ShapeEnum.TopAbs_EDGE);
-        var aPE = new Explorer(theFace.P.Oriented(Forward), ShapeType.Edge);
+        var aPE = new Explorer(theFace.P.Oriented(Forward), ShapeKind.Edge);
         for (; aPE.More(); aPE.Next(), aNE.Next())
         {
             theCounts.Edges++;
@@ -504,7 +504,7 @@ public class BRepGPropOracleTests(ITestOutputHelper output)
         }
     }
 
-    private static List<Twin<N.TopoDS_Shape, Shape>> Explore(Twin<N.TopoDS_Shape, Shape> theShape, ShapeType theType)
+    private static List<Twin<N.TopoDS_Shape, Shape>> Explore(Twin<N.TopoDS_Shape, Shape> theShape, ShapeKind theType)
     {
         var aList = new List<Twin<N.TopoDS_Shape, Shape>>();
         var aNE = new N.TopExp_Explorer(theShape.N, TwinShapes.ToNative(theType));
@@ -771,11 +771,11 @@ internal sealed class GPropTwins
     public void AttachQuadMeshes(Twin<N.TopoDS_Shape, Shape> theBox)
     {
         var aNE = new N.TopExp_Explorer(theBox.N, N.TopAbs_ShapeEnum.TopAbs_FACE);
-        for (var aPE = new Explorer(theBox.P, ShapeType.Face); aPE.More(); aPE.Next(), aNE.Next())
+        for (var aPE = new Explorer(theBox.P, ShapeKind.Face); aPE.More(); aPE.Next(), aNE.Next())
         {
             Face aF = ShapeCasts.Face(aPE.Current());
             var aCorners = new List<Point3D>();
-            for (var aW = new Explorer(aF.Oriented(Forward), ShapeType.Edge); aW.More(); aW.Next())
+            for (var aW = new Explorer(aF.Oriented(Forward), ShapeKind.Edge); aW.More(); aW.Next())
             {
                 Exploration.Vertices(ShapeCasts.Edge(aW.Current()), out Vertex aFirst, out _, true);
                 aCorners.Add(Tool.Pnt(aFirst));
@@ -809,7 +809,7 @@ internal sealed class GPropTwins
     {
         Point3D[] aNodes = [Pnt(theOracle, -3, 3), Pnt(theOracle, -3, 3), Pnt(theOracle, -3, 3), Pnt(theOracle, -3, 3)];
         // orient the triangles outwards
-        Vector3D aN = new Vector3D(aNodes[0], aNodes[1]).Crossed(new Vector3D(aNodes[0], aNodes[2]));
+        Vector3D aN = new Vector3D(aNodes[0], aNodes[1]).Cross(new Vector3D(aNodes[0], aNodes[2]));
         if (aN.Dot(new Vector3D(aNodes[0], aNodes[3])) > 0)
         {
             (aNodes[1], aNodes[2]) = (aNodes[2], aNodes[1]);

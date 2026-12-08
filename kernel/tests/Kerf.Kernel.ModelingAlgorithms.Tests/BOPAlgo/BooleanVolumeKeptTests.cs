@@ -31,7 +31,7 @@ public class BooleanVolumeKeptTests
     // placement with a scale or a mirror, the shape as placed
     private static double Fresh(Shape shape)
     {
-        if (shape.Placement.Transformation.ScaleFactor == 1.0 && shape.Orientation is Orientation.Forward or Orientation.Reversed)
+        if (shape.Placement.Transform.ScaleFactor == 1.0 && shape.Orientation is Orientation.Forward or Orientation.Reversed)
         {
             double home = FreshAsPlaced(shape.Located(new Placement()).Oriented(Orientation.Forward));
             return shape.Orientation == Orientation.Reversed ? -home : home;
@@ -108,7 +108,7 @@ public class BooleanVolumeKeptTests
         double home = Fresh(cylinder);
         Shape mirrored = Placed(cylinder, new Transform3D().WithMirror(new Frame3D(new Point3D(5, 0, 0), Direction3D.UnitX)));
         Shape turned = Placed(cylinder, new Transform3D().WithMirror(new Axis3D(new Point3D(0, 1, 0), Direction3D.UnitY)));
-        Assert.Equal(-1.0, mirrored.Placement.Transformation.ScaleFactor);
+        Assert.Equal(-1.0, mirrored.Placement.Transform.ScaleFactor);
         Assert.Equal(Bits(home), Bits(BooleanVolumes.VolumeOf(cylinder)));
         int measured = KeptVolumes.s_measured;
         foreach (Shape placed in new[] { mirrored, mirrored.Reversed(), mirrored, turned })
@@ -119,7 +119,7 @@ public class BooleanVolumeKeptTests
         }
         // Each mirrored placement measured once and kept as placed, as before; a half turn about an axis, which the transform
         // may hold as a motion, reads the home figure
-        Assert.Equal(turned.Placement.Transformation.ScaleFactor == 1.0 ? 2 : 3, KeptVolumes.s_measured - measured);
+        Assert.Equal(turned.Placement.Transform.ScaleFactor == 1.0 ? 2 : 3, KeptVolumes.s_measured - measured);
     }
 
     [Fact]

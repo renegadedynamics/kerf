@@ -39,7 +39,7 @@ public static class DemoCore
         Shape aShape = Brep.Read(new MemoryStream(theBrep)).Value;
         long t1 = Stopwatch.GetTimestamp();
 
-        BoundingBox aBox = aShape.BoundingBox();
+        BoundingBox aBox = aShape.Bounds(optimal: false);
         double aDiagonal = aBox.IsEmpty ? 0.0 : aBox.Size.Magnitude;
         aResult.Deflection = aDiagonal > 1e-6 ? aDiagonal * thePercent / 100 : 1e-3;
 
@@ -62,7 +62,7 @@ public static class DemoCore
             FaceMesh aFace = aMesh.Faces[f];
             int aKind = (int)aFace.Kind;
             // The mesh (nodes and triangles) and the normals apart, to attribute a difference
-            ulong h = Hash(Basis, MemoryMarshal.AsBytes(aFace.Positions.Span));
+            ulong h = Hash(Basis, MemoryMarshal.AsBytes(aFace.NodePositions.Span));
             h = Hash(h, MemoryMarshal.AsBytes(aFace.Triangles.Span));
             aResult.NormalHashes[f] = Hash(Basis, MemoryMarshal.AsBytes(aFace.Normals.Span));
             aResult.FaceHashes[f] = Hash(h, MemoryMarshal.AsBytes(new ReadOnlySpan<int>(in aKind)));
@@ -72,7 +72,7 @@ public static class DemoCore
         {
             EdgePolyline anEdge = aMesh.Edges[e];
             int aKind = (int)anEdge.Kind;
-            ulong h = Hash(Basis, MemoryMarshal.AsBytes(anEdge.Points.Span));
+            ulong h = Hash(Basis, MemoryMarshal.AsBytes(anEdge.Positions.Span));
             aResult.EdgeHashes[e] = Hash(h, MemoryMarshal.AsBytes(new ReadOnlySpan<int>(in aKind)));
         }
         return aResult;

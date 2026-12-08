@@ -22,7 +22,7 @@ public class BooleanVolumeTests
 
     private static Shape Compound(params Shape[] shapes) => Kerf.Topology.Compound.Create(shapes);
 
-    private static Diagnostic? Check(BooleanVolumeRule rule, Shape a, Shape b, Shape result, double fuzzy = 0) =>
+    private static Diagnostic? Check(BooleanKind rule, Shape a, Shape b, Shape result, double fuzzy = 0) =>
         BooleanVolumes.Check(rule, [a], [b], result, fuzzy);
 
     private static void Fires(Diagnostic? error, params string[] says)
@@ -37,81 +37,81 @@ public class BooleanVolumeTests
 
     [Fact]
     public void A_common_larger_than_the_smaller_input_fires_with_the_three_figures() =>
-        Fires(Check(BooleanVolumeRule.Common, Box(10), Box(20), Box(11)),
+        Fires(Check(BooleanKind.Intersect, Box(10), Box(20), Box(11)),
               "a common can't be larger than the smaller input", "1000", "2000", "1100");
 
     [Fact]
     public void A_common_no_larger_than_the_smaller_input_passes()
     {
-        Assert.Null(Check(BooleanVolumeRule.Common, Box(10), Box(20), Box(10)));
-        Assert.Null(Check(BooleanVolumeRule.Common, Box(10), Box(1), Box(1)));
+        Assert.Null(Check(BooleanKind.Intersect, Box(10), Box(20), Box(10)));
+        Assert.Null(Check(BooleanKind.Intersect, Box(10), Box(1), Box(1)));
     }
 
     [Fact]
     public void An_empty_common_of_shapes_apart_or_touching_passes()
     {
-        Assert.Null(Check(BooleanVolumeRule.Common, Box(10), Box(10, at: 100), Compound()));
-        Assert.Null(Check(BooleanVolumeRule.Common, Box(10), Box(10, at: 10), Compound()));
+        Assert.Null(Check(BooleanKind.Intersect, Box(10), Box(10, at: 100), Compound()));
+        Assert.Null(Check(BooleanKind.Intersect, Box(10), Box(10, at: 10), Compound()));
     }
 
     [Fact]
     public void An_empty_common_of_shapes_that_overlap_fires_naming_a_point() =>
-        Fires(Check(BooleanVolumeRule.Common, Box(10), Box(10, at: 5), Compound()), "it's empty", "inside both inputs");
+        Fires(Check(BooleanKind.Intersect, Box(10), Box(10, at: 5), Compound()), "it's empty", "inside both inputs");
 
     [Fact]
     public void An_empty_common_of_shapes_that_overlap_by_less_than_their_tolerances_passes() =>
         // Depth under a thousandth of the size proves nothing
-        Assert.Null(Check(BooleanVolumeRule.Common, Box(10), Box(10, at: 10 - 1e-3), Compound()));
+        Assert.Null(Check(BooleanKind.Intersect, Box(10), Box(10, at: 10 - 1e-3), Compound()));
 
     // Decision 2952: a result as large as one input, or a cut that left nothing, says that input lies inside the other; a point
     // of it outside the other by more than ten times their tolerances proves it doesn't. Boxes 5e-3 apart are inside each
     // other to the rules of volume and to points a thousandth of their size deep (OCCT #1766 has spheres 1e-3 apart)
     [Fact]
     public void A_common_as_large_as_the_object_fires_where_the_object_reaches_past_the_tool() =>
-        Fires(Check(BooleanVolumeRule.Common, Box(10), Box(10, at: 5e-3), Box(10)), "it's as large as the object",
+        Fires(Check(BooleanKind.Intersect, Box(10), Box(10, at: 5e-3), Box(10)), "it's as large as the object",
               "on the object's faces outside the other input", "are on its boundary, not outside it");
 
     [Fact]
     public void A_common_as_large_as_the_tool_fires_where_the_tool_reaches_past_the_object() =>
-        Fires(Check(BooleanVolumeRule.Common, Box(10, at: 5e-3), Box(10), Box(10)), "it's as large as the tool", "the tool's faces");
+        Fires(Check(BooleanKind.Intersect, Box(10, at: 5e-3), Box(10), Box(10)), "it's as large as the tool", "the tool's faces");
 
     [Fact]
     public void An_empty_cut_fires_where_the_object_reaches_past_the_tool() =>
-        Fires(Check(BooleanVolumeRule.Cut, Box(10), Box(10, at: 5e-3), Compound()), "it's empty", "aren't on its boundary");
+        Fires(Check(BooleanKind.Cut, Box(10), Box(10, at: 5e-3), Compound()), "it's empty", "aren't on its boundary");
 
     [Fact]
     public void A_fuse_as_large_as_the_object_fires_where_the_tool_reaches_past_it() =>
-        Fires(Check(BooleanVolumeRule.Fuse, Box(10), Box(10, at: 5e-3), Box(10)), "it's as large as the object", "the tool's faces", "aren't on its boundary");
+        Fires(Check(BooleanKind.Fuse, Box(10), Box(10, at: 5e-3), Box(10)), "it's as large as the object", "the tool's faces", "aren't on its boundary");
 
     [Fact]
     public void Results_of_an_input_inside_the_other_pass()
     {
-        Assert.Null(Check(BooleanVolumeRule.Common, Box(10), Box(20), Box(10)));
-        Assert.Null(Check(BooleanVolumeRule.Cut, Box(10), Box(20), Compound()));
-        Assert.Null(Check(BooleanVolumeRule.Fuse, Box(20), Box(10), Box(20)));
+        Assert.Null(Check(BooleanKind.Intersect, Box(10), Box(20), Box(10)));
+        Assert.Null(Check(BooleanKind.Cut, Box(10), Box(20), Compound()));
+        Assert.Null(Check(BooleanKind.Fuse, Box(20), Box(10), Box(20)));
         Shape inner = Solid.Box(4, 4, 4).Value.Shape.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(3, 3, 3))));
-        Assert.Null(Check(BooleanVolumeRule.Common, inner, Box(10), inner));
-        Assert.Null(Check(BooleanVolumeRule.Cut, inner, Box(10), Compound()));
-        Assert.Null(Check(BooleanVolumeRule.Fuse, Box(10), inner, Box(10)));
+        Assert.Null(Check(BooleanKind.Intersect, inner, Box(10), inner));
+        Assert.Null(Check(BooleanKind.Cut, inner, Box(10), Compound()));
+        Assert.Null(Check(BooleanKind.Fuse, Box(10), inner, Box(10)));
     }
 
     [Fact]
     public void Inputs_apart_by_less_than_ten_times_their_tolerances_pass()
     {
-        Assert.Null(Check(BooleanVolumeRule.Common, Box(10), Box(10, at: 5e-7), Box(10)));
-        Assert.Null(Check(BooleanVolumeRule.Cut, Box(10), Box(10, at: 5e-7), Compound()));
-        Assert.Null(Check(BooleanVolumeRule.Fuse, Box(10), Box(10, at: 5e-7), Box(10)));
+        Assert.Null(Check(BooleanKind.Intersect, Box(10), Box(10, at: 5e-7), Box(10)));
+        Assert.Null(Check(BooleanKind.Cut, Box(10), Box(10, at: 5e-7), Compound()));
+        Assert.Null(Check(BooleanKind.Fuse, Box(10), Box(10, at: 5e-7), Box(10)));
     }
 
     [Fact]
     public void A_cut_that_removed_nothing_fires_if_the_tool_overlaps() =>
-        Fires(Check(BooleanVolumeRule.Cut, Box(10), Box(5), Box(10)), "it removed nothing", "still in the result");
+        Fires(Check(BooleanKind.Cut, Box(10), Box(5), Box(10)), "it removed nothing", "still in the result");
 
     [Fact]
     public void A_cut_that_removed_nothing_passes_if_the_tool_is_apart_or_touching()
     {
-        Assert.Null(Check(BooleanVolumeRule.Cut, Box(10), Box(10, at: 100), Box(10)));
-        Assert.Null(Check(BooleanVolumeRule.Cut, Box(10), Box(10, at: 10), Box(10)));
+        Assert.Null(Check(BooleanKind.Cut, Box(10), Box(10, at: 100), Box(10)));
+        Assert.Null(Check(BooleanKind.Cut, Box(10), Box(10, at: 10), Box(10)));
     }
 
     [Fact]
@@ -124,59 +124,59 @@ public class BooleanVolumeTests
 
     [Fact]
     public void Several_inputs_on_a_side_are_not_held_to_a_point() =>
-        Assert.Null(BooleanVolumes.Check(BooleanVolumeRule.Common, [Box(10)], [Box(10, at: 5), Box(10, at: 100)], Compound()));
+        Assert.Null(BooleanVolumes.Check(BooleanKind.Intersect, [Box(10)], [Box(10, at: 5), Box(10, at: 100)], Compound()));
 
     [Fact]
     public void A_cut_larger_than_its_object_fires() =>
-        Fires(Check(BooleanVolumeRule.Cut, Box(10), Box(5), Box(11)), "a cut can't be larger than its object", "1000", "500", "1100");
+        Fires(Check(BooleanKind.Cut, Box(10), Box(5), Box(11)), "a cut can't be larger than its object", "1000", "500", "1100");
 
     [Fact]
     public void A_cut_removing_more_than_its_tool_fires() =>
-        Fires(Check(BooleanVolumeRule.Cut, Box(10), Box(5), Box(4)), "a cut can't remove more than its tool", "1000", "500", "400");
+        Fires(Check(BooleanKind.Cut, Box(10), Box(5), Box(4)), "a cut can't remove more than its tool", "1000", "500", "400");
 
     [Fact]
     public void An_empty_cut_of_more_than_its_tool_fires() =>
-        Fires(Check(BooleanVolumeRule.Cut, Box(10), Box(5), Compound()), "a cut can't remove more than its tool");
+        Fires(Check(BooleanKind.Cut, Box(10), Box(5), Compound()), "a cut can't remove more than its tool");
 
     [Fact]
     public void A_cut_between_the_bounds_passes()
     {
-        Assert.Null(Check(BooleanVolumeRule.Cut, Box(10), Box(5, at: 5), Box(5)));
-        Assert.Null(Check(BooleanVolumeRule.Cut, Box(10), Box(20), Compound()));
+        Assert.Null(Check(BooleanKind.Cut, Box(10), Box(5, at: 5), Box(5)));
+        Assert.Null(Check(BooleanKind.Cut, Box(10), Box(20), Compound()));
     }
 
     [Fact]
     public void A_fuse_smaller_than_its_largest_input_fires() =>
-        Fires(Check(BooleanVolumeRule.Fuse, Box(10), Box(5), Box(9)), "a fuse can't be smaller than its largest input", "1000", "500", "900");
+        Fires(Check(BooleanKind.Fuse, Box(10), Box(5), Box(9)), "a fuse can't be smaller than its largest input", "1000", "500", "900");
 
     [Fact]
     public void A_fuse_larger_than_its_inputs_together_fires() =>
-        Fires(Check(BooleanVolumeRule.Fuse, Box(10), Box(5), Box(16)), "a fuse can't be larger than its inputs together", "1600");
+        Fires(Check(BooleanKind.Fuse, Box(10), Box(5), Box(16)), "a fuse can't be larger than its inputs together", "1600");
 
     [Fact]
     public void A_fuse_between_the_bounds_passes()
     {
-        Assert.Null(Check(BooleanVolumeRule.Fuse, Box(10), Box(5), Box(10)));
-        Assert.Null(Check(BooleanVolumeRule.Fuse, Box(10), Box(5, at: 9), Box(14)));
+        Assert.Null(Check(BooleanKind.Fuse, Box(10), Box(5), Box(10)));
+        Assert.Null(Check(BooleanKind.Fuse, Box(10), Box(5, at: 9), Box(14)));
     }
 
     [Fact]
     public void A_solid_inside_out_in_the_result_fires_though_the_sum_is_right() =>
         // OCCT #1629: two solids totalling exactly the block's volume, one of them negative
-        Fires(Check(BooleanVolumeRule.Cut, Box(10), Box(1), Compound(Box(11), Box(1, at: 20).Reversed())), "inside out", "-100");
+        Fires(Check(BooleanKind.Cut, Box(10), Box(1), Compound(Box(11), Box(1, at: 20).Reversed())), "inside out", "-100");
 
     [Fact]
     public void Within_the_margin_passes_and_past_it_fires()
     {
         // The margin is a hundredth of a percent of the larger input
-        Assert.Null(Check(BooleanVolumeRule.Common, Box(10), Box(20), Box(10.001)));
-        Fires(Check(BooleanVolumeRule.Common, Box(10), Box(20), Box(10.01)));
+        Assert.Null(Check(BooleanKind.Intersect, Box(10), Box(20), Box(10.001)));
+        Fires(Check(BooleanKind.Intersect, Box(10), Box(20), Box(10.01)));
     }
 
     [Fact]
     public void A_fuzzy_value_widens_the_margin() =>
         // bug25722's kind: a fuse with a fuzzy value bridges a gap, and comes out a little more than its inputs together
-        Assert.Null(Check(BooleanVolumeRule.Fuse, Box(10), Box(10, at: 10), Box(20.01), fuzzy: 1e-3));
+        Assert.Null(Check(BooleanKind.Fuse, Box(10), Box(10, at: 10), Box(20.01), fuzzy: 1e-3));
 
     [Fact]
     public void A_shapes_own_tolerance_widens_the_margin()
@@ -189,8 +189,8 @@ public class BooleanVolumeTests
         Assert.NotEqual(text, looser);
         using var reading = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(looser));
         Shape loose = Brep.Read(reading).Value;
-        Assert.Null(Check(BooleanVolumeRule.Common, loose, Box(20), Box(10.05)));
-        Fires(Check(BooleanVolumeRule.Common, Box(10), Box(20), Box(10.05)));
+        Assert.Null(Check(BooleanKind.Intersect, loose, Box(20), Box(10.05)));
+        Fires(Check(BooleanKind.Intersect, Box(10), Box(20), Box(10.05)));
     }
 
     [Fact]
@@ -206,9 +206,9 @@ public class BooleanVolumeTests
         Assert.NotEqual(text, looser);
         using var reading = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(looser));
         Shape rubbish = Brep.Read(reading).Value;
-        Fires(Check(BooleanVolumeRule.Fuse, Box(30, 30, 30), Box(30, 30, 30, at: 15), rubbish), "a fuse can't be smaller than its largest input");
+        Fires(Check(BooleanKind.Fuse, Box(30, 30, 30), Box(30, 30, 30, at: 15), rubbish), "a fuse can't be smaller than its largest input");
         // and a tolerance still widens the margin as far as half the larger input
-        Assert.Null(Check(BooleanVolumeRule.Fuse, Box(30, 30, 30), Box(30, 30, 30, at: 15), Compound(rubbish, Box(30, 16, 30, at: 100))));
+        Assert.Null(Check(BooleanKind.Fuse, Box(30, 30, 30), Box(30, 30, 30, at: 15), Compound(rubbish, Box(30, 16, 30, at: 100))));
     }
 
     // A result's boundary where its operation can't put it (unit 15AM): a fuse of 3,600 for inputs of 2,000 and 3,000 that share
@@ -217,32 +217,32 @@ public class BooleanVolumeTests
     public void A_fuse_whose_faces_lie_inside_its_inputs_fires_naming_a_point()
     {
         Shape a = Box(20), b = Box(30, at: 10);
-        Fires(Check(BooleanVolumeRule.Fuse, a, b, Box(36, at: 2)), "on the object's faces outside the other input, aren't on its boundary");
-        Assert.Null(Check(BooleanVolumeRule.Fuse, a, b, Box(40)));
-        Assert.Null(Check(BooleanVolumeRule.Fuse, a, b, a.Fuse(b).Value.Shape));
+        Fires(Check(BooleanKind.Fuse, a, b, Box(36, at: 2)), "on the object's faces outside the other input, aren't on its boundary");
+        Assert.Null(Check(BooleanKind.Fuse, a, b, Box(40)));
+        Assert.Null(Check(BooleanKind.Fuse, a, b, a.Fuse(b).Value.Shape));
     }
 
     [Fact]
     public void Inputs_that_are_not_solids_have_no_rule_of_volume()
     {
-        Shape face = Box(10).Explore<Face>().First();
-        Shape shell = Box(10).Explore<Shell>().First();
-        Assert.Null(Check(BooleanVolumeRule.Cut, Box(10), face, Box(11)));
-        Assert.Null(Check(BooleanVolumeRule.Common, Box(10), shell, shell));
-        Assert.Null(Check(BooleanVolumeRule.Fuse, shell, Box(10), Box(1)));
-        Assert.Null(Check(BooleanVolumeRule.Cut, Compound(Box(10), face), Box(1), Box(20)));
+        Shape face = Box(10).SubShapes<Face>().First();
+        Shape shell = Box(10).SubShapes<Shell>().First();
+        Assert.Null(Check(BooleanKind.Cut, Box(10), face, Box(11)));
+        Assert.Null(Check(BooleanKind.Intersect, Box(10), shell, shell));
+        Assert.Null(Check(BooleanKind.Fuse, shell, Box(10), Box(1)));
+        Assert.Null(Check(BooleanKind.Cut, Compound(Box(10), face), Box(1), Box(20)));
     }
 
     [Fact]
     public void A_result_with_more_than_solids_has_no_rule() =>
-        Assert.Null(Check(BooleanVolumeRule.Cut, Box(10), Box(1), Compound(Box(20), Box(1).Explore<Face>().First())));
+        Assert.Null(Check(BooleanKind.Cut, Box(10), Box(1), Compound(Box(20), Box(1).SubShapes<Face>().First())));
 
     [Fact]
     public void An_input_of_no_volume_or_inside_out_has_no_rule()
     {
-        Assert.Null(Check(BooleanVolumeRule.Cut, Box(10).Reversed(), Box(1), Box(20)));
-        Assert.Null(Check(BooleanVolumeRule.Common, Box(10), Compound(), Box(20)));
-        Assert.Null(Check(BooleanVolumeRule.Common, Compound(), Box(10), Box(20)));
+        Assert.Null(Check(BooleanKind.Cut, Box(10).Reversed(), Box(1), Box(20)));
+        Assert.Null(Check(BooleanKind.Intersect, Box(10), Compound(), Box(20)));
+        Assert.Null(Check(BooleanKind.Intersect, Compound(), Box(10), Box(20)));
     }
 
     [Fact]
@@ -250,8 +250,8 @@ public class BooleanVolumeTests
     {
         Face plane = Face.FromPlane(new Plane3D(new Point3D(0, 0, 5), new Direction3D(0, 0, 1))).Value;
         Shape half = Solid.HalfSpace(plane, new Point3D(0, 0, 100)).Value.Shape;
-        Assert.Null(Check(BooleanVolumeRule.Common, Box(10), half, Box(11)));
-        Assert.Null(Check(BooleanVolumeRule.Cut, Box(10), half, Box(11)));
+        Assert.Null(Check(BooleanKind.Intersect, Box(10), half, Box(11)));
+        Assert.Null(Check(BooleanKind.Cut, Box(10), half, Box(11)));
     }
 
     [Fact]
@@ -259,12 +259,12 @@ public class BooleanVolumeTests
     {
         Shape overlapping = Compound(Box(10), Box(10, at: 5));
         // Fused, they make 1500, less than their sum, and more than the largest: that's all that can be said
-        Assert.Null(Check(BooleanVolumeRule.Fuse, overlapping, Box(1), Box(15)));
-        Fires(Check(BooleanVolumeRule.Fuse, overlapping, Box(1), Box(9)), "can't be smaller");
-        Fires(Check(BooleanVolumeRule.Fuse, overlapping, Box(1), Box(25)), "can't be larger");
+        Assert.Null(Check(BooleanKind.Fuse, overlapping, Box(1), Box(15)));
+        Fires(Check(BooleanKind.Fuse, overlapping, Box(1), Box(9)), "can't be smaller");
+        Fires(Check(BooleanKind.Fuse, overlapping, Box(1), Box(25)), "can't be larger");
         // Cut by them, the sum can't be held against the result
-        Assert.Null(Check(BooleanVolumeRule.Cut, overlapping, Box(1), Box(14)));
-        Fires(Check(BooleanVolumeRule.Cut, overlapping, Box(1), Box(8)), "more than its tool");
+        Assert.Null(Check(BooleanKind.Cut, overlapping, Box(1), Box(14)));
+        Fires(Check(BooleanKind.Cut, overlapping, Box(1), Box(8)), "more than its tool");
     }
 
     // The tools overlap, so their sum can't be held against the result; the cut as made, the object less x below 15, passes.
@@ -275,9 +275,9 @@ public class BooleanVolumeTests
     {
         Shape[] tools = [Box(10), Box(10, at: 5)];
         Shape made = BooleanOperations.Cut([Box(20)], tools, new BooleanOptions { CheckResult = false }).Value.Shape;
-        Assert.Null(BooleanVolumes.Check(BooleanVolumeRule.Cut, [Box(20)], tools, made));
-        Fires(BooleanVolumes.Check(BooleanVolumeRule.Cut, [Box(20)], tools, Box(5)), "aren't on its boundary");
-        Fires(BooleanVolumes.Check(BooleanVolumeRule.Cut, [Box(20)], tools, Box(21)), "larger than its object");
+        Assert.Null(BooleanVolumes.Check(BooleanKind.Cut, [Box(20)], tools, made));
+        Fires(BooleanVolumes.Check(BooleanKind.Cut, [Box(20)], tools, Box(5)), "aren't on its boundary");
+        Fires(BooleanVolumes.Check(BooleanKind.Cut, [Box(20)], tools, Box(21)), "larger than its object");
     }
 
     [Fact]
@@ -285,9 +285,9 @@ public class BooleanVolumeTests
     {
         // A box with a face out: valid to read, not to measure
         Shape box = Box(10);
-        Shell open = Shell.Create(box.Explore<Face>().Skip(1));
+        Shell open = Shell.Create(box.SubShapes<Face>().Skip(1));
         Shape solid = Solid.FromShells([open], checkResult: false).Value;
-        Assert.Null(Check(BooleanVolumeRule.Common, solid, Box(20), Box(19)));
+        Assert.Null(Check(BooleanKind.Intersect, solid, Box(20), Box(19)));
     }
 
     [Fact]
@@ -296,7 +296,7 @@ public class BooleanVolumeTests
         Shape a = Box(10), inside = Box(1, 1, 1), apart = Box(10, at: 100), touching = Box(10, at: 10), same = Box(10);
         foreach (Shape b in new[] { inside, apart, touching, same, Box(10, at: 5) })
         {
-            Assert.True(a.Common(b).IsSuccess);
+            Assert.True(a.Intersect(b).IsSuccess);
             Assert.True(a.Cut(b).IsSuccess);
             Assert.True(a.Fuse(b).IsSuccess);
             Assert.True(b.Cut(a).IsSuccess);
@@ -306,7 +306,7 @@ public class BooleanVolumeTests
     // Both inputs' whole volume, with points inside both: what a notch's fuse gave at 3e-12, and native at 31 of 89 steps
     [Fact]
     public void A_fuse_as_large_as_its_inputs_with_points_in_both_fires() =>
-        Fires(Check(BooleanVolumeRule.Fuse, Box(10), Box(10, at: 5), Compound(Box(10), Box(10, at: 5))),
+        Fires(Check(BooleanKind.Fuse, Box(10), Box(10, at: 5), Compound(Box(10), Box(10, at: 5))),
               "The fuse's result is wrong", "inside both");
 
     [Fact]
@@ -317,8 +317,8 @@ public class BooleanVolumeTests
         Shape pin = Solid.Box(1, 1, 10).Value.Shape.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(50, 50, 99.5))));
         Assert.True(block.Fuse(pin).IsSuccess);
         // Apart, or touching, nothing overlaps
-        Assert.Null(Check(BooleanVolumeRule.Fuse, Box(10), Box(10, at: 20), Compound(Box(10), Box(10, at: 20))));
-        Assert.Null(Check(BooleanVolumeRule.Fuse, Box(10), Box(10, at: 10), Compound(Box(10), Box(10, at: 10))));
+        Assert.Null(Check(BooleanKind.Fuse, Box(10), Box(10, at: 20), Compound(Box(10), Box(10, at: 20))));
+        Assert.Null(Check(BooleanKind.Fuse, Box(10), Box(10, at: 10), Compound(Box(10), Box(10, at: 10))));
     }
 
     // Axes that nearly cross, in the end plane of a cylinder (decision 1885). Each offset here gave a Cut that removed nothing, a
@@ -345,16 +345,16 @@ public class BooleanVolumeTests
             .Transformed(Transform3D.Translation(new Vector3D(offset, -10, 10))).Value.Shape;
         double whole = Math.PI * 25 * 10, length = Math.PI * 25 * 20, half = 16.0 / 3 * 125 / 2;
         Assert.Equal(whole - half, cylinder.Cut(tool).Value.Shape.IntegrateVolume(), 0.2);
-        Assert.Equal(half, cylinder.Common(tool).Value.Shape.IntegrateVolume(), 0.2);
+        Assert.Equal(half, cylinder.Intersect(tool).Value.Shape.IntegrateVolume(), 0.2);
         Assert.Equal(whole + length - half, cylinder.Fuse(tool).Value.Shape.IntegrateVolume(), 0.2);
     }
 
     [Fact]
     public void An_operation_with_CheckResult_off_leaves_the_rules_out()
     {
-        Result<Built<Shape>> plain = Box(10).Cut(Box(5), new BooleanOptions { CheckResult = false });
+        Result<ShapeWithHistory<Shape>> plain = Box(10).Cut(Box(5), new BooleanOptions { CheckResult = false });
         Assert.True(plain.IsSuccess);
-        Assert.Null(Check(BooleanVolumeRule.Cut, Box(10), Box(5), plain.Value.Shape));
+        Assert.Null(Check(BooleanKind.Cut, Box(10), Box(5), plain.Value.Shape));
     }
 
     // A square in the plane z = 5, with its corners at (x0, 0) and (x1, 10)
@@ -371,29 +371,29 @@ public class BooleanVolumeTests
         Shape box = Box(10), slice = Square(0, 20), inside = Square(0, 10), outside = Square(10, 20);
 
         // What's right passes
-        Assert.Null(Check(BooleanVolumeRule.Common, slice, box, inside));
-        Assert.Null(Check(BooleanVolumeRule.Common, box, slice, inside));
-        Assert.Null(Check(BooleanVolumeRule.Cut, slice, box, outside));
+        Assert.Null(Check(BooleanKind.Intersect, slice, box, inside));
+        Assert.Null(Check(BooleanKind.Intersect, box, slice, inside));
+        Assert.Null(Check(BooleanKind.Cut, slice, box, outside));
 
         // Keeping what's outside, or losing what's inside
-        Fires(Check(BooleanVolumeRule.Common, slice, box, slice), "isn't the part of its faces inside the solid");
-        Fires(Check(BooleanVolumeRule.Common, box, slice, outside), "isn't the part of its faces inside the solid");
-        Fires(Check(BooleanVolumeRule.Common, slice, box, Square(0, 5)), "isn't the part of its faces inside the solid");
+        Fires(Check(BooleanKind.Intersect, slice, box, slice), "isn't the part of its faces inside the solid");
+        Fires(Check(BooleanKind.Intersect, box, slice, outside), "isn't the part of its faces inside the solid");
+        Fires(Check(BooleanKind.Intersect, slice, box, Square(0, 5)), "isn't the part of its faces inside the solid");
         // Keeping what's inside, or losing what's outside
-        Fires(Check(BooleanVolumeRule.Cut, slice, box, slice), "isn't the part of its faces outside the solid");
-        Fires(Check(BooleanVolumeRule.Cut, slice, box, Square(15, 20)), "isn't the part of its faces outside the solid");
+        Fires(Check(BooleanKind.Cut, slice, box, slice), "isn't the part of its faces outside the solid");
+        Fires(Check(BooleanKind.Cut, slice, box, Square(15, 20)), "isn't the part of its faces outside the solid");
 
         // A slip of a thousandth of the solid's size is left to tolerance: it can't prove anything
-        Assert.Null(Check(BooleanVolumeRule.Common, slice, box, Square(0, 10.0001)));
+        Assert.Null(Check(BooleanKind.Intersect, slice, box, Square(0, 10.0001)));
 
         // A real one, each way
-        Assert.Equal(100, slice.Common(box).Value.Shape.IntegrateArea(), 1e-6);
+        Assert.Equal(100, slice.Intersect(box).Value.Shape.IntegrateArea(), 1e-6);
         Assert.Equal(100, slice.Cut(box).Value.Shape.IntegrateArea(), 1e-6);
-        Assert.Equal(100, box.Common(slice).Value.Shape.IntegrateArea(), 1e-6);
+        Assert.Equal(100, box.Intersect(slice).Value.Shape.IntegrateArea(), 1e-6);
 
         // A cut of a solid by a face isn't looked at, and neither is a fuse
-        Assert.Null(Check(BooleanVolumeRule.Cut, box, slice, box));
-        Assert.Null(Check(BooleanVolumeRule.Fuse, slice, box, slice));
+        Assert.Null(Check(BooleanKind.Cut, box, slice, box));
+        Assert.Null(Check(BooleanKind.Fuse, slice, box, slice));
     }
 
     [Fact]
@@ -409,8 +409,8 @@ public class BooleanVolumeTests
         double ring = 0;
         foreach (Edge edge in section.AllEdges())
         {
-            BoundingBox box = edge.BoundingBox();
-            if (Math.Max(Math.Abs(box.Min.X), Math.Abs(box.Max.X)) < 70 && Math.Max(Math.Abs(box.Min.Y), Math.Abs(box.Max.Y)) < 70)
+            BoundingBox box = edge.Bounds(optimal: false);
+            if (Math.Max(Math.Abs(box.Minimum.X), Math.Abs(box.Maximum.X)) < 70 && Math.Max(Math.Abs(box.Minimum.Y), Math.Abs(box.Maximum.Y)) < 70)
             {
                 ring += edge.IntegrateLength();
             }
@@ -426,7 +426,7 @@ public class BooleanVolumeTests
         Shape cutter = Brep.Read(new MemoryStream(Fixtures.Bytes("cap-cutter"))).Value;
         var precise = new MassOptions { Tolerance = 1e-6 };
 
-        Shape cut = junction.Cut(cutter).Value.Shape, common = junction.Common(cutter).Value.Shape;
+        Shape cut = junction.Cut(cutter).Value.Shape, common = junction.Intersect(cutter).Value.Shape;
         Assert.Equal(5, cut.AllFaces().Length);
         // What's cut away and what's left make up the object
         double whole = junction.IntegrateVolume(precise);
@@ -463,7 +463,7 @@ public class BooleanVolumeTests
     public void A_cut_of_equal_radius_nearly_crossing_is_right_read_through_the_vertex_that_covers_its_gaps()
     {
         (Shape cylinder, Shape tool, double common) = Crossing(0.1, -2e-7, 0.5);
-        Result<Built<Shape>> cut = cylinder.Cut(tool);
+        Result<ShapeWithHistory<Shape>> cut = cylinder.Cut(tool);
         Assert.True(cut.IsSuccess);
         double expected = Math.PI * 0.1 * 0.1 * 0.2 - common;
         Assert.Equal(expected, cut.Value.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }), 1e-6 * expected);
@@ -497,7 +497,7 @@ public class BooleanVolumeTests
         double one = Math.PI * 500 * 500 * 1000;
         Shape cut = cylinder.Cut(tool).Value.Shape;
         Assert.Equal(one - common, cut.IntegrateVolume(), 1e-6 * one);
-        Shape both = cylinder.Common(tool).Value.Shape;
+        Shape both = cylinder.Intersect(tool).Value.Shape;
         Assert.Equal(common, both.IntegrateVolume(), 1e-6 * one);
         Shape fused = cylinder.Fuse(tool).Value.Shape;
         Assert.Equal(3 * one - common, fused.IntegrateVolume(), 1e-6 * one);
@@ -516,7 +516,7 @@ public class BooleanVolumeTests
         double one = Math.PI * 5000 * 5000 * 10000;
         Shape cut = cylinder.Cut(tool).Value.Shape;
         Assert.Equal(one - common, cut.IntegrateVolume(), 1e-6 * one);
-        Shape both = cylinder.Common(tool).Value.Shape;
+        Shape both = cylinder.Intersect(tool).Value.Shape;
         Assert.Equal(common, both.IntegrateVolume(), 1e-6 * one);
         Shape fused = cylinder.Fuse(tool).Value.Shape;
         Assert.Equal(3 * one - common, fused.IntegrateVolume(), 1e-6 * one);
@@ -533,7 +533,7 @@ public class BooleanVolumeTests
     {
         (Shape cylinder, Shape tool, double common) = Crossing(5000, offset, 1.0);
         double one = Math.PI * 5000 * 5000 * 10000;
-        Shape both = cylinder.Common(tool).Value.Shape;
+        Shape both = cylinder.Intersect(tool).Value.Shape;
         Assert.Equal(common, both.IntegrateVolume(), 1e-6 * one);
         Assert.All(both.AllEdges(), static edge => Assert.True(edge.Tolerance < 0.1, $"an edge's tolerance {edge.Tolerance}"));
         Shape cut = cylinder.Cut(tool).Value.Shape;
@@ -562,8 +562,8 @@ public class BooleanVolumeTests
         double one = Math.PI * radius * radius * 2 * radius;
         var precise = new MassOptions { Tolerance = 1e-9 };
         Assert.Equal(one - common, cylinder.Cut(tool).Value.Shape.IntegrateVolume(precise), 1e-8 * one);
-        Assert.Equal(common, cylinder.Common(tool).Value.Shape.IntegrateVolume(precise), 1e-8 * one);
-        Assert.Equal(3 * one - common, cylinder.Fuse(tool, new BooleanOptions { FuzzyValue = 1e-6 }).Value.Shape.IntegrateVolume(precise), 1e-8 * one);
+        Assert.Equal(common, cylinder.Intersect(tool).Value.Shape.IntegrateVolume(precise), 1e-8 * one);
+        Assert.Equal(3 * one - common, cylinder.Fuse(tool, new BooleanOptions { FuzzyTolerance = 1e-6 }).Value.Shape.IntegrateVolume(precise), 1e-8 * one);
     }
 
     // Radius 5000 at the end plane, 1e-11 inside the touch, which is 11 units in the last place of the radius: the end circle and
@@ -579,8 +579,8 @@ public class BooleanVolumeTests
         double one = Math.PI * 5000 * 5000 * 10000;
         var precise = new MassOptions { Tolerance = 1e-9 };
         Assert.Equal(one - common, cylinder.Cut(tool).Value.Shape.IntegrateVolume(precise), 1e-8 * one);
-        Assert.Equal(common, cylinder.Common(tool).Value.Shape.IntegrateVolume(precise), 1e-8 * one);
-        Assert.Equal(3 * one - common, cylinder.Fuse(tool, new BooleanOptions { FuzzyValue = 1e-6 }).Value.Shape.IntegrateVolume(precise), 1e-8 * one);
+        Assert.Equal(common, cylinder.Intersect(tool).Value.Shape.IntegrateVolume(precise), 1e-8 * one);
+        Assert.Equal(3 * one - common, cylinder.Fuse(tool, new BooleanOptions { FuzzyTolerance = 1e-6 }).Value.Shape.IntegrateVolume(precise), 1e-8 * one);
     }
 
     // Radius 5000 at the end plane, 3e-10 off: the Boolean fuses the cylinders without their common part, valid, 16.5% out and
@@ -594,9 +594,9 @@ public class BooleanVolumeTests
     public void A_fuse_that_lost_the_inputs_common_part_inside_the_rules_is_proved_wrong_and_now_made_right()
     {
         Shape cylinder = Fixtures.Named("cylinders-lost-common-a"), tool = Fixtures.Named("cylinders-lost-common-b");
-        Fires(Check(BooleanVolumeRule.Fuse, cylinder, tool, Fixtures.Named("cylinders-lost-common-fuse")), "The fuse's result is wrong", "should be in it and aren't");
-        Result<Built<Shape>> fused = cylinder.Fuse(tool);
-        Assert.DoesNotContain(fused.Diagnostics, static d => d.Code == BooleanOperations.BuiltWithFuzzyValue);
+        Fires(Check(BooleanKind.Fuse, cylinder, tool, Fixtures.Named("cylinders-lost-common-fuse")), "The fuse's result is wrong", "should be in it and aren't");
+        Result<ShapeWithHistory<Shape>> fused = cylinder.Fuse(tool);
+        Assert.DoesNotContain(fused.Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithFuzzyTolerance);
         // The cylinders less their common part, 2.0228612e12, where the exact fuse was 16.5% short
         Assert.Equal(1, fused.Value.Shape.IntegrateVolume() / 2.022861157e12, 1e-6);
     }
@@ -615,9 +615,9 @@ public class BooleanVolumeTests
     {
         Shape cylinder = Fixtures.Named("cylinders-open-common-a"), tool = Fixtures.Named("cylinders-open-common-b");
         Shape made = Fixtures.Named("cylinders-open-common-result");
-        Assert.Null(Check(BooleanVolumeRule.Common, cylinder, tool, made));
+        Assert.Null(Check(BooleanKind.Intersect, cylinder, tool, made));
         Assert.Equal(1, made.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }) / 333333333332.6, 1e-7);
-        Shape both = cylinder.Common(tool).Value.Shape;
+        Shape both = cylinder.Intersect(tool).Value.Shape;
         // The common part from the geometry, 333333333332.6
         Assert.Equal(1, both.IntegrateVolume(new MassOptions { Tolerance = 1e-6 }) / 333333333332.6, 1e-6);
     }
@@ -631,11 +631,11 @@ public class BooleanVolumeTests
     public void A_fuse_whose_faces_are_open_inside_its_vertices_is_right_read_through_them()
     {
         Shape a = Fixtures.Named("fuse-open-faces-a"), b = Fixtures.Named("fuse-open-faces-b");
-        Result<Built<Shape>> fused = a.Fuse(b);
+        Result<ShapeWithHistory<Shape>> fused = a.Fuse(b);
         Assert.True(fused.IsSuccess);
         Assert.Equal(11, fused.Value.Shape.AllFaces().Length);
         var precise = new MassOptions { Tolerance = 1e-9 };
-        double parts = a.Cut(b).Value.Shape.IntegrateVolume(precise) + b.Cut(a).Value.Shape.IntegrateVolume(precise) + a.Common(b).Value.Shape.IntegrateVolume(precise);
+        double parts = a.Cut(b).Value.Shape.IntegrateVolume(precise) + b.Cut(a).Value.Shape.IntegrateVolume(precise) + a.Intersect(b).Value.Shape.IntegrateVolume(precise);
         Assert.Equal(1, fused.Value.Shape.IntegrateVolume(precise) / parts, 1e-6);
     }
 
@@ -648,10 +648,10 @@ public class BooleanVolumeTests
     public void A_cut_that_removes_nothing_of_a_tool_partly_inside_fails_carrying_it()
     {
         Shape solid = Fixtures.Named("cone-cut-nothing-a"), tool = Fixtures.Named("cone-cut-nothing-b");
-        Result<Built<Shape>> cut = solid.Cut(tool);
+        Result<ShapeWithHistory<Shape>> cut = solid.Cut(tool);
         Assert.False(cut.IsSuccess);
         Assert.Contains(cut.Diagnostics, static d => d.Code == DiagnosticCode.InvalidResult && d.Message.Contains("on the tool's face inside the object, aren't on its boundary", StringComparison.Ordinal));
-        Assert.True(cut.TryGetInvalid(out Built<Shape>? made));
+        Assert.True(cut.TryGetInvalid(out ShapeWithHistory<Shape>? made));
         Assert.Equal(1, made.Shape.IntegrateVolume() / solid.IntegrateVolume(), 1e-9);
     }
 

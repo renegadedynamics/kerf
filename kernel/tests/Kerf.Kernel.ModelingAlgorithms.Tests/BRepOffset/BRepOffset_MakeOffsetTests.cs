@@ -17,7 +17,7 @@ using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Offsets.Error;
 using static Kerf.Engine.Offsets.OffsetMode;
 using static Kerf.Geometry.JoinKind;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -27,7 +27,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class BRepOffset_MakeOffsetTests
 {
-    internal static List<Shape> SubShapes(in Shape theShape, ShapeType theType)
+    internal static List<Shape> SubShapes(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -67,8 +67,8 @@ public class BRepOffset_MakeOffsetTests
         Assert.True(anAlgo.IsDone, anAlgo.Error().ToString());
         Shape aResult = anAlgo.Shape();
         Assert.True(AllFrozen(aResult));
-        Assert.Equal(ShapeType.Solid, aResult.Type);
-        Assert.Equal(26, SubShapes(aResult, ShapeType.Face).Count);
+        Assert.Equal(ShapeKind.Solid, aResult.Type);
+        Assert.Equal(26, SubShapes(aResult, ShapeKind.Face).Count);
         double a = 10, b = 20, c = 30, r = 1;
         double anExpected = a * b * c + 2 * (a * b + b * c + c * a) * r + Math.PI * r * r * (a + b + c)
                             + 4.0 / 3.0 * Math.PI * r * r * r;
@@ -89,7 +89,7 @@ public class BRepOffset_MakeOffsetTests
         aSnap.AssertUnchanged(aBox);
         Assert.True(anAlgo.IsDone, anAlgo.Error().ToString());
         Shape aResult = anAlgo.Shape();
-        Assert.Equal(6, SubShapes(aResult, ShapeType.Face).Count);
+        Assert.Equal(6, SubShapes(aResult, ShapeKind.Face).Count);
         Assert.Equal(12.0 * 22.0 * 32.0, Volume(aResult), 6);
     }
 
@@ -98,7 +98,7 @@ public class BRepOffset_MakeOffsetTests
     {
         Shape aBox = new MakeBox(10, 20, 30).Shape();
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aBox);
-        Shape aTop = SubShapes(aBox, ShapeType.Face)[5];
+        Shape aTop = SubShapes(aBox, ShapeKind.Face)[5];
 
         var anAlgo = new MakeThickSolid();
         var aClosing = new NCollection_List<Shape>();
@@ -109,18 +109,18 @@ public class BRepOffset_MakeOffsetTests
         Assert.True(anAlgo.IsDone);
         Shape aResult = anAlgo.Shape();
         Assert.True(AllFrozen(aResult));
-        Assert.Equal(ShapeType.Solid, aResult.Type);
+        Assert.Equal(ShapeKind.Solid, aResult.Type);
         Assert.True(new Analyzer(aResult).IsValid());
         Assert.Equal(10.0 * 20.0 * 30.0 - 8.0 * 18.0 * 29.0, Volume(aResult), 3);
 
         // the result holds the caller's own faces where the algorithm left them unchanged: the bottom face; the four
         // side faces share edges with the closing face, whose edges get new vertices (changed copies)
-        List<Shape> aResultFaces = SubShapes(aResult, ShapeType.Face);
-        int aKept = SubShapes(aBox, ShapeType.Face).Count(f => aResultFaces.Any(r => r.IsSame(f)));
+        List<Shape> aResultFaces = SubShapes(aResult, ShapeKind.Face);
+        int aKept = SubShapes(aBox, ShapeKind.Face).Count(f => aResultFaces.Any(r => r.IsSame(f)));
         Assert.Equal(1, aKept);
         // the history answers for the caller's sub-shapes, with frozen shapes of the result
         Assert.True(anAlgo.IsDeleted(aTop) || anAlgo.Modified(aTop).Count > 0);
-        foreach (Shape aF in SubShapes(aBox, ShapeType.Face))
+        foreach (Shape aF in SubShapes(aBox, ShapeKind.Face))
         {
             foreach (Shape aG in anAlgo.Generated(aF).Concat(anAlgo.Modified(aF)))
             {
@@ -138,9 +138,9 @@ public class BRepOffset_MakeOffsetTests
     public void Mode_and_self_intersection_change_nothing()
     {
         Shape aBox = new MakeBox(10, 20, 30).Shape();
-        Shape aFace = SubShapes(aBox, ShapeType.Face)[0];
+        Shape aFace = SubShapes(aBox, ShapeKind.Face)[0];
         var aClosing = new NCollection_List<Shape>();
-        aClosing.Append(SubShapes(aBox, ShapeType.Face)[5]);
+        aClosing.Append(SubShapes(aBox, ShapeKind.Face)[5]);
         foreach (Func<global::Kerf.Engine.Offsets.OffsetMode, bool, Shape> aMake in new Func<global::Kerf.Engine.Offsets.OffsetMode, bool, Shape>[]
         {
             (theMode, theSelfInter) => OffsetOf(aBox, 1.0, theMode, theSelfInter, thickening: false),
@@ -173,7 +173,7 @@ public class BRepOffset_MakeOffsetTests
 
         static string Text(Shape theShape)
         {
-            Assert.False(theShape.IsNull);
+            Assert.False(theShape.IsDefault);
             using var aWriter = new StringWriter();
             BrepTools.Write(theShape, aWriter);
             return aWriter.ToString();
@@ -184,7 +184,7 @@ public class BRepOffset_MakeOffsetTests
     public void Thicken_AFrozenFace_KeepsTheCallersFace_AndItsHistory()
     {
         Shape aBox = new MakeBox(10, 20, 30).Shape();
-        Shape aFace = SubShapes(aBox, ShapeType.Face)[0];
+        Shape aFace = SubShapes(aBox, ShapeKind.Face)[0];
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aBox);
 
         var anAlgo = new MakeOffset();
@@ -195,7 +195,7 @@ public class BRepOffset_MakeOffsetTests
         Assert.True(anAlgo.IsDone, anAlgo.Error().ToString());
         Shape aResult = anAlgo.Shape();
         Assert.True(AllFrozen(aResult));
-        Assert.Equal(ShapeType.Solid, aResult.Type);
+        Assert.Equal(ShapeKind.Solid, aResult.Type);
         var anArea = new Properties();
         MassPropertiesBuilder.SurfaceProperties(aFace, anArea);
         Assert.Equal(anArea.Mass() * 2.0, Math.Abs(Volume(aResult)), 6);
@@ -203,7 +203,7 @@ public class BRepOffset_MakeOffsetTests
         Assert.Single(anAlgo.Generated(aFace));
         // the thickened face's edges get pcurves on the walls: changed copies, so the caller's edges are not in the
         // result, but they are not deleted either (OCCT keeps its own, changed in place)
-        foreach (Shape anE in SubShapes(aFace, ShapeType.Edge))
+        foreach (Shape anE in SubShapes(aFace, ShapeKind.Edge))
         {
             Assert.False(anAlgo.IsDeleted(anE));
         }
@@ -222,7 +222,7 @@ public class BRepOffset_MakeOffsetTests
         anAlgo.MakeOffsetShape();
         Assert.True(anAlgo.IsDone);
         Assert.Equal(Math.PI * 16 * 8, Volume(anAlgo.Shape()), 4);
-        Assert.Equal(26, SubShapes(aFirst, ShapeType.Face).Count);
+        Assert.Equal(26, SubShapes(aFirst, ShapeKind.Face).Count);
         Assert.True(anAlgo.InitShape().IsSame(aCyl));
     }
 
@@ -230,7 +230,7 @@ public class BRepOffset_MakeOffsetTests
     public void ClosingFaces_AndImages_AnswerForTheCallersShapes()
     {
         Shape aBox = new MakeBox(10, 20, 30).Shape();
-        Face aTop = ShapeCasts.Face(SubShapes(aBox, ShapeType.Face)[5]);
+        Face aTop = ShapeCasts.Face(SubShapes(aBox, ShapeKind.Face)[5]);
         var anAlgo = new MakeOffset();
         anAlgo.Initialize(aBox, -1.0, 1.0e-7, global::Kerf.Engine.Offsets.OffsetMode.Skin, false, false, Arc);
         anAlgo.AddFace(aTop);
@@ -238,7 +238,7 @@ public class BRepOffset_MakeOffsetTests
         Assert.True(anAlgo.IsDone);
         Assert.True(anAlgo.ClosingFaces().Contains(aTop));
         ShapeImage anImage = anAlgo.OffsetFacesFromShapes();
-        foreach (Shape aF in SubShapes(aBox, ShapeType.Face))
+        foreach (Shape aF in SubShapes(aBox, ShapeKind.Face))
         {
             Assert.True(anImage.HasImage(aF));
             foreach (Shape anIm in anImage.Image(aF))
@@ -259,7 +259,7 @@ public class BRepOffset_MakeOffsetTests
         anAlgo.MakeOffsetShape();
         Assert.False(anAlgo.IsDone);
         Assert.Equal(Error.NullOffset, anAlgo.Error());
-        Assert.True(anAlgo.Shape().IsNull);
+        Assert.True(anAlgo.Shape().IsDefault);
     }
 
     [Theory]
@@ -302,16 +302,16 @@ public class BRepOffset_MakeOffsetTests
         Assert.True(BrepTools.Read(out Shape aShape, aFile));
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aShape);
         var aClosing = new NCollection_List<Shape>();
-        aClosing.Append(SubShapes(aShape, ShapeType.Face)[5]); // a_6
+        aClosing.Append(SubShapes(aShape, ShapeKind.Face)[5]); // a_6
         var anAlgo = new MakeThickSolid();
         anAlgo.MakeThickSolidByJoin(aShape, aClosing, -1.0, 1.0e-7);
         aSnap.AssertUnchanged(aShape);
         Assert.True(anAlgo.IsDone);
         Shape aResult = anAlgo.Shape();
         Assert.True(AllFrozen(aResult));
-        Assert.Equal(7, SubShapes(aResult, ShapeType.Face).Count);
-        Assert.Single(SubShapes(aResult, ShapeType.Shell));
-        Assert.Equal(15, SubShapes(aResult, ShapeType.Edge).Count);
+        Assert.Equal(7, SubShapes(aResult, ShapeKind.Face).Count);
+        Assert.Single(SubShapes(aResult, ShapeKind.Shell));
+        Assert.Equal(15, SubShapes(aResult, ShapeKind.Edge).Count);
         var aProps = new Properties();
         MassPropertiesBuilder.SurfaceProperties(aResult, aProps);
         Assert.Equal(1185.03, aProps.Mass(), 2);

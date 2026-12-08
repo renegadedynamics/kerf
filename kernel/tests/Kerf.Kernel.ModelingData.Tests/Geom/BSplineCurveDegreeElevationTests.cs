@@ -54,7 +54,7 @@ public class BSplineCurveDegreeElevationTests
             BSplineCurve3D aCurve = aRational ? new BSplineCurve3D(aPoles, aWeights, aKnots, aMults, aDeg, true)
                                               : new BSplineCurve3D(aPoles, aKnots, aMults, aDeg, true);
             int aNewDeg = Math.Min(BSplineCurve3D.MaxDegree, aDeg + aR.Next(1, 4));
-            BSplineCurve3D aRaised = aCurve.DegreeIncreased(aNewDeg);
+            BSplineCurve3D aRaised = aCurve.WithDegree(aNewDeg);
             Assert.Equal(aNewDeg, aRaised.Degree);
             Assert.True(aRaised.IsPeriodic);
             double aF = aCurve.FirstParameter, aL = aCurve.LastParameter;
@@ -90,7 +90,7 @@ public class BSplineCurveDegreeElevationTests
                 aPoles[i] = new Point2D(Value(aR), Value(aR));
             }
             BSplineCurve2D aCurve = new(aPoles, aKnots, aMults, aDeg, true);
-            BSplineCurve2D aRaised = aCurve.DegreeIncreased(aDeg + aR.Next(1, 4));
+            BSplineCurve2D aRaised = aCurve.WithDegree(aDeg + aR.Next(1, 4));
             double aF = aCurve.FirstParameter, aL = aCurve.LastParameter;
             for (int i = 0; i <= 40; i++)
             {
@@ -109,7 +109,7 @@ public class BSplineCurveDegreeElevationTests
         NCollection_Array1<double> aKnots = NCollection_Array1<double>.From([0.0, 1.0, 2.0, 3.0, 4.0, 5.0]);
         NCollection_Array1<int> aMults = NCollection_Array1<int>.From([1, 1, 2, 1, 1, 1]);
         BSplineCurve3D aCurve = new(aPoles, aKnots, aMults, 2, true);
-        BSplineCurve3D aRaised = aCurve.DegreeIncreased(3);
+        BSplineCurve3D aRaised = aCurve.WithDegree(3);
         for (int i = 0; i <= 64; i++)
         {
             double u = 5.0 * i / 64;

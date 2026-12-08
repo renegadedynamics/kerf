@@ -3,7 +3,7 @@
 using Kerf.Engine.Booleans.Data;
 using Kerf.Engine.Intersection.Tools;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BOPDS;
 
@@ -13,13 +13,13 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BOPDS;
 /// </summary>
 public class BOPDS_IteratorTests
 {
-    private static readonly (ShapeType, ShapeType)[] theTypes =
+    private static readonly (ShapeKind, ShapeKind)[] theTypes =
     [
-        (ShapeType.Vertex, ShapeType.Vertex), (ShapeType.Vertex, ShapeType.Edge), (ShapeType.Edge, ShapeType.Edge),
-        (ShapeType.Vertex, ShapeType.Face), (ShapeType.Edge, ShapeType.Face), (ShapeType.Face, ShapeType.Face),
+        (ShapeKind.Vertex, ShapeKind.Vertex), (ShapeKind.Vertex, ShapeKind.Edge), (ShapeKind.Edge, ShapeKind.Edge),
+        (ShapeKind.Vertex, ShapeKind.Face), (ShapeKind.Edge, ShapeKind.Face), (ShapeKind.Face, ShapeKind.Face),
     ];
 
-    private static List<(int, int)> Pairs(DataIterator theIt, ShapeType theT1, ShapeType theT2)
+    private static List<(int, int)> Pairs(DataIterator theIt, ShapeKind theT1, ShapeKind theT2)
     {
         List<(int, int)> aPairs = [];
         for (theIt.Initialize(theT1, theT2); theIt.More(); theIt.Next())
@@ -31,7 +31,7 @@ public class BOPDS_IteratorTests
         return aPairs;
     }
 
-    private static Dictionary<(ShapeType, ShapeType), List<(int, int)>> AllPairs(DataIterator theIt) =>
+    private static Dictionary<(ShapeKind, ShapeKind), List<(int, int)>> AllPairs(DataIterator theIt) =>
         theTypes.ToDictionary(t => t, t => Pairs(theIt, t.Item1, t.Item2));
 
     [Fact]
@@ -44,12 +44,12 @@ public class BOPDS_IteratorTests
         anIt.Prepare();
 
         var anAll = AllPairs(anIt);
-        foreach (((ShapeType aT1, ShapeType aT2), List<(int, int)> aPairs) in anAll)
+        foreach (((ShapeKind aT1, ShapeKind aT2), List<(int, int)> aPairs) in anAll)
         {
             foreach ((int n1, int n2) in aPairs)
             {
                 // Value gives the shape of the higher type index (vertex 7 > edge 6 > face 4) first
-                ShapeType aType1 = aDS.ShapeInfo(n1).ShapeType(), aType2 = aDS.ShapeInfo(n2).ShapeType();
+                ShapeKind aType1 = aDS.ShapeInfo(n1).ShapeType(), aType2 = aDS.ShapeInfo(n2).ShapeType();
                 Assert.True((int)aType1 >= (int)aType2);
                 Assert.Equal(DataTools.TypeToInteger(aT1, aT2), DataTools.TypeToInteger(aType1, aType2));
                 Assert.NotEqual(aDS.Rank(n1), aDS.Rank(n2));
@@ -57,7 +57,7 @@ public class BOPDS_IteratorTests
             }
         }
         // the face/face pairs: each face of one box against the faces of the other it reaches
-        List<(int, int)> aFF = anAll[(ShapeType.Face, ShapeType.Face)];
+        List<(int, int)> aFF = anAll[(ShapeKind.Face, ShapeKind.Face)];
         Assert.NotEmpty(aFF);
         // sorted: by the smaller index, then the larger
         List<(int, int)> anOrdered = [.. aFF.Select(p => (Math.Min(p.Item1, p.Item2), Math.Max(p.Item1, p.Item2)))];
@@ -65,7 +65,7 @@ public class BOPDS_IteratorTests
         Assert.Equal(Math.Max(1, aFF.Count / 2), Math.Max(1, anIt.BlockLength()));
 
         // Initializing a type with no index (wire/face) gives nothing
-        anIt.Initialize(ShapeType.Wire, ShapeType.Face);
+        anIt.Initialize(ShapeKind.Wire, ShapeKind.Face);
         Assert.False(anIt.More());
         Assert.Equal(0, anIt.ExpectedLength());
     }
@@ -82,7 +82,7 @@ public class BOPDS_IteratorTests
         // without a data structure Prepare does nothing
         DataIterator anEmpty = new();
         anEmpty.Prepare();
-        anEmpty.Initialize(ShapeType.Face, ShapeType.Face);
+        anEmpty.Initialize(ShapeKind.Face, ShapeKind.Face);
         Assert.False(anEmpty.More());
     }
 
@@ -95,7 +95,7 @@ public class BOPDS_IteratorTests
         anIt.SetDS(aDS);
         anIt.Prepare();
         var aWithout = AllPairs(anIt);
-        Assert.NotEmpty(aWithout[(ShapeType.Face, ShapeType.Face)]);
+        Assert.NotEmpty(aWithout[(ShapeKind.Face, ShapeKind.Face)]);
 
         // the boxes are axis-aligned: the oriented boxes filter nothing more out
         IntersectionContext aContext = new();
@@ -116,13 +116,13 @@ public class BOPDS_IteratorTests
         NCollection_IntMap anIndices = new();
         for (int i = 0; i < aDS.SourceShapeCount; ++i)
         {
-            if (aDS.ShapeInfo(i).ShapeType() == ShapeType.Vertex)
+            if (aDS.ShapeInfo(i).ShapeType() == ShapeKind.Vertex)
             {
                 anIndices.Add(i);
             }
         }
 
-        Dictionary<(ShapeType, ShapeType), List<(int, int)>> Run(bool theParallel)
+        Dictionary<(ShapeKind, ShapeKind), List<(int, int)>> Run(bool theParallel)
         {
             DataIterator anIt = new();
             anIt.SetDS(aDS);
@@ -133,14 +133,14 @@ public class BOPDS_IteratorTests
             return AllPairs(anIt);
         }
 
-        Dictionary<(ShapeType, ShapeType), List<(int, int)>> aSerial;
+        Dictionary<(ShapeKind, ShapeKind), List<(int, int)>> aSerial;
         using (global::Kerf.Engine.Foundation.OsdParallel.ForceSerialScope())
         {
             aSerial = Run(false);
         }
-        Assert.NotEmpty(aSerial[(ShapeType.Vertex, ShapeType.Face)]);
+        Assert.NotEmpty(aSerial[(ShapeKind.Vertex, ShapeKind.Face)]);
         // the extra lists hold V/V, V/E, V/F only; E/E is kept but never filled
-        Assert.Empty(aSerial[(ShapeType.Edge, ShapeType.Edge)]);
+        Assert.Empty(aSerial[(ShapeKind.Edge, ShapeKind.Edge)]);
 
         foreach (int aDegree in new[] { 1, 2, 4, 8 })
         {
@@ -168,21 +168,21 @@ public class BOPDS_IteratorTests
         anIt.Prepare();
         var anAll = AllPairs(anIt);
         // adjacent faces touch along their common edge
-        Assert.Equal(12, anAll[(ShapeType.Face, ShapeType.Face)].Count);
-        foreach ((int n1, int n2) in anAll[(ShapeType.Edge, ShapeType.Face)])
+        Assert.Equal(12, anAll[(ShapeKind.Face, ShapeKind.Face)].Count);
+        foreach ((int n1, int n2) in anAll[(ShapeKind.Edge, ShapeKind.Face)])
         {
             Assert.False(aDS.ShapeInfo(n2).HasSubShape(n1));
         }
         // adjacent edges touch at their common vertex; the vertices are apart
-        Assert.NotEmpty(anAll[(ShapeType.Edge, ShapeType.Edge)]);
-        Assert.Empty(anAll[(ShapeType.Vertex, ShapeType.Vertex)]);
+        Assert.NotEmpty(anAll[(ShapeKind.Edge, ShapeKind.Edge)]);
+        Assert.Empty(anAll[(ShapeKind.Vertex, ShapeKind.Vertex)]);
 
         anIt.UpdateByLevelOfCheck(2);
         var aLevel2 = AllPairs(anIt);
-        Assert.Equal(anAll[(ShapeType.Edge, ShapeType.Edge)], aLevel2[(ShapeType.Edge, ShapeType.Edge)]);
-        Assert.Empty(aLevel2[(ShapeType.Face, ShapeType.Face)]);
+        Assert.Equal(anAll[(ShapeKind.Edge, ShapeKind.Edge)], aLevel2[(ShapeKind.Edge, ShapeKind.Edge)]);
+        Assert.Empty(aLevel2[(ShapeKind.Face, ShapeKind.Face)]);
         anIt.UpdateByLevelOfCheck(1);
-        Assert.Empty(Pairs(anIt, ShapeType.Edge, ShapeType.Edge));
+        Assert.Empty(Pairs(anIt, ShapeKind.Edge, ShapeKind.Edge));
     }
 
     [Fact]
@@ -192,7 +192,7 @@ public class BOPDS_IteratorTests
         NCollection_List<int> aFaces1 = new(), aFaces2 = new();
         for (int i = 0; i < aDS.SourceShapeCount; ++i)
         {
-            if (aDS.ShapeInfo(i).ShapeType() == ShapeType.Face)
+            if (aDS.ShapeInfo(i).ShapeType() == ShapeKind.Face)
             {
                 (aDS.Rank(i) == 0 ? aFaces1 : aFaces2).Append(i);
             }
@@ -217,7 +217,7 @@ public class BOPDS_IteratorTests
         DataIterator anIt = new();
         anIt.SetDS(aDS);
         anIt.Prepare();
-        List<(int, int)> aFF = Pairs(anIt, ShapeType.Face, ShapeType.Face);
+        List<(int, int)> aFF = Pairs(anIt, ShapeKind.Face, ShapeKind.Face);
         Assert.Equal(aFF.Select(p => (Math.Min(p.Item1, p.Item2), Math.Max(p.Item1, p.Item2))),
                      aPairs.Select(p => (Math.Min(p.Item1, p.Item2), Math.Max(p.Item1, p.Item2))));
 

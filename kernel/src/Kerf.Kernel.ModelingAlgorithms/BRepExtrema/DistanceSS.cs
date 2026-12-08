@@ -328,13 +328,13 @@ internal sealed class DistanceSS
     {
         bIsInfinit = false;
 
-        ShapeType type1 = s1.Type;
-        ShapeType type2 = s2.Type;
+        ShapeKind type1 = s1.Type;
+        ShapeKind type2 = s2.Type;
 
         Edge e;
         Face f;
 
-        if (type1 == ShapeType.Edge && type2 == ShapeType.Face)
+        if (type1 == ShapeKind.Edge && type2 == ShapeKind.Face)
         {
             e = ShapeCasts.Edge(s1);
             if (Tool.Degenerated(e))
@@ -343,7 +343,7 @@ internal sealed class DistanceSS
             }
             f = ShapeCasts.Face(s2);
         }
-        else if (type2 == ShapeType.Edge && type1 == ShapeType.Face)
+        else if (type2 == ShapeKind.Edge && type1 == ShapeKind.Face)
         {
             e = ShapeCasts.Edge(s2);
             if (Tool.Degenerated(e))
@@ -740,24 +740,24 @@ internal sealed class DistanceSS
 
         switch (s1.Type)
         {
-            case ShapeType.Vertex:
+            case ShapeKind.Vertex:
             {
                 Vertex v1 = ShapeCasts.Vertex(s1);
                 switch (s2.Type)
                 {
-                    case ShapeType.Vertex:
+                    case ShapeKind.Vertex:
                     {
                         Vertex v2 = ShapeCasts.Vertex(s2);
                         Perform(v1, v2, _seqSolShape1, _seqSolShape2);
                         break;
                     }
-                    case ShapeType.Edge:
+                    case ShapeKind.Edge:
                     {
                         Edge e2 = ShapeCasts.Edge(s2);
                         Perform(v1, e2, _seqSolShape1, _seqSolShape2);
                         break;
                     }
-                    case ShapeType.Face:
+                    case ShapeKind.Face:
                     {
                         Face f2 = ShapeCasts.Face(s2);
                         Perform(v1, f2, _seqSolShape1, _seqSolShape2);
@@ -768,18 +768,18 @@ internal sealed class DistanceSS
                 }
                 break;
             }
-            case ShapeType.Edge:
+            case ShapeKind.Edge:
             {
                 Edge e1 = ShapeCasts.Edge(s1);
                 switch (s2.Type)
                 {
-                    case ShapeType.Vertex:
+                    case ShapeKind.Vertex:
                     {
                         Vertex v2 = ShapeCasts.Vertex(s2);
                         Perform(v2, e1, _seqSolShape2, _seqSolShape1);
                         break;
                     }
-                    case ShapeType.Edge:
+                    case ShapeKind.Edge:
                     {
                         Edge e2 = ShapeCasts.Edge(s2);
                         var trimEdge = new Edge();
@@ -798,7 +798,7 @@ internal sealed class DistanceSS
                         SearchPair(e1, e2, _seqSolShape1, _seqSolShape2);
                         break;
                     }
-                    case ShapeType.Face:
+                    case ShapeKind.Face:
                     {
                         Face f2 = ShapeCasts.Face(s2);
                         var trimFace = new Face();
@@ -816,18 +816,18 @@ internal sealed class DistanceSS
                 }
                 break;
             }
-            case ShapeType.Face:
+            case ShapeKind.Face:
             {
                 Face f1 = ShapeCasts.Face(s1);
                 switch (s2.Type)
                 {
-                    case ShapeType.Vertex:
+                    case ShapeKind.Vertex:
                     {
                         Vertex v2 = ShapeCasts.Vertex(s2);
                         Perform(v2, f1, _seqSolShape2, _seqSolShape1);
                         break;
                     }
-                    case ShapeType.Edge:
+                    case ShapeKind.Edge:
                     {
                         Edge e2 = ShapeCasts.Edge(s2);
                         var trimFace = new Face();
@@ -840,7 +840,7 @@ internal sealed class DistanceSS
                         SearchPair(e2, f1, _seqSolShape2, _seqSolShape1);
                         break;
                     }
-                    case ShapeType.Face:
+                    case ShapeKind.Face:
                     {
                         Face f2 = ShapeCasts.Face(s2);
                         Perform(f1, f2, _seqSolShape1, _seqSolShape2);
@@ -1152,7 +1152,7 @@ internal sealed class DistanceSS
             seqSolShape2.Append(Solution(found.Distance, b, s2));
         }
 
-        static SolutionElem Solution(double distance, PairNearest.Foot foot, in Shape shape) => shape.Type == ShapeType.Edge
+        static SolutionElem Solution(double distance, PairNearest.Foot foot, in Shape shape) => shape.Type == ShapeKind.Edge
             ? new SolutionElem(distance, foot.Point, SupportType.IsOnEdge, ShapeCasts.Edge(shape), foot.U)
             : new SolutionElem(distance, foot.Point, SupportType.IsInFace, ShapeCasts.Face(shape), foot.U, foot.V);
     }

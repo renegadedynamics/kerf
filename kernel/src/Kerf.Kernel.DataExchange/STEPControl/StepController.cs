@@ -457,7 +457,7 @@ internal class StepController : Controller
         if (aModel.InternalParameters.WriteNonmanifold)
         {
             RemoveLocations remLoc = new RemoveLocations();
-            remLoc.SetRemoveLevel(ShapeType.Compound);
+            remLoc.SetRemoveLevel(ShapeKind.Compound);
             remLoc.Remove(aShape);
             aShape = remLoc.GetResult();
             modifedMap = remLoc.GetModifiedShapesMap();

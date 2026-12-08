@@ -125,7 +125,7 @@ public class TransferTests
         Assert.Equal("(void)", b4.ResultTypeName());
 
         // GetTypedResult searches the chain
-        Transient? aRes = null;
+        ITransient? aRes = null;
         Assert.True(SimpleBinderOfTransient.GetTypedResult(b3, typeof(Transient), ref aRes) == false);
         Assert.True(SimpleBinderOfTransient.GetTypedResult(b1, typeof(TCollection_HAsciiString), ref aRes));
         Assert.Equal("x", ((TCollection_HAsciiString)aRes!).ToCString());
@@ -197,7 +197,7 @@ public class TransferTests
         Assert.IsType<VoidBinder>(aVoid);
         Assert.Same(aVoid, TP.FindElseBind(B));
         Assert.Null(TP.FindTransient(B));
-        Transient? aVal = null;
+        ITransient? aVal = null;
         Assert.True(TP.FindTypedTransient(A, typeof(TCollection_HAsciiString), ref aVal));
         Assert.Null(TP.Check(F));
 
@@ -601,7 +601,7 @@ public class TransferTests
         Assert.Equal(0.0, m.RealAttribute("i"));
         Assert.True(m.GetStringAttribute("s", out string s) && s == "text");
         Assert.Equal("", m.StringAttribute("i"));
-        Assert.True(m.GetAttribute("t", typeof(ToyEntity), out Transient? t) && t == B);
+        Assert.True(m.GetAttribute("t", typeof(ToyEntity), out ITransient? t) && t == B);
         Assert.False(m.GetAttribute("t", typeof(IntVal), out t));
         Assert.Null(t);
 

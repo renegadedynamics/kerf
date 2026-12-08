@@ -84,8 +84,8 @@ public class GridLocations : LocationList
         : base(MoveToExisting(Make(xSpacing, ySpacing, xCount, yCount, Expand(align), out var size, out var min)))
     {
         (XSpacing, YSpacing, XCount, YCount, Align) = (xSpacing, ySpacing, xCount, yCount, Expand(align));
-        (Size, Min) = (size, min);
-        Max = Min + Size;
+        (Size, Minimum) = (size, min);
+        Maximum = Minimum + Size;
     }
 
     /// <summary>The horizontal spacing.</summary>
@@ -107,10 +107,10 @@ public class GridLocations : LocationList
     public Vector3D Size { get; }
 
     /// <summary>The grid's bottom left corner.</summary>
-    public Point3D Min { get; }
+    public Point3D Minimum { get; }
 
     /// <summary>The grid's top right corner.</summary>
-    public Point3D Max { get; }
+    public Point3D Maximum { get; }
 
     internal static Alignment Expand(Alignment? align) =>
         align is { } a ? (a.Count == 1 ? new Alignment(a[0]!.Value, a[0]!.Value) : a) : new Alignment(Kerf.Modeling.Align.Center, Kerf.Modeling.Align.Center);
@@ -154,7 +154,7 @@ public class PolarLocations : LocationList
         var step = count == 1 ? 0.0 : angularRange / (count - (endpoint ? 1 : 0));
         var locations = new List<Location>();
         for (int i = 0; i < count; i++)
-            locations.Add(new Location(new Vector3D(radius, 0, 0).Rotate(Axis.Z, startAngle + step * i).ToPoint(), new Vector3D(0, 0, 1),
+            locations.Add(new Location(new Vector3D(radius, 0, 0).Rotated(Axis.Z, startAngle + step * i).ToPoint(), new Vector3D(0, 0, 1),
                                        rotate ? step * i + startAngle : 0));
         return locations;
     }
@@ -165,15 +165,15 @@ public class HexLocations : LocationList
 {
     /// <summary>
     /// A hex array of <paramref name="xCount"/> × <paramref name="yCount"/> locations. <paramref name="radius"/> is the
-    /// apothem (the inscribed radius), or with <paramref name="majorRadius"/> the radius to the hexagons' vertices; for an
+    /// apothem (the inscribed radius), or with <paramref name="radiusToCorners"/> the radius to the hexagons' vertices; for an
     /// array of circles use the circle's radius plus half the spacing.
     /// </summary>
     /// <exception cref="ArgumentException">A spacing or count isn't positive.</exception>
-    public HexLocations(double radius, int xCount, int yCount, bool majorRadius = false, Alignment? align = null)
-        : base(MoveToExisting(Make(radius, xCount, yCount, majorRadius, GridLocations.Expand(align), out var diagonal, out var apothem)))
+    public HexLocations(double radius, int xCount, int yCount, bool radiusToCorners = false, Alignment? align = null)
+        : base(MoveToExisting(Make(radius, xCount, yCount, radiusToCorners, GridLocations.Expand(align), out var diagonal, out var apothem)))
     {
-        (Radius, XCount, YCount, MajorRadius, Align, Diagonal, Apothem) =
-            (radius, xCount, yCount, majorRadius, GridLocations.Expand(align), diagonal, apothem);
+        (Radius, XCount, YCount, IsRadiusToCorners, Align, Diagonal, Apothem) =
+            (radius, xCount, yCount, radiusToCorners, GridLocations.Expand(align), diagonal, apothem);
     }
 
     /// <summary>The radius as given.</summary>
@@ -192,7 +192,7 @@ public class HexLocations : LocationList
     public int YCount { get; }
 
     /// <summary>Whether <see cref="Radius"/> is the major radius.</summary>
-    public bool MajorRadius { get; }
+    public bool IsRadiusToCorners { get; }
 
     /// <summary>The alignment of the array.</summary>
     public Alignment Align { get; }

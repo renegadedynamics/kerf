@@ -404,7 +404,7 @@ internal static partial class GeomLib
         {
             aCurve.D0(parameters[ii], out point1);
             aReferenceCurve.D0(parameters[ii], out point2);
-            local_distance_squared = point1.SquareDistanceTo(point2);
+            local_distance_squared = point1.DistanceSquaredTo(point2);
             max_squared = Max(max_squared, local_distance_squared);
         }
         if (max_squared > 0.0e0)
@@ -444,7 +444,7 @@ internal static partial class GeomLib
         {
             aCurve.D0(parameters[ii], out point1);
             aReferenceCurve.D0(parameters[ii], out point2);
-            local_distance_squared = point1.SquareDistanceTo(point2);
+            local_distance_squared = point1.DistanceSquaredTo(point2);
 
             if (local_distance_squared > tolerance_squared)
             {
@@ -454,7 +454,7 @@ internal static partial class GeomLib
                 {
                     other_parameter = a_projector.Point().Parameter();
                     aReferenceCurve.D0(other_parameter, out point2);
-                    local_distance_squared = point1.SquareDistanceTo(point2);
+                    local_distance_squared = point1.DistanceSquaredTo(point2);
                 }
                 else
                 {
@@ -504,7 +504,7 @@ internal static partial class GeomLib
             double offset = co.Offset;
             Curve2D cBasis2d = co.BasisCurve;
             Curve3D cc = global::Kerf.Engine.Geometry.Library.GeomLib.To3d(position, cBasis2d);
-            curve3d = new OffsetCurve3D(cc, offset, position.Direction);
+            curve3d = new OffsetCurve3D(cc, offset, position.ZDirection);
         }
         else if (curve2d.GetType() == typeof(BezierCurve2D))
         {
@@ -701,7 +701,7 @@ internal static partial class GeomLib
 
                 LineCurve2D l = (LineCurve2D)curve.Copy();
                 Line2D lin = l.Line;
-                Point2D p = lin.Location;
+                Point2D p = lin.Origin;
                 Point2D pp = l.Value(10.0); // arbitrary point
                 p = p.WithXY(gTrsf.Transformed(p.XY()));
                 pp = pp.WithXY(gTrsf.Transformed(pp.XY()));
@@ -717,7 +717,7 @@ internal static partial class GeomLib
                 // is the curve whose poles are the transforms of the base curve's poles.
 
                 BezierCurve2D c = (BezierCurve2D)curve.Copy();
-                int nbPoles = c.PoleCount;
+                int nbPoles = c.ControlPointCount;
                 NCollection_Array1<Point2D> poles = new(c.InternalPoles());
                 for (int i = 1; i <= nbPoles; i++)
                 {
@@ -732,7 +732,7 @@ internal static partial class GeomLib
                 // See comment for Bezier curves above.
 
                 BSplineCurve2D c = (BSplineCurve2D)curve.Copy();
-                int nbPoles = c.PoleCount;
+                int nbPoles = c.ControlPointCount;
                 NCollection_Array1<Point2D> poles = new(c.InternalPoles());
                 for (int i = 1; i <= nbPoles; i++)
                 {
@@ -806,9 +806,9 @@ internal static partial class GeomLib
                 Transform2D trsf = new();
                 newCurvePtr = (Curve2D)curvePtr.Copy();
                 CircleCurve2D circ = (CircleCurve2D)newCurvePtr;
-                Point2D p = circ.Location;
+                Point2D p = circ.Origin;
                 double dU;
-                if (circ.Circle.IsDirect)
+                if (circ.Circle.IsCounterclockwise)
                 {
                     dU = firstOnCurve - requestedFirst;
                 }
@@ -1012,7 +1012,7 @@ internal static partial class GeomLib
             if (p is not null)
             {
                 // compute the 3d curve
-                Frame3D axes = p.Position.Frame;
+                Frame3D axes = p.CoordinateSystem.Frame;
                 CurveAdaptor2D geom2d_curve = geom_adaptor_curve_ptr;
                 newCurvePtr = global::Kerf.Engine.Geometry.Library.GeomLib.To3d(axes, geom2d_curve.Curve()!);
                 return;
@@ -1184,12 +1184,12 @@ internal static partial class GeomLib
             def.InsertKnot(aIn.Knot(ii), aIn.Multiplicity(ii));
         }
 
-        if (def.PoleCount != aIn.PoleCount)
+        if (def.ControlPointCount != aIn.ControlPointCount)
         {
             throw new ConstructionErrorException("Inconsistent poles's number");
         }
 
-        for (ii = 1; ii <= def.PoleCount; ii++)
+        for (ii = 1; ii <= def.ControlPointCount; ii++)
         {
             p = aIn.Pole(ii);
             p = new Point3D(p.XYZ() + def.Pole(ii).XYZ());
@@ -1532,14 +1532,14 @@ internal static partial class GeomLib
             if (inU)
             {
                 cdeg = bs.UDegree;
-                nbP = bs.UPoleCount;
-                cdim = bs.VPoleCount * gap;
+                nbP = bs.UControlPointCount;
+                cdim = bs.VControlPointCount * gap;
             }
             else
             {
                 cdeg = bs.VDegree;
-                nbP = bs.VPoleCount;
-                cdim = bs.UPoleCount * gap;
+                nbP = bs.VControlPointCount;
+                cdim = bs.UControlPointCount * gap;
             }
 
             //  the flat knots
@@ -1571,7 +1571,7 @@ internal static partial class GeomLib
             {
                 for (ii = 1, ipole = 1; ii <= nbP; ii++)
                 {
-                    for (jj = 1; jj <= bs.VPoleCount; jj++)
+                    for (jj = 1; jj <= bs.VControlPointCount; jj++)
                     {
                         poles.SetValue(ipole, bs.Pole(ii, jj).X);
                         poles.SetValue(ipole + 1, bs.Pole(ii, jj).Y);
@@ -1588,7 +1588,7 @@ internal static partial class GeomLib
             {
                 for (jj = 1, ipole = 1; jj <= nbP; jj++)
                 {
-                    for (ii = 1; ii <= bs.UPoleCount; ii++)
+                    for (ii = 1; ii <= bs.UControlPointCount; ii++)
                     {
                         poles.SetValue(ipole, bs.Pole(ii, jj).X);
                         poles.SetValue(ipole + 1, bs.Pole(ii, jj).Y);
@@ -1780,11 +1780,11 @@ internal static partial class GeomLib
             if (inU)
             {
                 nu = nbPoles;
-                nv = bs.VPoleCount;
+                nv = bs.VControlPointCount;
             }
             else
             {
-                nu = bs.UPoleCount;
+                nu = bs.UControlPointCount;
                 nv = nbPoles;
             }
 
@@ -2094,25 +2094,25 @@ internal static partial class GeomLib
         }
         else
         {
-            lambda = (bSurf.Weight(1, 1) / bSurf.Weight(bSurf.UPoleCount, 1));
-            for (i = 1; i <= bSurf.VPoleCount; i++)
+            lambda = (bSurf.Weight(1, 1) / bSurf.Weight(bSurf.UControlPointCount, 1));
+            for (i = 1; i <= bSurf.VControlPointCount; i++)
             { //test of the proportionnality of the denominator on the boundaries
-                if ((bSurf.Weight(1, i) / (lambda * bSurf.Weight(bSurf.UPoleCount, i))
+                if ((bSurf.Weight(1, i) / (lambda * bSurf.Weight(bSurf.UControlPointCount, i))
                      < (1 - global::Kerf.Engine.Foundation.Precision.Confusion()))
-                    || (bSurf.Weight(1, i) / (lambda * bSurf.Weight(bSurf.UPoleCount, i))
+                    || (bSurf.Weight(1, i) / (lambda * bSurf.Weight(bSurf.UControlPointCount, i))
                         > (1 + global::Kerf.Engine.Foundation.Precision.Confusion())))
                 {
                     return false;
                 }
             }
             i = 1;
-            while ((alreadyTreated) && (i <= bSurf.VPoleCount))
+            while ((alreadyTreated) && (i <= bSurf.VControlPointCount))
             { // tests if the surface has already been treated
                 if (((bSurf.Weight(1, i) / (bSurf.Weight(2, i))) < (1 - global::Kerf.Engine.Foundation.Precision.Confusion()))
                     || ((bSurf.Weight(1, i) / (bSurf.Weight(2, i))) > (1 + global::Kerf.Engine.Foundation.Precision.Confusion()))
-                    || ((bSurf.Weight(bSurf.UPoleCount - 1, i) / (bSurf.Weight(bSurf.UPoleCount, i)))
+                    || ((bSurf.Weight(bSurf.UControlPointCount - 1, i) / (bSurf.Weight(bSurf.UControlPointCount, i)))
                         < (1 - global::Kerf.Engine.Foundation.Precision.Confusion()))
-                    || ((bSurf.Weight(bSurf.UPoleCount - 1, i) / (bSurf.Weight(bSurf.UPoleCount, i)))
+                    || ((bSurf.Weight(bSurf.UControlPointCount - 1, i) / (bSurf.Weight(bSurf.UControlPointCount, i)))
                         > (1 + global::Kerf.Engine.Foundation.Precision.Confusion())))
                 {
                     alreadyTreated = false;
@@ -2424,8 +2424,8 @@ internal static partial class GeomLib
         global::Kerf.Engine.Geometry.Splines.BSplCLib.Reparametrize(0.0, 1.0, BSurf_u_knots);
         bSurf.SetUKnots(BSurf_u_knots); // reparametrisation of the surface
         BSplineCurve3D bCurve;
-        NCollection_Array1<double> bCurveWeights = new(1, bSurf.UPoleCount);
-        NCollection_Array1<Point3D> bCurvePoles = new(1, bSurf.UPoleCount);
+        NCollection_Array1<double> bCurveWeights = new(1, bSurf.UControlPointCount);
+        NCollection_Array1<Point3D> bCurvePoles = new(1, bSurf.UControlPointCount);
 
         // OCCT: when the surface can't be treated, it is left reparametrised to [0, 1]: the knots are restored only
         // after FunctionMultiply (occt-issues.md).
@@ -2433,11 +2433,11 @@ internal static partial class GeomLib
         {
             NCollection_Array1<double> bCurveKnots = bSurf.InternalUKnots();
             NCollection_Array1<int> bCurveMults = bSurf.InternalUMultiplicities();
-            for (i = 1; i <= bSurf.VPoleCount; i++)
+            for (i = 1; i <= bSurf.VControlPointCount; i++)
             { // loop on each pole function
                 x = 1.0;
                 y = 0.0;
-                for (j = 1; j <= bSurf.UPoleCount; j++)
+                for (j = 1; j <= bSurf.UControlPointCount; j++)
                 {
                     bCurveWeights[j] = bSurf.Weight(j, i);
                     bCurvePoles[j] = bSurf.Pole(j, i);
@@ -2543,11 +2543,11 @@ internal static partial class GeomLib
         Point3D dummyPnt;
         surf.D1(uv.X, uv.Y, out dummyPnt, out du, out dv);
 
-        double mdu = du.SquareMagnitude, mdv = dv.SquareMagnitude;
+        double mdu = du.MagnitudeSquared, mdv = dv.MagnitudeSquared;
         if (mdu >= tol2 && mdv >= tol2)
         {
             Vector3D aNorm = du ^ dv;
-            double magn = aNorm.SquareMagnitude;
+            double magn = aNorm.MagnitudeSquared;
             if (magn < tol2)
             {
                 return 3;
@@ -2607,7 +2607,7 @@ internal static partial class GeomLib
 
             surf.D1(uv.X, uv.Y + sign * step, out dummyPnt, out du, out dv);
             Vector3D Norm = du ^ dv;
-            if (Norm.SquareMagnitude < eps)
+            if (Norm.MagnitudeSquared < eps)
             {
                 double sign1 = -1.0;
                 if ((umax - uv.X) > (uv.X - umin))
@@ -2617,7 +2617,7 @@ internal static partial class GeomLib
                 surf.D1(uv.X + sign1 * step, uv.Y + sign * step, out dummyPnt, out du, out dv);
                 Norm = du ^ dv;
             }
-            if (Norm.SquareMagnitude >= eps && Norm.Dot(new Vector3D(normal)) < 0.0)
+            if (Norm.MagnitudeSquared >= eps && Norm.Dot(new Vector3D(normal)) < 0.0)
             {
                 normal = normal.Reversed();
             }
@@ -2633,7 +2633,7 @@ internal static partial class GeomLib
 
             surf.D1(uv.X + sign * step, uv.Y, out dummyPnt, out du, out dv);
             Vector3D Norm = du ^ dv;
-            if (Norm.SquareMagnitude < eps)
+            if (Norm.MagnitudeSquared < eps)
             {
                 double sign1 = -1.0;
                 if ((vmax - uv.Y) > (uv.Y - vmin))
@@ -2644,7 +2644,7 @@ internal static partial class GeomLib
                 surf.D1(uv.X + sign * step, uv.Y + sign1 * step, out dummyPnt, out du, out dv);
                 Norm = du ^ dv;
             }
-            if (Norm.SquareMagnitude >= eps && Norm.Dot(new Vector3D(normal)) < 0.0)
+            if (Norm.MagnitudeSquared >= eps && Norm.Dot(new Vector3D(normal)) < 0.0)
             {
                 normal = normal.Reversed();
             }
@@ -2707,7 +2707,7 @@ internal static partial class GeomLib
                 }
                 Point3D p1 = gas.Value(u1, v1);
                 Point3D p2 = gas.Value(u2, v1);
-                isUClosed = p1.SquareDistanceTo(p2) <= tol2;
+                isUClosed = p1.DistanceSquaredTo(p2) <= tol2;
                 return;
             }
             case SurfaceKind.Cone:
@@ -2719,7 +2719,7 @@ internal static partial class GeomLib
                     Point3D apex = cone.Apex;
                     Point3D P1 = gas.Value(u1, v1);
                     Point3D P2 = gas.Value(u1, v2);
-                    if (P2.SquareDistanceTo(apex) > P1.SquareDistanceTo(apex))
+                    if (P2.DistanceSquaredTo(apex) > P1.DistanceSquaredTo(apex))
                     {
                         v1 = v2;
                     }
@@ -2730,7 +2730,7 @@ internal static partial class GeomLib
                 }
                 Point3D p1 = gas.Value(u1, v1);
                 Point3D p2 = gas.Value(u2, v1);
-                isUClosed = p1.SquareDistanceTo(p2) <= tol2;
+                isUClosed = p1.DistanceSquaredTo(p2) <= tol2;
                 return;
             }
             case SurfaceKind.Sphere:
@@ -2749,7 +2749,7 @@ internal static partial class GeomLib
                 }
                 Point3D p1 = gas.Value(u1, v1);
                 Point3D p2 = gas.Value(u2, v1);
-                isUClosed = p1.SquareDistanceTo(p2) <= tol2;
+                isUClosed = p1.DistanceSquaredTo(p2) <= tol2;
                 return;
             }
             case SurfaceKind.Torus:
@@ -2816,7 +2816,7 @@ internal static partial class GeomLib
                     t = (i == nbp - 1 ? v2 : v1 + i * dt);
                     Point3D p1 = gas.Value(u1, t);
                     Point3D p2 = gas.Value(u2, t);
-                    if (p1.SquareDistanceTo(p2) > tol2)
+                    if (p1.DistanceSquaredTo(p2) > tol2)
                     {
                         isUClosed = false;
                         break;
@@ -2838,7 +2838,7 @@ internal static partial class GeomLib
                     t = (i == nbp - 1 ? u2 : u1 + i * dt);
                     Point3D p1 = gas.Value(t, v1);
                     Point3D p2 = gas.Value(t, v2);
-                    if (p1.SquareDistanceTo(p2) > tol2)
+                    if (p1.DistanceSquaredTo(p2) > tol2)
                     {
                         isVClosed = false;
                         break;
@@ -2864,8 +2864,8 @@ internal static partial class GeomLib
                                      double u2,
                                      double tol)
     {
-        Curve3D? cuf = s.UIso(u1);
-        Curve3D? cul = s.UIso(u2);
+        Curve3D? cuf = s.UIsoCurve(u1);
+        Curve3D? cul = s.UIsoCurve(u2);
         if (cuf is null || cul is null)
         {
             return false;
@@ -2891,8 +2891,8 @@ internal static partial class GeomLib
                                      double v2,
                                      double tol)
     {
-        Curve3D? cvf = s.VIso(v1);
-        Curve3D? cvl = s.VIso(v2);
+        Curve3D? cvf = s.VIsoCurve(v1);
+        Curve3D? cvl = s.VIsoCurve(v2);
         if (cvf is null || cvl is null)
         {
             return false;
@@ -2915,8 +2915,8 @@ internal static partial class GeomLib
                                    double u2,
                                    double tol)
     {
-        Curve3D? cuf = s.UIso(u1);
-        Curve3D? cul = s.UIso(u2);
+        Curve3D? cuf = s.UIsoCurve(u1);
+        Curve3D? cul = s.UIsoCurve(u2);
         if (cuf is null || cul is null)
         {
             return false;
@@ -2938,8 +2938,8 @@ internal static partial class GeomLib
                                    double v2,
                                    double tol)
     {
-        Curve3D? cvf = s.VIso(v1);
-        Curve3D? cvl = s.VIso(v2);
+        Curve3D? cvf = s.VIsoCurve(v1);
+        Curve3D? cvl = s.VIsoCurve(v2);
         if (cvf is null || cvl is null)
         {
             return false;
@@ -3009,14 +3009,14 @@ internal static partial class GeomLib
         if (type == Line)
         {
             Line2D lin2d = c2D.Line();
-            loc2d = lin2d.Location;
+            loc2d = lin2d.Origin;
             dir2d = lin2d.Direction;
             isAppropriateType = true;
         }
         else if (type == BSplineCurve)
         {
             BSplineCurve2D bSpline2d = c2D.BSpline();
-            if (bSpline2d.Degree != 1 || bSpline2d.PoleCount != 2)
+            if (bSpline2d.Degree != 1 || bSpline2d.ControlPointCount != 2)
             {
                 return false; // Not a line or uneven parameterization.
             }
@@ -3025,7 +3025,7 @@ internal static partial class GeomLib
 
             // Vector should be non-degenerated.
             Vector2D vec2d = new(bSpline2d.Pole(1), bSpline2d.Pole(2));
-            if (vec2d.SquareMagnitude < global::Kerf.Engine.Foundation.Precision.Confusion())
+            if (vec2d.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.Confusion())
             {
                 return false; // Degenerated spline.
             }
@@ -3036,7 +3036,7 @@ internal static partial class GeomLib
         else if (type == BezierCurve)
         {
             BezierCurve2D bezier2d = c2D.Bezier();
-            if (bezier2d.Degree != 1 || bezier2d.PoleCount != 2)
+            if (bezier2d.Degree != 1 || bezier2d.ControlPointCount != 2)
             {
                 return false; // Not a line or uneven parameterization.
             }
@@ -3045,7 +3045,7 @@ internal static partial class GeomLib
 
             // Vector should be non-degenerated.
             Vector2D vec2d = new(bezier2d.Pole(1), bezier2d.Pole(2));
-            if (vec2d.SquareMagnitude < global::Kerf.Engine.Foundation.Precision.Confusion())
+            if (vec2d.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.Confusion())
             {
                 return false; // Degenerated spline.
             }
@@ -3144,7 +3144,7 @@ internal static partial class GeomLib
                     return null;
                 }
             }
-            c3d = aSurf.UIso(param);
+            c3d = aSurf.UIsoCurve(param);
             if (isToTrim)
             {
                 c3d = new TrimmedCurve3D(c3d, v1Param, v2Param);
@@ -3176,7 +3176,7 @@ internal static partial class GeomLib
                     return null;
                 }
             }
-            c3d = aSurf.VIso(param);
+            c3d = aSurf.VIsoCurve(param);
             if (isToTrim)
             {
                 c3d = new TrimmedCurve3D(c3d, u1Param, u2Param);
@@ -3217,7 +3217,7 @@ internal static partial class GeomLib
             Point3D pntC3D = curve3d.Value(par);
             Point3D pntC2D = surf.Value(pnt2d.X, pnt2d.Y);
 
-            double sqDeviation = pntC3D.SquareDistanceTo(pntC2D);
+            double sqDeviation = pntC3D.DistanceSquaredTo(pntC2D);
             error3d = Max(sqDeviation, error3d);
         }
 

@@ -28,27 +28,27 @@ public sealed partial class TriangleMesh
     private readonly int[] _corners;
 
     /// <summary>
-    /// A mesh of the points <paramref name="positions"/> (x, y, z each) and the triangles <paramref name="corners"/>
+    /// A mesh of the points <paramref name="pointPositions"/> (x, y, z each) and the triangles <paramref name="triangles"/>
     /// (three point indices each, from 0), copied as given.
     /// </summary>
     /// <exception cref="ArgumentException">There is no triangle; a buffer's length isn't a multiple of three; a coordinate
     /// isn't a finite number; a corner isn't the index of a point; or a triangle has two corners at one index. The message
     /// names the first such number or triangle (from 0).</exception>
-    public TriangleMesh(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners)
-        : this(positions.ToArray(), corners.ToArray(), check: true)
+    public TriangleMesh(ReadOnlySpan<double> pointPositions, ReadOnlySpan<int> triangles)
+        : this(pointPositions.ToArray(), triangles.ToArray(), check: true)
     {
     }
 
     // The buffers taken, not copied: for a reader or a mesh that made them and keeps no other reference to them
-    private TriangleMesh(double[] positions, int[] corners, bool check)
+    private TriangleMesh(double[] pointPositions, int[] triangles, bool check)
     {
         if (check)
         {
-            Check(positions, corners);
+            Check(pointPositions, triangles);
         }
 
-        _positions = positions;
-        _corners = corners;
+        _positions = pointPositions;
+        _corners = triangles;
     }
 
     // The largest coordinate a mesh file holds and Kerf's readers take: Stl.MaxCoordinate's 1e9 (decision 2708), which
@@ -66,43 +66,43 @@ public sealed partial class TriangleMesh
     /// isn't a multiple of three, a corner that isn't a point's index (its <c>triangle</c>, from 1) or no triangle left;
     /// <c>exchange.not-finite</c> for a coordinate that isn't a finite number and <c>exchange.out-of-range</c> for one
     /// further than 1e9 from the origin (<c>Stl.MaxCoordinate</c>), each with its <c>point</c>, from 0.</returns>
-    public static Result<TriangleMesh> Make(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners)
+    public static Result<TriangleMesh> Make(ReadOnlySpan<double> pointPositions, ReadOnlySpan<int> triangles)
     {
-        if (positions.Length % 3 != 0 || corners.Length % 3 != 0)
+        if (pointPositions.Length % 3 != 0 || triangles.Length % 3 != 0)
         {
             return Result<TriangleMesh>.Failure(Diagnostic.Error(Malformed, FormattableString.Invariant(
-                $"The {(positions.Length % 3 != 0 ? $"positions ({positions.Length})" : $"corners ({corners.Length})")} aren't a multiple of three: x, y and z a point, three corners a triangle.")));
+                $"The {(pointPositions.Length % 3 != 0 ? $"positions ({pointPositions.Length})" : $"corners ({triangles.Length})")} aren't a multiple of three: x, y and z a point, three corners a triangle.")));
         }
 
-        for (int i = 0; i < positions.Length; i++)
+        for (int i = 0; i < pointPositions.Length; i++)
         {
-            if (!double.IsFinite(positions[i]))
+            if (!double.IsFinite(pointPositions[i]))
             {
                 return Result<TriangleMesh>.Failure(Diagnostic.Error(NotFinite, FormattableString.Invariant(
                     $"Point {i / 3} has a coordinate that isn't a finite number, so the mesh can't be made.")).WithValue("point", i / 3));
             }
 
-            if (Math.Abs(positions[i]) > MaxCoordinate)
+            if (Math.Abs(pointPositions[i]) > MaxCoordinate)
             {
                 return Result<TriangleMesh>.Failure(Diagnostic.Error(OutOfRange, FormattableString.Invariant(
                         $"Point {i / 3} is further than {MaxCoordinate:G} from the origin, which no model is: the data is damaged.")).WithValue("point", i / 3).WithValue(DiagnosticValue.Limit, MaxCoordinate));
             }
         }
 
-        int points = positions.Length / 3;
-        var kept = new List<int>(corners.Length);
+        int points = pointPositions.Length / 3;
+        var kept = new List<int>(triangles.Length);
         var dropped = new List<long>();
         long droppedCount = 0;
-        for (int t = 0; t < corners.Length; t += 3)
+        for (int t = 0; t < triangles.Length; t += 3)
         {
-            int a = corners[t], b = corners[t + 1], c = corners[t + 2];
+            int a = triangles[t], b = triangles[t + 1], c = triangles[t + 2];
             if ((uint)a >= (uint)points || (uint)b >= (uint)points || (uint)c >= (uint)points)
             {
                 return Result<TriangleMesh>.Failure(Diagnostic.Error(Malformed, FormattableString.Invariant(
                     $"Triangle {t / 3 + 1} has a corner ({a}, {b}, {c}) that isn't the index of one of the {points} points.")).WithValue("triangle", t / 3 + 1));
             }
 
-            if (a == b || b == c || a == c || Same(positions, a, b) || Same(positions, b, c) || Same(positions, a, c))
+            if (a == b || b == c || a == c || Same(pointPositions, a, b) || Same(pointPositions, b, c) || Same(pointPositions, a, c))
             {
                 droppedCount++;
                 if (dropped.Count < 10)
@@ -126,7 +126,7 @@ public sealed partial class TriangleMesh
                 : Diagnostic.Error(Malformed, "There is no triangle to make a mesh of."));
         }
 
-        var mesh = new TriangleMesh(positions.ToArray(), [.. kept], check: false);
+        var mesh = new TriangleMesh(pointPositions.ToArray(), [.. kept], check: false);
         return droppedCount == 0 ? mesh : Result<TriangleMesh>.Success(mesh, [DroppedWarning("", dropped, droppedCount)]);
 
         static bool Same(ReadOnlySpan<double> p, int i, int j) => p[3 * i] == p[3 * j] && p[3 * i + 1] == p[3 * j + 1] && p[3 * i + 2] == p[3 * j + 2];
@@ -207,10 +207,10 @@ public sealed partial class TriangleMesh
     }
 
     /// <summary>Each point's x, y and z, in double precision.</summary>
-    public ReadOnlyMemory<double> Positions => _positions;
+    public ReadOnlyMemory<double> PointPositions => _positions;
 
     /// <summary>Three point indices a triangle, from 0, counter-clockwise seen from outside.</summary>
-    public ReadOnlyMemory<int> Corners => _corners;
+    public ReadOnlyMemory<int> Triangles => _corners;
 
     /// <summary>The number of points.</summary>
     public int PointCount => _positions.Length / 3;
@@ -220,7 +220,7 @@ public sealed partial class TriangleMesh
 
     /// <summary>Point <paramref name="index"/>, from 0.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> isn't the index of a point.</exception>
-    public Point3D GetPoint(int index)
+    public Point3D PointAt(int index)
     {
         if ((uint)index >= (uint)PointCount)
         {
@@ -310,7 +310,7 @@ public sealed partial class TriangleMesh
         dropped = 0;
         firstDropped = -1;
         long triangleNumber = 0;
-        for (var exp = new Explorer(meshOnly, ShapeType.Face); exp.More(); exp.Next())
+        for (var exp = new Explorer(meshOnly, ShapeKind.Face); exp.More(); exp.Next())
         {
             Face face = ShapeCasts.Face(exp.Current());
             if (Tool.Triangulation(face, out Placement location) is not { NodeCount: > 0, TriangleCount: > 0 } triangulation)
@@ -318,8 +318,8 @@ public sealed partial class TriangleMesh
                 continue;
             }
 
-            Transform3D transform = location.Transformation;
-            bool swap = (face.Orientation == Orientation.Reversed) ^ (transform.VectorialPart.Determinant < 0.0);
+            Transform3D transform = location.Transform;
+            bool swap = (face.Orientation == Orientation.Reversed) ^ (transform.LinearPart.Determinant < 0.0);
             int first = positions.Count / 3, nodes = triangulation.NodeCount;
             for (int i = 1; i <= nodes; i++)
             {

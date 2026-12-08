@@ -18,7 +18,7 @@ using Kerf.Topology;
 using System.IO.Compression;
 using System.Text;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -450,7 +450,7 @@ internal static class BRepFillRecordingCases
             Guard(() =>
             {
                 theLaw.D0(s, ref aV);
-                Line(aV.IsNull ? "D0 null" : "D0 " + Hex(Tool.Pnt(ShapeCasts.Vertex(aV))));
+                Line(aV.IsDefault ? "D0 null" : "D0 " + Hex(Tool.Pnt(ShapeCasts.Vertex(aV))));
             });
         }
         for (int i = 1; i <= N; i++)
@@ -549,7 +549,7 @@ internal static class BRepFillRecordingCases
             {
                 Guard(() => Line("VX " + Hex(Tool.Pnt(theLaw.Vertex(i, aMid)))));
             }
-            for (Explorer anExp = new(theWire, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (Explorer anExp = new(theWire, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 Shape anE = anExp.Current();
                 Guard(() => Line("IDX " + Int(theLaw.IndexOfEdge(anE))));
@@ -835,7 +835,7 @@ internal static class BRepFillRecordingCases
             aShape = Located(r, C);
         }
         int aLevel = r.I(0, 4);
-        ShapeType aL = aLevel == 0 ? ShapeType.Shape : (ShapeType)(aLevel - 1);
+        ShapeKind aL = aLevel == 0 ? ShapeKind.Shape : (ShapeKind)(aLevel - 1);
         Line("LEVEL " + Int(aLevel));
         Guard(() =>
         {
@@ -869,11 +869,11 @@ internal static class BRepFillRecordingCases
             Text("WIRE", aSec.Wire());
             IndexedSet<Shape> aMap = new(ShapeHasher.Instance);
             Exploration.MapShapes(aSec.Wire(), aMap);
-            for (Explorer anExp = new(aProfile, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (Explorer anExp = new(aProfile, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 Line("MOD " + Int(aMap.IndexOf(aSec.ModifiedShape(anExp.Current())) + 1));
             }
-            for (Explorer anExp = new(aProfile, global::Kerf.Topology.ShapeType.Vertex); anExp.More(); anExp.Next())
+            for (Explorer anExp = new(aProfile, global::Kerf.Topology.ShapeKind.Vertex); anExp.More(); anExp.Next())
             {
                 Line("MOD " + Int(aMap.IndexOf(aSec.ModifiedShape(anExp.Current())) + 1));
             }

@@ -19,8 +19,8 @@ namespace Kerf.Engine.Healing.Build;
 /// <remarks>
 /// <para>
 /// A working object, as <see cref="ReShape"/> (decision 358): the public <see cref="Apply(in Shape,
-/// ShapeType, int)"/> and the inherited <c>Apply</c>, <c>Value</c>, <c>Status</c> and <c>History</c> freeze the
-/// shapes they return; ported code uses the internal forms (<see cref="InternalApply(in Shape, ShapeType,
+/// ShapeKind, int)"/> and the inherited <c>Apply</c>, <c>Value</c>, <c>Status</c> and <c>History</c> freeze the
+/// shapes they return; ported code uses the internal forms (<see cref="InternalApply(in Shape, ShapeKind,
 /// int)"/> and the inherited <c>InternalApply</c>, <c>InternalValue</c>, ...).
 /// </para>
 /// <para>
@@ -50,13 +50,13 @@ internal class ReShapeBuilder : ReShape
     /// compound if anything was replaced or removed; 1, a compound if anything was removed (replacements ignored); 2,
     /// both ignored: the result has the type of the starting shape. Frozen.
     /// </summary>
-    public Shape Apply(in Shape shape, ShapeType until, int buildmode) =>
+    public Shape Apply(in Shape shape, ShapeKind until, int buildmode) =>
         Published(InternalApply(shape, until, buildmode));
 
-    /// <summary>The application with a build mode, as <see cref="Apply(in Shape, ShapeType, int)"/>, unfrozen (ported code).</summary>
-    internal virtual Shape InternalApply(in Shape shape, ShapeType until, int buildmode)
+    /// <summary>The application with a build mode, as <see cref="Apply(in Shape, ShapeKind, int)"/>, unfrozen (ported code).</summary>
+    internal virtual Shape InternalApply(in Shape shape, ShapeKind until, int buildmode)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return shape;
         }
@@ -66,14 +66,14 @@ internal class ReShapeBuilder : ReShape
             return newsh;
         }
 
-        ShapeType st = shape.Type;
+        ShapeKind st = shape.Type;
         if (st == until)
         {
             return newsh; // critere d arret
         }
 
         int modif = 0;
-        if (st == ShapeType.Compound || st == ShapeType.CompSolid)
+        if (st == ShapeKind.Compound || st == ShapeKind.CompositeSolid)
         {
             BrepBuilder b = new();
             Compound c = new();
@@ -98,7 +98,7 @@ internal class ReShapeBuilder : ReShape
             return c;
         }
 
-        if (st == ShapeType.Solid)
+        if (st == ShapeKind.Solid)
         {
             BrepBuilder b = new();
             Compound c = new();
@@ -109,14 +109,14 @@ internal class ReShapeBuilder : ReShape
             {
                 Shape sh = it.Value();
                 newsh = InternalApply(sh, until, buildmode);
-                if (newsh.IsNull)
+                if (newsh.IsDefault)
                 {
                     modif = -1;
                 }
-                else if (newsh.Type != ShapeType.Shell)
+                else if (newsh.Type != ShapeKind.Shell)
                 {
                     int nbsub = 0;
-                    for (var exh = new Explorer(newsh, ShapeType.Shell); exh.More(); exh.Next())
+                    for (var exh = new Explorer(newsh, ShapeKind.Shell); exh.More(); exh.Next())
                     {
                         Shape onesh = exh.Current();
                         b.Add(s, onesh);
@@ -130,7 +130,7 @@ internal class ReShapeBuilder : ReShape
                 }
                 else
                 {
-                    if (modif == 0 && !sh.IsEqual(newsh))
+                    if (modif == 0 && !sh.IsSameAndOriented(newsh))
                     {
                         modif = 1;
                     }
@@ -149,7 +149,7 @@ internal class ReShapeBuilder : ReShape
             }
         }
 
-        if (st == ShapeType.Shell)
+        if (st == ShapeKind.Shell)
         {
             BrepBuilder b = new();
             Compound c = new();
@@ -160,14 +160,14 @@ internal class ReShapeBuilder : ReShape
             {
                 Shape sh = it.Value();
                 newsh = InternalApply(sh, until, buildmode);
-                if (newsh.IsNull)
+                if (newsh.IsDefault)
                 {
                     modif = -1;
                 }
-                else if (newsh.Type != ShapeType.Face)
+                else if (newsh.Type != ShapeKind.Face)
                 {
                     int nbsub = 0;
-                    for (var exf = new Explorer(newsh, ShapeType.Face); exf.More(); exf.Next())
+                    for (var exf = new Explorer(newsh, ShapeKind.Face); exf.More(); exf.Next())
                     {
                         Shape onesh = exf.Current();
                         b.Add(s, onesh);
@@ -181,7 +181,7 @@ internal class ReShapeBuilder : ReShape
                 }
                 else
                 {
-                    if (modif == 0 && !sh.IsEqual(newsh))
+                    if (modif == 0 && !sh.IsSameAndOriented(newsh))
                     {
                         modif = 1;
                     }
@@ -208,7 +208,7 @@ internal class ReShapeBuilder : ReShape
     /// of its type or by a container of shapes of its type; other types are ignored (status FAIL1). Unlike
     /// BRepTools_ReShape's, sub-shapes of the type <paramref name="until"/> and below aren't explored.
     /// </summary>
-    internal override Shape InternalApply(in Shape shape, ShapeType until = ShapeType.Shape)
+    internal override Shape InternalApply(in Shape shape, ShapeKind until = ShapeKind.Shape)
     {
         // With no requests the walk below changes nothing, and ends with this status
         if (HasNoRequests)
@@ -224,10 +224,10 @@ internal class ReShapeBuilder : ReShape
     // Recursive worker for Apply with a DFS in-flight set keyed by TShape (by reference). Prevents unbounded descent
     // when a replacement is a compound that transitively contains the original shape as a sub-shape (cyclic
     // containment, distinct from cycles in the replacement map itself).
-    private Shape ApplyImplCore(in Shape shape, ShapeType until, HashSet<TShape> inFlight)
+    private Shape ApplyImplCore(in Shape shape, ShapeKind until, HashSet<TShape> inFlight)
     {
         _status = global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.OK);
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return shape;
         }
@@ -236,7 +236,7 @@ internal class ReShapeBuilder : ReShape
         Shape newShape = InternalValue(shape);
 
         // If shape removed, return NULL
-        if (newShape.IsNull)
+        if (newShape.IsDefault)
         {
             _status = global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE2);
             return newShape;
@@ -252,7 +252,7 @@ internal class ReShapeBuilder : ReShape
 
         // If shape was replaced, apply modifications to the result recursively.
         bool consLoc = ModeConsiderLocation();
-        if ((consLoc && !newShape.IsPartner(shape)) || (!consLoc && !newShape.IsSame(shape)))
+        if ((consLoc && !newShape.SharesGeometryWith(shape)) || (!consLoc && !newShape.IsSame(shape)))
         {
             inFlight.Add(shape.TShape()!);
             Shape res = ApplyImplCore(newShape, until, inFlight);
@@ -261,12 +261,12 @@ internal class ReShapeBuilder : ReShape
             return res;
         }
 
-        ShapeType st = shape.Type;
+        ShapeKind st = shape.Type;
         if (st >= until)
         {
             return newShape; // stop criterion
         }
-        if (st == ShapeType.Vertex || st == ShapeType.Shape)
+        if (st == ShapeKind.Vertex || st == ShapeKind.Shape)
         {
             return shape;
         }
@@ -311,13 +311,13 @@ internal class ReShapeBuilder : ReShape
                 locStatus |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE3);
                 continue;
             }
-            if (newShape.IsNull)
+            if (newShape.IsDefault)
             {
                 locStatus |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE4);
                 continue;
             }
             locStatus |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE3);
-            if (st == ShapeType.Compound || newShape.Type == sh.Type)
+            if (st == ShapeKind.Compound || newShape.Type == sh.Type)
             {
                 // Fix for SAMTECH bug OCC322 about absence internal vertices after sewing
                 builder!.Add(result, newShape);
@@ -348,19 +348,19 @@ internal class ReShapeBuilder : ReShape
         }
 
         // Restore range on edge broken by EmptyCopied()
-        if (st == ShapeType.Edge)
+        if (st == ShapeKind.Edge)
         {
             BuildEdgeBuilder sbe = new();
             sbe.CopyRanges(ShapeCasts.Edge(result), ShapeCasts.Edge(shape), keepCurvesTogether: KeepCurvesTogether);
         }
-        else if (st == ShapeType.Wire || st == ShapeType.Shell)
+        else if (st == ShapeKind.Wire || st == ShapeKind.Shell)
         {
             result.Closed(Tool.IsClosed(result));
         }
         result.Orient(orient);
         _status = locStatus;
 
-        ReplaceCore(shape, result, result.IsNull ? TReplacementKind.TReplacementKind_Remove : TReplacementKind.TReplacementKind_Modify);
+        ReplaceCore(shape, result, result.IsDefault ? TReplacementKind.TReplacementKind_Remove : TReplacementKind.TReplacementKind_Modify);
 
         return result;
     }

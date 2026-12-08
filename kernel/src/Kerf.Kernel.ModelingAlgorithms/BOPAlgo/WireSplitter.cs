@@ -62,7 +62,7 @@ internal partial class WireSplitter : BooleanAlgorithm
             _context = new IntersectionContext();
         }
         //
-        AlgoTools.MakeConnexityBlocks(_wes!.StartElements(), ShapeType.Vertex, ShapeType.Edge, _lcb);
+        AlgoTools.MakeConnexityBlocks(_wes!.StartElements(), ShapeKind.Vertex, ShapeKind.Edge, _lcb);
         if (UserBreak(ps))
         {
             return;

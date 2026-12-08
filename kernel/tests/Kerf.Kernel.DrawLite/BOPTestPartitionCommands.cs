@@ -151,7 +151,7 @@ internal static class BOPTestPartitionCommands
             di.Append($"  Tps: {DrawCaseProcess.SecondsSince(aStart),7:F2}\n");
         }
         Shape aR = aBuilder.Shape();
-        if (aR.IsNull)
+        if (aR.IsDefault)
         {
             di.Append("Result is a null shape\n");
             return 0;
@@ -249,7 +249,7 @@ internal static class BOPTestPartitionCommands
             di.Append(Tps(aTimer));
         }
         Shape aR = pBuilder.Shape();
-        if (aR.IsNull)
+        if (aR.IsDefault)
         {
             di.Append("Result is a null shape\n");
             return 0;
@@ -311,7 +311,7 @@ internal static class BOPTestPartitionCommands
         }
         aSession.SetBuilder(pSplitter);
         Shape aR = pSplitter.Shape();
-        if (aR.IsNull)
+        if (aR.IsDefault)
         {
             di.Append(" null shape\n");
             return 0;
@@ -347,7 +347,7 @@ internal static class BOPTestPartitionCommands
             return 0;
         }
 
-        if (pBuilder.Arguments().IsEmpty() || pBuilder.InternalShape().IsNull)
+        if (pBuilder.Arguments().IsEmpty() || pBuilder.InternalShape().IsDefault)
         {
             di.Append("Error: it seems the GF has not been yet performed");
             return 1;
@@ -378,12 +378,12 @@ internal static class BOPTestPartitionCommands
                     else
                     {
                         Shape aS = theDI.GetShape(a[j]);
-                        if (aS.IsNull)
+                        if (aS.IsDefault)
                         {
                             di.Append("Error: ").Append(a[j]).Append(" is a null shape");
                             return 1;
                         }
-                        if (aS.Type != ShapeType.Solid)
+                        if (aS.Type != ShapeKind.Solid)
                         {
                             di.Append("Error: ").Append(a[j]).Append(" is not a solid");
                             return 1;

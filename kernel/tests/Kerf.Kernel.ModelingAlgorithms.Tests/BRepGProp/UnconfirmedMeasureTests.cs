@@ -12,7 +12,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepGProp;
 
 /// <summary>
 /// A measure that couldn't be confirmed to its precision (decision 2460): the public forms that return a number throw an
-/// <see cref="ArithmeticException"/> whose diagnostic is <c>measurement.unconfirmed</c>, <c>Measure</c> fails with it, and no
+/// <see cref="ArithmeticException"/> whose diagnostic is <c>measurement.accuracy-unconfirmed</c>, <c>Measure</c> fails with it, and no
 /// check or proof of the kernel's passes it. Every confirmation is made to fail on the test's thread, as where nothing
 /// confirms a face.
 /// </summary>
@@ -41,13 +41,13 @@ public class UnconfirmedMeasureTests
         Solid box = Box();
         var e = Assert.ThrowsAny<ArithmeticException>(() => Unconfirmable(() => box.IntegrateVolume()));
         Diagnostic diagnostic = Diagnostic.FromException(e);
-        Assert.Equal(MeasureOperations.Unconfirmed, diagnostic.Code);
+        Assert.Equal(MeasurementDiagnostics.AccuracyUnconfirmed, diagnostic.Code);
         Assert.True(diagnostic.IsError);
         Assert.Contains("volume couldn't be confirmed to 1E-06: face 1", diagnostic.Message, StringComparison.Ordinal);
         Assert.True(Diagnostic.IsKernelFailure(e));
         Assert.ThrowsAny<ArithmeticException>(() => Unconfirmable(() => box.IntegrateArea()));
         Assert.ThrowsAny<ArithmeticException>(() => Unconfirmable(() => box.MassProperties(Dimension.Volume)));
-        Assert.ThrowsAny<ArithmeticException>(() => Unconfirmable(() => box.CentreOfArea()));
+        Assert.ThrowsAny<ArithmeticException>(() => Unconfirmable(() => box.CenterOfArea()));
         Assert.True(double.IsNaN(Unconfirmable(() => MeasureOperations.VolumeOrNaN(box, MassOptions.Default))));
     }
 
@@ -57,7 +57,7 @@ public class UnconfirmedMeasureTests
         Solid box = Box();
         Result<MassProperties> failed = Unconfirmable(() => box.Measure(Dimension.Volume));
         Assert.False(failed.IsSuccess);
-        Assert.Equal(MeasureOperations.Unconfirmed, failed.Error!.Code);
+        Assert.Equal(MeasurementDiagnostics.AccuracyUnconfirmed, failed.Error!.Code);
         Result<MassProperties> measured = box.Measure(Dimension.Volume);
         Assert.True(measured.IsSuccess);
         Assert.Equal(1000, measured.Value.Mass, 1e-9);
@@ -69,15 +69,15 @@ public class UnconfirmedMeasureTests
     {
         Solid box = Box(), cylinder = Cylinder();
         // Before anything is measured: a frozen shape's volume, once confirmed, is kept (BooleanVolumes.VolumeOf)
-        Result<Built<Shape>> checkedCut = Unconfirmable(() => box.Cut(cylinder));
+        Result<ShapeWithHistory<Shape>> checkedCut = Unconfirmable(() => box.Cut(cylinder));
         Assert.False(checkedCut.IsSuccess);
-        Assert.Equal(MeasureOperations.Unconfirmed, checkedCut.Error!.Code);
+        Assert.Equal(MeasurementDiagnostics.AccuracyUnconfirmed, checkedCut.Error!.Code);
 
         Solid other = Box(11);
         Shape cut = other.Cut(cylinder, new BooleanOptions { CheckResult = false }).Value.Shape;
-        Diagnostic? wrong = Unconfirmable(() => BooleanVolumes.Check(BooleanVolumeRule.Cut, [other], [cylinder], cut));
-        Assert.Equal(MeasureOperations.Unconfirmed, wrong?.Code);
-        Assert.Null(BooleanVolumes.Check(BooleanVolumeRule.Cut, [other], [cylinder], cut));
+        Diagnostic? wrong = Unconfirmable(() => BooleanVolumes.Check(BooleanKind.Cut, [other], [cylinder], cut));
+        Assert.Equal(MeasurementDiagnostics.AccuracyUnconfirmed, wrong?.Code);
+        Assert.Null(BooleanVolumes.Check(BooleanKind.Cut, [other], [cylinder], cut));
     }
 
     [Fact]
@@ -89,6 +89,6 @@ public class UnconfirmedMeasureTests
         // The offset kept both volumes, confirmed, when it checked itself (decision 7701): unfrozen copies of them, which nothing
         // keeps, are measured afresh, where nothing confirms them
         Shape input = TestCopies.ExactCopyForWrite(box, out _), made = TestCopies.ExactCopyForWrite(grown, out _);
-        Assert.Equal(MeasureOperations.Unconfirmed, Unconfirmable(() => OffsetVolumes.Check(input, 1, JoinKind.Arc, made, "the offset"))?.Code);
+        Assert.Equal(MeasurementDiagnostics.AccuracyUnconfirmed, Unconfirmable(() => OffsetVolumes.Check(input, 1, JoinKind.Arc, made, "the offset"))?.Code);
     }
 }

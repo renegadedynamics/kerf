@@ -154,7 +154,7 @@ internal static partial class PairNearest
             double c = 0.5 * (box.T0 + box.T1), h = 0.5 * (box.T1 - box.T0);
             curve.D1(c, out Point3D q, out Vector3D d1);
             var r = new Vector3D(p, q);
-            double g = r.SquareMagnitude, d = Math.Sqrt(g);
+            double g = r.MagnitudeSquared, d = Math.Sqrt(g);
             if (d < best - tolerance && Refined(curve, p, c, e.U0, e.U1) is var (t, at, dt) && dt < best - tolerance)
             {
                 (best, bestT, bestAt) = (dt, t, at);
@@ -244,8 +244,8 @@ internal static partial class PairNearest
     /// </summary>
     public static bool IsLeft(in Shape a, in Shape b)
     {
-        static CurveKind? Curve(in Shape s) => s.Type == ShapeType.Edge ? new EdgeCurveAdaptor(ShapeCasts.Edge(s)).GetType() : null;
-        static SurfaceKind? Surface(in Shape s) => s.Type == ShapeType.Face ? new FaceSurfaceAdaptor(ShapeCasts.Face(s), false).GetType() : null;
+        static CurveKind? Curve(in Shape s) => s.Type == ShapeKind.Edge ? new EdgeCurveAdaptor(ShapeCasts.Edge(s)).GetType() : null;
+        static SurfaceKind? Surface(in Shape s) => s.Type == ShapeKind.Face ? new FaceSurfaceAdaptor(ShapeCasts.Face(s), false).GetType() : null;
         static bool Conic(CurveKind? k) => k is CurveKind.Line or CurveKind.Circle;
         static bool Simple(SurfaceKind? k) => k is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Sphere;
         return (Surface(a), Surface(b), Curve(a), Curve(b)) switch
@@ -265,7 +265,7 @@ internal static partial class PairNearest
     /// </summary>
     public static bool IsIterativeLeft(in Shape a, in Shape b)
     {
-        if (a.Type != ShapeType.Edge || b.Type != ShapeType.Edge)
+        if (a.Type != ShapeKind.Edge || b.Type != ShapeKind.Edge)
         {
             return false;
         }
@@ -281,10 +281,10 @@ internal static partial class PairNearest
         var nx = new Vector3D(x.Axis.Direction);
         var ny = new Vector3D(y.Axis.Direction);
         bool parallel = Math.Abs(Math.Abs(nx.Dot(ny)) - 1) < 1e-12;
-        var between = new Vector3D(x.Location, y.Location);
+        var between = new Vector3D(x.Origin, y.Origin);
         // Coplanar: parallel axes and the centres in one plane; coaxial: parallel axes through both centres
         bool coplanar = parallel && Math.Abs(between.Dot(nx)) <= 1e-12 * (1 + between.Magnitude);
-        bool coaxial = parallel && between.Crossed(nx).Magnitude <= 1e-12 * (1 + between.Magnitude);
+        bool coaxial = parallel && between.Cross(nx).Magnitude <= 1e-12 * (1 + between.Magnitude);
         return !coplanar && !coaxial;
     }
 
@@ -301,7 +301,7 @@ internal static partial class PairNearest
         try
         {
             // A degenerate edge (a pole's) is a point, its vertex, measured already
-            if ((a.Type == ShapeType.Edge && Tool.Degenerated(ShapeCasts.Edge(a))) || (b.Type == ShapeType.Edge && Tool.Degenerated(ShapeCasts.Edge(b))))
+            if ((a.Type == ShapeKind.Edge && Tool.Degenerated(ShapeCasts.Edge(a))) || (b.Type == ShapeKind.Edge && Tool.Degenerated(ShapeCasts.Edge(b))))
             {
                 return new Outcome(null, null, limit, true, limit, Floor: Bound.Of(limit - tolerance));
             }
@@ -333,9 +333,9 @@ internal static partial class PairNearest
     private static void AssertLimit(in Shape a, in Shape b, double limit, double tolerance)
     {
         System.Diagnostics.Debug.Assert(limit >= 0, $"a search's limit, {limit}, is a distance");
-        var others = b.Explore<Vertex>().Select(v => Tool.Pnt(v)).ToList();
+        var others = b.SubShapes<Vertex>().Select(v => Tool.Pnt(v)).ToList();
         double least = double.PositiveInfinity;
-        foreach (Vertex v in a.Explore<Vertex>())
+        foreach (Vertex v in a.SubShapes<Vertex>())
         {
             Point3D p = Tool.Pnt(v);
             foreach (Point3D q in others)
@@ -442,7 +442,7 @@ internal static partial class PairNearest
 
         public static Element? Of(in Shape shape)
         {
-            if (shape.Type == ShapeType.Edge)
+            if (shape.Type == ShapeKind.Edge)
             {
                 Edge edge = ShapeCasts.Edge(shape);
                 if (Tool.Degenerated(edge) || !Tool.IsGeometric(edge))
@@ -452,7 +452,7 @@ internal static partial class PairNearest
 
                 var curve = new EdgeCurveAdaptor(edge);
                 Tool.Curve(edge, out Placement location, out _, out _);
-                double scale = Math.Abs(location.Transformation.ScaleFactor);
+                double scale = Math.Abs(location.Transform.ScaleFactor);
                 Func<double, double, double, double, PoleBounds.Sizes>? closed = curve.GetType() switch
                 {
                     // A line's parameter is its length; a conic's derivatives are no larger than its larger radius
@@ -470,7 +470,7 @@ internal static partial class PairNearest
                     ? new Element(curve, bounds, null) : null;
             }
 
-            if (shape.Type != ShapeType.Face)
+            if (shape.Type != ShapeKind.Face)
             {
                 return null;
             }
@@ -483,7 +483,7 @@ internal static partial class PairNearest
                 return null;
             }
 
-            double s = Math.Abs(placed.Transformation.ScaleFactor);
+            double s = Math.Abs(placed.Transform.ScaleFactor);
             BrepTools.UVBounds(face, out double fu0, out double fu1, out double fv0, out double fv1);
             switch (own.GetType())
             {
@@ -508,7 +508,7 @@ internal static partial class PairNearest
                 {
                     // S = O + (R + v sin a)(cos u X + sin u Y) + v cos a Z: |S_u| is the radius, at most at an end of v
                     Cone3D cone = own.Cone();
-                    double sine = Math.Abs(Math.Sin(cone.SemiAngle)), radius = cone.RefRadius;
+                    double sine = Math.Abs(Math.Sin(cone.SemiAngle)), radius = cone.ReferenceRadius;
                     return new Element(face, own, own, null, (_, _, v0, v1) =>
                     {
                         double most = Math.Max(Math.Abs(radius + v0 * Math.Sin(cone.SemiAngle)), Math.Abs(radius + v1 * Math.Sin(cone.SemiAngle)));
@@ -524,7 +524,7 @@ internal static partial class PairNearest
 
             if (PoleBounds.OfOffsetBasis(face) is var (basisPoles, basis, distance) && Within(basisPoles, fu0, fu1, fv0, fv1))
             {
-                return new Element(face, new TransformedSurface(basis, placed.Transformation), own, basisPoles, null, Math.Abs(distance), null);
+                return new Element(face, new TransformedSurface(basis, placed.Transform), own, basisPoles, null, Math.Abs(distance), null);
             }
 
             return null;
@@ -586,7 +586,7 @@ internal static partial class PairNearest
         {
             if (!IsFace)
             {
-                double f = _curve!.Value(u).SquareDistanceTo(target);
+                double f = _curve!.Value(u).DistanceSquaredTo(target);
                 for (int step = 0; step < 50; step++)
                 {
                     _curve.D2(u, out Point3D at, out Vector3D d1, out Vector3D d2);
@@ -597,7 +597,7 @@ internal static partial class PairNearest
                     for (int halving = 0; halving < 30; halving++)
                     {
                         nu = Math.Clamp(u + scale * du, U0, U1);
-                        nf = _curve.Value(nu).SquareDistanceTo(target);
+                        nf = _curve.Value(nu).DistanceSquaredTo(target);
                         if (nf <= f)
                         {
                             break;
@@ -622,7 +622,7 @@ internal static partial class PairNearest
                 return (u, 0);
             }
 
-            double fs = _own!.Value(u, v).SquareDistanceTo(target);
+            double fs = _own!.Value(u, v).DistanceSquaredTo(target);
             for (int step = 0; step < 50; step++)
             {
                 Point3D at;
@@ -663,7 +663,7 @@ internal static partial class PairNearest
                 {
                     nu = Math.Clamp(u + scale * du, U0, U1);
                     nv = Math.Clamp(v + scale * dv, V0, V1);
-                    nf = _own.Value(nu, nv).SquareDistanceTo(target);
+                    nf = _own.Value(nu, nv).DistanceSquaredTo(target);
                     if (nf <= fs)
                     {
                         break;
@@ -813,7 +813,7 @@ internal static partial class PairNearest
             }
 
             var trims = new List<(double, double, double, double)>();
-            foreach (Edge edge in Face.Explore<Edge>())
+            foreach (Edge edge in Face.SubShapes<Edge>())
             {
                 if (Tool.CurveOnSurface(edge, Face, out double first, out double last) is not { } curve)
                 {
@@ -859,7 +859,7 @@ internal static partial class PairNearest
         private bool Natural()
         {
             double su = 1e-9 * (1 + Math.Abs(U0) + Math.Abs(U1)), sv = 1e-9 * (1 + Math.Abs(V0) + Math.Abs(V1));
-            foreach (Edge edge in Face.Explore<Edge>())
+            foreach (Edge edge in Face.SubShapes<Edge>())
             {
                 if (Tool.CurveOnSurface(edge, Face, out double first, out double last) is not { } curve)
                 {
@@ -1229,7 +1229,7 @@ internal static partial class PairNearest
         private void Joint(ref double ua, ref double va, ref double ub, ref double vb)
         {
             int n = (a.IsFace ? 2 : 1) + (b.IsFace ? 2 : 1);
-            double f = a.Own(ua, va).SquareDistanceTo(b.Own(ub, vb));
+            double f = a.Own(ua, va).DistanceSquaredTo(b.Own(ub, vb));
             double damping = 0;
             Span<double> grad = stackalloc double[4], step = stackalloc double[4], hess = stackalloc double[16], work = stackalloc double[20];
             Vector3D[] da = _da, db = _db, dda = _dda, ddb = _ddb;
@@ -1274,7 +1274,7 @@ internal static partial class PairNearest
 
                     double nua = Math.Clamp(ua - step[0], a.U0, a.U1), nva = a.IsFace ? Math.Clamp(va - step[1], a.V0, a.V1) : va;
                     double nub = Math.Clamp(ub - step[na], b.U0, b.U1), nvb = b.IsFace ? Math.Clamp(vb - step[na + 1], b.V0, b.V1) : vb;
-                    double nf = a.Own(nua, nva).SquareDistanceTo(b.Own(nub, nvb));
+                    double nf = a.Own(nua, nva).DistanceSquaredTo(b.Own(nub, nvb));
                     if (nf < f)
                     {
                         bool settled = f - nf <= 1e-15 * (1 + f) * f;
@@ -1405,7 +1405,7 @@ internal static partial class PairNearest
 
             // Faces: the normals' lines must meet; a curve and a face: the tangent must lie in the tangent plane; two curves
             // in one plane: the tangents' lines must meet
-            double angle = a.IsFace == b.IsFace ? Math.Asin(Math.Min(1, da.Crossed(db).Magnitude)) : Math.Asin(Math.Min(1, Math.Abs(da.Dot(db))));
+            double angle = a.IsFace == b.IsFace ? Math.Asin(Math.Min(1, da.Cross(db).Magnitude)) : Math.Asin(Math.Min(1, Math.Abs(da.Dot(db))));
             return angle > ta + tb;
         }
 
@@ -1415,7 +1415,7 @@ internal static partial class PairNearest
         {
             if (face)
             {
-                Vector3D n = du.Crossed(dv);
+                Vector3D n = du.Cross(dv);
                 double length = n.Magnitude;
                 double moves = (s.UU * s.V + s.U * s.UV) * hu + (s.UV * s.V + s.U * s.VV) * hv;
                 double least = length - moves;
@@ -1711,7 +1711,7 @@ internal static partial class PairNearest
         {
             Face other = otherElement.Face;
             Sphere3D ball = sphere.Analytic!.Sphere();
-            Point3D c = ball.Location;
+            Point3D c = ball.Origin;
             double r = ball.Radius;
             // The point search takes a trimmed face's boundary to be no nearer than its limit, here limit + r: true of a
             // boundary point outside the ball (its distance from the sphere, at least limit, plus r), so each edge must be
@@ -1726,7 +1726,7 @@ internal static partial class PairNearest
 
             if (!otherElement.IsNatural)
             {
-                foreach (Edge edge in other.Explore<Edge>())
+                foreach (Edge edge in other.SubShapes<Edge>())
                 {
                     var edgeBox = new Kerf.Engine.Geometry.Bounds.Box();
                     Bounds.Add(edge, ref edgeBox, useTriangulation: false);
@@ -1858,7 +1858,7 @@ internal static partial class PairNearest
         {
             Plane3D p = plane.Analytic!.Plane();
             var n = new Vector3D(p.Axis.Direction);
-            Point3D o = p.Axis.Location;
+            Point3D o = p.Axis.Origin;
             var x = new Vector3D(p.XAxis.Direction);
             var y = new Vector3D(p.YAxis.Direction);
             // The plane face's parameters are the plane's own (Plane3D: S(u, v) = O + u X + v Y)

@@ -43,7 +43,7 @@ public class BooleanOracleTests(ITestOutputHelper output)
     /// build123d.NET runs its splits.
     /// </summary>
     internal sealed record Run(string Name, string ArgsText, int NbObjects, Op Op, double Fuzzy = 0.0,
-                               global::Kerf.Booleans.GlueMode Glue = global::Kerf.Booleans.GlueMode.Off, bool UseOBB = false,
+                               global::Kerf.Booleans.CoincidentFaces Glue = global::Kerf.Booleans.CoincidentFaces.None, bool UseOBB = false,
                                bool Simplify = false, bool NonDestructive = true, bool CheckInverted = true, bool Api = false);
 
     internal sealed class Tally
@@ -198,7 +198,7 @@ public class BooleanOracleTests(ITestOutputHelper output)
     internal void Compare(ShapeFixOracleRun theRun, Tally theTally, Run theCase)
     {
         string aWhat = $"{theCase.Name} [{theCase.Op}{(theCase.Fuzzy > 0 ? $" fuzzy {theCase.Fuzzy:g}" : "")}"
-                       + $"{(theCase.Glue != Kerf.Booleans.GlueMode.Off ? $" {theCase.Glue}" : "")}{(theCase.UseOBB ? " OBB" : "")}"
+                       + $"{(theCase.Glue != Kerf.Booleans.CoincidentFaces.None ? $" {theCase.Glue}" : "")}{(theCase.UseOBB ? " OBB" : "")}"
                        + $"{(theCase.Simplify ? " simplify" : "")}{(theCase.NonDestructive ? "" : " destructive")}"
                        + $"{(theCase.CheckInverted ? "" : " no-inverted-check")}]";
         if (ReadArgs(theRun, theCase.ArgsText) is not (List<N.TopoDS_Shape> aNArgs, List<Shape> aPArgs))
@@ -272,11 +272,11 @@ public class BooleanOracleTests(ITestOutputHelper output)
 
         (int Runs, int Identical, int FreeMasked, int Canonical) aByOp = theTally.ByOp.GetValueOrDefault(theCase.Op);
         aByOp.Runs++;
-        if (!aPR.IsNull && new Explorer(aPR, ShapeType.Edge).More())
+        if (!aPR.IsDefault && new Explorer(aPR, ShapeKind.Edge).More())
         {
             theTally.NonEmpty++;
         }
-        if (aPHist is not null && aPArgs.Any(a => CanonicalShapeComparer.SubShapes(a, ShapeType.Face).Any(f => aPHist.Modified(f).Count > 0)))
+        if (aPHist is not null && aPArgs.Any(a => CanonicalShapeComparer.SubShapes(a, ShapeKind.Face).Any(f => aPHist.Modified(f).Count > 0)))
         {
             theTally.SplitFaces++;
         }
@@ -396,7 +396,7 @@ public class BooleanOracleTests(ITestOutputHelper output)
     // The port's result must be frozen, a check of the port against itself
     private static void CheckFrozen(Tally theTally, string theWhat, in Shape theResult)
     {
-        if (!theResult.IsNull && !theResult.TShape()!.IsFrozen)
+        if (!theResult.IsDefault && !theResult.TShape()!.IsFrozen)
         {
             theTally.NotFrozen++;
             theTally.Differences.Add($"{theWhat}: the port's result isn't frozen");
@@ -879,16 +879,16 @@ public class BooleanOracleTests(ITestOutputHelper output)
         }
         Direction3D aZ = theO.Dir();
         Direction3D aRef = theO.Dir();
-        Direction3D aX = aZ.Crossed(aRef.IsParallel(aZ, 0.1) ? (aZ.IsParallel(new Direction3D(1, 0, 0), 0.1) ? new Direction3D(0, 1, 0) : new Direction3D(1, 0, 0)) : aRef);
+        Direction3D aX = aZ.Cross(aRef.IsParallel(aZ, 0.1) ? (aZ.IsParallel(new Direction3D(1, 0, 0), 0.1) ? new Direction3D(0, 1, 0) : new Direction3D(1, 0, 0)) : aRef);
         return new Frame3D(theO.Pnt(), aZ, aX);
     }
 
     private static Frame3D Moved(in Frame3D theA, double dx, double dy, double dz, double theAngle = 0)
     {
-        Point3D aP = theA.Location.Translated(new Vector3D(theA.XDirection) * dx + new Vector3D(theA.YDirection) * dy
-                                               + new Vector3D(theA.Direction) * dz);
-        Frame3D aMoved = new Frame3D(aP, theA.Direction, theA.XDirection);
-        return theAngle == 0 ? aMoved : aMoved.Rotated(new Axis3D(aP, theA.Direction), theAngle);
+        Point3D aP = theA.Origin.Translated(new Vector3D(theA.XDirection) * dx + new Vector3D(theA.YDirection) * dy
+                                               + new Vector3D(theA.ZDirection) * dz);
+        Frame3D aMoved = new Frame3D(aP, theA.ZDirection, theA.XDirection);
+        return theAngle == 0 ? aMoved : aMoved.Rotated(new Axis3D(aP, theA.ZDirection), theAngle);
     }
 
     private static N.TopoDS_Shape Box(in Frame3D theA, double dx, double dy, double dz)
@@ -942,7 +942,7 @@ public class BooleanOracleTests(ITestOutputHelper output)
             double b = isAligned ? theO.Int(2, 12) : theO.Real(2, 12);
             double c = isAligned ? theO.Int(2, 12) : theO.Real(2, 12);
             Op anOp = anOps[theO.Int(0, anOps.Length - 1)];
-            global::Kerf.Booleans.GlueMode aGlue = global::Kerf.Booleans.GlueMode.Off;
+            global::Kerf.Booleans.CoincidentFaces aGlue = global::Kerf.Booleans.CoincidentFaces.None;
             bool isOBB = theO.Int(0, 5) == 0;
             double aFuzzy = theO.Int(0, 7) == 0 ? 1.0e-5 : 0.0;
             string aName;
@@ -957,7 +957,7 @@ public class BooleanOracleTests(ITestOutputHelper output)
                     double dy = isAligned ? theO.Int(-1, 1) : b * theO.Real(-0.5, 0.5);
                     if (isTouching && theO.Int(0, 1) == 0)
                     {
-                        aGlue = dy == 0 ? global::Kerf.Booleans.GlueMode.Full : global::Kerf.Booleans.GlueMode.Shift;
+                        aGlue = dy == 0 ? global::Kerf.Booleans.CoincidentFaces.Full : global::Kerf.Booleans.CoincidentFaces.Partial;
                     }
                     aName = "boxes side by side";
                     anArgs = [Box(aF, a, b, c), Box(Moved(aF, dx, dy, 0), a, b, c)];
@@ -1018,7 +1018,7 @@ public class BooleanOracleTests(ITestOutputHelper output)
                 default:
                 {
                     Frame3D aG = Frame(theO, false);
-                    aG = new Frame3D(aF.Location.Translated(new Vector3D(theO.Real(-3, 3), theO.Real(-3, 3), theO.Real(-3, 3))), aG.Direction, aG.XDirection);
+                    aG = new Frame3D(aF.Origin.Translated(new Vector3D(theO.Real(-3, 3), theO.Real(-3, 3), theO.Real(-3, 3))), aG.ZDirection, aG.XDirection);
                     aName = "random";
                     N.TopoDS_Shape First(int k, in Frame3D theA) => k switch
                     {

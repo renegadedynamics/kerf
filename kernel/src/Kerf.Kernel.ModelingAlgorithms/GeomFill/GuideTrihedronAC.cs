@@ -57,9 +57,9 @@ internal class GuideTrihedronAC : TrihedronWithGuide
 
         // As in OCCT, no zero-magnitude guard before Normalized()/Magnitude().
         normal = n.Normalized();
-        b = to.Crossed(normal);
+        b = to.Cross(normal);
         biNormal = b / b.Magnitude;
-        tangent = normal.Crossed(biNormal);
+        tangent = normal.Cross(biNormal);
         tangent = tangent.Normalized();
 
         return true;
@@ -93,30 +93,30 @@ internal class GuideTrihedronAC : TrihedronWithGuide
 
         // As in OCCT, no zero-magnitude guard before TG.Magnitude()/L division.
         dtg = (_orig2 - _orig1) * (to.Magnitude / tg.Magnitude) * (_lguide / _l);
-        dn = Vector3D.LinearForm(dtg, tg, -1, to);
+        dn = Vector3D.LinearCombination(dtg, tg, -1, to);
         dn /= norm;
 
         // triedre
         normal = n;
-        b = to.Crossed(normal);
+        b = to.Cross(normal);
         double normB = b.Magnitude;
         b /= normB;
 
         biNormal = b;
 
-        tangent = normal.Crossed(biNormal);
+        tangent = normal.Cross(biNormal);
         tangent = tangent.Normalized();
 
         // derivee premiere
-        dNormal = Vector3D.LinearForm(-(n.Dot(dn)), n, dn);
+        dNormal = Vector3D.LinearCombination(-(n.Dot(dn)), n, dn);
 
         bPrim = new Vector3D();
-        bPrim = Vector3D.LinearForm(dTo.Crossed(normal), to.Crossed(dNormal));
+        bPrim = Vector3D.LinearCombination(dTo.Cross(normal), to.Cross(dNormal));
 
-        dBiNormal = Vector3D.LinearForm(-(b.Dot(bPrim)), b, bPrim);
+        dBiNormal = Vector3D.LinearCombination(-(b.Dot(bPrim)), b, bPrim);
         dBiNormal /= normB;
 
-        dTangent = Vector3D.LinearForm(normal.Crossed(dBiNormal), dNormal.Crossed(biNormal));
+        dTangent = Vector3D.LinearCombination(normal.Cross(dBiNormal), dNormal.Cross(biNormal));
 
         return true;
     }
@@ -136,9 +136,9 @@ internal class GuideTrihedronAC : TrihedronWithGuide
         _curPointOnGuide = pg;
 
         double nTo = to.Magnitude;
-        double n2To = to.SquareMagnitude;
+        double n2To = to.MagnitudeSquared;
         double ntg = tg.Magnitude;
-        double n2Tp = tg.SquareMagnitude;
+        double n2Tp = tg.MagnitudeSquared;
         double d2tp_dt2, dtg_dt;
         dtg_dt = (_orig2 - _orig1) * (nTo / ntg) * (_lguide / _l);
 
@@ -146,13 +146,13 @@ internal class GuideTrihedronAC : TrihedronWithGuide
         double norm = n.Magnitude, ndn;
         // derivee de n par rapport a Param
         Vector3D dn = new Vector3D(), d2n = new Vector3D();
-        dn = Vector3D.LinearForm(dtg_dt, tg, -1, to);
+        dn = Vector3D.LinearCombination(dtg_dt, tg, -1, to);
 
         // derivee seconde de tG par rapport a Param
         d2tp_dt2 = (_orig2 - _orig1) * (_lguide / _l)
                    * (dTo.Dot(to) / (nTo * ntg) - n2To * tg * dtg * (_lguide / _l) / (n2Tp * n2Tp));
         // derivee seconde de n par rapport a Param
-        d2n = Vector3D.LinearForm(dtg_dt * dtg_dt, dtg, d2tp_dt2, tg, -1, dTo);
+        d2n = Vector3D.LinearCombination(dtg_dt * dtg_dt, dtg, d2tp_dt2, tg, -1, dTo);
 
         if (norm > 1.0e-9)
         {
@@ -165,7 +165,7 @@ internal class GuideTrihedronAC : TrihedronWithGuide
         normal = n;
 
         Vector3D tn, dtn = new Vector3D(), d2TN = new Vector3D();
-        tn = to.Crossed(normal);
+        tn = to.Cross(normal);
 
         double norma = tn.Magnitude;
         if (norma > 1.0e-9)
@@ -175,33 +175,33 @@ internal class GuideTrihedronAC : TrihedronWithGuide
 
         biNormal = tn;
 
-        tangent = normal.Crossed(biNormal);
+        tangent = normal.Cross(biNormal);
 
         // derivee premiere du triedre
         ndn = n.Dot(dn);
-        dNormal = Vector3D.LinearForm(-ndn, n, dn);
+        dNormal = Vector3D.LinearCombination(-ndn, n, dn);
 
-        dtn = Vector3D.LinearForm(dTo.Crossed(normal), to.Crossed(dNormal));
+        dtn = Vector3D.LinearCombination(dTo.Cross(normal), to.Cross(dNormal));
         dtn /= norma;
         double tndtn = tn.Dot(dtn);
 
-        dBiNormal = Vector3D.LinearForm(-tndtn, tn, dtn);
+        dBiNormal = Vector3D.LinearCombination(-tndtn, tn, dtn);
 
-        dTangent = Vector3D.LinearForm(normal.Crossed(dBiNormal), dNormal.Crossed(biNormal));
+        dTangent = Vector3D.LinearCombination(normal.Cross(dBiNormal), dNormal.Cross(biNormal));
 
         // derivee seconde du triedre
 
-        d2Normal = Vector3D.LinearForm(-2 * ndn, dn, 3 * ndn * ndn - (dn.SquareMagnitude + n.Dot(d2n)), n, d2n);
+        d2Normal = Vector3D.LinearCombination(-2 * ndn, dn, 3 * ndn * ndn - (dn.MagnitudeSquared + n.Dot(d2n)), n, d2n);
 
-        d2TN = Vector3D.LinearForm(1, d2To.Crossed(normal), 2, dTo.Crossed(dNormal), to.Crossed(d2Normal));
+        d2TN = Vector3D.LinearCombination(1, d2To.Cross(normal), 2, dTo.Cross(dNormal), to.Cross(d2Normal));
         d2TN /= norma;
 
         // OCCT uses |TN|^2 (1) here; the second derivative of the unit vector needs |DTN|^2 (OCCT #1681, decision 1776)
-        double tnSquare = dtn.SquareMagnitude;
-        d2BiNormal = Vector3D.LinearForm(-2 * tndtn, dtn, 3 * tndtn * tndtn - (tnSquare + tn.Dot(d2TN)), tn, d2TN);
+        double tnSquare = dtn.MagnitudeSquared;
+        d2BiNormal = Vector3D.LinearCombination(-2 * tndtn, dtn, 3 * tndtn * tndtn - (tnSquare + tn.Dot(d2TN)), tn, d2TN);
 
-        d2Tangent = Vector3D.LinearForm(1, d2Normal.Crossed(biNormal), 2, dNormal.Crossed(dBiNormal),
-                                normal.Crossed(d2BiNormal));
+        d2Tangent = Vector3D.LinearCombination(1, d2Normal.Cross(biNormal), 2, dNormal.Cross(dBiNormal),
+                                normal.Cross(d2BiNormal));
 
         return true;
     }

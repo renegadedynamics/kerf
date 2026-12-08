@@ -9,7 +9,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Engine.Exchange.Brep.FormatVersion;
 
 namespace Kerf.Kernel.ModelingData.Tests;
@@ -99,7 +99,7 @@ public class BRepToolsIOTests
         aT2 = aT2.WithRotation(new Axis3D(new Point3D(), new Direction3D(0, 0, 1)), Math.PI / 2);
         var aL1 = new Placement(aT1);
         var aL2 = new Placement(aT2);
-        Placement aComplex = aL1 * aL2.Powered(2);
+        Placement aComplex = aL1 * aL2.Power(2);
 
         var aSet = new LocationSet();
         Assert.Equal(0, aSet.Add(new Placement()));
@@ -131,7 +131,7 @@ public class BRepToolsIOTests
         var aRead = new LocationSet();
         aRead.Read(new StringReader(aText));
         Assert.Equal(3, aRead.LocationCount);
-        Assert.True(aRead.Location(3).Transformation.TranslationXyz().IsEqual(aComplex.Transformation.TranslationXyz(), 1e-14));
+        Assert.True(aRead.Location(3).Transform.TranslationXyz().IsEqual(aComplex.Transform.TranslationXyz(), 1e-14));
         Assert.Equal(2, aRead.Location(3).FirstPower());
         Assert.Equal(1, aRead.Location(3).NextLocation().FirstPower());
         Assert.True(aRead.Location(3).NextLocation().NextLocation().IsIdentity);
@@ -154,7 +154,7 @@ public class BRepToolsIOTests
                 {
                     string aT1 = Write(aShape, aVersion, aTri, aNorm);
                     Shape aS1 = Read(aT1);
-                    Assert.False(aS1.IsNull, aName);
+                    Assert.False(aS1.IsDefault, aName);
                     string aT2 = Write(aS1, aVersion, aTri, aNorm);
                     if (aVersion != FormatVersion_VERSION_1)
                     {
@@ -184,10 +184,10 @@ public class BRepToolsIOTests
             {
                 Assert.Equal(anOriginal[i].Type, aCopy[i].Type);
                 Assert.Equal(anOriginal[i].Orientation, aCopy[i].Orientation);
-                Assert.True(anOriginal[i].Placement.Transformation.TranslationXyz()
-                                .IsEqual(aCopy[i].Placement.Transformation.TranslationXyz(), 1e-12));
+                Assert.True(anOriginal[i].Placement.Transform.TranslationXyz()
+                                .IsEqual(aCopy[i].Placement.Transform.TranslationXyz(), 1e-12));
                 Assert.Equal(anOriginal[i].ClosedFlag, aCopy[i].ClosedFlag);
-                if (anOriginal[i].Type == ShapeType.Vertex)
+                if (anOriginal[i].Type == ShapeKind.Vertex)
                 {
                     Assert.True(Tool.Pnt(ShapeCasts.Vertex(anOriginal[i])).IsEqual(Tool.Pnt(ShapeCasts.Vertex(aCopy[i])), 1e-12));
                 }
@@ -247,7 +247,7 @@ public class BRepToolsIOTests
                                   .Replace("\n0101101\n", "\n1101101\n", StringComparison.Ordinal);
         Shape aRead = Read(aText);
         Assert.True(aRead.Free());
-        foreach (Shape aSub in SubShapes(aRead).Where(s => s.Type != ShapeType.Solid))
+        foreach (Shape aSub in SubShapes(aRead).Where(s => s.Type != ShapeKind.Solid))
         {
             Assert.False(aSub.Free());
         }
@@ -268,7 +268,7 @@ public class BRepToolsIOTests
         Assert.True(aFromV1.Checked());
         foreach ((Face aF, string aWhich) in new[] { (aFromV2, "2"), (aFromV1, "1") })
         {
-            for (var anExp = new Explorer(aF, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (var anExp = new Explorer(aF, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 Edge anEdge = ShapeCasts.Edge(anExp.Current());
                 Tool.UVPoints(anEdge, aF, out Point2D aP1, out Point2D aP2);
@@ -293,7 +293,7 @@ public class BRepToolsIOTests
                 ? BinToolsRoundTripTests.ReadSet(BinToolsRoundTripTests.WriteSet(aMeshed, 4, true, aWithNormals))
                 : Read(Write(aMeshed, FormatVersion_VERSION_3, true, aWithNormals));
             int aFaces = 0;
-            for (var anExp = new Explorer(aRead, ShapeType.Face); anExp.More(); anExp.Next())
+            for (var anExp = new Explorer(aRead, ShapeKind.Face); anExp.More(); anExp.Next())
             {
                 aFaces++;
                 Triangulation aTri = Tool.Triangulation(ShapeCasts.Face(anExp.Current()), out _)!;
@@ -314,12 +314,12 @@ public class BRepToolsIOTests
         Assert.DoesNotContain("Triangulations 0\n", aWithout, StringComparison.Ordinal);
         Assert.True(aWith.Length > aWithout.Length);
         // version 2 has no normals
-        Assert.False(Tool.Triangulation(ShapeCasts.Face(SubShapes(Read(aV2)).First(s => s.Type == ShapeType.Face)), out _)!.HasNormals);
+        Assert.False(Tool.Triangulation(ShapeCasts.Face(SubShapes(Read(aV2)).First(s => s.Type == ShapeKind.Face)), out _)!.HasNormals);
 
-        Triangulation aTri = Tool.Triangulation(ShapeCasts.Face(SubShapes(Read(aWith)).First(s => s.Type == ShapeType.Face)), out _)!;
+        Triangulation aTri = Tool.Triangulation(ShapeCasts.Face(SubShapes(Read(aWith)).First(s => s.Type == ShapeKind.Face)), out _)!;
         Assert.True(aTri.HasNormals);
         Assert.True(aTri.HasUVNodes);
-        aTri = Tool.Triangulation(ShapeCasts.Face(SubShapes(Read(aWithout)).First(s => s.Type == ShapeType.Face)), out _)!;
+        aTri = Tool.Triangulation(ShapeCasts.Face(SubShapes(Read(aWithout)).First(s => s.Type == ShapeKind.Face)), out _)!;
         Assert.False(aTri.HasNormals);
 
         // a face with only a triangulation is always written with its triangulation and normals
@@ -353,7 +353,7 @@ public class BRepToolsIOTests
             Assert.StartsWith("DBRep_DrawableShape\n\nCASCADE Topology V1", File.ReadAllText(Path.Combine(aDir, "v1.brep")), StringComparison.Ordinal);
 
             Assert.False(BrepTools.Read(out Shape aNone, Path.Combine(aDir, "missing.brep")));
-            Assert.True(aNone.IsNull);
+            Assert.True(aNone.IsDefault);
             Assert.False(BrepTools.Write(aShape, Path.Combine(aDir, "no", "such", "dir", "a.brep")));
             File.WriteAllText(Path.Combine(aDir, "empty.brep"), "not a shape\n");
             Assert.False(BrepTools.Read(out _, Path.Combine(aDir, "empty.brep")));
@@ -367,12 +367,12 @@ public class BRepToolsIOTests
     [Fact]
     public void Text_that_isnt_a_shape_set_reads_as_a_null_shape()
     {
-        Assert.True(Read("hello\nworld\n").IsNull);
-        Assert.True(Read("").IsNull);
+        Assert.True(Read("hello\nworld\n").IsDefault);
+        Assert.True(Read("").IsDefault);
         // a version line longer than getline's 99 characters ends the search, as in C++
-        Assert.True(Read(new string('x', 150) + "\n" + Write(TestShapes.Vertex(new Point3D()))).IsNull);
+        Assert.True(Read(new string('x', 150) + "\n" + Write(TestShapes.Vertex(new Point3D()))).IsDefault);
         // lines before the version line are skipped
-        Assert.False(Read("anything\n" + Write(TestShapes.Vertex(new Point3D()))).IsNull);
+        Assert.False(Read("anything\n" + Write(TestShapes.Vertex(new Point3D()))).IsDefault);
     }
 
     [Fact]
@@ -412,7 +412,7 @@ public class BRepToolsIOTests
         aSet.Write(aBox.Reversed(), aShapeRef);
         Assert.Equal("-1 0 ", aShapeRef.ToString());
         aSet.Read(out Shape aBack, new StringReader("-1 0"));
-        Assert.True(aBack.IsEqual(aBox.Reversed()));
+        Assert.True(aBack.IsSameAndOriented(aBox.Reversed()));
 
         aSet.Clear();
         Assert.Equal(0, aSet.ShapeCount);

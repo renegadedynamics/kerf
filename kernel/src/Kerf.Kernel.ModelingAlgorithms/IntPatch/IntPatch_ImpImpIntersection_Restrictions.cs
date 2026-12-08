@@ -52,9 +52,9 @@ internal sealed partial class ImpImpIntersection
         double parOnArc = onS1 ? ptvtx.ParameterOnArc1() : ptvtx.ParameterOnArc2();
         thearc.D1(parOnArc, out Point2D p2d, out Vector2D d2d);
         quad.D1(p2d.X, p2d.Y, ref valpt, ref d1u, ref d1v);
-        tgarc = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
-        Vector3D norm = d1u.Crossed(d1v);
-        if (norm.SquareMagnitude < 1e-16)
+        tgarc = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
+        Vector3D norm = d1u.Cross(d1v);
+        if (norm.MagnitudeSquared < 1e-16)
         {
             tRest.SetValue(true, WalkingTypeTrans.Undecided);
             tArc.SetValue(true, WalkingTypeTrans.Undecided);
@@ -147,7 +147,7 @@ internal sealed partial class ImpImpIntersection
                 {
                     quad2.D1(p2d.X, p2d.Y, ref valpt, ref d1u, ref d1v);
                 }
-                tgline = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
+                tgline = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
 
                 if (d1u.Magnitude < 1e-7)
                 { //-- edge degenere ?
@@ -184,12 +184,12 @@ internal sealed partial class ImpImpIntersection
                     norm2 = quad2.Normale(valpt);
                     norm1 = quad1.Normale(valpt);
 
-                    if (tgline.DotCross(norm2, norm1) > 0.000000001)
+                    if (tgline.ScalarTripleProduct(norm2, norm1) > 0.000000001)
                     {
                         trans1 = WalkingTypeTrans.Out;
                         trans2 = WalkingTypeTrans.In;
                     }
-                    else if (tgline.DotCross(norm2, norm1) < -0.000000001)
+                    else if (tgline.ScalarTripleProduct(norm2, norm1) < -0.000000001)
                     {
                         trans1 = WalkingTypeTrans.In;
                         trans2 = WalkingTypeTrans.Out;
@@ -254,7 +254,7 @@ internal sealed partial class ImpImpIntersection
                                 {
                                     quad2.D1(p2d.X, p2d.Y, ref valpt, ref d1u, ref d1v);
                                 }
-                                tgline = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
+                                tgline = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
                                 if (ptvtx.IsOnDomS1)
                                 {
                                     SetArcTransition(ref newptvtx, ptvtx, true, quad1, tgline, ref valpt, ref d1u,
@@ -295,7 +295,7 @@ internal sealed partial class ImpImpIntersection
                                 {
                                     quad2.D1(p2d.X, p2d.Y, ref valpt, ref d1u, ref d1v);
                                 }
-                                tgline = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
+                                tgline = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
                                 if (ptvtx.IsOnDomS1)
                                 {
                                     SetArcTransition(ref newptvtx, ptvtx, true, quad1, tgline, ref valpt, ref d1u,
@@ -384,10 +384,10 @@ internal sealed partial class ImpImpIntersection
         switch (gLine.ArcType())
         {
             case PatchLineType.Lin:
-                sqDist = gLine.Line().SquareDistanceTo(p);
+                sqDist = gLine.Line().DistanceSquaredTo(p);
                 break;
             case PatchLineType.Circle:
-                sqDist = gLine.Circle().SquareDistanceTo(p);
+                sqDist = gLine.Circle().DistanceSquaredTo(p);
                 break;
             default:
                 extr.Perform(p);
@@ -469,7 +469,7 @@ internal sealed partial class ImpImpIntersection
         {
             Point3D p1 = value(rLine, 1), p2 = value(rLine, 2);
 
-            if (p1.SquareDistanceTo(p2) < sqTol)
+            if (p1.DistanceSquaredTo(p2) < sqTol)
             {
                 // RLine is degenerated
                 return false;
@@ -717,14 +717,14 @@ internal sealed partial class ImpImpIntersection
                                         if (onFirst)
                                         { // donc OnDomS2
                                             quad1.D1(p2d.X, p2d.Y, ref valpt, ref d1u, ref d1v);
-                                            tgrest = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
+                                            tgrest = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
 
                                             Curve2DAdaptorBase thearc = ptvtx.ArcOnS2();
                                             thearc.D1(ptvtx.ParameterOnArc2(), out p2d, out d2d);
                                             quad2.D1(p2d.X, p2d.Y, ref valpt, ref d1u, ref d1v);
-                                            tgarc = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
-                                            norm = d1u.Crossed(d1v); // Quad2.Normale(valpt);
-                                            if (norm.SquareMagnitude < 1e-16)
+                                            tgarc = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
+                                            norm = d1u.Cross(d1v); // Quad2.Normale(valpt);
+                                            if (norm.MagnitudeSquared < 1e-16)
                                             {
                                                 tRest.SetValue(true, WalkingTypeTrans.Undecided);
                                                 tArc.SetValue(true, WalkingTypeTrans.Undecided);
@@ -739,14 +739,14 @@ internal sealed partial class ImpImpIntersection
                                         else
                                         { // donc OnDomS1
                                             quad2.D1(p2d.X, p2d.Y, ref valpt, ref d1u, ref d1v);
-                                            tgrest = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
+                                            tgrest = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
 
                                             Curve2DAdaptorBase thearc = ptvtx.ArcOnS1();
                                             thearc.D1(ptvtx.ParameterOnArc1(), out p2d, out d2d);
                                             quad1.D1(p2d.X, p2d.Y, ref valpt, ref d1u, ref d1v);
-                                            tgarc = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
-                                            norm = d1u.Crossed(d1v); // Quad1.Normale(valpt);
-                                            if (norm.SquareMagnitude < 1e-16)
+                                            tgarc = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
+                                            norm = d1u.Cross(d1v); // Quad1.Normale(valpt);
+                                            if (norm.MagnitudeSquared < 1e-16)
                                             {
                                                 tRest.SetValue(true, WalkingTypeTrans.Undecided);
                                                 tArc.SetValue(true, WalkingTypeTrans.Undecided);

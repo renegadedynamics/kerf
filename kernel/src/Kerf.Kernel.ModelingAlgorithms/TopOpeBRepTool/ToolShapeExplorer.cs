@@ -27,14 +27,14 @@ internal sealed class ToolShapeExplorer
     /// An explorer of the sub-shapes of <paramref name="s"/> of type <paramref name="toFind"/>, skipping those of type
     /// <paramref name="toAvoid"/>.
     /// </summary>
-    public ToolShapeExplorer(in Shape s, ShapeType toFind, ShapeType toAvoid = ShapeType.Shape)
+    public ToolShapeExplorer(in Shape s, ShapeKind toFind, ShapeKind toAvoid = ShapeKind.Shape)
     {
         _explorer.Init(s, toFind, toAvoid);
         _index = More() ? 1 : 0;
     }
 
     /// <summary>Starts the exploration of <paramref name="s"/>.</summary>
-    public void Init(in Shape s, ShapeType toFind, ShapeType toAvoid = ShapeType.Shape)
+    public void Init(in Shape s, ShapeKind toFind, ShapeKind toAvoid = ShapeKind.Shape)
     {
         _explorer.Init(s, toFind, toAvoid);
         _index = More() ? 1 : 0;

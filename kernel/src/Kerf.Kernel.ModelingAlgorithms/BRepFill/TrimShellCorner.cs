@@ -144,13 +144,13 @@ internal sealed class TrimShellCorner
         }
 
         double maxTol = 0.0;
-        Explorer exp = new(_shape1, ShapeType.Vertex);
+        Explorer exp = new(_shape1, ShapeKind.Vertex);
         for (; exp.More(); exp.Next())
         {
             maxTol = Max(maxTol, Tool.Tolerance(ShapeCasts.Vertex(exp.Current())));
         }
 
-        exp.Init(_shape2, ShapeType.Vertex);
+        exp.Init(_shape2, ShapeKind.Vertex);
         for (; exp.More(); exp.Next())
         {
             maxTol = Max(maxTol, Tool.Tolerance(ShapeCasts.Vertex(exp.Current())));
@@ -438,7 +438,7 @@ internal sealed class TrimShellCorner
             Orientation faceOri = face.Orientation;
             face.Orient(Forward);
 
-            Explorer expE = new(face, ShapeType.Edge);
+            Explorer expE = new(face, ShapeKind.Edge);
 
             if (bHasNewEdge)
             {
@@ -541,7 +541,7 @@ internal sealed class TrimShellCorner
 
                     if (bHasNewEdge)
                     {
-                        Explorer expV = new(newEdge, ShapeType.Vertex);
+                        Explorer expV = new(newEdge, ShapeKind.Vertex);
                         bool bfoundv = false;
 
                         for (; !bfoundv && expV.More(); expV.Next())
@@ -602,13 +602,13 @@ internal sealed class TrimShellCorner
             atmpList.Append(newFace);
             _histMap[face] = atmpList;
 
-            expE.Init(face, ShapeType.Edge);
+            expE.Init(face, ShapeKind.Edge);
 
             for (; expE.More(); expE.Next())
             {
                 Shape newValue = substitutor.InternalValue(expE.Current());
 
-                if (newValue.IsNull || newValue.IsSame(expE.Current()))
+                if (newValue.IsDefault || newValue.IsSame(expE.Current()))
                 {
                     continue;
                 }
@@ -618,7 +618,7 @@ internal sealed class TrimShellCorner
                     continue;
                 }
                 NCollection_List<Shape> listOfNewEdge = new();
-                Explorer expE2 = new(newValue, ShapeType.Edge);
+                Explorer expE2 = new(newValue, ShapeKind.Edge);
 
                 for (; expE2.More(); expE2.Next())
                 {
@@ -684,7 +684,7 @@ internal sealed class TrimShellCorner
             Compound comp = new();
             BrepBuilder BB = new();
             BB.MakeCompound(ref comp);
-            Explorer explo = new(secWire, ShapeType.Edge);
+            Explorer explo = new(secWire, ShapeKind.Edge);
 
             for (; explo.More(); explo.Next())
             {
@@ -822,13 +822,13 @@ internal sealed class TrimShellCorner
             atmpList.Append(newFace);
             _histMap[face] = atmpList;
 
-            Explorer expE = new(face, ShapeType.Edge);
+            Explorer expE = new(face, ShapeKind.Edge);
 
             for (; expE.More(); expE.Next())
             {
                 Shape newValue = substitutor.InternalValue(expE.Current());
 
-                if (newValue.IsNull || newValue.IsSame(expE.Current()))
+                if (newValue.IsDefault || newValue.IsSame(expE.Current()))
                 {
                     continue;
                 }
@@ -838,7 +838,7 @@ internal sealed class TrimShellCorner
                     continue;
                 }
                 NCollection_List<Shape> listOfNewEdge = new();
-                Explorer expE2 = new(newValue, ShapeType.Edge);
+                Explorer expE2 = new(newValue, ShapeKind.Edge);
 
                 for (; expE2.More(); expE2.Next())
                 {
@@ -864,8 +864,8 @@ internal sealed class TrimShellCorner
         int ind, i, j;
         BrepBuilder bb = new();
 
-        if (_transition == TransitionStyle.Right && !firstVertex.IsNull
-            && !lastVertex.IsNull) // the case where section wire goes from
+        if (_transition == TransitionStyle.Right && !firstVertex.IsDefault
+            && !lastVertex.IsDefault) // the case where section wire goes from
                                          // its known first vertex to its known last vertex
         {
             Wire newWire = new();
@@ -880,7 +880,7 @@ internal sealed class TrimShellCorner
             }
 
             Edge firstEdge = FindEdgeCloseToBisectorPlane(firstVertex, oldComp, _axeOfBisPlane.Axis);
-            if (firstEdge.IsNull)
+            if (firstEdge.IsDefault)
             {
                 return false;
             }
@@ -892,12 +892,12 @@ internal sealed class TrimShellCorner
                 bb.Add(oldComp, iter.Value());
             }
             Edge lastEdge = FindEdgeCloseToBisectorPlane(lastVertex, oldComp, _axeOfBisPlane.Axis);
-            if (lastEdge.IsNull)
+            if (lastEdge.IsDefault)
             {
                 return false;
             }
 
-            if (firstEdge.IsNull || lastEdge.IsNull)
+            if (firstEdge.IsDefault || lastEdge.IsDefault)
             {
                 return false;
             }
@@ -985,13 +985,13 @@ internal sealed class TrimShellCorner
         // and this would never end (decision 1913)
         // Three for each edge is enough: taking it to start a wire, taking it to go on with one, and a last look for each wire
         int stepsLeft = 4;
-        for (Explorer counted = new(oldComp2, ShapeType.Edge); counted.More(); counted.Next())
+        for (Explorer counted = new(oldComp2, ShapeKind.Edge); counted.More(); counted.Next())
         {
             stepsLeft += 4;
         }
         for (;;)
         {
-            Explorer explo = new(oldComp2, ShapeType.Edge);
+            Explorer explo = new(oldComp2, ShapeKind.Edge);
             if (!explo.More())
             {
                 break;
@@ -1019,13 +1019,13 @@ internal sealed class TrimShellCorner
                 }
                 Vertex[] extremity = new Vertex[2];
                 Exploration.Vertices(newWire, out extremity[0], out extremity[1]);
-                if (extremity[0].IsNull || extremity[1].IsNull)
+                if (extremity[0].IsDefault || extremity[1].IsDefault)
                 {
                     error = true;
                     break;
                 }
                 IndexedMap<Shape, NCollection_List<Shape>> vEmap = new(ShapeHasher.Instance);
-                Exploration.MapShapesAndAncestors(oldComp2, ShapeType.Vertex, ShapeType.Edge, vEmap);
+                Exploration.MapShapesAndAncestors(oldComp2, ShapeKind.Vertex, ShapeKind.Edge, vEmap);
                 NCollection_List<Shape>[] vedges = [new(), new()];
                 for (j = 0; j < 2; j++)
                 {
@@ -1088,7 +1088,7 @@ internal sealed class TrimShellCorner
         }
 
         double minAngle = RealLast();
-        Explorer Explo = new(oldComp2, ShapeType.Edge);
+        Explorer Explo = new(oldComp2, ShapeKind.Edge);
         if (!error && !Explo.More()) // wires are built successfully and compound <OldComp> is empty
         {
             if (wseq.Length() == 1) // only one wire => it becomes result
@@ -1251,7 +1251,7 @@ internal sealed class TrimShellCorner
     {
         listOfVertex.Clear();
         IndexedMap<Shape, NCollection_List<Shape>> map = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(shape, ShapeType.Vertex, ShapeType.Edge, map);
+        Exploration.MapShapesAndAncestors(shape, ShapeKind.Vertex, ShapeKind.Edge, map);
         int i = 0;
 
         for (i = 1; i <= map.Count; i++)
@@ -1310,7 +1310,7 @@ internal sealed class TrimShellCorner
                 }
 
                 CommonPrt cp = ee.CommonPart();
-                if (cp.Type() == ShapeType.Vertex)
+                if (cp.Type() == ShapeKind.Vertex)
                 {
                     commonVertex = ShapeCasts.Vertex(ds.Shape(ee.IndexNew()));
 
@@ -1329,7 +1329,7 @@ internal sealed class TrimShellCorner
                     // theCrossDirection
                     bc1.D1(paramOnE1, out _, out Vector3D dirOnE1);
                     bc2.D1(paramOnE2, out _, out Vector3D dirOnE2);
-                    intersectPointCrossDir = new Direction3D(dirOnE1.Crossed(dirOnE2));
+                    intersectPointCrossDir = new Direction3D(dirOnE1.Cross(dirOnE2));
 
                     if (intersectPointCrossDir.Dot(new Direction3D(crossDirection)) > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                     {
@@ -1360,21 +1360,21 @@ internal sealed class TrimShellCorner
         Face aFace = face;
         aFace.Orient(Forward);
         Edge e1 = new(), e2 = new();
-        Explorer exp = new(aFace, ShapeType.Edge);
+        Explorer exp = new(aFace, ShapeKind.Edge);
 
         for (; exp.More(); exp.Next())
         {
-            if (e1.IsNull && ue1.IsSame(exp.Current()))
+            if (e1.IsDefault && ue1.IsSame(exp.Current()))
             {
                 e1 = ShapeCasts.Edge(exp.Current());
             }
-            else if (e2.IsNull && ue2.IsSame(exp.Current()))
+            else if (e2.IsDefault && ue2.IsSame(exp.Current()))
             {
                 e2 = ShapeCasts.Edge(exp.Current());
             }
         }
 
-        if (e1.IsNull || e2.IsNull)
+        if (e1.IsDefault || e2.IsDefault)
         {
             return false;
         }
@@ -1420,7 +1420,7 @@ internal sealed class TrimShellCorner
                                 NCollection_List<Shape> orderedList)
     {
         IndexedMap<Shape, NCollection_List<Shape>> map = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(sectionEdges, ShapeType.Vertex, ShapeType.Edge, map);
+        Exploration.MapShapesAndAncestors(sectionEdges, ShapeKind.Vertex, ShapeKind.Edge, map);
 
         if (map.Count == 0)
         {
@@ -1551,8 +1551,8 @@ internal sealed class TrimShellCorner
         Exploration.Vertices(ePrev, out Vertex vf, out Vertex vl);
         FaceSurfaceAdaptor bas = new(face, false);
 
-        double tolerance1 = (vf.IsNull) ? global::Kerf.Engine.Foundation.Precision.Confusion() : Tool.Tolerance(vf);
-        double tolerance2 = (vl.IsNull) ? global::Kerf.Engine.Foundation.Precision.Confusion() : Tool.Tolerance(vl);
+        double tolerance1 = (vf.IsDefault) ? global::Kerf.Engine.Foundation.Precision.Confusion() : Tool.Tolerance(vf);
+        double tolerance2 = (vl.IsDefault) ? global::Kerf.Engine.Foundation.Precision.Confusion() : Tool.Tolerance(vl);
         double utol = bas.UResolution(tolerance1);
         double vtol = bas.VResolution(tolerance1);
         tolerance1 = (utol > vtol) ? utol : vtol;
@@ -1614,8 +1614,8 @@ internal sealed class TrimShellCorner
             orientedList.Append(e.Oriented(ori));
             ePrev = ShapeCasts.Edge(orientedList.Last());
 
-            tolerance1 = (v21.IsNull) ? global::Kerf.Engine.Foundation.Precision.Confusion() : Tool.Tolerance(v21);
-            tolerance2 = (v22.IsNull) ? global::Kerf.Engine.Foundation.Precision.Confusion() : Tool.Tolerance(v22);
+            tolerance1 = (v21.IsDefault) ? global::Kerf.Engine.Foundation.Precision.Confusion() : Tool.Tolerance(v21);
+            tolerance2 = (v22.IsDefault) ? global::Kerf.Engine.Foundation.Precision.Confusion() : Tool.Tolerance(v22);
             utol = bas.UResolution(tolerance1);
             vtol = bas.VResolution(tolerance1);
             tolerance1 = (utol > vtol) ? utol : vtol;
@@ -1809,7 +1809,7 @@ internal sealed class TrimShellCorner
             return true;
         }
 
-        if (prevVertex.IsNull)
+        if (prevVertex.IsDefault)
         {
             return false;
         }
@@ -2152,7 +2152,7 @@ internal sealed class TrimShellCorner
                     // get split
                     Edge eSplit = BoundSplit(ds, boundEdgeIndex, pave1, pave2);
 
-                    if (!eSplit.IsNull)
+                    if (!eSplit.IsDefault)
                     {
                         aListOfWireEdges.Append(eSplit);
                     }
@@ -2248,7 +2248,7 @@ internal sealed class TrimShellCorner
                     //
                     Edge eSplit = BoundSplit(ds, boundEdgeIndex, pave1, pave2);
 
-                    if (!eSplit.IsNull)
+                    if (!eSplit.IsDefault)
                     {
                         aListOfWireEdges.Append(eSplit);
                     }
@@ -2274,7 +2274,7 @@ internal sealed class TrimShellCorner
 
             Edge eSplit = BoundSplit(ds, boundEdgeIndex, pave1, pave2);
 
-            if (!eSplit.IsNull)
+            if (!eSplit.IsDefault)
             {
                 aListOfWireEdges.Append(eSplit);
             }
@@ -2295,7 +2295,7 @@ internal sealed class TrimShellCorner
         BrepBuilder bb = new();
         Compound comp = new();
         bb.MakeCompound(ref comp);
-        Explorer exp = new(sourceComp, ShapeType.Edge);
+        Explorer exp = new(sourceComp, ShapeKind.Edge);
 
         for (; exp.More(); exp.Next())
         {
@@ -2345,7 +2345,7 @@ internal sealed class TrimShellCorner
                 Edge edge = ShapeCasts.Edge(s);
                 bool bAddEdge = true;
 
-                if (!secPlane.IsNull)
+                if (!secPlane.IsDefault)
                 {
                     BeanFaceIntersector intersector = new(edge, secPlane);
                     Tool.Range(edge, out double f, out double l);
@@ -2473,7 +2473,7 @@ internal sealed class TrimShellCorner
                                                             in Axis3D axis)
     {
         IndexedMap<Shape, NCollection_List<Shape>> vEmap = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(comp, ShapeType.Vertex, ShapeType.Edge, vEmap);
+        Exploration.MapShapesAndAncestors(comp, ShapeKind.Vertex, ShapeKind.Edge, vEmap);
 
         Edge minEdge = new();
         if (!vEmap.ContainsKey(vertex))
@@ -2544,7 +2544,7 @@ internal sealed class TrimShellCorner
                                         NCollection_List<Shape> elist)
     {
         IndexedMap<Shape, NCollection_List<Shape>> vEmap = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(comp, ShapeType.Vertex, ShapeType.Edge, vEmap);
+        Exploration.MapShapesAndAncestors(comp, ShapeKind.Vertex, ShapeKind.Edge, vEmap);
         if (vEmap.Count == 0)
         {
             return false;
@@ -2561,7 +2561,7 @@ internal sealed class TrimShellCorner
             Edge curEdge;
 
             curEdge = FindEdgeCloseToBisectorPlane(curVertex, comp, axis);
-            if (curEdge.IsNull)
+            if (curEdge.IsDefault)
             {
                 return false;
             }

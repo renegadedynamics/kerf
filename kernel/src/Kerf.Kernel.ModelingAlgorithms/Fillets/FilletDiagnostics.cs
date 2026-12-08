@@ -1,0 +1,114 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Geometry;
+
+namespace Kerf.Fillets;
+
+/// <summary>The codes of fillets and chamfers: <c>fillet.*</c>, one property per code (design-rules 1, N7).</summary>
+public static class FilletDiagnostics
+{
+    /// <summary>The fillet or chamfer failed without saying why: <c>fillet.failed</c>.</summary>
+    public static DiagnosticCode Failed { get; } = new("fillet.failed");
+
+    /// <summary>
+    /// The notice, in a 2D fillet's or chamfer's failure, that a step after the size asked (a larger size tried, the
+    /// corner built alone, the face read for a sliver) met a fault: <c>fillet.interrupted-by-fault</c>, saying what was being tried
+    /// and where, the corner its shape; the fault's own <c>kerf.engine-fault</c> entries follow it. Its own code, so that a
+    /// caller counting faults counts the fault once (decision 2884, round 10).
+    /// </summary>
+    public static DiagnosticCode InterruptedByFault { get; } = new("fillet.interrupted-by-fault");
+
+    /// <summary>
+    /// A 2D fillet's or chamfer's size within <see cref="Tolerances.Linear"/> (1e-7) of using an edge up, short of it or
+    /// past it: it would leave a piece of the edge shorter than the tolerance, or end, or overlap the fillet or chamfer at
+    /// the edge's other end, by less than it: <c>fillet.leaves-sliver</c>, with the edge or edges. The message names the
+    /// edge by its ends and says which, and by how much (decision 2884).
+    /// </summary>
+    public static DiagnosticCode LeavesSliver { get; } = new("fillet.leaves-sliver");
+
+    /// <summary>
+    /// An edge asked for would be left as it is: the fillet's or chamfer's algorithm made nothing of it, though it isn't smooth, as
+    /// where it doesn't lie between two faces of the shape (decision 2972): <c>fillet.not-rounded</c>. The
+    /// diagnostic's shapes are those edges. An edge with nothing to round, smooth between its faces (stored G1 or more, or tangent
+    /// within 1e-6 radians, or for a fillet of radius r within √(8e-7/r), where its fillet would differ from the corner by under
+    /// 1e-7) or degenerate, is left out without a word, as the shape there is already what was asked.
+    /// </summary>
+    public static DiagnosticCode NotRounded { get; } = new("fillet.not-rounded");
+
+    /// <summary>
+    /// The result passes the validity check with two of its edges crossing, so the fillet or chamfer's surfaces run through
+    /// each other (OCCT #1570; decision 2123): <c>fillet.self-intersecting</c>. The failure carries the result and names the
+    /// edges; the message says where they cross.
+    /// </summary>
+    public static DiagnosticCode SelfIntersecting { get; } = new("fillet.self-intersecting");
+
+    /// <summary>An error: the size of a 2D fillet or chamfer at a corner couldn't be computed (no arc or line of that size
+    /// touches both edges there): <c>fillet.size-not-computed</c>.</summary>
+    public static DiagnosticCode SizeNotComputed { get; } = new("fillet.size-not-computed");
+
+    /// <summary>
+    /// The chamfer failed where it runs on, along edges tangent to those asked, to a vertex where the faces beside it meet
+    /// smoothly, every other edge there between faces tangent to each other, as where vertical edges run up into the mitre
+    /// between two fillets (unit 16D; decision 2467): <c>fillet.tangent-end</c>. Such a chamfer can't be ended there, so
+    /// another length is unlikely to help; chamfering before filleting can. The message names the first vertex and how many
+    /// more; the diagnostic's shapes are the edges asked whose chamfer runs on. ChFi3d's own failure follows it.
+    /// </summary>
+    public static DiagnosticCode TangentEnd { get; } = new("fillet.tangent-end");
+
+    /// <summary>
+    /// ChFi3d couldn't build the chamfer, and Kerf's own construction, which carries the chamfer faces on until they meet,
+    /// didn't finish within its limit, <see cref="ChamferOptions.Timeout"/> (20 s by default; the owner, decisions 2179 and
+    /// 2185): <c>fillet.timed-out</c>. The message names the limit. ChFi3d's own failure follows it among the diagnostics.
+    /// </summary>
+    public static DiagnosticCode TimedOut { get; } = new("fillet.timed-out");
+
+    /// <summary>
+    /// The size doesn't fit: more than the width of a face beside a straight or circular edge, or just that, where this case
+    /// can't yet be built: <c>fillet.too-large</c>. It names the edges that don't fit, and carries the most that fits as its
+    /// <see cref="DiagnosticValue.Limit"/> value where the message gives it (a size above it can't fit; one at it may not
+    /// be buildable either, as <c>FindMaximumFilletRadius</c> finds).
+    /// </summary>
+    public static DiagnosticCode TooLarge { get; } = new("fillet.too-large");
+
+    /// <summary>
+    /// A 2D fillet's radius or chamfer's distance is too small to build at a corner: <c>fillet.too-small</c>, with the
+    /// corner. Judged on what was built: an edge it makes or cuts back shorter than <see cref="Tolerances.Linear"/>
+    /// (1e-7), or OCCT's builder failing at the corner or the face not valid where a larger size is then shown to build
+    /// there. The message names the corner by its point and, where one was built, a size shown to build there (decision
+    /// 2884).
+    /// </summary>
+    public static DiagnosticCode TooSmall { get; } = new("fillet.too-small");
+
+    /// <summary>An error: the fillet's or chamfer's surfaces couldn't be connected at a vertex, or a 2D fillet's or chamfer's
+    /// vertex isn't a corner of the face between two of its edges (a corner given twice): <c>fillet.connection-error</c>.</summary>
+    public static DiagnosticCode ConnectionError { get; } = new("fillet.connection-error");
+
+    /// <summary>A warning: the surface of a fillet of changing radius has a crease where the rolling ball's path has a corner: <c>fillet.creased</c>.</summary>
+    public static DiagnosticCode Creased { get; } = new("fillet.creased");
+
+    /// <summary>An error: no starting point was found for the fillet's surface: <c>fillet.no-starting-solution</c>.</summary>
+    public static DiagnosticCode NoStartingSolution { get; } = new("fillet.no-starting-solution");
+
+    /// <summary>An error: the fillet's radius is changing where the path of the rolling ball's centre has a corner (where its edges' curvature jumps, where the ball comes to rest on an edge or leaves it, or where the radius's rate of change jumps): the surface the ball sweeps has a piece of the ball or a crease there, which couldn't be built: <c>fillet.radius-changes-at-a-corner</c>.</summary>
+    public static DiagnosticCode RadiusChangesAtACorner { get; } = new("fillet.radius-changes-at-a-corner");
+
+    /// <summary>An error: a 2D fillet or chamfer was asked on a face that isn't planar: <c>fillet.not-planar</c>.</summary>
+    public static DiagnosticCode NotPlanar { get; } = new("fillet.not-planar");
+
+    /// <summary>An error: a 2D fillet or chamfer was asked with no face: <c>fillet.no-face</c>.</summary>
+    public static DiagnosticCode NoFace { get; } = new("fillet.no-face");
+
+    /// <summary>An error: the edges at a 2D corner meet tangent to each other, so there is no corner to round or cut:
+    /// <c>fillet.tangency-error</c>.</summary>
+    public static DiagnosticCode TangencyError { get; } = new("fillet.tangency-error");
+
+    /// <summary>An error: a 2D fillet or chamfer at a corner where an edge is neither a line nor a circular arc, or is a
+    /// fillet or chamfer already (OCCT's <c>ChFi2d_NotAuthorized</c>): <c>fillet.unsupported-edge</c>.</summary>
+    public static DiagnosticCode UnsupportedEdge { get; } = new("fillet.unsupported-edge");
+
+    /// <summary>An error: the fillet's surface would be twisted: <c>fillet.twisted-surface</c>.</summary>
+    public static DiagnosticCode TwistedSurface { get; } = new("fillet.twisted-surface");
+
+    /// <summary>An error: the fillet's surface couldn't be followed along the edges: <c>fillet.walking-failed</c>.</summary>
+    public static DiagnosticCode WalkingFailed { get; } = new("fillet.walking-failed");
+}

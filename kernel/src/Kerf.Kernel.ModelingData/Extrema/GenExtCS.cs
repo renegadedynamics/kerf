@@ -449,7 +449,7 @@ internal class GenExtCS
                 double cu2 = minTUV[1];
                 for (int cui = 0; cui <= newCsample; cui++, cu2 += stepCU)
                 {
-                    double sqDist = _surfPnts!.Value(sui, svi).SquareDistanceTo(curvPnts.Value(cui));
+                    double sqDist = _surfPnts!.Value(sui, svi).DistanceSquaredTo(curvPnts.Value(cui));
 
                     if (sqDist < particle.Distance)
                     {
@@ -569,14 +569,14 @@ internal class GenExtCS
         bool isBadSol = false;
         _s!.D1(uv[1], uv[2], out Point3D pOnS, out Vector3D du, out Vector3D dv);
         c.D1(ct, out Point3D pOnC, out Vector3D dt);
-        double sqDist2 = pOnC.SquareDistanceTo(pOnS);
+        double sqDist2 = pOnC.DistanceSquaredTo(pOnS);
         if (sqDist2 <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {
             return;
         }
 
-        Vector3D n = du.Crossed(dv);
-        if (n.SquareMagnitude < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+        Vector3D n = du.Cross(dv);
+        if (n.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {
             return;
         }
@@ -604,13 +604,13 @@ internal class GenExtCS
                     v = Max(uVinf[2], v);
                     v = Min(uVsup[2], v);
                     _s.D1(u, v, out pOnS, out du, out dv);
-                    if (pOnC.SquareDistanceTo(pOnS) < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+                    if (pOnC.DistanceSquaredTo(pOnS) < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                     {
                         isBadSol = false;
                         break;
                     }
-                    n = du.Crossed(dv);
-                    if (n.SquareMagnitude < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+                    n = du.Cross(dv);
+                    if (n.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                     {
                         isBadSol = false;
                         break;

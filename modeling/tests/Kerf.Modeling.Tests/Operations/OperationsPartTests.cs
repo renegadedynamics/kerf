@@ -12,6 +12,7 @@
 // - TestLoft.test_loft_with_two_holes, test_loft_with_inconsistent_holes: need Text (phase 7); the same checks are made
 //   with faces holding two circular holes.
 // The BuildLine/BuildSketch profiles of TestRevolve are made with the curve objects and MakeFace.
+using Kerf.Construction;
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests.Operations;
@@ -67,7 +68,7 @@ public class OperationsPartTests
     public void DraftFacesFromMultipleParts()
     {
         var box2 = new Box(5, 5, 5).SingleSolid();
-        var part = new Part().Add(_box, new Pos(10) * box2).Value;
+        var part = new Part().Add(_box, new Translation(10) * box2).Value;
         Face[] mixed = [part.Faces().OrderBy(Axis.X)[0], part.Faces().OrderBy(Axis.X)[^1]];
         // Two solids aren't one solid to draft: misuse
         Assert.Throws<ArgumentException>(() => Draft(part, mixed, NeutralPlane, 5));
@@ -87,20 +88,20 @@ public class OperationsPartTests
     [Fact]
     public void ExtrudeWithFaceInput()
     {
-        var test = Extrude(new Rectangle(5, 5).Faces(), 2.5, new ExtrudeOptions { Both = true }).Value;
+        var test = Extrude(new Rectangle(5, 5).Faces(), 2.5, new ModelExtrudeOptions { BothDirections = true }).Value;
         Check.AlmostEqual(125, test.Volume, 5);
     }
 
     [Fact]
     public void ExtrudeBoth()
     {
-        Check.AlmostEqual(125, Extrude(new Rectangle(5, 5), 2.5, new ExtrudeOptions { Both = true }).Value.Volume, 5);
+        Check.AlmostEqual(125, Extrude(new Rectangle(5, 5), 2.5, new ModelExtrudeOptions { BothDirections = true }).Value.Volume, 5);
     }
 
     [Fact]
     public void ExtrudeTapered()
     {
-        var test = Extrude(new Rectangle(2, 2), 1, new ExtrudeOptions { Taper = 10 }).Value;
+        var test = Extrude(new Rectangle(2, 2), 1, new ModelExtrudeOptions { Taper = 10 }).Value;
         Assert.True(test.Volume < 4);
         Assert.True(test.Volume > 0);
     }
@@ -108,7 +109,7 @@ public class OperationsPartTests
     [Fact]
     public void ExtrudeUntil()
     {
-        Shape box = new Box(10, 10, 10, align: new Alignment(Align.Center, Align.Center, Align.Min));
+        Shape box = new Box(10, 10, 10, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
         var target = box - Scale(box, by: new Vector3D(0.8, 0.8, 0.8));
         var rib = Extrude(new Rectangle(1, 1), Until.Next, target).Value;
         Check.AlmostEqual(10 * 10 * 10 - 8 * 8 * 8 + 1 * 1 * 8, (target + rib).Volume, 5);
@@ -120,7 +121,7 @@ public class OperationsPartTests
     public void ExtrudeUntilASurfaceClearOfTheOther(Until until, double height)
     {
         // A plate over the profile: its faces are apart along the extrusion, so bounds pick the surface
-        var plate = new Pos(0, 0, 20) * new Box(100, 100, 2);
+        var plate = new Translation(0, 0, 20) * new Box(100, 100, 2);
         Check.AlmostEqual(10 * 10 * height, Extrude(new Rectangle(10, 10), until, plate).Value.Volume, 5);
     }
 
@@ -130,7 +131,7 @@ public class OperationsPartTests
     public void ExtrudeUntilASteepSurface(Until until, double side)
     {
         // A steep plate: its faces overlap in height over the profile, but each one's nearest vertex still settles it
-        var plate = new Pos(0, 0, 20) * (new Rotation(y: 45) * new Box(100, 100, 2));
+        var plate = new Translation(0, 0, 20) * (new Rotation(y: 45) * new Box(100, 100, 2));
         var height = 20 + side * Math.Sqrt(2);
         Check.AlmostEqual(10 * 10 * height, Extrude(new Rectangle(10, 10), until, plate).Value.Volume, 5);
     }
@@ -142,26 +143,26 @@ public class OperationsPartTests
     {
         // A thin hollow sphere: the outer lower cap's nearest vertex, at a corner of the profile, is farther than the box of
         // the inner cap, so only the exact distance can pick the surface
-        Shape shell = new Pos(0, 0, 20) * ((Shape)new Sphere(10) - new Sphere(9.5));
+        Shape shell = new Translation(0, 0, 20) * ((Shape)new Sphere(10) - new Sphere(9.5));
         var rib = Extrude(new Rectangle(10, 10), until, shell).Value;
-        Assert.Equal(top, rib.Bounds().Max.Z, 1e-5);
+        Assert.Equal(top, rib.Bounds().Maximum.Z, 1e-5);
     }
 
     [Fact]
     public void ExtrudeUntil2()
     {
-        var target = new Box(10, 5, 5) - new Pos(2.5) * new Cylinder(0.5, 5);
-        var pln = new Plane(new Point3D(7, 0, 7), zDir: new Vector3D(-1, 0, -1));
+        var target = new Box(10, 5, 5) - new Translation(2.5) * new Cylinder(0.5, 5);
+        var pln = new Plane(new Point3D(7, 0, 7), zDirection: new Vector3D(-1, 0, -1));
         var profile = (pln * new Circle(1)).SingleFace();
-        var extrusion = Extrude(profile, Until.Next, target, new ExtrudeOptions { Direction = pln.ZDir }).Value;
-        Assert.True(extrusion.Bounds().Min.Z < 2.5);
+        var extrusion = Extrude(profile, Until.Next, target, new ModelExtrudeOptions { Direction = pln.ZDirection }).Value;
+        Assert.True(extrusion.Bounds().Minimum.Z < 2.5);
     }
 
     [Fact]
     public void ExtrudeUntil3()
     {
-        var sketch = Plane.XZ * (new Rectangle(8, 8, align: Align.Min) - new Pos(1, 1) * new Rectangle(7, 7, align: Align.Min));
-        var p = Extrude(sketch, 2, new ExtrudeOptions { Both = true }).Value;
+        var sketch = Plane.XZ * (new Rectangle(8, 8, align: Align.Minimum) - new Translation(1, 1) * new Rectangle(7, 7, align: Align.Minimum));
+        var p = Extrude(sketch, 2, new ModelExtrudeOptions { BothDirections = true }).Value;
         var profile = new Plane(new Point3D(-2, 0, -2), new Vector3D(0, 1, 0), new Vector3D(1, 0, 1));
         var rib = Extrude(profile * new Rectangle(4, 1), Until.Next, p).Value;
         Check.AlmostEqual(72.313, (p + rib).Volume, 2);
@@ -172,17 +173,17 @@ public class OperationsPartTests
     {
         // A sketch drawn on a face of the target extrudes into it: LAST reaches the far side of the material, a cavity's
         // underside here. NEXT reaches the face the sketch lies in, which cuts nothing
-        var section = new Rectangle(20, 10, align: new Alignment(Align.Center, Align.Min))
-                      - new Pos(0, 1) * new Circle(6, align: new Alignment(Align.Center, Align.Min));
+        var section = new Rectangle(20, 10, align: new Alignment(Align.Center, Align.Minimum))
+                      - new Translation(0, 1) * new Circle(6, align: new Alignment(Align.Center, Align.Minimum));
         var body = Extrude(Plane.YZ.Offset(-10) * section, 20).Value;
         var cross = new RectangleRounded(10, 3, 1, rotation: 0) + new RectangleRounded(10, 3, 1, rotation: 90);
         var rib = Extrude(cross, Until.Last, body).Value;
         Assert.True(rib.IsValid);
-        Check.AlmostEqual(0, rib.Bounds().Min.Z, 6);
-        Check.AlmostEqual(7 - Math.Sqrt(36 - 25), rib.Bounds().Max.Z, 4);
+        Check.AlmostEqual(0, rib.Bounds().Minimum.Z, 6);
+        Check.AlmostEqual(7 - Math.Sqrt(36 - 25), rib.Bounds().Maximum.Z, 4);
         Check.AlmostEqual(72.302, rib.Volume, 2);
         var failed = Extrude(cross, Until.Next, body);
-        Assert.Equal(ModelingDiagnostics.LimitNotReached, failed.Error!.Code);
+        Assert.Equal(ModelingDiagnostics.ExtentNotReached, failed.Error!.Code);
         Assert.Contains("doesn't cut it", failed.Error.Message);
     }
 
@@ -190,14 +191,14 @@ public class OperationsPartTests
     public void ExtrudeUntilErrors()
     {
         // Away from the target: a failed result with its code, where it threw ArgumentException
-        var missed = Extrude(new Rectangle(1, 1), Until.Next, new Pos(0, 0, -10) * new Box(1, 1, 1), new ExtrudeOptions { Direction = new Vector3D(0, 0, 1) });
-        Assert.Equal(ModelingDiagnostics.LimitNotReached, missed.Error!.Code);
+        var missed = Extrude(new Rectangle(1, 1), Until.Next, new Translation(0, 0, -10) * new Box(1, 1, 1), new ModelExtrudeOptions { Direction = new Vector3D(0, 0, 1) });
+        Assert.Equal(ModelingDiagnostics.ExtentNotReached, missed.Error!.Code);
     }
 
     [Fact]
     public void ExtrudeFace()
     {
-        var square = Plane.XZ * new Rectangle(10, 10, align: new Alignment(Align.Center, Align.Min));
+        var square = Plane.XZ * new Rectangle(10, 10, align: new Alignment(Align.Center, Align.Minimum));
         Check.AlmostEqual(10 * 10 * 10, Extrude(square, 10).Value.Volume, 5);
     }
 
@@ -205,15 +206,15 @@ public class OperationsPartTests
     public void ExtrudeNonPlanarFace()
     {
         var cyl = new Cylinder(1, 2);
-        var npf = cyl.Split(Plane.XZ).Faces().WhereNot(GeomType.Plane)[0];
-        var testSolid = Extrude(npf, 3, new ExtrudeOptions { Direction = new Vector3D(0, 1, 0) }).Value;
+        var npf = cyl.Split(Plane.XZ).Faces().WhereNot(GeometryKind.Plane)[0];
+        var testSolid = Extrude(npf, 3, new ModelExtrudeOptions { Direction = new Vector3D(0, 1, 0) }).Value;
         Check.AlmostEqual(2 * 2 * 3, testSolid.Volume, 5);
     }
 
     [Fact]
     public void NonPlanarFaceWithoutDir()
     {
-        var side = new Cylinder(1, 2).Faces().Where(GeomType.Cylinder)[0];
+        var side = new Cylinder(1, 2).Faces().Where(GeometryKind.Cylinder)[0];
         var e = Assert.Throws<ArgumentException>(() => Extrude(side, 0.5));
         Assert.Contains("A direction is needed", e.Message);
     }
@@ -249,7 +250,7 @@ public class OperationsPartTests
         Shape[] sections =
         [
             Face.Make(Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(2, 0, 0), new Point3D(2, 1, 0), new Point3D(0, 1, 0)])),
-            new Pos(0, 0, 1) * Face.MakeRect(2, 1, new Plane(new Point3D(1, 0.5, 0))),
+            new Translation(0, 0, 1) * Face.MakeRect(2, 1, new Plane(new Point3D(1, 0.5, 0))),
         ];
         Assert.Equal(6, Loft(sections).Value.Faces().Count);
         Assert.Equal(7, Loft(sections, clean: false).Value.Faces().Count);
@@ -285,7 +286,7 @@ public class OperationsPartTests
     public void LoftInvalidVertex()
     {
         var lowerSection = Face.MakeRect(10, 10) - Face.MakeRect(8, 8);
-        var upperSection = new Pos(0, 0, 5) * lowerSection;
+        var upperSection = new Translation(0, 0, 5) * lowerSection;
         Assert.Throws<ArgumentException>(() => Loft([lowerSection, Vertex.Make(0, 0, 2.5), upperSection]));
     }
 
@@ -312,16 +313,16 @@ public class OperationsPartTests
     public void LoftWithHole()
     {
         var lowerSection = Face.MakeRect(10, 10) - Face.MakeRect(8, 8);
-        var upperSection = new Pos(0, 0, 5) * lowerSection;
+        var upperSection = new Translation(0, 0, 5) * lowerSection;
         Check.AlmostEqual(10 * 10 * 5 - 8 * 8 * 5, Loft([lowerSection, upperSection]).Value.Volume, 5);
     }
 
     [Fact]
     public void LoftWithTwoHoles()
     {
-        var lowerSection = new Rectangle(10, 10) - new Pos(-2.5) * new Circle(1) - new Pos(2.5) * new Circle(1.5);
+        var lowerSection = new Rectangle(10, 10) - new Translation(-2.5) * new Circle(1) - new Translation(2.5) * new Circle(1.5);
         // The holes swap places in the order of the upper section's inner wires, which matching undoes
-        var upperSection = new Pos(0, 0, 5) * (new Rectangle(10, 10) - new Pos(2.5) * new Circle(1.5) - new Pos(-2.5) * new Circle(1));
+        var upperSection = new Translation(0, 0, 5) * (new Rectangle(10, 10) - new Translation(2.5) * new Circle(1.5) - new Translation(-2.5) * new Circle(1));
         var test = Loft([lowerSection, upperSection]).Value;
         Assert.True(test.IsValid);
         Check.AlmostEqual(5 * (100 - Math.PI * (1 + 1.5 * 1.5)), test.Volume, 3);
@@ -330,10 +331,10 @@ public class OperationsPartTests
     [Fact]
     public void LoftWithInconsistentHoles()
     {
-        var lowerSection = new Rectangle(10, 10) - new Pos(-2.5) * new Circle(1) - new Pos(2.5) * new Circle(1.5);
-        var upperSection = new Pos(0, 0, 5) * Face.MakeRect(10, 10);
+        var lowerSection = new Rectangle(10, 10) - new Translation(-2.5) * new Circle(1) - new Translation(2.5) * new Circle(1.5);
+        var upperSection = new Translation(0, 0, 5) * Face.MakeRect(10, 10);
         // build123d raises ValueError, as Kerf threw ArgumentException; a failure names the sections (Swarf's request 14)
-        Assert.Equal(Kerf.Construction.Sweeps.LoftSectionsDiffer, Loft([lowerSection, upperSection]).Error!.Code);
+        Assert.Equal(ConstructionDiagnostics.LoftSectionsDiffer, Loft([lowerSection, upperSection]).Error!.Code);
     }
 
     // ---- TestProjectWorkplane ----
@@ -343,8 +344,8 @@ public class OperationsPartTests
     {
         var workplane = ProjectWorkplane(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1), 10);
         Check.AlmostEqual(new Point3D(0, 0, 10), workplane.Origin, 5);
-        Check.AlmostEqual(new Vector3D(1, 0, 0), workplane.XDir, 5);
-        Check.AlmostEqual(new Vector3D(0, 0, 1), workplane.ZDir, 5);
+        Check.AlmostEqual(new Vector3D(1, 0, 0), workplane.XDirection, 5);
+        Check.AlmostEqual(new Vector3D(0, 0, 1), workplane.ZDirection, 5);
     }
 
     // ---- TestRevolve ----
@@ -353,7 +354,7 @@ public class OperationsPartTests
     public void RevolveReturnIsCleaned()
     {
         // Issue #451: a profile edge drawn as two collinear lines revolves into two faces that clean merges
-        var profile = new Pos(5, 0, 0) * Face.Make(Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(2, 0, 0), new Point3D(2, 1, 0), new Point3D(0, 1, 0)]));
+        var profile = new Translation(5, 0, 0) * Face.Make(Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(2, 0, 0), new Point3D(2, 1, 0), new Point3D(0, 1, 0)]));
         Assert.Equal(4, Revolve(profile, Axis.Y).Value.Faces().Count);
         Assert.Equal(5, Revolve(profile, Axis.Y, clean: false).Value.Faces().Count);
     }
@@ -363,7 +364,7 @@ public class OperationsPartTests
     {
         // The revolution matches revolution_arc's size and direction
         var ax = Axis.X;
-        var profile = new RegularPolygon(10, 4, align: new Alignment(Align.Center, Align.Min));
+        var profile = new RegularPolygon(10, 4, align: new Alignment(Align.Center, Align.Minimum));
         var fullVolume = Revolve(profile, ax, 360).Value.Volume;
         int[] positive = [30, 90, 150, 180, 200, 360, 500, 720, 750];
         var sizes = positive.Reverse().Select(x => -x).Concat(positive);
@@ -373,7 +374,7 @@ public class OperationsPartTests
 
             // A rotation edge, and the start tangent normal to the profile
             var edge = Edge.MakeCircle(1, Plane.YZ, 0, PyMod(size, 360),
-                                       size > 0 ? AngularDirection.CounterClockwise : AngularDirection.Clockwise);
+                                       size > 0 ? AngularDirection.Counterclockwise : AngularDirection.Clockwise);
             var sign = edge.TangentAt(0).Z;
 
             var expected = PyMod(size, sign * 360);
@@ -451,7 +452,7 @@ public class OperationsPartTests
     [Fact]
     public void SectionMovedObject()
     {
-        var sec = Section(new Pos(-100, 100) * new Sphere(10), Plane.XY).Value;
+        var sec = Section(new Translation(-100, 100) * new Sphere(10), Plane.XY).Value;
         Assert.Single(sec.Faces());
         Check.AlmostEqual(10, sec.SingleFace().SingleEdge().Radius!.Value, 5);
         Check.AlmostEqual(new Point3D(-100, 100, 0), sec.SingleFace().Center(), 5);
@@ -487,7 +488,7 @@ public class OperationsPartTests
     public void SplitNoObjects()
     {
         var e = Assert.Throws<ArgumentNullException>(() => Split((IEnumerable<Shape>)null!));
-        Assert.Equal("objects", e.ParamName);
+        Assert.Equal("shapes", e.ParamName);
     }
 
     // ---- TestThicken ----
@@ -496,7 +497,7 @@ public class OperationsPartTests
     public void ThickenFaces()
     {
         var part = Thicken(new RectangleRounded(10, 10, 1), 1).Value;
-        Check.AlmostEqual(1, part.Bounds().Max.Z, 5);
+        Check.AlmostEqual(1, part.Bounds().Maximum.Z, 5);
 
         var nonPlanar = new Sphere(1).Faces()[0];
         var outerSphere = Thicken(nonPlanar, 0.1).Value;
@@ -506,20 +507,20 @@ public class OperationsPartTests
     [Fact]
     public void ThickenSweptSurface()
     {
-        var wire = (IShape1D)(new JernArc(new Point3D(0, -2, 0), new Vector3D(-1, 0, 0), 1, -180) + new JernArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 2, -90));
+        var wire = (IShape1D)(new TangentRadiusArc(new Point3D(0, -2, 0), new Vector3D(-1, 0, 0), 1, -180) + new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 2, -90));
 
         var surface = Sweep((wire.LocationAt(0)) * new RadiusArc(new Point3D(0, 0, 0), new Point3D(0, -1, 0), 1), wire.AsShape()).Value;
         var part = Thicken(surface, 0.4).Value;
         Check.AlmostEqual(2.241583787221904, part.Volume, 5);
 
-        part = Thicken(Sweep((wire.LocationAt(0)) * new RadiusArc(new Point3D(0, 0, 0), new Point3D(0, -1, 0), 1), wire.AsShape()).Value, 0.4, new ThickenOptions { Both = true }).Value;
+        part = Thicken(Sweep((wire.LocationAt(0)) * new RadiusArc(new Point3D(0, 0, 0), new Point3D(0, -1, 0), 1), wire.AsShape()).Value, 0.4, new ModelThickenOptions { BothDirections = true }).Value;
         Check.AlmostEqual(4.711747154435256, part.Volume, 5);
     }
 
     [Fact]
     public void ThickenBoth()
     {
-        var part = Thicken(Face.MakeRect(2, 2), 1, new ThickenOptions { Both = true }).Value;
+        var part = Thicken(Face.MakeRect(2, 2), 1, new ModelThickenOptions { BothDirections = true }).Value;
         Check.AlmostEqual(8, part.Volume, 5);
         Check.AlmostEqual(2, part.Bounds().Size.Z, 5);
     }

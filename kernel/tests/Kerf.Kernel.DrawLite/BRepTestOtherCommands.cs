@@ -11,7 +11,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Engine;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.DrawLite;
 
@@ -59,7 +59,7 @@ internal static class BRepTestOtherCommands
             }
             else if (a2 == "cs")
             {
-                var SS = new CompSolid();
+                var SS = new CompositeSolid();
                 B.MakeCompSolid(ref SS);
                 S = SS;
             }
@@ -119,7 +119,7 @@ internal static class BRepTestOtherCommands
         }
 
         Shape S = theDI.GetShape(a[1]);
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             return 0;
         }
@@ -145,25 +145,25 @@ internal static class BRepTestOtherCommands
         else
         {
             // explode a type
-            ShapeType typ;
+            ShapeKind typ;
             char a20 = a[2].Length > 0 ? a[2][0] : '\0';
             char a21 = a[2].Length > 1 ? a[2][1] : '\0';
             switch (a20)
             {
                 case 'C':
                 case 'c':
-                    typ = ShapeType.CompSolid;
+                    typ = ShapeKind.CompositeSolid;
                     break;
 
                 case 'S':
                 case 's':
                     if ((a21 == 'O') || (a21 == 'o'))
                     {
-                        typ = ShapeType.Solid;
+                        typ = ShapeKind.Solid;
                     }
                     else if ((a21 == 'H') || (a21 == 'h'))
                     {
-                        typ = ShapeType.Shell;
+                        typ = ShapeKind.Shell;
                     }
                     else
                     {
@@ -173,22 +173,22 @@ internal static class BRepTestOtherCommands
 
                 case 'F':
                 case 'f':
-                    typ = ShapeType.Face;
+                    typ = ShapeKind.Face;
                     break;
 
                 case 'W':
                 case 'w':
-                    typ = ShapeType.Wire;
+                    typ = ShapeKind.Wire;
                     break;
 
                 case 'E':
                 case 'e':
-                    typ = ShapeType.Edge;
+                    typ = ShapeKind.Edge;
                     break;
 
                 case 'V':
                 case 'v':
-                    typ = ShapeType.Vertex;
+                    typ = ShapeKind.Vertex;
                     break;
 
                 default:
@@ -233,12 +233,12 @@ internal static class BRepTestOtherCommands
         for (; indshape <= n - 1; indshape++)
         {
             S = theDI.GetShape(a[indshape]);
-            if (!S.IsNull)
+            if (!S.IsDefault)
             {
                 break;
             }
         }
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             theDI.Output.WriteLine("Invalid input shape");
             return 1;
@@ -323,12 +323,12 @@ internal static class BRepTestOtherCommands
         }
         //
         Shape aS = theDI.GetShape(a[1]);
-        if (aS.IsNull)
+        if (aS.IsDefault)
         {
             di.Append(" null shapes is not allowed here\n");
             return 0;
         }
-        if (aS.Type != ShapeType.Face)
+        if (aS.Type != ShapeKind.Face)
         {
             di.Append(" shape").Append(a[1]).Append(" must be a face\n"); // OCCT: no space before the name
             return 0;
@@ -358,13 +358,13 @@ internal static class BRepTestOtherCommands
         }
 
         Shape aS = theDI.GetShape(a[1]);
-        if (aS.IsNull)
+        if (aS.IsDefault)
         {
             aDI.Append(" Null Shape is not allowed here\n");
             return 0;
         }
 
-        if (aS.Type != ShapeType.Solid)
+        if (aS.Type != ShapeKind.Solid)
         {
             aDI.Append(" Shape type must be SOLID\n");
             return 0;

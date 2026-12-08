@@ -25,7 +25,7 @@ internal readonly record struct EngineOutcome(bool IsDone, Func<Shape> Shape, Hi
 /// The one way a public operation runs an engine algorithm (decision 1369; docs/api/README.md, section 3): the progress
 /// and cancellation adapted to OCCT's progress range, the engine's failures turned into a failed
 /// <see cref="Result{T}"/>, a user break into <see cref="OperationCanceledException"/>, and a success into a
-/// <see cref="Built{TShape}"/> with its history and the report's warnings.
+/// <see cref="ShapeWithHistory{TShape}"/> with its history and the report's warnings.
 /// </summary>
 /// <remarks>
 /// The operation checks its arguments first (misuse throws), then calls <see cref="Run{TShape}"/> with a function that
@@ -41,7 +41,7 @@ internal static class EngineOperation
     /// says isn't valid (decision 1742); null leaves it unchecked: an operation that can't make an invalid shape, or a caller
     /// who asked not to.</param>
     /// <param name="alsoCheck">A further check of the result, with <paramref name="checkedAs"/>, for what the validity check can't see.</param>
-    public static Result<Built<TShape>> Run<TShape>(Func<ProgressRange, EngineOutcome> run, Diagnostic failure,
+    public static Result<ShapeWithHistory<TShape>> Run<TShape>(Func<ProgressRange, EngineOutcome> run, Diagnostic failure,
                                                     IProgress<double>? progress = null, CancellationToken cancellationToken = default,
                                                     string? checkedAs = null, Func<Shape, Diagnostic?>? alsoCheck = null)
         where TShape : struct, IShape<TShape>
@@ -68,7 +68,7 @@ internal static class EngineOperation
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || e is UndecidedPointException)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Result<Built<TShape>>.Failure(OperationDiagnostics.FromException(e));
+            return Result<ShapeWithHistory<TShape>>.Failure(OperationDiagnostics.FromException(e));
         }
 
         // A user break is cancellation, not a diagnostic
@@ -78,11 +78,11 @@ internal static class EngineOperation
             if (outcome.Failure is { } known)
             {
                 return outcome.MoreFailures.IsDefaultOrEmpty
-                    ? Result<Built<TShape>>.Failure(known)
-                    : Result<Built<TShape>>.Failure([known, .. outcome.MoreFailures]);
+                    ? Result<ShapeWithHistory<TShape>>.Failure(known)
+                    : Result<ShapeWithHistory<TShape>>.Failure([known, .. outcome.MoreFailures]);
             }
 
-            return Result<Built<TShape>>.Failure(outcome.Report is { } report ? OperationDiagnostics.FromReport(report, failure) : [failure]);
+            return Result<ShapeWithHistory<TShape>>.Failure(outcome.Report is { } report ? OperationDiagnostics.FromReport(report, failure) : [failure]);
         }
 
         Shape shape;
@@ -92,12 +92,12 @@ internal static class EngineOperation
         }
         catch (Exception e) when (Refusal.IsFailure(e) || e is UndecidedPointException)
         {
-            return Result<Built<TShape>>.Failure(OperationDiagnostics.FromException(e));
+            return Result<ShapeWithHistory<TShape>>.Failure(OperationDiagnostics.FromException(e));
         }
 
         if (!shape.TryAs(out TShape typed))
         {
-            return Result<Built<TShape>>.Failure(
+            return Result<ShapeWithHistory<TShape>>.Failure(
                 Diagnostic.Error(failure.Code, $"{failure.Message} The result is a {shape.Type}, not a {TShape.Type}."));
         }
 
@@ -116,10 +116,10 @@ internal static class EngineOperation
         {
             warnings = [.. warnings, coarse];
         }
-        var built = new Built<TShape>(typed, ShapeHistory.FromEngine(outcome.History));
+        var built = new ShapeWithHistory<TShape>(typed, ShapeHistory.FromEngine(outcome.History));
         return checkedAs is not null && ((outcome.Valid ? null : Validity.Problem(shape, checkedAs)) ?? alsoCheck?.Invoke(shape)) is { } problem
-            ? Result<Built<TShape>>.Invalid(built, problem, warnings)
-            : Result<Built<TShape>>.Success(built, warnings);
+            ? Result<ShapeWithHistory<TShape>>.Invalid(built, problem, warnings)
+            : Result<ShapeWithHistory<TShape>>.Success(built, warnings);
     }
 
     /// <summary>

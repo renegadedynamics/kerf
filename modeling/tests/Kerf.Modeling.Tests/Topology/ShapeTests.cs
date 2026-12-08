@@ -16,6 +16,9 @@
 // - TestShapeCast.test_unregistered_type_is_reported, .test_registry_covers_every_wrapped_type and
 //   TestAsShape.test_registry_covers_the_geometry_types: Shape.Cast and AsShape are switches, not registries.
 
+using Kerf.Construction;
+using Kerf.Measurement;
+
 namespace Kerf.Modeling.Tests.Topology;
 
 using Kerf.Modeling;
@@ -32,15 +35,15 @@ public class ShapeTests
     [Fact]
     public void Mirror()
     {
-        var boxBb = Solid.MakeBox(1, 1, 1).Mirror(Plane.XZ).Bounds();
-        Check.AlmostEqual(0, boxBb.Min.X, 5);
-        Check.AlmostEqual(1, boxBb.Max.X, 5);
-        Check.AlmostEqual(-1, boxBb.Min.Y, 5);
-        Check.AlmostEqual(0, boxBb.Max.Y, 5);
+        var boxBb = Solid.MakeBox(1, 1, 1).Mirrored(Plane.XZ).Bounds();
+        Check.AlmostEqual(0, boxBb.Minimum.X, 5);
+        Check.AlmostEqual(1, boxBb.Maximum.X, 5);
+        Check.AlmostEqual(-1, boxBb.Minimum.Y, 5);
+        Check.AlmostEqual(0, boxBb.Maximum.Y, 5);
 
-        boxBb = Solid.MakeBox(1, 1, 1).Mirror().Bounds();
-        Check.AlmostEqual(-1, boxBb.Min.Z, 5);
-        Check.AlmostEqual(0, boxBb.Max.Z, 5);
+        boxBb = Solid.MakeBox(1, 1, 1).Mirrored().Bounds();
+        Check.AlmostEqual(-1, boxBb.Minimum.Z, 5);
+        Check.AlmostEqual(0, boxBb.Maximum.Z, 5);
     }
 
     [Fact]
@@ -55,23 +58,23 @@ public class ShapeTests
     }
 
     [Fact]
-    public void ShapeType() => Assert.Equal(Kerf.Topology.ShapeType.Vertex, default(Vertex).ShapeType);
+    public void ShapeType() => Assert.Equal(Kerf.Topology.ShapeKind.Vertex, default(Vertex).ShapeType);
 
     [Fact]
     public void Scale()
     {
-        Check.AlmostEqual(Math.Pow(2, 3), Solid.MakeBox(1, 1, 1).Scale(2).Volume, 5);
+        Check.AlmostEqual(Math.Pow(2, 3), Solid.MakeBox(1, 1, 1).Scaled(2).Volume, 5);
 
         var locatedBox = Solid.MakeBox(1, 1, 1).Located(new Location(new Point3D(10, 0, 0)));
-        var scaledBox = locatedBox.Scale(2);
+        var scaledBox = locatedBox.Scaled(2);
         Check.AlmostEqual(Math.Pow(2, 3), scaledBox.Volume, 5);
         Check.AlmostEqual(11, scaledBox.Center().X, 5);
 
-        var nonUniformBox = locatedBox.Scale(new Vector3D(2, 3, 4));
+        var nonUniformBox = locatedBox.Scaled(new Vector3D(2, 3, 4));
         Check.AlmostEqual(2 * 3 * 4, nonUniformBox.Volume, 5);
         Check.AlmostEqual(11, nonUniformBox.Center().X, 5);
 
-        var originScaledBox = locatedBox.Scale(2, about: new Point3D(0, 0, 0));
+        var originScaledBox = locatedBox.ScaledBy(2, center: new Point3D(0, 0, 0));
         Check.AlmostEqual(21, originScaledBox.Center().X, 5);
     }
 
@@ -80,7 +83,7 @@ public class ShapeTests
     {
         var box1 = Solid.MakeBox(1, 1, 1);
         var box2 = Solid.MakeBox(1, 1, 1, new Plane(new Point3D(1, 0, 0)));
-        var combined = box1.Fuse([box2], glue: true);
+        var combined = box1.Fuse([box2], coincidentFaces: true);
         Assert.True(combined.IsValid);
         Check.AlmostEqual(2, combined.Volume, 5);
         var fuzzy = box1.Fuse([box2], tolerance: 1e-6);
@@ -131,7 +134,7 @@ public class ShapeTests
     [Fact]
     public void Split()
     {
-        var shape = Objects.Box(1, 1, 1) - new Pos(0, 0, -0.25) * Objects.Box(1, 0.5, 0.5);
+        var shape = Objects.Box(1, 1, 1) - new Translation(0, 0, -0.25) * Objects.Box(1, 0.5, 0.5);
         var splitShape = shape.Split(Plane.XY, Keep.Bottom);
         Assert.Equal(2, splitShape.Count);
         Check.AlmostEqual(0.25, splitShape[0].Volume + splitShape[1].Volume, 5);
@@ -142,7 +145,7 @@ public class ShapeTests
         Check.AlmostEqual(0.5, splitShape[0].Volume, 5);
 
         var s = Solid.MakeCone(1, 0.5, 2, Plane.YZ.Offset(10));
-        var tool = Solid.MakeSphere(11).Rotate(Axis.Z, 90).SingleFace();
+        var tool = Solid.MakeSphere(11).Rotated(Axis.Z, 90).SingleFace();
         var s2 = s.Split(tool, Keep.Top).Sum(p => p.Volume);
         Assert.True(s2 < s.Volume);
         Assert.True(s2 > 0.0);
@@ -172,7 +175,7 @@ public class ShapeTests
                 var top = Check.Is<Face>(Assert.Single(tops));
                 var bottom = Check.Is<Face>(Assert.Single(bottoms));
                 Check.AlmostEqual(face.Area, top.Area + bottom.Area, 5);
-                IEnumerable<double> Heights(Shape piece) => piece.Vertices().Select(v => plane.ToLocalCoords(v).Z);
+                IEnumerable<double> Heights(Shape piece) => piece.Vertices().Select(v => plane.ToLocalCoordinates(v).Z);
                 Assert.True(Heights(top).Min() > -1e-6);
                 Assert.True(Heights(bottom).Max() < 1e-6);
             }
@@ -235,7 +238,7 @@ public class ShapeTests
     {
         var sphere1 = Solid.MakeSphere(1, new Plane(new Point3D(-5, 0, 0)));
         var sphere2 = Solid.MakeSphere(1, new Plane(new Point3D(5, 0, 0)));
-        Check.AlmostEqual(8, sphere1.Distance(sphere2), 5);
+        Check.AlmostEqual(8, sphere1.DistanceTo(sphere2), 5);
     }
 
     [Fact]
@@ -259,12 +262,12 @@ public class ShapeTests
         double[] maxValues = [1, 3.84];
         for (int i = 0; i < testSolids.Length; i++)
         {
-            var max = testSolids[i].MaxFillet(testSolids[i].Edges()).Value;
+            var max = testSolids[i].FindMaximumFilletRadius(testSolids[i].Edges()).Value;
             Check.AlmostEqual(maxValues[i], max, 2);
         }
         var noLimit = Solid.MakeSphere(5);
         // No radius found within the halvings is a failure with the fillet's code, not a throw
-        var notFound = noLimit.MaxFillet(noLimit.Edges(), tolerance: 1e-6, maxIterations: 1);
+        var notFound = noLimit.FindMaximumFilletRadius(noLimit.Edges(), tolerance: 1e-6, maxIterations: 1);
         Assert.Equal(ModelingDiagnostics.FilletFailed, notFound.Error!.Code);
         Assert.Contains("No fillet radius that builds was found", notFound.Error.Message);
         var box = Solid.MakeBox(1, 1, 1);
@@ -275,34 +278,34 @@ public class ShapeTests
     public void LocateBb()
     {
         var boundingBox = Solid.MakeCone(1, 2, 1).Bounds();
-        var relocatedBoundingBox = Plane.XZ.FromLocalCoords(boundingBox);
-        Check.AlmostEqual(-2, relocatedBoundingBox.Min.X, 5);
-        Check.AlmostEqual(2, relocatedBoundingBox.Max.X, 5);
-        Check.AlmostEqual(0, relocatedBoundingBox.Min.Y, 5);
-        Check.AlmostEqual(-1, relocatedBoundingBox.Max.Y, 5);
-        Check.AlmostEqual(-2, relocatedBoundingBox.Min.Z, 5);
-        Check.AlmostEqual(2, relocatedBoundingBox.Max.Z, 5);
+        var relocatedBoundingBox = Plane.XZ.FromLocalCoordinates(boundingBox);
+        Check.AlmostEqual(-2, relocatedBoundingBox.Minimum.X, 5);
+        Check.AlmostEqual(2, relocatedBoundingBox.Maximum.X, 5);
+        Check.AlmostEqual(0, relocatedBoundingBox.Minimum.Y, 5);
+        Check.AlmostEqual(-1, relocatedBoundingBox.Maximum.Y, 5);
+        Check.AlmostEqual(-2, relocatedBoundingBox.Minimum.Z, 5);
+        Check.AlmostEqual(2, relocatedBoundingBox.Maximum.Z, 5);
     }
 
     [Fact]
     public void LocatedVertex()
     {
         // Located() replaces a vertex's location rather than adding to it
-        var moved = Vertex.Make(0, 0, 0).Moved(new Pos(-2.5, 0, 0));
-        Check.AlmostEqual(1, moved.Located(new Pos(1, 0, 0)).X, 5);
+        var moved = Vertex.Make(0, 0, 0).Moved(new Translation(-2.5, 0, 0));
+        Check.AlmostEqual(1, moved.Located(new Translation(1, 0, 0)).X, 5);
 
         var extracted = Compound.Make([moved]).Vertices()[0];
-        Check.AlmostEqual(1, extracted.Located(new Pos(1, 0, 0)).X, 5);
+        Check.AlmostEqual(1, extracted.Located(new Translation(1, 0, 0)).X, 5);
 
-        var box = Solid.MakeBox(1, 1, 1).Moved(new Pos(-2.5, 0, 0));
-        Check.AlmostEqual(1, box.Located(new Pos(1, 0, 0)).Bounds().Min.X, 5);
+        var box = Solid.MakeBox(1, 1, 1).Moved(new Translation(-2.5, 0, 0));
+        Check.AlmostEqual(1, box.Located(new Translation(1, 0, 0)).Bounds().Minimum.X, 5);
     }
 
     [Fact]
     public void IsEqual()
     {
         var box = Solid.MakeBox(1, 1, 1);
-        Assert.True(box.IsEqual(box));
+        Assert.True(box.IsSameAndOriented(box));
     }
 
     [Fact]
@@ -500,11 +503,11 @@ public class ShapeTests
         // Issue #855: a sweep that folds over itself has two faces on every edge, but they are not consistently
         // oriented
         var path = Wire.MakePolygon([new Point3D(0, 20, 0), new Point3D(20, 20, 0), new Point3D(20, 0, 0)], close: false);
-        var start = new Plane(new Point3D(0, 20, 0), zDir: new Vector3D(1, 0, 0));
-        Assert.True(Failures.Try(() => (Shape)Solid.Sweep(start * Face.MakeRect(40, 40), path, transition: Transition.Round)).TryGetInvalid(out var folded));
+        var start = new Plane(new Point3D(0, 20, 0), zDirection: new Vector3D(1, 0, 0));
+        Assert.True(Failures.Try(() => (Shape)Solid.Sweep(start * Face.MakeRect(40, 40), path, transition: TransitionMode.RoundCorner)).TryGetInvalid(out var folded));
         Assert.False(folded.IsValid);
         Assert.False(folded.IsManifold);
-        var unfolded = Solid.Sweep(start * Face.MakeRect(30, 30), path, transition: Transition.Round);
+        var unfolded = Solid.Sweep(start * Face.MakeRect(30, 30), path, transition: TransitionMode.RoundCorner);
         Assert.True(unfolded.IsValid);
         Assert.True(unfolded.IsManifold);
     }
@@ -513,8 +516,8 @@ public class ShapeTests
     public void InheritColor()
     {
         // Create some objects and assign colours to them
-        var b = Objects.Box(1, 1, 1).Located(new Pos(2, 2, 0)).WithColor(Color.Parse("blue"));
-        var c = Objects.Cylinder(1, 1).Located(new Pos(-2, 2, 0)).WithColor(Color.Parse("red"));
+        var b = Objects.Box(1, 1, 1).Located(new Translation(2, 2, 0)).WithColor(Color.Parse("blue"));
+        var c = Objects.Cylinder(1, 1).Located(new Translation(-2, 2, 0)).WithColor(Color.Parse("red"));
         var a = new Assembly([b, c]).WithColor(Color.Rgb(0, 1, 0));
         // Check that assigned colours stay
         Check.TupleAlmostEqual([0, 1, 0, 1], Check.Of(a.Color!.Value), 5);
@@ -562,19 +565,19 @@ public class ShapeTests
         Assert.Single(vertices2);
         Assert.Single(edges2);
         Check.AlmostEqual(new Point3D(5, 0, 0), vertices2[0].Point, 5);
-        Assert.Equal(GeomType.Circle, edges2[0].GeomType);
+        Assert.Equal(GeometryKind.Circle, edges2[0].GeomType);
         Check.AlmostEqual(5, edges2[0].Radius!.Value, 5);
 
         var (_, edges4) = cylinder2.OcpSection(cylinder);
         Assert.True(edges4.Count >= 2);
-        Assert.All(edges4, e => Assert.Equal(GeomType.Ellipse, e.GeomType));
+        Assert.All(edges4, e => Assert.Equal(GeometryKind.Ellipse, e.GeomType));
 
         var cylinder3 = Objects.Cylinder(5, 20).SingleSolid();
         var cylinder4 = new Rotation(0, 90, 0) * cylinder3;
 
         var (_, edges5) = cylinder3.OcpSection(cylinder4);
         Assert.True(edges5.Count >= 2);
-        Assert.All(edges5, e => Assert.Equal(GeomType.Ellipse, e.GeomType));
+        Assert.All(edges5, e => Assert.Equal(GeometryKind.Ellipse, e.GeomType));
     }
 
     [Fact]
@@ -591,15 +594,15 @@ public class ShapeTests
         Assert.Equal(default(Solid).GetHashCode(), empty.GetHashCode());
         // The kernel's null shapes are the same and equal (the layer's old empty shapes weren't)
         Assert.True(empty.IsSame(default(Solid)));
-        Assert.True(empty.IsEqual(default(Solid)));
+        Assert.True(empty.IsSameAndOriented(default(Solid)));
         Assert.True(empty.IsValid);
-        var emptyBbox = empty.Bounds();
+        var emptyBbox = empty.BoxWithWarnings();
         Assert.Equal((0.0, 0.0, 0.0), (emptyBbox.Size.X, emptyBbox.Size.Y, emptyBbox.Size.Z));
-        Check.Same(empty, empty.Mirror(Plane.XY));
-        Check.AlmostEqual(0, empty.ComputeVolume(), 5);
-        Assert.Empty(empty.Entities(Kerf.Topology.ShapeType.Face));
+        Check.Same(empty, empty.Mirrored(Plane.XY));
+        Check.AlmostEqual(0, TopoUtil.KindMeasure(empty), 5);
+        Assert.Empty(empty.SubShapesOfType(Kerf.Topology.ShapeKind.Face));
         Assert.Equal(0, empty.Area);
-        Check.Same(empty, empty.Rotate(Axis.Z, 90));
+        Check.Same(empty, empty.Rotated(Axis.Z, 90));
         var translateMatrix = GeneralTransform3D.FromValues(new double[,]
         {
             { 1.0, 0.0, 0.0, 1.0 },
@@ -618,7 +621,7 @@ public class ShapeTests
         Assert.Empty(sectionVertices);
         Assert.Empty(sectionEdges);
         Assert.Empty(empty.FacesIntersectedByAxis(Axis.Z));
-        Assert.Throws<InvalidOperationException>(() => empty.Distance(Vertex.Make(1, 1, 1)));
+        Assert.Throws<InvalidOperationException>(() => empty.DistanceTo(Vertex.Make(1, 1, 1)));
         Assert.Throws<InvalidOperationException>(() => empty.Distances(Vertex.Make(0, 0, 0), Vertex.Make(1, 1, 1)).ToList());
         Assert.Throws<InvalidOperationException>(() => box.Distances(empty, Vertex.Make(1, 1, 1)).ToList());
         Assert.Throws<InvalidOperationException>(() => empty.Tessellate(0.001));
@@ -657,18 +660,18 @@ public class ShapeTests
     public void Rotate()
     {
         var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
-        var rotatedLine = line.Rotate(new Axis(new Point3D(1, 0, 0), new Vector3D(0, 0, 1)), 45);
+        var rotatedLine = line.Rotated(new Axis(new Point3D(1, 0, 0), new Vector3D(0, 0, 1)), 45);
         var root2O2 = Math.Sqrt(2) / 2;
         Check.AlmostEqual(new Point3D(1 - root2O2, -root2O2, 0), rotatedLine.PositionAt(0));
         Check.AlmostEqual(new Point3D(1, 0, 0), rotatedLine.PositionAt(1));
-        Assert.True(line.IsPartner(rotatedLine));
+        Assert.True(line.SharesGeometryWith(rotatedLine));
 
-        rotatedLine = line.Rotate(new Axis(new Point3D(1, 0, 0), new Vector3D(0, 0, 1)), 45, transform: true);
+        rotatedLine = line.Rotated(new Axis(new Point3D(1, 0, 0), new Vector3D(0, 0, 1)), 45, transformGeometry: true);
         Check.AlmostEqual(new Point3D(1 - root2O2, -root2O2, 0), rotatedLine.PositionAt(0));
         Check.AlmostEqual(new Point3D(1, 0, 0), rotatedLine.PositionAt(1));
-        Assert.False(line.IsPartner(rotatedLine));
+        Assert.False(line.SharesGeometryWith(rotatedLine));
 
-        var rotatedEmpty = default(Edge).Rotate(new Axis(new Point3D(1, 0, 0), new Vector3D(0, 0, 1)), 45);
+        var rotatedEmpty = default(Edge).Rotated(new Axis(new Point3D(1, 0, 0), new Vector3D(0, 0, 1)), 45);
         Assert.True(rotatedEmpty.IsEmpty);
     }
 
@@ -676,17 +679,17 @@ public class ShapeTests
     public void Translate()
     {
         var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
-        var translatedLine = line.Translate(new Vector3D(0, 1, 0));
+        var translatedLine = line.Translated(new Vector3D(0, 1, 0));
         Check.AlmostEqual(new Point3D(0, 1, 0), translatedLine.PositionAt(0));
         Check.AlmostEqual(new Point3D(1, 1, 0), translatedLine.PositionAt(1));
-        Assert.True(line.IsPartner(translatedLine));
+        Assert.True(line.SharesGeometryWith(translatedLine));
 
-        translatedLine = line.Translate(new Vector3D(0, 1, 0), transform: true);
+        translatedLine = line.Translated(new Vector3D(0, 1, 0), transformGeometry: true);
         Check.AlmostEqual(new Point3D(0, 1, 0), translatedLine.PositionAt(0));
         Check.AlmostEqual(new Point3D(1, 1, 0), translatedLine.PositionAt(1));
-        Assert.False(line.IsPartner(translatedLine));
+        Assert.False(line.SharesGeometryWith(translatedLine));
 
-        var translatedEmpty = default(Edge).Translate(new Vector3D(0, 1, 0));
+        var translatedEmpty = default(Edge).Translated(new Vector3D(0, 1, 0));
         Assert.True(translatedEmpty.IsEmpty);
     }
 }
@@ -776,7 +779,7 @@ public class ShapeAlgebraEdgesTests
         // A bar crossing two separated blocks intersects in two solids, which come back as a single composite
         // rather than a list
         var bar = Objects.Box(20, 1, 1);
-        var blocks = new Pos(-6, 0, 0) * Objects.Box(2, 2, 2) + new Pos(6, 0, 0) * Objects.Box(2, 2, 2);
+        var blocks = new Translation(-6, 0, 0) * Objects.Box(2, 2, 2) + new Translation(6, 0, 0) * Objects.Box(2, 2, 2);
         var result = bar & blocks;
         Assert.Equal(2, result.Solids().Count);
         Check.AlmostEqual(4, result.Volume, 5);
@@ -800,16 +803,10 @@ public class AsShapeTests
     public void LocationSubclassesConvertLikeLocation()
     {
         // Pos and Rotation derive from Location, so an exact-type lookup would miss them
-        Check.Is<Vertex>(ShapeExtensions.ShapeOf(new Pos(1, 2, 3)));
+        Check.Is<Vertex>(ShapeExtensions.ShapeOf(new Translation(1, 2, 3)));
         Check.Is<Vertex>(ShapeExtensions.ShapeOf(new Rotation(0, 0, 45)));
-        var center = ShapeExtensions.ShapeOf(new Pos(1, 2, 3)).Center();
+        var center = ShapeExtensions.ShapeOf(new Translation(1, 2, 3)).Center();
         Assert.Equal((1.0, 2.0, 3.0), (center.X, center.Y, center.Z));
     }
 
-    [Fact]
-    public void ShapesPassThroughUnchanged()
-    {
-        var edge = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
-        Check.Same(edge, ShapeExtensions.ShapeOf(edge));
-    }
 }

@@ -23,7 +23,7 @@ public class GccAna_Circ2d2TanOnTests
     // The solution touches the argument (a line, a circle) or passes through it (a point).
     private static void AssertTouches(object theArg, in Circle2D theSol)
     {
-        Point2D c = theSol.Location;
+        Point2D c = theSol.Origin;
         double r = theSol.Radius;
         switch (theArg)
         {
@@ -31,7 +31,7 @@ public class GccAna_Circ2d2TanOnTests
                 Assert.Equal(r, l.DistanceTo(c), 1.0e-6);
                 break;
             case Circle2D ci:
-                double d = c.DistanceTo(ci.Location);
+                double d = c.DistanceTo(ci.Origin);
                 double aGap = Math.Min(Math.Abs(d - (r + ci.Radius)), Math.Abs(d - Math.Abs(r - ci.Radius)));
                 Assert.True(aGap < 1.0e-6, $"solution {theSol} not tangent to {ci}: gap {aGap}");
                 break;
@@ -56,7 +56,7 @@ public class GccAna_Circ2d2TanOnTests
                 }
                 break;
             case Circle2D ci:
-                Assert.True(Math.Abs(ci.Location.DistanceTo(thePnt) - ci.Radius) < Tol, "point on the circle");
+                Assert.True(Math.Abs(ci.Origin.DistanceTo(thePnt) - ci.Radius) < Tol, "point on the circle");
                 if (theCheckParArg)
                 {
                     Assert.True(global::Kerf.Engine.Geometry.ElCLib.Value(theParArg, ci).DistanceTo(thePnt) < Tol, "ParArg");
@@ -82,7 +82,7 @@ public class GccAna_Circ2d2TanOnTests
             AssertTouches(theArg2, aSol);
 
             theAlgo.CenterOn3(i, out double aParOn, out Point2D aPntOn);
-            Point2D aCenter = aSol.Location;
+            Point2D aCenter = aSol.Origin;
             // CenterOn3 gives the centre (OCCT gave the first tangency point: decision 1541)
             Assert.True(aPntOn.DistanceTo(aCenter) < 1.0e-9, "CenterOn3 point");
             switch (theOn)
@@ -92,7 +92,7 @@ public class GccAna_Circ2d2TanOnTests
                     Assert.True(global::Kerf.Engine.Geometry.ElCLib.Value(aParOn, l).DistanceTo(aCenter) < 1.0e-6, "CenterOn3 parameter");
                     break;
                 case Circle2D c:
-                    Assert.True(Math.Abs(c.Location.DistanceTo(aCenter) - c.Radius) < 1.0e-6, "centre on the circle");
+                    Assert.True(Math.Abs(c.Origin.DistanceTo(aCenter) - c.Radius) < 1.0e-6, "centre on the circle");
                     Assert.True(global::Kerf.Engine.Geometry.ElCLib.Value(aParOn, c).DistanceTo(aCenter) < 1.0e-6, "CenterOn3 parameter");
                     break;
             }
@@ -125,7 +125,7 @@ public class GccAna_Circ2d2TanOnTests
     private static global::Kerf.Engine.Construction.Constraints.Qualifier SideOf(in Line2D theLin, in Point2D theCenter)
     {
         Direction2D d = theLin.Direction;
-        double aCross = (theLin.Location.X - theCenter.X) * (-d.Y) + (theLin.Location.Y - theCenter.Y) * d.X;
+        double aCross = (theLin.Origin.X - theCenter.X) * (-d.Y) + (theLin.Origin.Y - theCenter.Y) * d.X;
         return aCross > 0.0 ? global::Kerf.Engine.Construction.Constraints.Qualifier.Outside : global::Kerf.Engine.Construction.Constraints.Qualifier.Enclosed;
     }
 
@@ -139,7 +139,7 @@ public class GccAna_Circ2d2TanOnTests
         AnalyticCirc2d2TanOn a = new(p1, p2, on, Tol);
         Assert.True(a.IsDone);
         Assert.Equal(1, a.SolutionCount);
-        Assert.True(a.ThisSolution(1).Location.DistanceTo(new Point2D(1, 0)) < Tol);
+        Assert.True(a.ThisSolution(1).Origin.DistanceTo(new Point2D(1, 0)) < Tol);
         Assert.Equal(1.0, a.ThisSolution(1).Radius, 1.0e-12);
         a.WhichQualifier(1, out global::Kerf.Engine.Construction.Constraints.Qualifier q1, out global::Kerf.Engine.Construction.Constraints.Qualifier q2);
         Assert.Equal(global::Kerf.Engine.Construction.Constraints.Qualifier.Noqualifier, q1);
@@ -175,21 +175,21 @@ public class GccAna_Circ2d2TanOnTests
         {
             Assert.Equal(4.0, a.ThisSolution(i).Radius, 1.0e-9);
             a.WhichQualifier(i, out global::Kerf.Engine.Construction.Constraints.Qualifier q1, out global::Kerf.Engine.Construction.Constraints.Qualifier q2);
-            Assert.Equal(SideOf(l1, a.ThisSolution(i).Location), q1);
-            Assert.Equal(SideOf(l2, a.ThisSolution(i).Location), q2);
+            Assert.Equal(SideOf(l1, a.ThisSolution(i).Origin), q1);
+            Assert.Equal(SideOf(l2, a.ThisSolution(i).Origin), q2);
         }
         CheckAll(a, l1, l2, on);
 
         // enclosed by both: only the centre (-4, 4)
         AnalyticCirc2d2TanOn e = new(global::Kerf.Engine.Construction.Constraints.GccEnt.Enclosed(l1), global::Kerf.Engine.Construction.Constraints.GccEnt.Enclosed(l2), on, Tol);
         Assert.Equal(1, e.SolutionCount);
-        Assert.True(e.ThisSolution(1).Location.DistanceTo(new Point2D(-4, 4)) < 1.0e-9);
+        Assert.True(e.ThisSolution(1).Origin.DistanceTo(new Point2D(-4, 4)) < 1.0e-9);
         CheckAll(e, l1, l2, on);
 
         // outside the second line: the centre (4, 4)
         AnalyticCirc2d2TanOn o = new(global::Kerf.Engine.Construction.Constraints.GccEnt.Enclosed(l1), global::Kerf.Engine.Construction.Constraints.GccEnt.Outside(l2), on, Tol);
         Assert.Equal(1, o.SolutionCount);
-        Assert.True(o.ThisSolution(1).Location.DistanceTo(new Point2D(4, 4)) < 1.0e-9);
+        Assert.True(o.ThisSolution(1).Origin.DistanceTo(new Point2D(4, 4)) < 1.0e-9);
 
         // outside both: the centres are above the first line, so none
         AnalyticCirc2d2TanOn n = new(global::Kerf.Engine.Construction.Constraints.GccEnt.Outside(l1), global::Kerf.Engine.Construction.Constraints.GccEnt.Outside(l2), on, Tol);
@@ -204,7 +204,7 @@ public class GccAna_Circ2d2TanOnTests
         Line2D on = Lin(3, 0, 0, 1);
         AnalyticCirc2d2TanOn a = new(global::Kerf.Engine.Construction.Constraints.GccEnt.Unqualified(l1), global::Kerf.Engine.Construction.Constraints.GccEnt.Unqualified(l2), on, Tol);
         Assert.Equal(1, a.SolutionCount);
-        Assert.True(a.ThisSolution(1).Location.DistanceTo(new Point2D(3, 1)) < 1.0e-9);
+        Assert.True(a.ThisSolution(1).Origin.DistanceTo(new Point2D(3, 1)) < 1.0e-9);
         Assert.Equal(1.0, a.ThisSolution(1).Radius, 1.0e-9);
         a.WhichQualifier(1, out global::Kerf.Engine.Construction.Constraints.Qualifier q1, out global::Kerf.Engine.Construction.Constraints.Qualifier q2);
         Assert.Equal(global::Kerf.Engine.Construction.Constraints.Qualifier.Enclosed, q1);
@@ -225,7 +225,7 @@ public class GccAna_Circ2d2TanOnTests
         Line2D on = Lin(2, 0, 0, 1);
         AnalyticCirc2d2TanOn a = new(global::Kerf.Engine.Construction.Constraints.GccEnt.Unqualified(l1), p, on, Tol);
         Assert.Equal(1, a.SolutionCount);
-        Assert.True(a.ThisSolution(1).Location.DistanceTo(new Point2D(2, 2)) < 1.0e-9);
+        Assert.True(a.ThisSolution(1).Origin.DistanceTo(new Point2D(2, 2)) < 1.0e-9);
         Assert.Equal(2.0, a.ThisSolution(1).Radius, 1.0e-9);
         a.WhichQualifier(1, out global::Kerf.Engine.Construction.Constraints.Qualifier q1, out global::Kerf.Engine.Construction.Constraints.Qualifier q2);
         Assert.Equal(global::Kerf.Engine.Construction.Constraints.Qualifier.Enclosed, q1);
@@ -273,15 +273,15 @@ public class GccAna_Circ2d2TanOnTests
             {
                 Circle2D s = a.ThisSolution(i);
                 AssertTouches(c1, s);
-                Assert.True(Math.Abs(on.DistanceTo(s.Location)) < 1.0e-6);
-                aNbThrough += Math.Abs(s.Location.DistanceTo(p) - s.Radius) < 1.0e-6 ? 1 : 0;
+                Assert.True(Math.Abs(on.DistanceTo(s.Origin)) < 1.0e-6);
+                aNbThrough += Math.Abs(s.Origin.DistanceTo(p) - s.Radius) < 1.0e-6 ? 1 : 0;
             }
             Assert.Equal(a.SolutionCount, aNbThrough);
             for (int i = 1; i <= a.SolutionCount; i++)
             {
                 a.WhichQualifier(i, out global::Kerf.Engine.Construction.Constraints.Qualifier q1, out global::Kerf.Engine.Construction.Constraints.Qualifier q2);
                 Assert.Equal(global::Kerf.Engine.Construction.Constraints.Qualifier.Noqualifier, q2);
-                double d = a.ThisSolution(i).Location.DistanceTo(c1.Location);
+                double d = a.ThisSolution(i).Origin.DistanceTo(c1.Origin);
                 double r = a.ThisSolution(i).Radius;
                 if (q1 == global::Kerf.Engine.Construction.Constraints.Qualifier.Outside)
                 {
@@ -314,7 +314,7 @@ public class GccAna_Circ2d2TanOnTests
         for (int i = 1; i <= a.SolutionCount; i++)
         {
             a.WhichQualifier(i, out global::Kerf.Engine.Construction.Constraints.Qualifier q1, out global::Kerf.Engine.Construction.Constraints.Qualifier q2);
-            Assert.Equal(SideOf(l2, a.ThisSolution(i).Location), q2);
+            Assert.Equal(SideOf(l2, a.ThisSolution(i).Origin), q2);
             aNbOut += q1 == global::Kerf.Engine.Construction.Constraints.Qualifier.Outside ? 1 : 0;
         }
         AnalyticCirc2d2TanOn o = new(global::Kerf.Engine.Construction.Constraints.GccEnt.Outside(c1), global::Kerf.Engine.Construction.Constraints.GccEnt.Enclosed(l2), on, Tol);
@@ -335,8 +335,8 @@ public class GccAna_Circ2d2TanOnTests
         for (int i = 1; i <= a.SolutionCount; i++)
         {
             Circle2D s = a.ThisSolution(i);
-            Assert.Equal(s.Radius + 1.0, s.Location.DistanceTo(c1.Location), 1.0e-6);
-            Assert.Equal(s.Radius + 2.0, s.Location.DistanceTo(c2.Location), 1.0e-6);
+            Assert.Equal(s.Radius + 1.0, s.Origin.DistanceTo(c1.Origin), 1.0e-6);
+            Assert.Equal(s.Radius + 2.0, s.Origin.DistanceTo(c2.Origin), 1.0e-6);
         }
         // enclosing both: d1 - d2 = 1, so on x = 1
         Line2D on2 = Lin(1, 0, 0, 1);
@@ -346,8 +346,8 @@ public class GccAna_Circ2d2TanOnTests
         for (int i = 1; i <= e.SolutionCount; i++)
         {
             Circle2D s = e.ThisSolution(i);
-            Assert.Equal(s.Radius - 1.0, s.Location.DistanceTo(c1.Location), 1.0e-6);
-            Assert.Equal(s.Radius - 2.0, s.Location.DistanceTo(c2.Location), 1.0e-6);
+            Assert.Equal(s.Radius - 1.0, s.Origin.DistanceTo(c1.Origin), 1.0e-6);
+            Assert.Equal(s.Radius - 2.0, s.Origin.DistanceTo(c2.Origin), 1.0e-6);
         }
     }
 
@@ -401,10 +401,10 @@ public class GccAna_Circ2d2TanOnTests
         for (int i = 1; i <= a.SolutionCount; i++)
         {
             Circle2D s = a.ThisSolution(i);
-            Assert.True(Math.Abs(s.Location.DistanceTo(on.Location) - 3.0) < 1.0e-6, "centre on the circle");
+            Assert.True(Math.Abs(s.Origin.DistanceTo(on.Origin) - 3.0) < 1.0e-6, "centre on the circle");
             a.WhichQualifier(i, out global::Kerf.Engine.Construction.Constraints.Qualifier q1, out global::Kerf.Engine.Construction.Constraints.Qualifier q2);
-            Assert.Equal(SideOf(l1, s.Location), q1);
-            Assert.Equal(SideOf(l2, s.Location), q2);
+            Assert.Equal(SideOf(l1, s.Origin), q1);
+            Assert.Equal(SideOf(l2, s.Origin), q2);
         }
     }
 
@@ -422,7 +422,7 @@ public class GccAna_Circ2d2TanOnTests
         for (int i = 1; i <= 4; i++)
         {
             Circle2D s = a.ThisSolution(i);
-            Assert.Equal(Math.Abs(s.Location.X), Math.Abs(s.Location.Y), 1.0e-9); // on a bisector y = x or y = -x
+            Assert.Equal(Math.Abs(s.Origin.X), Math.Abs(s.Origin.Y), 1.0e-9); // on a bisector y = x or y = -x
         }
         CheckAll(a, l1, l2, on);
     }
@@ -456,10 +456,10 @@ public class GccAna_Circ2d2TanOnTests
             Circle2D s = a.ThisSolution(i);
             AssertTouches(l1, s);
             AssertTouches(p, s);
-            Assert.True(Math.Abs(s.Location.DistanceTo(on.Location) - 5.0) < 1.0e-6);
-            Assert.Equal(-2.0 + Math.Sqrt(33.0), s.Location.Y, 1.0e-9);
+            Assert.True(Math.Abs(s.Origin.DistanceTo(on.Origin) - 5.0) < 1.0e-6);
+            Assert.Equal(-2.0 + Math.Sqrt(33.0), s.Origin.Y, 1.0e-9);
             a.CenterOn3(i, out double aPar, out _);
-            Assert.True(global::Kerf.Engine.Geometry.ElCLib.Value(aPar, on).DistanceTo(s.Location) < 1.0e-6);
+            Assert.True(global::Kerf.Engine.Geometry.ElCLib.Value(aPar, on).DistanceTo(s.Origin) < 1.0e-6);
             a.Tangency2(i, out double aParSol2, out _, out Point2D aPnt2);
             Assert.True(aPnt2.DistanceTo(p) < Tol);
             Assert.True(global::Kerf.Engine.Geometry.ElCLib.Value(aParSol2, s).DistanceTo(p) < Tol);
@@ -480,7 +480,7 @@ public class GccAna_Circ2d2TanOnTests
         for (int i = 1; i <= 2; i++)
         {
             Assert.Equal(5.0, a.ThisSolution(i).Radius, 1.0e-9);
-            Assert.Equal(4.0, Math.Abs(a.ThisSolution(i).Location.X), 1.0e-9);
+            Assert.Equal(4.0, Math.Abs(a.ThisSolution(i).Origin.X), 1.0e-9);
         }
         CheckAll(a, l1, p, on);
     }
@@ -503,15 +503,15 @@ public class GccAna_Circ2d2TanOnTests
             {
                 Circle2D s = a.ThisSolution(i);
                 AssertTouches(c1, s);
-                Assert.True(Math.Abs(s.Location.DistanceTo(on.Location) - 2.5) < 1.0e-6, "centre on the circle");
+                Assert.True(Math.Abs(s.Origin.DistanceTo(on.Origin) - 2.5) < 1.0e-6, "centre on the circle");
                 a.CenterOn3(i, out double aPar, out _);
-                Assert.True(global::Kerf.Engine.Geometry.ElCLib.Value(aPar, on).DistanceTo(s.Location) < 1.0e-6);
+                Assert.True(global::Kerf.Engine.Geometry.ElCLib.Value(aPar, on).DistanceTo(s.Origin) < 1.0e-6);
                 a.Tangency1(i, out double aParSol, out double aParArg, out Point2D aPnt);
                 AssertTangencyPoint(c1, s, aParSol, aParArg, aPnt);
-                aNbThrough += Math.Abs(s.Location.DistanceTo(p) - s.Radius) < 1.0e-6 ? 1 : 0;
+                aNbThrough += Math.Abs(s.Origin.DistanceTo(p) - s.Radius) < 1.0e-6 ? 1 : 0;
                 if (q.IsOutside)
                 {
-                    Assert.Equal(s.Radius + 1.0, s.Location.DistanceTo(c1.Location), 1.0e-6);
+                    Assert.Equal(s.Radius + 1.0, s.Origin.DistanceTo(c1.Origin), 1.0e-6);
                 }
             }
             Assert.Equal(a.SolutionCount, aNbThrough);
@@ -530,8 +530,8 @@ public class GccAna_Circ2d2TanOnTests
         for (int i = 1; i <= a.SolutionCount; i++)
         {
             Circle2D s = a.ThisSolution(i);
-            Assert.Equal(s.Radius + 1.0, s.Location.DistanceTo(c1.Location), 1.0e-6);
-            Assert.Equal(global::Kerf.Engine.Construction.Constraints.Qualifier.Enclosed, SideOf(l2, s.Location));
+            Assert.Equal(s.Radius + 1.0, s.Origin.DistanceTo(c1.Origin), 1.0e-6);
+            Assert.Equal(global::Kerf.Engine.Construction.Constraints.Qualifier.Enclosed, SideOf(l2, s.Origin));
         }
     }
 
@@ -547,8 +547,8 @@ public class GccAna_Circ2d2TanOnTests
         for (int i = 1; i <= a.SolutionCount; i++)
         {
             Circle2D s = a.ThisSolution(i);
-            Assert.Equal(s.Radius + 1.0, s.Location.DistanceTo(c1.Location), 1.0e-6);
-            Assert.Equal(s.Radius + 1.5, s.Location.DistanceTo(c2.Location), 1.0e-6);
+            Assert.Equal(s.Radius + 1.0, s.Origin.DistanceTo(c1.Origin), 1.0e-6);
+            Assert.Equal(s.Radius + 1.5, s.Origin.DistanceTo(c2.Origin), 1.0e-6);
             a.WhichQualifier(i, out global::Kerf.Engine.Construction.Constraints.Qualifier q1, out global::Kerf.Engine.Construction.Constraints.Qualifier q2);
             Assert.Equal(global::Kerf.Engine.Construction.Constraints.Qualifier.Outside, q1);
             Assert.Equal(global::Kerf.Engine.Construction.Constraints.Qualifier.Outside, q2);

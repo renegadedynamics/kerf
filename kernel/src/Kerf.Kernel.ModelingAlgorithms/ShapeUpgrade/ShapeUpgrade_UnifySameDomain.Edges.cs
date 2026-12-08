@@ -37,10 +37,10 @@ internal partial class UnifySameDomain
 
     // Kerf: frozen. A curve OCCT edits in place that may have been handed out frozen (a basis curve read through
     // BasisCurve(), which freezes it): the edit is made on a copy. OCCT edits curves it made itself at these sites.
-    private static T Owned<T>(T curve) where T : Transient
+    private static T Owned<T>(T curve) where T : ITransient
         => curve.IsFrozen ? (T)(object)CopyOf(curve) : curve;
 
-    private static object CopyOf(Transient curve) => curve switch
+    private static object CopyOf(ITransient curve) => curve switch
     {
         Geometry2D g2d => g2d.Copy(),
         Geometry3D g => g.Copy(),
@@ -62,10 +62,10 @@ internal partial class UnifySameDomain
             return;
         }
         var builder = new BrepBuilder();
-        for (var faces = new Explorer(_shape, ShapeType.Face); faces.More(); faces.Next())
+        for (var faces = new Explorer(_shape, ShapeKind.Face); faces.More(); faces.Next())
         {
             Face face = ShapeCasts.Face(faces.Current());
-            for (var edges = new Explorer(face, ShapeType.Edge); edges.More(); edges.Next())
+            for (var edges = new Explorer(face, ShapeKind.Edge); edges.More(); edges.Next())
             {
                 Edge edge = ShapeCasts.Edge(edges.Current());
                 if (_gluedEdges.Contains(edge)
@@ -325,7 +325,7 @@ internal partial class UnifySameDomain
                         {
                             Circle2D circ     = adaptor.Circle();
                             Circle2D prevCirc = prevAdaptor.Circle();
-                            if (circ.Location.DistanceTo(prevCirc.Location) <= global::Kerf.Engine.Foundation.Precision.Confusion()
+                            if (circ.Origin.DistanceTo(prevCirc.Origin) <= global::Kerf.Engine.Foundation.Precision.Confusion()
                                 && Math.Abs(circ.Radius - prevCirc.Radius) <= global::Kerf.Engine.Foundation.Precision.Confusion())
                             {
                                 isSameCurve = true;
@@ -538,8 +538,8 @@ internal partial class UnifySameDomain
                     {
                         Circle2D circ2d   = gAcurve.Circle();
                         double    radius   = circ2d.Radius;
-                        Frame2D  position = circ2d.Position;
-                        Point2D  location = circ2d.Location;
+                        Frame2D  position = circ2d.Frame;
+                        Point2D  location = circ2d.Origin;
                         double    offset  = resFirsts[ii] - first3d;
                         position = position.Rotated(location, offset);
                         var newCircle2d = new CircleCurve2D(position, radius);
@@ -637,7 +637,7 @@ internal partial class UnifySameDomain
         var    sae       = new EdgeAnalysis();
         Edge   firstEdge = ShapeCasts.Edge(chain.First()), lastEdge = ShapeCasts.Edge(chain.Last());
         Vertex from      = sae.FirstVertex(firstEdge), to = sae.LastVertex(lastEdge);
-        if (from.IsNull || to.IsNull || from.IsSame(to))
+        if (from.IsDefault || to.IsDefault || from.IsSame(to))
         {
             return merged;
         }
@@ -703,7 +703,7 @@ internal partial class UnifySameDomain
             }
             if (moveEnd)
             {
-                own.SetPole(own.PoleCount, end);
+                own.SetPole(own.ControlPointCount, end);
             }
             return own;
         }
@@ -740,7 +740,7 @@ internal partial class UnifySameDomain
         var    seen    = new HashSet<Shape>(ShapeHasher.Instance);
         for (var faces = new NCollection_List<Shape>.Iterator(vFmap.GetValue(vertex)); faces.More(); faces.Next())
         {
-            for (var edges = new Explorer(faces.Value(), ShapeType.Edge); edges.More(); edges.Next())
+            for (var edges = new Explorer(faces.Value(), ShapeKind.Edge); edges.More(); edges.Next())
             {
                 Edge other = ShapeCasts.Edge(edges.Current());
                 if (!seen.Add(other) || Tool.Degenerated(other) || InChain(other, chain) || Tool.Curve(other, out _, out _) is null)
@@ -749,7 +749,7 @@ internal partial class UnifySameDomain
                 }
 
                 var curve = new EdgeCurveAdaptor(other);
-                for (var ends = new Explorer(other.Oriented(Forward), ShapeType.Vertex); ends.More(); ends.Next())
+                for (var ends = new Explorer(other.Oriented(Forward), ShapeKind.Vertex); ends.More(); ends.Next())
                 {
                     Vertex at = ShapeCasts.Vertex(ends.Current());
                     if (at.IsSame(vertex) && (at.Orientation == Forward || at.Orientation == Reversed))
@@ -901,8 +901,8 @@ internal partial class UnifySameDomain
             }
             if (c3d1 is CircleCurve3D c1 && c3d2 is CircleCurve3D c2)
             {
-                Point3D p01 = c1.Location;
-                Point3D p02 = c2.Location;
+                Point3D p01 = c1.Origin;
+                Point3D p02 = c2.Origin;
                 if (p01.DistanceTo(p02) > global::Kerf.Engine.Foundation.Precision.Confusion())
                 {
                     isUnionOfCirclesPossible = false;
@@ -981,7 +981,7 @@ internal partial class UnifySameDomain
                 Point3D p0  = Tool.Pnt(v[0]);
                 Point3D p1  = Tool.Pnt(v[1]);
                 double tol = Max(Tool.Tolerance(v[0]), Tool.Tolerance(v[1]));
-                if (p0.SquareDistanceTo(p1) < tol * tol)
+                if (p0.DistanceSquaredTo(p1) < tol * tol)
                 {
                     isClosed = true;
                     v[1]     = v[0];
@@ -1067,14 +1067,14 @@ internal partial class UnifySameDomain
                 }
                 var    bAcurveFE        = new EdgeCurveAdaptor(fe);
                 Point3D pointLast        = bAcurveFE.Value(paramLast);
-                Point3D origin           = cir.Circle.Location;
+                Point3D origin           = cir.Circle.Origin;
                 var    dir1             = new Direction3D(new Vector3D(origin, pointFirst));
                 var    dir2             = new Direction3D(new Vector3D(origin, pointLast));
                 Direction3D vdir             = dir1 ^ dir2;
                 var    ax2            = new Frame3D(origin, vdir, dir1);
                 var    newCircle       = new CircleCurve3D(ax2, cir.Radius);
                 var    dirLastInChain   = new Direction3D(new Vector3D(origin, pointLastInChain));
-                double lpar             = dir1.AngleWithRef(dirLastInChain, vdir);
+                double lpar             = dir1.SignedAngleTo(dirLastInChain, vdir);
                 if (lpar < 0.0)
                 {
                     lpar += 2 * M_PI;
@@ -1180,7 +1180,7 @@ internal partial class UnifySameDomain
         }
 
         Vertex cv = Exploration.LastVertex(edge1, true);
-        if (cv.IsNull || avoidEdgeVrt.Contains(cv))
+        if (cv.IsDefault || avoidEdgeVrt.Contains(cv))
         {
             return false;
         }
@@ -1193,7 +1193,7 @@ internal partial class UnifySameDomain
 
         if (t1 == Circle && t2 == Circle)
         {
-            if (ade1.Circle().Location.DistanceTo(ade2.Circle().Location) > global::Kerf.Engine.Foundation.Precision.Confusion())
+            if (ade1.Circle().Origin.DistanceTo(ade2.Circle().Origin) > global::Kerf.Engine.Foundation.Precision.Confusion())
             {
                 return false;
             }
@@ -1253,7 +1253,7 @@ internal partial class UnifySameDomain
             // Check that the accumulated deflection does not exceed the linear tolerance
             double last = (edge2.Orientation == Forward) ? ade2.LastParameter() : ade2.FirstParameter();
             var    curV = new Vector3D(firstPoint, ade2.Value(last));
-            double dd   = directionVec.CrossSquareMagnitude(curV);
+            double dd   = directionVec.CrossMagnitudeSquared(curV);
             if (dd > linTol * linTol)
             {
                 return false;
@@ -1440,7 +1440,7 @@ internal partial class UnifySameDomain
                 while (isAdded)
                 {
                     isAdded = false;
-                    if (v[j].IsNull)
+                    if (v[j].IsDefault)
                     {
                         break;
                     }
@@ -1453,7 +1453,7 @@ internal partial class UnifySameDomain
                             var v2 = new Vertex[2];
                             Exploration.Vertices(edge, out v2[0], out v2[1], true);
                             // the neighboring edge must have V[j] reversed and located on the opposite end
-                            if (v2[1 - j].IsEqual(v[j].Reversed()))
+                            if (v2[1 - j].IsSameAndOriented(v[j].Reversed()))
                             {
                                 if (j == 0)
                                 {
@@ -1517,7 +1517,7 @@ internal partial class UnifySameDomain
         {
             for (int i = 1; i <= seqOfSubsSeqOfEdges.Length(); i++)
             {
-                if (seqOfSubsSeqOfEdges[i].UnionEdges.IsNull)
+                if (seqOfSubsSeqOfEdges[i].UnionEdges.IsDefault)
                 {
                     continue;
                 }

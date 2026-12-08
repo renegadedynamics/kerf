@@ -74,7 +74,7 @@ internal static class GeomFill
 
             if (d1.IsParallel(d2, global::Kerf.Engine.Foundation.Precision.Angular()))
             {
-                Vector3D p1P2 = new Vector3D(l1.Location, l2.Location);
+                Vector3D p1P2 = new Vector3D(l1.Origin, l2.Origin);
                 double proj = p1P2.Dot(new Vector3D(d1));
 
                 if (d1.IsEqual(d2, global::Kerf.Engine.Foundation.Precision.Angular()))
@@ -82,7 +82,7 @@ internal static class GeomFill
                     if (Math.Abs(a1 - proj - a2) <= global::Kerf.Engine.Foundation.Precision.Confusion()
                         && Math.Abs(b1 - proj - b2) <= global::Kerf.Engine.Foundation.Precision.Confusion())
                     {
-                        CoordinateSystem ax = new CoordinateSystem(l1.Location, d1.Crossed(new Direction3D(p1P2)), d1);
+                        CoordinateSystem ax = new CoordinateSystem(l1.Origin, d1.Cross(new Direction3D(p1P2)), d1);
                         PlaneSurface p = new PlaneSurface(ax);
                         double v = p1P2.Dot(new Vector3D(ax.YDirection));
                         surf = new TrimmedSurface(p, a1, b1, Min(0.0, v), Max(0.0, v));
@@ -94,7 +94,7 @@ internal static class GeomFill
                     if (Math.Abs(a1 - proj + b2) <= global::Kerf.Engine.Foundation.Precision.Confusion()
                         && Math.Abs(b1 - proj + a2) <= global::Kerf.Engine.Foundation.Precision.Confusion())
                     {
-                        CoordinateSystem ax = new CoordinateSystem(l1.Location, d1.Crossed(new Direction3D(p1P2)), d1);
+                        CoordinateSystem ax = new CoordinateSystem(l1.Origin, d1.Cross(new Direction3D(p1P2)), d1);
                         PlaneSurface p = new PlaneSurface(ax);
                         double v = p1P2.Dot(new Vector3D(ax.YDirection));
                         surf = new TrimmedSurface(p, a1, b1, Min(0.0, v), Max(0.0, v));
@@ -110,13 +110,13 @@ internal static class GeomFill
             Circle3D c1 = circle1.Circle;
             Circle3D c2 = circle2.Circle;
 
-            CoordinateSystem A1 = new CoordinateSystem(c1.Position);
-            CoordinateSystem A2 = new CoordinateSystem(c2.Position);
+            CoordinateSystem A1 = new CoordinateSystem(c1.Frame);
+            CoordinateSystem A2 = new CoordinateSystem(c2.Frame);
 
             // first, A1 & A2 must be coaxials
             if (A1.Axis.IsCoaxial(A2.Axis, global::Kerf.Engine.Foundation.Precision.Angular(), global::Kerf.Engine.Foundation.Precision.Confusion()))
             {
-                double v = new Vector3D(A1.Location, A2.Location).Dot(new Vector3D(A1.Direction));
+                double v = new Vector3D(A1.Origin, A2.Origin).Dot(new Vector3D(A1.ZDirection));
                 if (!trim1 && !trim2)
                 {
                     if (Math.Abs(c1.Radius - c2.Radius) < global::Kerf.Engine.Foundation.Precision.Confusion())
@@ -349,7 +349,7 @@ internal static class GeomFill
         int upp = poles.Upper();
 
         cosa = ns1.Dot(ns2);
-        sina = nplan.Dot(ns1.Crossed(ns2));
+        sina = nplan.Dot(ns1.Cross(ns2));
 
         if (cosa < -1.0)
         {
@@ -404,7 +404,7 @@ internal static class GeomFill
                     weights[low] = 1;
                     weights[upp] = 1;
 
-                    np2 = nplan.Crossed(ns1);
+                    np2 = nplan.Cross(ns1);
 
                     alpha = angle / ((double)(nbSpan));
                     cosas2 = Math.Cos(alpha / 2);
@@ -414,7 +414,7 @@ internal static class GeomFill
                         lambda = ((double)(i)) * alpha;
                         cosa = Math.Cos(lambda);
                         sina = Math.Sin(lambda);
-                        temp = Vector3D.LinearForm(cosa - 1, ns1, sina, np2);
+                        temp = Vector3D.LinearCombination(cosa - 1, ns1, sina, np2);
                         poles[jj] = poles[jj].WithXYZ(pts1.XYZ() + rayon * temp.XYZ());
                         weights[jj] = 1;
                     }
@@ -460,7 +460,7 @@ internal static class GeomFill
         int upp = poles.Upper();
 
         cosa = ns1.Dot(ns2);
-        sina = nplan.Dot(ns1.Crossed(ns2));
+        sina = nplan.Dot(ns1.Cross(ns2));
 
         if (cosa < -1.0)
         {
@@ -492,7 +492,7 @@ internal static class GeomFill
         }
         else
         {
-            dAngle = (dnplan.Dot(ns1.Crossed(ns2)) + nplan.Dot(dn1w.Crossed(ns2) + ns1.Crossed(dn2w))) / cosa;
+            dAngle = (dnplan.Dot(ns1.Cross(ns2)) + nplan.Dot(dn1w.Cross(ns2) + ns1.Cross(dn2w))) / cosa;
         }
 
         // Aux Extremites.
@@ -538,8 +538,8 @@ internal static class GeomFill
             default:
                 // Cas rationel classique
                 {
-                    np2 = nplan.Crossed(ns1);
-                    dnp2 = dnplan.Crossed(ns1).Added(nplan.Crossed(dn1w));
+                    np2 = nplan.Cross(ns1);
+                    dnp2 = dnplan.Cross(ns1).Added(nplan.Cross(dn1w));
 
                     alpha = angle / ((double)(nbSpan));
                     cosas2 = Math.Cos(alpha / 2);
@@ -550,11 +550,11 @@ internal static class GeomFill
                         lambda = ((double)(i)) * alpha;
                         cosa = Math.Cos(lambda);
                         sina = Math.Sin(lambda);
-                        temp = Vector3D.LinearForm(cosa - 1, ns1, sina, np2);
+                        temp = Vector3D.LinearCombination(cosa - 1, ns1, sina, np2);
                         poles[jj] = poles[jj].WithXYZ(pts1.XYZ() + rayon * temp.XYZ());
 
-                        dPoles[jj] = Vector3D.LinearForm(dRayon, temp, tang1);
-                        temp = Vector3D.LinearForm(-sina, ns1, cosa, np2);
+                        dPoles[jj] = Vector3D.LinearCombination(dRayon, temp, tang1);
+                        temp = Vector3D.LinearCombination(-sina, ns1, cosa, np2);
                         temp = temp.Multiplied(((double)(i)) / ((double)(nbSpan)) * dAngle);
                         temp = temp.Added(((cosa - 1) * dn1w).Added(sina * dnp2));
                         dPoles[jj] += rayon * temp;
@@ -567,7 +567,7 @@ internal static class GeomFill
                     {
                         temp = temp.WithXYZ(poles[jj].XYZ() + poles[jj + 2].XYZ() - 2.0 * center.XYZ());
                         poles[jj + 1] = poles[jj + 1].WithXYZ(center.XYZ() + lambda * temp.XYZ());
-                        dPoles[jj + 1] = Vector3D.LinearForm(dlambda,
+                        dPoles[jj + 1] = Vector3D.LinearCombination(dlambda,
                                                      temp,
                                                      1.0 - 2 * lambda,
                                                      dCenter,
@@ -630,7 +630,7 @@ internal static class GeomFill
         int upp = poles.Upper();
 
         cosa = ns1.Dot(ns2);
-        sina = nplan.Dot(ns1.Crossed(ns2));
+        sina = nplan.Dot(ns1.Cross(ns2));
 
         if (cosa < -1.0)
         {
@@ -661,17 +661,17 @@ internal static class GeomFill
             aux = dn1w.Dot(ns2) + ns1.Dot(dn2w);
             dAngle = -aux / sina;
             d2Angle = -(d2n1w.Dot(ns2) + 2 * dn1w.Dot(dn2w) + ns1.Dot(d2n2w)) / sina
-                      + aux * (dnplan.Dot(ns1.Crossed(ns2)) + nplan.Dot(dn1w.Crossed(ns2) + ns1.Crossed(dn2w)))
+                      + aux * (dnplan.Dot(ns1.Cross(ns2)) + nplan.Dot(dn1w.Cross(ns2) + ns1.Cross(dn2w)))
                             / (sina * sina);
         }
         else
         {
-            temp = dn1w.Crossed(ns2) + ns1.Crossed(dn2w);
-            dAngle = (dnplan.Dot(ns1.Crossed(ns2)) + nplan.Dot(temp)) / cosa;
-            d2Angle = (d2nplan.Dot(ns1.Crossed(ns2)) + 2 * dnplan.Dot(temp)
-                       + nplan.Dot(d2n1w.Crossed(ns2) + 2 * dn1w.Crossed(dn2w) + ns1.Crossed(d2n2w)))
+            temp = dn1w.Cross(ns2) + ns1.Cross(dn2w);
+            dAngle = (dnplan.Dot(ns1.Cross(ns2)) + nplan.Dot(temp)) / cosa;
+            d2Angle = (d2nplan.Dot(ns1.Cross(ns2)) + 2 * dnplan.Dot(temp)
+                       + nplan.Dot(d2n1w.Cross(ns2) + 2 * dn1w.Cross(dn2w) + ns1.Cross(d2n2w)))
                           / cosa
-                      - (dn1w.Dot(ns2) + ns1.Dot(dn2w)) * (dnplan.Dot(ns1.Crossed(ns2)) + nplan.Dot(temp))
+                      - (dn1w.Dot(ns2) + ns1.Dot(dn2w)) * (dnplan.Dot(ns1.Cross(ns2)) + nplan.Dot(temp))
                             / (cosa * cosa);
         }
 
@@ -743,11 +743,11 @@ internal static class GeomFill
 
             default:
                 {
-                    np2 = nplan.Crossed(ns1);
-                    dnp2 = dnplan.Crossed(ns1).Added(nplan.Crossed(dn1w));
+                    np2 = nplan.Cross(ns1);
+                    dnp2 = dnplan.Cross(ns1).Added(nplan.Cross(dn1w));
                     // OCCT 8.0.1 has nplan ^ dn2w where the second derivative of nplan ^ ns1 needs nplan ^ d2n1w (decision 1815)
-                    d2np2 = d2nplan.Crossed(ns1).Added(nplan.Crossed(d2n1w));
-                    d2np2 += 2 * dnplan.Crossed(dn1w);
+                    d2np2 = d2nplan.Cross(ns1).Added(nplan.Cross(d2n1w));
+                    d2np2 += 2 * dnplan.Cross(dn1w);
 
                     alpha = angle / ((double)(nbSpan));
                     cosas2 = Math.Cos(alpha / 2);
@@ -758,22 +758,22 @@ internal static class GeomFill
                         lambda = ((double)(i)) * alpha;
                         cosa = Math.Cos(lambda);
                         sina = Math.Sin(lambda);
-                        temp = Vector3D.LinearForm(cosa - 1, ns1, sina, np2);
+                        temp = Vector3D.LinearCombination(cosa - 1, ns1, sina, np2);
                         poles[jj] = poles[jj].WithXYZ(pts1.XYZ() + rayon * temp.XYZ());
 
-                        dPoles[jj] = Vector3D.LinearForm(dRayon, temp, tang1);
-                        dtemp = Vector3D.LinearForm(-sina, ns1, cosa, np2);
+                        dPoles[jj] = Vector3D.LinearCombination(dRayon, temp, tang1);
+                        dtemp = Vector3D.LinearCombination(-sina, ns1, cosa, np2);
                         aux = ((double)(i)) / ((double)(nbSpan));
                         dtemp = dtemp.Multiplied(aux * dAngle);
                         dtemp = dtemp.Added(((cosa - 1) * dn1w).Added(sina * dnp2));
                         dPoles[jj] += rayon * dtemp;
 
-                        d2Poles[jj] = Vector3D.LinearForm(d2Rayon, temp, 2 * dRayon, dtemp, dtang1);
+                        d2Poles[jj] = Vector3D.LinearCombination(d2Rayon, temp, 2 * dRayon, dtemp, dtang1);
                         // OCCT 8.0.1: dn2w again where (cos a - 1) ns1 needs d2n1w (decision 1815)
-                        temp = Vector3D.LinearForm(cosa - 1, d2n1w, sina, d2np2);
-                        dtemp = Vector3D.LinearForm(-sina, ns1, cosa, np2);
+                        temp = Vector3D.LinearCombination(cosa - 1, d2n1w, sina, d2np2);
+                        dtemp = Vector3D.LinearCombination(-sina, ns1, cosa, np2);
                         temp += (aux * aux * d2Angle) * dtemp;
-                        dtemp = Vector3D.LinearForm(-sina, dn1w + np2, cosa, dnp2, -cosa, ns1);
+                        dtemp = Vector3D.LinearCombination(-sina, dn1w + np2, cosa, dnp2, -cosa, ns1);
                         temp += (aux * dAngle) * dtemp;
                         d2Poles[jj] += rayon * temp;
                     }
@@ -790,8 +790,8 @@ internal static class GeomFill
                         poles[jj + 1] = poles[jj + 1].WithXYZ(center.XYZ() + lambda * temp.XYZ());
 
                         dtemp = dtemp.WithXYZ(dPoles[jj].XYZ() + dPoles[jj + 2].XYZ() - 2.0 * dCenter.XYZ());
-                        dPoles[jj + 1] = Vector3D.LinearForm(dlambda, temp, lambda, dtemp, dCenter);
-                        d2Poles[jj + 1] = Vector3D.LinearForm(d2lambda,
+                        dPoles[jj + 1] = Vector3D.LinearCombination(dlambda, temp, lambda, dtemp, dCenter);
+                        d2Poles[jj + 1] = Vector3D.LinearCombination(d2lambda,
                                                       temp,
                                                       2 * dlambda,
                                                       dtemp,

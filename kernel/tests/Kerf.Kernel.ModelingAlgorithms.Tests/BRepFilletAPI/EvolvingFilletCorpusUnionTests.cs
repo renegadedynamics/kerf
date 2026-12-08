@@ -398,8 +398,8 @@ public class EvolvingFilletCorpusUnionTests(ITestOutputHelper output)
                             (double u, double v) = At(k / 20.0, 0);
                             surface.D1(u, v, out _, out Vector3D du, out Vector3D dv);
                             gs.D1(gu, gv, out _, out Vector3D gdu, out Vector3D gdv);
-                            Vector3D n = du.Crossed(dv), gn = gdu.Crossed(gdv);
-                            if (n.Magnitude > 1e-12 && gn.Magnitude > 1e-12 && n.Normalized().Crossed(gn.Normalized()).Magnitude < 0.02)
+                            Vector3D n = du.Cross(dv), gn = gdu.Cross(gdv);
+                            if (n.Magnitude > 1e-12 && gn.Magnitude > 1e-12 && n.Normalized().Cross(gn.Normalized()).Magnitude < 0.02)
                             {
                                 firstOn = onCount == 0 ? k : firstOn;
                                 lastOn = k;
@@ -440,7 +440,7 @@ public class EvolvingFilletCorpusUnionTests(ITestOutputHelper output)
                         }
 
                         supportSurface.D1(gu, gv, out _, out Vector3D gdu, out Vector3D gdv);
-                        m = gdu.Crossed(gdv).Normalized();
+                        m = gdu.Cross(gdv).Normalized();
                         if (m.Dot(new Vector3D(q, On(t, 0.1))) < 0)
                         {
                             m = -m;
@@ -652,7 +652,7 @@ public class EvolvingFilletCorpusUnionTests(ITestOutputHelper output)
                         c2.D1(s2, out _, out Vector3D t2);
                         // (c - p1) . t1 = 0, (c - p2) . t2 = 0, |c - p1| = |c - p2|, in x = c - p1
                         Vector3D chord = new(p1, p2), n1 = t1.Normalized(), n2 = t2.Normalized();
-                        double det = n1.Dot(n2.Crossed(chord));
+                        double det = n1.Dot(n2.Cross(chord));
                         // The three planes that fix the centre nearly share a line where the edges and the chord are nearly
                         // in one plane (two edges of one flat face: the contacts then say where the centre is over that
                         // plane and not how high). There the ball's size is taken from the face's own section: the ball
@@ -702,8 +702,8 @@ public class EvolvingFilletCorpusUnionTests(ITestOutputHelper output)
                             continue;
                         }
 
-                        double b2 = chord.Dot(n2), b3 = chord.SquareMagnitude / 2;
-                        Vector3D x = (b2 * chord.Crossed(n1) + b3 * n1.Crossed(n2)) / det;
+                        double b2 = chord.Dot(n2), b3 = chord.MagnitudeSquared / 2;
+                        Vector3D x = (b2 * chord.Cross(n1) + b3 * n1.Cross(n2)) / det;
                         line[k] = (p1.Translated(x), x.Magnitude);
                     }
 
@@ -850,13 +850,13 @@ public class EvolvingFilletCorpusUnionTests(ITestOutputHelper output)
                     Point2D a = first.Value(t), b = second.Value(t);
                     s1.D1(a.X, a.Y, out _, out Vector3D du1, out Vector3D dv1);
                     s2.D1(b.X, b.Y, out _, out Vector3D du2, out Vector3D dv2);
-                    Vector3D n1 = du1.Crossed(dv1), n2 = du2.Crossed(dv2);
+                    Vector3D n1 = du1.Cross(dv1), n2 = du2.Cross(dv2);
                     if (n1.Magnitude < 1e-12 || n2.Magnitude < 1e-12)
                     {
                         continue;
                     }
 
-                    double angle = Math.Asin(Math.Min(1.0, n1.Normalized().Crossed(n2.Normalized()).Magnitude));
+                    double angle = Math.Asin(Math.Min(1.0, n1.Normalized().Cross(n2.Normalized()).Magnitude));
                     if (angle > greatest)
                     {
                         greatest = angle;
@@ -902,12 +902,12 @@ public class EvolvingFilletCorpusUnionTests(ITestOutputHelper output)
                 {
                     for (int j = i + 1; j < radii.Count; j++)
                     {
-                        double angle = Math.Asin(Math.Min(1.0, radii[i].Crossed(radii[j]).Magnitude));
+                        double angle = Math.Asin(Math.Min(1.0, radii[i].Cross(radii[j]).Magnitude));
                         union = double.IsNaN(union) ? angle : Math.Max(union, angle);
                     }
                 }
 
-                double From(Vector3D normal) => radii.Count == 0 ? double.NaN : radii.Min(r => Math.Asin(Math.Min(1.0, r.Crossed(normal).Magnitude)));
+                double From(Vector3D normal) => radii.Count == 0 ? double.NaN : radii.Min(r => Math.Asin(Math.Min(1.0, r.Cross(normal).Magnitude)));
                 creases.Add((greatest, union, From(normal1), From(normal2), at, curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()))));
             }
         }

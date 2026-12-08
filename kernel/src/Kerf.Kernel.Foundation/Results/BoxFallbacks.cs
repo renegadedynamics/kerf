@@ -14,7 +14,7 @@ namespace Kerf;
 /// A scope of an ambient setting, as <see cref="InexactFits"/> is: it flows into parallel loops and tasks started inside
 /// it, and a report reaches every scope open on the flow. Unlike that one, a report made outside every scope is let go:
 /// boxes are read throughout the engine, by classifiers and searches as much as by public operations, and a box is a value,
-/// not an operation; the public ones that give a box (<c>CheckedBoundingBox</c>, modeling's <c>Bounds()</c>) and every
+/// not an operation; the public ones that give a box (<c>CheckedBounds</c>, modeling's <c>Bounds()</c>) and every
 /// engine operation (<c>EngineOperation.Run</c>) open a scope. A face's box is bounded inside <see cref="About"/> that face,
 /// so the reports made for one face, at whatever depth, count it once.
 /// </remarks>

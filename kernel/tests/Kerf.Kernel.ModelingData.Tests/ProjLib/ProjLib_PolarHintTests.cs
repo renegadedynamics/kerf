@@ -20,7 +20,7 @@ public class ProjLib_PolarHintTests
         double aU = 1.5 * M_PI;
         BSplineSurface aSurface =
             SphereFrom(new CoordinateSystem(new Point3D(5.0, 7.0, 11.0), new Direction3D(1.0, 1.0, 1.0)), aU);
-        var aCurve = (Curve3D)aSurface.UIso(aU).Translated(new Vector3D(0.0, 0.0, 0.5 * P.Confusion()));
+        var aCurve = (Curve3D)aSurface.UIsoCurve(aU).Translated(new Vector3D(0.0, 0.0, 0.5 * P.Confusion()));
         var aPCurve = new LineCurve2D(new Point2D(aU, 0.0), new Direction2D(0.0, 1.0));
         var aProjection = new ComputeApproxOnPolarSurface(
             new CurveAdaptor2D(aPCurve, aCurve.FirstParameter, aCurve.LastParameter),
@@ -43,7 +43,7 @@ public class ProjLib_PolarHintTests
         const double aProjectionTolerance = 1.0e-3;
         double aU = 1.5 * M_PI;
         BSplineSurface aSurface = SphereFrom(new CoordinateSystem(), aU);
-        Curve3D aCurve = new TrimmedCurve3D(aSurface.UIso(aU), -0.25 * M_PI, 0.25 * M_PI);
+        Curve3D aCurve = new TrimmedCurve3D(aSurface.UIsoCurve(aU), -0.25 * M_PI, 0.25 * M_PI);
         var aHint = new LineCurve2D(new Point2D(aU + P.Approximation(), 0.0), new Direction2D(0.0, 1.0));
         var aProjection = new ComputeApproxOnPolarSurface(
             new CurveAdaptor2D(aHint, aCurve.FirstParameter, aCurve.LastParameter),

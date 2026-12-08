@@ -87,7 +87,7 @@ public sealed class ShapeList<T> : IReadOnlyList<T>, IEquatable<ShapeList<T>> wh
 
     /// <summary>The shapes of another type in the list.</summary>
     public ShapeList<TOther> OfType<TOther>() where TOther : struct, IShape<TOther> =>
-        new(_items.Select(s => s.AsShape()).Where(s => !s.IsNull && s.Type == TOther.Type).Select(s => s.As<TOther>()), Origin);
+        new(_items.Select(s => s.AsShape()).Where(s => !s.IsDefault && s.Type == TOther.Type).Select(s => s.As<TOther>()), Origin);
 
     /// <summary>The list with each shape's sub-shape of the shape's own type picked out: what <paramref name="select"/> gives, in order.</summary>
     internal ShapeList<TOut> Map<TOut>(Func<T, TOut> select) where TOut : IShape => new(_items.Select(select), Origin);
@@ -143,13 +143,13 @@ public sealed class ShapeList<T> : IReadOnlyList<T>, IEquatable<ShapeList<T>> wh
                 continue;
             switch (shape.Type)
             {
-                case ShapeType.Compound:
+                case ShapeKind.Compound:
                     expanded.AddRange(new ShapeList<Shape>(shape.ChildShapes()).Expand());
                     break;
-                case ShapeType.Shell:
+                case ShapeKind.Shell:
                     expanded.AddRange(shape.Faces().Select(f => (Shape)f));
                     break;
-                case ShapeType.Wire:
+                case ShapeKind.Wire:
                     expanded.AddRange(shape.Edges().Select(e => (Shape)e));
                     break;
                 default:

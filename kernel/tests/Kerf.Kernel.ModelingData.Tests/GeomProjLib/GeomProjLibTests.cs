@@ -39,8 +39,8 @@ public class GeomProjLibTests
         var aLine = new LineCurve3D(new Line3D(new Point3D(1, 2, 0), new Direction3D(1, 1, 0)));
         Curve2D? aC2d = global::Kerf.Engine.Geometry.Projection.GeomProjLib.Curve2d(aLine, 0.0, 2.0, aPln);
         var aL2d = Assert.IsType<LineCurve2D>(aC2d);
-        Assert.Equal(1.0, aL2d.Location.X, 1.0e-15);
-        Assert.Equal(2.0, aL2d.Location.Y, 1.0e-15);
+        Assert.Equal(1.0, aL2d.Origin.X, 1.0e-15);
+        Assert.Equal(2.0, aL2d.Origin.Y, 1.0e-15);
 
         var aTrimmed = new TrimmedCurve3D(aLine, 0.5, 1.5);
         Curve2D? aT2d = global::Kerf.Engine.Geometry.Projection.GeomProjLib.Curve2d(aTrimmed, aPln);
@@ -98,7 +98,7 @@ public class GeomProjLibTests
         var aPln = new PlaneSurface(Std);
         var aCirc = new CircleCurve3D(new Frame3D(new Point3D(1, 2, 5), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 2.0);
         var aRes = Assert.IsType<CircleCurve3D>(global::Kerf.Engine.Geometry.Projection.GeomProjLib.Project(aCirc, aPln));
-        Assert.Equal(0.0, aRes.Location.Z, 1.0e-15);
+        Assert.Equal(0.0, aRes.Origin.Z, 1.0e-15);
         Assert.Equal(2.0, aRes.Radius, 1.0e-15);
 
         var aTrimmed = new TrimmedCurve3D(aCirc, 0.5, 2.0);

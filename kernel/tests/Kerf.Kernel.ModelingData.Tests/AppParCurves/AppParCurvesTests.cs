@@ -548,7 +548,7 @@ public class AppParCurvesTests
         Assert.True(aResol.IsDone);
         aCurve.D1(1, aParams[7], out Point3D aP, out Vector3D aV);
         Assert.True(aP.DistanceTo(aLine.P3d[7][0]) < 1e-8);
-        Assert.True(aV.Crossed(aTangent).Magnitude < 1e-8 * aV.Magnitude);
+        Assert.True(aV.Cross(aTangent).Magnitude < 1e-8 * aV.Magnitude);
     }
 
     [Fact]
@@ -744,7 +744,7 @@ public class AppParCurvesTests
         aCurve.D1(1, U[8], out Point3D aP, out Vector3D aV);
         Assert.True(aP.DistanceTo(aLine.P3d[7][0]) < 1e-6, $"off the point by {aP.DistanceTo(aLine.P3d[7][0])}");
         Vector3D aTangent = aLine.Tangents[8].V3d[0];
-        Assert.True(aV.Crossed(aTangent).Magnitude < 1e-6 * aV.Magnitude * aTangent.Magnitude, "off the tangent");
+        Assert.True(aV.Cross(aTangent).Magnitude < 1e-6 * aV.Magnitude * aTangent.Magnitude, "off the tangent");
         Assert.Equal(0.0, U[1]);
         Assert.Equal(1.0, U[15]);
     }
@@ -763,7 +763,7 @@ public class AppParCurvesTests
         {
             aCurve.D1(1, aParams[k - 1], out Point3D aP, out Vector3D aV);
             Assert.True(aP.DistanceTo(aLine.P3d[k - 1][0]) < 1e-8, $"point {k}");
-            Assert.True(aV.Crossed(aLine.Tangents[k].V3d[0]).Magnitude < 1e-8 * aV.Magnitude * aLine.Tangents[k].V3d[0].Magnitude, $"tangent {k}");
+            Assert.True(aV.Cross(aLine.Tangents[k].V3d[0]).Magnitude < 1e-8 * aV.Magnitude * aLine.Tangents[k].V3d[0].Magnitude, $"tangent {k}");
         }
         // three passing points and three tangencies, 3 and 2 conditions each; the curvature point adds none (decision 1967)
         Assert.Equal((3 * 3) + (3 * 2), aResol.ConstraintMatrix().RowNumber());

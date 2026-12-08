@@ -116,13 +116,13 @@ internal static class DsTopOpeBRepDS
 
     /// <summary>The two-letter name of a shape type.</summary>
     /// <exception cref="ProgramErrorException">The type is TopAbs_SHAPE.</exception>
-    public static string SPrint(ShapeType t) => SPrint(ShapeToKind(t));
+    public static string SPrint(ShapeKind t) => SPrint(ShapeToKind(t));
 
     /// <summary>A shape type and index.</summary>
-    public static string SPrint(ShapeType t, int i) => SPrint(ShapeToKind(t), i);
+    public static string SPrint(ShapeKind t, int i) => SPrint(ShapeToKind(t), i);
 
     /// <summary>Writes a shape type and index.</summary>
-    public static TextWriter Print(ShapeType t, int i, TextWriter s)
+    public static TextWriter Print(ShapeKind t, int i, TextWriter s)
     {
         s.Write(SPrint(ShapeToKind(t), i));
         return s;
@@ -193,33 +193,33 @@ internal static class DsTopOpeBRepDS
 
     /// <summary>The kind of a shape type.</summary>
     /// <exception cref="ProgramErrorException">The type is TopAbs_SHAPE.</exception>
-    public static DsKind ShapeToKind(ShapeType s)
+    public static DsKind ShapeToKind(ShapeKind s)
     {
         DsKind res = DsKind.Solid; // bidon
         switch (s)
         {
-            case ShapeType.Vertex:
+            case ShapeKind.Vertex:
                 res = DsKind.Vertex;
                 break;
-            case ShapeType.Edge:
+            case ShapeKind.Edge:
                 res = DsKind.Edge;
                 break;
-            case ShapeType.Wire:
+            case ShapeKind.Wire:
                 res = DsKind.Wire;
                 break;
-            case ShapeType.Face:
+            case ShapeKind.Face:
                 res = DsKind.Face;
                 break;
-            case ShapeType.Shell:
+            case ShapeKind.Shell:
                 res = DsKind.Shell;
                 break;
-            case ShapeType.Solid:
+            case ShapeKind.Solid:
                 res = DsKind.Solid;
                 break;
-            case ShapeType.CompSolid:
+            case ShapeKind.CompositeSolid:
                 res = DsKind.CompSolid;
                 break;
-            case ShapeType.Compound:
+            case ShapeKind.Compound:
                 res = DsKind.Compound;
                 break;
             default:
@@ -229,9 +229,9 @@ internal static class DsTopOpeBRepDS
     }
 
     /// <summary>The shape type of a kind (TopAbs_SHAPE for a geometry).</summary>
-    public static ShapeType KindToShape(DsKind k)
+    public static ShapeKind KindToShape(DsKind k)
     {
-        ShapeType res = ShapeType.Shape; // bidon
+        ShapeKind res = ShapeKind.Shape; // bidon
         if (!IsTopology(k))
         {
             return res;
@@ -240,28 +240,28 @@ internal static class DsTopOpeBRepDS
         switch (k)
         {
             case DsKind.Vertex:
-                res = ShapeType.Vertex;
+                res = ShapeKind.Vertex;
                 break;
             case DsKind.Edge:
-                res = ShapeType.Edge;
+                res = ShapeKind.Edge;
                 break;
             case DsKind.Wire:
-                res = ShapeType.Wire;
+                res = ShapeKind.Wire;
                 break;
             case DsKind.Face:
-                res = ShapeType.Face;
+                res = ShapeKind.Face;
                 break;
             case DsKind.Shell:
-                res = ShapeType.Shell;
+                res = ShapeKind.Shell;
                 break;
             case DsKind.Solid:
-                res = ShapeType.Solid;
+                res = ShapeKind.Solid;
                 break;
             case DsKind.CompSolid:
-                res = ShapeType.CompSolid;
+                res = ShapeKind.CompositeSolid;
                 break;
             case DsKind.Compound:
-                res = ShapeType.Compound;
+                res = ShapeKind.Compound;
                 break;
             default:
                 throw new ProgramErrorException("TopOpeBRepDS::KindToShape");

@@ -66,7 +66,7 @@ public readonly partial struct Point2D : IEquatable<Point2D>
     }
 
     /// <summary>The square of the distance, without the square root: the cheaper one to compare.</summary>
-    public readonly double SquareDistanceTo(in Point2D other)
+    public readonly double DistanceSquaredTo(in Point2D other)
     {
         Xy xy = other._coord;
         double x = _coord.X() - xy.X();
@@ -103,11 +103,11 @@ public readonly partial struct Point2D : IEquatable<Point2D>
         return new Point2D(coord);
     }
 
-    /// <summary>Scaled about <paramref name="point"/> by <paramref name="factor"/>. A negative factor also passes through the point.</summary>
-    public readonly Point2D Scaled(in Point2D point, double factor)
+    /// <summary>Scaled about <paramref name="center"/> by <paramref name="factor"/>. A negative factor also passes through the center.</summary>
+    public readonly Point2D Scaled(double factor, in Point2D center)
     {
         Xy coord = _coord;
-        Xy xy = point._coord;
+        Xy xy = center._coord;
         xy.Multiply(1.0 - factor);
         coord.Multiply(factor);
         coord.Add(xy);

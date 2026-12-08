@@ -232,8 +232,8 @@ internal static class GeometryLibraryTool
             // C++ converts myDirRef to gp_Vec2d for gp_Vec2d::Crossed
             Vector2D dirRef = new(_dirRef);
             val = vt.Crossed(_dirRef);
-            d1 = aD1.Crossed(dirRef);
-            d2 = 2.0 * (d1 * d1 + val * aD2.Crossed(dirRef));
+            d1 = aD1.Cross(dirRef);
+            d2 = 2.0 * (d1 * d1 + val * aD2.Cross(dirRef));
             d1 *= 2.0 * val;
             val *= val / _sqMod;
         }
@@ -253,7 +253,7 @@ internal static class GeometryLibraryTool
         public void GetLine(ref Line2D line)
         {
             line = line.WithDirection(new Direction2D(_dirRef));
-            line = line.WithLocation(new Point2D(_pRef));
+            line = line.WithOrigin(new Point2D(_pRef));
         }
 
         //! Returns value of *this (square deviation)

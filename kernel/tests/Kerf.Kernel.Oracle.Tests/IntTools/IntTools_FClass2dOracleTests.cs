@@ -10,7 +10,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using System.Reflection;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -62,7 +62,7 @@ public class IntTools_FClass2dOracleTests(ITestOutputHelper output)
         }
         // Near the pcurves, at distances from 0 to 1e-3 of the box
         var anEdges = new List<Edge>();
-        for (var anExp = new Explorer(theF, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theF, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             anEdges.Add(ShapeCasts.Edge(anExp.Current()));
         }
@@ -121,7 +121,7 @@ public class IntTools_FClass2dOracleTests(ITestOutputHelper output)
         }
 
         var aNExp = new N.TopExp_Explorer(aNShape, N.TopAbs_ShapeEnum.TopAbs_FACE);
-        var aPExp = new Explorer(aPShape, ShapeType.Face);
+        var aPExp = new Explorer(aPShape, ShapeKind.Face);
         int iF = 0;
         for (; aNExp.More() && iF < theMaxFaces; aNExp.Next(), aPExp.Next(), iF++)
         {

@@ -48,11 +48,11 @@ internal class HiddenLineAlgo : InternalAlgo
 
         for (int i = 1; i <= n; i++)
         {
-            if (ShapeBounds(i).Shape()!.OriginalShape().IsEqual(s))
+            if (ShapeBounds(i).Shape()!.OriginalShape().IsSameAndOriented(s))
             {
                 return i;
             }
-            if (ShapeBounds(i).Shape()!.InternalOutLinedShape().IsEqual(s))
+            if (ShapeBounds(i).Shape()!.InternalOutLinedShape().IsSameAndOriented(s))
             {
                 return i;
             }

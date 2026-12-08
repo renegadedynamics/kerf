@@ -154,7 +154,7 @@ public class BinToolsUntrustedTests
         // the position-based format reads recursively
         byte[] aPositional = BinToolsRoundTripTests.WriteShapes(true, false, NestedCompounds(BrepBuilder.MaxCompoundNesting + 1));
         Shape aShape = BinToolsRoundTripTests.ReadShapes(aPositional, 1)[0];
-        Assert.Equal(ShapeType.Compound, aShape.Type);
+        Assert.Equal(ShapeKind.Compound, aShape.Type);
 
         // 100,000 nested compounds as bytes, which no writer would produce: a deep stack becomes an error
         var aStream = new MemoryStream();
@@ -304,7 +304,7 @@ public class BinToolsUntrustedTests
                 global::Kerf.Engine.Exchange.Brep.Binary.BinTools.Read(out aShape, new MemoryStream(theBytes));
             }
 
-            if (!aShape.IsNull)
+            if (!aShape.IsDefault)
             {
                 Assert.True(aShape.TShape()!.IsFrozen);
                 // what was read can be written again (or the writer reports a Standard_Failure)

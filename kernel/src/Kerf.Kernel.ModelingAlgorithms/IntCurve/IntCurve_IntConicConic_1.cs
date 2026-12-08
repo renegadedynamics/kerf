@@ -45,10 +45,10 @@ internal sealed partial class IntConicConic
         //--  Puis on intersecte l intervalle avec le domaine de C2
         //--  Enfin, on cherche l intervalle correspondant sur C1
         //--
-        double c2inf = global::Kerf.Engine.Geometry.ElCLib.CircleParameter(circle2.Axis,
-                                              global::Kerf.Engine.Geometry.ElCLib.CircleValue(c1DomainAndRes.Binf, circle1.Axis, circle1.Radius));
-        double c2sup = global::Kerf.Engine.Geometry.ElCLib.CircleParameter(circle2.Axis,
-                                              global::Kerf.Engine.Geometry.ElCLib.CircleValue(c1DomainAndRes.Bsup, circle1.Axis, circle1.Radius));
+        double c2inf = global::Kerf.Engine.Geometry.ElCLib.CircleParameter(circle2.Frame,
+                                              global::Kerf.Engine.Geometry.ElCLib.CircleValue(c1DomainAndRes.Binf, circle1.Frame, circle1.Radius));
+        double c2sup = global::Kerf.Engine.Geometry.ElCLib.CircleParameter(circle2.Frame,
+                                              global::Kerf.Engine.Geometry.ElCLib.CircleValue(c1DomainAndRes.Bsup, circle1.Frame, circle1.Radius));
 
         PeriodicInterval c2Inter = new(c2inf, c2sup);
 
@@ -85,9 +85,9 @@ internal sealed partial class IntConicConic
             if (!c2InterAndDomain[i].IsNull)
             {
                 double c1inf = global::Kerf.Engine.Geometry.ElCLib.CircleParameter(
-                    circle1.Axis, global::Kerf.Engine.Geometry.ElCLib.CircleValue(c2InterAndDomain[i].Binf, circle2.Axis, circle2.Radius));
+                    circle1.Frame, global::Kerf.Engine.Geometry.ElCLib.CircleValue(c2InterAndDomain[i].Binf, circle2.Frame, circle2.Radius));
                 double c1sup = global::Kerf.Engine.Geometry.ElCLib.CircleParameter(
-                    circle1.Axis, global::Kerf.Engine.Geometry.ElCLib.CircleValue(c2InterAndDomain[i].Bsup, circle2.Axis, circle2.Radius));
+                    circle1.Frame, global::Kerf.Engine.Geometry.ElCLib.CircleValue(c2InterAndDomain[i].Bsup, circle2.Frame, circle2.Radius));
 
                 solutionC1[nbSolTotal] = new PeriodicInterval(c1inf, c1sup);
                 if (!identCircles)
@@ -125,7 +125,7 @@ internal sealed partial class IntConicConic
                                                           out int nbsol)
     {
         double C1_binf1, C1_binf2 = 0, C1_bsup1, C1_bsup2 = 0;
-        double dO1O2 = (c1.Location).DistanceTo(c2.Location);
+        double dO1O2 = (c1.Origin).DistanceTo(c2.Origin);
         double r1 = c1.Radius;
         double r2 = c2.Radius;
         double absR1mR2 = Math.Abs(r1 - r2);
@@ -270,7 +270,7 @@ internal sealed partial class IntConicConic
         //--    On se ramene au repere propre a C1
 
         Vector2D axe1 = new(c1.XAxis.Direction);
-        Vector2D axeO1O2 = new(c1.Location, c2.Location);
+        Vector2D axeO1O2 = new(c1.Origin, c2.Origin);
 
         double dAngle1;
         if (axeO1O2.Magnitude <= Constants.Resolution())
@@ -282,7 +282,7 @@ internal sealed partial class IntConicConic
             dAngle1 = axe1.AngleTo(axeO1O2);
         }
 
-        if (!c1.IsDirect)
+        if (!c1.IsCounterclockwise)
         {
             dAngle1 = -dAngle1;
         }
@@ -336,8 +336,8 @@ internal sealed partial class IntConicConic
         //--  Enfin, on cherche l intervalle correspondant sur C1
         //--
 
-        double linf = global::Kerf.Engine.Geometry.ElCLib.Parameter(line, global::Kerf.Engine.Geometry.ElCLib.CircleValue(cDomainAndRes.Binf, circle.Axis, circle.Radius));
-        double lsup = global::Kerf.Engine.Geometry.ElCLib.Parameter(line, global::Kerf.Engine.Geometry.ElCLib.CircleValue(cDomainAndRes.Bsup, circle.Axis, circle.Radius));
+        double linf = global::Kerf.Engine.Geometry.ElCLib.Parameter(line, global::Kerf.Engine.Geometry.ElCLib.CircleValue(cDomainAndRes.Binf, circle.Frame, circle.Radius));
+        double lsup = global::Kerf.Engine.Geometry.ElCLib.Parameter(line, global::Kerf.Engine.Geometry.ElCLib.CircleValue(cDomainAndRes.Bsup, circle.Frame, circle.Radius));
 
         Interval lInter = new(linf, lsup); //-- Necessairement Borne
 
@@ -405,7 +405,7 @@ internal sealed partial class IntConicConic
                                                         ref PeriodicInterval cInt2,
                                                         out int nbsol)
     {
-        double dO1O2 = line.DistanceTo(circle.Location);
+        double dO1O2 = line.DistanceTo(circle.Origin);
         double r = circle.Radius;
         double rmTol = r - tol;
         double binf1, binf2 = 0, bsup1, bsup2 = 0;
@@ -499,7 +499,7 @@ internal sealed partial class IntConicConic
         double a, b, c, d;
         line.Coefficients(out a, out b, out c);
 
-        d = a * circle.Location.X + b * circle.Location.Y + c;
+        d = a * circle.Origin.X + b * circle.Origin.Y + c;
 
         if (d > 0.0)
         {
@@ -525,7 +525,7 @@ internal sealed partial class IntConicConic
         //-- par construction aucun des segments ne peut exceder PI
         //-- (permet de ne pas gerer trop de cas differents)
 
-        if (!circle.IsDirect)
+        if (!circle.IsCounterclockwise)
         {
             double t = binf1;
             binf1 = bsup1;
@@ -545,7 +545,7 @@ internal sealed partial class IntConicConic
             binf2 += dAngle1;
             bsup2 += dAngle1;
 
-            if (!circle.IsDirect)
+            if (!circle.IsCounterclockwise)
             {
                 double t = binf2;
                 binf2 = bsup2;
@@ -674,8 +674,8 @@ internal sealed partial class IntConicConic
         double u1y = l1.Direction.Y;
         double u2x = l2.Direction.X;
         double u2y = l2.Direction.Y;
-        double uo21x = l2.Location.X - l1.Location.X;
-        double uo21y = l2.Location.Y - l1.Location.Y;
+        double uo21x = l2.Origin.X - l1.Origin.X;
+        double uo21y = l2.Origin.Y - l1.Origin.Y;
 
         double d = u1y * u2x - u1x * u2y;
 
@@ -716,7 +716,7 @@ internal sealed partial class IntConicConic
         Circle2D circle2 = _Circle2;
         TwoDDomain domainCirc2 = _DomainCirc2;
         bool indirectCircles = false;
-        if (circle1.IsDirect != _Circle2.IsDirect)
+        if (circle1.IsCounterclockwise != _Circle2.IsCounterclockwise)
         {
             indirectCircles = true;
             circle2 = _Circle2.Reversed();
@@ -873,14 +873,14 @@ internal sealed partial class IntConicConic
         //----------------------------------------------------------------------
         //-- Traitement des intervalles (ou des points obtenus)
         //--
-        Frame2D axis2C1 = circle1.Axis;
-        Frame2D axis2C2 = circle2.Axis;
+        Frame2D axis2C1 = circle1.Frame;
+        Frame2D axis2C2 = circle2.Frame;
         Point2D p1a, p1b, p2a, p2b;
         Vector2D tan1, tan2, norm1, norm2;
         Transition t1a = new(), t1b = new(), t2a = new(), t2b = new();
         Position2D pos1a, pos1b, pos2a, pos2b;
 
-        bool isOpposite = (circle1.Location.SquareDistanceTo(circle2.Location)) > (r1 * r1 + r2 * r2);
+        bool isOpposite = (circle1.Origin.DistanceSquaredTo(circle2.Origin)) > (r1 * r1 + r2 * r2);
 
         for (i = 0; i < nbSolTotal; i++)
         {
@@ -948,7 +948,7 @@ internal sealed partial class IntConicConic
                 global::Kerf.Engine.Geometry.ElCLib.CircleD2(c1inf, axis2C1, r1, out Point2D p1, out _, out _);
                 global::Kerf.Engine.Geometry.ElCLib.CircleD2(c2inf, axis2C2, r2, out Point2D p2, out _, out _);
 
-                if (p1.SquareDistanceTo(p2) > tol2 * tol2)
+                if (p1.DistanceSquaredTo(p2) > tol2 * tol2)
                 { // there are not any solutions in given parametric range.
                     continue;
                 }
@@ -1371,7 +1371,7 @@ internal sealed partial class IntConicConic
             else
             { //-- (Domain1  INTER   Zone Intersection)    non vide
 
-                prodVectTan = tan1.Crossed(tan2);
+                prodVectTan = tan1.Cross(tan2);
 
                 // #####################################################################
                 // ##  Longueur Minimale d un segment    Sur Courbe 1
@@ -1830,7 +1830,7 @@ internal sealed partial class IntConicConic
                 int resHasLastPoint = 0;
                 // ParamStart2 and ParamEnd2 are uninitialised in OCCT where they are not used.
                 double paramStart = 0.0, paramStart2 = 0.0, paramEnd = 0.0, paramEnd2 = 0.0;
-                double org2SurL1 = global::Kerf.Engine.Geometry.ElCLib.Parameter(l1, l2.Location);
+                double org2SurL1 = global::Kerf.Engine.Geometry.ElCLib.Parameter(l1, l2.Origin);
                 //== 3 : L1 et L2 bornent
                 //== 2 :       L2 borne
                 //== 1 : L1 borne
@@ -2194,8 +2194,8 @@ internal sealed partial class IntConicConic
         //--
         if (nbSolTotal != 0)
         {
-            Frame2D circleAxis = circle.Axis;
-            Axis2D lineAxis = line.Position;
+            Frame2D circleAxis = circle.Frame;
+            Axis2D lineAxis = line.Axis;
             Point2D p1a, p2a, p1b, p2b;
             Vector2D tan1, tan2, norm1;
             Vector2D norm2 = new(0.0, 0.0);
@@ -2420,11 +2420,11 @@ internal sealed partial class IntConicConic
                                                          ref PeriodicInterval eInt2,
                                                          out int nbsol)
     {
-        Frame2D elAxis = ellipse.Axis;
-        Transform2D tr = new Transform2D().WithTransformation(elAxis.XAxis);
+        Frame2D elAxis = ellipse.Frame;
+        Transform2D tr = new Transform2D().WithChangeOfCoordinates(elAxis.XAxis);
         Ellipse2D tEllipse = ellipse.Transformed(tr);
         Line2D tLine = line.Transformed(tr);
-        double dy = tLine.Position.Direction.Y;
+        double dy = tLine.Axis.Direction.Y;
         bool isVert = Math.Abs(dy) > 1.0 - 2.0 * Epsilon(1.0);
         //
         double a = tEllipse.MajorRadius;
@@ -2442,7 +2442,7 @@ internal sealed partial class IntConicConic
         tLine.Coefficients(out anA, out aB, out aC);
         if (isVert)
         {
-            aC += aB * tLine.Position.Location.Y;
+            aC += aB * tLine.Axis.Origin.Y;
             aB = 0.0;
         }
         //
@@ -2748,8 +2748,8 @@ internal sealed partial class IntConicConic
         //
         if (nbSolTotal != 0)
         {
-            Frame2D ellipseAxis = e.Axis;
-            Axis2D lineAxis = l.Position;
+            Frame2D ellipseAxis = e.Frame;
+            Axis2D lineAxis = l.Axis;
             Point2D p1a, p2a, p1b, p2b;
             Vector2D tan1, tan2, norm1;
             Vector2D norm2 = new(0.0, 0.0);

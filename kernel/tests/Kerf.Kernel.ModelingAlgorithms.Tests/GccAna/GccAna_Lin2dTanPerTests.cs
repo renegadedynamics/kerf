@@ -21,7 +21,7 @@ public class GccAna_Lin2dTanPerTests
     private static void CheckTangency(Lin2dTanPer theAlgo, int theIndex, in Circle2D theC)
     {
         Line2D aSol = theAlgo.ThisSolution(theIndex);
-        Assert.Equal(theC.Radius, aSol.DistanceTo(theC.Location), Tol);
+        Assert.Equal(theC.Radius, aSol.DistanceTo(theC.Origin), Tol);
         theAlgo.Tangency1(theIndex, out double aPs, out double aPa, out Point2D aT);
         Assert.True(global::Kerf.Engine.Geometry.ElCLib.Value(aPs, aSol).DistanceTo(aT) < Tol);
         Assert.True(global::Kerf.Engine.Geometry.ElCLib.Value(aPa, theC).DistanceTo(aT) < Tol);
@@ -56,9 +56,9 @@ public class GccAna_Lin2dTanPerTests
         Lin2dTanPer anAlgo = new(aP, aC);
         Assert.Equal(1, anAlgo.SolutionCount);
         Line2D aSol = anAlgo.ThisSolution(1);
-        Assert.True(aSol.DistanceTo(aC.Location) < Tol);
+        Assert.True(aSol.DistanceTo(aC.Origin) < Tol);
         anAlgo.Intersection2(1, out double aPs, out double aPa, out Point2D aI);
-        Assert.Equal(aC.Radius, aI.DistanceTo(aC.Location), Tol);
+        Assert.Equal(aC.Radius, aI.DistanceTo(aC.Origin), Tol);
         Assert.True(global::Kerf.Engine.Geometry.ElCLib.Value(aPs, aSol).DistanceTo(aI) < Tol);
         Assert.True(global::Kerf.Engine.Geometry.ElCLib.Value(aPa, aC).DistanceTo(aI) < Tol);
         // the nearer intersection (OCCT kept the last IntAna2d returned: decision 1544)
@@ -81,7 +81,7 @@ public class GccAna_Lin2dTanPerTests
             // the side the circle is on (OCCT never set it: decision 1544)
             anAlgo.WhichQualifier(i, out global::Kerf.Engine.Construction.Constraints.Qualifier aQ);
             Line2D aSol = anAlgo.ThisSolution(i);
-            double aSide = aSol.Direction.XY() ^ (aC.Location.XY() - aSol.Location.XY());
+            double aSide = aSol.Direction.XY() ^ (aC.Origin.XY() - aSol.Origin.XY());
             Assert.Equal(aSide > 0.0 ? global::Kerf.Engine.Construction.Constraints.Qualifier.Enclosing : global::Kerf.Engine.Construction.Constraints.Qualifier.Outside, aQ);
         }
     }
@@ -97,8 +97,8 @@ public class GccAna_Lin2dTanPerTests
         Assert.Equal(1, anOut.SolutionCount);
         CheckTangency(anEnc, 1, aC);
         CheckTangency(anOut, 1, aC);
-        Assert.Equal(1.0, anEnc.ThisSolution(1).Location.X, Tol);
-        Assert.Equal(-1.0, anOut.ThisSolution(1).Location.X, Tol);
+        Assert.Equal(1.0, anEnc.ThisSolution(1).Origin.X, Tol);
+        Assert.Equal(-1.0, anOut.ThisSolution(1).Origin.X, Tol);
     }
 
     [Fact]
@@ -116,15 +116,15 @@ public class GccAna_Lin2dTanPerTests
             for (int i = 1; i <= aNb; i++)
             {
                 Line2D aSol = anAlgo.ThisSolution(i);
-                Assert.True(aSol.DistanceTo(aC2.Location) < Tol);
+                Assert.True(aSol.DistanceTo(aC2.Origin) < Tol);
                 CheckTangency(anAlgo, i, aC1);
                 anAlgo.Intersection2(i, out double aPs, out double aPa, out Point2D aI);
-                Assert.Equal(aC2.Radius, aI.DistanceTo(aC2.Location), Tol);
+                Assert.Equal(aC2.Radius, aI.DistanceTo(aC2.Origin), Tol);
                 Assert.True(aSol.DistanceTo(aI) < Tol);
                 Assert.True(global::Kerf.Engine.Geometry.ElCLib.Value(aPa, aC2).DistanceTo(aI) < Tol);
                 Assert.True(global::Kerf.Engine.Geometry.ElCLib.Value(aPs, aSol).DistanceTo(aI) < Tol);
                 anAlgo.WhichQualifier(i, out global::Kerf.Engine.Construction.Constraints.Qualifier aQ1);
-                double aSide = aSol.Direction.XY() ^ (aC1.Location.XY() - aSol.Location.XY());
+                double aSide = aSol.Direction.XY() ^ (aC1.Origin.XY() - aSol.Origin.XY());
                 Assert.Equal(aSide > 0.0 ? global::Kerf.Engine.Construction.Constraints.Qualifier.Enclosing : global::Kerf.Engine.Construction.Constraints.Qualifier.Outside, aQ1);
                 if (!aQ.IsUnqualified)
                 {

@@ -10,7 +10,7 @@ namespace Kerf.Geometry;
 public static class Tolerances
 {
     /// <summary>Two points closer than this are the same point: 1e-7 (model units). OCCT's <c>Precision::Confusion</c>.</summary>
-    public const double Confusion = 1e-7;
+    public const double Linear = 1e-7;
 
     /// <summary>Two directions at a smaller angle are parallel: 1e-12 radians. OCCT's <c>Precision::Angular</c>.</summary>
     public const double Angular = 1e-12;
@@ -19,14 +19,14 @@ public static class Tolerances
     public const double Infinite = 2e100;
 
     /// <summary>Two parameters closer than this are the same, for a curve or surface of ordinary parametrisation:
-    /// <see cref="Confusion"/> × 0.01. OCCT's <c>Precision::PConfusion</c>.</summary>
-    public static double Parametric { get; } = Confusion * 0.01;
+    /// <see cref="Linear"/> × 0.01. OCCT's <c>Precision::PConfusion</c>.</summary>
+    public static double Parametric { get; } = Linear * 0.01;
 
-    /// <summary>The usual tolerance of an approximation: <see cref="Confusion"/> × 10. OCCT's
+    /// <summary>The usual tolerance of an approximation: <see cref="Linear"/> × 10. OCCT's
     /// <c>Precision::Approximation</c>.</summary>
-    public static double Approximation { get; } = Confusion * 10.0;
+    public static double Approximation { get; } = Linear * 10.0;
 
-    /// <summary>The usual tolerance of an intersection: <see cref="Confusion"/> × 0.01. OCCT's
+    /// <summary>The usual tolerance of an intersection: <see cref="Linear"/> × 0.01. OCCT's
     /// <c>Precision::Intersection</c>.</summary>
-    public static double Intersection { get; } = Confusion * 0.01;
+    public static double Intersection { get; } = Linear * 0.01;
 }

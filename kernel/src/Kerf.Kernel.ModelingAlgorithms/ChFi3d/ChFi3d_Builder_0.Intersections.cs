@@ -140,7 +140,7 @@ internal static partial class Builder_0
         Point3D p3d1 = hs1.Value(x, y);
         fi2.PCurveOnSurf()!.Value(uInt2).Coord(out x, out y);
         Point3D p3d2 = hs2.Value(x, y);
-        distref2 = p3d1.SquareDistanceTo(p3d2);
+        distref2 = p3d1.DistanceSquaredTo(p3d2);
         p = p.WithXYZ(p3d1.XYZ().Added(p3d2.XYZ()).Multiplied(0.5));
         // recalculation of the extremums
         double delt1 = Math.Min(0.1, 0.05 * (fi1.LastParameter() - fi1.FirstParameter()));

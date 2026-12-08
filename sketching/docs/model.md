@@ -18,7 +18,7 @@ var wider = sketch.WithValue("width", 50);   // sketch is unchanged
 ```
 
 Coordinates are the plane's local x and y, in millimetres; angles are in degrees, counter-clockwise seen from the
-plane's normal (its `ZDir`). The positions given are where the entities are *drawn*: the solve's starting point, which
+plane's normal (its `ZDirection`). The positions given are where the entities are *drawn*: the solve's starting point, which
 it moves as little as it can.
 
 ## Entities
@@ -212,7 +212,7 @@ what is held to a copy can move its original, and a dimension on a copy can set 
 
 **With a value, a dimension drives:** it is an equation. **Without one, it is driven:** it only measures, after the
 solve (`SketchSolution.DrivenValues`, in the order the dimensions were added), and never over-constrains.
-`WithValue(id, value)` makes a dimension drive with that value; `WithDriven(id)` makes it driven. `Measure(id)` on a
+`WithValue(id, value)` makes a dimension drive with that value; `AsDriven(id)` makes it driven. `Measure(id)` on a
 solution measures any dimension, driving or driven.
 
 Values: lengths, distances, radii and diameters finite and not negative; an angle any finite number, taken modulo 360°;
@@ -243,9 +243,9 @@ A success carries a `SketchSolution`:
   added, each with its id, for `Operations.MakeFace` and `Operations.MakeRegions`, reference geometry left out
   (`Edges(true)` includes it); `Edge(id)` for one; `GlobalPoint(point)` for a point in space;
 - `DrivenValues`, `Measure(id)`: the dimensions' values;
-- `Residuals` (by constraint id, and by arc id for an arc's own equation, in the solver's order), `MaxResidual`,
+- `Residuals` (by constraint id, and by arc id for an arc's own equation, in the solver's order), `MaximumResidual`,
   `Iterations`;
-- `Issues`: what the solve reports, the result's `Diagnostics` again, the same list in the same order (warnings, then a
+- `Diagnostics`: what the solve reports, the result's `Diagnostics` again, the same list in the same order (warnings, then a
   failure's error), each naming the constraints and entities it concerns in its `Ids` and carrying the numbers a program
   needs in its `Values` (`SketchValues`);
 - `DegreesOfFreedom`, `IsFullyConstrained`, `FreeEntities`: how many ways the sketch can still move, and which entities
@@ -258,7 +258,7 @@ the solved numbers don't ([determinism.md](determinism.md)).
 
 A failure's `Error` has one of these codes, a message naming the constraints or entities, their ids as data in its
 `Ids` (Kerf's `Diagnostic.Ids`, the most concerned first), and carries the last positions reached
-(`Result.TryGetInvalid`). A success may carry warnings, in `Result.Diagnostics`. The solution's `Issues` are the same
+(`Result.TryGetInvalid`). A success may carry warnings, in `Result.Diagnostics`. The solution's `Diagnostics` are the same
 diagnostics. No solve reports success for a sketch whose constraints don't hold (decision 1742), and none names what
 it found only in words: every id and every number a program needs is data. [diagnostics.md](diagnostics.md) gives the
 rules for each, and which values each carries.
@@ -275,7 +275,7 @@ rules for each, and which values each carries.
 | `sketching.redundant` | A constraint that follows from others, named with those it follows from; of a dependent set, the last by id (a warning: the sketch is solved) | 17B |
 | `sketching.flipped` | The solution reached a configuration other than the one drawn: an arc bulging the other way, a corner turning the other way, a tangency at end points on the other side, a line reversed (a warning) | 17B |
 | `sketching.ambiguous` | Two tangencies touch a curve at the same point with no point held there (17E), or constraints only just hold together where curves touch or cross (17F): the positions there are less precise, and where curves cross the degrees of freedom and redundancy can't be judged for certain (a warning) | 17E, 17F |
-| `sketching.other-answer-near` | With `SketchSolveOptions.OtherAnswerWithin`, another answer may lie within that distance, or whether one does can't be judged (a warning) | request 24 |
+| `sketching.other-answer-near` | With `SketchSolveOptions.AlternativeSolutionDistance`, another answer may lie within that distance, or whether one does can't be judged (a warning) | request 24 |
 | `sketching.projection-degenerate` | Reference geometry whose projection degenerated: a straight edge seen end-on is a point, a circle or arc seen edge-on a line (a warning, from every solve of the sketch) | 19D3 |
 
 A sketch whose collapse comes from constraints that conflict (horizontal, vertical and at 80°, met by a line of no

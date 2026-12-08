@@ -140,9 +140,9 @@ internal static partial class ChamferMeet
         public double VHi => Math.Max(B1.Y, B2.Y);
 
         // The face's v range at u: past a corner the extended surface's; at the edge's end the line through the contacts' ends
-        public double Lo(double u) => !FirstCorner.IsNull ? EV0 : A1.Y + ((A2.Y - A1.Y) * u / UMax);
+        public double Lo(double u) => !FirstCorner.IsDefault ? EV0 : A1.Y + ((A2.Y - A1.Y) * u / UMax);
 
-        public double Hi(double u) => !LastCorner.IsNull ? EV1 : B1.Y + ((B2.Y - B1.Y) * u / UMax);
+        public double Hi(double u) => !LastCorner.IsDefault ? EV1 : B1.Y + ((B2.Y - B1.Y) * u / UMax);
 
         public bool EndsAt(Vertex corner) => FirstCorner.IsSame(corner) || LastCorner.IsSame(corner);
 
@@ -217,25 +217,25 @@ internal static partial class ChamferMeet
     /// <summary>
     /// The chamfer built with its faces carried on until they meet, where ChFi3d's <paramref name="chamfer"/> has computed its
     /// stripes and failed at a corner, and proved; null where this doesn't apply, what it builds isn't proved, or it took longer
-    /// than the options' <see cref="ChamferOptions.TimeLimit"/> (<paramref name="late"/>; the owner, decisions 2179 and 2185).
+    /// than the options' <see cref="ChamferOptions.Timeout"/> (<paramref name="late"/>; the owner, decisions 2179 and 2185).
     /// A solid is proved by its volume too (unit 15V); where nothing was built and a solid was refused because its volume
     /// would prove too little, <paramref name="unproved"/> says by how much (unit 15AP): more than <paramref name="share"/> (a
     /// twentieth; another only in tests) of what its chamfers take off.
     /// </summary>
     /// <exception cref="OperationCanceledException">The caller's own token, or the one in force, was cancelled.</exception>
-    public static EngineOutcome? Build(Shape shape, MakeChamfer chamfer, ChamferSpec[] specs, Face[] referenceFaces, ChamferOptions options,
+    public static EngineOutcome? Build(Shape shape, MakeChamfer chamfer, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options,
                                        out bool late, out Unproved? unproved, double share = ProvedShare)
     {
         late = false;
         unproved = null;
-        if (options.Mode != ChamferMode.Classic || shape.AllSolids().Length > 1 || shape.AllFaces().Length == 0)
+        if (options.Mode != ChamferMode.ByDistances || shape.AllSolids().Length > 1 || shape.AllFaces().Length == 0)
         {
             return null;
         }
 
         // The limit is a deadline joined to the token in force, so a caller's own cancellation still stops it, and as itself
         CancellationToken caller = Cancellation.Current;
-        using var deadline = new Deadline(options.TimeLimit, ClockInForce.Value ?? TimeProvider.System);
+        using var deadline = new Deadline(options.Timeout, ClockInForce.Value ?? TimeProvider.System);
         using var joined = CancellationTokenSource.CreateLinkedTokenSource(caller, deadline.Token);
         Deadline? outer = DeadlineInForce.Value;
         DeadlineInForce.Value = deadline;
@@ -344,7 +344,7 @@ internal static partial class ChamferMeet
     // a chain through a vertex needs Kerf's own anyway, whose corners ChFi3d's stripes beside it don't make). Where a stripe of
     // two distances, or of a distance and an angle, is off its distance because ChFi3d smoothed its guide away from its edge,
     // ChFi3d's stripes again along guides kept to their edges (unit 15U4)
-    private static EngineOutcome? Attempts(Shape shape, MakeChamfer chamfer, ChamferSpec[] specs, Face[] referenceFaces, double share, ref Unproved? unproved)
+    private static EngineOutcome? Attempts(Shape shape, MakeChamfer chamfer, EdgeChamfer[] specs, Face[] referenceFaces, double share, ref Unproved? unproved)
     {
         bool anyOff = false, offGuide = false;
         foreach (bool own in (ReadOnlySpan<bool>)[true, false])
@@ -386,19 +386,19 @@ internal static partial class ChamferMeet
     private const double GuideOnEdge = 1e-3;
 
     // ChFi3d's chamfer of the same specs, its guides kept to their edges; its stripes are what's wanted, built or not
-    internal static MakeChamfer AlongItsEdges(Shape shape, MakeChamfer chamfer, ChamferSpec[] specs, Face[] referenceFaces)
+    internal static MakeChamfer AlongItsEdges(Shape shape, MakeChamfer chamfer, EdgeChamfer[] specs, Face[] referenceFaces)
     {
         var nearer = new MakeChamfer(shape);
         ChBuilder builder = nearer.InternalBuilder();
         builder._guideTolerance = GuideOnEdge * chamfer.InternalBuilder()._tolapp3d;
         for (int i = 0; i < specs.Length; i++)
         {
-            ChamferSpec spec = specs[i];
+            EdgeChamfer spec = specs[i];
             if (spec.Angle is { } angle)
             {
                 nearer.AddDA(spec.Distance, angle, spec.Edge, referenceFaces[i]);
             }
-            else if (spec.Distance2 is { } second)
+            else if (spec.SecondDistance is { } second)
             {
                 nearer.Add(spec.Distance, second, spec.Edge, referenceFaces[i]);
             }
@@ -424,7 +424,7 @@ internal static partial class ChamferMeet
     /// contact by more than twice the approximation's tolerance and its edge's (unit 15U4): what it built there, if it built,
     /// isn't the chamfer asked. Nothing is looked at unless a guide was smoothed.
     /// </summary>
-    internal static bool OffItsEdges(Shape shape, MakeChamfer chamfer, ChamferSpec[] specs, Face[] referenceFaces)
+    internal static bool OffItsEdges(Shape shape, MakeChamfer chamfer, EdgeChamfer[] specs, Face[] referenceFaces)
     {
         ChBuilder builder = chamfer.InternalBuilder();
         if (builder._guidesSmoothed == 0)
@@ -453,7 +453,7 @@ internal static partial class ChamferMeet
         return false;
     }
 
-    private static EngineOutcome? Built(Shape shape, MakeChamfer chamfer, ChamferSpec[] specs, Face[] referenceFaces, bool ownWhereOff, ref bool anyOff,
+    private static EngineOutcome? Built(Shape shape, MakeChamfer chamfer, EdgeChamfer[] specs, Face[] referenceFaces, bool ownWhereOff, ref bool anyOff,
                                         ref bool offGuide, double share, ref Unproved? unproved)
     {
         ChBuilder builder = chamfer.InternalBuilder();
@@ -632,15 +632,15 @@ internal static partial class ChamferMeet
                 band.Original.ParameterBounds(out double fu0, out double fu1, out double fv0, out double fv1);
                 band.Original.D1(fu0, fv0, out Point3D corner, out Vector3D du, out Vector3D dv);
                 extended = FlatPatch(corner - (du * fu0) - (dv * fv0), du, dv, fu0 - (Across * width), fu1 + (Across * width),
-                                     fv0 - (band.FirstCorner.IsNull ? 0 : Past * width), fv1 + (band.LastCorner.IsNull ? 0 : Past * width));
+                                     fv0 - (band.FirstCorner.IsDefault ? 0 : Past * width), fv1 + (band.LastCorner.IsDefault ? 0 : Past * width));
             }
             else
             {
-                if (!band.LastCorner.IsNull)
+                if (!band.LastCorner.IsDefault)
                 {
                     GeomLib.ExtendSurfByLength(ref extended, Past * width, 1, false, true);
                 }
-                if (!band.FirstCorner.IsNull)
+                if (!band.FirstCorner.IsDefault)
                 {
                     GeomLib.ExtendSurfByLength(ref extended, Past * width, 1, false, false);
                 }
@@ -725,7 +725,7 @@ internal static partial class ChamferMeet
             double along = new Vector3D(foot.Point, x).Dot(foot.Normal);
             if (!nearCorner)
             {
-                double lo = band.FirstCorner.IsNull ? band.Lo(foot.U) : band.VLo, hi = band.LastCorner.IsNull ? band.Hi(foot.U) : band.VHi;
+                double lo = band.FirstCorner.IsDefault ? band.Lo(foot.U) : band.VLo, hi = band.LastCorner.IsDefault ? band.Hi(foot.U) : band.VHi;
                 double distance = x.DistanceTo(foot.Point);
                 double v = band.Within(foot.V, lo);
                 if (v < lo || v > hi || distance > Near * width || Math.Abs(along) < 0.99 * distance)
@@ -865,7 +865,7 @@ internal static partial class ChamferMeet
         unifier.AllowInternalEdges(false);
         unifier.Build();
         Shape built = unifier.InternalShape();
-        if (shape.AllSolids().Length == 1 && built.Type == ShapeType.Shell)
+        if (shape.AllSolids().Length == 1 && built.Type == ShapeKind.Shell)
         {
             var solidBuilder = new BrepBuilder();
             Solid solid = default;
@@ -873,7 +873,7 @@ internal static partial class ChamferMeet
             solidBuilder.Add(solid, built);
             built = solid;
         }
-        if (built.Type != (shape.AllSolids().Length == 1 ? ShapeType.Solid : ShapeType.Shell) || Proved(shape, built, specs, referenceFaces, chamfer, builder._tolapp3d) is not true)
+        if (built.Type != (shape.AllSolids().Length == 1 ? ShapeKind.Solid : ShapeKind.Shell) || Proved(shape, built, specs, referenceFaces, chamfer, builder._tolapp3d) is not true)
         {
             return null;
         }
@@ -1007,7 +1007,7 @@ internal static partial class ChamferMeet
             if (width > Precision.Confusion() && !surface.IsUPeriodic && !flat)
             {
                 double scale = width / umax;
-                surface = new BSplineSurface(surface.Poles, [.. surface.UKnots.Select(k => k * scale)], [.. surface.VKnots],
+                surface = new BSplineSurface(surface.ControlPoints, [.. surface.UKnots.Select(k => k * scale)], [.. surface.VKnots],
                                              [.. surface.UMultiplicities], [.. surface.VMultiplicities], surface.UDegree, surface.VDegree,
                                              false, surface.IsVPeriodic, surface.IsURational || surface.IsVRational ? surface.Weights : default);
                 umax = width;
@@ -1095,7 +1095,7 @@ internal static partial class ChamferMeet
             [u0, u1], [v0, v1], [2, 2], [2, 2], 1, 1, false, false);
 
     // The one length of an equal-distance chamfer on all these edges, or null: Kerf's own bands are of one length
-    private static double? EqualDistance(ChamferSpec[] specs, Face[] referenceFaces, Edge[] edges) =>
+    private static double? EqualDistance(EdgeChamfer[] specs, Face[] referenceFaces, Edge[] edges) =>
         CutOf(specs, referenceFaces, edges) is { Cut.Equal: true } asked ? asked.Cut.Distance : null;
 
     private static bool OnFace(Edge edge, Shape face) => face.AllEdges().Any(e => e.IsSame(edge));
@@ -1131,7 +1131,7 @@ internal static partial class ChamferMeet
     // The faces as one shell orients them, where they aren't one shell already
     private static Face[] Oriented(Shape shape, Face[] faces)
     {
-        if (shape.Type == ShapeType.Shell || shape.AllShells().Length == 1 && shape.AllShells()[0].AllFaces().Length == faces.Length)
+        if (shape.Type == ShapeKind.Shell || shape.AllShells().Length == 1 && shape.AllShells()[0].AllFaces().Length == faces.Length)
         {
             return faces;
         }
@@ -1185,7 +1185,7 @@ internal static partial class ChamferMeet
     private static Vector3D Normal(Surface surface, double u, double v)
     {
         surface.D1(u, v, out _, out Vector3D du, out Vector3D dv);
-        Vector3D n = du.Crossed(dv);
+        Vector3D n = du.Cross(dv);
         double length = n.Magnitude;
         return length > 0 ? n / length : n;
     }
@@ -1265,7 +1265,7 @@ internal static partial class ChamferMeet
         {
             return true;
         }
-        foreach (Edge edge in face.Explore<Edge>(ShapeType.Edge))
+        foreach (Edge edge in face.SubShapes<Edge>(ShapeKind.Edge))
         {
             if (Tool.Degenerated(edge) || edge.Orientation is not (Orientation.Forward or Orientation.Reversed))
             {
@@ -1287,18 +1287,18 @@ internal static partial class ChamferMeet
     private static Face WithoutInternal(Face face)
     {
         if (!face.AllEdges().Any(static e => e.Orientation is Orientation.Internal or Orientation.External)
-            && !face.Explore<Edge>(ShapeType.Edge).Any(static e => e.Orientation is Orientation.Internal or Orientation.External))
+            && !face.SubShapes<Edge>(ShapeKind.Edge).Any(static e => e.Orientation is Orientation.Internal or Orientation.External))
         {
             return face;
         }
         var builder = new BrepBuilder();
         Face forward = ShapeCasts.Face(face.Oriented(Orientation.Forward));
         Face copy = ShapeCasts.Face(forward.EmptyCopied());
-        foreach (Wire wire in forward.Explore<Wire>(ShapeType.Wire))
+        foreach (Wire wire in forward.SubShapes<Wire>(ShapeKind.Wire))
         {
             Wire kept = ShapeCasts.Wire(wire.EmptyCopied());
             int count = 0;
-            foreach (Edge edge in wire.Explore<Edge>(ShapeType.Edge))
+            foreach (Edge edge in wire.SubShapes<Edge>(ShapeKind.Edge))
             {
                 if (edge.Orientation is not (Orientation.Internal or Orientation.External))
                 {
@@ -1320,14 +1320,14 @@ internal static partial class ChamferMeet
     /// or a chamfer face's ends between them, and its chamfer faces' contacts beside their edges are at the specs' distances and
     /// angles, within <paramref name="tolerance"/> (ChFi3d's approximation) and the edges' own.
     /// </summary>
-    internal static bool Proved(Shape input, Shape result, ChamferSpec[] specs, Face[] referenceFaces, MakeChamfer contours, double tolerance) =>
+    internal static bool Proved(Shape input, Shape result, EdgeChamfer[] specs, Face[] referenceFaces, MakeChamfer contours, double tolerance) =>
         // Five or more on each side of each contour: a chamfer that has lost one whole contact isn't the chamfer asked
         CheckedContacts(input, result, specs, referenceFaces, contours, tolerance) is { } checkedOn
         && Enumerable.Range(0, checkedOn.GetLength(0)).All(i => checkedOn[i, 0] >= FewestChecked && checkedOn[i, 1] >= FewestChecked);
 
     // The contact points found at their specs on each side of each contour, [contour, side]; null if a free edge isn't the
     // input's or a chamfer's end, a contact is off its spec, or a chamfer face is no contour's
-    internal static int[,]? CheckedContacts(Shape input, Shape result, ChamferSpec[] specs, Face[] referenceFaces, MakeChamfer contours, double tolerance)
+    internal static int[,]? CheckedContacts(Shape input, Shape result, EdgeChamfer[] specs, Face[] referenceFaces, MakeChamfer contours, double tolerance)
     {
         Face[] inputFaces = input.AllFaces().ToArray();
         Face[] faces = result.AllFaces().ToArray();
@@ -1385,7 +1385,7 @@ internal static partial class ChamferMeet
         }
 
         // The contours, each with its spec and reference face
-        var lines = new List<(Edge[] Edges, ChamferSpec Spec, Face Reference)>();
+        var lines = new List<(Edge[] Edges, EdgeChamfer Spec, Face Reference)>();
         for (int ic = 1; ic <= contours.ContourCount; ic++)
         {
             Edge[] own = [.. Enumerable.Range(1, contours.NbEdges(ic)).Select(j => contours.Edge(ic, j))];
@@ -1447,10 +1447,10 @@ internal static partial class ChamferMeet
                     continue;
                 }
                 int line = foot.Line;
-                ChamferSpec spec = lines[line].Spec;
+                EdgeChamfer spec = lines[line].Spec;
                 bool onReference = lines[line].Reference.IsSame(face);
                 double allowed = tolerance + foot.Tolerance;
-                double? distance = spec.Angle is not null ? (onReference ? spec.Distance : null) : onReference ? spec.Distance : spec.Distance2 ?? spec.Distance;
+                double? distance = spec.Angle is not null ? (onReference ? spec.Distance : null) : onReference ? spec.Distance : spec.SecondDistance ?? spec.Distance;
                 if (distance is { } d && Math.Abs(x.DistanceTo(foot.Point) - d) > allowed)
                 {
                     return null;
@@ -1458,7 +1458,7 @@ internal static partial class ChamferMeet
                 if (spec.Angle is { } angle && onReference)
                 {
                     Vector3D along = foot.Tangent;
-                    Vector3D onFace = NormalAt(face, x).Crossed(along), onChamfer = NormalAt(chamferFace, x).Crossed(along);
+                    Vector3D onFace = NormalAt(face, x).Cross(along), onChamfer = NormalAt(chamferFace, x).Cross(along);
                     double between = Math.Acos(Math.Min(1, Math.Abs(onFace.Dot(onChamfer)) / (onFace.Magnitude * onChamfer.Magnitude)));
                     if (Math.Abs(between - angle) > allowed / spec.Distance)
                     {
@@ -1484,7 +1484,7 @@ internal static partial class ChamferMeet
             foreach (Edge edge in chamferFace.AllEdges())
             {
                 Face other = faces.FirstOrDefault(f => !f.IsSame(chamferFace) && f.AllEdges().Any(e => e.IsSame(edge)));
-                if (other.IsNull || origin[other] < 0 || Tool.Curve(edge, out double a, out double b) is not { } curve)
+                if (other.IsDefault || origin[other] < 0 || Tool.Curve(edge, out double a, out double b) is not { } curve)
                 {
                     continue;
                 }
@@ -1510,8 +1510,8 @@ internal static partial class ChamferMeet
             {
                 Face[] last = sides[j - 1];
                 bool same = two[0].IsSame(last[0]) || two[1].IsSame(last[1]), crossed = two[0].IsSame(last[1]) || two[1].IsSame(last[0]);
-                if (same == crossed && !last[0].IsNull
-                    && edges[j].AllVertices().FirstOrDefault(v => edges[j - 1].AllVertices().Any(w => w.IsSame(v))) is { IsNull: false } shared)
+                if (same == crossed && !last[0].IsDefault
+                    && edges[j].AllVertices().FirstOrDefault(v => edges[j - 1].AllVertices().Any(w => w.IsSame(v))) is { IsDefault: false } shared)
                 {
                     Point3D at = shared.Point;
                     double Along(Face a, Face b) => Math.Abs(NormalAt(a, at).Dot(NormalAt(b, at)));
@@ -1551,7 +1551,7 @@ internal static partial class ChamferMeet
     private readonly record struct EdgeFoot(int Line, int Edge, Point3D Point, Vector3D Tangent, double Tolerance);
 
     // The nearest point of a chamfered edge of the face, inside the edge, on one of the contour lines asked
-    private static EdgeFoot? OnEdge(Point3D x, Face face, List<(Edge[] Edges, ChamferSpec Spec, Face Reference)> lines, Func<int, bool> among)
+    private static EdgeFoot? OnEdge(Point3D x, Face face, List<(Edge[] Edges, EdgeChamfer Spec, Face Reference)> lines, Func<int, bool> among)
     {
         EdgeFoot? found = null;
         double best = double.MaxValue;
@@ -1629,7 +1629,7 @@ internal static partial class ChamferMeet
                 continue;
             }
             Face[] of = [.. faces.Where(f => f.AllEdges().Any(e => e.IsSame(edge)))];
-            if (of.Length == 1 && of[0].Explore<Edge>(ShapeType.Edge).Count(e => e.IsSame(edge)) == 1)
+            if (of.Length == 1 && of[0].SubShapes<Edge>(ShapeKind.Edge).Count(e => e.IsSame(edge)) == 1)
             {
                 free.Add(edge);
                 own.Add(of[0]);

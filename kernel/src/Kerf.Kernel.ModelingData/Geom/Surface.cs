@@ -143,10 +143,10 @@ public abstract partial class Surface : Geometry3D
     }
 
     /// <summary>The U iso-parametric curve.</summary>
-    public abstract Curve3D UIso(double u);
+    public abstract Curve3D UIsoCurve(double u);
 
     /// <summary>The V iso-parametric curve.</summary>
-    public abstract Curve3D VIso(double v);
+    public abstract Curve3D VIsoCurve(double v);
 
     /// <summary>The global continuity of the surface (the lower of the U and V continuities).</summary>
     public abstract Continuity Continuity { get; }

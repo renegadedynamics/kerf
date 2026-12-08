@@ -40,7 +40,7 @@ public class KeptExtremaTests(ITestOutputHelper output)
     private static Shape Case(string name)
     {
         Shape shape = Splines.TryGetValue(name, out Func<Shape>? make) ? make() : ClassifierSweep.Shape(name);
-        return shape.IsNull ? shape : TestShapes.Frozen(shape);
+        return shape.IsDefault ? shape : TestShapes.Frozen(shape);
     }
 
     // The extrema kept (b), or none, as before (not b)
@@ -90,7 +90,7 @@ public class KeptExtremaTests(ITestOutputHelper output)
         var surfaces = new List<Surface>();
         foreach (Shape shape in shapes)
         {
-            for (var e = new Explorer(shape, ShapeType.Face); e.More(); e.Next())
+            for (var e = new Explorer(shape, ShapeKind.Face); e.More(); e.Next())
             {
                 surfaces.Add(Tool.Surface(ShapeCasts.Face(e.Current()))!);
             }
@@ -184,7 +184,7 @@ public class KeptExtremaTests(ITestOutputHelper output)
         int compared = 0, solutions = 0;
         foreach (Shape shape in shapes)
         {
-            for (var e = new Explorer(shape, ShapeType.Face); e.More(); e.Next())
+            for (var e = new Explorer(shape, ShapeKind.Face); e.More(); e.Next())
             {
                 Face face = ShapeCasts.Face(e.Current());
                 var kept = new Kerf.Engine.Measurement.Distance.ExtPF();
@@ -434,7 +434,7 @@ public class KeptExtremaTests(ITestOutputHelper output)
         int reused = SolidExplorer.s_extremaReused;
         try
         {
-            Assert.Null(Kerf.Booleans.BooleanVolumes.Check(Kerf.Booleans.BooleanVolumeRule.Cut, [torus], [box], cut));
+            Assert.Null(Kerf.Booleans.BooleanVolumes.Check(Kerf.Booleans.BooleanKind.Cut, [torus], [box], cut));
         }
         finally
         {

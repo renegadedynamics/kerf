@@ -193,10 +193,10 @@ internal sealed class Hatcher
         switch (_lines[i]._form)
         {
             case global::Kerf.Engine.Classification.Hatching.LineForm.Xline:
-                return _lines[i]._lin.Location.X;
+                return _lines[i]._lin.Origin.X;
 
             case global::Kerf.Engine.Classification.Hatching.LineForm.Yline:
-                return _lines[i]._lin.Location.Y;
+                return _lines[i]._lin.Origin.Y;
 
             case global::Kerf.Engine.Classification.Hatching.LineForm.Anyline:
                 throw new OutOfRangeException("Hatcher : not an X or Y line");

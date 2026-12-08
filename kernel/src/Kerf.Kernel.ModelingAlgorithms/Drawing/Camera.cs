@@ -107,7 +107,7 @@ public sealed record Camera
                 throw new KernelArgumentException("The camera's up direction is along its view direction.");
             }
 
-            return new Frame3D(Target, z, up.Crossed(z));
+            return new Frame3D(Target, z, up.Cross(z));
         }
     }
 
@@ -153,7 +153,7 @@ internal readonly struct ViewTransform
     {
         Frame3D frame = camera.ViewFrame;
         double focus = camera.Projection == Projection.Perspective ? camera.Distance : 0;
-        return new ViewTransform(frame.Location, frame.XDirection, frame.YDirection, frame.Direction, focus);
+        return new ViewTransform(frame.Origin, frame.XDirection, frame.YDirection, frame.ZDirection, focus);
     }
 
     /// <summary>World coordinates to the view's.</summary>

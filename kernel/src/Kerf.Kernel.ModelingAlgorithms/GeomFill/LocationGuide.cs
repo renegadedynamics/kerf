@@ -101,7 +101,7 @@ internal class LocationGuide : SurfaceLocationLaw
         _origParam1 = 0;    // param pour ACR quand trajectoire
         _origParam2 = 1;    // et guide pas meme sens de parcourt
         _trans = new Matrix3x3();
-        _trans = _trans.WithIdentity();
+        _trans = Matrix3x3.Identity;
         _withTrans = false;
     }
 
@@ -202,7 +202,7 @@ internal class LocationGuide : SurfaceLocationLaw
             // calculer transfo entre triedre et Oxyz
             Direction3D n2 = new Direction3D(n);
             CoordinateSystem n3 = new CoordinateSystem(p, d, n2);
-            Transform3D transfo = new Transform3D().WithTransformation(n3, rep);
+            Transform3D transfo = new Transform3D().WithChangeOfCoordinates(n3, rep);
 
             // transformer la section
             if (!isconst)
@@ -432,7 +432,7 @@ internal class LocationGuide : SurfaceLocationLaw
     public override void SetTrsf(in Matrix3x3 transfo)
     {
         _trans = transfo;
-        Matrix3x3 aux = new Matrix3x3().WithIdentity();
+        Matrix3x3 aux = Matrix3x3.Identity;
         aux -= _trans;
         _withTrans = false; // Au cas ou Trans = I
         for (int ii = 1; ii <= 3 && !_withTrans; ii++)

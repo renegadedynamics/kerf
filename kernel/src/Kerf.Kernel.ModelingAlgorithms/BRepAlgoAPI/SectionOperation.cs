@@ -169,11 +169,11 @@ internal class SectionOperation : BooleanOperation
         bool bRes;
         //
         bRes = false;
-        if (aE.IsNull)
+        if (aE.IsDefault)
         {
             return bRes;
         }
-        if (aE.Type != ShapeType.Edge)
+        if (aE.Type != ShapeKind.Edge)
         {
             return bRes;
         }

@@ -132,7 +132,7 @@ internal class TransferWriter : Transient
         }
         Utils xu = new Utils();
         Shape sh = xu.BinderShape(obj);
-        if (!sh.IsNull)
+        if (!sh.IsDefault)
         {
             return RecognizeShape(sh);
         }
@@ -191,7 +191,7 @@ internal class TransferWriter : Transient
         {
             return false;
         }
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return false;
         }
@@ -228,7 +228,7 @@ internal class TransferWriter : Transient
         try
         {
             PrintStats(_transferMode);
-            sout.Append("******        Transferring Shape, ShapeType = ");
+            sout.Append("******        Transferring Shape, ShapeKind = ");
             sout.Append((int)aShape.Type); // the enumeration's value, as C++ streams it
             sout.Append("                      ******");
             sout.Append('\n');
@@ -306,7 +306,7 @@ internal class TransferWriter : Transient
             {
                 continue;
             }
-            Transient ent = tb.Result();
+            Transient ent = (Transient)tb.Result()!;
             if (ent is not null && model is not null)
             {
                 chl.Add(ach, model.Number(ent));

@@ -64,7 +64,7 @@ public class MeshRelativeDeflectionTests
             Triangulation triangulation = Tool.Triangulation(face, out Placement location)!;
             Assert.NotNull(triangulation);
             double target = before.GetFace(i).GetDeflection();
-            double worst = Worst(surface, triangulation, location.Transformation);
+            double worst = Worst(surface, triangulation, location.Transform);
             Assert.True(worst <= target * 1.001, $"face {i} ({surface.GetType()}): {worst:G4} from its surface for {target:G4}");
             measured++;
         }
@@ -97,12 +97,12 @@ public class MeshRelativeDeflectionTests
         if (surface.GetType() == SurfaceKind.Sphere)
         {
             Sphere3D sphere = surface.Sphere();
-            distance = p => Math.Abs(sphere.Location.DistanceTo(p) - sphere.Radius);
+            distance = p => Math.Abs(sphere.Origin.DistanceTo(p) - sphere.Radius);
         }
         else
         {
             Torus3D torus = surface.Torus();
-            Point3D o = torus.Location;
+            Point3D o = torus.Origin;
             Direction3D z = torus.Axis.Direction;
             distance = p =>
             {

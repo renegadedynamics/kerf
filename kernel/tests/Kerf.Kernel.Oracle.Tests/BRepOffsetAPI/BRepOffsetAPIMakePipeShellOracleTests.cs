@@ -15,7 +15,7 @@ using Kerf.Topology;
 using System.Diagnostics;
 using Kerf.Kernel.TestHarness;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -247,7 +247,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
     }
 
     private static Point3D OnPlane(in Frame3D theAx, double theU, double theV)
-        => theAx.Location.Translated(new Vector3D(theAx.XDirection) * theU + new Vector3D(theAx.YDirection) * theV);
+        => theAx.Origin.Translated(new Vector3D(theAx.XDirection) * theU + new Vector3D(theAx.YDirection) * theV);
 
     // A random profile in the plane theAx, its kind
     private static (Shape Shape, string Kind) RandomProfile(Oracle theOracle, in Frame3D theAx, double theSize, bool theClosedOnly)
@@ -373,7 +373,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
         // the largest turn at a vertex where two of the spine's edges meet, capped short of a reversal
         double aTurn = 0;
         var anEdges = new List<Edge>();
-        for (var anExp = new global::Kerf.Engine.Topology.Explorer(aSpine, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new global::Kerf.Engine.Topology.Explorer(aSpine, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             anEdges.Add(global::Kerf.Engine.Topology.ShapeCasts.Edge(anExp.Current()));
         }
@@ -403,11 +403,11 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
     private static List<Point3D> Samples(in Shape theShape)
     {
         var aPoints = new List<Point3D>();
-        for (var anExp = new global::Kerf.Engine.Topology.Explorer(theShape, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (var anExp = new global::Kerf.Engine.Topology.Explorer(theShape, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             aPoints.Add(Tool.Pnt(global::Kerf.Engine.Topology.ShapeCasts.Vertex(anExp.Current())));
         }
-        for (var anExp = new global::Kerf.Engine.Topology.Explorer(theShape, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new global::Kerf.Engine.Topology.Explorer(theShape, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anEdge = global::Kerf.Engine.Topology.ShapeCasts.Edge(anExp.Current());
             if (Tool.Degenerated(anEdge))
@@ -435,7 +435,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
         myIsGuided = theCase.Mode == Mode.Auxiliary;
         myGuidedDiffers = false;
         // the inputs: spine, auxiliary shape, profiles
-        List<Shape> anInputs = [theCase.Spine, theCase.Aux.IsNull ? theCase.Spine : theCase.Aux];
+        List<Shape> anInputs = [theCase.Spine, theCase.Aux.IsDefault ? theCase.Spine : theCase.Aux];
         anInputs.AddRange(theCase.Sections.Select(s => s.Profile));
         (N.TopoDS_Shape[] aNIn, Shape[] aPIn) = Both([.. anInputs]);
         string[] anInputTexts = [.. aPIn.Select(s => PortText(s))];
@@ -457,7 +457,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
                 case Mode.CorrectedFrenet: aN.SetMode(false); break;
                 case Mode.Frenet: aN.SetMode(true); break;
                 case Mode.Discrete: aN.SetDiscreteMode(); break;
-                case Mode.Fixed: aN.SetMode(new N.gp_Ax2(ToN(theCase.Axe.Location), ToN(theCase.Axe.Direction), ToN(theCase.Axe.XDirection))); break;
+                case Mode.Fixed: aN.SetMode(new N.gp_Ax2(ToN(theCase.Axe.Origin), ToN(theCase.Axe.ZDirection), ToN(theCase.Axe.XDirection))); break;
                 case Mode.BiNormal: aN.SetMode(ToN(theCase.BiNormal)); break;
                 case Mode.Auxiliary: aN.SetMode(N.TopoDS.Wire(aNIn[1]), theCase.Curvilinear, (N.BRepFill_TypeOfContact)(int)theCase.Contact); break;
                 case Mode.Darboux: aN.SetMode(aNIn[1]); break;
@@ -498,7 +498,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
                 case Mode.Frenet: aP.SetMode(true); break;
                 case Mode.Discrete: aP.SetDiscreteMode(); break;
                 // built as native builds them from the coordinates (gp_Ax2(P, N, Vx) and gp_Dir(x, y, z) normalise again)
-                case Mode.Fixed: aP.SetMode(new Frame3D(theCase.Axe.Location, Renormalised(theCase.Axe.Direction), Renormalised(theCase.Axe.XDirection))); break;
+                case Mode.Fixed: aP.SetMode(new Frame3D(theCase.Axe.Origin, Renormalised(theCase.Axe.ZDirection), Renormalised(theCase.Axe.XDirection))); break;
                 case Mode.BiNormal: aP.SetMode(Renormalised(theCase.BiNormal)); break;
                 case Mode.Auxiliary: aP.SetMode(global::Kerf.Engine.Topology.ShapeCasts.Wire(aPIn[1]), theCase.Curvilinear, theCase.Contact); break;
                 case Mode.Darboux: aP.SetMode(aPIn[1]); break;
@@ -727,7 +727,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
             // in a known item every section of the port's is pinned, however many native's stand-in has (decision 2994)
             for (int i = aNSecs.Length; isPortOnly && i < aPSecs.Count; i++)
             {
-                Tape.PortOnly($"{aWhat} Simulate {i}", aPSecs[i].IsNull ? "null" : Tape.TextOf(PortText(aPSecs[i])), "no section", false);
+                Tape.PortOnly($"{aWhat} Simulate {i}", aPSecs[i].IsDefault ? "null" : Tape.TextOf(PortText(aPSecs[i])), "no section", false);
             }
             if (aNSecs.Length != aPSecs.Count && !isPortOnly)
             {
@@ -747,7 +747,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
     private static Vertex PortVertex(in Wire theSpine, int theIndex)
     {
         IndexedSet<Shape> aMap = new(global::Kerf.Engine.Topology.ShapeHasher.Instance);
-        global::Kerf.Engine.Topology.Exploration.MapShapes(theSpine, ShapeType.Vertex, aMap);
+        global::Kerf.Engine.Topology.Exploration.MapShapes(theSpine, ShapeKind.Vertex, aMap);
         return global::Kerf.Engine.Topology.ShapeCasts.Vertex(aMap[Math.Min(theIndex + 1, aMap.Count) - 1]);
     }
 
@@ -756,15 +756,15 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
 
     private bool CompareShapes(string theWhat, N.TopoDS_Shape theN, in Shape theP, bool theCount)
     {
-        if (theN.IsNull() || theP.IsNull)
+        if (theN.IsNull() || theP.IsDefault)
         {
-            if (theN.IsNull() != theP.IsNull)
+            if (theN.IsNull() != theP.IsDefault)
             {
-                if (Tape.PortOnly(theWhat, theP.IsNull ? "null" : Tape.TextOf(PortText(theP)), theP.IsNull ? "a shape" : "null", false))
+                if (Tape.PortOnly(theWhat, theP.IsDefault ? "null" : Tape.TextOf(PortText(theP)), theP.IsDefault ? "a shape" : "null", false))
                 {
                     return true; // a known item's, compared with its snapshot of the port's own (decision 2994)
                 }
-                myDifferences.Add($"{theWhat}: null natively {theN.IsNull()}, in the port {theP.IsNull}");
+                myDifferences.Add($"{theWhat}: null natively {theN.IsNull()}, in the port {theP.IsDefault}");
                 return false;
             }
             Tape.PortOnly(theWhat, "null", "null", true);
@@ -956,7 +956,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
                 // a box's face, the spine its outer wire or a part of it
                 Shape aBox = new MakeBox(anOracle.Real(5, 15), anOracle.Real(5, 15), anOracle.Real(5, 15)).Shape();
                 IndexedSet<Shape> aFaces = new(global::Kerf.Engine.Topology.ShapeHasher.Instance);
-                global::Kerf.Engine.Topology.Exploration.MapShapes(aBox, ShapeType.Face, aFaces);
+                global::Kerf.Engine.Topology.Exploration.MapShapes(aBox, ShapeKind.Face, aFaces);
                 Face aFace = global::Kerf.Engine.Topology.ShapeCasts.Face(aFaces[anOracle.Int(1, 6) - 1]);
                 aSupport = anOracle.Bool() ? aFace : aBox;
                 aSpine = BrepTools.OuterWire(aFace);
@@ -966,10 +966,10 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
                 // a cylinder's lateral face, the spine its top circle
                 Shape aCyl = new ApiMakeCylinder(anOracle.Real(3, 8), anOracle.Real(4, 10)).Shape();
                 IndexedSet<Shape> aFaces = new(global::Kerf.Engine.Topology.ShapeHasher.Instance);
-                global::Kerf.Engine.Topology.Exploration.MapShapes(aCyl, ShapeType.Face, aFaces);
+                global::Kerf.Engine.Topology.Exploration.MapShapes(aCyl, ShapeKind.Face, aFaces);
                 aSupport = aFaces[0];
                 IndexedSet<Shape> anEdges = new(global::Kerf.Engine.Topology.ShapeHasher.Instance);
-                global::Kerf.Engine.Topology.Exploration.MapShapes(aSupport, ShapeType.Edge, anEdges);
+                global::Kerf.Engine.Topology.Exploration.MapShapes(aSupport, ShapeKind.Edge, anEdges);
                 Edge aCircle = new();
                 for (int k = 0; k < anEdges.Count; k++)
                 {
@@ -1018,7 +1018,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
             {
                 (Wire aSpine, string aKind) = RandomSpine(anOracle, anOracle.Int(0, 2));
                 IndexedSet<Shape> aVertices = new(global::Kerf.Engine.Topology.ShapeHasher.Instance);
-                global::Kerf.Engine.Topology.Exploration.MapShapes(aSpine, ShapeType.Vertex, aVertices);
+                global::Kerf.Engine.Topology.Exploration.MapShapes(aSpine, ShapeKind.Vertex, aVertices);
                 WireCurveAdaptor aC = new(aSpine);
                 List<Section> aSections = [];
                 int aShape = anOracle.Int(0, 3);
@@ -1081,7 +1081,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
                 Spine = aSpine,
                 Sections = [new Section(aProfile, -1, false, aStyle == 1)],
                 Mode = aStyle switch { 0 => anOracle.Bool() ? Mode.Frenet : Mode.CorrectedFrenet, 1 => Mode.Fixed, _ => Mode.Auxiliary },
-                Axe = new Frame3D(aFrame.Location, new Direction3D(anOracle.Real(-1, 1), anOracle.Real(-1, 1), 3)),
+                Axe = new Frame3D(aFrame.Origin, new Direction3D(anOracle.Real(-1, 1), anOracle.Real(-1, 1), 3)),
                 Transition = RandomTransition(anOracle),
                 Solid = true,
             };
@@ -1144,12 +1144,12 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
     // 198.7): both are valid, with the same topology.
     private void SameTopology(N.TopoDS_Shape theN, in Shape theP)
     {
-        Assert.Equal(theN.IsNull(), theP.IsNull);
+        Assert.Equal(theN.IsNull(), theP.IsDefault);
         string aFile = NewFile();
         File.WriteAllText(aFile, NativeText(theN));
         Assert.True(BrepTools.Read(out Shape aNP, aFile));
         File.Delete(aFile);
-        foreach (ShapeType aType in new[] { ShapeType.Face, ShapeType.Edge, ShapeType.Vertex })
+        foreach (ShapeKind aType in new[] { ShapeKind.Face, ShapeKind.Edge, ShapeKind.Vertex })
         {
             var aNMap = new IndexedSet<Shape>();
             var aPMap = new IndexedSet<Shape>();

@@ -326,7 +326,7 @@ internal static partial class FilletLimits
             }
             for (int i = 0; i < n; i++)
             {
-                if (at[i].Contact.IsNull)
+                if (at[i].Contact.IsDefault)
                 {
                     Vertex point = default;
                     builder.MakeVertex(ref point, frame.Lift(pieces[i].TopStart, 0), Tolerance);
@@ -347,7 +347,7 @@ internal static partial class FilletLimits
                 Edge onFace = neighbours.Oriented(face, piece.Edge);
                 bool forward = onFace.Orientation == Orientation.Forward;
                 Joint naturalFirst = forward ? start : end, naturalLast = forward ? end : start;
-                Curve3D curve = (Curve3D)Tool.Curve(piece.Edge, out Placement placement, out double first, out double last)!.Transformed(placement.Transformation);
+                Curve3D curve = (Curve3D)Tool.Curve(piece.Edge, out Placement placement, out double first, out double last)!.Transformed(placement.Transform);
                 Edge lower = NewEdge(builder, (Curve3D)curve.Translated(down * b), naturalFirst.Low, first, naturalLast.Low, last);
                 OnSide(builder, piece, lower, frame, b);
                 lowers[i] = lower;
@@ -418,7 +418,7 @@ internal static partial class FilletLimits
         var changed = new FacesChanged([], [], [.. chamfers]);
         foreach (Shape child in solid.Children)
         {
-            if (child.Type != ShapeType.Shell)
+            if (child.Type != ShapeKind.Shell)
             {
                 return null;
             }
@@ -497,7 +497,7 @@ internal static partial class FilletLimits
         var surface = new FaceSurfaceAdaptor(piece.Side);
         Vector3D move = new Vector3D(frame.Up) * -b;
         Vector2D shift = surface.GetType() == SurfaceKind.Plane
-            ? new Vector2D(move.Dot(new Vector3D(surface.Plane().Position.XDirection)), move.Dot(new Vector3D(surface.Plane().Position.YDirection)))
+            ? new Vector2D(move.Dot(new Vector3D(surface.Plane().CoordinateSystem.XDirection)), move.Dot(new Vector3D(surface.Plane().CoordinateSystem.YDirection)))
             : new Vector2D(0, move.Dot(new Vector3D(surface.Cylinder().Axis.Direction)));
         builder.UpdateEdge(lower, (Curve2D)onSide.Translated(shift), piece.Side, Tolerance);
     }
@@ -522,7 +522,7 @@ internal static partial class FilletLimits
     private static Face Strip(BrepBuilder builder, Shape lower, Joint start, Joint end, Edge top)
     {
         Point3D low0 = Tool.Pnt(start.Low), low1 = Tool.Pnt(end.Low), top0 = Tool.Pnt(start.Contact);
-        var normal = new Direction3D(new Vector3D(low0, low1).Crossed(new Vector3D(low0, top0)));
+        var normal = new Direction3D(new Vector3D(low0, low1).Cross(new Vector3D(low0, top0)));
         var face = new Face();
         builder.MakeFace(ref face, new PlaneSurface(new Plane3D(low0, normal)), new Placement(), Tolerance);
         var wire = new Wire();
@@ -548,8 +548,8 @@ internal static partial class FilletLimits
         Circle3D circle = new EdgeCurveAdaptor(piece.Edge).Circle();
         double a = loop.A, b = loop.B, s = circle.Axis.Direction.Dot(frame.Up) > 0 ? 1 : -1;
         double radius = piece.Radius - piece.Turn * a, angle = Math.Atan(-piece.Turn * a * s / b), atLow = -s * b / Math.Cos(angle);
-        var surface = new ConicalSurface(new CoordinateSystem(circle.Location, circle.Axis.Direction, circle.XAxis.Direction), angle, radius);
-        top = NewEdge(builder, new CircleCurve3D(new Circle3D(circle.Position, radius)), naturalFirst.Contact, first, naturalLast.Contact, last);
+        var surface = new ConicalSurface(new CoordinateSystem(circle.Origin, circle.Axis.Direction, circle.XAxis.Direction), angle, radius);
+        top = NewEdge(builder, new CircleCurve3D(new Circle3D(circle.Frame, radius)), naturalFirst.Contact, first, naturalLast.Contact, last);
         builder.UpdateEdge(top, new LineCurve2D(new Point2D(0, 0), new Direction2D(1, 0)), surface, new Placement(), Tolerance);
         builder.UpdateEdge(lower, new LineCurve2D(new Point2D(0, atLow), new Direction2D(1, 0)), surface, new Placement(), Tolerance);
         foreach ((Joint joint, double u) in new[] { (naturalFirst, first), (naturalLast, last) })
@@ -630,6 +630,6 @@ internal static partial class FilletLimits
     private static Face FacingOut(Face face, Surface surface, double u, double v, in FacePlane frame)
     {
         surface.D1(u, v, out _, out Vector3D du, out Vector3D dv);
-        return du.Crossed(dv).Dot(new Vector3D(frame.Up)) < 0 ? (Face)face.Reversed() : face;
+        return du.Cross(dv).Dot(new Vector3D(frame.Up)) < 0 ? (Face)face.Reversed() : face;
     }
 }

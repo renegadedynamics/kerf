@@ -71,7 +71,7 @@ internal static class BOPTestPeriodicityCommands
 
         // Get the shape to make periodic
         Shape aShape = theDI.GetShape(theArgv[2]);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             di.Append("Error: ").Append(theArgv[2]).Append(" is a null shape.\n");
             return 1;
@@ -154,7 +154,7 @@ internal static class BOPTestPeriodicityCommands
 
         // Get the shape to find twins
         Shape aShape = theDI.GetShape(theArgv[2]);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             di.Append("Error: ").Append(theArgv[2]).Append(" is a null shape.\n");
             return 1;

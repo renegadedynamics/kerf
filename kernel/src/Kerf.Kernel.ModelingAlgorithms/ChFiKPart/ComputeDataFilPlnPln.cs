@@ -26,14 +26,14 @@ internal static class ComputeDataFilPlnPln
                                               double radius, in Line3D spine, double first, Orientation of1)
     {
         // calcul du cylindre
-        CoordinateSystem pos1 = pl1.Position;
-        Direction3D d1 = pos1.XDirection.Crossed(pos1.YDirection);
+        CoordinateSystem pos1 = pl1.CoordinateSystem;
+        Direction3D d1 = pos1.XDirection.Cross(pos1.YDirection);
         if (or1 == Reversed)
         {
             d1 = d1.Reversed();
         }
-        CoordinateSystem pos2 = pl2.Position;
-        Direction3D d2 = pos2.XDirection.Crossed(pos2.YDirection);
+        CoordinateSystem pos2 = pl2.CoordinateSystem;
+        Direction3D d2 = pos2.XDirection.Cross(pos2.YDirection);
         if (or2 == Reversed)
         {
             d2 = d2.Reversed();
@@ -69,8 +69,8 @@ internal static class ComputeDataFilPlnPln
         // On regarde si l orientation du cylindre est la meme que celle
         // des faces.
         global::Kerf.Engine.Geometry.ElSLib.CylinderD1(0.0, 0.0, cylAx3, radius, out Point3D p, out Vector3D deru, out Vector3D derv);
-        Direction3D norcyl = new(deru.Crossed(derv));
-        Direction3D norpl = pos1.XDirection.Crossed(pos1.YDirection);
+        Direction3D norcyl = new(deru.Cross(derv));
+        Direction3D norpl = pos1.XDirection.Cross(pos1.YDirection);
         Direction3D norface = norpl;
         if (of1 == Reversed)
         {
@@ -114,19 +114,19 @@ internal static class ComputeDataFilPlnPln
 
         // La face 2.
         global::Kerf.Engine.Geometry.ElSLib.CylinderD1(ang, 0.0, cylAx3, radius, out p, out deru, out derv);
-        norcyl = new Direction3D(deru.Crossed(derv));
-        norpl = pos2.XDirection.Crossed(pos2.YDirection);
+        norcyl = new Direction3D(deru.Cross(derv));
+        norpl = pos2.XDirection.Cross(pos2.YDirection);
         toreverse = (norcyl.Dot(norpl) <= 0.0);
         global::Kerf.Engine.Geometry.ElSLib.PlaneParameters(pos2, p, out u, out v);
         p2dPln = p2dPln.WithCoord(u, v);
         dir2dPln = dir2dPln.WithCoord(axisCylinder.Dot(pos2.XDirection), axisCylinder.Dot(pos2.YDirection));
-        lin2dPln = lin2dPln.WithLocation(p2dPln);
+        lin2dPln = lin2dPln.WithOrigin(p2dPln);
         lin2dPln = lin2dPln.WithDirection(dir2dPln);
         LineCurve2D gLin2dPln2 = new(lin2dPln);
-        linPln = linPln.WithLocation(p);
+        linPln = linPln.WithOrigin(p);
         linPln = linPln.WithDirection(axisCylinder);
         LineCurve3D gLinPln2 = new(linPln);
-        lin2dCyl = lin2dCyl.WithLocation(new Point2D(ang, 0.0));
+        lin2dCyl = lin2dCyl.WithOrigin(new Point2D(ang, 0.0));
         LineCurve2D gLin2dCyl2 = new(lin2dCyl);
         if (toreverse)
         {

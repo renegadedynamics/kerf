@@ -42,7 +42,7 @@ public enum ShapeBoxKind
 /// <c>measurement.box-fallback</c>.
 /// </para>
 /// <para>
-/// The kernel's <c>CheckedBoundingBox</c> and Kerf.Modeling's <c>CheckedBounds</c> give one, worked out once for a shape's
+/// The kernel's and Kerf.Modeling's <c>CheckedBounds</c> give one, worked out once for a shape's
 /// geometry at its placement and kept with it, as the geometry never changes. Reading it raises nothing into any ambient
 /// scope: the reason is in the value, for every reader alike.
 /// </para>
@@ -183,11 +183,11 @@ public readonly struct ShapeBox : IEquatable<ShapeBox>
     }
 
     /// <summary>The code of the failure a box that isn't known gives where its size is asked: <c>measurement.box-unknown</c>,
-    /// public as the kernel's <c>MeasureOperations.BoxUnknown</c>, beside the other measurement codes.</summary>
+    /// public as the kernel's <c>MeasurementDiagnostics.BoxUnknown</c>, beside the other measurement codes.</summary>
     internal static DiagnosticCode UnknownCode { get; } = new("measurement.box-unknown");
 
     /// <summary>The code of a measured box's note: <c>measurement.box-measured</c>, public as the kernel's
-    /// <c>MeasureOperations.BoxMeasured</c>.</summary>
+    /// <c>MeasurementDiagnostics.BoxMeasured</c>.</summary>
     internal static DiagnosticCode MeasuredCode { get; } = new("measurement.box-measured");
 
     /// <inheritdoc/>
@@ -218,8 +218,8 @@ public readonly struct ShapeBox : IEquatable<ShapeBox>
 
     // Every side finite: an open side reads ±1e100, past half of Tolerances.Infinite
     internal static bool IsFinite(in BoundingBox box) =>
-        box.IsEmpty || !box.IsInfinite && double.IsFinite(box.Min.X) && double.IsFinite(box.Min.Y) && double.IsFinite(box.Min.Z)
-                       && double.IsFinite(box.Max.X) && double.IsFinite(box.Max.Y) && double.IsFinite(box.Max.Z);
+        box.IsEmpty || !box.IsInfinite && double.IsFinite(box.Minimum.X) && double.IsFinite(box.Minimum.Y) && double.IsFinite(box.Minimum.Z)
+                       && double.IsFinite(box.Maximum.X) && double.IsFinite(box.Maximum.Y) && double.IsFinite(box.Maximum.Z);
 
     private static Diagnostic Checked(Diagnostic reason)
     {

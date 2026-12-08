@@ -152,7 +152,7 @@ internal partial class UnifySameDomain : Transient
     /// </summary>
     public void KeepShape(in Shape shape)
     {
-        if (shape.Type == ShapeType.Edge || shape.Type == ShapeType.Vertex)
+        if (shape.Type == ShapeKind.Edge || shape.Type == ShapeKind.Vertex)
         {
             _keepShapes.Add(shape);
         }
@@ -166,7 +166,7 @@ internal partial class UnifySameDomain : Transient
     {
         foreach (Shape shape in shapes)
         {
-            if (shape.Type == ShapeType.Edge || shape.Type == ShapeType.Vertex)
+            if (shape.Type == ShapeKind.Edge || shape.Type == ShapeKind.Vertex)
             {
                 _keepShapes.Add(shape);
             }
@@ -261,7 +261,7 @@ internal partial class UnifySameDomain : Transient
     // OCCT's Build, on the shape worked on
     private void BuildCore()
     {
-        Exploration.MapShapesAndAncestors(_initShape, ShapeType.Edge, ShapeType.Face, _eFmap);
+        Exploration.MapShapesAndAncestors(_initShape, ShapeKind.Edge, ShapeKind.Face, _eFmap);
 
         if (_unifyFaces)
         {
@@ -285,16 +285,16 @@ internal partial class UnifySameDomain : Transient
           new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
 
         var faceMap = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(_shape, ShapeType.Face, faceMap);
+        Exploration.MapShapes(_shape, ShapeKind.Face, faceMap);
         for (int i = 0; i < faceMap.Count; i++)
         {
-            Exploration.MapShapesAndAncestors(faceMap[i], ShapeType.Edge, ShapeType.Face, gMapEdgeFaces);
+            Exploration.MapShapesAndAncestors(faceMap[i], ShapeKind.Edge, ShapeKind.Face, gMapEdgeFaces);
         }
 
         // creating map of face shells for the whole shape to avoid
         // unification of faces belonging to the different shells
         var gMapFaceShells = new DataMapOfShapeMapOfShape(ShapeHasher.Instance);
-        for (var exp = new Explorer(_shape, ShapeType.Shell); exp.More(); exp.Next())
+        for (var exp = new Explorer(_shape, ShapeKind.Shell); exp.More(); exp.Next())
         {
             Shape shell = exp.Current();
             for (var itF = new Iterator(shell); itF.More(); itF.Next())
@@ -314,12 +314,12 @@ internal partial class UnifySameDomain : Transient
         // creating map of free boundaries
         var freeBoundMap = new HashSet<Shape>(ShapeHasher.Instance);
         // look at only shells not belonging to solids
-        var explo = new Explorer(_shape, ShapeType.Shell, ShapeType.Solid);
+        var explo = new Explorer(_shape, ShapeKind.Shell, ShapeKind.Solid);
         for (; explo.More(); explo.Next())
         {
             Shape shell = explo.Current();
             var eFmap = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-            Exploration.MapShapesAndAncestors(shell, ShapeType.Edge, ShapeType.Face, eFmap);
+            Exploration.MapShapesAndAncestors(shell, ShapeKind.Edge, ShapeKind.Face, eFmap);
             for (int ii = 0; ii < eFmap.Count; ii++)
             {
                 Edge                    edge    = ShapeCasts.Edge(eFmap.KeyAt(ii));
@@ -333,7 +333,7 @@ internal partial class UnifySameDomain : Transient
 
         // unify faces in each shell separately
         var exps = new Explorer();
-        for (exps.Init(_shape, ShapeType.Shell); exps.More(); exps.Next())
+        for (exps.Init(_shape, ShapeKind.Shell); exps.More(); exps.Next())
         {
             IntUnifyFaces(exps.Current(), gMapEdgeFaces, gMapFaceShells, freeBoundMap);
         }
@@ -343,7 +343,7 @@ internal partial class UnifySameDomain : Transient
         var cmp = new Compound();
         bb.MakeCompound(ref cmp);
         int nbf = 0;
-        for (exps.Init(_shape, ShapeType.Face, ShapeType.Shell); exps.More(); exps.Next(), nbf++)
+        for (exps.Init(_shape, ShapeKind.Face, ShapeKind.Shell); exps.More(); exps.Next(), nbf++)
         {
             bb.Add(cmp, exps.Current());
         }
@@ -365,14 +365,14 @@ internal partial class UnifySameDomain : Transient
         // creating map of edge faces for the shape
         var mapEdgeFaces =
           new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(inpShape, ShapeType.Edge, ShapeType.Face, mapEdgeFaces);
+        Exploration.MapShapesAndAncestors(inpShape, ShapeKind.Edge, ShapeKind.Face, mapEdgeFaces);
 
         // map of processed shapes
         var processed = new HashSet<Shape>(ShapeHasher.Instance);
 
         // processing each face
         var exp = new Explorer();
-        for (exp.Init(inpShape, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(inpShape, ShapeKind.Face); exp.More(); exp.Next())
         {
             Face face = ShapeCasts.Face(exp.Current());
             if (processed.Contains(face))
@@ -537,7 +537,7 @@ internal partial class UnifySameDomain : Transient
                   new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
                 for (i = 1; i <= faces.Length(); i++)
                 {
-                    Exploration.MapShapesAndAncestors(faces[i], ShapeType.Edge, ShapeType.Face, mapEF0);
+                    Exploration.MapShapesAndAncestors(faces[i], ShapeKind.Edge, ShapeKind.Face, mapEF0);
                 }
                 // Collect keep edges and multi-connected edges, i.e. edges that are internal to
                 // the set of selected faces and have connections to other faces.
@@ -578,7 +578,7 @@ internal partial class UnifySameDomain : Transient
                                 // remove from 'edges' the edges of this face and add to 'edges'
                                 // the edges of this face that were not present in 'edges' before
                                 bool hasConnectAnotherFaces = false;
-                                var  ex                     = new Explorer(faces[i], ShapeType.Edge);
+                                var  ex                     = new Explorer(faces[i], ShapeKind.Edge);
                                 for (; ex.More() && !hasConnectAnotherFaces; ex.Next())
                                 {
                                     Shape                   e  = ex.Current();
@@ -623,7 +623,7 @@ internal partial class UnifySameDomain : Transient
                                 {
                                     for (i = 1; i <= faces.Length(); i++)
                                     {
-                                        if (faces[i].IsEqual(lf.First()) || faces[i].IsEqual(lf.Last()))
+                                        if (faces[i].IsSameAndOriented(lf.First()) || faces[i].IsSameAndOriented(lf.Last()))
                                         {
                                             AddOrdinaryEdges(edges, faces[i], ref dummy, removedEdges);
                                             faces.Remove(i);
@@ -651,7 +651,7 @@ internal partial class UnifySameDomain : Transient
               new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
             for (i = 1; i <= faces.Length(); i++)
             {
-                Exploration.MapShapesAndUniqueAncestors(faces[i], ShapeType.Edge, ShapeType.Face, mapEF);
+                Exploration.MapShapesAndUniqueAncestors(faces[i], ShapeKind.Edge, ShapeKind.Face, mapEF);
             }
 
             // Correct orientation of edges
@@ -711,7 +711,7 @@ internal partial class UnifySameDomain : Transient
                   new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
                 for (int ind = 1; ind <= edges.Length(); ind++)
                 {
-                    Exploration.MapShapesAndUniqueAncestors(edges[ind], ShapeType.Vertex, ShapeType.Edge, vEmap);
+                    Exploration.MapShapesAndUniqueAncestors(edges[ind], ShapeKind.Vertex, ShapeKind.Edge, vEmap);
                 }
 
                 // Try to find seam edge and an edge that is not seam but has 2 pcurves on the surface
@@ -752,7 +752,7 @@ internal partial class UnifySameDomain : Transient
                 // what follows, which reads the two to tell a U seam from a V seam, took their sameness for a V seam and
                 // approximated a sphere by a B-spline periodic in V. Only an edge with two curves on the reference face is asked.
                 bool isEdgeWith2pcurvesSmooth = false;
-                if (_concatBSplines && !edgeWith2pcurves.IsNull && !seamFound && Tool.IsClosed(edgeWith2pcurves, F_RefFace))
+                if (_concatBSplines && !edgeWith2pcurves.IsDefault && !seamFound && Tool.IsClosed(edgeWith2pcurves, F_RefFace))
                 {
                     NCollection_List<Shape> faceList = gMapEdgeFaces.GetValue(edgeWith2pcurves);
                     Face                    face1    = ShapeCasts.Face(faceList.First());
@@ -911,7 +911,7 @@ internal partial class UnifySameDomain : Transient
                                     vEmap.Clear();
                                     for (int ind = 1; ind <= edges.Length(); ind++)
                                     {
-                                        Exploration.MapShapesAndUniqueAncestors(edges[ind], ShapeType.Vertex, ShapeType.Edge, vEmap);
+                                        Exploration.MapShapesAndUniqueAncestors(edges[ind], ShapeKind.Vertex, ShapeKind.Edge, vEmap);
                                     }
                                     break;
                                 }
@@ -942,7 +942,7 @@ internal partial class UnifySameDomain : Transient
                                 vEmap.Clear();
                                 for (int ind = 1; ind <= edges.Length(); ind++)
                                 {
-                                    Exploration.MapShapesAndUniqueAncestors(edges[ind], ShapeType.Vertex, ShapeType.Edge, vEmap);
+                                    Exploration.MapShapesAndUniqueAncestors(edges[ind], ShapeKind.Vertex, ShapeKind.Edge, vEmap);
                                 }
 
                                 // Find NewUmin and NewUmax
@@ -1160,7 +1160,7 @@ internal partial class UnifySameDomain : Transient
                             }
                         }
 
-                        if (nextEdge.IsNull)
+                        if (nextEdge.IsDefault)
                         {
                             bool endOfWire = false;
 
@@ -1229,7 +1229,7 @@ internal partial class UnifySameDomain : Transient
                                         trueEdge = anEdge;
                                     }
                                 }
-                                if (!trueEdge.IsNull)
+                                if (!trueEdge.IsDefault)
                                 {
                                     trueElist.Append(trueEdge);
                                 }
@@ -1301,7 +1301,7 @@ internal partial class UnifySameDomain : Transient
                             }
                         }
 
-                        if (nextEdge.IsNull)
+                        if (nextEdge.IsDefault)
                         {
                             if (uperiod != 0.0 || vperiod != 0.0)
                             {
@@ -1321,7 +1321,7 @@ internal partial class UnifySameDomain : Transient
                                                       vperiod,
                                                       ref nextEdge,
                                                       ref nextPoint);
-                                if (nextEdge.IsNull)
+                                if (nextEdge.IsDefault)
                                 {
                                     isWireBuildingFailed = true;
                                     break;
@@ -1411,7 +1411,7 @@ internal partial class UnifySameDomain : Transient
                   new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
                 for (int ii = 0; ii < internalEdges.Count; ii++)
                 {
-                    Exploration.MapShapesAndAncestors(internalEdges[ii], ShapeType.Vertex, ShapeType.Edge, intVEmap);
+                    Exploration.MapShapesAndAncestors(internalEdges[ii], ShapeKind.Vertex, ShapeKind.Edge, intVEmap);
                 }
                 var internalWires = new NCollection_Sequence<Shape>();
                 while (internalEdges.Count != 0)
@@ -1539,7 +1539,7 @@ internal partial class UnifySameDomain : Transient
                     {
                         var facesForThisFace = new NCollection_Sequence<Shape>();
                         var usedFaces        = new HashSet<Shape>(ShapeHasher.Instance);
-                        var explo            = new Explorer(newFaces[ii], ShapeType.Edge);
+                        var explo            = new Explorer(newFaces[ii], ShapeKind.Edge);
                         for (; explo.More(); explo.Next())
                         {
                             Edge anEdge = ShapeCasts.Edge(explo.Current());
@@ -1582,15 +1582,15 @@ internal partial class UnifySameDomain : Transient
         // creating map of edge faces
         var mapEdgeFaces =
           new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(res, ShapeType.Edge, ShapeType.Face, mapEdgeFaces);
+        Exploration.MapShapesAndAncestors(res, ShapeKind.Edge, ShapeKind.Face, mapEdgeFaces);
         // creating map of vertex edges
         var mapEdgesVertex =
           new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndUniqueAncestors(res, ShapeType.Vertex, ShapeType.Edge, mapEdgesVertex);
+        Exploration.MapShapesAndUniqueAncestors(res, ShapeKind.Vertex, ShapeKind.Edge, mapEdgesVertex);
         // creating map of vertex faces
         var vFmap =
           new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndUniqueAncestors(res, ShapeType.Vertex, ShapeType.Face, vFmap);
+        Exploration.MapShapesAndUniqueAncestors(res, ShapeKind.Vertex, ShapeKind.Face, vFmap);
 
         if (_safeInputMode)
         {
@@ -1633,7 +1633,7 @@ internal partial class UnifySameDomain : Transient
         for (int i = 0; i < changedFaces.Count; i++)
         {
             Face face = ShapeCasts.Face(_context.InternalApply(changedFaces[i]));
-            if (face.IsNull)
+            if (face.IsDefault)
             {
                 continue;
             }
@@ -1647,7 +1647,7 @@ internal partial class UnifySameDomain : Transient
                 if (surface is PlaneSurface)
                 {
                     var le = new NCollection_List<Shape>();
-                    for (var ex = new Explorer(face, ShapeType.Edge); ex.More(); ex.Next())
+                    for (var ex = new Explorer(face, ShapeKind.Edge); ex.More(); ex.Next())
                     {
                         le.Append(ex.Current());
                     }
@@ -1681,7 +1681,7 @@ internal partial class UnifySameDomain : Transient
             Shape res1     = _context.InternalApply(res);
             bool         isChanged = false;
             var          expsh     = new Explorer();
-            for (expsh.Init(res1, ShapeType.Shell); expsh.More(); expsh.Next())
+            for (expsh.Init(res1, ShapeKind.Shell); expsh.More(); expsh.Next())
             {
                 Shell shell = ShapeCasts.Shell(expsh.Current());
                 var          sfsh   = new ShellFixer();
@@ -1726,17 +1726,17 @@ internal partial class UnifySameDomain : Transient
 
         // Map all Vertices, Edges, Faces and Solids in the input shape
         var mapInputShape = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(_initShape, ShapeType.Vertex, mapInputShape);
-        Exploration.MapShapes(_initShape, ShapeType.Edge, mapInputShape);
-        Exploration.MapShapes(_initShape, ShapeType.Face, mapInputShape);
-        Exploration.MapShapes(_initShape, ShapeType.Solid, mapInputShape);
+        Exploration.MapShapes(_initShape, ShapeKind.Vertex, mapInputShape);
+        Exploration.MapShapes(_initShape, ShapeKind.Edge, mapInputShape);
+        Exploration.MapShapes(_initShape, ShapeKind.Face, mapInputShape);
+        Exploration.MapShapes(_initShape, ShapeKind.Solid, mapInputShape);
 
         // Map all Vertices, Edges, Faces and Solids in the result shape
         var mapResultShapes = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(_shape, ShapeType.Vertex, mapResultShapes);
-        Exploration.MapShapes(_shape, ShapeType.Edge, mapResultShapes);
-        Exploration.MapShapes(_shape, ShapeType.Face, mapResultShapes);
-        Exploration.MapShapes(_shape, ShapeType.Solid, mapResultShapes);
+        Exploration.MapShapes(_shape, ShapeKind.Vertex, mapResultShapes);
+        Exploration.MapShapes(_shape, ShapeKind.Edge, mapResultShapes);
+        Exploration.MapShapes(_shape, ShapeKind.Face, mapResultShapes);
+        Exploration.MapShapes(_shape, ShapeKind.Solid, mapResultShapes);
 
         // Iterate on all input shapes and get their modifications
         int i, nb = mapInputShape.Count;

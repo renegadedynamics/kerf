@@ -15,7 +15,7 @@ public class Geom2d_ParabolaTest
     [Fact]
     public void Focal()
     {
-        Assert.Equal(4.0, myParabola.Focal, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(4.0, myParabola.FocalLength, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -43,7 +43,7 @@ public class Geom2d_ParabolaTest
     public void Parameter()
     {
         // p = 2*Focal = 8
-        Assert.Equal(8.0, myParabola.Parameter, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(8.0, myParabola.SemiLatusRectum, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public class Geom2d_ParabolaTest
     public void SetFocal()
     {
         myParabola.SetFocal(10.0);
-        Assert.Equal(10.0, myParabola.Focal, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(10.0, myParabola.FocalLength, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public class Geom2d_ParabolaTest
         Geometry2D aCopyGeom = myParabola.Copy();
         ParabolaCurve2D? aCopy = aCopyGeom as ParabolaCurve2D;
         Assert.NotNull(aCopy);
-        Assert.Equal(4.0, aCopy.Focal, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(4.0, aCopy.FocalLength, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -120,7 +120,7 @@ public class Geom2d_ParabolaTest
     {
         Transform2D aTrsf = new Transform2D().WithTranslation(new Vector2D(5.0, 10.0));
         myParabola.Transform(aTrsf);
-        Assert.Equal(5.0, myParabola.Location.X, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(10.0, myParabola.Location.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(5.0, myParabola.Origin.X, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(10.0, myParabola.Origin.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 }

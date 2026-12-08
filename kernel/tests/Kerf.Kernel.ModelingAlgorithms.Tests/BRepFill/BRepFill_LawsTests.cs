@@ -16,7 +16,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Geometry.Continuity;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -130,7 +130,7 @@ public class BRepFill_LawsTests
         // vertices of the path
         Assert.True(Tool.Pnt(aLaw.Vertex(1)).IsEqual(new Point3D(0, 0, 0), 1e-12));
         Assert.True(Tool.Pnt(aLaw.Vertex(4)).IsEqual(new Point3D(5, 5, 5), 1e-12));
-        Assert.True(aLaw.Vertex(5).IsNull);
+        Assert.True(aLaw.Vertex(5).IsDefault);
     }
 
     [Fact]
@@ -180,7 +180,7 @@ public class BRepFill_LawsTests
         Assert.True(AllFrozen(aSection));
         Assert.True(Tool.Pnt(ShapeCasts.Vertex(aSection)).IsEqual(new Point3D(4, 0, 0), 1e-9));
         aLaw.D0(11, ref aSection);
-        Assert.True(aSection.IsNull);
+        Assert.True(aSection.IsDefault);
     }
 
     [Fact]
@@ -290,7 +290,7 @@ public class BRepFill_LawsTests
         Assert.Equal(C0, aLaw.Continuity(1, 1e-4));
         Assert.Equal(global::Kerf.Engine.Foundation.Precision.Confusion(), aLaw.VertexTol(1, 0), 1e-12);
         int i = 1;
-        for (Explorer anExp = new(aW, ShapeType.Edge); anExp.More(); anExp.Next(), i++)
+        for (Explorer anExp = new(aW, ShapeKind.Edge); anExp.More(); anExp.Next(), i++)
         {
             Assert.Equal(i, aLaw.IndexOfEdge(anExp.Current()));
         }
@@ -375,15 +375,15 @@ public class BRepFill_LawsTests
         Assert.False(aSec.InternalWire().TShape()!.IsFrozen);
         Wire W = aSec.Wire();
         Assert.True(AllFrozen(W));
-        for (Explorer anExp = new(W, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(W, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.True(anExp.Current().Placement.IsIdentity);
         }
-        Explorer anOrig = new(aProfile, ShapeType.Edge);
+        Explorer anOrig = new(aProfile, ShapeKind.Edge);
         Shape aMod = aSec.ModifiedShape(anOrig.Current());
-        Assert.Equal(ShapeType.Edge, aMod.Type);
+        Assert.Equal(ShapeKind.Edge, aMod.Type);
         Assert.True(aSec.ModifiedShape(aProfile).IsSame(W));
-        Assert.True(aSec.OriginalShape().IsEqual(aProfile));
+        Assert.True(aSec.OriginalShape().IsSameAndOriented(aProfile));
 
         FillingSection aLaw = aSec.WithIsLaw(true);
         Assert.True(aLaw.IsLaw);
@@ -400,7 +400,7 @@ public class BRepFill_LawsTests
         Assert.True(aSec.IsPunctual);
         Wire W = aSec.Wire();
         Assert.True(W.ClosedFlag);
-        Explorer anExp = new(W, ShapeType.Edge);
+        Explorer anExp = new(W, ShapeKind.Edge);
         Assert.True(Tool.Degenerated(ShapeCasts.Edge(anExp.Current())));
         EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.FailureException>(() => new FillingSection(new MakeFace(new Plane3D(), 0, 1, 0, 1).Face(),
                                                                       aV, false, false));
@@ -429,12 +429,12 @@ public class BRepFill_LawsTests
         Shape aBox = new MakeBox(1, 2, 3).Shape().Moved(new Placement(aT));
         string aBefore = Text(aBox);
         RemoveLocations aRL = new();
-        Assert.Equal(ShapeType.Shape, aRL.RemoveLevel());
+        Assert.Equal(ShapeKind.Shape, aRL.RemoveLevel());
         Assert.True(aRL.Remove(aBox));
         Shape R = aRL.GetResult();
         Assert.True(AllFrozen(R));
         Assert.True(R.Placement.IsIdentity);
-        for (Explorer anExp = new(R, ShapeType.Face); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(R, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             Tool.Surface(ShapeCasts.Face(anExp.Current()), out Placement L);
             Assert.True(L.IsIdentity);
@@ -447,8 +447,8 @@ public class BRepFill_LawsTests
         Assert.Equal(aBefore, Text(aBox));
 
         // levels below the face are the face
-        aRL.SetRemoveLevel(ShapeType.Edge);
-        Assert.Equal(ShapeType.Face, aRL.RemoveLevel());
+        aRL.SetRemoveLevel(ShapeKind.Edge);
+        Assert.Equal(ShapeKind.Face, aRL.RemoveLevel());
         Assert.True(aRL.ModifiedShape(aBox).IsSame(R));
         Assert.True(aRL.GetModifiedShapesMap().Count > 0);
     }

@@ -142,9 +142,9 @@ public class BRepClass3dTests
     {
         Solid aBox = ShapeCasts.Solid(Box10());
         Shell aShell = global::Kerf.Engine.Classification.BRepClass3d.OuterShell(aBox);
-        Assert.False(aShell.IsNull);
+        Assert.False(aShell.IsDefault);
         Assert.True(aShell.IsSame(new Iterator(aBox).Value()));
-        Assert.True(global::Kerf.Engine.Classification.BRepClass3d.OuterShell(new Solid()).IsNull);
+        Assert.True(global::Kerf.Engine.Classification.BRepClass3d.OuterShell(new Solid()).IsDefault);
     }
 
     [Fact]

@@ -28,8 +28,8 @@ internal sealed class LinPnt2dBisec
 
         double xdir = line1.Direction.X;
         double ydir = line1.Direction.Y;
-        double xloc = line1.Location.X;
-        double yloc = line1.Location.Y;
+        double xloc = line1.Origin.X;
+        double yloc = line1.Origin.Y;
         double dist = line1.DistanceTo(point2);
 
         //   if ( dist > gp::Resolution()) {

@@ -23,7 +23,7 @@ public class SmallOntoLargeTests(ITestOutputHelper output)
     }
 
     private static IEnumerable<Shape> Solids(ModelNode node) =>
-        (node.Shape is { } shape ? shape.Explore<Solid>().Select(static s => (Shape)s) : []).Concat(node.Children.SelectMany(Solids));
+        (node.Shape is { } shape ? shape.SubShapes<Solid>().Select(static s => (Shape)s) : []).Concat(node.Children.SelectMany(Solids));
 
     [Theory]
     // 0.4.0 asked 357 and 1,688 points, and then 150 and 473; the volumes are those native OCCT, 0.3.0 and 0.4.0 all gave.
@@ -33,12 +33,12 @@ public class SmallOntoLargeTests(ITestOutputHelper output)
     public void A_small_part_fused_onto_the_door_is_checked_at_few_points(string door, string part, double volume, int most)
     {
         Shape large = Read(door), small = Read(part);
-        Result<Built<Shape>> fused = large.Fuse(small, new BooleanOptions { CheckResult = false });
+        Result<ShapeWithHistory<Shape>> fused = large.Fuse(small, new BooleanOptions { CheckResult = false });
         Assert.True(fused.IsSuccess);
         Assert.Equal(volume, fused.Value.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-6 }), 1e-3);
 
         BooleanVolumes.s_pointsAsked = 0;
-        Assert.Null(BooleanVolumes.Check(BooleanVolumeRule.Fuse, [large], [small], fused.Value.Shape));
+        Assert.Null(BooleanVolumes.Check(BooleanKind.Fuse, [large], [small], fused.Value.Shape));
         int asked = BooleanVolumes.s_pointsAsked;
         output.WriteLine($"{part}: {asked} points asked");
         Assert.True(asked <= most);

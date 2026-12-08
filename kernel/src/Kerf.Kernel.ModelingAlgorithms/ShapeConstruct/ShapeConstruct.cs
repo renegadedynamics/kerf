@@ -225,7 +225,7 @@ internal static partial class ShapeConstruct
             shiftF = shiftF.WithTranslation(extr.Value(uf, 0), extr.Value(uf, vf));
             shiftL = shiftL.WithTranslation(extr.Value(uf, 0), extr.Value(uf, vl));
 
-            int nbPoles = bspl.PoleCount;
+            int nbPoles = bspl.ControlPointCount;
             NCollection_Array1<Point3D> poles = bspl.InternalPoles();
             NCollection_Array1<double> weights = bspl.InternalWeightsArray();
             NCollection_Array1<double> knots = bspl.InternalKnots();
@@ -428,7 +428,7 @@ internal static partial class ShapeConstruct
             // the documentation. No caller in OCCT reads it.
             return (i <= edges.Length());
         }
-        catch (Exception caught) when (Refusal.IsFailure(caught) && (!edge.IsNull && !WorkingOverlay.IsReadOnly(edge.TShape()!)))
+        catch (Exception caught) when (Refusal.IsFailure(caught) && (!edge.IsDefault && !WorkingOverlay.IsReadOnly(edge.TShape()!)))
         {
             // Kerf: a frozen edge's exception goes through (decision 423's pattern)
         }
@@ -574,10 +574,10 @@ internal static partial class ShapeConstruct
 
         // regression on file 866026_M-f276-f311.brep bug OCC482
         Point3D pp11 = bsplc1.Pole(1);
-        Point3D pp12 = bsplc1.Pole(bsplc1.PoleCount);
+        Point3D pp12 = bsplc1.Pole(bsplc1.ControlPointCount);
 
         Point3D pp21 = bsplc2.Pole(1);
-        Point3D pp22 = bsplc2.Pole(bsplc2.PoleCount);
+        Point3D pp22 = bsplc2.Pole(bsplc2.ControlPointCount);
 
         GetReversedParameters(pp11, pp12, pp21, pp22, out isRev1, out isRev2);
 
@@ -590,8 +590,8 @@ internal static partial class ShapeConstruct
             bsplc2.Reverse();
         }
 
-        Point3D pmid = new(0.5 * (bsplc1.Pole(bsplc1.PoleCount).XYZ() + bsplc2.Pole(1).XYZ()));
-        bsplc1.SetPole(bsplc1.PoleCount, pmid);
+        Point3D pmid = new(0.5 * (bsplc1.Pole(bsplc1.ControlPointCount).XYZ() + bsplc2.Pole(1).XYZ()));
+        bsplc1.SetPole(bsplc1.ControlPointCount, pmid);
         bsplc2.SetPole(1, pmid);
         CompCurveToBSplineCurve connect3d = new(bsplc1);
         if (!connect3d.Add(bsplc2, global::Kerf.Engine.Foundation.Precision.Confusion(), after, false))
@@ -648,10 +648,10 @@ internal static partial class ShapeConstruct
         SegmentCurve(bsplc22d, first2, last2);
         // gka protection against crossing seem on second face
         Point2D pp112d = new(bsplc12d.Pole(1).XY());
-        Point2D pp122d = new(bsplc12d.Pole(bsplc12d.PoleCount).XY());
+        Point2D pp122d = new(bsplc12d.Pole(bsplc12d.ControlPointCount).XY());
 
         Point2D pp212d = new(bsplc22d.Pole(1).XY());
-        Point2D pp222d = new(bsplc22d.Pole(bsplc22d.PoleCount).XY());
+        Point2D pp222d = new(bsplc22d.Pole(bsplc22d.ControlPointCount).XY());
 
         GetReversedParameters(pp112d, pp122d, pp212d, pp222d, out isRev1, out isRev2);
 
@@ -683,8 +683,8 @@ internal static partial class ShapeConstruct
             }
         }
         //-------------------------------------------------------
-        Point2D pmid1 = new(0.5 * (bsplc12d.Pole(bsplc12d.PoleCount).XY() + bsplc22d.Pole(1).XY()));
-        bsplc12d.SetPole(bsplc12d.PoleCount, pmid1);
+        Point2D pmid1 = new(0.5 * (bsplc12d.Pole(bsplc12d.ControlPointCount).XY() + bsplc22d.Pole(1).XY()));
+        bsplc12d.SetPole(bsplc12d.ControlPointCount, pmid1);
         bsplc22d.SetPole(1, pmid1);
 
         // abv 01 Sep 99: Geom2dConvert ALWAYS performs reparametrisation of the
@@ -719,7 +719,7 @@ internal static partial class ShapeConstruct
     public static Edge PCurvesJoined(NCollection_HSequence<Shape> edges, in Face face,
                                             in Edge edge, out bool isDone)
     {
-        if (edge.IsNull)
+        if (edge.IsDefault)
         {
             isDone = false;
             return edge;

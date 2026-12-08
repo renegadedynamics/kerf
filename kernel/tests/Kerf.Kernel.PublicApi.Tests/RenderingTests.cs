@@ -27,7 +27,7 @@ public class RenderingTests
         {
             for (int x = 0; x < image.Width; x++)
             {
-                count += IsBackground(image.GetPixel(x, y)) ? 0 : 1;
+                count += IsBackground(image.PixelAt(x, y)) ? 0 : 1;
             }
         }
 
@@ -41,20 +41,20 @@ public class RenderingTests
         Assert.Equal((200, 150), (image.Width, image.Height));
         foreach ((int x, int y) in new[] { (0, 0), (199, 0), (0, 149), (199, 149) })
         {
-            Assert.True(IsBackground(image.GetPixel(x, y)));
+            Assert.True(IsBackground(image.PixelAt(x, y)));
         }
 
         // The top faces the eye: ambient 0.3, and the lights' 0.65 and 0.2 times their directions' Z (0.83771 and
         // 0.67828): 0.98017 of light grey's 0.8, so 0.78413 or 200 of 255
-        (byte r, byte g, byte b, byte a) = image.GetPixel(100, 75);
+        (byte r, byte g, byte b, byte a) = image.PixelAt(100, 75);
         Assert.InRange(r, 199, 201);
         Assert.Equal(r, g);
         Assert.Equal(r, b);
         Assert.Equal(255, a);
         // 67.5 × 135 pixels; the pixels whose centres are in it, 68 × 136
         Assert.Equal(68 * 136, Coverage(image), 68 * 136 * 0.01);
-        Assert.True(IsBackground(image.GetPixel(65, 75)));
-        Assert.False(IsBackground(image.GetPixel(66, 75)));
+        Assert.True(IsBackground(image.PixelAt(65, 75)));
+        Assert.False(IsBackground(image.PixelAt(66, 75)));
     }
 
     [Fact]
@@ -62,12 +62,12 @@ public class RenderingTests
     {
         RgbaImage plain = Fixtures.Box().Render(Camera.Top, Small).Value;
         RgbaImage edged = Fixtures.Box().Render(Camera.Top, Small with { Edges = EdgeDisplay.Feature }).Value;
-        Assert.InRange(edged.GetPixel(66, 75).R, 24, 27); // the left edge, at 66.25, in the edge colour (0.1)
-        Assert.Equal(plain.GetPixel(100, 75), edged.GetPixel(100, 75));
+        Assert.InRange(edged.PixelAt(66, 75).R, 24, 27); // the left edge, at 66.25, in the edge colour (0.1)
+        Assert.Equal(plain.PixelAt(100, 75), edged.PixelAt(100, 75));
 
         // A cylinder's seam is drawn only when all edges are
         Solid cylinder = Fixtures.Cylinder();
-        int Dark(RgbaImage image) => Enumerable.Range(0, image.Height).Sum(y => Enumerable.Range(0, image.Width).Count(x => image.GetPixel(x, y).R is >= 24 and <= 27));
+        int Dark(RgbaImage image) => Enumerable.Range(0, image.Height).Sum(y => Enumerable.Range(0, image.Width).Count(x => image.PixelAt(x, y).R is >= 24 and <= 27));
         int feature = Dark(cylinder.Render(Camera.Isometric, Small with { Edges = EdgeDisplay.Feature }).Value);
         int all = Dark(cylinder.Render(Camera.Isometric, Small with { Edges = EdgeDisplay.All }).Value);
         Assert.True(feature > 300, $"{feature}");
@@ -81,7 +81,7 @@ public class RenderingTests
         ShapeMesh mesh = box.Mesh().Value;
         Face top = box.AllFaces().Single(f => f.AllVertices().All(v => v.Point.Z == 30));
         var item = new SceneItem(mesh).WithFaceColor(top, new Color(1, 0, 0));
-        (byte r, byte g, byte b, _) = Renderer.Render(new Scene(item), Camera.Top, Small).Value.GetPixel(100, 75);
+        (byte r, byte g, byte b, _) = Renderer.Render(new Scene(item), Camera.Top, Small).Value.PixelAt(100, 75);
         Assert.InRange(r, 240, 255);
         Assert.Equal(0, g);
         Assert.Equal(0, b);
@@ -98,7 +98,7 @@ public class RenderingTests
         foreach (Scene scene in new[] { new Scene(grey, blue), new Scene(blue, grey) })
         {
             RgbaImage image = Renderer.Render(scene, Camera.Top, Small).Value;
-            (byte r, _, byte b, _) = image.GetPixel(100, 75);
+            (byte r, _, byte b, _) = image.PixelAt(100, 75);
             Assert.Equal(0, r);
             Assert.True(b > 200);
         }
@@ -106,15 +106,15 @@ public class RenderingTests
         // Moved below the box, the plate is hidden
         RgbaImage below = Renderer.Render(new Scene(grey, blue with { Transform = Transform3D.Translation(new Vector3D(0, 0, -45)) }), Camera.Top,
                                           Small).Value;
-        Assert.InRange(below.GetPixel(100, 75).R, 199, 201);
+        Assert.InRange(below.PixelAt(100, 75).R, 199, 201);
     }
 
     [Fact]
     public void The_background_can_be_transparent()
     {
         RgbaImage image = Fixtures.Box().Render(Camera.Isometric, RenderOptions.Default with { Background = new Color(1, 1, 1, 0) }).Value;
-        Assert.Equal(0, image.GetPixel(0, 0).A);
-        Assert.Equal(255, image.GetPixel(400, 300).A);
+        Assert.Equal(0, image.PixelAt(0, 0).A);
+        Assert.Equal(255, image.PixelAt(400, 300).A);
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public class RenderingTests
         RgbaImage perspective = box.Render(orthographic with { Projection = Projection.Perspective }, Small with { Scale = 4 }).Value;
         // At 4 pixels a unit both are centred on the target; in perspective, the top (nearer than the target) is larger
         Assert.True(Coverage(perspective) > 1.3 * Coverage(flat), $"{Coverage(perspective)} > {Coverage(flat)}");
-        Assert.InRange(perspective.GetPixel(100, 75).R, 199, 201);
+        Assert.InRange(perspective.PixelAt(100, 75).R, 199, 201);
     }
 
     [Fact]
@@ -177,9 +177,9 @@ public class RenderingTests
         Assert.Equal(2, scene.Items.Length);
         Assert.Equal(new Color(0, 0.5, 0), scene.Items[0].Color);
         Assert.Equal(new Color(0.5, 0, 0), scene.Items[1].Color); // inherited
-        Assert.Equal(35, scene.Items[1].Mesh.Positions.ToArray().Where((_, i) => i % 3 == 0).Max(), 1e-4); // placed
+        Assert.Equal(35, scene.Items[1].Mesh.NodePositions.ToArray().Where((_, i) => i % 3 == 0).Max(), 1e-4); // placed
         RgbaImage image = Renderer.Render(scene, Camera.Top, Small).Value;
-        Assert.Contains(Enumerable.Range(0, 200 * 150), i => image.GetPixel(i % 200, i / 200) is { R: > 50, G: 0 });
+        Assert.Contains(Enumerable.Range(0, 200 * 150), i => image.PixelAt(i % 200, i / 200) is { R: > 50, G: 0 });
     }
 
     [Fact]

@@ -67,7 +67,7 @@ internal sealed class BezierCurve2dBounds : Curve2dBounds.ICurve2dEvaluator
         }
 
         Box2d box = new();
-        for (int idx = 1; idx <= curve.PoleCount; ++idx)
+        for (int idx = 1; idx <= curve.ControlPointCount; ++idx)
         {
             box.Add(curve.Pole(idx));
         }

@@ -32,8 +32,8 @@ public class GeomLib_IsPlanarSurfaceOracleTests(ITestOutputHelper output)
     /// <summary>A point of the plane of theAx3 at (a, b), moved off it by theNoise times a random amount.</summary>
     private static Point3D PlanePoint(Oracle theOracle, in CoordinateSystem theAx3, double a, double b, double theNoise)
     {
-        Xyz aP = theAx3.Location.XYZ() + a * theAx3.XDirection.XYZ() + b * theAx3.YDirection.XYZ()
-                    + theNoise * theOracle.Real(-1, 1) * theAx3.Direction.XYZ();
+        Xyz aP = theAx3.Origin.XYZ() + a * theAx3.XDirection.XYZ() + b * theAx3.YDirection.XYZ()
+                    + theNoise * theOracle.Real(-1, 1) * theAx3.ZDirection.XYZ();
         return new Point3D(aP);
     }
 
@@ -166,7 +166,7 @@ public class GeomLib_IsPlanarSurfaceOracleTests(ITestOutputHelper output)
         Xyz aPerp = anAxis.Direction.XYZ() ^ RawDir(theOracle);
         double aTilt = Noises[theOracle.Int(0, Noises.Length - 1)];
         Xyz aRaw = aPerp + aTilt * aPerp.Modulus() * anAxis.Direction.XYZ();
-        Point3D aStart = anAxis.Location;
+        Point3D aStart = anAxis.Origin;
         if (theOracle.Int(0, 2) == 0)
         {
             aStart = new Point3D(aStart.XYZ() + theOracle.Real(-5, 5) * anAxis.Direction.XYZ());
@@ -221,7 +221,7 @@ public class GeomLib_IsPlanarSurfaceOracleTests(ITestOutputHelper output)
                                    : new BSplineCurve3D(aPoles, aWeights, aKnots, aMults, aDeg);
         }
         Xyz anExt = theOracle.Real(-1, 1) * anAx3.XDirection.XYZ() + theOracle.Real(-1, 1) * anAx3.YDirection.XYZ()
-                       + aTilt * anAx3.Direction.XYZ();
+                       + aTilt * anAx3.ZDirection.XYZ();
         if (anExt.Modulus() < 0.1)
         {
             anExt = anAx3.XDirection.XYZ();
@@ -338,9 +338,9 @@ public class GeomLib_IsPlanarSurfaceOracleTests(ITestOutputHelper output)
                     using N.gp_Dir aNDir = aNPos.Direction();
                     using N.gp_Dir aNXDir = aNPos.XDirection();
                     using N.gp_Dir aNYDir = aNPos.YDirection();
-                    CoordinateSystem aPos = aP.Plan().Position;
-                    anOracle.Same(aNLoc, aPos.Location, aWhat + " location");
-                    SameDir(anOracle, aNDir, aPos.Direction, aWhat + " direction");
+                    CoordinateSystem aPos = aP.Plan().CoordinateSystem;
+                    anOracle.Same(aNLoc, aPos.Origin, aWhat + " location");
+                    SameDir(anOracle, aNDir, aPos.ZDirection, aWhat + " direction");
                     SameDir(anOracle, aNXDir, aPos.XDirection, aWhat + " X direction");
                     SameDir(anOracle, aNYDir, aPos.YDirection, aWhat + " Y direction");
                 }

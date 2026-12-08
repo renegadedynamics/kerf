@@ -166,7 +166,7 @@ internal sealed class TranslatePolyLoop : ImportRoot
                     aTool.BindEdge(pp, eb);
                 }
 
-                if (!e.IsNull)
+                if (!e.IsDefault)
                 {
                     b.Add(w, e);
                 }

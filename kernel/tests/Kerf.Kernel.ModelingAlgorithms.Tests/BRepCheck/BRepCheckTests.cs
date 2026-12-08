@@ -8,7 +8,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Healing.Checks.StatusCheck;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -42,7 +42,7 @@ public class BRepCheckTests
     private static List<Shape> Faces(in Shape theShape)
     {
         var aFaces = new List<Shape>();
-        for (var anExp = new Explorer(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aFaces.Add(anExp.Current());
         }
@@ -275,7 +275,7 @@ public class BRepCheckTests
         Assert.Equal(2, aCheck.NbConnectedSet(aSets));
         foreach (Shape aSet in aSets)
         {
-            Assert.Equal(ShapeType.Shell, aSet.Type);
+            Assert.Equal(ShapeKind.Shell, aSet.Type);
             Assert.Equal(6, Faces(aSet).Count);
             Assert.True(aSet.TShape()!.IsFrozen);
             Assert.True(aSet.ClosedFlag);

@@ -25,9 +25,9 @@ public class DrawingSightLineTests
     private static double OffSilhouette(Shape shape, Camera camera, Point2D p)
     {
         Frame3D f = camera.ViewFrame;
-        Point3D at = f.Location + new Vector3D(f.XDirection.X, f.XDirection.Y, f.XDirection.Z) * p.X
+        Point3D at = f.Origin + new Vector3D(f.XDirection.X, f.XDirection.Y, f.XDirection.Z) * p.X
                                 + new Vector3D(f.YDirection.X, f.YDirection.Y, f.YDirection.Z) * p.Y;
-        Vector3D z = new Vector3D(f.Direction.X, f.Direction.Y, f.Direction.Z) * 100;
+        Vector3D z = new Vector3D(f.ZDirection.X, f.ZDirection.Y, f.ZDirection.Z) * 100;
         Edge sight = ShapeFactory.Line(at - z, at + z).Value;
         return shape.Distance(sight).Value.Value;
     }
@@ -92,12 +92,12 @@ public class DrawingSightLineTests
     private static double Depth(Shape edge, Camera camera, Point2D p)
     {
         Frame3D f = camera.ViewFrame;
-        Vector3D z = new(f.Direction.X, f.Direction.Y, f.Direction.Z);
-        Point3D at = f.Location + new Vector3D(f.XDirection.X, f.XDirection.Y, f.XDirection.Z) * p.X
+        Vector3D z = new(f.ZDirection.X, f.ZDirection.Y, f.ZDirection.Z);
+        Point3D at = f.Origin + new Vector3D(f.XDirection.X, f.XDirection.Y, f.XDirection.Z) * p.X
                                 + new Vector3D(f.YDirection.X, f.YDirection.Y, f.YDirection.Z) * p.Y;
         DistanceResult d = edge.Distance(ShapeFactory.Line(at - z * 100, at + z * 100).Value).Value;
         Assert.True(d.Value < 1e-5);
-        return (d.Solutions[0].OnA - at).Dot(z);
+        return (d.Solutions[0].PointOnA - at).Dot(z);
     }
 
     [Fact]
@@ -124,8 +124,8 @@ public class DrawingSightLineTests
             double near = Depth(visible.Source, camera, middle), far = Depth(hidden.Source, camera, middle);
             Assert.True(near - far > 9, $"{near} {far}");
             Frame3D f = camera.ViewFrame;
-            Vector3D z = new(f.Direction.X, f.Direction.Y, f.Direction.Z);
-            Point3D at = f.Location + new Vector3D(f.XDirection.X, f.XDirection.Y, f.XDirection.Z) * middle.X
+            Vector3D z = new(f.ZDirection.X, f.ZDirection.Y, f.ZDirection.Z);
+            Point3D at = f.Origin + new Vector3D(f.XDirection.X, f.XDirection.Y, f.XDirection.Z) * middle.X
                                     + new Vector3D(f.YDirection.X, f.YDirection.Y, f.YDirection.Z) * middle.Y;
             for (int k = 1; k <= 3; k++)
             {
@@ -144,7 +144,7 @@ public class DrawingSightLineTests
         Camera camera = Axes[0];
         Result<LineDrawing> checkedDrawing = face.ProjectLines(camera, Checked);
         Assert.True(checkedDrawing.IsFailure);
-        Assert.Equal(DrawingOperations.VisibilityWrong, checkedDrawing.Error!.Code);
+        Assert.Equal(DrawingDiagnostics.VisibilityWrong, checkedDrawing.Error!.Code);
         Assert.True(checkedDrawing.TryGetInvalid(out LineDrawing? drawing));
 
         // Unchecked (the default) it is the same drawing, a success, as before 19K
@@ -174,7 +174,7 @@ public class DrawingSightLineTests
         Solid plate = Primitives.Box(80, 60, 10, new Frame3D(new Point3D(-40, -30, -5), Direction3D.UnitZ)).Value.Shape;
         Solid hole = Primitives.Cylinder(15, 10, new Frame3D(new Point3D(0, 0, -5), Direction3D.UnitZ)).Value.Shape;
         Shape cut = plate.Cut(hole).Value.Shape;
-        Edge rim = cut.AllEdges().Single(e => e.ToCurve().TryGetCircle(out Circle3D c) && c.Position.Location.Z > 4.9);
+        Edge rim = cut.AllEdges().Single(e => e.ToCurve().TryGetCircle(out Circle3D c) && c.Frame.Origin.Z > 4.9);
         Shape part = cut.Fillet([rim], 2).Value.Shape;
         foreach ((Camera camera, double near, int quarters) in new[] { (Axes[2], 30.0, 1), (Axes[0], 40.0, 2) })
         {
@@ -187,13 +187,13 @@ public class DrawingSightLineTests
             // Each quarter circle's middle (in the plane through the hole's axis, depth 0) has the plate's near face in
             // front of it, 30 or 40 towards the eye, by a sight line cast here
             Frame3D f = camera.ViewFrame;
-            Vector3D z = new(f.Direction.X, f.Direction.Y, f.Direction.Z);
+            Vector3D z = new(f.ZDirection.X, f.ZDirection.Y, f.ZDirection.Z);
             foreach (DrawnEdge e in fillet)
             {
                 Point2D p = e.Curve.Evaluate((e.Curve.FirstParameter + e.Curve.LastParameter) / 2);
-                Point3D at = f.Location + new Vector3D(f.XDirection.X, f.XDirection.Y, f.XDirection.Z) * p.X
+                Point3D at = f.Origin + new Vector3D(f.XDirection.X, f.XDirection.Y, f.XDirection.Z) * p.X
                                         + new Vector3D(f.YDirection.X, f.YDirection.Y, f.YDirection.Z) * p.Y;
-                ImmutableArray<LineHit> hits = part.Intersect(new Line3D(at - z * 100, f.Direction));
+                ImmutableArray<LineHit> hits = part.Intersect(new Line3D(at - z * 100, f.ZDirection));
                 Assert.Contains(hits, h => Math.Abs(new Vector3D(h.Point.X, h.Point.Y, h.Point.Z).Dot(z) - near) < 1e-6);
             }
         }

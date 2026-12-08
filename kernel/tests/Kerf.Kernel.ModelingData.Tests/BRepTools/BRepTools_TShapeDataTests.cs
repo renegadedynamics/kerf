@@ -6,7 +6,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingData.Tests;
 
@@ -21,8 +21,8 @@ public class BRepTools_TShapeDataTests
     private static Solid BoxWithARangedPCurve()
     {
         Solid aBox = TestShapes.Box(1, 2, 3);
-        Face aF = ShapeCasts.Face(new Explorer(aBox, ShapeType.Face).Current());
-        Edge anE = ShapeCasts.Edge(new Explorer(aF, ShapeType.Edge).Current());
+        Face aF = ShapeCasts.Face(new Explorer(aBox, ShapeKind.Face).Current());
+        Edge anE = ShapeCasts.Edge(new Explorer(aF, ShapeKind.Edge).Current());
         var aB = new BrepBuilder();
         Curve2D aPC = Tool.CurveOnSurface(anE, aF, out _, out _)!;
         aB.UpdateEdge(anE, aPC, aF, global::Kerf.Engine.Foundation.Precision.Confusion());
@@ -41,7 +41,7 @@ public class BRepTools_TShapeDataTests
         Assert.False(aCopy.TShape()!.IsFrozen);
         Assert.False(aCopy.IsSame(aBox));
         aSnap.AssertSameValues(ShapeSnapshot.Of(aCopy));
-        for (var anExp = new Explorer(aBox, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Shape aNew = Assert.Single(aH.Modified(anExp.Current()));
             Assert.False(aNew.IsSame(anExp.Current()));
@@ -53,12 +53,12 @@ public class BRepTools_TShapeDataTests
     public void An_unchanged_copy_gives_back_the_original()
     {
         Solid aBox = BoxWithARangedPCurve();
-        Edge anE = ShapeCasts.Edge(new Explorer(aBox, ShapeType.Edge).Current());
+        Edge anE = ShapeCasts.Edge(new Explorer(aBox, ShapeKind.Edge).Current());
         using var anOverlay = WorkingOverlay.Begin(aBox);
         new BrepBuilder().SameRange(anE, false); // written (a working copy), but the value it held
         Assert.Equal(1, anOverlay.WorkingCount);
         Shape aKept = anOverlay.Finish(aBox);
-        Assert.True(aKept.IsEqual(aBox));
+        Assert.True(aKept.IsSameAndOriented(aBox));
         Assert.False(anOverlay.History().HasModified);
     }
 
@@ -66,7 +66,7 @@ public class BRepTools_TShapeDataTests
     public void A_changed_vertex_takes_its_edges_faces_and_parents_with_it()
     {
         Solid aBox = TestShapes.Frozen(TestShapes.Box(1, 1, 1));
-        Vertex aV = ShapeCasts.Vertex(new Explorer(aBox, ShapeType.Vertex).Current());
+        Vertex aV = ShapeCasts.Vertex(new Explorer(aBox, ShapeKind.Vertex).Current());
         Shape aKept;
         History aH;
         using (var anOverlay = WorkingOverlay.Begin(aBox))
@@ -77,7 +77,7 @@ public class BRepTools_TShapeDataTests
         }
         Assert.False(aKept.IsSame(aBox));
         // a corner of the box: its 3 edges and 3 faces change; the other 7 vertices, 9 edges and 3 faces are the box's
-        (int Kept, int Changed) Count(ShapeType theType)
+        (int Kept, int Changed) Count(ShapeKind theType)
         {
             var aMine = new IndexedSet<Shape>(ShapeHasher.Instance);
             var aTheirs = new IndexedSet<Shape>(ShapeHasher.Instance);
@@ -98,9 +98,9 @@ public class BRepTools_TShapeDataTests
             }
             return (aKeptNb, aChangedNb);
         }
-        Assert.Equal((7, 1), Count(ShapeType.Vertex));
-        Assert.Equal((9, 3), Count(ShapeType.Edge));
-        Assert.Equal((3, 3), Count(ShapeType.Face));
+        Assert.Equal((7, 1), Count(ShapeKind.Vertex));
+        Assert.Equal((9, 3), Count(ShapeKind.Edge));
+        Assert.Equal((3, 3), Count(ShapeKind.Face));
         Assert.Equal(1e-3, Tool.Tolerance(ShapeCasts.Vertex(aH.Modified(aV)[0])));
         Assert.Equal(global::Kerf.Engine.Foundation.Precision.Confusion(), Tool.Tolerance(aV));
     }

@@ -35,7 +35,7 @@ public class DistanceAllowanceTests
         };
         DistanceResult result = Measured(a, b);
         Assert.Equal(expected, result.Value, 9);
-        Assert.InRange(result.Allowance, 0, 1e-6);
+        Assert.InRange(result.Uncertainty, 0, 1e-6);
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public class DistanceAllowanceTests
         Assert.Equal(0.2, result.Value, 9);
         // The tolerance, and the edges' proved gaps from their pcurves, which the pair's proof doesn't take in (decision
         // 2949): 1e-8 here, their proofs' sampling
-        Assert.InRange(result.Allowance, 1e-7, 1e-6);
+        Assert.InRange(result.Uncertainty, 1e-7, 1e-6);
     }
 
     [Fact]
@@ -67,6 +67,6 @@ public class DistanceAllowanceTests
         Assert.Equal(0.2, result.Value, 6);
         // What was proved, and the edges' proved gaps from their pcurves (decision 2949): 1.3e-7 here, the offset's
         // approximation
-        Assert.InRange(result.Allowance, 1e-5, 0.2e-3 * (1 + 1e-9) + 2e-7);
+        Assert.InRange(result.Uncertainty, 1e-5, 0.2e-3 * (1 + 1e-9) + 2e-7);
     }
 }

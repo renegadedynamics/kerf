@@ -24,7 +24,7 @@ public class ShapeListTests
 
     static Solid Cylinder(double r, double h) => Solid.MakeCylinder(r, h, new Plane(new Point3D(0, 0, -h / 2)));
 
-    static Shape Pocket() => Box(20, 20, 10) - new Pos(z: 5) * Box(10, 10, 10);
+    static Shape Pocket() => Box(20, 20, 10) - new Translation(z: 5) * Box(10, 10, 10);
 
     [Fact]
     public void SortBy()
@@ -37,7 +37,7 @@ public class ShapeListTests
     public void SortByLambda()
     {
         var c = Solid.MakeCone(2, 1, 2);
-        var flatFaces = c.Faces().Where(GeomType.Plane);
+        var flatFaces = c.Faces().Where(GeometryKind.Plane);
         var sortedFlatFaces = flatFaces.OrderBy(f => f.Area).ToShapeList();
         Check.AlmostEqual(Math.PI * 1, sortedFlatFaces[0].Area, 5);
         Check.AlmostEqual(Math.PI * 4, sortedFlatFaces[^1].Area, 5);
@@ -57,7 +57,7 @@ public class ShapeListTests
     [Fact]
     public void FilterByGeomtype()
     {
-        var nonPlanarFaces = Solid.MakeCylinder(1, 1).Faces().WhereNot(GeomType.Plane);
+        var nonPlanarFaces = Solid.MakeCylinder(1, 1).Faces().WhereNot(GeometryKind.Plane);
         Assert.Single(nonPlanarFaces);
         Check.AlmostEqual(2 * Math.PI, nonPlanarFaces[0].Area, 5);
     }
@@ -102,7 +102,7 @@ public class ShapeListTests
     public void FilterByProperty()
     {
         var box1 = Box(2, 2, 2);
-        var box2 = Box(2, 2, 2).Translate(new Vector3D(1, 1, 1));
+        var box2 = Box(2, 2, 2).Translated(new Vector3D(1, 1, 1));
         Assert.Equal(6, (box1 + box2).Edges().Where(Convexity.Concave).Count);
         Assert.Equal(3, (box1 - box2).Edges().Where(Convexity.Concave).Count);
     }
@@ -158,8 +158,8 @@ public class ShapeListTests
     public void FilterByValueNonNumeric()
     {
         var faces = Cylinder(1, 3).Faces();
-        Assert.Equal(2, faces.WithValue(f => f.GeomType, GeomType.Plane).Count);
-        Assert.Single(faces.WithValue(f => f.GeomType, GeomType.Cylinder));
+        Assert.Equal(2, faces.WithValue(f => f.GeomType, GeometryKind.Plane).Count);
+        Assert.Single(faces.WithValue(f => f.GeomType, GeometryKind.Cylinder));
         var pocket = Pocket();
         var concave = pocket.Edges().WithValue(e => pocket.ConvexityOf(e), Convexity.Concave);
         Assert.Equal(8, concave.Count);
@@ -174,12 +174,12 @@ public class ShapeListTests
         var faces = part.Faces();
         var fillets = faces.WithValue(f => f.Radius, 2);
         Assert.Equal(4, fillets.Count);
-        Assert.All(fillets, f => Assert.Equal(GeomType.Cylinder, f.GeomType));
+        Assert.All(fillets, f => Assert.Equal(GeometryKind.Cylinder, f.GeomType));
         Assert.Single(faces.WithValue(f => f.Radius, 3));
         // A planar face has no radius, so it is never a match and always in the rest
         var rest = faces.WithoutValue(f => f.Radius, 2);
         Assert.Equal(faces.Count - 4, rest.Count);
-        Assert.Equal(rest.Count - 1, rest.Where(GeomType.Plane).Count);
+        Assert.Equal(rest.Count - 1, rest.Where(GeometryKind.Plane).Count);
         Assert.Empty(faces.WithValue(f => f.Radius, (double?)null));
         Assert.Equal(faces, faces.WithoutValue(f => f.Radius, (double?)null));
     }
@@ -204,10 +204,10 @@ public class ShapeListTests
         var edges = Solid.MakeBox(1, 1, 1).Edges().GroupBy(ShapeKey.Length);
         Assert.Equal(12, edges[0].Count);
 
-        var circles = Solid.MakeCone(2, 1, 2).Edges().Where(GeomType.Circle).GroupBy(ShapeKey.Radius);
+        var circles = Solid.MakeCone(2, 1, 2).Edges().Where(GeometryKind.Circle).GroupBy(ShapeKey.Radius);
         Assert.Single(circles[0]);
 
-        var smallest = Solid.MakeCone(2, 1, 2).Edges().Where(GeomType.Circle).GroupBy(ShapeKey.Radius).First();
+        var smallest = Solid.MakeCone(2, 1, 2).Edges().Where(GeometryKind.Circle).GroupBy(ShapeKey.Radius).First();
         Check.AlmostEqual(2 * Math.PI, smallest[0].Length, 5);
 
         var byDistance = Solid.MakeBox(1, 1, 1).Vertices().GroupBy(ShapeKey.Distance);
@@ -232,7 +232,7 @@ public class ShapeListTests
         var solids = new List<Solid>();
         for (int i = -1; i <= 1; i++)
             for (int j = -1; j <= 1; j++)
-                solids.Add(new Pos(10 * i, 10 * j) * Box(1, 1, 1));
+                solids.Add(new Translation(10 * i, 10 * j) * Box(1, 1, 1));
         for (int k = 0; k < 10; k++)
         {
             var angle = 36.0 * k * Math.PI / 180;
@@ -263,7 +263,7 @@ public class ShapeListTests
     public void GroupByProperty()
     {
         var box1 = Box(2, 2, 2);
-        var box2 = Box(2, 2, 2).Translate(new Vector3D(1, 1, 1));
+        var box2 = Box(2, 2, 2).Translated(new Vector3D(1, 1, 1));
         var fused = box1 + box2;
         var g1 = fused.Edges().GroupByValue(e => fused.ConvexityOf(e) == Convexity.Concave);
         Assert.Equal(6, g1.Group(true).Count);
@@ -391,7 +391,7 @@ public class ShapeListTests
     {
         // A moved copy keeps the unmoved container as topo_parent; peers are matched by TShape so the graph is still
         // reachable
-        var movedBox = new Pos(x: 10) * new Part([Box(1, 1, 1)]).SingleSolid();
+        var movedBox = new Translation(x: 10) * new Part([Box(1, 1, 1)]).SingleSolid();
         var edges = movedBox.Edges();
         var edgeGroups = edges.GroupByValue(TopologyUtils.TopoDistanceTo(movedBox, edges[0]));
 

@@ -208,7 +208,7 @@ internal partial class FilletBuilderBase
             else if (cv1.IsOnArc && cv2.IsOnArc)
             {
                 bool sur1 = false, sur2 = false;
-                for (ex.Init(cv1.Arc(), ShapeType.Vertex); ex.More(); ex.Next())
+                for (ex.Init(cv1.Arc(), ShapeKind.Vertex); ex.More(); ex.Next())
                 {
                     if (vtx.IsSame(ex.Current()))
                     {
@@ -216,7 +216,7 @@ internal partial class FilletBuilderBase
                         break;
                     }
                 }
-                for (ex.Init(cv2.Arc(), ShapeType.Vertex); ex.More(); ex.Next())
+                for (ex.Init(cv2.Arc(), ShapeKind.Vertex); ex.More(); ex.Next())
                 {
                     if (vtx.IsSame(ex.Current()))
                     {
@@ -262,7 +262,7 @@ internal partial class FilletBuilderBase
 
             // Does the face at bout contain the Vertex ?
             bool isinface = false;
-            for (ex.Init(fv, ShapeType.Vertex); ex.More(); ex.Next())
+            for (ex.Init(fv, ShapeKind.Vertex); ex.More(); ex.Next())
             {
                 if (ex.Current().IsSame(vtx))
                 {
@@ -289,7 +289,7 @@ internal partial class FilletBuilderBase
                 }
             }
 
-            if (fv.IsNull)
+            if (fv.IsDefault)
             {
                 throw new NotDoneException("OneCorner : face at end not found");
             }
@@ -299,11 +299,11 @@ internal partial class FilletBuilderBase
             fop.Orient(Forward);
 
             // The edge that will be extended is returned.
-            for (it.Initialize(_veMap[vtx]); it.More() && arcprol.IsNull; it.Next())
+            for (it.Initialize(_veMap[vtx]); it.More() && arcprol.IsDefault; it.Next())
             {
                 if (!arcpiv.IsSame(it.Value()))
                 {
-                    for (ex.Init(fv, ShapeType.Edge); ex.More(); ex.Next())
+                    for (ex.Init(fv, ShapeKind.Edge); ex.More(); ex.Next())
                     {
                         if (it.Value().IsSame(ex.Current()))
                         {
@@ -314,12 +314,12 @@ internal partial class FilletBuilderBase
                     }
                 }
             }
-            if (arcprol.IsNull) /*throw new StdFail_NotDone("OneCorner : edge a prolonger non trouve");*/
+            if (arcprol.IsDefault) /*throw new StdFail_NotDone("OneCorner : edge a prolonger non trouve");*/
             {
                 PerformIntersectionAtEnd(index);
                 return;
             }
-            for (ex.Init(fop, ShapeType.Edge); ex.More(); ex.Next())
+            for (ex.Init(fop, ShapeKind.Edge); ex.More(); ex.Next())
             {
                 if (arcprol.IsSame(ex.Current()))
                 {
@@ -553,7 +553,7 @@ internal partial class FilletBuilderBase
         if (iFadArc == 1)
         {
             Explorer exp = new();
-            for (exp.Init(fv.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(fv.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
             {
                 if (exp.Current().IsSame(cv1.Arc()))
                 {
@@ -565,7 +565,7 @@ internal partial class FilletBuilderBase
         else
         {
             Explorer exp = new();
-            for (exp.Init(fv.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(fv.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
             {
                 if (exp.Current().IsSame(cv2.Arc()))
                 {
@@ -760,7 +760,7 @@ internal partial class FilletBuilderBase
                     // modify degenerated edge
                     bool degenExist = false;
                     Edge edeg = new();
-                    Explorer explo = new(fv, ShapeType.Edge);
+                    Explorer explo = new(fv, ShapeKind.Edge);
                     for (; explo.More(); explo.Next())
                     {
                         Edge ecur = ShapeCasts.Edge(explo.Current());
@@ -884,7 +884,7 @@ internal partial class FilletBuilderBase
             int iArcspine = dStr.AddShape(arcspine);
             int iVtx = dStr.AddShape(vtx);
             Orientation oVtx = Forward;
-            for (ex.Init(arcspine.Oriented(Forward), ShapeType.Vertex); ex.More(); ex.Next())
+            for (ex.Init(arcspine.Oriented(Forward), ShapeKind.Vertex); ex.More(); ex.Next())
             {
                 if (vtx.IsSame(ex.Current()))
                 {
@@ -900,7 +900,7 @@ internal partial class FilletBuilderBase
 
             // Now the missing curves are constructed.
             Vertex v2 = new();
-            for (ex.Init(arcprol.Oriented(Forward), ShapeType.Vertex); ex.More(); ex.Next())
+            for (ex.Init(arcprol.Oriented(Forward), ShapeKind.Vertex); ex.More(); ex.Next())
             {
                 if (vtx.IsSame(ex.Current()))
                 {
@@ -1610,7 +1610,7 @@ internal partial class FilletBuilderBase
                 if (!findonf1)
                 {
                     IndexedSet<Shape> mapV = new(ShapeHasher.Instance);
-                    Exploration.MapShapes(edge[0], ShapeType.Vertex, mapV);
+                    Exploration.MapShapes(edge[0], ShapeKind.Vertex, mapV);
                     if (mapV.Count == 2)
                     {
                         if (!mapV[0].IsSame(vtx) && !mapV[1].IsSame(vtx))
@@ -1622,7 +1622,7 @@ internal partial class FilletBuilderBase
                 if (!findonf2)
                 {
                     IndexedSet<Shape> mapV = new(ShapeHasher.Instance);
-                    Exploration.MapShapes(edge[2], ShapeType.Vertex, mapV);
+                    Exploration.MapShapes(edge[2], ShapeKind.Vertex, mapV);
                     if (mapV.Count == 2)
                     {
                         if (!mapV[0].IsSame(vtx) && !mapV[1].IsSame(vtx))
@@ -1751,14 +1751,14 @@ internal partial class FilletBuilderBase
                 trouve = possible1 = possible2 = false;
                 Explorer ex = new();
                 nb = 0;
-                for (ex.Init(cv1.Arc(), ShapeType.Vertex); ex.More(); ex.Next())
+                for (ex.Init(cv1.Arc(), ShapeKind.Vertex); ex.More(); ex.Next())
                 {
                     if (vtx.IsSame(ex.Current()))
                     {
                         possible1 = true;
                     }
                 }
-                for (ex.Init(cv2.Arc(), ShapeType.Vertex); ex.More(); ex.Next())
+                for (ex.Init(cv2.Arc(), ShapeKind.Vertex); ex.More(); ex.Next())
                 {
                     if (vtx.IsSame(ex.Current()))
                     {
@@ -1946,7 +1946,7 @@ internal partial class FilletBuilderBase
                 }
             }
 
-            if (f.IsNull)
+            if (f.IsDefault)
             {
                 throw new NullObjectException("IntersectionAtEnd : Trying to intersect with null face");
             }
@@ -3986,14 +3986,14 @@ internal partial class FilletBuilderBase
             else if (cv1.IsOnArc && cv2.IsOnArc)
             {
                 bool sur2 = false;
-                for (ex.Init(cv1.Arc(), ShapeType.Vertex); ex.More(); ex.Next())
+                for (ex.Init(cv1.Arc(), ShapeKind.Vertex); ex.More(); ex.Next())
                 {
                     if (vtx.IsSame(ex.Current()))
                     {
                         break;
                     }
                 }
-                for (ex.Init(cv2.Arc(), ShapeType.Vertex); ex.More(); ex.Next())
+                for (ex.Init(cv2.Arc(), ShapeKind.Vertex); ex.More(); ex.Next())
                 {
                     if (vtx.IsSame(ex.Current()))
                     {
@@ -4028,7 +4028,7 @@ internal partial class FilletBuilderBase
 
             // does the face at end contain the Vertex ?
             bool isinface = false;
-            for (ex.Init(fv, ShapeType.Vertex); ex.More(); ex.Next())
+            for (ex.Init(fv, ShapeKind.Vertex); ex.More(); ex.Next())
             {
                 if (ex.Current().IsSame(vtx))
                 {
@@ -4055,7 +4055,7 @@ internal partial class FilletBuilderBase
                 }
             }
 
-            if (fv.IsNull)
+            if (fv.IsDefault)
             {
                 throw new NotDoneException("OneCorner : face at end is not found");
             }
@@ -4064,11 +4064,11 @@ internal partial class FilletBuilderBase
             fad.Orient(Forward);
 
             // In the same way the edge to be extended is returned.
-            for (it.Initialize(_veMap[vtx]); it.More() && arcprol.IsNull; it.Next())
+            for (it.Initialize(_veMap[vtx]); it.More() && arcprol.IsDefault; it.Next())
             {
                 if (!arcpiv.IsSame(it.Value()))
                 {
-                    for (ex.Init(fv, ShapeType.Edge); ex.More(); ex.Next())
+                    for (ex.Init(fv, ShapeKind.Edge); ex.More(); ex.Next())
                     {
                         if (it.Value().IsSame(ex.Current()))
                         {
@@ -4081,7 +4081,7 @@ internal partial class FilletBuilderBase
             }
 
             // Guard: Arcprol may be null if the loop above found no matching edge.
-            if (arcprol.IsNull)
+            if (arcprol.IsDefault)
             {
                 throw new NotDoneException("IntersectMoreCorner: edge to be extended is not found");
             }
@@ -4093,7 +4093,7 @@ internal partial class FilletBuilderBase
             // Fop calls the 4th face non-used for the vertex
             ChercheFace(_vfMap[vtx], arcprol, fad, fv, fv, ref fopbis);
             fop.Orient(Forward);
-            for (ex.Init(fopbis, ShapeType.Edge); ex.More(); ex.Next())
+            for (ex.Init(fopbis, ShapeKind.Edge); ex.More(); ex.Next())
             {
                 if (arcprol.IsSame(ex.Current()))
                 {
@@ -4319,7 +4319,7 @@ internal partial class FilletBuilderBase
         if (iFadArc == 1)
         {
             Explorer exp = new();
-            for (exp.Init(fv.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(fv.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
             {
                 if (exp.Current().IsSame(cv1.Arc()))
                 {
@@ -4331,7 +4331,7 @@ internal partial class FilletBuilderBase
         else
         {
             Explorer exp = new();
-            for (exp.Init(fv.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(fv.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
             {
                 if (exp.Current().IsSame(cv2.Arc()))
                 {
@@ -4438,7 +4438,7 @@ internal partial class FilletBuilderBase
             int iVtx = dStr.AddShape(vtx);
             Orientation oVtx2 = Forward;
             Orientation oVtx = Forward;
-            for (ex.Init(arcspine.Oriented(Forward), ShapeType.Vertex); ex.More(); ex.Next())
+            for (ex.Init(arcspine.Oriented(Forward), ShapeKind.Vertex); ex.More(); ex.Next())
             {
                 if (vtx.IsSame(ex.Current()))
                 {
@@ -4470,13 +4470,13 @@ internal partial class FilletBuilderBase
             // Guard: Arcprolbis may be null if myVEMap[Vtx] contained only
             // Arcprol, Arcspine, and Arcpiv (e.g. when topology maps carry stale
             // data from shared TShape pointers after prior operations).
-            if (arcprolbis.IsNull)
+            if (arcprolbis.IsDefault)
             {
                 throw new ConstructionErrorException("IntersectMoreCorner: continuation edge (Arcprolbis) is not found");
             }
 
             // Now the missing curves are constructed.
-            for (ex.Init(arcprolbis.Oriented(Forward), ShapeType.Vertex); ex.More(); ex.Next())
+            for (ex.Init(arcprolbis.Oriented(Forward), ShapeKind.Vertex); ex.More(); ex.Next())
             {
                 if (vtx.IsSame(ex.Current()))
                 {
@@ -4484,7 +4484,7 @@ internal partial class FilletBuilderBase
                     break;
                 }
             }
-            for (ex.Init(arcprol.Oriented(Forward), ShapeType.Vertex); ex.More(); ex.Next())
+            for (ex.Init(arcprol.Oriented(Forward), ShapeKind.Vertex); ex.More(); ex.Next())
             {
                 if (vtx.IsSame(ex.Current()))
                 {
@@ -4512,7 +4512,7 @@ internal partial class FilletBuilderBase
             }
             else
             {
-                for (ex.Init(fop, ShapeType.Edge); ex.More(); ex.Next())
+                for (ex.Init(fop, ShapeKind.Edge); ex.More(); ex.Next())
                 {
                     if (arcprolbis.IsSame(ex.Current()))
                     {
@@ -4896,7 +4896,7 @@ internal static class Builder_C1
         double up1 = 0.0, up2 = 0.0;
         if (ortProj.IsDone)
         {
-            Exploration.MapShapes(ortProj.Projection(), ShapeType.Edge, mapE1);
+            Exploration.MapShapes(ortProj.Projection(), ShapeKind.Edge, mapE1);
             if (mapE1.Count != 0)
             {
                 Shape localShape = mapE1[0];
@@ -5012,7 +5012,7 @@ internal static class Builder_C1
             if (!fcur.IsSame(f1) && !fcur.IsSame(f2) && !fcur.IsSame(f3))
             {
                 IndexedSet<Shape> mapE = new(ShapeHasher.Instance);
-                Exploration.MapShapes(fcur, ShapeType.Edge, mapE);
+                Exploration.MapShapes(fcur, ShapeKind.Edge, mapE);
                 for (ie = 1; ie <= mapE.Count && !trouve; ie++)
                 {
                     Shape localShape = mapE[ie - 1];
@@ -5025,7 +5025,7 @@ internal static class Builder_C1
                 }
             }
         }
-        if (f.IsNull)
+        if (f.IsDefault)
         {
             throw new ConstructionErrorException("Failed to find face.");
         }
@@ -5037,8 +5037,8 @@ internal static class Builder_C1
         Edge ecur1 = new(), ecur2 = new();
         bool trouve = false;
         IndexedSet<Shape> mapE1 = new(ShapeHasher.Instance), mapE2 = new(ShapeHasher.Instance);
-        Exploration.MapShapes(f1, global::Kerf.Topology.ShapeType.Edge, mapE1);
-        Exploration.MapShapes(f2, global::Kerf.Topology.ShapeType.Edge, mapE2);
+        Exploration.MapShapes(f1, global::Kerf.Topology.ShapeKind.Edge, mapE1);
+        Exploration.MapShapes(f2, global::Kerf.Topology.ShapeKind.Edge, mapE2);
         for (i = 1; i <= mapE1.Count && !trouve; i++)
         {
             Shape localShape = mapE1[i - 1];
@@ -5056,7 +5056,7 @@ internal static class Builder_C1
                 }
             }
         }
-        if (edge.IsNull)
+        if (edge.IsDefault)
         {
             throw new ConstructionErrorException("Failed to find edge.");
         }
@@ -5069,7 +5069,7 @@ internal static class Builder_C1
         bool trouve = false;
         bool contain = false;
         IndexedSet<Shape> mapV = new(ShapeHasher.Instance);
-        Exploration.MapShapes(f1, ShapeType.Vertex, mapV);
+        Exploration.MapShapes(f1, ShapeKind.Vertex, mapV);
         for (i = 1; i <= mapV.Count && !trouve; i++)
         {
             Shape localShape = mapV[i - 1];
@@ -5091,7 +5091,7 @@ internal static class Builder_C1
         bool trouve = false;
         bool contain = false;
         IndexedSet<Shape> mapE = new(ShapeHasher.Instance);
-        Exploration.MapShapes(f1, ShapeType.Edge, mapE);
+        Exploration.MapShapes(f1, ShapeKind.Edge, mapE);
         for (i = 1; i <= mapE.Count && !trouve; i++)
         {
             Shape localShape = mapE[i - 1];

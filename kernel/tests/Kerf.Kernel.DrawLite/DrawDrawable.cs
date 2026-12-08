@@ -48,7 +48,7 @@ public sealed class DrawShape(in Shape theShape) : DrawDrawable
 
     public override void Whatis(DrawResult theResult)
     {
-        if (Shape.IsNull)
+        if (Shape.IsDefault)
         {
             return;
         }

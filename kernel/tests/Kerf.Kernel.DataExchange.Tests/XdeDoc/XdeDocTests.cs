@@ -33,16 +33,16 @@ public class XdeDocTests
 
         // the assembly's shape: the compound of its components, made once, frozen
         Shape aCompound = anAssembly.Shape;
-        Assert.Equal(ShapeType.Compound, aCompound.Type);
+        Assert.Equal(ShapeKind.Compound, aCompound.Type);
         Assert.True(aCompound.TShape()!.IsFrozen);
-        Assert.True(aCompound.IsEqual(anAssembly.Shape));
+        Assert.True(aCompound.IsSameAndOriented(anAssembly.Shape));
         Assert.Equal(2, new Iterator(aCompound).More() ? CountChildren(aCompound) : 0);
 
         // With... makes new objects; the old ones keep their values
         DocumentProduct aRenamed = aPart.WithName("C");
         Assert.Equal("B", aPart.Name);
         Assert.Equal("C", aRenamed.Name);
-        Assert.True(aRenamed.Shape.IsEqual(aPart.Shape));
+        Assert.True(aRenamed.Shape.IsSameAndOriented(aPart.Shape));
         Tree aTree2 = aTree.WithRoot(aRenamed.Placed(new Placement()));
         Assert.Single(aTree.Roots);
         Assert.Equal(2, aTree2.Roots.Length);
@@ -70,11 +70,11 @@ public class XdeDocTests
         Assert.Equal(new string?[] { "Asm", "Plate" }, anItems[2].NamePath);
 
         // the root's (1, 2, 3) composed with each component's
-        Xyz aT0 = anItems[0].Location.Transformation.TranslationXyz();
+        Xyz aT0 = anItems[0].Location.Transform.TranslationXyz();
         Assert.Equal(1.0, aT0.X(), 12);
         Assert.Equal(2.0, aT0.Y(), 12);
         Assert.Equal(3.0, aT0.Z(), 12);
-        Xyz aT2 = anItems[2].Location.Transformation.TranslationXyz();
+        Xyz aT2 = anItems[2].Location.Transform.TranslationXyz();
         Assert.Equal(42.0, aT2.Y(), 12);
 
         // the product's colour, overridden by the instance's
@@ -126,7 +126,7 @@ public class XdeDocTests
     {
         DocumentProduct aMeshed = DocumentProduct.Part(MeshedBox(1, 1, 1), "M");
         Shape aBox = Box(2, 2, 2);
-        Shape aFace = new Explorer(aBox, ShapeType.Face).Current();
+        Shape aFace = new Explorer(aBox, ShapeKind.Face).Current();
         DocumentProduct aRaw = DocumentProduct.Part(aBox, "R").WithSubShape(aFace, new Attributes { SurfaceColor = Red });
         var aTree = new Tree([aMeshed.Placed(new Placement()), aRaw.Placed(Translation(5, 0, 0)), aRaw.Placed(Translation(9, 0, 0))]);
 
@@ -140,7 +140,7 @@ public class XdeDocTests
         SubShape aSub = Assert.Single(aNew.SubShapes);
         Assert.Equal(Red, aSub.Attributes.SurfaceColor);
         Assert.NotNull(Tool.Triangulation(ShapeCasts.Face(aSub.Shape), out _));
-        Assert.True(CountShapes(aNew.Shape, ShapeType.Face) == 6);
+        Assert.True(CountShapes(aNew.Shape, ShapeKind.Face) == 6);
         Assert.Null(Tool.Triangulation(ShapeCasts.Face(aFace), out _)); // the input isn't changed
         Assert.Equal(12 * 3, WorldTriangles(aResult).Count);
 
@@ -184,14 +184,14 @@ public class XdeDocTests
         aDoc.UpdateAssemblies();
         Shape aCompound = aDoc.GetShape(anAssembly);
         Assert.Equal(2, CountChildren(aCompound));
-        Assert.True(aDoc.GetShape(aComp1).IsPartner(aBox));
+        Assert.True(aDoc.GetShape(aComp1).SharesGeometryWith(aBox));
 
         // Search: a located shape finds its component; the unlocated one its part; a face a new sub-shape label
         Assert.True(aDoc.Search(aDoc.GetShape(aComp2), out Label aFound));
         Assert.Equal(aComp2, aFound);
         Assert.True(aDoc.Search(aBox, out aFound));
         Assert.Equal(aPart, aFound);
-        Shape aFace = new Explorer(aBox, ShapeType.Face).Current();
+        Shape aFace = new Explorer(aBox, ShapeKind.Face).Current();
         Assert.False(aDoc.Search(aFace, out aFound, true, true, false));
         Assert.True(aDoc.Search(aFace, out Label aSub));
         Assert.Equal("0:1:1:2:1", aSub.Entry());
@@ -323,7 +323,7 @@ public class XdeDocTests
         Assert.Equal("0:1:1:2", aFound.Entry());
         Tree aTree = aDoc3.ToTree();
         Instance aRoot = Assert.Single(aTree.Roots);
-        Assert.Equal(7.0, aRoot.Location.Transformation.TranslationXyz().Z(), 12);
+        Assert.Equal(7.0, aRoot.Location.Transform.TranslationXyz().Z(), 12);
         Assert.False(aRoot.Product.IsAssembly);
     }
 

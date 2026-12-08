@@ -1,3 +1,4 @@
+using Kerf.Exchange;
 using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -49,9 +50,9 @@ public partial class ExchangeTests
     public void NothingToExportSaysSo()
     {
         var error = Exporters3D.ExportStep(default(Compound), new MemoryStream()).Error!;
-        Assert.Equal("exchange.nothing-done", error.Code.Value);
+        Assert.Equal("modeling.nothing-exported", error.Code.Value);
         Assert.Equal("There is nothing to export: the Compound is empty", error.Message);
-        Assert.Equal("exchange.nothing-done", Exporters3D.ExportBrep(default(Compound), new MemoryStream()).Error!.Code.Value);
+        Assert.Equal("modeling.nothing-exported", Exporters3D.ExportBrep(default(Compound), new MemoryStream()).Error!.Code.Value);
     }
 
     [Fact]
@@ -113,7 +114,7 @@ public partial class ExchangeTests
     public void StepHeaderNamesKerf()
     {
         var stream = new MemoryStream();
-        Exporters3D.ExportStep(Block().WithLabel("bracket 'A' – v2"), stream, new StepExportOptions { Timestamp = "2026-11-02T12:00:00" });
+        Exporters3D.ExportStep(Block().WithLabel("bracket 'A' – v2"), stream, new StepWriteOptions { Timestamp = "2026-11-02T12:00:00" });
         var text = Encoding.Latin1.GetString(stream.ToArray());
         var fileName = Regex.Match(text, @"FILE_NAME\((.*?)\);", RegexOptions.Singleline).Groups[1].Value;
         Assert.StartsWith(@"'bracket ''A'' \X2\2013\X0\ v2','2026-11-02T12:00:00',", fileName);
@@ -227,7 +228,7 @@ public partial class ExchangeTests
 
         Assert.False(read.IsSuccess);
         Assert.Equal("exchange.nothing-done", read.Error!.Code.Value);
-        Assert.Equal(global::Kerf.Exchange.Step.NothingDone, read.Error.Code);
+        Assert.Equal(ExchangeDiagnostics.NothingDone, read.Error.Code);
         Assert.StartsWith("Could not import STEP data: Nothing was read: its root for transfer in the STEP data (1 ", read.Error.Message);
         var skipped = Assert.Single(read.Diagnostics, d => !d.IsError);
         Assert.Equal("exchange.entity-skipped", skipped.Code.Value);
@@ -306,7 +307,7 @@ public partial class ExchangeTests
 
         Assert.True(read.IsSuccess);
         var invalid = Assert.Single(read.Diagnostics);
-        Assert.Equal(Kerf.Exchange.Step.InvalidFace, invalid.Code);
+        Assert.Equal(ExchangeDiagnostics.InvalidFace, invalid.Code);
         Assert.Contains("#64", invalid.Message);
         Assert.Empty(Importers.ImportStep(new MemoryStream(Encoding.ASCII.GetBytes(step))).Diagnostics);
     }
@@ -317,7 +318,7 @@ public partial class ExchangeTests
         var stream = new MemoryStream();
         Exporters3D.ExportStep(Block(), stream);
         stream.Position = 0;
-        Assert.Equal("exchange.limit-exceeded", Importers.ImportStep(stream, new ImportOptions { Limits = new ImportLimits(MaxBytes: 1000) }).Error!.Code.Value);
+        Assert.Equal("exchange.limit-exceeded", Importers.ImportStep(stream, new ImportOptions { Limits = new ReadLimits { MaxBytes = 1000 } }).Error!.Code.Value);
     }
 
     [Fact]
@@ -327,40 +328,29 @@ public partial class ExchangeTests
         var stream = new MemoryStream();
         Exporters3D.ExportStep(Block(), stream);
         stream.Position = 0;
-        Assert.Equal("exchange.limit-exceeded", Importers.ImportStep(stream, new ImportOptions { Limits = new ImportLimits(MaxEntities: 50) }).Error!.Code.Value);
+        Assert.Equal("exchange.limit-exceeded", Importers.ImportStep(stream, new ImportOptions { Limits = new ReadLimits { MaxEntities = 50 } }).Error!.Code.Value);
     }
 
     [Fact]
     public void StepPastTheNodeLimitIsRefusedBeforeItsModelIsBuilt()
     {
         // Each placing of a shared part is a node, counted before any is built (the kernel's decision 2888)
-        var part = Kerf.Exchange.ModelNode.Part(Block().AsShape(), "block");
+        var part = Kerf.Exchange.ModelNode.Part(Block().Shape, "block");
         var model = Kerf.Exchange.ModelNode.Assembly([.. Enumerable.Range(0, 5).Select(i =>
             Kerf.Exchange.ModelNode.Assembly([part], $"at {i}", new Kerf.Topology.Placement(Kerf.Geometry.Transform3D.Translation(new Kerf.Geometry.Vector3D(20 * i, 0, 0)))))]);
         var stream = new MemoryStream();
         Assert.True(Kerf.Exchange.Step.Write(model, stream).IsSuccess);
 
-        var read = Importers.ImportStep(new MemoryStream(stream.ToArray()), new ImportOptions { Limits = new ImportLimits(MaxNodes: 11) });
-        var refused = Importers.ImportStep(new MemoryStream(stream.ToArray()), new ImportOptions { Limits = new ImportLimits(MaxNodes: 10) });
+        var read = Importers.ImportStep(new MemoryStream(stream.ToArray()), new ImportOptions { Limits = new ReadLimits { MaxNodes = 11 } });
+        var refused = Importers.ImportStep(new MemoryStream(stream.ToArray()), new ImportOptions { Limits = new ReadLimits { MaxNodes = 10 } });
 
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Equal(5, read.Value.Solids().Count);
         Assert.Equal("exchange.limit-exceeded", refused.Error!.Code.Value);
         // Said as past a limit, naming the limit as this caller sets it (review 1, S5)
         Assert.StartsWith("Could not import STEP data: it is past the import's limits. ", refused.Error.Message, StringComparison.Ordinal);
-        Assert.Contains("(ImportLimits.MaxNodes)", refused.Error.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("ReadLimits", refused.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("(ReadLimits.MaxNodes)", refused.Error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("readable", refused.Error.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void ImportLimitsGiveTheKernelEveryLimit()
-    {
-        var limits = new ImportLimits(1, 2, 3, 4, 5, 6, 7, 8, 9).ToReadLimits();
-        Assert.Equal(new Kerf.Exchange.ReadLimits { MaxBytes = 1, MaxEntities = 2, MaxDepth = 3, MaxTriangles = 4, MaxNodes = 5, MaxExpandedShapes = 6,
-                                                    MaxPlacementItems = 7, MaxWalkSteps = 8, MaxSubShapes = 9 }, limits);
-        // the defaults alike, the BREP read's new limit among them
-        Assert.Equal(Kerf.Exchange.ReadLimits.Default, ImportLimits.Default.ToReadLimits());
     }
 
     // A box whose solid lists its shell `copies` times: each copy is walked again by the read's check of the placements
@@ -387,12 +377,11 @@ public partial class ExchangeTests
         var data = BrepListingTheShell(1_000);
 
         var read = Importers.ImportBrep(new MemoryStream(data));
-        var refused = Importers.ImportBrep(new MemoryStream(data), new ImportOptions { Limits = new ImportLimits(MaxWalkSteps: 10_000) });
+        var refused = Importers.ImportBrep(new MemoryStream(data), new ImportOptions { Limits = new ReadLimits { MaxTraversalSteps = 10_000 } });
 
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Equal("exchange.limit-exceeded", refused.Error!.Code.Value);
-        Assert.Contains("(ImportLimits.MaxWalkSteps)", refused.Error.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("ReadLimits", refused.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("(ReadLimits.MaxTraversalSteps)", refused.Error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -401,11 +390,10 @@ public partial class ExchangeTests
         // The solid lists its shell 1,000 times: 1,000 names in one entry, each built as it is read (the kernel's decision 2687)
         var data = BrepListingTheShell(1_000);
 
-        var refused = Importers.ImportBrep(new MemoryStream(data), new ImportOptions { Limits = new ImportLimits(MaxSubShapes: 500) });
+        var refused = Importers.ImportBrep(new MemoryStream(data), new ImportOptions { Limits = new ReadLimits { MaxSubShapes = 500 } });
 
         Assert.Equal("exchange.limit-exceeded", refused.Error!.Code.Value);
-        Assert.Contains("(ImportLimits.MaxSubShapes)", refused.Error.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("ReadLimits", refused.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("(ReadLimits.MaxSubShapes)", refused.Error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -413,7 +401,7 @@ public partial class ExchangeTests
     {
         var box = new Box(10, 20, 30);
         var inches = new MemoryStream();
-        Exporters3D.ExportStep(box, inches, new StepExportOptions { Unit = Unit.Inch, WritePcurves = false, PrecisionMode = PrecisionMode.Greatest });
+        Exporters3D.ExportStep(box, inches, new StepWriteOptions { FileUnit = LengthUnit.Inch, WriteParametricCurves = false, Uncertainty = StepUncertainty.Greatest });
         var text = Encoding.Latin1.GetString(inches.ToArray());
         Assert.Contains("'INCH'", text);
         Assert.DoesNotContain("PCURVE", text);
@@ -444,7 +432,7 @@ public partial class ExchangeTests
         // with the limit raised past them. Cancelled part-way through, the read stops soon after: the importer gives the
         // kernel its token, which it didn't before (the kernel's decision 2696)
         var data = BrepListingTheShell(200_000);
-        var options = new ImportOptions { Limits = new ImportLimits(MaxWalkSteps: 1_000_000_000) };
+        var options = new ImportOptions { Limits = new ReadLimits { MaxTraversalSteps = 1_000_000_000 } };
         using var cancel = new CancellationTokenSource();
         var time = System.Diagnostics.Stopwatch.StartNew();
         long asked = -1;
@@ -486,7 +474,7 @@ public partial class ExchangeTests
         foreach (var ascii in new[] { false, true })
         {
             var stream = new MemoryStream();
-            Assert.True(Exporters3D.ExportStl(box, stream, new StlExportOptions { Ascii = ascii }).IsSuccess);
+            Assert.True(Exporters3D.ExportStl(box, stream, new StlWriteOptions { Ascii = ascii }).IsSuccess);
             if (ascii)
                 Assert.StartsWith("solid", Encoding.ASCII.GetString(stream.ToArray()));
             else
@@ -513,7 +501,7 @@ public partial class ExchangeTests
         var box = Importers.ImportStl(stream).Value.Bounds();
         Assert.False(box.IsEmpty);
         Check.AlmostEqual(20, box.Size.Y, 6);
-        Check.AlmostEqual(-15, box.Min.Z, 6);
+        Check.AlmostEqual(-15, box.Minimum.Z, 6);
     }
 
     [Fact]
@@ -522,10 +510,10 @@ public partial class ExchangeTests
         var stream = new MemoryStream();
         Exporters3D.ExportStl(new Box(1, 2, 3), stream);
         stream.Position = 0;
-        var face = Importers.ImportStl(stream, Unit.Meter).Value.SingleFace();
+        var face = Importers.ImportStl(stream, LengthUnit.Meter).Value.SingleFace();
         var (min, max) = Extent(face);
         Check.AlmostEqual(3000, max.Z - min.Z, 3);
-        Assert.Throws<ArgumentException>(() => Importers.ImportStl(new MemoryStream(), Unit.Gram));
+        Assert.Throws<ArgumentException>(() => Importers.ImportStl(new MemoryStream(), (LengthUnit)999));
     }
 
     [Fact]
@@ -535,7 +523,7 @@ public partial class ExchangeTests
         Exporters3D.ExportStl(new Sphere(5), stream);
         stream.Position = 0;
         // Past a limit is said as one, as the importers' documentation has it (the kernel's decision 2816)
-        Assert.Equal("exchange.limit-exceeded", Importers.ImportStl(stream, options: new ImportOptions { Limits = new ImportLimits(MaxTriangles: 10) }).Error!.Code.Value);
+        Assert.Equal("exchange.limit-exceeded", Importers.ImportStl(stream, options: new ImportOptions { Limits = new ReadLimits { MaxTriangles = 10 } }).Error!.Code.Value);
         Assert.Equal("exchange.malformed", Importers.ImportStl(new MemoryStream("solid x\nfacet garbage"u8.ToArray())).Error!.Code.Value);
     }
 
@@ -550,7 +538,7 @@ public partial class ExchangeTests
         foreach (var binary in new[] { true, false })
         {
             var stream = new MemoryStream();
-            Assert.True(Exporters3D.ExportGltf(assembly, stream, new GltfExportOptions { Binary = binary }).IsSuccess);
+            Assert.True(Exporters3D.ExportGltf(assembly, stream, new GltfWriteOptions { Binary = binary }).IsSuccess);
             if (binary)
                 Assert.Equal("glTF"u8.ToArray(), stream.ToArray()[..4]);
             else
@@ -589,7 +577,7 @@ public partial class ExchangeTests
     public void ThreeMfHoldsAModel()
     {
         var stream = new MemoryStream();
-        Assert.True(Exporters3D.Export3mf(new Assembly([Block(), new Sphere(3).WithColor(Color.Parse("blue"))]), stream).IsSuccess);
+        Assert.True(Exporters3D.ExportThreeMf(new Assembly([Block(), new Sphere(3).WithColor(Color.Parse("blue"))]), stream).IsSuccess);
         stream.Position = 0;
         var zip = new ZipArchive(stream, ZipArchiveMode.Read);
         using var model = new StreamReader(zip.GetEntry("3D/3dmodel.model")!.Open());

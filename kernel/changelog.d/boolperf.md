@@ -1,4 +1,4 @@
-- **New warning `boolean.made-again-closed`** (`BooleanOperations.MadeAgainClosed`, decision 7703): a Boolean whose first
+- **New warning `boolean.made-again-closed`** (`BooleanDiagnostics.MadeAgainClosed`, decision 7703): a Boolean whose first
   result's faces had gaps in their boundaries inside a vertex's tolerance, which its inputs' hadn't, is made again with its
   crossings held apart, up to four ways, which is slow; the result now says so, with how many gaps and whether that
   closed them. A face crossed almost tangentially is the usual cause. The comparison of the results stays at 1e-8.

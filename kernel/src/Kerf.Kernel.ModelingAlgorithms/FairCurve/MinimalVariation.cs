@@ -435,7 +435,7 @@ internal class MinimalVariation : Batten
                                     - 2 * _poles.Value(_poles.Lower() + 1).XY()
                                     + _poles.Value(_poles.Lower() + 2).XY());
                 _oldCurvature1 = (((double)_degree - 1) / _degree) * (tangente.Normalized() ^ pseudoNormale)
-                                / tangente.SquareMagnitude;
+                                / tangente.MagnitudeSquared;
             }
             else
             {
@@ -458,7 +458,7 @@ internal class MinimalVariation : Batten
                                     - 2 * _poles.Value(_poles.Upper() - 1).XY()
                                     + _poles.Value(_poles.Upper() - 2).XY());
                 _oldCurvature2 = (((double)_degree - 1) / _degree) * (tangente.Normalized() ^ pseudoNormale)
-                                / tangente.SquareMagnitude;
+                                / tangente.MagnitudeSquared;
             }
             else
             {

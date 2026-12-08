@@ -79,7 +79,7 @@ internal partial class FaceFixer
             _toEnter     = false;
             _overlay     = null;
             _ownsOverlay = false;
-            if (!_face.IsNull)
+            if (!_face.IsDefault)
             {
                 _overlay = WorkingOverlay.ForTool(_face, Context(), out _ownsOverlay);
             }
@@ -104,7 +104,7 @@ internal partial class FaceFixer
         }
 
         _result = overlay.Finish(_result, [_face]);
-        if (!_face.IsNull)
+        if (!_face.IsDefault)
         {
             _face = ShapeCasts.Face(overlay.Final(_face));
         }

@@ -29,9 +29,9 @@ public class InexactFitWarningTests
         // The swept surface is OCCT's approximation, kept whatever its error, which the sweep now says where it's past the
         // tolerance asked; this one comes within it, even at 1e-9 (3.7e-10)
         var (profile, spine) = Bend();
-        Result<Built<Shape>> swept = Sweeps.Sweep(profile, spine, new SweepOptions { Tolerance = tolerance });
+        Result<ShapeWithHistory<Shape>> swept = Sweeps.Sweep(profile, spine, new SweepOptions { Tolerance = tolerance });
         Assert.True(swept.IsSuccess, swept.Error?.Message);
-        Assert.DoesNotContain(swept.Diagnostics, d => d.Code == GeometryOperations.ConversionInexact);
+        Assert.DoesNotContain(swept.Diagnostics, d => d.Code == GeometryDiagnostics.ConversionInexact);
     }
 
     [Theory]
@@ -89,10 +89,10 @@ public class InexactFitWarningTests
         // segments, lost its bump silently, at degree 3 and then, past the sampled measure's breaks, at degree 5. Its
         // approximation's deviation is now proved, and the result warns with how far it may be off
         Edge edge = ShapeFactory.FromCurve(Bumped(degree, 0.002, 10, 0.1)).Value;
-        Result<Built<Shape>> healed = Kerf.Healing.HealingOperations.ApproximateBSplines(edge,
+        Result<ShapeWithHistory<Shape>> healed = Kerf.Healing.HealingOperations.ApproximateBSplines(edge,
             new Kerf.Healing.BSplineApproximationOptions { Tolerance3D = 0.01, MaxSegments = 4, MaxDegree = 9, CheckResult = false });
         Assert.True(healed.IsSuccess, healed.Error?.Message);
-        Diagnostic warning = Assert.Single(healed.Diagnostics, d => d.Code == GeometryOperations.ConversionInexact);
+        Diagnostic warning = Assert.Single(healed.Diagnostics, d => d.Code == GeometryDiagnostics.ConversionInexact);
         Assert.True(warning.TryGetValue("largest", out double largest) && largest > 0.05);
     }
 }

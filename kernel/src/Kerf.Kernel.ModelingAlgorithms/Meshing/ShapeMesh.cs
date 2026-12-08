@@ -13,29 +13,37 @@ public sealed record MeshOptions
     public static MeshOptions Default { get; } = new();
 
     /// <summary>The largest distance between the mesh and the surface, in model units (or relative to each edge's
-    /// size with <see cref="Relative"/>).</summary>
-    public double LinearDeflection
+    /// size with <see cref="IsRelative"/>); null (the default) for the caller's default: the kernel's 0.001, or the
+    /// modelling layer's, in proportion to the shape.</summary>
+    public double? LinearDeflection
     {
         get;
-        init => field = value > 0 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The deflection must be more than zero.");
-    } = 1e-3;
+        init => field = value is null or > 0 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The deflection must be more than zero.");
+    }
 
-    /// <summary>The largest angle between neighbouring facets, in radians.</summary>
-    public double AngularDeflection
+    /// <summary>The largest angle between neighbouring facets, in radians; null (the default) for the caller's default:
+    /// the kernel's 0.5, or the modelling layer's 0.2.</summary>
+    public double? AngularDeflection
     {
         get;
-        init => field = value > 0 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The angle must be more than zero.");
-    } = 0.5;
+        init => field = value is null or > 0 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The angle must be more than zero.");
+    }
+
+    /// <summary>The distance the kernel meshes to: <see cref="LinearDeflection"/>, or its default, 0.001.</summary>
+    internal double Linear => LinearDeflection ?? 1e-3;
+
+    /// <summary>The angle the kernel meshes to: <see cref="AngularDeflection"/>, or its default, 0.5.</summary>
+    internal double Angular => AngularDeflection ?? 0.5;
 
     /// <summary>Whether <see cref="LinearDeflection"/> is relative to each edge's size; the faces then take their edges'
     /// largest.</summary>
-    public bool Relative { get; init; }
+    public bool IsRelative { get; init; }
 
     /// <summary>Mesh the edges, then the faces, in parallel: the result is the serial one, bit for bit.</summary>
     public bool Parallel { get; init; } = true;
 
     /// <summary>
-    /// The most triangles the mesh may have, or the operation fails with <see cref="Mesher.TooLarge"/>. The default, 10
+    /// The most triangles the mesh may have, or the operation fails with <see cref="MeshDiagnostics.TooLarge"/>. The default, 10
     /// million, is about 10 GB while meshing, and a part meshed for any real use is a fraction of it (decision 1856).
     /// </summary>
     public long MaxTriangles
@@ -52,7 +60,7 @@ public sealed record MeshOptions
     }
 
     /// <summary>Whether a face's internal vertices become nodes of its mesh.</summary>
-    public bool InternalVertices { get; init; } = true;
+    public bool IncludeInternalVertices { get; init; } = true;
 
     /// <summary>
     /// The linear deflection for edges the mesher leaves without a polygon (edges of no face: wires, a compound's free
@@ -69,11 +77,11 @@ public sealed record MeshOptions
     {
         var parameters = new Engine.Meshing.Tools.ToolParameters
         {
-            Deflection = LinearDeflection,
-            Angle = AngularDeflection,
-            Relative = Relative,
+            Deflection = Linear,
+            Angle = Angular,
+            Relative = IsRelative,
             InParallel = Parallel,
-            InternalVerticesMode = InternalVertices,
+            InternalVerticesMode = IncludeInternalVertices,
             Budget = new Engine.Meshing.Tools.MeshBudget(MaxTriangles),
         };
         if (MinSize > 0)
@@ -98,14 +106,14 @@ public sealed record MeshOptions
 /// </para>
 /// <para>
 /// The triangles are index triples into their own face's nodes, wound counter-clockwise seen from outside (a reversed
-/// face's flipped): add the face's <see cref="FaceMesh.FirstNode"/> to index <see cref="Positions"/>. The buffers are
+/// face's flipped): add the face's <see cref="FaceMesh.FirstNode"/> to index <see cref="NodePositions"/>. The buffers are
 /// shared, read-only slices of a few arrays; the mesh never changes.
 /// </para>
 /// <para>
 /// <b>Points shared by topology</b> (decision 2704): the faces either side of an edge, and every face at a vertex, share
-/// its points. Each node is one of <see cref="Points"/> (<see cref="NodePoints"/>), and nodes of one point hold the same
-/// numbers in <see cref="Positions"/> and <see cref="FaceMesh.GetNodes"/>, so the mesh of a closed solid is closed
-/// whether it is read by the points' indices (<see cref="GetPointTriangles"/>) or by their values (an STL, a viewer
+/// its points. Each node is one of <see cref="PointPositions"/> (<see cref="NodePointIndices"/>), and nodes of one point hold the same
+/// numbers in <see cref="NodePositions"/> and <see cref="FaceMesh.ToNodeArray"/>, so the mesh of a closed solid is closed
+/// whether it is read by the points' indices (<see cref="ToPointTriangleArray"/>) or by their values (an STL, a viewer
 /// joining equal points). Nothing is joined by distance.
 /// </para>
 /// <para>
@@ -138,11 +146,11 @@ public sealed class ShapeMesh
     {
         Shape = shape;
         Options = options;
-        Positions = buffers.Positions;
+        NodePositions = buffers.Positions;
         Normals = buffers.Normals;
         Triangles = buffers.Triangles;
-        EdgePoints = buffers.Points;
-        NodePoints = buffers.NodePoints;
+        EdgePositions = buffers.Points;
+        NodePointIndices = buffers.NodePoints;
         _points = buffers.SharedPoints;
         PointCount = buffers.PointCount;
         _faces = new FaceMesh[faces.Count];
@@ -158,10 +166,10 @@ public sealed class ShapeMesh
         for (int i = 0; i < _edges.Length; i++)
         {
             int point = (int)buffers.EdgePoints[i], points = (int)buffers.EdgePoints[i + 1] - point;
-            _edges[i] = new EdgePolyline(edges[i].As<Edge>(), EdgePoints.Slice(3 * point, 3 * points), (CurveKind)buffers.EdgeTypes[i]);
+            _edges[i] = new EdgePolyline(edges[i].As<Edge>(), EdgePositions.Slice(3 * point, 3 * points), (CurveKind)buffers.EdgeTypes[i]);
         }
 
-        NodeCount = Positions.Length / 3;
+        NodeCount = NodePositions.Length / 3;
         TriangleCount = Triangles.Length / 3;
     }
 
@@ -172,7 +180,7 @@ public sealed class ShapeMesh
     public MeshOptions Options { get; }
 
     /// <summary>Every face's nodes, x, y, z each.</summary>
-    public ReadOnlyMemory<float> Positions { get; }
+    public ReadOnlyMemory<float> NodePositions { get; }
 
     /// <summary>The unit normal at each node, x, y, z each, facing out of the face as oriented in the shape.</summary>
     public ReadOnlyMemory<float> Normals { get; }
@@ -181,16 +189,16 @@ public sealed class ShapeMesh
     public ReadOnlyMemory<int> Triangles { get; }
 
     /// <summary>Every edge's polyline, x, y, z per point.</summary>
-    public ReadOnlyMemory<float> EdgePoints { get; }
+    public ReadOnlyMemory<float> EdgePositions { get; }
 
     /// <summary>
     /// The points the faces' nodes are, each once, x, y, z each (decision 2704): a vertex of the shape is one point, and
     /// so is each node along an edge, whichever faces meet there; the other nodes are each a point of their own.
     /// </summary>
-    public ReadOnlyMemory<float> Points => LazyInitializer.EnsureInitialized(ref _single, () => Single(_points, PointCount));
+    public ReadOnlyMemory<float> PointPositions => LazyInitializer.EnsureInitialized(ref _single, () => Single(_points, PointCount));
 
-    /// <summary>The point of each node of <see cref="Positions"/>, an index into <see cref="Points"/>.</summary>
-    public ReadOnlyMemory<int> NodePoints { get; }
+    /// <summary>The point of each node of <see cref="NodePositions"/>, an index into <see cref="PointPositions"/>.</summary>
+    public ReadOnlyMemory<int> NodePointIndices { get; }
 
     /// <summary>The number of points.</summary>
     public int PointCount { get; }
@@ -209,12 +217,12 @@ public sealed class ShapeMesh
     public int TriangleCount { get; }
 
     /// <summary>
-    /// Every face's triangles, each indexing the whole <see cref="Positions"/> buffer (its face's
+    /// Every face's triangles, each indexing the whole <see cref="NodePositions"/> buffer (its face's
     /// <see cref="FaceMesh.FirstNode"/> added): for a renderer that draws the mesh in one call. Made on each call.
     /// </summary>
-    public Triangle[] GetTriangles()
+    public MeshTriangle[] ToTriangleArray()
     {
-        var triangles = new Triangle[TriangleCount];
+        var triangles = new MeshTriangle[TriangleCount];
         foreach (FaceMesh face in _faces)
         {
             face.CopyTriangles(triangles.AsSpan(face.FirstTriangle, face.TriangleCount), face.FirstNode);
@@ -224,10 +232,10 @@ public sealed class ShapeMesh
     }
 
     /// <summary>
-    /// The points in double precision (<see cref="Points"/> before rounding to single precision), as each node's
-    /// <see cref="FaceMesh.GetNodes"/> gives it. Made on each call.
+    /// The points in double precision (<see cref="PointPositions"/> before rounding to single precision), as each node's
+    /// <see cref="FaceMesh.ToNodeArray"/> gives it. Made on each call.
     /// </summary>
-    public Point3D[] GetPoints()
+    public Point3D[] ToPointArray()
     {
         var points = new Point3D[PointCount];
         for (int i = 0; i < points.Length; i++)
@@ -239,15 +247,15 @@ public sealed class ShapeMesh
     }
 
     /// <summary>
-    /// Every face's triangles on the shared <see cref="Points"/>, in the faces' order, wound counter-clockwise seen from
+    /// Every face's triangles on the shared <see cref="PointPositions"/>, in the faces' order, wound counter-clockwise seen from
     /// outside; a triangle with two corners at one point (at a cone's apex or a sphere's pole, where a degenerate edge's
     /// nodes are one point) is left out, as it has no area. The mesh of a closed solid on these is closed: every edge
     /// between two triangles running opposite ways along it. Made on each call.
     /// </summary>
-    public Triangle[] GetPointTriangles()
+    public MeshTriangle[] ToPointTriangleArray()
     {
-        ReadOnlySpan<int> nodePoints = NodePoints.Span;
-        var triangles = new List<Triangle>(TriangleCount);
+        ReadOnlySpan<int> nodePoints = NodePointIndices.Span;
+        var triangles = new List<MeshTriangle>(TriangleCount);
         foreach (FaceMesh face in _faces)
         {
             ReadOnlySpan<int> indices = face.Triangles.Span;
@@ -257,7 +265,7 @@ public sealed class ShapeMesh
                     c = nodePoints[face.FirstNode + indices[i + 2]];
                 if (a != b && b != c && a != c)
                 {
-                    triangles.Add(new Triangle(a, b, c));
+                    triangles.Add(new MeshTriangle(a, b, c));
                 }
             }
         }
@@ -265,7 +273,7 @@ public sealed class ShapeMesh
         return [.. triangles];
     }
 
-    /// <summary>The edges whose points couldn't be shared between their faces (<see cref="Mesher.PointsUnshared"/>).</summary>
+    /// <summary>The edges whose points couldn't be shared between their faces (<see cref="MeshDiagnostics.PointsUnshared"/>).</summary>
     internal IReadOnlyList<Shape> UnsharedEdges { get; init; } = [];
 
     /// <summary>
@@ -305,20 +313,20 @@ public sealed class ShapeMesh
     /// <summary>The double-precision point of node <paramref name="node"/>.</summary>
     internal Point3D NodePoint(int node)
     {
-        int point = NodePoints.Span[node];
+        int point = NodePointIndices.Span[node];
         return new Point3D(_points[3 * point], _points[3 * point + 1], _points[3 * point + 2]);
     }
 
     /// <summary>
-    /// The mesh as triangles on its points (decision 2812): <see cref="GetPoints"/> in double precision and
-    /// <see cref="GetPointTriangles"/> on them, in the faces' order, wound counter-clockwise seen from outside, those with
+    /// The mesh as triangles on its points (decision 2812): <see cref="ToPointArray"/> in double precision and
+    /// <see cref="ToPointTriangleArray"/> on them, in the faces' order, wound counter-clockwise seen from outside, those with
     /// two corners at one point left out. What every mesh writer writes of it: closed by its points' indices and by their
     /// values where the shape is closed. Null for a mesh with no triangles (a wire's, or a shape none of whose faces could
     /// be meshed). Made on each call.
     /// </summary>
     public TriangleMesh? ToTriangleMesh()
     {
-        Triangle[] triangles = GetPointTriangles();
+        MeshTriangle[] triangles = ToPointTriangleArray();
         if (triangles.Length == 0)
         {
             return null;
@@ -360,7 +368,7 @@ public readonly struct FaceMesh
     /// <summary>The kind of the face's surface.</summary>
     public SurfaceKind Kind { get; }
 
-    /// <summary>The face's first node in <see cref="ShapeMesh.Positions"/> (nodes, not floats).</summary>
+    /// <summary>The face's first node in <see cref="ShapeMesh.NodePositions"/> (nodes, not floats).</summary>
     public int FirstNode { get; }
 
     /// <summary>The number of the face's nodes; zero if it couldn't be meshed.</summary>
@@ -373,7 +381,7 @@ public readonly struct FaceMesh
     public int TriangleCount { get; }
 
     /// <summary>The face's nodes, x, y, z each.</summary>
-    public ReadOnlyMemory<float> Positions => _mesh is null ? default : _mesh.Positions.Slice(3 * FirstNode, 3 * NodeCount);
+    public ReadOnlyMemory<float> NodePositions => _mesh is null ? default : _mesh.NodePositions.Slice(3 * FirstNode, 3 * NodeCount);
 
     /// <summary>The unit normals at the face's nodes, x, y, z each.</summary>
     public ReadOnlyMemory<float> Normals => _mesh is null ? default : _mesh.Normals.Slice(3 * FirstNode, 3 * NodeCount);
@@ -383,19 +391,19 @@ public readonly struct FaceMesh
 
     /// <summary>The face's triangles, indexing its own nodes (from 0), as <see cref="Triangles"/> holds them. Made on
     /// each call.</summary>
-    public Triangle[] GetTriangles()
+    public MeshTriangle[] ToTriangleArray()
     {
-        var triangles = new Triangle[TriangleCount];
+        var triangles = new MeshTriangle[TriangleCount];
         CopyTriangles(triangles, 0);
         return triangles;
     }
 
-    internal void CopyTriangles(Span<Triangle> triangles, int offset)
+    internal void CopyTriangles(Span<MeshTriangle> triangles, int offset)
     {
         ReadOnlySpan<int> indices = Triangles.Span;
         for (int i = 0; i < triangles.Length; i++)
         {
-            triangles[i] = new Triangle(indices[3 * i] + offset, indices[3 * i + 1] + offset, indices[3 * i + 2] + offset);
+            triangles[i] = new MeshTriangle(indices[3 * i] + offset, indices[3 * i + 1] + offset, indices[3 * i + 2] + offset);
         }
     }
 
@@ -403,10 +411,10 @@ public readonly struct FaceMesh
     public double Deflection => EngineTriangulation?.Deflection() ?? 0;
 
     /// <summary>
-    /// The face's nodes in double precision, placed: each its point (<see cref="ShapeMesh.GetPoints"/>), so a node of an
+    /// The face's nodes in double precision, placed: each its point (<see cref="ShapeMesh.ToPointArray"/>), so a node of an
     /// edge or vertex holds the same numbers in every face meeting it (computed on each call).
     /// </summary>
-    public Point3D[] GetNodes()
+    public Point3D[] ToNodeArray()
     {
         if (_mesh is null || NodeCount == 0)
         {
@@ -423,7 +431,7 @@ public readonly struct FaceMesh
     }
 
     /// <summary>The nodes' parameters on the face's surface, or none for a face without them.</summary>
-    public Point2D[] GetSurfaceParameters()
+    public Point2D[] ToSurfaceParameterArray()
     {
         if (EngineTriangulation is not { HasUVNodes: true } triangulation)
         {
@@ -453,7 +461,7 @@ public readonly struct EdgePolyline
     internal EdgePolyline(Edge edge, ReadOnlyMemory<float> points, CurveKind kind)
     {
         Edge = edge;
-        Points = points;
+        Positions = points;
         Kind = kind;
     }
 
@@ -464,10 +472,10 @@ public readonly struct EdgePolyline
     public CurveKind Kind { get; }
 
     /// <summary>The points, x, y, z each.</summary>
-    public ReadOnlyMemory<float> Points { get; }
+    public ReadOnlyMemory<float> Positions { get; }
 
     /// <summary>The number of points.</summary>
-    public int PointCount => Points.Length / 3;
+    public int PointCount => Positions.Length / 3;
 }
 
 /// <summary>A triangle of a <see cref="ShapeMesh"/>: three node indices from 0, wound counter-clockwise seen from outside
@@ -475,4 +483,4 @@ public readonly struct EdgePolyline
 /// <param name="A">The first node.</param>
 /// <param name="B">The second node.</param>
 /// <param name="C">The third node.</param>
-public readonly record struct Triangle(int A, int B, int C);
+public readonly record struct MeshTriangle(int A, int B, int C);

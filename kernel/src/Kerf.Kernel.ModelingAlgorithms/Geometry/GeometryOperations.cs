@@ -21,33 +21,6 @@ namespace Kerf.Geometry;
 /// </summary>
 public static partial class GeometryOperations
 {
-    /// <summary>A curve couldn't be constructed from its data (OCCT's <c>gce_ErrorType</c>): <c>geometry.construction-failed</c>.</summary>
-    public static DiagnosticCode ConstructionFailed { get; } = new("geometry.construction-failed");
-
-    /// <summary>No B-spline passes through the points: <c>geometry.interpolation-failed</c>.</summary>
-    public static DiagnosticCode InterpolationFailed { get; } = new("geometry.interpolation-failed");
-
-    /// <summary>No B-spline fits the points within the options: <c>geometry.approximation-failed</c>.</summary>
-    public static DiagnosticCode ApproximationFailed { get; } = new("geometry.approximation-failed");
-
-    /// <summary>The curves to join don't meet end to end: <c>geometry.not-connected</c>.</summary>
-    public static DiagnosticCode NotConnected { get; } = new("geometry.not-connected");
-
-    /// <summary>The curve couldn't be converted: <c>geometry.conversion-failed</c>.</summary>
-    public static DiagnosticCode ConversionFailed { get; } = new("geometry.conversion-failed");
-
-    /// <summary>
-    /// No approximation of the curve within the tolerance was found, checked densely, even piece by piece:
-    /// <c>geometry.conversion-inexact</c>, with the largest distance found as its value <c>largest</c> and the tolerance
-    /// as <c>tolerance</c>. Also a warning on an operation's result where the engine kept an approximation further off than
-    /// its tolerance with no exact form to fall back on (an offset curve's or surface's B-spline in healing, a loft or a
-    /// sweep), the worst's figures as the same values (decision 2793).
-    /// </summary>
-    public static DiagnosticCode ConversionInexact { get; } = new("geometry.conversion-inexact");
-
-    /// <summary>The intersection couldn't be computed: <c>geometry.intersection-failed</c>.</summary>
-    public static DiagnosticCode IntersectionFailed { get; } = new("geometry.intersection-failed");
-
     // --- Arcs and segments (GC_MakeArcOf…, GC_MakeSegment)
 
     extension(TrimmedCurve3D)
@@ -58,36 +31,36 @@ public static partial class GeometryOperations
 
         /// <summary>The arc of circle from <paramref name="start"/> to <paramref name="end"/>, leaving
         /// <paramref name="start"/> along <paramref name="tangent"/>.</summary>
-        public static Result<TrimmedCurve3D> ArcTangent(Point3D start, Vector3D tangent, Point3D end) =>
+        public static Result<TrimmedCurve3D> ArcFromTangent(Point3D start, Vector3D tangent, Point3D end) =>
             Made(() => new MakeArcOfCircle(start, tangent, end), static m => m.IsDone, static m => m.Status(), static m => m.Value());
 
         /// <summary>The arc of <paramref name="circle"/> between two angles (radians), counter-clockwise about its axis
-        /// unless <paramref name="counterClockwise"/> is false.</summary>
-        public static Result<TrimmedCurve3D> Arc(in Circle3D circle, double startAngle, double endAngle, bool counterClockwise = true)
+        /// unless <paramref name="counterclockwise"/> is false.</summary>
+        public static Result<TrimmedCurve3D> Arc(in Circle3D circle, double startAngle, double endAngle, bool counterclockwise = true)
         {
             Circle3D c = circle;
-            return Made(() => new MakeArcOfCircle(c, startAngle, endAngle, counterClockwise), static m => m.IsDone, static m => m.Status(), static m => m.Value());
+            return Made(() => new MakeArcOfCircle(c, startAngle, endAngle, counterclockwise), static m => m.IsDone, static m => m.Status(), static m => m.Value());
         }
 
         /// <summary>The arc of <paramref name="ellipse"/> between two parameters (radians).</summary>
-        public static Result<TrimmedCurve3D> Arc(in Ellipse3D ellipse, double startAngle, double endAngle, bool counterClockwise = true)
+        public static Result<TrimmedCurve3D> Arc(in Ellipse3D ellipse, double startAngle, double endAngle, bool counterclockwise = true)
         {
             Ellipse3D e = ellipse;
-            return Made(() => new MakeArcOfEllipse(e, startAngle, endAngle, counterClockwise), static m => m.IsDone, static m => m.Status(), static m => m.Value());
+            return Made(() => new MakeArcOfEllipse(e, startAngle, endAngle, counterclockwise), static m => m.IsDone, static m => m.Status(), static m => m.Value());
         }
 
         /// <summary>The arc of <paramref name="hyperbola"/> between two parameters.</summary>
-        public static Result<TrimmedCurve3D> Arc(in Hyperbola3D hyperbola, double start, double end, bool counterClockwise = true)
+        public static Result<TrimmedCurve3D> Arc(in Hyperbola3D hyperbola, double start, double end, bool counterclockwise = true)
         {
             Hyperbola3D h = hyperbola;
-            return Made(() => new MakeArcOfHyperbola(h, start, end, counterClockwise), static m => m.IsDone, static m => m.Status(), static m => m.Value());
+            return Made(() => new MakeArcOfHyperbola(h, start, end, counterclockwise), static m => m.IsDone, static m => m.Status(), static m => m.Value());
         }
 
         /// <summary>The arc of <paramref name="parabola"/> between two parameters.</summary>
-        public static Result<TrimmedCurve3D> Arc(in Parabola3D parabola, double start, double end, bool counterClockwise = true)
+        public static Result<TrimmedCurve3D> Arc(in Parabola3D parabola, double start, double end, bool counterclockwise = true)
         {
             Parabola3D p = parabola;
-            return Made(() => new MakeArcOfParabola(p, start, end, counterClockwise), static m => m.IsDone, static m => m.Status(), static m => m.Value());
+            return Made(() => new MakeArcOfParabola(p, start, end, counterclockwise), static m => m.IsDone, static m => m.Status(), static m => m.Value());
         }
 
         /// <summary>The straight segment from <paramref name="start"/> to <paramref name="end"/>.</summary>
@@ -122,7 +95,7 @@ public static partial class GeometryOperations
             }
 
             var poles = new NCollection_HArray1<Point3D>(GeometryArrays.Of(points));
-            return Guarded(InterpolationFailed, () =>
+            return Guarded(GeometryDiagnostics.InterpolationFailed, () =>
             {
                 ApiInterpolate interpolate;
                 try
@@ -133,7 +106,7 @@ public static partial class GeometryOperations
                 }
                 catch (Exception caught) when (Refusal.Of(caught) is ConstructionErrorException)
                 {
-                    return Result<BSplineCurve3D>.Failure(Diagnostic.Error(InterpolationFailed,
+                    return Result<BSplineCurve3D>.Failure(Diagnostic.Error(GeometryDiagnostics.InterpolationFailed,
                         "Two points coincide (within the tolerance), so no curve passes through them in turn."));
                 }
 
@@ -143,7 +116,7 @@ public static partial class GeometryOperations
                     var flags = new NCollection_HArray1<bool>(1, count, true);
                     for (int i = 0; i < count; i++)
                     {
-                        flags.SetValue(i + 1, tangents[i].SquareMagnitude > 0);
+                        flags.SetValue(i + 1, tangents[i].MagnitudeSquared > 0);
                     }
                     interpolate.Load(GeometryArrays.Of(tangents.AsSpan()), flags, options.ScaleTangents);
                 }
@@ -155,7 +128,7 @@ public static partial class GeometryOperations
                 interpolate.Perform();
                 return interpolate.IsDone
                     ? interpolate.Curve()
-                    : Result<BSplineCurve3D>.Failure(Diagnostic.Error(InterpolationFailed, "No B-spline passes through the points with these tangents and parameters."));
+                    : Result<BSplineCurve3D>.Failure(Diagnostic.Error(GeometryDiagnostics.InterpolationFailed, "No B-spline passes through the points with these tangents and parameters."));
             });
         }
 
@@ -170,20 +143,20 @@ public static partial class GeometryOperations
             }
             CheckDegrees(options);
             NCollection_Array1<Point3D> array = GeometryArrays.Of(points);
-            return Guarded(ApproximationFailed, () =>
+            return Guarded(GeometryDiagnostics.ApproximationFailed, () =>
             {
                 var fit = options.Smoothing is var (length, curvature, torsion)
                     ? new PointsToBSpline(array, length, curvature, torsion, options.MaxDegree, options.Continuity, options.Tolerance)
                     : new PointsToBSpline(array, options.Parametrization, options.MinDegree, options.MaxDegree, options.Continuity, options.Tolerance);
                 return fit.IsDone
                     ? fit.Curve()
-                    : Result<BSplineCurve3D>.Failure(Diagnostic.Error(ApproximationFailed, $"No B-spline of degree {options.MinDegree} to {options.MaxDegree} fits the points within {options.Tolerance}."));
+                    : Result<BSplineCurve3D>.Failure(Diagnostic.Error(GeometryDiagnostics.ApproximationFailed, $"No B-spline of degree {options.MinDegree} to {options.MaxDegree} fits the points within {options.Tolerance}."));
             });
         }
 
         /// <summary>One B-spline joining <paramref name="curves"/> end to end, in order (each may be reversed to fit).</summary>
         /// <exception cref="ArgumentException">No curves, or a null among them.</exception>
-        public static Result<BSplineCurve3D> Join(IEnumerable<BoundedCurve3D> curves, double tolerance = Tolerances.Confusion)
+        public static Result<BSplineCurve3D> Join(IEnumerable<BoundedCurve3D> curves, double tolerance = Tolerances.Linear)
         {
             KernelArgumentNullException.ThrowIfNull(curves);
             BoundedCurve3D[] list = [.. curves];
@@ -191,20 +164,20 @@ public static partial class GeometryOperations
             {
                 throw new KernelArgumentException("Join needs at least one curve, and no nulls.", nameof(curves));
             }
-            return Guarded(ConversionFailed, () =>
+            return Guarded(GeometryDiagnostics.ConversionFailed, () =>
             {
                 var join = new CompCurveToBSplineCurve(list[0]);
                 for (int i = 1; i < list.Length; i++)
                 {
                     if (!join.Add(list[i], tolerance))
                     {
-                        return Result<BSplineCurve3D>.Failure(Diagnostic.Error(NotConnected,
+                        return Result<BSplineCurve3D>.Failure(Diagnostic.Error(GeometryDiagnostics.NotConnected,
                             $"Curve {i} doesn't meet the curves before it within {tolerance}."));
                     }
                 }
                 return join.BSplineCurve() is { } joined
                     ? joined
-                    : Result<BSplineCurve3D>.Failure(Diagnostic.Error(ConversionFailed, "The curves couldn't be joined."));
+                    : Result<BSplineCurve3D>.Failure(Diagnostic.Error(GeometryDiagnostics.ConversionFailed, "The curves couldn't be joined."));
             });
         }
     }
@@ -222,14 +195,14 @@ public static partial class GeometryOperations
             }
             CheckDegrees(options);
             NCollection_Array2<Point3D> array = GeometryArrays.Of(points);
-            return Guarded(ApproximationFailed, () =>
+            return Guarded(GeometryDiagnostics.ApproximationFailed, () =>
             {
                 var fit = options.Smoothing is var (length, curvature, torsion)
                     ? new PointsToBSplineSurface(array, length, curvature, torsion, options.MaxDegree, options.Continuity, options.Tolerance)
                     : new PointsToBSplineSurface(array, options.Parametrization, options.MinDegree, options.MaxDegree, options.Continuity, options.Tolerance);
                 return fit.IsDone
                     ? fit.Surface()
-                    : Result<BSplineSurface>.Failure(Diagnostic.Error(ApproximationFailed, $"No B-spline surface of degree {options.MinDegree} to {options.MaxDegree} fits the points within {options.Tolerance}."));
+                    : Result<BSplineSurface>.Failure(Diagnostic.Error(GeometryDiagnostics.ApproximationFailed, $"No B-spline surface of degree {options.MinDegree} to {options.MaxDegree} fits the points within {options.Tolerance}."));
             });
         }
     }
@@ -282,14 +255,14 @@ public static partial class GeometryOperations
         /// nothing), the curve is approximated piece by piece, between its own breaks of continuity and then halves of
         /// those, and the pieces joined, each as smooth to the next as the approximation's continuity, or the curve
         /// itself at that point, allows. Where even that doesn't come within the tolerance, the conversion fails with
-        /// <see cref="ConversionInexact"/>, never returning a curve further off than asked.
+        /// <see cref="GeometryDiagnostics.ConversionInexact"/>, never returning a curve further off than asked.
         /// </remarks>
         public Result<BSplineCurve3D> ToBSpline(ConversionOptions? options = null)
         {
             KernelArgumentNullException.ThrowIfNull(curve);
             options ??= ConversionOptions.Default;
             Curve3D source = curve;
-            return Guarded(ConversionFailed, () =>
+            return Guarded(GeometryDiagnostics.ConversionFailed, () =>
             {
                 if (!options.ForceApproximation)
                 {
@@ -320,7 +293,7 @@ public static partial class GeometryOperations
                 }
                 if (source.Range.IsInfinite)
                 {
-                    return Result<BSplineCurve3D>.Failure(Diagnostic.Error(ConversionFailed, "An unbounded curve can't be converted to a B-spline."));
+                    return Result<BSplineCurve3D>.Failure(Diagnostic.Error(GeometryDiagnostics.ConversionFailed, "An unbounded curve can't be converted to a B-spline."));
                 }
                 return CheckedApproximation.Of(source, options);
             });
@@ -332,9 +305,9 @@ public static partial class GeometryOperations
             KernelArgumentNullException.ThrowIfNull(curve);
             Plane3D p = plane;
             Curve3D source = curve;
-            return Guarded(ConversionFailed, () => Projections.To2d(source, p) is { } flat
+            return Guarded(GeometryDiagnostics.ConversionFailed, () => Projections.To2d(source, p) is { } flat
                 ? flat
-                : Result<Curve2D>.Failure(Diagnostic.Error(ConversionFailed, "The curve can't be expressed in the plane's coordinates.")));
+                : Result<Curve2D>.Failure(Diagnostic.Error(GeometryDiagnostics.ConversionFailed, "The curve can't be expressed in the plane's coordinates.")));
         }
 
         /// <summary>The points of the curve nearest to <paramref name="point"/> (the extrema of the distance), nearest
@@ -367,12 +340,12 @@ public static partial class GeometryOperations
             KernelArgumentNullException.ThrowIfNull(curve);
             KernelArgumentNullException.ThrowIfNull(surface);
             Curve3D source = curve;
-            return Guarded(IntersectionFailed, () =>
+            return Guarded(GeometryDiagnostics.IntersectionFailed, () =>
             {
                 var intersection = new CurveSurfaceIntersection(source, surface);
                 if (!intersection.IsDone)
                 {
-                    return Result<ImmutableArray<CurveSurfaceHit>>.Failure(Diagnostic.Error(IntersectionFailed, "The curve's intersection with the surface couldn't be computed."));
+                    return Result<ImmutableArray<CurveSurfaceHit>>.Failure(Diagnostic.Error(GeometryDiagnostics.IntersectionFailed, "The curve's intersection with the surface couldn't be computed."));
                 }
                 var hits = ImmutableArray.CreateBuilder<CurveSurfaceHit>(intersection.PointCount);
                 for (int i = 1; i <= intersection.PointCount; i++)
@@ -381,7 +354,7 @@ public static partial class GeometryOperations
                     hits.Add(new CurveSurfaceHit(intersection.Point(i), w, u, v));
                 }
                 ImmutableArray<Diagnostic> warnings = intersection.SegmentCount > 0
-                    ? [Diagnostic.Warning(new DiagnosticCode("geometry.curve-in-surface"), $"The curve lies in the surface along {intersection.SegmentCount} stretch(es), which aren't points.")]
+                    ? [Diagnostic.Warning(GeometryDiagnostics.CurveInSurface, $"The curve lies in the surface along {intersection.SegmentCount} stretch(es), which aren't points.")]
                     : [];
                 return Result<ImmutableArray<CurveSurfaceHit>>.Success(hits.MoveToImmutable(), warnings);
             });
@@ -427,7 +400,7 @@ public static partial class GeometryOperations
             KernelArgumentNullException.ThrowIfNull(curve);
             KernelArgumentNullException.ThrowIfNull(other);
             Curve2D first = curve;
-            return Guarded(IntersectionFailed, () =>
+            return Guarded(GeometryDiagnostics.IntersectionFailed, () =>
             {
                 var intersection = new CurveCurveIntersection2D(first, other, tolerance);
                 var hits = ImmutableArray.CreateBuilder<CurveCurveHit2D>(intersection.NbPoints());
@@ -443,7 +416,7 @@ public static partial class GeometryOperations
                     }
                 }
                 ImmutableArray<Diagnostic> warnings = intersection.NbSegments() > 0
-                    ? [Diagnostic.Warning(new DiagnosticCode("geometry.curves-overlap"), $"The curves overlap along {intersection.NbSegments()} stretch(es), which aren't points.")]
+                    ? [Diagnostic.Warning(GeometryDiagnostics.CurvesOverlap, $"The curves overlap along {intersection.NbSegments()} stretch(es), which aren't points.")]
                     : [];
                 return Result<ImmutableArray<CurveCurveHit2D>>.Success(hits.ToImmutable(), warnings);
             });
@@ -457,7 +430,7 @@ public static partial class GeometryOperations
         {
             KernelArgumentNullException.ThrowIfNull(curve);
             Curve2D source = curve;
-            return Guarded(IntersectionFailed, () =>
+            return Guarded(GeometryDiagnostics.IntersectionFailed, () =>
             {
                 var intersection = new CurveCurveIntersection2D(source, tolerance);
                 var hits = ImmutableArray.CreateBuilder<CurveCurveHit2D>(intersection.NbPoints());
@@ -467,7 +440,7 @@ public static partial class GeometryOperations
                     hits.Add(new CurveCurveHit2D(hit.Value(), hit.ParamOnFirst(), hit.ParamOnSecond()));
                 }
                 ImmutableArray<Diagnostic> warnings = intersection.NbSegments() > 0
-                    ? [Diagnostic.Warning(new DiagnosticCode("geometry.curves-overlap"), $"The curve runs along itself over {intersection.NbSegments()} stretch(es), which aren't points.")]
+                    ? [Diagnostic.Warning(GeometryDiagnostics.CurvesOverlap, $"The curve runs along itself over {intersection.NbSegments()} stretch(es), which aren't points.")]
                     : [];
                 return Result<ImmutableArray<CurveCurveHit2D>>.Success(hits.MoveToImmutable(), warnings);
             });
@@ -510,17 +483,17 @@ public static partial class GeometryOperations
         }
 
         /// <summary>The curves where the two surfaces meet (empty if they don't).</summary>
-        public Result<ImmutableArray<Curve3D>> Intersect(Surface other, double tolerance = Tolerances.Confusion)
+        public Result<ImmutableArray<Curve3D>> Intersect(Surface other, double tolerance = Tolerances.Linear)
         {
             KernelArgumentNullException.ThrowIfNull(surface);
             KernelArgumentNullException.ThrowIfNull(other);
             Surface first = surface;
-            return Guarded(IntersectionFailed, () =>
+            return Guarded(GeometryDiagnostics.IntersectionFailed, () =>
             {
                 var intersection = new SurfaceSurfaceIntersection(first, other, tolerance);
                 if (!intersection.IsDone)
                 {
-                    return Result<ImmutableArray<Curve3D>>.Failure(Diagnostic.Error(IntersectionFailed, "The surfaces' intersection couldn't be computed."));
+                    return Result<ImmutableArray<Curve3D>>.Failure(Diagnostic.Error(GeometryDiagnostics.IntersectionFailed, "The surfaces' intersection couldn't be computed."));
                 }
                 var curves = ImmutableArray.CreateBuilder<Curve3D>(intersection.LineCount);
                 for (int i = 1; i <= intersection.LineCount; i++)
@@ -555,12 +528,12 @@ public static partial class GeometryOperations
     // A GC maker's result, or its status as a diagnostic
     private static Result<TrimmedCurve3D> Made<TMaker>(Func<TMaker> make, Func<TMaker, bool> isDone, Func<TMaker, ErrorType> status,
                                                        Func<TMaker, TrimmedCurve3D> value) =>
-        Guarded(ConstructionFailed, () =>
+        Guarded(GeometryDiagnostics.ConstructionFailed, () =>
         {
             TMaker maker = make();
             return isDone(maker)
                 ? value(maker)
-                : Result<TrimmedCurve3D>.Failure(Diagnostic.Error(ConstructionFailed, Describe(status(maker))));
+                : Result<TrimmedCurve3D>.Failure(Diagnostic.Error(GeometryDiagnostics.ConstructionFailed, Describe(status(maker))));
         });
 
     private static string Describe(ErrorType status) => status switch

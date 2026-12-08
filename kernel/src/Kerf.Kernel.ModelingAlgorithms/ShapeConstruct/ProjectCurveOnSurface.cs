@@ -287,7 +287,7 @@ internal class ProjectCurveOnSurface : Transient
 
         if (plane is not null)
         {
-            Curve3D? projOnPlane = global::Kerf.Engine.Geometry.Projection.GeomProjLib.ProjectOnPlane(c3D, plane, plane.Position.Direction, true);
+            Curve3D? projOnPlane = global::Kerf.Engine.Geometry.Projection.GeomProjLib.ProjectOnPlane(c3D, plane, plane.CoordinateSystem.ZDirection, true);
             CurveAdaptor hc = new(projOnPlane!);
             ProjectedCurve proj = new(_surf.Adaptor3d()!, hc);
 
@@ -318,7 +318,7 @@ internal class ProjectCurveOnSurface : Transient
         for (int j = 0; j < nbCache; ++j)
         {
             (Point3D first, Point2D second) cachePnt = _cache[j];
-            if (cachePnt.first.SquareDistanceTo(point) < aTol2)
+            if (cachePnt.first.DistanceSquaredTo(point) < aTol2)
             {
                 result = aProjector.NextValueOfUV(cachePnt.second, point, aTolWorking, aTol2, aTolWorking);
                 aSavedPointNum = index;
@@ -448,7 +448,7 @@ internal class ProjectCurveOnSurface : Transient
                 Xy curPoint = p2d[0].XY() + vec.XY() * (theParams[i] - theParams[1]);
                 surf.D1(curPoint.X(), curPoint.Y(), out Point3D curP, out Vector3D du, out Vector3D dv);
                 Vector3D normalVec = du ^ dv;
-                if (normalVec.SquareMagnitude < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+                if (normalVec.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                 {
                     // Upstream ec0167b409 (decision 2425): a singular normal needs the general projection. 8.0.1 went
                     // on to judge the line by its points' distances from the first, which a line beside a pole passes
@@ -470,13 +470,13 @@ internal class ProjectCurveOnSurface : Transient
 
         if (!isNormalCheck)
         {
-            double firstPointDist = _surf.Surface()!.Value(p2d[0].X, p2d[0].Y).SquareDistanceTo(points[1]);
+            double firstPointDist = _surf.Surface()!.Value(p2d[0].X, p2d[0].Y).DistanceSquaredTo(points[1]);
             tol2 = Max(tol2, tol2 * 2 * firstPointDist);
             for (i = 2; i < nb; i++)
             {
                 Xy curPoint = p2d[0].XY() + vec.XY() * (theParams[i] - theParams[1]);
                 surf.D0(curPoint.X(), curPoint.Y(), out Point3D curP);
-                double dist1 = curP.SquareDistanceTo(points[i]);
+                double dist1 = curP.DistanceSquaredTo(points[i]);
 
                 if (Math.Abs(firstPointDist - dist1) > tol2)
                 {
@@ -802,7 +802,7 @@ internal class ProjectCurveOnSurface : Transient
                             for (; j < nbCache; ++j)
                             {
                                 (Point3D first, Point2D second) cachePnt = _cache[j];
-                                if (cachePnt.first.SquareDistanceTo(p3d) < _preci * _preci)
+                                if (cachePnt.first.DistanceSquaredTo(p3d) < _preci * _preci)
                                 {
                                     p2d = _surf.NextValueOfUV(cachePnt.second, p3d, _preci, global::Kerf.Engine.Foundation.Precision.Confusion() + gap);
                                     if (pntIndex == 1)
@@ -1350,7 +1350,7 @@ internal class ProjectCurveOnSurface : Transient
             }
 
             Vector2D vec = new(firstPointOfLine, secondPointOfLine);
-            double sqMagnitude = vec.SquareMagnitude;
+            double sqMagnitude = vec.MagnitudeSquared;
             if (sqMagnitude <= 1.0e-32)
             {
                 break;
@@ -1598,7 +1598,7 @@ internal class ProjectCurveOnSurface : Transient
             PointsToBSpline appr = new(points3d, @params, 1, 10, C1, theTolerance2d);
             BSplineCurve3D crv3d = appr.Curve();
 
-            int nbPoles = crv3d.PoleCount;
+            int nbPoles = crv3d.ControlPointCount;
             NCollection_Array1<Point3D> poles3d = crv3d.InternalPoles();
             NCollection_Array1<Point2D> poles2d = new(1, nbPoles);
 
@@ -1643,7 +1643,7 @@ internal class ProjectCurveOnSurface : Transient
         for (int i = firstElem + 1; i <= lastElem; i++)
         {
             Point3D curr = points.Value(i);
-            double curDist2 = prev.SquareDistanceTo(curr);
+            double curDist2 = prev.DistanceSquaredTo(curr);
             if (curDist2 < Constants.Resolution())
             {
                 nbPntDropped++;
@@ -1726,7 +1726,7 @@ internal class ProjectCurveOnSurface : Transient
         for (int i = firstElem + 1; i <= lastElem; i++)
         {
             Point2D curr = points2d.Value(i);
-            double curDist2 = prev.SquareDistanceTo(curr);
+            double curDist2 = prev.DistanceSquaredTo(curr);
             if (curDist2 < Constants.Resolution())
             {
                 nbPntDropped++;
@@ -1918,7 +1918,7 @@ internal class ProjectCurveOnSurface : Transient
                     mp[i] = 0;
                     int k = (i == 0 ? 1 : nbPnt);
 
-                    currd2[i] = points[k].SquareDistanceTo(ext1);
+                    currd2[i] = points[k].DistanceSquaredTo(ext1);
                     if (currd2[i] <= prec * prec && !ptEQext1)
                     {
                         mp[i] = 1;
@@ -1927,7 +1927,7 @@ internal class ProjectCurveOnSurface : Transient
                         continue;
                     }
 
-                    currd2[i] = points[k].SquareDistanceTo(ext2);
+                    currd2[i] = points[k].DistanceSquaredTo(ext2);
                     if (currd2[i] <= prec * prec && !ptEQext2)
                     {
                         mp[i] = 2;
@@ -2158,8 +2158,8 @@ internal class ProjectCurveOnSurface : Transient
         // Builds the cache from the B-spline surface's corner poles (where it is clamped).
         private void BuildCornerCache(BSplineSurface surface)
         {
-            int nbPolesU = surface.UPoleCount;
-            int nbPolesV = surface.VPoleCount;
+            int nbPolesU = surface.UControlPointCount;
+            int nbPolesV = surface.VControlPointCount;
             int degreeU = surface.UDegree;
             int degreeV = surface.VDegree;
 
@@ -2214,7 +2214,7 @@ internal class ProjectCurveOnSurface : Transient
         {
             for (int i = 0; i < _corners3d.Count; ++i)
             {
-                if (_corners3d[i].SquareDistanceTo(point) < tolSq)
+                if (_corners3d[i].DistanceSquaredTo(point) < tolSq)
                 {
                     uv = _corners2d[i];
                     return true;

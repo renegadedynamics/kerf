@@ -63,7 +63,7 @@ public class Geom2d_BSplineCurve_Test
 
         // Verify basic properties are identical
         Assert.Equal(myOriginalCurve.Degree, aCopiedCurve.Degree);
-        Assert.Equal(myOriginalCurve.PoleCount, aCopiedCurve.PoleCount);
+        Assert.Equal(myOriginalCurve.ControlPointCount, aCopiedCurve.ControlPointCount);
         Assert.Equal(myOriginalCurve.KnotCount, aCopiedCurve.KnotCount);
         Assert.Equal(myOriginalCurve.IsPeriodic, aCopiedCurve.IsPeriodic);
         Assert.Equal(myOriginalCurve.IsRational, aCopiedCurve.IsRational);
@@ -75,7 +75,7 @@ public class Geom2d_BSplineCurve_Test
         BSplineCurve2D aCopiedCurve = new BSplineCurve2D(myOriginalCurve);
 
         // Verify all poles are identical
-        for (int i = 1; i <= myOriginalCurve.PoleCount; ++i)
+        for (int i = 1; i <= myOriginalCurve.ControlPointCount; ++i)
         {
             Point2D anOrigPole = myOriginalCurve.Pole(i);
             Point2D aCopyPole = aCopiedCurve.Pole(i);
@@ -107,7 +107,7 @@ public class Geom2d_BSplineCurve_Test
 
         // Verify the copy is functionally identical
         Assert.Equal(myOriginalCurve.Degree, aCopiedCurve.Degree);
-        Assert.Equal(myOriginalCurve.PoleCount, aCopiedCurve.PoleCount);
+        Assert.Equal(myOriginalCurve.ControlPointCount, aCopiedCurve.ControlPointCount);
 
         // Test evaluation at several points
         for (double u = 0.0; u <= 1.0; u += 0.25)
@@ -133,7 +133,7 @@ public class Geom2d_BSplineCurve_Test
         Assert.True(aCopiedRational.IsRational);
 
         // Verify weights are copied correctly
-        for (int i = 1; i <= aRationalCurve.PoleCount; ++i)
+        for (int i = 1; i <= aRationalCurve.ControlPointCount; ++i)
         {
             Assert.Equal(aRationalCurve.Weight(i), aCopiedRational.Weight(i));
         }
@@ -346,7 +346,7 @@ public class Geom2d_BSplineCurve_Test
     public void MovePoint()
     {
         Point2D aTarget = new Point2D(1.5, 0.8);
-        myOriginalCurve.MovePoint(0.5, aTarget, 1, myOriginalCurve.PoleCount, out int aFirst, out int aLast);
+        myOriginalCurve.MovePoint(0.5, aTarget, 1, myOriginalCurve.ControlPointCount, out int aFirst, out int aLast);
         Assert.True(aFirst > 0);
         Point2D aMoved = myOriginalCurve.Value(0.5);
         Assert.True(aMoved.IsEqual(aTarget, 1e-6));
@@ -420,7 +420,7 @@ public class Geom2d_BSplineCurve_Test
         Assert.False(myOriginalCurve.IsRational);
         // The array itself is reached through the internal InternalWeightsArray() (decision 131)
         NCollection_Array1<double> aWeights = myOriginalCurve.InternalWeightsArray();
-        Assert.Equal(myOriginalCurve.PoleCount, aWeights.Length());
+        Assert.Equal(myOriginalCurve.ControlPointCount, aWeights.Length());
         Assert.False(aWeights.IsDeletable());
         for (int i = 1; i <= aWeights.Length(); ++i)
         {

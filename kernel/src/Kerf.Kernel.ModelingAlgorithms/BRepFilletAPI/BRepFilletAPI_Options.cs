@@ -23,7 +23,7 @@ internal struct MakeFilletOptions : IEquatable<MakeFilletOptions>
     /// <summary>OCCT's defaults.</summary>
     public MakeFilletOptions()
     {
-        FShape = global::Kerf.Fillets.FilletShape.Rational;
+        FShape = global::Kerf.Fillets.FilletSurfaceForm.Rational;
         Tang = 1.0e-2;
         Tesp = 1.0e-4;
         T2d = 1.0e-5;
@@ -35,7 +35,7 @@ internal struct MakeFilletOptions : IEquatable<MakeFilletOptions>
     }
 
     /// <summary>The type of fillet surface (the constructor's <c>FShape</c>; ChFi3d_Rational by default).</summary>
-    public global::Kerf.Fillets.FilletShape FShape;
+    public global::Kerf.Fillets.FilletSurfaceForm FShape;
 
     /// <summary><c>SetParams</c>' angular tolerance (1e-2 by default).</summary>
     public double Tang;

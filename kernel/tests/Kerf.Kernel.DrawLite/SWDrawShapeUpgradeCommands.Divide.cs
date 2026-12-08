@@ -46,7 +46,7 @@ internal static partial class SWDrawShapeUpgradeCommands
     /// </summary>
     internal static Shape SameParameterInPlace(DrawInterpreter theDI, in Shape theResult)
     {
-        if (theResult.IsNull)
+        if (theResult.IsDefault)
         {
             return theResult;
         }
@@ -69,7 +69,7 @@ internal static partial class SWDrawShapeUpgradeCommands
 
         // try to read a shape:
         Shape inputShape = theDI.GetShape(a[2]);
-        if (inputShape.IsNull)
+        if (inputShape.IsDefault)
         {
             di.Append("Unknown shape\n");
             return 1;
@@ -124,7 +124,7 @@ internal static partial class SWDrawShapeUpgradeCommands
 
         // try to read a shape:
         Shape inputShape = theDI.GetShape(a[2]);
-        if (inputShape.IsNull)
+        if (inputShape.IsDefault)
         {
             di.Append("Unknown shape\n");
             return 1;
@@ -133,7 +133,7 @@ internal static partial class SWDrawShapeUpgradeCommands
         int c2d = theDI.Atoi(a[3]);
         int c3d = theDI.Atoi(a[4]);
         Shape revsh = Customize.ConvertToRevolution(inputShape);
-        if (revsh.IsNull)
+        if (revsh.IsDefault)
         {
             di.Append("NO RESULT\n");
             return 1;
@@ -190,7 +190,7 @@ internal static partial class SWDrawShapeUpgradeCommands
 
         // try to read a shape:
         Shape inputShape = theDI.GetShape(a[2]);
-        if (inputShape.IsNull)
+        if (inputShape.IsDefault)
         {
             di.Append("Unknown shape\n");
             return 1;
@@ -229,7 +229,7 @@ internal static partial class SWDrawShapeUpgradeCommands
         }
 
         Shape inputShape = theDI.GetShape(a[2]);
-        if (inputShape.IsNull)
+        if (inputShape.IsDefault)
         {
             di.Append("Unknown shape\n");
             return 1;
@@ -472,7 +472,7 @@ internal static partial class SWDrawShapeUpgradeCommands
 
         Shape aLocalShape = theDI.GetShape(argv[2]);
         Face face = ShapeCasts.Face(aLocalShape);
-        if (face.IsNull)
+        if (face.IsDefault)
         {
             di.Append(argv[2]).Append(" is not Face\n");
             return 1;
@@ -672,7 +672,7 @@ internal static partial class SWDrawShapeUpgradeCommands
         string options = (argc > 3 ? argv[3] : "ero");
 
         Shape inputShape = theDI.GetShape(argv[2]);
-        if (inputShape.IsNull)
+        if (inputShape.IsDefault)
         {
             di.Append("Unknown shape\n");
             return 1;
@@ -694,7 +694,7 @@ internal static partial class SWDrawShapeUpgradeCommands
         }
 
         Shape inputShape = theDI.GetShape(argv[2]);
-        if (inputShape.IsNull)
+        if (inputShape.IsDefault)
         {
             di.Append("Unknown shape\n");
             return 1;
@@ -722,7 +722,7 @@ internal static partial class SWDrawShapeUpgradeCommands
         }
 
         Shape inputShape = theDI.GetShape(argv[2]);
-        if (inputShape.IsNull)
+        if (inputShape.IsDefault)
         {
             di.Append("Unknown shape\n");
             return 1;
@@ -756,8 +756,8 @@ internal static partial class SWDrawShapeUpgradeCommands
             return 1;
         }
 
-        Shape inputShape = theDI.GetShape(argv[2], ShapeType.Face);
-        if (inputShape.IsNull)
+        Shape inputShape = theDI.GetShape(argv[2], ShapeKind.Face);
+        if (inputShape.IsDefault)
         {
             di.Append("Unknown face\n");
             return 1;
@@ -812,12 +812,12 @@ internal static partial class SWDrawShapeUpgradeCommands
         }
         double aMinArea = theDI.Atof(argv[2]);
         Shape inputShape = theDI.GetShape(argv[3]);
-        if (inputShape.IsNull)
+        if (inputShape.IsDefault)
         {
             di.Append("Unknown shape\n");
             return 1;
         }
-        if (inputShape.Type >= ShapeType.Wire)
+        if (inputShape.Type >= ShapeKind.Wire)
         {
             di.Append("Invalid type of first shape: should be FACE,SHELL,SOLID or COMPOUND\n");
             return 1;
@@ -836,10 +836,10 @@ internal static partial class SWDrawShapeUpgradeCommands
             if (isShape)
             {
                 Shape aShape = theDI.GetShape(argv[k]);
-                isShape = !aShape.IsNull;
+                isShape = !aShape.IsDefault;
                 if (isShape)
                 {
-                    if (aShape.Type == ShapeType.Face || aShape.Type == ShapeType.Wire)
+                    if (aShape.Type == ShapeKind.Face || aShape.Type == ShapeKind.Wire)
                     {
                         aSeqShapes.Append(aShape);
                     }

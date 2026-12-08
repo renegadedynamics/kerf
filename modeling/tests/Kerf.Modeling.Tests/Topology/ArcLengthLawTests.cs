@@ -43,7 +43,7 @@ public class ArcLengthLawTests
     {
         Edge edge = Make(name);
         EdgeCurve curve = edge.AsCurve();
-        double expected = Chords(curve, curve.Range.Min, curve.Range.Max);
+        double expected = Chords(curve, curve.Range.Minimum, curve.Range.Maximum);
         Assert.Equal(expected, edge.Length, 6);
         Assert.Equal(expected, curve.Length, 6);
     }
@@ -57,9 +57,9 @@ public class ArcLengthLawTests
         double whole = curve.Length;
         foreach (double fraction in new[] { 0.1, 0.25, 0.5, 0.9 })
         {
-            double u = curve.ParameterAtLength(whole * fraction, curve.Range.Min);
-            Assert.Equal(whole * fraction, Chords(curve, curve.Range.Min, u), 5);
-            Assert.Equal(whole * fraction, curve.LengthBetween(curve.Range.Min, u), 6);
+            double u = curve.ParameterAtLength(whole * fraction, curve.Range.Minimum);
+            Assert.Equal(whole * fraction, Chords(curve, curve.Range.Minimum, u), 5);
+            Assert.Equal(whole * fraction, curve.LengthBetween(curve.Range.Minimum, u), 6);
         }
     }
 
@@ -80,10 +80,10 @@ public class ArcLengthLawTests
         EdgeCurve curve = half.AsCurve();
         const int pieces = 200_000;
         double length = 0, moment = 0;
-        Point3D last = curve.Evaluate(curve.Range.Min);
+        Point3D last = curve.Evaluate(curve.Range.Minimum);
         for (int i = 1; i <= pieces; i++)
         {
-            Point3D next = curve.Evaluate(curve.Range.Min + (curve.Range.Max - curve.Range.Min) * i / pieces);
+            Point3D next = curve.Evaluate(curve.Range.Minimum + (curve.Range.Maximum - curve.Range.Minimum) * i / pieces);
             double ds = last.DistanceTo(next);
             length += ds;
             moment += ds * (last.Y + next.Y) / 2;

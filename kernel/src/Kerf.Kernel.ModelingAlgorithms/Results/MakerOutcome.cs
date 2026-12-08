@@ -45,12 +45,12 @@ internal static class MakerOutcome
     }
 
     /// <summary>A shape made without an algorithm of its own (a ruled face): done, with an empty history.</summary>
-    public static EngineOutcome Made(Shape shape) => new(!shape.IsNull, () => shape);
+    public static EngineOutcome Made(Shape shape) => new(!shape.IsDefault, () => shape);
 
     /// <summary>Misuse: a null shape, or the wrong kind of shape, is an argument error.</summary>
     public static void NotNull(Shape shape, string name)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             throw new KernelArgumentException("The shape is null.", name);
         }
@@ -68,7 +68,7 @@ internal static class MakerOutcome
     /// <summary>Misuse: a default (zero) frame, axis or direction.</summary>
     public static void Valid(in Frame3D frame, string name)
     {
-        if (frame.Direction.Equals(default(Direction3D)))
+        if (frame.ZDirection.Equals(default(Direction3D)))
         {
             throw new KernelArgumentException("The frame is default (zero); use Frame3D.World or a frame of your own.", name);
         }

@@ -53,7 +53,7 @@ internal sealed class CurveAnalysis
         {
             double currentParam      = aStartParam + (paramStep * i);
             Point3D currentPoint      = curve.Value(currentParam);
-            double currentSqDistance = currentPoint.SquareDistanceTo(point);
+            double currentSqDistance = currentPoint.DistanceSquaredTo(point);
             if (currentSqDistance < minSqDistance)
             {
                 minSqDistance = currentSqDistance;
@@ -293,8 +293,8 @@ internal sealed class CurveAnalysis
                 case Circle:
                 {
                     Circle3D circ = curve.Circle();
-                    projPoint = circ.Position.Location;
-                    if (circ.Radius <= Constants.Resolution() || point.SquareDistanceTo(projPoint) <= Constants.Resolution())
+                    projPoint = circ.Frame.Origin;
+                    if (circ.Radius <= Constants.Resolution() || point.DistanceSquaredTo(projPoint) <= Constants.Resolution())
                     {
                         projParam = curve.FirstParameter();
                         projPoint = new Point3D(projPoint.XYZ() + circ.XAxis.Direction.XYZ() * circ.Radius);
@@ -408,8 +408,8 @@ internal sealed class CurveAnalysis
         if (isHaveOldSolution)
         {
             // PTV 29.05.2002 Compare old solution and new;
-            double oldDist = oldProj.SquareDistanceTo(point);
-            double newDist  = projPoint.SquareDistanceTo(point);
+            double oldDist = oldProj.DistanceSquaredTo(point);
+            double newDist  = projPoint.DistanceSquaredTo(point);
             if (oldDist < newDist)
             {
                 projPoint = oldProj;
@@ -767,7 +767,7 @@ internal sealed class CurveAnalysis
             Point2D startBC1 = bc1.StartPoint;
             Point2D endBC1   = bc1.EndPoint;
             var      vecBC1   = new Vector2D(startBC1, endBC1);
-            if (vecBC1.SquareMagnitude < Constants.Resolution())
+            if (vecBC1.MagnitudeSquared < Constants.Resolution())
             {
                 return theCurveIndice;
             }
@@ -787,7 +787,7 @@ internal sealed class CurveAnalysis
             Point2D startBC2 = bc2.StartPoint;
             Point2D endBC2   = bc2.EndPoint;
             var      vecBC2   = new Vector2D(startBC2, endBC2);
-            if (vecBC2.SquareMagnitude < Constants.Resolution())
+            if (vecBC2.MagnitudeSquared < Constants.Resolution())
             {
                 return theCurveIndice;
             }
@@ -799,8 +799,8 @@ internal sealed class CurveAnalysis
         udirPos = udirNeg = vdirPos = vdirNeg = false;
 
         Direction2D theDir  = l1.Direction;
-        Point2D theLoc1 = l1.Location;
-        Point2D theLoc2 = l2.Location;
+        Point2D theLoc1 = l1.Origin;
+        Point2D theLoc2 = l2.Origin;
 
         if (theDir.X > 0.0)
         {
@@ -1067,7 +1067,7 @@ internal sealed class CurveAnalysis
 
         if (curve is LineCurve3D line)
         {
-            Xyz n1 = line.Position.Direction.XYZ();
+            Xyz n1 = line.Axis.Direction.XYZ();
             if (noNorm)
             {
                 normal = GetAnyNormal(n1);
@@ -1164,7 +1164,7 @@ internal sealed class CurveAnalysis
         }
         else if (curve is BezierCurve3D b)
         {
-            nbp = 3 + b.PoleCount;
+            nbp = 3 + b.ControlPointCount;
         }
         else if (curve is OffsetCurve3D oc)
         {
@@ -1234,7 +1234,7 @@ internal sealed class CurveAnalysis
             return false;
         }
 
-        double closedVal = curve.Value(f).SquareDistanceTo(curve.Value(l));
+        double closedVal = curve.Value(f).DistanceSquaredTo(curve.Value(l));
         double preci2     = prec * prec;
 
         return (closedVal <= preci2);

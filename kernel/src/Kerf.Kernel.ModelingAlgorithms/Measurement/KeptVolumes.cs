@@ -73,7 +73,7 @@ internal static class KeptVolumes
     /// </summary>
     internal static double OfCheck(in Shape shape)
     {
-        if (shape.Placement.Transformation.ScaleFactor == 1.0 && shape.Orientation is Orientation.Forward or Orientation.Reversed)
+        if (shape.Placement.Transform.ScaleFactor == 1.0 && shape.Orientation is Orientation.Forward or Orientation.Reversed)
         {
             Shape home = shape.Located(new Placement()).Oriented(Orientation.Forward);
             double volume = AtHome(home, Options, MeasureOperations.IntegratedVolume);

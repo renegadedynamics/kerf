@@ -52,7 +52,7 @@ internal partial class ChBuilder : FilletBuilderBase
         for (it.Initialize(efMap[e]); it.More(); it.Next())
         {
             fc = ShapeCasts.Face(it.Value());
-            if (f1.IsNull)
+            if (f1.IsDefault)
             {
                 f1 = fc;
             }
@@ -63,7 +63,7 @@ internal partial class ChBuilder : FilletBuilderBase
             }
         }
 
-        if (!f1.IsNull && f2.IsNull && BrepTools.IsReallyClosed(e, f1))
+        if (!f1.IsDefault && f2.IsDefault && BrepTools.IsReallyClosed(e, f1))
         {
             f2 = f1;
         }
@@ -628,8 +628,8 @@ internal partial class ChBuilder : FilletBuilderBase
                 Plane3D pl = AS.Plane();
                 ref CircSection sec1 = ref sec.ChangeValue(1);
                 ref CircSection sec2 = ref sec.ChangeValue(2);
-                sec1.Set(global::Kerf.Engine.Geometry.ElSLib.PlaneUIso(pl.Position, u1), v1, v2);
-                sec2.Set(global::Kerf.Engine.Geometry.ElSLib.PlaneUIso(pl.Position, u2), v1, v2);
+                sec1.Set(global::Kerf.Engine.Geometry.ElSLib.PlaneUIso(pl.CoordinateSystem, u1), v1, v2);
+                sec2.Set(global::Kerf.Engine.Geometry.ElSLib.PlaneUIso(pl.CoordinateSystem, u2), v1, v2);
             }
             break;
             case SurfaceKind.Cone: {
@@ -639,7 +639,7 @@ internal partial class ChBuilder : FilletBuilderBase
                 u2 = Min(p1l.X, p2l.X);
                 double ang = (u2 - u1);
                 Cone3D co = AS.Cone();
-                double rad = co.RefRadius, sang = co.SemiAngle;
+                double rad = co.ReferenceRadius, sang = co.SemiAngle;
                 int n = (int)(36.0 * ang / M_PI + 1);
                 if (n < 2)
                 {
@@ -650,7 +650,7 @@ internal partial class ChBuilder : FilletBuilderBase
                 {
                     ref CircSection isec = ref sec.ChangeValue(i);
                     double u = u1 + (i - 1) * (u2 - u1) / (n - 1);
-                    isec.Set(global::Kerf.Engine.Geometry.ElSLib.ConeUIso(co.Position, rad, sang, u), v1, v2);
+                    isec.Set(global::Kerf.Engine.Geometry.ElSLib.ConeUIso(co.CoordinateSystem, rad, sang, u), v1, v2);
                 }
             }
             break;
@@ -688,7 +688,7 @@ internal partial class ChBuilder : FilletBuilderBase
         {
             w = fi + i * maxStep;
             hGuide.D2(w, out pbid, out d1, out d2);
-            double temp = d2.SquareMagnitude;
+            double temp = d2.MagnitudeSquared;
             if (temp > radiusspine)
             {
                 radiusspine = temp;
@@ -1113,7 +1113,7 @@ internal partial class ChBuilder : FilletBuilderBase
 
             bool rev1 = false;
             bool rev2 = false;
-            double sign = (tgF.Crossed(d1gui)).Dot(tgL);
+            double sign = (tgF.Cross(d1gui)).Dot(tgL);
 
             if (choix % 2 == 1)
             {
@@ -1212,7 +1212,7 @@ internal partial class ChBuilder : FilletBuilderBase
 
             bool rev1 = false;
             bool rev2 = false;
-            double sign = (tgF.Crossed(d1gui)).Dot(tgL);
+            double sign = (tgF.Cross(d1gui)).Dot(tgL);
 
             if (choix % 2 == 1)
             {
@@ -1302,7 +1302,7 @@ internal partial class ChBuilder : FilletBuilderBase
 
             bool rev1 = false;
             bool rev2 = false;
-            double sign = (tgF.Crossed(d1gui)).Dot(tgL);
+            double sign = (tgF.Cross(d1gui)).Dot(tgL);
 
             if (ch % 2 == 1)
             {
@@ -1820,19 +1820,19 @@ internal partial class ChBuilder : FilletBuilderBase
                         t = 0.5 * (pc.FirstParameter() + pc.LastParameter());
                         pc.Value(t).Coord(out u, out v);
                         s.D1(u, v, out p, out du, out dv);
-                        n1 = du.Crossed(dv);
+                        n1 = du.Cross(dv);
 
                         s.Initialize(f2, false);
                         pc.Initialize(e, f2);
                         pc.Value(t).Coord(out u, out v);
                         s.D1(u, v, out p, out du, out dv);
-                        n2 = du.Crossed(dv);
+                        n2 = du.Cross(dv);
 
-                        if (n1.SquareMagnitude > 1.0e-14 && n2.SquareMagnitude > 1.0e-14)
+                        if (n1.MagnitudeSquared > 1.0e-14 && n2.MagnitudeSquared > 1.0e-14)
                         {
                             n1 = n1.Normalized();
                             n2 = n2.Normalized();
-                            double sina2 = n1.Crossed(n2).SquareMagnitude;
+                            double sina2 = n1.Cross(n2).MagnitudeSquared;
                             if (sina2 < seuil2)
                             {
                                 Continuity cont = ChFi3d_evalconti(e, f1, f2);

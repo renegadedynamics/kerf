@@ -75,7 +75,7 @@ internal sealed class OffsetSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
                 return surfEval.BoxOptimal(uMin, uMax, vMin, vMax, tol);
             }
         }
-        else if (_geom.Surface() is ConicalSurface)
+        else if (_geom.EquivalentSurface() is ConicalSurface)
         {
             // Kerf: an offset cone past its reference nappe, which the adaptor's search would read as the equivalent cone
             // alone (below): the bound that holds both sheets
@@ -97,7 +97,7 @@ internal sealed class OffsetSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
     // by the basis grown by the offset, which holds both
     private Surface? Equivalent(double vMin, double vMax)
     {
-        Surface? equiv = _geom.Surface();
+        Surface? equiv = _geom.EquivalentSurface();
         if (equiv is not ConicalSurface)
         {
             return equiv;
@@ -112,6 +112,6 @@ internal sealed class OffsetSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
             return null;
         }
         double sin = Math.Sin(cone.SemiAngle);
-        return cone.RefRadius + vMin * sin >= 0 && cone.RefRadius + vMax * sin >= 0 ? equiv : null;
+        return cone.ReferenceRadius + vMin * sin >= 0 && cone.ReferenceRadius + vMax * sin >= 0 ? equiv : null;
     }
 }

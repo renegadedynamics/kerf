@@ -88,7 +88,7 @@ internal sealed class MakePipe : Form
         _fShape.Nullify();
         _lShape.Nullify();
         Explorer exp = new();
-        for (exp.Init(_sbase, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(_sbase, ShapeKind.Face); exp.More(); exp.Next())
         {
             NCollection_List<Shape> thelist = new();
             _map[exp.Current()] = thelist;
@@ -103,7 +103,7 @@ internal sealed class MakePipe : Form
     {
         using WorkingOverlay.Scope scope = EnterWork(); // Kerf: the working overlay (unit 10H5)
         Explorer exp = new();
-        for (exp.Init(_sbase, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(_sbase, ShapeKind.Face); exp.More(); exp.Next())
         {
             if (exp.Current().IsSame(f))
             {
@@ -115,7 +115,7 @@ internal sealed class MakePipe : Form
             throw new ConstructionErrorException();
         }
 
-        for (exp.Init(_pbase, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(_pbase, ShapeKind.Edge); exp.More(); exp.Next())
         {
             if (exp.Current().IsSame(e))
             {
@@ -199,11 +199,11 @@ internal sealed class MakePipe : Form
     public void Perform(in Shape until)
     {
         using WorkingOverlay.Scope scope = EnterWork(); // Kerf: the working overlay (unit 10H5)
-        if (until.IsNull)
+        if (until.IsDefault)
         {
             throw new ConstructionErrorException();
         }
-        Explorer exp = new(until, ShapeType.Face);
+        Explorer exp = new(until, ShapeKind.Face);
         if (!exp.More())
         {
             throw new ConstructionErrorException();
@@ -236,11 +236,11 @@ internal sealed class MakePipe : Form
     public void Perform(in Shape From, in Shape until)
     {
         using WorkingOverlay.Scope scope = EnterWork(); // Kerf: the working overlay (unit 10H5)
-        if (From.IsNull || until.IsNull)
+        if (From.IsDefault || until.IsDefault)
         {
             throw new ConstructionErrorException();
         }
-        if (!_skface.IsNull)
+        if (!_skface.IsDefault)
         {
             if (From.IsSame(_skface))
             {
@@ -256,12 +256,12 @@ internal sealed class MakePipe : Form
         _gluedF.Clear();
         _perfSelection = PerfSelection.SelectionFU;
         PerfSelectionValid();
-        Explorer exp = new(From, ShapeType.Face);
+        Explorer exp = new(From, ShapeKind.Face);
         if (!exp.More())
         {
             throw new ConstructionErrorException();
         }
-        exp.Init(until, ShapeType.Face);
+        exp.Init(until, ShapeKind.Face);
         if (!exp.More())
         {
             throw new ConstructionErrorException();
@@ -302,31 +302,31 @@ internal sealed class MakePipe : Form
                                Dictionary<Shape, NCollection_List<Shape>> map,
                                ref Shape fShape, ref Shape lShape)
     {
-        Explorer exp = new(p.InternalFirstShape(), ShapeType.Wire);
+        Explorer exp = new(p.InternalFirstShape(), ShapeKind.Wire);
         if (exp.More())
         {
             fShape = exp.Current();
             NCollection_List<Shape> thelist2 = new();
             map[fShape] = thelist2;
-            for (exp.Init(p.InternalFirstShape(), ShapeType.Face); exp.More(); exp.Next())
+            for (exp.Init(p.InternalFirstShape(), ShapeKind.Face); exp.More(); exp.Next())
             {
                 map.GetValue(fShape).Append(exp.Current());
             }
         }
 
-        exp.Init(p.InternalLastShape(), ShapeType.Wire);
+        exp.Init(p.InternalLastShape(), ShapeKind.Wire);
         if (exp.More())
         {
             lShape = exp.Current();
             NCollection_List<Shape> thelist3 = new();
             map[lShape] = thelist3;
-            for (exp.Init(p.InternalLastShape(), ShapeType.Face); exp.More(); exp.Next())
+            for (exp.Init(p.InternalLastShape(), ShapeKind.Face); exp.More(); exp.Next())
             {
                 map.GetValue(lShape).Append(exp.Current());
             }
         }
 
-        for (exp.Init(b, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(b, ShapeKind.Edge); exp.More(); exp.Next())
         {
             if (!map.ContainsKey(exp.Current()))
             {

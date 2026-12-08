@@ -28,8 +28,8 @@ public class Geom_AxisPlacementTests
 
     private static void AssertAx2(in Frame3D theExpected, Axis2Placement theActual)
     {
-        AssertPnt(theExpected.Location, theActual.Location());
-        AssertDir(theExpected.Direction, theActual.Direction());
+        AssertPnt(theExpected.Origin, theActual.Location());
+        AssertDir(theExpected.ZDirection, theActual.Direction());
         AssertDir(theExpected.XDirection, theActual.XDirection());
         AssertDir(theExpected.YDirection, theActual.YDirection());
         Frame3D A = theActual.Ax2();
@@ -40,14 +40,14 @@ public class Geom_AxisPlacementTests
     public void Axis1Placement_matches_gp_Ax1()
     {
         Axis3D A = new(new Point3D(1, 2, 3), new Direction3D(1, 2, 2));
-        Axis1Placement G = new(A.Location, A.Direction);
+        Axis1Placement G = new(A.Origin, A.Direction);
         Assert.Equal(A, G.Ax1());
         Assert.Equal(A, G.Axis());
 
         Transform3D T = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 0.5);
         Axis1Placement GT = (Axis1Placement)G.Transformed(T);
         Axis3D AT = A.Transformed(T);
-        AssertPnt(AT.Location, GT.Location());
+        AssertPnt(AT.Origin, GT.Location());
         AssertDir(AT.Direction, GT.Direction());
 
         AssertDir(A.Reversed().Direction, G.Reversed().Direction());
@@ -56,7 +56,7 @@ public class Geom_AxisPlacementTests
 
         AxisPlacement GD = G.WithDirection(new Direction3D(0, 0, 1));
         AssertDir(new Direction3D(0, 0, 1), GD.Direction());
-        AssertPnt(A.Location, GD.Location());
+        AssertPnt(A.Origin, GD.Location());
         AssertPnt(new Point3D(9, 9, 9), G.WithLocation(new Point3D(9, 9, 9)).Location());
         Assert.Equal(A, G.Axis());
     }

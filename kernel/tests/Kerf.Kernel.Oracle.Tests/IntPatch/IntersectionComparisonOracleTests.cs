@@ -16,7 +16,7 @@ public class IntersectionComparisonOracleTests(ITestOutputHelper output)
     private static N.gp_Ax3 Axes(Oracle theO, double theRange)
     {
         Direction3D aN = theO.Dir();
-        Direction3D aX = new(new Vector3D(aN).Crossed(new Vector3D(theO.Dir())));
+        Direction3D aX = new(new Vector3D(aN).Cross(new Vector3D(theO.Dir())));
         return new N.gp_Ax3(new N.gp_Pnt(theO.Real(-theRange, theRange), theO.Real(-theRange, theRange), theO.Real(-theRange, theRange)),
                             new N.gp_Dir(aN.X, aN.Y, aN.Z), new N.gp_Dir(aX.X, aX.Y, aX.Z));
     }

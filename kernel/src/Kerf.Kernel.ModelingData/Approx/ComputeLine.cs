@@ -6,7 +6,7 @@ using Kerf.Engine.Approximation.Interfaces;
 using Kerf.Engine.Geometry;
 using Kerf.Geometry;
 using static Kerf.Engine.Approximation.Constraint;
-using static Kerf.Geometry.ParametrizationType;
+using static Kerf.Geometry.ParametrizationKind;
 using static Kerf.Engine.Approximation.Status;
 
 namespace Kerf.Engine.Approximation;
@@ -39,7 +39,7 @@ internal class ComputeLine<MultiLine, LineTool>
     private MultiBSpCurve _myspline = new();
     private bool _alldone;
     private bool _tolreached; // OCCT never initialises it before the first approximation; false here
-    private global::Kerf.Geometry.ParametrizationType _parametrization;
+    private global::Kerf.Geometry.ParametrizationKind _parametrization;
     private NCollection_HArray1<double>? _parameters;
     private NCollection_HArray1<double>? _myfirstParam;
     private readonly NCollection_Sequence<NCollection_HArray1<double>> _par = new();
@@ -144,7 +144,7 @@ internal class ComputeLine<MultiLine, LineTool>
                         Point3D pnt1 = tabP[1];
                         LineTool.Value(line, k + 1, tabP);
                         Point3D pnt2 = tabP[1];
-                        if (firstPnt.SquareDistanceTo(pnt1) <= sqTol3d || firstPnt.SquareDistanceTo(pnt2) <= sqTol3d)
+                        if (firstPnt.DistanceSquaredTo(pnt1) <= sqTol3d || firstPnt.DistanceSquaredTo(pnt2) <= sqTol3d)
                         {
                             loopFound = false;
                             break;
@@ -177,7 +177,7 @@ internal class ComputeLine<MultiLine, LineTool>
                     Point3D prevPnt = tabP[1];
                     LineTool.Value(line, k, tabP);
                     Point3D curPnt = tabP[1];
-                    double sqDist = prevPnt.SquareDistanceTo(curPnt);
+                    double sqDist = prevPnt.DistanceSquaredTo(curPnt);
                     if (sqDist > maxSqDist)
                     {
                         maxSqDist = sqDist;
@@ -204,7 +204,7 @@ internal class ComputeLine<MultiLine, LineTool>
                             Point2D prevPnt = tabP2d[indcur - 1];
                             LineTool.Value(line, k, tabP2d);
                             Point2D curPnt = tabP2d[indcur - 1];
-                            double sqDist = prevPnt.SquareDistanceTo(curPnt);
+                            double sqDist = prevPnt.DistanceSquaredTo(curPnt);
                             if (sqDist > maxSqDist)
                             {
                                 maxSqDist = sqDist;
@@ -221,7 +221,7 @@ internal class ComputeLine<MultiLine, LineTool>
             multiCurve.Curve(1, poles2d);
             double sqNormToler = Epsilon(1.0) * Epsilon(1.0);
             Vector2D firstVec = new(poles2d[1], poles2d[2]), secondVec = new();
-            double vecSqNorm = firstVec.SquareMagnitude;
+            double vecSqNorm = firstVec.MagnitudeSquared;
             if (vecSqNorm < sqNormToler)
             {
                 indbad = indfirst + 1;
@@ -233,7 +233,7 @@ internal class ComputeLine<MultiLine, LineTool>
             for (int k = 3; k <= poles2d.Upper(); k++)
             {
                 secondVec = secondVec.WithXY(poles2d[k].XY() - midPnt.XY());
-                vecSqNorm = secondVec.SquareMagnitude;
+                vecSqNorm = secondVec.MagnitudeSquared;
                 if (vecSqNorm < sqNormToler)
                 {
                     indbad = indfirst + k - 1;
@@ -263,7 +263,7 @@ internal class ComputeLine<MultiLine, LineTool>
                         Point2D pnt1 = tabP2d[1];
                         LineTool.Value(line, k + 1, tabP2d);
                         Point2D pnt2 = tabP2d[1];
-                        if (firstPnt.SquareDistanceTo(pnt1) <= sqTol3d || firstPnt.SquareDistanceTo(pnt2) <= sqTol3d)
+                        if (firstPnt.DistanceSquaredTo(pnt1) <= sqTol3d || firstPnt.DistanceSquaredTo(pnt2) <= sqTol3d)
                         {
                             loopFound = false;
                             break;
@@ -298,7 +298,7 @@ internal class ComputeLine<MultiLine, LineTool>
                         Point2D prevPnt = tabP2d[indcur];
                         LineTool.Value(line, k, tabP2d);
                         Point2D curPnt = tabP2d[indcur];
-                        double sqDist = prevPnt.SquareDistanceTo(curPnt);
+                        double sqDist = prevPnt.DistanceSquaredTo(curPnt);
                         if (sqDist > maxSqDist)
                         {
                             maxSqDist = sqDist;
@@ -721,7 +721,7 @@ internal class ComputeLine<MultiLine, LineTool>
     /// <summary>Initialises the fields of the algorithm; <see cref="Perform"/> runs it.</summary>
     public ComputeLine(int degreemin = 4, int degreemax = 8, double tolerance3d = 1.0e-03,
                               double tolerance2d = 1.0e-06, int nbIterations = 5, bool cutting = true,
-                              global::Kerf.Geometry.ParametrizationType parametrization = ChordLength, bool squares = false)
+                              global::Kerf.Geometry.ParametrizationKind parametrization = ChordLength, bool squares = false)
     {
         _multiLineNb = 0;
         _isClear = false;
@@ -746,7 +746,7 @@ internal class ComputeLine<MultiLine, LineTool>
     /// </summary>
     public ComputeLine(MultiLine line, int degreemin = 4, int degreemax = 8, double tolerance3d = 1.0e-3,
                               double tolerance2d = 1.0e-6, int nbIterations = 5, bool cutting = true,
-                              global::Kerf.Geometry.ParametrizationType parametrization = ChordLength, bool squares = false)
+                              global::Kerf.Geometry.ParametrizationKind parametrization = ChordLength, bool squares = false)
     {
         _multiLineNb = 0;
         _isClear = false;
@@ -923,7 +923,7 @@ internal class ComputeLine<MultiLine, LineTool>
                             _constraints.SetValue(2, myCouple2);
 
                             math_Vector param = new(myfirstpt, mylastpt);
-                            global::Kerf.Geometry.ParametrizationType savePar = _parametrization;
+                            global::Kerf.Geometry.ParametrizationKind savePar = _parametrization;
                             _parametrization = IsoParametric;
                             Parameters(line, myfirstpt, mylastpt, param);
                             _theMultiCurve = new MultiCurve();
@@ -1234,13 +1234,13 @@ internal class ComputeLine<MultiLine, LineTool>
                 for (j = 1; j <= nbP3d; j++)
                 {
                     Point3D p1 = tabP[j], p2 = tabPP[j];
-                    dist += p2.SquareDistanceTo(p1);
+                    dist += p2.DistanceSquaredTo(p1);
                 }
                 for (j = 1; j <= nbP2d; j++)
                 {
                     Point2D p12d = tabP2d[j], p22d = tabPP2d[j];
 
-                    dist += p22d.SquareDistanceTo(p12d);
+                    dist += p22d.DistanceSquaredTo(p12d);
                 }
 
                 dist = Math.Sqrt(dist);
@@ -1602,7 +1602,7 @@ internal class ComputeLine<MultiLine, LineTool>
     /// <summary>Initialises the fields of the algorithm.</summary>
     public void Init(int degreemin = 4, int degreemax = 8, double tolerance3d = 1.0e-03, double tolerance2d = 1.0e-06,
                      int nbIterations = 5, bool cutting = true,
-                     global::Kerf.Geometry.ParametrizationType parametrization = ChordLength, bool squares = false)
+                     global::Kerf.Geometry.ParametrizationKind parametrization = ChordLength, bool squares = false)
     {
         _mydegremin = degreemin;
         _mydegremax = degreemax;
@@ -1649,5 +1649,5 @@ internal class ComputeLine<MultiLine, LineTool>
     }
 
     /// <summary>The type of parametrisation.</summary>
-    public global::Kerf.Geometry.ParametrizationType Parametrization() => _parametrization;
+    public global::Kerf.Geometry.ParametrizationKind Parametrization() => _parametrization;
 }

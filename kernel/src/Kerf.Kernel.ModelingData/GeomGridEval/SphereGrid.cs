@@ -44,10 +44,10 @@ internal sealed class SphereGrid : GeomGridEvalGrid.ISurfaceEvaluator
     private Data ExtractData()
     {
         Sphere3D sph = _geom!.Sphere;
-        Point3D center = sph.Location;
-        Direction3D xDir = sph.Position.XDirection;
-        Direction3D yDir = sph.Position.YDirection;
-        Direction3D zDir = sph.Position.Direction;
+        Point3D center = sph.Origin;
+        Direction3D xDir = sph.CoordinateSystem.XDirection;
+        Direction3D yDir = sph.CoordinateSystem.YDirection;
+        Direction3D zDir = sph.CoordinateSystem.ZDirection;
         return new Data
         {
             CX = center.X,

@@ -3,6 +3,7 @@
 // is checked against a reference worked out apart from Kerf: each section's area by Green's theorem on its exact outline
 // (the profile's edges offset by hand, each corner where two offsets cross), integrated over the height.
 using Kerf.Modeling.Tests.Topology;
+using Kerf.Offsets;
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests;
@@ -15,7 +16,7 @@ public class TaperHollowTests
 
     private static Part Tapered(Face face, double length, double taper)
     {
-        var made = Extrude([face], length, new ExtrudeOptions { Taper = taper });
+        var made = Extrude([face], length, new ModelExtrudeOptions { Taper = taper });
         Assert.True(made.IsSuccess, made.Error?.Message);
         return made.Value;
     }
@@ -25,11 +26,11 @@ public class TaperHollowTests
     {
         var up = face.NormalAt().Normalized();
         var origin = face.OuterWire().Edges()[0].PositionAt(0);
-        return [.. part.Faces().Where(f => f.GeomType == GeomType.Plane && Math.Abs((f.Center() - origin).Dot(up) - length) < 1e-6)];
+        return [.. part.Faces().Where(f => f.GeomType == GeometryKind.Plane && Math.Abs((f.Center() - origin).Dot(up) - length) < 1e-6)];
     }
 
-    private static Result<Part> Shelled(Part part, List<Face> openings, double thickness, Kind kind) =>
-        Offset(part, thickness, new OffsetOptions { Openings = [.. openings], Kind = kind });
+    private static Result<Part> Shelled(Part part, List<Face> openings, double thickness, JoinKind kind) =>
+        Offset(part, thickness, new ModelOffsetOptions { Openings = [.. openings], Join = kind });
 
     // ---- The references ----
 
@@ -129,27 +130,27 @@ public class TaperHollowTests
         // The kernel's 3D offset with sharp joins failed here (decision 2940), as it does on the arch's straight prism
         var arch = TaperProfiles.Arch();
         var part = Tapered(arch, 4, 20);
-        var shelled = Shelled(part, Top(part, arch, 4), -t, Kind.Intersection);
+        var shelled = Shelled(part, Top(part, arch, 4), -t, JoinKind.Intersection);
         Assert.True(shelled.IsSuccess, shelled.Error?.Message);
         Assert.True(shelled.Value.IsValid);
         Volume(shelled.Value.Volume, Hollowed(ArchArea, 4, 20, t));
         // The arch's corners are convex, so the arc join is the same shell
-        var rounded = Shelled(part, Top(part, arch, 4), -t, Kind.Arc);
+        var rounded = Shelled(part, Top(part, arch, 4), -t, JoinKind.Arc);
         Assert.True(rounded.IsSuccess, rounded.Error?.Message);
         Volume(rounded.Value.Volume, shelled.Value.Volume, 1e-12);
     }
 
     [Theory]
-    [InlineData(5, 0.5, Kind.Intersection)]
-    [InlineData(5, 0.5, Kind.Arc)]
-    [InlineData(-5, 0.5, Kind.Intersection)]
-    [InlineData(-5, 0.5, Kind.Arc)]
-    [InlineData(5, 0.05, Kind.Intersection)]
-    [InlineData(-5, 0.05, Kind.Intersection)]
-    [InlineData(-5, 0.05, Kind.Arc)]
-    public void A_line_meeting_an_arc_nearly_tangent_shells_with_either_join(double taper, double t, Kind kind)
+    [InlineData(5, 0.5, JoinKind.Intersection)]
+    [InlineData(5, 0.5, JoinKind.Arc)]
+    [InlineData(-5, 0.5, JoinKind.Intersection)]
+    [InlineData(-5, 0.5, JoinKind.Arc)]
+    [InlineData(5, 0.05, JoinKind.Intersection)]
+    [InlineData(-5, 0.05, JoinKind.Intersection)]
+    [InlineData(-5, 0.05, JoinKind.Arc)]
+    public void A_line_meeting_an_arc_nearly_tangent_shells_with_either_join(double taper, double t, JoinKind kind)
     {
-        // The kernel's offset failed result.invalid at 5° with the arc join and at −5° with both (decision 2932), and with the
+        // The kernel's offset failed kerf.invalid-result at 5° with the arc join and at −5° with both (decision 2932), and with the
         // intersection join at 5° gave 180.59408, 2.5e-3 short (occt-issues.md)
         var face = LineArc(1e-3);
         var part = Tapered(face, 4, taper);
@@ -166,7 +167,7 @@ public class TaperHollowTests
     {
         var arch = TaperProfiles.Arch();
         var part = Tapered(arch, 4, 20);
-        var hollow = Hollow(part, -0.5, new OffsetOptions { Kind = Kind.Intersection });
+        var hollow = Hollow(part, -0.5, new ModelOffsetOptions { Join = JoinKind.Intersection });
         Assert.True(hollow.IsSuccess, hollow.Error?.Message);
         Assert.Single(hollow.Value.Solids());
         Assert.Equal(2, hollow.Value.Shells().Count);
@@ -181,7 +182,7 @@ public class TaperHollowTests
         // z·tan α + t / cos α
         var plate = Face.MakeRect(20, 12).MakeHoles([Wire.MakeCircle(3)]);
         var part = Tapered(plate, 5, 10);
-        var shelled = Shelled(part, Top(part, plate, 5), -0.5, Kind.Intersection);
+        var shelled = Shelled(part, Top(part, plate, 5), -0.5, JoinKind.Intersection);
         Assert.True(shelled.IsSuccess, shelled.Error?.Message);
         Assert.True(shelled.Value.IsValid);
         Volume(shelled.Value.Volume, Hollowed(d => (20 - 2 * d) * (12 - 2 * d) - Math.PI * (3 + d) * (3 + d), 5, 10, 0.5));
@@ -193,7 +194,7 @@ public class TaperHollowTests
         // Outwards by t the sides are the taper moved the other way, carried on below the profile, down to the floor at −t
         var face = LineArc(1e-3);
         var part = Tapered(face, 4, 5);
-        var shelled = Shelled(part, Top(part, face, 4), 0.5, Kind.Intersection);
+        var shelled = Shelled(part, Top(part, face, 4), 0.5, JoinKind.Intersection);
         Assert.True(shelled.IsSuccess, shelled.Error?.Message);
         var a = 5 * Math.PI / 180;
         double Area(double d) => LineArcArea(1e-3, d);
@@ -206,9 +207,9 @@ public class TaperHollowTests
     {
         var face = LineArc(1e-3);
         var part = Tapered(face, 4, 5);
-        var ends = part.Faces().Where(f => f.GeomType == GeomType.Plane && Math.Abs(Math.Abs(f.NormalAt().Normalized().Z) - 1) < 1e-12).ToList();
+        var ends = part.Faces().Where(f => f.GeomType == GeometryKind.Plane && Math.Abs(Math.Abs(f.NormalAt().Normalized().Z) - 1) < 1e-12).ToList();
         Assert.Equal(2, ends.Count);
-        var tube = Shelled(part, ends, -0.5, Kind.Intersection);
+        var tube = Shelled(part, ends, -0.5, JoinKind.Intersection);
         Assert.True(tube.IsSuccess, tube.Error?.Message);
         var a = 5 * Math.PI / 180;
         double Area(double d) => LineArcArea(1e-3, d);
@@ -230,16 +231,16 @@ public class TaperHollowTests
         var part = Tapered(l, 4, taper);
         var (t, a) = (0.5, taper * Math.PI / 180);
         double Area(double d) => (8 - 2 * d) * (32 - 2 * d);
-        var sharp = Shelled(part, Top(part, l, 4), -t, Kind.Intersection);
+        var sharp = Shelled(part, Top(part, l, 4), -t, JoinKind.Intersection);
         Assert.True(sharp.IsSuccess, sharp.Error?.Message);
         Volume(sharp.Value.Volume, Hollowed(Area, 4, taper, t));
-        var rounded = Shelled(part, Top(part, l, 4), -t, Kind.Arc);
+        var rounded = Shelled(part, Top(part, l, 4), -t, JoinKind.Arc);
         Assert.True(rounded.IsSuccess, rounded.Error?.Message);
         Assert.True(rounded.Value.IsValid);
         var phi = Math.Acos(Math.Sin(a) * Math.Sin(a));
         var room = t * t * (Math.Tan(phi / 2) - phi / 2) * (4 - t) * Math.Sqrt(1 + 2 * Math.Tan(a) * Math.Tan(a));
         Volume(rounded.Value.Volume, Hollowed(Area, 4, taper, t) - room);
-        Assert.Contains(rounded.Value.Faces(), f => f.GeomType == GeomType.Cylinder);
+        Assert.Contains(rounded.Value.Faces(), f => f.GeomType == GeometryKind.Cylinder);
     }
 
     [Theory]
@@ -255,12 +256,12 @@ public class TaperHollowTests
         var axis = new CornerRound.Axis(new Point3D(0, 0, 0), new Vector3D(0, 0, 1), 0, tan);
         var room = CornerRound.Room(axis, new Vector3D(0, -1, 0), new Vector3D(-1, 0, 0), 0, height, new Vector3D(0, 0, 1), new Point3D(0, 0, 0), 0, height);
         Volume(room.Volume, tan * tan * height * height * height * (1 - Math.PI / 4) / 3, 1e-9);
-        Assert.Contains(room.Faces(), f => f.GeomType == GeomType.Cone);
+        Assert.Contains(room.Faces(), f => f.GeomType == GeometryKind.Cone);
         // The same with a constant radius is a cylinder's room: r²·(1 − π/4) a unit of length
         var cylinder = CornerRound.Room(axis with { Radius = 0.5, Slope = 0 }, new Vector3D(0, -1, 0), new Vector3D(-1, 0, 0), -1, height + 1,
                                         new Vector3D(0, 0, 1), new Point3D(0, 0, 0), 0, height);
         Volume(cylinder.Volume, 0.25 * height * (1 - Math.PI / 4), 1e-9);
-        Assert.Contains(cylinder.Faces(), f => f.GeomType == GeomType.Cylinder);
+        Assert.Contains(cylinder.Faces(), f => f.GeomType == GeometryKind.Cylinder);
     }
 
     // ---- Refused as such ----
@@ -273,13 +274,13 @@ public class TaperHollowTests
         // floor's outline would just keep its width: (1 − 2·tan 5°)·cos 5° ... less, as the side's top reaches further
         var strip = Face.MakeRect(10, 2);
         var part = Tapered(strip, 2, 5);
-        var refused = Shelled(part, Top(part, strip, 2), -0.9, Kind.Intersection);
+        var refused = Shelled(part, Top(part, strip, 2), -0.9, JoinKind.Intersection);
         Assert.False(refused.IsSuccess);
         Assert.Equal(ModelingDiagnostics.TaperChangesShape, refused.Error!.Code);
         Assert.True(refused.Error.TryGetValue(DiagnosticValue.Limit, out var limit), refused.Error.Message);
         // Just under the limit it builds; just over it, it is refused again
-        Assert.True(Shelled(part, Top(part, strip, 2), -0.99 * limit, Kind.Intersection).IsSuccess);
-        Assert.False(Shelled(part, Top(part, strip, 2), -1.01 * limit, Kind.Intersection).IsSuccess);
+        Assert.True(Shelled(part, Top(part, strip, 2), -0.99 * limit, JoinKind.Intersection).IsSuccess);
+        Assert.False(Shelled(part, Top(part, strip, 2), -1.01 * limit, JoinKind.Intersection).IsSuccess);
     }
 
     [Theory]
@@ -293,22 +294,22 @@ public class TaperHollowTests
         var glyph = TaperProfiles.Letters(letter)[0];
         var part = Tapered(glyph, 1, 1);
         var top = Top(part, glyph, 1);
-        var refused = Shelled(part, top, -0.5, Kind.Intersection);
+        var refused = Shelled(part, top, -0.5, JoinKind.Intersection);
         Assert.False(refused.IsSuccess);
         Assert.Equal(ModelingDiagnostics.TaperChangesShape, refused.Error!.Code);
         Assert.Contains("hole that meets the outer outline", refused.Error.Message);
         Assert.True(refused.Error.TryGetValue(DiagnosticValue.Limit, out var limit), refused.Error.Message);
-        Assert.True(Shelled(part, top, -0.99 * limit, Kind.Intersection).IsSuccess);
-        Assert.False(Shelled(part, top, -1.01 * limit, Kind.Intersection).IsSuccess);
+        Assert.True(Shelled(part, top, -0.99 * limit, JoinKind.Intersection).IsSuccess);
+        Assert.False(Shelled(part, top, -1.01 * limit, JoinKind.Intersection).IsSuccess);
     }
 
     [Fact]
     public void A_shell_too_thick_for_a_closed_taper_says_what_fits()
     {
         var part = Tapered(Face.MakeRect(10, 10), 2, 5);
-        var refused = Hollow(part, -1.2, new OffsetOptions { Kind = Kind.Intersection });
+        var refused = Hollow(part, -1.2, new ModelOffsetOptions { Join = JoinKind.Intersection });
         Assert.False(refused.IsSuccess);
-        Assert.Equal(Kerf.Offsets.OffsetOperations.TooLarge, refused.Error!.Code);
+        Assert.Equal(OffsetDiagnostics.TooLarge, refused.Error!.Code);
     }
 
     // ---- A taper whose hole meets its outline (decision 2937, amended) ----
@@ -321,7 +322,7 @@ public class TaperHollowTests
         // A 20 × 12 plate with a hole of radius 1.5 at (0, 4), 0.5 from its side, tapered 10°: they meet where each has
         // moved 0.25, 0.25 / tan 10° along, within 5 and not within 1
         var plate = Face.MakeRect(20, 12).MakeHoles([Wire.MakeCircle(1.5).Moved(new Location(new Point3D(0, 4, 0)))]);
-        var made = Extrude([plate], length, new ExtrudeOptions { Taper = 10 });
+        var made = Extrude([plate], length, new ModelExtrudeOptions { Taper = 10 });
         Assert.True(made.IsSuccess, made.Error?.Message);
         var warned = made.Diagnostics.Where(d => d.Code == ModelingDiagnostics.TaperChangesShape).ToList();
         if (meetsAt < 0)
@@ -343,7 +344,7 @@ public class TaperHollowTests
     {
         var plate = Face.MakeRect(30, 12).MakeHoles([Wire.MakeCircle(2).Moved(new Location(new Point3D(-2.5, 0, 0))),
                                                      Wire.MakeCircle(2).Moved(new Location(new Point3D(2.5, 0, 0)))]);
-        var made = Extrude([plate], 5, new ExtrudeOptions { Taper = 10 });
+        var made = Extrude([plate], 5, new ModelExtrudeOptions { Taper = 10 });
         Assert.True(made.IsSuccess, made.Error?.Message);
         var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.TaperChangesShape);
         Assert.True(warning.TryGetValue(DiagnosticValue.Bound, out var bound));
@@ -357,7 +358,7 @@ public class TaperHollowTests
         // side y = 6 − d where 2.5 + 2 + d = 6 − d: d = 0.75, 0.75 / tan 20° along. Sampled, its section's lowest point read
         // 4.1e-7 late; solved, it is the meeting
         var plate = Face.MakeRect(20, 12).MakeHoles([Wire.MakeCircle(2).Moved(new Location(new Point3D(6, 2.5, 0)))]);
-        var made = Extrude([plate], 5, new ExtrudeOptions { Taper = 20 });
+        var made = Extrude([plate], 5, new ModelExtrudeOptions { Taper = 20 });
         Assert.True(made.IsSuccess, made.Error?.Message);
         var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.TaperChangesShape);
         Assert.True(warning.TryGetValue(DiagnosticValue.Bound, out var bound));
@@ -372,7 +373,7 @@ public class TaperHollowTests
         TaperHollow.Seams.Value = new TaperHollow.TestSeams(Unsolved: true);
         try
         {
-            var made = Extrude([plate], 5, new ExtrudeOptions { Taper = 20 });
+            var made = Extrude([plate], 5, new ModelExtrudeOptions { Taper = 20 });
             Assert.True(made.IsSuccess, made.Error?.Message);
             var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.TaperChangesShape);
             Assert.True(warning.TryGetValue("sampled", out var spacing) && spacing > 0);
@@ -398,7 +399,7 @@ public class TaperHollowTests
         // reconciles it)
         var part = Tapered(Face.MakeRect(20, 20), 5, 10);
         var top = Top(part, Face.MakeRect(20, 20), 5);
-        foreach (var shelled in new[] { Shelled(part, top, -1, Kind.Intersection), Hollow(part, -1, new OffsetOptions { Openings = [.. top], Kind = Kind.Intersection }) })
+        foreach (var shelled in new[] { Shelled(part, top, -1, JoinKind.Intersection), Hollow(part, -1, new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Intersection }) })
         {
             Assert.True(shelled.IsSuccess, shelled.Error?.Message);
             var shell = shelled.Value;
@@ -410,17 +411,17 @@ public class TaperHollowTests
             Assert.Equal(8, shell.VerticesMadeBy(part).Value.Count);
             Assert.Equal(8, shell.VerticesMadeBy(shell).Value.Count);
             // Inwards the rim is the opening's own, trimmed
-            Assert.DoesNotContain(shell.FacesMadeBy(shell).Value, f => f.GeomType == GeomType.Plane && Math.Abs(f.Center().Z - 5) < 1e-6);
+            Assert.DoesNotContain(shell.FacesMadeBy(shell).Value, f => f.GeomType == GeometryKind.Plane && Math.Abs(f.Center().Z - 5) < 1e-6);
         }
         // Outwards (the owner): the rim, carried out past the opening, is the shell's, with the new walls and floor, 6 in
         // all; the taper's 4 walls and bottom are kept, as the inside
-        foreach (var shelled in new[] { Shelled(part, top, 1, Kind.Intersection), Hollow(part, 1, new OffsetOptions { Openings = [.. top], Kind = Kind.Intersection }) })
+        foreach (var shelled in new[] { Shelled(part, top, 1, JoinKind.Intersection), Hollow(part, 1, new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Intersection }) })
         {
             Assert.True(shelled.IsSuccess, shelled.Error?.Message);
             var shell = shelled.Value;
             Assert.Equal(6, shell.FacesMadeBy(shell).Value.Count);
             Assert.Equal(5, shell.FacesMadeBy(part).Value.Count);
-            Assert.Contains(shell.FacesMadeBy(shell).Value, f => f.GeomType == GeomType.Plane && Math.Abs(f.Center().Z - 5) < 1e-6);
+            Assert.Contains(shell.FacesMadeBy(shell).Value, f => f.GeomType == GeometryKind.Plane && Math.Abs(f.Center().Z - 5) < 1e-6);
         }
     }
 
@@ -432,10 +433,10 @@ public class TaperHollowTests
         // same shell: a 20 × 20 square 5 tall less an inside of 19 × 19 from 0.5 up, the slope's 1e-7 of a part aside
         var part = Tapered(Face.MakeRect(20, 20), 5, 3e-7);
         var top = Top(part, Face.MakeRect(20, 20), 5);
-        var shelled = Shelled(part, top, -0.5, Kind.Intersection);
+        var shelled = Shelled(part, top, -0.5, JoinKind.Intersection);
         Assert.True(shelled.IsSuccess, shelled.Error?.Message);
         Volume(shelled.Value.Volume, 2000 - 19 * 19 * 4.5, 1e-8);
-        Assert.Equal(5, shelled.Value.Bounds().Max.Z - shelled.Value.Bounds().Min.Z, 1e-9);
+        Assert.Equal(5, shelled.Value.Bounds().Maximum.Z - shelled.Value.Bounds().Minimum.Z, 1e-9);
     }
 
     // ---- Not a taper: as it always was ----
@@ -445,7 +446,7 @@ public class TaperHollowTests
     {
         var box = Tapered(Face.MakeRect(10, 10), 2, 0);
         Assert.Null(TaperHollow.Recognise(box.Solids()[0]));
-        var slanted = Extrude([Face.MakeRect(10, 10)], 4, new ExtrudeOptions { Taper = 5, Direction = new Vector3D(1, 0, 4) }).Value;
+        var slanted = Extrude([Face.MakeRect(10, 10)], 4, new ModelExtrudeOptions { Taper = 5, Direction = new Vector3D(1, 0, 4) }).Value;
         Assert.Null(TaperHollow.Recognise(slanted.Solids()[0]));
         // A taper cut by a box is no longer one
         var cut = Tapered(Face.MakeRect(10, 10), 2, 5).Subtract(Solid.MakeBox(2, 2, 10));
@@ -463,7 +464,7 @@ public class TaperHollowTests
         Assert.Equal(20, taper!.Angle, 9);
         Assert.Equal(4, taper.Height, 9);
         var top = moved.Faces().Single(f => f.IsSame(taper.Far));
-        var shelled = Shelled(moved, [top], -0.5, Kind.Intersection);
+        var shelled = Shelled(moved, [top], -0.5, JoinKind.Intersection);
         Assert.True(shelled.IsSuccess, shelled.Error?.Message);
         Volume(shelled.Value.Volume, Hollowed(ArchArea, 4, 20, 0.5));
     }

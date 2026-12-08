@@ -120,12 +120,12 @@ internal sealed class CheckSmallFaceAnalysis
         bool isWir = false;
         for (var itw = new Iterator(f, false); itw.More(); itw.Next())
         {
-            if (itw.Value().Type != ShapeType.Wire)
+            if (itw.Value().Type != ShapeKind.Wire)
             {
                 continue;
             }
             Wire w1 = ShapeCasts.Wire(itw.Value());
-            if (!w1.IsNull)
+            if (!w1.IsDefault)
             {
                 isWir = true;
                 break;
@@ -140,10 +140,10 @@ internal sealed class CheckSmallFaceAnalysis
                maxz = Kerf.Engine.Foundation.Precision.Infinite();
         Vertex v0 = new();
         bool same = true;
-        for (var iv = new Explorer(f, ShapeType.Vertex); iv.More(); iv.Next())
+        for (var iv = new Explorer(f, ShapeKind.Vertex); iv.More(); iv.Next())
         {
             Vertex v = ShapeCasts.Vertex(iv.Current());
-            if (v0.IsNull)
+            if (v0.IsDefault)
             {
                 v0 = v;
             }
@@ -177,7 +177,7 @@ internal sealed class CheckSmallFaceAnalysis
         //   All vertices are confused
         //   Check edges (a closed edge may be a non-null length edge !)
         //   By picking intermediate point on each one
-        for (var ie = new Explorer(f, ShapeType.Edge); ie.More(); ie.Next())
+        for (var ie = new Explorer(f, ShapeKind.Edge); ie.More(); ie.Next())
         {
             Edge e = ShapeCasts.Edge(ie.Current());
             Curve3D? c3D = Tool.Curve(e, out double cf, out double cl);
@@ -187,7 +187,7 @@ internal sealed class CheckSmallFaceAnalysis
             }
             Point3D debut = c3D.Value(cf);
             Point3D milieu = c3D.Value((cf + cl) / 2);
-            if (debut.SquareDistanceTo(milieu) > toler * toler)
+            if (debut.DistanceSquaredTo(milieu) > toler * toler)
             {
                 return 0;
             }
@@ -256,13 +256,13 @@ internal sealed class CheckSmallFaceAnalysis
             int iu, iv, nbu, nbv;
             if (cbz)
             {
-                nbu = bz!.UPoleCount;
-                nbv = bz.VPoleCount;
+                nbu = bz!.UControlPointCount;
+                nbv = bz.VControlPointCount;
             }
             else
             {
-                nbu = bs!.UPoleCount;
-                nbv = bs.VPoleCount;
+                nbu = bs!.UControlPointCount;
+                nbv = bs.VControlPointCount;
             }
             double minx = 0.0, miny = 0.0, minz = 0.0, maxx = 0.0, maxy = 0.0, maxz = 0.0;
             bool issmall = true;
@@ -409,7 +409,7 @@ internal sealed class CheckSmallFaceAnalysis
         e1 = new Edge();
         e2 = new Edge();
         int nb = 0;
-        for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+        for (var ex = new Explorer(f, ShapeKind.Edge); ex.More(); ex.Next())
         {
             Edge e = ShapeCasts.Edge(ex.Current());
             if (nb == 1 && e.IsSame(e1))
@@ -459,7 +459,7 @@ internal sealed class CheckSmallFaceAnalysis
             }
         }
         //   Now, check these two edge to define a strip !
-        if (!e1.IsNull && !e2.IsNull)
+        if (!e1.IsDefault && !e2.IsDefault)
         {
             if (!CheckStripEdges(e1, e2, tol, out dmax))
             {
@@ -488,10 +488,10 @@ internal sealed class CheckSmallFaceAnalysis
         //    edges, one on each vertex
         Vertex v1 = new(), v2 = new();
         int nb = 0;
-        for (var itv = new Explorer(f, ShapeType.Vertex); itv.More(); itv.Next())
+        for (var itv = new Explorer(f, ShapeKind.Vertex); itv.More(); itv.Next())
         {
             Vertex v = ShapeCasts.Vertex(itv.Current());
-            if (v1.IsNull)
+            if (v1.IsDefault)
             {
                 v1 = v;
             }
@@ -499,7 +499,7 @@ internal sealed class CheckSmallFaceAnalysis
             {
                 continue;
             }
-            else if (v2.IsNull)
+            else if (v2.IsDefault)
             {
                 v2 = v;
             }
@@ -515,7 +515,7 @@ internal sealed class CheckSmallFaceAnalysis
 
         // Checking edges
         nb = 0;
-        for (var ite = new Explorer(f, ShapeType.Edge); ite.More(); ite.Next())
+        for (var ite = new Explorer(f, ShapeKind.Edge); ite.More(); ite.Next())
         {
             Edge e = ShapeCasts.Edge(ite.Current());
             if (nb == 1 && e.IsSame(e1))
@@ -644,7 +644,7 @@ internal sealed class CheckSmallFaceAnalysis
         BrepBuilder b = new();
         Compound compound = new();
         b.MakeCompound(ref compound);
-        if (!allVert.IsNull)
+        if (!allVert.IsDefault)
         {
             for (var it = new Iterator(allVert, false, false); it.More(); it.Next())
             {
@@ -670,7 +670,7 @@ internal sealed class CheckSmallFaceAnalysis
         int nbv = 0, nbp = 0;
         BrepBuilder theBuilder = new();
         Explorer itv = new(); // svv Jan11 2000 : porting on DEC
-        for (itv.Init(f, ShapeType.Vertex); itv.More(); itv.Next())
+        for (itv.Init(f, ShapeKind.Vertex); itv.More(); itv.Next())
         {
             nbv++;
         }
@@ -684,7 +684,7 @@ internal sealed class CheckSmallFaceAnalysis
         NCollection_Array1<double> vto = new(1, nbv);
 
         nbp = 0;
-        for (itv.Init(f, ShapeType.Vertex); itv.More(); itv.Next())
+        for (itv.Init(f, ShapeKind.Vertex); itv.More(); itv.Next())
         {
             nbp++;
             Vertex unv = ShapeCasts.Vertex(itv.Current());
@@ -709,7 +709,7 @@ internal sealed class CheckSmallFaceAnalysis
             NCollection_List<Shape> listEdge = new();
             NCollection_List<double> listParam = new();
             bool issplit = false;
-            for (var ite = new Explorer(f, ShapeType.Edge); ite.More(); ite.Next())
+            for (var ite = new Explorer(f, ShapeKind.Edge); ite.More(); ite.Next())
             {
                 Edge e = ShapeCasts.Edge(ite.Current());
                 Exploration.Vertices(e, out Vertex v1, out Vertex v2);
@@ -842,13 +842,13 @@ internal sealed class CheckSmallFaceAnalysis
         var bz = surf as BezierSurface;
         if (bs is not null)
         {
-            nbu = bs.UPoleCount;
-            nbv = bs.VPoleCount;
+            nbu = bs.UControlPointCount;
+            nbv = bs.VControlPointCount;
         }
         if (bz is not null)
         {
-            nbu = bz.UPoleCount;
-            nbv = bz.VPoleCount;
+            nbu = bz.UControlPointCount;
+            nbv = bz.VControlPointCount;
         }
         if (nbu == 0 || nbv == 0)
         {
@@ -969,7 +969,7 @@ internal sealed class CheckSmallFaceAnalysis
             for (iv = 1; iv <= nbint; iv++)
             {
                 gas.D1(u, v, out Point3D _, out Vector3D v1, out Vector3D v2);
-                Vector3D vXnorm = v1.Crossed(v2);
+                Vector3D vXnorm = v1.Cross(v2);
                 nx.SetValue(iu, iv, vXnorm.X);
                 ny.SetValue(iu, iv, vXnorm.Y);
                 nz.SetValue(iu, iv, vXnorm.Z);
@@ -1011,7 +1011,7 @@ internal sealed class CheckSmallFaceAnalysis
     /// </summary>
     public bool CheckPinFace(in Face f, Dictionary<Shape, Shape> mapEdges, double toler = -1.0)
     {
-        Explorer exp_w = new(f, ShapeType.Wire);
+        Explorer exp_w = new(f, ShapeKind.Wire);
         exp_w.More();
         double coef1 = 0, coef2; // =0 for deleting warning (skl)
         Wire theCurWire = ShapeCasts.Wire(exp_w.Current());
@@ -1039,7 +1039,7 @@ internal sealed class CheckSmallFaceAnalysis
         double tol = Kerf.Engine.Foundation.Precision.Confusion();
         Edge theFirstEdge = new(), theSecondEdge;
         double d1 = 0, d2 = 0;
-        for (var exp_e = new Explorer(f, ShapeType.Edge); exp_e.More(); exp_e.Next())
+        for (var exp_e = new Explorer(f, ShapeKind.Edge); exp_e.More(); exp_e.Next())
         {
             Vertex v1, v2;
             Point3D p1, p2;

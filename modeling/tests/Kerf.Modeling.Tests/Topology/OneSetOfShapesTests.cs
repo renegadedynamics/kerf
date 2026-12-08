@@ -20,10 +20,10 @@ public class OneSetOfShapesTests
         Solid solid = box.SingleSolid();
 
         // The kernel's own members and the layer's conveniences, on the one value
-        Assert.Equal(ShapeType.Edge, edge.Type);
+        Assert.Equal(ShapeKind.Edge, edge.Type);
         Assert.Equal(10, edge.Length, 9);
         Assert.Equal(100, face.Area, 9);
-        Assert.Equal(GeomType.Plane, face.GeomType);
+        Assert.Equal(GeometryKind.Plane, face.GeomType);
         Assert.Equal(1000, solid.Volume, 6);
         Assert.Equal(12, solid.Edges().Count);
     }
@@ -36,16 +36,16 @@ public class OneSetOfShapesTests
         Assert.True(shape.IsSame(box.Shape));
         Assert.Equal(6, shape.Volume, 6);
         Assert.Equal(6, box.Volume, 6);
-        Assert.Equal(6, ((Solid)box.Moved(new Pos(1, 0, 0)).SingleSolid()).Volume, 6);
-        Assert.IsType<Box>(box.Moved(new Pos(1, 0, 0)));
+        Assert.Equal(6, ((Solid)box.Moved(new Translation(1, 0, 0)).SingleSolid()).Volume, 6);
+        Assert.IsType<Box>(box.Moved(new Translation(1, 0, 0)));
     }
 
     [Fact]
     public void ATypedShapeKeepsItsType()
     {
         Edge edge = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
-        Edge moved = edge.Moved(new Pos(0, 0, 5));
-        Edge viaOperator = new Pos(0, 0, 5) * edge;
+        Edge moved = edge.Moved(new Translation(0, 0, 5));
+        Edge viaOperator = new Translation(0, 0, 5) * edge;
         Edge reversed = edge.Reversed();
         Assert.Equal(5, moved.Center().Z, 9);
         Assert.Equal(5, viaOperator.Center().Z, 9);
@@ -70,7 +70,7 @@ public class OneSetOfShapesTests
 
         // Every selection keeps it
         Assert.Same(box, edges.ParallelTo(Axis.Z).Origin);
-        Assert.Same(box, edges.Where(GeomType.Line).Origin);
+        Assert.Same(box, edges.Where(GeometryKind.Line).Origin);
         Assert.Same(box, edges.Where(e => e.Length > 1).Origin);
         Assert.Same(box, edges.OrderBy(Axis.Z).Origin);
         Assert.Same(box, edges.OrderByDescending(ShapeKey.Length).Origin);
@@ -143,7 +143,7 @@ public class OneSetOfShapesTests
         Assert.Equal(5, line.Length, 9);
         Assert.Equal(5, edge.Length, 9);
         Curve joined = line + new Line(new Point3D(3, 4, 0), new Point3D(3, 0, 0));
-        Assert.Equal(ShapeType.Wire, joined.Shape.Type);
+        Assert.Equal(ShapeKind.Wire, joined.Shape.Type);
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public class OneSetOfShapesTests
         var faces = new[] { Face.MakeRect(4, 4) };
         var projected = cylinder.ProjectFaces(faces, path, 0.5);
         Assert.NotEmpty(projected);
-        Assert.All(projected, f => Assert.Equal(ShapeType.Face, f.Type));
+        Assert.All(projected, f => Assert.Equal(ShapeKind.Face, f.Type));
     }
 
     [Fact]
@@ -172,7 +172,7 @@ public class OneSetOfShapesTests
         Assert.Equal(4 * Math.PI / 3, sphere.Volume, 6);
         Assert.True(cone.Volume > 0 && torus.Volume > 0);
         Assert.Equal(new Sphere3D(new CoordinateSystem(), 2).Radius, new Torus3D(new CoordinateSystem(), 2, 1).MajorRadius);
-        Assert.True(new Cone3D(new CoordinateSystem(), 0.5, 1).RefRadius == 1);
+        Assert.True(new Cone3D(new CoordinateSystem(), 0.5, 1).ReferenceRadius == 1);
         Point3D point = new(1, 2, 3);
         Tangency tangency = Tangency.Enclosing;
         Assert.Equal(1, (int)tangency);
@@ -218,7 +218,7 @@ public class OneSetOfShapesTests
         Assert.False(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).IsClosed);
         Assert.Contains(ring.Edges(), e => e.IsClosed);
         Part cylinder = new Cylinder(1, 2);
-        Assert.Equal(2, cylinder.Edges().Where(e => e.IsClosed && e.GeomType == GeomType.Circle).Count);
+        Assert.Equal(2, cylinder.Edges().Where(e => e.IsClosed && e.GeomType == GeometryKind.Circle).Count);
 
         Assert.True(Wire.MakeCircle(1).IsClosed);
         Assert.False(Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))]).IsClosed);
@@ -243,8 +243,8 @@ public class OneSetOfShapesTests
         ShapeList<Edge> ofStruct = solid.Edges(), ofObject = part.Edges();
         Assert.Equal(ofObject.Count, ofStruct.Count);
         Assert.True(solid.AllEdges().Length > ofStruct.Count);
-        Assert.Contains(solid.AllEdges(), e => e.IsDegenerated);
-        Assert.DoesNotContain(ofStruct, e => e.IsDegenerated);
+        Assert.Contains(solid.AllEdges(), e => e.IsDegenerate);
+        Assert.DoesNotContain(ofStruct, e => e.IsDegenerate);
         Assert.True(ofStruct.Origin is not null);
         Assert.Equal(part.Faces().Count, solid.Faces().Count);
         Assert.Equal(part.Vertices().Count, solid.Vertices().Count);

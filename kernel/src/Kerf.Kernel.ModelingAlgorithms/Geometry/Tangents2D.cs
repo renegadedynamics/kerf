@@ -17,7 +17,7 @@ namespace Kerf.Geometry;
 public enum Tangency
 {
     /// <summary>Any position: every solution.</summary>
-    Unqualified,
+    Any,
 
     /// <summary>The solution encloses the target (a circle; not a line).</summary>
     Enclosing,
@@ -48,7 +48,7 @@ public readonly record struct TangentTarget2D
     /// <summary>The point passed through, when <see cref="Curve"/> is null.</summary>
     public Point2D Point { get; }
 
-    /// <summary>The position asked of the solution against the curve (<see cref="Tangency.Unqualified"/> for a point).</summary>
+    /// <summary>The position asked of the solution against the curve (<see cref="Tangency.Any"/> for a point).</summary>
     public Tangency Tangency { get; }
 
     /// <summary>The stretch of the curve that counts, or null for the whole curve (its own range).</summary>
@@ -59,7 +59,7 @@ public readonly record struct TangentTarget2D
 
     /// <summary>The curve, touched in the given position.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="curve"/> is null.</exception>
-    public static TangentTarget2D Tangent(Curve2D curve, Tangency tangency = Tangency.Unqualified)
+    public static TangentTarget2D Tangent(Curve2D curve, Tangency tangency = Tangency.Any)
     {
         KernelArgumentNullException.ThrowIfNull(curve);
         if (!Enum.IsDefined(tangency))
@@ -75,10 +75,10 @@ public readonly record struct TangentTarget2D
     /// Lines and circles are solved whole, so a caller that wants the stretch checks the contacts' parameters.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="curve"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="range"/> is empty or not a number.</exception>
-    public static TangentTarget2D Tangent(Curve2D curve, Interval range, Tangency tangency = Tangency.Unqualified)
+    public static TangentTarget2D Tangent(Curve2D curve, Interval range, Tangency tangency = Tangency.Any)
     {
         TangentTarget2D whole = Tangent(curve, tangency);
-        if (!(range.Min < range.Max))
+        if (!(range.Minimum < range.Maximum))
         {
             throw new KernelArgumentException("The range must run from a lower parameter to a higher one.", nameof(range));
         }
@@ -87,7 +87,7 @@ public readonly record struct TangentTarget2D
     }
 
     /// <summary>The point, passed through.</summary>
-    public static TangentTarget2D Through(Point2D point) => new(null, point, Tangency.Unqualified);
+    public static TangentTarget2D Through(Point2D point) => new(null, point, Tangency.Any);
 
     /// <summary>A curve touched in any position.</summary>
     public static implicit operator TangentTarget2D(Curve2D curve) => Tangent(curve);
@@ -97,7 +97,7 @@ public readonly record struct TangentTarget2D
 }
 
 /// <summary>Where a solution meets one of its targets.</summary>
-/// <param name="Tangency">The solution's position against the target (<see cref="Tangency.Unqualified"/> for a point).</param>
+/// <param name="Tangency">The solution's position against the target (<see cref="Tangency.Any"/> for a point).</param>
 /// <param name="Point">The point of contact (the point itself, for a point target).</param>
 /// <param name="SolutionParameter">The contact's parameter on the solution.</param>
 /// <param name="TargetParameter">The contact's parameter on the target curve (0 for a point).</param>
@@ -120,9 +120,6 @@ public sealed record TangentLine2D(Line2D Line, ImmutableArray<TangentContact2D>
 /// </summary>
 public static class Tangents2D
 {
-    /// <summary>A solver that failed: <c>geometry.tangents-failed</c>.</summary>
-    public static DiagnosticCode TangentsFailed { get; } = new("geometry.tangents-failed");
-
     /// <summary>The lines tangent to (or through) two targets, at least one of them a curve (OCCT's
     /// <c>Geom2dGcc_Lin2d2Tan</c>).</summary>
     /// <param name="first">The first target.</param>
@@ -159,7 +156,7 @@ public static class Tangents2D
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="radius"/> isn't positive.</exception>
     /// <exception cref="ArgumentException">A line target qualified <see cref="Tangency.Enclosing"/>.</exception>
     public static Result<ImmutableArray<TangentCircle2D>> Circles(TangentTarget2D first, TangentTarget2D second, double radius,
-                                                                 double tolerance = Tolerances.Confusion)
+                                                                 double tolerance = Tolerances.Linear)
     {
         Check(first, nameof(first));
         Check(second, nameof(second));
@@ -186,7 +183,7 @@ public static class Tangents2D
     /// than lines and circles are solved iteratively from the middle of their ranges.</summary>
     /// <exception cref="ArgumentException">A line target qualified <see cref="Tangency.Enclosing"/>.</exception>
     public static Result<ImmutableArray<TangentCircle2D>> Circles(TangentTarget2D first, TangentTarget2D second, TangentTarget2D third,
-                                                                 double tolerance = Tolerances.Confusion)
+                                                                 double tolerance = Tolerances.Linear)
     {
         Check(first, nameof(first));
         Check(second, nameof(second));
@@ -215,11 +212,11 @@ public static class Tangents2D
         });
     }
 
-    /// <summary>The circles centred on <paramref name="centre"/> tangent to a curve (OCCT's <c>Geom2dGcc_Circ2dTanCen</c>).</summary>
+    /// <summary>The circles centred on <paramref name="center"/> tangent to a curve (OCCT's <c>Geom2dGcc_Circ2dTanCen</c>).</summary>
     /// <exception cref="ArgumentException"><paramref name="target"/> is a point, or a line qualified
     /// <see cref="Tangency.Enclosing"/>.</exception>
-    public static Result<ImmutableArray<TangentCircle2D>> CirclesCentredAt(TangentTarget2D target, Point2D centre,
-                                                                          double tolerance = Tolerances.Confusion)
+    public static Result<ImmutableArray<TangentCircle2D>> CirclesCenteredAt(TangentTarget2D target, Point2D center,
+                                                                          double tolerance = Tolerances.Linear)
     {
         Check(target, nameof(target));
         if (target.IsPoint)
@@ -230,7 +227,7 @@ public static class Tangents2D
         TangentTarget2D[] ordered = [target];
         return Solve(() =>
         {
-            var solver = new Circ2dTanCen(Qualified(target), new CartesianPoint2(centre), tolerance);
+            var solver = new Circ2dTanCen(Qualified(target), new CartesianPoint2(center), tolerance);
             return Circles(solver.IsDone, solver.SolutionCount, solver.ThisSolution, [0], i =>
             {
                 solver.WhichQualifier(i, out Qualifier q1);
@@ -249,9 +246,9 @@ public static class Tangents2D
     /// <param name="tolerance">The solver's tolerance.</param>
     /// <exception cref="ArgumentNullException"><paramref name="locus"/> is null.</exception>
     /// <exception cref="ArgumentException">A line target qualified <see cref="Tangency.Enclosing"/>.</exception>
-    public static Result<ImmutableArray<TangentCircle2D>> CirclesCentredOn(TangentTarget2D first, TangentTarget2D second, Curve2D locus,
+    public static Result<ImmutableArray<TangentCircle2D>> CirclesCenteredOn(TangentTarget2D first, TangentTarget2D second, Curve2D locus,
                                                                           Interval? locusRange = null,
-                                                                          double tolerance = Tolerances.Confusion)
+                                                                          double tolerance = Tolerances.Linear)
     {
         Check(first, nameof(first));
         Check(second, nameof(second));
@@ -286,9 +283,9 @@ public static class Tangents2D
     /// <exception cref="ArgumentNullException"><paramref name="locus"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="radius"/> isn't positive.</exception>
     /// <exception cref="ArgumentException">A line target qualified <see cref="Tangency.Enclosing"/>.</exception>
-    public static Result<ImmutableArray<TangentCircle2D>> CirclesCentredOn(TangentTarget2D target, Curve2D locus, double radius,
+    public static Result<ImmutableArray<TangentCircle2D>> CirclesCenteredOn(TangentTarget2D target, Curve2D locus, double radius,
                                                                           Interval? locusRange = null,
-                                                                          double tolerance = Tolerances.Confusion)
+                                                                          double tolerance = Tolerances.Linear)
     {
         Check(target, nameof(target));
         TangentTarget2D on = locusRange is { } range ? TangentTarget2D.Tangent(locus, range) : TangentTarget2D.Tangent(locus);
@@ -338,7 +335,7 @@ public static class Tangents2D
             var solver = new Lin2dTanObl(Qualified(target), reference, angularTolerance, angle);
             if (!solver.IsDone)
             {
-                return Result<ImmutableArray<TangentLine2D>>.Failure(Diagnostic.Error(TangentsFailed, "The constrained lines couldn't be computed."));
+                return Result<ImmutableArray<TangentLine2D>>.Failure(Diagnostic.Error(GeometryDiagnostics.TangentsFailed, "The constrained lines couldn't be computed."));
             }
 
             var lines = ImmutableArray.CreateBuilder<TangentLine2D>(solver.SolutionCount);
@@ -351,11 +348,11 @@ public static class Tangents2D
                 try
                 {
                     solver.Intersection2(i, out double crossSol, out double crossArg, out Point2D crossPoint);
-                    crossing = new TangentContact2D(Tangency.Unqualified, crossPoint, crossSol, crossArg);
+                    crossing = new TangentContact2D(Tangency.Any, crossPoint, crossSol, crossArg);
                 }
                 catch (IsParallelException)
                 {
-                    crossing = new TangentContact2D(Tangency.Unqualified, new Point2D(double.NaN, double.NaN), double.NaN, double.NaN);
+                    crossing = new TangentContact2D(Tangency.Any, new Point2D(double.NaN, double.NaN), double.NaN, double.NaN);
                 }
 
                 lines.Add(new TangentLine2D(solver.ThisSolution(i), [tangency, crossing]));
@@ -390,7 +387,7 @@ public static class Tangents2D
     }
 
     private static CurveAdaptor2D Adaptor(in TangentTarget2D target) =>
-        target.Range is { } range ? new CurveAdaptor2D(target.Curve!, range.Min, range.Max) : new CurveAdaptor2D(target.Curve!);
+        target.Range is { } range ? new CurveAdaptor2D(target.Curve!, range.Minimum, range.Maximum) : new CurveAdaptor2D(target.Curve!);
 
     private static QualifiedCurve Qualified(in TangentTarget2D target) =>
         new(Adaptor(target), target.Tangency switch
@@ -406,7 +403,7 @@ public static class Tangents2D
     // The starting parameter of an iterative solve: the middle of a bounded curve, 0 on an unbounded one
     private static double Middle(in TangentTarget2D target)
     {
-        (double first, double last) = target.Range is { } range ? (range.Min, range.Max) : (target.Curve!.FirstParameter, target.Curve.LastParameter);
+        (double first, double last) = target.Range is { } range ? (range.Minimum, range.Maximum) : (target.Curve!.FirstParameter, target.Curve.LastParameter);
         return double.IsInfinity(first) || double.IsInfinity(last) ? 0 : (last - first) / 2 + first;   // as build123d computes it, to the last bit
     }
 
@@ -415,7 +412,7 @@ public static class Tangents2D
         Qualifier.Enclosing => Tangency.Enclosing,
         Qualifier.Enclosed => Tangency.Enclosed,
         Qualifier.Outside => Tangency.Outside,
-        _ => Tangency.Unqualified,
+        _ => Tangency.Any,
     };
 
     private static (double ParSol, double ParArg, Point2D Point)? Contact(TangencyReader read, int index, bool isSame = false)
@@ -437,7 +434,7 @@ public static class Tangents2D
         var contacts = new TangentContact2D[order.Length];
         for (int k = 0; k < order.Length; k++)
         {
-            Tangency tangency = ordered[k].IsPoint ? Tangency.Unqualified : ToTangency(q[k]);
+            Tangency tangency = ordered[k].IsPoint ? Tangency.Any : ToTangency(q[k]);
             contacts[order[k]] = contact(index, k) is { } c
                 ? new TangentContact2D(tangency, c.Point, c.ParSol, ordered[k].IsPoint ? 0 : c.ParArg)
                 : new TangentContact2D(tangency, new Point2D(double.NaN, double.NaN), double.NaN, double.NaN, IsCoincident: true);
@@ -453,7 +450,7 @@ public static class Tangents2D
     {
         if (!isDone)
         {
-            return Result<ImmutableArray<TangentCircle2D>>.Failure(Diagnostic.Error(TangentsFailed, "The constrained circles couldn't be computed."));
+            return Result<ImmutableArray<TangentCircle2D>>.Failure(Diagnostic.Error(GeometryDiagnostics.TangentsFailed, "The constrained circles couldn't be computed."));
         }
 
         var circles = ImmutableArray.CreateBuilder<TangentCircle2D>(count);
@@ -472,7 +469,7 @@ public static class Tangents2D
     {
         if (!isDone)
         {
-            return Result<ImmutableArray<TangentLine2D>>.Failure(Diagnostic.Error(TangentsFailed, "The constrained lines couldn't be computed."));
+            return Result<ImmutableArray<TangentLine2D>>.Failure(Diagnostic.Error(GeometryDiagnostics.TangentsFailed, "The constrained lines couldn't be computed."));
         }
 
         var lines = ImmutableArray.CreateBuilder<TangentLine2D>(count);
@@ -494,7 +491,7 @@ public static class Tangents2D
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
-            return Result<T>.Failure(Diagnostic.Error(TangentsFailed, FailureDiagnostics.ToDiagnostic(e).Message));
+            return Result<T>.Failure(Diagnostic.Error(GeometryDiagnostics.TangentsFailed, FailureDiagnostics.ToDiagnostic(e).Message));
         }
     }
 }

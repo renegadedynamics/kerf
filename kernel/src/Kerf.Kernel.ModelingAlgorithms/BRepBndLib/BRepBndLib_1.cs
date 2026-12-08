@@ -98,7 +98,7 @@ internal static partial class Bounds
         var expE = new Explorer();
 
         // get all vertices from the shape
-        for (expF.Init(s, ShapeType.Vertex); expF.More(); expF.Next())
+        for (expF.Init(s, ShapeKind.Vertex); expF.More(); expF.Next())
         {
             Vertex vert = ShapeCasts.Vertex(expF.Current());
             if (pts is not null)
@@ -122,7 +122,7 @@ internal static partial class Bounds
 
         // analyze the faces of the shape on planarity and existence of triangulation
         Placement loc;
-        for (expF.Init(s, ShapeType.Face); expF.More(); expF.Next())
+        for (expF.Init(s, ShapeKind.Face); expF.More(); expF.Next())
         {
             Face f = ShapeCasts.Face(expF.Current());
             var anAS = new FaceSurfaceAdaptor(f, false);
@@ -138,7 +138,7 @@ internal static partial class Bounds
             else
             {
                 // planar face
-                for (expE.Init(f, ShapeType.Edge); expE.More(); expE.Next())
+                for (expE.Init(f, ShapeKind.Edge); expE.More(); expE.Next())
                 {
                     Edge e = ShapeCasts.Edge(expE.Current());
                     if (Tool.IsGeometric(e))
@@ -173,7 +173,7 @@ internal static partial class Bounds
             }
 
             int cNode = trng.NodeCount;
-            Transform3D trsf = loc.Transformation;
+            Transform3D trsf = loc.Transform;
             for (int i = 1; i <= cNode; i++)
             {
                 if (pts is not null)
@@ -193,7 +193,7 @@ internal static partial class Bounds
 
         // Consider edges without faces
 
-        for (expE.Init(s, ShapeType.Edge, ShapeType.Face); expE.More(); expE.Next())
+        for (expE.Init(s, ShapeKind.Edge, ShapeKind.Face); expE.More(); expE.Next())
         {
             Edge e = ShapeCasts.Edge(expE.Current());
             if (Tool.IsGeometric(e))
@@ -224,7 +224,7 @@ internal static partial class Bounds
             {
                 if (pts is not null)
                 {
-                    Point3D p = loc.IsIdentity ? nodesArr[i] : nodesArr[i].Transformed(loc.Transformation);
+                    Point3D p = loc.IsIdentity ? nodesArr[i] : nodesArr[i].Transformed(loc.Transform);
                     pts[retVal] = p;
                 }
 
@@ -310,28 +310,28 @@ internal static partial class Bounds
     private static void ComputeProperties(in Shape s, Properties gCommon)
     {
         var exp = new Explorer();
-        for (exp.Init(s, ShapeType.Solid); exp.More(); exp.Next())
+        for (exp.Init(s, ShapeKind.Solid); exp.More(); exp.Next())
         {
             var g = new Properties();
             MassPropertiesBuilder.VolumeProperties(exp.Current(), g, true);
             gCommon.Add(g);
         }
 
-        for (exp.Init(s, ShapeType.Face, ShapeType.Solid); exp.More(); exp.Next())
+        for (exp.Init(s, ShapeKind.Face, ShapeKind.Solid); exp.More(); exp.Next())
         {
             var g = new Properties();
             MassPropertiesBuilder.SurfaceProperties(exp.Current(), g, true);
             gCommon.Add(g);
         }
 
-        for (exp.Init(s, ShapeType.Edge, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(s, ShapeKind.Edge, ShapeKind.Face); exp.More(); exp.Next())
         {
             var g = new Properties();
             MassPropertiesBuilder.LinearProperties(exp.Current(), g, true);
             gCommon.Add(g);
         }
 
-        for (exp.Init(s, ShapeType.Vertex, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(s, ShapeKind.Vertex, ShapeKind.Edge); exp.More(); exp.Next())
         {
             var g = new Properties(Tool.Pnt(ShapeCasts.Vertex(exp.Current())));
             gCommon.Add(g);
@@ -362,7 +362,7 @@ internal static partial class Bounds
             var locCoordSys = new CoordinateSystem(gCommon.CentreOfMass(),
                                           new Direction3D(gCommon.PrincipalProperties().ThirdAxisOfInertia()),
                                           new Direction3D(gCommon.PrincipalProperties().FirstAxisOfInertia()));
-            trsf = trsf.WithTransformation(locCoordSys);
+            trsf = trsf.WithChangeOfCoordinates(locCoordSys);
         }
 
         Shape st = (trsf.Form == Identity) ? s : s.Moved(new Placement(trsf));

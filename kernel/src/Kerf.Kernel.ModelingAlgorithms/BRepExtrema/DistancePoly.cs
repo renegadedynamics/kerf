@@ -27,7 +27,7 @@ internal static class DistancePoly
         var exFace = new Explorer();
 
         int nbn1 = 0;
-        for (exFace.Init(s1, ShapeType.Face); exFace.More(); exFace.Next())
+        for (exFace.Init(s1, ShapeKind.Face); exFace.More(); exFace.Next())
         {
             Face f = ShapeCasts.Face(exFace.Current());
             tr = Tool.Triangulation(f, out l);
@@ -42,7 +42,7 @@ internal static class DistancePoly
         }
 
         int nbn2 = 0;
-        for (exFace.Init(s2, ShapeType.Face); exFace.More(); exFace.Next())
+        for (exFace.Init(s2, ShapeKind.Face); exFace.More(); exFace.Next())
         {
             Face f = ShapeCasts.Face(exFace.Current());
             tr = Tool.Triangulation(f, out l);
@@ -59,13 +59,13 @@ internal static class DistancePoly
         int i, n;
         var tp1 = new NCollection_Array1<Point3D>(1, nbn1);
         nbn1 = 0;
-        for (exFace.Init(s1, ShapeType.Face); exFace.More(); exFace.Next())
+        for (exFace.Init(s1, ShapeKind.Face); exFace.More(); exFace.Next())
         {
             Face f = ShapeCasts.Face(exFace.Current());
             tr = Tool.Triangulation(f, out l);
             if (tr is not null)
             {
-                Transform3D trsf = l.Transformation;
+                Transform3D trsf = l.Transform;
                 n = tr.NodeCount;
                 for (i = 1; i <= n; i++)
                 {
@@ -77,13 +77,13 @@ internal static class DistancePoly
 
         var tp2 = new NCollection_Array1<Point3D>(1, nbn2);
         nbn2 = 0;
-        for (exFace.Init(s2, ShapeType.Face); exFace.More(); exFace.Next())
+        for (exFace.Init(s2, ShapeKind.Face); exFace.More(); exFace.Next())
         {
             Face f = ShapeCasts.Face(exFace.Current());
             tr = Tool.Triangulation(f, out l);
             if (tr is not null)
             {
-                Transform3D trsf = l.Transformation;
+                Transform3D trsf = l.Transform;
                 n = tr.NodeCount;
                 for (i = 1; i <= n; i++)
                 {

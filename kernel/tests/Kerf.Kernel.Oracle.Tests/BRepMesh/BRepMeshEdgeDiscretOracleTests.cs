@@ -15,7 +15,7 @@ using System.Reflection;
 using Xunit.Abstractions;
 using static Kerf.Engine.Meshing.Model.StatusModel;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Engine.Exchange.Brep.FormatVersion;
 
 namespace Kerf.Kernel.Oracle.Tests;
@@ -144,7 +144,7 @@ public sealed class BRepMeshEdgeDiscretOracleTests(ITestOutputHelper output) : I
         public int Shapes, Edges, Polygons, Polygons3D, Values, ExactNodes, NotMeshed, Reused, Disagreements;
     }
 
-    private static IndexedSet<Shape> Map(in Shape theShape, ShapeType theType)
+    private static IndexedSet<Shape> Map(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -189,13 +189,13 @@ public sealed class BRepMeshEdgeDiscretOracleTests(ITestOutputHelper output) : I
                          in Shape theMeshed, N.Poly_Triangulation?[] theNativeTriangulations, in Shape? theOld,
                          double theDeflectionTolerance = Oracle.Tolerance)
     {
-        IndexedSet<Shape> anEdges1 = Map(theF1, ShapeType.Edge), aFaces1 = Map(theF1, ShapeType.Face);
-        IndexedSet<Shape> anEdges2 = Map(theMeshed, ShapeType.Edge), aFaces2 = Map(theMeshed, ShapeType.Face);
+        IndexedSet<Shape> anEdges1 = Map(theF1, ShapeKind.Edge), aFaces1 = Map(theF1, ShapeKind.Face);
+        IndexedSet<Shape> anEdges2 = Map(theMeshed, ShapeKind.Edge), aFaces2 = Map(theMeshed, ShapeKind.Face);
         IndexedSet<Shape>? anOldEdges = null, anOldFaces = null;
         if (theOld is Shape anOld)
         {
-            anOldEdges = Map(anOld, ShapeType.Edge);
-            anOldFaces = Map(anOld, ShapeType.Face);
+            anOldEdges = Map(anOld, ShapeKind.Edge);
+            anOldFaces = Map(anOld, ShapeKind.Face);
         }
 
         theTally.Shapes++;
@@ -311,7 +311,7 @@ public sealed class BRepMeshEdgeDiscretOracleTests(ITestOutputHelper output) : I
                             Point3D aPoint = aCurve.GetPoint(k - 1);
                             if (!aLoc.IsIdentity)
                             {
-                                Transform3D aTrsf = aLoc.Transformation;
+                                Transform3D aTrsf = aLoc.Transform;
                                 aTrsf = aTrsf.Inverted();
                                 aPoint = aPoint.Transformed(aTrsf);
                             }
@@ -402,7 +402,7 @@ public sealed class BRepMeshEdgeDiscretOracleTests(ITestOutputHelper output) : I
         {
             Direction3D aZ = anOracle.Dir();
             Direction3D aRef = anOracle.Dir();
-            Direction3D aX = aZ.Crossed(aRef.IsParallel(aZ, 0.1) ? (aZ.IsParallel(new Direction3D(1, 0, 0), 0.1) ? new Direction3D(0, 1, 0) : new Direction3D(1, 0, 0)) : aRef);
+            Direction3D aX = aZ.Cross(aRef.IsParallel(aZ, 0.1) ? (aZ.IsParallel(new Direction3D(1, 0, 0), 0.1) ? new Direction3D(0, 1, 0) : new Direction3D(1, 0, 0)) : aRef);
             using var aNAx2 = new N.gp_Ax2(Oracle.ToNative(anOracle.Pnt()), Oracle.ToNative(aZ), Oracle.ToNative(aX));
             double r = anOracle.Real(0.5, 20), h = anOracle.Real(0.5, 30);
             N.TopoDS_Shape aShape = (i % 5) switch

@@ -22,10 +22,10 @@ public class Draft_FreeBorderLawsTests
     private static readonly Direction3D Up = new(0, 0, 1);
 
     private static List<Face> Faces(in Shape theShape) =>
-        BRepOffset_MakeOffsetTests.SubShapes(theShape, ShapeType.Face).Select(f => ShapeCasts.Face(f)).ToList();
+        BRepOffset_MakeOffsetTests.SubShapes(theShape, ShapeKind.Face).Select(f => ShapeCasts.Face(f)).ToList();
 
     private static List<Point3D> Points(in Shape theShape) =>
-        BRepOffset_MakeOffsetTests.SubShapes(theShape, ShapeType.Vertex).Select(v => Tool.Pnt(ShapeCasts.Vertex(v))).ToList();
+        BRepOffset_MakeOffsetTests.SubShapes(theShape, ShapeKind.Vertex).Select(v => Tool.Pnt(ShapeCasts.Vertex(v))).ToList();
 
     private static bool AllAt(in Shape theShape, double theZ) => Points(theShape).All(p => Math.Abs(p.Z - theZ) < 1e-9);
 
@@ -118,14 +118,14 @@ public class Draft_FreeBorderLawsTests
         Assert.Equal(5 * Math.PI / 180, Math.Abs(aCone.SemiAngle), 1e-12);
         // radius 5 at the neutral plane, smaller by tan(a) per unit above it, larger below
         double Radius(double z) => 5 - ((z - theNeutral) * Math.Tan(5 * Math.PI / 180));
-        foreach (Shape anE in BRepOffset_MakeOffsetTests.SubShapes(aResult, ShapeType.Edge))
+        foreach (Shape anE in BRepOffset_MakeOffsetTests.SubShapes(aResult, ShapeKind.Edge))
         {
             if (Tool.Curve(ShapeCasts.Edge(anE), out _, out _) is CircleCurve3D aCircle)
             {
-                Assert.Equal(Radius(aCircle.Circle.Location.Z), aCircle.Radius, 1e-9);
+                Assert.Equal(Radius(aCircle.Circle.Origin.Z), aCircle.Radius, 1e-9);
             }
         }
-        Assert.Equal(2, BRepOffset_MakeOffsetTests.SubShapes(aResult, ShapeType.Edge).Count(e => Tool.Curve(ShapeCasts.Edge(e), out _, out _) is CircleCurve3D));
+        Assert.Equal(2, BRepOffset_MakeOffsetTests.SubShapes(aResult, ShapeKind.Edge).Count(e => Tool.Curve(ShapeCasts.Edge(e), out _, out _) is CircleCurve3D));
     }
 
     [Fact]
@@ -135,8 +135,8 @@ public class Draft_FreeBorderLawsTests
         Shape aTube = Without(aCylinder, f => Tool.Surface(f) is PlaneSurface);
         Shape aResult = Drafted(aTube, Faces(aTube), 5, 0);
         ConicalSurface aCone = Assert.IsType<ConicalSurface>(Tool.Surface(Faces(aResult).Single()));
-        Assert.Equal(5, aCone.RefRadius, 1e-9);
-        Assert.Equal(0, aCone.Position.Location.Z, 1e-9);
+        Assert.Equal(5, aCone.ReferenceRadius, 1e-9);
+        Assert.Equal(0, aCone.CoordinateSystem.Origin.Z, 1e-9);
         Assert.Equal(5 * Math.PI / 180, Math.Abs(aCone.SemiAngle), 1e-12);
     }
 
@@ -149,7 +149,7 @@ public class Draft_FreeBorderLawsTests
         Shape aResult = Drafted(aCup, Faces(aCup).Where(f => Tool.Surface(f) is ConicalSurface), 5, 0);
         ConicalSurface aNew = Assert.IsType<ConicalSurface>(Faces(aResult).Select(f => Tool.Surface(f)).Single(s => s is not PlaneSurface));
         Assert.Equal(5 * Math.PI / 180, Math.Abs(aNew.SemiAngle), 1e-12);
-        Assert.Equal(5, aNew.RefRadius, 1e-9);
-        Assert.Equal(0, aNew.Position.Location.Z, 1e-9);
+        Assert.Equal(5, aNew.ReferenceRadius, 1e-9);
+        Assert.Equal(0, aNew.CoordinateSystem.Origin.Z, 1e-9);
     }
 }

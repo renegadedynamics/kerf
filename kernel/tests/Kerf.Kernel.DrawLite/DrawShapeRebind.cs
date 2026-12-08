@@ -25,7 +25,7 @@ internal static class DrawShapeRebind
     /// </summary>
     public static void Rebind(DrawInterpreter theDI, in Shape theOriginal, in Shape theResult)
     {
-        if (theOriginal.IsNull || theResult.IsNull || ReferenceEquals(theOriginal.TShape(), theResult.TShape()))
+        if (theOriginal.IsDefault || theResult.IsDefault || ReferenceEquals(theOriginal.TShape(), theResult.TShape()))
         {
             return;
         }
@@ -74,7 +74,7 @@ internal static class DrawShapeRebind
         foreach (Shape aChild in theOriginal._shapes)
         {
             aResultChildren.MoveNext();
-            if (!aChild.IsNull && !aResultChildren.Current.IsNull)
+            if (!aChild.IsDefault && !aResultChildren.Current.IsDefault)
             {
                 MapGraphs(aChild.TShape()!, aResultChildren.Current.TShape()!, theMap);
             }
@@ -84,7 +84,7 @@ internal static class DrawShapeRebind
     /// <summary>The shape with each mapped TShape replaced, and the TShapes above them copied; frozen.</summary>
     private static Shape Substitute(in Shape theShape, Dictionary<TShape, TShape> theMap)
     {
-        if (theShape.IsNull)
+        if (theShape.IsDefault)
         {
             return theShape;
         }
@@ -114,7 +114,7 @@ internal static class DrawShapeRebind
         foreach (Shape aChild in theTShape._shapes)
         {
             Shape aNewChild = aChild;
-            if (!aChild.IsNull)
+            if (!aChild.IsDefault)
             {
                 TShape aNewTShape = Substitute(aChild.TShape()!, theMap);
                 if (!ReferenceEquals(aNewTShape, aChild.TShape()))

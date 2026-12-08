@@ -23,7 +23,7 @@ public class ConcurrentQueriesTests
         int.TryParse(Environment.GetEnvironmentVariable("KERF_RACE_ROUNDS"), out int n) && n > 0 ? n : 4000;
 
     // A box with a cylinder through it: of the fused faces, some are the box's, some the cylinder's, some rebuilt
-    private static readonly Part Fused = new Box(10, 10, 10) + new Pos(5, 0, 0) * new Cylinder(2, 20);
+    private static readonly Part Fused = new Box(10, 10, 10) + new Translation(5, 0, 0) * new Cylinder(2, 20);
 
     /// <summary>
     /// Runs <paramref name="ask"/> on every thread at once, each round on a fresh <paramref name="make"/>, and returns
@@ -69,11 +69,11 @@ public class ConcurrentQueriesTests
     {
         var record = Fused.History!;
         var faces = Fused.Faces();
-        string serial = Verdicts(record.WithInputs(record.Before, record.Brought), faces);
+        string serial = Verdicts(record.WithInputs(record.ExistingInputs, record.AddedInputs), faces);
         // Last and new both told apart, so a wrong answer can't pass as the right one
         Assert.Contains('L', serial);
         Assert.Contains('-', serial);
-        var wrong = Raced(() => record.WithInputs(record.Before, record.Brought), r => Verdicts(r, faces), serial);
+        var wrong = Raced(() => record.WithInputs(record.ExistingInputs, record.AddedInputs), r => Verdicts(r, faces), serial);
         Assert.True(wrong.Count == 0, $"{wrong.Count} of {Threads * Rounds} answers wrong; the first: {wrong.FirstOrDefault()}");
     }
 
@@ -86,7 +86,7 @@ public class ConcurrentQueriesTests
     {
         // A copy with its record new, as an operation's result is, each round
         var record = Fused.History!;
-        Part Fresh() => (Part)Fused.WithRecord(record.WithInputs(record.Before, record.Brought));
+        Part Fresh() => (Part)Fused.WithRecord(record.WithInputs(record.ExistingInputs, record.AddedInputs));
         string serial = Selected(Fresh());
         var wrong = Raced(Fresh, Selected, serial);
         Assert.True(wrong.Count == 0, $"{wrong.Count} of {Threads * Rounds} selections wrong; the first: {wrong.FirstOrDefault()}");

@@ -8,7 +8,7 @@ using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Healing.Checks.StatusCheck;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -112,8 +112,8 @@ public class BRepCheckWireTests
         Assert.Equal(StatusCheck.NoError, aCheck.Closed2d(aF));
         Edge anE1 = new(), anE2 = new();
         Assert.Equal(StatusCheck.NoError, aCheck.SelfIntersect(aF, ref anE1, ref anE2));
-        Assert.True(anE1.IsNull);
-        Assert.True(anE2.IsNull);
+        Assert.True(anE1.IsDefault);
+        Assert.True(anE2.IsDefault);
         aCheck.InContext(aF);
         Assert.Equal([StatusCheck.NoError], ToList(aCheck.StatusOnShape(aF)));
         // a second InContext does nothing
@@ -128,13 +128,13 @@ public class BRepCheckWireTests
     public void Reversed_face_and_hole_are_valid()
     {
         Face aF = TestShapes.Frozen(ClassificationTestShapes.HoledSquare());
-        for (var anExp = new Explorer(aF, ShapeType.Wire); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aF, ShapeKind.Wire); anExp.More(); anExp.Next())
         {
             Assert.Equal([StatusCheck.NoError], InFaceStatus(ShapeCasts.Wire(anExp.Current()), aF));
         }
 
         Face aR = ShapeCasts.Face(aF.Reversed());
-        for (var anExp = new Explorer(aR, ShapeType.Wire); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aR, ShapeKind.Wire); anExp.More(); anExp.Next())
         {
             Assert.Equal([StatusCheck.NoError], InFaceStatus(ShapeCasts.Wire(anExp.Current()), aR));
         }
@@ -228,7 +228,7 @@ public class BRepCheckWireTests
         (Face aSqF, Wire aSqW) = Square();
         Edge aN1 = new(), aN2 = new();
         Assert.False(BRepCheckCheck.SelfIntersection(aSqW, aSqF, ref aN1, ref aN2));
-        Assert.True(aN1.IsNull && aN2.IsNull);
+        Assert.True(aN1.IsDefault && aN2.IsDefault);
 
         // without the geometric controls, InContext doesn't look for self-intersections
         var aBlind = new WireCheck(aW);
@@ -258,7 +258,7 @@ public class BRepCheckWireTests
         Edge anE1 = new(), anE2 = new();
         Assert.Equal(StatusCheck.SelfIntersectingWire, new WireCheck(aW).SelfIntersect(aCyl, ref anE1, ref anE2));
         Assert.True(anE1.IsSame(anEdges[0]));
-        Assert.True(anE2.IsNull);
+        Assert.True(anE2.IsDefault);
     }
 
     [Fact]

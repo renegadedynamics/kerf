@@ -134,7 +134,7 @@ public sealed class MeshExtractionOracleTests(ITestOutputHelper output) : IDispo
     }
 
     /// <summary>
-    /// The viewer's deflection for a shape: 0.1% of its bounding box's diagonal (build123d.NET's MeshTolerances.For), from
+    /// The viewer's deflection for a shape: 0.1% of its bounding box's diagonal (build123d.NET's MeshOptions.For), from
     /// the box OCCT computes (<see cref="OcctLooseBox"/>), not Kerf's own.
     /// </summary>
     /// <remarks>
@@ -165,7 +165,7 @@ public sealed class MeshExtractionOracleTests(ITestOutputHelper output) : IDispo
     {
         var aBox = new Box();
         var aFree = new List<Shape>();
-        var aFaces = new Kerf.Engine.Topology.Explorer(theShape, ShapeType.Face);
+        var aFaces = new Kerf.Engine.Topology.Explorer(theShape, ShapeKind.Face);
         for (; aFaces.More(); aFaces.Next())
         {
             Face aFace = Kerf.Engine.Topology.ShapeCasts.Face(aFaces.Current());
@@ -197,11 +197,11 @@ public sealed class MeshExtractionOracleTests(ITestOutputHelper output) : IDispo
             }
         }
         // Edges outside the faces and vertices outside the edges, as Bounds.Add takes them
-        for (var anEdges = new Kerf.Engine.Topology.Explorer(theShape, ShapeType.Edge, ShapeType.Face); anEdges.More(); anEdges.Next())
+        for (var anEdges = new Kerf.Engine.Topology.Explorer(theShape, ShapeKind.Edge, ShapeKind.Face); anEdges.More(); anEdges.Next())
         {
             aFree.Add(anEdges.Current());
         }
-        for (var aVertices = new Kerf.Engine.Topology.Explorer(theShape, ShapeType.Vertex, ShapeType.Edge); aVertices.More(); aVertices.Next())
+        for (var aVertices = new Kerf.Engine.Topology.Explorer(theShape, ShapeKind.Vertex, ShapeKind.Edge); aVertices.More(); aVertices.Next())
         {
             aFree.Add(aVertices.Current());
         }

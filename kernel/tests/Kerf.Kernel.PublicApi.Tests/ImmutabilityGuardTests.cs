@@ -31,12 +31,12 @@ public class ImmutabilityGuardTests
         ["Kerf.Drawing.Png.Encode"] = "The PNG file's bytes: a new array, the caller's own.",
         ["Kerf.Geometry.Grid.ToArray"] = "A copy of the grid's values, as its name says.",
         ["Kerf.Geometry.OrientedBox.Corners"] = "A new array of the eight corners on each call.",
-        ["Kerf.Meshing.FaceMesh.GetTriangles"] = "A copy for a renderer or a file; the mesh's own buffers are ReadOnlyMemory.",
-        ["Kerf.Meshing.FaceMesh.GetNodes"] = "A copy for a renderer or a file; the mesh's own buffers are ReadOnlyMemory.",
-        ["Kerf.Meshing.FaceMesh.GetSurfaceParameters"] = "A copy for a renderer or a file; the mesh's own buffers are ReadOnlyMemory.",
-        ["Kerf.Meshing.ShapeMesh.GetTriangles"] = "A copy for a renderer or a file; the mesh's own buffers are ReadOnlyMemory.",
-        ["Kerf.Meshing.ShapeMesh.GetPoints"] = "A copy for a renderer or a file; the mesh's own buffers are ReadOnlyMemory.",
-        ["Kerf.Meshing.ShapeMesh.GetPointTriangles"] = "A copy for a renderer or a file; the mesh's own buffers are ReadOnlyMemory.",
+        ["Kerf.Meshing.FaceMesh.ToTriangleArray"] = "A copy for a renderer or a file; the mesh's own buffers are ReadOnlyMemory.",
+        ["Kerf.Meshing.FaceMesh.ToNodeArray"] = "A copy for a renderer or a file; the mesh's own buffers are ReadOnlyMemory.",
+        ["Kerf.Meshing.FaceMesh.ToSurfaceParameterArray"] = "A copy for a renderer or a file; the mesh's own buffers are ReadOnlyMemory.",
+        ["Kerf.Meshing.ShapeMesh.ToTriangleArray"] = "A copy for a renderer or a file; the mesh's own buffers are ReadOnlyMemory.",
+        ["Kerf.Meshing.ShapeMesh.ToPointArray"] = "A copy for a renderer or a file; the mesh's own buffers are ReadOnlyMemory.",
+        ["Kerf.Meshing.ShapeMesh.ToPointTriangleArray"] = "A copy for a renderer or a file; the mesh's own buffers are ReadOnlyMemory.",
         ["Kerf.Topology.SubShapes.Enumerator.MoveNext"] = "An enumerator moves by contract, as List<T>.Enumerator does; it isn't a value anyone shares.",
     };
 

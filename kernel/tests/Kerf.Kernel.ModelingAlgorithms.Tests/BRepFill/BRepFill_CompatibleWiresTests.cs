@@ -113,9 +113,9 @@ public class BRepFill_CompatibleWiresTests
         {
             Shape anIn = new[] { aSquare, aTriangle, aHexagon }[s];
             IndexedSet<Shape> aResEdges = new(ShapeHasher.Instance);
-            Exploration.MapShapes(aRes[s], ShapeType.Edge, aResEdges);
+            Exploration.MapShapes(aRes[s], ShapeKind.Edge, aResEdges);
             int aTotal = 0;
-            for (Explorer anExp = new(anIn, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (Explorer anExp = new(anIn, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 IReadOnlyList<Shape> aGen = aCW.GeneratedShapes(ShapeCasts.Edge(anExp.Current()));
                 Assert.NotEmpty(aGen);
@@ -141,8 +141,8 @@ public class BRepFill_CompatibleWiresTests
         Assert.Equal(5, NbEdges(aRes[1]));
         // the result's edges are the caller's edges
         IndexedSet<Shape> anIn = new(ShapeHasher.Instance);
-        Exploration.MapShapes(aW2, ShapeType.Edge, anIn);
-        for (Explorer anExp = new(aRes[1], ShapeType.Edge); anExp.More(); anExp.Next())
+        Exploration.MapShapes(aW2, ShapeKind.Edge, anIn);
+        for (Explorer anExp = new(aRes[1], ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.True(anIn.Contains(anExp.Current()));
         }
@@ -243,9 +243,9 @@ public class BRepFill_CompatibleWiresTests
         Assert.Equal(t2, Text(aW2));
         // the 4-edge wire's edges were not cut (the triangle gets cut): the result holds the caller's edges
         IndexedSet<Shape> anIn = new(ShapeHasher.Instance);
-        Exploration.MapShapes(aW1, ShapeType.Edge, anIn);
+        Exploration.MapShapes(aW1, ShapeKind.Edge, anIn);
         int aShared = 0;
-        for (Explorer anExp = new(aCW.Shape()[0], ShapeType.Edge); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aCW.Shape()[0], ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             if (anIn.Contains(anExp.Current()))
             {

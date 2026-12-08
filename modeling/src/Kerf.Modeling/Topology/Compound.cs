@@ -17,7 +17,7 @@ public static partial class CompoundExtensions
         public static Compound Make<T>(IEnumerable<T> shapes) where T : IShape => TopoUtil.MakeCompoundOf(shapes.Select(s => s.AsShape()));
 
         /// <summary>A shell extruded into a compound of solids.</summary>
-        public static Compound Extrude(Shell obj, Vector3D direction) => (Compound)TopoUtil.Extrude(obj, direction);
+        public static Compound Extrude(Shell shape, Vector3D direction) => (Compound)TopoUtil.Extrude(shape, direction);
     }
 
     extension<TSelf>(TSelf self) where TSelf : IShape3D
@@ -53,7 +53,7 @@ public static partial class CompoundExtensions
         internal List<Shape> ChildShapes()
         {
             var children = new List<Shape>();
-            if (!self.IsNull)
+            if (!self.IsDefault)
                 foreach (var child in self.Children)
                     children.Add(child);
             return children;
@@ -62,7 +62,7 @@ public static partial class CompoundExtensions
 
     private static Shape UnwrapCore(Shape shape, bool fully)
     {
-        if (shape.IsNull || !shape.IsCompound())
+        if (shape.IsDefault || !shape.IsCompound())
             return shape;
         var children = shape.ChildShapes();
         if (children.Count != 1)
@@ -81,8 +81,8 @@ public static partial class CompoundExtensions
         {
             volume += child.Type switch
             {
-                ShapeType.Solid or ShapeType.Shell => child.Volume,
-                ShapeType.Compound or ShapeType.CompSolid => VolumeOf(child),
+                ShapeKind.Solid or ShapeKind.Shell => child.Volume,
+                ShapeKind.Compound or ShapeKind.CompositeSolid => VolumeOf(child),
                 _ => 0,
             };
         }
@@ -98,7 +98,7 @@ public static partial class CompoundExtensions
 
     private static List<T> ElementsOfTypeOf<T>(this Shape self) where T : struct, IShape<T>
     {
-        if (T.Type == ShapeType.Shape)
+        if (T.Type == ShapeKind.Shape)
             throw new ArgumentException($"Can't extract {typeof(T).Name}s from a compound");
         var results = new List<T>();
         foreach (var comp in self.Compounds())
@@ -121,9 +121,9 @@ public static partial class CompoundExtensions
                 var dimension = TopoUtil.UnwrappedShapeType(self) switch
                 {
                     // Points of equal weight: their mean
-                    ShapeType.Vertex => (Dimension?)null,
-                    ShapeType.Edge or ShapeType.Wire => Dimension.Length,
-                    ShapeType.Face or ShapeType.Shell => Dimension.Area,
+                    ShapeKind.Vertex => (Dimension?)null,
+                    ShapeKind.Edge or ShapeKind.Wire => Dimension.Length,
+                    ShapeKind.Face or ShapeKind.Shell => Dimension.Area,
                     _ => Dimension.Volume,
                 };
                 if (dimension is not { } measured)
@@ -131,10 +131,10 @@ public static partial class CompoundExtensions
                     var points = self.Vertices().Select(v => v.Point).ToList();
                     return new Point3D(points.Average(p => p.X), points.Average(p => p.Y), points.Average(p => p.Z));
                 }
-                return TopoUtil.MassProperties(self, measured).CentreOfMass;
+                return TopoUtil.MassProperties(self, measured).CenterOfMass;
             }
             default:
-                return self.Bounds().Center();
+                return self.BoxWithWarnings().Center;
         }
     }
 

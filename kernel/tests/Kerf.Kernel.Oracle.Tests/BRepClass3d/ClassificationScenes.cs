@@ -9,7 +9,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -102,21 +102,21 @@ internal static class ClassificationScenes
     /// <summary>Whether a face of the shape is placed with a scale (decision 2452).</summary>
     public static bool HasScale(in Shape theShape)
     {
-        for (var anExp = new Explorer(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
-            if (anExp.Current().Placement.Transformation.ScaleFactor != 1.0)
+            if (anExp.Current().Placement.Transform.ScaleFactor != 1.0)
             {
                 return true;
             }
         }
 
-        return theShape.Placement.Transformation.ScaleFactor != 1.0;
+        return theShape.Placement.Transform.ScaleFactor != 1.0;
     }
 
     /// <summary>The shape with its own placement's scale made part of its geometry, placed nowhere: what a shape placed
     /// with a scale is, by which the port's classification of it is judged where native's differs (decision 2452).</summary>
     public static Shape Baked(in Shape theShape) =>
-        new Kerf.Engine.Construction.Api.Transform(theShape.Located(new Placement()), theShape.Placement.Transformation, true).Shape();
+        new Kerf.Engine.Construction.Api.Transform(theShape.Located(new Placement()), theShape.Placement.Transform, true).Shape();
 
     /// <summary>The shape at a random location (or none; scaled if allowed, sometimes), and reversed half the time.</summary>
     public static Twin<N.TopoDS_Shape, Shape> Placed(Oracle theOracle, Twin<N.TopoDS_Shape, Shape> theShape, bool theAllowScale)
@@ -327,7 +327,7 @@ internal static class ClassificationScenes
     }
 
     /// <summary>The sub-shapes of the type, in exploration order, on both sides.</summary>
-    public static List<Twin<N.TopoDS_Shape, Shape>> Explore(Twin<N.TopoDS_Shape, Shape> theShape, ShapeType theType)
+    public static List<Twin<N.TopoDS_Shape, Shape>> Explore(Twin<N.TopoDS_Shape, Shape> theShape, ShapeKind theType)
     {
         var aList = new List<Twin<N.TopoDS_Shape, Shape>>();
         var aNE = new N.TopExp_Explorer(theShape.N, TwinShapes.ToNative(theType));
@@ -362,7 +362,7 @@ internal static class ClassificationScenes
     /// <summary>The index (from 1) of the face IsSame as <paramref name="theFace"/> among the port's faces, 0 if none or null.</summary>
     public static int PortIndex(List<Twin<N.TopoDS_Shape, Shape>> theFaces, in Shape theFace)
     {
-        if (theFace.IsNull)
+        if (theFace.IsDefault)
         {
             return 0;
         }
@@ -395,7 +395,7 @@ internal static class ClassificationScenes
             aPoints.Add(new Point3D(theOracle.Real(x1 - dx, x2 + dx), theOracle.Real(y1 - dy, y2 + dy), theOracle.Real(z1 - dz, z2 + dz)));
         }
 
-        for (var anExp = new Explorer(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             Face aF = ShapeCasts.Face(anExp.Current());
             if (Tool.Surface(aF) is null)
@@ -409,7 +409,7 @@ internal static class ClassificationScenes
             {
                 double u = theOracle.Real(u1, u2), v = theOracle.Real(v1, v2);
                 aS.D1(u, v, out Point3D aP, out Vector3D aDU, out Vector3D aDV);
-                Vector3D aN = aDU.Crossed(aDV);
+                Vector3D aN = aDU.Cross(aDV);
                 double anOffset = theOracle.Int(0, 4) switch
                 {
                     0 => 0.0,
@@ -427,7 +427,7 @@ internal static class ClassificationScenes
             }
         }
 
-        for (var anExp = new Explorer(theShape, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anE = ShapeCasts.Edge(anExp.Current());
             if (!Tool.IsGeometric(anE) || theOracle.Int(0, 2) != 0)
@@ -439,7 +439,7 @@ internal static class ClassificationScenes
             aPoints.Add(aC.Value(theOracle.Real(aC.FirstParameter(), aC.LastParameter())));
         }
 
-        for (var anExp = new Explorer(theShape, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             if (theOracle.Int(0, 3) == 0)
             {

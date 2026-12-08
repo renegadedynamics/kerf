@@ -4,7 +4,7 @@ using Kerf.Engine.Offsets.Blend;
 using Kerf.Engine.Topology;
 using Kerf.Topology;
 using Kerf.Engine;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.DrawLite;
 
@@ -38,7 +38,7 @@ internal static partial class BRepTestFilletCommands
 
         // OCCT reads a[2] and a[3] whatever n is (past the arguments for n < 4); Draw-lite reads empty words.
         Shape S = theDI.GetShape(n > 2 ? a[2] : "");
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             return 1;
         }
@@ -60,9 +60,9 @@ internal static partial class BRepTestFilletCommands
 
             if (Nb == 0)
             { // return stop faces.
-                Shape aLocalFace = theDI.GetShape(a[i], ShapeType.Face);
+                Shape aLocalFace = theDI.GetShape(a[i], ShapeKind.Face);
                 Face F1 = ShapeCasts.Face(aLocalFace);
-                if (F1.IsNull)
+                if (F1.IsDefault)
                 {
                     di.Append(" Stop face not referenced.\n");
                     return 1;
@@ -71,7 +71,7 @@ internal static partial class BRepTestFilletCommands
             }
             else if (Nb == 1)
             { // return faces on which the ball rotates
-                Shape aLocalFace = theDI.GetShape(a[i], ShapeType.Face);
+                Shape aLocalFace = theDI.GetShape(a[i], ShapeKind.Face);
                 Face F1 = ShapeCasts.Face(aLocalFace);
                 i++;
                 // OCCT reads a[n] (the null terminator) when the support faces are odd in number at the end.
@@ -80,9 +80,9 @@ internal static partial class BRepTestFilletCommands
                     di.Append(" Even number of ball support faces is required \n");
                     return 1;
                 }
-                aLocalFace = theDI.GetShape(a[i], ShapeType.Face);
+                aLocalFace = theDI.GetShape(a[i], ShapeKind.Face);
                 Face F2 = ShapeCasts.Face(aLocalFace);
-                if (F1.IsNull || F2.IsNull)
+                if (F1.IsDefault || F2.IsDefault)
                 {
                     di.Append(" Support face not referenced.\n");
                     return 1;
@@ -91,9 +91,9 @@ internal static partial class BRepTestFilletCommands
             }
             else if (Nb == 2)
             { // return the edge on which the ball rotates
-                Shape aLocalShape = theDI.GetShape(a[i], ShapeType.Edge);
+                Shape aLocalShape = theDI.GetShape(a[i], ShapeKind.Edge);
                 Edge E = ShapeCasts.Edge(aLocalShape);
-                if (E.IsNull)
+                if (E.IsDefault)
                 {
                     di.Append(" Edge not referenced.\n");
                     return 1;

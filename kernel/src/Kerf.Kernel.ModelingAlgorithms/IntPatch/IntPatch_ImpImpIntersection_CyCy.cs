@@ -112,7 +112,7 @@ internal sealed partial class ImpImpIntersection
                 _mVecB2 = new math_Vector(cyl2.Radius * cyl2.YAxis.Direction.XYZ());
                 _mVecC1 = new math_Vector(cyl1.Axis.Direction.XYZ());
                 _mVecC2 = new math_Vector(cyl2.Axis.Direction.XYZ().Reversed());
-                _mVecD = new math_Vector(cyl2.Location.XYZ() - cyl1.Location.XYZ());
+                _mVecD = new math_Vector(cyl2.Origin.XYZ() - cyl1.Origin.XYZ());
 
                 CoupleOfEquation foundCouple = CoupleOfEquation.COENONE;
 
@@ -1159,7 +1159,7 @@ internal sealed partial class ImpImpIntersection
     {
         Direction3D d1 = c1.Direction, d2 = c2.Direction;
 
-        Xyz l1L2 = c2.Location.XYZ() - c1.Location.XYZ();
+        Xyz l1L2 = c2.Origin.XYZ() - c1.Origin.XYZ();
         double d1L = d1.XYZ().Dot(l1L2), d2L = d2.XYZ().Dot(l1L2);
 
         par1 = (d1L - cosA * d2L) / sqSinA;
@@ -1447,11 +1447,11 @@ internal sealed partial class ImpImpIntersection
                 if (nbSol == 1)
                 { // Cylinders are tangent to each other by line
                     linsol = inter.Line(1);
-                    ptref = linsol.Location;
+                    ptref = linsol.Origin;
 
                     // Radius-vectors
-                    Direction3D crb1 = new(new Vector3D(ptref, cy1.Location));
-                    Direction3D crb2 = new(new Vector3D(ptref, cy2.Location));
+                    Direction3D crb1 = new(new Vector3D(ptref, cy1.Origin));
+                    Direction3D crb2 = new(new Vector3D(ptref, cy2.Origin));
 
                     // outer normal lines
                     Vector3D norm1 = quad1.Normale(ptref);
@@ -1536,11 +1536,11 @@ internal sealed partial class ImpImpIntersection
                     for (i = 1; i <= nbSol; i++)
                     {
                         linsol = inter.Line(i);
-                        ptref = linsol.Location;
+                        ptref = linsol.Origin;
                         Vector3D lsd = new(linsol.Direction);
 
                         // Theoretically, qwe = +/- 1.0.
-                        double qwe = lsd.DotCross(quad2.Normale(ptref), quad1.Normale(ptref));
+                        double qwe = lsd.ScalarTripleProduct(quad2.Normale(ptref), quad1.Normale(ptref));
                         if (qwe > 0.00000001)
                         {
                             trans1 = WalkingTypeTrans.Out;
@@ -1596,7 +1596,7 @@ internal sealed partial class ImpImpIntersection
                 global::Kerf.Engine.Geometry.ElCLib.D1(0.0, elipsol, out ptref, out tgt);
 
                 // Theoretically, qwe = +/- |Tgt|.
-                double qwe = tgt.DotCross(quad2.Normale(ptref), quad1.Normale(ptref));
+                double qwe = tgt.ScalarTripleProduct(quad2.Normale(ptref), quad1.Normale(ptref));
                 if (qwe > 0.00000001)
                 {
                     trans1 = WalkingTypeTrans.Out;
@@ -1672,7 +1672,7 @@ internal sealed partial class ImpImpIntersection
                 global::Kerf.Engine.Geometry.ElCLib.D1(parampourtransition, elipsol, out ptref, out tgt);
 
                 // Theoretically, qwe = +/- |Tgt|.
-                qwe = tgt.DotCross(quad2.Normale(ptref), quad1.Normale(ptref));
+                qwe = tgt.ScalarTripleProduct(quad2.Normale(ptref), quad1.Normale(ptref));
                 if (qwe > 0.00000001)
                 {
                     trans1 = WalkingTypeTrans.Out;
@@ -3421,7 +3421,7 @@ internal sealed partial class ImpImpIntersection
 
                                     Vector3D dir = new(p1, p2);
 
-                                    if (dir.SquareMagnitude < sqTol3D)
+                                    if (dir.MagnitudeSquared < sqTol3D)
                                     {
                                         break;
                                     }
@@ -3434,9 +3434,9 @@ internal sealed partial class ImpImpIntersection
                                     // is reversed).
                                     Vector3D n1 = quad1.Normale(p2);
                                     Vector3D n2 = quad2.Normale(p2);
-                                    Vector3D tg = n1.Crossed(n2);
+                                    Vector3D tg = n1.Cross(n2);
 
-                                    if (tg.SquareMagnitude < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+                                    if (tg.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                                     {
                                         // Tangent zone
                                         break;
@@ -3770,12 +3770,12 @@ internal sealed partial class ImpImpIntersection
         {
             return false;
         }
-        Xyz between = cyl2.Location.XYZ() - cyl1.Location.XYZ();
+        Xyz between = cyl2.Origin.XYZ() - cyl1.Origin.XYZ();
         double offset = Math.Abs(between.Dot(across)) / sine;
         double tolerance = global::Kerf.Engine.Foundation.Precision.Confusion();
         // Exact: the turn is within the tolerance, or the offset is within the rounding of the axes' own coordinates, as when a
         // thick solid's pipes on a box's edges, 30 to 60 from the origin, missed by 7e-15 (decision 1941)
-        double rounding = 4 * DoubleRounding * Math.Max(cyl1.Location.XYZ().Modulus(), cyl2.Location.XYZ().Modulus());
+        double rounding = 4 * DoubleRounding * Math.Max(cyl1.Origin.XYZ().Modulus(), cyl2.Origin.XYZ().Modulus());
         if (2 * radius * offset <= tolerance * tolerance || offset <= rounding)
         {
             return false;

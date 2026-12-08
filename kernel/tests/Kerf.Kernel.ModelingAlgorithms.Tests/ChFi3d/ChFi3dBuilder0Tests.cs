@@ -14,7 +14,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Engine.Fillets.Builder_0;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Engine.Booleans.Legacy.Data.DsKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
@@ -27,7 +27,7 @@ public class ChFi3dBuilder0Tests
 {
     private static Vertex FirstVertex(in Shape S)
     {
-        global::Kerf.Engine.Topology.Explorer ex = new(S, ShapeType.Vertex);
+        global::Kerf.Engine.Topology.Explorer ex = new(S, ShapeKind.Vertex);
         return global::Kerf.Engine.Topology.ShapeCasts.Vertex(ex.Current());
     }
 
@@ -122,9 +122,9 @@ public class ChFi3dBuilder0Tests
     {
         // an extremity of the walking at the end of a box edge: the common point takes the edge's vertex
         Shape aBox = new MakeBox(10, 10, 10).Shape();
-        global::Kerf.Engine.Topology.Explorer exf = new(aBox, ShapeType.Face);
+        global::Kerf.Engine.Topology.Explorer exf = new(aBox, ShapeKind.Face);
         Face F = global::Kerf.Engine.Topology.ShapeCasts.Face(exf.Current());
-        global::Kerf.Engine.Topology.Explorer exe = new(F, ShapeType.Edge);
+        global::Kerf.Engine.Topology.Explorer exe = new(F, ShapeKind.Edge);
         Edge E = global::Kerf.Engine.Topology.ShapeCasts.Edge(exe.Current());
         global::Kerf.Engine.Topology.Exploration.Vertices(E, out Vertex V1, out Vertex _);
         Point3D P = Tool.Pnt(V1);
@@ -167,8 +167,8 @@ public class ChFi3dBuilder0Tests
     {
         Shape aBox = new MakeBox(10, 10, 10).Shape();
         Map EF = new();
-        EF.Fill(aBox, ShapeType.Edge, ShapeType.Face);
-        global::Kerf.Engine.Topology.Explorer ex = new(aBox, ShapeType.Edge);
+        EF.Fill(aBox, ShapeKind.Edge, ShapeKind.Face);
+        global::Kerf.Engine.Topology.Explorer ex = new(aBox, ShapeKind.Edge);
         Edge E = global::Kerf.Engine.Topology.ShapeCasts.Edge(ex.Current());
         ChFi3d_conexfaces(E, out Face F1, out Face F2, EF);
         FilSpine Sp = new();

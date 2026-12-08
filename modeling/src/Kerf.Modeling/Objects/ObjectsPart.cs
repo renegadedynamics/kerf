@@ -23,7 +23,7 @@ public abstract class BasePartObject : Part
     private static Shape Prepare(Shape part, Rotation? rotation, Alignment? align)
     {
         if (align is { } a)
-            part = part.Moved(new Location(part.Bounds().ToAlignOffset(a)));
+            part = part.Moved(new Location(part.BoxWithWarnings().AlignmentOffset(a)));
         var rotated = rotation is not null && rotation != new Rotation() ? part.Moved(rotation) : part;
         // Don't add extra layers of compound
         return rotated.TryAs<Compound>(out _) ? rotated : TopoUtil.MakeCompound([rotated]);
@@ -109,26 +109,26 @@ public class Cylinder : BasePartObject
 /// <summary>A full or partial sphere of a radius; centred by default.</summary>
 public class Sphere : BasePartObject
 {
-    /// <summary>A sphere from latitude <paramref name="arcSize1"/> to <paramref name="arcSize2"/>, revolved through <paramref name="arcSize3"/> degrees.</summary>
-    public Sphere(double radius, double arcSize1 = -90, double arcSize2 = 90, double arcSize3 = 360, Rotation? rotation = null,
+    /// <summary>A sphere from latitude <paramref name="minLatitude"/> to <paramref name="maxLatitude"/>, revolved through <paramref name="sweepAngle"/> degrees.</summary>
+    public Sphere(double radius, double minLatitude = -90, double maxLatitude = 90, double sweepAngle = 360, Rotation? rotation = null,
                   Alignment? align = null)
-        : base(Failures.Building(() => "sphere", () => Solid.MakeSphere(radius, angle1: arcSize1, angle2: arcSize2, angle3: arcSize3)), rotation,
+        : base(Failures.Building(() => "sphere", () => Solid.MakeSphere(radius, minLatitude: minLatitude, maxLatitude: maxLatitude, sweepAngle: sweepAngle)), rotation,
                align ?? Centered)
     {
-        (Radius, ArcSize1, ArcSize2, ArcSize3, Align) = (radius, arcSize1, arcSize2, arcSize3, align ?? Centered);
+        (Radius, MinLatitude, MaxLatitude, SweepAngle, Align) = (radius, minLatitude, maxLatitude, sweepAngle, align ?? Centered);
     }
 
     /// <summary>The radius.</summary>
     public double Radius { get; }
 
     /// <summary>The angular size of the bottom hemisphere.</summary>
-    public double ArcSize1 { get; }
+    public double MinLatitude { get; }
 
     /// <summary>The angular size of the top hemisphere.</summary>
-    public double ArcSize2 { get; }
+    public double MaxLatitude { get; }
 
     /// <summary>The angle revolved about the pole.</summary>
-    public double ArcSize3 { get; }
+    public double SweepAngle { get; }
 
     /// <summary>How it is placed relative to its bounding box on each axis, as it was built.</summary>
     public Alignment Align { get; }
@@ -175,11 +175,11 @@ public class Wedge : BasePartObject
 {
     /// <summary>A wedge; centred by default.</summary>
     /// <exception cref="ArgumentException">A size isn't positive.</exception>
-    public Wedge(double xSize, double ySize, double zSize, double xMin, double zMin, double xMax, double zMax, Rotation? rotation = null,
+    public Wedge(double xSize, double ySize, double zSize, double minimumX, double minimumZ, double maximumX, double maximumZ, Rotation? rotation = null,
                  Alignment? align = null)
-        : base(Make(xSize, ySize, zSize, xMin, zMin, xMax, zMax), rotation, align ?? Centered)
+        : base(Make(xSize, ySize, zSize, minimumX, minimumZ, maximumX, maximumZ), rotation, align ?? Centered)
     {
-        (XSize, YSize, ZSize, XMin, ZMin, XMax, ZMax, Align) = (xSize, ySize, zSize, xMin, zMin, xMax, zMax, align ?? Centered);
+        (XSize, YSize, ZSize, XMin, ZMin, XMax, ZMax, Align) = (xSize, ySize, zSize, minimumX, minimumZ, maximumX, maximumZ, align ?? Centered);
     }
 
     private static Solid Make(double xsize, double ysize, double zsize, double xmin, double zmin, double xmax, double zmax)
@@ -278,7 +278,7 @@ public class CounterBoreHole : BaseHole
     }
 
     private static Shape Make(double radius, double counterBoreRadius, double counterBoreDepth, double depth) =>
-        Solid.MakeCylinder(radius, depth, new Plane(new Point3D(0, 0, 0), zDir: new Vector3D(0, 0, -1)))
+        Solid.MakeCylinder(radius, depth, new Plane(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1)))
             .Fuse(Solid.MakeCylinder(counterBoreRadius, counterBoreDepth + depth, new Plane(new Point3D(0, 0, -counterBoreDepth))));
 
 #pragma warning disable CS1591 // The constructor's parameters
@@ -305,7 +305,7 @@ public class CounterSinkHole : BaseHole
     private static Shape Make(double radius, double counterSinkRadius, double depth, double angle)
     {
         var coneHeight = counterSinkRadius / Math.Tan(angle / 2.0 * Constants.DegToRad);
-        var down = new Plane(new Point3D(0, 0, 0), zDir: new Vector3D(0, 0, -1));
+        var down = new Plane(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1));
         return Solid.MakeCylinder(radius, depth, down)
             .Fuse(Solid.MakeCone(counterSinkRadius, 0.0, coneHeight, down), Solid.MakeCylinder(counterSinkRadius, depth));
     }
@@ -326,7 +326,7 @@ public class Hole : BaseHole
     /// curved face it starts on). For one right through a part, use <see cref="Operations.CutHole"/> with no depth.
     /// </summary>
     public Hole(double radius, double depth)
-        : base(Failures.Building(() => "hole", () => Solid.MakeCylinder(radius, 2 * depth, new Plane(new Point3D(0, 0, 0), zDir: new Vector3D(0, 0, -1)))),
+        : base(Failures.Building(() => "hole", () => Solid.MakeCylinder(radius, 2 * depth, new Plane(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1)))),
                Centered)
     {
         (Radius, HoleDepth) = (radius, 2 * depth);

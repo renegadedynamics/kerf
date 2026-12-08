@@ -86,8 +86,8 @@ public class AnalyticLooseBoxTests(ITestOutputHelper output)
     {
         var axis = new Vector3D(Math.Sin(tilt) * Math.Cos(turn), Math.Sin(tilt) * Math.Sin(turn), Math.Cos(tilt));
         var helper = Math.Abs(axis.Z) < 0.9 ? new Vector3D(0, 0, 1) : new Vector3D(1, 0, 0);
-        Vector3D x0 = helper.Crossed(axis).Normalized();
-        Vector3D y0 = axis.Crossed(x0);
+        Vector3D x0 = helper.Cross(axis).Normalized();
+        Vector3D y0 = axis.Cross(x0);
         Vector3D x = x0 * Math.Cos(spin) + y0 * Math.Sin(spin);
         return new CoordinateSystem(centre, new Direction3D(axis), new Direction3D(x));
     }
@@ -147,7 +147,7 @@ public class AnalyticLooseBoxTests(ITestOutputHelper output)
                         double[] reach = Extremes(surface, r.U1, r.U2, r.V1, r.V2);
                         if (r.Name == "whole" && surface is ToroidalSurface)
                         {
-                            double[] axis = [frame.Direction.X, frame.Direction.Y, frame.Direction.Z], at = [centre.X, centre.Y, centre.Z];
+                            double[] axis = [frame.ZDirection.X, frame.ZDirection.Y, frame.ZDirection.Z], at = [centre.X, centre.Y, centre.Z];
                             for (int k = 0; k < 6; k++)
                             {
                                 double a = axis[k % 3], c = at[k % 3];
@@ -198,7 +198,7 @@ public class AnalyticLooseBoxTests(ITestOutputHelper output)
                     {
                         // The whole torus, whose extremes the grid finds only to its cells: the closed form
                         CoordinateSystem frame = Frame(centre, f.Tilt, f.Turn, f.Spin);
-                        double[] axis = [frame.Direction.X, frame.Direction.Y, frame.Direction.Z], at = [centre.X, centre.Y, centre.Z];
+                        double[] axis = [frame.ZDirection.X, frame.ZDirection.Y, frame.ZDirection.Z], at = [centre.X, centre.Y, centre.Z];
                         for (int k = 0; k < 6; k++)
                         {
                             double a = axis[k % 3], c = at[k % 3];

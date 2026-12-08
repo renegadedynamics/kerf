@@ -8,7 +8,7 @@ using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.TestHarness;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -28,7 +28,7 @@ public class BOPAlgo_MakerVolumeTests
         NCollection_List<Shape> aLS = new();
         foreach (Shape aS in theShapes)
         {
-            for (Explorer anExp = new(aS, ShapeType.Face); anExp.More(); anExp.Next())
+            for (Explorer anExp = new(aS, ShapeKind.Face); anExp.More(); anExp.Next())
             {
                 aLS.Append(anExp.Current());
             }
@@ -43,7 +43,7 @@ public class BOPAlgo_MakerVolumeTests
         return aProps.Mass();
     }
 
-    internal static int Count(in Shape theShape, ShapeType theType)
+    internal static int Count(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -68,8 +68,8 @@ public class BOPAlgo_MakerVolumeTests
         MakerVolume aMV = Make(Faces(BoxA(), BoxB()));
         Assert.False(aMV.HasErrors);
         Shape aR = aMV.Shape();
-        Assert.Equal(ShapeType.Compound, aR.Type);
-        Assert.Equal(3, Count(aR, ShapeType.Solid));
+        Assert.Equal(ShapeKind.Compound, aR.Type);
+        Assert.Equal(3, Count(aR, ShapeKind.Solid));
         Assert.Equal(1875.0, Volume(aR), 1.0e-6);
         Assert.True(aR.TShape()!.IsFrozen);
     }
@@ -79,9 +79,9 @@ public class BOPAlgo_MakerVolumeTests
     {
         MakerVolume aMV = Make(Faces(BoxA()));
         Shape aR = aMV.Shape();
-        Assert.Equal(ShapeType.Solid, aR.Type);
+        Assert.Equal(ShapeKind.Solid, aR.Type);
         Assert.Equal(1000.0, Volume(aR), 1.0e-6);
-        Assert.False(aMV.Box().IsNull);
+        Assert.False(aMV.Box().IsDefault);
     }
 
     [Fact]
@@ -102,11 +102,11 @@ public class BOPAlgo_MakerVolumeTests
         anArgs.Append(anEdge);
 
         Shape aWith = Make(anArgs).Shape();
-        Assert.Equal(1, Count(aWith, ShapeType.Solid));
-        Assert.Equal(13, Count(aWith, ShapeType.Edge));
+        Assert.Equal(1, Count(aWith, ShapeKind.Solid));
+        Assert.Equal(13, Count(aWith, ShapeKind.Edge));
 
         Shape aWithout = Make(anArgs, theAvoidInternal: true).Shape();
-        Assert.Equal(12, Count(aWithout, ShapeType.Edge));
+        Assert.Equal(12, Count(aWithout, ShapeKind.Edge));
     }
 
     [Fact]

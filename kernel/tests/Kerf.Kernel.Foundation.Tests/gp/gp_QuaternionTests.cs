@@ -29,7 +29,7 @@ public class gp_QuaternionTest
         aQuat.Set(0.06766916507860499, 0.21848101129786085, 0.11994599260380681, 0.9660744746954637);
 
         Matrix3x3 aRinv = aQuat.GetMatrix().Inverted();
-        Matrix3x3 aI = new Matrix3x3().WithIdentity();
+        Matrix3x3 aI = Matrix3x3.Identity;
 
         // Check round-trip consistency: GetEulerAngles then SetEulerAngles should reproduce the matrix
         for (int i = (int)ExtrinsicXYZ; i <= (int)IntrinsicZYZ; i++)
@@ -124,12 +124,12 @@ public class gp_QuaternionTest
         const double aGamma = 90.0 / 180.0 * M_PI;
 
         // Build the rotated frame step by step (yaw-pitch-roll convention)
-        Quaternion3 aRotZ = new(new Vector3D(aWorld.Direction), aAlpha);
+        Quaternion3 aRotZ = new(new Vector3D(aWorld.ZDirection), aAlpha);
         Vector3D aRotY = aRotZ.Multiply(new Vector3D(aWorld.YDirection));
         Vector3D aRotX = aRotZ.Multiply(new Vector3D(aWorld.XDirection));
 
         Quaternion3 aRotYaw = new(aRotY, aBeta);
-        Vector3D aRotZ2 = aRotYaw.Multiply(new Vector3D(aWorld.Direction));
+        Vector3D aRotZ2 = aRotYaw.Multiply(new Vector3D(aWorld.ZDirection));
         Vector3D aRotX2 = aRotYaw.Multiply(aRotX);
 
         Quaternion3 aRotRoll = new(aRotX2, aGamma);
@@ -137,7 +137,7 @@ public class gp_QuaternionTest
 
         Frame3D aResult = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(aRotZ3), new Direction3D(aRotX2));
 
-        Transform3D aTransformation = new Transform3D().WithDisplacement(new CoordinateSystem(new Frame3D()), new CoordinateSystem(aResult));
+        Transform3D aTransformation = new Transform3D().WithMoveBetween(new CoordinateSystem(new Frame3D()), new CoordinateSystem(aResult));
 
         aTransformation.GetRotation().GetEulerAngles(YawPitchRoll,
                                                      out double aComputedAlpha,

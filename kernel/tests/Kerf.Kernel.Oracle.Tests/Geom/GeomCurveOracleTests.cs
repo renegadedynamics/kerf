@@ -269,7 +269,7 @@ public class GeomCurveOracleTests(ITestOutputHelper output)
                 case BezierCurve3D aBz:
                 {
                     using var aNBz = N.Geom_BezierCurve.DownCast(aNC)!;
-                    for (int i = 1; i <= aBz.PoleCount; i++)
+                    for (int i = 1; i <= aBz.ControlPointCount; i++)
                     {
                         using var aNPole = aNBz.Pole(i);
                         theO.Same(Oracle.FromNative(aNPole).XYZ(), aBz.Pole(i).XYZ(), $"{theWhat} transformed Pole({i})");
@@ -279,7 +279,7 @@ public class GeomCurveOracleTests(ITestOutputHelper output)
                 case BSplineCurve3D aBs:
                 {
                     using var aNBs = N.Geom_BSplineCurve.DownCast(aNC)!;
-                    for (int i = 1; i <= aBs.PoleCount; i++)
+                    for (int i = 1; i <= aBs.ControlPointCount; i++)
                     {
                         using var aNPole = aNBs.Pole(i);
                         theO.Same(Oracle.FromNative(aNPole).XYZ(), aBs.Pole(i).XYZ(), $"{theWhat} transformed Pole({i})");
@@ -295,9 +295,9 @@ public class GeomCurveOracleTests(ITestOutputHelper output)
                     using var aNXX = aNX.XYZ();
                     using var aNZ = aNPos.Direction();
                     using var aNZX = aNZ.XYZ();
-                    theO.Same(Oracle.FromNative(aNLoc).XYZ(), aCn.Position.Location.XYZ(), $"{theWhat} transformed Location");
-                    theO.Same(Oracle.FromNative(aNXX), aCn.Position.XDirection.XYZ(), $"{theWhat} transformed XDirection");
-                    theO.Same(Oracle.FromNative(aNZX), aCn.Position.Direction.XYZ(), $"{theWhat} transformed Direction");
+                    theO.Same(Oracle.FromNative(aNLoc).XYZ(), aCn.Frame.Origin.XYZ(), $"{theWhat} transformed Location");
+                    theO.Same(Oracle.FromNative(aNXX), aCn.Frame.XDirection.XYZ(), $"{theWhat} transformed XDirection");
+                    theO.Same(Oracle.FromNative(aNZX), aCn.Frame.ZDirection.XYZ(), $"{theWhat} transformed Direction");
                     break;
                 }
             }
@@ -481,8 +481,8 @@ public class GeomCurveOracleTests(ITestOutputHelper output)
                         using var aF2 = aNE.Focus2();
                         anOracle.Same(Oracle.FromNative(aF1).XYZ(), anE.Focus1.XYZ(), "ellipse Focus1");
                         anOracle.Same(Oracle.FromNative(aF2).XYZ(), anE.Focus2.XYZ(), "ellipse Focus2");
-                        anOracle.Same(aNE.Focal(), anE.Focal, "ellipse Focal");
-                        anOracle.Same(aNE.Parameter(), anE.Parameter, "ellipse Parameter");
+                        anOracle.Same(aNE.Focal(), anE.FocalDistance, "ellipse Focal");
+                        anOracle.Same(aNE.Parameter(), anE.SemiLatusRectum, "ellipse Parameter");
                         break;
                     }
                     case HyperbolaCurve3D aH:
@@ -490,8 +490,8 @@ public class GeomCurveOracleTests(ITestOutputHelper output)
                         using var aNH = N.Geom_Hyperbola.DownCast(aN)!;
                         using var aF1 = aNH.Focus1();
                         anOracle.Same(Oracle.FromNative(aF1).XYZ(), aH.Focus1.XYZ(), "hyperbola Focus1");
-                        anOracle.Same(aNH.Focal(), aH.Focal, "hyperbola Focal");
-                        anOracle.Same(aNH.Parameter(), aH.Parameter, "hyperbola Parameter");
+                        anOracle.Same(aNH.Focal(), aH.FocalDistance, "hyperbola Focal");
+                        anOracle.Same(aNH.Parameter(), aH.SemiLatusRectum, "hyperbola Parameter");
                         break;
                     }
                     case ParabolaCurve3D aPb:
@@ -499,7 +499,7 @@ public class GeomCurveOracleTests(ITestOutputHelper output)
                         using var aNPb = N.Geom_Parabola.DownCast(aN)!;
                         using var aF = aNPb.Focus();
                         anOracle.Same(Oracle.FromNative(aF).XYZ(), aPb.Focus.XYZ(), "parabola Focus");
-                        anOracle.Same(aNPb.Parameter(), aPb.Parameter, "parabola Parameter");
+                        anOracle.Same(aNPb.Parameter(), aPb.SemiLatusRectum, "parabola Parameter");
                         break;
                     }
                 }
@@ -619,16 +619,16 @@ public class GeomCurveOracleTests(ITestOutputHelper output)
 
     private static void SameBezier(Oracle theO, N.Geom_BezierCurve theN, BezierCurve3D theP, string theWhat)
     {
-        Assert.Equal(theN.NbPoles(), theP.PoleCount);
+        Assert.Equal(theN.NbPoles(), theP.ControlPointCount);
         theO.Same(theN.IsRational(), theP.IsRational, $"{theWhat} IsRational");
         if (theN.IsClosed() != theP.IsClosed)
         {
             using var aN1 = theN.Value(theN.FirstParameter());
             using var aN2 = theN.Value(theN.LastParameter());
-            throw new Xunit.Sdk.XunitException($"{theWhat} IsClosed {Kerf.Engine.Foundation.OcctTypeNames.Of(theP.GetType())} {((object)theP as OffsetCurve3D)?.BasisCurve.GetType().Name}: native {Oracle.FromNative(aN1).SquareDistanceTo(Oracle.FromNative(aN2)):R} port {theP.Value(theP.FirstParameter).SquareDistanceTo(theP.Value(theP.LastParameter)):R} np1 {Oracle.FromNative(aN1)} pp1 {theP.Value(theP.FirstParameter)} np2 {Oracle.FromNative(aN2)} pp2 {theP.Value(theP.LastParameter)}");
+            throw new Xunit.Sdk.XunitException($"{theWhat} IsClosed {Kerf.Engine.Foundation.OcctTypeNames.Of(theP.GetType())} {((object)theP as OffsetCurve3D)?.BasisCurve.GetType().Name}: native {Oracle.FromNative(aN1).DistanceSquaredTo(Oracle.FromNative(aN2)):R} port {theP.Value(theP.FirstParameter).DistanceSquaredTo(theP.Value(theP.LastParameter)):R} np1 {Oracle.FromNative(aN1)} pp1 {theP.Value(theP.FirstParameter)} np2 {Oracle.FromNative(aN2)} pp2 {theP.Value(theP.LastParameter)}");
         }
         theO.Same(theN.IsClosed(), theP.IsClosed, $"{theWhat} IsClosed");
-        for (int i = 1; i <= theP.PoleCount; i++)
+        for (int i = 1; i <= theP.ControlPointCount; i++)
         {
             using var aNP = theN.Pole(i);
             theO.Same(Oracle.FromNative(aNP).XYZ(), theP.Pole(i).XYZ(), $"{theWhat} Pole({i})");
@@ -651,7 +651,7 @@ public class GeomCurveOracleTests(ITestOutputHelper output)
             {
                 for (int aStep = 0; aStep < 4; aStep++)
                 {
-                    int aNb = aP.PoleCount;
+                    int aNb = aP.ControlPointCount;
                     BezierCurve3D? aNext = null;
                     string aWhat;
                     Exception? aNE, aPE;
@@ -662,7 +662,7 @@ public class GeomCurveOracleTests(ITestOutputHelper output)
                             int aDeg = Math.Min(BezierCurve3D.MaxDegree, aP.Degree + anOracle.Int(0, 3));
                             aWhat = $"Increase({aDeg})";
                             aNE = Catch(() => aN.Increase(aDeg));
-                            aPE = Catch(() => aNext = aP.Increased(aDeg));
+                            aPE = Catch(() => aNext = aP.WithDegree(aDeg));
                             break;
                         }
                         case 1:
@@ -758,14 +758,14 @@ public class GeomCurveOracleTests(ITestOutputHelper output)
     private static void SameBSpline(Oracle theO, N.Geom_BSplineCurve theN, BSplineCurve3D theP, string theWhat)
     {
         Assert.Equal(theN.Degree(), theP.Degree);
-        Assert.Equal(theN.NbPoles(), theP.PoleCount);
+        Assert.Equal(theN.NbPoles(), theP.ControlPointCount);
         Assert.Equal(theN.NbKnots(), theP.KnotCount);
         theO.Same(theN.IsRational(), theP.IsRational, $"{theWhat} IsRational");
         theO.Same(theN.IsPeriodic(), theP.IsPeriodic, $"{theWhat} IsPeriodic");
         Assert.Equal((int)theN.KnotDistribution(), (int)theP.KnotDistribution);
         Assert.Equal(theN.FirstUKnotIndex(), theP.FirstUKnotIndex());
         Assert.Equal(theN.LastUKnotIndex(), theP.LastUKnotIndex());
-        for (int i = 1; i <= theP.PoleCount; i++)
+        for (int i = 1; i <= theP.ControlPointCount; i++)
         {
             using var aNP = theN.Pole(i);
             theO.Same(Oracle.FromNative(aNP).XYZ(), theP.Pole(i).XYZ(), $"{theWhat} Pole({i})");
@@ -894,7 +894,7 @@ public class GeomCurveOracleTests(ITestOutputHelper output)
                 string aWhat;
                 Exception? aNE, aPE;
                 double aF = aP.FirstParameter, aL = aP.LastParameter;
-                int aNbKnots = aP.KnotCount, aNbPoles = aP.PoleCount, aDeg = aP.Degree;
+                int aNbKnots = aP.KnotCount, aNbPoles = aP.ControlPointCount, aDeg = aP.Degree;
                 switch (anOracle.Int(0, 12))
                 {
                     case 0:
@@ -943,7 +943,7 @@ public class GeomCurveOracleTests(ITestOutputHelper output)
                         int aNewDeg = Math.Min(BSplineCurve3D.MaxDegree, aDeg + anOracle.Int(0, 3));
                         aWhat = $"IncreaseDegree({aNewDeg})";
                         aNE = Catch(() => aN.IncreaseDegree(aNewDeg));
-                        aPE = Catch(() => aNext = aP.DegreeIncreased(aNewDeg));
+                        aPE = Catch(() => aNext = aP.WithDegree(aNewDeg));
                         break;
                     }
                     case 4:
@@ -1039,7 +1039,7 @@ public class GeomCurveOracleTests(ITestOutputHelper output)
                                 case 0:
                                     aWhat = "SetNotPeriodic";
                                     aNE = Catch(() => aN.SetNotPeriodic());
-                                    aPE = Catch(() => aNext = aP.WithNotPeriodic());
+                                    aPE = Catch(() => aNext = aP.WithNonPeriodic());
                                     break;
                                 case 1:
                                 {
@@ -1209,7 +1209,7 @@ public class GeomCurveOracleTests(ITestOutputHelper output)
                     using var aNDir3Owner = aNDir3;
                     aNO.SetOffsetValue(anOffset3);
                     aNO.SetDirection(aNDir3);
-                    OffsetCurve3D aPO3 = aPO.WithOffsetValue(anOffset3).WithDirection(aDir3);
+                    OffsetCurve3D aPO3 = aPO.WithOffset(anOffset3).WithDirection(aDir3);
                     foreach (double u in Params(anOracle, aPO3, -5, 5, theOutside: false))
                     {
                         SameEval(anOracle, aNO, aPO3, u, 3, "offset setters", 1e-10);

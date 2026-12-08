@@ -4,7 +4,9 @@
 // - TestEdge.test_make_spline_failure, test_make_spline_approx_failure: patch OCCT classes with mocks.
 // - TestEdgeParamAt.test_param_at_point_fallback_returns_native_parameter_in_both_modes,
 //   test_param_at_point_search_fallback, test_param_at_point_not_found: patch OCCT classes with mocks.
+using Kerf.Construction;
 using static Kerf.Modeling.Operations;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests.Topology;
 
@@ -77,7 +79,7 @@ public class EdgeTests
 
         // smoothing needs degree 6 for C2; a lower max_deg is raised to suit rather than failing the approximation
         spline = Edge.MakeSplineApprox([.. Enumerable.Range(0, 8).Select(i => new Point3D(i, i % 3 * 1.5, 0))],
-                                       smoothing: (1.0, 1.0, 1.0), maxDeg: 3);
+                                       smoothing: (1.0, 1.0, 1.0), maxDegree: 3);
         Check.AlmostEqual(new Point3D(7, 1.5, 0), spline.EndPoint(), 5);
     }
 
@@ -92,7 +94,7 @@ public class EdgeTests
 
         foreach (var edge in new[] { spline, weightedSpline })
         {
-            Assert.Equal(GeomType.BSpline, edge.GeomType);
+            Assert.Equal(GeometryKind.BSpline, edge.GeomType);
             Check.AlmostEqual(new Point3D(0, 0, 0), edge.StartPoint(), 5);
             Check.AlmostEqual(new Point3D(2, 0, 0), edge.EndPoint(), 5);
         }
@@ -107,12 +109,12 @@ public class EdgeTests
         var locs = line.DistributeLocations(3);
         double[] xs = [0, 5, 10];
         for (int i = 0; i < xs.Length; i++)
-            Check.AlmostEqual(new Point3D(xs[i], 0, 0), locs[i].Position, 5);
+            Check.AlmostEqual(new Point3D(xs[i], 0, 0), locs[i].Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 90, 180), locs[0].Orientation, 5);
 
         locs = line.DistributeLocations(3, positionsOnly: true);
         for (int i = 0; i < xs.Length; i++)
-            Check.AlmostEqual(new Point3D(xs[i], 0, 0), locs[i].Position, 5);
+            Check.AlmostEqual(new Point3D(xs[i], 0, 0), locs[i].Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 0), locs[0].Orientation, 5);
     }
 
@@ -203,7 +205,7 @@ public class EdgeTests
         var e2 = Edge.MakeCircle(10, startAngle: 0, endAngle: 90);
         var e2Trim = e2.TrimToLength(0.5, 1);
         Check.AlmostEqual(1, e2Trim.Length, 5);
-        Check.AlmostEqual(new Vector3D(10, 0, 0).Rotate(Axis.Z, 45), e2Trim.PositionAt(0).ToVector(), 5);
+        Check.AlmostEqual(new Vector3D(10, 0, 0).Rotated(Axis.Z, 45), e2Trim.PositionAt(0).ToVector(), 5);
 
         var e3 = Edge.MakeSpline([new Point3D(0, 10, 0), new Point3D(-4, 5, 2), new Point3D(0, 0, 0)], tangents: [new Vector3D(-1, 0, 0), new Vector3D(1, 0, 0)]);
         var e3Trim = e3.TrimToLength(0, 7);
@@ -290,18 +292,18 @@ public class EdgeTests
         ];
         // Rectangle(1, 1, align=(Align.MAX, Align.MIN)) and Box(1, 1, 1, align=(Align.MAX, Align.MIN, Align.CENTER))
         Face Rect() => Face.MakeRect(1, 1, new Plane(new Point3D(-0.5, 0.5, 0)));
-        CurveLimit[] others =
+        CurveExtent[] others =
         [
             Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 0)),
             CurveObjects.CenterArc(new Point3D(0, 0, 0), 1, 45, 90),
-            Rect().Rotate(Axis.Z, -45).SingleWire(),
-            Rect().Rotate(Axis.Z, -45),
-            new Curve(Rect().Rotate(Axis.Z, -45).Edges()),
-            Solid.MakeBox(1, 1, 1, new Plane(new Point3D(-1, 0, -0.5))).Rotate(Axis.Z, -45),
+            Rect().Rotated(Axis.Z, -45).SingleWire(),
+            Rect().Rotated(Axis.Z, -45),
+            new Curve(Rect().Rotated(Axis.Z, -45).Edges()),
+            Solid.MakeBox(1, 1, 1, new Plane(new Point3D(-1, 0, -0.5))).Rotated(Axis.Z, -45),
             new Axis(new Point3D(0, 0, 0), new Vector3D(1, 1, 0)),
             new Location(new Point3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0), new Vector3D(0, 0, 1)),
             new Plane(new Point3D(0, 0, 0), new Vector3D(1, 1, 0), new Vector3D(-1, 1, 0)),
-            new Vector3D(1, 0, 0).Rotate(Axis.Z, 45).ToPoint(),
+            new Vector3D(1, 0, 0).Rotated(Axis.Z, 45).ToPoint(),
             new Point3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0),
             new Point3D(0, 2, 0),
         ];
@@ -326,8 +328,8 @@ public class EdgeTests
 
         var bezier = Edge.MakeBezier(new Point3D(0, 0, 0), new Point3D(0, 1, 0), new Point3D(1, 1, 0), new Point3D(1, 0, 0));
         var bbox = bezier.Bounds();
-        Check.AlmostEqual(new Point3D(0, 0, 0), bbox.Min, 5);
-        Check.AlmostEqual(new Point3D(1, 0.75, 0), bbox.Max, 5);
+        Check.AlmostEqual(new Point3D(0, 0, 0), bbox.Minimum, 5);
+        Check.AlmostEqual(new Point3D(1, 0.75, 0), bbox.Maximum, 5);
     }
 
     [Fact]
@@ -374,7 +376,7 @@ public class EdgeTests
         var locs = Edge.MakeCircle(1).DistributeLocations(5, positionsOnly: true);
         for (int i = 0; i < locs.Count; i++)
         {
-            Check.AlmostEqual(new Vector3D(1, 0, 0).Rotate(Axis.Z, i * 90), locs[i].Position.ToVector(), 5);
+            Check.AlmostEqual(new Vector3D(1, 0, 0).Rotated(Axis.Z, i * 90), locs[i].Origin.ToVector(), 5);
             Check.AlmostEqual(new Vector3D(0, 0, 0), locs[i].Orientation, 5);
         }
     }
@@ -383,43 +385,43 @@ public class EdgeTests
     public void FindTangent()
     {
         var circle = Edge.MakeCircle(1);
-        var parm = circle.FindTangent(135)[0];
+        var parm = circle.ParametersWithTangentAngle(135)[0];
         Check.AlmostEqual(new Point3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0), circle.PositionAt(parm), 5);
         var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 0));
-        parm = line.FindTangent(45)[0];
+        parm = line.ParametersWithTangentAngle(45)[0];
         Check.AlmostEqual(0, parm, 5);
-        Assert.Empty(line.FindTangent(0));
+        Assert.Empty(line.ParametersWithTangentAngle(0));
     }
 
     [Fact]
     public void ParamAtPoint()
     {
-        var u = Edge.MakeCircle(1).ParamAtPoint(new Point3D(0, 1, 0));
+        var u = Edge.MakeCircle(1).ParameterAtPoint(new Point3D(0, 1, 0));
         Check.AlmostEqual(0.25, u, 5);
 
         u = 0.3;
         var edge = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(34, 56, 0));
         var pnt = edge.PositionAt(u);
-        Check.AlmostEqual(u, edge.ParamAtPoint(pnt), 5);
+        Check.AlmostEqual(u, edge.ParameterAtPoint(pnt), 5);
 
         var ca = CurveObjects.CenterArc(new Point3D(0, 0, 0), 1, -200, 220);
         foreach (var v in new[] { 0.3, 1.0 })
         {
             pnt = ca.PositionAt(v);
-            Check.AlmostEqual(v, ca.ParamAtPoint(pnt), 5);
+            Check.AlmostEqual(v, ca.ParameterAtPoint(pnt), 5);
         }
 
         var ea = CurveObjects.EllipticalCenterArc(new Vector3D(15, 0, 0), 10, 5, startAngle: 90, arcSize: 180);
         foreach (var v in new[] { 0.3, 0.9 })
         {
             pnt = ea.PositionAt(v);
-            Check.AlmostEqual(v, ea.ParamAtPoint(pnt), 5);
+            Check.AlmostEqual(v, ea.ParameterAtPoint(pnt), 5);
         }
 
-        Assert.Throws<ArgumentException>(() => edge.ParamAtPoint(new Point3D(-1, 1, 0)));
+        Assert.Throws<ArgumentException>(() => edge.ParameterAtPoint(new Point3D(-1, 1, 0)));
 
         ea = default(Edge);
-        Assert.Throws<InvalidOperationException>(() => ea.ParamAtPoint(new Point3D(15, 5, 0)));
+        Assert.Throws<InvalidOperationException>(() => ea.ParameterAtPoint(new Point3D(15, 5, 0)));
     }
 
     [Fact]
@@ -434,7 +436,7 @@ public class EdgeTests
         {
             var u = i / (double)(n - 1);
             var p = curve.PositionAt(u);
-            var uBack = curve.ParamAtPoint(p);
+            var uBack = curve.ParameterAtPoint(p);
             Assert.True(Math.Abs(u - uBack) <= 1e-6, $"u={u}, u_back={uBack}");
         }
     }
@@ -458,7 +460,7 @@ public class EdgeTests
             foreach (var uValue in new[] { 0, 0.123456789, 0.5, 0.8, 1 })
             {
                 var point = edge.PositionAt(uValue);
-                Check.AlmostEqual(uValue, edge.ParamAtPoint(point), 9);
+                Check.AlmostEqual(uValue, edge.ParameterAtPoint(point), 9);
             }
         }
     }
@@ -466,8 +468,8 @@ public class EdgeTests
     [Fact]
     public void ConicalHelix()
     {
-        var helix = Edge.MakeHelix(1, 4, 1, normal: new Vector3D(-1, 0, 0), angle: 10, leftHanded: true);
-        Check.AlmostEqual(-4, helix.Bounds().Min.X, 5);
+        var helix = Edge.MakeHelix(1, 4, 1, normal: new Vector3D(-1, 0, 0), coneAngle: 10, leftHanded: true);
+        Check.AlmostEqual(-4, helix.Bounds().Minimum.X, 5);
     }
 
     [Fact]
@@ -493,10 +495,10 @@ public class EdgeTests
     {
         var path = new RegularPolygon(5, 5).SingleFace().OuterWire();
         var profile = path.LocationAt(0) * (new Circle(0.6) & new Rectangle(2, 1));
-        var target = Sweep(profile, path, new SweepOptions { Transition = Transition.Right }).Value;
+        var target = Sweep(profile, path, new ModelSweepOptions { Transition = TransitionMode.RightCorner }).Value;
         var insideEdges = target.Edges().Where(Convexity.Concave);
         Assert.Equal(5, insideEdges.Count);
-        Assert.All(insideEdges, e => Assert.Equal(GeomType.Ellipse, e.GeomType));
+        Assert.All(insideEdges, e => Assert.Equal(GeometryKind.Ellipse, e.GeomType));
     }
 
     private static Shape Cross() => (new Rectangle(8, 2) + new Rectangle(2, 8)).SingleFace();
@@ -506,7 +508,7 @@ public class EdgeTests
     {
         // A moved copy of an extracted solid still names the unmoved container as its topo_parent; the faces have to
         // be found by TShape, not Location
-        var moved = new Pos(10) * Extrude(Cross(), 2).Value.SingleSolid();
+        var moved = new Translation(10) * Extrude(Cross(), 2).Value.SingleSolid();
         var insideEdges = moved.Edges().Where(Convexity.Concave);
         Assert.Equal(4, insideEdges.Count);
         Assert.All(insideEdges, e => Assert.True(e.Center().X > 5));
@@ -538,7 +540,7 @@ public class EdgeTests
         // a seam has the same face on both sides
         Solid Cylinder() => Solid.MakeCylinder(3, 5, new Plane(new Point3D(0, 0, -2.5)));
         var cylinder = Cylinder();
-        var seam = cylinder.Edges().Where(GeomType.Line)[0];
+        var seam = cylinder.Edges().Where(GeometryKind.Line)[0];
         Assert.Equal(Convexity.Smooth, cylinder.ConvexityOf(seam));
         Assert.Equal(2, Cylinder().Edges().Where(Convexity.Convex).Count);
     }
@@ -554,7 +556,7 @@ public class EdgeTests
             new Point3D(x, 5 * Math.Cos(Math.PI / 2 * x / 10), 5 * Math.Sin(Math.PI / 2 * x / 10)))]);
         var wall = Face.MakeSurfaceFromCurves(along, rim);
         var shell = (Shell)TopoUtil.SewFaces([plate, wall], 1e-6);
-        var shared = shell.Edges().Where(e => e.GeomType == GeomType.Line && Math.Abs(e.Center().Y) < 1e-6).ToList();
+        var shared = shell.Edges().Where(e => e.GeomType == GeometryKind.Line && Math.Abs(e.Center().Y) < 1e-6).ToList();
         Assert.Single(shared);
         Assert.Equal(Convexity.Saddle, shell.ConvexityOf(shared[0]));
     }
@@ -603,18 +605,18 @@ public class EdgeTests
     public void LocationAt()
     {
         var arc = Edge.MakeCircle(1, startAngle: 0, endAngle: 180);
-        Check.Near(new Point3D(1, 0, 0), arc.LocationAt(0).Position);
-        Check.Near(new Point3D(-1, 0, 0), arc.LocationAt(1).Position);
+        Check.Near(new Point3D(1, 0, 0), arc.LocationAt(0).Origin);
+        Check.Near(new Point3D(-1, 0, 0), arc.LocationAt(1).Origin);
         Check.Near(new Vector3D(0, 1, 0), arc.LocationAt(0).ZAxis.Direction);
         Check.Near(new Vector3D(0, -1, 0), arc.LocationAt(1).ZAxis.Direction);
 
-        Check.Near(new Point3D(-1, 0, 0), arc.Reversed().LocationAt(0).Position);
-        Check.Near(new Point3D(1, 0, 0), arc.Reversed().LocationAt(1).Position);
+        Check.Near(new Point3D(-1, 0, 0), arc.Reversed().LocationAt(0).Origin);
+        Check.Near(new Point3D(1, 0, 0), arc.Reversed().LocationAt(1).Origin);
         Check.Near(new Vector3D(0, 1, 0), arc.Reversed().LocationAt(0).ZAxis.Direction);
         Check.Near(new Vector3D(0, -1, 0), arc.Reversed().LocationAt(1).ZAxis.Direction);
 
-        Check.Near(new Point3D(-1, 0, 0), arc.LocationAt(Math.PI, PositionMode.Length).Position);
-        Check.Near(new Point3D(1, 0, 0), arc.Reversed().LocationAt(Math.PI, PositionMode.Length).Position);
+        Check.Near(new Point3D(-1, 0, 0), arc.LocationAt(Math.PI, PositionMode.Length).Origin);
+        Check.Near(new Point3D(1, 0, 0), arc.Reversed().LocationAt(Math.PI, PositionMode.Length).Origin);
     }
 
     [Fact]
@@ -650,9 +652,9 @@ public class EdgeParamAtTests
         foreach (var edge in edges)
         {
             var point = edge.PositionAt(0.37);
-            var @default = edge.ParamAtPoint(point);
-            var normalized = edge.ParamAtPoint(point, normalize: true);
-            var native = edge.ParamAtPoint(point, normalize: false);
+            var @default = edge.ParameterAtPoint(point);
+            var normalized = edge.ParameterAtPoint(point, normalize: true);
+            var native = edge.ParameterAtPoint(point, normalize: false);
             var evaluated = Evaluate(edge, native);
 
             Assert.Equal(@default, normalized);
@@ -668,9 +670,9 @@ public class EdgeParamAtTests
         foreach (var edge in new[] { line, line.Reversed() })
             foreach (var point in new[] { edge.StartPoint(), edge.EndPoint() })
             {
-                var @default = edge.ParamAtPoint(point);
-                var normalized = edge.ParamAtPoint(point, normalize: true);
-                var native = edge.ParamAtPoint(point, normalize: false);
+                var @default = edge.ParameterAtPoint(point);
+                var normalized = edge.ParameterAtPoint(point, normalize: true);
+                var native = edge.ParameterAtPoint(point, normalize: false);
 
                 Assert.Equal(@default, normalized);
                 Assert.True((Evaluate(edge, native) - point).Magnitude < 1e-6);
@@ -684,7 +686,7 @@ public class EdgeParamAtTests
         var circle = Edge.MakeCircle(2);
         var point = circle.StartPoint();
 
-        var native = circle.ParamAtPoint(point, normalize: false);
+        var native = circle.ParameterAtPoint(point, normalize: false);
 
         Assert.True((Evaluate(circle, native) - point).Magnitude < 1e-6);
     }
@@ -696,8 +698,8 @@ public class EdgeParamAtTests
         var edge = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0));
         var point = new Point3D(7, 1e-8, 0);
 
-        var normalized = edge.ParamAtPoint(point, normalize: true);
-        var native = edge.ParamAtPoint(point, normalize: false);
+        var normalized = edge.ParameterAtPoint(point, normalize: true);
+        var native = edge.ParameterAtPoint(point, normalize: false);
 
         Check.AlmostEqual(0.7, normalized, 6);
         Check.AlmostEqual(7.0, native, 6);
@@ -711,14 +713,14 @@ public class EdgeParamAtTests
         var edge = default(Edge);
         foreach (var normalize in new[] { true, false })
         {
-            var e = Assert.Throws<InvalidOperationException>(() => edge.ParamAtPoint(new Point3D(0, 0, 0), normalize));
+            var e = Assert.Throws<InvalidOperationException>(() => edge.ParameterAtPoint(new Point3D(0, 0, 0), normalize));
             Assert.Contains("Can't find param on empty edge", e.Message);
         }
 
         edge = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0));
         foreach (var normalize in new[] { true, false })
         {
-            var e = Assert.Throws<ArgumentException>(() => edge.ParamAtPoint(new Point3D(7, 1, 0), normalize));
+            var e = Assert.Throws<ArgumentException>(() => edge.ParameterAtPoint(new Point3D(7, 1, 0), normalize));
             Assert.Matches("is .* from edge", e.Message);
         }
     }
@@ -738,16 +740,16 @@ public class EdgeParamAtTests
             var reversedEdge = edge.Reversed();
             foreach (var position in new[] { 0.0, 0.25, 0.7, 1.0 })
             {
-                var param = reversedEdge.ParamAt(position);
+                var param = reversedEdge.ParameterAt(position);
                 var evaluated = Evaluate(reversedEdge, param);
                 Check.AlmostEqual(reversedEdge.PositionAt(position), evaluated, 5);
-                Check.AlmostEqual(reversedEdge.ParamAtPoint(reversedEdge.PositionAt(position), normalize: false), param, 5);
+                Check.AlmostEqual(reversedEdge.ParameterAtPoint(reversedEdge.PositionAt(position), normalize: false), param, 5);
             }
         }
         // The oriented ends are the curve's range the other way round
         var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0)).Reversed();
-        Check.AlmostEqual(10, line.ParamAt(0), 5);
-        Check.AlmostEqual(0, line.ParamAt(1), 5);
+        Check.AlmostEqual(10, line.ParameterAt(0), 5);
+        Check.AlmostEqual(0, line.ParameterAt(1), 5);
     }
 
     [Fact]
@@ -755,7 +757,7 @@ public class EdgeParamAtTests
     {
         // On a straight line, arc length is linear in parameter: ParamAt(0.5) is the geometric midpoint
         var edge = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(4, 0, 0));
-        var u = edge.ParamAt(0.5);
+        var u = edge.ParameterAt(0.5);
         var mid = Evaluate(edge, u);
         Check.AlmostEqual(2.0, mid.X, 6);
         Check.AlmostEqual(0.0, mid.Y, 6);
@@ -767,7 +769,7 @@ public class EdgeParamAtTests
     {
         // Unit semicircle (0° → 180°). Arc-length quarter point is at 45°.
         var edge = Edge.MakeCircle(1.0, Plane.XY, 0, 180);
-        var u = edge.ParamAt(0.25);
+        var u = edge.ParameterAt(0.25);
         var pt = Evaluate(edge, u);
         Check.AlmostEqual(Math.Cos(Math.PI / 4), pt.X, 5);
         Check.AlmostEqual(Math.Sin(Math.PI / 4), pt.Y, 5);
@@ -779,13 +781,13 @@ public class EdgeParamAtTests
         // On an ellipse, a naive linear parameter map does NOT follow arc length: ParamAt uses arc length
         var edge = Edge.MakeEllipse(4.0, 2.0, Plane.XY, 0, 180);
         // Arc-length quarter point (0.25 of length)
-        var uLen = edge.ParamAt(0.25);
+        var uLen = edge.ParameterAt(0.25);
         var ptLen = Evaluate(edge, uLen);
 
         // Naive "parameter space" quarter, as if the parameter were the normalized length
         double first, last;
         var adaptor = edge.AsCurve();
-        (first, last) = (adaptor.Range.Min, adaptor.Range.Max);
+        (first, last) = (adaptor.Range.Minimum, adaptor.Range.Maximum);
         var uNaive = first + 0.25 * (last - first);
         var ptNaive = Evaluate(edge, uNaive);
 
@@ -799,8 +801,8 @@ public class EdgeParamAtTests
         // ParamAt(0.0) and ParamAt(1.0) map to the arc's start and end
         var edge = Edge.MakeCircle(3.0, Plane.XY, 30, 150);
 
-        var p0 = Evaluate(edge, edge.ParamAt(0.0));
-        var p1 = Evaluate(edge, edge.ParamAt(1.0));
+        var p0 = Evaluate(edge, edge.ParameterAt(0.0));
+        var p1 = Evaluate(edge, edge.ParameterAt(1.0));
 
         var expectedStart = new Point3D(3.0 * Math.Cos(Math.PI / 6), 3.0 * Math.Sin(Math.PI / 6), 0.0);
         var expectedEnd = new Point3D(3.0 * Math.Cos(5 * Math.PI / 6), 3.0 * Math.Sin(5 * Math.PI / 6), 0.0);
@@ -821,7 +823,7 @@ internal static class CurveObjects
     /// <summary>CenterArc(center, radius, start_angle, arc_size) with a numeric arc size.</summary>
     public static Edge CenterArc(Point3D center, double radius, double startAngle, double arcSize)
     {
-        var direction = arcSize > 0 ? AngularDirection.CounterClockwise : AngularDirection.Clockwise;
+        var direction = arcSize > 0 ? AngularDirection.Counterclockwise : AngularDirection.Clockwise;
         var normalizedArcSize = ((arcSize + 360.0) % 360.0 + 360.0) % 360.0;   // Python's modulo
         var endAngle = startAngle + normalizedArcSize;
         startAngle = normalizedArcSize == 360.0 ? endAngle : startAngle;
@@ -832,10 +834,10 @@ internal static class CurveObjects
     public static Edge EllipticalCenterArc(Vector3D center, double xRadius, double yRadius, double startAngle = 0.0,
                                            double arcSize = 90.0, double rotation = 0.0)
     {
-        var direction = arcSize >= 0 ? AngularDirection.CounterClockwise : AngularDirection.Clockwise;
+        var direction = arcSize >= 0 ? AngularDirection.Counterclockwise : AngularDirection.Clockwise;
         return Edge.MakeEllipse(xRadius, yRadius, startAngle: startAngle, endAngle: startAngle + arcSize,
                                 angularDirection: direction)
-            .Rotate(Axis.Z, rotation).Translate(center);
+            .Rotated(Axis.Z, rotation).Translated(center);
     }
 
     /// <summary>Polyline(*points, close): lines between the points, combined into a wire.</summary>

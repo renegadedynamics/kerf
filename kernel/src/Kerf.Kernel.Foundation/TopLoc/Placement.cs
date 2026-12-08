@@ -72,7 +72,7 @@ public readonly partial struct Placement : IEquatable<Placement>
     internal readonly Placement NextLocation() => new Placement(_items.Tail());
 
     /// <summary>The transformation of this location.</summary>
-    public readonly Transform3D Transformation
+    public readonly Transform3D Transform
     {
         get
         {
@@ -89,7 +89,7 @@ public readonly partial struct Placement : IEquatable<Placement>
 
     /// <summary>The transformation of the location, as OCCT's conversion operator to gp_Trsf.</summary>
     /// <remarks>Explicit: the port has no implicit conversions.</remarks>
-    public static explicit operator Transform3D(in Placement location) => location.Transformation;
+    public static explicit operator Transform3D(in Placement location) => location.Transform;
 
     /// <summary>The inverse of this location: the datums in reverse order with opposite powers.</summary>
     public readonly Placement Inverted()
@@ -180,7 +180,7 @@ public readonly partial struct Placement : IEquatable<Placement>
             if (chain.Count + MaxChainRecursion > MaxChain)
             {
                 chain.Clear();
-                chain.Add(new Placement(other.Transformation));
+                chain.Add(new Placement(other.Transform));
                 break;
             }
         }
@@ -237,12 +237,12 @@ public readonly partial struct Placement : IEquatable<Placement>
     {
         if (right.IsIdentity)
         {
-            return left.Transformation;
+            return left.Transform;
         }
 
         if (left.IsIdentity)
         {
-            return right.Transformation;
+            return right.Transform;
         }
 
         int count = 0;
@@ -250,7 +250,7 @@ public readonly partial struct Placement : IEquatable<Placement>
         {
             if (++count >= MaxChainRecursion)
             {
-                return left.Multiplied(right).Transformation;
+                return left.Multiplied(right).Transform;
             }
         }
 
@@ -315,7 +315,7 @@ public readonly partial struct Placement : IEquatable<Placement>
         => left.Divided(right);
 
     /// <summary><c>Other.Inverted() * this</c>.</summary>
-    public readonly Placement Predivided(in Placement other)
+    public readonly Placement LeftDivided(in Placement other)
     {
         if (other.IsIdentity)
         {
@@ -337,10 +337,10 @@ public readonly partial struct Placement : IEquatable<Placement>
 
     /// <summary>This location to the power pwr; the identity for 0, and negative powers invert.</summary>
     /// <exception cref="ArgumentException">An item would be raised to a power past what it holds (decision 2699).</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="power"/> is <see cref="int.MinValue"/> on a placement
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="exponent"/> is <see cref="int.MinValue"/> on a placement
     /// that isn't the identity, as no item holds that power's negation (the exception holds the engine's overflow, with the
     /// power as asked).</exception>
-    public readonly Placement Powered(int power)
+    public readonly Placement Power(int exponent)
     {
         // The identity to any power is itself, a right answer, so it isn't refused
         if (IsIdentity)
@@ -350,17 +350,17 @@ public readonly partial struct Placement : IEquatable<Placement>
 
         // Kerf: refused alike on one item or several, with the power as asked (review 3's N1): -int.MinValue is itself, so
         // OCCT recursed until the stack ran out on several items, and on one the power's negation can't be held either
-        if (power == int.MinValue)
+        if (exponent == int.MinValue)
         {
-            throw Refusal.Range(new PowerOverflowException(power));
+            throw Refusal.Range(new PowerOverflowException(exponent));
         }
 
-        if (power == 1)
+        if (exponent == 1)
         {
             return this;
         }
 
-        if (power == 0)
+        if (exponent == 0)
         {
             return new Placement();
         }
@@ -370,15 +370,15 @@ public readonly partial struct Placement : IEquatable<Placement>
         {
             // Kerf: multiplied in 64 bits, as an item holds 32 (decision 2699): OCCT wraps past it without a word
             SListOfItemLocation result = new SListOfItemLocation();
-            result.Construct(new ItemLocation(FirstDatum(), PowerOverflowException.Checked((long)FirstPower() * power)));
+            result.Construct(new ItemLocation(FirstDatum(), PowerOverflowException.Checked((long)FirstPower() * exponent)));
             return new Placement(result);
         }
 
-        if (power > 0)
+        if (exponent > 0)
         {
             // Kerf: a loop, where OCCT recurses once for each power
             Placement result = this;
-            for (int i = 1; i < power; i++)
+            for (int i = 1; i < exponent; i++)
             {
                 result = Multiplied(result);
             }
@@ -388,7 +388,7 @@ public readonly partial struct Placement : IEquatable<Placement>
         else
         {
             // int.MinValue was refused above, so its negation is held
-            return Inverted().Powered(-power);
+            return Inverted().Power(-exponent);
         }
     }
 
@@ -490,13 +490,13 @@ public readonly partial struct Placement : IEquatable<Placement>
     // Public equality is by value (decision 1349, 62): the transformations, exactly. The engine uses IsEqual (identity)
 
     /// <summary>True if both placements have exactly the same transformation, however they were built.</summary>
-    public readonly bool Equals(Placement other) => IsEqual(other) || Transformation == other.Transformation;
+    public readonly bool Equals(Placement other) => IsEqual(other) || Transform == other.Transform;
 
     /// <inheritdoc cref="Equals(Placement)"/>
     public override readonly bool Equals(object? obj) => obj is Placement other && Equals(other);
 
     /// <summary>A hash of the transformation, consistent with <see cref="Equals(Placement)"/>.</summary>
-    public override readonly int GetHashCode() => IsIdentity ? 0 : Transformation.GetHashCode();
+    public override readonly int GetHashCode() => IsIdentity ? 0 : Transform.GetHashCode();
 
     /// <summary>True if both placements have exactly the same transformation.</summary>
     public static bool operator ==(in Placement left, in Placement right) => left.Equals(right);
@@ -506,7 +506,7 @@ public readonly partial struct Placement : IEquatable<Placement>
 
     /// <summary>A readable form for logs and the debugger, not a format to parse.</summary>
     public override readonly string ToString()
-        => IsIdentity ? "Placement(Identity)" : $"Placement({Transformation})";
+        => IsIdentity ? "Placement(Identity)" : $"Placement({Transform})";
 }
 
 /// <summary>

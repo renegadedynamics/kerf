@@ -25,7 +25,7 @@ public class DamagedShellOrientationTests
     {
         Shape box = TestShapes.Box(10, 10, 10);
         var builder = new BrepBuilder();
-        Edge edge = ShapeCasts.Edge(new Explorer(box, ShapeType.Edge).Current());
+        Edge edge = ShapeCasts.Edge(new Explorer(box, ShapeKind.Edge).Current());
         switch (damage)
         {
             case "no curve": builder.UpdateEdge(edge, (Curve3D?)null, 1e-7); break;

@@ -8,7 +8,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -93,7 +93,7 @@ public sealed class BRepBuilderAPIModificationsOracleTests(ITestOutputHelper out
                     aTransform.Perform(aShape.P, aCopyGeom, aCopyMesh);
                     anOracle.Same(aNTransform.IsDone(), aTransform.IsDone, "IsDone");
                     Shape aResult = aTransform.InternalShape();
-                    if (aResult.IsPartner(aShape.P))
+                    if (aResult.SharesGeometryWith(aShape.P))
                     {
                         aMoved++;
                     }
@@ -242,7 +242,7 @@ public sealed class BRepBuilderAPIModificationsOracleTests(ITestOutputHelper out
                         // its surface, the port's keeps it; native BRepTools::UVBounds can't read such a face, so the
                         // geometry isn't compared
                         bool aGeometry = true;
-                        foreach (Twin<N.TopoDS_Shape, Shape> aF in TopologyOracleTests.Explore(new(aN.Shape(), aP.InternalShape()), ShapeType.Face))
+                        foreach (Twin<N.TopoDS_Shape, Shape> aF in TopologyOracleTests.Explore(new(aN.Shape(), aP.InternalShape()), ShapeKind.Face))
                         {
                             bool aNNull = N.BRep_Tool.Surface(N.TopoDS.Face(aF.N)) is null;
                             bool aPNull = Tool.Surface(ShapeCasts.Face(aF.P)) is null;

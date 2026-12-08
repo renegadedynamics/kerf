@@ -76,11 +76,11 @@ internal sealed partial class TaperOutline
         _taper = taper;
         var wires = new List<Wire> { profile.OuterWire() };
         wires.AddRange(profile.InnerWires());
-        _wires = [.. wires.Select(w => _plane.ToLocalCoords(w))];
+        _wires = [.. wires.Select(w => _plane.ToLocalCoordinates(w))];
         // The outer wire moves in for a positive taper, a hole the other way when flipped (out, for mould release)
         var offset = -direction.Magnitude * Math.Tan(taper * Constants.DegToRad);
         _far = [.. _wires.Select((_, i) => (i > 0 && flipInner ? -1 : 1) * offset)];
-        _height = Math.Abs(direction.Dot(_plane.ZDir));
+        _height = Math.Abs(direction.Dot(_plane.ZDirection));
         _mitred = [.. _wires.Select(MitredOutline.Of)];
         var n = _wires.Count;
         // A wire with corners rounded is followed exactly as any wire that isn't of lines and arcs alone, its rounds among
@@ -260,7 +260,7 @@ internal sealed partial class TaperOutline
         if (sample.Outcome != Outcome.Same)
             throw Failure(i, 1, sample);
         var fitted = OneD.OffsetCurvesToBSplines(sample.Wire!.Value);
-        return Wire.Make(_plane.FromLocalCoords(fitted).Edges()).Moved(new Location(_direction));
+        return Wire.Make(_plane.FromLocalCoordinates(fitted).Edges()).Moved(new Location(_direction));
     }
 
     /// <summary>
@@ -359,14 +359,14 @@ internal sealed partial class TaperOutline
         var near = 1e-7 * Math.Max(1, _perimeters[i]);
         for (int k = 0; k < local.Count; k++)
         {
-            if (_plane.FromLocalCoords(local[k].PositionAt(0.5)).DistanceTo(given[k].PositionAt(0.5)) > near)
+            if (_plane.FromLocalCoordinates(local[k].PositionAt(0.5)).DistanceTo(given[k].PositionAt(0.5)) > near)
                 return null;
             match[local[k]] = given[k];
         }
         var vertices = wire.Vertices();
         foreach (var vertex in _wires[i].Vertices())
         {
-            var at = _plane.FromLocalCoords(vertex.Point);
+            var at = _plane.FromLocalCoordinates(vertex.Point);
             var found = vertices.Where(v => v.Point.DistanceTo(at) <= near).ToList();
             if (found.Count != 1)
                 return null;
@@ -388,7 +388,7 @@ internal sealed partial class TaperOutline
         var record = ModelHistory.FromAlgorithm(s => modified.TryGetValue(s, out var m) ? m : [],
                                                 s => generated.TryGetValue(s, out var g) ? g : [], [wire], pieces.Solid);
         if (i == 0)
-            record = record.AddModified(profile, pieces.NearCap).AddGenerated(profile, pieces.FarCap);
+            record = record.WithModified(profile, pieces.NearCap).AddGenerated(profile, pieces.FarCap);
         return record.WithInputs([profile], []);
     }
 
@@ -411,16 +411,16 @@ internal sealed partial class TaperOutline
         var faces = drafted.Faces();
         if (faces.Count != sides + 2)
             return $"it has {faces.Count} faces where the taper has {sides + 2}";
-        var far = _direction.Dot(_plane.ZDir) > 0 ? _height : -_height;
+        var far = _direction.Dot(_plane.ZDirection) > 0 ? _height : -_height;
         var size = Math.Max(1, _perimeters.Max() + _height);
         var near = 1e-7 * size;
         Face? cap = null;
         List<Point3D> corners = [];
         foreach (var face in faces)
         {
-            if (face.GeomType != GeomType.Plane)
+            if (face.GeomType != GeometryKind.Plane)
                 continue;
-            var points = face.Vertices().Select(v => _plane.ToLocalCoords(v.Center())).ToList();
+            var points = face.Vertices().Select(v => _plane.ToLocalCoordinates(v.Center())).ToList();
             if (points.All(p => Math.Abs(p.Z - far) <= near))
                 (cap, corners) = (face, points);
         }
@@ -513,7 +513,7 @@ internal sealed partial class TaperOutline
                     : _wires.Count == 2 ? $"The hole's {noun}" : $"Hole {wire}'s {noun}";
         var approaches = ruled ? "" : ", and a loft only approaches the taper's sides";
         var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} is approximate: {which} strays from the taper's sides by "
-                      + $"up to {Distance(deviation)}, within the limit of {Millimetres(limit)} (ExtrudeOptions.TaperDeviationLimit). {whose} holds "
+                      + $"up to {Distance(deviation)}, within the limit of {Millimetres(limit)} (ModelExtrudeOptions.MaxTaperDeviation). {whose} holds "
                       + $"{Percent(volumeError)} its taper's volume. {char.ToUpperInvariant(how[0])}{how[1..]}{approaches}; a straight extrusion is exact.";
         var warning = Diagnostic.Warning(ModelingDiagnostics.TaperApproximate, message)
                                 .WithValue(LargestValue, deviation.Largest)
@@ -599,7 +599,7 @@ internal sealed partial class TaperOutline
 
     /// <summary>
     /// The furthest from its distance of the kernel's offsets this outline was measured against that were near it, not exact
-    /// (<c>offset.approximate</c>: a polyline stood in for a bend tighter than the offset), or null if none was: the taper
+    /// (<c>offset.approximated</c>: a polyline stood in for a bend tighter than the offset), or null if none was: the taper
     /// says so once, as its checks were made against them.
     /// </summary>
     public Diagnostic? ApproximateOffset { get; private set; }
@@ -632,7 +632,7 @@ internal sealed partial class TaperOutline
         {
             // Its shape is its corners: the kernel cuts an offset curve where it likes (a B-spline's at its knots), but
             // while the outline keeps its shape, each corner stays one and none is added
-            var offset = (Wire)OneD.Offset2D(wire, distance, Kind.Intersection, global::Kerf.Modeling.Side.Both, true, null, false, KeepApproximate).AsShape();
+            var offset = (Wire)OneD.Offset2D(wire, distance, JoinKind.Intersection, global::Kerf.Modeling.Side.Both, true, null, false, KeepApproximate).AsShape();
             // (a wire worked out by hand has been judged already, and its corners aren't counted)
             var corners = _mitred[i] is null ? Corners(offset).Count : _corners[i];
             if (corners != _corners[i])
@@ -688,7 +688,7 @@ internal sealed partial class TaperOutline
     private ModelingException Unmet(int i, double fraction, (double X, double Y) corner)
     {
         var along = fraction * Length;
-        var at = _plane.FromLocalCoords(new Point3D(corner.X, corner.Y, 0));
+        var at = _plane.FromLocalCoordinates(new Point3D(corner.X, corner.Y, 0));
         var which = _wires.Count == 1 ? "outline" : i == 0 ? "outer outline"
                     : _wires.Count == 2 ? "hole" : $"hole {i} of {_wires.Count - 1}";
         var whose = _face is { } f ? $"face {f}'s" : "the profile's";
@@ -699,7 +699,7 @@ internal sealed partial class TaperOutline
                       + $"moved by {Number(Math.Abs(_far[i] * fraction))}, they no longer meet, so the taper has no sharp corner there. "
                       + "A shorter extrusion or a smaller taper keeps it; with rounded corners (ExtrudeOptions.TaperCorners = TaperCorners.Rounded), "
                       + "the true offset, the corner is rounded about its vertex as it opens and may be tapered.";
-        var error = Diagnostic.Error(ModelingDiagnostics.TaperCornerUnmet, message)
+        var error = Diagnostic.Error(ModelingDiagnostics.TaperCornerGap, message)
                               .WithValue(DiagnosticValue.Bound, along)
                               .WithShapes([(Shape)_profile]);
         if (_face is { } index)
@@ -711,7 +711,7 @@ internal sealed partial class TaperOutline
     // of the taper's shape, so no bound, and said as Kerf's failure
     private ModelingException Unsolved(int i, double fraction, (double X, double Y) corner)
     {
-        var at = _plane.FromLocalCoords(new Point3D(corner.X, corner.Y, 0));
+        var at = _plane.FromLocalCoordinates(new Point3D(corner.X, corner.Y, 0));
         var which = _wires.Count == 1 ? "outline" : i == 0 ? "outer outline"
                     : _wires.Count == 2 ? "hole" : $"hole {i} of {_wires.Count - 1}";
         var whose = _face is { } f ? $"face {f}'s" : "the profile's";
@@ -784,7 +784,7 @@ internal sealed partial class TaperOutline
                         (nearest, atA, atB) = (gap, u, v);
                 }
             if (a.TangentAt(atA).Normalized().Cross(b.TangentAt(atB).Normalized()).Magnitude > SmoothJoin)
-                corners.Add((a.PositionAt(atA), a.GeomType == GeomType.Line && b.GeomType == GeomType.Line));
+                corners.Add((a.PositionAt(atA), a.GeomType == GeometryKind.Line && b.GeomType == GeometryKind.Line));
         }
         return corners;
     }

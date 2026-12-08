@@ -17,7 +17,7 @@ using Kerf.Engine;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Measurement.Distance.SupportType;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -268,8 +268,8 @@ public class BRepExtremaTests
             {
                 Assert.Equal(aSingle.PointOnShape1(i), aFallback.PointOnShape1(i));
                 Assert.Equal(aSingle.PointOnShape2(i), aFallback.PointOnShape2(i));
-                Assert.True(aSingle.SupportOnShape1(i).IsEqual(aFallback.SupportOnShape1(i)));
-                Assert.True(aSingle.SupportOnShape2(i).IsEqual(aFallback.SupportOnShape2(i)));
+                Assert.True(aSingle.SupportOnShape1(i).IsSameAndOriented(aFallback.SupportOnShape1(i)));
+                Assert.True(aSingle.SupportOnShape2(i).IsSameAndOriented(aFallback.SupportOnShape2(i)));
             }
         }
     }
@@ -284,7 +284,7 @@ public class BRepExtremaTests
         AssertPnt(new Point3D(0, 4, 0), aD.PointOnShape1(1));
         aD.ParOnEdgeS1(1, out double t);
         Assert.Equal(4.0, t, Tol);
-        Assert.True(aD.SupportOnShape1(1).IsEqual(anEdge));
+        Assert.True(aD.SupportOnShape1(1).IsSameAndOriented(anEdge));
     }
 
     [Fact]
@@ -504,7 +504,7 @@ public class BRepExtremaTests
         var aD = new DistanceShapeShape(aF.Reversed(), V(2, 3, -7));
         Assert.Equal(7.0, aD.Value(), Tol);
         Assert.Equal(Reversed, aD.SupportOnShape1(1).Orientation);
-        Assert.Equal(ShapeType.Face, aD.SupportOnShape1(1).Type);
+        Assert.Equal(ShapeKind.Face, aD.SupportOnShape1(1).Type);
     }
 
     // A segment edge with a 3D polygon of the given number of evenly spaced nodes.

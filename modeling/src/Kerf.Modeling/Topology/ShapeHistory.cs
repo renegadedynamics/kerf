@@ -1,5 +1,5 @@
+using System.Diagnostics.Contracts;
 using System.Collections.Immutable;
-using Kerf.Measurement;
 
 namespace Kerf.Modeling;
 
@@ -16,8 +16,8 @@ namespace Kerf.Modeling;
 /// </para>
 /// <para>
 /// Records chain with <see cref="Merge"/>, so that after a fuse and a clean a face of the original input
-/// still maps to the face it became. A record also knows which inputs were already there (<see cref="Before"/>)
-/// and which the operation brought in (<see cref="Brought"/>): for <c>a + b</c> the argument and the tool.
+/// still maps to the face it became. A record also knows which inputs were already there (<see cref="ExistingInputs"/>)
+/// and which the operation brought in (<see cref="AddedInputs"/>): for <c>a + b</c> the argument and the tool.
 /// That is what lets a sub-shape of the result be classified as last or new.
 /// </para>
 /// <para>
@@ -37,33 +37,33 @@ public sealed class ModelHistory
     private sealed record Traced(ShapeTrace Before, ShapeTrace Brought);
 
     /// <summary>The sub-shape types BRepTools_History records; wires, shells and compounds are containers.</summary>
-    internal static readonly ShapeType[] TrackedTypes =
+    internal static readonly ShapeKind[] TrackedTypes =
     [
-        ShapeType.Vertex, ShapeType.Edge, ShapeType.Face, ShapeType.Solid,
+        ShapeKind.Vertex, ShapeKind.Edge, ShapeKind.Face, ShapeKind.Solid,
     ];
 
     /// <summary>The inputs that were already there.</summary>
-    public IReadOnlyList<Shape> Before { get; }
+    public IReadOnlyList<Shape> ExistingInputs { get; }
 
     /// <summary>The inputs the operation brought in.</summary>
-    public IReadOnlyList<Shape> Brought { get; }
+    public IReadOnlyList<Shape> AddedInputs { get; }
 
-    private ModelHistory(ShapeHistory history, IEnumerable<Shape> before,
-                         IEnumerable<Shape> brought)
+    private ModelHistory(ShapeHistory history, IEnumerable<Shape> existingInputs,
+                         IEnumerable<Shape> addedInputs)
     {
         _wrapped = history;
-        Before = before.ToArray();
-        Brought = brought.ToArray();
+        ExistingInputs = existingInputs.ToArray();
+        AddedInputs = addedInputs.ToArray();
     }
 
     /// <summary>An empty record: everything came through untouched.</summary>
-    public ModelHistory(IEnumerable<Shape>? before = null, IEnumerable<Shape>? brought = null)
-        : this(ShapeHistory.Empty, before ?? [], brought ?? []) { }
+    public ModelHistory(IEnumerable<Shape>? existingInputs = null, IEnumerable<Shape>? addedInputs = null)
+        : this(ShapeHistory.Empty, existingInputs ?? [], addedInputs ?? []) { }
 
     /// <summary>A record of the kernel's history of an operation (immutable, so shared).</summary>
-    public static ModelHistory FromHistory(ShapeHistory? history, IEnumerable<Shape>? before = null,
-                                           IEnumerable<Shape>? brought = null) =>
-        new(history ?? ShapeHistory.Empty, before ?? [], brought ?? []);
+    public static ModelHistory FromHistory(ShapeHistory? history, IEnumerable<Shape>? existingInputs = null,
+                                           IEnumerable<Shape>? addedInputs = null) =>
+        new(history ?? ShapeHistory.Empty, existingInputs ?? [], addedInputs ?? []);
 
     /// <summary>The kernel's history this record holds.</summary>
     public ShapeHistory ToHistory() => _wrapped;
@@ -135,7 +135,7 @@ public sealed class ModelHistory
             return null;
         if (found.Count == 1)
             return found[0];
-        var merged = new ModelHistory(found.SelectMany(h => h.Before), found.SelectMany(h => h.Brought));
+        var merged = new ModelHistory(found.SelectMany(h => h.ExistingInputs), found.SelectMany(h => h.AddedInputs));
         foreach (var history in found)
             merged = merged.Merge(history);
         return merged;
@@ -158,8 +158,8 @@ public sealed class ModelHistory
             else if (!earlier.Contains(record))
             {
                 earlier.Add(record);
-                before.AddRange(record.Before);
-                brought.AddRange(record.Brought);
+                before.AddRange(record.ExistingInputs);
+                brought.AddRange(record.AddedInputs);
             }
         }
         if (earlier.Count == 0)
@@ -182,14 +182,14 @@ public sealed class ModelHistory
         var known = new HashSet<Shape>(ShapeComparer.Same);
         foreach (var input in inputs)
         {
-            if (input.IsNull)
+            if (input.IsDefault)
                 continue;
             known.Add(input);
-            foreach (var type in (ReadOnlySpan<ShapeType>)[ShapeType.Vertex, ShapeType.Edge, ShapeType.Wire, ShapeType.Face, ShapeType.Shell, ShapeType.Solid])
+            foreach (var type in (ReadOnlySpan<ShapeKind>)[ShapeKind.Vertex, ShapeKind.Edge, ShapeKind.Wire, ShapeKind.Face, ShapeKind.Shell, ShapeKind.Solid])
                 foreach (var sub in TopoUtil.Unique(input, type))
                     known.Add(sub);
         }
-        var started = Before.Concat(Brought).ToList();
+        var started = ExistingInputs.Concat(AddedInputs).ToList();
         return started.Count > 0 && started.All(known.Contains);
     }
 
@@ -200,14 +200,14 @@ public sealed class ModelHistory
     /// </summary>
     internal List<Shape> Unaccounted(IEnumerable<Shape> inputs, Shape result)
     {
-        var started = new HashSet<Shape>(TrackedSubshapes(Before.Concat(Brought)), ShapeComparer.Same);
+        var started = new HashSet<Shape>(TrackedSubshapes(ExistingInputs.Concat(AddedInputs)), ShapeComparer.Same);
         var present = new HashSet<Shape>(TrackedSubshapes([result]), ShapeComparer.Same);
         var unsaid = new List<Shape>();
         foreach (var sub in TrackedSubshapes(inputs))
         {
             // A solid is what holds the rest: the kernel's records name what became of its faces, edges and vertices,
             // seldom of the solid itself, and its fate says nothing of who made them
-            if (sub.Type == ShapeType.Solid)
+            if (sub.Type == ShapeKind.Solid)
                 continue;
             if (!started.Contains(sub))
                 unsaid.Add(sub);
@@ -233,7 +233,7 @@ public sealed class ModelHistory
         var present = new HashSet<Shape>(resultSubs, ShapeComparer.Same);
         foreach (var sub in keptSubs)
         {
-            if (sub.Type == ShapeType.Solid || present.Contains(sub))
+            if (sub.Type == ShapeKind.Solid || present.Contains(sub))
                 continue;
             if (!_wrapped.Modified(sub).Any(present.Contains))
                 return false;
@@ -258,7 +258,7 @@ public sealed class ModelHistory
         var named = new HashSet<Shape>(ShapeComparer.Same);
         foreach (var sub in givenSubs)
         {
-            if (sub.Type == ShapeType.Solid || !IsSupportedType(sub))
+            if (sub.Type == ShapeKind.Solid || !IsSupportedType(sub))
                 continue;
             named.Add(sub);
             named.UnionWith(_wrapped.Modified(sub));
@@ -270,16 +270,16 @@ public sealed class ModelHistory
         BoundingBox?[]? boxes = null;
         foreach (var piece in resultSubs)
         {
-            if (piece.Type == ShapeType.Solid || named.Contains(piece))
+            if (piece.Type == ShapeKind.Solid || named.Contains(piece))
                 continue;
             boxes ??= new BoundingBox?[givenSubs.Length];
-            var box = piece.BoundingBox();
+            var box = Kerf.Measurement.MeasureOperations.Bounds(piece, optimal: false);
             for (int i = 0; i < givenSubs.Length; i++)
             {
                 var sub = givenSubs[i];
                 if (sub.Type != piece.Type)
                     continue;
-                boxes[i] ??= Margined(sub.BoundingBox());
+                boxes[i] ??= Margined(Kerf.Measurement.MeasureOperations.Bounds(sub, optimal: false));
                 if (Holds(boxes[i]!.Value, box) && LiesOn(piece, sub))
                     return false;
             }
@@ -290,11 +290,11 @@ public sealed class ModelHistory
     // A given shape's box with room for a piece's loose box to differ from its own a little: the tolerance, and a thousandth
     // of its size (too much room only measures more)
     private static BoundingBox Margined(BoundingBox box) =>
-        box.IsEmpty ? box : box.Enlarged(OnTolerance + 1e-3 * box.Min.DistanceTo(box.Max));
+        box.IsEmpty ? box : box.Enlarged(OnTolerance + 1e-3 * box.Minimum.DistanceTo(box.Maximum));
 
     // Whether the box holds the piece's; a piece with no box is measured, erring loud
     private static bool Holds(BoundingBox box, BoundingBox piece) =>
-        piece.IsEmpty || box.IsEmpty || box.Contains(piece.Min) && box.Contains(piece.Max);
+        piece.IsEmpty || box.IsEmpty || box.Contains(piece.Minimum) && box.Contains(piece.Maximum);
 
     // How near a piece must be to lie on what it came from: ten times the modelling tolerance, as a piece cut from an edge
     // where an intersection meets it can sit a little off it, and catching too much only drops a record (loud)
@@ -305,9 +305,9 @@ public sealed class ModelHistory
     // a piece of the cylinder)
     private static bool LiesOn(Shape piece, Shape on) => piece.Type switch
     {
-        ShapeType.Vertex => ((Vertex)piece).Point.DistanceTo(((Vertex)on).Point) <= OnTolerance,
-        ShapeType.Edge => !((Edge)piece).IsDegenerated && EdgeLiesOn((Edge)piece, on),
-        ShapeType.Face => TopoUtil.Unique(piece, ShapeType.Edge).Select(e => (Edge)e).Where(e => !e.IsDegenerated).ToList() is { Count: > 0 } edges
+        ShapeKind.Vertex => ((Vertex)piece).Point.DistanceTo(((Vertex)on).Point) <= OnTolerance,
+        ShapeKind.Edge => !((Edge)piece).IsDegenerate && EdgeLiesOn((Edge)piece, on),
+        ShapeKind.Face => TopoUtil.Unique(piece, ShapeKind.Edge).Select(e => (Edge)e).Where(e => !e.IsDegenerate).ToList() is { Count: > 0 } edges
                           && edges.All(e => EdgeLiesOn(e, on))
                           && (PointInside((Face)piece) is not { } inside || on.DistanceTo(inside) <= OnTolerance),
         _ => false,
@@ -339,12 +339,13 @@ public sealed class ModelHistory
     /// This record extended with the knowledge that <paramref name="before"/> was rebuilt into
     /// <paramref name="after"/>: for what an algorithm did but doesn't say.
     /// </summary>
-    public ModelHistory AddModified(Shape before, Shape after)
+    [Pure]
+    public ModelHistory WithModified(Shape before, Shape after)
     {
         if (!IsSupportedType(before))
             return this;
         var history = ShapeHistory.Create([.. _wrapped.Entries, new(before, ShapeHistoryKind.Modified, [after])]);
-        return new ModelHistory(history, Before, Brought);
+        return new ModelHistory(history, ExistingInputs, AddedInputs);
     }
 
     /// <summary>
@@ -356,7 +357,7 @@ public sealed class ModelHistory
         if (!IsSupportedType(before))
             return this;
         var history = ShapeHistory.Create([.. _wrapped.Entries, new(before, ShapeHistoryKind.Generated, [after])]);
-        return new ModelHistory(history, Before, Brought);
+        return new ModelHistory(history, ExistingInputs, AddedInputs);
     }
 
     /// <summary>
@@ -373,7 +374,7 @@ public sealed class ModelHistory
             .Concat(entries.Where(e => e.Kind == ShapeHistoryKind.Modified))
             .Concat(entries.Where(e => e.Kind == ShapeHistoryKind.Generated))
             .Concat(made.Where(m => IsSupportedType(m.From)).Select(m => new ShapeHistoryEntry(m.From, ShapeHistoryKind.Generated, [m.Made])));
-        return new ModelHistory(ShapeHistory.Create(ordered), Before, Brought);
+        return new ModelHistory(ShapeHistory.Create(ordered), ExistingInputs, AddedInputs);
     }
 
     /// <summary>
@@ -418,7 +419,7 @@ public sealed class ModelHistory
             {
                 if (Near(vertex) is not { } near || Far(vertex, near) is not { } far)
                     continue;
-                var across = edges.Where(e => !e.IsDegenerated && e.Vertices().Any(v => v.IsSame(near)) && e.Vertices().Any(v => v.IsSame(far)))
+                var across = edges.Where(e => !e.IsDegenerate && e.Vertices().Any(v => v.IsSame(near)) && e.Vertices().Any(v => v.IsSame(far)))
                                   .Select(e => (Shape)e).Distinct(ShapeComparer.Same).ToList();
                 if (across.Count == 1)
                     Name(vertex, across[0]);
@@ -445,7 +446,7 @@ public sealed class ModelHistory
             .Concat(entries.Where(e => e.Kind == ShapeHistoryKind.Generated))
             .Concat(turned)
             .Concat(sources.Where(IsSupportedType).Select(s => new ShapeHistoryEntry(s, ShapeHistoryKind.Removed, [])));
-        return new ModelHistory(ShapeHistory.Create(ordered), Before, Brought);
+        return new ModelHistory(ShapeHistory.Create(ordered), ExistingInputs, AddedInputs);
     }
 
     /// <summary>This record extended with the operation that came after it.</summary>
@@ -453,12 +454,12 @@ public sealed class ModelHistory
     {
         if (later is null)
             return this;
-        return new ModelHistory(_wrapped.Then(later._wrapped), Before, Brought);
+        return new ModelHistory(_wrapped.Then(later._wrapped), ExistingInputs, AddedInputs);
     }
 
     /// <summary>This record, saying which inputs were already there and which were brought in.</summary>
-    public ModelHistory WithInputs(IEnumerable<Shape> before, IEnumerable<Shape> brought) =>
-        new(_wrapped, before, brought);   // the kernel's history is immutable, so it is shared
+    public ModelHistory WithInputs(IEnumerable<Shape> existingInputs, IEnumerable<Shape> addedInputs) =>
+        new(_wrapped, existingInputs, addedInputs);   // the kernel's history is immutable, so it is shared
 
     // Two threads that both work it out make equal traces, and whichever is kept answers the same
     private Traced Traces
@@ -467,7 +468,7 @@ public sealed class ModelHistory
         {
             if (Volatile.Read(ref _traces) is { } kept)
                 return kept;
-            var made = new Traced(new ShapeTrace(this, Before), new ShapeTrace(this, Brought));
+            var made = new Traced(new ShapeTrace(this, ExistingInputs), new ShapeTrace(this, AddedInputs));
             return Interlocked.CompareExchange(ref _traces, made, null) ?? made;
         }
     }
@@ -516,7 +517,7 @@ public sealed class ModelHistory
     public bool IsRemoved(Shape shape) => IsSupportedType(shape) && _wrapped.IsRemoved(shape);
 
     /// <summary>The kinds of sub-shape a history records (OCCT's <c>BRepTools_History::IsSupportedType</c>).</summary>
-    internal static bool IsSupportedType(Shape shape) => !shape.IsNull && TrackedTypes.Contains(shape.Type);
+    internal static bool IsSupportedType(Shape shape) => !shape.IsDefault && TrackedTypes.Contains(shape.Type);
 
     /// <summary>The record indexed from the result's side for the given inputs.</summary>
     public ShapeTrace TraceOf(IEnumerable<Shape> inputs) => new(this, inputs);
@@ -528,7 +529,7 @@ public sealed class ModelHistory
         var found = new List<Shape>();
         foreach (var shape in shapes)
         {
-            if (shape.IsNull)
+            if (shape.IsDefault)
                 continue;
             foreach (var type in TrackedTypes)
                 foreach (var sub in TopoUtil.Unique(shape, type))

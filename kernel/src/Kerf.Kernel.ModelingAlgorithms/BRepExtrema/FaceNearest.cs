@@ -76,7 +76,7 @@ internal static class FaceNearest
                 }
 
                 Tool.Surface(face, out Placement location);
-                (poles, offset) = (basisPoles, new Offset(new TransformedSurface(basis, location.Transformation), distance));
+                (poles, offset) = (basisPoles, new Offset(new TransformedSurface(basis, location.Transform), distance));
             }
 
             search = new State(face, point, limit, tolerance, poles, offset);
@@ -169,7 +169,7 @@ internal static class FaceNearest
             Axis3D axis = _surface.AxeOfRevolution();
             Surface? surface = Tool.Surface(_face, out Placement location);
             if ((surface is TrimmedSurface t ? t.BasisSurface : surface) is not RevolutionSurface revolution
-                || Math.Abs(Math.Abs(location.Transformation.ScaleFactor) - 1) > 1e-12)
+                || Math.Abs(Math.Abs(location.Transform.ScaleFactor) - 1) > 1e-12)
             {
                 return null;
             }
@@ -177,8 +177,8 @@ internal static class FaceNearest
             Curve3D curve = revolution.BasisCurve is TrimmedCurve3D trimmed ? trimmed.BasisCurve : revolution.BasisCurve;
             IReadOnlyList<Point3D>? poles = curve switch
             {
-                BSplineCurve3D spline => spline.Poles,
-                BezierCurve3D bezier => bezier.Poles,
+                BSplineCurve3D spline => spline.ControlPoints,
+                BezierCurve3D bezier => bezier.ControlPoints,
                 _ => null,
             };
             if (poles is null)
@@ -187,14 +187,14 @@ internal static class FaceNearest
             }
 
             // The curve's plane: the axis and its pole furthest from it, every pole in it
-            Transform3D placing = location.Transformation;
+            Transform3D placing = location.Transform;
             var a = new Vector3D(axis.Direction);
             Vector3D? across = null;
             double furthest = 0, size = 0;
             foreach (Point3D local in poles)
             {
                 Point3D pole = local.Transformed(placing);
-                var r = new Vector3D(axis.Location, pole);
+                var r = new Vector3D(axis.Origin, pole);
                 Vector3D off = r - a * r.Dot(a);
                 size = Math.Max(size, r.Magnitude);
                 if (off.Magnitude > furthest)
@@ -209,21 +209,21 @@ internal static class FaceNearest
             }
 
             e /= furthest;
-            Vector3D normal = a.Crossed(e);
+            Vector3D normal = a.Cross(e);
             foreach (Point3D local in poles)
             {
-                if (Math.Abs(new Vector3D(axis.Location, local.Transformed(placing)).Dot(normal)) > 1e-12 * (1 + size))
+                if (Math.Abs(new Vector3D(axis.Origin, local.Transformed(placing)).Dot(normal)) > 1e-12 * (1 + size))
                 {
                     return null;
                 }
             }
 
             // The point's height and distance from the axis, and its angle from the curve's side of the plane
-            var p = new Vector3D(axis.Location, _point);
+            var p = new Vector3D(axis.Origin, _point);
             double height = p.Dot(a);
             Vector3D radial = p - a * height;
             double rho = radial.Magnitude;
-            Point3D foot = axis.Location.Translated(a * height);
+            Point3D foot = axis.Origin.Translated(a * height);
             bool whole = U1 - U0 >= 2 * Math.PI - 1e-9;
             var branches = new List<(double U, Point3D Target)>();
             if (rho <= 1e-12 * (1 + size))
@@ -233,7 +233,7 @@ internal static class FaceNearest
             }
             else
             {
-                double angle = Math.Atan2(e.Crossed(radial).Dot(a), e.Dot(radial));
+                double angle = Math.Atan2(e.Cross(radial).Dot(a), e.Dot(radial));
                 foreach (var (u, side) in new[] { (angle, 1.0), (angle + Math.PI, -1.0) })
                 {
                     double inRange = U0 + Mod(u - U0, 2 * Math.PI);
@@ -277,7 +277,7 @@ internal static class FaceNearest
                 {
                     foreach (double z in new[] { min.Z, max.Z })
                     {
-                        var r = new Vector3D(axis.Location, new Point3D(x, y, z));
+                        var r = new Vector3D(axis.Origin, new Point3D(x, y, z));
                         double h = r.Dot(a);
                         (low, high) = (Math.Min(low, h), Math.Max(high, h));
                         reach = Math.Max(reach, Math.Sqrt(Math.Max(0, r.Dot(r) - h * h)));
@@ -285,7 +285,7 @@ internal static class FaceNearest
                 }
             }
 
-            var q = new Vector3D(axis.Location, p);
+            var q = new Vector3D(axis.Origin, p);
             double height = q.Dot(a), rho = Math.Sqrt(Math.Max(0, q.Dot(q) - height * height));
             double along = Math.Max(0, Math.Max(low - height, height - high)), across = Math.Max(0, rho - reach);
             return Math.Sqrt(along * along + across * across);
@@ -483,7 +483,7 @@ internal static class FaceNearest
             // g's gradient changes over the box by at most its second derivatives' bounds times the half-widths
             bool sloping = 2 * Math.Abs(r.Dot(su)) > muu * hu + muv * hv || 2 * Math.Abs(r.Dot(sv)) > muv * hu + mvv * hv;
             // The surface leaves its tangent plane at the centre by at most half its second derivatives' bound
-            Vector3D normal = su.Crossed(sv);
+            Vector3D normal = su.Cross(sv);
             double length = normal.Magnitude;
             if (length > 1e-300)
             {
@@ -618,7 +618,7 @@ internal static class FaceNearest
         private bool IsNatural()
         {
             double su = 1e-9 * (1 + Math.Abs(U0) + Math.Abs(U1)), sv = 1e-9 * (1 + Math.Abs(V0) + Math.Abs(V1));
-            foreach (Edge edge in _face.Explore<Edge>())
+            foreach (Edge edge in _face.SubShapes<Edge>())
             {
                 if (Tool.CurveOnSurface(edge, _face, out double first, out double last) is not { } curve)
                 {
@@ -649,7 +649,7 @@ internal static class FaceNearest
 
         private (double U, double V, double Distance) Refine(SurfaceAdaptorBase surface, double u, double v, double u0, double u1, double v0, double v1)
         {
-            double f = surface.Value(u, v).SquareDistanceTo(_point);
+            double f = surface.Value(u, v).DistanceSquaredTo(_point);
             for (int step = 0; step < 50; step++)
             {
                 Point3D at;
@@ -691,7 +691,7 @@ internal static class FaceNearest
                 {
                     nu = Math.Clamp(u + scale * du, u0, u1);
                     nv = Math.Clamp(v + scale * dv, v0, v1);
-                    nf = surface.Value(nu, nv).SquareDistanceTo(_point);
+                    nf = surface.Value(nu, nv).DistanceSquaredTo(_point);
                     if (nf <= f)
                     {
                         break;

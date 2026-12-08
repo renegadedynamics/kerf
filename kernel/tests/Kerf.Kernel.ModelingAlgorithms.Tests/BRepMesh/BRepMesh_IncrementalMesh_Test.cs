@@ -55,7 +55,7 @@ public class BRepMesh_IncrementalMeshTest
         Point3D aV0 = aPnts[0];
         Point3D aV1 = aPnts[1];
         Point3D aV2 = aPnts[^1];
-        Vector3D aFaceNormal = new Vector3D(aV0, aV1).Crossed(new Vector3D(aV0, aV2));
+        Vector3D aFaceNormal = new Vector3D(aV0, aV1).Cross(new Vector3D(aV0, aV2));
 
         Face aFace = new MakeFace(new Plane3D(aV0, new Direction3D(aFaceNormal)), aWireBuilder.Wire()).Face();
 
@@ -92,7 +92,7 @@ public class BRepMesh_IncrementalMeshTest
         Assert.True(aTriangulation.HasUVNodes);
         Assert.True(aTriangulation.TriangleCount > 0);
 
-        Transform3D aTrsf = aLocation.Transformation;
+        Transform3D aTrsf = aLocation.Transform;
         for (int aNodeIdx = 1; aNodeIdx <= aTriangulation.NodeCount; ++aNodeIdx)
         {
             Point2D aUV = aTriangulation.UVNode(aNodeIdx);
@@ -141,13 +141,13 @@ public class BRepMesh_IncrementalMeshTest
         aCylinder = aMesher.Shape();
 
         int aSeamEdges = 0;
-        for (Explorer aFaceExplorer = new(aCylinder, ShapeType.Face); aFaceExplorer.More(); aFaceExplorer.Next())
+        for (Explorer aFaceExplorer = new(aCylinder, ShapeKind.Face); aFaceExplorer.More(); aFaceExplorer.Next())
         {
             Face aFace = ShapeCasts.Face(aFaceExplorer.Current());
             Triangulation? aTriangulation = Tool.Triangulation(aFace, out Placement aLocation);
             Assert.NotNull(aTriangulation);
 
-            for (Explorer anEdgeExplorer = new(aFace, ShapeType.Edge); anEdgeExplorer.More(); anEdgeExplorer.Next())
+            for (Explorer anEdgeExplorer = new(aFace, ShapeKind.Edge); anEdgeExplorer.More(); anEdgeExplorer.Next())
             {
                 Edge anEdge = ShapeCasts.Edge(anEdgeExplorer.Current());
                 if (!Tool.IsClosed(anEdge, aFace))

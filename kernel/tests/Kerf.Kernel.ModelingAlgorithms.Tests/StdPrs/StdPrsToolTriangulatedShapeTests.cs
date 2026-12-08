@@ -114,8 +114,8 @@ public class StdPrsToolTriangulatedShapeTests
         // the same mesh as the factory's algorithm with the drawer's deflection and angle
         double aDeflection = global::Kerf.Engine.HiddenLines.Presentation.PresentationToolTriangulatedShape.GetDeflection(aShape, new global::Kerf.Engine.HiddenLines.Presentation.Drawer());
         Shape anExpected = new IncrementalMesh(aShape, aDeflection, false, 20.0 * Math.PI / 180.0).Shape();
-        var aFaces = new Explorer(aMeshed, ShapeType.Face);
-        var anExpectedFaces = new Explorer(anExpected, ShapeType.Face);
+        var aFaces = new Explorer(aMeshed, ShapeKind.Face);
+        var anExpectedFaces = new Explorer(anExpected, ShapeKind.Face);
         for (; aFaces.More(); aFaces.Next(), anExpectedFaces.Next())
         {
             Triangulation aTriangulation = Tool.Triangulation(ShapeCasts.Face(aFaces.Current()), out _)!;

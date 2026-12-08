@@ -43,16 +43,16 @@ public class BooleanVolumesTapeTests(ITestOutputHelper output)
 
     private static (double, double, double) About(Shape shape, bool taped)
     {
-        BoundingBox box = shape.BoundingBox();
+        BoundingBox box = shape.Bounds();
         if (taped)
         {
-            return BooleanVolumes.VolumesAbout(shape, box.Min, box.Max);
+            return BooleanVolumes.VolumesAbout(shape, box.Minimum, box.Maximum);
         }
         // Each face about each corner on its own, summed as VolumesAbout sums them
         double low = 0, high = 0, parts = 0;
         foreach (Face face in shape.AllFaces())
         {
-            double fromLow = MassPropertiesBuilder.VolumeAbout(face, box.Min, 1e-6), fromHigh = MassPropertiesBuilder.VolumeAbout(face, box.Max, 1e-6);
+            double fromLow = MassPropertiesBuilder.VolumeAbout(face, box.Minimum, 1e-6), fromHigh = MassPropertiesBuilder.VolumeAbout(face, box.Maximum, 1e-6);
             low += fromLow;
             high += fromHigh;
             parts += Math.Abs(fromLow) + Math.Abs(fromHigh);

@@ -60,7 +60,7 @@ internal sealed class IntersectionToolFixer
             Curve3D? conS = Tool.Curve(edge, out Placement l, out _, out _);
             if (conS is not null)
             {
-                return conS.Value(param).Transformed(l.Transformation);
+                return conS.Value(param).Transformed(l.Transform);
             }
         }
         Point2D p2d = crv2d.Value(param);
@@ -102,7 +102,7 @@ internal sealed class IntersectionToolFixer
             p1 = c3d.Value(param);
             if (!l.IsIdentity)
             {
-                p1 = p1.Transformed(l.Transformation);
+                p1 = p1.Transformed(l.Transform);
             }
         }
         else
@@ -112,7 +112,7 @@ internal sealed class IntersectionToolFixer
             p1                 = sas.Value(c2d!.Value(param));
             if (!l.IsIdentity)
             {
-                p1 = p1.Transformed(l.Transformation);
+                p1 = p1.Transformed(l.Transform);
             }
         }
         Point3D p2 = Tool.Pnt(vert);
@@ -259,7 +259,7 @@ internal sealed class IntersectionToolFixer
         wd.Add(newE1);
         wd.Add(newE2);
         _context?.Replace(edge, wd.InternalWire());
-        for (var exp = new Explorer(wd.InternalWire(), ShapeType.Edge); exp.More(); exp.Next())
+        for (var exp = new Explorer(wd.InternalWire(), ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge e = ShapeCasts.Edge(exp.Current());
             BrepTools.Update(e);
@@ -377,7 +377,7 @@ internal sealed class IntersectionToolFixer
         wd.Add(newE1);
         wd.Add(newE2);
         _context?.Replace(edge, wd.InternalWire());
-        for (var exp = new Explorer(wd.InternalWire(), ShapeType.Edge); exp.More(); exp.Next())
+        for (var exp = new Explorer(wd.InternalWire(), ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge e = ShapeCasts.Edge(exp.Current());
             BrepTools.Update(e);
@@ -907,7 +907,7 @@ internal sealed class IntersectionToolFixer
     internal bool FixSelfIntersectWire(ExtendWireData sewd, in Face face, ref int nbSplit, ref int nbCut,
                                        ref int nbRemoved)
     {
-        if (_context is null || face.IsNull)
+        if (_context is null || face.IsDefault)
         {
             return false;
         }
@@ -918,7 +918,7 @@ internal sealed class IntersectionToolFixer
 
         Shape sf         = Context()!.InternalApply(face);
         double       maxTolVert = 0.0;
-        for (var exp = new Explorer(sf, ShapeType.Vertex); exp.More(); exp.Next())
+        for (var exp = new Explorer(sf, ShapeKind.Vertex); exp.More(); exp.Next())
         {
             double tolV = Tool.Tolerance(ShapeCasts.Vertex(exp.Current()));
             maxTolVert  = Max(maxTolVert, tolV);
@@ -1659,7 +1659,7 @@ internal sealed class IntersectionToolFixer
     /// </summary>
     internal bool FixIntersectingWires(ref Face face)
     {
-        if (_context is null || face.IsNull)
+        if (_context is null || face.IsDefault)
         {
             return false;
         }
@@ -1671,7 +1671,7 @@ internal sealed class IntersectionToolFixer
         var                seqNMShapes = new NCollection_Sequence<Shape>();
         for (var iter = new Iterator(sf, false); iter.More(); iter.Next())
         {
-            if (iter.Value().Type != ShapeType.Wire
+            if (iter.Value().Type != ShapeKind.Wire
                 || (iter.Value().Orientation != Forward && iter.Value().Orientation != Reversed))
             {
                 seqNMShapes.Append(iter.Value());
@@ -1686,7 +1686,7 @@ internal sealed class IntersectionToolFixer
         }
 
         double maxTolVert = 0.0;
-        for (var exp = new Explorer(sf, ShapeType.Vertex); exp.More(); exp.Next())
+        for (var exp = new Explorer(sf, ShapeKind.Vertex); exp.More(); exp.Next())
         {
             double tolV = Tool.Tolerance(ShapeCasts.Vertex(exp.Current()));
             maxTolVert  = Max(maxTolVert, tolV);

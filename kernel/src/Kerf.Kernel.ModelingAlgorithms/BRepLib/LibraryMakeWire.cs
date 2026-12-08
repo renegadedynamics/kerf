@@ -124,7 +124,7 @@ internal class LibraryMakeWire : LibraryMakeShape
     // VL, the last edge and vertex) is brought up to date, and InternalHistory records what was replaced.
     private WorkingOverlay? BeginChange(bool isNeeded)
     {
-        if (!_shape.IsNull && _shape.TShape()!.IsFrozen)
+        if (!_shape.IsDefault && _shape.TShape()!.IsFrozen)
         {
             return WorkingOverlay.Begin(_shape);
         }
@@ -134,7 +134,7 @@ internal class LibraryMakeWire : LibraryMakeShape
     // True if adding the edge may merge one of its vertices onto the wire's: a vertex of it isn't one of the wire's.
     private bool IsMerging(in Edge e)
     {
-        if (_edge.IsNull)
+        if (_edge.IsDefault)
         {
             return false;
         }
@@ -156,7 +156,7 @@ internal class LibraryMakeWire : LibraryMakeShape
         }
         try
         {
-            if (_shape.IsNull || overlay.WorkingCount == 0)
+            if (_shape.IsDefault || overlay.WorkingCount == 0)
             {
                 return; // nothing was written (a merge that moved and enlarged nothing)
             }
@@ -224,7 +224,7 @@ internal class LibraryMakeWire : LibraryMakeShape
         var b = new BrepBuilder();
         var it = new Iterator();
 
-        if (_edge.IsNull)
+        if (_edge.IsDefault)
         {
             init = true;
             // first edge, create the wire
@@ -255,7 +255,7 @@ internal class LibraryMakeWire : LibraryMakeShape
 
             if (_error != LibraryWireError.NonManifoldWire)
             {
-                if (_vf.IsNull || _vl.IsNull)
+                if (_vf.IsDefault || _vl.IsDefault)
                 {
                     _error = LibraryWireError.NonManifoldWire;
                 }
@@ -502,7 +502,7 @@ internal class LibraryMakeWire : LibraryMakeShape
             }
         }
         // Test myShape is closed
-        if (!_vf.IsNull && !_vl.IsNull && _vf.IsSame(_vl))
+        if (!_vf.IsDefault && !_vl.IsDefault && _vf.IsSame(_vl))
         {
             _shape.Closed(true);
         }
@@ -593,7 +593,7 @@ internal class LibraryMakeWire : LibraryMakeShape
             CreateNewListOfEdges(l, o2NV, newEList);
             //
 
-            Exploration.MapShapesAndAncestors(_shape, global::Kerf.Topology.ShapeType.Vertex, global::Kerf.Topology.ShapeType.Edge, mapVE);
+            Exploration.MapShapesAndAncestors(_shape, global::Kerf.Topology.ShapeKind.Vertex, global::Kerf.Topology.ShapeKind.Edge, mapVE);
 
             var processedEdges = new HashSet<Shape>(ShapeHasher.Instance);
             var exp = new Explorer();
@@ -601,7 +601,7 @@ internal class LibraryMakeWire : LibraryMakeShape
             var actEdges = new NCollection_List<Shape>();
             var neighEdges = new NCollection_List<Shape>();
 
-            if (_edge.IsNull)
+            if (_edge.IsDefault)
             {
                 // take the first edge from the list and add it
                 Edge fe = ShapeCasts.Edge(newEList.First());
@@ -613,7 +613,7 @@ internal class LibraryMakeWire : LibraryMakeShape
             else
             {
                 // existing edges are already connected
-                for (exp.Init(_shape, global::Kerf.Topology.ShapeType.Edge); exp.More(); exp.Next())
+                for (exp.Init(_shape, global::Kerf.Topology.ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     Shape cSh = exp.Current();
                     processedEdges.Add(cSh);
@@ -626,7 +626,7 @@ internal class LibraryMakeWire : LibraryMakeShape
 
             for (itL1.Initialize(newEList); itL1.More(); itL1.Next())
             {
-                Exploration.MapShapesAndAncestors(itL1.Value(), global::Kerf.Topology.ShapeType.Vertex, global::Kerf.Topology.ShapeType.Edge, mapVE);
+                Exploration.MapShapesAndAncestors(itL1.Value(), global::Kerf.Topology.ShapeKind.Vertex, global::Kerf.Topology.ShapeKind.Edge, mapVE);
             }
 
             while (!actEdges.IsEmpty())
@@ -635,7 +635,7 @@ internal class LibraryMakeWire : LibraryMakeShape
                 for (; itL2.More(); itL2.Next())
                 {
                     Shape ce = itL2.Value();
-                    exp.Init(ce, global::Kerf.Topology.ShapeType.Vertex);
+                    exp.Init(ce, global::Kerf.Topology.ShapeKind.Vertex);
                     for (; exp.More(); exp.Next())
                     {
                         Shape cv = exp.Current();
@@ -694,7 +694,7 @@ internal class LibraryMakeWire : LibraryMakeShape
 
             double tolV = Tool.Tolerance(v);
 
-            double l = _p.SquareDistanceTo(vPnt);
+            double l = _p.DistanceSquaredTo(vPnt);
             double sTol = tolV + _tolP;
             sTol *= sTol;
 
@@ -728,12 +728,12 @@ internal class LibraryMakeWire : LibraryMakeShape
     {
         var allV = new IndexedSet<Shape>(ShapeHasher.Instance);
 
-        Exploration.MapShapes(_shape, global::Kerf.Topology.ShapeType.Vertex, allV);
+        Exploration.MapShapes(_shape, global::Kerf.Topology.ShapeKind.Vertex, allV);
 
         var itL = new NCollection_List<Shape>.Iterator(l);
         for (; itL.More(); itL.Next())
         {
-            Exploration.MapShapes(itL.Value(), global::Kerf.Topology.ShapeType.Vertex, allV);
+            Exploration.MapShapes(itL.Value(), global::Kerf.Topology.ShapeKind.Vertex, allV);
         }
 
         // aV2CV : vertex <-> its coincident vertices. OCCT's maps here use std::hash and operator== (IsEqual).
@@ -874,7 +874,7 @@ internal class LibraryMakeWire : LibraryMakeShape
             }
             BrepLibrary.BoundingVertex(valList, ref newC, ref newTol);
 
-            if (newV.IsNull)
+            if (newV.IsDefault)
             {
                 // vertices from the original shape isn't found in this group
                 // create the new vertex
@@ -912,7 +912,7 @@ internal class LibraryMakeWire : LibraryMakeShape
             isNewEdge = false;
             vList.Clear();
             Edge ce = ShapeCasts.Edge(itL.Value());
-            exp.Init(ce, global::Kerf.Topology.ShapeType.Vertex);
+            exp.Init(ce, global::Kerf.Topology.ShapeKind.Vertex);
             for (; exp.More(); exp.Next())
             {
                 Vertex val = ShapeCasts.Vertex(exp.Current());

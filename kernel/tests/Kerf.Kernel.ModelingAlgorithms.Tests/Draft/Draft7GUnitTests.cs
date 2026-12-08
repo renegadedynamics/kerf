@@ -10,7 +10,7 @@ using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -21,7 +21,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class Draft7GUnitTests
 {
-    private static List<Shape> Sub(in Shape theS, ShapeType theType) =>
+    private static List<Shape> Sub(in Shape theS, ShapeKind theType) =>
         BRepOffset_MakeOffsetTests.SubShapes(theS, theType);
 
     private static Wire Square(double theZ) =>
@@ -44,7 +44,7 @@ public class Draft7GUnitTests
         anEdgeSnap.AssertUnchanged(aCircle);
         Assert.True(BRepOffset_MakeOffsetTests.AllFrozen(aResult));
 
-        List<Shape> anEdges = Sub(aResult, ShapeType.Edge);
+        List<Shape> anEdges = Sub(aResult, ShapeKind.Edge);
         Assert.NotEmpty(anEdges);
         // the circle projects along the normals onto the top face (z = 0) and the bottom one (z = -10)
         Assert.Equal(2, anEdges.Count);
@@ -53,7 +53,7 @@ public class Draft7GUnitTests
         foreach (Shape anEdge in anEdges)
         {
             Assert.True(aProj.Ancestor(ShapeCasts.Edge(anEdge)).IsSame(aCircle));
-            Assert.Contains(Sub(aBox, ShapeType.Face), f => f.IsSame(aProj.Couple(ShapeCasts.Edge(anEdge))));
+            Assert.Contains(Sub(aBox, ShapeKind.Face), f => f.IsSame(aProj.Couple(ShapeCasts.Edge(anEdge))));
         }
         // OCCT: the edges the face bounds trim (BRepAlgoAPI_Section) are not recorded as generated
         Assert.Empty(aProj.Generated(aCircle));
@@ -78,7 +78,7 @@ public class Draft7GUnitTests
         Assert.Equal(0, aFinder.DegeneratedShapeCount);
 
         var aBoxFinder = new FindContiguousEdges();
-        foreach (Shape aF in Sub(new MakeBox(10, 10, 10).Shape(), ShapeType.Face))
+        foreach (Shape aF in Sub(new MakeBox(10, 10, 10).Shape(), ShapeKind.Face))
         {
             aBoxFinder.Add(aF);
         }
@@ -98,9 +98,9 @@ public class Draft7GUnitTests
         aSnap.AssertUnchanged(aWire);
         Shape aResult = aDraft.Shape();
         Assert.True(BRepOffset_MakeOffsetTests.AllFrozen(aResult));
-        Assert.Equal(4, Sub(aResult, ShapeType.Face).Count);
-        Assert.Equal(4, Sub(aDraft.Shell(), ShapeType.Face).Count);
-        foreach (Shape anEdge in Sub(aWire, ShapeType.Edge))
+        Assert.Equal(4, Sub(aResult, ShapeKind.Face).Count);
+        Assert.Equal(4, Sub(aDraft.Shell(), ShapeKind.Face).Count);
+        foreach (Shape anEdge in Sub(aWire, ShapeKind.Edge))
         {
             Assert.Single(aDraft.Generated(anEdge));
         }
@@ -115,7 +115,7 @@ public class Draft7GUnitTests
         aDraft.Perform(new PlaneSurface(new Point3D(0, 0, 6), new Direction3D(0, 0, 1)));
         Assert.True(aDraft.IsDone);
         aSnap.AssertUnchanged(aFace);
-        Assert.True(Sub(aDraft.Shape(), ShapeType.Face).Count >= 5);
+        Assert.True(Sub(aDraft.Shape(), ShapeKind.Face).Count >= 5);
         EngineAssert.Throws<ConstructionErrorException>(() => new MakeDraft(new MakeBox(1, 1, 1).Shape(), new Direction3D(0, 0, 1), 0.1));
     }
 
@@ -124,7 +124,7 @@ public class Draft7GUnitTests
     {
         Shape aBox = new MakeBox(10, 10, 10).Shape();
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aBox);
-        List<Shape> aFaces = Sub(aBox, ShapeType.Face);
+        List<Shape> aFaces = Sub(aBox, ShapeKind.Face);
         var aRoll = new OffsetBlend(aBox, -2.0, 1.0e-4, false);
         aRoll.SetFaces(ShapeCasts.Face(aFaces[0]), ShapeCasts.Face(aFaces[2]));
         aRoll.Perform(true);

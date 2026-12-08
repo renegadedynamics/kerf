@@ -466,7 +466,7 @@ internal sealed partial class WorkingOverlay : IDisposable
         }
         foreach (Shape shape in shapes)
         {
-            if (shape.IsNull || !global::Kerf.Engine.Topology.History.IsSupportedType(shape))
+            if (shape.IsDefault || !global::Kerf.Engine.Topology.History.IsSupportedType(shape))
             {
                 continue;
             }
@@ -501,7 +501,7 @@ internal sealed partial class WorkingOverlay : IDisposable
     // The input's sub-shapes (none when the operation was opened without one).
     private void MapInput(IndexedSet<Shape> subShapes)
     {
-        if (!_input.IsNull)
+        if (!_input.IsDefault)
         {
             Exploration.MapShapes(_input, subShapes);
         }
@@ -517,7 +517,7 @@ internal sealed partial class WorkingOverlay : IDisposable
 
     private Shape Assembled(in Shape shape)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return shape;
         }
@@ -638,7 +638,7 @@ internal sealed partial class WorkingOverlay : IDisposable
         }
         for (NCollection_List<Shape>.Iterator itA = new(a), itB = new(b); itA.More(); itA.Next(), itB.Next())
         {
-            if (!itA.Value().IsEqual(itB.Value()))
+            if (!itA.Value().IsSameAndOriented(itB.Value()))
             {
                 return false;
             }

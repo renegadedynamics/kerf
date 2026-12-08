@@ -38,7 +38,7 @@ internal sealed class CheckBSplineCurve
 
         int ii, num_poles;
         double tangent_magnitude, value, vector_magnitude;
-        num_poles = _curve.PoleCount;
+        num_poles = _curve.ControlPointCount;
 
         if ((!_curve.IsPeriodic) && num_poles >= 4)
         {
@@ -65,7 +65,7 @@ internal sealed class CheckBSplineCurve
                     avector_normalized = a_vector / vector_magnitude;
 
                     Vector3D crossProd = tangent_normalized ^ avector_normalized;
-                    double crossProdSqLength = crossProd.SquareMagnitude;
+                    double crossProdSqLength = crossProd.MagnitudeSquared;
                     if (crossProdSqLength > crossProdSqTol)
                     {
                         break;
@@ -99,7 +99,7 @@ internal sealed class CheckBSplineCurve
                     avector_normalized = a_vector / vector_magnitude;
 
                     Vector3D crossProd = tangent_normalized ^ avector_normalized;
-                    double crossProdSqLength = crossProd.SquareMagnitude;
+                    double crossProdSqLength = crossProd.MagnitudeSquared;
                     if (crossProdSqLength > crossProdSqTol)
                     {
                         break;
@@ -172,7 +172,7 @@ internal sealed class CheckBSplineCurve
 
         if (_fixLastTangent && lastFlag)
         {
-            int num_poles = curve.PoleCount;
+            int num_poles = curve.ControlPointCount;
 
             Xyz xyz1 = curve.Pole(num_poles).XYZ();
             Xyz xyz2 = curve.Pole(_indPrelastPole).XYZ();

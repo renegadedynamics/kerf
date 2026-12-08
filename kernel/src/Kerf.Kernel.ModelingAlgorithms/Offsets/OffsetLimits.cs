@@ -53,34 +53,34 @@ internal static class OffsetLimits
         // The way the offset goes: along the surface's normal or against it
         double way = Math.Sign(distance) * (face.Orientation == Orientation.Reversed ? -1 : 1);
         surface.D1(0.5 * (u0 + u1), 0.5 * (v0 + v1), out Point3D point, out Vector3D du, out Vector3D dv);
-        Vector3D moving = du.Crossed(dv) * way;
+        Vector3D moving = du.Cross(dv) * way;
         switch (kind)
         {
             case SurfaceKind.Cylinder:
             {
                 Cylinder3D cylinder = surface.Cylinder();
                 double radius = cylinder.Radius;
-                return moving.Dot(ToAxis(point, cylinder.Position.Location, cylinder.Position.Direction)) > 0
+                return moving.Dot(ToAxis(point, cylinder.CoordinateSystem.Origin, cylinder.CoordinateSystem.ZDirection)) > 0
                     ? new Bend(radius, Whole: true, Exact: true, $"the cylindrical face of radius {Number(radius)}", "it closes up on its axis")
                     : null;
             }
             case SurfaceKind.Sphere:
             {
                 Sphere3D sphere = surface.Sphere();
-                return moving.Dot(new Vector3D(point, sphere.Location)) > 0
+                return moving.Dot(new Vector3D(point, sphere.Origin)) > 0
                     ? new Bend(sphere.Radius, Whole: true, Exact: true, $"the spherical face of radius {Number(sphere.Radius)}", "it closes up at its centre")
                     : null;
             }
             case SurfaceKind.Cone:
             {
                 Cone3D cone = surface.Cone();
-                if (moving.Dot(ToAxis(point, cone.Position.Location, cone.Position.Direction)) <= 0)
+                if (moving.Dot(ToAxis(point, cone.CoordinateSystem.Origin, cone.CoordinateSystem.ZDirection)) <= 0)
                 {
                     return null;
                 }
                 // The radius at v is RefRadius + v sin(α); the normal meets the axis at that over cos(α)
                 double sin = Math.Sin(cone.SemiAngle), cos = Math.Cos(cone.SemiAngle);
-                double r0 = cone.RefRadius + v0 * sin, r1 = cone.RefRadius + v1 * sin;
+                double r0 = cone.ReferenceRadius + v0 * sin, r1 = cone.ReferenceRadius + v1 * sin;
                 double radius = r0 * r1 <= 0 ? 0 : Math.Min(Math.Abs(r0), Math.Abs(r1)) / cos;
                 return new Bend(radius, Whole: false, Exact: true, "the conical face", "its narrow end closes to a point on its axis");
             }
@@ -88,12 +88,12 @@ internal static class OffsetLimits
             {
                 Torus3D torus = surface.Torus();
                 double major = torus.MajorRadius, minor = torus.MinorRadius;
-                Vector3D axis = new(torus.Position.Direction);
-                Vector3D across = new Vector3D(torus.Location, point);
+                Vector3D axis = new(torus.CoordinateSystem.ZDirection);
+                Vector3D across = new Vector3D(torus.Origin, point);
                 across -= axis * across.Dot(axis);
                 if (across.Magnitude > 1e-12)
                 {
-                    Point3D core = torus.Location.Translated(across * (major / across.Magnitude));
+                    Point3D core = torus.Origin.Translated(across * (major / across.Magnitude));
                     if (moving.Dot(new Vector3D(point, core)) > 0)
                     {
                         return new Bend(minor, Whole: true, Exact: true, $"the toroidal face whose tube has a radius of {Number(minor)}",
@@ -127,10 +127,10 @@ internal static class OffsetLimits
             return null;
         }
         double way = Math.Sign(distance) * (face.Orientation == Orientation.Reversed ? -1 : 1);
-        double tolerance = Math.Max(Tolerances.Confusion, Tool.Tolerance(face));
+        double tolerance = Math.Max(Tolerances.Linear, Tool.Tolerance(face));
         double sharpest = 0;
         Point3D at = default;
-        var props = new SLProps(surface, 2, Tolerances.Confusion);
+        var props = new SLProps(surface, 2, Tolerances.Linear);
         for (int i = 0; i < Samples; i++)
         {
             for (int j = 0; j < Samples; j++)
@@ -171,7 +171,7 @@ internal static class OffsetLimits
         {
             return null;
         }
-        double tolerance = Math.Max(Tolerances.Confusion, Tool.Tolerance(face));
+        double tolerance = Math.Max(Tolerances.Linear, Tool.Tolerance(face));
         double asked = Math.Abs(thickness);
         if (bend.Whole ? asked < bend.Radius - tolerance : asked <= bend.Radius + tolerance)
         {
@@ -193,7 +193,7 @@ internal static class OffsetLimits
                     ? $"The thickness of {size} is too large for {bend.Face}: the most that fits is less than {most}, where {bend.Where}."
                     : $"The thickness of {size} is too large for {bend.Face}: the most that fits is {most}, where {bend.Where}.";
         }
-        var error = Diagnostic.Error(OffsetOperations.TooLarge, message).WithShapes([face]);
+        var error = Diagnostic.Error(OffsetDiagnostics.TooLarge, message).WithShapes([face]);
         // Thickening is refused past the radius, and under it the face's offset stays the right way out: where the surface's
         // own geometry gives the radius, it is the limit. A freeform face's is the least found at the points sampled, which a
         // sharper bend between them can undercut, so only a bound; and a face that comes to a point fits nothing
@@ -207,7 +207,7 @@ internal static class OffsetLimits
     /// 2818).</summary>
     internal static bool PointedTowardsItsAxis(Face face, double thickness) =>
         Of(face, thickness, sample: false) is { Whole: false, Exact: true } bend
-        && bend.Radius <= Math.Max(Tolerances.Confusion, Tool.Tolerance(face))
+        && bend.Radius <= Math.Max(Tolerances.Linear, Tool.Tolerance(face))
         && Apexes(face).Any();
 
     // How far a cone's side that comes to its apex can be thickened towards its axis: the normal at the wide end's rim meets the
@@ -218,7 +218,7 @@ internal static class OffsetLimits
         Cone3D cone = surface.Cone();
         BrepTools.UVBounds(face, out _, out _, out double v0, out double v1);
         double sin = Math.Sin(cone.SemiAngle), cos = Math.Cos(cone.SemiAngle);
-        return Math.Max(Math.Abs(cone.RefRadius + v0 * sin), Math.Abs(cone.RefRadius + v1 * sin)) / cos;
+        return Math.Max(Math.Abs(cone.ReferenceRadius + v0 * sin), Math.Abs(cone.ReferenceRadius + v1 * sin)) / cos;
     }
 
     /// <summary>The thickness to build a cone's side that comes to its apex with, where <paramref name="thickness"/> is within
@@ -226,7 +226,7 @@ internal static class OffsetLimits
     /// the limit itself the rim's offset closes to a point on the axis, which the halves can't make (decision 2818).</summary>
     internal static double? PointedAtItsWideEnd(Face face, double thickness)
     {
-        double wide = WideEnd(face), tolerance = Math.Max(Tolerances.Confusion, Tool.Tolerance(face));
+        double wide = WideEnd(face), tolerance = Math.Max(Tolerances.Linear, Tool.Tolerance(face));
         return Math.Abs(Math.Abs(thickness) - wide) <= tolerance ? Math.Sign(thickness) * (wide - tolerance / 10) : null;
     }
 
@@ -238,13 +238,13 @@ internal static class OffsetLimits
     {
         double wide = WideEnd(face);
         double asked = Math.Abs(thickness);
-        if (asked <= wide + Math.Max(Tolerances.Confusion, Tool.Tolerance(face)))
+        if (asked <= wide + Math.Max(Tolerances.Linear, Tool.Tolerance(face)))
         {
             return null;
         }
         string size = asked.ToString("G6", CultureInfo.CurrentCulture);
         size = size == wide.ToString("G6", CultureInfo.CurrentCulture) ? asked.ToString("G15", CultureInfo.CurrentCulture) : size;
-        return Diagnostic.Error(OffsetOperations.TooLarge,
+        return Diagnostic.Error(OffsetDiagnostics.TooLarge,
                                 $"The thickness of {size} is too large for the conical face: the most that fits is "
                                 + $"{wide.ToString("G12", CultureInfo.CurrentCulture)}, where its wide end closes to a point on its axis.")
                          .WithShapes([face])
@@ -256,7 +256,7 @@ internal static class OffsetLimits
     /// failed or came out wrong (decision 2818): <c>offset.cone-apex</c>, as nothing was found too large. It gives no size:
     /// thinner may build, or may not.</summary>
     internal static Diagnostic PointedRefused(Face face) =>
-        Diagnostic.Error(OffsetOperations.ConeApex,
+        Diagnostic.Error(OffsetDiagnostics.ConeApex,
                          "The conical face comes to a point on its axis, and thickened towards its axis it couldn't be built, even "
                          + "split in two halves along the cone. A thick cone can be made as one cone less another.")
                   .WithShapes([face]);
@@ -274,15 +274,15 @@ internal static class OffsetLimits
             // At the limit the face goes to a line or a point, which OCCT can leave as an image that's no wrong (a rounded box's
             // edges offset by their radius)
             if (Of(face, distance, sample: false) is not { Whole: true } bend
-                || asked <= bend.Radius + Math.Max(Tolerances.Confusion, Tool.Tolerance(face)))
+                || asked <= bend.Radius + Math.Max(Tolerances.Linear, Tool.Tolerance(face)))
             {
                 continue;
             }
-            if (images(face).Any(image => image.Type == ShapeType.Face && !image.IsSame(face) && !KeptAsItWas((Face)image, face)
+            if (images(face).Any(image => image.Type == ShapeKind.Face && !image.IsSame(face) && !KeptAsItWas((Face)image, face)
                                           && result.AllFaces().Any(f => f.IsSame(image))))
             {
                 string most = bend.Radius.ToString("G12", CultureInfo.CurrentCulture);
-                return Diagnostic.Error(OffsetOperations.TooLarge,
+                return Diagnostic.Error(OffsetDiagnostics.TooLarge,
                     $"{what} is wrong: {bend.Face} was moved {asked.ToString("G6", CultureInfo.CurrentCulture)} towards its centre of curvature, past it, "
                     + $"and is still there, turned inside out; the most that fits is {most}, where {bend.Where}.").WithShapes([face]);
                 // No size as a value: the face can rightly go, as a rounded box's edges do offset past their radius, so its
@@ -421,13 +421,13 @@ internal static class OffsetLimits
             double cosHalf = Math.Sqrt(Math.Max(0, (1 + n[0].Dot(n[1])) / 2));
             return cosHalf > WellFixed ? 1 / cosHalf : MitreFallback;
         }
-        double det = n[0].Dot(n[1].Crossed(n[2]));
+        double det = n[0].Dot(n[1].Cross(n[2]));
         if (Math.Abs(det) < WellFixed)
         {
             return MitreFallback;
         }
         // Cramer's rule, the right-hand side all ones
-        Vector3D d = (n[1].Crossed(n[2]) + n[2].Crossed(n[0]) + n[0].Crossed(n[1])) / det;
+        Vector3D d = (n[1].Cross(n[2]) + n[2].Cross(n[0]) + n[0].Cross(n[1])) / det;
         return d.Magnitude;
     }
 
@@ -436,7 +436,7 @@ internal static class OffsetLimits
     {
         var surface = new FaceSurfaceAdaptor(face);
         surface.D1(uv.X, uv.Y, out _, out Vector3D du, out Vector3D dv);
-        Vector3D normal = du.Crossed(dv);
+        Vector3D normal = du.Cross(dv);
         double length = normal.Magnitude;
         if (length < 1e-12)
         {
@@ -458,7 +458,7 @@ internal static class OffsetLimits
             }
             Cone3D cone = surface.Cone();
             Point3D apex = cone.Apex;
-            if (face.AllVertices().Any(v => v.Point.DistanceTo(apex) <= Math.Max(Tolerances.Confusion, Tool.Tolerance(v))))
+            if (face.AllVertices().Any(v => v.Point.DistanceTo(apex) <= Math.Max(Tolerances.Linear, Tool.Tolerance(v))))
             {
                 yield return (face, cone);
             }
@@ -486,7 +486,7 @@ internal static class OffsetLimits
                 continue;
             }
             if (apexes.Any(a => a.IsSame(face))
-                || (face.AllEdges().Any(static e => e.IsDegenerated)
+                || (face.AllEdges().Any(static e => e.IsDegenerate)
                     && global::Kerf.Engine.Offsets.Offset.WayAtItsPoint(face, distance) is var way
                     && (way == global::Kerf.Engine.Offsets.PointWay.Towards
                         || (way == global::Kerf.Engine.Offsets.PointWay.Away && join != JoinKind.Arc))))
@@ -518,7 +518,7 @@ internal static class OffsetLimits
             {
                 continue;
             }
-            Edge? pole = face.AllEdges().FirstOrDefault(static e => e.IsDegenerated);
+            Edge? pole = face.AllEdges().FirstOrDefault(static e => e.IsDegenerate);
             string where = pole is { } e && e.AllVertices() is { Length: > 0 } ends
                 ? $" at ({Number(ends[0].Point.X)}, {Number(ends[0].Point.Y)}, {Number(ends[0].Point.Z)})"
                 : "";
@@ -532,7 +532,7 @@ internal static class OffsetLimits
                   + "bends more tightly near the point than the offset. The offset there can't be made right, so it is "
                   + "refused. A thick pointed shape can be made as one shape less another, as a thick cone is one cone "
                   + "less another, or the point can be rounded or cut off first.";
-            return Diagnostic.Error(OffsetOperations.ConeApex, why).WithShapes([face]);
+            return Diagnostic.Error(OffsetDiagnostics.ConeApex, why).WithShapes([face]);
         }
         return null;
     }
@@ -540,7 +540,7 @@ internal static class OffsetLimits
     /// <summary>
     /// Kerf (decision 2895): the refusal of a mitred offset of <paramref name="shape"/> by <paramref name="distance"/> whose
     /// straight mitre (the owner's decision 9: each face carried on along its tangent past its edge) can't be built exactly:
-    /// <c>offset.mitre-not-straight</c>, naming the face and edge; null where there is none, or the join isn't mitred. Where
+    /// <c>offset.miter-not-straight</c>, naming the face and edge; null where there is none, or the join isn't mitred. Where
     /// two faces part at an edge (convex for an outward offset, concave for an inward one, not tangent), each is carried on
     /// past it to meet the other's offset. The offset carries a face on past the bounds of its parameters, along each iso's
     /// tangent there: that is the straight mitre where the edge lies on such a bound and the iso across it is square to it
@@ -564,7 +564,7 @@ internal static class OffsetLimits
         var parting = distance > 0 ? global::Kerf.Engine.Fillets.Data.TypeOfConcavity.Convex : global::Kerf.Engine.Fillets.Data.TypeOfConcavity.Concave;
         foreach (Edge edge in shape.AllEdges())
         {
-            if (edge.IsDegenerated)
+            if (edge.IsDegenerate)
             {
                 continue;
             }
@@ -587,7 +587,7 @@ internal static class OffsetLimits
                 }
                 if (!global::Kerf.Engine.Offsets.OffsetTool.CarriedOnStraight(face, edge, opening is not null))
                 {
-                    return Diagnostic.Error(OffsetOperations.MitreNotStraight,
+                    return Diagnostic.Error(OffsetDiagnostics.MiterNotStraight,
                         $"{what} couldn't be built with mitred joins: a face meets another at an edge across which it is "
                         + "curved and where it can't be carried on straight, along its tangent, exactly: the edge doesn't run "
                         + "along the face's own lines there. It is refused rather than carried on round its own curve. Round "
@@ -642,16 +642,16 @@ internal static class OffsetLimits
     /// </summary>
     internal static (Face Face, Point3D Point)? ApexPassed(Shape input, Shape result, double reach)
     {
-        BoundingBox inputBox = input.BoundingBox(), resultBox = result.BoundingBox();
+        BoundingBox inputBox = input.Bounds(optimal: false), resultBox = result.Bounds(optimal: false);
         // How far past, along each axis, either side
-        Vector3D past = new(Math.Max(0, Math.Max(resultBox.Max.X - inputBox.Max.X, inputBox.Min.X - resultBox.Min.X) - reach),
-                            Math.Max(0, Math.Max(resultBox.Max.Y - inputBox.Max.Y, inputBox.Min.Y - resultBox.Min.Y) - reach),
-                            Math.Max(0, Math.Max(resultBox.Max.Z - inputBox.Max.Z, inputBox.Min.Z - resultBox.Min.Z) - reach));
+        Vector3D past = new(Math.Max(0, Math.Max(resultBox.Maximum.X - inputBox.Maximum.X, inputBox.Minimum.X - resultBox.Minimum.X) - reach),
+                            Math.Max(0, Math.Max(resultBox.Maximum.Y - inputBox.Maximum.Y, inputBox.Minimum.Y - resultBox.Minimum.Y) - reach),
+                            Math.Max(0, Math.Max(resultBox.Maximum.Z - inputBox.Maximum.Z, inputBox.Minimum.Z - resultBox.Minimum.Z) - reach));
         (Face Face, Point3D Point)? best = null;
         double along = -1;
         foreach (var (face, cone) in Apexes(input))
         {
-            var axis = new Vector3D(cone.Position.Direction);
+            var axis = new Vector3D(cone.CoordinateSystem.ZDirection);
             double how = Math.Abs(axis.X) * past.X + Math.Abs(axis.Y) * past.Y + Math.Abs(axis.Z) * past.Z;
             if (how > along)
             {
@@ -722,10 +722,10 @@ internal static class OffsetLimits
                 continue;
             }
             Plane3D plane = surface.Plane();
-            Direction3D normal = plane.Position.XDirection.Crossed(plane.Position.YDirection);
+            Direction3D normal = plane.CoordinateSystem.XDirection.Cross(plane.CoordinateSystem.YDirection);
             Direction3D outward = face.Orientation == Orientation.Reversed ? normal.Reversed() : normal;
-            planes.Add((face, face.CentreOfArea(), outward, openings.Any(o => o.IsSame(face)),
-                        Math.Max(Tolerances.Confusion, Tool.Tolerance(face))));
+            planes.Add((face, face.CenterOfArea(), outward, openings.Any(o => o.IsSame(face)),
+                        Math.Max(Tolerances.Linear, Tool.Tolerance(face))));
         }
 
         // The opposite pairs near enough to have met, by where they meet; their facing is checked after, in that order, so the
@@ -798,7 +798,7 @@ internal static class OffsetLimits
                   : $"a face {Number(meet.Gap)} from the opening facing it comes within {left} of it, too close to make (it reaches it at {at})"
             : met ? $"two faces facing each other {Number(meet.Gap)} apart meet at {at}"
                   : $"two faces facing each other {Number(meet.Gap)} apart come within {left} of each other, too close to make (they meet at {at})";
-        var error = Diagnostic.Error(OffsetOperations.FacesMeet, $"{what} can't be made: moved inwards by {Number(asked)}, {happened}")
+        var error = Diagnostic.Error(OffsetDiagnostics.FacesMeet, $"{what} can't be made: moved inwards by {Number(asked)}, {happened}")
                               .WithShapes([one.Face, two.Face]);
         if (!Between(input, one.Centre, one.Outward, meet.Gap, slack))
         {
@@ -849,21 +849,21 @@ internal static class OffsetLimits
             return depth >= -tolerance && depth <= gap + tolerance;
         }
         bool BoxWithin(BoundingBox box) =>
-            box.IsEmpty || (Within(box.Min) && Within(box.Max)
-                            && Within(new Point3D(box.Min.X, box.Min.Y, box.Max.Z)) && Within(new Point3D(box.Min.X, box.Max.Y, box.Min.Z))
-                            && Within(new Point3D(box.Max.X, box.Min.Y, box.Min.Z)) && Within(new Point3D(box.Max.X, box.Max.Y, box.Min.Z))
-                            && Within(new Point3D(box.Max.X, box.Min.Y, box.Max.Z)) && Within(new Point3D(box.Min.X, box.Max.Y, box.Max.Z)));
+            box.IsEmpty || (Within(box.Minimum) && Within(box.Maximum)
+                            && Within(new Point3D(box.Minimum.X, box.Minimum.Y, box.Maximum.Z)) && Within(new Point3D(box.Minimum.X, box.Maximum.Y, box.Minimum.Z))
+                            && Within(new Point3D(box.Maximum.X, box.Minimum.Y, box.Minimum.Z)) && Within(new Point3D(box.Maximum.X, box.Maximum.Y, box.Minimum.Z))
+                            && Within(new Point3D(box.Maximum.X, box.Minimum.Y, box.Maximum.Z)) && Within(new Point3D(box.Minimum.X, box.Maximum.Y, box.Maximum.Z)));
         foreach (Edge edge in input.AllEdges())
         {
-            bool straight = !edge.IsDegenerated && new EdgeCurveAdaptor(edge).GetType() == CurveKind.Line;
-            if (straight ? !edge.AllVertices().All(v => Within(v.Point)) : !BoxWithin(edge.BoundingBox(optimal: true)))
+            bool straight = !edge.IsDegenerate && new EdgeCurveAdaptor(edge).GetType() == CurveKind.Line;
+            if (straight ? !edge.AllVertices().All(v => Within(v.Point)) : !BoxWithin(edge.Bounds(optimal: true)))
             {
                 return false;
             }
         }
         foreach (Face face in input.AllFaces())
         {
-            if (new FaceSurfaceAdaptor(face).GetType() != SurfaceKind.Plane && !BoxWithin(face.BoundingBox(optimal: true)))
+            if (new FaceSurfaceAdaptor(face).GetType() != SurfaceKind.Plane && !BoxWithin(face.Bounds(optimal: true)))
             {
                 return false;
             }

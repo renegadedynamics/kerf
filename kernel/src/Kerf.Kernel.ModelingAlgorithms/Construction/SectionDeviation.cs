@@ -68,7 +68,7 @@ internal static class SectionDeviation
         var context = new IntersectionContext();
         var faces = new List<Patch>();
         var all = new List<Face>();
-        for (var explorer = new Explorer(swept, ShapeType.Face); explorer.More(); explorer.Next())
+        for (var explorer = new Explorer(swept, ShapeKind.Face); explorer.More(); explorer.Next())
         {
             all.Add((Face)explorer.Current());
         }
@@ -124,18 +124,18 @@ internal static class SectionDeviation
 
     private static IEnumerable<Point3D> Samples(Shape section)
     {
-        if (section.Type == ShapeType.Vertex)
+        if (section.Type == ShapeKind.Vertex)
         {
             yield return Tool.Pnt((Vertex)section);
             yield break;
         }
-        for (var explorer = new Explorer(section, ShapeType.Edge); explorer.More(); explorer.Next())
+        for (var explorer = new Explorer(section, ShapeKind.Edge); explorer.More(); explorer.Next())
         {
             Edge edge = (Edge)explorer.Current();
             Curve3D? curve = Tool.Curve(edge, out double first, out double last);
             if (Tool.Degenerated(edge) || curve is null)
             {
-                for (var vertices = new Explorer(edge, ShapeType.Vertex); vertices.More(); vertices.Next())
+                for (var vertices = new Explorer(edge, ShapeKind.Vertex); vertices.More(); vertices.Next())
                 {
                     yield return Tool.Pnt((Vertex)vertices.Current());
                 }
@@ -281,7 +281,7 @@ internal static class SectionDeviation
             double near = 1e-9 * Math.Max(1, Math.Max(u1 - u0, v1 - v0));
             // The stretches of each side the edges along it run between: u = u0, u = u1 (in v), v = v0, v = v1 (in u)
             var along = new List<(double From, double To)>[] { [], [], [], [] };
-            for (var edges = new Explorer(face, ShapeType.Edge); edges.More(); edges.Next())
+            for (var edges = new Explorer(face, ShapeKind.Edge); edges.More(); edges.Next())
             {
                 Curve2D? pcurve = Tool.CurveOnSurface((Edge)edges.Current(), face, out double first, out double last);
                 if (pcurve is null)
@@ -384,7 +384,7 @@ internal static class SectionDeviation
             starts.Fill(-1);
             for (int k = 0; k < _points.Length; k++)
             {
-                double square = p.SquareDistanceTo(_points[k]);
+                double square = p.DistanceSquaredTo(_points[k]);
                 if (square < squares[Starts - 1])
                 {
                     int at = Starts - 1;
@@ -418,7 +418,7 @@ internal static class SectionDeviation
                 }
             }
             // The face's nearest point may be on its boundary, which a search on its surface doesn't find
-            for (var edges = new Explorer(_face, ShapeType.Edge); edges.More(); edges.Next())
+            for (var edges = new Explorer(_face, ShapeKind.Edge); edges.More(); edges.Next())
             {
                 Edge edge = (Edge)edges.Current();
                 if (Tool.Degenerated(edge) || Tool.Curve(edge, out _, out _) is null)
@@ -432,7 +432,7 @@ internal static class SectionDeviation
                     nearest = Math.Min(nearest, onCurve.LowerDistance());
                 }
             }
-            for (var vertices = new Explorer(_face, ShapeType.Vertex); vertices.More(); vertices.Next())
+            for (var vertices = new Explorer(_face, ShapeKind.Vertex); vertices.More(); vertices.Next())
             {
                 nearest = Math.Min(nearest, p.DistanceTo(Tool.Pnt((Vertex)vertices.Current())));
             }

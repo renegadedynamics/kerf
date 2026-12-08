@@ -9,7 +9,7 @@ namespace Kerf.Engine.Topology;
 internal class TShell : TShape
 {
     /// <summary>An empty TShell.</summary>
-    public TShell() : base(global::Kerf.Topology.ShapeType.Shell)
+    public TShell() : base(global::Kerf.Topology.ShapeKind.Shell)
     {
     }
 

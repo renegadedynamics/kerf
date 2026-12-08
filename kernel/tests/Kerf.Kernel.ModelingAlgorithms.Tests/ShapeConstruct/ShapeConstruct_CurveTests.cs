@@ -72,7 +72,7 @@ public class ShapeConstruct_CurveTests
         Assert.True(new ConstructCurve().AdjustCurveSegment(aLine, new Point3D(0, 1, 0), new Point3D(1, 2, 0), 0, 1));
         Assert.True(aLine.Line.Direction.IsEqual(new Direction3D(1, 1, 0), 1e-12));
         // through the first point, whatever its origin
-        Point3D aOrigin = aLine.Line.Location;
+        Point3D aOrigin = aLine.Line.Origin;
         Assert.Equal(aOrigin.X + 1, aOrigin.Y, 12);
     }
 

@@ -137,7 +137,7 @@ internal sealed partial class BOPReconstruction : Reconstruction
         toBuild != In ? EmptyList
         : _mergedIN.TryGetValue(s, out NCollection_List<Shape>? l) ? l
         // a face: its pieces, as TopOpeBRepBuild's GMergeFaces records them. SetRegul reads this to code the fillet's edges
-        : s.Type == ShapeType.Face && _splitIN.TryGetValue(s, out l) ? l
+        : s.Type == ShapeKind.Face && _splitIN.TryGetValue(s, out l) ? l
         : EmptyList;
 
     /// <inheritdoc/>
@@ -180,7 +180,7 @@ internal sealed partial class BOPReconstruction : Reconstruction
         for (int i = 1; i <= ds.NbShapes(); i++)
         {
             Shape s = ds.Shape(i);
-            if (s.IsNull || s.Type != ShapeType.Face)
+            if (s.IsDefault || s.Type != ShapeKind.Face)
             {
                 continue;
             }
@@ -338,12 +338,12 @@ internal sealed partial class BOPReconstruction : Reconstruction
     }
 
     private static bool SameSupport(in CurveSupport a, in CurveSupport b) =>
-        a.Face.IsNull ? b.Face.IsNull && a.Surface == b.Surface : !b.Face.IsNull && a.Face.IsSame(b.Face);
+        a.Face.IsDefault ? b.Face.IsDefault && a.Surface == b.Surface : !b.Face.IsDefault && a.Face.IsSame(b.Face);
 
     private void GetSupport(in CurveSupport s, out Surface surf, out Placement loc,
                             out double tol)
     {
-        if (!s.Face.IsNull)
+        if (!s.Face.IsDefault)
         {
             surf = Tool.Surface(s.Face, out loc)!;
             tol = 0.0;
@@ -364,7 +364,7 @@ internal sealed partial class BOPReconstruction : Reconstruction
         for (int i = 1; i <= ds.NbShapes(); i++)
         {
             Shape s = ds.Shape(i);
-            if (s.IsNull || s.Type != ShapeType.Edge)
+            if (s.IsDefault || s.Type != ShapeKind.Edge)
             {
                 continue;
             }
@@ -411,7 +411,7 @@ internal sealed partial class BOPReconstruction : Reconstruction
         for (int i = 1; i <= ds.NbShapes(); i++)
         {
             Shape s = ds.Shape(i);
-            if (s.IsNull || s.Type != ShapeType.Edge)
+            if (s.IsDefault || s.Type != ShapeKind.Edge)
             {
                 continue;
             }
@@ -431,7 +431,7 @@ internal sealed partial class BOPReconstruction : Reconstruction
                 }
                 Vertex v = Math.Abs(cpi.Parameter() - f) <= global::Kerf.Engine.Foundation.Precision.PConfusion() ? v1
                                   : Math.Abs(cpi.Parameter() - l) <= global::Kerf.Engine.Foundation.Precision.PConfusion() ? v2 : new Vertex();
-                if (!v.IsNull)
+                if (!v.IsDefault)
                 {
                     _pointVertices[cpi.Geometry()] = v;
                 }
@@ -614,9 +614,9 @@ internal sealed partial class BOPReconstruction : Reconstruction
         // the shell of the input each face kept comes from, for the shells' history
         Dictionary<Shape, Shape> origin = new(ShapeHasher.Instance);
         bool changed = false; // a solid the fillets do not touch is not split (natively it is then "deleted")
-        for (Explorer exs = new(s, ShapeType.Shell); exs.More(); exs.Next())
+        for (Explorer exs = new(s, ShapeKind.Shell); exs.More(); exs.Next())
         {
-            for (Explorer exp = new(exs.Current(), ShapeType.Face); exp.More(); exp.Next())
+            for (Explorer exp = new(exs.Current(), ShapeKind.Face); exp.More(); exp.Next())
             {
                 Face f = ShapeCasts.Face(exp.Current());
                 NCollection_List<Shape>? pieces = SplitFace(f);
@@ -683,7 +683,7 @@ internal sealed partial class BOPReconstruction : Reconstruction
                 }
             }
         }
-        if (s.Type == ShapeType.Shell)
+        if (s.Type == ShapeKind.Shell)
         {
             foreach (Shell shell in shells)
             {
@@ -723,7 +723,7 @@ internal sealed partial class BOPReconstruction : Reconstruction
             Dictionary<Shape, int> now = EdgeUses(kept.Concat(others));
             for (int i = kept.Count - 1; i >= 0; i--)
             {
-                for (Explorer exp = new(kept[i], ShapeType.Edge); exp.More(); exp.Next())
+                for (Explorer exp = new(kept[i], ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     Shape e = exp.Current();
                     if (!Tool.Degenerated(ShapeCasts.Edge(e))
@@ -749,7 +749,7 @@ internal sealed partial class BOPReconstruction : Reconstruction
     private bool HasLostFace(Shape s, NCollection_List<Shape> kept)
     {
         Dictionary<Shape, int> before = new(ShapeHasher.Instance);
-        for (Explorer exp = new(s, ShapeType.Edge); exp.More(); exp.Next())
+        for (Explorer exp = new(s, ShapeKind.Edge); exp.More(); exp.Next())
         {
             before[exp.Current()] = before.GetValueOrDefault(exp.Current()) + 1; // a seam counts twice
         }
@@ -760,7 +760,7 @@ internal sealed partial class BOPReconstruction : Reconstruction
         Dictionary<Shape, int> now = new(ShapeHasher.Instance);
         foreach (Shape f in kept)
         {
-            for (Explorer exp = new(f, ShapeType.Edge); exp.More(); exp.Next())
+            for (Explorer exp = new(f, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 now[exp.Current()] = now.GetValueOrDefault(exp.Current()) + 1;
             }
@@ -810,10 +810,10 @@ internal sealed partial class BOPReconstruction : Reconstruction
         Dictionary<Shape, int> uses = new(ShapeHasher.Instance);
         foreach (Shape s in shapes)
         {
-            for (Explorer expf = new(s, ShapeType.Face); expf.More(); expf.Next())
+            for (Explorer expf = new(s, ShapeKind.Face); expf.More(); expf.Next())
             {
                 HashSet<Shape> seen = new(ShapeHasher.Instance);
-                for (Explorer exp = new(expf.Current(), ShapeType.Edge); exp.More(); exp.Next())
+                for (Explorer exp = new(expf.Current(), ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     if (seen.Add(exp.Current()))
                     {
@@ -841,7 +841,7 @@ internal sealed partial class BOPReconstruction : Reconstruction
         Dictionary<Shape, int> firstFace = new(ShapeHasher.Instance);
         for (int i = 0; i < aFaces.Count; i++)
         {
-            for (Explorer exp = new(aFaces[i], ShapeType.Edge); exp.More(); exp.Next())
+            for (Explorer exp = new(aFaces[i], ShapeKind.Edge); exp.More(); exp.Next())
             {
                 if (Tool.Degenerated(ShapeCasts.Edge(exp.Current())))
                 {
@@ -933,7 +933,7 @@ internal sealed partial class BOPReconstruction : Reconstruction
         // the face's edges: the kept parts of the cut ones, the others whole
         bool hasCuts = false;
         NCollection_List<Shape> whole = new();
-        for (Explorer exp = new(ff, ShapeType.Edge); exp.More(); exp.Next())
+        for (Explorer exp = new(ff, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge e = ShapeCasts.Edge(exp.Current());
             if (_edgeParts.TryGetValue(e, out List<(Edge Part, Containment State)>? parts))
@@ -973,17 +973,17 @@ internal sealed partial class BOPReconstruction : Reconstruction
         for (Iterator itw = new(ff); itw.More(); itw.Next())
         {
             Shape w = itw.Value();
-            if (w.Type != ShapeType.Wire)
+            if (w.Type != ShapeKind.Wire)
             {
                 continue;
             }
             bool touched = false;
             NCollection_List<Shape> we = new();
-            for (Explorer exp = new(w, ShapeType.Edge); exp.More() && !touched; exp.Next())
+            for (Explorer exp = new(w, ShapeKind.Edge); exp.More() && !touched; exp.Next())
             {
                 Shape e = exp.Current();
                 touched = _edgeParts.ContainsKey(e);
-                for (Explorer exv = new(e, ShapeType.Vertex); exv.More() && !touched; exv.Next())
+                for (Explorer exv = new(e, ShapeKind.Vertex); exv.More() && !touched; exv.Next())
                 {
                     touched = keptVertices.Contains(exv.Current());
                 }
@@ -1102,7 +1102,7 @@ internal sealed partial class BOPReconstruction : Reconstruction
                 }
             }
             List<(Shape Old, Shape New)> aCopied = [];
-            for (Explorer exp = new(m, ShapeType.Face); exp.More(); exp.Next())
+            for (Explorer exp = new(m, ShapeKind.Face); exp.More(); exp.Next())
             {
                 Shape aNew = aModifier.InternalModifiedShape(exp.Current());
                 if (!aPieces.Contains(exp.Current()) && !aNew.IsSame(exp.Current()))
@@ -1163,7 +1163,7 @@ internal sealed partial class BOPReconstruction : Reconstruction
         }
         bool OnlyOld(Shape piece)
         {
-            for (Explorer exp = new(piece, ShapeType.Edge); exp.More(); exp.Next())
+            for (Explorer exp = new(piece, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 if (fromCurves.Contains(exp.Current()))
                 {
@@ -1184,7 +1184,7 @@ internal sealed partial class BOPReconstruction : Reconstruction
         foreach (Shape piece in pieces)
         {
             bool touches = false;
-            for (Explorer exv = new(piece, ShapeType.Vertex); exv.More() && !touches; exv.Next())
+            for (Explorer exv = new(piece, ShapeKind.Vertex); exv.More() && !touches; exv.Next())
             {
                 touches = newVertices.Contains(exv.Current());
             }
@@ -1209,7 +1209,7 @@ internal sealed partial class BOPReconstruction : Reconstruction
     {
         Vertex v = Exploration.FirstVertex(ShapeCasts.Edge(e.Oriented(Forward)));
         Curve2D? dc = Tool.CurveOnSurface(e, ff, out double f, out double l);
-        if (v.IsNull || dc is null)
+        if (v.IsDefault || dc is null)
         {
             return null;
         }
@@ -1312,7 +1312,7 @@ internal sealed partial class BOPReconstruction : Reconstruction
         Dictionary<Shape, int> first = new(ShapeHasher.Instance);
         for (int i = 0; i < edges.Count; i++)
         {
-            for (Explorer exv = new(edges[i], ShapeType.Vertex); exv.More(); exv.Next())
+            for (Explorer exv = new(edges[i], ShapeKind.Vertex); exv.More(); exv.Next())
             {
                 if (first.TryGetValue(exv.Current(), out int j))
                 {
@@ -1337,7 +1337,7 @@ internal sealed partial class BOPReconstruction : Reconstruction
 
     private static void AddVertices(in Shape e, HashSet<Shape> map)
     {
-        for (Explorer exv = new(e, ShapeType.Vertex); exv.More(); exv.Next())
+        for (Explorer exv = new(e, ShapeKind.Vertex); exv.More(); exv.Next())
         {
             map.Add(exv.Current());
         }

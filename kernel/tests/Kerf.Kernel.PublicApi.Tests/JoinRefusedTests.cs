@@ -19,7 +19,7 @@ public class JoinRefusedTests
     private static void Refused(Diagnostic? error)
     {
         Assert.NotNull(error);
-        Assert.Equal(OffsetOperations.JoinRefused, error.Code);
+        Assert.Equal(OffsetDiagnostics.JoinRefused, error.Code);
         Assert.Contains("JoinKind.Arc", error.Message, StringComparison.Ordinal);
         Assert.Contains("JoinKind.Intersection", error.Message, StringComparison.Ordinal);
     }

@@ -1301,7 +1301,7 @@ internal class TopolTool : Transient
                     t2 = uPars[k];
                     Point3D p2 = _s.Value(t2, t1);
 
-                    if (p1.SquareDistanceTo(p2) <= tol)
+                    if (p1.DistanceSquaredTo(p2) <= tol)
                     {
                         continue;
                     }
@@ -1317,7 +1317,7 @@ internal class TopolTool : Transient
                         }
 
                         Point3D pp = _s.Value(uPars[l], t1);
-                        double d = lin.SquareDistanceTo(pp);
+                        double d = lin.DistanceSquaredTo(pp);
 
                         if (d <= defl2)
                         {
@@ -1412,7 +1412,7 @@ internal class TopolTool : Transient
                     t2 = vPars[k];
                     Point3D p2 = _s.Value(t1, t2);
 
-                    if (p1.SquareDistanceTo(p2) <= tol)
+                    if (p1.DistanceSquaredTo(p2) <= tol)
                     {
                         continue;
                     }
@@ -1427,7 +1427,7 @@ internal class TopolTool : Transient
                         }
 
                         Point3D pp = _s.Value(t1, vPars[l]);
-                        double d = lin.SquareDistanceTo(pp);
+                        double d = lin.DistanceSquaredTo(pp);
 
                         if (d <= defl2)
                         {
@@ -1566,12 +1566,12 @@ internal class TopolTool : Transient
     /// <summary>Computes the parameters of the apex of a cone.</summary>
     public static void GetConeApexParam(in Cone3D c, out double u, out double v)
     {
-        CoordinateSystem pos = c.Position;
-        double radius = c.RefRadius;
+        CoordinateSystem pos = c.CoordinateSystem;
+        double radius = c.ReferenceRadius;
         double sAngle = c.SemiAngle;
         Point3D p = c.Apex;
 
-        Transform3D t = new Transform3D().WithTransformation(pos);
+        Transform3D t = new Transform3D().WithChangeOfCoordinates(pos);
         Point3D ploc = p.Transformed(t);
 
         if (ploc.X == 0.0 && ploc.Y == 0.0)

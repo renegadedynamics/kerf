@@ -234,7 +234,7 @@ public class ExtremaSurfaceOracleTests(ITestOutputHelper output)
     private static void SameDistance(Oracle theO, N.BRepExtrema_DistShapeShape theN, N.gp_Pnt theNP1, N.gp_Pnt theNP2,
         double thePortSqDist, string theWhat)
     {
-        theO.Same(Oracle.FromNative(theNP1).SquareDistanceTo(Oracle.FromNative(theNP2)), thePortSqDist,
+        theO.Same(Oracle.FromNative(theNP1).DistanceSquaredTo(Oracle.FromNative(theNP2)), thePortSqDist,
             $"{theWhat} square distance");
         Assert.True(Math.Abs(Math.Sqrt(thePortSqDist) - theN.Value()) < 1e-7, $"{theWhat} distance");
     }

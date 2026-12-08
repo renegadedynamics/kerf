@@ -496,10 +496,10 @@ internal class CompositeSurface : Surface
     public override bool IsVPeriodic => false;
 
     /// <summary>A null curve: not implemented (as OCCT).</summary>
-    public override Curve3D UIso(double u) => null!; // OCCT returns a null handle
+    public override Curve3D UIsoCurve(double u) => null!; // OCCT returns a null handle
 
     /// <summary>A null curve: not implemented (as OCCT).</summary>
-    public override Curve3D VIso(double v) => null!; // OCCT returns a null handle
+    public override Curve3D VIsoCurve(double v) => null!; // OCCT returns a null handle
 
     /// <summary>C0.</summary>
     public override Continuity Continuity => C0;
@@ -665,7 +665,7 @@ internal class CompositeSurface : Surface
                 {
                     double parj = vj1 + stepj * isample;
                     double pari = vi1 + stepi * isample;
-                    double dist2 = sj.Value(uj2, parj).SquareDistanceTo(si.Value(ui1, pari));
+                    double dist2 = sj.Value(uj2, parj).DistanceSquaredTo(si.Value(ui1, pari));
                     if (maxdist2 < dist2)
                     {
                         maxdist2 = dist2;
@@ -698,7 +698,7 @@ internal class CompositeSurface : Surface
                 {
                     double parj = uj1 + stepj * isample;
                     double pari = ui1 + stepi * isample;
-                    double dist2 = sj.Value(parj, vj2).SquareDistanceTo(si.Value(pari, vi1));
+                    double dist2 = sj.Value(parj, vj2).DistanceSquaredTo(si.Value(pari, vi1));
                     if (maxdist2 < dist2)
                     {
                         maxdist2 = dist2;

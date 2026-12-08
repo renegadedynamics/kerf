@@ -95,7 +95,7 @@ internal sealed class Sweep
                 {
                     // Put all poles for bezier
                     BezierCurve3D gc = c.Bezier();
-                    int iNbPol = gc.PoleCount;
+                    int iNbPol = gc.ControlPointCount;
                     if (iNbPol >= 2)
                     {
                         nbPoints += iNbPol;
@@ -106,7 +106,7 @@ internal sealed class Sweep
                 {
                     // Put all poles for bspline
                     BSplineCurve3D gc = c.BSpline();
-                    int iNbPol = gc.PoleCount;
+                    int iNbPol = gc.ControlPointCount;
                     if (iNbPol >= 2)
                     {
                         nbPoints += iNbPol;
@@ -193,7 +193,7 @@ internal sealed class Sweep
     //=======================================================================
     private static Curve2D? Couture(in Edge e, Surface s, in Placement L)
     {
-        Placement l = L.Predivided(e.Placement);
+        Placement l = L.LeftDivided(e.Placement);
         bool eisreversed = (e.Orientation == Reversed);
 
         // find the representation (OCCT reads ChangeCurves(); the port only reads the list)
@@ -244,7 +244,7 @@ internal sealed class Sweep
             pcurv.Value(t).Coord(out double u, out double v);
             Point3D pS = s.Value(u, v);
             Point3D pC = c3d.Value(t);
-            double d2 = pS.SquareDistanceTo(pC);
+            double d2 = pS.DistanceSquaredTo(pC);
             tolreached = Max(tolreached, d2);
         }
         tolreached = Math.Sqrt(tolreached);
@@ -370,16 +370,16 @@ internal sealed class Sweep
         bool[] pCurveExists = [false, false];
         EdgeCurveAdaptor[] bAcurve = [new(), new()];
 
-        if (!face1.IsNull)
+        if (!face1.IsDefault)
         {
             pCurveExists[0] = true;
             bAcurve[0].Initialize(edge, face1);
         }
-        if (!face1.IsNull && face1.IsSame(face2))
+        if (!face1.IsDefault && face1.IsSame(face2))
         {
             edge.Reverse();
         }
-        if (!face2.IsNull)
+        if (!face2.IsDefault)
         {
             pCurveExists[1] = true;
             bAcurve[1].Initialize(edge, face2);
@@ -398,7 +398,7 @@ internal sealed class Sweep
                 if (pCurveExists[j])
                 {
                     Point3D pntFromFace = bAcurve[j].Value(param);
-                    double sqDist = pnt.SquareDistanceTo(pntFromFace);
+                    double sqDist = pnt.DistanceSquaredTo(pntFromFace);
                     if (sqDist > maxSqDist)
                     {
                         maxSqDist = sqDist;
@@ -807,7 +807,7 @@ internal sealed class Sweep
 
         withE3 = withE4 = false;
 
-        if ((!aux1.IsNull) && (!vf.IsSame(V1)))
+        if ((!aux1.IsDefault) && (!vf.IsSame(V1)))
         {
             e3 = aux1;
             withE3 = true;
@@ -819,7 +819,7 @@ internal sealed class Sweep
             e4.Reverse();
             withE4 = withE3;
         }
-        else if (!aux2.IsNull && (!vl.IsSame(V2)))
+        else if (!aux2.IsDefault && (!vl.IsSame(V2)))
         {
             e4 = aux2;
             withE4 = true;
@@ -838,7 +838,7 @@ internal sealed class Sweep
         Point3D P1, P2, p;
 
         // Choose the angle of opening
-        Transform3D tf = new Transform3D().WithTransformation(new CoordinateSystem(Axe));
+        Transform3D tf = new Transform3D().WithChangeOfCoordinates(new CoordinateSystem(Axe));
 
         // Choose the furthest point from the "center of revolution"
         // to provide correct angle measurement.
@@ -863,14 +863,14 @@ internal sealed class Sweep
         Point3D p2 = prof2.Value(prm2[bSameCurveDomain ? maxIdx : 2 - maxIdx]).Transformed(tf);
         Vector2D v1 = new(p1[maxIdx].Z, p1[maxIdx].X);
         Vector2D v2 = new(p2.Z, p2.X);
-        if (v1.SquareMagnitude <= Constants.Resolution() || v2.SquareMagnitude <= Constants.Resolution())
+        if (v1.MagnitudeSquared <= Constants.Resolution() || v2.MagnitudeSquared <= Constants.Resolution())
         {
             return false;
         }
 
         angle = v1.AngleTo(v2);
 
-        Axis3D axe = new(Axe.Location, Axe.YDirection);
+        Axis3D axe = new(Axe.Origin, Axe.YDirection);
 
         if (angle < 0)
         {
@@ -946,7 +946,7 @@ internal sealed class Sweep
         {
             if (!withE3)
             {
-                c3d = surf.VIso(f1);
+                c3d = surf.VIsoCurve(f1);
                 e3 = BuildEdge(c3d, c3, surf, vf, V1, 0, angle, /*Tol3d*/ global::Kerf.Engine.Foundation.Precision.Confusion());
             }
             else
@@ -970,7 +970,7 @@ internal sealed class Sweep
         {
             if (!withE3)
             {
-                c3d = surf.VIso(f1);
+                c3d = surf.VIsoCurve(f1);
                 e3 = BuildEdge(c3d, c3, surf, vf, V1, 0, angle, /*Tol3d*/ global::Kerf.Engine.Foundation.Precision.Confusion());
             }
             else
@@ -990,7 +990,7 @@ internal sealed class Sweep
 
             if (!withE4)
             {
-                c3d = surf.VIso(l1);
+                c3d = surf.VIsoCurve(l1);
                 e4 = BuildEdge(c3d, c4, surf, vl, V2, 0, angle, /*Tol3d*/ global::Kerf.Engine.Foundation.Precision.Confusion());
             }
             else
@@ -1048,7 +1048,7 @@ internal sealed class Sweep
             surf.D1(p2d.X, p2d.Y, out p, out d1U, out d1V);
             n1 = d1U ^ d1V;
 
-            if (n1.SquareMagnitude < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+            if (n1.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
             {
                 continue;
             }
@@ -1059,7 +1059,7 @@ internal sealed class Sweep
             AS.D1(p2d.X, p2d.Y, out p, out d1U, out d1V);
             n2 = d1U ^ d1V;
 
-            if (n2.SquareMagnitude < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+            if (n2.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
             {
                 continue;
             }
@@ -1126,7 +1126,7 @@ internal sealed class Sweep
     private static void KeepEdge(in Shape face, in Shape edge, NCollection_List<Shape> list)
     {
         list.Clear();
-        Explorer exp = new(face, global::Kerf.Topology.ShapeType.Edge);
+        Explorer exp = new(face, global::Kerf.Topology.ShapeKind.Edge);
         Curve3D? cref, c;
         cref = Tool.Curve(ShapeCasts.Edge(edge), out Placement lref, out _, out _);
 
@@ -1189,11 +1189,11 @@ internal sealed class Sweep
         bool sing = false;
         if (isUiso)
         {
-            iso = s.UIso(valIso);
+            iso = s.UIsoCurve(valIso);
         }
         else
         {
-            iso = s.VIso(valIso);
+            iso = s.VIsoCurve(valIso);
         }
 
         if (vFirst.IsSame(vLast))
@@ -1346,11 +1346,11 @@ internal sealed class Sweep
         Curve3D iso;
         if (isUiso)
         {
-            iso = s.UIso(valIso);
+            iso = s.UIsoCurve(valIso);
         }
         else
         {
-            iso = s.VIso(valIso);
+            iso = s.VIsoCurve(valIso);
         }
 
         Exploration.Vertices(E, out Vertex vf, out Vertex vl);
@@ -1407,7 +1407,7 @@ internal sealed class Sweep
             c3d.D1(first, out pOnS, out Vector3D dC3d);
             cl.D1(f2d, out p2d, out Vector2D v2d);
             s.D1(p2d.X, p2d.Y, out pOnS, out Vector3D du, out Vector3D dv);
-            v3d = Vector3D.LinearForm(v2d.X, du, v2d.Y, dv);
+            v3d = Vector3D.LinearCombination(v2d.X, du, v2d.Y, dv);
             reverse = (dC3d.AngleTo(v3d) > Tol);
         }
         if (reverse)
@@ -1507,7 +1507,7 @@ internal sealed class Sweep
         for (ii = 1, dt = (umax - umin) / (nb + 1); b && (ii <= nb); ii++)
         {
             t = umin + ii * dt;
-            iso = s.UIso(t);
+            iso = s.UIsoCurve(t);
             CurveAdaptor ac = new(iso);
             l = AbscissaPoint.Length(ac, tol / 4);
             b = (l <= tol);
@@ -1528,7 +1528,7 @@ internal sealed class Sweep
         for (ii = 1, dt = (vmax - vmin) / (nb + 1); b && (ii <= nb); ii++)
         {
             t = vmin + ii * dt;
-            iso = s.VIso(t);
+            iso = s.VIsoCurve(t);
             CurveAdaptor ac = new(iso);
             l = AbscissaPoint.Length(ac, tol / 4);
             b = (l <= tol);
@@ -1552,7 +1552,7 @@ internal sealed class Sweep
             }
         }
 
-        if (!edgeToReverse.IsNull)
+        if (!edgeToReverse.IsDefault)
         {
             BrepBuilder bb = new();
             wire.Free(true);
@@ -1628,7 +1628,7 @@ internal sealed class Sweep
         // It is necessary to check the SameRange on its (PRO13551)
         BrepBuilder b = new();
         WireExplorer wexp = new();
-        if (!_firstShape.IsNull)
+        if (!_firstShape.IsDefault)
         {
             for (wexp.Init(_firstShape); wexp.More(); wexp.Next())
             {
@@ -1640,7 +1640,7 @@ internal sealed class Sweep
             }
         }
 
-        if (!_lastShape.IsNull)
+        if (!_lastShape.IsDefault)
         {
             for (wexp.Init(_lastShape); wexp.More(); wexp.Next())
             {
@@ -1776,7 +1776,7 @@ internal sealed class Sweep
                 {
                     s.ParameterBounds(out first, out last, out val, out bid);
                 }
-                iso = s.VIso(val);
+                iso = s.VIsoCurve(val);
             }
             else
             {
@@ -1788,7 +1788,7 @@ internal sealed class Sweep
                 {
                     s.ParameterBounds(out val, out bid, out first, out last);
                 }
-                iso = s.UIso(val);
+                iso = s.UIsoCurve(val);
             }
             // Vertex by position
             if (ipath < nbPath)
@@ -1807,7 +1807,7 @@ internal sealed class Sweep
                 }
                 else
                 {
-                    if (!_lastShape.IsNull)
+                    if (!_lastShape.IsDefault)
                     {
                         _vEdges.SetValue(1, nbPath, _firstShape); // OCCT: FirstShape (a wire) at NbPath, not the last vertex
                     }
@@ -1827,7 +1827,7 @@ internal sealed class Sweep
             }
             if (ipath == 1)
             {
-                if (!_firstShape.IsNull)
+                if (!_firstShape.IsDefault)
                 {
                     _vEdges.SetValue(1, 1, _firstShape);
                 }
@@ -2000,7 +2000,7 @@ internal sealed class Sweep
         NCollection_Array1<bool> isBuilt = new(1, nbLaw);
         isBuilt.Init(false);
         NCollection_Array1<Shape> startEdges = new(1, nbLaw);
-        if (!_firstShape.IsNull && (iFirst == 1))
+        if (!_firstShape.IsDefault && (iFirst == 1))
         {
             _sec.Init(_firstShape);
             for (isec = 1; isec <= nbLaw; isec++)
@@ -2176,7 +2176,7 @@ internal sealed class Sweep
             }
 
             // construction of vertices
-            if (vertex[isec, 1].IsNull)
+            if (vertex[isec, 1].IsDefault)
             {
                 Vertex aV = new();
                 b.MakeVertex(ref aV, s.Value(u, v), _sec.VertexTol(isec - 1, vi[1]));
@@ -2190,18 +2190,18 @@ internal sealed class Sweep
             }
         } // end of for (isec=1; isec<=NbLaw+1; isec++)
 
-        if (!_lastShape.IsNull && (iLast == _loc.LawCount + 1))
+        if (!_lastShape.IsDefault && (iLast == _loc.LawCount + 1))
         {
             _sec.Init(_lastShape);
             for (isec = 1; isec <= nbLaw; isec++)
             {
                 e = _sec.CurrentEdge();
-                if (vEdge[isec, nbPath + 1].IsNull)
+                if (vEdge[isec, nbPath + 1].IsDefault)
                 {
                     vEdge[isec, nbPath + 1] = e;
                 }
 
-                if (vertex[isec + 1, nbPath + 1].IsNull)
+                if (vertex[isec + 1, nbPath + 1].IsDefault)
                 {
                     if (vEdge[isec, nbPath + 1].Orientation == Reversed)
                     {
@@ -2215,7 +2215,7 @@ internal sealed class Sweep
                 UpdateVertex(iLast - 1, isec + 1, tabErr[isec, nbPath], vi[nbPath + 1], vertex[isec + 1, nbPath + 1]);
             }
 
-            if (vertex[1, nbPath + 1].IsNull)
+            if (vertex[1, nbPath + 1].IsDefault)
             {
                 if (vEdge[1, nbPath + 1].Orientation == Reversed)
                 {
@@ -2282,7 +2282,7 @@ internal sealed class Sweep
             }
 
             // construction of vertex
-            if (vertex[isec, nbPath + 1].IsNull)
+            if (vertex[isec, nbPath + 1].IsDefault)
             {
                 Vertex aV = new();
                 b.MakeVertex(ref aV, s.Value(u, v), _sec.VertexTol(isec - 1, vi[nbPath + 1]));
@@ -2331,7 +2331,7 @@ internal sealed class Sweep
                 // (2.1) Construction of new vertices
                 if (isec == 1)
                 {
-                    if (ipath == 1 && vertex[1, 1].IsNull)
+                    if (ipath == 1 && vertex[1, 1].IsDefault)
                     {
                         // All first
                         Vertex aV;
@@ -2353,7 +2353,7 @@ internal sealed class Sweep
                     {
                         vertex[1, ipath + 1] = vertex[1, 1];
                     }
-                    else if (vertex[1, ipath + 1].IsNull)
+                    else if (vertex[1, ipath + 1].IsDefault)
                     {
                         Vertex aV;
                         if (constSection)
@@ -2385,7 +2385,7 @@ internal sealed class Sweep
                     {
                         vertex[isec + 1, 1] = vertex[1, 1];
                     }
-                    else if (vertex[isec + 1, 1].IsNull)
+                    else if (vertex[isec + 1, 1].IsDefault)
                     {
                         Vertex aV;
                         if (constSection)
@@ -2419,7 +2419,7 @@ internal sealed class Sweep
                 {
                     vertex[isec + 1, ipath + 1] = vertex[isec + 1, 1];
                 }
-                else if (vertex[isec + 1, ipath + 1].IsNull)
+                else if (vertex[isec + 1, ipath + 1].IsDefault)
                 {
                     Vertex aV;
                     if (constSection)
@@ -2451,7 +2451,7 @@ internal sealed class Sweep
                 {
                     hasdegen = true;
                     // Particular construction of edges
-                    if (uEdge[isec + 1, ipath].IsNull)
+                    if (uEdge[isec + 1, ipath].IsDefault)
                     {
                         if (singu)
                         {
@@ -2463,7 +2463,7 @@ internal sealed class Sweep
                             uEdge[isec + 1, ipath] = uEdge[isec, ipath];
                         }
                     }
-                    if (vEdge[isec, ipath + 1].IsNull)
+                    if (vEdge[isec, ipath + 1].IsDefault)
                     {
                         if (singv)
                         {
@@ -2490,7 +2490,7 @@ internal sealed class Sweep
                     }
 
                     // (2.2) Iso-u
-                    if (isec == 1 && uEdge[1, ipath].IsNull)
+                    if (isec == 1 && uEdge[1, ipath].IsDefault)
                     {
                         if (!vertex[1, ipath].IsSame(vertex[1, ipath + 1]))
                         {
@@ -2505,7 +2505,7 @@ internal sealed class Sweep
                     }
                     else
                     {
-                        if (uEdge[isec, ipath].IsNull)
+                        if (uEdge[isec, ipath].IsDefault)
                         { // sweep failed
                             return false;
                         }
@@ -2514,7 +2514,7 @@ internal sealed class Sweep
 
                     if (uclose && (isec == nbLaw))
                     {
-                        if (uEdge[1, ipath].IsNull) // degenerated case
+                        if (uEdge[1, ipath].IsDefault) // degenerated case
                         {
                             uEdge[isec + 1, ipath] = BuildEdge(s,
                                                                !exuv,
@@ -2531,7 +2531,7 @@ internal sealed class Sweep
                     }
                     else
                     {
-                        if (uEdge[isec + 1, ipath].IsNull)
+                        if (uEdge[isec + 1, ipath].IsDefault)
                         {
                             uEdge[isec + 1, ipath] = BuildEdge(s,
                                                                !exuv,
@@ -2550,7 +2550,7 @@ internal sealed class Sweep
                     if (ipath == 1)
                     {
                         Edge newFirstEdge = BuildEdge(s, exuv, vFirst, vertex[isec, 1], vertex[isec + 1, 1], _tol3d);
-                        if (vEdge[isec, ipath].IsNull)
+                        if (vEdge[isec, ipath].IsDefault)
                         {
                             vEdge[isec, ipath] = newFirstEdge;
                         }
@@ -2574,7 +2574,7 @@ internal sealed class Sweep
 
                     if (vclose && (ipath == nbPath))
                     {
-                        if (vEdge[isec, 1].IsNull) // degenerated case
+                        if (vEdge[isec, 1].IsDefault) // degenerated case
                         {
                             vEdge[isec, ipath + 1] = BuildEdge(s,
                                                                exuv,
@@ -2589,7 +2589,7 @@ internal sealed class Sweep
                             vEdge[isec, ipath + 1] = vEdge[isec, 1];
                         }
                     }
-                    else if (vEdge[isec, ipath + 1].IsNull)
+                    else if (vEdge[isec, ipath + 1].IsDefault)
                     {
                         vEdge[isec, ipath + 1] = BuildEdge(s,
                                                            exuv,
@@ -2643,7 +2643,7 @@ internal sealed class Sweep
                         _faces!.SetValue(isec, iPath, vEdge[isec, ipath]);
                     }
                 }
-                else if (_faces!.Value(isec, iPath).IsNull)
+                else if (_faces!.Value(isec, iPath).IsDefault)
                 {
                     BuildFace(tabS[isec, ipath]!,
                               ShapeCasts.Edge(uEdge[isec, ipath]),
@@ -2690,8 +2690,8 @@ internal sealed class Sweep
                     {
                         _vEdges!.SetValue(isec, iPath, vEdge[isec, ipath]);
                     }
-                    if ((ipath <= nbPath) && (isec <= nbLaw) && !_faces!.Value(isec, iPath).IsNull
-                        && _faces.Value(isec, iPath).Type == ShapeType.Face)
+                    if ((ipath <= nbPath) && (isec <= nbLaw) && !_faces!.Value(isec, iPath).IsDefault
+                        && _faces.Value(isec, iPath).Type == ShapeKind.Face)
                     {
                         b.Add(comp, _faces.Value(isec, iPath));
                     }
@@ -2962,7 +2962,7 @@ internal sealed class Sweep
                 for (isec = 1; isec <= nbLaw; isec++)
                 {
                     Shape face = _faces.Value(isec, ipath);
-                    if (!face.IsNull && (face.Type == ShapeType.Face))
+                    if (!face.IsDefault && (face.Type == ShapeKind.Face))
                     {
                         b.Add(shell, face);
                         nbFaces++;
@@ -2980,7 +2980,7 @@ internal sealed class Sweep
             for (; it.More(); it.Next())
             {
                 Shape face = it.Value();
-                if (!face.IsNull && (face.Type == ShapeType.Face))
+                if (!face.IsDefault && (face.Type == ShapeKind.Face))
                 {
                     b.Add(shell, face);
                 }
@@ -3008,7 +3008,7 @@ internal sealed class Sweep
                 {
                     Shape localShape = _faces.Value(ii, jj);
 
-                    if (!localShape.IsNull && substitute.IsCopied(localShape))
+                    if (!localShape.IsDefault && substitute.IsCopied(localShape))
                     {
                         NCollection_List<Shape> list = substitute.InternalCopy(localShape);
 
@@ -3026,7 +3026,7 @@ internal sealed class Sweep
                 {
                     Shape localShape = _vEdges.Value(ii, jj);
 
-                    if (!localShape.IsNull && substitute.IsCopied(localShape))
+                    if (!localShape.IsDefault && substitute.IsCopied(localShape))
                     {
                         NCollection_List<Shape> list = substitute.InternalCopy(localShape);
 
@@ -3044,7 +3044,7 @@ internal sealed class Sweep
                 {
                     Shape localShape = _uEdges.Value(ii, jj);
 
-                    if (!localShape.IsNull && substitute.IsCopied(localShape))
+                    if (!localShape.IsDefault && substitute.IsCopied(localShape))
                     {
                         NCollection_List<Shape> list = substitute.InternalCopy(localShape);
 
@@ -3066,7 +3066,7 @@ internal sealed class Sweep
                 for (jj = _uEdges.LowerCol(); jj <= _uEdges.UpperCol(); jj++)
                 {
                     Edge edge = ShapeCasts.Edge(_uEdges.Value(ii, jj));
-                    if (edge.IsNull || Tool.Degenerated(edge))
+                    if (edge.IsDefault || Tool.Degenerated(edge))
                     {
                         continue;
                     }
@@ -3083,7 +3083,7 @@ internal sealed class Sweep
                     if (i1 != 0)
                     {
                         Shape shape1 = _faces.Value(i1, jj);
-                        if (shape1.Type == ShapeType.Face)
+                        if (shape1.Type == ShapeKind.Face)
                         {
                             face1 = ShapeCasts.Face(shape1);
                         }
@@ -3091,12 +3091,12 @@ internal sealed class Sweep
                     if (i2 != 0)
                     {
                         Shape shape2 = _faces.Value(i2, jj);
-                        if (shape2.Type == ShapeType.Face)
+                        if (shape2.Type == ShapeKind.Face)
                         {
                             face2 = ShapeCasts.Face(shape2);
                         }
                     }
-                    if (!face1.IsNull && !face2.IsNull)
+                    if (!face1.IsDefault && !face2.IsDefault)
                     {
                         CorrectSameParameter(edge, face1, face2);
                     }
@@ -3108,7 +3108,7 @@ internal sealed class Sweep
                 for (jj = 1; jj <= nbPath; jj++)
                 {
                     Shape aFace = _faces.Value(ii, jj);
-                    if (!aFace.IsNull && aFace.Type == ShapeType.Face)
+                    if (!aFace.IsDefault && aFace.Type == ShapeKind.Face)
                     {
                         bb.Add(_tapes[ii], aFace);
                     }
@@ -3122,7 +3122,7 @@ internal sealed class Sweep
                 bool closed = true;
                 int iedge;
                 IndexedMap<Shape, NCollection_List<Shape>> eFmap = new(ShapeHasher.Instance);
-                Exploration.MapShapesAndAncestors(shell, ShapeType.Edge, ShapeType.Face, eFmap);
+                Exploration.MapShapesAndAncestors(shell, ShapeKind.Edge, ShapeKind.Face, eFmap);
 
                 for (iedge = 1; iedge <= eFmap.Count && closed; iedge++)
                 {
@@ -3246,7 +3246,7 @@ internal sealed class Sweep
 
         tang = T1 + T2; // Average direction
         Direction3D normalOfBisPlane = new(tang);
-        Vector3D intersectPointCrossDirection = T1.Crossed(T2);
+        Vector3D intersectPointCrossDirection = T1.Cross(T2);
         if (isTangent)
         {
             sortant -= tang.Dot(tang) * tang;
@@ -3258,7 +3258,7 @@ internal sealed class Sweep
             tang -= (tang.Dot(T2)) * T2;
         }
 
-        p1 = p1.BaryCentered(0.5, p2, 0.5);
+        p1 = p1.WeightedAverage(0.5, p2, 0.5);
         Direction3D n = new(sortant);
         Direction3D dx = new(tang);
 
@@ -3387,7 +3387,7 @@ internal sealed class Sweep
                             e1.Nullify();
                             e2.Nullify();
                             Exploration.Vertices(e, out Vertex vf, out _);
-                            if (!bord1.IsNull && Exploration.CommonVertex(e, bord1, ref vc))
+                            if (!bord1.IsDefault && Exploration.CommonVertex(e, bord1, ref vc))
                             {
                                 if (vc.IsSame(vf))
                                 {
@@ -3398,7 +3398,7 @@ internal sealed class Sweep
                                     e2 = bord1;
                                 }
                             }
-                            if (!bord2.IsNull && Exploration.CommonVertex(e, bord2, ref vc))
+                            if (!bord2.IsDefault && Exploration.CommonVertex(e, bord2, ref vc))
                             {
                                 if (vc.IsSame(vf))
                                 {
@@ -3409,7 +3409,7 @@ internal sealed class Sweep
                                     e2 = bord2;
                                 }
                             }
-                            if (!bordFirst.IsNull && Exploration.CommonVertex(e, bordFirst, ref vc))
+                            if (!bordFirst.IsDefault && Exploration.CommonVertex(e, bordFirst, ref vc))
                             {
                                 if (vc.IsSame(vf))
                                 {
@@ -3444,7 +3444,7 @@ internal sealed class Sweep
                             Shape vshape = _vEdges!.Value(ii, i2);
                             Compound compound = new();
                             bb.MakeCompound(ref compound);
-                            if (!vshape.IsNull)
+                            if (!vshape.IsDefault)
                             {
                                 bb.Add(compound, vshape);
                             }

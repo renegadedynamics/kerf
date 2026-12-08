@@ -267,12 +267,12 @@ public class GeomFill_FillingTests
         {
             c.Freeze(); // frozen inputs: the filling works on copies
         }
-        string[] aBefore = C.Select(c => string.Join(";", c.Poles)).ToArray();
+        string[] aBefore = C.Select(c => string.Join(";", c.ControlPoints)).ToArray();
         BSplineCurves aFill = new(C[0], C[1], C[2], C[3], theStyle);
         BSplineSurface aS = aFill.Surface()!;
         Assert.True(aS.IsFrozen);
         Assert.Same(aS, aFill.Surface());
-        Assert.Equal(aBefore, C.Select(c => string.Join(";", c.Poles)).ToArray());
+        Assert.Equal(aBefore, C.Select(c => string.Join(";", c.ControlPoints)).ToArray());
         foreach (BSplineCurve3D c in C)
         {
             Assert.True(MaxDistanceToSurface(c, aS) < 1e-7);
@@ -489,7 +489,7 @@ public class GeomFill_FillingTests
                 double u = k switch { 0 => w, 1 => 1, 2 => w, _ => 0 };
                 double v = k switch { 0 => 0, 1 => w, 2 => 1, _ => w };
                 S.D1(u, v, out Point3D P, out Vector3D DU, out Vector3D DV);
-                Assert.True(N.Subtracted(DU.Crossed(DV).Normalized()).Magnitude < 1e-12);
+                Assert.True(N.Subtracted(DU.Cross(DV).Normalized()).Magnitude < 1e-12);
                 Assert.True(B.Value(w).DistanceTo(P) < 1e-12);
 
                 B.D1Norm(w, out Vector3D N1, out Vector3D DN);
@@ -647,7 +647,7 @@ public class GeomFill_FillingTests
         R.D1(0.5, 0.0, out _, out Vector3D du, out Vector3D dv);
         if (theType == 1)
         {
-            Vector3D aN = du.Crossed(dv).Normalized();
+            Vector3D aN = du.Cross(dv).Normalized();
             Vector3D aSN = F.Boundary(0).Norm(0.5);
             Assert.True(Math.Min(aN.AngleTo(aSN), Math.PI - aN.AngleTo(aSN)) < 0.05);
         }
@@ -690,12 +690,12 @@ public class GeomFill_FillingTests
 
         // SetDomain on a constrained boundary, then ReBuild: a new surface, the old one unchanged
         BoundWithSurf aB0 = (BoundWithSurf)F.Boundary(0);
-        string aBefore = string.Join(";", R.Poles);
+        string aBefore = string.Join(";", R.ControlPoints);
         F.SetDomain(0.5, aB0);
         F.ReBuild();
         BSplineSurface R2 = F.Surface()!;
         Assert.NotSame(R, R2);
-        Assert.Equal(aBefore, string.Join(";", R.Poles));
+        Assert.Equal(aBefore, string.Join(";", R.ControlPoints));
         Assert.True(MaxBoundaryGap(F, R2, 0) < 1e-3);
     }
 }

@@ -42,9 +42,9 @@ internal static partial class FilletLimits
     /// can be valid, without crossings, and wrong, its faces at the corner not tangent to one another and off the ball. So where the
     /// edges asked for hold such an arc and two of the faces ChFi3d made meet at an angle, this stage's result, which is proved, is
     /// taken if there is one; if there's none, ChFi3d's stands as before.</summary>
-    public static EngineOutcome? InsteadOfAlgorithm(Shape shape, FilletSpec[] specs, FilletOptions options, MakeFillet fillet, Func<Shape> result)
+    public static EngineOutcome? InsteadOfAlgorithm(Shape shape, EdgeFillet[] specs, FilletOptions options, MakeFillet fillet, Func<Shape> result)
     {
-        if (options.Shape != FilletShape.Rational || specs.Any(static s => s.EndRadius is not null)
+        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.EndRadius is not null)
             || !specs.Any(static s => s.Edge.AllVertices().Length == 2 && new EdgeCurveAdaptor(s.Edge).GetType() == CurveKind.Circle))
         {
             return null;
@@ -58,16 +58,16 @@ internal static partial class FilletLimits
     }
 
     // Whether the faces ChFi3d made from the edges asked for and their ends are tangent to one another wherever two of them meet
-    private static bool Smooth(MakeFillet fillet, FilletSpec[] specs, Shape result, double angular)
+    private static bool Smooth(MakeFillet fillet, EdgeFillet[] specs, Shape result, double angular)
     {
         var made = new HashSet<Shape>(ShapeHasher.Instance);
-        foreach (FilletSpec spec in specs)
+        foreach (EdgeFillet spec in specs)
         {
             foreach (Shape from in (IEnumerable<Shape>)[spec.Edge, .. spec.Edge.AllVertices()])
             {
                 foreach (Shape face in fillet.Generated(from))
                 {
-                    if (face.Type == ShapeType.Face)
+                    if (face.Type == ShapeKind.Face)
                     {
                         made.Add(face);
                     }
@@ -101,9 +101,9 @@ internal static partial class FilletLimits
         return true;
     }
 
-    private static EngineOutcome? BuildConvexFirst(Shape shape, FilletSpec[] specs, FilletOptions options, Func<bool>? unless = null)
+    private static EngineOutcome? BuildConvexFirst(Shape shape, EdgeFillet[] specs, FilletOptions options, Func<bool>? unless = null)
     {
-        if (shape.AllSolids().Length != 1 || shape.Type is not (ShapeType.Solid or ShapeType.Compound) || specs.Length == 0)
+        if (shape.AllSolids().Length != 1 || shape.Type is not (ShapeKind.Solid or ShapeKind.Compound) || specs.Length == 0)
         {
             return null;
         }
@@ -115,7 +115,7 @@ internal static partial class FilletLimits
         var neighbours = new Neighbours(shape);
         var wanted = new HashSet<Shape>(ShapeHasher.Instance);
         var rest = new List<Edge>();
-        foreach (FilletSpec spec in specs)
+        foreach (EdgeFillet spec in specs)
         {
             IReadOnlyList<Face> faces = neighbours.Faces(spec.Edge);
             if (faces.Count >= 1 && faces.All(f => f.IsSame(faces[0])))
@@ -148,7 +148,7 @@ internal static partial class FilletLimits
             }
             var curve = new EdgeCurveAdaptor(edge);
             Circle3D circle = curve.Circle();
-            int rim = rims.FindIndex(c => c.Cutter.Rim!.Value.Location.DistanceTo(circle.Location) <= Tolerance && Math.Abs(c.Cutter.Rim!.Value.Radius - circle.Radius) <= Tolerance);
+            int rim = rims.FindIndex(c => c.Cutter.Rim!.Value.Origin.DistanceTo(circle.Origin) <= Tolerance && Math.Abs(c.Cutter.Rim!.Value.Radius - circle.Radius) <= Tolerance);
             if (rim < 0)
             {
                 double on = radius * corner.ContactPerRadius;
@@ -204,7 +204,7 @@ internal static partial class FilletLimits
                     continue;
                 }
                 var curve = new EdgeCurveAdaptor(edge);
-                if (curve.GetType() != CurveKind.Circle || curve.Circle().Location.DistanceTo(circle.Location) > Tolerance
+                if (curve.GetType() != CurveKind.Circle || curve.Circle().Origin.DistanceTo(circle.Origin) > Tolerance
                     || Math.Abs(curve.Circle().Radius - circle.Radius) > Tolerance || Math.Abs(curve.Circle().Axis.Direction.Dot(circle.Axis.Direction)) < 1 - 1e-9)
                 {
                     continue;
@@ -330,9 +330,9 @@ internal static partial class FilletLimits
         Cancellation.ThrowIfRequested();
 
         // ChFi3d, on the rest
-        var fillet = new MakeFillet(middle, options.Shape);
+        var fillet = new MakeFillet(middle, options.SurfaceForm);
         FilletTolerances t = options.Tolerances;
-        fillet.SetParams(t.Angular, t.Spine, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
+        fillet.SetParams(t.Angular, t.EdgeChain, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
         fillet.SetContinuity(options.InternalContinuity, options.AngularTolerance);
         foreach (Edge edge in second)
         {
@@ -396,14 +396,14 @@ internal static partial class FilletLimits
     // Where a point of a circle's plane lies round it, and the point of it at an angle
     private static double AngleOn(in Circle3D circle, in Point3D point)
     {
-        Vector3D from = new(circle.Location, point);
-        double angle = Math.Atan2(from.Dot(new Vector3D(circle.Position.YDirection)), from.Dot(new Vector3D(circle.Position.XDirection)));
+        Vector3D from = new(circle.Origin, point);
+        double angle = Math.Atan2(from.Dot(new Vector3D(circle.Frame.YDirection)), from.Dot(new Vector3D(circle.Frame.XDirection)));
         return angle < 0 ? angle + 2 * Math.PI : angle;
     }
 
     private static Point3D PointOn(in Circle3D circle, double angle) =>
-        circle.Location.Translated(new Vector3D(circle.Position.XDirection) * (circle.Radius * Math.Cos(angle))
-                                   + new Vector3D(circle.Position.YDirection) * (circle.Radius * Math.Sin(angle)));
+        circle.Origin.Translated(new Vector3D(circle.Frame.XDirection) * (circle.Radius * Math.Cos(angle))
+                                   + new Vector3D(circle.Frame.YDirection) * (circle.Radius * Math.Sin(angle)));
 
     // An arc's end on a third face: where it is round the rim, and whether its arc runs on from it as the angle rises
     private readonly record struct ArcEnd(double Angle, bool ArcAbove, Third Third);
@@ -421,14 +421,14 @@ internal static partial class FilletLimits
             {
                 case SurfaceKind.Plane:
                     Plane3D plane = surface.Plane();
-                    return new Third(SurfaceKind.Plane, new Frame3D(plane.Location, neighbours.Normal(face)!.Value), 0, 0, true);
+                    return new Third(SurfaceKind.Plane, new Frame3D(plane.Origin, neighbours.Normal(face)!.Value), 0, 0, true);
                 case SurfaceKind.Cylinder:
-                    position = surface.Cylinder().Position;
+                    position = surface.Cylinder().CoordinateSystem;
                     radius = surface.Cylinder().Radius;
                     break;
                 case SurfaceKind.Cone:
-                    position = surface.Cone().Position;
-                    radius = surface.Cone().RefRadius;
+                    position = surface.Cone().CoordinateSystem;
+                    radius = surface.Cone().ReferenceRadius;
                     semiAngle = surface.Cone().SemiAngle;
                     break;
                 default:
@@ -438,26 +438,26 @@ internal static partial class FilletLimits
             // The material is inside if the face's outward normal points away from the axis
             BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
             surface.D1(0.5 * (u0 + u1), 0.5 * (v0 + v1), out Point3D point, out Vector3D du, out Vector3D dv);
-            Vector3D normal = du.Crossed(dv);
+            Vector3D normal = du.Cross(dv);
             if (face.Orientation == Orientation.Reversed)
             {
                 normal = normal.Reversed();
             }
-            Vector3D fromAxis = new(position.Location, point);
-            fromAxis -= new Vector3D(position.Direction) * fromAxis.Dot(new Vector3D(position.Direction));
-            return new Third(surface.GetType(), new Frame3D(position.Location, position.Direction, position.XDirection), radius, semiAngle, normal.Dot(fromAxis) > 0);
+            Vector3D fromAxis = new(position.Origin, point);
+            fromAxis -= new Vector3D(position.ZDirection) * fromAxis.Dot(new Vector3D(position.ZDirection));
+            return new Third(surface.GetType(), new Frame3D(position.Origin, position.ZDirection, position.XDirection), radius, semiAngle, normal.Dot(fromAxis) > 0);
         }
 
         // How far inside the solid a point is; negative outside
         public double Depth(in Point3D point)
         {
-            Vector3D from = new(Frame.Location, point);
-            double along = from.Dot(new Vector3D(Frame.Direction));
+            Vector3D from = new(Frame.Origin, point);
+            double along = from.Dot(new Vector3D(Frame.ZDirection));
             if (Kind == SurfaceKind.Plane)
             {
                 return -along;
             }
-            double across = (from - new Vector3D(Frame.Direction) * along).Magnitude;
+            double across = (from - new Vector3D(Frame.ZDirection) * along).Magnitude;
             double depth = (Radius + along * Math.Tan(SemiAngle) - across) * Math.Cos(SemiAngle);
             return Inside ? depth : -depth;
         }
@@ -465,14 +465,14 @@ internal static partial class FilletLimits
         // The solid, large enough to hold all of the shape that it should
         public Shape? Solid(Extent box)
         {
-            Vector3D axis = new(Frame.Direction);
+            Vector3D axis = new(Frame.ZDirection);
             double reach = box.Diagonal + 1;
-            double centre = new Vector3D(Frame.Location, box.Centre).Dot(axis);
+            double centre = new Vector3D(Frame.Origin, box.Centre).Dot(axis);
             if (Kind == SurfaceKind.Plane)
             {
                 Point3D foot = box.Centre.Translated(axis * -centre);
                 Point3D corner = foot.Translated((new Vector3D(Frame.XDirection) + new Vector3D(Frame.YDirection)) * -reach + axis * (-2 * reach));
-                return new MakeBox(new Frame3D(corner, Frame.Direction, Frame.XDirection), 2 * reach, 2 * reach, 2 * reach).Shape();
+                return new MakeBox(new Frame3D(corner, Frame.ZDirection, Frame.XDirection), 2 * reach, 2 * reach, 2 * reach).Shape();
             }
             Shape inside;
             if (Kind == SurfaceKind.Cylinder)
@@ -493,7 +493,7 @@ internal static partial class FilletLimits
                 {
                     return null;
                 }
-                var frame = new Frame3D(Frame.Location.Translated(axis * from), Frame.Direction, Frame.XDirection);
+                var frame = new Frame3D(Frame.Origin.Translated(axis * from), Frame.ZDirection, Frame.XDirection);
                 inside = new ApiMakeCone(frame, Math.Max(0, Radius + from * tangent), Math.Max(0, Radius + to * tangent), to - from).Shape();
             }
             if (Inside)
@@ -529,11 +529,11 @@ internal static partial class FilletLimits
     // A cylinder as a solid, long enough to pass through the whole shape
     private static Shape BranchSolid((Frame3D Frame, double Radius) branch, Extent box)
     {
-        Vector3D along = new(branch.Frame.Direction);
+        Vector3D along = new(branch.Frame.ZDirection);
         double reach = box.Diagonal + 1;
-        double centre = new Vector3D(branch.Frame.Location, box.Centre).Dot(along);
-        Point3D start = branch.Frame.Location.Translated(along * (centre - reach));
-        return new ApiMakeCylinder(new Frame3D(start, branch.Frame.Direction, branch.Frame.XDirection), branch.Radius, 2 * reach).Shape();
+        double centre = new Vector3D(branch.Frame.Origin, box.Centre).Dot(along);
+        Point3D start = branch.Frame.Origin.Translated(along * (centre - reach));
+        return new ApiMakeCylinder(new Frame3D(start, branch.Frame.ZDirection, branch.Frame.XDirection), branch.Radius, 2 * reach).Shape();
     }
 
     private readonly record struct Extent(Point3D Centre, double Diagonal)
@@ -564,7 +564,7 @@ internal static partial class FilletLimits
         // Into the first face, square to the edge: the edge as the face holds it runs with the face on its left
         Edge held = neighbours.Oriented(faces[0], edge);
         Vector3D t = held.Orientation == Orientation.Reversed ? tangent.Reversed() : tangent;
-        Vector3D inward = n1.Crossed(t);
+        Vector3D inward = n1.Cross(t);
         return inward.Dot(n2) > 1e-9 * inward.Magnitude * n2.Magnitude;
     }
 
@@ -579,7 +579,7 @@ internal static partial class FilletLimits
         Point2D uv = pcurve.Value(t);
         var surface = new FaceSurfaceAdaptor(face);
         surface.D1(uv.X, uv.Y, out _, out Vector3D du, out Vector3D dv);
-        Vector3D normal = du.Crossed(dv);
+        Vector3D normal = du.Cross(dv);
         return face.Orientation == Orientation.Reversed ? normal.Reversed() : normal;
     }
 
@@ -618,7 +618,7 @@ internal static partial class FilletLimits
                         continue;
                     }
                     surface.D1(u, v, out Point3D point, out Vector3D du, out Vector3D dv);
-                    Vector3D normal = du.Crossed(dv);
+                    Vector3D normal = du.Cross(dv);
                     if (normal.Magnitude <= 1e-12)
                     {
                         continue;

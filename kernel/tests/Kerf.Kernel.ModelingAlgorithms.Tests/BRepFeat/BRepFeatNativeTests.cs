@@ -17,7 +17,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -87,7 +87,7 @@ public class BRepFeatNativeTests(ITestOutputHelper output)
 
     private static string P(Point3D p) => Q(p.X) + Q(p.Y) + Q(p.Z);
 
-    private static List<Shape> Map(in Shape theShape, ShapeType theType)
+    private static List<Shape> Map(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -102,23 +102,23 @@ public class BRepFeatNativeTests(ITestOutputHelper output)
     private static string Coarse(in Shape theShape)
     {
         var aLines = new List<string>();
-        foreach (Shape aF in Map(theShape, ShapeType.Face))
+        foreach (Shape aF in Map(theShape, ShapeKind.Face))
         {
             var aProps = new Properties();
             MassPropertiesBuilder.SurfaceProperties(aF, aProps);
-            aLines.Add($"F {Q(aProps.Mass())} {Map(aF, ShapeType.Edge).Count}");
+            aLines.Add($"F {Q(aProps.Mass())} {Map(aF, ShapeKind.Edge).Count}");
         }
-        foreach (Shape anE in Map(theShape, ShapeType.Edge))
+        foreach (Shape anE in Map(theShape, ShapeKind.Edge))
         {
             Exploration.Vertices(ShapeCasts.Edge(anE), out Vertex aV1, out Vertex aV2);
-            string[] anEnds = [aV1.IsNull ? "" : P(Tool.Pnt(aV1)), aV2.IsNull ? "" : P(Tool.Pnt(aV2))];
+            string[] anEnds = [aV1.IsDefault ? "" : P(Tool.Pnt(aV1)), aV2.IsDefault ? "" : P(Tool.Pnt(aV2))];
             if (string.CompareOrdinal(anEnds[1], anEnds[0]) < 0)
             {
                 (anEnds[0], anEnds[1]) = (anEnds[1], anEnds[0]);
             }
             aLines.Add($"E {Q(Tool.Tolerance(ShapeCasts.Edge(anE)))} {anEnds[0]} {anEnds[1]}");
         }
-        foreach (Shape aV in Map(theShape, ShapeType.Vertex))
+        foreach (Shape aV in Map(theShape, ShapeKind.Vertex))
         {
             aLines.Add($"V {P(Tool.Pnt(ShapeCasts.Vertex(aV)))} {Q(Tool.Tolerance(ShapeCasts.Vertex(aV)))}");
         }
@@ -167,11 +167,11 @@ public class BRepFeatNativeTests(ITestOutputHelper output)
             return "0 " + theStatus;
         }
         Shape aRes = theMaker.Shape();
-        if (!aRes.IsNull && !aRes.TShape()!.IsFrozen)
+        if (!aRes.IsDefault && !aRes.TShape()!.IsFrozen)
         {
             throw new InvalidOperationException("the result isn't frozen");
         }
-        var aLine = new StringBuilder("1 " + theStatus + " " + (aRes.IsNull ? "NULL NULL" : Hex(Fnv(Masked(Text(aRes)))) + " " + Coarse(aRes)) + " ");
+        var aLine = new StringBuilder("1 " + theStatus + " " + (aRes.IsDefault ? "NULL NULL" : Hex(Fnv(Masked(Text(aRes)))) + " " + Coarse(aRes)) + " ");
         foreach (Shape aF in theFaces)
         {
             aLine.Append(theMaker.IsDeleted(aF) ? "d " : theMaker.Modified(aF).Count.ToString(CultureInfo.InvariantCulture) + " ");
@@ -240,7 +240,7 @@ public class BRepFeatNativeTests(ITestOutputHelper output)
             Shape aS = anIt.Value();
             anIt.Next();
             Shape aSecond = anIt.Value();
-            List<Shape> aFaces = Map(aS, ShapeType.Face);
+            List<Shape> aFaces = Map(aS, ShapeKind.Face);
             string aPort;
             switch (aHead[0])
             {
@@ -249,7 +249,7 @@ public class BRepFeatNativeTests(ITestOutputHelper output)
                 case "PIPE":
                 {
                     Face aP = ShapeCasts.Face(aSecond);
-                    List<Shape> anEdges = Map(aP, ShapeType.Edge);
+                    List<Shape> anEdges = Map(aP, ShapeKind.Edge);
                     int iF = int.Parse(aLines.Take(i).Last(l => l.StartsWith("INPUT " + aK + " ", StringComparison.Ordinal)).Split(' ')[2].Split('.')[1], CultureInfo.InvariantCulture);
                     Face aSk = ShapeCasts.Face(aFaces[iF]);
                     int iUntil = -1;
@@ -281,7 +281,7 @@ public class BRepFeatNativeTests(ITestOutputHelper output)
                         }),
                         "REVOL" => Run(() =>
                         {
-                            var anAxis = new Axis3D(aC.Translated(new Vector3D(aN.Crossed(aX)) * (2.5 * aSize)), aX);
+                            var anAxis = new Axis3D(aC.Translated(new Vector3D(aN.Cross(aX)) * (2.5 * aSize)), aX);
                             var aM = new MakeRevol(aS, aP, aSk, anAxis, aFuse, isMod);
                             switch (anOp)
                             {
@@ -323,7 +323,7 @@ public class BRepFeatNativeTests(ITestOutputHelper output)
                         if (aM.Status() == FeatureStatus.NoError && !aM.HasErrors)
                         {
                             Shape aShape = aM.Shape();
-                            aRes += " " + (aShape.IsNull ? "NULL NULL" : Hex(Fnv(Masked(Text(aShape)))) + " " + Coarse(aShape));
+                            aRes += " " + (aShape.IsDefault ? "NULL NULL" : Hex(Fnv(Masked(Text(aShape)))) + " " + Coarse(aShape));
                         }
                         return aRes;
                     });
@@ -335,7 +335,7 @@ public class BRepFeatNativeTests(ITestOutputHelper output)
                     {
                         var aG = new Gluer(aSecond, aS);
                         Face aFnew = new();
-                        foreach (Shape aF in Map(aSecond, ShapeType.Face))
+                        foreach (Shape aF in Map(aSecond, ShapeKind.Face))
                         {
                             var aProps = new Properties();
                             MassPropertiesBuilder.SurfaceProperties(aF, aProps);

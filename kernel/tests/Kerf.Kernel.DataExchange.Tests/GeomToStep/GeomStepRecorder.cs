@@ -14,7 +14,7 @@ using Kerf.Topology;
 using System.Globalization;
 using System.Text;
 using Kerf.Kernel.DataExchange.Tests.StepGen;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.DataExchange.Tests.GeomToStep;
 
@@ -138,16 +138,16 @@ internal static class GeomStepRecorder
         }
         else if (theEnt is StepAxis1Placement A1)
         {
-            Try(theLines, thePrefix, "ax1", () => Null(global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeAxis1Placement(A1, F), r => Pnt(r.Ax1().Location) + " " + Dir(r.Ax1().Direction)));
+            Try(theLines, thePrefix, "ax1", () => Null(global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeAxis1Placement(A1, F), r => Pnt(r.Ax1().Origin) + " " + Dir(r.Ax1().Direction)));
         }
         else if (theEnt is StepAxis2Placement3d A2)
         {
             Try(theLines, thePrefix, "ax2", () => Null(global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeAxis2Placement(A2, F),
-                                                       r => Pnt(r.Ax2().Location) + " " + Dir(r.Ax2().Direction) + " " + Dir(r.Ax2().XDirection)));
+                                                       r => Pnt(r.Ax2().Origin) + " " + Dir(r.Ax2().ZDirection) + " " + Dir(r.Ax2().XDirection)));
         }
         else if (theEnt is StepAxis2Placement2d A22)
         {
-            Try(theLines, thePrefix, "ax2d", () => Null(global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeAxisPlacement(A22, F), r => Pnt(r.Ax2d().Location) + " " + Dir(r.Ax2d().Direction)));
+            Try(theLines, thePrefix, "ax2d", () => Null(global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeAxisPlacement(A22, F), r => Pnt(r.Ax2d().Origin) + " " + Dir(r.Ax2d().Direction)));
         }
         else if (theEnt is StepCartesianTransformationOperator3d T3)
         {
@@ -168,7 +168,7 @@ internal static class GeomStepRecorder
         else if (theEnt is StepSuParameters SU)
         {
             Try(theLines, thePrefix, "su", () => Null(global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeAxis2Placement(SU),
-                                                      r => Pnt(r.Ax2().Location) + " " + Dir(r.Ax2().Direction) + " " + Dir(r.Ax2().XDirection)));
+                                                      r => Pnt(r.Ax2().Origin) + " " + Dir(r.Ax2().ZDirection) + " " + Dir(r.Ax2().XDirection)));
         }
 
         if (theEnt is StepCurve C)
@@ -627,7 +627,7 @@ internal static class GeomStepRecorder
         var X = new Context(theProtocol, F, aLines);
         var aSeen = new HashSet<object>(ReferenceEqualityComparer.Instance);
         int aNb = 0;
-        for (var anExp = new Explorer(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             Surface? S = Tool.Surface(ShapeCasts.Face(anExp.Current()), out _);
             if (S is null || !aSeen.Add(S))
@@ -638,7 +638,7 @@ internal static class GeomStepRecorder
             SurfaceMakers("s" + (++aNb).ToString(CultureInfo.InvariantCulture), S, X);
         }
 
-        for (var anExp = new Explorer(theShape, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             var TE = (BrepTEdge)anExp.Current().TShape()!;
             foreach (CurveRepresentation aRep in TE.Curves())

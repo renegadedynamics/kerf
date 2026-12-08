@@ -29,12 +29,12 @@ var slot = new ConstrainedSketch(Plane.XY)
 Result<SketchSolution> solved = slot.Solve();
 if (!solved.TryGetValue(out var solution)) { Console.WriteLine(solved.Error); return; }
 var right = (SketchEllipseArc)solution.Entity("right");
-Console.WriteLine($"1 right centre ({right.Center.X:F6}, {right.Center.Y:F6}), major end ({right.Major.X:F6}, {right.Major.Y:F6}), radii {right.MajorRadius:F6} {right.MinorRadius:F6} (guide: 20, 0; 26, 0; 6, 5)");
+Console.WriteLine($"1 right centre ({right.Center.X:F6}, {right.Center.Y:F6}), major end ({right.MajorAxisEnd.X:F6}, {right.MajorAxisEnd.Y:F6}), radii {right.MajorRadius:F6} {right.MinorRadius:F6} (guide: 20, 0; 26, 0; 6, 5)");
 Point2D topStart = solution.Position("top.start");
-Console.WriteLine($"2 top.start ({topStart.X:F6}, {topStart.Y:F6}) (guide: 20, 5), freedoms {solution.DegreesOfFreedom}, issues {solution.Issues.Length}");
+Console.WriteLine($"2 top.start ({topStart.X:F6}, {topStart.Y:F6}) (guide: 20, 5), freedoms {solution.DegreesOfFreedom}, issues {solution.Diagnostics.Length}");
 Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge)).Value;
 Console.WriteLine($"3 face {face.Area:F3} (guide: 294.248, 20 x 10 + 30 pi); extruded 3: {Extrude(face, 3).Value.Volume:F3} (guide: 882.743)");
-Console.WriteLine($"4 steps {solution.Iterations}, max residual {solution.MaxResidual:G3}");
+Console.WriteLine($"4 steps {solution.Iterations}, max residual {solution.MaximumResidual:G3}");
 
 // An ellipse (a = 10, b = 4) at (20, 0), its major axis at 30° to a fixed line, and a line from that line's start
 // tangent to it, ending at a point on it

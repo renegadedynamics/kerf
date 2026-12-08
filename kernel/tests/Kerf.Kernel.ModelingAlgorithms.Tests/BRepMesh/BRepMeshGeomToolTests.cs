@@ -256,7 +256,7 @@ public class BRepMeshGeomToolTests
         var aParams = new ToolParameters { Deflection = 0.05, Angle = 0.3, DeflectionInterior = 0.2 };
         double aSum = 0.0;
         int aNb = 0;
-        for (var anExp = new Explorer(aFace, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aFace, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             EdgeData aDEdge = new(ShapeCasts.Edge(anExp.Current()));
             Deflection.ComputeDeflection(aDEdge, 10.0, aParams);

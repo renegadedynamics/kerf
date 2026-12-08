@@ -55,7 +55,7 @@ internal struct EnvelopeCircle
             return MakeEnvelope(order, c, dc, d2c, d3c, r, dr, d2r, d3r, u1, du1, d2u1, u2, du2, d2u2, reference, out circle);
         }
 
-        Vector3D across = u1.Crossed(u2);
+        Vector3D across = u1.Cross(u2);
         double norm = across.Magnitude;
         if (norm < 1.0e-9)
         {
@@ -66,11 +66,11 @@ internal struct EnvelopeCircle
         Vector3D t = inv * across, t1 = new(), t2 = new();
         if (order >= 1)
         {
-            Vector3D across1 = du1.Crossed(u2) + u1.Crossed(du2);
+            Vector3D across1 = du1.Cross(u2) + u1.Cross(du2);
             t1 = ConstRad.UnitNormalD1(t, inv, across1);
             if (order >= 2)
             {
-                t2 = ConstRad.UnitNormalD2(t, inv, across1, across1, d2u1.Crossed(u2) + 2 * du1.Crossed(du2) + u1.Crossed(d2u2));
+                t2 = ConstRad.UnitNormalD2(t, inv, across1, across1, d2u1.Cross(u2) + 2 * du1.Cross(du2) + u1.Cross(d2u2));
             }
         }
 
@@ -83,7 +83,7 @@ internal struct EnvelopeCircle
                                      in Vector3D du2, in Vector3D d2u2, in Vector3D reference, out EnvelopeCircle circle)
     {
         circle = default;
-        double g = dc.SquareMagnitude;
+        double g = dc.MagnitudeSquared;
         if (g <= 0.0)
         {
             return false;
@@ -128,7 +128,7 @@ internal struct EnvelopeCircle
             return true;
         }
 
-        double g2 = 2 * (d2c.SquareMagnitude + dc.Dot(d3c));
+        double g2 = 2 * (d2c.MagnitudeSquared + dc.Dot(d3c));
         double m2 = (r3 - 2 * m1 * g1 - m * g2) / g;
         double t2 = (2 * r2 * r2 + 2 * r1 * r3 - 2 * t1 * g1 - t * g2) / g;
         double s2 = -t2 / (2 * s) - s1 * s1 / s;
@@ -163,14 +163,14 @@ internal struct EnvelopeCircle
     /// </summary>
     public readonly double LeastAdvance(in Point3D c, in Vector3D dc, in Vector3D d2c, double r, double dr, double d2r)
     {
-        double g = dc.SquareMagnitude;
+        double g = dc.MagnitudeSquared;
         if (dr * dr <= 1.0e-18 * g && Math.Abs(r * d2r) <= 1.0e-18 * g)
         {
             return 1.0;
         }
 
         double level = g - dr * dr - r * d2r;
-        Vector3D across = Plane.Crossed(N1);
+        Vector3D across = Plane.Cross(N1);
         double angle = Angle(), least = double.MaxValue;
         for (int i = 0; i <= 8; i++)
         {
@@ -188,7 +188,7 @@ internal struct EnvelopeCircle
     /// </summary>
     public static double Advance(in Point3D c, in Vector3D dc, in Vector3D d2c, double r, double dr, double d2r, in Point3D x)
     {
-        double g = dc.SquareMagnitude;
+        double g = dc.MagnitudeSquared;
         return (g - dr * dr - r * d2r - new Vector3D(c, x).Dot(d2c)) / g;
     }
 
@@ -196,7 +196,7 @@ internal struct EnvelopeCircle
     public readonly Point3D ArcPoint(double share)
     {
         double at = Angle() * share;
-        return Centre.Translated(Radius * (Math.Cos(at) * N1 + Math.Sin(at) * Plane.Crossed(N1)));
+        return Centre.Translated(Radius * (Math.Cos(at) * N1 + Math.Sin(at) * Plane.Cross(N1)));
     }
 
     /// <summary>The middle of the arc between the contacts; false where they're opposite or the circle is a point.</summary>
@@ -221,7 +221,7 @@ internal struct EnvelopeCircle
     public readonly double Angle()
     {
         double cosa = Math.Clamp(N1.Dot(N2), -1.0, 1.0);
-        double sina = Plane.Dot(N1.Crossed(N2));
+        double sina = Plane.Dot(N1.Cross(N2));
         double angle = Math.Acos(cosa);
         if (sina < 0.0)
         {
@@ -258,7 +258,7 @@ internal readonly struct EnvelopeEnd(in EnvelopeCircle circle, in Point3D ball, 
     public bool Across(out Vector3D across)
     {
         Vector3D u1 = new(_ball, Circle.Centre.Translated(Circle.Radius * Circle.N1)), u2 = new(_ball, Circle.Centre.Translated(Circle.Radius * Circle.N2));
-        across = u1.Crossed(u2);
+        across = u1.Cross(u2);
         double norm = across.Magnitude;
         if (norm < 1.0e-9 * _r * _r)
         {

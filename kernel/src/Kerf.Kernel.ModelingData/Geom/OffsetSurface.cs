@@ -25,7 +25,7 @@ namespace Kerf.Geometry;
 /// evaluation uses higher derivatives of the normal and the osculating surfaces built at construction, or
 /// retries closer to the center of the parameter space; it throws if that fails.</para>
 /// <para>When the offset of a plane, cylinder, cone, sphere or torus is again such a surface
-/// (<see cref="Surface"/>), it is attached as the evaluation representation and evaluates the offset surface.
+/// (<see cref="EquivalentSurface"/>), it is attached as the evaluation representation and evaluates the offset surface.
 /// <see cref="BasisSurface"/> returns the stored basis surface frozen, as OCCT returns its handle; this surface's
 /// internal mutators then copy it before changing it.</para>
 /// </remarks>
@@ -178,8 +178,8 @@ public sealed class OffsetSurface : Surface
             double uIsoPar = (uf + ul) / 2.0, vIsoPar = (vf + vl) / 2.0;
             bool isUG1, isVG1;
 
-            Curve3D curv1 = curve is null ? checkingSurf.UIso(uIsoPar) : curve;
-            Curve3D curv2 = checkingSurf.VIso(vIsoPar);
+            Curve3D curv1 = curve is null ? checkingSurf.UIsoCurve(uIsoPar) : curve;
+            Curve3D curv2 = checkingSurf.VIsoCurve(vIsoPar);
             isUG1 = curv1 is not BSplineCurve3D;
             isVG1 = curv2 is not BSplineCurve3D;
 
@@ -217,7 +217,7 @@ public sealed class OffsetSurface : Surface
             _basisSurf = checkingSurf;
         }
 
-        Surface? surfaceRep = Surface();
+        Surface? surfaceRep = EquivalentSurface();
         SetEvalRepresentation(MakeFullSurfaceRep(surfaceRep));
 
         if (checkingSurf is BSplineSurface || checkingSurf is BezierSurface)
@@ -237,7 +237,7 @@ public sealed class OffsetSurface : Surface
         CheckMutable();
         ClearEvalRepresentation();
         _offsetValue = d;
-        SetEvalRepresentation(MakeFullSurfaceRep(Surface()));
+        SetEvalRepresentation(MakeFullSurfaceRep(EquivalentSurface()));
     }
 
     /// <summary>The offset value.</summary>
@@ -519,7 +519,7 @@ public sealed class OffsetSurface : Surface
     /// B-spline approximation (degree at most 14, 100 segments, tolerance Precision::Approximation()).
     /// </summary>
     /// <exception cref="ConstructionErrorException">The approximation fails.</exception>
-    public sealed override Curve3D UIso(double u)
+    public sealed override Curve3D UIsoCurve(double u)
     {
         Surface? equivSurface = DirectRepSurface(this);
         if (equivSurface is null)
@@ -527,11 +527,11 @@ public sealed class OffsetSurface : Surface
             SurfaceAdaptor gAsurf = new SurfaceAdaptor(_basisSurf);
             if (gAsurf.GetType() == SurfaceKind.SurfaceOfExtrusion)
             {
-                Curve3D l = _basisSurf.UIso(u);
+                Curve3D l = _basisSurf.UIsoCurve(u);
 
                 _basisSurf.D1(u, 0.0, out Point3D p, out Vector3D d1U, out Vector3D d1V);
-                Vector3D dir = d1U.Crossed(d1V);
-                if (dir.SquareMagnitude < Constants.Resolution())
+                Vector3D dir = d1U.Cross(d1V);
+                if (dir.MagnitudeSquared < Constants.Resolution())
                 {
                     return l;
                 }
@@ -565,7 +565,7 @@ public sealed class OffsetSurface : Surface
             BSplineCurve3D c = new BSplineCurve3D(poles, knots, mults, approx.Degree());
             return c;
         }
-        return equivSurface.UIso(u);
+        return equivSurface.UIsoCurve(u);
     }
 
     /// <summary>
@@ -573,7 +573,7 @@ public sealed class OffsetSurface : Surface
     /// segments, tolerance Precision::Approximation()).
     /// </summary>
     /// <exception cref="ConstructionErrorException">The approximation fails.</exception>
-    public sealed override Curve3D VIso(double v)
+    public sealed override Curve3D VIsoCurve(double v)
     {
         Surface? equivSurface = DirectRepSurface(this);
         if (equivSurface is null)
@@ -600,7 +600,7 @@ public sealed class OffsetSurface : Surface
             BSplineCurve3D c = new BSplineCurve3D(poles, knots, mults, approx.Degree());
             return c;
         }
-        return equivSurface.VIso(v);
+        return equivSurface.VIsoCurve(v);
     }
 
     /// <summary>True if the basis surface is C(N + 1) in U.</summary>
@@ -760,7 +760,7 @@ public sealed class OffsetSurface : Surface
     /// and for an offset of a plane, cylinder, cone, sphere or (non-self-intersecting) torus, trimmed or not,
     /// the surface of that kind at the offset; null otherwise (or when the result degenerates).
     /// </summary>
-    public Surface? Surface()
+    public Surface? EquivalentSurface()
     {
         // Returns an equivalent non-offset surface if it exists for this offset surface.
         if (_offsetValue == 0.0)
@@ -795,15 +795,15 @@ public sealed class OffsetSurface : Surface
         {
             PlaneSurface p = (PlaneSurface)Base;
             // The UV normal changes sign when one in-plane axis is reversed (from upstream 71658f6c8f; decision 1811)
-            Vector3D t = new Vector3D(p.Position.Direction);
-            t *= p.Position.IsDirect ? _offsetValue : -_offsetValue;
+            Vector3D t = new Vector3D(p.CoordinateSystem.ZDirection);
+            t *= p.CoordinateSystem.IsRightHanded ? _offsetValue : -_offsetValue;
             result = (PlaneSurface)p.Translated(t);
         }
         else if (theType == typeof(CylindricalSurface))
         {
             CylindricalSurface c = (CylindricalSurface)Base;
-            CoordinateSystem Axis = c.Position;
-            double sign = Axis.IsDirect ? 1.0 : -1.0;
+            CoordinateSystem Axis = c.CoordinateSystem;
+            double sign = Axis.IsRightHanded ? 1.0 : -1.0;
             double Radius = c.Radius + sign * _offsetValue;
             if (Radius >= tol)
             {
@@ -820,16 +820,16 @@ public sealed class OffsetSurface : Surface
         else if (theType == typeof(ConicalSurface))
         {
             ConicalSurface c = (ConicalSurface)Base;
-            CoordinateSystem anAxis = c.Position;
-            double sign = anAxis.IsDirect ? 1.0 : -1.0;
+            CoordinateSystem anAxis = c.CoordinateSystem;
+            double sign = anAxis.IsRightHanded ? 1.0 : -1.0;
             double alpha = c.SemiAngle;
             double cos = Math.Cos(alpha);
             double sin = Math.Sin(alpha);
-            double aRadius = c.RefRadius + sign * _offsetValue * cos;
+            double aRadius = c.ReferenceRadius + sign * _offsetValue * cos;
             if (aRadius >= 0.0)
             {
                 // Translate apex along axis by offset component.
-                Vector3D z = new Vector3D(anAxis.Direction);
+                Vector3D z = new Vector3D(anAxis.ZDirection);
                 z *= -sign * _offsetValue * sin;
                 anAxis = anAxis.Translated(z);
                 result = new ConicalSurface(anAxis, alpha, aRadius);
@@ -839,8 +839,8 @@ public sealed class OffsetSurface : Surface
         else if (theType == typeof(SphericalSurface))
         {
             SphericalSurface s = (SphericalSurface)Base;
-            CoordinateSystem axis = s.Position;
-            double sign = axis.IsDirect ? 1.0 : -1.0;
+            CoordinateSystem axis = s.CoordinateSystem;
+            double sign = axis.IsRightHanded ? 1.0 : -1.0;
             double radius = s.Radius + sign * _offsetValue;
             if (radius >= tol)
             {
@@ -859,8 +859,8 @@ public sealed class OffsetSurface : Surface
         {
             ToroidalSurface s = (ToroidalSurface)Base;
             double majorRadius = s.MajorRadius;
-            CoordinateSystem axis = s.Position;
-            double sign = axis.IsDirect ? 1.0 : -1.0;
+            CoordinateSystem axis = s.CoordinateSystem;
+            double sign = axis.IsRightHanded ? 1.0 : -1.0;
             double minorRadius = s.MinorRadius + sign * _offsetValue;
             // Only handle non-self-intersecting torus (MinorRadius <= MajorRadius).
             if (minorRadius >= tol && minorRadius <= majorRadius)
@@ -913,10 +913,10 @@ public sealed class OffsetSurface : Surface
     // Non-mutating twins (Kerf)
 
     /// <summary>A copy with the offset value D.</summary>
-    public OffsetSurface WithOffsetValue(double d)
+    public OffsetSurface WithOffset(double offset)
     {
         OffsetSurface copy = (OffsetSurface)Copy();
-        copy.SetOffsetValue(d);
+        copy.SetOffsetValue(offset);
         return copy;
     }
 

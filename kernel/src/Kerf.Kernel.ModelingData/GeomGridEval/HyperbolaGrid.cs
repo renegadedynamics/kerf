@@ -35,7 +35,7 @@ internal sealed class HyperbolaGrid : GeomGridEvalGrid.ICurveEvaluator
         NCollection_Array1<Point3D> result = new(1, nb);
 
         Hyperbola3D hypr = _geom.Hyperbola;
-        Point3D center = hypr.Location;
+        Point3D center = hypr.Origin;
         Direction3D xDir = hypr.XAxis.Direction;
         Direction3D yDir = hypr.YAxis.Direction;
         double majR = hypr.MajorRadius;
@@ -78,7 +78,7 @@ internal sealed class HyperbolaGrid : GeomGridEvalGrid.ICurveEvaluator
         NCollection_Array1<Curve3D.ResD1> result = new(1, nb);
 
         Hyperbola3D hypr = _geom.Hyperbola;
-        Point3D center = hypr.Location;
+        Point3D center = hypr.Origin;
         Direction3D xDir = hypr.XAxis.Direction;
         Direction3D yDir = hypr.YAxis.Direction;
         double majR = hypr.MajorRadius;
@@ -127,7 +127,7 @@ internal sealed class HyperbolaGrid : GeomGridEvalGrid.ICurveEvaluator
         NCollection_Array1<Curve3D.ResD2> result = new(1, nb);
 
         Hyperbola3D hypr = _geom.Hyperbola;
-        Point3D center = hypr.Location;
+        Point3D center = hypr.Origin;
         Direction3D xDir = hypr.XAxis.Direction;
         Direction3D yDir = hypr.YAxis.Direction;
         double majR = hypr.MajorRadius;
@@ -180,7 +180,7 @@ internal sealed class HyperbolaGrid : GeomGridEvalGrid.ICurveEvaluator
         NCollection_Array1<Curve3D.ResD3> result = new(1, nb);
 
         Hyperbola3D hypr = _geom.Hyperbola;
-        Point3D center = hypr.Location;
+        Point3D center = hypr.Origin;
         Direction3D xDir = hypr.XAxis.Direction;
         Direction3D yDir = hypr.YAxis.Direction;
         double majR = hypr.MajorRadius;

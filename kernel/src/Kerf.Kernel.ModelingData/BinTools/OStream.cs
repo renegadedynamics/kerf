@@ -77,7 +77,7 @@ internal sealed class OStream
     }
 
     /// <summary>Writes the identifier of a shape's type and orientation.</summary>
-    public void WriteShape(ShapeType type, Orientation orientation)
+    public void WriteShape(ShapeKind type, Orientation orientation)
     {
         // taking into account that orientation <= 3 and type <= 8
         byte aType = (byte)((byte)ObjectType.ObjectType_EndShape + 1
@@ -176,7 +176,7 @@ internal sealed class OStream
     public static OStream operator <<(OStream os, in Transform3D value)
     {
         Xyz tr = value.TranslationXyz();
-        Matrix3x3 mat = value.VectorialPart;
+        Matrix3x3 mat = value.LinearPart;
         Span<byte> buf = os._buf;
         BinaryPrimitives.WriteDoubleLittleEndian(buf, mat[1, 1]);
         BinaryPrimitives.WriteDoubleLittleEndian(buf[8..], mat[1, 2]);

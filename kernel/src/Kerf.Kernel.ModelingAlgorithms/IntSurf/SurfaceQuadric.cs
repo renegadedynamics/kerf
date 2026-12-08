@@ -44,41 +44,41 @@ internal partial struct SurfaceQuadric : IEquatable<SurfaceQuadric>
 
     public SurfaceQuadric(in Plane3D p)
     {
-        _ax3 = p.Position;
+        _ax3 = p.CoordinateSystem;
         _lin = new Line3D();
         _typ = global::Kerf.Geometry.SurfaceKind.Plane;
-        _ax3direc = _ax3.IsDirect;
+        _ax3direc = _ax3.IsRightHanded;
         p.Coefficients(out _prm1, out _prm2, out _prm3, out _prm4);
     }
 
     public SurfaceQuadric(in Cylinder3D c)
     {
-        _ax3 = c.Position;
+        _ax3 = c.CoordinateSystem;
         _lin = new Line3D(_ax3.Axis);
         _typ = global::Kerf.Geometry.SurfaceKind.Cylinder;
         _prm2 = _prm3 = _prm4 = 0.0;
-        _ax3direc = _ax3.IsDirect;
+        _ax3direc = _ax3.IsRightHanded;
         _prm1 = c.Radius;
     }
 
     public SurfaceQuadric(in Sphere3D s)
     {
-        _ax3 = s.Position;
+        _ax3 = s.CoordinateSystem;
         _lin = new Line3D(_ax3.Axis);
         _typ = global::Kerf.Geometry.SurfaceKind.Sphere;
         _prm2 = _prm3 = _prm4 = 0.0;
-        _ax3direc = _ax3.IsDirect;
+        _ax3direc = _ax3.IsRightHanded;
         _prm1 = s.Radius;
     }
 
     public SurfaceQuadric(in Cone3D c)
     {
-        _ax3 = c.Position;
+        _ax3 = c.CoordinateSystem;
         _lin = new Line3D();
         _typ = global::Kerf.Geometry.SurfaceKind.Cone;
-        _ax3direc = _ax3.IsDirect;
-        _lin = _lin.WithPosition(_ax3.Axis);
-        _prm1 = c.RefRadius;
+        _ax3direc = _ax3.IsRightHanded;
+        _lin = _lin.WithAxis(_ax3.Axis);
+        _prm1 = c.ReferenceRadius;
         _prm2 = c.SemiAngle;
         _prm3 = Math.Cos(_prm2);
         _prm4 = 0.0;
@@ -86,11 +86,11 @@ internal partial struct SurfaceQuadric : IEquatable<SurfaceQuadric>
 
     public SurfaceQuadric(in Torus3D t)
     {
-        _ax3 = t.Position;
+        _ax3 = t.CoordinateSystem;
         _lin = new Line3D();
         _typ = global::Kerf.Geometry.SurfaceKind.Torus;
-        _ax3direc = _ax3.IsDirect;
-        _lin = _lin.WithPosition(_ax3.Axis);
+        _ax3direc = _ax3.IsRightHanded;
+        _lin = _lin.WithAxis(_ax3.Axis);
         _prm1 = t.MajorRadius;
         _prm2 = t.MinorRadius;
         _prm3 = 0.0;
@@ -102,17 +102,17 @@ internal partial struct SurfaceQuadric : IEquatable<SurfaceQuadric>
     internal void SetValue(in Plane3D p)
     {
         _typ = global::Kerf.Geometry.SurfaceKind.Plane;
-        _ax3 = p.Position;
-        _ax3direc = _ax3.IsDirect;
+        _ax3 = p.CoordinateSystem;
+        _ax3direc = _ax3.IsRightHanded;
         p.Coefficients(out _prm1, out _prm2, out _prm3, out _prm4);
     }
 
     internal void SetValue(in Cylinder3D c)
     {
         _typ = global::Kerf.Geometry.SurfaceKind.Cylinder;
-        _ax3 = c.Position;
-        _ax3direc = _ax3.IsDirect;
-        _lin = _lin.WithPosition(_ax3.Axis);
+        _ax3 = c.CoordinateSystem;
+        _ax3direc = _ax3.IsRightHanded;
+        _lin = _lin.WithAxis(_ax3.Axis);
         _prm1 = c.Radius;
         _prm2 = _prm3 = _prm4 = 0.0;
     }
@@ -120,9 +120,9 @@ internal partial struct SurfaceQuadric : IEquatable<SurfaceQuadric>
     internal void SetValue(in Sphere3D s)
     {
         _typ = global::Kerf.Geometry.SurfaceKind.Sphere;
-        _ax3 = s.Position;
-        _ax3direc = _ax3.IsDirect;
-        _lin = _lin.WithPosition(_ax3.Axis);
+        _ax3 = s.CoordinateSystem;
+        _ax3direc = _ax3.IsRightHanded;
+        _lin = _lin.WithAxis(_ax3.Axis);
         _prm1 = s.Radius;
         _prm2 = _prm3 = _prm4 = 0.0;
     }
@@ -130,10 +130,10 @@ internal partial struct SurfaceQuadric : IEquatable<SurfaceQuadric>
     internal void SetValue(in Cone3D c)
     {
         _typ = global::Kerf.Geometry.SurfaceKind.Cone;
-        _ax3 = c.Position;
-        _ax3direc = _ax3.IsDirect;
-        _lin = _lin.WithPosition(_ax3.Axis);
-        _prm1 = c.RefRadius;
+        _ax3 = c.CoordinateSystem;
+        _ax3direc = _ax3.IsRightHanded;
+        _lin = _lin.WithAxis(_ax3.Axis);
+        _prm1 = c.ReferenceRadius;
         _prm2 = c.SemiAngle;
         _prm3 = Math.Cos(_prm2);
         _prm4 = 0.0;
@@ -142,9 +142,9 @@ internal partial struct SurfaceQuadric : IEquatable<SurfaceQuadric>
     internal void SetValue(in Torus3D t)
     {
         _typ = global::Kerf.Geometry.SurfaceKind.Torus;
-        _ax3 = t.Position;
-        _ax3direc = _ax3.IsDirect;
-        _lin = _lin.WithPosition(_ax3.Axis);
+        _ax3 = t.CoordinateSystem;
+        _ax3direc = _ax3.IsRightHanded;
+        _lin = _lin.WithAxis(_ax3.Axis);
         _prm1 = t.MajorRadius;
         _prm2 = t.MinorRadius;
         _prm3 = 0.0;
@@ -166,7 +166,7 @@ internal partial struct SurfaceQuadric : IEquatable<SurfaceQuadric>
             case global::Kerf.Geometry.SurfaceKind.Cylinder: // cylindre
                 return (_lin.DistanceTo(p) - _prm1);
             case global::Kerf.Geometry.SurfaceKind.Sphere: // sphere
-                return (_lin.Location.DistanceTo(p) - _prm1);
+                return (_lin.Origin.DistanceTo(p) - _prm1);
             case global::Kerf.Geometry.SurfaceKind.Cone: // cone
             {
                 double dist = _lin.DistanceTo(p);
@@ -201,7 +201,7 @@ internal partial struct SurfaceQuadric : IEquatable<SurfaceQuadric>
                 break;
             case global::Kerf.Geometry.SurfaceKind.Cylinder: // cylindre
             {
-                Xyz PP = _lin.Location.XYZ();
+                Xyz PP = _lin.Origin.XYZ();
                 PP.Add(global::Kerf.Engine.Geometry.ElCLib.Parameter(_lin, p) * _lin.Direction.XYZ());
                 grad = grad.WithXYZ(p.XYZ() - PP);
                 double n = grad.Magnitude;
@@ -218,7 +218,7 @@ internal partial struct SurfaceQuadric : IEquatable<SurfaceQuadric>
             case global::Kerf.Geometry.SurfaceKind.Sphere: // sphere
             {
                 Xyz PP = p.XYZ();
-                grad = grad.WithXYZ((PP - _lin.Location.XYZ()));
+                grad = grad.WithXYZ((PP - _lin.Origin.XYZ()));
                 double n = grad.Magnitude;
                 if (n > 1e-14)
                 {
@@ -235,7 +235,7 @@ internal partial struct SurfaceQuadric : IEquatable<SurfaceQuadric>
                 global::Kerf.Engine.Geometry.ElSLib.ConeParameters(_ax3, _prm1, _prm2, p, out double u, out double v);
                 Point3D pp = global::Kerf.Engine.Geometry.ElSLib.ConeValue(u, v, _ax3, _prm1, _prm2);
                 global::Kerf.Engine.Geometry.ElSLib.ConeD1(u, v, _ax3, _prm1, _prm2, out pp, out Vector3D d1u, out Vector3D d1v);
-                grad = d1u.Crossed(d1v);
+                grad = d1u.Cross(d1v);
                 if (!_ax3direc)
                 {
                     grad = grad.Reversed();
@@ -290,7 +290,7 @@ internal partial struct SurfaceQuadric : IEquatable<SurfaceQuadric>
             case global::Kerf.Geometry.SurfaceKind.Cylinder:
             {
                 Dist = _lin.DistanceTo(p) - _prm1;
-                Xyz PP = _lin.Location.XYZ();
+                Xyz PP = _lin.Origin.XYZ();
                 PP.Add(global::Kerf.Engine.Geometry.ElCLib.Parameter(_lin, p) * _lin.Direction.XYZ());
                 grad = grad.WithXYZ((p.XYZ() - PP));
                 double n = grad.Magnitude;
@@ -306,9 +306,9 @@ internal partial struct SurfaceQuadric : IEquatable<SurfaceQuadric>
             break;
             case global::Kerf.Geometry.SurfaceKind.Sphere:
             {
-                Dist = _lin.Location.DistanceTo(p) - _prm1;
+                Dist = _lin.Origin.DistanceTo(p) - _prm1;
                 Xyz PP = p.XYZ();
-                grad = grad.WithXYZ((PP - _lin.Location.XYZ()));
+                grad = grad.WithXYZ((PP - _lin.Origin.XYZ()));
                 double n = grad.Magnitude;
                 if (n > 1e-14)
                 {
@@ -328,7 +328,7 @@ internal partial struct SurfaceQuadric : IEquatable<SurfaceQuadric>
                 double distp = _lin.DistanceTo(pp);
                 dist = (dist - distp) / _prm3;
                 Dist = dist;
-                grad = d1u.Crossed(d1v);
+                grad = d1u.Cross(d1v);
                 if (!_ax3direc)
                 {
                     grad = grad.Reversed();
@@ -461,11 +461,11 @@ internal partial struct SurfaceQuadric : IEquatable<SurfaceQuadric>
             case global::Kerf.Geometry.SurfaceKind.Plane:
                 if (_ax3direc)
                 {
-                    return new Vector3D(_ax3.Direction);
+                    return new Vector3D(_ax3.ZDirection);
                 }
                 else
                 {
-                    return new Vector3D(_ax3.Direction.Reversed());
+                    return new Vector3D(_ax3.ZDirection.Reversed());
                 }
             case global::Kerf.Geometry.SurfaceKind.Cylinder:
                 return Normale(Value(u, V));
@@ -479,7 +479,7 @@ internal partial struct SurfaceQuadric : IEquatable<SurfaceQuadric>
                     Vector3D vn = new(0.0, 0.0, 0.0);
                     return (vn);
                 }
-                return (d1u.Crossed(d1v));
+                return (d1u.Cross(d1v));
             }
             case global::Kerf.Geometry.SurfaceKind.Torus:
                 return Normale(Value(u, V));
@@ -525,21 +525,21 @@ internal partial struct SurfaceQuadric : IEquatable<SurfaceQuadric>
             case global::Kerf.Geometry.SurfaceKind.Plane:
                 if (_ax3direc)
                 {
-                    return new Vector3D(_ax3.Direction);
+                    return new Vector3D(_ax3.ZDirection);
                 }
                 else
                 {
-                    return new Vector3D(_ax3.Direction.Reversed());
+                    return new Vector3D(_ax3.ZDirection.Reversed());
                 }
             case global::Kerf.Geometry.SurfaceKind.Cylinder:
             {
                 if (_ax3direc)
                 {
-                    return new Vector3D(_lin.Normal(p).Direction);
+                    return new Vector3D(_lin.PerpendicularThrough(p).Direction);
                 }
                 else
                 {
-                    Direction3D D = _lin.Normal(p).Direction;
+                    Direction3D D = _lin.PerpendicularThrough(p).Direction;
                     D = D.Reversed();
                     return new Vector3D(D);
                 }
@@ -548,12 +548,12 @@ internal partial struct SurfaceQuadric : IEquatable<SurfaceQuadric>
             {
                 if (_ax3direc)
                 {
-                    Vector3D ax3P = new(_ax3.Location, p);
+                    Vector3D ax3P = new(_ax3.Origin, p);
                     return new Vector3D(new Direction3D(ax3P));
                 }
                 else
                 {
-                    Vector3D pax3 = new(p, _ax3.Location);
+                    Vector3D pax3 = new(p, _ax3.Origin);
                     return new Vector3D(new Direction3D(pax3));
                 }
             }
@@ -565,7 +565,7 @@ internal partial struct SurfaceQuadric : IEquatable<SurfaceQuadric>
             case global::Kerf.Geometry.SurfaceKind.Torus:
             {
                 TorusPoint(p, out Point3D pt, out Vector3D oz);
-                if (pt.SquareDistanceTo(p) < 1e-14)
+                if (pt.DistanceSquaredTo(p) < 1e-14)
                 {
                     return new Vector3D(new Direction3D(oz));
                 }
@@ -589,18 +589,18 @@ internal partial struct SurfaceQuadric : IEquatable<SurfaceQuadric>
         Point3D o, pp;
         pt = new Point3D();
         //
-        o = _ax3.Location;
-        oz = new Vector3D(_ax3.Direction);
-        pp = p.Translated(oz.Multiplied(-(new Vector3D(o, p).Dot(new Vector3D(_ax3.Direction)))));
+        o = _ax3.Origin;
+        oz = new Vector3D(_ax3.ZDirection);
+        pp = p.Translated(oz.Multiplied(-(new Vector3D(o, p).Dot(new Vector3D(_ax3.ZDirection)))));
         //
-        Direction3D doPp = (o.SquareDistanceTo(pp) < 1e-14) ? _ax3.XDirection : new Direction3D(new Vector3D(o, pp));
+        Direction3D doPp = (o.DistanceSquaredTo(pp) < 1e-14) ? _ax3.XDirection : new Direction3D(new Vector3D(o, pp));
         pt = pt.WithXYZ(o.XYZ() + doPp.XYZ() * _prm1);
     }
 
     private static bool HasMagnitudeForNormalization(in Vector3D vector)
     {
         double resolution = Constants.Resolution();
-        return vector.SquareMagnitude > resolution * resolution;
+        return vector.MagnitudeSquared > resolution * resolution;
     }
 
     public readonly bool Equals(SurfaceQuadric other)

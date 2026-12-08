@@ -20,7 +20,7 @@ public class CurvesLeftOutTests
     // A tail starting exactly on one of the frame's corners, which joins the frame's chain into one open wire
     private static Curve CornerTail => new Line(P(40, 20), P(50, 30));
 
-    private static Curve Square => new Pos(100, 0) * new Polyline([P(0, 0), P(10, 0), P(10, 10), P(0, 10)], close: true);
+    private static Curve Square => new Translation(100, 0) * new Polyline([P(0, 0), P(10, 0), P(10, 10), P(0, 10)], close: true);
 
     private static Shape[] FrameEdges => [.. Frame.Edges().Select(e => (Shape)e)];
 
@@ -265,7 +265,7 @@ public class CurvesLeftOutTests
         Assert.Equal(old.NormalAt(), face.NormalAt());
         Assert.Equal(old.Edges().Count, face.Edges().Count);
         // Where the curves' ends are separate vertices, the face is built of new edges each time: the same geometry
-        Assert.All(face.Edges(), e => Assert.Contains(old.Edges(), o => o.IsSame(e) || o.GeomEqual(e)));
+        Assert.All(face.Edges(), e => Assert.Contains(old.Edges(), o => o.IsSame(e) || o.IsGeometricallyEqual(e)));
     }
 
     [Fact]

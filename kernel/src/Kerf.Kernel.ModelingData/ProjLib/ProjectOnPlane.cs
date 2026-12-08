@@ -51,10 +51,10 @@ internal class ProjectOnPlane : CurveAdaptorBase
 
         Point3D point = aCurvePtr.Value(u);
 
-        Vector3D po = new(point, pl.Location);
+        Vector3D po = new(point, pl.Origin);
 
-        double alpha = po * new Vector3D(pl.Direction);
-        alpha /= d * pl.Direction;
+        double alpha = po * new Vector3D(pl.ZDirection);
+        alpha /= d * pl.ZDirection;
         point = point.WithXYZ(point.XYZ() + alpha * d.XYZ());
 
         return point;
@@ -68,7 +68,7 @@ internal class ProjectOnPlane : CurveAdaptorBase
 
         Vector3D vector = aCurvePtr.DN(u, derivativeRequest);
 
-        Direction3D z = pl.Direction;
+        Direction3D z = pl.ZDirection;
 
         double alpha = vector * new Vector3D(z);
         alpha /= d * z;
@@ -83,12 +83,12 @@ internal class ProjectOnPlane : CurveAdaptorBase
         Point3D point;
         Vector3D vector;
 
-        Direction3D z = pl.Direction;
+        Direction3D z = pl.ZDirection;
 
         aCurvePtr.D1(u, out point, out vector);
 
         // evaluate the point as in `OnPlane_Value`
-        Vector3D po = new(point, pl.Location);
+        Vector3D po = new(point, pl.Origin);
         alpha = po * new Vector3D(z);
         alpha /= d * z;
         p = new Point3D();
@@ -122,12 +122,12 @@ internal class ProjectOnPlane : CurveAdaptorBase
         Point3D point;
         Vector3D vector1, vector2;
 
-        Direction3D z = pl.Direction;
+        Direction3D z = pl.ZDirection;
 
         aCurvePtr.D2(u, out point, out vector1, out vector2);
 
         // evaluate the point as in `OnPlane_Value`
-        Vector3D po = new(point, pl.Location);
+        Vector3D po = new(point, pl.Origin);
         alpha = po * new Vector3D(z);
         alpha /= d * z;
         p = new Point3D();
@@ -167,12 +167,12 @@ internal class ProjectOnPlane : CurveAdaptorBase
         Point3D point;
         Vector3D vector1, vector2, vector3;
 
-        Direction3D z = pl.Direction;
+        Direction3D z = pl.ZDirection;
 
         aCurvePtr.D3(u, out point, out vector1, out vector2, out vector3);
 
         // evaluate the point as in `OnPlane_Value`
-        Vector3D po = new(point, pl.Location);
+        Vector3D po = new(point, pl.Origin);
         alpha = po * new Vector3D(z);
         alpha /= d * z;
         p = new Point3D();
@@ -382,7 +382,7 @@ internal class ProjectOnPlane : CurveAdaptorBase
     public ProjectOnPlane(in CoordinateSystem pl)
     {
         _plane = pl;
-        _direction = pl.Direction;
+        _direction = pl.ZDirection;
         _keepParam = false;
         _firstPar = 0.0;
         _lastPar = 0.0;
@@ -436,10 +436,10 @@ internal class ProjectOnPlane : CurveAdaptorBase
 
     private static Point3D ProjectPnt(in CoordinateSystem thePlane, in Direction3D theDir, in Point3D point)
     {
-        Vector3D po = new(point, thePlane.Location);
+        Vector3D po = new(point, thePlane.Origin);
 
-        double alpha = po * new Vector3D(thePlane.Direction);
-        alpha /= theDir * thePlane.Direction;
+        double alpha = po * new Vector3D(thePlane.ZDirection);
+        alpha /= theDir * thePlane.ZDirection;
 
         Point3D p = new Point3D().WithXYZ(point.XYZ() + alpha * theDir.XYZ());
 
@@ -449,7 +449,7 @@ internal class ProjectOnPlane : CurveAdaptorBase
     private static Vector3D ProjectVec(in CoordinateSystem thePlane, in Direction3D theDir, in Vector3D vec)
     {
         Vector3D d = vec;
-        Vector3D z = new(thePlane.Direction);
+        Vector3D z = new(thePlane.ZDirection);
 
         d -= ((vec * z) / (theDir * new Direction3D(z))) * new Vector3D(theDir);
 
@@ -469,7 +469,7 @@ internal class ProjectOnPlane : CurveAdaptorBase
             return false;
         }
 
-        projected = new Line3D(ProjectPnt(pl, d, l.Location), new Direction3D(xc));
+        projected = new Line3D(ProjectPnt(pl, d, l.Origin), new Direction3D(xc));
         return true;
     }
 
@@ -518,7 +518,7 @@ internal class ProjectOnPlane : CurveAdaptorBase
                 if (xc.Magnitude < global::Kerf.Engine.Foundation.Precision.Confusion())
                 { // line orthogonal to the plane
                     _type = BSplineCurve;
-                    Point3D p = ProjectPnt(_plane, _direction, l.Location);
+                    Point3D p = ProjectPnt(_plane, _direction, l.Origin);
                     NCollection_Array1<int> mults = new(1, 2);
                     mults.Init(2);
                     NCollection_Array1<Point3D> poles = new(1, 2);
@@ -535,7 +535,7 @@ internal class ProjectOnPlane : CurveAdaptorBase
                 else if (Math.Abs(xc.Magnitude - 1.0) < global::Kerf.Engine.Foundation.Precision.Confusion())
                 {
                     _type = global::Kerf.Geometry.CurveKind.Line;
-                    Point3D p = ProjectPnt(_plane, _direction, l.Location);
+                    Point3D p = ProjectPnt(_plane, _direction, l.Origin);
                     _firstPar = _curve.FirstParameter();
                     _lastPar = _curve.LastParameter();
                     line = new Line3D(p, new Direction3D(xc));
@@ -548,7 +548,7 @@ internal class ProjectOnPlane : CurveAdaptorBase
                 else
                 {
                     _type = global::Kerf.Geometry.CurveKind.Line;
-                    Point3D p = ProjectPnt(_plane, _direction, l.Location);
+                    Point3D p = ProjectPnt(_plane, _direction, l.Origin);
                     line = new Line3D(p, new Direction3D(xc));
                     double udeb, ufin;
 
@@ -600,14 +600,14 @@ internal class ProjectOnPlane : CurveAdaptorBase
                     //          = f(O) + R1 * std::cos(u) * f(Xc) + R2 * std::sin(u) * f(Yc)
 
                     Circle3D circ = _curve.Circle();
-                    axis = circ.Position;
+                    axis = circ.Frame;
                     R1 = R2 = circ.Radius;
                 }
                 // [[fallthrough]] from the circle case
                 if (type == global::Kerf.Geometry.CurveKind.Ellipse)
                 {
                     Ellipse3D e = _curve.Ellipse();
-                    axis = e.Position;
+                    axis = e.Frame;
                     R1 = e.MajorRadius;
                     R2 = e.MinorRadius;
                 }
@@ -620,7 +620,7 @@ internal class ProjectOnPlane : CurveAdaptorBase
                 Direction3D dx = new(), dy = new();
 
                 double tol2 = _tolerance * _tolerance;
-                if (vDx.SquareMagnitude < tol2 || vDy.SquareMagnitude < tol2 || vDx.CrossSquareMagnitude(vDy) < tol2)
+                if (vDx.MagnitudeSquared < tol2 || vDy.MagnitudeSquared < tol2 || vDx.CrossMagnitudeSquared(vDy) < tol2)
                 {
                     _isApprox = true;
                 }
@@ -629,7 +629,7 @@ internal class ProjectOnPlane : CurveAdaptorBase
                 {
                     dx = new Direction3D(vDx);
                     dy = new Direction3D(vDy);
-                    Point3D o = axis.Location;
+                    Point3D o = axis.Origin;
                     Point3D p = ProjectPnt(_plane, _direction, o);
                     Point3D px = ProjectPnt(_plane, _direction, o.Translated(R1 * new Vector3D(x)));
                     Point3D py = ProjectPnt(_plane, _direction, o.Translated(R2 * new Vector3D(y)));
@@ -677,7 +677,7 @@ internal class ProjectOnPlane : CurveAdaptorBase
                             // projected ellipse (swap eigenvectors in respect to major and minor axes)
                             Matrix eigenVec = eigenCalc.Vectors();
                             Transform2D trsfInPlane = new Transform2D().WithValues(eigenVec[1, 2], eigenVec[1, 1], 0.0, eigenVec[2, 2], eigenVec[2, 1], 0.0);
-                            Transform3D rot = new Transform3D().WithRotation(new Axis3D(p, _plane.Direction), trsfInPlane.RotationAngle);
+                            Transform3D rot = new Transform3D().WithRotation(new Axis3D(p, _plane.ZDirection), trsfInPlane.RotationAngle);
 
                             dx = _plane.XDirection.Transformed(rot);
                             dy = _plane.YDirection.Transformed(rot);
@@ -757,10 +757,10 @@ internal class ProjectOnPlane : CurveAdaptorBase
                 //          = f(O) + (u*u)/(4*f) * f(Xc) + u * f(Yc)
 
                 Parabola3D parab = _curve.Parabola();
-                Frame3D axeRef = parab.Position;
+                Frame3D axeRef = parab.Frame;
                 Vector3D xc = ProjectVec(_plane, _direction, new Vector3D(axeRef.XDirection));
                 Vector3D yc = ProjectVec(_plane, _direction, new Vector3D(axeRef.YDirection));
-                Point3D p = ProjectPnt(_plane, _direction, axeRef.Location);
+                Point3D p = ProjectPnt(_plane, _direction, axeRef.Origin);
 
                 _isApprox = false;
 
@@ -777,7 +777,7 @@ internal class ProjectOnPlane : CurveAdaptorBase
                     // Q(s) = f(O) + s^2 |f(Xc)| / (4 Focal |f(Yc)|^2) * Xc' + s * Yc' with s = u |f(Yc)|: the focal is
                     // Focal * |f(Yc)|^2 / |f(Xc)|, and the parameter is kept only where f(Yc) stays unit; otherwise a
                     // kept parameter needs the approximation below (decision 1465; OCCT's focal ignored |f(Yc)|).
-                    double f = parab.Focal * yc.SquareMagnitude / xc.Magnitude;
+                    double f = parab.FocalLength * yc.MagnitudeSquared / xc.Magnitude;
                     Parabola3D projParab = new(new Frame3D(p, new Direction3D(xc ^ yc), new Direction3D(xc)), f);
                     geomParabolaPtr = new ParabolaCurve3D(projParab);
                 }
@@ -816,13 +816,13 @@ internal class ProjectOnPlane : CurveAdaptorBase
                 //          = f(O) + R1 * std::cosh(u) * f(Xc) + R2 * std::sinh(u) * f(Yc)
 
                 Hyperbola3D hypr = _curve.Hyperbola();
-                Frame3D axeRef = hypr.Position;
+                Frame3D axeRef = hypr.Frame;
                 Vector3D xc = ProjectVec(_plane, _direction, new Vector3D(axeRef.XDirection));
                 Vector3D yc = ProjectVec(_plane, _direction, new Vector3D(axeRef.YDirection));
-                Point3D p = ProjectPnt(_plane, _direction, axeRef.Location);
+                Point3D p = ProjectPnt(_plane, _direction, axeRef.Origin);
                 double r1 = hypr.MajorRadius;
                 double r2 = hypr.MinorRadius;
-                Direction3D z = _plane.Direction;
+                Direction3D z = _plane.ZDirection;
                 _isApprox = false;
 
                 if (xc.Magnitude < global::Kerf.Engine.Foundation.Precision.Confusion())
@@ -873,7 +873,7 @@ internal class ProjectOnPlane : CurveAdaptorBase
             case BezierCurve:
             {
                 BezierCurve3D bezierCurvePtr = _curve.Bezier();
-                int nbPoles = bezierCurvePtr.PoleCount;
+                int nbPoles = bezierCurvePtr.ControlPointCount;
 
                 // The poles are set on a copy: the caller's curve is unchanged, as in OCCT.
                 BezierCurve3D projCu = (BezierCurve3D)bezierCurvePtr.Copy();
@@ -902,7 +902,7 @@ internal class ProjectOnPlane : CurveAdaptorBase
                 _keepParam = true;
                 _isApprox = false;
                 _type = type;
-                for (int i = 1; i <= bSplineCurvePtr.PoleCount; i++)
+                for (int i = 1; i <= bSplineCurvePtr.ControlPointCount; i++)
                 {
                     projectedBSplinePtr.SetPole(i, ProjectPnt(_plane, _direction, bSplineCurvePtr.Pole(i)));
                 }
@@ -1353,7 +1353,7 @@ internal class ProjectOnPlane : CurveAdaptorBase
     {
         //
         // Searching parabola apex as point with maximal curvature
-        double f = _curve!.Parabola().Focal;
+        double f = _curve!.Parabola().FocalLength;
         CurveKind curType = _type;
         _type = OtherCurve; // To provide correct calculation of derivativesb by projection for
                                      // copy of instance;
@@ -1386,7 +1386,7 @@ internal class ProjectOnPlane : CurveAdaptorBase
         Line3D xLine = new(p0, xDir);
         Point3D p1 = Value(t + 10.0 * f);
         //
-        double x = global::Kerf.Engine.Geometry.ElCLib.LineParameter(xLine.Position, p1);
+        double x = global::Kerf.Engine.Geometry.ElCLib.LineParameter(xLine.Axis, p1);
         double y = xLine.DistanceTo(p1);
         double newF = y * y / 4.0 / x;
         Direction3D n = xDir ^ yDir;
@@ -1434,9 +1434,9 @@ internal class ProjectOnPlane : CurveAdaptorBase
             else
             {
                 Hyperbola3D Hypr = _curve!.Hyperbola();
-                Frame3D axeRef = Hypr.Position;
-                Point3D p = ProjectPnt(_plane, _direction, axeRef.Location);
-                Direction3D z = _plane.Direction;
+                Frame3D axeRef = Hypr.Frame;
+                Point3D p = ProjectPnt(_plane, _direction, axeRef.Origin);
+                Direction3D z = _plane.ZDirection;
                 Point3D p0 = props.Value();
                 Direction3D xDir = new MakeDir(p, p0).Value();
                 Direction3D yDir = new MakeDir(props.D1()).Value();

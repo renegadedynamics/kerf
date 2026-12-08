@@ -69,14 +69,14 @@ internal partial struct ClassifierEdge
     /// </summary>
     internal void SetNextEdge(IndexedMap<Shape, NCollection_List<Shape>> mapVE)
     {
-        if (mapVE.Count == 0 || _edge.IsNull)
+        if (mapVE.Count == 0 || _edge.IsDefault)
         {
             return;
         }
 
         Exploration.Vertices(_edge, out Vertex vf, out Vertex vl, true);
 
-        if (vl.IsNull || vl.IsSame(vf))
+        if (vl.IsDefault || vl.IsSame(vf))
         {
             return;
         }
@@ -87,7 +87,7 @@ internal partial struct ClassifierEdge
         {
             for (var it = new NCollection_List<Shape>.Iterator(listE); it.More(); it.Next())
             {
-                if ((!it.Value().IsNull) && (!it.Value().IsSame(_edge)))
+                if ((!it.Value().IsDefault) && (!it.Value().IsSame(_edge)))
                 {
                     _nextEdge = ShapeCasts.Edge(it.Value());
                 }

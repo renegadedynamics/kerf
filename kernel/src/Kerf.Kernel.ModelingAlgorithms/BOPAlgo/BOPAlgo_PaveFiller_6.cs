@@ -199,7 +199,7 @@ internal partial class PaveFiller
         if (!isPlane)
         {
             // Check surface
-            Placement aLocation = location.Predivided(edge.Placement);
+            Placement aLocation = location.LeftDivided(edge.Placement);
 
             // find the representation
             BrepTEdge tEdge = (BrepTEdge)edge.TShape()!;
@@ -228,7 +228,7 @@ internal partial class PaveFiller
         // Update face info for all Face/Face intersection pairs
         // and also for the rest of the faces with FaceInfo already initialized,
         // i.e. anyhow touched faces.
-        _iterator!.Initialize(ShapeType.Face, ShapeType.Face);
+        _iterator!.Initialize(ShapeKind.Face, ShapeKind.Face);
         int iSize = _iterator.ExpectedLength();
 
         // Collect faces from intersection pairs
@@ -244,7 +244,7 @@ internal partial class PaveFiller
         for (int i = 0; i < _ds!.SourceShapeCount; ++i)
         {
             ShapeInfo si = _ds.ShapeInfo(i);
-            if (si.ShapeType() == ShapeType.Face && si.HasReference)
+            if (si.ShapeType() == ShapeKind.Face && si.HasReference)
             {
                 miFence.Add(i);
             }
@@ -299,7 +299,7 @@ internal partial class PaveFiller
 
         // Prepare the pairs of faces for intersection
         List<FaceFaceJob> vFaceFace = new();
-        _iterator.Initialize(ShapeType.Face, ShapeType.Face);
+        _iterator.Initialize(ShapeKind.Face, ShapeKind.Face);
         for (; _iterator.More(); _iterator.Next())
         {
             if (UserBreak(psOuter))
@@ -308,7 +308,7 @@ internal partial class PaveFiller
             }
             _iterator.Value(out nF1, out nF2);
 
-            if (_glue == global::Kerf.Booleans.GlueMode.Off)
+            if (_glue == global::Kerf.Booleans.CoincidentFaces.None)
             {
                 Face f1 = ShapeCasts.Face(_ds.Shape(nF1));
                 Face f2 = ShapeCasts.Face(_ds.Shape(nF2));
@@ -525,8 +525,8 @@ internal partial class PaveFiller
             {
                 // Modify geometric expanding coefficient by topology value,
                 // since this bounding box used in sharing (vertex or edge).
-                double maxVertexTol = Max(Tool.MaxTolerance(faceFace.Face1(), ShapeType.Vertex),
-                                           Tool.MaxTolerance(faceFace.Face2(), ShapeType.Vertex));
+                double maxVertexTol = Max(Tool.MaxTolerance(faceFace.Face1(), ShapeKind.Vertex),
+                                           Tool.MaxTolerance(faceFace.Face2(), ShapeKind.Vertex));
                 boxExpandValue += maxVertexTol;
             }
             //
@@ -598,7 +598,7 @@ internal partial class PaveFiller
     protected void MakeBlocks(ProgressRange range)
     {
         using var psOuter = new ProgressScope(range, null, 4);
-        if (_glue != global::Kerf.Booleans.GlueMode.Off)
+        if (_glue != global::Kerf.Booleans.CoincidentFaces.None)
         {
             return;
         }
@@ -1118,7 +1118,7 @@ internal partial class PaveFiller
         bool bHasPaveBlocks, bOld;
         int nSx, nVSD = 0, iX, iP, iC, j, nV, iV = 0, iE, k;
         int nbLPBx;
-        ShapeType type;
+        ShapeKind type;
         Shape v, e;
         NCollection_List<Shape>.Iterator itLS = new();
         NCollection_List<PaveBlock>.Iterator itLPB = new();
@@ -1176,7 +1176,7 @@ internal partial class PaveFiller
             CoupleOfPaveBlocks cpb = mscpb.ValueAt(0);
             //
             type = s.Type;
-            if (type == ShapeType.Vertex)
+            if (type == ShapeKind.Vertex)
             {
                 si.SetShapeType(type);
                 si.SetShape(s);
@@ -1189,7 +1189,7 @@ internal partial class PaveFiller
                 ref DataPoint np = ref CollectionsMarshal.AsSpan(vnp)[iP];
                 np.SetIndex(iV);
             }
-            else if (type == ShapeType.Edge)
+            else if (type == ShapeKind.Edge)
             {
                 pb1 = cpb.PaveBlock1()!;
                 //
@@ -1340,7 +1340,7 @@ internal partial class PaveFiller
         for (; itLS.More(); itLS.Next())
         {
             Shape sx = itLS.Value();
-            if (sx.Type == ShapeType.Compound)
+            if (sx.Type == ShapeKind.Compound)
             {
                 for (Iterator itC = new(sx); itC.More(); itC.Next())
                 {
@@ -1353,7 +1353,7 @@ internal partial class PaveFiller
             //
             type = sIx.ShapeType();
             //
-            if (type == ShapeType.Vertex)
+            if (type == ShapeKind.Vertex)
             {
                 bool bIntersectionPoint = mscpb.ContainsKey(sx);
                 //
@@ -1397,7 +1397,7 @@ internal partial class PaveFiller
                 }
             } // if (aType==TopAbs_VERTEX) {
             //
-            else if (type == ShapeType.Edge)
+            else if (type == ShapeKind.Edge)
             {
                 bHasPaveBlocks = pds.HasPaveBlocks(nSx);
                 CoupleOfPaveBlocks cpb = mscpb.GetValue(sx);
@@ -1499,7 +1499,7 @@ internal partial class PaveFiller
                                 iV = _ds.Index(v);
                                 if (iV < 0)
                                 {
-                                    si.SetShapeType(ShapeType.Vertex);
+                                    si.SetShapeType(ShapeKind.Vertex);
                                     si.SetShape(v);
                                     iV = _ds.Append(si);
                                 }
@@ -2012,7 +2012,7 @@ internal partial class PaveFiller
         Curve3D c3d = ic.Curve()!;
         c3d.D1(tm, out Point3D pm, out Vector3D vTgt1);
         boxPm.Add(pm);
-        bool isVtgt1Valid = vTgt1.SquareMagnitude > Constants.Resolution();
+        bool isVtgt1Valid = vTgt1.MagnitudeSquared > Constants.Resolution();
         if (isVtgt1Valid)
         {
             vTgt1 = vTgt1.Normalized();
@@ -2103,7 +2103,7 @@ internal partial class PaveFiller
                             if (peStatus == 0)
                             {
                                 bac2.D1(tldp, out Point3D pm2, out Vector3D vTgt2);
-                                if (vTgt2.SquareMagnitude > Constants.Resolution())
+                                if (vTgt2.MagnitudeSquared > Constants.Resolution())
                                 {
                                     // The angle should be close to zero
                                     double cos = vTgt1.Dot(vTgt2.Normalized());
@@ -2276,7 +2276,7 @@ internal partial class PaveFiller
                 tolVnew = Tool.Tolerance(vn);
 
                 ShapeInfo siVn = new();
-                siVn.SetShapeType(ShapeType.Vertex);
+                siVn.SetShapeType(ShapeKind.Vertex);
                 siVn.SetShape(vn);
 
                 ref Box box = ref siVn.ChangeBox();
@@ -2439,7 +2439,7 @@ internal partial class PaveFiller
         {
             BSplineCurve3D moved = (BSplineCurve3D)spline.Copy();
             BSplineCurve2D moved1 = (BSplineCurve2D)on1.Copy(), moved2 = (BSplineCurve2D)on2.Copy();
-            moved.SetPole(end == 0 ? 1 : moved.PoleCount, point);
+            moved.SetPole(end == 0 ? 1 : moved.ControlPointCount, point);
             for (int side = 0; side < 2; ++side)
             {
                 Surface? surface = Tool.Surface(side == 0 ? f1 : f2, out Placement placement);
@@ -2449,8 +2449,8 @@ internal partial class PaveFiller
                 }
 
                 BSplineCurve2D on = side == 0 ? moved1 : moved2;
-                Point3D local = placement.IsIdentity ? point : point.Transformed(placement.Inverted().Transformation);
-                on.SetPole(end == 0 ? 1 : on.PoleCount, Nearest(surface, on.Value(end == 0 ? t0 : t1), local));
+                Point3D local = placement.IsIdentity ? point : point.Transformed(placement.Inverted().Transform);
+                on.SetPole(end == 0 ? 1 : on.ControlPointCount, Nearest(surface, on.Value(end == 0 ? t0 : t1), local));
             }
             curve.SetCurve(ic.WithCurves(moved, moved1, moved2));
         }
@@ -2632,9 +2632,9 @@ internal partial class PaveFiller
                 double par = pave.Parameter();
                 gac.D1(par, out Point3D ponC, out Vector3D d1);
                 Vector3D projVec = new(pv, ponC);
-                double sqDist = projVec.SquareMagnitude;
-                double sqD1Mod = d1.SquareMagnitude;
-                double sin = projVec.CrossSquareMagnitude(d1);
+                double sqDist = projVec.MagnitudeSquared;
+                double sqD1Mod = d1.MagnitudeSquared;
+                double sin = projVec.CrossMagnitudeSquared(d1);
                 if (sqDist > eps && sqD1Mod > eps)
                 {
                     sin = Math.Sqrt(sin / sqDist / sqD1Mod);
@@ -2966,7 +2966,7 @@ internal partial class PaveFiller
                     {
                         continue;
                     }
-                    d2 = pc[m].SquareDistanceTo(pv);
+                    d2 = pc[m].DistanceSquaredTo(pv);
                     if (d2 > dt2)
                     { // no rich
                         continue;
@@ -3585,8 +3585,8 @@ internal partial class PaveFiller
                                         Point3D p1 = Tool.Pnt(v1);
                                         Point3D p2 = Tool.Pnt(v2);
                                         //
-                                        double dist1 = p.SquareDistanceTo(p1);
-                                        double dist2 = p.SquareDistanceTo(p2);
+                                        double dist1 = p.DistanceSquaredTo(p1);
+                                        double dist2 = p.DistanceSquaredTo(p2);
                                         //
                                         pave[i].SetParameter(dist1 < dist2 ? pb2.Pave1().Parameter()
                                                                               : pb2.Pave2().Parameter());
@@ -3664,7 +3664,7 @@ internal partial class PaveFiller
                 ef.Perform();
                 //
                 NCollection_Sequence<CommonPrt> cPrts = ef.CommonParts();
-                bool bCoincide = (cPrts.Length() == 1 && cPrts.Value(1).Type() == ShapeType.Edge);
+                bool bCoincide = (cPrts.Length() == 1 && cPrts.Value(1).Type() == ShapeKind.Edge);
                 if (bCoincide)
                 {
                     cb = _ds.CommonBlock(pb);
@@ -4052,7 +4052,7 @@ internal partial class PaveFiller
         for (i = 0; i < _ds.SourceShapeCount; ++i)
         {
             ShapeInfo si = _ds.ShapeInfo(i);
-            if (si.ShapeType() != ShapeType.Face)
+            if (si.ShapeType() != ShapeKind.Face)
             {
                 continue;
             }
@@ -4494,7 +4494,7 @@ internal partial class PaveFiller
             Shape si = mscpb.KeyAt(i);
             CoupleOfPaveBlocks cpb = mscpb.ValueAt(i);
 
-            if (si.Type != ShapeType.Edge)
+            if (si.Type != ShapeKind.Edge)
             {
                 // Not an edge
                 sepbMap.Add(si, cpb);
@@ -4621,7 +4621,7 @@ internal partial class PaveFiller
         for (int nE = 0; nE < _ds!.SourceShapeCount; ++nE)
         {
             ShapeInfo info = _ds.ShapeInfo(nE);
-            if (info.ShapeType() != ShapeType.Edge || info.HasFlag() || !_ds.HasPaveBlocks(nE))
+            if (info.ShapeType() != ShapeKind.Edge || info.HasFlag() || !_ds.HasPaveBlocks(nE))
             {
                 continue;
             }
@@ -4646,7 +4646,7 @@ internal partial class PaveFiller
 
             Exploration.Vertices(edge, out Vertex first, out Vertex last);
             Tool.Range(edge, out double from, out double to);
-            int vertex = first.IsNull ? -1 : SameDomainOf(_ds.Index(first)), end = last.IsNull ? -1 : SameDomainOf(_ds.Index(last));
+            int vertex = first.IsDefault ? -1 : SameDomainOf(_ds.Index(first)), end = last.IsDefault ? -1 : SameDomainOf(_ds.Index(last));
             double reached = from, least = global::Kerf.Engine.Foundation.Precision.PConfusion();
             PaveBlock? before = null;
             EdgeCurveAdaptor? curve = null;

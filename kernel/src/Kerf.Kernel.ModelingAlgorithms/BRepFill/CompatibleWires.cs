@@ -100,7 +100,7 @@ internal sealed class CompatibleWires
         s.Clear();
         int jj;
         Explorer pe = new();
-        for (pe.Init(w, ShapeType.Vertex); pe.More(); pe.Next())
+        for (pe.Init(w, ShapeKind.Vertex); pe.More(); pe.Next())
         {
             bool trouve = false;
             for (jj = 1; jj <= s.Length() && (!trouve); jj++)
@@ -161,13 +161,13 @@ internal sealed class CompatibleWires
 
                 if (adC.GetType() == Circle)
                 {
-                    bary = adC.Circle().Location;
+                    bary = adC.Circle().Origin;
                     isBaryDefined = true;
                 }
 
                 if (adC.GetType() == Ellipse)
                 {
-                    bary = adC.Ellipse().Location;
+                    bary = adC.Ellipse().Origin;
                     isBaryDefined = true;
                 }
             }
@@ -186,10 +186,10 @@ internal sealed class CompatibleWires
             l = findPlanarSurf.Location();
             if (!l.IsIdentity)
             {
-                s = (Surface)s!.Transformed(l.Transformation);
+                s = (Surface)s!.Transformed(l.Transform);
             }
             p = ((PlaneSurface)s!).Plane;
-            p = p.WithLocation(bary);
+            p = p.WithOrigin(bary);
         }
         else
         {
@@ -641,7 +641,7 @@ internal sealed class CompatibleWires
             alpha = vtrans.Dot(axe1);
             beta = vtrans.Dot(axe2);
             Vector3D norm2 = axe1 ^ axe2;
-            vsign = Vector3D.LinearForm(vtrans.Dot(axe1), axe2, -vtrans.Dot(axe2), axe1);
+            vsign = Vector3D.LinearCombination(vtrans.Dot(axe1), axe2, -vtrans.Dot(axe2), axe1);
             alpha = vsign.Dot(axe1);
             beta = vsign.Dot(axe2);
             bool pasnul = (Math.Abs(alpha) > 1.0e-4 && Math.Abs(beta) > 1.0e-4);
@@ -650,7 +650,7 @@ internal sealed class CompatibleWires
                 sign = -1;
             }
             Axis3D norm = new(pos2, new Direction3D(norm2));
-            double ang = axe1.AngleWithRef(axe2, norm2);
+            double ang = axe1.SignedAngleTo(axe2, norm2);
             if (!withRotation)
             {
                 if (ang > M_PI / 2)
@@ -673,7 +673,7 @@ internal sealed class CompatibleWires
                                             NCollection_List<Shape> connectedEdges)
     {
         IndexedMap<Shape, NCollection_List<Shape>> mapVE = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aWire, ShapeType.Vertex, ShapeType.Edge, mapVE);
+        Exploration.MapShapesAndAncestors(aWire, ShapeKind.Vertex, ShapeKind.Edge, mapVE);
         Edge curEdge = startEdge;
         Vertex curVertex = startVertex;
         Vertex origin;
@@ -682,7 +682,7 @@ internal sealed class CompatibleWires
 
         // A walk round a wire meets each edge once. A section passing a vertex twice could circle for ever, growing the list (decision 1883)
         IndexedSet<Shape> edges = new(ShapeHasher.Instance);
-        Exploration.MapShapes(aWire, ShapeType.Edge, edges);
+        Exploration.MapShapes(aWire, ShapeKind.Edge, edges);
         for (int walked = 0; ; walked++)
         {
             if (walked > edges.Count)
@@ -1098,7 +1098,7 @@ internal sealed class CompatibleWires
         {
             if (PlaneOfWire(ShapeCasts.Wire(_work[i]), out Plane3D p))
             {
-                pos.SetValue(i, p.Location);
+                pos.SetValue(i, p.Origin);
                 axe.SetValue(i, new Vector3D(p.Axis.Direction));
             }
         }
@@ -1382,7 +1382,7 @@ internal sealed class CompatibleWires
                     }
                 }
             } // end of for(; itW.More(); itW.Next())
-            if (esol.IsNull)
+            if (esol.IsDefault)
             {
                 _status = ThruSectionErrorStatus.ThruSectionErrorStatus_ProfilesInconsistent;
                 return;
@@ -1854,7 +1854,7 @@ internal sealed class CompatibleWires
             nbSamples = 4;
         }
         PlaneOfWire(ShapeCasts.Wire(_work[ideb]), out Plane3D firstPlane);
-        Point3D prevBary = firstPlane.Location;
+        Point3D prevBary = firstPlane.Origin;
         Vector3D normalOfFirstPlane = new(firstPlane.Axis.Direction);
         for (i = ideb + 1; i <= ifin; i++)
         {
@@ -1863,7 +1863,7 @@ internal sealed class CompatibleWires
             // Compute offset vector as current bary center projected on first plane
             // to first bary center
             PlaneOfWire(aWire, out Plane3D curPlane);
-            Point3D curBary = curPlane.Location;
+            Point3D curBary = curPlane.Origin;
             Vector3D vec = new(prevBary, curBary);
             Vector3D offsetProj = (vec * normalOfFirstPlane) * normalOfFirstPlane;
             curBary = curBary.Translated(-offsetProj); // projected current bary center

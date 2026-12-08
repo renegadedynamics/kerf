@@ -38,5 +38,5 @@ Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge)).Value;
 Console.WriteLine($"2 face {face.Area:F3} (guide: 900)");
 Console.WriteLine($"3 extruded 8: {Extrude(face, 8).Value.Volume:F3} (guide: 7200)");
 // A driven dimension made to drive, and the one it now fixes made driven
-SketchSolution taller = solution.Sketch.WithDriven("height").WithValue("inside", 50).Solve().Value;
+SketchSolution taller = solution.Sketch.AsDriven("height").WithValue("inside", 50).Solve().Value;
 Console.WriteLine($"4 height now {taller.Measure("height"):F3}, face {MakeFace(taller.Edges().Select(e => (Shape)e.Edge)).Value.Area:F3} (guide: 60, 1100)");

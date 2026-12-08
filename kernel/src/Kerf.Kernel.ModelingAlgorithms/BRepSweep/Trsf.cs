@@ -92,7 +92,7 @@ internal abstract class Trsf : NumLinearRegularSweep
         const double ta = global::Kerf.Geometry.Tolerances.Angular;
         Continuity cont;
         BrepBuilder b = _builder.Builder();
-        if (aGenS.Type == ShapeType.Edge)
+        if (aGenS.Type == ShapeKind.Edge)
         {
             if (HasShape(aGenS, aDirS))
             {
@@ -135,14 +135,14 @@ internal abstract class Trsf : NumLinearRegularSweep
                 }
             }
         }
-        else if (aGenS.Type == ShapeType.Wire)
+        else if (aGenS.Type == ShapeKind.Wire)
         {
             Edge E1, E2;
             var e1 = new EdgeCurveAdaptor();
             var e2 = new EdgeCurveAdaptor();
             double u1, u2;
             var m = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-            Exploration.MapShapesAndAncestors(aGenS, ShapeType.Vertex, ShapeType.Edge, m);
+            Exploration.MapShapesAndAncestors(aGenS, ShapeKind.Vertex, ShapeKind.Edge, m);
             var it = new NCollection_List<Shape>.Iterator();
             var jt = new NCollection_List<Shape>.Iterator();
             for (int i = 0; i < m.Count; i++)

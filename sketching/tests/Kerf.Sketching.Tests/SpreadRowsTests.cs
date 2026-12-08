@@ -81,12 +81,12 @@ public class SpreadRowsTests
         // anchored at its start and level, grows along its length; the last arc, of fixed radius, tangent to it at the
         // anchor and to the last side, whose direction the turns fix, can't move; every other entity can
         var solved = Solved(TimingSketches.Make("profile", 200)).Sketch;
-        var free = Solved(solved.WithDriven("side"));
+        var free = Solved(solved.AsDriven("side"));
         Assert.Equal(1, free.DegreesOfFreedom);
         Assert.Equal(199, free.FreeEntities.Length);
         Assert.DoesNotContain(free.FreeEntities, f => f.Id == "arc99");
         Assert.Equal(["line0.end.x"], free.FreeEntities.Single(f => f.Id == "line0").Coordinates.AsEnumerable());
-        Assert.Empty(free.Issues);
+        Assert.Empty(free.Diagnostics);
     }
 
     [Fact]
@@ -97,8 +97,8 @@ public class SpreadRowsTests
         var result = TimingSketches.Make("profile", 52).Equal("es1b", "line0", "line1").Solve();
         Assert.True(result.IsSuccess);
         Assert.Equal(0, result.Value.DegreesOfFreedom);
-        var issue = Assert.Single(result.Value.Issues);
-        Assert.Equal(SketchCodes.Redundant, issue.Code);
+        var issue = Assert.Single(result.Value.Diagnostics);
+        Assert.Equal(SketchingDiagnostics.Redundant, issue.Code);
         Assert.Equal(["es1b", "es1"], issue.Ids.AsEnumerable());
     }
 }

@@ -53,7 +53,7 @@ internal sealed class ExportBuilder : ExportRoot
 
         switch (aShape.Type)
         {
-            case ShapeType.Shell:
+            case ShapeKind.Shell:
             {
                 Shell myShell = ShapeCasts.Shell(aShape);
                 myTool.SetCurrentShell(myShell);
@@ -80,13 +80,13 @@ internal sealed class ExportBuilder : ExportRoot
                 using var ps = new ProgressScope(progress, null, (tessellatedGeomParam != 0) ? 2 : 1);
 
                 int nbshapes = 0;
-                for (exp.Init(myShell, ShapeType.Face); exp.More(); exp.Next())
+                for (exp.Init(myShell, ShapeKind.Face); exp.More(); exp.Next())
                 {
                     nbshapes++;
                 }
 
                 using var ps1 = new ProgressScope(ps.Next(), null, nbshapes);
-                for (exp.Init(myShell, ShapeType.Face); exp.More() && ps1.More(); exp.Next(), ps1.Next())
+                for (exp.Init(myShell, ShapeKind.Face); exp.More() && ps1.More(); exp.Next(), ps1.Next())
                 {
                     Face face = ShapeCasts.Face(exp.Current());
 
@@ -162,7 +162,7 @@ internal sealed class ExportBuilder : ExportRoot
                 break;
             }
 
-            case ShapeType.Face:
+            case ShapeKind.Face:
             {
                 Face face = ShapeCasts.Face(aShape);
 

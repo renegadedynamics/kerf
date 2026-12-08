@@ -12,15 +12,15 @@ public class AxisTests
     public void Constructors()
     {
         var axis = new Axis(new Point3D(1, 2, 3), new Vector3D(0, 0, 1));
-        Check.AlmostEqual(new Point3D(1, 2, 3), axis.Position, 5);
+        Check.AlmostEqual(new Point3D(1, 2, 3), axis.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 1), axis.Direction, 5);
 
         axis = Axis.FromPoints(new Point3D(1, 2, 3), new Point3D(1, 2, 4));
-        Check.AlmostEqual(new Point3D(1, 2, 3), axis.Position, 5);
+        Check.AlmostEqual(new Point3D(1, 2, 3), axis.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 1), axis.Direction, 5);
 
         axis = Axis.FromPoints(new Point3D(1, 2, 3), new Point3D(2, 3, 3));
-        Check.AlmostEqual(new Point3D(1, 2, 3), axis.Position, 5);
+        Check.AlmostEqual(new Point3D(1, 2, 3), axis.Origin, 5);
         Check.AlmostEqual(new Vector3D(1, 1, 0).Normalized(), axis.Direction, 5);
 
         Assert.Throws<ArgumentException>(() => Axis.FromPoints(new Point3D(1, 2, 3), new Point3D(1, 2, 3)));
@@ -33,7 +33,7 @@ public class AxisTests
         var d = new Direction3D(0, 1, 0);
         var occt = new Axis3D(p, d);
         var axis = new Axis(occt);
-        Check.AlmostEqual(new Point3D(1, 1, 1), axis.Position, 5);
+        Check.AlmostEqual(new Point3D(1, 1, 1), axis.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 1, 0), axis.Direction, 5);
     }
 
@@ -50,7 +50,7 @@ public class AxisTests
     public void ToLocation()
     {
         var location = Axis.X.Location;
-        Check.AlmostEqual(new Point3D(0, 0, 0), location.Position, 5);
+        Check.AlmostEqual(new Point3D(0, 0, 0), location.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 90, 180), location.Orientation, 5);
     }
 
@@ -58,7 +58,7 @@ public class AxisTests
     public void Located()
     {
         var yAxis = Axis.Z.Located(new Location(new Point3D(0, 0, 1), new Vector3D(-90, 0, 0)));
-        Check.AlmostEqual(new Point3D(0, 0, 1), yAxis.Position, 5);
+        Check.AlmostEqual(new Point3D(0, 0, 1), yAxis.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 1, 0), yAxis.Direction, 5);
     }
 
@@ -66,7 +66,7 @@ public class AxisTests
     public void FromLocation()
     {
         var axis = new Axis(new Location(new Point3D(1, 2, 3), new Vector3D(-90, 0, 0)));
-        Check.AlmostEqual(new Point3D(1, 2, 3), axis.Position, 6);
+        Check.AlmostEqual(new Point3D(1, 2, 3), axis.Origin, 6);
         Check.AlmostEqual(new Vector3D(0, 1, 0), axis.Direction, 6);
     }
 
@@ -112,14 +112,14 @@ public class AxisTests
     [Fact]
     public void AngleBetween()
     {
-        Check.AlmostEqual(90, Axis.X.AngleBetween(Axis.Y), 5);
-        Check.AlmostEqual(180, Axis.X.AngleBetween(new Axis(new Point3D(1, 1, 1), new Vector3D(-1, 0, 0))), 5);
+        Check.AlmostEqual(90, Axis.X.AngleInDegreesTo(Axis.Y), 5);
+        Check.AlmostEqual(180, Axis.X.AngleInDegreesTo(new Axis(new Point3D(1, 1, 1), new Vector3D(-1, 0, 0))), 5);
     }
 
     [Fact]
     public void Reverse()
     {
-        Check.AlmostEqual(new Vector3D(-1, 0, 0), Axis.X.Reverse().Direction, 5);
+        Check.AlmostEqual(new Vector3D(-1, 0, 0), Axis.X.Reversed().Direction, 5);
         Check.AlmostEqual(new Vector3D(-1, 0, 0), (-Axis.X).Direction, 5);
     }
 
@@ -143,7 +143,7 @@ public class AxisTests
         // A location on the axis pointing along it, at the end of the line (0,0,1)-(0,0,2)
         var onAxis = new Location(new Point3D(0, 0, 2));
         var location = Assert.IsType<Location>(Axis.Z.Intersect(onAxis));
-        Check.AlmostEqual(onAxis.Position, location.Position, 5);
+        Check.AlmostEqual(onAxis.Origin, location.Origin, 5);
         Check.AlmostEqual(onAxis.Orientation, location.Orientation, 5);
 
         // On the axis but pointing elsewhere: just the position
@@ -170,7 +170,7 @@ public class AxisTests
             for (int j = 1; j < 8; j++)
             {
                 var a1 = new Axis(
-                    new Point3D(a0.Position.X + 1.0 / Math.Pow(10, i), a0.Position.Y, a0.Position.Z),
+                    new Point3D(a0.Origin.X + 1.0 / Math.Pow(10, i), a0.Origin.Y, a0.Origin.Z),
                     new Vector3D(a0.Direction.X + 1.0 / Math.Pow(10, j), a0.Direction.Y, a0.Direction.Z));
                 Assert.Equal(a0 == a1 ? 1 : 2, new HashSet<Axis> { a0, a1 }.Count);
             }
@@ -180,13 +180,13 @@ public class AxisTests
     [Fact]
     public void WithPosition()
     {
-        var axis = Axis.X.WithPosition(new Point3D(1, 2, 3));
-        Check.AlmostEqual(new Point3D(1, 2, 3), axis.Position);
-        axis = axis.WithPosition(axis.Position + new Vector3D(1, 2, 3));
-        Check.AlmostEqual(new Point3D(2, 4, 6), axis.Position);
+        var axis = Axis.X.WithOrigin(new Point3D(1, 2, 3));
+        Check.AlmostEqual(new Point3D(1, 2, 3), axis.Origin);
+        axis = axis.WithOrigin(axis.Origin + new Vector3D(1, 2, 3));
+        Check.AlmostEqual(new Point3D(2, 4, 6), axis.Origin);
         var ax1 = axis.ToAxis3D();
-        Check.AlmostEqual(new Point3D(2, 4, 6), new Axis(ax1).Position);
-        Check.AlmostEqual(new Point3D(0, 0, 0), Axis.X.Position);   // the original is unchanged
+        Check.AlmostEqual(new Point3D(2, 4, 6), new Axis(ax1).Origin);
+        Check.AlmostEqual(new Point3D(0, 0, 0), Axis.X.Origin);   // the original is unchanged
     }
 
     [Fact]
@@ -205,7 +205,7 @@ public class AxisTests
     public void ADegenerateEdgeGivesNoAxisAndSaysWhy()
     {
         // A cone's apex is an edge with no curve in space; the message was the edge's own text, "EDGE FORWARD" (K-39)
-        var apex = Solid.MakeCone(1, 0, 2).Explore<Edge>().Where(edge => !edge.TryGetCurve(out _, out _)).ToList();
+        var apex = Solid.MakeCone(1, 0, 2).SubShapes<Edge>().Where(edge => !edge.TryGetCurve(out _, out _)).ToList();
         Assert.NotEmpty(apex);
         var e = Assert.Throws<ArgumentException>(() => new Axis(apex[0]));
         Assert.Equal("The edge has no curve in space (it is degenerate, a point), so it gives no axis.", e.Message);

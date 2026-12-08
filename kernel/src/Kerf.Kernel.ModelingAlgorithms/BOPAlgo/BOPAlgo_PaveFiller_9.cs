@@ -24,7 +24,7 @@ internal sealed class ShrunkRange : EdgeShrunkRange, BooleanParallel.IContextSol
 
 internal partial class PaveFiller
 {
-    protected void FillShrunkData(ShapeType aType1, ShapeType aType2)
+    protected void FillShrunkData(ShapeKind aType1, ShapeKind aType2)
     {
         _iterator!.Initialize(aType1, aType2);
         int iSize = _iterator.ExpectedLength();
@@ -39,7 +39,7 @@ internal partial class PaveFiller
         NCollection_List<PaveBlock>.Iterator itLPB = new();
         NCollection_IntMap mi = new();
         List<ShrunkRange> vsd = new();
-        Span<ShapeType> type = [aType1, aType2];
+        Span<ShapeKind> type = [aType1, aType2];
         //
         for (; _iterator.More(); _iterator.Next())
         {
@@ -48,7 +48,7 @@ internal partial class PaveFiller
             for (i = 0; i < 2; ++i)
             {
                 nE = nS[i];
-                if (type[i] != ShapeType.Edge || !mi.Add(nE))
+                if (type[i] != ShapeKind.Edge || !mi.Add(nE))
                 {
                     continue;
                 }

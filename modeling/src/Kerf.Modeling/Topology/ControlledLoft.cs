@@ -1,3 +1,4 @@
+using Kerf.Construction;
 using System.Collections.Immutable;
 using System.Globalization;
 using Kerf.Measurement;
@@ -50,7 +51,7 @@ internal static partial class ControlledLoft
         public H4[,] Grid { get; set; } = new H4[0, 0];
     }
 
-    internal static LoftedPart Build(IReadOnlyList<Shape> given, Operations.LoftOptions options)
+    internal static LoftedPart Build(IReadOnlyList<Shape> given, ModelLoftOptions options)
     {
         var k = given.Count;
         var closed = options.Closed;
@@ -66,7 +67,7 @@ internal static partial class ControlledLoft
                 : sections[i + 1].Centroid - sections[i - 1].Centroid;
             // A section whose plane holds the loft's way (side on) can't be told round: refused rather than guessed
             if (!(way.Magnitude > 1e-9 * Math.Max(1, sections[i].Size)) || Math.Abs(way.Normalized().Dot(sections[i].Normal)) < 1e-3)
-                throw Refusal(ModelingDiagnostics.LoftSectionSideOn,
+                throw Refusal(ModelingDiagnostics.LoftSectionEdgeOn,
                     $"Section {i + 1} lies edge on to the loft's way there (or the sections either side of it are at its center), so which way round it runs can't be told.",
                     [("section", i)], sections[i].Given);
             sections[i].Orient(way);
@@ -214,7 +215,7 @@ internal static partial class ControlledLoft
         var endReport = closed ? null : EndReport(sections[k - 1], options.End, columns, vBasis, 1, faces);
         // An end condition is met, measured on the surfaces as made, or the loft is refused
         foreach (var (report, s) in new[] { (startReport, 0), (endReport, k - 1) })
-            if (report is { OffAsked: { } offAsked } && !(offAsked <= AngularTolerance * 180 / Math.PI))
+            if (report is { AngleFromRequested: { } offAsked } && !(offAsked <= AngularTolerance * 180 / Math.PI))
                 throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
                     $"The loft meets section {s + 1} {offAsked:G3}° from the condition asked, beyond {AngularTolerance * 180 / Math.PI:G2}°."),
                     [("largest", offAsked * Math.PI / 180), ("tolerance", AngularTolerance)], sections[s].Given);
@@ -227,10 +228,10 @@ internal static partial class ControlledLoft
             Seams = [.. sections.Select(x => x.AtFraction(0, pairing))],
             Connectors = [.. c.Connectors],
             Twists = [.. Twists(sections, c, pairing)],
-            PairingDeparture = departure.Largest,
+            PairingDeviation = departure.Largest,
             Start = startReport,
             End = endReport,
-            Columns = columnCount,
+            LateralFaceCount = columnCount,
         });
     }
 
@@ -290,7 +291,7 @@ internal static partial class ControlledLoft
             {
                 var spline = basis as BSplineCurve3D ?? Failures.Get(basis.ToBSpline(), () => "a section's Bézier as a B-spline");
                 if (spline.IsPeriodic)
-                    spline = spline.WithNotPeriodic();
+                    spline = spline.WithNonPeriodic();
                 curve = HCurve.Of(spline.Segmented(lo, hi), backwards);
                 break;
             }
@@ -319,7 +320,7 @@ internal static partial class ControlledLoft
         for (int s = 0; s < curves.Length; s++)
             if (curves[s].Degree < degree)
             {
-                var raised = curves[s].ToBSpline().DegreeIncreased(degree);
+                var raised = curves[s].ToBSpline().WithDegree(degree);
                 var unit = HCurve.Of(raised, false);
                 // Raising keeps the end weights; the exact ends are kept as they were
                 curves[s] = unit;
@@ -379,10 +380,10 @@ internal static partial class ControlledLoft
         {
             var d = piece.Curve.Derivatives(t, 2);
             var r = d.Point - p;
-            var g = d.D1.Dot(d.D1) + r.Dot(d.D2);
+            var g = d.FirstDerivative.Dot(d.FirstDerivative) + r.Dot(d.SecondDerivative);
             if (!(g > 0))
                 break;
-            var step = r.Dot(d.D1) / g;
+            var step = r.Dot(d.FirstDerivative) / g;
             t = Math.Clamp(t - step, lo, hi);
             if (Math.Abs(step) <= 1e-15 * Math.Max(1, Math.Abs(t)))
                 break;
@@ -488,7 +489,7 @@ internal static partial class ControlledLoft
                     var p = points[s, j];
                     var (acrossAfter, normalAfter) = Across(section, tangent.Faces, p, section.Pieces[after.Piece[s]].Tangent(after.TA[s]), cache);
                     var (acrossBefore, normalBefore) = Across(section, tangent.Faces, p, section.Pieces[before.Piece[s]].Tangent(before.TB[s]), cache);
-                    var shared = normalBefore.Crossed(normalAfter);
+                    var shared = normalBefore.Cross(normalAfter);
                     Vector3D direction;
                     if (shared.Magnitude > 1e-6)
                     {
@@ -527,7 +528,7 @@ internal static partial class ControlledLoft
         if (hint is { } preferred)
         {
             var (n, gap) = FaceNormal(preferred, p, cache);
-            var a = n.Crossed(tangent);
+            var a = n.Cross(tangent);
             if (gap <= holds && a.Magnitude >= 1e-9 && Math.Abs(a.Normalized().Dot(section.Normal)) >= 1e-3)
             {
                 a = a.Normalized();
@@ -543,7 +544,7 @@ internal static partial class ControlledLoft
             nearest = Math.Min(nearest, gap);
             if (!(gap <= holds))
                 continue;
-            var a = n.Crossed(tangent);
+            var a = n.Cross(tangent);
             var along = a.Magnitude < 1e-9 ? 0 : Math.Abs(a.Normalized().Dot(section.Normal));
             if (along > best)
                 (best, across, normal, chosen) = (along, a, n, face);
@@ -583,12 +584,12 @@ internal static partial class ControlledLoft
         {
             var d = plane.Axis.Direction;
             var n = new Vector3D(d.X, d.Y, d.Z);
-            return (n, Math.Abs((p - plane.Location).Dot(n)));
+            return (n, Math.Abs((p - plane.Origin).Dot(n)));
         }
         // A point outside the face's box is that far from it at least: no projection asked
         if (!cache.Boxes.TryGetValue(face, out var box))
-            cache.Boxes[face] = box = ((Shape)face).BoundingBox();
-        var (lo, hi) = (box.Min, box.Max);
+            cache.Boxes[face] = box = Kerf.Measurement.MeasureOperations.Bounds(((Shape)face), optimal: false);
+        var (lo, hi) = (box.Minimum, box.Maximum);
         var outside = new Vector3D(Math.Max(0, Math.Max(lo.X - p.X, p.X - hi.X)), Math.Max(0, Math.Max(lo.Y - p.Y, p.Y - hi.Y)), Math.Max(0, Math.Max(lo.Z - p.Z, p.Z - hi.Z))).Magnitude;
         if (outside > 1e-6 * Math.Max(1, hi.DistanceTo(lo)))
             return (new Vector3D(0, 0, 1), outside);
@@ -600,11 +601,11 @@ internal static partial class ControlledLoft
             {
                 var d = surface.Derivatives(u, v, 1);
                 var r = p - d.Point;
-                var (a, b, c) = (d.DU.Dot(d.DU), d.DU.Dot(d.DV), d.DV.Dot(d.DV));
+                var (a, b, c) = (d.DerivativeU.Dot(d.DerivativeU), d.DerivativeU.Dot(d.DerivativeV), d.DerivativeV.Dot(d.DerivativeV));
                 var det = a * c - b * b;
                 if (!(Math.Abs(det) > 0))
                     break;
-                var (ru, rv) = (d.DU.Dot(r), d.DV.Dot(r));
+                var (ru, rv) = (d.DerivativeU.Dot(r), d.DerivativeV.Dot(r));
                 var (du, dv) = ((c * ru - b * rv) / det, (a * rv - b * ru) / det);
                 (u, v) = (u + du, v + dv);
                 if (Math.Abs(du) <= 1e-14 * Math.Max(1, ub.Length) && Math.Abs(dv) <= 1e-14 * Math.Max(1, vb.Length))
@@ -613,7 +614,7 @@ internal static partial class ControlledLoft
             var slack = 1e-9;
             var at = surface.Derivatives(u, v, 1);
             var gap = at.Point.DistanceTo(p);
-            if (u >= ub.Min - slack * ub.Length && u <= ub.Max + slack * ub.Length && v >= vb.Min - slack * vb.Length && v <= vb.Max + slack * vb.Length
+            if (u >= ub.Minimum - slack * ub.Length && u <= ub.Maximum + slack * ub.Length && v >= vb.Minimum - slack * vb.Length && v <= vb.Maximum + slack * vb.Length
                 && gap <= 1e-9 * Math.Max(1, p.DistanceTo(new Point3D(0, 0, 0))))
             {
                 cache.Last[face] = (u, v);
@@ -812,7 +813,7 @@ internal static partial class ControlledLoft
     /// </summary>
     private sealed record WeightLimits(double? Start, double? End, bool Alike);
 
-    private static WeightLimits? Limits(Operations.LoftOptions options, Func<double, double, FoldFinding?> built)
+    private static WeightLimits? Limits(ModelLoftOptions options, Func<double, double, FoldFinding?> built)
     {
         var (start, end) = (options.Start is not LoftEnd.Free, options.End is not LoftEnd.Free);
         if (!start && !end)
@@ -825,7 +826,7 @@ internal static partial class ControlledLoft
         return null;
     }
 
-    private static ModelingException Folded(FoldFinding finding, Operations.LoftOptions options, WeightLimits? limits, List<Section> sections)
+    private static ModelingException Folded(FoldFinding finding, ModelLoftOptions options, WeightLimits? limits, List<Section> sections)
     {
         var where = string.Create(CultureInfo.InvariantCulture, $"({finding.At.X:G6}, {finding.At.Y:G6}, {finding.At.Z:G6})");
         var what = finding.Unproved
@@ -874,7 +875,7 @@ internal static partial class ControlledLoft
         else
             advice = " Its sections may be turned too far from one another, or too far apart for its ends' conditions: connectors, more sections or a smaller twist may build it.";
         var consequence = finding.Unproved ? "so it isn't built, as its solid may be wrong" : "so its solid would be wrong";
-        return Refusal(finding.Unproved ? ModelingDiagnostics.LoftNotProved : Kerf.Construction.Sweeps.LoftFolds, $"The controlled loft {what}, {consequence}.{advice}", [.. values],
+        return Refusal(finding.Unproved ? ModelingDiagnostics.LoftNotProved : ConstructionDiagnostics.LoftFolds, $"The controlled loft {what}, {consequence}.{advice}", [.. values],
                        [.. sections.Select(s => s.Given)]);
     }
 
@@ -897,7 +898,7 @@ internal static partial class ControlledLoft
                 var y = b.AtFraction(c.Map(s, f), pairing) - b.Centroid;
                 x -= axis * x.Dot(axis);
                 y -= axis * y.Dot(axis);
-                sum += Math.Atan2(x.Crossed(y).Dot(axis), x.Dot(y));
+                sum += Math.Atan2(x.Cross(y).Dot(axis), x.Dot(y));
             }
             twists.Add(sum / 64 * 180 / Math.PI);
         }
@@ -913,7 +914,7 @@ internal static partial class ControlledLoft
             {
                 var u = m / 8.0;
                 var (p, su, sv) = Evaluate(column.Grid, column.Basis, vBasis, u, v);
-                var normal = su.Crossed(sv).Normalized();
+                var normal = su.Cross(sv).Normalized();
                 var angle = Math.Asin(Math.Min(1, Math.Abs(normal.Dot(section.Normal))));
                 offNormal = Math.Max(offNormal, angle);
                 if (asked is LoftEnd.Tangent tangent)
@@ -923,7 +924,7 @@ internal static partial class ControlledLoft
                     foreach (var face in tangent.Faces)
                     {
                         var (faceNormal, gap) = FaceNormal(face, p, cache);
-                        var turned = Math.Atan2(normal.Crossed(faceNormal).Magnitude, Math.Abs(normal.Dot(faceNormal)));
+                        var turned = Math.Atan2(normal.Cross(faceNormal).Magnitude, Math.Abs(normal.Dot(faceNormal)));
                         if (gap <= 1e-6 * Math.Max(1, section.Size))
                             best = Math.Min(best, turned);
                         if (gap < nearest)

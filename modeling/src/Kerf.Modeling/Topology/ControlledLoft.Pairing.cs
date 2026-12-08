@@ -90,7 +90,7 @@ internal static partial class ControlledLoft
     /// The sections' seams and anchors: as given; or, where no seams are given, carried along each pair's connectors, and
     /// chosen where a pair has none (decision 2713).
     /// </summary>
-    private static Correspondence Correspond(List<Section> sections, Operations.LoftOptions options)
+    private static Correspondence Correspond(List<Section> sections, ModelLoftOptions options)
     {
         var k = sections.Count;
         var pairing = options.Pairing;
@@ -330,14 +330,14 @@ internal static partial class ControlledLoft
     /// <summary>A vector turned by the rotation that takes one unit normal to another (about their common perpendicular).</summary>
     private static Vector3D Turn(Vector3D x, Vector3D from, Vector3D to)
     {
-        var axis = from.Crossed(to);
+        var axis = from.Cross(to);
         var s = axis.Magnitude;
         var c = from.Dot(to);
         if (s < 1e-12)
             return x;
         var a = axis / s;
         var angle = Math.Atan2(s, c);
-        return x * Math.Cos(angle) + a.Crossed(x) * Math.Sin(angle) + a * a.Dot(x) * (1 - Math.Cos(angle));
+        return x * Math.Cos(angle) + a.Cross(x) * Math.Sin(angle) + a * a.Dot(x) * (1 - Math.Cos(angle));
     }
 
     /// <summary>

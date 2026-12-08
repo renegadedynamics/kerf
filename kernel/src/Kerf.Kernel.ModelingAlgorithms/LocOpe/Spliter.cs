@@ -99,7 +99,7 @@ internal sealed class Spliter
     /// </summary>
     internal void InternalPerform(WiresOnShape pw)
     {
-        if (_shape.IsNull)
+        if (_shape.IsDefault)
         {
             throw new NullObjectException();
         }
@@ -127,7 +127,7 @@ internal sealed class Spliter
         {
             Edge edg = pw.InternalEdge();
             mapE.Add(edg);
-            for (exp.Init(edg, ShapeType.Vertex); exp.More(); exp.Next())
+            for (exp.Init(edg, ShapeKind.Vertex); exp.More(); exp.Next())
             {
                 Vertex vtx = ShapeCasts.Vertex(exp.Current());
                 if (!mapV.Contains(vtx))
@@ -180,7 +180,7 @@ internal sealed class Spliter
         for (pw.InitEdgeIterator(); pw.MoreEdge(); pw.NextEdge())
         {
             Edge edg = pw.InternalEdge();
-            for (exp.Init(edg, ShapeType.Vertex); exp.More(); exp.Next())
+            for (exp.Init(edg, ShapeKind.Vertex); exp.More(); exp.Next())
             {
                 Vertex vtx = ShapeCasts.Vertex(exp.Current());
                 if (!mapV.Contains(vtx))
@@ -257,8 +257,8 @@ internal sealed class Spliter
 
         NCollection_List<Shape> lres = _map.GetValue(_shape);
 
-        ShapeType typS = _shape.Type;
-        if (typS == ShapeType.Face && lres.Extent() >= 2)
+        ShapeKind typS = _shape.Type;
+        if (typS == ShapeKind.Face && lres.Extent() >= 2)
         {
             BrepBuilder b = new();
             _res.Nullify();
@@ -271,7 +271,7 @@ internal sealed class Spliter
                 b.Add(_res, itl.Value().Oriented(_shape.Orientation));
             }
         }
-        else if (typS == ShapeType.Edge && lres.Extent() >= 2)
+        else if (typS == ShapeKind.Edge && lres.Extent() >= 2)
         {
             BrepBuilder b = new();
             _res.Nullify();
@@ -325,11 +325,11 @@ internal sealed class Spliter
                     { // tout au meme point
                         Curve3D c = Tool.Curve(e1, out Placement loc, out double f, out _)!;
                         c.D1(f, out Point3D pbid, out Vector3D v1);
-                        v1 = v1.Transformed(loc.Transformation);
+                        v1 = v1.Transformed(loc.Transform);
 
                         c = Tool.Curve(e2, out loc, out f, out _)!;
                         c.D1(f, out pbid, out Vector3D v2);
-                        v2 = v2.Transformed(loc.Transformation);
+                        v2 = v2.Transformed(loc.Transform);
                         if (v1.Dot(v2) > 0.0)
                         {
                             lsubs.Append(e2.Oriented(Forward));
@@ -388,7 +388,7 @@ internal sealed class Spliter
         ////remove superfluous vertices on degenerated edges
         theSubs.Clear();
         IndexedSet<Shape> emap = new(ShapeHasher.Instance);
-        Exploration.MapShapes(_res, ShapeType.Edge, emap);
+        Exploration.MapShapes(_res, ShapeKind.Edge, emap);
         NCollection_Sequence<Shape> degEdges = new();
         int i, j;
         for (i = 1; i <= emap.Count; i++)
@@ -438,7 +438,7 @@ internal sealed class Spliter
         for (i = 1; i <= degWires.Length(); i++)
         {
             IndexedSet<Shape> vmap = new(ShapeHasher.Instance);
-            Exploration.MapShapes(degWires[i], ShapeType.Vertex, vmap);
+            Exploration.MapShapes(degWires[i], ShapeKind.Vertex, vmap);
             NCollection_List<Shape> lv = new();
             lv.Append(vmap[0].Oriented(Forward));
             for (j = 2; j <= vmap.Count; j++)
@@ -460,11 +460,11 @@ internal sealed class Spliter
         _left.Clear();
         mapV.Clear();
 
-        for (exp.Init(_res, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(_res, ShapeKind.Face); exp.More(); exp.Next())
         {
             Face fac = ShapeCasts.Face(exp.Current());
             bool isFound = false;
-            for (exp2.Init(fac, ShapeType.Edge); exp2.More(); exp2.Next())
+            for (exp2.Init(fac, ShapeKind.Edge); exp2.More(); exp2.Next())
             {
                 Edge edg = ShapeCasts.Edge(exp2.Current());
                 foreach (Shape itms in mapE)
@@ -497,7 +497,7 @@ internal sealed class Spliter
         HashSet<Shape> mapebord = new(ShapeHasher.Instance);
         for (itl.Initialize(_left); itl.More(); itl.Next())
         {
-            for (exp.Init(itl.Value(), ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(itl.Value(), ShapeKind.Edge); exp.More(); exp.Next())
             {
                 if (!mapE.Contains(exp.Current()))
                 {
@@ -521,7 +521,7 @@ internal sealed class Spliter
             Shape aFound = new();
             foreach (Shape fac in mapV)
             {
-                for (exp.Init(fac, ShapeType.Edge); exp.More(); exp.Next())
+                for (exp.Init(fac, ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     if (exp.Current().IsSame(edg))
                     {
@@ -534,10 +534,10 @@ internal sealed class Spliter
                     break; // face a gauche
                 }
             }
-            if (!aFound.IsNull)
+            if (!aFound.IsDefault)
             {
                 Shape fac = aFound;
-                for (exp.Init(fac, ShapeType.Edge); exp.More(); exp.Next())
+                for (exp.Init(fac, ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     if (!mapebord.Add(exp.Current()))
                     {
@@ -665,7 +665,7 @@ internal sealed class Spliter
 
         if (!loc.IsIdentity)
         {
-            Geometry3D gg = c.Transformed(loc.Transformation);
+            Geometry3D gg = c.Transformed(loc.Transform);
             c = (Curve3D)gg;
         }
         Point3D pt = c.Value((f + l) / 2.0);
@@ -679,7 +679,7 @@ internal sealed class Spliter
             c = Tool.Curve(edg, out loc, out f, out l)!;
             if (!loc.IsIdentity)
             {
-                Geometry3D gg = c.Transformed(loc.Transformation);
+                Geometry3D gg = c.Transformed(loc.Transform);
                 c = (Curve3D)gg;
             }
             proj.Init(pt, c, f, l);

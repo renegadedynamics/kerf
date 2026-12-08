@@ -108,14 +108,14 @@ internal sealed class NormalTape
     {
         if (!_replaying)
         {
-            if (_face is { } recorded && !recorded.IsEqual(face))
+            if (_face is { } recorded && !recorded.IsSameAndOriented(face))
             {
                 Clear();
             }
             _face = face;
             return;
         }
-        _same = _face is { } was && was.IsEqual(face);
+        _same = _face is { } was && was.IsSameAndOriented(face);
         _read = _end = 0;
     }
 
