@@ -586,9 +586,10 @@ public sealed record ObjWriteOptions
     /// <summary>The largest angle between neighbouring facets of a part's mesh, in radians.</summary>
     public double AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); } = WriteTolerances.Angle;
 
-    /// <summary>The writer's mark, the file's first comment (decision 2706); null for none. Printable ASCII, at most 80
-    /// characters; another throws as it is set.</summary>
-    public string? Producer { get; init => field = WriteTolerances.Producer(value, nameof(Producer)); } = "Kerf";
+    /// <summary>The writer's mark, the file's first comment (decision 2706); empty for none, null (the default) for the
+    /// kernel's "Kerf", as the other writers' options. Printable ASCII, at most 80 characters; another throws as it is
+    /// set.</summary>
+    public string? Producer { get; init => field = WriteTolerances.Producer(value, nameof(Producer)); }
 }
 
 /// <summary>How BREP (OCCT's own format) is written.</summary>

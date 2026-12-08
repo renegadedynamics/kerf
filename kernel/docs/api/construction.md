@@ -81,8 +81,8 @@ public static class ShapeTransforms  // extension(Shape shape)
 {
     public static Result<ShapeWithHistory<Shape>> Transformed(Shape shape, in Transform3D transform);        // BRepBuilderAPI_Transform: copies when scaling
     public static Result<ShapeWithHistory<Shape>> Transformed(Shape shape, in GeneralTransform3D transform); // BRepBuilderAPI_GTransform: non-uniform scale
-    public static Result<ShapeWithHistory<Shape>> Mirrored(Shape shape, in Frame3D plane);
-    public static Result<ShapeWithHistory<Shape>> Scaled(Shape shape, Point3D centre, double factor);
+    public static Result<ShapeWithHistory<Shape>> Mirrored(Shape shape, in Frame3D frame);
+    public static Result<ShapeWithHistory<Shape>> Scaled(Shape shape, double factor, Point3D center);
 }
 
 public static class Projections

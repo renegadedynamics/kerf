@@ -920,7 +920,7 @@ public static partial class Operations
     /// <returns>A Part, Sketch or Curve when the objects are all 3D, 2D or 1D; otherwise a Compound.</returns>
     /// <exception cref="ArgumentException">No objects are given.</exception>
     public static ModelShape Scale(IEnumerable<Shape> shapes, double by = 1, Point3D? center = null) =>
-        ScaleCore(shapes, o => o.Scaled(by, center));
+        ScaleCore(shapes, o => o.ScaledBy(by, center));
 
     /// <summary>
     /// The objects scaled by a factor along each axis, about <paramref name="center"/> or, by default, each object's

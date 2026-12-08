@@ -1451,9 +1451,8 @@ parameter	Kerf.Modeling.ShellExtensions.MakeSheet(fresh)	newFaces	[N6]
 parameter	Kerf.Modeling.Operations.MakeSuperellipse(order)	exponent	[N6] as its constructor (R1)
 member	Kerf.Modeling.Operations.MakeJernArc	MakeTangentRadiusArc	[V3] as its type (R1; held for D3 until the Make tests asked for it)
 parameter	Kerf.Modeling.MeshTolerances.For(angular)	angularDeflection	[V2] as the merge-type row (review 1)
-parameter	Kerf.Construction.ShapeTransforms.Scaled(center)	center	[review 1] order now (factor, center), as Kerf.Modeling's
-parameter	Kerf.Modeling.ShapeOperations.Scaled(about)	center	[review 1] the scale centre, as the kernel's
-parameter	Kerf.Modeling.ModelShapeOperations.Scaled(about)	center	[review 1] the scale centre, as the kernel's
+parameter	Kerf.Modeling.ShapeOperations.Scale(about)	center	[review 1] the scale centre, as the kernel's
+parameter	Kerf.Modeling.ModelShapeOperations.Scale(about)	center	[review 1] the scale centre, as the kernel's
 parameter	Kerf.Modeling.Operations.Scale(about)	center	[review 1] the scale centre, as the kernel's
 parameter	Kerf.Geometry.Axis2D.Scaled(point)	center	[review 1] the scale centre, after the factor: Scaled(factor, center) in both layers
 parameter	Kerf.Geometry.Axis3D.Scaled(point)	center	[review 1] the scale centre, after the factor: Scaled(factor, center) in both layers
@@ -1480,9 +1479,9 @@ parameter	Kerf.Geometry.Torus3D.Scaled(point)	center	[review 1] the scale centre
 parameter	Kerf.Geometry.Geometry2D.Scaled(point)	center	[review 1] the scale centre, after the factor: Scaled(factor, center) in both layers
 parameter	Kerf.Geometry.Geometry3D.Scaled(point)	center	[review 1] the scale centre, after the factor: Scaled(factor, center) in both layers
 code	fillet.not-authorized	fillet.unsupported-edge	[review 1] a plain name for ChFi2d_NotAuthorized: Kerf.Fillets.FilletDiagnostics.UnsupportedEdge
-parameter	Kerf.Geometry.Transform3D.ChangeOfCoordinates(toSystem)	coordinateSystem	[review 1] one name for a CoordinateSystem parameter
-parameter	Kerf.Geometry.Transform3D.WithChangeOfCoordinates(position)	coordinateSystem	[review 1]
-parameter	Kerf.Geometry.Transform2D.ChangeOfCoordinates(toSystem)	axis	[review 1] as its With twin
+parameter	Kerf.Geometry.Transform3D.Transformation(toSystem)	coordinateSystem	[review 1] one name for a CoordinateSystem parameter
+parameter	Kerf.Geometry.Transform3D.WithTransformation(position)	coordinateSystem	[review 1]
+parameter	Kerf.Geometry.Transform2D.Transformation(toSystem)	axis	[review 1] as its With twin
 parameter	Kerf.Geometry.Cone3D.Cone3D(position)	coordinateSystem	[review 1] one name for a CoordinateSystem parameter, as its CoordinateSystem property
 parameter	Kerf.Geometry.Cylinder3D.Cylinder3D(position)	coordinateSystem	[review 1] one name for a CoordinateSystem parameter, as its CoordinateSystem property
 parameter	Kerf.Geometry.Plane3D.Plane3D(position)	coordinateSystem	[review 1] one name for a CoordinateSystem parameter, as its CoordinateSystem property

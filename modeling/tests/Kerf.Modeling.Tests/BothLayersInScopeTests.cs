@@ -3,6 +3,8 @@
 // Code outside Kerf's namespaces with both layers in scope, as Swarf's: each box member has one meaning there (review 1
 // of R1 found Bounds and CheckedBounds ambiguous, CS0121, and OrientedBounds binding Kerf.Modeling's on a kernel shape).
 // That this file compiles is the test; the assertions say which member each call reaches.
+using Kerf;
+using Kerf.Construction;
 using Kerf.Geometry;
 using Kerf.Measurement;
 using Kerf.Modeling;
@@ -28,5 +30,20 @@ public class BothLayersInScopeTests
         Assert.Equal(part.Bounds(), MeasureOperations.Bounds(part.Shape));
         Assert.Equal(part.CheckedBounds().Kind, known.Kind);
         Assert.Equal(oriented.Size.Magnitude, part.OrientedBounds().Size.Magnitude, 9);
+    }
+
+    [Fact]
+    public void A_kernel_shapes_scale_about_a_point_is_the_kernels_and_about_itself_the_modelling_layers()
+    {
+        // Review 2 of R1: Scaled(factor, center) on a kernel shape is the kernel's alone (a result with its history);
+        // Kerf.Modeling keeps Scaled(factor) about the shape's position, and Scaled(factor, center) on its own shapes
+        Solid solid = Solid.MakeBox(1, 2, 3);
+        Result<ShapeWithHistory<Shape>> about = solid.Scaled(2.0, Point3D.Origin);
+        Assert.Equal(48, about.Value.Shape.Volume, 6);
+        Solid itself = solid.Scaled(2.0);
+        Assert.Equal(48, itself.Volume, 6);
+        Part part = new Box(1, 2, 3);
+        Part scaled = part.Scaled(2.0, Point3D.Origin);
+        Assert.Equal(48, scaled.Volume, 6);
     }
 }

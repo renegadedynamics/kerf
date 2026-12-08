@@ -32,7 +32,7 @@ What changes behaviour, not only a name:
   STL, glTF and 3MF write options' `LinearDeflection`, `AngularDeflection` and `Producer` and glTF's `Binary`, are
   nullable, null (the default) meaning not set: the kernel fills in its own, as before (0.001, 0.5 rad, "Kerf", GLB), and
   Kerf.Modeling its own (the records are shared with it since the merge). A `Producer` of `""` writes no mark (before,
-  null did). `new MeshOptions()` no longer equals one with 0.001 and 0.5 set.
+  null did), in `ObjWriteOptions` too, which writes no empty `# ` line. `new MeshOptions()` no longer equals one with 0.001 and 0.5 set.
 - **`CheckedBounds` and `OrientedBounds` are tight by default too** (`optimal: true`), as `Bounds` is: before 0.11 both
   gave the loose box by default. Kerf's own calls that relied on it pass `optimal: false`.
 - **`Scaled` takes the factor first, then the centre**, as Kerf.Modeling's does: `Scaled(double factor, in Point3D

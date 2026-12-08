@@ -209,8 +209,16 @@ public static class ShapeOperations
             return transformGeometry ? shape.Narrowed(ShapeTransforms.Apply(shape.AsShape(), t).Shape) : shape.Moved(new Location(t));
         }
 
-        /// <summary>A copy scaled uniformly about <paramref name="center"/> (default the shape's position).</summary>
-        public T Scaled(double factor, Point3D? center = null) =>
+        /// <summary>A copy scaled uniformly about the shape's position. About another centre, the kernel's
+        /// <c>Scaled(factor, center)</c> (<c>Kerf.Construction</c>), or <c>Operations.Scale(shape, factor, center)</c>.</summary>
+        public T Scaled(double factor) => shape.ScaledBy(factor);
+
+        /// <summary>
+        /// A copy scaled uniformly about <paramref name="center"/> (default the shape's position). Internal: on a kernel
+        /// shape the public <c>Scaled(factor, center)</c> is the kernel's (<c>Kerf.Construction</c>), so code with both
+        /// namespaces in scope has one to call (review 2 of R1); Kerf.Modeling's own shapes have theirs.
+        /// </summary>
+        internal T ScaledBy(double factor, Point3D? center = null) =>
             shape.IsEmpty ? shape : shape.Narrowed(ShapeTransforms.Apply(shape.AsShape(), ShapeTransforms.ScaleAbout(center ?? shape.Location.Origin, factor)).Shape);
 
         /// <summary>

@@ -5,7 +5,7 @@
 # the lane changed three ways, R1's mechanical commit the base; build, and fix what the build says (R1's hand work:
 # merged types, removed members, moved codes; the report lists each name that binds differently).
 #
-#   bash <(git show rename/public-r1:kernel/tools/kerf-rename/r1-lane.sh)   # report into ../kerf-tools/work/r1-lane-<branch>
+#   bash <(git show rename/public-r1:kernel/tools/kerf-rename/r1-lane.sh)   # report into kerf-tools/work/r1-lane-<branch>-<time>
 #
 # It takes R1's map from the R1 branch (git show rename/public-r1:docs/name-map/renames/0.11.0.tsv) and R1's holder
 # classes, which the moves need, from the same branch; the tool itself from this branch if it has apply-tsv, else R1's.
@@ -17,7 +17,7 @@ branch="$(git rev-parse --abbrev-ref HEAD)"
 [ "$branch" = HEAD ] && branch="$(git rev-parse --short HEAD)"
 # By default beside the main checkout (source/kerf -> source/kerf-tools/work), wherever this worktree is
 common="$(cd "$(git rev-parse --git-common-dir)/../.." && pwd)"
-out="${1:-$common/kerf-tools/work/r1-lane-${branch//\//-}}"
+out="${1:-$common/kerf-tools/work/r1-lane-${branch//\//-}-$(date +%Y%m%d-%H%M%S)}"   # one folder per run
 mkdir -p "$out"
 echo "Report folder: $out"
 

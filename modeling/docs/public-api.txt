@@ -1592,7 +1592,7 @@ public static class Kerf.Modeling.ShapeOperations
   public static T Moved<T>(this T shape, Plane plane) where T : struct, IShape<T>
   public static T Rotated<T>(this T shape, Axis axis, double angle, bool transformGeometry = false) where T : struct, IShape<T>
   public static T Scaled<T>(this T shape, Vector3D factors, Point3D? center = default) where T : struct, IShape<T>
-  public static T Scaled<T>(this T shape, double factor, Point3D? center = default) where T : struct, IShape<T>
+  public static T Scaled<T>(this T shape, double factor) where T : struct, IShape<T>
   public static T ToSplines<T>(this T shape, int degree = 3, double tolerance = 0.001, bool nurbs = false) where T : struct, IShape<T>
   public static T TransformGeometry<T>(this T shape, GeneralTransform3D matrix) where T : struct, IShape<T>
   public static T TransformShape<T>(this T shape, GeneralTransform3D matrix) where T : struct, IShape<T>

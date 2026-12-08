@@ -135,6 +135,23 @@ public class UnsetOptionTests
     }
 
     [Fact]
+    public void An_obj_marks_with_the_kernels_producer_unless_told_none()
+    {
+        // Review 2 of R1: OBJ's Producer means what the others' do; "" writes no comment, never an empty "# " line
+        string Text(ObjWriteOptions options)
+        {
+            var stream = new MemoryStream();
+            Assert.True(Kerf.Exchange.Obj.Write(ModelNode.Part(Model.Shape), stream, options: options).IsSuccess);
+            return System.Text.Encoding.UTF8.GetString(stream.ToArray());
+        }
+        Assert.StartsWith("# Kerf\n", Text(new ObjWriteOptions()));
+        Assert.StartsWith("# My app\n", Text(new ObjWriteOptions { Producer = "My app" }));
+        string none = Text(new ObjWriteOptions { Producer = "" });
+        Assert.DoesNotContain("# \n", none);
+        Assert.False(none.StartsWith('#'));
+    }
+
+    [Fact]
     public void A_modelling_gltf_refuses_a_unit_for_its_shapes_as_step_and_3mf_do()
     {
         Assert.Throws<ArgumentException>(() => Exporters3D.ExportGltf(Model, new MemoryStream(), new GltfWriteOptions { Unit = LengthUnit.Inch }));

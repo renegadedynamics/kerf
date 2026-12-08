@@ -41,6 +41,11 @@ What changes behaviour, not only a name:
 - **A vector's `Transformed(GeneralTransform3D)` turns it as a vector**, without the translation, as the kernel's
   `Transformed(Transform3D)` does (before, as `Transform`, it moved the point at its tip, unless `isDirection`, which is
   gone: `.Normalized()` gives a direction).
+- **`OrientedBounds()` is the tight box**, as the kernel's now is by default (before 0.11, the loose one): it can be
+  smaller, a torus's diagonal for example 34.176 where it was 36.949; a box of planes is the same.
+- **On a kernel shape, `Scaled(factor, center)` is the kernel's** (`Kerf.Construction`, a `Result` with the history), so
+  code with both namespaces in scope has one to call; Kerf.Modeling keeps `Scaled(factor)` (about the shape's position)
+  on kernel shapes, `Scaled(factor, center)` on its own, and `Operations.Scale(shape, factor, center)` for any.
 - `Scaled` and `Scale` name their centre `center` (was `about`), as the kernel's `Scaled(factor, center)`;
   `MeshOptions.For(shape, percentOfDiagonal, angularDeflection)` (was `deviation`, `angular`): the first is a percentage of
   the diagonal, not a deflection.
