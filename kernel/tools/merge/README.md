@@ -183,7 +183,8 @@ decision-map.txt` finds a number; 39004 and up are all free). The script refuses
 nothing) when:
 
 - a placeholder heading is also a key in the history: a citation of it from a tree without its heading would silently
-  become the old decision (R1's 5001–5006 are keys, to 0.10.0's 2989–2994; spline-bends' 6101–6104, to 617–620);
+  become the old decision (R1's 5001–5006 were keys, to 0.10.0's 2989–2994, and spline-bends' 6101–6104, to
+  617–620: they were moved to 55001–55006 and 56101–56105 on 8 December);
 - a number is headed twice: one placeholder in two lanes' fragments (bottle's and R1's 5001–5003 on 8 December), or a
   real number doubled. The old script gave the second lane the first lane's numbers;
 - an Oracle known difference (listed by the hash of its words, decision 2994) names a renumbered decision in its comment,
@@ -194,8 +195,8 @@ nothing) when:
 **The Oracle's known differences are re-keyed.** Each is listed as `["<16 hex>"] = cause` under a comment holding its
 words; when those words (the comment's lines, or its last few, joined by single spaces) hash to the key and name a
 renumbered decision, the script writes the new number into the comment and the new words' hash as the key. On the
-0.10.0 tree before d4af7451b (its 77 keys hashing "decision 32710") it gives exactly that commit's keys and comments;
-the release had re-keyed them by hand after three Oracle tests failed.
+0.10.0 tree before d4af7451b (its 77 keys hashing the words with the placeholder 32710 where 2763 stands now) it
+gives exactly that commit's keys and comments; the release had re-keyed them by hand after three Oracle tests failed.
 
 **`--dry-run`** (`-n`) prints the numbering in the order given, with where each placeholder is, the Oracle keys it
 would change and the files it would rewrite, and writes nothing (no `decision-map.d` file either); it exits 2 on
