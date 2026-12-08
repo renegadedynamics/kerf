@@ -243,18 +243,34 @@ public class StepFaceBoundsTests
 
     /// <summary>
     /// A disc whose circle has a radius of 0, a curve of bad data that is read: the healing removes its one edge as too
-    /// small, leaving the plane's whole extent, which the check of validity passes. It is said invalid, as read
-    /// (<c>exchange.invalid-face</c>, naming the face): the model holds it as read (decision 8001's known limitation).
+    /// small, leaving the plane's whole extent (2E+100), which the check of validity passes. That is a face with no bound
+    /// on a surface of infinite extent, left out and named as one is (decision 8001), alone, beside a sound face in its
+    /// shell, and as a loose face. A sphere's cap so left keeps the sphere's natural extent (100π), as a sphere's face
+    /// with no bound does (OCCT's issue 24283).
     /// </summary>
     [Fact]
-    public void STEP_disc_whose_circle_has_no_radius_is_said_invalid()
+    public void STEP_disc_whose_circle_has_no_radius_is_left_out_and_named()
     {
-        Result<ModelNode> read = Read(StepOf(Plane + "\n" + Circle("#104").Replace("CIRCLE('',#101,2.)", "CIRCLE('',#101,0.)", StringComparison.Ordinal) + Disc + Shell));
+        const string Healed = "A face whose edges the healing removed, on a surface of infinite extent, is left out";
+        static string NoRadius(string circle) => circle.Replace("CIRCLE('',#101,2.)", "CIRCLE('',#101,0.)", StringComparison.Ordinal)
+                                                       .Replace("CIRCLE('',#101,4.)", "CIRCLE('',#101,0.)", StringComparison.Ordinal);
 
-        Assert.True(read.IsSuccess, read.Error?.Message);
-        Diagnostic invalid = Assert.Single(read.Diagnostics);
-        Assert.Equal(Step.InvalidFace, invalid.Code);
-        Assert.Contains("(from #80)", invalid.Message, StringComparison.Ordinal);
+        string alone = StepOf(Plane + "\n" + NoRadius(Circle("#104")) + Disc + Shell);
+        AssertNothingLeftNaming(Read(alone), alone, "#80", Healed);
+        string loose = StepOf(Plane + "\n" + NoRadius(Circle("#104")) + Disc, "SHAPE_REPRESENTATION", "#80");
+        AssertNothingLeftNaming(Read(loose), loose, "#80", Healed);
+
+        Result<ModelNode> beside = Read(StepOf(Plane + "\n" + NoRadius(Circle("#104")) + Disc + Outer + "\n#72=FACE_OUTER_BOUND('',#70,.T.);\n"
+                                               + "#83=ADVANCED_FACE('',(#72),#60,.T.);\n#81=OPEN_SHELL('',(#80,#83));\n#82=SHELL_BASED_SURFACE_MODEL('',(#81));"));
+        Assert.True(beside.IsSuccess, beside.Error?.Message);
+        Assert.Equal(100, Assert.Single(beside.Value.ToShape().AllFaces()).IntegrateArea(), 1e-9);
+        Diagnostic skipped = Assert.Single(beside.Diagnostics);
+        Assert.Equal(Step.EntitySkipped, skipped.Code);
+        Assert.EndsWith($": #80. The first (#80) says: {Healed}.", skipped.Message, StringComparison.Ordinal);
+
+        Result<ModelNode> sphere = Read(StepOf(Surfaces["sphere"] + "\n" + NoRadius(Cap("#104")) + Disc + Shell));
+        Assert.True(sphere.IsSuccess, sphere.Error?.Message);
+        Assert.Equal(100 * Math.PI, Assert.Single(sphere.Value.ToShape().AllFaces()).IntegrateArea(), 1e-6);
     }
 
     /// <summary>

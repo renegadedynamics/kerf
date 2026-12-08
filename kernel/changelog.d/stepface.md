@@ -10,8 +10,8 @@
   a loop, which OCCT doesn't read either, now loses its face loudly where it made an invalid face silently.
 - **`exchange.entity-skipped` names the entities the translation refused first, and whose its reason is** ("The first
   (#393024) says: …", where it said "The first says"; decision 8001), so a face left out is found among many unresolved
-  references. A face that the healing leaves with no edge on an infinite surface (a disc of radius 0) is said invalid
-  (`exchange.invalid-face`).
+  references. A face that the healing leaves with no edge on an infinite surface (a disc whose circle has a radius
+  of 0), its plane's whole extent, is left out and named the same way.
 - **A curve, point or surface placed straight in a product's shape representation is named as not read** (decision
   8002): as in OCCT they aren't read (only in a geometric set), and went missing without a word; `exchange.entity-skipped`
   names them now. Placements, and the geometry of property representations (validation properties, datums, shape
