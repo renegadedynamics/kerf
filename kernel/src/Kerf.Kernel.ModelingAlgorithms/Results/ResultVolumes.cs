@@ -1,0 +1,53 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using System.Globalization;
+using Kerf.Booleans;
+using Kerf.Topology;
+
+namespace Kerf.Engine.Foundation;
+
+/// <summary>
+/// The check by volume behind "a valid result that is wrong fails loudly" for the local operations (decisions 50001 and
+/// 43002, placeholders): a result whose volume changed by more than the operation could change it is wrong, whatever the
+/// validity check says. Each operation bounds what it can change; this compares.
+/// </summary>
+internal static class ResultVolumes
+{
+    // Volumes as Booleans measure them (BooleanVolumes.VolumeOf, kept for a frozen shape, decision 7701); the margin is theirs,
+    // of the larger volume, for the integration on B-spline faces (decision 1861)
+    internal const double Margin = 1e-4;
+
+    /// <summary>
+    /// A failure (<c>kerf.invalid-result</c>) if <paramref name="made"/>'s volume differs from <paramref name="shape"/>'s by more
+    /// than <paramref name="most"/> and the margin; null if not, or if there's no volume to compare: the shape has no solid, or
+    /// a volume couldn't be confirmed (nothing is proved either way, decision 2460). A result with no solid, from a shape with
+    /// one, holds none: a feature that left nothing of the shape where it couldn't take it all is caught so. <paramref
+    /// name="what"/> names the result ("The draft's result"), <paramref name="reach"/> what bounded the change ("a draft of these
+    /// faces at these angles").
+    /// </summary>
+    internal static Diagnostic? ChangeProblem(Shape shape, Shape made, double most, string what, string reach)
+    {
+        if (!double.IsFinite(most) || shape.AllSolids().Length == 0)
+        {
+            return null;
+        }
+        double before, after;
+        try
+        {
+            before = BooleanVolumes.VolumeOf(shape);
+            after = made.IsDefault || made.AllSolids().Length == 0 ? 0 : BooleanVolumes.VolumeOf(made);
+        }
+        catch (ArithmeticException)
+        {
+            return null;
+        }
+        double changed = Math.Abs(after - before);
+        if (!double.IsFinite(changed) || changed <= most + Margin * Math.Max(Math.Abs(before), Math.Abs(after)))
+        {
+            return null;
+        }
+        string limit = most > 0 ? string.Create(CultureInfo.InvariantCulture, $"can change it by at most {most:G4}") : "can't change it";
+        return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
+            $"{what} is wrong: its volume is {after:G6} where the shape's was {before:G6}, a change of {changed:G4}, and {reach} {limit}."));
+    }
+}

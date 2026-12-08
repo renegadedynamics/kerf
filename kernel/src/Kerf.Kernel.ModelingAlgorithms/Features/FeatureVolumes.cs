@@ -1,0 +1,271 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Booleans;
+using Kerf.Engine.Foundation;
+using Kerf.Engine.Topology.Brep;
+using Kerf.Geometry;
+using Kerf.Measurement;
+using Kerf.Topology;
+
+namespace Kerf.Features;
+
+// The draft's, the extrusion's (BRepFeat_MakeDPrism) and the face split's results checked by volume (decision 43002,
+// placeholder), as a fillet's are (decision 50001): each operation changes the solid only where its geometry reaches, so a
+// result whose volume changed by more than that region can hold is wrong, valid or not. Each bound is loose on purpose, to
+// catch a result wrong by a large part of the body and never refuse a right one:
+// - a draft changes the solid only between each drafted face's surface and its new one: the solid near the face is, locally,
+//   the side of the surface it lies on, and the faces beside it keep their surfaces, so a point the draft added or took away
+//   is on one side of the old surface and the other of the new;
+// - an extrusion adds or takes away only what its tool, the profile swept along its normal and widened by its taper, covers;
+// - splitting faces changes no volume at all.
+// Every region is also held to the box of the shape and the result together, as nothing outside both changed.
+internal static class FeatureVolumes
+{
+    // Slices of a solid of revolution's shell, each bounded by its ends' radii
+    private const int Slices = 64;
+
+    /// <summary>
+    /// A failure if <paramref name="made"/>, the draft of <paramref name="shape"/>, changed its volume by more than the region
+    /// between each drafted face's surface and its new one (<paramref name="drafted"/>: every face the draft moved, those asked
+    /// and the tangent neighbours drafted with them) can hold, within the box of the shape and the result; null if not, or if a
+    /// drafted surface isn't one the bound knows (a plane, or a cylinder or cone made a coaxial cone or cylinder), when the whole
+    /// check is skipped, as leaving its share out would refuse right results.
+    /// </summary>
+    internal static Diagnostic? DraftProblem(Shape shape, Shape made, IReadOnlyList<(Face Face, Surface Surface)> drafted)
+    {
+        if (drafted.Count == 0 || shape.AllSolids().Length == 0)
+        {
+            return null;
+        }
+        BoundingBox box = Around(shape, made);
+        if (box.IsEmpty || box.IsInfinite)
+        {
+            return null;
+        }
+        double most = 0;
+        foreach ((Face face, Surface surface) in drafted)
+        {
+            most += Between(Basis(Tool.Surface(face)), Basis(surface), box);
+        }
+        return ResultVolumes.ChangeProblem(shape, made, most, "The draft's result", "a draft of these faces at these angles");
+    }
+
+    /// <summary>
+    /// A failure if <paramref name="made"/>, <paramref name="shape"/> with <paramref name="profile"/> extruded with a taper of
+    /// <paramref name="taper"/> and added or taken away, changed its volume by more than the tool can cover within the box of the
+    /// shape and the result: the profile's extent in its plane, widened each side by the taper at each depth along its normal,
+    /// over the depths the extrusion reaches (<paramref name="height"/> from the profile's plane, along its normal, or every
+    /// depth of the box for the other extents); null if not, or if the profile isn't planar or the taper is near a right angle.
+    /// </summary>
+    internal static Diagnostic? ExtrusionProblem(Shape shape, Shape made, Face profile, double taper, double? height)
+    {
+        if (shape.AllSolids().Length == 0 || Basis(Tool.Surface(profile)) is not PlaneSurface plane || !(Math.Cos(taper) > 1e-3))
+        {
+            return null;
+        }
+        BoundingBox box = Around(shape, made);
+        BoundingBox own = profile.Bounds(optimal: false);
+        if (box.IsEmpty || box.IsInfinite || own.IsEmpty || own.IsInfinite)
+        {
+            return null;
+        }
+        CoordinateSystem frame = plane.Plane.CoordinateSystem;
+        Vector3D normal = new(frame.ZDirection), x = new(frame.XDirection), y = new(frame.YDirection);
+        Point3D origin = frame.Origin;
+        (double low, double high) = Span(box, origin, normal);
+        if (height is { } h)
+        {
+            // Perform(height) runs the side to a depth of the height itself (its length is the height over the taper's cosine),
+            // taken either way from the plane, so the bound doesn't rest on which way the profile's normal points
+            low = Math.Max(low, -Math.Abs(h));
+            high = Math.Min(high, Math.Abs(h));
+        }
+        if (!(high > low))
+        {
+            return ResultVolumes.ChangeProblem(shape, made, 0, "The feature's result", "this profile extruded");
+        }
+        (double x0, double x1) = Span(own, origin, x);
+        (double y0, double y1) = Span(own, origin, y);
+        double width = x1 - x0, depth = y1 - y0, spread = Math.Abs(Math.Tan(taper)), across = Projected(box, normal);
+        double most = 0, step = (high - low) / Slices;
+        for (int i = 0; i < Slices; i++)
+        {
+            // The section grows with the distance from the profile's plane: each slice at its farther end
+            double a = low + i * step, b = a + step;
+            double far = Math.Max(Math.Abs(a), Math.Abs(b));
+            double section = (width + 2 * far * spread) * (depth + 2 * far * spread);
+            most += step * Math.Min(section, across);
+        }
+        return ResultVolumes.ChangeProblem(shape, made, most, "The feature's result", "this profile extruded");
+    }
+
+    /// <summary>
+    /// A failure if <paramref name="made"/>, which the draft prism made as the <paramref name="kind"/> of <paramref
+    /// name="shape"/> and its prism <paramref name="tool"/>, isn't that Boolean's result by the Boolean's own check (<see
+    /// cref="BooleanVolumes.Check"/>: its volumes, and points of the inputs' faces against the result); null if it may be
+    /// right, if the result isn't such a Boolean (<paramref name="kind"/> null), or if the check couldn't decide. The prism's
+    /// cut through the hollow sphere took nothing away at some places, valid: the volume's bound, an upper one, can't see that.
+    /// </summary>
+    internal static Diagnostic? BooleanProblem(Shape shape, Shape made, BooleanKind? kind, Shape tool)
+    {
+        if (kind is not { } rule || tool.IsDefault || shape.AllSolids().Length == 0 || tool.AllSolids().Length == 0)
+        {
+            return null;
+        }
+        Diagnostic? problem = BooleanVolumes.Check(rule, [shape], [tool], made);
+        if (problem is null || problem.Code != DiagnosticCode.InvalidResult)
+        {
+            return null;
+        }
+        string what = rule == BooleanKind.Cut ? "the shape less the prism" : "the shape with the prism";
+        return Diagnostic.Error(DiagnosticCode.InvalidResult, $"The feature's result isn't {what}, as it should be: {problem.Message}");
+    }
+
+    /// <summary>A failure if splitting faces changed the volume of <paramref name="shape"/>'s solids, or, with none, the area of its
+    /// faces; null if not, or if a figure couldn't be confirmed.</summary>
+    internal static Diagnostic? SplitProblem(Shape shape, Shape made, string what)
+    {
+        if (shape.AllSolids().Length > 0)
+        {
+            return ResultVolumes.ChangeProblem(shape, made, 0, what, "splitting its faces");
+        }
+        if (shape.AllFaces().Length == 0)
+        {
+            return null;
+        }
+        double before, after;
+        try
+        {
+            before = shape.IntegrateArea();
+            after = made.IntegrateArea();
+        }
+        catch (ArithmeticException)
+        {
+            return null;
+        }
+        double changed = Math.Abs(after - before);
+        if (!double.IsFinite(changed) || changed <= ResultVolumes.Margin * Math.Max(Math.Abs(before), Math.Abs(after)))
+        {
+            return null;
+        }
+        return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{what} is wrong: its area is {after:G6} where the shape's was {before:G6}, a change of {changed:G4}, and splitting its faces can't change it."));
+    }
+
+    // The volume of the region between two surfaces, a face's and its draft's, within the box: the points on one side of one and
+    // the other of the other. Infinite for surfaces the bound doesn't know
+    private static double Between(Surface? old, Surface? drafted, BoundingBox box)
+    {
+        switch (old, drafted)
+        {
+            case (PlaneSurface p, PlaneSurface q):
+            {
+                // f(x) = n·(x − p), g(x) = n'·(x − q), the normals on one side (the draft turns a face less than a right angle).
+                // Where their signs differ |f| ≤ |f − g|, which is affine, so at most its largest over the box's corners, M:
+                // the region lies in the slab |f| ≤ M, of thickness 2M, whose section by the box is within the box's shadow
+                Vector3D n = new(p.Plane.CoordinateSystem.ZDirection), m = new(q.Plane.CoordinateSystem.ZDirection);
+                if (n.Dot(m) < 0)
+                {
+                    m = -m;
+                }
+                if (n.Dot(m) < 1e-3)
+                {
+                    return double.PositiveInfinity;
+                }
+                Point3D pp = p.Plane.Origin, qq = q.Plane.Origin;
+                double most = 0;
+                foreach (Point3D c in Corners(box))
+                {
+                    most = Math.Max(most, Math.Abs(new Vector3D(pp, c).Dot(n) - new Vector3D(qq, c).Dot(m)));
+                }
+                return 2 * most * Projected(box, n);
+            }
+            case (ElementarySurface s and (CylindricalSurface or ConicalSurface), ElementarySurface t and (CylindricalSurface or ConicalSurface)):
+            {
+                // Coaxial surfaces of revolution, r = |R(h)| and r = |R'(h)| with h along the axis: f = r − |R|, g = r − |R'|, so
+                // where their signs differ |f| ≤ ||R'| − |R|| ≤ M: a shell |r − |R(h)|| ≤ M about the old surface, its section at
+                // h the ring between |R| − M and |R| + M, slice by slice with each slice's extremes (R and R' are linear in h, |R|
+                // greatest at a slice's ends and least there or nought where R changes sign within it)
+                Axis3D axis = s.Axis, other = t.Axis;
+                Vector3D d = new(axis.Direction);
+                double size = (box.Maximum - box.Minimum).Magnitude;
+                if (new Vector3D(other.Direction).Cross(d).Magnitude > 1e-9
+                    || new Vector3D(axis.Origin, other.Origin).Cross(d).Magnitude > 1e-9 * Math.Max(1, size))
+                {
+                    return double.PositiveInfinity;
+                }
+                (double low, double high) = Span(box, axis.Origin, d);
+                double across = Projected(box, d), step = (high - low) / Slices, most = 0;
+                for (int i = 0; i < Slices; i++)
+                {
+                    double a = low + i * step, b = a + step;
+                    double ra = Radius(s, axis.Origin, d, a), rb = Radius(s, axis.Origin, d, b);
+                    // ||R'| − |R|| ≤ |R' − R|, which is linear in h, so at most its larger at the slice's ends
+                    double gap = Math.Max(Math.Abs(Radius(t, axis.Origin, d, a) - ra), Math.Abs(Radius(t, axis.Origin, d, b) - rb));
+                    double outer = Math.Max(Math.Abs(ra), Math.Abs(rb)) + gap;
+                    double inner = Math.Sign(ra) * Math.Sign(rb) < 0 ? 0 : Math.Max(Math.Min(Math.Abs(ra), Math.Abs(rb)) - gap, 0);
+                    most += step * Math.Min(Math.PI * (outer * outer - inner * inner), across);
+                }
+                return most;
+            }
+            default:
+                return double.PositiveInfinity;
+        }
+    }
+
+    // A cylinder's or cone's radius, signed (a cone's past its apex is negative), at h along d from o on its axis
+    private static double Radius(ElementarySurface surface, Point3D o, Vector3D d, double h) => surface switch
+    {
+        CylindricalSurface c => c.Radius,
+        ConicalSurface k => k.ReferenceRadius + (new Vector3D(k.Axis.Origin, o).Dot(new Vector3D(k.Axis.Direction)) + h * d.Dot(new Vector3D(k.Axis.Direction)))
+                            * Math.Tan(k.SemiAngle),
+        _ => double.NaN,
+    };
+
+    // The box of the shape and the result together (the shape's alone for a result with nothing in it), where everything that
+    // changed lies
+    private static BoundingBox Around(Shape shape, Shape made)
+    {
+        BoundingBox box = shape.Bounds(optimal: false);
+        BoundingBox other = made.IsDefault ? BoundingBox.Empty : made.Bounds(optimal: false);
+        return other.IsEmpty ? box : box.Union(other);
+    }
+
+    // The surface under a trimmed one
+    private static Surface? Basis(Surface? surface) => surface is TrimmedSurface trimmed ? trimmed.BasisSurface : surface;
+
+    // The least and greatest of the box's corners along a unit direction, from a point
+    private static (double Low, double High) Span(BoundingBox box, Point3D from, Vector3D along)
+    {
+        double low = double.PositiveInfinity, high = double.NegativeInfinity;
+        foreach (Point3D c in Corners(box))
+        {
+            double s = new Vector3D(from, c).Dot(along);
+            low = Math.Min(low, s);
+            high = Math.Max(high, s);
+        }
+        return (low, high);
+    }
+
+    // The area of the box's shadow on a plane square to the unit normal, which holds every section of the box by such a plane
+    private static double Projected(BoundingBox box, Vector3D normal)
+    {
+        Vector3D size = box.Maximum - box.Minimum;
+        return Math.Abs(normal.X) * size.Y * size.Z + Math.Abs(normal.Y) * size.X * size.Z + Math.Abs(normal.Z) * size.X * size.Y;
+    }
+
+    private static IEnumerable<Point3D> Corners(BoundingBox box)
+    {
+        Point3D lo = box.Minimum, hi = box.Maximum;
+        foreach (double x in new[] { lo.X, hi.X })
+        {
+            foreach (double y in new[] { lo.Y, hi.Y })
+            {
+                foreach (double z in new[] { lo.Z, hi.Z })
+                {
+                    yield return new Point3D(x, y, z);
+                }
+            }
+        }
+    }
+}

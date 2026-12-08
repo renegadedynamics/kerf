@@ -103,9 +103,11 @@ public static class FeatureOperations
             (Face Face, double Angle)[] list = [.. faces];
             Own(s, list.Select(p => p.Face), nameof(faces));
             Plane3D plane = neutralPlane;
+            DraftAngle? done = null;
             return EngineOperation.Run<Shape>(range =>
             {
                 var draft = new DraftAngle(s);
+                done = draft;
                 foreach ((Face face, double angle) in list)
                 {
                     draft.Add(face, pullDirection, angle, plane);
@@ -118,7 +120,10 @@ public static class FeatureOperations
                 return MakerOutcome.Of(draft, range, [s], () => draft.Status() == DraftErrorStatus.NoError
                     ? null
                     : Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, DraftFailure(draft.Status())).WithShapes(draft.ProblematicShape()));
-            }, Failure, checkedAs: "The draft's result");
+            }, Failure, checkedAs: "The draft's result",
+                // And by volume, against the region between each drafted face's surface and its new one, the tangent neighbours
+                // drafted with those asked counted (decision 43002, placeholder)
+                alsoCheck: made => FeatureVolumes.DraftProblem(s, made, done!.DraftedSurfaces()));
         }
 
         /// <summary>The shape with <paramref name="profile"/>, a face on <paramref name="sketchFace"/> (a face of the
@@ -148,9 +153,12 @@ public static class FeatureOperations
                 default:
                     throw new KernelArgumentOutOfRangeException(nameof(options), options.Until, "An unknown limit.");
             }
+            MakeDraftPrism? built = null;
             return EngineOperation.Run<Shape>(_ =>
             {
-                var prism = new MakeDraftPrism(s, profile, sketchFace, taper, options.AddMaterial ? 1 : 0, options.ModifySketchFace);
+                // Through all and to the end reach past the shape and the profile wherever they lie (decision 43001, placeholder)
+                var prism = new MakeDraftPrism(s, profile, sketchFace, taper, options.AddMaterial ? 1 : 0, options.ModifySketchFace) { ReachPastShape = true };
+                built = prism;
                 switch (options.Until)
                 {
                     case ExtrudeExtent.Height:
@@ -167,7 +175,11 @@ public static class FeatureOperations
                         break;
                 }
                 return MakerOutcome.Done(prism, [s, profile], () => StatusDiagnostics.ToDiagnostic(prism.CurrentStatusError()));
-            }, Failure, checkedAs: options.CheckResult ? "The feature's result" : null);
+            }, Failure, checkedAs: options.CheckResult ? "The feature's result" : null,
+                // And by volume, against what the tool covers, and, where the result is the Boolean of the shape and the prism, as
+                // that Boolean's is checked (decision 43002, placeholder)
+                alsoCheck: made => FeatureVolumes.ExtrusionProblem(s, made, profile, taper, options.Until == ExtrudeExtent.Height ? options.Height : null)
+                                   ?? FeatureVolumes.BooleanProblem(s, made, built!.ResultBoolean, built.Prism));
         }
 
         /// <summary>The shape with faces split by wires or edges lying on them (OCCT's <c>BRepFeat_SplitShape</c>).</summary>
@@ -205,7 +217,9 @@ public static class FeatureOperations
                     }
                 }
                 return MakerOutcome.Of(split, range, [s]);
-            }, Failure, checkedAs: "The split shape");
+            }, Failure, checkedAs: "The split shape",
+                // Splitting faces changes no volume, nor, for a shape without solids, any area (decision 43002, placeholder)
+                alsoCheck: made => FeatureVolumes.SplitProblem(s, made, "The split shape"));
         }
     }
 
@@ -236,7 +250,7 @@ public static class FeatureOperations
                 right = [.. split.Right().Where(static s => !s.IsDefault).Select(static s => s.As<Face>())];
             }
             return outcome;
-        }, Failure, checkedAs: "The split shape");
+        }, Failure, checkedAs: "The split shape", alsoCheck: made => FeatureVolumes.SplitProblem(shape, made, "The split shape"));
         return result.TryGetInvalid(out ShapeWithHistory<Shape>? invalid)
             ? Result<SplitFacesResult>.Invalid(new SplitFacesResult(invalid.Shape, invalid.History, left, right), result.Diagnostics)
             : result.Map(built => new SplitFacesResult(built.Shape, built.History, left, right));

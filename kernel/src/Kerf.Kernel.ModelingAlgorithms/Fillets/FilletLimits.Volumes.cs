@@ -1,9 +1,8 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
-using System.Globalization;
-using Kerf.Booleans;
 using Kerf.Engine.Fillets.Api;
 using Kerf.Engine.Fillets.Data;
+using Kerf.Engine.Foundation;
 using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
@@ -19,10 +18,6 @@ namespace Kerf.Fillets;
 // The edges are those ChFi3d takes, each asked edge's whole tangent chain (its contour), not only those asked (review 1)
 internal static partial class FilletLimits
 {
-    // Volumes as Booleans measure them (BooleanVolumes.VolumeOf); the margin is theirs, of the larger volume, for the
-    // integration on B-spline faces (decision 1861)
-    private const double VolumeMargin = 1e-4;
-
     // Where the faces at an edge are this close to folding flat on one another, or a chamfer's legs to parallel, the reach is
     // unbounded: no check
     private const double FoldedShut = 1e-3;
@@ -182,23 +177,8 @@ internal static partial class FilletLimits
             }
             most += Math.PI * reach * reach * MeasureOperations.IntegrateLength(edge) + 4.0 / 3.0 * Math.PI * reach * reach * reach;
         }
-        double before, after;
-        try
-        {
-            before = BooleanVolumes.VolumeOf(solid);
-            after = BooleanVolumes.VolumeOf(made);
-        }
-        catch (ArithmeticException)
-        {
-            return null; // not confirmed: nothing is proved either way (decision 2460)
-        }
-        double changed = Math.Abs(after - before);
-        if (!double.IsFinite(changed) || changed <= most + VolumeMargin * Math.Max(Math.Abs(before), Math.Abs(after)))
-        {
-            return null;
-        }
-        return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
-            $"{what} is wrong: its volume is {after:G6} where the shape's was {before:G6}, a change of {changed:G4}, and {size} on these edges can change it by at most {most:G4}."));
+        // The comparison every local operation's check shares (decision 43002)
+        return ResultVolumes.ChangeProblem(solid, made, most, what, $"{size} on these edges");
     }
 
     // The cosines of the angle between an edge's faces' outward normals at five points along it (−1 folded shut, 1 flat); none
