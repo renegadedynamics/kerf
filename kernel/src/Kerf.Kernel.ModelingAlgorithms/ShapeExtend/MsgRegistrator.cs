@@ -22,7 +22,7 @@ namespace Kerf.Engine.Healing.Extend;
 /// </remarks>
 internal class MsgRegistrator : BasicMsgRegistrator
 {
-    private readonly Dictionary<Transient, NCollection_List<Msg>> _mapTransient =
+    private readonly Dictionary<ITransient, NCollection_List<Msg>> _mapTransient =
         new(ReferenceEqualityComparer.Instance);
 
     private readonly Dictionary<Shape, NCollection_List<Msg>> _mapShape =
@@ -37,7 +37,7 @@ internal class MsgRegistrator : BasicMsgRegistrator
     /// Attaches the message to the object: appended to its list if it is in the map, else the object is added with
     /// it. A null object is ignored.
     /// </summary>
-    public override void Send(Transient? @object, Msg message, Gravity gravity)
+    public override void Send(ITransient? @object, Msg message, Gravity gravity)
     {
         if (@object is null)
         {
@@ -80,7 +80,7 @@ internal class MsgRegistrator : BasicMsgRegistrator
     }
 
     /// <summary>The map of objects to their messages.</summary>
-    public Dictionary<Transient, NCollection_List<Msg>> MapTransient() => _mapTransient;
+    public Dictionary<ITransient, NCollection_List<Msg>> MapTransient() => _mapTransient;
 
     /// <summary>The map of shapes to their messages.</summary>
     public Dictionary<Shape, NCollection_List<Msg>> MapShape() => _mapShape;

@@ -280,7 +280,7 @@ internal class ShapeProcessor
                         {
                             continue;
                         }
-                        Transient? transientResult = finderProcess.FindTransient(subShapeMapper);
+                        Transient? transientResult = (Transient?)finderProcess.FindTransient(subShapeMapper);
                         if (transientResult is null)
                         {
                             continue;

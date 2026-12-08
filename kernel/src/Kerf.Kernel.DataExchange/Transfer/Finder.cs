@@ -50,7 +50,7 @@ internal abstract class Finder : Transient
     // Integer -> IntVal, Real -> Geom2d_CartesianPoint, CString -> HAsciiString
 
     /// <summary>Adds an attribute with a given name (replaces the former one with the same name if already exists).</summary>
-    public void SetAttribute(string name, Transient? val)
+    public void SetAttribute(string name, ITransient? val)
     {
         _theattrib[name] = val;
     }
@@ -69,7 +69,7 @@ internal abstract class Finder : Transient
     /// Returns an attribute from its name, filtered by a type. If no attribute has this name, or if it is not kind of
     /// this type, <paramref name="val"/> is Null and returned value is False. Else, it is True.
     /// </summary>
-    public bool GetAttribute(string name, Type? type, out Transient? val)
+    public bool GetAttribute(string name, Type? type, out ITransient? val)
     {
         if (_theattrib.Count == 0)
         {
@@ -90,9 +90,9 @@ internal abstract class Finder : Transient
     }
 
     /// <summary>Returns an attribute from its name. Null Handle if not recorded (whatever Transient, Integer, Real ...).</summary>
-    public Transient? Attribute(string name)
+    public ITransient? Attribute(string name)
     {
-        Transient? atr = null;
+        ITransient? atr = null;
         if (_theattrib.Count == 0)
         {
             return atr;
@@ -110,7 +110,7 @@ internal abstract class Finder : Transient
     /// </summary>
     public ParamType AttributeType(string name)
     {
-        Transient? atr = Attribute(name);
+        ITransient? atr = Attribute(name);
         if (atr is null)
         {
             return ParamType.ParamVoid;
@@ -234,7 +234,7 @@ internal abstract class Finder : Transient
     }
 
     /// <summary>Returns the exhaustive list of attributes (the finder's own map, which callers may edit).</summary>
-    public Dictionary<string, Transient?> AttrList()
+    public Dictionary<string, ITransient?> AttrList()
     {
         return _theattrib;
     }
@@ -252,7 +252,7 @@ internal abstract class Finder : Transient
     {
         if (other is not null)
         {
-            _theattrib = new Dictionary<string, Transient?>(other.AttrList()); // OCCT: a copy, despite the documentation
+            _theattrib = new Dictionary<string, ITransient?>(other.AttrList()); // OCCT: a copy, despite the documentation
         }
     }
 
@@ -269,20 +269,20 @@ internal abstract class Finder : Transient
         {
             return;
         }
-        Dictionary<string, Transient?> list = other.AttrList();
+        Dictionary<string, ITransient?> list = other.AttrList();
         if (list.Count == 0)
         {
             return;
         }
-        foreach (KeyValuePair<string, Transient?> iter in list)
+        foreach (KeyValuePair<string, ITransient?> iter in list)
         {
             string name = iter.Key;
             if (!name.StartsWith(fromname, StringComparison.Ordinal))
             {
                 continue;
             }
-            Transient? atr = iter.Value;
-            Transient? newatr = atr;
+            ITransient? atr = iter.Value;
+            ITransient? newatr = atr;
             //    Copy ? according type
             if (copied)
             {
@@ -319,5 +319,5 @@ internal abstract class Finder : Transient
     }
 
     private int _thecode;
-    private Dictionary<string, Transient?> _theattrib = new(StringComparer.Ordinal);
+    private Dictionary<string, ITransient?> _theattrib = new(StringComparer.Ordinal);
 }

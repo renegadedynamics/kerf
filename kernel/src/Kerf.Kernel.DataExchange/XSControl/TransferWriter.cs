@@ -306,7 +306,7 @@ internal class TransferWriter : Transient
             {
                 continue;
             }
-            Transient ent = tb.Result();
+            Transient ent = (Transient)tb.Result()!;
             if (ent is not null && model is not null)
             {
                 chl.Add(ach, model.Number(ent));

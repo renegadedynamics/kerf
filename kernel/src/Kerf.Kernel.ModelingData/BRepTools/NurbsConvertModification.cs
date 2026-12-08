@@ -5,7 +5,6 @@
 
 using Kerf.Engine.Collections;
 using Kerf.Engine.Extrema;
-using Kerf.Engine.Foundation;
 
 using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Geometry.Conversion;
@@ -32,7 +31,7 @@ namespace Kerf.Engine.Topology.Tools;
 internal class NurbsConvertModification : CopyModification
 {
     private readonly NCollection_List<Shape> _myled = new();
-    private readonly NCollection_List<Transient?> _mylcu = new();
+    private readonly NCollection_List<Curve2D?> _mylcu = new();
     private readonly IndexedMap<object, object> _map = new(ReferenceEqualityComparer.Instance);
     private readonly NCollection_List<Shape> _updatedEdges = new();
 
@@ -718,7 +717,7 @@ internal class NurbsConvertModification : CopyModification
         else
         {
             var itled = new NCollection_List<Shape>.Iterator();
-            var itlcu = new NCollection_List<Transient?>.Iterator();
+            var itlcu = new NCollection_List<Curve2D?>.Iterator();
 
             for (itled.Initialize(_myled), itlcu.Initialize(_mylcu); itled.More(); // itlcu.More()
                  itled.Next(), itlcu.Next())

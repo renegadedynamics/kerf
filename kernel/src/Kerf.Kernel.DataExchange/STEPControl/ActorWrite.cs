@@ -1690,7 +1690,7 @@ internal class ActorWrite : ActorOfFinderProcess
                 SimpleBinderOfTransient bx = bnd as SimpleBinderOfTransient;
                 if (bx is not null)
                 {
-                    binder.AddResult(TransientResult(bx.Result()));
+                    binder.AddResult(TransientResult((Transient?)bx.Result()));
                 }
                 bnd = bnd.NextResult();
             }

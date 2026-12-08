@@ -254,7 +254,7 @@ internal class FrameworkAlgoContainer : Transient
                             continue;
                         }
 
-                        Transient? tr = fp.FindTransient(subMapper);
+                        Transient? tr = (Transient?)fp.FindTransient(subMapper);
                         if (tr is null)
                         {
                             continue;

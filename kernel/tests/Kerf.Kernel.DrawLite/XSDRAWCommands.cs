@@ -1010,7 +1010,7 @@ internal static class XSDRAWCommands
             }
             if (binder is global::Kerf.Engine.Exchange.Framework.Transfer.SimpleBinderOfTransient trb)
             {
-                global::Kerf.Engine.Foundation.Transient? resu = trb.Result();
+                global::Kerf.Engine.Foundation.Transient? resu = (global::Kerf.Engine.Foundation.Transient?)trb.Result();
                 if (resu is null)
                 {
                     sout.Append("Entity n0 ").Append(num).Append(" : no result").Append('\n');

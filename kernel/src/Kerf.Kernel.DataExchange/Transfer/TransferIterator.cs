@@ -278,7 +278,7 @@ internal class TransferIterator
         SimpleBinderOfTransient? atr = Value() as SimpleBinderOfTransient;
         if (atr is not null)
         {
-            return atr.Result();
+            return (Transient?)atr.Result();
         }
         return null;
     }

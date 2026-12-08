@@ -133,7 +133,7 @@ internal class SurfaceBuilder
         }
     }
 
-    private static T Published<T>(T theObject) where T : Transient?
+    private static T Published<T>(T theObject) where T : class?, ITransient?
     {
         theObject?.Freeze();
         return theObject;

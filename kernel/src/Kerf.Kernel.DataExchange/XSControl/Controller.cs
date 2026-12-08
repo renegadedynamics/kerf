@@ -62,7 +62,7 @@ internal abstract class Controller : Transient
             bindtr = (binder as SimpleBinderOfTransient);
             if (bindtr is not null)
             {
-                Transient ent = bindtr.Result();
+                Transient ent = (Transient)bindtr.Result()!;
                 if (ent is not null)
                 {
                     stat = ReturnStatus.RetDone;

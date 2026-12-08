@@ -18,8 +18,54 @@ namespace Kerf.Geometry;
 /// Kerf the in-place mutators remain (internal), and throw <see cref="ImmutableObjectException"/> once the
 /// object is frozen (shared, for instance by topology). <see cref="Copy"/> always returns an unfrozen object.
 /// </remarks>
-public abstract class Geometry3D : Transient
+public abstract class Geometry3D : ITransient
 {
+    // The engine's handle protocol (ITransient) and Kerf's freezing, as Transient has them: the public geometry derives
+    // from no engine type (rename spec B.6, unit R1)
+    private FreezeFlag _freeze;
+
+    /// <summary>The object's type, as OCCT's <c>DynamicType()</c>.</summary>
+    internal Type DynamicType() => GetType();
+
+    /// <summary>The name of the object's type, as OCCT's <c>DynamicType()->Name()</c>.</summary>
+    internal string DynamicTypeName() => OcctTypeNames.Of(GetType());
+
+    /// <summary>True if this object is of the type or derives from it, as OCCT's <c>IsKind</c>.</summary>
+    internal bool IsKind(Type type) => type.IsInstanceOfType(this);
+
+    internal bool IsKind<T>() => this is T;
+
+    /// <summary>True if this object is exactly of the type, as OCCT's <c>IsInstance</c>.</summary>
+    internal bool IsInstance(Type type) => GetType() == type;
+
+    /// <summary>True once the object can no longer change.</summary>
+    internal bool IsFrozen => _freeze.IsFrozen;
+
+    /// <summary>Makes the object unchangeable from now on. Idempotent and thread-safe.</summary>
+    internal void Freeze() => _freeze.Freeze(OnFreezing);
+
+    /// <summary>Called on the object as it's frozen, if it wasn't yet, perhaps by several threads: any change has to leave it reading the same.</summary>
+    private protected virtual void OnFreezing()
+    {
+    }
+
+    /// <summary>Throws <see cref="ImmutableObjectException"/> if the object is frozen: the first line of every mutator.</summary>
+    internal void CheckMutable() => _freeze.CheckMutable(GetType());
+
+    Type ITransient.DynamicType() => DynamicType();
+
+    string ITransient.DynamicTypeName() => DynamicTypeName();
+
+    bool ITransient.IsKind(Type type) => IsKind(type);
+
+    bool ITransient.IsInstance(Type type) => IsInstance(type);
+
+    bool ITransient.IsFrozen => IsFrozen;
+
+    void ITransient.Freeze() => Freeze();
+
+    void ITransient.CheckMutable() => CheckMutable();
+
     /// <summary>Only the kernel derives from it.</summary>
     private protected Geometry3D()
     {

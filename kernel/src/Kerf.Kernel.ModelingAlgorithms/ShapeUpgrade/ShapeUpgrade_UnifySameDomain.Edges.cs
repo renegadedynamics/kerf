@@ -37,10 +37,10 @@ internal partial class UnifySameDomain
 
     // Kerf: frozen. A curve OCCT edits in place that may have been handed out frozen (a basis curve read through
     // BasisCurve(), which freezes it): the edit is made on a copy. OCCT edits curves it made itself at these sites.
-    private static T Owned<T>(T curve) where T : Transient
+    private static T Owned<T>(T curve) where T : ITransient
         => curve.IsFrozen ? (T)(object)CopyOf(curve) : curve;
 
-    private static object CopyOf(Transient curve) => curve switch
+    private static object CopyOf(ITransient curve) => curve switch
     {
         Geometry2D g2d => g2d.Copy(),
         Geometry3D g => g.Copy(),

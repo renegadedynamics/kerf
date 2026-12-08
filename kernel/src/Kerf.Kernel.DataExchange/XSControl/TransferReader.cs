@@ -593,7 +593,7 @@ internal class TransferReader : Transient
         {
             return tres;
         }
-        return bnd.Result();
+        return (Transient?)bnd.Result();
     }
 
     /// <summary>

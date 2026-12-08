@@ -666,7 +666,7 @@ internal class ComputeApproxOnPolarSurface
         CurveKind typeCurve = curve.GetType();
         if (typeCurve == BSplineCurve)
         {
-            NCollection_List<Transient> lOfBSpline2d = new();
+            NCollection_List<BSplineCurve2D> lOfBSpline2d = new();
             BSplineCurve3D bsc = curve.BSpline();
             int nbInter = curve.NbIntervals(C1);
             if (nbInter > 1)

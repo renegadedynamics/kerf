@@ -222,7 +222,7 @@ internal static class TransferBRep
             return res;
         }
         var sm = new ShapeMapper(shape);
-        return fp.FindTransient(sm);
+        return (Transient?)fp.FindTransient(sm);
     }
 
     /// <summary>Binds a Transient Result to a Shape in a FinderProcess (as first result if multiple : does not add it to existing one).</summary>
@@ -431,7 +431,7 @@ internal static class TransferBRep
             Transient? ent = null;
             if (starting is not null)
             {
-                ent = fp.FindTransient(starting);
+                ent = (Transient?)fp.FindTransient(starting);
             }
             if (ent is not null)
             {
