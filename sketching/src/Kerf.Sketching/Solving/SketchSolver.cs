@@ -186,7 +186,7 @@ internal static partial class SketchSolver
             if (t.Kind != TermKind.Angle || row.T2.Kind != TermKind.None || row.Constant != 0)
                 continue;
             var kind = system.Sketch.Constraint(system.Owners[row.Owner]).Kind;
-            bool sensed = kind is SketchConstraintKind.Angle or SketchConstraintKind.Sweep;
+            bool sensed = kind is SketchConstraintKind.Angle or SketchConstraintKind.SweepAngle;
             if (!sensed && kind is not (SketchConstraintKind.Parallel or SketchConstraintKind.Perpendicular or SketchConstraintKind.Collinear))
                 continue;
             var at = x ?? start;
@@ -615,7 +615,7 @@ internal static partial class SketchSolver
         if (degenerated.Length == 0)
             return null;
         string message = "Projected geometry degenerated: " + string.Join("; ", degenerated.Select(e => e.Degenerated)) + ".";
-        return Issue.Warning(SketchCodes.ProjectionDegenerate, message, degenerated.Select(e => e.Id));
+        return Issue.Warning(SketchingDiagnostics.ProjectionDegenerate, message, degenerated.Select(e => e.Id));
     }
 
     // A warning for each constraint drawn on neither side whose side the solve chose (Swarf's request 25), in the rows'
@@ -627,7 +627,7 @@ internal static partial class SketchSolver
             string id = system.Owners[c.Owner];
             string message = $"'{id}' is met on a side the solve chose, as none was drawn: {c.Drawn}. If it is meant to be on the other side, "
                              + "draw it a little way off on that side.";
-            yield return Issue.Warning(SketchCodes.SideChosen, message, [id, .. c.Entities]);
+            yield return Issue.Warning(SketchingDiagnostics.SideChosen, message, [id, .. c.Entities]);
         }
 
         foreach (int owner in outcome.Chosen ?? [])
@@ -637,7 +637,7 @@ internal static partial class SketchSolver
             string message = $"'{id}' is met by a turn whose way the solve chose: its lines were drawn exactly as far from holding it one way "
                              + "as the other, so one was turned, and either way would do. If it is meant to turn the other way, draw it a little "
                              + "way turned that way.";
-            yield return Issue.Warning(SketchCodes.SideChosen, message, [id, .. references]);
+            yield return Issue.Warning(SketchingDiagnostics.SideChosen, message, [id, .. references]);
         }
     }
 
@@ -663,7 +663,7 @@ internal static partial class SketchSolver
             string message = $"'{line.Id}' has shrunk from {Mm(line.Drawn)} as drawn to {Mm(length)} to meet {Diagnostics.SketchDiagnostics.Names(constraints)}, "
                              + "drawn more than 45° from holding: the nearest way was to shrink the line rather than turn it. If it is meant to keep "
                              + "its length, give it a Length, or draw it nearer the angle.";
-            var warning = Issue.Warning(SketchCodes.LineShrunk, message, [line.Id, .. constraints]);
+            var warning = Issue.Warning(SketchingDiagnostics.LineShrunk, message, [line.Id, .. constraints]);
             yield return Issue.With(Issue.With(warning, SketchValues.DrawnLength, line.Drawn), SketchValues.Length, length);
         }
     }
@@ -680,7 +680,7 @@ internal static partial class SketchSolver
             string more = far.Length > 3 ? $" and {far.Length - 3} more" : "";
             string message = $"The sketch didn't converge: after {outcome.Steps} steps {far.Length} of its constraints were still more than "
                              + $"{Mm(ConstrainedSketch.Tolerance)} from holding, the furthest {named}{more}.";
-            return Issue.Error(SketchCodes.NotConverged, message, far.Select(k => system.Owners[k]));
+            return Issue.Error(SketchingDiagnostics.NotConverged, message, far.Select(k => system.Owners[k]));
         }
 
         // An offset of an arc or circle by its radius or more: the rows hold there too, its copy's points through the centre
@@ -701,7 +701,7 @@ internal static partial class SketchSolver
                 return $"'{system.Owners[f.Owner]}' offsets '{f.Original}' by {Mm(f.Distance)} towards its centre, but its radius is {Mm(radius)}, "
                        + $"so its copy '{f.Copy}' would pass through the centre";
             })) + ". Make the offset less than the radius, or offset the other way.";
-            return Issue.Error(SketchCodes.Degenerate, message, inside.SelectMany(f => new[] { system.Owners[f.Owner], f.Copy, f.Original }).Distinct());
+            return Issue.Error(SketchingDiagnostics.Degenerate, message, inside.SelectMany(f => new[] { system.Owners[f.Owner], f.Copy, f.Original }).Distinct());
         }
 
         // Collapsed geometry, in the sketch's order: of no length, or a line an angle reads shrunk too short to hold it
@@ -733,7 +733,7 @@ internal static partial class SketchSolver
                 message += " Check the dimensions that size it: where they leave a side almost nothing, make it nothing or give it room "
                            + "(a rounded rectangle whose corner radius is a hair under half its height has sides of almost no length: make the "
                            + "radius plainly less than half the height or, for ends that are half circles, draw a slot).";
-            return Issue.Error(SketchCodes.Degenerate, message, collapsed.Select(c => c.Id));
+            return Issue.Error(SketchingDiagnostics.Degenerate, message, collapsed.Select(c => c.Id));
         }
 
         // What no equation says
@@ -750,7 +750,7 @@ internal static partial class SketchSolver
         if (failed.Count > 0)
         {
             string message = "Every equation holds, but not every constraint: " + string.Join("; ", failed.Select(f => $"'{f.Id}' {f.Why}")) + ".";
-            return Issue.Error(SketchCodes.Unsatisfied, message, failed.Select(f => f.Id));
+            return Issue.Error(SketchingDiagnostics.Unsatisfied, message, failed.Select(f => f.Id));
         }
 
         return null;
@@ -774,8 +774,8 @@ internal static partial class SketchSolver
             case SketchArc arc when !(SketchEntity.Distance(arc.Start, arc.End) > tolerance):
                 why = "is an arc whose start and end meet";
                 return true;
-            case IEllipse ellipse when !(SketchEntity.Distance(ellipse.Center, ellipse.Major) > tolerance):
-                why = $"is {ConstrainedSketch.KindName(entity)} of major radius {Mm(SketchEntity.Distance(ellipse.Center, ellipse.Major))}";
+            case IEllipse ellipse when !(SketchEntity.Distance(ellipse.Center, ellipse.MajorAxisEnd) > tolerance):
+                why = $"is {ConstrainedSketch.KindName(entity)} of major radius {Mm(SketchEntity.Distance(ellipse.Center, ellipse.MajorAxisEnd))}";
                 return true;
             case IEllipse ellipse when !(ellipse.MinorRadius > tolerance):
                 why = $"is {ConstrainedSketch.KindName(entity)} of minor radius {Mm(ellipse.MinorRadius)}";

@@ -87,7 +87,7 @@ internal class BrepTopolTool : TopolTool
     private void LoadCurves()
     {
         _areCurvesLoaded = true;
-        var ex = new Explorer(_face, global::Kerf.Topology.ShapeType.Edge);
+        var ex = new Explorer(_face, global::Kerf.Topology.ShapeKind.Edge);
         for (; ex.More(); ex.Next())
         {
             var curve = new EdgeCurve2DAdaptor(ShapeCasts.Edge(ex.Current()), _face);
@@ -132,7 +132,7 @@ internal class BrepTopolTool : TopolTool
     }
 
     /// <summary>Starts the iteration over the vertices of the restriction loaded by <see cref="Initialize(Curve2DAdaptorBase)"/>.</summary>
-    public override void InitVertexIterator() => _vIterator.Init(_curve!.Edge(), global::Kerf.Topology.ShapeType.Vertex);
+    public override void InitVertexIterator() => _vIterator.Init(_curve!.Edge(), global::Kerf.Topology.ShapeKind.Vertex);
 
     public override bool MoreVertex() => _vIterator.More();
 
@@ -147,7 +147,7 @@ internal class BrepTopolTool : TopolTool
     /// </summary>
     public override Containment Classify(in Point2D p, double tol, bool recadreOnPeriodic = true)
     {
-        if (_face.IsNull)
+        if (_face.IsDefault)
         {
             return Unknown;
         }
@@ -479,8 +479,8 @@ internal class BrepTopolTool : TopolTool
             if (typS == SurfaceKind.BSplineSurface)
             {
                 global::Kerf.Geometry.BSplineSurface bspl = _s.BSpline();
-                int nbup = bspl.UPoleCount;
-                int nbvp = bspl.VPoleCount;
+                int nbup = bspl.UControlPointCount;
+                int nbvp = bspl.VControlPointCount;
                 NCollection_Array2<Point3D> array2 = bspl.InternalPoles();
                 Analyse(array2, nbup, nbvp, ref _nbSamplesU, ref _nbSamplesV);
                 nbsu = _nbSamplesU;
@@ -490,8 +490,8 @@ internal class BrepTopolTool : TopolTool
             else if (typS == SurfaceKind.BezierSurface)
             {
                 global::Kerf.Geometry.BezierSurface bez = _s.Bezier();
-                int nbup = bez.UPoleCount;
-                int nbvp = bez.VPoleCount;
+                int nbup = bez.UControlPointCount;
+                int nbvp = bez.VControlPointCount;
                 NCollection_Array2<Point3D> array2 = bez.InternalPoles();
                 Analyse(array2, nbup, nbvp, ref _nbSamplesU, ref _nbSamplesV);
                 nbsu = _nbSamplesU;
@@ -608,7 +608,7 @@ internal class BrepTopolTool : TopolTool
         }
 
         Edge edge = brhc.Edge();
-        if (edge.IsNull)
+        if (edge.IsDefault)
         {
             throw new DomainErrorException("BRepTopAdaptor_TopolTool: arc has no 3d representation");
         }
@@ -626,7 +626,7 @@ internal class BrepTopolTool : TopolTool
         }
 
         Vertex ver = brhv.Vertex();
-        if (ver.IsNull)
+        if (ver.IsDefault)
         {
             throw new DomainErrorException("BRepTopAdaptor_TopolTool: vertex has no 3d representation");
         }
@@ -644,7 +644,7 @@ internal class BrepTopolTool : TopolTool
         }
 
         Vertex ver = brhv.Vertex();
-        if (ver.IsNull)
+        if (ver.IsDefault)
         {
             throw new DomainErrorException("BRepTopAdaptor_TopolTool: vertex has no 3d representation");
         }

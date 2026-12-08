@@ -40,11 +40,11 @@ public class DiagnosticShapesTests
     {
         var vertex = MakeVertex(3);
         ShapeHistory history = ShapeHistory.Empty;
-        var built = new Built<Vertex>(vertex, history);
+        var built = new ShapeWithHistory<Vertex>(vertex, history);
         Vertex shape = built;
         Assert.True(shape.IsSame(vertex));
         Assert.Same(history, built.History);
-        KernelAssert.Throws<ArgumentNullException>(() => new Built<Vertex>(vertex, null!));
+        KernelAssert.Throws<ArgumentNullException>(() => new ShapeWithHistory<Vertex>(vertex, null!));
         KernelAssert.Throws<ArgumentNullException>(() => built with { History = null! });
     }
 
@@ -52,7 +52,7 @@ public class DiagnosticShapesTests
     public void BuiltSucceedsAsAResult()
     {
         var vertex = MakeVertex(4);
-        Result<Built<Vertex>> result = new Built<Vertex>(vertex, ShapeHistory.Empty);
+        Result<ShapeWithHistory<Vertex>> result = new ShapeWithHistory<Vertex>(vertex, ShapeHistory.Empty);
         Vertex shape = result.Value;
         Assert.True(shape.IsSame(vertex));
     }

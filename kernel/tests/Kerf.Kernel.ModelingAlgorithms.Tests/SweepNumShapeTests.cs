@@ -12,29 +12,29 @@ public class SweepNumShapeTests
     [Fact]
     public void A_numbered_shape_compares_and_orients()
     {
-        var edge = new NumShape(2, ShapeType.Edge);
-        Assert.True(edge == new NumShape(2, ShapeType.Edge));
-        Assert.True(edge != new NumShape(1, ShapeType.Edge));
-        Assert.True(edge.Equals((object)new NumShape(2, ShapeType.Edge)));
+        var edge = new NumShape(2, ShapeKind.Edge);
+        Assert.True(edge == new NumShape(2, ShapeKind.Edge));
+        Assert.True(edge != new NumShape(1, ShapeKind.Edge));
+        Assert.True(edge.Equals((object)new NumShape(2, ShapeKind.Edge)));
         Assert.False(edge.Equals("other"));
-        Assert.Equal(edge.GetHashCode(), new NumShape(2, ShapeType.Edge).GetHashCode());
+        Assert.Equal(edge.GetHashCode(), new NumShape(2, ShapeKind.Edge).GetHashCode());
         Assert.Equal(Orientation.Forward, edge.Orientation());
-        Assert.Equal(Orientation.Forward, new NumShape(2, ShapeType.Vertex).Orientation());
-        Assert.Equal(Orientation.Reversed, new NumShape(1, ShapeType.Vertex).Orientation());
+        Assert.Equal(Orientation.Forward, new NumShape(2, ShapeKind.Vertex).Orientation());
+        Assert.Equal(Orientation.Reversed, new NumShape(1, ShapeKind.Vertex).Orientation());
     }
 
     [Fact]
     public void A_numbered_edge_has_the_vertices_its_ends_allow()
     {
-        var tool = new NumShapeTool(new NumShape(1, ShapeType.Edge));
+        var tool = new NumShapeTool(new NumShape(1, ShapeKind.Edge));
         Assert.True(tool.HasFirstVertex());
         Assert.True(tool.HasLastVertex());
-        Assert.Equal(ShapeType.Vertex, tool.FirstVertex().Type());
-        Assert.Equal(ShapeType.Vertex, tool.LastVertex().Type());
-        Assert.Equal(ShapeType.Edge, tool.Type(new NumShape(1, ShapeType.Edge)));
-        Assert.Equal(Orientation.Forward, tool.Orientation(new NumShape(1, ShapeType.Edge)));
+        Assert.Equal(ShapeKind.Vertex, tool.FirstVertex().Type());
+        Assert.Equal(ShapeKind.Vertex, tool.LastVertex().Type());
+        Assert.Equal(ShapeKind.Edge, tool.Type(new NumShape(1, ShapeKind.Edge)));
+        Assert.Equal(Orientation.Forward, tool.Orientation(new NumShape(1, ShapeKind.Edge)));
 
-        var open = new NumShapeTool(new NumShape(1, ShapeType.Edge, closed: false, begInf: true, endInf: true));
+        var open = new NumShapeTool(new NumShape(1, ShapeKind.Edge, closed: false, begInf: true, endInf: true));
         Assert.False(open.HasFirstVertex());
         Assert.False(open.HasLastVertex());
     }

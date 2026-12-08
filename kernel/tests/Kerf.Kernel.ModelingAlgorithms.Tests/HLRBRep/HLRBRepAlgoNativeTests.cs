@@ -13,7 +13,7 @@ using System.Text;
 using Kerf.Kernel.TestHarness;
 using Xunit.Abstractions;
 using static Kerf.Engine.HiddenLines.TypeOfResultingEdge;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -89,12 +89,12 @@ public class HLRBRepAlgoNativeTests(ITestOutputHelper output)
     private static void CompareText(Tally theTally, string theWhat, string theNative, in Shape thePort)
     {
         theTally.Results++;
-        if (!thePort.IsNull && !thePort.TShape()!.IsFrozen)
+        if (!thePort.IsDefault && !thePort.TShape()!.IsFrozen)
         {
             theTally.NotFrozen++;
             theTally.Differences.Add($"{theWhat}: the port's result isn't frozen");
         }
-        string aPort = thePort.IsNull ? "" : Text(thePort);
+        string aPort = thePort.IsDefault ? "" : Text(thePort);
         if (aPort.Length > 0 && aPort[^1] != '\n')
         {
             aPort += "\n";
@@ -139,7 +139,7 @@ public class HLRBRepAlgoNativeTests(ITestOutputHelper output)
 
     private static Shape FirstFace(in Shape theS)
     {
-        Explorer anExp = new(theS, ShapeType.Face);
+        Explorer anExp = new(theS, ShapeKind.Face);
         return anExp.More() ? anExp.Current() : new Shape();
     }
 
@@ -302,11 +302,11 @@ public class HLRBRepAlgoNativeTests(ITestOutputHelper output)
             for (int k = 0; k < aNative.Count; k++)
             {
                 Assert.Equal(aNative[k].Kind, aPort[k].Kind);
-                if (s_deliberate.Contains(aCase) && !aPort[k].Shape.IsNull && aNative[k].Text.Length > 0
+                if (s_deliberate.Contains(aCase) && !aPort[k].Shape.IsDefault && aNative[k].Text.Length > 0
                     && !BRepTextComparison.Compare(aNative[k].Text, Text(aPort[k].Shape).TrimEnd('\n') + "\n").IsIdentical)
                 {
                     int anEdges = 0;
-                    for (Explorer anEx = new(aPort[k].Shape, ShapeType.Edge); anEx.More(); anEx.Next())
+                    for (Explorer anEx = new(aPort[k].Shape, ShapeKind.Edge); anEx.More(); anEx.Next())
                     {
                         anEdges++;
                     }

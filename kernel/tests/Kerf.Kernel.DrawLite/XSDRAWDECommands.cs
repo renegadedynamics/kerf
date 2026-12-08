@@ -201,7 +201,7 @@ internal static class XSDRAWDECommands
             if (isNoDoc)
             {
                 Shape aShape = theDI.GetShape(aDocShapeName);
-                if (aShape.IsNull)
+                if (aShape.IsDefault)
                 {
                     theResult.Append("Error: incorrect shape ").Append(aDocShapeName).Append('\n');
                     return 1;

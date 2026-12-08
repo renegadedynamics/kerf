@@ -128,8 +128,8 @@ public class Fillet2DSmallSizeSweepTests(ITestOutputHelper output)
             Vertex v = Origin(face);
             double half = double.TryParse(angle, CultureInfo.InvariantCulture, out double deg) ? Math.Tan(deg * Math.PI / 360) : 1;
             double[] all = [.. sizes, .. ((double[])[1.01, 2, 5, 10]).Select(k => k * 1e-7 * half)];
-            foreach ((string op, Func<double, Result<Built<Face>>> make, Func<double, double, Result<Built<Face>>> again) in
-                     new (string, Func<double, Result<Built<Face>>>, Func<double, double, Result<Built<Face>>>)[]
+            foreach ((string op, Func<double, Result<ShapeWithHistory<Face>>> make, Func<double, double, Result<ShapeWithHistory<Face>>> again) in
+                     new (string, Func<double, Result<ShapeWithHistory<Face>>>, Func<double, double, Result<ShapeWithHistory<Face>>>)[]
                      {
                          ("fillet", s => face.Fillet2D([v], s), (s, _) => face.Fillet2D([v], s)),
                          ("chamfer", s => face.Chamfer2D([v], s), (s, t) => face.Chamfer2D([v], s, t)),
@@ -141,7 +141,7 @@ public class Fillet2DSmallSizeSweepTests(ITestOutputHelper output)
                 foreach (double size in all.Order())
                 {
                     string at = string.Create(CultureInfo.InvariantCulture, $"{kind} {angle} {op} {size:G3}");
-                    Result<Built<Face>> made = make(size);
+                    Result<ShapeWithHistory<Face>> made = make(size);
                     if (made.IsSuccess)
                     {
                         if (Wrong(made.Value.Shape) is { } why)
@@ -151,7 +151,7 @@ public class Fillet2DSmallSizeSweepTests(ITestOutputHelper output)
                         builtFrom ??= size;
                         continue;
                     }
-                    if (made.Error!.Code != FilletOperations.TooSmall)
+                    if (made.Error!.Code != FilletDiagnostics.TooSmall)
                     {
                         wrong.Add($"{at}: {made.Error.Code} {made.Error.Message}");
                         continue;
@@ -168,7 +168,7 @@ public class Fillet2DSmallSizeSweepTests(ITestOutputHelper output)
                         namedCount++;
                         double first = double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
                         double second = m.Groups[2].Success ? double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) : first;
-                        Result<Built<Face>> named = again(first, second);
+                        Result<ShapeWithHistory<Face>> named = again(first, second);
                         if (!named.IsSuccess)
                         {
                             wrong.Add($"{at}: named {m.Value}, which fails: {named.Error!.Code} {named.Error.Message}");
@@ -223,7 +223,7 @@ public class Fillet2DSmallSizeSweepTests(ITestOutputHelper output)
         var table = new StringBuilder("| case | operation | 1 − 1e-8 | 1 − 1e-7 | 1 − 1e-6 | exactly | 1 + 1e-8 | 1 + 1e-7 |\n|---|---|---|---|---|---|---|---|\n");
         foreach ((string name, Face face, Vertex[] corners, double uses) in cases)
         {
-            foreach ((string op, Func<double, Result<Built<Face>>> make) in new (string, Func<double, Result<Built<Face>>>)[]
+            foreach ((string op, Func<double, Result<ShapeWithHistory<Face>>> make) in new (string, Func<double, Result<ShapeWithHistory<Face>>>)[]
                      {
                          ("fillet", s => face.Fillet2D(corners, s)),
                          ("chamfer", s => face.Chamfer2D(corners, s)),
@@ -233,7 +233,7 @@ public class Fillet2DSmallSizeSweepTests(ITestOutputHelper output)
                 foreach (double size in (double[])[uses * (1 - 1e-8), uses * (1 - 1e-7), uses * (1 - 1e-6), uses, uses * (1 + 1e-8), uses * (1 + 1e-7)])
                 {
                     string at = string.Create(CultureInfo.InvariantCulture, $"{name} {op} {size:R}");
-                    Result<Built<Face>> made = make(size);
+                    Result<ShapeWithHistory<Face>> made = make(size);
                     if (made.IsSuccess)
                     {
                         if (Wrong(made.Value.Shape) is { } why)

@@ -138,18 +138,18 @@ internal sealed class Elements2D : IFaceExplorer<CurveAdaptor2D>
                     double param = _curEdgePar * fPar + (1.0 - _curEdgePar) * lPar;
                     e.D1(param, out Point2D pOnC, out Vector2D tanVec);
                     Vector2D linVec = new(p, pOnC);
-                    par = linVec.SquareMagnitude;
+                    par = linVec.MagnitudeSquared;
                     if (par > global::Kerf.Engine.Foundation.Precision.SquarePConfusion())
                     {
                         Direction2D linDir = new(linVec);
-                        double tanMod = tanVec.SquareMagnitude;
+                        double tanMod = tanVec.MagnitudeSquared;
                         if (tanMod < global::Kerf.Engine.Foundation.Precision.SquarePConfusion())
                         {
                             continue;
                         }
 
                         tanVec /= Math.Sqrt(tanMod);
-                        double sinA = tanVec.Crossed(new Vector2D(linDir));
+                        double sinA = tanVec.Cross(new Vector2D(linDir));
                         if (Math.Abs(sinA) < 0.001)
                         {
                             // too small angle - line and edge may be considered
@@ -163,10 +163,10 @@ internal sealed class Elements2D : IFaceExplorer<CurveAdaptor2D>
                         l = new Line2D(p, linDir);
 
                         pOnC = e.Value(fPar);
-                        if (l.SquareDistanceTo(pOnC) > global::Kerf.Engine.Foundation.Precision.SquarePConfusion())
+                        if (l.DistanceSquaredTo(pOnC) > global::Kerf.Engine.Foundation.Precision.SquarePConfusion())
                         {
                             pOnC = e.Value(lPar);
-                            if (l.SquareDistanceTo(pOnC) > global::Kerf.Engine.Foundation.Precision.SquarePConfusion())
+                            if (l.DistanceSquaredTo(pOnC) > global::Kerf.Engine.Foundation.Precision.SquarePConfusion())
                             {
                                 _curEdgePar += Probing_Step;
                                 if (_curEdgePar >= Probing_End)

@@ -30,8 +30,8 @@ internal static class ComputeDataFilPlnCon
     {
         // calculate the fillet (torus or sphere).
         bool c1sphere = false;
-        CoordinateSystem posPl = pln.Position;
-        Direction3D dpnat = posPl.XDirection.Crossed(posPl.YDirection);
+        CoordinateSystem posPl = pln.CoordinateSystem;
+        Direction3D dpnat = posPl.XDirection.Cross(posPl.YDirection);
         Direction3D dp = dpnat;
         Direction3D df = dp;
         if (or1 == Reversed)
@@ -42,7 +42,7 @@ internal static class ComputeDataFilPlnCon
         {
             df = df.Reversed();
         }
-        Point3D or = con.Location;
+        Point3D or = con.Origin;
         double u, v;
         global::Kerf.Engine.Geometry.ElSLib.PlaneParameters(posPl, or, out u, out v);
         Point2D c2dPln = new(u, v);
@@ -66,7 +66,7 @@ internal static class ComputeDataFilPlnCon
         Direction3D dy = new(dSp);
         global::Kerf.Engine.Geometry.ElSLib.Parameters(con, pv, out u, out v);
         global::Kerf.Engine.Geometry.ElSLib.D1(u, v, con, out Point3D ptCon, out Vector3D vu, out Vector3D vv);
-        Direction3D dc = new(vu.Crossed(vv));
+        Direction3D dc = new(vu.Cross(vv));
         if (or2 == Reversed)
         {
             dc = dc.Reversed();
@@ -148,7 +148,7 @@ internal static class ComputeDataFilPlnCon
             }
         }
         Point2D p2dFil = new(0.0, v);
-        Direction3D norFil = new(deru.Crossed(derv));
+        Direction3D norFil = new(deru.Cross(derv));
         bool toreverse = (norFil.Dot(df) <= 0.0);
         if (toreverse)
         {
@@ -173,7 +173,7 @@ internal static class ComputeDataFilPlnCon
             Frame2D ax2dPln = new(c2dPln, new Direction2D(new Vector2D(c2dPln, p2dPln)), d2d);
             Circle2D circ2dPln = new(ax2dPln, rad);
             gCirc2dPln = new CircleCurve2D(circ2dPln);
-            circAx2 = circAx2.WithLocation(cPln);
+            circAx2 = circAx2.WithOrigin(cPln);
             Circle3D circPln = new(circAx2, rad);
             gCircPln = new CircleCurve3D(circPln);
         }
@@ -216,9 +216,9 @@ internal static class ComputeDataFilPlnCon
                 v = v + 2 * Math.PI;
             }
         }
-        norFil = new Direction3D(deru.Crossed(derv));
+        norFil = new Direction3D(deru.Cross(derv));
         p2dFil = p2dFil.WithCoord(0.0, v);
-        lin2dFil = lin2dFil.WithLocation(p2dFil);
+        lin2dFil = lin2dFil.WithOrigin(p2dFil);
         LineCurve2D gLin2dFil2 = new(lin2dFil);
         global::Kerf.Engine.Geometry.ElSLib.Parameters(con, p, out u, out v);
         double tol = global::Kerf.Engine.Foundation.Precision.PConfusion();
@@ -240,7 +240,7 @@ internal static class ComputeDataFilPlnCon
             u = global::Kerf.Engine.Geometry.ElCLib.InPeriod(u, fu, fu + 2 * Math.PI);
         }
         global::Kerf.Engine.Geometry.ElSLib.D1(u, v, con, out PP, out deru, out derv);
-        Direction3D norCon = new(deru.Crossed(derv));
+        Direction3D norCon = new(deru.Cross(derv));
         Direction2D d2dCon = Constants.DX2d();
         if (deru.Dot(new Vector3D(dy)) < 0.0)
         {
@@ -259,7 +259,7 @@ internal static class ComputeDataFilPlnCon
         LineCurve2D gLin2dCon = new(lin2dCon);
         double scal = new Vector3D(dp).Dot(new Vector3D(pv, p));
         PP = PP.WithCoord(cPln.X + scal * dp.X, cPln.Y + scal * dp.Y, cPln.Z + scal * dp.Z);
-        circAx2 = circAx2.WithLocation(PP);
+        circAx2 = circAx2.WithOrigin(PP);
         Circle3D circCon = new(circAx2, p.DistanceTo(PP));
         CircleCurve3D gCircCon = new(circCon);
         toreverse = (norFil.Dot(norCon) <= 0.0);

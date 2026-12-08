@@ -19,14 +19,14 @@ public class Geom_PlaneTests
         CoordinateSystem anAx3 = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0));
         PlaneSurface aPlane = new(anAx3);
         Assert.NotNull(aPlane);
-        Assert.True(aPlane.Location.IsEqual(new Point3D(0.0, 0.0, 0.0), global::Kerf.Engine.Foundation.Precision.Confusion()));
+        Assert.True(aPlane.Origin.IsEqual(new Point3D(0.0, 0.0, 0.0), global::Kerf.Engine.Foundation.Precision.Confusion()));
     }
 
     [Fact]
     public void ConstructFromPointAndDir()
     {
         PlaneSurface aPlane = new(new Point3D(1.0, 2.0, 3.0), new Direction3D(0.0, 0.0, 1.0));
-        Assert.True(aPlane.Location.IsEqual(new Point3D(1.0, 2.0, 3.0), global::Kerf.Engine.Foundation.Precision.Confusion()));
+        Assert.True(aPlane.Origin.IsEqual(new Point3D(1.0, 2.0, 3.0), global::Kerf.Engine.Foundation.Precision.Confusion()));
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public class Geom_PlaneTests
     public void UIso()
     {
         PlaneSurface aPlane = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0));
-        Curve3D aUIso = aPlane.UIso(2.0);
+        Curve3D aUIso = aPlane.UIsoCurve(2.0);
         Assert.NotNull(aUIso);
 
         // UIso at U=2 on XY plane should be a line at x=2, varying in Y
@@ -71,7 +71,7 @@ public class Geom_PlaneTests
     public void VIso()
     {
         PlaneSurface aPlane = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0));
-        Curve3D aVIso = aPlane.VIso(3.0);
+        Curve3D aVIso = aPlane.VIsoCurve(3.0);
         Assert.NotNull(aVIso);
 
         // VIso at V=3 on XY plane should be a line at y=3, varying in X
@@ -88,8 +88,8 @@ public class Geom_PlaneTests
         PlaneSurface aPlane = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0));
         Transform3D aTrsf = new Transform3D().WithTranslation(new Vector3D(0.0, 0.0, 10.0));
         PlaneSurface aMoved = (PlaneSurface)aPlane.Transformed(aTrsf);
-        Assert.Equal(10.0, aMoved.Location.Z, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(0.0, aPlane.Location.Z);
+        Assert.Equal(10.0, aMoved.Origin.Z, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(0.0, aPlane.Origin.Z);
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public class Geom_PlaneTests
         Geometry3D aCopy = aPlane.Copy();
         PlaneSurface? aCopyPlane = aCopy as PlaneSurface;
         Assert.NotNull(aCopyPlane);
-        Assert.True(aCopyPlane.Location.IsEqual(new Point3D(1.0, 2.0, 3.0), global::Kerf.Engine.Foundation.Precision.Confusion()));
+        Assert.True(aCopyPlane.Origin.IsEqual(new Point3D(1.0, 2.0, 3.0), global::Kerf.Engine.Foundation.Precision.Confusion()));
     }
 
     // Kerf's own checks
@@ -113,9 +113,9 @@ public class Geom_PlaneTests
         PlaneSurface aV = (PlaneSurface)aPlane.VReversed();
         Assert.Equal(aPlane.Value(2, 3), aV.Value(2, aPlane.VReversedParameter(3)));
         // The parametric normal D1U ^ D1V flips with either reversal; the main direction doesn't (left-handed axes)
-        Vector3D aN = aPlane.DN(0, 0, 1, 0).Crossed(aPlane.DN(0, 0, 0, 1));
-        Assert.True(aU.DN(0, 0, 1, 0).Crossed(aU.DN(0, 0, 0, 1)).IsOpposite(aN, 1e-15));
-        Assert.True(aV.DN(0, 0, 1, 0).Crossed(aV.DN(0, 0, 0, 1)).IsOpposite(aN, 1e-15));
+        Vector3D aN = aPlane.DN(0, 0, 1, 0).Cross(aPlane.DN(0, 0, 0, 1));
+        Assert.True(aU.DN(0, 0, 1, 0).Cross(aU.DN(0, 0, 0, 1)).IsOpposite(aN, 1e-15));
+        Assert.True(aV.DN(0, 0, 1, 0).Cross(aV.DN(0, 0, 0, 1)).IsOpposite(aN, 1e-15));
         Assert.Equal(aPlane.Axis.Direction, aU.Axis.Direction);
     }
 
@@ -147,7 +147,7 @@ public class Geom_PlaneTests
     {
         PlaneSurface aPlane = new(new CoordinateSystem(new Point3D(1, 2, 3), new Direction3D(0, 0, 1), new Direction3D(0, 1, 0)));
         Assert.Equal(new Vector3D(0, 1, 0), aPlane.DN(1, 1, 1, 0));
-        Assert.Equal(new Vector3D(aPlane.Position.YDirection), aPlane.DN(1, 1, 0, 1));
+        Assert.Equal(new Vector3D(aPlane.CoordinateSystem.YDirection), aPlane.DN(1, 1, 0, 1));
         Assert.Equal(new Vector3D(0, 0, 0), aPlane.DN(1, 1, 1, 1));
         EngineAssert.Throws<UndefinedDerivative3DException>(() => aPlane.DN(1, 1, 0, 0));
         EngineAssert.Throws<UndefinedDerivative3DException>(() => aPlane.DN(1, 1, -1, 2));
@@ -181,9 +181,9 @@ public class Geom_PlaneTests
         EngineAssert.Throws<global::Kerf.Engine.Foundation.ImmutableObjectException>(() => aPlane.UReverse());
         PlaneSurface aOther = aPlane.WithPlane(new Plane3D(new CoordinateSystem(Constants.YOZ())));
         Assert.False(aOther.IsFrozen);
-        Assert.Equal(Constants.YOZ().Direction, aOther.Axis.Direction);
-        Assert.Equal(Constants.XOY().Direction, aPlane.Axis.Direction);
-        ElementarySurface aLocated = aPlane.WithLocation(new Point3D(0, 0, 7));
-        Assert.Equal(7.0, aLocated.Location.Z);
+        Assert.Equal(Constants.YOZ().ZDirection, aOther.Axis.Direction);
+        Assert.Equal(Constants.XOY().ZDirection, aPlane.Axis.Direction);
+        ElementarySurface aLocated = aPlane.WithOrigin(new Point3D(0, 0, 7));
+        Assert.Equal(7.0, aLocated.Origin.Z);
     }
 }

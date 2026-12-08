@@ -136,7 +136,7 @@ public class MatrixTests
 
     static Vector3D Reconstruct(GeneralTransform3D matrix)
     {
-        var (left, scales, right) = matrix.Svd();
+        var (left, scales, right) = matrix.SingularValueDecomposition();
         var diagonal = GeneralTransform3D.FromValues(new double[,] { { scales.X, 0, 0, 0 }, { 0, scales.Y, 0, 0 }, { 0, 0, scales.Z, 0 } });
         var product = left.Compose(diagonal).Compose(right);
         for (int r = 0; r < 3; r++)
@@ -167,7 +167,7 @@ public class MatrixTests
     public void SvdOfAPlanarTransform()
     {
         // A map acting only in a plane sorts its zero scale last
-        var (left, scales, _) = GeneralTransform3D.FromValues(new double[,] { { 0.2, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 0, 0 } }).Svd();
+        var (left, scales, _) = GeneralTransform3D.FromValues(new double[,] { { 0.2, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 0, 0 } }).SingularValueDecomposition();
         Check.AlmostEqual(new Vector3D(1, 0.2, 0), scales, 9);
         Check.AlmostEqual(0, left.At(2, 0), 9);
         Check.AlmostEqual(0, left.At(2, 1), 9);

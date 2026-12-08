@@ -166,9 +166,6 @@ public readonly struct Matrix3x3 : IEquatable<Matrix3x3>
         return new Matrix3x3(m00, m01, m02, m10, m11, m12, m20, m21, m22);
     }
 
-    /// <summary>The identity, whatever this matrix holds.</summary>
-    public readonly Matrix3x3 WithIdentity() => Identity;
-
     internal readonly Matrix3x3 WithRotation(in Xyz axis, double ang)
     {
         double m00 = _m00;
@@ -529,27 +526,27 @@ public readonly struct Matrix3x3 : IEquatable<Matrix3x3>
         return new Matrix3x3(m00, m01, m02, m10, m11, m12, m20, m21, m22);
     }
 
-    /// <summary>The matrix multiplied by itself <paramref name="n"/> times: the identity for 0, and the inverse's powers for a negative <paramref name="n"/>.</summary>
-    public readonly Matrix3x3 Powered(int n)
+    /// <summary>The matrix multiplied by itself <paramref name="exponent"/> times: the identity for 0, and the inverse's powers for a negative <paramref name="exponent"/>.</summary>
+    public readonly Matrix3x3 Power(int exponent)
     {
-        if (n == 0)
+        if (exponent == 0)
         {
             return Identity;
         }
 
-        if (n == 1)
+        if (exponent == 1)
         {
             return this;
         }
 
-        if (n == -1)
+        if (exponent == -1)
         {
             return Inverted();
         }
 
-        bool isNegative = n < 0;
+        bool isNegative = exponent < 0;
         Matrix3x3 aBase = isNegative ? Inverted() : this;
-        int power = isNegative ? -n : n;
+        int power = isNegative ? -exponent : exponent;
         Matrix3x3 result = Identity;
         while (power > 0)
         {
@@ -609,14 +606,14 @@ public readonly struct Matrix3x3 : IEquatable<Matrix3x3>
     public static Matrix3x3 operator *(in Matrix3x3 left, in Matrix3x3 right) => left.Multiplied(right);
 
     /// <summary>Each element multiplied by the scalar.</summary>
-    public static Matrix3x3 operator *(in Matrix3x3 mat, double scalar) => mat.Multiplied(scalar);
+    public static Matrix3x3 operator *(in Matrix3x3 matrix, double scalar) => matrix.Multiplied(scalar);
 
     /// <summary>Each element multiplied by the scalar.</summary>
-    public static Matrix3x3 operator *(double scalar, in Matrix3x3 mat) => mat.Multiplied(scalar);
+    public static Matrix3x3 operator *(double scalar, in Matrix3x3 matrix) => matrix.Multiplied(scalar);
 
     /// <summary>Each element divided by the scalar.</summary>
     /// <exception cref="ArgumentException">The scalar is within the resolution of zero.</exception>
-    public static Matrix3x3 operator /(in Matrix3x3 mat, double scalar) => mat.Divided(scalar);
+    public static Matrix3x3 operator /(in Matrix3x3 matrix, double scalar) => matrix.Divided(scalar);
 
     /// <summary>True when every component is exactly equal: no tolerance is applied.</summary>
     public readonly bool Equals(Matrix3x3 other)

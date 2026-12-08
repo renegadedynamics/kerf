@@ -45,13 +45,13 @@ internal class ActorWrite : ActorOfFinderProcess
 
     private static bool HasGeometry(in Shape shape)
     {
-        ShapeType type = shape.Type;
+        ShapeKind type = shape.Type;
 
-        if (type == ShapeType.Vertex)
+        if (type == ShapeKind.Vertex)
         {
             return true;
         }
-        else if (type == ShapeType.Edge)
+        else if (type == ShapeKind.Edge)
         {
             BrepTEdge te = shape.TShape() as BrepTEdge;
             foreach (CurveRepresentation cr in te.Curves())
@@ -66,7 +66,7 @@ internal class ActorWrite : ActorOfFinderProcess
             }
             return true;
         }
-        else if (type == ShapeType.Face)
+        else if (type == ShapeKind.Face)
         {
             BrepTFace tf = shape.TShape() as BrepTFace;
             if (tf.Surface() is not null)
@@ -110,7 +110,7 @@ internal class ActorWrite : ActorOfFinderProcess
         for (; it.More(); it.Next())
         {
             Shape directChild = it.Value();
-            if (directChild.Type != ShapeType.Compound)
+            if (directChild.Type != ShapeKind.Compound)
             {
                 brepBuilder.Add(directShapes, directChild);
             }
@@ -118,7 +118,7 @@ internal class ActorWrite : ActorOfFinderProcess
 
         IndexedMap<Shape, NCollection_List<Shape>> mapEdgeFaces =
             new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(directShapes, ShapeType.Edge, ShapeType.Face, mapEdgeFaces);
+        Exploration.MapShapesAndAncestors(directShapes, ShapeKind.Edge, ShapeKind.Face, mapEdgeFaces);
 
         int nbEdges = mapEdgeFaces.Count;
 
@@ -218,7 +218,7 @@ internal class ActorWrite : ActorOfFinderProcess
         foreach (KeyValuePair<Shape, Shape> shapeShapeIt in context.Map())
         {
             Shape orig = shapeShapeIt.Key, res = shapeShapeIt.Value;
-            if (orig.Type != ShapeType.Face)
+            if (orig.Type != ShapeKind.Face)
             {
                 continue;
             }
@@ -243,13 +243,13 @@ internal class ActorWrite : ActorOfFinderProcess
     /// </summary>
     private bool SeparateShapeToSoloVertex(in Shape shape, NCollection_Sequence<Shape> vertices)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return false;
         }
         switch (shape.Type)
         {
-            case ShapeType.Compound:
+            case ShapeKind.Compound:
                 {
                     for (Iterator iter = new Iterator(shape); iter.More(); iter.Next())
                     {
@@ -260,7 +260,7 @@ internal class ActorWrite : ActorOfFinderProcess
                     }
                     break;
                 }
-            case ShapeType.Vertex:
+            case ShapeKind.Vertex:
                 {
                     vertices.Append(shape);
                     break;
@@ -313,7 +313,7 @@ internal class ActorWrite : ActorOfFinderProcess
         int count = 0;
         for (Iterator it = new Iterator(solid); it.More(); it.Next())
         {
-            count += it.Value().Type == ShapeType.Shell ? 1 : 0;
+            count += it.Value().Type == ShapeKind.Shell ? 1 : 0;
         }
         return count;
     }
@@ -390,32 +390,32 @@ internal class ActorWrite : ActorOfFinderProcess
         //  theShape = TopoDSToStep::DirectFaces(mapper->Value());
         theShape = mapper.Value(); // pour une reconnaissance c est bien assez
 
-        if (theShape.Type == ShapeType.Compound)
+        if (theShape.Type == ShapeKind.Compound)
         {
             Explorer solidExp = new Explorer(), shellExp = new Explorer(), faceExp = new Explorer();
 
-            for (solidExp.Init(theShape, ShapeType.Solid); solidExp.More(); solidExp.Next())
+            for (solidExp.Init(theShape, ShapeKind.Solid); solidExp.More(); solidExp.Next())
             {
                 yasolid = true;
             }
-            for (shellExp.Init(theShape, ShapeType.Shell, ShapeType.Solid); shellExp.More(); shellExp.Next())
+            for (shellExp.Init(theShape, ShapeKind.Shell, ShapeKind.Solid); shellExp.More(); shellExp.Next())
             {
                 yashell = true;
             }
-            for (faceExp.Init(theShape, ShapeType.Face, ShapeType.Shell); faceExp.More(); faceExp.Next())
+            for (faceExp.Init(theShape, ShapeKind.Face, ShapeKind.Shell); faceExp.More(); faceExp.Next())
             {
                 yaface = true;
             }
         }
-        else if (theShape.Type == ShapeType.Solid)
+        else if (theShape.Type == ShapeKind.Solid)
         {
             yasolid = true;
         }
-        else if (theShape.Type == ShapeType.Shell)
+        else if (theShape.Type == ShapeKind.Shell)
         {
             yashell = true;
         }
-        else if (theShape.Type == ShapeType.Face)
+        else if (theShape.Type == ShapeKind.Face)
         {
             yaface = true;
         }
@@ -430,7 +430,7 @@ internal class ActorWrite : ActorOfFinderProcess
 
         if (mymode == ModelType.FacetedBrep || mymode == ModelType.FacetedBrepAndBrepWithVoids)
         {
-            for (Explorer ffac = new Explorer(theShape, ShapeType.Face); ffac.More(); ffac.Next())
+            for (Explorer ffac = new Explorer(theShape, ShapeKind.Face); ffac.More(); ffac.Next())
             {
                 Face f = ShapeCasts.Face(ffac.Current());
                 Placement locbid = new Placement();
@@ -440,7 +440,7 @@ internal class ActorWrite : ActorOfFinderProcess
                     return false;
                 }
             }
-            for (Explorer fedg = new Explorer(theShape, ShapeType.Edge); fedg.More(); fedg.Next())
+            for (Explorer fedg = new Explorer(theShape, ShapeKind.Edge); fedg.More(); fedg.Next())
             {
                 Edge e = ShapeCasts.Edge(fedg.Current());
                 Placement locbid;
@@ -454,7 +454,7 @@ internal class ActorWrite : ActorOfFinderProcess
             // without a word; FacetedBrepAndBrepWithVoids holds them (decision 1963)
             if (mymode == ModelType.FacetedBrep)
             {
-                for (Explorer fsol = new Explorer(theShape, ShapeType.Solid); fsol.More(); fsol.Next())
+                for (Explorer fsol = new Explorer(theShape, ShapeKind.Solid); fsol.More(); fsol.Next())
                 {
                     if (ShellCount(fsol.Current()) > 1)
                     {
@@ -572,20 +572,20 @@ internal class ActorWrite : ActorOfFinderProcess
     // subshape
     public virtual bool IsAssembly(StepModel model, ref Shape s)
     {
-        if (GroupMode() == 0 || s.Type != ShapeType.Compound)
+        if (GroupMode() == 0 || s.Type != ShapeKind.Compound)
         {
             return false;
         }
         // PTV 16.09.2002  OCC725 for storing compound of vertices
         if (model.InternalParameters.WriteVertexMode == 0)
         { // bug 23950
-            if (s.Type == ShapeType.Compound)
+            if (s.Type == ShapeKind.Compound)
             {
                 bool isOnlyVertices = true;
                 Iterator itr = new Iterator(s);
                 for (; itr.More(); itr.Next())
                 {
-                    if (itr.Value().Type != ShapeType.Vertex)
+                    if (itr.Value().Type != ShapeKind.Vertex)
                     {
                         isOnlyVertices = false;
                         break;
@@ -664,7 +664,7 @@ internal class ActorWrite : ActorOfFinderProcess
         }
         Shape theShape = mapper.Value();
 
-        if (theShape.IsNull)
+        if (theShape.IsDefault)
         {
             return binder;
         }
@@ -697,7 +697,7 @@ internal class ActorWrite : ActorOfFinderProcess
         // [BEGIN] Separate manifold topology from non-manifold in group mode 0 (ssv; 18.11.2010)
         bool isNMMode = stepModel.InternalParameters.WriteNonmanifold;
         Binder nmBinder = null;
-        if (isNMMode && GroupMode() == 0 && theShape.Type == ShapeType.Compound)
+        if (isNMMode && GroupMode() == 0 && theShape.Type == ShapeKind.Compound)
         {
             Compound nmCompound = new Compound();
             Compound manifoldCompound = new Compound();
@@ -732,11 +732,11 @@ internal class ActorWrite : ActorOfFinderProcess
                     for (; it.More(); it.Next())
                     {
                         Shape subShape = it.Value();
-                        if (subShape.Type == ShapeType.Compound && !IsManifoldShape(subShape))
+                        if (subShape.Type == ShapeKind.Compound && !IsManifoldShape(subShape))
                         {
                             nmCompound = ShapeCasts.Compound(subShape);
                         }
-                        else if (subShape.Type == ShapeType.Compound)
+                        else if (subShape.Type == ShapeKind.Compound)
                         {
                             listOfShapes.Add(subShape);
                         }
@@ -769,7 +769,7 @@ internal class ActorWrite : ActorOfFinderProcess
             for (Iterator iter = new Iterator(nmCompound); iter.More(); iter.Next())
             {
                 Shape subShape = iter.Value();
-                if (subShape.Type == ShapeType.Solid)
+                if (subShape.Type == ShapeKind.Solid)
                 {
                     for (Iterator subIter = new Iterator(subShape); subIter.More(); subIter.Next())
                     {
@@ -778,7 +778,7 @@ internal class ActorWrite : ActorOfFinderProcess
                         nonManifoldGroup.Append(subShell);
                     }
                 }
-                else if (!isManifold && (subShape.Type == ShapeType.Shell))
+                else if (!isManifold && (subShape.Type == ShapeKind.Shell))
                 {
                     repItemSeq1.Append(subShape);
                     nonManifoldGroup.Append(subShape);
@@ -842,7 +842,7 @@ internal class ActorWrite : ActorOfFinderProcess
         bool isSeparateVertices = stepModel.InternalParameters.WriteVertexMode == 0; // bug 23950
         // PTV 16.09.2002 OCC725 separate shape from solo vertices.
         bool isOnlyVertices = false;
-        if (theShape.Type == ShapeType.Compound && isSeparateVertices)
+        if (theShape.Type == ShapeKind.Compound && isSeparateVertices)
         {
             Compound newShape = new Compound(), compOfVrtx = new Compound();
             BrepBuilder builder = new BrepBuilder();
@@ -877,21 +877,21 @@ internal class ActorWrite : ActorOfFinderProcess
             }
         }
 
-        if (theShape.Type == ShapeType.Compound)
+        if (theShape.Type == ShapeKind.Compound)
         {
             Explorer solidExp = new Explorer(), shellExp = new Explorer(), faceExp = new Explorer();
             if (mymode != ModelType.GeometricCurveSet)
             {
-                for (solidExp.Init(theShape, ShapeType.Solid); solidExp.More(); solidExp.Next())
+                for (solidExp.Init(theShape, ShapeKind.Solid); solidExp.More(); solidExp.Next())
                 {
                     repItemSeq.Append(ShapeCasts.Solid(solidExp.Current()));
                 }
-                for (shellExp.Init(theShape, ShapeType.Shell, ShapeType.Solid); shellExp.More(); shellExp.Next())
+                for (shellExp.Init(theShape, ShapeKind.Shell, ShapeKind.Solid); shellExp.More(); shellExp.Next())
                 {
                     repItemSeq.Append(ShapeCasts.Shell(shellExp.Current()));
                 }
 
-                for (faceExp.Init(theShape, ShapeType.Face, ShapeType.Shell); faceExp.More(); faceExp.Next())
+                for (faceExp.Init(theShape, ShapeKind.Face, ShapeKind.Shell); faceExp.More(); faceExp.Next())
                 {
                     repItemSeq.Append(ShapeCasts.Face(faceExp.Current()));
                 }
@@ -906,29 +906,29 @@ internal class ActorWrite : ActorOfFinderProcess
             if (mymode == ModelType.AsIs)
             {
                 Explorer wireExp = new Explorer(), edgeExp = new Explorer();
-                for (wireExp.Init(theShape, ShapeType.Wire, ShapeType.Face); wireExp.More(); wireExp.Next())
+                for (wireExp.Init(theShape, ShapeKind.Wire, ShapeKind.Face); wireExp.More(); wireExp.Next())
                 {
                     repItemSeq.Append(ShapeCasts.Wire(wireExp.Current()));
                 }
-                for (edgeExp.Init(theShape, ShapeType.Edge, ShapeType.Wire); edgeExp.More(); edgeExp.Next())
+                for (edgeExp.Init(theShape, ShapeKind.Edge, ShapeKind.Wire); edgeExp.More(); edgeExp.Next())
                 {
                     repItemSeq.Append(ShapeCasts.Edge(edgeExp.Current()));
                 }
             }
         }
-        else if (theShape.Type == ShapeType.Solid)
+        else if (theShape.Type == ShapeKind.Solid)
         {
             repItemSeq.Append(ShapeCasts.Solid(theShape));
         }
-        else if (theShape.Type == ShapeType.Shell)
+        else if (theShape.Type == ShapeKind.Shell)
         {
             repItemSeq.Append(ShapeCasts.Shell(theShape));
         }
-        else if (theShape.Type == ShapeType.Face)
+        else if (theShape.Type == ShapeKind.Face)
         {
             repItemSeq.Append(ShapeCasts.Face(theShape));
         }
-        else if (theShape.Type == ShapeType.CompSolid)
+        else if (theShape.Type == ShapeKind.CompositeSolid)
         {
             fp.AddWarning(start, "NonManifold COMPSOLID was translated like a set of SOLIDs");
             if (GroupMode() > 0)
@@ -938,7 +938,7 @@ internal class ActorWrite : ActorOfFinderProcess
             else
             {
                 Explorer solidExp = new Explorer();
-                for (solidExp.Init(theShape, ShapeType.Solid); solidExp.More(); solidExp.Next())
+                for (solidExp.Init(theShape, ShapeKind.Solid); solidExp.More(); solidExp.Next())
                 {
                     repItemSeq.Append(ShapeCasts.Solid(solidExp.Current()));
                 }
@@ -978,13 +978,13 @@ internal class ActorWrite : ActorOfFinderProcess
             {
                 switch (xShape.Type)
                 {
-                    case ShapeType.Solid:
+                    case ShapeKind.Solid:
                         trmode = ModelType.ManifoldSolidBrep;
                         break;
-                    case ShapeType.Shell:
+                    case ShapeKind.Shell:
                         trmode = ModelType.ShellBasedSurfaceModel;
                         break;
-                    case ShapeType.Face:
+                    case ShapeKind.Face:
                         trmode = ModelType.ShellBasedSurfaceModel;
                         break;
                     default:
@@ -1024,7 +1024,7 @@ internal class ActorWrite : ActorOfFinderProcess
             {
                 case ModelType.ManifoldSolidBrep:
                     {
-                        if (shape.Type == ShapeType.Solid)
+                        if (shape.Type == ShapeKind.Solid)
                         {
                             Solid solid = ShapeCasts.Solid(shape);
 
@@ -1033,7 +1033,7 @@ internal class ActorWrite : ActorOfFinderProcess
                             int nbShells = 0;
                             for (Iterator It = new Iterator(solid); It.More(); It.Next())
                             {
-                                if (It.Value().Type == ShapeType.Shell)
+                                if (It.Value().Type == ShapeKind.Shell)
                                 {
                                     nbShells++;
                                 }
@@ -1063,7 +1063,7 @@ internal class ActorWrite : ActorOfFinderProcess
                                 }
                             }
                         }
-                        else if (shape.Type == ShapeType.Shell)
+                        else if (shape.Type == ShapeKind.Shell)
                         {
                             Shell shell = ShapeCasts.Shell(shape);
                             ManifoldSolidBrepMaker mkManifoldSolidBrep = new ManifoldSolidBrepMaker(shell, fp, localFactors, ps1.Next());
@@ -1080,7 +1080,7 @@ internal class ActorWrite : ActorOfFinderProcess
                     {
                         // Kerf: a solid without voids is a manifold solid B-rep, as in that mode; OCCT wrote nothing for
                         // it (decision 1963)
-                        if (shape.Type == ShapeType.Solid && ShellCount(shape) == 1)
+                        if (shape.Type == ShapeKind.Solid && ShellCount(shape) == 1)
                         {
                             ManifoldSolidBrepMaker mkManifoldSolidBrep = new ManifoldSolidBrepMaker(ShapeCasts.Solid(shape), fp, localFactors, ps1.Next());
                             mkManifoldSolidBrep.Tolerance() = tol;
@@ -1090,7 +1090,7 @@ internal class ActorWrite : ActorOfFinderProcess
                                 itemTess = mkManifoldSolidBrep.TessellatedValue();
                             }
                         }
-                        else if (shape.Type == ShapeType.Solid)
+                        else if (shape.Type == ShapeKind.Solid)
                         {
                             Solid solid = ShapeCasts.Solid(shape);
                             MakeBrepWithVoids mkBRepWithVoids = new MakeBrepWithVoids(solid, fp, localFactors, ps1.Next());
@@ -1119,7 +1119,7 @@ internal class ActorWrite : ActorOfFinderProcess
                             }
                             return binder;
                         }
-                        if (shape.Type == ShapeType.Solid)
+                        if (shape.Type == ShapeKind.Solid)
                         {
                             Solid solid = ShapeCasts.Solid(shape);
                             MakeFacetedBrep mkFacetedBrep = new MakeFacetedBrep(solid, fp, localFactors, ps1.Next());
@@ -1149,7 +1149,7 @@ internal class ActorWrite : ActorOfFinderProcess
                             return binder;
                         }
                         // Kerf: a solid without voids is a faceted B-rep (decision 1963)
-                        if (shape.Type == ShapeType.Solid && ShellCount(shape) == 1)
+                        if (shape.Type == ShapeKind.Solid && ShellCount(shape) == 1)
                         {
                             MakeFacetedBrep mkFacetedBrep = new MakeFacetedBrep(ShapeCasts.Solid(shape), fp, localFactors, ps1.Next());
                             mkFacetedBrep.Tolerance() = tol;
@@ -1159,7 +1159,7 @@ internal class ActorWrite : ActorOfFinderProcess
                                 itemTess = mkFacetedBrep.TessellatedValue();
                             }
                         }
-                        else if (shape.Type == ShapeType.Solid)
+                        else if (shape.Type == ShapeKind.Solid)
                         {
                             Solid solid = ShapeCasts.Solid(shape);
                             MakeFacetedBrepAndBrepWithVoids mkFacetedBrepAndBrepWithVoids =
@@ -1175,7 +1175,7 @@ internal class ActorWrite : ActorOfFinderProcess
                     }
                 case ModelType.ShellBasedSurfaceModel:
                     {
-                        if (shape.Type == ShapeType.Solid)
+                        if (shape.Type == ShapeKind.Solid)
                         {
                             Solid solid = ShapeCasts.Solid(shape);
                             MakeShellBasedSurfaceModel mkShellBasedSurfaceModel =
@@ -1187,7 +1187,7 @@ internal class ActorWrite : ActorOfFinderProcess
                                 itemTess = mkShellBasedSurfaceModel.TessellatedValue();
                             }
                         }
-                        else if (shape.Type == ShapeType.Shell)
+                        else if (shape.Type == ShapeKind.Shell)
                         {
                             Shell shell = ShapeCasts.Shell(shape);
                             // Non-manifold topology is stored via NMSSR containing series of SBSM (ssv; 13.11.2010)
@@ -1200,7 +1200,7 @@ internal class ActorWrite : ActorOfFinderProcess
                                 itemTess = mkShellBasedSurfaceModel.TessellatedValue();
                             }
                         }
-                        else if (shape.Type == ShapeType.Face)
+                        else if (shape.Type == ShapeKind.Face)
                         {
                             Face face = ShapeCasts.Face(shape);
                             MakeShellBasedSurfaceModel mkShellBasedSurfaceModel =
@@ -1224,15 +1224,15 @@ internal class ActorWrite : ActorOfFinderProcess
                         }
                         // PTV 22.08.2002 OCC609 ------------------------- begin --------------------
                         // modified by PTV 16.09.2002 OCC725
-                        else if (shape.Type == ShapeType.Compound || shape.Type == ShapeType.Vertex)
+                        else if (shape.Type == ShapeKind.Compound || shape.Type == ShapeKind.Vertex)
                         {
                             // it is compound with solo vertices.
                             int nbVrtx = 0;
                             int curNb = 0;
-                            Explorer exp = new Explorer(shape, ShapeType.Vertex);
+                            Explorer exp = new Explorer(shape, ShapeKind.Vertex);
                             for (; exp.More(); exp.Next())
                             {
-                                if (exp.Current().Type != ShapeType.Vertex)
+                                if (exp.Current().Type != ShapeKind.Vertex)
                                 {
                                     continue;
                                 }
@@ -1250,7 +1250,7 @@ internal class ActorWrite : ActorOfFinderProcess
                                 for (exp.ReInit(); exp.More(); exp.Next())
                                 {
                                     Shape vertex = exp.Current();
-                                    if (vertex.Type != ShapeType.Vertex)
+                                    if (vertex.Type != ShapeKind.Vertex)
                                     {
                                         continue;
                                     }
@@ -1332,7 +1332,7 @@ internal class ActorWrite : ActorOfFinderProcess
             return binder;
         }
         StepShapeRepresentation shapeRep = null;
-        if (theShape.Type == ShapeType.Shape)
+        if (theShape.Type == ShapeKind.Shape)
         { // for external references
             shapeRep = new StepShapeRepresentation();
         }
@@ -1622,10 +1622,10 @@ internal class ActorWrite : ActorOfFinderProcess
         for (Iterator iter = new Iterator(theShape); iter.More(); iter.Next())
         {
             Shape subShape = iter.Value();
-            if (subShape.Type != ShapeType.Vertex || !isSeparateVertices)
+            if (subShape.Type != ShapeKind.Vertex || !isSeparateVertices)
             {
                 // Store non-manifold topology as shells (ssv; 10.11.2010)
-                if (!isManifold && subShape.Type == ShapeType.Solid)
+                if (!isManifold && subShape.Type == ShapeKind.Solid)
                 {
                     for (Iterator subIter = new Iterator(subShape); subIter.More(); subIter.Next())
                     {
@@ -1634,7 +1634,7 @@ internal class ActorWrite : ActorOfFinderProcess
                         nonManifoldGroup.Append(subShell);
                     }
                 }
-                else if (!isManifold && (subShape.Type == ShapeType.Shell || subShape.Type == ShapeType.Face))
+                else if (!isManifold && (subShape.Type == ShapeKind.Shell || subShape.Type == ShapeKind.Face))
                 {
                     repItemSeq.Append(subShape);
                     nonManifoldGroup.Append(subShape);
@@ -1690,7 +1690,7 @@ internal class ActorWrite : ActorOfFinderProcess
                 SimpleBinderOfTransient bx = bnd as SimpleBinderOfTransient;
                 if (bx is not null)
                 {
-                    binder.AddResult(TransientResult(bx.Result()));
+                    binder.AddResult(TransientResult((Transient?)bx.Result()));
                 }
                 bnd = bnd.NextResult();
             }
@@ -1742,7 +1742,7 @@ internal class ActorWrite : ActorOfFinderProcess
         {
             Placement shloc = shape.Placement;
             isShapeLocated = !shloc.IsIdentity;
-            loc = shloc.Transformation;
+            loc = shloc.Transform;
             Placement shident = new Placement();
             sh0.Location(shident);
             mapper = global::Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeMapper(fp, sh0);

@@ -24,10 +24,10 @@ public class EmptyFaceExportTests
 
     private static Result Write(string writer, ModelNode model, Stream stream, double? tolerance = null) => writer switch
     {
-        "glb" => Gltf.Write(model, stream, tolerance is { } t ? new GltfWriteOptions { Tolerance = t } : null),
-        "3mf" => ThreeMf.Write(model, stream, tolerance is { } t ? new ThreeMfWriteOptions { Tolerance = t } : null),
-        "stl" => Stl.Write(model, stream, tolerance is { } t ? new StlWriteOptions { Tolerance = t } : null),
-        _ => Obj.Write(model, stream, options: tolerance is { } t ? new ObjWriteOptions { Tolerance = t } : null),
+        "glb" => Gltf.Write(model, stream, tolerance is { } t ? new GltfWriteOptions { LinearDeflection = t } : null),
+        "3mf" => ThreeMf.Write(model, stream, tolerance is { } t ? new ThreeMfWriteOptions { LinearDeflection = t } : null),
+        "stl" => Stl.Write(model, stream, tolerance is { } t ? new StlWriteOptions { LinearDeflection = t } : null),
+        _ => Obj.Write(model, stream, options: tolerance is { } t ? new ObjWriteOptions { LinearDeflection = t } : null),
     };
 
     // The revolved offset of a cusp: the mesher's grid on it gives no point, and the face no triangles, without a word
@@ -63,8 +63,8 @@ public class EmptyFaceExportTests
         Result written = Write(writer, ModelNode.Part(cusp, "cusp"), stream);
 
         Assert.True(written.IsFailure);
-        Assert.Equal(Mesher.MeshFailed, written.Error!.Code);
-        Assert.True(Assert.Single(written.Error.Shapes).IsSame(cusp.Explore<Face>().Single()));
+        Assert.Equal(MeshDiagnostics.Failed, written.Error!.Code);
+        Assert.True(Assert.Single(written.Error.Shapes).IsSame(cusp.SubShapes<Face>().Single()));
         Assert.Equal(0, stream.Length);
     }
 
@@ -79,9 +79,9 @@ public class EmptyFaceExportTests
 
         Assert.True(written.IsSuccess, string.Join("; ", written.Diagnostics));
         Assert.True(stream.Length > 0);
-        Diagnostic missing = Assert.Single(written.Diagnostics, d => d.Code == Mesher.FacesNotMeshed);
+        Diagnostic missing = Assert.Single(written.Diagnostics, d => d.Code == MeshDiagnostics.FacesNotMeshed);
         Assert.False(missing.IsError);
-        Assert.True(Assert.Single(missing.Shapes).IsSame(both.Explore<Face>().First()));
+        Assert.True(Assert.Single(missing.Shapes).IsSame(both.SubShapes<Face>().First()));
         Assert.Contains(writer == "stl" ? "In both: Face 0" : "Face 0 of both", missing.Message, StringComparison.Ordinal);
     }
 
@@ -95,7 +95,7 @@ public class EmptyFaceExportTests
         Result written = Write(writer, model, new MemoryStream());
 
         Assert.True(written.IsFailure);
-        Assert.Equal(Mesher.MeshFailed, written.Error!.Code);
+        Assert.Equal(MeshDiagnostics.Failed, written.Error!.Code);
     }
 
     [Fact]
@@ -104,11 +104,11 @@ public class EmptyFaceExportTests
         Result<Scene> both = ModelNode.Part(CuspAndCube(), "both").ToScene();
         Assert.True(both.IsSuccess);
         Assert.Equal(12, both.Value.Items.Sum(i => i.Mesh.TriangleCount));
-        Assert.Single(both.Diagnostics, d => d.Code == Mesher.FacesNotMeshed);
+        Assert.Single(both.Diagnostics, d => d.Code == MeshDiagnostics.FacesNotMeshed);
 
         Result<Scene> alone = ModelNode.Part(Cusp(), "cusp").ToScene();
         Assert.True(alone.IsFailure);
-        Assert.Equal(Mesher.MeshFailed, alone.Error!.Code);
+        Assert.Equal(MeshDiagnostics.Failed, alone.Error!.Code);
     }
 
     public static TheoryData<string, string> NoFaces => new()
@@ -126,7 +126,7 @@ public class EmptyFaceExportTests
         Shape? shape = part switch
         {
             "line" => ShapeFactory.FromCurve(new LineCurve3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0))).Value,
-            "edge" => Cube().Explore<Edge>().First().AsShape(),
+            "edge" => Cube().SubShapes<Edge>().First().AsShape(),
             _ => Corpus(part),
         };
         if (shape is not { } faceless)
@@ -157,7 +157,7 @@ public class EmptyFaceExportTests
     [MemberData(nameof(Writers))]
     public void An_edge_beside_a_cube_is_said_to_put_nothing_in_the_file(string writer)
     {
-        ModelNode model = ModelNode.Assembly([ModelNode.Part(Cube().Explore<Edge>().First().AsShape(), "edge"), ModelNode.Part(Cube(), "cube")], "assembly");
+        ModelNode model = ModelNode.Assembly([ModelNode.Part(Cube().SubShapes<Edge>().First().AsShape(), "edge"), ModelNode.Part(Cube(), "cube")], "assembly");
 
         Result written = Write(writer, model, new MemoryStream());
 
@@ -212,7 +212,7 @@ public class EmptyFaceExportTests
         Result<ShapeMesh> meshed = part.Mesh(Drawing.Renderer.DefaultMeshOptions(part).Value);
 
         Assert.True(meshed.IsSuccess);
-        Diagnostic missing = Assert.Single(meshed.Diagnostics, d => d.Code == Mesher.FacesNotMeshed);
+        Diagnostic missing = Assert.Single(meshed.Diagnostics, d => d.Code == MeshDiagnostics.FacesNotMeshed);
         Assert.Equal(3, missing.Shapes.Length);
         Assert.StartsWith("3 faces (faces 0, 1, 3) couldn't be meshed", missing.Message, StringComparison.Ordinal);
     }
@@ -228,9 +228,9 @@ public class EmptyFaceExportTests
         Result written = Write(writer, model, new MemoryStream());
 
         Assert.True(written.IsFailure);
-        Assert.Equal(Mesher.MeshFailed, written.Error!.Code);
+        Assert.Equal(MeshDiagnostics.Failed, written.Error!.Code);
         Assert.Contains("second", written.Error.Message, StringComparison.Ordinal);
-        Diagnostic earlier = Assert.Single(written.Diagnostics, d => d.Code == Mesher.FacesNotMeshed);
+        Diagnostic earlier = Assert.Single(written.Diagnostics, d => d.Code == MeshDiagnostics.FacesNotMeshed);
         Assert.Contains("first", earlier.Message, StringComparison.Ordinal);
     }
 
@@ -247,7 +247,7 @@ public class EmptyFaceExportTests
 
         using Stream resource = typeof(DamagedFileTests).Assembly.GetManifestResourceStream("DamagedFiles.1430-cone.brep")!;
         Shape damaged = Brep.Read(resource).Value;
-        Assert.Equal(ShapeBoxKind.Unknown, unknown.CheckedBoundingBox().Kind);
+        Assert.Equal(ShapeBoxKind.Unknown, unknown.CheckedBounds().Kind);
         ModelNode model = ModelNode.Assembly([ModelNode.Part(unknown, "first"), ModelNode.Part(damaged, "second")], "assembly");
 
         Result written = Write(writer, model, new MemoryStream(), 0.1);
@@ -256,7 +256,7 @@ public class EmptyFaceExportTests
         Assert.NotEmpty(written.Diagnostics.Where(d => !d.IsError));
         if (writer != "stl")
         {
-            Assert.Single(written.Diagnostics, d => d.Code == MeasureOperations.BoxFallback && d.Message.StartsWith("first", StringComparison.Ordinal));
+            Assert.Single(written.Diagnostics, d => d.Code == MeasurementDiagnostics.BoxFallback && d.Message.StartsWith("first", StringComparison.Ordinal));
         }
     }
 }

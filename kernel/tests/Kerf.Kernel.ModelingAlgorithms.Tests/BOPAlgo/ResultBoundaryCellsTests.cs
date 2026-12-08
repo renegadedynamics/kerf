@@ -84,13 +84,13 @@ public sealed class ResultBoundaryCellsTests : IDisposable
         {
             var normal = new Direction3D(b);
             // A direction across the normal, to turn it about
-            var across = new Direction3D(Math.Abs(normal.X) < 0.9 ? new Vector3D(1, 0, 0).Crossed(new Vector3D(normal.X, normal.Y, normal.Z)) : new Vector3D(0, 1, 0).Crossed(new Vector3D(normal.X, normal.Y, normal.Z)));
+            var across = new Direction3D(Math.Abs(normal.X) < 0.9 ? new Vector3D(1, 0, 0).Cross(new Vector3D(normal.X, normal.Y, normal.Z)) : new Vector3D(0, 1, 0).Cross(new Vector3D(normal.X, normal.Y, normal.Z)));
             var faces = new List<Shape>();
             foreach (double angle in angles)
             {
                 foreach (double way in new[] { 1.0, -1.0 })
                 {
-                    foreach (Direction3D about in new[] { across, new Direction3D(new Vector3D(normal.X, normal.Y, normal.Z).Crossed(new Vector3D(across.X, across.Y, across.Z))) })
+                    foreach (Direction3D about in new[] { across, new Direction3D(new Vector3D(normal.X, normal.Y, normal.Z).Cross(new Vector3D(across.X, across.Y, across.Z))) })
                     {
                         Direction3D turned = normal.Rotated(new Axis3D(Point3D.Origin, about), angle);
                         Direction3D d = way > 0 ? turned : turned.Reversed();

@@ -44,11 +44,11 @@ internal class MakeHalfSpace : MakeShape
     private static bool GetNormalFromEdge(in Shape shape, in Edge edge, double par, ref Direction3D normal)
     {
         Xyz sum = new();
-        Explorer ex = new(shape, ShapeType.Face);
+        Explorer ex = new(shape, ShapeKind.Face);
         for (; ex.More(); ex.Next())
         {
             Face f = ShapeCasts.Face(ex.Current());
-            Explorer ex1 = new(f, ShapeType.Edge);
+            Explorer ex1 = new(f, ShapeKind.Edge);
             for (; ex1.More(); ex1.Next())
             {
                 if (ex1.Current().IsSame(edge))
@@ -72,11 +72,11 @@ internal class MakeHalfSpace : MakeShape
     private static bool GetNormalFromVertex(in Shape shape, in Vertex ver, ref Direction3D normal)
     {
         Xyz sum = new();
-        Explorer ex = new(shape, ShapeType.Face);
+        Explorer ex = new(shape, ShapeKind.Face);
         for (; ex.More(); ex.Next())
         {
             Face f = ShapeCasts.Face(ex.Current());
-            Explorer ex1 = new(f, ShapeType.Vertex);
+            Explorer ex1 = new(f, ShapeKind.Vertex);
             for (; ex1.More(); ex1.Next())
             {
                 if (ex1.Current().IsSame(ver))

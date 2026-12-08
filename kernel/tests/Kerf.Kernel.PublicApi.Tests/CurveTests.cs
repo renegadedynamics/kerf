@@ -15,7 +15,7 @@ public class CurveTests
         Assert.True(line.Range.IsInfinite);
         Assert.Equal(CurveKind.Line, line.Kind);
         Assert.Equal(Continuity.CN, line.Continuity);
-        Assert.Equal(Direction3D.UnitY, line.Position.Direction);
+        Assert.Equal(Direction3D.UnitY, line.Axis.Direction);
         Assert.False(line.IsClosed);
     }
 
@@ -32,12 +32,12 @@ public class CurveTests
         CurveDerivatives d = circle.Derivatives(Math.PI / 2, 2);
         Assert.Equal(2, d.Order);
         Assert.True(d.Point.IsEqual(new Point3D(0, 2, 0), 1e-12));
-        Assert.True(d.D1.IsEqual(new Vector3D(-2, 0, 0), 1e-12, 1e-12));
-        Assert.True(d.D2.IsEqual(new Vector3D(0, -2, 0), 1e-12, 1e-12));
-        Assert.Equal(Vector3D.Zero, d.D3);
-        Assert.True(circle.DerivativeN(0, 3).IsEqual(new Vector3D(0, -2, 0), 1e-12, 1e-12));
+        Assert.True(d.FirstDerivative.IsEqual(new Vector3D(-2, 0, 0), 1e-12, 1e-12));
+        Assert.True(d.SecondDerivative.IsEqual(new Vector3D(0, -2, 0), 1e-12, 1e-12));
+        Assert.Equal(Vector3D.Zero, d.ThirdDerivative);
+        Assert.True(circle.Derivative(0, 3).IsEqual(new Vector3D(0, -2, 0), 1e-12, 1e-12));
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => circle.Derivatives(0, 4));
-        KernelAssert.Throws<ArgumentOutOfRangeException>(() => circle.DerivativeN(0, 0));
+        KernelAssert.Throws<ArgumentOutOfRangeException>(() => circle.Derivative(0, 0));
         Assert.Equal(new Circle3D(Frame3D.World, 2), circle.Circle);
     }
 
@@ -51,7 +51,7 @@ public class CurveTests
         Assert.True(arc.EndPoint.IsEqual(new Point3D(-1, 0, 0), 1e-12));
         Assert.IsType<CircleCurve3D>(arc.BasisCurve);
         Curve3D reversed = arc.Reversed();
-        Assert.True(reversed.Evaluate(reversed.Range.Min).IsEqual(new Point3D(-1, 0, 0), 1e-12));
+        Assert.True(reversed.Evaluate(reversed.Range.Minimum).IsEqual(new Point3D(-1, 0, 0), 1e-12));
     }
 
     [Fact]
@@ -60,8 +60,8 @@ public class CurveTests
         Point3D[] poles = [new(0, 0, 0), new(1, 2, 0), new(2, 0, 0)];
         var curve = new BSplineCurve3D(poles, [0, 1], [3, 3], 2);
         Assert.Equal(2, curve.Degree);
-        Assert.Equal(3, curve.PoleCount);
-        Assert.Equal(new Point3D(1, 2, 0), curve.Poles[1]);
+        Assert.Equal(3, curve.ControlPointCount);
+        Assert.Equal(new Point3D(1, 2, 0), curve.ControlPoints[1]);
         Assert.Equal([0.0, 1.0], curve.Knots);
         Assert.Equal([3, 3], curve.Multiplicities);
         Assert.False(curve.IsRational);
@@ -99,7 +99,7 @@ public class CurveTests
         Assert.Equal(new Interval(0, 1), bezier.Range);
         Assert.Equal(CurveKind.BezierCurve, bezier.Kind);
         Assert.True(bezier.Evaluate(0.5).IsEqual(new Point3D(1, 0.5, 0), 1e-12));
-        Assert.Equal(new Point3D(2, 0, 0), bezier.Poles[2]);
+        Assert.Equal(new Point3D(2, 0, 0), bezier.ControlPoints[2]);
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public class CurveTests
         Assert.Equal(CurveKind.Circle, circle.Kind);
         Assert.True(circle.Evaluate(0).IsEqual(new Point2D(3, 0), 1e-12));
         CurveDerivatives2D d = circle.Derivatives(0, 1);
-        Assert.True(d.D1.IsEqual(new Vector2D(0, 3), 1e-12, 1e-12));
+        Assert.True(d.FirstDerivative.IsEqual(new Vector2D(0, 3), 1e-12, 1e-12));
         Assert.Equal(3, circle.Radius);
 
         var line = new LineCurve2D(Point2D.Origin, Direction2D.UnitY);
@@ -127,7 +127,7 @@ public class CurveTests
 
         var spline = new BSplineCurve2D([new Point2D(0, 0), new Point2D(1, 1)], [0, 1], [2, 2], 1);
         Assert.Equal(new Point2D(0.5, 0.5), spline.Evaluate(0.5));
-        Assert.Equal(new Point2D(1, 1), spline.Poles[1]);
+        Assert.Equal(new Point2D(1, 1), spline.ControlPoints[1]);
         var bezier = new BezierCurve2D([new Point2D(0, 0), new Point2D(2, 2)]);
         Assert.Equal(new Point2D(1, 1), bezier.Evaluate(0.5));
     }

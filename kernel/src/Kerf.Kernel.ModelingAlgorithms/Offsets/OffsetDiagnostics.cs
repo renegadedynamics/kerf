@@ -1,0 +1,165 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Geometry;
+
+namespace Kerf.Offsets;
+
+/// <summary>The codes of offsets, shells and thickening: <c>offset.*</c>, one property per code (design-rules 1, N7).</summary>
+public static class OffsetDiagnostics
+{
+    /// <summary>
+    /// A warning: an offset in the plane is near its distance, not exact, as a polyline stood in for an edge (not a line or a
+    /// circle) bending tighter than the distance on the side offset to: <c>offset.approximated</c>. Its values are
+    /// <c>largest</c>, the furthest a point of the offset was measured from its distance, <c>distance</c>, and
+    /// <c>deflection</c>, the polyline's: a thousandth of the distance, or a hundredth where that finer polyline failed.
+    /// </summary>
+    public static DiagnosticCode Approximated { get; } = new("offset.approximated");
+
+    /// <summary>
+    /// A face or shell thickened across the apex of a cone it comes to came out wrong, reaching further from the face than its
+    /// geometry allows, built whole and again with each such cone split in two halves along it: <c>offset.cone-apex</c>. It
+    /// names the conical face whose axis the result ran along, says where its apex is, and always carries what was made. With
+    /// mitred joins OCCT's offset can't close a whole turn of a cone at its own tip (it left the offset cone open past it,
+    /// reaching the whole space), but builds each half, so the thickening is built in halves and their history carried back;
+    /// this is the failure where that too comes out wrong (decision 2709; Swarf's request 68). It is also the failure of a
+    /// cone's side that comes to its apex thickened towards its axis, built only in halves, where they failed or came out
+    /// wrong (decision 2818): that one names the face and carries nothing, as nothing right was made. And, from <c>Offset</c>,
+    /// <c>ThickSolid</c> and <c>Hollow</c> too, a face that comes to a point other than a cone's apex (a surface of revolution's
+    /// pole, a loft to a point) where the way its offset goes there can't be read soundly: the face turns over within the
+    /// offset's reach of the point, leaves it along its axis, or has no single normal there (decision 2819). It names the face and
+    /// where its point is, and carries nothing: refused before anything is made, rather than guessed. Likewise where the way is
+    /// read but the point isn't round enough for an offset across it: its offset there isn't proved a circle about an axis
+    /// through the point (the face isn't a cone, a surface of revolution about such an axis, or a B-spline or Bezier surface
+    /// whose normals round the point all make one angle with it), or, the offset going away from that axis, the face bends
+    /// somewhere across it more tightly than the offset (decision 2819, review 4).
+    /// </summary>
+    public static DiagnosticCode ConeApex { get; } = new("offset.cone-apex");
+
+    /// <summary>
+    /// The result left out a face's offset, or lost material an offset keeps: <c>offset.face-left-out</c>. Moved inwards it
+    /// keeps material nearer a face of the input than the distance, which that face's offset takes away, or lacks material
+    /// further than the distance from every face, which an offset keeps; moved outwards it lacks material within the distance
+    /// of a face, which the offset covers; a wall or a thickened face or shell has a face of its own within its thickness of
+    /// a face, or lacks one of the input's, or has material just behind a face. It names those faces of the input (and, for an
+    /// offset, edges between two of them), carries what was made, and gives no size. Found at points of each face (and edge)
+    /// carried along the normal (<see cref="OffsetVolumes.CheckFaces"/> says how), so a face that rightly goes (a rounded edge
+    /// offset past its radius) isn't named: a failure is a proof, a pass proves nothing beyond those points.
+    /// <c>offset.faces-meet</c> goes ahead of it where two flat faces have met.
+    /// </summary>
+    public static DiagnosticCode FaceLeftOut { get; } = new("offset.face-left-out");
+
+    /// <summary>
+    /// Faces moved inwards meet the faces facing them across the solid, or come within a hundredth of it, so nothing (or too
+    /// little to make) is left between them: a wall as thick as half the gap between two opposite planar faces, or the whole
+    /// gap from a face to an opening facing it, or a solid shrunk that far: <c>offset.faces-meet</c>. The failure of an offset,
+    /// thick or hollow solid inwards that was wrong or made nothing, where two such faces are found; it names them. Where the
+    /// whole solid lies between their planes, so nothing is left past where they meet, it carries that distance: as its
+    /// <see cref="DiagnosticValue.Limit"/> where the geometry proves every smaller distance leaves a solid (an offset, not a wall,
+    /// of a convex solid of flat faces that holds a ball of that radius halfway between the two), otherwise as its
+    /// <see cref="DiagnosticValue.Bound"/>. Where the solid goes on past them, it carries no size. It is the first error ahead of
+    /// a result found wrong or of <see cref="OffsetDiagnostics.Failed"/>; after any other failure the kernel reported, which stays first.
+    /// </summary>
+    public static DiagnosticCode FacesMeet { get; } = new("offset.faces-meet");
+
+    /// <summary>The offset failed without saying why: <c>offset.failed</c>.</summary>
+    public static DiagnosticCode Failed { get; } = new("offset.failed");
+
+    /// <summary>A warning: with round joins an offset or a hollow solid came out wrong at an apex, so it was made with mitred
+    /// joins instead, which passed its checks: <c>offset.join-changed</c>.</summary>
+    public static DiagnosticCode JoinChanged { get; } = new("offset.join-changed");
+
+    /// <summary>
+    /// The join given isn't one an offset builds: <c>offset.join-refused</c>. Offsets join with <see cref="JoinKind.Arc"/> or
+    /// <see cref="JoinKind.Intersection"/>; <see cref="JoinKind.Tangent"/>, which OCCT names but never built, is refused by
+    /// every offset, thick or hollow solid, thickening and offset in the plane, and by <see cref="OffsetVolumes"/>' checks,
+    /// before anything is made (decision 2789).
+    /// </summary>
+    public static DiagnosticCode JoinRefused { get; } = new("offset.join-refused");
+
+    /// <summary>
+    /// A mitred offset, wall or thickening whose straight mitre can't be built exactly: <c>offset.miter-not-straight</c>. A
+    /// mitred join carries each face on along its tangent past its edge until it meets its neighbour's offset, as flat faces
+    /// are mitred (decision 2895; the owner's decision 9 of 5 December 2026), not along its own curve as OCCT does. The offset
+    /// does that past the bounds of a face's parameters; where a face curved across an edge it must be carried on past
+    /// doesn't run to such a bound there along a square iso (a sphere cut by an oblique plane, a freeform face cut by a
+    /// Boolean), it is refused before anything is made, naming the face and the edge. Round joins build such shapes.
+    /// </summary>
+    public static DiagnosticCode MiterNotStraight { get; } = new("offset.miter-not-straight");
+
+    /// <summary>
+    /// A thick solid or hollow solid whose offset walls and kept faces were glued into a shell that isn't closed:
+    /// <c>offset.shell-open</c>, naming how many free edges it has and where one is (its value <c>edges</c>). OCCT made a
+    /// solid of it marked closed; upstream's 88cc61507b refuses it (decision 2969).
+    /// </summary>
+    public static DiagnosticCode ShellOpen { get; } = new("offset.shell-open");
+
+    /// <summary>The distance passes a centre a face curves about, where its offset turns inside out: a face thickened towards
+    /// its axis or centre by its radius or more (the message says the most that fits), or an offset or wall that still holds
+    /// such a face, carrying it: <c>offset.too-large</c>. A face thickened carries the radius as its
+    /// <see cref="DiagnosticValue.Limit"/> where the surface's own geometry gives it (thickening is refused past it, and builds
+    /// under it), and as its <see cref="DiagnosticValue.Bound"/> where only a freeform face's samples do. An offset or wall
+    /// carries no size: the face could rightly have gone, as a rounded box's edges do, so the radius is where that face turns
+    /// inside out, not where the operation stops working.</summary>
+    public static DiagnosticCode TooLarge { get; } = new("offset.too-large");
+
+    /// <summary>
+    /// A warning that the result of an offset, wall or thickening couldn't be checked for a face's offset left out
+    /// (<see cref="OffsetDiagnostics.FaceLeftOut"/>), and why: the distance is too small beside the faces' tolerances, or no point of the input's
+    /// faces could be tried: <c>offset.unverified</c>. The result passed every other check; this one says nothing of it.
+    /// </summary>
+    public static DiagnosticCode Unverified { get; } = new("offset.unverified");
+
+    /// <summary>An error: a face's normal is undefined somewhere: <c>offset.bad-normals</c>.</summary>
+    public static DiagnosticCode BadNormals { get; } = new("offset.bad-normals");
+
+    /// <summary>An error: a face's surface is only C0 continuous, so it can't be offset: <c>offset.c0-geometry</c>.</summary>
+    public static DiagnosticCode C0Geometry { get; } = new("offset.c0-geometry");
+
+    /// <summary>An error: an offset edge couldn't be extended: <c>offset.cannot-extend-edge</c>.</summary>
+    public static DiagnosticCode CannotExtendEdge { get; } = new("offset.cannot-extend-edge");
+
+    /// <summary>An error: the offset's vertices couldn't be fused: <c>offset.cannot-fuse-vertices</c>.</summary>
+    public static DiagnosticCode CannotFuseVertices { get; } = new("offset.cannot-fuse-vertices");
+
+    /// <summary>An error: the offset's edges couldn't be trimmed: <c>offset.cannot-trim-edges</c>.</summary>
+    public static DiagnosticCode CannotTrimEdges { get; } = new("offset.cannot-trim-edges");
+
+    /// <summary>An error: the offset surfaces couldn't be computed: <c>offset.computation-failed</c>.</summary>
+    public static DiagnosticCode ComputationFailed { get; } = new("offset.computation-failed");
+
+    /// <summary>An error: the offset doesn't have one shell: <c>offset.invalid-shell-count</c>.</summary>
+    public static DiagnosticCode InvalidShellCount { get; } = new("offset.invalid-shell-count");
+
+    /// <summary>An error: faces meet along an edge partly tangent and partly not: <c>offset.mixed-connectivity</c>.</summary>
+    public static DiagnosticCode MixedConnectivity { get; } = new("offset.mixed-connectivity");
+
+    /// <summary>An error: the offset's shell isn't closed: <c>offset.non-closed-shell</c>.</summary>
+    public static DiagnosticCode NonClosedShell { get; } = new("offset.non-closed-shell");
+
+    /// <summary>An error: the shell's faces aren't connected: <c>offset.not-connected-shell</c>.</summary>
+    public static DiagnosticCode NotConnectedShell { get; } = new("offset.not-connected-shell");
+
+    /// <summary>An error: the offset in the plane couldn't be built: the shape may not be planar, or the distance too large: <c>offset.not-planar</c>.</summary>
+    public static DiagnosticCode NotPlanar { get; } = new("offset.not-planar");
+
+    /// <summary>An error: the shape to offset is null: <c>offset.null-input</c>.</summary>
+    public static DiagnosticCode NullInput { get; } = new("offset.null-input");
+
+    /// <summary>An error: the offset distance is zero: <c>offset.null-offset</c>.</summary>
+    public static DiagnosticCode NullOffset { get; } = new("offset.null-offset");
+
+    /// <summary>An error: the offset was stopped: <c>offset.user-break</c>.</summary>
+    public static DiagnosticCode UserBreak { get; } = new("offset.user-break");
+
+    /// <summary>An error: the solid's wall faces couldn't be built: <c>offset.wall-face-failed</c>.</summary>
+    public static DiagnosticCode WallFaceFailed { get; } = new("offset.wall-face-failed");
+
+    /// <summary>An error: the offset in the plane isn't at its distance from the wire: <c>offset.not-at-distance</c>.</summary>
+    public static DiagnosticCode NotAtDistance { get; } = new("offset.not-at-distance");
+
+    /// <summary>An error: the offset in the plane crosses itself: <c>offset.crosses-itself</c>.</summary>
+    public static DiagnosticCode CrossesItself { get; } = new("offset.crosses-itself");
+
+    /// <summary>An error: a closed offset in the plane is on the wrong side of its wire (decision 2443): <c>offset.wrong-side</c>.</summary>
+    public static DiagnosticCode WrongSide { get; } = new("offset.wrong-side");
+}

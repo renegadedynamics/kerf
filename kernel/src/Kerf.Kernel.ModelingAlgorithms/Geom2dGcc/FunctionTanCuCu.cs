@@ -115,8 +115,8 @@ internal sealed class FunctionTanCuCu : FunctionSetWithDerivatives
         double   normeD21     = vect21.Magnitude;
         Vector2D theDirection = new(point1, point2);
         double   squaredir    = theDirection.Dot(theDirection);
-        fval[1]               = theDirection.Crossed(vect11) / (normeD11 * squaredir);
-        fval[2]               = vect11.Crossed(vect21) / (normeD11 * normeD21);
+        fval[1]               = theDirection.Cross(vect11) / (normeD11 * squaredir);
+        fval[2]               = vect11.Cross(vect21) / (normeD11 * normeD21);
         return true;
     }
 
@@ -128,17 +128,17 @@ internal sealed class FunctionTanCuCu : FunctionSetWithDerivatives
         double   normeD21     = vect21.Magnitude;
         Vector2D theDirection = new(point1, point2);
         double   squaredir    = theDirection.Dot(theDirection);
-        deriv[1, 1]           = theDirection.Crossed(vect12) / (normeD11 * squaredir)
-                      + (theDirection.Crossed(vect11) * normeD11 * normeD11 * vect11.Dot(theDirection))
+        deriv[1, 1]           = theDirection.Cross(vect12) / (normeD11 * squaredir)
+                      + (theDirection.Cross(vect11) * normeD11 * normeD11 * vect11.Dot(theDirection))
                           / (normeD11 * normeD11 * normeD11 * squaredir * squaredir * squaredir);
-        deriv[1, 2] = vect21.Crossed(vect11) / (normeD11 * squaredir)
-                      - (theDirection.Crossed(vect11) * normeD11 * normeD11 * vect21.Dot(theDirection))
+        deriv[1, 2] = vect21.Cross(vect11) / (normeD11 * squaredir)
+                      - (theDirection.Cross(vect11) * normeD11 * normeD11 * vect21.Dot(theDirection))
                           / (normeD11 * normeD11 * normeD11 * squaredir * squaredir * squaredir);
-        deriv[2, 1] = (vect12.Crossed(vect21)) / (normeD11 * normeD21)
-                      - (vect11.Crossed(vect21)) * (vect12.Dot(vect11)) * normeD21 * normeD21
+        deriv[2, 1] = (vect12.Cross(vect21)) / (normeD11 * normeD21)
+                      - (vect11.Cross(vect21)) * (vect12.Dot(vect11)) * normeD21 * normeD21
                           / (normeD11 * normeD11 * normeD11 * normeD21 * normeD21 * normeD21);
-        deriv[2, 2] = (vect11.Crossed(vect22)) / (normeD11 * normeD21)
-                      - (vect11.Crossed(vect21)) * (vect22.Dot(vect21)) * normeD11 * normeD11
+        deriv[2, 2] = (vect11.Cross(vect22)) / (normeD11 * normeD21)
+                      - (vect11.Cross(vect21)) * (vect22.Dot(vect21)) * normeD11 * normeD11
                           / (normeD11 * normeD11 * normeD11 * normeD21 * normeD21 * normeD21);
         return true;
     }
@@ -151,19 +151,19 @@ internal sealed class FunctionTanCuCu : FunctionSetWithDerivatives
         double   normeD21     = vect21.Magnitude;
         Vector2D theDirection = new(point1, point2);
         double   squaredir    = theDirection.Dot(theDirection);
-        fval[1]               = theDirection.Crossed(vect11) / (normeD11 * squaredir);
-        fval[2]               = vect11.Crossed(vect21) / (normeD11 * normeD21);
-        deriv[1, 1]           = theDirection.Crossed(vect12) / (normeD11 * squaredir)
-                      + (theDirection.Crossed(vect11) * normeD11 * normeD11 * vect11.Dot(theDirection))
+        fval[1]               = theDirection.Cross(vect11) / (normeD11 * squaredir);
+        fval[2]               = vect11.Cross(vect21) / (normeD11 * normeD21);
+        deriv[1, 1]           = theDirection.Cross(vect12) / (normeD11 * squaredir)
+                      + (theDirection.Cross(vect11) * normeD11 * normeD11 * vect11.Dot(theDirection))
                           / (normeD11 * normeD11 * normeD11 * squaredir * squaredir * squaredir);
-        deriv[1, 2] = vect21.Crossed(vect11) / (normeD11 * squaredir)
-                      - (theDirection.Crossed(vect11) * normeD11 * normeD11 * vect21.Dot(theDirection))
+        deriv[1, 2] = vect21.Cross(vect11) / (normeD11 * squaredir)
+                      - (theDirection.Cross(vect11) * normeD11 * normeD11 * vect21.Dot(theDirection))
                           / (normeD11 * normeD11 * normeD11 * squaredir * squaredir * squaredir);
-        deriv[2, 1] = (vect12.Crossed(vect21)) / (normeD11 * normeD21)
-                      - (vect11.Crossed(vect21)) * (vect12.Dot(vect11)) * normeD21 * normeD21
+        deriv[2, 1] = (vect12.Cross(vect21)) / (normeD11 * normeD21)
+                      - (vect11.Cross(vect21)) * (vect12.Dot(vect11)) * normeD21 * normeD21
                           / (normeD11 * normeD11 * normeD11 * normeD21 * normeD21 * normeD21);
-        deriv[2, 2] = (vect11.Crossed(vect22)) / (normeD11 * normeD21)
-                      - (vect11.Crossed(vect21)) * (vect22.Dot(vect21)) * normeD11 * normeD11
+        deriv[2, 2] = (vect11.Cross(vect22)) / (normeD11 * normeD21)
+                      - (vect11.Cross(vect21)) * (vect22.Dot(vect21)) * normeD11 * normeD11
                           / (normeD11 * normeD11 * normeD11 * normeD21 * normeD21 * normeD21);
         return true;
     }

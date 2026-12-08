@@ -13,7 +13,7 @@ using System.Reflection;
 using System.Text;
 using Kerf.Kernel.ModelingData.Tests;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -267,9 +267,9 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
         return aS.ToString();
     }
 
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
-        if (theShape.IsNull)
+        if (theShape.IsDefault)
         {
             return 0;
         }
@@ -278,16 +278,16 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
         return aMap.Count;
     }
 
-    private static char TypeChar(in Shape theShape) => theShape.IsNull ? 'n' : theShape.Type switch
+    private static char TypeChar(in Shape theShape) => theShape.IsDefault ? 'n' : theShape.Type switch
     {
-        ShapeType.Compound => 'C',
-        ShapeType.CompSolid => 'c',
-        ShapeType.Solid => 'S',
-        ShapeType.Shell => 's',
-        ShapeType.Face => 'F',
-        ShapeType.Wire => 'W',
-        ShapeType.Edge => 'E',
-        ShapeType.Vertex => 'V',
+        ShapeKind.Compound => 'C',
+        ShapeKind.CompositeSolid => 'c',
+        ShapeKind.Solid => 'S',
+        ShapeKind.Shell => 's',
+        ShapeKind.Face => 'F',
+        ShapeKind.Wire => 'W',
+        ShapeKind.Edge => 'E',
+        ShapeKind.Vertex => 'V',
         _ => '?',
     };
 
@@ -308,7 +308,7 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
                                  StringPrinter thePrinter)
     {
         Shape aRes = theContext.Result();
-        if (!aRes.IsNull && !aRes.TShape()!.IsFrozen)
+        if (!aRes.IsDefault && !aRes.TShape()!.IsFrozen)
         {
             throw new InvalidOperationException($"{theRun}: the result isn't frozen");
         }
@@ -327,7 +327,7 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
             aSig.Append(aMap.TryGetValue(aKey, out Shape aValue) ? TypeChar(aValue) : '-');
         }
         Sign(theInput);
-        foreach (ShapeType aType in new[] { ShapeType.Solid, ShapeType.Shell, ShapeType.Face })
+        foreach (ShapeKind aType in new[] { ShapeKind.Solid, ShapeKind.Shell, ShapeKind.Face })
         {
             var aKeys = new IndexedSet<Shape>(global::Kerf.Engine.Topology.ShapeHasher.Instance);
             global::Kerf.Engine.Topology.Exploration.MapShapes(theInput, aType, aKeys);
@@ -357,7 +357,7 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
         }
 
         return string.Create(CultureInfo.InvariantCulture,
-                             $"{theRun} {(theDone ? 1 : 0)} {aHash:x16} {Count(aRes, ShapeType.Face)} {Count(aRes, ShapeType.Edge)} {Count(aRes, ShapeType.Vertex)} "
+                             $"{theRun} {(theDone ? 1 : 0)} {aHash:x16} {Count(aRes, ShapeKind.Face)} {Count(aRes, ShapeKind.Edge)} {Count(aRes, ShapeKind.Vertex)} "
                              + $"{aMap.Count} {Fnv(aSig.ToString()):x16} {aTexts.Count} {Fnv(aJoined.ToString()):x16} {Fnv(thePrinter.Text.ToString()):x16}");
     }
 

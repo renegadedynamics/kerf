@@ -86,7 +86,7 @@ public class ExtremaPC_ParabolaTest
         // Verify the point is on the parabola
         int aMinIdx = aResult.MinIndex();
         Point3D aPtOnParab = global::Kerf.Engine.Geometry.ElCLib.Value(aResult[aMinIdx].Parameter, aParabola);
-        double aExpectedSq = aPoint.SquareDistanceTo(aPtOnParab);
+        double aExpectedSq = aPoint.DistanceSquaredTo(aPtOnParab);
         Assert.Equal(aExpectedSq, aResult[aMinIdx].SquareDistance, THE_TOL);
     }
 
@@ -106,7 +106,7 @@ public class ExtremaPC_ParabolaTest
         int aMinIdx = aResult.MinIndex();
         Point3D aPtOnParab = global::Kerf.Engine.Geometry.ElCLib.Value(aResult[aMinIdx].Parameter, aParabola);
         Assert.Equal(0.0, aResult[aMinIdx].Point.DistanceTo(aPtOnParab), THE_TOL);
-        Assert.Equal(aPoint.SquareDistanceTo(aPtOnParab), aResult[aMinIdx].SquareDistance, THE_TOL);
+        Assert.Equal(aPoint.DistanceSquaredTo(aPtOnParab), aResult[aMinIdx].SquareDistance, THE_TOL);
 
         // For negative Y, parameter should be negative
         Assert.True(aResult[aMinIdx].Parameter < 0.0);
@@ -257,7 +257,7 @@ public class ExtremaPC_ParabolaTest
         int aMinIdx = aResult.MinIndex();
         Point3D aPtOnParab = global::Kerf.Engine.Geometry.ElCLib.Value(aResult[aMinIdx].Parameter, aParabola);
         Assert.Equal(0.0, aResult[aMinIdx].Point.DistanceTo(aPtOnParab), THE_TOL);
-        Assert.Equal(aPoint.SquareDistanceTo(aPtOnParab), aResult[aMinIdx].SquareDistance, THE_TOL);
+        Assert.Equal(aPoint.DistanceSquaredTo(aPtOnParab), aResult[aMinIdx].SquareDistance, THE_TOL);
     }
 
     [Fact]
@@ -363,7 +363,7 @@ public class ExtremaPC_ParabolaTest
         int aMinIdx = aResult.MinIndex();
         Point3D aPtOnParab = global::Kerf.Engine.Geometry.ElCLib.Value(aResult[aMinIdx].Parameter, aParabola);
         Assert.Equal(0.0, aResult[aMinIdx].Point.DistanceTo(aPtOnParab), THE_TOL);
-        Assert.Equal(aPoint.SquareDistanceTo(aPtOnParab), aResult[aMinIdx].SquareDistance, THE_TOL);
+        Assert.Equal(aPoint.DistanceSquaredTo(aPtOnParab), aResult[aMinIdx].SquareDistance, THE_TOL);
     }
 
     //==================================================================================================
@@ -450,7 +450,7 @@ public class ExtremaPC_ParabolaTest
 
         // Verify distance matches point distance
         int aMinIdx = aResult.MinIndex();
-        double aComputedSq = aPoint.SquareDistanceTo(aResult[aMinIdx].Point);
+        double aComputedSq = aPoint.DistanceSquaredTo(aResult[aMinIdx].Point);
         Assert.Equal(aComputedSq, aResult[aMinIdx].SquareDistance, THE_TOL);
     }
 }

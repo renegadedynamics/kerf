@@ -47,18 +47,18 @@ internal sealed class ShellAnalysis
     /// <summary>Loads the shape if it is a shell, else its shells.</summary>
     public void LoadShells(in Shape shape)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return;
         }
 
-        if (shape.Type == ShapeType.Shell)
+        if (shape.Type == ShapeKind.Shell)
         {
             _shells.Add(shape); // szv#4:S4163:12Mar99 i =
         }
         else
         {
-            for (var exs = new Explorer(shape, ShapeType.Shell); exs.More(); exs.Next())
+            for (var exs = new Explorer(shape, ShapeKind.Shell); exs.More(); exs.Next())
             {
                 Shape sh = exs.Current();
                 _shells.Add(sh); // szv#4:S4163:12Mar99 i =
@@ -78,7 +78,7 @@ internal sealed class ShellAnalysis
     {
         bool res = false;
 
-        if (shape.Type != ShapeType.Edge)
+        if (shape.Type != ShapeKind.Edge)
         {
             for (var it = new Iterator(shape); it.More(); it.Next())
             {
@@ -144,7 +144,7 @@ internal sealed class ShellAnalysis
     public bool CheckOrientedShells(in Shape shape, bool alsofree = false, bool checkinternaledges = false)
     {
         _conex = false;
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return false;
         }
@@ -153,7 +153,7 @@ internal sealed class ShellAnalysis
         var dirs = new IndexedSet<Shape>(ShapeHasher.Instance);
         var revs = new IndexedSet<Shape>(ShapeHasher.Instance);
         var ints = new IndexedSet<Shape>(ShapeHasher.Instance);
-        for (var exs = new Explorer(shape, ShapeType.Shell); exs.More(); exs.Next())
+        for (var exs = new Explorer(shape, ShapeKind.Shell); exs.More(); exs.Next())
         {
             Shape sh = exs.Current();
             // szv#4:S4163:12Mar99 optimized
@@ -251,7 +251,7 @@ internal sealed class ShellAnalysis
     /// <summary>True if the shape is a loaded shell.</summary>
     public bool IsLoaded(in Shape shape)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return false;
         }

@@ -18,7 +18,7 @@ namespace Kerf.Engine.Construction.Sweeping;
 /// <c>new Sweep_NumShape()</c>, OCCT's dummy shape of type TopAbs_SHAPE.</remarks>
 internal struct NumShape : IEquatable<NumShape>
 {
-    private ShapeType _type;
+    private ShapeKind _type;
     private int _index;
     private bool _closed;
     private bool _begInf;
@@ -27,7 +27,7 @@ internal struct NumShape : IEquatable<NumShape>
     /// <summary>A dummy indexed edge.</summary>
     public NumShape()
     {
-        _type = ShapeType.Shape;
+        _type = ShapeKind.Shape;
         _index = 0;
         _closed = false;
         _begInf = false;
@@ -35,7 +35,7 @@ internal struct NumShape : IEquatable<NumShape>
     }
 
     /// <summary>A simple indexed edge or vertex.</summary>
-    public NumShape(int index, ShapeType type, bool closed = false, bool begInf = false, bool endInf = false)
+    public NumShape(int index, ShapeKind type, bool closed = false, bool begInf = false, bool endInf = false)
     {
         _type = type;
         _index = index;
@@ -45,7 +45,7 @@ internal struct NumShape : IEquatable<NumShape>
     }
 
     /// <summary>Reinitializes the indexed edge or vertex.</summary>
-    internal void Init(int index, ShapeType type, bool closed = false, bool begInf = false, bool endInf = false)
+    internal void Init(int index, ShapeKind type, bool closed = false, bool begInf = false, bool endInf = false)
     {
         _index = index;
         _type = type;
@@ -56,7 +56,7 @@ internal struct NumShape : IEquatable<NumShape>
 
     public readonly int Index() => _index;
 
-    public readonly ShapeType Type() => _type;
+    public readonly ShapeKind Type() => _type;
 
     public readonly bool Closed() => _closed;
 
@@ -66,7 +66,7 @@ internal struct NumShape : IEquatable<NumShape>
 
     public readonly Orientation Orientation()
     {
-        if (_type == ShapeType.Edge)
+        if (_type == ShapeKind.Edge)
         {
             return Forward;
         }

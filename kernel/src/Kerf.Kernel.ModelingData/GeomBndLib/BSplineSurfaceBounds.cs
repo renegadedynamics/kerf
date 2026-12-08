@@ -153,7 +153,7 @@ internal sealed class BSplineSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         var rows = new List<Row>();
         bool periodic = alongU ? _geom.IsUPeriodic : _geom.IsVPeriodic;
         int degree = alongU ? _geom.UDegree : _geom.VDegree;
-        int count = alongU ? _geom.UPoleCount : _geom.VPoleCount;
+        int count = alongU ? _geom.UControlPointCount : _geom.VControlPointCount;
         NCollection_Array1<double> knots = alongU ? _geom.InternalUKnots() : _geom.InternalVKnots();
         // The surface's own bounds, the flat knots' [degree] and [pole count]: on unclamped knots (an end knot of multiplicity
         // below degree + 1) they lie inside the first and last knots, and past them the surface is its end span continued

@@ -24,4 +24,14 @@ public class PublicApiBaselineTests
             Assemblies(), Path.Combine(ApiSurface.RepositoryRoot(), "kernel", "docs", "api", "public-api.txt"));
         Assert.True(difference is null, difference);
     }
+
+    // No engine name is public (rename spec B.6, unit R1): Transient, OCCT's base, is internal, and the public geometry
+    // derives from no engine type
+    [Fact]
+    public void No_engine_or_OCCT_name_is_public()
+    {
+        string surface = ApiSurface.Describe(Assemblies());
+        string[] leaks = [.. surface.Split('\n').Where(l => l.Contains("Kerf.Engine.", StringComparison.Ordinal) || l.Contains("Occt.", StringComparison.Ordinal))];
+        Assert.True(leaks.Length == 0, string.Join(Environment.NewLine, leaks));
+    }
 }

@@ -122,12 +122,12 @@ internal class ComputeApproxOnPolarSurface
         surf.D1(u, v, out projPnt, out su, out sv);
         Vector3D baseVec = new(aBasePnt, projPnt);
 
-        if (su.SquareMagnitude > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+        if (su.MagnitudeSquared > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {
             su = su.Normalized();
         }
 
-        if (sv.SquareMagnitude > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+        if (sv.MagnitudeSquared > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {
             sv = sv.Normalized();
         }
@@ -142,7 +142,7 @@ internal class ComputeApproxOnPolarSurface
         Point2D p2d = data.InitCurve2d.Value(theU);
         Point3D p = data.myCurve.Value(theU);
         Point3D surfPnt = data.mySurf.Value(p2d.X, p2d.Y);
-        double surfPntDist = surfPnt.SquareDistanceTo(p);
+        double surfPntDist = surfPnt.DistanceSquaredTo(p);
 
         double uinf, usup, vinf, vsup;
         uinf = data.mySurf.FirstUParameter();
@@ -157,7 +157,7 @@ internal class ComputeApproxOnPolarSurface
             // V isoline.
             Point3D aPnt;
             data.mySurf.D0(p2d.X, theU, out aPnt);
-            if (aPnt.SquareDistanceTo(p) < surfPntDist)
+            if (aPnt.DistanceSquaredTo(p) < surfPntDist)
             {
                 p2d = p2d.WithY(theU);
             }
@@ -169,7 +169,7 @@ internal class ComputeApproxOnPolarSurface
             // U isoline.
             Point3D aPnt;
             data.mySurf.D0(theU, p2d.Y, out aPnt);
-            if (aPnt.SquareDistanceTo(p) < surfPntDist)
+            if (aPnt.DistanceSquaredTo(p) < surfPntDist)
             {
                 p2d = p2d.WithX(theU);
             }
@@ -586,9 +586,9 @@ internal class ComputeApproxOnPolarSurface
         }
 
         int np1, np2, nk1, nk2, np, nk;
-        np1 = c1.PoleCount;
+        np1 = c1.ControlPointCount;
         nk1 = c1.KnotCount;
-        np2 = c2.PoleCount;
+        np2 = c2.ControlPointCount;
         nk2 = c2.KnotCount;
         nk = nk1 + nk2 - 1;
         np = np1 + np2 - 1;
@@ -666,7 +666,7 @@ internal class ComputeApproxOnPolarSurface
         CurveKind typeCurve = curve.GetType();
         if (typeCurve == BSplineCurve)
         {
-            NCollection_List<Transient> lOfBSpline2d = new();
+            NCollection_List<BSplineCurve2D> lOfBSpline2d = new();
             BSplineCurve3D bsc = curve.BSpline();
             int nbInter = curve.NbIntervals(C1);
             if (nbInter > 1)
@@ -869,7 +869,7 @@ internal class ComputeApproxOnPolarSurface
                     BSplineCurve2D bs = (BSplineCurve2D)lOfBSpline2d.First();
 
                     // Check for period jump in point of contact.
-                    Point2D c1End = curBS.Pole(curBS.PoleCount); // End of C1.
+                    Point2D c1End = curBS.Pole(curBS.ControlPointCount); // End of C1.
                     Point2D c2Beg = bs.Pole(1); // Beginning of C2.
                     double uJump = 0.0, vJump = 0.0;
 
@@ -1164,7 +1164,7 @@ internal class ComputeApproxOnPolarSurface
                             bool isSame = false;
                             for (j = 1; j <= sols.Length(); j++)
                             {
-                                if (p2d.SquareDistanceTo(sols.Value(j)) <= 1.0e-18)
+                                if (p2d.DistanceSquaredTo(sols.Value(j)) <= 1.0e-18)
                                 {
                                     isSame = true;
                                     break;
@@ -1206,7 +1206,7 @@ internal class ComputeApproxOnPolarSurface
                             for (j = i + 1; j <= nbSols; j++)
                             {
                                 Point2D p2 = sols.Value(j);
-                                double dist2 = p1.SquareDistanceTo(p2);
+                                double dist2 = p1.DistanceSquaredTo(p2);
                                 if (dist2 > dist2Max)
                                 {
                                     dist2Max = dist2;
@@ -1435,7 +1435,7 @@ internal class ComputeApproxOnPolarSurface
                                             {
                                                 for (int vInd = 0; vInd < sizeV; vInd++)
                                                 {
-                                                    double sQdist = p.SquareDistanceTo(new Point2D(upar[uInd], vpar[vInd]));
+                                                    double sQdist = p.DistanceSquaredTo(new Point2D(upar[uInd], vpar[vInd]));
                                                     if (sQdist < sQdistMin)
                                                     {
                                                         sQdistMin = sQdist;
@@ -1780,7 +1780,7 @@ internal class ComputeApproxOnPolarSurface
                 knots.SetValue(1, 0.0);
                 knots.SetValue(2, 1.0);
                 NCollection_Array1<int> mults = new(1, 2);
-                mults.Init(bc.PoleCount);
+                mults.Init(bc.ControlPointCount);
                 if (bc.IsRational)
                 {
                     NCollection_Array1<double>? pWeights = bc.InternalWeights();
@@ -1802,7 +1802,7 @@ internal class ComputeApproxOnPolarSurface
             global::Kerf.Geometry.BSplineSurface bss = surf.BSpline();
             // OCCT: MaxDegree() is the static maximal degree of B-spline surfaces (25), not this surface's degree, so
             // this condition is never true and the bilinear-surface branch is dead code.
-            if ((global::Kerf.Geometry.BSplineSurface.MaxDegree == 1) && (bss.UPoleCount == 2) && (bss.VPoleCount == 2))
+            if ((global::Kerf.Geometry.BSplineSurface.MaxDegree == 1) && (bss.UControlPointCount == 2) && (bss.VControlPointCount == 2))
             {
                 Point3D p11 = bss.Pole(1, 1);
                 Point3D p12 = bss.Pole(1, 2);
@@ -1915,7 +1915,7 @@ internal class ComputeApproxOnPolarSurface
                             knots.SetValue(1, 0.0);
                             knots.SetValue(2, 1.0);
                             NCollection_Array1<int> mults = new(1, 2);
-                            mults.Init(bc.PoleCount);
+                            mults.Init(bc.ControlPointCount);
                             if (bc.IsRational)
                             {
                                 return new BSplineCurve2D(poles2d,
@@ -1935,7 +1935,7 @@ internal class ComputeApproxOnPolarSurface
         {
             global::Kerf.Geometry.BezierSurface bs = surf.Bezier();
             // OCCT: as above, MaxDegree() is static (25): this branch is dead code.
-            if ((global::Kerf.Geometry.BezierSurface.MaxDegree == 1) && (bs.UPoleCount == 2) && (bs.VPoleCount == 2))
+            if ((global::Kerf.Geometry.BezierSurface.MaxDegree == 1) && (bs.UControlPointCount == 2) && (bs.VControlPointCount == 2))
             {
                 Point3D p11 = bs.Pole(1, 1);
                 Point3D p12 = bs.Pole(1, 2);
@@ -2047,7 +2047,7 @@ internal class ComputeApproxOnPolarSurface
                             knots.SetValue(1, 0.0);
                             knots.SetValue(2, 1.0);
                             NCollection_Array1<int> mults = new(1, 2);
-                            mults.Init(bc.PoleCount);
+                            mults.Init(bc.ControlPointCount);
                             if (bc.IsRational)
                             {
                                 return new BSplineCurve2D(poles2d,

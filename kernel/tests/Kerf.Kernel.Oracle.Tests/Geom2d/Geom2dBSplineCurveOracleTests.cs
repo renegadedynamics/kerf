@@ -340,7 +340,7 @@ public class Geom2dBSplineCurveOracleTests(ITestOutputHelper output)
                         return false;
                     }
                     theWhat = "SetPeriodic";
-                    int aLastPole = thePort.PoleCount;
+                    int aLastPole = thePort.ControlPointCount;
                     Point2D aFirstPole = thePort.Pole(1);
                     double aFirstWeight = thePort.Weight(1);
                     theNativeEdit = c =>
@@ -368,7 +368,7 @@ public class Geom2dBSplineCurveOracleTests(ITestOutputHelper output)
             }
             case 9:
             {
-                int anIndex = theOracle.Int(1, thePort.PoleCount);
+                int anIndex = theOracle.Int(1, thePort.ControlPointCount);
                 Point2D aP = new Point2D(theOracle.Real(-10, 10), theOracle.Real(-10, 10));
                 double aW = theOracle.Real(0.5, 2.0);
                 switch (theOracle.Int(0, 3))
@@ -405,10 +405,10 @@ public class Geom2dBSplineCurveOracleTests(ITestOutputHelper output)
                     theWhat = "";
                     return false;
                 }
-                if (theOracle.Bool() || thePort.PoleCount <= 2 || aNbKnots <= 2)
+                if (theOracle.Bool() || thePort.ControlPointCount <= 2 || aNbKnots <= 2)
                 {
                     theWhat = "InsertPoleAfter";
-                    int anIndex = theOracle.Int(0, thePort.PoleCount);
+                    int anIndex = theOracle.Int(0, thePort.ControlPointCount);
                     Point2D aP = new Point2D(theOracle.Real(-10, 10), theOracle.Real(-10, 10));
                     double aW = theOracle.Bool() ? 1.0 : theOracle.Real(0.5, 2.0);
                     theNativeEdit = c => { using var aNP = Oracle.ToNative(aP); c.InsertPoleAfter(anIndex, aNP, aW); return []; };
@@ -417,7 +417,7 @@ public class Geom2dBSplineCurveOracleTests(ITestOutputHelper output)
                 else
                 {
                     theWhat = "RemovePole";
-                    int anIndex = theOracle.Int(1, thePort.PoleCount);
+                    int anIndex = theOracle.Int(1, thePort.ControlPointCount);
                     theNativeEdit = c => { c.RemovePole(anIndex); return []; };
                     thePortEdit = c => { c.RemovePole(anIndex); return []; };
                 }
@@ -427,7 +427,7 @@ public class Geom2dBSplineCurveOracleTests(ITestOutputHelper output)
             {
                 theWhat = "MovePoint";
                 double U = theOracle.Real(aF, aL);
-                int I1 = theOracle.Int(1, thePort.PoleCount), I2 = theOracle.Int(1, thePort.PoleCount);
+                int I1 = theOracle.Int(1, thePort.ControlPointCount), I2 = theOracle.Int(1, thePort.ControlPointCount);
                 int aLo = Math.Min(I1, I2), aHi = Math.Max(I1, I2);
                 Point2D aP = new Point2D(theOracle.Real(-10, 10), theOracle.Real(-10, 10));
                 theNativeEdit = c =>
@@ -556,7 +556,7 @@ public class Geom2dBSplineCurveOracleTests(ITestOutputHelper output)
 
                 // Some edits of unclamped curves leave a pole count that doesn't match the multiplicities, natively
                 // as in the port (compared just above); later edits would then read past the arrays. Stop there.
-                if (aPort.PoleCount != global::Kerf.Engine.Geometry.Splines.BSplCLib.NbPoles(aPort.Degree, aPort.IsPeriodic, aPort.InternalMultiplicities()))
+                if (aPort.ControlPointCount != global::Kerf.Engine.Geometry.Splines.BSplCLib.NbPoles(aPort.Degree, aPort.IsPeriodic, aPort.InternalMultiplicities()))
                 {
                     anInconsistent[aWhat] = anInconsistent.GetValueOrDefault(aWhat) + 1;
                     break;

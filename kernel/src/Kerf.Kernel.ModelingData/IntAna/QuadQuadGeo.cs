@@ -86,8 +86,8 @@ internal class QuadQuadGeo
             //---------------------------------------------------------------------
             Direction3D v1 = _axe1.Direction;
             Direction3D v2 = _axe2.Direction;
-            Point3D p1 = _axe1.Location;
-            Point3D p2 = _axe2.Location;
+            Point3D p1 = _axe1.Origin;
+            Point3D p2 = _axe2.Origin;
             //
             RefineDir(ref v1);
             RefineDir(ref v2);
@@ -101,11 +101,11 @@ internal class QuadQuadGeo
             if (_theparallel)
             {
                 Line3D l1 = new(a1);
-                _thedistance = l1.DistanceTo(a2.Location);
+                _thedistance = l1.DistanceTo(a2.Origin);
             }
             else
             {
-                _thedistance = Math.Abs(new Vector3D(perp.Normalized()).Dot(new Vector3D(_axe1.Location, _axe2.Location)));
+                _thedistance = Math.Abs(new Vector3D(perp.Normalized()).Dot(new Vector3D(_axe1.Origin, _axe2.Origin)));
             }
             //--- check if Axis are Coplanar
             double d33;
@@ -166,11 +166,11 @@ internal class QuadQuadGeo
             dist = 0.0;
             param1 = 0.0;
             param2 = 0.0;
-            Vector3D o1O2 = new(_axe1.Location, _axe2.Location);
+            Vector3D o1O2 = new(_axe1.Origin, _axe2.Origin);
             Direction3D u1 = _axe1.Direction; //-- just to see.
             Direction3D u2 = _axe2.Direction;
 
-            Direction3D n = u1.Crossed(u2);
+            Direction3D n = u1.Cross(u2);
             double d = Det33(u1.X, u2.X, n.X, u1.Y, u2.Y, n.Y, u1.Z, u2.Z, n.Z);
             if (d != 0.0)
             {
@@ -251,7 +251,7 @@ internal class QuadQuadGeo
         // distance between them > Precision::Confusion()
         Point3D pa1 = con1.Apex, pa2 = con2.Apex;
 
-        Point3D p3 = pa1.Translated(new Vector3D(con1.Position.Direction));
+        Point3D p3 = pa1.Translated(new Vector3D(con1.CoordinateSystem.ZDirection));
 
         MakePln mkPln = new(pa1, pa2, p3);
         if (!mkPln.IsDone)
@@ -261,19 +261,19 @@ internal class QuadQuadGeo
 
         Plane3D pln = mkPln.Value();
 
-        Line3D ax1 = new(pa1, con1.Position.Direction);
+        Line3D ax1 = new(pa1, con1.CoordinateSystem.ZDirection);
         Line2D ax12d = global::Kerf.Engine.Geometry.Projection.ProjLib.Project(pln, ax1);
         Span<Line2D> lines1 = [new Line2D(), new Line2D()];
         double ang1 = con1.SemiAngle;
-        lines1[0] = ax12d.Rotated(ax12d.Location, ang1);
-        lines1[1] = ax12d.Rotated(ax12d.Location, -ang1);
+        lines1[0] = ax12d.Rotated(ax12d.Origin, ang1);
+        lines1[1] = ax12d.Rotated(ax12d.Origin, -ang1);
         //
-        Line3D ax2 = new(pa2, con2.Position.Direction);
+        Line3D ax2 = new(pa2, con2.CoordinateSystem.ZDirection);
         Line2D ax22d = global::Kerf.Engine.Geometry.Projection.ProjLib.Project(pln, ax2);
         Span<Line2D> lines2 = [new Line2D(), new Line2D()];
         double ang2 = con2.SemiAngle;
-        lines2[0] = ax22d.Rotated(ax22d.Location, ang2);
-        lines2[1] = ax22d.Rotated(ax22d.Location, -ang2);
+        lines2[0] = ax22d.Rotated(ax22d.Origin, ang2);
+        lines2[1] = ax22d.Rotated(ax22d.Origin, -ang2);
 
         Span<double> minDist = [global::Kerf.Engine.Foundation.Precision.Infinite(), global::Kerf.Engine.Foundation.Precision.Infinite()];
         int i, j, k;
@@ -360,10 +360,10 @@ internal class QuadQuadGeo
         //
         Vector3D vn1 = new(a1, b1, c1);
         Vector3D vn2 = new(a2, b2, c2);
-        Vector3D vd = vn1.Crossed(vn2);
+        Vector3D vd = vn1.Cross(vn2);
         //
-        Point3D locP1 = p1.Location;
-        Point3D locP2 = p2.Location;
+        Point3D locP1 = p1.Origin;
+        Point3D locP2 = p2.Origin;
         //
         dist1 = a2 * locP1.X + b2 * locP1.Y + c2 * locP1.Z + d2;
         dist2 = a1 * locP2.X + b1 * locP2.Y + c1 * locP2.Z + d1;
@@ -389,8 +389,8 @@ internal class QuadQuadGeo
             par1 = dist1 / denom;
             par2 = -dist2 / denom;
 
-            Vector3D inter1 = vn1.Crossed(vd);
-            Vector3D inter2 = vn2.Crossed(vd);
+            Vector3D inter1 = vn1.Cross(vd);
+            Vector3D inter2 = vn2.Cross(vd);
 
             x1 = locP1.X + par1 * inter1.X;
             y1 = locP1.Y + par1 * inter1.Y;
@@ -445,7 +445,7 @@ internal class QuadQuadGeo
                     Point3D pnt1 = icq.Point(1);
                     //----------------------------------
                     // 2.
-                    Direction3D dl2 = _dir1.Crossed(dn1);
+                    Direction3D dl2 = _dir1.Cross(dn1);
                     Line3D l2 = new(pnt1, dl2);
                     //
                     icq.Perform(l2, p2, tolAng, tol);
@@ -502,7 +502,7 @@ internal class QuadQuadGeo
         Xyz normp = p.Axis.Direction.XYZ();
 
         p.Coefficients(out a, out b, out c, out d);
-        axec.Location.Coord(out x, out y, out z);
+        axec.Origin.Coord(out x, out y, out z);
         // The axis/plane distance is evaluated at the origin of the axis.
         dist = a * x + b * y + c * z + d;
 
@@ -639,7 +639,7 @@ internal class QuadQuadGeo
                 _typeres = global::Kerf.Engine.Intersection.ResultType.Circle;
 
                 _dir1 = axec.Direction; // Z axis
-                _dir2 = cl.Position.XDirection;
+                _dir2 = cl.CoordinateSystem.XDirection;
                 _param1 = radius;
             }
             else
@@ -691,7 +691,7 @@ internal class QuadQuadGeo
         dist = a * x + b * y + c * z + d; // signed distance from cone apex to plane
 
         Xyz normp = p.Axis.Direction.XYZ();
-        if (!p.IsDirect)
+        if (!p.IsRightHanded)
         { //-- lbr 14 Jan 97
             normp.Reverse();
         }
@@ -781,7 +781,7 @@ internal class QuadQuadGeo
 
                 distance = apex.DistanceTo(center);
 
-                if (inter.ParamOnConic(1) + co.RefRadius / Math.Tan(angl) < 0.0)
+                if (inter.ParamOnConic(1) + co.ReferenceRadius / Math.Tan(angl) < 0.0)
                 {
                     axex.Reverse();
                     axey.Reverse();
@@ -803,8 +803,8 @@ internal class QuadQuadGeo
                     _typeres = global::Kerf.Engine.Intersection.ResultType.Circle;
                     _nbint = 1;
                     _pt1 = center;
-                    _dir1 = co.Position.Direction;
-                    _dir2 = co.Position.XDirection;
+                    _dir1 = co.CoordinateSystem.ZDirection;
+                    _dir2 = co.CoordinateSystem.XDirection;
                     _param1 = apex.DistanceTo(center) * Math.Abs(Math.Tan(angl));
                 }
                 else if (cost < sina)
@@ -889,7 +889,7 @@ internal class QuadQuadGeo
         _typeres = Empty;
 
         p.Coefficients(out a, out b, out c, out d);
-        s.Location.Coord(out x, out y, out z);
+        s.Origin.Coord(out x, out y, out z);
         radius = s.Radius;
 
         dist = a * x + b * y + c * z + d;
@@ -909,11 +909,11 @@ internal class QuadQuadGeo
             _typeres = global::Kerf.Engine.Intersection.ResultType.Circle;
             _pt1 = _pt1.WithCoord(x - dist * a, y - dist * b, z - dist * c);
             _dir1 = p.Axis.Direction;
-            if (!p.IsDirect)
+            if (!p.IsRightHanded)
             {
                 _dir1 = _dir1.Reversed();
             }
-            _dir2 = p.Position.XDirection;
+            _dir2 = p.CoordinateSystem.XDirection;
             _param1 = Math.Sqrt(radius * radius - dist * dist);
         }
         _param2bis = 0.0; //-- to avoid param2bis unused warning
@@ -963,11 +963,11 @@ internal class QuadQuadGeo
             }
             else
             { //-- DistA1A2 > Tol
-                Point3D P1 = cyl1.Location;
-                Point3D p2t = cyl2.Location;
+                Point3D P1 = cyl1.Origin;
+                Point3D p2t = cyl2.Origin;
                 Point3D P2 = new();
                 //-- P2t is projected on the plane (P1,DirCylX,DirCylY)
-                Direction3D dirCyl = cyl1.Position.Direction;
+                Direction3D dirCyl = cyl1.CoordinateSystem.ZDirection;
                 double projP2OnDirCyl1 = new Vector3D(dirCyl).Dot(new Vector3D(P1, p2t));
 
                 // P2 is a projection the location of the 2nd cylinder on the base
@@ -1058,7 +1058,7 @@ internal class QuadQuadGeo
                         // two intersection points).
                         // 2. Intercept the segment from P1 along direction,
                         // determined in the preview paragraph and having R1 length
-                        Direction3D xDir = cyl1.Position.XDirection, yDir = cyl1.Position.YDirection;
+                        Direction3D xDir = cyl1.CoordinateSystem.XDirection, yDir = cyl1.CoordinateSystem.YDirection;
                         Vector3D r1Xdir = new(r1 * xDir.XYZ()), r1Ydir = new(r1 * yDir.XYZ());
 
                         // Source 2D-coordinates of the P1P2 vector normalized
@@ -1108,8 +1108,8 @@ internal class QuadQuadGeo
                 //-- and identical radius
                 _typeres = global::Kerf.Engine.Intersection.ResultType.Ellipse;
                 _nbint = 2;
-                Direction3D dirCyl1 = cyl1.Position.Direction;
-                Direction3D dirCyl2 = cyl2.Position.Direction;
+                Direction3D dirCyl1 = cyl1.CoordinateSystem.ZDirection;
+                Direction3D dirCyl2 = cyl2.CoordinateSystem.ZDirection;
                 _pt1 = _pt2 = a1A2.PtIntersect();
 
                 double a = dirCyl1.AngleTo(dirCyl2);
@@ -1155,10 +1155,10 @@ internal class QuadQuadGeo
                     Direction3D d1 = cyl1.Axis.Direction;
                     Direction3D d2 = cyl2.Axis.Direction;
                     a1A2.Distance(out d, out p1, out p2);
-                    Point3D p = cyl1.Axis.Location;
+                    Point3D p = cyl1.Axis.Origin;
                     Point3D P1 = new(p.X - p1 * d1.X, p.Y - p1 * d1.Y, p.Z - p1 * d1.Z);
 
-                    p = cyl2.Axis.Location;
+                    p = cyl2.Axis.Origin;
 
                     Point3D P2 = new(p.X - p2 * d2.X, p.Y - p2 * d2.Y, p.Z - p2 * d2.Z);
 
@@ -1194,7 +1194,7 @@ internal class QuadQuadGeo
         {
             Point3D pt = con.Apex;
             double dist = cyl.Radius / (Math.Tan(con.SemiAngle));
-            Direction3D dir = cyl.Position.Direction;
+            Direction3D dir = cyl.CoordinateSystem.ZDirection;
             _pt1 = _pt1.WithCoord(pt.X + dist * dir.X, pt.Y + dist * dir.Y, pt.Z + dist * dir.Z);
             _pt2 = _pt2.WithCoord(pt.X - dist * dir.X, pt.Y - dist * dir.Y, pt.Z - dist * dir.Z);
             _dir1 = _dir2 = dir;
@@ -1220,8 +1220,8 @@ internal class QuadQuadGeo
     {
         _ = tol;
         _done = true;
-        Point3D pt = sph.Location;
-        AxeOperator a1A2 = new(cyl.Axis, sph.Position.Axis);
+        Point3D pt = sph.Origin;
+        AxeOperator a1A2 = new(cyl.Axis, sph.CoordinateSystem.Axis);
         if ((a1A2.Intersect() && pt.DistanceTo(a1A2.PtIntersect()) == 0.0) || (a1A2.Same()))
         {
             if (sph.Radius < cyl.Radius)
@@ -1231,7 +1231,7 @@ internal class QuadQuadGeo
             else
             {
                 double dist = Math.Sqrt(sph.Radius * sph.Radius - cyl.Radius * cyl.Radius);
-                Direction3D dir = cyl.Position.Direction;
+                Direction3D dir = cyl.CoordinateSystem.ZDirection;
                 _dir1 = _dir2 = dir;
                 _typeres = global::Kerf.Engine.Intersection.ResultType.Circle;
                 _pt1 = _pt1.WithCoord(pt.X + dist * dir.X, pt.Y + dist * dir.Y, pt.Z + dist * dir.Z);
@@ -1280,7 +1280,7 @@ internal class QuadQuadGeo
         aTol2 = tol * tol;
         pApex1 = con1.Apex;
         pApex2 = con2.Apex;
-        da1A2 = pApex1.SquareDistanceTo(pApex2);
+        da1A2 = pApex1.DistanceSquaredTo(pApex2);
         //
         AxeOperator a1A2 = new(con1.Axis, con2.Axis);
         //
@@ -1309,7 +1309,7 @@ internal class QuadQuadGeo
             //-- two circles
             double x;
             Point3D P = con1.Apex;
-            Direction3D D = con1.Position.Direction;
+            Direction3D D = con1.CoordinateSystem.ZDirection;
             double d = new Vector3D(D).Dot(new Vector3D(P, con2.Apex));
 
             if (Math.Abs(tg1 - tg2) > _epsilonAngleCone)
@@ -1353,7 +1353,7 @@ internal class QuadQuadGeo
         else if ((Math.Abs(tg1 - tg2) < tolAng) && (a1A2.Parallel()))
         {
             double distA1A2 = a1A2.Distance();
-            Direction3D da1 = con1.Position.Direction;
+            Direction3D da1 = con1.CoordinateSystem.ZDirection;
             Vector3D o1O2 = new(con1.Apex, con2.Apex);
             Direction3D o1O2n = new(o1O2); // normalization of the vector before projection
             double O1O2_DA1 = new Vector3D(da1).Dot(new Vector3D(o1O2n));
@@ -1377,8 +1377,8 @@ internal class QuadQuadGeo
                                0.5 * (con1.Apex.Z + con2.Apex.Z));
             Vector3D p1MO1O2 = new(P1, mo1O2);
 
-            Direction3D DA1_X_DB1 = da1.Crossed(db1);
-            Direction3D orthoPln = DA1_X_DB1.Crossed(new Direction3D(p1MO1O2));
+            Direction3D DA1_X_DB1 = da1.Cross(db1);
+            Direction3D orthoPln = DA1_X_DB1.Cross(new Direction3D(p1MO1O2));
 
             QuadQuadGeo INTER_QUAD_PLN = new(new Plane3D(P1, orthoPln), con1, tol, tol);
             if (INTER_QUAD_PLN.IsDone)
@@ -1389,9 +1389,9 @@ internal class QuadQuadGeo
                     {
                         _typeres = global::Kerf.Engine.Intersection.ResultType.Ellipse;
                         Ellipse3D e = INTER_QUAD_PLN.Ellipse(1);
-                        _pt1 = e.Location;
-                        _dir1 = e.Position.Direction;
-                        _dir2 = e.Position.XDirection;
+                        _pt1 = e.Origin;
+                        _dir1 = e.Frame.ZDirection;
+                        _dir2 = e.Frame.XDirection;
                         _param1 = e.MajorRadius;
                         _param1bis = e.MinorRadius;
                         _nbint = 1;
@@ -1401,9 +1401,9 @@ internal class QuadQuadGeo
                     {
                         _typeres = global::Kerf.Engine.Intersection.ResultType.Circle;
                         Circle3D c = INTER_QUAD_PLN.Circle(1);
-                        _pt1 = c.Location;
-                        _dir1 = c.Position.XDirection;
-                        _dir2 = c.Position.YDirection;
+                        _pt1 = c.Origin;
+                        _dir1 = c.Frame.XDirection;
+                        _dir2 = c.Frame.YDirection;
                         _param1 = c.Radius;
                         _nbint = 1;
                         break;
@@ -1412,9 +1412,9 @@ internal class QuadQuadGeo
                     {
                         _typeres = global::Kerf.Engine.Intersection.ResultType.Hyperbola;
                         Hyperbola3D h = INTER_QUAD_PLN.Hyperbola(1);
-                        _pt1 = _pt2 = h.Location;
-                        _dir1 = h.Position.Direction;
-                        _dir2 = h.Position.XDirection;
+                        _pt1 = _pt2 = h.Origin;
+                        _dir1 = h.Frame.ZDirection;
+                        _dir2 = h.Frame.XDirection;
                         _param1 = _param2 = h.MajorRadius;
                         _param1bis = _param2bis = h.MinorRadius;
                         _nbint = 2;
@@ -1424,8 +1424,8 @@ internal class QuadQuadGeo
                     {
                         _typeres = global::Kerf.Engine.Intersection.ResultType.Line;
                         Line3D h = INTER_QUAD_PLN.Line(1);
-                        _pt1 = _pt2 = h.Location;
-                        _dir1 = _dir2 = h.Position.Direction;
+                        _pt1 = _pt2 = h.Origin;
+                        _dir1 = _dir2 = h.Axis.Direction;
                         _param1 = _param2 = 0.0;
                         _param1bis = _param2bis = 0.0;
                         _nbint = 2;
@@ -1550,7 +1550,7 @@ internal class QuadQuadGeo
             lin = intr.Line(1);
             Direction3D dLin = lin.Direction;
             Vector3D vLin = new(dLin);
-            Point3D orig = lin.Location;
+            Point3D orig = lin.Origin;
             Vector3D vr = new(qa1, orig);
             dx = vLin.Dot(vr);
             qx = orig.Translated(dx * vLin);
@@ -1596,7 +1596,7 @@ internal class QuadQuadGeo
             double u, v, tol2 = tol * tol;
             global::Kerf.Engine.Geometry.ElSLib.Parameters(con2, pApex1, out u, out v);
             Point3D p = global::Kerf.Engine.Geometry.ElSLib.Value(u, v, con2);
-            if (pApex1.SquareDistanceTo(p) > tol2)
+            if (pApex1.DistanceSquaredTo(p) > tol2)
             {
                 _typeres = NoGeometricSolution;
                 return;
@@ -1604,7 +1604,7 @@ internal class QuadQuadGeo
             //
             global::Kerf.Engine.Geometry.ElSLib.Parameters(con1, pApex2, out u, out v);
             p = global::Kerf.Engine.Geometry.ElSLib.Value(u, v, con1);
-            if (pApex2.SquareDistanceTo(p) > tol2)
+            if (pApex2.DistanceSquaredTo(p) > tol2)
             {
                 _typeres = NoGeometricSolution;
                 return;
@@ -1631,13 +1631,13 @@ internal class QuadQuadGeo
             Direction3D n; // solution plane normal
             Direction3D aD1 = gen1.Direction;
 
-            Direction3D aD2 = aD1.Crossed(gen.Direction);
+            Direction3D aD2 = aD1.Cross(gen.Direction);
 
             if (aD1.IsParallel(gen2.Direction, global::Kerf.Engine.Foundation.Precision.Angular()))
             {
-                n = aD1.Crossed(aD2);
+                n = aD1.Cross(aD2);
             }
-            else if (gen1.SquareDistanceTo(gen2) > tol2)
+            else if (gen1.DistanceSquaredTo(gen2) > tol2)
             {
                 // Something wrong ???
                 _typeres = NoGeometricSolution;
@@ -1645,10 +1645,10 @@ internal class QuadQuadGeo
             }
             else
             {
-                Direction3D d1 = gen1.Position.Direction;
-                Direction3D d2 = gen2.Position.Direction;
-                Point3D o1 = gen1.Location;
-                Point3D o2 = gen2.Location;
+                Direction3D d1 = gen1.Axis.Direction;
+                Direction3D d2 = gen2.Axis.Direction;
+                Point3D o1 = gen1.Origin;
+                Point3D o2 = gen2.Origin;
                 double d1DotD2 = d1.Dot(d2);
                 double sin = 1.0 - d1DotD2 * d1DotD2;
                 Vector3D o1O2 = new(o1, o2);
@@ -1657,7 +1657,7 @@ internal class QuadQuadGeo
                 Point3D pGint = global::Kerf.Engine.Geometry.ElCLib.Value(u2, gen2);
 
                 aD1 = new Direction3D(new Vector3D(pGint, _pChar));
-                n = aD1.Crossed(aD2);
+                n = aD1.Cross(aD2);
             }
             // Plane that must contain intersection curves
             Plane3D intPln = new(_pChar, n);
@@ -1672,9 +1672,9 @@ internal class QuadQuadGeo
                     {
                         _typeres = global::Kerf.Engine.Intersection.ResultType.Ellipse;
                         Ellipse3D e = INTER_QUAD_PLN.Ellipse(1);
-                        _pt1 = e.Location;
-                        _dir1 = e.Position.Direction;
-                        _dir2 = e.Position.XDirection;
+                        _pt1 = e.Origin;
+                        _dir1 = e.Frame.ZDirection;
+                        _dir2 = e.Frame.XDirection;
                         _param1 = e.MajorRadius;
                         _param1bis = e.MinorRadius;
                         _nbint = 1;
@@ -1684,9 +1684,9 @@ internal class QuadQuadGeo
                     {
                         _typeres = global::Kerf.Engine.Intersection.ResultType.Circle;
                         Circle3D c = INTER_QUAD_PLN.Circle(1);
-                        _pt1 = c.Location;
-                        _dir1 = c.Position.XDirection;
-                        _dir2 = c.Position.YDirection;
+                        _pt1 = c.Origin;
+                        _dir1 = c.Frame.XDirection;
+                        _dir2 = c.Frame.YDirection;
                         _param1 = c.Radius;
                         _nbint = 1;
                         break;
@@ -1695,10 +1695,10 @@ internal class QuadQuadGeo
                     {
                         _typeres = global::Kerf.Engine.Intersection.ResultType.Parabola;
                         Parabola3D prb = INTER_QUAD_PLN.Parabola(1);
-                        _pt1 = prb.Location;
-                        _dir1 = prb.Position.Direction;
-                        _dir2 = prb.Position.XDirection;
-                        _param1 = prb.Focal;
+                        _pt1 = prb.Origin;
+                        _dir1 = prb.Frame.ZDirection;
+                        _dir2 = prb.Frame.XDirection;
+                        _param1 = prb.FocalLength;
                         _nbint = 1;
                         break;
                     }
@@ -1706,9 +1706,9 @@ internal class QuadQuadGeo
                     {
                         _typeres = global::Kerf.Engine.Intersection.ResultType.Hyperbola;
                         Hyperbola3D h = INTER_QUAD_PLN.Hyperbola(1);
-                        _pt1 = _pt2 = h.Location;
-                        _dir1 = h.Position.Direction;
-                        _dir2 = h.Position.XDirection;
+                        _pt1 = _pt2 = h.Origin;
+                        _dir1 = h.Frame.ZDirection;
+                        _dir2 = h.Frame.XDirection;
                         _param1 = _param2 = h.MajorRadius;
                         _param1bis = _param2bis = h.MinorRadius;
                         _nbint = 2;
@@ -1740,8 +1740,8 @@ internal class QuadQuadGeo
         //
         _done = true;
         //
-        AxeOperator a1A2 = new(con.Axis, sph.Position.Axis);
-        Point3D pt = sph.Location;
+        AxeOperator a1A2 = new(con.Axis, sph.CoordinateSystem.Axis);
+        Point3D pt = sph.Origin;
         //
         if ((a1A2.Intersect() && (pt.DistanceTo(a1A2.PtIntersect()) == 0.0)) || a1A2.Same())
         {
@@ -1754,7 +1754,7 @@ internal class QuadQuadGeo
             }
             else
             {
-                conDir = con.Position.Direction;
+                conDir = con.CoordinateSystem.ZDirection;
             }
 
             double rad = sph.Radius;
@@ -1835,8 +1835,8 @@ internal class QuadQuadGeo
     public void Perform(in Sphere3D sph1, in Sphere3D sph2, double tol)
     {
         _done = true;
-        Point3D o1 = sph1.Location;
-        Point3D o2 = sph2.Location;
+        Point3D o1 = sph1.Origin;
+        Point3D o2 = sph2.Origin;
         double dO1O2 = o1.DistanceTo(o2);
         double r1 = sph1.Radius;
         double r2 = sph2.Radius;
@@ -1973,7 +1973,7 @@ internal class QuadQuadGeo
         //
         double dist;
         //
-        Point3D torLoc = torAx.Location;
+        Point3D torLoc = torAx.Origin;
         if (bParallel)
         {
             double dt, x, y, z, a, b, c, d, dr, tolNum;
@@ -2058,7 +2058,7 @@ internal class QuadQuadGeo
         Axis3D torAx = tor.Axis;
         //
         Line3D lin = new(torAx);
-        Point3D locCyl = cyl.Location;
+        Point3D locCyl = cyl.Origin;
         //
         if (!torAx.IsParallel(cylAx, _epsilonAxesPara)
             || (lin.DistanceTo(locCyl) > _epsilonDistance))
@@ -2079,7 +2079,7 @@ internal class QuadQuadGeo
         _typeres = global::Kerf.Engine.Intersection.ResultType.Circle;
         //
         double dist = Math.Sqrt(Math.Abs(rMin * rMin - (rCyl - rMaj) * (rCyl - rMaj)));
-        Xyz torLoc = torAx.Location.XYZ();
+        Xyz torLoc = torAx.Origin.XYZ();
         //
         _dir1 = torAx.Direction;
         _pt1 = _pt1.WithXYZ(torLoc + dist * _dir1.XYZ());
@@ -2137,13 +2137,13 @@ internal class QuadQuadGeo
         Span<Direction3D> dir = [new Direction3D(), new Direction3D(), new Direction3D(), new Direction3D()];
         //
         angle = con.SemiAngle;
-        torLoc = torAx.Location;
+        torLoc = torAx.Origin;
         //
         pn = pn.WithXYZ(torLoc.XYZ() + rMaj * tor.YAxis.Direction.XYZ());
         Direction3D dn = new(new Vector3D(torLoc, pn));
         Axis3D axCLRot = new(conApex, dn);
         Line3D conL = lin.Rotated(axCLRot, angle);
-        Direction3D dl = conL.Position.Direction;
+        Direction3D dl = conL.Axis.Direction;
         Direction3D xDir = tor.XAxis.Direction;
         //
         _typeres = Empty;
@@ -2164,7 +2164,7 @@ internal class QuadQuadGeo
             //
             _typeres = global::Kerf.Engine.Intersection.ResultType.Circle;
             //
-            Xyz ph = pct.XYZ() - dist * conL.Normal(pct).Direction.XYZ();
+            Xyz ph = pct.XYZ() - dist * conL.PerpendicularThrough(pct).Direction.XYZ();
             dt = Math.Sqrt(Math.Abs(rMin * rMin - dist * dist));
             //
             Point3D p = new();
@@ -2246,11 +2246,11 @@ internal class QuadQuadGeo
         //
         Axis3D torAx = tor.Axis;
         Line3D lin = new(torAx);
-        Point3D sphLoc = sph.Location;
+        Point3D sphLoc = sph.Origin;
         //
         // A sphere of the minor radius centred on the centre circle sits inside the tube, and touches it along that
         // circle of the tube. OCCT 8.0.1 walks this tangency, and gets curves far off (#1567; decision 1818).
-        Vector3D fromAxis = new(torAx.Location, sphLoc);
+        Vector3D fromAxis = new(torAx.Origin, sphLoc);
         Vector3D alongAxis = new Vector3D(torAx.Direction) * fromAxis.Dot(new Vector3D(torAx.Direction));
         Vector3D radial = fromAxis - alongAxis;
         if (alongAxis.Magnitude <= _epsilonDistance && Math.Abs(radial.Magnitude - rMaj) <= _epsilonDistance
@@ -2259,7 +2259,7 @@ internal class QuadQuadGeo
             _typeres = global::Kerf.Engine.Intersection.ResultType.Circle;
             _pt1 = sphLoc;
             _param1 = rMin;
-            _dir1 = new Direction3D(radial.Crossed(new Vector3D(torAx.Direction)));
+            _dir1 = new Direction3D(radial.Cross(new Vector3D(torAx.Direction)));
             _nbint = 1;
             return;
         }
@@ -2274,7 +2274,7 @@ internal class QuadQuadGeo
         Point3D torLoc = new();
         //
         Direction3D xDir = tor.XAxis.Direction;
-        torLoc = torLoc.WithXYZ(torAx.Location.XYZ() + rMaj * xDir.XYZ());
+        torLoc = torLoc.WithXYZ(torAx.Origin.XYZ() + rMaj * xDir.XYZ());
         rSph = sph.Radius;
         //
         Vector3D vec12 = new(torLoc, sphLoc);
@@ -2335,8 +2335,8 @@ internal class QuadQuadGeo
         Axis3D ax1 = tor1.Axis;
         Axis3D ax2 = tor2.Axis;
         //
-        Point3D loc1 = ax1.Location;
-        Point3D loc2 = ax2.Location;
+        Point3D loc1 = ax1.Origin;
+        Point3D loc2 = ax2.Origin;
         //
         Line3D l1 = new(ax1);
         if (!ax1.IsParallel(ax2, _epsilonAxesPara) || (l1.DistanceTo(loc2) > _epsilonDistance))

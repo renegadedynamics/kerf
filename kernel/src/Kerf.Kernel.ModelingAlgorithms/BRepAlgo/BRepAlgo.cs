@@ -213,7 +213,7 @@ internal static class BRepAlgo
         Surface surf = Tool.Surface(face)!;
         MakeFace mkFace = new(surf, global::Kerf.Engine.Foundation.Precision.Confusion());
 
-        Explorer exp = new(face, ShapeType.Wire);
+        Explorer exp = new(face, ShapeKind.Wire);
         for (; exp.More(); exp.Next())
         {
             Wire wire = ShapeCasts.Wire(exp.Current());
@@ -268,7 +268,7 @@ internal static class BRepAlgo
                 Curve3D curve = Tool.Curve(edge, out Placement l, out first, out last)!;
                 TrimmedCurve3D trCurve = new(curve, first, last);
                 tab[index] = global::Kerf.Engine.Geometry.Conversion.GeomConvert.CurveToBSplineCurve(trCurve); // storage in a array
-                tab[index].Transform(l.Transformation);
+                tab[index].Transform(l.Transform);
                 global::Kerf.Engine.Geometry.Conversion.GeomConvert.C0BSplineToC1BSplineCurve(ref tab[index], global::Kerf.Engine.Foundation.Precision.Confusion());
 
                 if (index >= 1)
@@ -362,7 +362,7 @@ internal static class BRepAlgo
             edge = wExp.Current();
             Curve3D c = Tool.Curve(edge, out Placement l, out first, out last)!;
             BSplineCurve3D bs = global::Kerf.Engine.Geometry.Conversion.GeomConvert.CurveToBSplineCurve(new TrimmedCurve3D(c, first, last));
-            bs.Transform(l.Transformation);
+            bs.Transform(l.Transform);
             global::Kerf.Engine.Geometry.Conversion.GeomConvert.C0BSplineToC1BSplineCurve(ref bs, global::Kerf.Engine.Foundation.Precision.Confusion());
             if (edge.Orientation == Reversed)
             {
@@ -460,7 +460,7 @@ internal static class BRepAlgo
                             Line3D line = gaCurve.Line();
                             Line3D prevLine = gAprevcurve.Line();
 
-                            if (line.Contains(prevLine.Location, linTol)
+                            if (line.Contains(prevLine.Origin, linTol)
                                 && line.Direction.IsParallel(prevLine.Direction, angTol))
                             {
                                 Point3D p1 = global::Kerf.Engine.Geometry.ElCLib.Value(fpar, line);
@@ -477,7 +477,7 @@ internal static class BRepAlgo
                             Circle3D circle = gaCurve.Circle();
                             Circle3D prevCircle = gAprevcurve.Circle();
 
-                            if (circle.Location.DistanceTo(prevCircle.Location) <= linTol
+                            if (circle.Origin.DistanceTo(prevCircle.Origin) <= linTol
                                 && Math.Abs(circle.Radius - prevCircle.Radius) <= linTol
                                 && circle.Axis.IsParallel(prevCircle.Axis, angTol))
                             {
@@ -535,9 +535,9 @@ internal static class BRepAlgo
                             Parabola3D parab = gaCurve.Parabola();
                             Parabola3D prevParab = gAprevcurve.Parabola();
 
-                            if (parab.Location.DistanceTo(prevParab.Location) <= linTol
+                            if (parab.Origin.DistanceTo(prevParab.Origin) <= linTol
                                 && parab.Focus.DistanceTo(prevParab.Focus) <= linTol
-                                && Math.Abs(parab.Focal - prevParab.Focal) <= linTol
+                                && Math.Abs(parab.FocalLength - prevParab.FocalLength) <= linTol
                                 && parab.Axis.IsParallel(prevParab.Axis, angTol))
                             {
                                 Point3D p1 = global::Kerf.Engine.Geometry.ElCLib.Value(fpar, parab);
@@ -798,7 +798,7 @@ internal static class BRepAlgo
                                bool closedSolid = false,
                                bool geomCtrl = true)
     {
-        if (result.IsNull)
+        if (result.IsDefault)
         {
             return true;
         }
@@ -814,7 +814,7 @@ internal static class BRepAlgo
                 validate = true;
                 break;
             }
-            for (tEx.Init(itLOS.Value(), ShapeType.Face); tEx.More(); tEx.Next())
+            for (tEx.Init(itLOS.Value(), ShapeKind.Face); tEx.More(); tEx.Next())
             {
                 allFaces.Add(tEx.Current());
             }
@@ -838,12 +838,12 @@ internal static class BRepAlgo
         {
             BrepBuilder bB = new();
             Face curf;
-            for (tEx.Init(result, ShapeType.Face); tEx.More(); tEx.Next())
+            for (tEx.Init(result, ShapeKind.Face); tEx.More(); tEx.Next())
             {
                 curf = ShapeCasts.Face(tEx.Current());
                 if (!allFaces.Contains(curf))
                 {
-                    if (toCheck.IsNull)
+                    if (toCheck.IsDefault)
                     {
                         bB.MakeCompound(ref toCheck);
                     }
@@ -851,7 +851,7 @@ internal static class BRepAlgo
                     bB.Add(toCheck, curf);
                 }
             }
-            if (toCheck.IsNull)
+            if (toCheck.IsDefault)
             {
                 validate = true;
             }
@@ -863,7 +863,7 @@ internal static class BRepAlgo
                     // Check if the problem is not just BRepCheck_InvalidSameParameterFlag
                     NCollection_List<StatusCheck>.Iterator itl = new();
                     StatusCheck sta;
-                    for (tEx.Init(toCheck, ShapeType.Face); tEx.More(); tEx.Next())
+                    for (tEx.Init(toCheck, ShapeKind.Face); tEx.More(); tEx.Next())
                     {
                         if (ana.Result(tEx.Current()) is not null)
                         {
@@ -875,7 +875,7 @@ internal static class BRepAlgo
                                 {
                                     NCollection_List<StatusCheck>.Iterator ilt = new();
                                     Explorer exp = new();
-                                    for (exp.Init(tEx.Current(), ShapeType.Edge); exp.More(); exp.Next())
+                                    for (exp.Init(tEx.Current(), ShapeKind.Edge); exp.More(); exp.Next())
                                     {
                                         ResultCheck res = ana.Result(exp.Current())!;
                                         for (res.InitContextIterator(); res.MoreShapeInContext(); res.NextShapeInContext())
@@ -917,7 +917,7 @@ internal static class BRepAlgo
         }
 
         ShellCheck? hr = null;
-        for (tEx.Init(result, ShapeType.Shell); tEx.More(); tEx.Next())
+        for (tEx.Init(result, ShapeKind.Shell); tEx.More(); tEx.Next())
         {
             if (hr is null)
             {

@@ -8,6 +8,8 @@
 // - relocated_assembly_keeps_its_tree: ported without the .parent and identity (assertIsNot) checks, and without the
 //   copy.copy case.
 // A child's global location is read as the assembly's location times the child's, as there is no parent link.
+using Kerf.Measurement;
+
 namespace Kerf.Modeling.Tests.Topology;
 
 using Kerf.Modeling;
@@ -19,7 +21,7 @@ public class ShapePlacementTests
     static readonly Location Elsewhere = new(new Point3D(-5, 1, 2), new Vector3D(90, 0, 0));
 
     static Assembly MakeAssembly(Location location) =>
-        new Assembly([CompoundObjects.Box(1, 1, 1), new Pos(4, 0, 0) * CompoundObjects.Box(1, 1, 1)]).WithLocation(location);
+        new Assembly([CompoundObjects.Box(1, 1, 1), new Translation(4, 0, 0) * CompoundObjects.Box(1, 1, 1)]).WithLocation(location);
 
     // Each kind builds a fresh shape at the given location, so a shape made at one location can be compared with the
     // same shape relocated to another
@@ -36,7 +38,7 @@ public class ShapePlacementTests
         ("shell", loc => Solid.MakeBox(1, 2, 3).Shells()[0].Moved(loc)),
         ("solid", loc => Solid.MakeBox(1, 2, 3).Moved(loc)),
         ("labelled solid", loc => Solid.MakeBox(1, 2, 3).Moved(loc).WithLabel("brick")),
-        ("compound", loc => Compound.Make([Solid.MakeBox(1, 1, 1), Solid.MakeSphere(0.5).Moved(new Pos(3, 0, 0))]).Moved(loc)),
+        ("compound", loc => Compound.Make([Solid.MakeBox(1, 1, 1), Solid.MakeSphere(0.5).Moved(new Translation(3, 0, 0))]).Moved(loc)),
         ("assembly", loc => MakeAssembly(loc)),
         ("part", loc => loc * CompoundObjects.Box(1, 2, 3)),
         ("sketch", loc => loc * CompoundObjects.Rectangle(1, 2)),
@@ -57,8 +59,8 @@ public class ShapePlacementTests
         var bbox = shape.Bounds();
         var vertices = shape.Vertices()
             .Select(v => (R4(v.X), R4(v.Y), R4(v.Z))).Order().Select(t => t.ToString());
-        var children = ChildrenOf(shape).Select(c => Rounded((Check.LocationOf(shape) * Check.LocationOf(c)).Position));
-        return new Placement(Check.LocationOf(shape), Rounded(bbox.Min), Rounded(bbox.Max),
+        var children = ChildrenOf(shape).Select(c => Rounded((Check.LocationOf(shape) * Check.LocationOf(c)).Origin));
+        return new Placement(Check.LocationOf(shape), Rounded(bbox.Minimum), Rounded(bbox.Maximum),
                              string.Join(" ", vertices), string.Join(" ", children));
     }
 
@@ -72,9 +74,9 @@ public class ShapePlacementTests
         var originalChildren = ChildrenOf(original);
         if (originalChildren.Count > 0)
             foreach (var (child, source) in ChildrenOf(shape).Zip(originalChildren))
-                Assert.True(child.IsPartner(source));
+                Assert.True(child.SharesGeometryWith(source));
         else
-            Assert.True(shape.IsPartner(original));
+            Assert.True(shape.SharesGeometryWith(original));
     }
 
     /// <summary>Every kind reports the location it was built at.</summary>
@@ -156,11 +158,11 @@ public class ShapePlacementTests
             Assert.True(relocated.Children.Count == 2, name);
             foreach (var (child, source) in relocated.Children.Zip(original.Children))
             {
-                Assert.True(child.Shape.IsPartner(source.Shape), name);
+                Assert.True(child.Shape.SharesGeometryWith(source.Shape), name);
                 Assert.True(child.Location == source.Location, name);
             }
             // the copy's compound was rebuilt from its children at its location
-            Assert.Equal(Rounded(MakeAssembly(Check.LocationOf(relocated)).Bounds().Max), Rounded(relocated.Bounds().Max));
+            Assert.Equal(Rounded(MakeAssembly(Check.LocationOf(relocated)).Bounds().Maximum), Rounded(relocated.Bounds().Maximum));
         }
     }
 }

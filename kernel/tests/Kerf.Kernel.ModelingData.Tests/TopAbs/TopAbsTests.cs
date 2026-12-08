@@ -2,7 +2,7 @@
 
 using Kerf.Topology;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Topology.Containment;
 
 namespace Kerf.Kernel.ModelingData.Tests;
@@ -28,7 +28,7 @@ public class TopAbsTests
     [Fact]
     public void Names_round_trip()
     {
-        foreach (ShapeType aType in Enum.GetValues<ShapeType>())
+        foreach (ShapeKind aType in Enum.GetValues<ShapeKind>())
         {
             Assert.Equal(aType, global::Kerf.Engine.Topology.TopAbs.ShapeTypeFromString(global::Kerf.Engine.Topology.TopAbs.ShapeTypeToString(aType).ToLowerInvariant()));
         }
@@ -36,12 +36,12 @@ public class TopAbsTests
         {
             Assert.Equal(anOri, global::Kerf.Engine.Topology.TopAbs.ShapeOrientationFromString(global::Kerf.Engine.Topology.TopAbs.ShapeOrientationToString(anOri)));
         }
-        Assert.Equal("COMPSOLID", global::Kerf.Engine.Topology.TopAbs.ShapeTypeToString(ShapeType.CompSolid));
+        Assert.Equal("COMPSOLID", global::Kerf.Engine.Topology.TopAbs.ShapeTypeToString(ShapeKind.CompositeSolid));
 
-        ShapeType aRes = ShapeType.Edge;
+        ShapeKind aRes = ShapeKind.Edge;
         Assert.False(global::Kerf.Engine.Topology.TopAbs.ShapeTypeFromString("nonsense", ref aRes));
-        Assert.Equal(ShapeType.Edge, aRes);
-        Assert.Equal(ShapeType.Shape, global::Kerf.Engine.Topology.TopAbs.ShapeTypeFromString("nonsense"));
+        Assert.Equal(ShapeKind.Edge, aRes);
+        Assert.Equal(ShapeKind.Shape, global::Kerf.Engine.Topology.TopAbs.ShapeTypeFromString("nonsense"));
         Assert.Equal(Forward, global::Kerf.Engine.Topology.TopAbs.ShapeOrientationFromString("nonsense"));
     }
 
@@ -61,7 +61,7 @@ public class TopAbsTests
         Assert.Equal("UNKNOWN", Print(Unknown));
 
         StringWriter aW = new();
-        global::Kerf.Engine.Topology.TopAbs.Print(ShapeType.Face, aW);
+        global::Kerf.Engine.Topology.TopAbs.Print(ShapeKind.Face, aW);
         global::Kerf.Engine.Topology.TopAbs.Print(Internal, aW);
         Assert.Equal("FACEINTERNAL", aW.ToString());
     }

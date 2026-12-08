@@ -80,8 +80,8 @@ public class HelixNativeTests(ITestOutputHelper theOutput)
             return "none";
         }
         var aS = new StringBuilder();
-        aS.Append(CultureInfo.InvariantCulture, $"{aB.Degree} {aB.PoleCount} {aB.KnotCount}");
-        for (int i = 1; i <= aB.PoleCount; ++i)
+        aS.Append(CultureInfo.InvariantCulture, $"{aB.Degree} {aB.ControlPointCount} {aB.KnotCount}");
+        for (int i = 1; i <= aB.ControlPointCount; ++i)
         {
             Point3D aP = aB.Pole(i);
             aS.Append(' ').Append(Hex(aP.X)).Append(' ').Append(Hex(aP.Y)).Append(' ').Append(Hex(aP.Z));
@@ -296,7 +296,7 @@ public class HelixNativeTests(ITestOutputHelper theOutput)
         double[] aSet = theCase.Axis.Split(' ', StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(FromHex).ToArray();
         if (aSet.Length == 9)
         {
-            anAxis = anAxis.WithLocation(new Point3D(aSet[0], aSet[1], aSet[2]));
+            anAxis = anAxis.WithOrigin(new Point3D(aSet[0], aSet[1], aSet[2]));
             anAxis = anAxis.WithDirection(new Direction3D(aSet[3], aSet[4], aSet[5]));
             anAxis = anAxis.WithXDirection(new Direction3D(aSet[6], aSet[7], aSet[8]));
         }

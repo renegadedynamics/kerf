@@ -35,8 +35,8 @@ internal sealed partial class AnalyticCirc2d2TanOn
         Direction2D dirx = new(Direction2D.D.X);
         double tol = Math.Abs(tolerance);
         double dist = point1.DistanceTo(point2);
-        double dp1cen = point1.DistanceTo(onCirc.Location);
-        double dp2cen = point2.DistanceTo(onCirc.Location);
+        double dp1cen = point1.DistanceTo(onCirc.Origin);
+        double dp2cen = point2.DistanceTo(onCirc.Origin);
         double r = onCirc.Radius;
         Circle2D c1 = onCirc;
         if (dist < tol || Math.Abs(dp1cen + 2 * r - dp2cen) < tol
@@ -52,12 +52,12 @@ internal sealed partial class AnalyticCirc2d2TanOn
         {
             if (Math.Abs(dp1cen + 2 * r - dp2cen) < tol)
             {
-                c1 = new Circle2D(new Axis2D(onCirc.Location, dirx),
+                c1 = new Circle2D(new Axis2D(onCirc.Origin, dirx),
                                    onCirc.Radius + Math.Abs(dp2cen - dp1cen - 2.0 * r));
             }
             else if (Math.Abs(dp1cen + 2 * r - dp2cen) < tol)
             {
-                c1 = new Circle2D(new Axis2D(onCirc.Location, dirx),
+                c1 = new Circle2D(new Axis2D(onCirc.Origin, dirx),
                                    onCirc.Radius + Math.Abs(dp2cen - dp1cen - 2.0 * r));
             }
         }
@@ -80,7 +80,7 @@ internal sealed partial class AnalyticCirc2d2TanOn
                     _pnttg2sol[_nbrSol] = point2;
                     _pararg2[_nbrSol] = 0.0;
                     _par2sol[_nbrSol] = global::Kerf.Engine.Geometry.ElCLib.Parameter(_cirsol[_nbrSol], _pnttg2sol[_nbrSol]);
-                    _pntcen[_nbrSol] = _cirsol[_nbrSol].Location;
+                    _pntcen[_nbrSol] = _cirsol[_nbrSol].Origin;
                     _parcen3[_nbrSol] = global::Kerf.Engine.Geometry.ElCLib.Parameter(onCirc, _pntcen[_nbrSol]);
                 }
             }

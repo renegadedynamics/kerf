@@ -144,7 +144,7 @@ internal class FaceCheck : ResultCheck
 
         NCollection_List<StatusCheck> lst = hList;
 
-        var exp = new Explorer(s, ShapeType.Face);
+        var exp = new Explorer(s, ShapeKind.Face);
         for (; exp.More(); exp.Next())
         {
             if (exp.Current().IsSame(_shape))
@@ -201,7 +201,7 @@ internal class FaceCheck : ResultCheck
         var exp2 = new Explorer();
 
         // the wires are mapped
-        exp1.Init(_shape.Oriented(Forward), ShapeType.Wire);
+        exp1.Init(_shape.Oriented(Forward), ShapeKind.Wire);
         while (exp1.More())
         {
             if (!_mapImb.ContainsKey(exp1.Current()))
@@ -227,12 +227,12 @@ internal class FaceCheck : ResultCheck
         var c = new CurveAdaptor2D();
         double first, last;
         Dictionary<Shape, Box2d> mapShapeBox2d = NewDataMapOfShapeBox2d();
-        for (exp1.Init(_shape, ShapeType.Wire); exp1.More(); exp1.Next())
+        for (exp1.Init(_shape, ShapeKind.Wire); exp1.More(); exp1.Next())
         {
             Wire wire = ShapeCasts.Wire(exp1.Current());
             // create 2d boxes for all edges from wire
             var boxW = new Box2d();
-            for (exp2.Init(wire, ShapeType.Edge); exp2.More(); exp2.Next())
+            for (exp2.Init(wire, ShapeKind.Edge); exp2.More(); exp2.Next())
             {
                 Edge edge = ShapeCasts.Edge(exp2.Current());
                 c.Load(Tool.CurveOnSurface(edge, ShapeCasts.Face(_shape), out first, out last)!);
@@ -262,7 +262,7 @@ internal class FaceCheck : ResultCheck
         index = 1;
         while (index < nbwire)
         {
-            for (exp1.Init(_shape, ShapeType.Wire), indexbis = 0; exp1.More(); exp1.Next())
+            for (exp1.Init(_shape, ShapeKind.Wire), indexbis = 0; exp1.More(); exp1.Next())
             {
                 indexbis++;
                 if (indexbis == index)
@@ -366,7 +366,7 @@ internal class FaceCheck : ResultCheck
         Face forwardFace = ShapeCasts.Face(_shape.Oriented(Forward));
         Dictionary<Shape, Box2d> wireBoxMap = NewDataMapOfShapeBox2d();
         // Precompute reliable UV bounds for cheap rejection of disjoint wire pairs.
-        for (exp1.Init(forwardFace, ShapeType.Wire); exp1.More(); exp1.Next())
+        for (exp1.Init(forwardFace, ShapeKind.Wire); exp1.More(); exp1.Next())
         {
             Wire wire = ShapeCasts.Wire(exp1.Current());
             var box = new Box2d();
@@ -376,7 +376,7 @@ internal class FaceCheck : ResultCheck
             }
         }
 
-        for (exp1.Init(forwardFace, ShapeType.Wire); exp1.More(); exp1.Next())
+        for (exp1.Init(forwardFace, ShapeKind.Wire); exp1.More(); exp1.Next())
         {
             Wire wir1 = ShapeCasts.Wire(exp1.Current());
             // Kerf: an unfrozen copy of the TShape, sharing the surface, never handed out
@@ -398,7 +398,7 @@ internal class FaceCheck : ResultCheck
 
             bool hasBox1 = wireBoxMap.TryGetValue(wir1, out Box2d box1);
 
-            for (exp2.Init(forwardFace, ShapeType.Wire); exp2.More(); exp2.Next())
+            for (exp2.Init(forwardFace, ShapeKind.Wire); exp2.More(); exp2.Next())
             {
                 Wire wir2 = ShapeCasts.Wire(exp2.Current());
                 if (wir2.IsSame(wir1))
@@ -429,7 +429,7 @@ internal class FaceCheck : ResultCheck
         {
             if (!itm.Value.IsEmpty())
             {
-                if (wext.IsNull)
+                if (wext.IsDefault)
                 {
                     wext = ShapeCasts.Wire(itm.Key);
                 }
@@ -446,7 +446,7 @@ internal class FaceCheck : ResultCheck
             }
         }
 
-        if (!wext.IsNull)
+        if (!wext.IsDefault)
         {
             // verifies that the list contains nbwire-1 elements
             if (_mapImb.GetValue(wext).Extent() != nbwire - 1)
@@ -524,7 +524,7 @@ internal class FaceCheck : ResultCheck
             }
         }
 
-        if (wext.IsNull && !infinite)
+        if (wext.IsDefault && !infinite)
         {
             if (nbwire > 0)
             {
@@ -539,11 +539,11 @@ internal class FaceCheck : ResultCheck
             return _orires;
         }
 
-        var exp = new Explorer(_shape.Oriented(Forward), ShapeType.Wire);
+        var exp = new Explorer(_shape.Oriented(Forward), ShapeKind.Wire);
         for (; exp.More(); exp.Next())
         {
             Wire wir = ShapeCasts.Wire(exp.Current());
-            if (!wext.IsNull && wir.IsSame(wext))
+            if (!wext.IsDefault && wir.IsSame(wext))
             {
                 if (wir.Orientation != wext.Orientation)
                 {
@@ -683,12 +683,12 @@ internal class FaceCheck : ResultCheck
         // Find common vertices of two wires - non-manifold case
         var mapW1 = new HashSet<Shape>(ShapeHasher.Instance);
         var commonVertices = new NCollection_Sequence<Shape>();
-        for (exp1.Init(wir1, ShapeType.Vertex); exp1.More(); exp1.Next())
+        for (exp1.Init(wir1, ShapeKind.Vertex); exp1.More(); exp1.Next())
         {
             mapW1.Add(exp1.Current());
         }
 
-        for (exp2.Init(wir2, ShapeType.Vertex); exp2.More(); exp2.Next())
+        for (exp2.Init(wir2, ShapeKind.Vertex); exp2.More(); exp2.Next())
         {
             Shape v = exp2.Current();
             if (mapW1.Contains(v))
@@ -720,7 +720,7 @@ internal class FaceCheck : ResultCheck
         var myDomain2 = new TwoDDomain();
         Box2d box1 = new(), box2 = new();
 
-        for (exp1.Init(wir1, ShapeType.Edge); exp1.More(); exp1.Next())
+        for (exp1.Init(wir1, ShapeKind.Edge); exp1.More(); exp1.Next())
         {
             Edge edg1 = ShapeCasts.Edge(exp1.Current());
             c1.Load(Tool.CurveOnSurface(edg1, f, out first1, out last1)!);
@@ -746,7 +746,7 @@ internal class FaceCheck : ResultCheck
                 Add2dCurve.Add(c1, first1, last1, 0.0, ref box1);
             }
 
-            for (exp2.Init(wir2, ShapeType.Edge); exp2.More(); exp2.Next())
+            for (exp2.Init(wir2, ShapeKind.Edge); exp2.More(); exp2.Next())
             {
                 Edge edg2 = ShapeCasts.Edge(exp2.Current());
                 if (!edg1.IsSame(edg2))
@@ -838,7 +838,7 @@ internal class FaceCheck : ResultCheck
                                     {
                                         double tolv = Tool.Tolerance(ShapeCasts.Vertex(commonVertices[j]));
                                         tolv += 1.0e-8; // possible tolerance of intersection point
-                                        double dd = p.SquareDistanceTo(pntSeq[j]);
+                                        double dd = p.DistanceSquaredTo(pntSeq[j]);
                                         if (dd <= tolv * tolv)
                                         {
                                             nbCoinc++;
@@ -866,7 +866,7 @@ internal class FaceCheck : ResultCheck
         }
 
         var aBox = new Box2d();
-        for (var exp = new Explorer(wire, ShapeType.Edge); exp.More(); exp.Next())
+        for (var exp = new Explorer(wire, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge edge = ShapeCasts.Edge(exp.Current());
             Curve2D? pCurve = Tool.CurveOnSurface(edge, face, out double first, out double last);
@@ -903,7 +903,7 @@ internal class FaceCheck : ResultCheck
     {
         double parameter, first, last;
 
-        var explorer = new Explorer(wire, ShapeType.Edge);
+        var explorer = new Explorer(wire, ShapeKind.Edge);
         for (; explorer.More(); explorer.Next())
         {
             Edge edge = ShapeCasts.Edge(explorer.Current());
@@ -978,7 +978,7 @@ internal class FaceCheck : ResultCheck
 
         int nbE = 0;
         var lE = new NCollection_List<Shape>();
-        var exp = new Explorer(aW, ShapeType.Edge);
+        var exp = new Explorer(aW, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             Shape s = exp.Current();
@@ -997,7 +997,7 @@ internal class FaceCheck : ResultCheck
         Exploration.Vertices(e1, out Vertex v1, out Vertex v2);
         Exploration.Vertices(e2, out Vertex v3, out Vertex v4);
 
-        if (v1.IsNull || v2.IsNull || v3.IsNull || v4.IsNull)
+        if (v1.IsDefault || v2.IsDefault || v3.IsDefault || v4.IsDefault)
         {
             return false;
         }

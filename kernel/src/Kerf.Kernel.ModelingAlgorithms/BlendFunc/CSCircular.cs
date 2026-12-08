@@ -161,10 +161,10 @@ internal class CSCircular : CSFunction
             _surf.D1(sol[1], sol[2], out _pts, out Vector3D d1u1, out Vector3D d1v1);
             _curv.D2(_prmc, out _ptc, out Vector3D d1c, out _);
 
-            dnplan = Vector3D.LinearForm(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
+            dnplan = Vector3D.LinearCombination(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
 
-            ns = d1u1.Crossed(d1v1);
-            ncrossns = _nplan.Crossed(ns);
+            ns = d1u1.Cross(d1v1);
+            ncrossns = _nplan.Cross(ns);
             ndotns = _nplan.Dot(ns);
             norm = ncrossns.Magnitude;
             if (norm < Eps)
@@ -175,13 +175,13 @@ internal class CSCircular : CSFunction
             temp = temp.WithXYZ(_pts.XYZ() - _ptc.XYZ());
             secmember[1] = _dprmc * (_nplan.Dot(d1c)) - dnplan.Dot(temp);
 
-            grosterme = ncrossns.Dot(dnplan.Crossed(ns)) / norm / norm;
-            temp = Vector3D.LinearForm(_ray / norm * (dnplan.Dot(ns) - grosterme * ndotns), _nplan, _ray * ndotns / norm, dnplan,
+            grosterme = ncrossns.Dot(dnplan.Cross(ns)) / norm / norm;
+            temp = Vector3D.LinearCombination(_ray / norm * (dnplan.Dot(ns) - grosterme * ndotns), _nplan, _ray * ndotns / norm, dnplan,
                                _ray * grosterme / norm, ns);
             temp -= _dprmc * d1c;
 
-            ns = Vector3D.LinearForm(ndotns / norm, _nplan, -1.0 / norm, ns);
-            resul = Vector3D.LinearForm(_ray, ns, new Vector3D(_ptc, _pts));
+            ns = Vector3D.LinearCombination(ndotns / norm, _nplan, -1.0 / norm, ns);
+            resul = Vector3D.LinearCombination(_ray, ns, new Vector3D(_ptc, _pts));
 
             secmember[2] = -2.0 * (resul.Dot(temp));
 
@@ -190,7 +190,7 @@ internal class CSCircular : CSFunction
             {
                 resol.Solve(secmember);
 
-                _tgs = Vector3D.LinearForm(secmember[1], d1u1, secmember[2], d1v1);
+                _tgs = Vector3D.LinearCombination(secmember[1], d1u1, secmember[2], d1v1);
                 _tgc = _dprmc * d1c;
                 _tg2d = _tg2d.WithCoord(secmember[1], secmember[2]);
                 _istangent = false;
@@ -209,7 +209,7 @@ internal class CSCircular : CSFunction
             nc = -resul.Normalized();
 
             cosa = ns.Dot(nc);
-            sina = _nplan.Dot(ns.Crossed(nc));
+            sina = _nplan.Dot(ns.Cross(nc));
             if (_choix % 2 != 0)
             {
                 sina = -sina; // nplan est change en -nplan
@@ -245,18 +245,18 @@ internal class CSCircular : CSFunction
 
         f[1] = _nplan.XYZ().Dot(_pts.XYZ() - _ptc.XYZ());
 
-        Vector3D ns = d1u1.Crossed(d1v1);
-        double norm = _nplan.Crossed(ns).Magnitude;
+        Vector3D ns = d1u1.Cross(d1v1);
+        double norm = _nplan.Cross(ns).Magnitude;
         if (norm < Eps)
         {
             norm = 1.0;
         }
 
-        ns = Vector3D.LinearForm(_nplan.Dot(ns) / norm, _nplan, -1.0 / norm, ns);
+        ns = Vector3D.LinearCombination(_nplan.Dot(ns) / norm, _nplan, -1.0 / norm, ns);
         Vector3D vref = new Vector3D();
-        vref = Vector3D.LinearForm(_ray, ns, new Vector3D(_ptc, _pts));
+        vref = Vector3D.LinearCombination(_ray, ns, new Vector3D(_ptc, _pts));
 
-        f[2] = vref.SquareMagnitude - _ray * _ray;
+        f[2] = vref.MagnitudeSquared - _ray * _ray;
 
         _pt2d = new Point2D(x[1], x[2]);
         return true;
@@ -275,8 +275,8 @@ internal class CSCircular : CSFunction
         d[1, 1] = _nplan.Dot(d1u1);
         d[1, 2] = _nplan.Dot(d1v1);
 
-        ns = d1u1.Crossed(d1v1);
-        ncrossns = _nplan.Crossed(ns);
+        ns = d1u1.Cross(d1v1);
+        ncrossns = _nplan.Cross(ns);
         norm = ncrossns.Magnitude;
         if (norm < Eps)
         {
@@ -285,21 +285,21 @@ internal class CSCircular : CSFunction
 
         ndotns = _nplan.Dot(ns);
 
-        nsov = Vector3D.LinearForm(_nplan.Dot(ns) / norm, _nplan, -1.0 / norm, ns);
-        vref = Vector3D.LinearForm(_ray, nsov, new Vector3D(_ptc, _pts));
+        nsov = Vector3D.LinearCombination(_nplan.Dot(ns) / norm, _nplan, -1.0 / norm, ns);
+        vref = Vector3D.LinearCombination(_ray, nsov, new Vector3D(_ptc, _pts));
 
         // Derivee par rapport a u de Ps + ray*ns
-        temp = d2u1.Crossed(d1v1).Added(d1u1.Crossed(d2uv1));
-        grosterme = ncrossns.Dot(_nplan.Crossed(temp)) / norm / norm;
-        resul = Vector3D.LinearForm(-_ray / norm * (grosterme * ndotns - _nplan.Dot(temp)), _nplan, _ray * grosterme / norm, ns,
+        temp = d2u1.Cross(d1v1).Added(d1u1.Cross(d2uv1));
+        grosterme = ncrossns.Dot(_nplan.Cross(temp)) / norm / norm;
+        resul = Vector3D.LinearCombination(-_ray / norm * (grosterme * ndotns - _nplan.Dot(temp)), _nplan, _ray * grosterme / norm, ns,
                             -_ray / norm, temp, d1u1);
 
         d[2, 1] = 2.0 * (resul.Dot(vref));
 
         // Derivee par rapport a v
-        temp = d2uv1.Crossed(d1v1).Added(d1u1.Crossed(d2v1));
-        grosterme = ncrossns.Dot(_nplan.Crossed(temp)) / norm / norm;
-        resul = Vector3D.LinearForm(-_ray / norm * (grosterme * ndotns - _nplan.Dot(temp)), _nplan, _ray * grosterme / norm, ns,
+        temp = d2uv1.Cross(d1v1).Added(d1u1.Cross(d2v1));
+        grosterme = ncrossns.Dot(_nplan.Cross(temp)) / norm / norm;
+        resul = Vector3D.LinearCombination(-_ray / norm * (grosterme * ndotns - _nplan.Dot(temp)), _nplan, _ray * grosterme / norm, ns,
                             -_ray / norm, temp, d1v1);
 
         d[2, 2] = 2.0 * (resul.Dot(vref));
@@ -318,8 +318,8 @@ internal class CSCircular : CSFunction
                 out Vector3D d2uv1);
         _curv.D1(_prmc, out _ptc, out _);
 
-        ns = d1u1.Crossed(d1v1);
-        ncrossns = _nplan.Crossed(ns);
+        ns = d1u1.Cross(d1v1);
+        ncrossns = _nplan.Cross(ns);
         norm = ncrossns.Magnitude;
         if (norm < Eps)
         {
@@ -327,27 +327,27 @@ internal class CSCircular : CSFunction
         }
 
         ndotns = _nplan.Dot(ns);
-        nsov = Vector3D.LinearForm(ndotns / norm, _nplan, -1.0 / norm, ns);
-        vref = Vector3D.LinearForm(_ray, nsov, new Vector3D(_ptc, _pts));
+        nsov = Vector3D.LinearCombination(ndotns / norm, _nplan, -1.0 / norm, ns);
+        vref = Vector3D.LinearCombination(_ray, nsov, new Vector3D(_ptc, _pts));
 
         f[1] = _nplan.XYZ().Dot(_pts.XYZ() - _ptc.XYZ());
-        f[2] = vref.SquareMagnitude - _ray * _ray;
+        f[2] = vref.MagnitudeSquared - _ray * _ray;
 
         d[1, 1] = _nplan.Dot(d1u1);
         d[1, 2] = _nplan.Dot(d1v1);
 
         // Derivee par rapport a u
-        temp = d2u1.Crossed(d1v1).Added(d1u1.Crossed(d2uv1));
-        grosterme = ncrossns.Dot(_nplan.Crossed(temp)) / norm / norm;
-        resul = Vector3D.LinearForm(-_ray / norm * (grosterme * ndotns - _nplan.Dot(temp)), _nplan, _ray * grosterme / norm, ns,
+        temp = d2u1.Cross(d1v1).Added(d1u1.Cross(d2uv1));
+        grosterme = ncrossns.Dot(_nplan.Cross(temp)) / norm / norm;
+        resul = Vector3D.LinearCombination(-_ray / norm * (grosterme * ndotns - _nplan.Dot(temp)), _nplan, _ray * grosterme / norm, ns,
                             -_ray / norm, temp, d1u1);
 
         d[2, 1] = 2.0 * (resul.Dot(vref));
 
         // Derivee par rapport a v
-        temp = d2uv1.Crossed(d1v1).Added(d1u1.Crossed(d2v1));
-        grosterme = ncrossns.Dot(_nplan.Crossed(temp)) / norm / norm;
-        resul = Vector3D.LinearForm(-_ray / norm * (grosterme * ndotns - _nplan.Dot(temp)), _nplan, _ray * grosterme / norm, ns,
+        temp = d2uv1.Cross(d1v1).Added(d1u1.Cross(d2v1));
+        grosterme = ncrossns.Dot(_nplan.Cross(temp)) / norm / norm;
+        resul = Vector3D.LinearCombination(-_ray / norm * (grosterme * ndotns - _nplan.Dot(temp)), _nplan, _ray * grosterme / norm, ns,
                             -_ray / norm, temp, d1v1);
 
         d[2, 2] = 2.0 * (resul.Dot(vref));
@@ -418,16 +418,16 @@ internal class CSCircular : CSFunction
     {
         Vector3D ns;
         _surf.D1(u, v, out _, out Vector3D d1u, out Vector3D d1v);
-        nmS = ns = d1u.Crossed(d1v);
+        nmS = ns = d1u.Cross(d1v);
 
-        double norm = _nplan.Crossed(ns).Magnitude;
-        ns = Vector3D.LinearForm(_nplan.Dot(ns) / norm, _nplan, -1.0 / norm, ns);
+        double norm = _nplan.Cross(ns).Magnitude;
+        ns = Vector3D.LinearCombination(_nplan.Dot(ns) / norm, _nplan, -1.0 / norm, ns);
         if (_ray > 0.0)
         {
             ns = ns.Reversed();
         }
 
-        tgS = _nplan.Crossed(ns);
+        tgS = _nplan.Cross(ns);
         if (_choix % 2 == 1)
         {
             tgS = tgS.Reversed();
@@ -447,9 +447,9 @@ internal class CSCircular : CSFunction
         _surf.D1(u, v, out _pts, out Vector3D d1u1, out Vector3D d1v1);
         _ptc = _curv.Value(w);
 
-        ns = d1u1.Crossed(d1v1);
-        norm = _nplan.Crossed(ns).Magnitude;
-        ns = Vector3D.LinearForm(_nplan.Dot(ns) / norm, _nplan, -1.0 / norm, ns);
+        ns = d1u1.Cross(d1v1);
+        norm = _nplan.Cross(ns).Magnitude;
+        ns = Vector3D.LinearCombination(_nplan.Dot(ns) / norm, _nplan, -1.0 / norm, ns);
         center = center.WithXYZ(_pts.XYZ() + _ray * ns.XYZ());
         c = c.WithRadius(Math.Abs(_ray));
         if (_ray > 0.0)
@@ -459,11 +459,11 @@ internal class CSCircular : CSFunction
 
         if (_choix % 2 == 0)
         {
-            c = c.WithPosition(new Frame3D(center, new Direction3D(_nplan), new Direction3D(ns)));
+            c = c.WithFrame(new Frame3D(center, new Direction3D(_nplan), new Direction3D(ns)));
         }
         else
         {
-            c = c.WithPosition(new Frame3D(center, new Direction3D(_nplan.Reversed()), new Direction3D(ns)));
+            c = c.WithFrame(new Frame3D(center, new Direction3D(_nplan.Reversed()), new Direction3D(ns)));
         }
 
         pdeb = 0.0;
@@ -507,29 +507,29 @@ internal class CSCircular : CSFunction
         Matrix gradsol = new(1, 2, 1, 2);
 
         Set(param);
-        dnplan = Vector3D.LinearForm(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
+        dnplan = Vector3D.LinearCombination(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
 
         _curv.D2(_prmc, out _ptc, out Vector3D d1c, out _);
         _surf.D2(u, v, out _pts, out Vector3D d1u1, out Vector3D d1v1, out Vector3D d2u1, out Vector3D d2v1, out Vector3D d2uv1);
 
-        ns = d1u1.Crossed(d1v1);
-        ncrossns = _nplan.Crossed(ns);
+        ns = d1u1.Cross(d1v1);
+        ncrossns = _nplan.Cross(ns);
         ndotns = _nplan.Dot(ns);
         norm = ncrossns.Magnitude;
 
         temp = temp.WithXYZ(_pts.XYZ() - _ptc.XYZ());
         secmember[1] = _dprmc * (_nplan.Dot(d1c)) - dnplan.Dot(temp);
 
-        ns2 = Vector3D.LinearForm(ndotns / norm, _nplan, -1.0 / norm, ns);
+        ns2 = Vector3D.LinearCombination(ndotns / norm, _nplan, -1.0 / norm, ns);
 
         // Derivee de n1 par rapport a w (param sur ligne guide)
 
-        grosterme = ncrossns.Dot(dnplan.Crossed(ns)) / norm / norm;
-        dnw = Vector3D.LinearForm((dnplan.Dot(ns) - grosterme * ndotns) / norm, _nplan, ndotns / norm, dnplan,
+        grosterme = ncrossns.Dot(dnplan.Cross(ns)) / norm / norm;
+        dnw = Vector3D.LinearCombination((dnplan.Dot(ns) - grosterme * ndotns) / norm, _nplan, ndotns / norm, dnplan,
                           grosterme / norm, ns);
 
-        temp = Vector3D.LinearForm(_ray, dnw, -_dprmc, d1c);
-        resul = Vector3D.LinearForm(_ray, ns2, new Vector3D(_ptc, _pts));
+        temp = Vector3D.LinearCombination(_ray, dnw, -_dprmc, d1c);
+        resul = Vector3D.LinearCombination(_ray, ns2, new Vector3D(_ptc, _pts));
 
         secmember[2] = -2.0 * (resul.Dot(temp));
 
@@ -543,28 +543,28 @@ internal class CSCircular : CSFunction
         {
             resol.Solve(secmember);
 
-            _tgs = Vector3D.LinearForm(secmember[1], d1u1, secmember[2], d1v1);
+            _tgs = Vector3D.LinearCombination(secmember[1], d1u1, secmember[2], d1v1);
             _tgc = _dprmc * d1c;
 
             // Derivee de n1 par rapport a u1
-            temp = d2u1.Crossed(d1v1).Added(d1u1.Crossed(d2uv1));
-            grosterme = ncrossns.Dot(_nplan.Crossed(temp)) / norm / norm;
-            resulu = Vector3D.LinearForm(-(grosterme * ndotns - _nplan.Dot(temp)) / norm, _nplan, grosterme / norm, ns,
+            temp = d2u1.Cross(d1v1).Added(d1u1.Cross(d2uv1));
+            grosterme = ncrossns.Dot(_nplan.Cross(temp)) / norm / norm;
+            resulu = Vector3D.LinearCombination(-(grosterme * ndotns - _nplan.Dot(temp)) / norm, _nplan, grosterme / norm, ns,
                                  -1.0 / norm, temp);
 
             // Derivee de n1 par rapport a v1
-            temp = d2uv1.Crossed(d1v1).Added(d1u1.Crossed(d2v1));
-            grosterme = ncrossns.Dot(_nplan.Crossed(temp)) / norm / norm;
-            resulv = Vector3D.LinearForm(-(grosterme * ndotns - _nplan.Dot(temp)) / norm, _nplan, grosterme / norm, ns,
+            temp = d2uv1.Cross(d1v1).Added(d1u1.Cross(d2v1));
+            grosterme = ncrossns.Dot(_nplan.Cross(temp)) / norm / norm;
+            resulv = Vector3D.LinearCombination(-(grosterme * ndotns - _nplan.Dot(temp)) / norm, _nplan, grosterme / norm, ns,
                                  -1.0 / norm, temp);
 
-            dnw = Vector3D.LinearForm(secmember[1], resulu, secmember[2], resulv, dnw);
+            dnw = Vector3D.LinearCombination(secmember[1], resulu, secmember[2], resulv, dnw);
             ns = ns2;
-            dn2w = Vector3D.LinearForm(_ray, dnw, -1.0, _tgc, _tgs);
+            dn2w = Vector3D.LinearCombination(_ray, dnw, -1.0, _tgc, _tgs);
             norm = resul.Magnitude;
             dn2w = dn2w.Divided(norm);
             ns2 = -resul.Normalized();
-            dn2w = Vector3D.LinearForm(ns2.Dot(dn2w), ns2, -1.0, dn2w);
+            dn2w = Vector3D.LinearCombination(ns2.Dot(dn2w), ns2, -1.0, dn2w);
 
             if (_ray > 0.0)
             {
@@ -587,7 +587,7 @@ internal class CSCircular : CSFunction
             if (nbPoint > 2)
             {
                 cosa = ns.Dot(ns2);
-                sina = _nplan.Dot(ns.Crossed(ns2));
+                sina = _nplan.Dot(ns.Cross(ns2));
                 angle = Math.Acos(cosa);
                 if (sina < 0.0)
                 {
@@ -595,8 +595,8 @@ internal class CSCircular : CSFunction
                 }
 
                 dangle = -(dnw.Dot(ns2) + ns.Dot(dn2w)) / sina;
-                ncrn = _nplan.Crossed(ns);
-                dncrn = dnplan.Crossed(ns).Added(_nplan.Crossed(dnw));
+                ncrn = _nplan.Cross(ns);
+                dncrn = dnplan.Cross(ns).Added(_nplan.Cross(dnw));
             }
 
             for (i = 2; i <= nbPoint - 1; i++)
@@ -606,7 +606,7 @@ internal class CSCircular : CSFunction
                 sina = Math.Sin(lambda * angle);
                 tabP[lowp + i - 1] = tabP[lowp + i - 1].WithXYZ(_pts.XYZ() + Math.Abs(_ray) * ((cosa - 1) * ns.XYZ() + sina * ncrn.XYZ()));
 
-                temp = Vector3D.LinearForm(-sina, ns, cosa, ncrn);
+                temp = Vector3D.LinearCombination(-sina, ns, cosa, ncrn);
                 temp = temp.Multiplied(lambda * dangle);
                 temp = temp.Added(((cosa - 1) * dnw).Added(sina * dncrn));
                 temp = temp.Multiplied(Math.Abs(_ray));
@@ -711,10 +711,10 @@ internal class CSCircular : CSFunction
             return;
         }
 
-        ns = d1u1.Crossed(d1v1);
-        norm = _nplan.Crossed(ns).Magnitude;
+        ns = d1u1.Cross(d1v1);
+        norm = _nplan.Cross(ns).Magnitude;
 
-        ns = Vector3D.LinearForm(_nplan.Dot(ns) / norm, _nplan, -1.0 / norm, ns);
+        ns = Vector3D.LinearCombination(_nplan.Dot(ns) / norm, _nplan, -1.0 / norm, ns);
 
         center = center.WithXYZ(_pts.XYZ() + _ray * ns.XYZ());
 
@@ -753,30 +753,30 @@ internal class CSCircular : CSFunction
         bool istgt;
 
         Set(prm);
-        dnplan = Vector3D.LinearForm(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
+        dnplan = Vector3D.LinearCombination(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
 
         _curv.D2(_prmc, out _ptc, out Vector3D d1, out _);
         p.ParametersOnS(out sol[1], out sol[2]);
         _surf.D2(sol[1], sol[2], out _pts, out Vector3D d1u1, out Vector3D d1v1, out Vector3D d2u1, out Vector3D d2v1,
                 out Vector3D d2uv1);
 
-        ns = d1u1.Crossed(d1v1);
-        ncrossns = _nplan.Crossed(ns);
+        ns = d1u1.Cross(d1v1);
+        ncrossns = _nplan.Cross(ns);
         ndotns = _nplan.Dot(ns);
         norm = ncrossns.Magnitude;
-        ns2 = Vector3D.LinearForm(ndotns / norm, _nplan, -1.0 / norm, ns);
+        ns2 = Vector3D.LinearCombination(ndotns / norm, _nplan, -1.0 / norm, ns);
 
         temp = temp.WithXYZ(_pts.XYZ() - _ptc.XYZ());
         secmember[1] = _dprmc * (_nplan.Dot(d1)) - dnplan.Dot(temp);
 
         // Derivee de n1 par rapport a w
 
-        grosterme = ncrossns.Dot(dnplan.Crossed(ns)) / norm / norm;
-        dnw = Vector3D.LinearForm((dnplan.Dot(ns) - grosterme * ndotns) / norm, _nplan, ndotns / norm, dnplan,
+        grosterme = ncrossns.Dot(dnplan.Cross(ns)) / norm / norm;
+        dnw = Vector3D.LinearCombination((dnplan.Dot(ns) - grosterme * ndotns) / norm, _nplan, ndotns / norm, dnplan,
                           grosterme / norm, ns);
 
-        temp = Vector3D.LinearForm(_ray, dnw, -_dprmc, d1);
-        resul = Vector3D.LinearForm(_ray, ns2, new Vector3D(_ptc, _pts));
+        temp = Vector3D.LinearCombination(_ray, dnw, -_dprmc, d1);
+        resul = Vector3D.LinearCombination(_ray, ns2, new Vector3D(_ptc, _pts));
 
         secmember[2] = -2.0 * (resul.Dot(temp));
 
@@ -787,34 +787,34 @@ internal class CSCircular : CSFunction
         {
             resol.Solve(secmember);
 
-            _tgs = Vector3D.LinearForm(secmember[1], d1u1, secmember[2], d1v1);
+            _tgs = Vector3D.LinearCombination(secmember[1], d1u1, secmember[2], d1v1);
             _tgc = _dprmc * d1;
 
             // Derivee de n1 par rapport a u1
-            temp = d2u1.Crossed(d1v1).Added(d1u1.Crossed(d2uv1));
-            grosterme = ncrossns.Dot(_nplan.Crossed(temp)) / norm / norm;
-            resulu = Vector3D.LinearForm(-(grosterme * ndotns - _nplan.Dot(temp)) / norm, _nplan, grosterme / norm, ns,
+            temp = d2u1.Cross(d1v1).Added(d1u1.Cross(d2uv1));
+            grosterme = ncrossns.Dot(_nplan.Cross(temp)) / norm / norm;
+            resulu = Vector3D.LinearCombination(-(grosterme * ndotns - _nplan.Dot(temp)) / norm, _nplan, grosterme / norm, ns,
                                  -1.0 / norm, temp);
 
             // Derivee de n1 par rapport a v1
-            temp = d2uv1.Crossed(d1v1).Added(d1u1.Crossed(d2v1));
-            grosterme = ncrossns.Dot(_nplan.Crossed(temp)) / norm / norm;
-            resulv = Vector3D.LinearForm(-(grosterme * ndotns - _nplan.Dot(temp)) / norm, _nplan, grosterme / norm, ns,
+            temp = d2uv1.Cross(d1v1).Added(d1u1.Cross(d2v1));
+            grosterme = ncrossns.Dot(_nplan.Cross(temp)) / norm / norm;
+            resulv = Vector3D.LinearCombination(-(grosterme * ndotns - _nplan.Dot(temp)) / norm, _nplan, grosterme / norm, ns,
                                  -1.0 / norm, temp);
 
-            dnw = Vector3D.LinearForm(secmember[1], resulu, secmember[2], resulv, dnw);
+            dnw = Vector3D.LinearCombination(secmember[1], resulu, secmember[2], resulv, dnw);
             ns = ns2;
-            dn2w = Vector3D.LinearForm(_ray, dnw, -1.0, _tgc, _tgs);
+            dn2w = Vector3D.LinearCombination(_ray, dnw, -1.0, _tgc, _tgs);
             norm = resul.Magnitude;
             dn2w = dn2w.Divided(norm);
             ns2 = -resul.Normalized();
-            dn2w = Vector3D.LinearForm(ns2.Dot(dn2w), ns2, -1.0, dn2w);
+            dn2w = Vector3D.LinearCombination(ns2.Dot(dn2w), ns2, -1.0, dn2w);
 
             istgt = false;
         }
         else
         {
-            ns = Vector3D.LinearForm(ndotns / norm, _nplan, -1.0 / norm, ns);
+            ns = Vector3D.LinearCombination(ndotns / norm, _nplan, -1.0 / norm, ns);
             ns2 = -resul.Normalized();
             istgt = true;
         }

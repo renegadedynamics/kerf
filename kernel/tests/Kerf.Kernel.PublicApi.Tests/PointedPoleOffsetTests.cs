@@ -17,7 +17,7 @@ namespace Kerf.Kernel.PublicApi.Tests;
 /// </summary>
 public class PointedPoleOffsetTests
 {
-    private static readonly OffsetOptions Mitred = new() { Tolerance = 1e-5, Intersection = true, Join = JoinKind.Intersection, RemoveInternalEdges = true };
+    private static readonly OffsetOptions Mitred = new() { Tolerance = 1e-5, IntersectAllFaces = true, Join = JoinKind.Intersection, RemoveInternalEdges = true };
     private static readonly OffsetOptions Round = OffsetOptions.Default;
     private static readonly Axis3D Z = new(new Point3D(0, 0, 0), new Direction3D(0, 0, 1));
 
@@ -39,7 +39,7 @@ public class PointedPoleOffsetTests
     {
         var curve = new BezierCurve3D([new Point3D(0, 0, 10), new Point3D(r, 0, z), new Point3D(10, 0, 0)]);
         Wire wire = ShapeFactory.FromEdges([ShapeFactory.FromCurve(curve).Value, Line(10, 0, 0, 0), Line(0, 0, 0, 10)]).Value;
-        Shape solid = ShapeFactory.FromWire(wire, onlyPlane: true).Value.Revolve(Z).Value.Shape.AllSolids().Single();
+        Shape solid = ShapeFactory.FromWire(wire, planarOnly: true).Value.Revolve(Z).Value.Shape.AllSolids().Single();
         return solid.IntegrateVolume() < 0 ? solid.Reversed() : solid;
     }
 
@@ -49,7 +49,7 @@ public class PointedPoleOffsetTests
     {
         var curve = new BezierCurve3D([.. poles.Select(p => new Point3D(p.R, 0, p.Z))], weights.Length == 0 ? default : weights);
         Wire wire = ShapeFactory.FromEdges([ShapeFactory.FromCurve(curve).Value, Line(10, 0, 0, 0), Line(0, 0, 0, 10)]).Value;
-        Shape solid = ShapeFactory.FromWire(wire, onlyPlane: true).Value.Revolve(Z).Value.Shape.AllSolids().Single();
+        Shape solid = ShapeFactory.FromWire(wire, planarOnly: true).Value.Revolve(Z).Value.Shape.AllSolids().Single();
         return solid.IntegrateVolume() < 0 ? solid.Reversed() : solid;
     }
 
@@ -63,15 +63,15 @@ public class PointedPoleOffsetTests
     {
         static Shape Ring(double r, double z) =>
             ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(0, 0, z), new Direction3D(0, 0, 1)), r)).Value]).Value;
-        Shape solid = Sweeps.Loft([ShapeFactory.At(new Point3D(0, 0, 10)), Ring(1.5, 10.8), Ring(4, 9), Ring(7, 5), Ring(10, 0)],
+        Shape solid = Sweeps.Loft([ShapeFactory.VertexAt(new Point3D(0, 0, 10)), Ring(1.5, 10.8), Ring(4, 9), Ring(7, 5), Ring(10, 0)],
                                   LoftOptions.Default with { MakeSolid = true }).Value.Shape.AllSolids().Single();
         return solid.IntegrateVolume() < 0 ? solid.Reversed() : solid;
     }
 
     // A refusal, never a result: where the case ever builds, its exact figure is checked and the test says to pin it
-    private static void Refused<T>(Result<Built<T>> made, double exact, string what) where T : struct, IShape<T>
+    private static void Refused<T>(Result<ShapeWithHistory<T>> made, double exact, string what) where T : struct, IShape<T>
     {
-        if (made.TryGetValue(out Built<T>? built))
+        if (made.TryGetValue(out ShapeWithHistory<T>? built))
         {
             double volume = built.Shape.AsShape().IntegrateVolume();
             Assert.Fail($"{what} now builds, {volume:R} against the exact {exact:R}: if exact, pin that here; it was refused.");
@@ -133,16 +133,16 @@ public class PointedPoleOffsetTests
         // The rim 0.09 from the apex: the reading at the apex holds only within it, and Init's cut at the axis follows the apex's
         // tangent, so the offset is refused, naming the face and where its point is
         Shape crater = Revolved(0.6, 10.6);
-        Face pointed = crater.AllFaces().First(f => f.AllEdges().Any(e => e.IsDegenerated));
+        Face pointed = crater.AllFaces().First(f => f.AllEdges().Any(e => e.IsDegenerate));
         foreach (var made in new[] { crater.Offset(0.3, Round), crater.Offset(-0.3, Mitred), crater.Reversed().Offset(0.3, Round) })
         {
             Assert.False(made.IsSuccess);
-            Assert.Equal(OffsetOperations.ConeApex, made.Error!.Code);
+            Assert.Equal(OffsetDiagnostics.ConeApex, made.Error!.Code);
             Assert.Contains("comes to a point at (0, 0, 10)", made.Error.Message);
             Assert.Contains(made.Error.Shapes, s => s.IsSame(pointed));
         }
         var thick = crater.AllShells()[0].Thicken(0.3, Round);
-        Assert.Equal(OffsetOperations.ConeApex, thick.Error?.Code);
+        Assert.Equal(OffsetDiagnostics.ConeApex, thick.Error?.Code);
         Assert.StartsWith("The thickened solid couldn't be built", thick.Error!.Message);
     }
 
@@ -159,14 +159,14 @@ public class PointedPoleOffsetTests
         Assert.True(round.IsSuccess, $"{round.Error?.Code} {round.Error?.Message}");
         Assert.Equal(1910.9896250181, round.Value.Shape.IntegrateVolume(), 1e-7 * 1910);
         var far = crater.Offset(1, Round);
-        Assert.Equal(OffsetOperations.ConeApex, far.Error?.Code);
+        Assert.Equal(OffsetDiagnostics.ConeApex, far.Error?.Code);
         var eroded = crater.Reversed().Offset(0.3, Round);
         Assert.True(eroded.IsSuccess, $"{eroded.Error?.Code} {eroded.Error?.Message}");
         Assert.Equal(-1392.3329068966, eroded.Value.Shape.IntegrateVolume(), 1e-7 * 1392);
         // Mitred: the rim's corner is made by OCCT's extension of the curved face, not along its tangent, so the figure with a
         // straight mitre (1913.9787168161) is close, not exact; it was 1912.5350879109 with faces crossing
         var mitred = crater.Offset(0.3, Mitred);
-        if (mitred.TryGetValue(out Built<Shape>? built))
+        if (mitred.TryGetValue(out ShapeWithHistory<Shape>? built))
         {
             Assert.Equal(1913.9787168161, built.Shape.IntegrateVolume(), 1e-6 * 1913);
         }
@@ -175,7 +175,7 @@ public class PointedPoleOffsetTests
     // Review 4's pointed shapes that aren't of revolution: ruled lofts of a point and an ellipse, or a circle off its axis
     private static Shape Ruled(Point3D apex, Curve3D section)
     {
-        Shape solid = Sweeps.Loft([ShapeFactory.At(apex), ShapeFactory.FromEdges([ShapeFactory.FromCurve(section).Value]).Value],
+        Shape solid = Sweeps.Loft([ShapeFactory.VertexAt(apex), ShapeFactory.FromEdges([ShapeFactory.FromCurve(section).Value]).Value],
                                   LoftOptions.Default with { MakeSolid = true, Ruled = true }).Value.Shape.AllSolids().Single();
         return solid.IntegrateVolume() < 0 ? solid.Reversed() : solid;
     }
@@ -183,12 +183,12 @@ public class PointedPoleOffsetTests
     private static readonly Frame3D Base = new(new Point3D(0, 0, 0), new Direction3D(0, 0, 1));
 
     // Refused before OCCT runs as a point not round enough, naming the face that comes to it
-    private static void NotRound<T>(Result<Built<T>> made, Shape shape, string what) where T : struct, IShape<T>
+    private static void NotRound<T>(Result<ShapeWithHistory<T>> made, Shape shape, string what) where T : struct, IShape<T>
     {
         Assert.False(made.IsSuccess, $"{what} built");
-        Assert.Equal(OffsetOperations.ConeApex, made.Error!.Code);
+        Assert.Equal(OffsetDiagnostics.ConeApex, made.Error!.Code);
         Assert.Contains("isn't round enough for an offset across it", made.Error.Message);
-        Face pointed = shape.AllFaces().First(f => f.AllEdges().Any(e => e.IsDegenerated));
+        Face pointed = shape.AllFaces().First(f => f.AllEdges().Any(e => e.IsDegenerate));
         Assert.Contains(made.Error.Shapes, s => s.IsSame(pointed));
     }
 
@@ -288,7 +288,7 @@ public class PointedPoleOffsetTests
             _ => Place(crater, place),
         };
         var made = shape.Offset(0.3 * k, Round);
-        if (!made.TryGetValue(out Built<Shape>? built))
+        if (!made.TryGetValue(out ShapeWithHistory<Shape>? built))
         {
             Assert.Equal(DiagnosticCode.InvalidResult, made.Error?.Code);
             return;
@@ -296,7 +296,7 @@ public class PointedPoleOffsetTests
         Assert.Equal(1910.9896250181 * k * k * k, built.Shape.IntegrateVolume(), 1e-7 * 1910.99 * k * k * k);
         foreach (Face face in built.Shape.AllFaces())
         {
-            foreach (Edge edge in face.AllEdges().Where(static e => e.IsDegenerated))
+            foreach (Edge edge in face.AllEdges().Where(static e => e.IsDegenerate))
             {
                 Vertex vertex = edge.AllVertices()[0];
                 var surface = face.ToSurface();
@@ -305,8 +305,8 @@ public class PointedPoleOffsetTests
                 // The iso along the face's edge where it was cut: whichever of its four edges' isos lies nearest the vertex
                 foreach (var iso in new Func<double, Point3D>[]
                          {
-                             t => surface.Evaluate(u.Min, v.Min + t * (v.Max - v.Min)), t => surface.Evaluate(u.Max, v.Min + t * (v.Max - v.Min)),
-                             t => surface.Evaluate(u.Min + t * (u.Max - u.Min), v.Min), t => surface.Evaluate(u.Min + t * (u.Max - u.Min), v.Max),
+                             t => surface.Evaluate(u.Minimum, v.Minimum + t * (v.Maximum - v.Minimum)), t => surface.Evaluate(u.Maximum, v.Minimum + t * (v.Maximum - v.Minimum)),
+                             t => surface.Evaluate(u.Minimum + t * (u.Maximum - u.Minimum), v.Minimum), t => surface.Evaluate(u.Minimum + t * (u.Maximum - u.Minimum), v.Maximum),
                          })
                 {
                     reach = Math.Min(reach, Enumerable.Range(0, 65).Max(i => iso(i / 64.0).DistanceTo(vertex.Point)));
@@ -327,11 +327,11 @@ public class PointedPoleOffsetTests
         // approximation to 1e-4, and its faces were found crossing (review 1's SHOULD 5)
         static Shape Ring(double r, double z) =>
             ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(0, 0, z), new Direction3D(0, 0, 1)), r)).Value]).Value;
-        Shape loft = Sweeps.Loft([ShapeFactory.At(new Point3D(0, 0, 10)), Ring(0.5, 8.5), Ring(6, 6.5), Ring(8.5, 3), Ring(10, 0)],
+        Shape loft = Sweeps.Loft([ShapeFactory.VertexAt(new Point3D(0, 0, 10)), Ring(0.5, 8.5), Ring(6, 6.5), Ring(8.5, 3), Ring(10, 0)],
                                  LoftOptions.Default with { MakeSolid = true }).Value.Shape.AllSolids().Single();
         loft = loft.IntegrateVolume() < 0 ? loft.Reversed() : loft;
         var mitred = loft.Offset(0.3, Mitred);
-        Assert.Equal(OffsetOperations.MitreNotStraight, mitred.Error?.Code);
-        Assert.Equal(OffsetOperations.MitreNotStraight, loft.AllShells()[0].Thicken(0.3, Mitred).Error?.Code);
+        Assert.Equal(OffsetDiagnostics.MiterNotStraight, mitred.Error?.Code);
+        Assert.Equal(OffsetDiagnostics.MiterNotStraight, loft.AllShells()[0].Thicken(0.3, Mitred).Error?.Code);
     }
 }

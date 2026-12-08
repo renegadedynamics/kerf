@@ -7,9 +7,6 @@ namespace Kerf.Modeling;
 /// </summary>
 internal static class Extras
 {
-    // A BRep reader's failure, as Kerf.Exchange reports one
-    private static readonly DiagnosticCode Malformed = new("exchange.malformed");
-
     /// <summary>
     /// Whether the edge's own 3D curve, unplaced, lies in a plane normal to <paramref name="normal"/>
     /// (<c>ShapeAnalysis_Curve::IsPlanar</c> on the edge's curve), or null if it has none.
@@ -49,5 +46,5 @@ internal static class Extras
     }
 
     private static Result<Shape> Refused(string message) =>
-        Result<Shape>.Failure(Diagnostic.Error(Malformed, message));
+        Result<Shape>.Failure(Diagnostic.Error(ExchangeDiagnostics.Malformed, message));
 }

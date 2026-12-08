@@ -45,8 +45,94 @@ internal static class EdgeGaps
             return double.PositiveInfinity;
         }
 
-        // A plane's projection of the curve, made for the call, is measured and not kept
-        return stored ? Apart(edge, pcurve, surface, placed, first, last) : Measure(edge, pcurve, first, last, surface, placed);
+        // A plane's projection of the curve is made for the call, so its gap is kept by what the projection is made from
+        return stored ? Apart(edge, pcurve, surface, placed, first, last) : OnPlane(edge, pcurve, surface, placed, first, last);
+    }
+
+    // The proved gap of an edge's projection on a plane (decision 7801), kept with the edge by everything the projection
+    // and the proof read. The projection (Tool.CurveOnPlane) is a function of the edge's 3D curve, its range and placement,
+    // the plane and the plane's placement, and the proof (Measure) of those and the projection, each worked the same way
+    // every time; so with the curve and the surface frozen (they never change again) and the placements the same by their
+    // datums (Placement.IsEqual, so their chains and transformations match), the figure is the same, bit for bit. Not kept
+    // for a curve or a surface that isn't frozen
+    private static double OnPlane(in Edge edge, Curve2D pcurve, Surface surface, in Placement placed, double first, double last)
+    {
+        if (edge.TShape() is not { } tShape || !surface.IsFrozen || Tool.Curve(edge, out Placement located, out _, out _) is not { IsFrozen: true } curve)
+        {
+            s_planeProofs++;
+            return Measure(edge, pcurve, first, last, surface, placed);
+        }
+
+        PlaneGaps kept = PlaneCache.GetValue(tShape, static _ => new PlaneGaps());
+        if (kept.Find(curve, located, surface, placed, first, last) is { } known)
+        {
+            return known;
+        }
+
+        s_planeProofs++;
+        double gap = Measure(edge, pcurve, first, last, surface, placed);
+        kept.Add(curve, located, surface, placed, first, last, gap);
+        return gap;
+    }
+
+    // Each edge's proved gaps on planes, as OnPlane keys them, held as ApartCache's are: weak keys, and values of the edge's
+    // own curve, the planes it lies on and their placements' datums, which keep nothing else alive. Threads: an edge's list
+    // is of nodes that never change, read and published with Volatile; two threads adding at once can lose one, which is
+    // only a gap proved again
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, PlaneGaps> PlaneCache = new();
+
+    /// <summary>Whether an edge's proved gaps on planes are kept (for the tests).</summary>
+    internal static bool KeepsOnPlane(in Edge edge) => PlaneCache.TryGetValue(edge.TShape()!, out PlaneGaps? kept) && kept.First is not null;
+
+    // The proofs of gaps on planes run on this thread (for the tests)
+    [ThreadStatic]
+    internal static int s_planeProofs;
+
+    private sealed class PlaneGaps
+    {
+        // At most this many planes and placements of one edge: an edge lies on two faces, and a part moved about has new
+        // placements at every move; past it a gap is proved each time, as before
+        private const int Most = 8;
+
+        private Node? _first;
+
+        public Node? First => Volatile.Read(ref _first);
+
+        public double? Find(Curve3D curve, in Placement located, Surface surface, in Placement placed, double first, double last)
+        {
+            for (Node? node = First; node is not null; node = node.Next)
+            {
+                if (ReferenceEquals(node.Curve, curve) && ReferenceEquals(node.Surface, surface) && node.First.Equals(first)
+                    && node.Last.Equals(last) && node.Located.IsEqual(located) && node.Placed.IsEqual(placed))
+                {
+                    return node.Gap;
+                }
+            }
+
+            return null;
+        }
+
+        public void Add(Curve3D curve, in Placement located, Surface surface, in Placement placed, double first, double last, double gap)
+        {
+            Node? head = First;
+            if ((head?.Count ?? 0) < Most)
+            {
+                Volatile.Write(ref _first, new Node(curve, located, surface, placed, first, last, gap, head));
+            }
+        }
+
+        public sealed class Node(Curve3D curve, Placement located, Surface surface, Placement placed, double first, double last, double gap, Node? next)
+        {
+            public readonly Curve3D Curve = curve;
+            public readonly Placement Located = located;
+            public readonly Surface Surface = surface;
+            public readonly Placement Placed = placed;
+            public readonly double First = first;
+            public readonly double Last = last;
+            public readonly double Gap = gap;
+            public readonly Node? Next = next;
+            public readonly int Count = (next?.Count ?? 0) + 1;
+        }
     }
 
     // Each edge's proved distances from its surfaces, by pcurve and surface, worked out once for the edge (its TShape: a
@@ -91,7 +177,7 @@ internal static class EdgeGaps
     }
 
     // W's largest length over the pcurve's range, proved as Apart says; infinity where it can't be
-    private static double Measure(Edge edge, Curve2D pcurve, double first, double last, Surface surface, Placement placed)
+    internal static double Measure(Edge edge, Curve2D pcurve, double first, double last, Surface surface, Placement placed)
     {
         if (Tool.Curve(edge, out Placement cl, out double cf, out double clast) is not { } curve || Math.Abs(cf - first) > 1e-9 * (1 + Math.Abs(first))
             || Math.Abs(clast - last) > 1e-9 * (1 + Math.Abs(last)) || !(last > first))
@@ -137,8 +223,8 @@ internal static class EdgeGaps
             // (R + v sin α)(cos u X + sin u Y) + v cos α Z: S_u and S_uu as long as the radius there, no more than at the
             // pcurve's furthest v; S_v of unit length, S_uv of |sin α|, S_vv nothing
             ConicalSurface co when FurthestV(pc, first, last) is var v && double.IsFinite(v)
-                => (Math.Abs(co.RefRadius) + v * Math.Abs(Math.Sin(co.SemiAngle)), 1.0,
-                    Math.Abs(co.RefRadius) + v * Math.Abs(Math.Sin(co.SemiAngle)), Math.Abs(Math.Sin(co.SemiAngle)), 0.0),
+                => (Math.Abs(co.ReferenceRadius) + v * Math.Abs(Math.Sin(co.SemiAngle)), 1.0,
+                    Math.Abs(co.ReferenceRadius) + v * Math.Abs(Math.Sin(co.SemiAngle)), Math.Abs(Math.Sin(co.SemiAngle)), 0.0),
             _ => (double.NaN, double.NaN, double.NaN, double.NaN, double.NaN),
         };
         if (!double.IsFinite(su + sv + suu + suv + svv) || Pieces(c3) is not var (breaks3, bounds3) || Pieces(pc) is not var (breaks2, bounds2)
@@ -185,7 +271,7 @@ internal static class EdgeGaps
             plan[i] = (a, b, (int)steps, m);
         }
 
-        Transform3D tc = cl.Transformation, ts = placed.Transformation;
+        Transform3D tc = cl.Transform, ts = placed.Transform;
         double most = 0, scale = 1, slack = 0;
         foreach (var (a, b, n, m) in plan)
         {
@@ -255,7 +341,7 @@ internal static class EdgeGaps
                     b.SetNotPeriodic();
                 }
 
-                return Spans([.. b.Poles.Select(p => new[] { p.X, p.Y, p.Z })], b.KnotSequence, b.Degree, false);
+                return Spans([.. b.ControlPoints.Select(p => new[] { p.X, p.Y, p.Z })], b.KnotSequence, b.Degree, false);
             default:
                 return null;
         }
@@ -277,7 +363,7 @@ internal static class EdgeGaps
                     b.SetNotPeriodic();
                 }
 
-                return Spans([.. b.Poles.Select(p => new[] { p.X, p.Y })], b.KnotSequence, b.Degree, true);
+                return Spans([.. b.ControlPoints.Select(p => new[] { p.X, p.Y })], b.KnotSequence, b.Degree, true);
             default:
                 return null;
         }
@@ -363,8 +449,8 @@ internal static class EdgeGaps
     private static double FurthestV(Curve2D pcurve, double first, double last) => pcurve switch
     {
         LineCurve2D line => Math.Max(Math.Abs(line.Value(first).Y), Math.Abs(line.Value(last).Y)),
-        CircleCurve2D circle => Math.Abs(circle.Location.Y) + circle.Radius,
-        BSplineCurve2D b => b.Poles.Max(p => Math.Abs(p.Y)),
+        CircleCurve2D circle => Math.Abs(circle.Origin.Y) + circle.Radius,
+        BSplineCurve2D b => b.ControlPoints.Max(p => Math.Abs(p.Y)),
         _ => double.PositiveInfinity,
     };
 
@@ -373,7 +459,7 @@ internal static class EdgeGaps
     private static (double Lo, double Hi) URange(Curve2D pcurve, double first, double last) => pcurve switch
     {
         LineCurve2D line => (Math.Min(line.Value(first).X, line.Value(last).X), Math.Max(line.Value(first).X, line.Value(last).X)),
-        CircleCurve2D circle => (circle.Location.X - circle.Radius, circle.Location.X + circle.Radius),
+        CircleCurve2D circle => (circle.Origin.X - circle.Radius, circle.Origin.X + circle.Radius),
         BSplineCurve2D b => SpanHull(b, first, last),
         _ => (double.NegativeInfinity, double.PositiveInfinity),
     };
@@ -385,11 +471,11 @@ internal static class EdgeGaps
     {
         if (b.IsPeriodic)
         {
-            return (b.Poles.Min(p => p.X), b.Poles.Max(p => p.X));
+            return (b.ControlPoints.Min(p => p.X), b.ControlPoints.Max(p => p.X));
         }
 
         IReadOnlyList<double> flat = b.KnotSequence;
-        IReadOnlyList<Point2D> poles = b.Poles;
+        IReadOnlyList<Point2D> poles = b.ControlPoints;
         int p = b.Degree, n = poles.Count;
         double lo = double.PositiveInfinity, hi = double.NegativeInfinity;
         for (int k = p; k < n; k++)
@@ -445,7 +531,7 @@ internal static class EdgeGaps
     // Bounds on a non-rational B-spline surface's derivatives, from its poles' differences along u, along v and both
     private static (double U, double V, double UU, double UV, double VV) SurfaceDerivatives(BSplineSurface b)
     {
-        Grid<Point3D> g = b.Poles;
+        Grid<Point3D> g = b.ControlPoints;
         IReadOnlyList<double> fu = b.UKnotSequence, fv = b.VKnotSequence;
         int nu = g.RowCount, nv = g.ColumnCount, p = b.UDegree, q = b.VDegree;
         List<double[]> Row(int j) => [.. Enumerable.Range(0, nu).Select(i => new[] { g[i, j].X, g[i, j].Y, g[i, j].Z })];

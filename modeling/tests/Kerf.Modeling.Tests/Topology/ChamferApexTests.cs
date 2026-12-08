@@ -19,7 +19,7 @@ public class ChamferApexTests
     {
         Point3D[] points = [new(-5, -5, 0), new(5, -5, 0), new(5, 5, 0), new(-5, 5, 0), new(0, 0, 6)];
         int[][] faces = [[0, 3, 2, 1], [0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]];
-        var polygons = faces.Select(f => (new Plane3D(points[f[0]], new Direction3D(new Vector3D(points[f[0]], points[f[1]]).Crossed(new Vector3D(points[f[0]], points[f[2]])))), f));
+        var polygons = faces.Select(f => (new Plane3D(points[f[0]], new Direction3D(new Vector3D(points[f[0]], points[f[1]]).Cross(new Vector3D(points[f[0]], points[f[2]])))), f));
         Kerf.Topology.Shape solid = Kerf.Topology.Solid.FromShells([Kerf.Topology.Shell.FromPolygons(points, polygons).Value]).Value;
         return new Part(solid);
     }
@@ -37,7 +37,7 @@ public class ChamferApexTests
             Assert.Equal(volume, made.Value.Volume, 1e-6);
             Assert.Equal(faces, made.Value.Faces().Count);
         }
-        Assert.Equal(limit, part.MaxChamfer(own).Value, 1e-9);
+        Assert.Equal(limit, part.FindMaximumChamferDistance(own).Value, 1e-9);
         Result<Part> past = Chamfer(part, own, limit + 0.01);
         Assert.True(past.IsFailure);
         Assert.False(past.TryGetInvalid(out _));
@@ -91,7 +91,7 @@ public class ChamferApexTests
         Part hex = Extrude(new RegularPolygon(5, 6), 8).Value;
         ShapeList<Edge> top = TopLoop(hex);
         double apothem = 2.5 * Math.Sqrt(3), area = 37.5 * Math.Sqrt(3);
-        Assert.Equal(4.330127019, hex.AsShape().ChamferLimit(top));
+        Assert.Equal(4.330127019, hex.Shape.ChamferDistanceBound(top)?.Value);
         AtAndAbout(hex, top, 4.330127019, area * (8 - apothem) + area * apothem / 3, 13);
         Assert.Equal("The chamfer with a length of 6 is too large for these 6 edges: the most that fits is 4.330127019, where its edge on a face beside "
                      + "them closes to a point.", Chamfer(hex, top, 6).Error!.Message);
@@ -156,7 +156,7 @@ public class ChamferApexTests
         // its two top edges tie as the pivot, and either way the fill is the triangle of the points where the contacts meet
         Part pyramid = Pyramid();
         CarriesOn(pyramid, pyramid.Edges().Where(e => e.Vertices().Any(v => Math.Abs(v.X - 5) < 1e-9 && Math.Abs(v.Y - 5) < 1e-9 && Math.Abs(v.Z) < 1e-9)), 4.05230065, 7);
-        Part tapered = Extrude(new Rectangle(12, 10), 6, new Kerf.Modeling.Operations.ExtrudeOptions { Taper = Math.Atan(2.0 / 6) * 180 / Math.PI }).Value;
+        Part tapered = Extrude(new Rectangle(12, 10), 6, new ModelExtrudeOptions { Taper = Math.Atan(2.0 / 6) * 180 / Math.PI }).Value;
         CarriesOn(tapered, AtCorner(tapered), 6, 9);
         CarriesOn(tapered, tapered.Edges(), 3, 25);
     }

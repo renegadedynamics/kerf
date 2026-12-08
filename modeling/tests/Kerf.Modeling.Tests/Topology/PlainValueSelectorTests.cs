@@ -15,13 +15,13 @@ public class PlainValueSelectorTests
     private static readonly Part Holed = new Box(20, 10, 4) - new Cylinder(2, 10);
 
     private static readonly Shape Part =
-        Ops.Fillet(Holed, Holed.Edges().GroupBy(Axis.Z).Last().Where(GeomType.Line), 1).Value;
+        Ops.Fillet(Holed, Holed.Edges().GroupBy(Axis.Z).Last().Where(GeometryKind.Line), 1).Value;
 
     [Theory]
-    [InlineData(GeomType.Line)]
-    [InlineData(GeomType.Circle)]
-    [InlineData(GeomType.Ellipse)]
-    public void FilterByAGeomType(GeomType type)
+    [InlineData(GeometryKind.Line)]
+    [InlineData(GeometryKind.Circle)]
+    [InlineData(GeometryKind.Ellipse)]
+    public void FilterByAGeomType(GeometryKind type)
     {
         var edges = Part.Edges();
         Assert.Equal(edges.Where(e => e.GeomType == type).ToShapeList(), edges.Where(type));
@@ -46,10 +46,10 @@ public class PlainValueSelectorTests
     public void FilterByValueOfAnEnum()
     {
         var edges = Part.Edges();
-        var circles = edges.Where(GeomType.Circle);
-        Assert.Equal(circles, edges.WithValue(o => o.GeomType, GeomType.Circle));
-        Assert.Equal(edges.WithValue(o => o.GeomType, GeomType.Line), edges.Where(GeomType.Line));
-        Assert.Equal(edges.WithoutValue(o => o.GeomType, GeomType.Circle), edges.WhereNot(GeomType.Circle));
+        var circles = edges.Where(GeometryKind.Circle);
+        Assert.Equal(circles, edges.WithValue(o => o.GeomType, GeometryKind.Circle));
+        Assert.Equal(edges.WithValue(o => o.GeomType, GeometryKind.Line), edges.Where(GeometryKind.Line));
+        Assert.Equal(edges.WithoutValue(o => o.GeomType, GeometryKind.Circle), edges.WhereNot(GeometryKind.Circle));
         // A number, within the tolerance
         var radius2 = circles.WithValue(o => o.Radius, 2.0);
         Assert.NotEmpty(radius2);
@@ -63,8 +63,8 @@ public class PlainValueSelectorTests
         // A plane has no radius: never matched, so kept by WithoutValue
         var faces = Part.Faces();
         var cylinders = faces.WithValue(ShapeKey.Radius, 2.0);
-        Assert.All(cylinders, f => Assert.Equal(GeomType.Cylinder, f.GeomType));
-        Assert.Contains(faces.WithoutValue(ShapeKey.Radius, 2.0), f => f.GeomType == GeomType.Plane);
+        Assert.All(cylinders, f => Assert.Equal(GeometryKind.Cylinder, f.GeomType));
+        Assert.Contains(faces.WithoutValue(ShapeKey.Radius, 2.0), f => f.GeomType == GeometryKind.Plane);
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public class PlainValueSelectorTests
         // Not a number: grouped as it is
         var byType = faces.GroupByValue(f => f.GeomType);
         Assert.Equal(faces.Select(f => f.GeomType).Distinct().Count(), byType.Count);
-        Assert.Equal(faces.Where(GeomType.Plane).ToList(), byType.Group(GeomType.Plane).ToList());
+        Assert.Equal(faces.Where(GeometryKind.Plane).ToList(), byType.Group(GeometryKind.Plane).ToList());
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public class PlainValueSelectorTests
         // A mixed list: each shape's own class answers
         var mixed = new ShapeList<Shape>([.. Part.Faces().Take(2), .. Part.Edges().Take(2)]);
         Assert.Equal(4, mixed.OrderBy(ShapeKey.Area).Count);
-        Assert.Equal(mixed.Where(s => s.GeomType == GeomType.Line).ToList(), mixed.WithValue(s => s.GeomType, GeomType.Line).ToList());
+        Assert.Equal(mixed.Where(s => s.GeomType == GeometryKind.Line).ToList(), mixed.WithValue(s => s.GeomType, GeometryKind.Line).ToList());
     }
 
     [Fact]

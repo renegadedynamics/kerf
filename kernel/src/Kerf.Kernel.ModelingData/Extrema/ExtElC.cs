@@ -121,7 +121,7 @@ internal class ExtElC
 
         if (_isPar)
         {
-            _sqDist[0] = c2.SquareDistanceTo(c1.Location);
+            _sqDist[0] = c2.DistanceSquaredTo(c1.Origin);
             _nbExt = 1;
             _done = true;
             return;
@@ -130,7 +130,7 @@ internal class ExtElC
         // Here myIsPar == false;
 
         Point3D p1 = global::Kerf.Engine.Geometry.ElCLib.Value(u1, c1), p2 = global::Kerf.Engine.Geometry.ElCLib.Value(u2, c2);
-        _sqDist[_nbExt] = p1.SquareDistanceTo(p2);
+        _sqDist[_nbExt] = p1.DistanceSquaredTo(p2);
         _point[2 * _nbExt] = new POnCurv(u1, p1);
         _point[2 * _nbExt + 1] = new POnCurv(u2, p2);
         _nbExt = 1;
@@ -144,7 +144,7 @@ internal class ExtElC
     /// </summary>
     internal static bool LinesAreParallel(in Line3D c1, in Line3D c2, out double u1, out double u2)
     {
-        Direction3D d1 = c1.Position.Direction, d2 = c2.Position.Direction;
+        Direction3D d1 = c1.Axis.Direction, d2 = c2.Axis.Direction;
         double cosA = d1.Dot(d2);
         double sqSinA = 1.0 - cosA * cosA;
         u1 = 0.0;
@@ -154,7 +154,7 @@ internal class ExtElC
             return true;
         }
 
-        Xyz l1L2 = c2.Location.XYZ() - c1.Location.XYZ();
+        Xyz l1L2 = c2.Origin.XYZ() - c1.Origin.XYZ();
         double d1L = d1.XYZ().Dot(l1L2), d2L = d2.XYZ().Dot(l1L2);
         u1 = (d1L - cosA * d2L) / sqSinA;
         u2 = (cosA * d1L - d2L) / sqSinA;
@@ -177,11 +177,11 @@ internal class ExtElC
         // Therefore, we are looking for extremas and
         // intersections in 2D-space.
 
-        Xyz cLoc = circ.Location.XYZ();
-        Xyz dCx = circ.Position.XDirection.XYZ(),
-               dCy = circ.Position.YDirection.XYZ();
+        Xyz cLoc = circ.Origin.XYZ();
+        Xyz dCx = circ.Frame.XDirection.XYZ(),
+               dCy = circ.Frame.YDirection.XYZ();
 
-        Xyz lLoc = lin.Location.XYZ();
+        Xyz lLoc = lin.Origin.XYZ();
         Xyz lDir = lin.Direction.XYZ();
 
         Xyz vecCL = lLoc - cLoc;
@@ -231,10 +231,10 @@ internal class ExtElC
                 circPar = inters.Point(delta).ParamOnSecond();
             }
 
-            Point3D pOnL = global::Kerf.Engine.Geometry.ElCLib.LineValue(linPar, lin.Position),
-                   pOnC = global::Kerf.Engine.Geometry.ElCLib.CircleValue(circPar, circ.Position, circ.Radius);
+            Point3D pOnL = global::Kerf.Engine.Geometry.ElCLib.LineValue(linPar, lin.Axis),
+                   pOnC = global::Kerf.Engine.Geometry.ElCLib.CircleValue(circPar, circ.Frame, circ.Radius);
 
-            _sqDist[_nbExt] = pOnL.SquareDistanceTo(pOnC);
+            _sqDist[_nbExt] = pOnL.DistanceSquaredTo(pOnC);
             _point[2 * _nbExt].SetValues(linPar, pOnL);
             _point[2 * _nbExt + 1].SetValues(circPar, pOnC);
             _nbExt++;
@@ -310,8 +310,8 @@ internal class ExtElC
         d.Coord(out dx, out dy, out dz);
         //
         // Calculate V in the reference frame of the circle:
-        Point3D o1 = c1.Location;
-        Point3D o2 = c2.Location;
+        Point3D o1 = c1.Origin;
+        Point3D o2 = c2.Origin;
         Vector3D o2O1 = new(o2, o1);
         //
         tolRO2O1 = Constants.Resolution();
@@ -388,7 +388,7 @@ internal class ExtElC
             p2 = global::Kerf.Engine.Geometry.ElCLib.Value(u2, c2);
             u1 = (new Vector3D(o1, p2)).Dot(new Vector3D(d1));
             p1 = global::Kerf.Engine.Geometry.ElCLib.Value(u1, c1);
-            _sqDist[_nbExt] = p1.SquareDistanceTo(p2);
+            _sqDist[_nbExt] = p1.DistanceSquaredTo(p2);
             _point[2 * _nbExt].SetValues(u1, p1);
             _point[2 * _nbExt + 1].SetValues(u2, p2);
             _nbExt++;
@@ -451,8 +451,8 @@ internal class ExtElC
         d = d.WithCoord(dx, dy, dz);
 
         // Calculate V ...
-        Point3D o1 = c1.Location;
-        Point3D o2 = c2.Location;
+        Point3D o1 = c1.Origin;
+        Point3D o2 = c2.Origin;
         Vector3D o2O1 = new(o2, o1);
         o2O1 = o2O1.WithCoord(o2O1.Dot(new Vector3D(x2)), o2O1.Dot(new Vector3D(y2)), o2O1.Dot(new Vector3D(z2)));
         Xyz vxyz = (d.XYZ() * (o2O1.Dot(new Vector3D(d)))) - o2O1.XYZ();
@@ -500,8 +500,8 @@ internal class ExtElC
         if (sol.InfiniteRoots())
         {
             _isPar = true;
-            Point3D p = global::Kerf.Engine.Geometry.ElCLib.EllipseValue(0.0, c2.Position, c2.MajorRadius, c2.MinorRadius);
-            _sqDist[0] = c1.SquareDistanceTo(p);
+            Point3D p = global::Kerf.Engine.Geometry.ElCLib.EllipseValue(0.0, c2.Frame, c2.MajorRadius, c2.MinorRadius);
+            _sqDist[0] = c1.DistanceSquaredTo(p);
             _nbExt = 1;
             _done = true;
             return;
@@ -517,7 +517,7 @@ internal class ExtElC
             p2 = global::Kerf.Engine.Geometry.ElCLib.Value(u2, c2);
             u1 = (new Vector3D(o1, p2)).Dot(new Vector3D(d1));
             p1 = global::Kerf.Engine.Geometry.ElCLib.Value(u1, c1);
-            _sqDist[_nbExt] = p1.SquareDistanceTo(p2);
+            _sqDist[_nbExt] = p1.DistanceSquaredTo(p2);
             _point[2 * _nbExt] = new POnCurv(u1, p1);
             _point[2 * _nbExt + 1] = new POnCurv(u2, p2);
             _nbExt++;
@@ -583,8 +583,8 @@ internal class ExtElC
         d = d.WithCoord(dx, dy, dz);
 
         // Calculate V ...
-        Point3D o1 = c1.Location;
-        Point3D o2 = c2.Location;
+        Point3D o1 = c1.Origin;
+        Point3D o2 = c2.Origin;
         Vector3D o2O1 = new(o2, o1);
         o2O1 = o2O1.WithCoord(o2O1.Dot(new Vector3D(x2)), o2O1.Dot(new Vector3D(y2)), o2O1.Dot(new Vector3D(z2)));
         Xyz vxyz = (d.XYZ() * (o2O1.Dot(new Vector3D(d)))) - o2O1.XYZ();
@@ -620,7 +620,7 @@ internal class ExtElC
                 p2 = global::Kerf.Engine.Geometry.ElCLib.Value(u2, c2);
                 u1 = (new Vector3D(o1, p2)).Dot(new Vector3D(d1));
                 p1 = global::Kerf.Engine.Geometry.ElCLib.Value(u1, c1);
-                _sqDist[_nbExt] = p1.SquareDistanceTo(p2);
+                _sqDist[_nbExt] = p1.DistanceSquaredTo(p2);
                 _point[2 * _nbExt] = new POnCurv(u1, p1);
                 _point[2 * _nbExt + 1] = new POnCurv(u2, p2);
                 _nbExt++;
@@ -684,14 +684,14 @@ internal class ExtElC
         d = d.WithCoord(dx, dy, dz);
 
         // Calculate V ...
-        Point3D o1 = c1.Location;
-        Point3D o2 = c2.Location;
+        Point3D o1 = c1.Origin;
+        Point3D o2 = c2.Origin;
         Vector3D o2O1 = new(o2, o1);
         o2O1 = o2O1.WithCoord(o2O1.Dot(new Vector3D(x2)), o2O1.Dot(new Vector3D(y2)), o2O1.Dot(new Vector3D(z2)));
         Xyz vxyz = (d.XYZ() * (o2O1.Dot(new Vector3D(d)))) - o2O1.XYZ();
 
         // Calculate coefficients of the equation by y
-        double p = c2.Parameter;
+        double p = c2.SemiLatusRectum;
         double a1 = (1 - dx * dx) / (2.0 * p * p);
         double a2 = (-3.0 * dx * dy / (2.0 * p));
         double a3 = (1 - dy * dy + vxyz.X() / p);
@@ -713,7 +713,7 @@ internal class ExtElC
             p2 = global::Kerf.Engine.Geometry.ElCLib.Value(u2, c2);
             u1 = (new Vector3D(o1, p2)).Dot(new Vector3D(d1));
             p1 = global::Kerf.Engine.Geometry.ElCLib.Value(u1, c1);
-            _sqDist[_nbExt] = p1.SquareDistanceTo(p2);
+            _sqDist[_nbExt] = p1.DistanceSquaredTo(p2);
             _point[2 * _nbExt] = new POnCurv(u1, p1);
             _point[2 * _nbExt + 1] = new POnCurv(u2, p2);
             _nbExt++;
@@ -744,14 +744,14 @@ internal class ExtElC
         tolD = global::Kerf.Engine.Foundation.Precision.Confusion();
         tolD2 = tolD * tolD;
         //
-        pc1 = c1.Location;
+        pc1 = c1.Origin;
         dc1 = c1.Axis.Direction;
 
-        pc2 = c2.Location;
+        pc2 = c2.Origin;
         dc2 = c2.Axis.Direction;
         Plane3D plc1 = new(pc1, dc1);
         //
-        d2 = plc1.SquareDistanceTo(pc2);
+        d2 = plc1.DistanceSquaredTo(pc2);
         bIsSamePlane = dc1.IsParallel(dc2, tolA) && d2 < tolD2;
         if (!bIsSamePlane)
         {
@@ -761,7 +761,7 @@ internal class ExtElC
         // Here, both circles are in the same plane.
 
         //
-        aDC2 = pc1.SquareDistanceTo(pc2);
+        aDC2 = pc1.DistanceSquaredTo(pc2);
         bIsSameAxe = aDC2 < tolD2;
         //
         if (bIsSameAxe)
@@ -800,8 +800,8 @@ internal class ExtElC
         r1 = aC1.Radius; // max radius
         r2 = aC2.Radius; // min radius
         //
-        pc1 = aC1.Location;
-        pc2 = aC2.Location;
+        pc1 = aC1.Origin;
+        pc2 = aC2.Origin;
         //
         d12 = pc1.DistanceTo(pc2);
         Vector3D vec12 = new(pc1, pc2);
@@ -823,21 +823,21 @@ internal class ExtElC
         // P11, P21
         _point[j1].SetValues(t11, p11);
         _point[j2].SetValues(t21, p21);
-        _sqDist[0] = p11.SquareDistanceTo(p21);
+        _sqDist[0] = p11.DistanceSquaredTo(p21);
         // P11, P22
         _point[2 * 1 + j1].SetValues(t11, p11);
         _point[2 * 1 + j2].SetValues(t22, p22);
-        _sqDist[1] = p11.SquareDistanceTo(p22);
+        _sqDist[1] = p11.DistanceSquaredTo(p22);
         //
         // P12, P21
         _point[2 * 2 + j1].SetValues(t12, p12);
         _point[2 * 2 + j2].SetValues(t21, p21);
-        _sqDist[2] = p12.SquareDistanceTo(p21);
+        _sqDist[2] = p12.DistanceSquaredTo(p21);
         //
         // P12, P22
         _point[2 * 3 + j1].SetValues(t12, p12);
         _point[2 * 3 + j2].SetValues(t22, p22);
-        _sqDist[3] = p12.SquareDistanceTo(p22);
+        _sqDist[3] = p12.DistanceSquaredTo(p22);
         //
         // 2. Check for intersections
         bOut = d12 > (r1 + r2 + tolD);
@@ -863,7 +863,7 @@ internal class ExtElC
             pl1 = new Point3D(pt.XYZ() + beta * dLt.XYZ());
             pl2 = new Point3D(pt.XYZ() - beta * dLt.XYZ());
             //
-            dist2 = pl1.SquareDistanceTo(pl2);
+            dist2 = pl1.DistanceSquaredTo(pl2);
             bNbExt6 = dist2 > tolD2;
             //
             _nbExt = 5; // just in case. see pkv/900/L4 for details

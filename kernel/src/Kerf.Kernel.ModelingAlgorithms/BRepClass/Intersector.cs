@@ -39,7 +39,7 @@ internal class Intersector : IntConicCurveOfGInter, IIntersector<ClassifierEdge>
                                           double tol)
     {
         double tolV3D1, tolV3D2;
-        if (v1.IsNull)
+        if (v1.IsDefault)
         {
             tolV3D1 = 0.0;
         }
@@ -48,7 +48,7 @@ internal class Intersector : IntConicCurveOfGInter, IIntersector<ClassifierEdge>
             tolV3D1 = Tool.Tolerance(v1);
         }
 
-        if (v2.IsNull)
+        if (v2.IsDefault)
         {
             tolV3D2 = 0.0;
         }
@@ -79,7 +79,7 @@ internal class Intersector : IntConicCurveOfGInter, IIntersector<ClassifierEdge>
         }
         else
         {
-            Point2D pntF = l.Location;
+            Point2D pntF = l.Origin;
             Point2D pntL = global::Kerf.Engine.Geometry.ElCLib.Value(p, l);
             statusInter = box.IsOut(pntF, pntL);
         }
@@ -95,7 +95,7 @@ internal class Intersector : IntConicCurveOfGInter, IIntersector<ClassifierEdge>
                                 double fin,
                                 double deb)
     {
-        var extPC2d = new ExtPC2d(l.Location, cur);
+        var extPC2d = new ExtPC2d(l.Origin, cur);
         double minDist = RealLast();
         int minInd = 0;
         if (extPC2d.IsDone)
@@ -162,7 +162,7 @@ internal class Intersector : IntConicCurveOfGInter, IIntersector<ClassifierEdge>
                                   ref Point2D pdeb,
                                   ref Point2D pfin)
     {
-        if (e.Edge().IsNull || e.Face().IsNull)
+        if (e.Edge().IsDefault || e.Face().IsDefault)
         {
             return;
         }
@@ -173,12 +173,12 @@ internal class Intersector : IntConicCurveOfGInter, IIntersector<ClassifierEdge>
         Curve2D? skipC2D;
 
         vl = Exploration.LastVertex(e.Edge(), true);
-        if (vl.IsNull)
+        if (vl.IsDefault)
         {
             return;
         }
 
-        if (!(Tool.Tolerance(vl) > maxTol) || e.NextEdge().IsNull)
+        if (!(Tool.Tolerance(vl) > maxTol) || e.NextEdge().IsDefault)
         {
             return;
         }
@@ -308,7 +308,7 @@ internal class Intersector : IntConicCurveOfGInter, IIntersector<ClassifierEdge>
         {
             Add2dCurve.Add(c2D, deb, fin, 0.0, ref bond);
             bond.SetGap(tolZ);
-            pntF = l.Location;
+            pntF = l.Origin;
         }
 
         //
@@ -362,7 +362,7 @@ internal class Intersector : IntConicCurveOfGInter, IIntersector<ClassifierEdge>
         //
         if (p != RealLast())
         {
-            dl.SetValues(l.Location,
+            dl.SetValues(l.Origin,
                          0.0,
                          global::Kerf.Engine.Foundation.Precision.PConfusion(),
                          global::Kerf.Engine.Geometry.ElCLib.Value(p, l),
@@ -371,7 +371,7 @@ internal class Intersector : IntConicCurveOfGInter, IIntersector<ClassifierEdge>
         }
         else
         {
-            dl.SetValues(l.Location, 0.0, global::Kerf.Engine.Foundation.Precision.PConfusion(), true);
+            dl.SetValues(l.Origin, 0.0, global::Kerf.Engine.Foundation.Precision.PConfusion(), true);
         }
 
         var de = new TwoDDomain(pdeb, deb, toldeb, pfin, fin, tolfin);
@@ -502,7 +502,7 @@ internal class Intersector : IntConicCurveOfGInter, IIntersector<ClassifierEdge>
             chord = chord.Reversed();
         }
 
-        double sqLength = chord.SquareMagnitude;
+        double sqLength = chord.MagnitudeSquared;
         if (sqLength > global::Kerf.Engine.Foundation.Precision.SquarePConfusion())
         {
             tangent = new Direction2D(chord);

@@ -47,7 +47,7 @@ internal sealed class Ellipse2dBounds : Curve2dBounds.ICurve2dEvaluator
         Box2d box = new();
         double majR = elips.MajorRadius;
         double minR = elips.MinorRadius;
-        Xy o = elips.Location.XY();
+        Xy o = elips.Origin.XY();
         Xy xd = elips.XAxis.Direction.XY();
         Xy yd = elips.YAxis.Direction.XY();
 
@@ -73,7 +73,7 @@ internal sealed class Ellipse2dBounds : Curve2dBounds.ICurve2dEvaluator
         Box2d box = new();
         double majR = elips.MajorRadius;
         double minR = elips.MinorRadius;
-        Xy o = elips.Location.XY();
+        Xy o = elips.Origin.XY();
         Xy xd = elips.XAxis.Direction.XY();
         Xy yd = elips.YAxis.Direction.XY();
 

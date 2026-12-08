@@ -23,7 +23,7 @@ using Kerf.Kernel.TestHarness;
 using Xunit.Abstractions;
 using static Kerf.Engine.Offsets.OffsetMode;
 using static Kerf.Geometry.JoinKind;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -127,13 +127,13 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
     {
         Shape aBox = Box(10, 20, 30);
         var aFaces = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aBox, ShapeType.Face, aFaces);
+        Exploration.MapShapes(aBox, ShapeKind.Face, aFaces);
         Shape aCyl = new ApiMakeCylinder(5, 12).Shape();
         var aCylFaces = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aCyl, ShapeType.Face, aCylFaces);
+        Exploration.MapShapes(aCyl, ShapeKind.Face, aCylFaces);
         Shape aSph = new MakeSphere(new Point3D(0, 0, 0), 6, 0.3, 1.2, 2.0).Shape();
         var aSphFaces = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aSph, ShapeType.Face, aSphFaces);
+        Exploration.MapShapes(aSph, ShapeKind.Face, aSphFaces);
         BrepBuilder aB = new();
         Shell aShell = new();
         aB.MakeShell(ref aShell);
@@ -226,13 +226,13 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
                 continue;
             }
             Assert.True(BrepTools.Read(out Shape aShape, aFile));
-            if (aShape.IsNull || !new Explorer(aShape, ShapeType.Face).More())
+            if (aShape.IsDefault || !new Explorer(aShape, ShapeKind.Face).More())
             {
                 continue;
             }
             string aName = Path.GetFileNameWithoutExtension(aFile);
             double aD = Diagonal(aShape) * 0.02;
-            bool isSolid = new Explorer(aShape, ShapeType.Solid).More();
+            bool isSolid = new Explorer(aShape, ShapeKind.Solid).More();
             foreach (double aSign in new[] { 1.0, -1.0 })
             {
                 double d = aSign * aD;
@@ -310,7 +310,7 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
             theTally.InputsChanged++;
             theTally.Differences.Add($"{aWhat}: the port's input changed");
         }
-        if (aP.PortResult is Shape aPR && !aPR.IsNull && !aPR.TShape()!.IsFrozen)
+        if (aP.PortResult is Shape aPR && !aPR.IsDefault && !aPR.TShape()!.IsFrozen)
         {
             theTally.NotFrozen++;
             theTally.Differences.Add($"{aWhat}: the port's result isn't frozen");
@@ -1329,7 +1329,7 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
     internal static Outcome RunPort(ShapeFixOracleRun theRun, Run theCase, Shape theInput)
     {
         var aFaces = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(theInput, ShapeType.Face, aFaces);
+        Exploration.MapShapes(theInput, ShapeKind.Face, aFaces);
         try
         {
             Shape aRes;
@@ -1392,7 +1392,7 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
                     break;
                 }
             }
-            if (aRes.IsNull)
+            if (aRes.IsDefault)
             {
                 return new Outcome(null, aStatus, aStatus.StartsWith("done=True", StringComparison.Ordinal) ? "" : null, "", aRes);
             }
@@ -1405,7 +1405,7 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
             for (int i = 1; i <= anInMap.Count; i++)
             {
                 Shape aS = anInMap[i - 1];
-                if (aS.Type is not (ShapeType.Vertex or ShapeType.Edge or ShapeType.Face))
+                if (aS.Type is not (ShapeKind.Vertex or ShapeKind.Edge or ShapeKind.Face))
                 {
                     continue;
                 }

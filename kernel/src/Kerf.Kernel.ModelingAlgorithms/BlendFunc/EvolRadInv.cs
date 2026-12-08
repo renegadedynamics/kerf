@@ -192,7 +192,7 @@ internal class EvolRadInv : FuncInv
                  / 2.0
                + theD;
 
-        Vector3D ns1 = d1u1.Crossed(d1v1);
+        Vector3D ns1 = d1u1.Cross(d1v1);
         if (ns1.Magnitude < Eps)
         {
             if (_first)
@@ -206,7 +206,7 @@ internal class EvolRadInv : FuncInv
             }
         }
 
-        Vector3D ns2 = new Vector3D(d1u2.Crossed(d1v2).XYZ());
+        Vector3D ns2 = new Vector3D(d1u2.Cross(d1v2).XYZ());
         if (ns2.Magnitude < Eps)
         {
             if (!_first)
@@ -224,7 +224,7 @@ internal class EvolRadInv : FuncInv
         Vector3D resul;
         ns1 = -ConstRad.InverseNorm(ns1) * ns1;
         ns2 = -ConstRad.InverseNorm(ns2) * ns2;
-        resul = Vector3D.LinearForm(_sg1 * ray, ns1, -1.0, new Vector3D(pts2.XYZ()), -_sg2 * ray, ns2, new Vector3D(pts1.XYZ()));
+        resul = Vector3D.LinearCombination(_sg1 * ray, ns1, -1.0, new Vector3D(pts2.XYZ()), -_sg2 * ray, ns2, new Vector3D(pts1.XYZ()));
         f[2] = resul.X;
         f[3] = resul.Y;
         f[4] = resul.Z;
@@ -247,7 +247,7 @@ internal class EvolRadInv : FuncInv
         double theD = -(nplan.XYZ().Dot(ptcur.XYZ()));
 
         Vector3D dnplan = new Vector3D();
-        dnplan = Vector3D.LinearForm(-nplan.Dot(d2cur), nplan, d2cur);
+        dnplan = Vector3D.LinearCombination(-nplan.Dot(d2cur), nplan, d2cur);
         dnplan /= normtgcur;
 
         _csurf!.D1(x[1], out Point2D p2d, out Vector2D v2d);
@@ -260,7 +260,7 @@ internal class EvolRadInv : FuncInv
         {
             _surf1.D2(p2d.X, p2d.Y, out pts1, out d1u1, out d1v1, out d2u1, out d2v1, out d2uv1);
             _surf2.D2(x[3], x[4], out pts2, out d1u2, out d1v2, out d2u2, out d2v2, out d2uv2);
-            temp = Vector3D.LinearForm(v2d.X, d1u1, v2d.Y, d1v1);
+            temp = Vector3D.LinearCombination(v2d.X, d1u1, v2d.Y, d1v1);
             d[1, 1] = nplan.Dot(temp) / 2.0;
             temp = temp.WithXYZ(0.5 * (pts1.XYZ() + pts2.XYZ()) - ptcur.XYZ());
             d[1, 2] = dnplan.Dot(temp) - normtgcur;
@@ -271,7 +271,7 @@ internal class EvolRadInv : FuncInv
         {
             _surf1.D2(x[3], x[4], out pts1, out d1u1, out d1v1, out d2u1, out d2v1, out d2uv1);
             _surf2.D2(p2d.X, p2d.Y, out pts2, out d1u2, out d1v2, out d2u2, out d2v2, out d2uv2);
-            temp = Vector3D.LinearForm(v2d.X, d1u2, v2d.Y, d1v2);
+            temp = Vector3D.LinearCombination(v2d.X, d1u2, v2d.Y, d1v2);
             d[1, 1] = nplan.Dot(temp) / 2.0;
             temp = temp.WithXYZ(0.5 * (pts1.XYZ() + pts2.XYZ()) - ptcur.XYZ());
             d[1, 2] = dnplan.Dot(temp) - normtgcur;
@@ -284,7 +284,7 @@ internal class EvolRadInv : FuncInv
                  / 2.0
                + theD;
 
-        Vector3D ns1 = d1u1.Crossed(d1v1);
+        Vector3D ns1 = d1u1.Cross(d1v1);
         if (ns1.Magnitude < Eps)
         {
             if (_first)
@@ -298,7 +298,7 @@ internal class EvolRadInv : FuncInv
             }
         }
 
-        Vector3D ns2 = d1u2.Crossed(d1v2);
+        Vector3D ns2 = d1u2.Cross(d1v2);
         if (ns2.Magnitude < Eps)
         {
             if (!_first)
@@ -319,7 +319,7 @@ internal class EvolRadInv : FuncInv
         Vector3D nn1 = invnorm1 * ns1, nn2 = invnorm2 * ns2;
         Vector3D resul1, resul2;
 
-        resul1 = Vector3D.LinearForm(-_sg1 * ray, nn1, new Vector3D(pts2, pts1));
+        resul1 = Vector3D.LinearCombination(-_sg1 * ray, nn1, new Vector3D(pts2, pts1));
         resul1 = resul1.Added(_sg2 * ray * nn2);
 
         f[2] = resul1.X;
@@ -327,10 +327,10 @@ internal class EvolRadInv : FuncInv
         f[4] = resul1.Z;
 
         // Derivee par rapport a u1
-        resul1 = d1u1 - _sg1 * ray * ConstRad.UnitNormalD1(nn1, invnorm1, d2u1.Crossed(d1v1).Added(d1u1.Crossed(d2uv1)));
+        resul1 = d1u1 - _sg1 * ray * ConstRad.UnitNormalD1(nn1, invnorm1, d2u1.Cross(d1v1).Added(d1u1.Cross(d2uv1)));
 
         // Derivee par rapport a v1
-        resul2 = d1v1 - _sg1 * ray * ConstRad.UnitNormalD1(nn1, invnorm1, d2uv1.Crossed(d1v1).Added(d1u1.Crossed(d2v1)));
+        resul2 = d1v1 - _sg1 * ray * ConstRad.UnitNormalD1(nn1, invnorm1, d2uv1.Cross(d1v1).Added(d1u1.Cross(d2v1)));
 
         if (_first)
         {
@@ -349,16 +349,16 @@ internal class EvolRadInv : FuncInv
         }
 
         // derivee par rapport a w (parametre sur ligne guide): only the radius moves with it
-        temp = Vector3D.LinearForm(-_sg1, nn1, _sg2, nn2);
+        temp = Vector3D.LinearCombination(-_sg1, nn1, _sg2, nn2);
         d[2, 2] = dray * temp.X;
         d[3, 2] = dray * temp.Y;
         d[4, 2] = dray * temp.Z;
 
         // Derivee par rapport a u2
-        resul1 = _sg2 * ray * ConstRad.UnitNormalD1(nn2, invnorm2, d2u2.Crossed(d1v2).Added(d1u2.Crossed(d2uv2))) - d1u2;
+        resul1 = _sg2 * ray * ConstRad.UnitNormalD1(nn2, invnorm2, d2u2.Cross(d1v2).Added(d1u2.Cross(d2uv2))) - d1u2;
 
         // Derivee par rapport a v2
-        resul2 = _sg2 * ray * ConstRad.UnitNormalD1(nn2, invnorm2, d2uv2.Crossed(d1v2).Added(d1u2.Crossed(d2v2))) - d1v2;
+        resul2 = _sg2 * ray * ConstRad.UnitNormalD1(nn2, invnorm2, d2uv2.Cross(d1v2).Added(d1u2.Cross(d2v2))) - d1v2;
 
         if (!_first)
         {

@@ -46,7 +46,7 @@ public class EdgeCrossingsTests
         Assert.All(crossings, c => Assert.Equal(4.26, c.Edge1.AllVertices().Select(v => v.Point).Max(p => p.DistanceTo(c.Point)), 1));
 
         // The same result, asked about itself, has nothing new to check
-        Assert.Null(EdgeCrossings.Problem(result, result, "The fillet's result", FilletOperations.SelfIntersecting));
+        Assert.Null(EdgeCrossings.Problem(result, result, "The fillet's result", FilletDiagnostics.SelfIntersecting));
         Assert.Empty(EdgeCrossings.All(solid, solid));
     }
 
@@ -56,7 +56,7 @@ public class EdgeCrossingsTests
         Shape box = new MakeBox(20, 20, 20).Shape();
         Shape rounded = box.Fillet(box.AllEdges(), 2.0, new FilletOptions { CheckResult = false }).Value.Shape;
         (int checks, int pairs, int settled, int intersections) = Counting(() =>
-            Assert.Null(EdgeCrossings.Problem(box, rounded, "The fillet's result", FilletOperations.SelfIntersecting)));
+            Assert.Null(EdgeCrossings.Problem(box, rounded, "The fillet's result", FilletDiagnostics.SelfIntersecting)));
         Assert.Equal(1, checks);
         // 56 edges, all of faces the fillet made or trimmed; the pairs whose boxes meet all share a vertex, where the
         // fillets' lines meet the corners' arcs tangentially or the arcs meet at right angles: cut back and boxed apart
@@ -66,7 +66,7 @@ public class EdgeCrossingsTests
 
         Shape chamfered = box.Chamfer(box.AllEdges(), 2.0, new ChamferOptions { CheckResult = false }).Value.Shape;
         (_, _, _, intersections) = Counting(() =>
-            Assert.Null(EdgeCrossings.Problem(box, chamfered, "The chamfer's result", FilletOperations.SelfIntersecting)));
+            Assert.Null(EdgeCrossings.Problem(box, chamfered, "The chamfer's result", FilletDiagnostics.SelfIntersecting)));
         Assert.Equal(0, intersections);
     }
 
@@ -79,7 +79,7 @@ public class EdgeCrossingsTests
         ImmutableArray<Edge> edges = solid.AllEdges();
         Shape result = solid.Fillet([edges[91], edges[94], edges[97], edges[98]], 1.0, new FilletOptions { CheckResult = false }).Value.Shape;
         (int checks, int pairs, _, int intersections) = Counting(() =>
-            Assert.Null(EdgeCrossings.Problem(solid, result, "The fillet's result", FilletOperations.SelfIntersecting)));
+            Assert.Null(EdgeCrossings.Problem(solid, result, "The fillet's result", FilletDiagnostics.SelfIntersecting)));
         Assert.Equal(1, checks);
         Assert.True(pairs < 100, $"{pairs} pairs of {result.AllEdges().Length} edges");
         Assert.Equal(0, intersections);
@@ -89,8 +89,8 @@ public class EdgeCrossingsTests
     public void A_null_or_untouched_result_is_no_problem()
     {
         Shape box = new MakeBox(10, 10, 10).Shape();
-        Assert.Null(EdgeCrossings.Problem(box, new Shape(), "x", FilletOperations.SelfIntersecting));
-        Assert.Null(EdgeCrossings.Problem(new Shape(), box, "x", FilletOperations.SelfIntersecting));
-        Assert.Null(EdgeCrossings.Problem(box, box, "x", FilletOperations.SelfIntersecting));
+        Assert.Null(EdgeCrossings.Problem(box, new Shape(), "x", FilletDiagnostics.SelfIntersecting));
+        Assert.Null(EdgeCrossings.Problem(new Shape(), box, "x", FilletDiagnostics.SelfIntersecting));
+        Assert.Null(EdgeCrossings.Problem(box, box, "x", FilletDiagnostics.SelfIntersecting));
     }
 }

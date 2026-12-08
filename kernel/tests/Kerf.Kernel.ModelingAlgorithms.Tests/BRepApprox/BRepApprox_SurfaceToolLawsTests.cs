@@ -19,7 +19,7 @@ public class BRepApprox_SurfaceToolLawsTests
 {
     private static FaceSurfaceAdaptor FaceOf(Shape theSolid, SurfaceKind theKind)
     {
-        foreach (Shape aF in BRepOffset_MakeOffsetTests.SubShapes(theSolid, ShapeType.Face))
+        foreach (Shape aF in BRepOffset_MakeOffsetTests.SubShapes(theSolid, ShapeKind.Face))
         {
             var anAdaptor = new FaceSurfaceAdaptor(ShapeCasts.Face(aF));
             if (anAdaptor.GetType() == theKind)
@@ -104,8 +104,8 @@ public class BRepApprox_SurfaceToolLawsTests
     public void A_spline_face_gives_back_its_spline()
     {
         Shape aBox = new MakeBox(1, 2, 3).Shape();
-        Shape aSpline = new NurbsConvert(ShapeCasts.Face(BRepOffset_MakeOffsetTests.SubShapes(aBox, ShapeType.Face)[0])).Shape();
-        var s = new FaceSurfaceAdaptor(ShapeCasts.Face(BRepOffset_MakeOffsetTests.SubShapes(aSpline, ShapeType.Face)[0]));
+        Shape aSpline = new NurbsConvert(ShapeCasts.Face(BRepOffset_MakeOffsetTests.SubShapes(aBox, ShapeKind.Face)[0])).Shape();
+        var s = new FaceSurfaceAdaptor(ShapeCasts.Face(BRepOffset_MakeOffsetTests.SubShapes(aSpline, ShapeKind.Face)[0]));
         Assert.Equal(SurfaceKind.BSplineSurface, ApproximationSurfaceTool.GetType(s));
         Assert.Equal(1, ApproximationSurfaceTool.BSpline(s).UDegree);
     }

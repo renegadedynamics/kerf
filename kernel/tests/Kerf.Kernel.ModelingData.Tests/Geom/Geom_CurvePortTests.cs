@@ -52,14 +52,14 @@ public class Geom_CurvePortTests
         var aL = new LineCurve3D(new Point3D(), new Direction3D(1, 0, 0));
         aL.Freeze();
         EngineAssert.Throws<global::Kerf.Engine.Foundation.ImmutableObjectException>(() => aL.SetLocation(new Point3D(1, 1, 1)));
-        Assert.Equal(new Point3D(1, 1, 1), aL.WithLocation(new Point3D(1, 1, 1)).Position.Location);
+        Assert.Equal(new Point3D(1, 1, 1), aL.WithOrigin(new Point3D(1, 1, 1)).Axis.Origin);
     }
 
     [Fact]
     public void Returned_arrays_are_copies()
     {
         BSplineCurve3D aC = Cubic(true);
-        IReadOnlyList<Point3D> aPoles = aC.Poles;
+        IReadOnlyList<Point3D> aPoles = aC.ControlPoints;
         Assert.Equal(5, aPoles.Count);
         Assert.Equal(aC.Pole(2), aPoles[1]);
         IReadOnlyList<double>? aWeights = aC.WeightsOrNull();
@@ -70,7 +70,7 @@ public class Geom_CurvePortTests
 
         BSplineCurve3D aChanged = aC.WithPoleOneBased(2, new Point3D(9, 9, 9));
         Assert.Equal(new Point3D(1, 2, 0), aPoles[1]);
-        Assert.Equal(new Point3D(9, 9, 9), aChanged.Poles[1]);
+        Assert.Equal(new Point3D(9, 9, 9), aChanged.ControlPoints[1]);
 
         Assert.Null(Cubic().WeightsOrNull());
         Assert.Equal(5, Cubic().Weights.Count);
@@ -82,7 +82,7 @@ public class Geom_CurvePortTests
         BSplineCurve3D aC = Cubic(true);
         BSplineCurve3D aM = (BSplineCurve3D)aC.Copy();
         aM.IncreaseDegree(5);
-        BSplineCurve3D aT = aC.DegreeIncreased(5);
+        BSplineCurve3D aT = aC.WithDegree(5);
         Assert.True(aM.IsEqual(aT, 0.0));
 
         Assert.Null(aC.KnotRemoved(2, 0, 1e-12));
@@ -139,7 +139,7 @@ public class Geom_CurvePortTests
         }
         var aC = new BezierCurve3D(aPoles);
         EngineAssert.Throws<global::Kerf.Engine.Foundation.ConstructionErrorException>(() => aC.PoleInsertedAfter(1, new Point3D(0, 1, 0)));
-        Assert.Equal(25, aC.Increased(25).Degree);
+        Assert.Equal(25, aC.WithDegree(25).Degree);
     }
 
     [Fact]

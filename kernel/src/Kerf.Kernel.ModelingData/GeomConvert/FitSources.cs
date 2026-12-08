@@ -175,7 +175,7 @@ internal static class BezierPieces
             c.SetNotPeriodic();
         }
 
-        int n = c.PoleCount;
+        int n = c.ControlPointCount;
         var poles = new double[n * 4];
         for (int i = 0; i < n; i++)
         {
@@ -201,7 +201,7 @@ internal static class BezierPieces
             c.SetNotPeriodic();
         }
 
-        int n = c.PoleCount;
+        int n = c.ControlPointCount;
         var poles = new double[n * 3];
         for (int i = 0; i < n; i++)
         {
@@ -220,7 +220,7 @@ internal static class BezierPieces
             return null;
         }
 
-        int n = curve.PoleCount;
+        int n = curve.ControlPointCount;
         var c = new double[n * 4];
         for (int i = 0; i < n; i++)
         {
@@ -239,7 +239,7 @@ internal static class BezierPieces
             return null;
         }
 
-        int n = curve.PoleCount;
+        int n = curve.ControlPointCount;
         var c = new double[n * 3];
         for (int i = 0; i < n; i++)
         {
@@ -261,14 +261,14 @@ internal static class BezierPieces
         BSplineSurface s = surface;
         if (s.IsUPeriodic)
         {
-            s = s.WithUNotPeriodic();
+            s = s.WithUNonPeriodic();
         }
         if (s.IsVPeriodic)
         {
-            s = s.WithVNotPeriodic();
+            s = s.WithVNonPeriodic();
         }
 
-        int nu = s.UPoleCount, nv = s.VPoleCount;
+        int nu = s.UControlPointCount, nv = s.VControlPointCount;
         bool rational = s.IsURational || s.IsVRational;
         var poles = new double[nu * nv * 4];
         for (int i = 0; i < nu; i++)
@@ -292,7 +292,7 @@ internal static class BezierPieces
             return null;
         }
 
-        int nu = surface.UPoleCount, nv = surface.VPoleCount;
+        int nu = surface.UControlPointCount, nv = surface.VControlPointCount;
         var c = new double[nu * nv * 4];
         for (int i = 0; i < nu; i++)
         {
@@ -811,7 +811,7 @@ internal abstract class CurveSource
                     return double.PositiveInfinity;
                 }
                 var d = new Vector3D(part.C[c] / w - origin.X, part.C[c + 1] / w - origin.Y, part.C[c + 2] / w - origin.Z);
-                far = Math.Max(far, d.Crossed(axis).Magnitude);
+                far = Math.Max(far, d.Cross(axis).Magnitude);
             }
         }
         return far;
@@ -1013,13 +1013,13 @@ internal abstract class CurveSource
         {
             CurveKind.Circle => (c.Circle().Radius, 0, 0, 0),
             CurveKind.Ellipse => (0, c.Ellipse().MajorRadius, 0, c.Ellipse().MinorRadius),
-            CurveKind.Parabola => (0, 0, c.Parabola().Focal, 0),
+            CurveKind.Parabola => (0, 0, c.Parabola().FocalLength, 0),
             CurveKind.Hyperbola => (0, c.Hyperbola().MajorRadius, 0, c.Hyperbola().MinorRadius),
             _ => (0, 0, 0, 0),
         };
         public override double[] Center(CurveKind kind) => kind switch
         {
-            CurveKind.Circle => [c.Circle().Location.X, c.Circle().Location.Y, c.Circle().Location.Z],
+            CurveKind.Circle => [c.Circle().Origin.X, c.Circle().Origin.Y, c.Circle().Origin.Z],
             _ => [],
         };
         public override CurveSource? Offset()
@@ -1063,13 +1063,13 @@ internal abstract class CurveSource
         {
             CurveKind.Circle => (c.Circle().Radius, 0, 0, 0),
             CurveKind.Ellipse => (0, c.Ellipse().MajorRadius, 0, c.Ellipse().MinorRadius),
-            CurveKind.Parabola => (0, 0, c.Parabola().Focal, 0),
+            CurveKind.Parabola => (0, 0, c.Parabola().FocalLength, 0),
             CurveKind.Hyperbola => (0, c.Hyperbola().MajorRadius, 0, c.Hyperbola().MinorRadius),
             _ => (0, 0, 0, 0),
         };
         public override double[] Center(CurveKind kind) => kind switch
         {
-            CurveKind.Circle => [c.Circle().Location.X, c.Circle().Location.Y],
+            CurveKind.Circle => [c.Circle().Origin.X, c.Circle().Origin.Y],
             _ => [],
         };
         public override CurveSource? Offset()
@@ -1184,12 +1184,12 @@ internal abstract class CurveSource
                     foreach (double t in (ReadOnlySpan<double>)[t0, t1])
                     {
                         view.Value(t, p);
-                        far = Math.Max(far, new Vector3D(p[0] - origin.X, p[1] - origin.Y, p[2] - origin.Z).Crossed(axis).Magnitude);
+                        far = Math.Max(far, new Vector3D(p[0] - origin.X, p[1] - origin.Y, p[2] - origin.Z).Cross(axis).Magnitude);
                     }
                     return far;
                 case CurveKind.Circle:
                     double[] c = view.Center(kind);
-                    return new Vector3D(c[0] - origin.X, c[1] - origin.Y, c[2] - origin.Z).Crossed(axis).Magnitude + _conic.Radius;
+                    return new Vector3D(c[0] - origin.X, c[1] - origin.Y, c[2] - origin.Z).Cross(axis).Magnitude + _conic.Radius;
                 default:
                     return double.PositiveInfinity;
             }
@@ -1225,7 +1225,7 @@ internal abstract class CurveSource
             _basis.Bound(t0, t1, basis);
             double[] d1 = _basisD1(0.5 * (t0 + t1));
             double g = _direction is { } v
-                ? new Vector3D(d1[0], d1[1], d1[2]).Crossed(new Vector3D(v[0], v[1], v[2])).Magnitude
+                ? new Vector3D(d1[0], d1[1], d1[2]).Cross(new Vector3D(v[0], v[1], v[2])).Magnitude
                 : Math.Sqrt(d1[0] * d1[0] + d1[1] * d1[1]);
             double m = g - 0.5 * (t1 - t0) * basis[2];
             if (!(m > 0) || double.IsPositiveInfinity(basis[2]) || double.IsPositiveInfinity(basis[3]))
@@ -1668,19 +1668,19 @@ internal abstract class SurfaceSource
                 equations = (new(0, Point3D.Origin, null, none, null), new(0, Point3D.Origin, null, none, null));
                 break;
             case SurfaceKind.Cylinder:
-                equations = Round(surface.Cylinder().Position, sphere: false);
+                equations = Round(surface.Cylinder().CoordinateSystem, sphere: false);
                 break;
             case SurfaceKind.Cone:
-                equations = Round(surface.Cone().Position, sphere: false);
+                equations = Round(surface.Cone().CoordinateSystem, sphere: false);
                 break;
             case SurfaceKind.Sphere:
-                equations = Round(surface.Sphere().Position, sphere: true);
+                equations = Round(surface.Sphere().CoordinateSystem, sphere: true);
                 break;
             case SurfaceKind.Torus:
                 Torus3D torus = surface.Torus();
-                CoordinateSystem frame = torus.Position;
+                CoordinateSystem frame = torus.CoordinateSystem;
                 Vector3D x = Unit(frame.XDirection), y = Unit(frame.YDirection);
-                equations = (new(1, frame.Location, Unit(frame.Direction), none, null), new(1, frame.Location, null, none, (torus.MajorRadius, x, y)));
+                equations = (new(1, frame.Origin, Unit(frame.ZDirection), none, null), new(1, frame.Origin, null, none, (torus.MajorRadius, x, y)));
                 break;
             default:
                 return null;
@@ -1706,8 +1706,8 @@ internal abstract class SurfaceSource
         // Round its axis: u's equation the projection square to the axis; v's none (a cylinder's or cone's straight
         // lines) or, on a sphere, the identity
         static (SurfaceEquation, SurfaceEquation) Round(CoordinateSystem frame, bool sphere) =>
-            (new(1, frame.Location, Unit(frame.Direction), new Vector3D(0, 0, 0), null),
-             sphere ? new(1, frame.Location, null, new Vector3D(0, 0, 0), null) : new(0, Point3D.Origin, null, new Vector3D(0, 0, 0), null));
+            (new(1, frame.Origin, Unit(frame.ZDirection), new Vector3D(0, 0, 0), null),
+             sphere ? new(1, frame.Origin, null, new Vector3D(0, 0, 0), null) : new(0, Point3D.Origin, null, new Vector3D(0, 0, 0), null));
 
         static Vector3D Residual(SurfaceEquation e, Point3D p, Vector3D second, double u)
         {
@@ -1759,7 +1759,7 @@ internal abstract class SurfaceSource
                 case SurfaceKind.Cone:
                     Cone3D cone = surface.Cone();
                     double sin = Math.Abs(Math.Sin(cone.SemiAngle));
-                    double rho = Math.Max(Math.Abs(cone.RefRadius + v0 * Math.Sin(cone.SemiAngle)), Math.Abs(cone.RefRadius + v1 * Math.Sin(cone.SemiAngle)));
+                    double rho = Math.Max(Math.Abs(cone.ReferenceRadius + v0 * Math.Sin(cone.SemiAngle)), Math.Abs(cone.ReferenceRadius + v1 * Math.Sin(cone.SemiAngle)));
                     sup[..Bounds].Clear();
                     (sup[0], sup[1], sup[2], sup[3], sup[5], sup[6]) = (rho, 1, rho, sin, rho, sin);
                     break;
@@ -1813,7 +1813,7 @@ internal abstract class SurfaceSource
             Span<double> c = stackalloc double[5];
             _basis.Bound(v0, v1, c);
             Direction3D d = _axis.Direction;
-            double rho = _basis.FurthestFromAxis(v0, v1, _axis.Location, new Vector3D(d.X, d.Y, d.Z));
+            double rho = _basis.FurthestFromAxis(v0, v1, _axis.Origin, new Vector3D(d.X, d.Y, d.Z));
             (sup[0], sup[1], sup[2], sup[3], sup[4]) = (rho, c[1], rho, c[1], c[2]);
             (sup[5], sup[6], sup[7], sup[8]) = (rho, c[1], c[2], c[3]);
         }

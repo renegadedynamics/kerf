@@ -15,7 +15,7 @@ Part engraved = plate - Extrude(onTop, -0.5).Value;                // 9600 - 129
 
 // A note in lines, its box's top left at the origin
 Sketch note = new Text("Line one\nLine two", 5, "Liberation Sans", textAlign: (TextAlign.Left, TextAlign.Top),
-                       align: new Alignment(Align.Min, Align.Max));
+                       align: new Alignment(Align.Minimum, Align.Maximum));
 
 // Along a path: each character upright on the curve
 Sketch arc = new Text("ROUND THE ARC", 6, "Liberation Sans", textAlign: (TextAlign.Left, TextAlign.Bottom),
@@ -23,7 +23,7 @@ Sketch arc = new Text("ROUND THE ARC", 6, "Liberation Sans", textAlign: (TextAli
 Console.WriteLine($"label area {label.Area:F3} faces {label.Faces().Count}; embossed {embossed.Volume:F3} valid {embossed.IsValid}; engraved {engraved.Volume:F3} valid {engraved.IsValid}");
 Console.WriteLine($"note bbox {note.Bounds()} ; arc faces {arc.Faces().Count} bbox {arc.Bounds()}");
 var H1 = new Text("H", 10, "Liberation Sans").Bounds();
-Console.WriteLine($"capital H height at size 10: {H1.Max.Y - H1.Min.Y:F3}");
+Console.WriteLine($"capital H height at size 10: {H1.Maximum.Y - H1.Minimum.Y:F3}");
 using (var w = Warnings.Capture()) { var t = new Text("Hi", 10, font: "No Such Family"); Console.WriteLine($"missing family warnings: [{string.Join("; ", w.Messages)}] area {t.Area:F3}"); }
 var mt = MakeText("Hi", 10, font: "No Such Family"); Console.WriteLine($"MakeText diag: {string.Join("; ", mt.Diagnostics.Select(d => d.Code))}");
 using (var w = Warnings.Capture()) { var t = new Text("Hi", 10); Console.WriteLine($"default (Arial) warnings: [{string.Join("; ", w.Messages)}] area {t.Area:F3}"); }

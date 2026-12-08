@@ -171,7 +171,7 @@ internal class BSplineCurves
             throw new ConstructionErrorException(" ");
         }
 
-        return c1.PoleCount;
+        return c1.ControlPointCount;
     }
 
     public BSplineCurves()
@@ -328,8 +328,8 @@ internal class BSplineCurves
         NCollection_Array1<int> mults = new(1, 2);
         double tol = global::Kerf.Engine.Foundation.Precision.Confusion();
         tol = tol * tol;
-        if (c1.StartPoint.SquareDistanceTo(c2.StartPoint) > tol
-            && c1.StartPoint.SquareDistanceTo(c2.EndPoint) > tol)
+        if (c1.StartPoint.DistanceSquaredTo(c2.StartPoint) > tol
+            && c1.StartPoint.DistanceSquaredTo(c2.EndPoint) > tol)
         {
             poles[1] = c1.StartPoint;
         }
@@ -338,8 +338,8 @@ internal class BSplineCurves
             poles[1] = c1.EndPoint;
         }
 
-        if (c3.StartPoint.SquareDistanceTo(c2.StartPoint) > tol
-            && c3.StartPoint.SquareDistanceTo(c2.EndPoint) > tol)
+        if (c3.StartPoint.DistanceSquaredTo(c2.StartPoint) > tol
+            && c3.StartPoint.DistanceSquaredTo(c2.EndPoint) > tol)
         {
             poles[2] = c3.StartPoint;
         }
@@ -454,8 +454,8 @@ internal class BSplineCurves
                 throw new OutOfRangeException("GeomFill_BSplineCurves: Courbes non jointives");
             }
 
-            int nbUPoles = cc1.PoleCount;
-            int nbVPoles = cc2.PoleCount;
+            int nbUPoles = cc1.ControlPointCount;
+            int nbVPoles = cc2.ControlPointCount;
             NCollection_Array1<Point3D> p1 = cc1.InternalPoles();
             NCollection_Array1<Point3D> p2 = cc2.InternalPoles();
 

@@ -49,7 +49,7 @@ internal sealed partial class AnalyticCirc2d3Tan
         //=========================================================================
 
         Line2D l1 = qualified1.Qualified();
-        Point2D origin1 = l1.Location;
+        Point2D origin1 = l1.Origin;
         Direction2D dir1 = l1.Direction;
         Direction2D normL1 = new(-dir1.Y, dir1.X);
 

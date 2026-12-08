@@ -246,7 +246,7 @@ internal partial class FaceFixer : RootFixer
     /// </summary>
     public void Add(in Wire wire)
     {
-        if (wire.IsNull)
+        if (wire.IsDefault)
         {
             return;
         }
@@ -329,7 +329,7 @@ internal partial class FaceFixer : RootFixer
                     var adaptor = new SurfaceAdaptor(Tool.Surface(face)!);
                     double tol = Max(Tool.Tolerance(V0), Tool.Tolerance(V1));
                     double maxResolution = 2 * Max(adaptor.UResolution(tol), adaptor.VResolution(tol));
-                    if (v0.SquareDistanceTo(v1) < maxResolution)
+                    if (v0.DistanceSquaredTo(v1) < maxResolution)
                     {
                         // new wire is closed, put it into sequence
                         aResWires.Append(sewd1.InternalWire());
@@ -372,7 +372,7 @@ internal partial class FaceFixer : RootFixer
         if (Context() is not null)
         {
             Shape applied = Context()!.InternalApply(_face);
-            if (applied.IsNull || applied.Type != global::Kerf.Topology.ShapeType.Face)
+            if (applied.IsDefault || applied.Type != global::Kerf.Topology.ShapeKind.Face)
             {
                 _result = applied;
                 return false;
@@ -427,7 +427,7 @@ internal partial class FaceFixer : RootFixer
 
             for (var iter = new Iterator(s, false); iter.More(); iter.Next())
             {
-                if (iter.Value().Type != ShapeType.Wire)
+                if (iter.Value().Type != ShapeKind.Wire)
                 {
                     b.Add(tmpFace, iter.Value());
                     continue;
@@ -520,7 +520,7 @@ internal partial class FaceFixer : RootFixer
 
         // cycle by all possible faces coming from FixMissingSeam
         // each face is processed as if it was single
-        var exp = new Explorer(_result, global::Kerf.Topology.ShapeType.Face);
+        var exp = new Explorer(_result, global::Kerf.Topology.ShapeKind.Face);
         for (; exp.More(); exp.Next())
         {
             _face = ShapeCasts.Face(exp.Current());
@@ -551,7 +551,7 @@ internal partial class FaceFixer : RootFixer
                 tmpFace.Orient(Forward);
                 for (var iter = new Iterator(s, false); iter.More(); iter.Next())
                 {
-                    if (iter.Value().Type != ShapeType.Wire)
+                    if (iter.Value().Type != ShapeKind.Wire)
                     {
                         b.Add(tmpFace, iter.Value());
                         continue;
@@ -655,7 +655,7 @@ internal partial class FaceFixer : RootFixer
                 int nbw = 0;
                 for (var iter = new Iterator(s, false); iter.More(); iter.Next())
                 {
-                    if (iter.Value().Type != ShapeType.Wire)
+                    if (iter.Value().Type != ShapeKind.Wire)
                     {
                         b.Add(tmpFace, iter.Value());
                         continue;
@@ -731,7 +731,7 @@ internal partial class FaceFixer : RootFixer
 
         // cycle by all possible faces coming from FixAddNaturalBound
         // each face is processed as if it was single
-        for (exp.Init(_result, global::Kerf.Topology.ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(_result, global::Kerf.Topology.ShapeKind.Face); exp.More(); exp.Next())
         {
             _face = ShapeCasts.Face(exp.Current());
 
@@ -932,7 +932,7 @@ internal partial class FaceFixer : RootFixer
         var wi = new Iterator(_face, false);
         for (; wi.More(); wi.Next())
         {
-            if (wi.Value().Type == ShapeType.Wire
+            if (wi.Value().Type == ShapeKind.Wire
                 && (wi.Value().Orientation == Forward || wi.Value().Orientation == Reversed))
             {
                 ws.Append(wi.Value());
@@ -959,7 +959,7 @@ internal partial class FaceFixer : RootFixer
             // gka 11.01.99 file PRO7755.stp entity #2018 surface #1895: error BRepLib_MakeFace func
             // IsDegenerated
             EdgeFixer sfe = _fixWire.FixEdgeTool();
-            for (var eed = new Explorer(_face, ShapeType.Edge); eed.More(); eed.Next())
+            for (var eed = new Explorer(_face, ShapeKind.Edge); eed.More(); eed.Next())
             {
                 Edge edg = ShapeCasts.Edge(eed.Current());
                 sfe.FixVertexTolerance(edg, _face);
@@ -1044,7 +1044,7 @@ internal partial class FaceFixer : RootFixer
         ftmp.Location(l);
         for (wi.Initialize(ftmp, false); wi.More(); wi.Next())
         {
-            if (wi.Value().Type != ShapeType.Wire)
+            if (wi.Value().Type != ShapeKind.Wire)
             {
                 continue;
             }
@@ -1209,7 +1209,7 @@ internal partial class FaceFixer : RootFixer
         var verySmallWires = new NCollection_Sequence<Shape>();
         for (var wi = new Iterator(_face, false); wi.More(); wi.Next())
         {
-            if (wi.Value().Type == ShapeType.Vertex
+            if (wi.Value().Type == ShapeKind.Vertex
                 || (wi.Value().Orientation != Forward && wi.Value().Orientation != Reversed))
             {
                 allSubShapes.Append(wi.Value());
@@ -1408,7 +1408,7 @@ internal partial class FaceFixer : RootFixer
                         continue;
                     }
                     Containment stb = Unknown;
-                    if (sh2.Type == ShapeType.Vertex)
+                    if (sh2.Type == ShapeKind.Vertex)
                     {
                         wireIt--;
                         Point3D p = Tool.Pnt(ShapeCasts.Vertex(sh2));
@@ -1429,7 +1429,7 @@ internal partial class FaceFixer : RootFixer
                             }
                         }
                     }
-                    else if (sh2.Type == ShapeType.Wire)
+                    else if (sh2.Type == ShapeKind.Wire)
                     {
                         checkShift = true;
                         Wire bw = ShapeCasts.Wire(sh2);
@@ -1636,7 +1636,7 @@ internal partial class FaceFixer : RootFixer
                 for (i = 1; i <= nbAll; i++)
                 {
                     Shape s2 = allSubShapes.Value(i);
-                    if (s2.Type != ShapeType.Wire
+                    if (s2.Type != ShapeKind.Wire
                         || (s2.Orientation != Forward && s2.Orientation != Reversed))
                     {
                         b.Add(s, s2);
@@ -1818,7 +1818,7 @@ internal partial class FaceFixer : RootFixer
         var seqNonManif = new NCollection_Sequence<Shape>();
         for (var wi = new Iterator(_face, false); wi.More(); wi.Next())
         {
-            if (wi.Value().Type != ShapeType.Wire
+            if (wi.Value().Type != ShapeKind.Wire
                 || (wi.Value().Orientation != Forward && wi.Value().Orientation != Reversed))
             {
                 seqNonManif.Append(wi.Value());
@@ -1836,14 +1836,14 @@ internal partial class FaceFixer : RootFixer
             {
                 continue;
             }
-            if (w1.IsNull)
+            if (w1.IsDefault)
             {
                 w1      = wire;
                 ismodeu = isuopen;
                 ismodev = isvopen;
                 isdeg1  = isdeg ? i : 0;
             }
-            else if (w2.IsNull)
+            else if (w2.IsDefault)
             {
                 if (ismodeu == -isuopen && ismodev == -isvopen)
                 {
@@ -1889,16 +1889,16 @@ internal partial class FaceFixer : RootFixer
         bool isDegeneratedTor = (torSurf is null ? false : torSurf.MajorRadius < torSurf.MinorRadius);
         // if the second wire is not null, we don't need mark the torus as degenerated
         // and should process it as a regular one.
-        if (isDegeneratedTor && !w2.IsNull)
+        if (isDegeneratedTor && !w2.IsDefault)
         {
             isDegeneratedTor = false;
         }
 
-        if (w1.IsNull)
+        if (w1.IsDefault)
         {
             return false;
         }
-        else if (w2.IsNull)
+        else if (w2.IsDefault)
         {
             // For spheres and BSpline cone-like surfaces(bug 24055):
             // If only one of wires limiting face on surface is open in 2d,
@@ -2077,7 +2077,7 @@ internal partial class FaceFixer : RootFixer
             m1[2 * coord + 1] = Max(m1[2 * coord + 1], m2[2 * coord + 1] + shiftw2);
             for (var it = new Iterator(tmpF, false); it.More(); it.Next())
             {
-                if (it.Value().Type != ShapeType.Wire)
+                if (it.Value().Type != ShapeKind.Wire)
                 {
                     continue;
                 }
@@ -2263,11 +2263,11 @@ internal partial class FaceFixer : RootFixer
         // Remove small wires and / or faces that can be generated by ComposeShell
         // (see tests bugs step bug30052_4, de step_3 E6)
         int nbFaces = 0;
-        var expF = new Explorer(_result, global::Kerf.Topology.ShapeType.Face);
+        var expF = new Explorer(_result, global::Kerf.Topology.ShapeKind.Face);
         for (; expF.More(); expF.Next())
         {
             Face face = ShapeCasts.Face(expF.Value());
-            var expW = new Explorer(face, ShapeType.Wire);
+            var expW = new Explorer(face, ShapeKind.Wire);
             int nbWires = 0;
             for (; expW.More(); expW.Next())
             {
@@ -2293,10 +2293,10 @@ internal partial class FaceFixer : RootFixer
         }
 
         _result = Context()!.InternalApply(_result);
-        for (var exp = new Explorer(_result, global::Kerf.Topology.ShapeType.Face); exp.More(); exp.Next())
+        for (var exp = new Explorer(_result, global::Kerf.Topology.ShapeKind.Face); exp.More(); exp.Next())
         {
             _face = ShapeCasts.Face(Context()!.InternalApply(exp.Current()));
-            if (_face.IsNull)
+            if (_face.IsDefault)
             {
                 continue;
             }
@@ -2304,7 +2304,7 @@ internal partial class FaceFixer : RootFixer
             {
                 FixSmallAreaWireCore(true);
                 Shape shape = Context()!.InternalApply(_face);
-                if (shape.IsNull)
+                if (shape.IsDefault)
                 {
                     continue;
                 }
@@ -2348,7 +2348,7 @@ internal partial class FaceFixer : RootFixer
         for (var wIt = new Iterator(_face, false); wIt.More(); wIt.Next())
         {
             Shape shape = wIt.Value();
-            if (shape.Type != ShapeType.Wire && shape.Orientation != Forward
+            if (shape.Type != ShapeKind.Wire && shape.Orientation != Forward
                 && shape.Orientation != Reversed)
             {
                 continue;
@@ -2357,7 +2357,7 @@ internal partial class FaceFixer : RootFixer
             // OCCT: the test is && where || is meant, so a FORWARD or REVERSED vertex (or an INTERNAL wire) gets here, and
             // TopoDS::Wire, unchecked in OCCT's release build, reinterprets the vertex as a wire: it has no edge, is not
             // small, and is kept. The port reinterprets it the same way rather than throw.
-            Wire wire = shape.Type == ShapeType.Wire
+            Wire wire = shape.Type == ShapeKind.Wire
                 ? ShapeCasts.Wire(shape)
                 : new Wire(shape.TShape(), shape.Placement, shape.Orientation);
             var analyzer = new WireAnalysis(wire, _face, tolerance3d);
@@ -2660,7 +2660,7 @@ internal partial class FaceFixer : RootFixer
         wd.Add(newE1);
         wd.Add(newE2);
         Context()?.Replace(edge, wd.InternalWire());
-        for (var exp = new Explorer(wd.InternalWire(), ShapeType.Edge); exp.More(); exp.Next())
+        for (var exp = new Explorer(wd.InternalWire(), ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge e = ShapeCasts.Edge(exp.Current());
             BrepTools.Update(e);
@@ -2740,7 +2740,7 @@ internal partial class FaceFixer : RootFixer
 
         for (var it = new Iterator(_face, false); it.More(); it.Next())
         {
-            if (it.Value().Type != ShapeType.Wire
+            if (it.Value().Type != ShapeKind.Wire
                 || (it.Value().Orientation != Forward && it.Value().Orientation != Reversed))
             {
                 continue;
@@ -2754,7 +2754,7 @@ internal partial class FaceFixer : RootFixer
         bool isFixed = false;
         for (var wi = new Iterator(_face, false); wi.More(); wi.Next())
         {
-            if (wi.Value().Type != ShapeType.Wire
+            if (wi.Value().Type != ShapeKind.Wire
                 || (wi.Value().Orientation != Forward && wi.Value().Orientation != Reversed))
             {
                 b.Add(face, wi.Value());
@@ -2816,7 +2816,7 @@ internal partial class FaceFixer : RootFixer
         for (var iter = new Iterator(s, false); iter.More(); iter.Next())
         {
             Shape shape = iter.Value();
-            if (shape.Type != ShapeType.Wire
+            if (shape.Type != ShapeKind.Wire
                 || (shape.Orientation != Forward && shape.Orientation != Reversed))
             {
                 continue;
@@ -2893,7 +2893,7 @@ internal partial class FaceFixer : RootFixer
 
             Context()?.Replace(_face, _result);
 
-            for (var exp = new Explorer(_result, global::Kerf.Topology.ShapeType.Face); exp.More(); exp.Next())
+            for (var exp = new Explorer(_result, global::Kerf.Topology.ShapeKind.Face); exp.More(); exp.Next())
             {
                 _face = ShapeCasts.Face(exp.Current());
                 BrepTools.Update(_face);
@@ -3010,7 +3010,7 @@ internal partial class FaceFixer : RootFixer
         for (var wireIt = new Iterator(_face, false); wireIt.More(); wireIt.Next())
         {
             Shape subSh = wireIt.Value();
-            if (subSh.Type != ShapeType.Wire
+            if (subSh.Type != ShapeKind.Wire
                 || (subSh.Orientation != Forward && subSh.Orientation != Reversed))
             {
                 continue;
@@ -3050,7 +3050,7 @@ internal partial class FaceFixer : RootFixer
          * =============== */
 
         // Get base circle of the conical surface (the circle it was built from)
-        Curve3D coneBaseCrv = coneSurf.VIso(0.0);
+        Curve3D coneBaseCrv = coneSurf.VIsoCurve(0.0);
         var coneBaseCirc = (CircleCurve3D)coneBaseCrv;
 
         // Retrieve conical props

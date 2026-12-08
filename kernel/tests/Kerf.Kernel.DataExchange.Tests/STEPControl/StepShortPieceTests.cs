@@ -22,17 +22,17 @@ public class StepShortPieceTests(ITestOutputHelper output)
         // A sliver of a plane between an arc of a circle of radius 1e5, 5e-10 radians long (5e-5 in length), and its chord
         var read = Step.Read(new MemoryStream(Encoding.ASCII.GetBytes(SliverStep(1e5, 5e-10))));
         Assert.True(read.IsSuccess, read.Error?.Message);
-        var warning = Assert.Single(read.Diagnostics, d => d.Code == ShapeFactory.PieceTooShort);
+        var warning = Assert.Single(read.Diagnostics, d => d.Code == ConstructionDiagnostics.PieceTooShort);
         Assert.Equal(Severity.Warning, warning.Severity);
         Assert.StartsWith("1 edge of the STEP data (#40) spans less", warning.Message);
         foreach (var edge in read.Value.ToShape().AllEdges())
             if (edge.TryGetCurve(out var curve, out var range))
-                output.WriteLine(FormattableString.Invariant($"{curve!.GetType().Name}: range {range.Min:R} to {range.Max:R}"));
+                output.WriteLine(FormattableString.Invariant($"{curve!.GetType().Name}: range {range.Minimum:R} to {range.Maximum:R}"));
 
         // Longer than the limit, nothing to say
         var longer = Step.Read(new MemoryStream(Encoding.ASCII.GetBytes(SliverStep(1e5, 5e-9))));
         Assert.True(longer.IsSuccess, longer.Error?.Message);
-        Assert.DoesNotContain(longer.Diagnostics, d => d.Code == ShapeFactory.PieceTooShort);
+        Assert.DoesNotContain(longer.Diagnostics, d => d.Code == ConstructionDiagnostics.PieceTooShort);
     }
 
     private static string SliverStep(double radius, double angle)

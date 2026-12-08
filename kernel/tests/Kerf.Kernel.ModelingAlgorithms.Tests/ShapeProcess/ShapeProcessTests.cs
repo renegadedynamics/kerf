@@ -11,7 +11,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using System.Reflection;
 using Kerf.Kernel.ModelingData.Tests;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -40,7 +40,7 @@ public class ShapeProcessTests
         return aCyl;
     }
 
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -176,21 +176,21 @@ public class ShapeProcessTests
         Assert.Contains("Error: Shape Processing: Operator NoSuchOperator is not found", aPrinter.Text.ToString(), StringComparison.Ordinal);
         Shape aResult = aContext.Result();
         Assert.True(aResult.TShape()!.IsFrozen);
-        Assert.Equal(6, Count(aResult, ShapeType.Face)); // the lateral face in 4
-        Assert.True(Math.Abs(Tool.Tolerance(ShapeCasts.Vertex(new Explorer(aResult, ShapeType.Vertex).Current())) - 1e-3) < 1e-9);
+        Assert.Equal(6, Count(aResult, ShapeKind.Face)); // the lateral face in 4
+        Assert.True(Math.Abs(Tool.Tolerance(ShapeCasts.Vertex(new Explorer(aResult, ShapeKind.Vertex).Current())) - 1e-3) < 1e-9);
         Assert.True(new Analyzer(aResult).IsValid());
 
         // the history is keyed by the caller's sub-shapes
         Dictionary<Shape, Shape> aMap = aContext.Map();
         Assert.True(aMap.ContainsKey(aCyl));
         int aSplit = 0;
-        for (var anExp = new Explorer(aCyl, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aCyl, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             Shape aFace = anExp.Current().Located(new Placement());
             if (aMap.TryGetValue(aFace, out Shape aNew))
             {
                 Assert.True(aNew.TShape()!.IsFrozen);
-                aSplit += aNew.Type == ShapeType.Compound || aNew.Type == ShapeType.Shell ? 1 : 0;
+                aSplit += aNew.Type == ShapeKind.Compound || aNew.Type == ShapeKind.Shell ? 1 : 0;
             }
         }
         Assert.Equal(1, aSplit);
@@ -236,7 +236,7 @@ public class ShapeProcessTests
                 var aContext = new global::Kerf.Engine.Healing.Process.ShapeContext(aShape, "");
                 global::Kerf.Engine.Healing.Process.ShapeProcess.Perform(aContext, new global::Kerf.Engine.Healing.Process.ShapeProcess.OperationsFlags(anOperation));
                 // ToBezier with its default modes (nothing converted) gives a null result, as natively
-                Assert.True(aContext.Result().IsNull || aContext.Result().TShape()!.IsFrozen);
+                Assert.True(aContext.Result().IsDefault || aContext.Result().TShape()!.IsFrozen);
                 aSnap.AssertUnchanged(aShape);
             }
             // an operator run on its own works on a copy too
@@ -270,7 +270,7 @@ public class ShapeProcessTests
         var aSeq = new global::Kerf.Engine.Healing.Process.ApplySequence("MDTV", "ToV4", HealData);
         var aPrinter = new Capture();
         aSeq.Context().SetMessenger(new Messenger(aPrinter));
-        Shape aResult = aSeq.PrepareShape(aCyl, true, ShapeType.Face);
+        Shape aResult = aSeq.PrepareShape(aCyl, true, ShapeKind.Face);
         aSnap.AssertUnchanged(aCyl);
         Assert.True(aResult.TShape()!.IsFrozen);
         Assert.True(new Analyzer(aResult).IsValid());
@@ -284,7 +284,7 @@ public class ShapeProcessTests
         // a sequence the file doesn't define: the shape itself
         var aNone = new global::Kerf.Engine.Healing.Process.ApplySequence("MDTV", "Nothing", HealData);
         Assert.Equal(aCyl, aNone.PrepareShape(aCyl));
-        Assert.True(aNone.PrepareShape(new Shape()).IsNull);
+        Assert.True(aNone.PrepareShape(new Shape()).IsDefault);
     }
 }
 

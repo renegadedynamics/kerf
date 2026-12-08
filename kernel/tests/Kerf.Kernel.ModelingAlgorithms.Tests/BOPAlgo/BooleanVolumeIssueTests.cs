@@ -33,13 +33,13 @@ public class BooleanVolumeIssueTests
         Assert.True(exact.Validate().IsValid);
         Assert.Contains(exact.AllSolids(), s => s.IntegrateVolume(precise) < 0);
 
-        Result<Built<Shape>> cut = part.Cut(tool);
-        Assert.Contains(cut.Diagnostics, static d => d.Code == BooleanOperations.BuiltWithFuzzyValue);
+        Result<ShapeWithHistory<Shape>> cut = part.Cut(tool);
+        Assert.Contains(cut.Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithFuzzyTolerance);
         Shape solid = Assert.Single(cut.Value.Shape.AllSolids());
         Assert.Equal(expected, solid.IntegrateVolume(precise), 3);
 
         // What the cut took away is what the part and the tool have in common
-        double common = part.Common(tool).Value.Shape.IntegrateVolume(precise);
+        double common = part.Intersect(tool).Value.Shape.IntegrateVolume(precise);
         Assert.Equal(part.IntegrateVolume(precise), expected + common, 3);
     }
 
@@ -48,9 +48,9 @@ public class BooleanVolumeIssueTests
     {
         // The groove turns round the bore between the points of a grid in the boxes' overlap, which finds only one in both
         (Shape part, Shape tool) = BooleanIssueShapes.Thread(8.0, 0.7, 1.65, 2.0, 20.0, 15.0);
-        Shape empty = part.Common(tool, Unchecked).Value.Shape;
+        Shape empty = part.Intersect(tool, Unchecked).Value.Shape;
         Assert.Empty(empty.AllSolids());
-        Diagnostic? wrong = BooleanVolumes.Check(BooleanVolumeRule.Common, [part], [tool], empty);
+        Diagnostic? wrong = BooleanVolumes.Check(BooleanKind.Intersect, [part], [tool], empty);
         Assert.NotNull(wrong);
         Assert.Contains("it's empty", wrong.Message, StringComparison.Ordinal);
     }
@@ -61,10 +61,10 @@ public class BooleanVolumeIssueTests
         // A block inside a ring's hole: nothing in common, and the tool's faces all outside the object
         Shape ring = Solid.Cylinder(5, 4).Value.Shape.Cut(Solid.Cylinder(3, 4).Value.Shape).Value.Shape;
         Shape block = Solid.Box(2, 2, 2).Value.Shape.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(-1, -1, 1))));
-        Result<Built<Shape>> common = block.Common(ring);
+        Result<ShapeWithHistory<Shape>> common = block.Intersect(ring);
         Assert.True(common.IsSuccess);
         Assert.Empty(common.Value.Shape.AllSolids());
-        Assert.Null(BooleanVolumes.Check(BooleanVolumeRule.Common, [ring], [block], common.Value.Shape));
+        Assert.Null(BooleanVolumes.Check(BooleanKind.Intersect, [ring], [block], common.Value.Shape));
     }
 
     [Fact]
@@ -73,16 +73,16 @@ public class BooleanVolumeIssueTests
         // As a caller that checks after a step of its own does (Kerf.Modeling, after its clean)
         (Shape part, Shape tool) = BooleanIssueShapes.Thread(8.0, 0.7, 1.65, 2.0, 20.0, 15.0);
         Shape exact = part.Cut(tool, Unchecked).Value.Shape;
-        Assert.NotNull(BooleanVolumes.Check(BooleanVolumeRule.Cut, [part], [tool], exact));
-        Result<Built<Shape>> again = BooleanOperations.Retry(BooleanVolumeRule.Cut, [part], [tool], Unchecked);
-        Assert.Contains(again.Diagnostics, static d => d.Code == BooleanOperations.BuiltWithFuzzyValue);
+        Assert.NotNull(BooleanVolumes.Check(BooleanKind.Cut, [part], [tool], exact));
+        Result<ShapeWithHistory<Shape>> again = BooleanOperations.RetryWithVolumeCheck(BooleanKind.Cut, [part], [tool], Unchecked);
+        Assert.Contains(again.Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithFuzzyTolerance);
         Assert.Equal(7859.1186, Assert.Single(again.Value.Shape.AllSolids()).IntegrateVolume(new MassOptions { Tolerance = 1e-6 }), 3);
 
         // Two arguments can't be turned round, and a fuzzy value already over ten tolerances isn't tried again: a failure
         Shape block = Solid.Box(10, 10, 10).Value.Shape;
-        Result<Built<Shape>> none = BooleanOperations.Retry(BooleanVolumeRule.Cut, [part, block], [tool], Unchecked with { FuzzyValue = 1 });
+        Result<ShapeWithHistory<Shape>> none = BooleanOperations.RetryWithVolumeCheck(BooleanKind.Cut, [part, block], [tool], Unchecked with { FuzzyTolerance = 1 });
         Assert.True(none.IsFailure);
-        Assert.Equal(BooleanOperations.Failed, none.Error!.Code);
+        Assert.Equal(BooleanDiagnostics.Failed, none.Error!.Code);
     }
 
     // OCCT #245's shapes, from its attachments: a solid of revolution and a sphere whose seam lies in one of its flat faces
@@ -105,12 +105,12 @@ public class BooleanVolumeIssueTests
         // nothing and the common is empty. At a thousand (1e-4) both are right (decision 2117)
         (Shape part, Shape sphere) = Issue245();
         var precise = new MassOptions { Tolerance = 1e-6 };
-        Assert.NotNull(BooleanVolumes.Check(BooleanVolumeRule.Cut, [part], [sphere], part.Cut(sphere, Unchecked with { FuzzyValue = 1e-6 }).Value.Shape));
+        Assert.NotNull(BooleanVolumes.Check(BooleanKind.Cut, [part], [sphere], part.Cut(sphere, Unchecked with { FuzzyTolerance = 1e-6 }).Value.Shape));
 
-        Result<Built<Shape>> cut = part.Cut(sphere), common = part.Common(sphere);
-        Diagnostic fuzzy = Assert.Single(cut.Diagnostics, static d => d.Code == BooleanOperations.BuiltWithFuzzyValue);
+        Result<ShapeWithHistory<Shape>> cut = part.Cut(sphere), common = part.Intersect(sphere);
+        Diagnostic fuzzy = Assert.Single(cut.Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithFuzzyTolerance);
         Assert.Contains("0.0001", fuzzy.Message, StringComparison.Ordinal);
-        Assert.Contains(common.Diagnostics, static d => d.Code == BooleanOperations.BuiltWithFuzzyValue);
+        Assert.Contains(common.Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithFuzzyTolerance);
         double inBoth = common.Value.Shape.IntegrateVolume(precise);
         // A grid of 27,000 points finds 2.18229e8 in both; the integrations agree to about one part in ten million
         double whole = part.IntegrateVolume(precise);
@@ -142,17 +142,17 @@ public class BooleanVolumeIssueTests
         Shape exact = a.Fuse(b, Unchecked).Value.Shape;
         Assert.True(exact.Validate().IsValid);
         Assert.Equal(62320.11, exact.IntegrateVolume(precise), 0.01);
-        Diagnostic? wrong = BooleanVolumes.Check(BooleanVolumeRule.Fuse, [a], [b], exact);
+        Diagnostic? wrong = BooleanVolumes.Check(BooleanKind.Fuse, [a], [b], exact);
         Assert.NotNull(wrong);
         Assert.Contains("The fuse's result is wrong", wrong.Message, StringComparison.Ordinal);
         Assert.Contains("the other input", wrong.Message, StringComparison.Ordinal);
 
-        Result<Built<Shape>> fused = a.Fuse(b);
-        Assert.Contains(fused.Diagnostics, static d => d.Code == BooleanOperations.BuiltOtherWayRound);
+        Result<ShapeWithHistory<Shape>> fused = a.Fuse(b);
+        Assert.Contains(fused.Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithInputsSwapped);
         // The plates less what they share: 55,930.72 and 51,101.24 less 40,428.41
-        double whole = a.IntegrateVolume(precise) + b.IntegrateVolume(precise) - a.Common(b).Value.Shape.IntegrateVolume(precise);
+        double whole = a.IntegrateVolume(precise) + b.IntegrateVolume(precise) - a.Intersect(b).Value.Shape.IntegrateVolume(precise);
         Assert.Equal(1, fused.Value.Shape.IntegrateVolume(precise) / whole, 1e-6);
-        Assert.DoesNotContain(b.Fuse(a).Diagnostics, static d => d.Code == BooleanOperations.BuiltOtherWayRound);
+        Assert.DoesNotContain(b.Fuse(a).Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithInputsSwapped);
     }
 
     // The corpus's bugs/modalg_7/bug25983_1, its fuse's inputs: a sweep of a square along a helix-like spline and its mirror
@@ -179,12 +179,12 @@ public class BooleanVolumeIssueTests
         Shape exact = a.Fuse(b, Unchecked).Value.Shape;
         Assert.True(exact.Validate().IsValid);
         Assert.Equal(32.836, exact.IntegrateVolume(), 0.001);
-        Diagnostic? wrong = BooleanVolumes.Check(BooleanVolumeRule.Fuse, [a], [b], exact);
+        Diagnostic? wrong = BooleanVolumes.Check(BooleanKind.Fuse, [a], [b], exact);
         Assert.NotNull(wrong);
         Assert.Contains("The fuse's result is wrong", wrong.Message, StringComparison.Ordinal);
 
-        Result<Built<Shape>> fused = a.Fuse(b);
-        Assert.Contains(fused.Diagnostics, static d => d.Code == BooleanOperations.BuiltWithFuzzyValue);
+        Result<ShapeWithHistory<Shape>> fused = a.Fuse(b);
+        Assert.Contains(fused.Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithFuzzyTolerance);
         Assert.Equal(1, fused.Value.Shape.IntegrateVolume() / 54.0383, 2e-4);
     }
 
@@ -195,16 +195,16 @@ public class BooleanVolumeIssueTests
         // several threads, then judges them in order; what it says, and the point it names, must be what it says serially
         (Shape a, Shape b) = Issue344();
         (Shape c, Shape d) = Issue25983();
-        var cases = new (BooleanVolumeRule Rule, Shape Argument, Shape Tool, Shape Result)[]
+        var cases = new (BooleanKind Rule, Shape Argument, Shape Tool, Shape Result)[]
         {
-            (BooleanVolumeRule.Fuse, a, b, a.Fuse(b, Unchecked).Value.Shape),
-            (BooleanVolumeRule.Fuse, b, a, b.Fuse(a, Unchecked).Value.Shape),
-            (BooleanVolumeRule.Common, a, b, a.Common(b, Unchecked).Value.Shape),
-            (BooleanVolumeRule.Cut, a, b, a.Cut(b, Unchecked).Value.Shape),
-            (BooleanVolumeRule.Fuse, c, d, c.Fuse(d, Unchecked).Value.Shape),
+            (BooleanKind.Fuse, a, b, a.Fuse(b, Unchecked).Value.Shape),
+            (BooleanKind.Fuse, b, a, b.Fuse(a, Unchecked).Value.Shape),
+            (BooleanKind.Intersect, a, b, a.Intersect(b, Unchecked).Value.Shape),
+            (BooleanKind.Cut, a, b, a.Cut(b, Unchecked).Value.Shape),
+            (BooleanKind.Fuse, c, d, c.Fuse(d, Unchecked).Value.Shape),
         };
         int inParallel = 0;
-        foreach ((BooleanVolumeRule rule, Shape argument, Shape tool, Shape result) in cases)
+        foreach ((BooleanKind rule, Shape argument, Shape tool, Shape result) in cases)
         {
             string? serial;
             using (ParallelVolumes.Use(false))
@@ -229,7 +229,7 @@ public class BooleanVolumeIssueTests
     {
         // A pcurve of 9,364 intervals overflowed the stack, which ended the process (decision 2116)
         (Shape part, Shape sphere) = Issue245();
-        Result<Built<Shape>> section = part.Section(sphere, new BooleanOptions { ApproximateSection = false });
+        Result<ShapeWithHistory<Shape>> section = part.Section(sphere, new BooleanOptions { ApproximateSection = false });
         Assert.Equal(4, section.Value.Shape.AllEdges().Length);
         Assert.Equal(4201.2476, section.Value.Shape.IntegrateLength(), 3);
     }
@@ -238,7 +238,7 @@ public class BooleanVolumeIssueTests
     public void Issue_1629_a_good_depth_passes()
     {
         (Shape part, Shape tool) = BooleanIssueShapes.Thread(7.5, 0.7, 1.65, 2.0, 20.0, 15.0);
-        Built<Shape> cut = part.Cut(tool).Value;
+        ShapeWithHistory<Shape> cut = part.Cut(tool).Value;
         double volume = cut.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-6 });
         Assert.True(volume < part.IntegrateVolume(new MassOptions { Tolerance = 1e-6 }));
     }
@@ -249,12 +249,12 @@ public class BooleanVolumeIssueTests
         (Shape body, Shape lip) = BooleanIssueShapes.Lofts();
         var precise = new MassOptions { Tolerance = 1e-6 };
         // Without the check they're as OCCT makes them
-        Assert.Empty(body.Common(lip, Unchecked).Value.Shape.AllFaces());
+        Assert.Empty(body.Intersect(lip, Unchecked).Value.Shape.AllFaces());
 
-        Result<Built<Shape>> common = body.Common(lip), cut = body.Cut(lip), fuse = body.Fuse(lip);
-        Assert.Contains(common.Diagnostics, static d => d.Code == BooleanOperations.BuiltOtherWayRound);
-        Assert.Contains(cut.Diagnostics, static d => d.Code == BooleanOperations.BuiltOtherWayRound);
-        Assert.Contains(fuse.Diagnostics, static d => d.Code == BooleanOperations.BuiltOtherWayRound);
+        Result<ShapeWithHistory<Shape>> common = body.Intersect(lip), cut = body.Cut(lip), fuse = body.Fuse(lip);
+        Assert.Contains(common.Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithInputsSwapped);
+        Assert.Contains(cut.Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithInputsSwapped);
+        Assert.Contains(fuse.Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithInputsSwapped);
 
         // The object is what's cut away and what's left; the fuse is the inputs less what they share
         double a = body.IntegrateVolume(precise), b = lip.IntegrateVolume(precise);
@@ -271,17 +271,17 @@ public class BooleanVolumeIssueTests
         Shape outside = Solid.Box(4, 4, 4).Value.Shape.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(8, 3, 3))));
         Shape within = Solid.Box(4, 4, 4).Value.Shape.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(3, 3, 3))));
         // Made to order: the block alone stands for each one's fuse, and is right only for the second
-        Diagnostic? lost = BooleanVolumes.Check(BooleanVolumeRule.Fuse, [block], [outside], block, 0);
+        Diagnostic? lost = BooleanVolumes.Check(BooleanKind.Fuse, [block], [outside], block, 0);
         Assert.NotNull(lost);
         Assert.Contains("lost part of an input", lost.Message, StringComparison.Ordinal);
-        Assert.Null(BooleanVolumes.Check(BooleanVolumeRule.Fuse, [block], [within], block, 0));
+        Assert.Null(BooleanVolumes.Check(BooleanKind.Fuse, [block], [within], block, 0));
     }
 
     [Fact]
     public void Issue_1643_the_order_that_works_needs_no_second_attempt()
     {
         (Shape body, Shape lip) = BooleanIssueShapes.Lofts();
-        Assert.DoesNotContain(lip.Common(body).Diagnostics, static d => d.Code == BooleanOperations.BuiltOtherWayRound);
+        Assert.DoesNotContain(lip.Intersect(body).Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithInputsSwapped);
         Assert.True(lip.Cut(body).IsSuccess);
         Assert.True(lip.Fuse(body).IsSuccess);
     }
@@ -312,7 +312,7 @@ public class BooleanVolumeIssueTests
             // The cut as first made isn't valid, and fails so
             Assert.False(obj.Cut(tool).IsSuccess);
             // Made again the other ways, as Kerf.Modeling does with an invalid result, it was a success that removed nothing
-            Result<Built<Shape>> again = BooleanOperations.Retry(BooleanVolumeRule.Cut, [obj], [tool], BooleanOptions.Default with { Simplify = false });
+            Result<ShapeWithHistory<Shape>> again = BooleanOperations.RetryWithVolumeCheck(BooleanKind.Cut, [obj], [tool], BooleanOptions.Default with { Simplify = false });
             Assert.False(again.IsSuccess);
             Assert.Contains("wrong", again.Error!.Message, StringComparison.Ordinal);
         }

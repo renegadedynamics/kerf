@@ -31,7 +31,7 @@ public class ClassicSketchTests
         var corner = solution.GlobalPoint("right.end");   // (40, 20) in the plane: origin + 40·y + 20·(x × y… the plane's y)
         Assert.True(plane.Contains(corner));
         Near(800, Area(solution), 1e-9);
-        var local = plane.ToLocalCoords(corner);
+        var local = plane.ToLocalCoordinates(corner);
         Near(40, local.X, 1e-9);
         Near(20, local.Y, 1e-9);
     }

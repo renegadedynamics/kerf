@@ -84,7 +84,7 @@ internal sealed class Draft
 
         // Calculate the Transformation
         CoordinateSystem n = new(new Point3D(bary), d);
-        tf = tf.WithTransformation(n);
+        tf = tf.WithChangeOfCoordinates(n);
         EdgeCurveAdaptor ac = new();
         //  BndLib_Add3dCurve BC;
 
@@ -175,7 +175,7 @@ internal sealed class Draft
         for (ii = 2; ii <= nb; ii++)
         {
             Vector3D R = new(centre, pnts[ii]);
-            angle += Ref.AngleWithRef(R, normal);
+            angle += Ref.SignedAngleTo(R, normal);
             Ref = R;
         }
 
@@ -198,23 +198,23 @@ internal sealed class Draft
 
         switch (s.Type)
         {
-            case ShapeType.Wire:
+            case ShapeKind.Wire:
             {
                 _wire = ShapeCasts.Wire(s);
                 break;
             }
-            case ShapeType.Face:
+            case ShapeKind.Face:
             {
                 Iterator exp = new(s);
                 _wire = ShapeCasts.Wire(exp.Value());
                 break;
             }
-            case global::Kerf.Topology.ShapeType.Shell:
+            case global::Kerf.Topology.ShapeKind.Shell:
             {
                 NCollection_List<Shape> list = new();
                 IndexedMap<Shape, NCollection_List<Shape>> edgemap =
                     new(ShapeHasher.Instance);
-                Exploration.MapShapesAndAncestors(s, ShapeType.Edge, ShapeType.Face, edgemap);
+                Exploration.MapShapesAndAncestors(s, ShapeKind.Edge, ShapeKind.Face, edgemap);
                 int iedge, nbf;
                 for (iedge = 1; iedge <= edgemap.Count; iedge++)
                 {
@@ -376,7 +376,7 @@ internal sealed class Draft
 
         //  BndLib_AddSurface AS;
 
-        Explorer ex = new(stopShape, ShapeType.Face);
+        Explorer ex = new(stopShape, ShapeKind.Face);
 
         sBox.SetVoid();
         while (ex.More())
@@ -485,7 +485,7 @@ internal sealed class Draft
             _done = true;
             // Control of the orientation
             bool @out = true;
-            Explorer ex = new(_shell, ShapeType.Face);
+            Explorer ex = new(_shell, ShapeKind.Face);
             Face f;
             f = ShapeCasts.Face(ex.Current());
             FaceSurfaceAdaptor sf = new(f);
@@ -494,7 +494,7 @@ internal sealed class Draft
             u = sf.FirstUParameter();
             v = sf.FirstVParameter();
             sf.D1(u, v, out Point3D p, out Vector3D v1, out Vector3D v2);
-            V = v1.Crossed(v2);
+            V = v1.Cross(v2);
             if (f.Orientation == Reversed)
             {
                 V = V.Reversed();
@@ -538,7 +538,7 @@ internal sealed class Draft
         Solid sol1 = new(), sol2 = new();
         Containment state1 = Out, state2 = Out;
 
-        if (_shape.Type == ShapeType.Solid)
+        if (_shape.Type == ShapeKind.Solid)
         {
             sol1 = ShapeCasts.Solid(_shape);
             issolid = true;
@@ -551,24 +551,24 @@ internal sealed class Draft
 
         switch (stopShape.Type)
         {
-            case ShapeType.Compound:
+            case ShapeKind.Compound:
             {
                 Iterator it = new(stopShape);
                 return Fuse(it.Value(), keepOutSide);
             }
-            case ShapeType.Solid:
+            case ShapeKind.Solid:
             {
                 sol2 = ShapeCasts.Solid(stopShape);
                 break;
             }
-            case global::Kerf.Topology.ShapeType.Shell:
+            case global::Kerf.Topology.ShapeKind.Shell:
             {
                 b.MakeSolid(ref sol2);
                 b.Add(sol2, stopShape); // shell => solid (for fusion)
                 break;
             }
 
-            case ShapeType.Face:
+            case ShapeKind.Face:
             {
                 Shell s = new();
                 b.MakeShell(ref s);
@@ -600,14 +600,14 @@ internal sealed class Draft
         SectionOperation sec = new(sol1, sol2, pf);
         Shape section = sec.InternalShape();
 
-        Explorer exp = new(section, ShapeType.Edge);
+        Explorer exp = new(section, ShapeKind.Edge);
         if (!exp.More())
         {
             // No section edges produced
             return false;
         }
 
-        if (stopShape.Type != ShapeType.Solid)
+        if (stopShape.Type != ShapeKind.Solid)
         {
             // It is required to choose the state by the geometry
 
@@ -637,7 +637,7 @@ internal sealed class Draft
                 }
             }
 
-            if (!seMin.IsNull)
+            if (!seMin.IsDefault)
             {
                 // Get geometry of StopShape
                 Surface? s = null;
@@ -712,7 +712,7 @@ internal sealed class Draft
             if (!builder.HasErrors)
             {
                 Solid cutMin = new();
-                Explorer expS = new(builder.InternalShape(), ShapeType.Solid);
+                Explorer expS = new(builder.InternalShape(), ShapeKind.Solid);
                 if (expS.More())
                 {
                     cutMin = ShapeCasts.Solid(expS.Current());
@@ -741,7 +741,7 @@ internal sealed class Draft
                     }
                 }
 
-                if (!cutMin.IsNull)
+                if (!cutMin.IsDefault)
                 {
                     // Save history for first argument only
                     history.Merge(lo, new BuilderHistory(builder));
@@ -750,7 +750,7 @@ internal sealed class Draft
                     BooleanBuilder gluer = new();
                     gluer.AddArgument(cutMin);
                     gluer.AddArgument(sol2);
-                    gluer.SetGlue(global::Kerf.Booleans.GlueMode.Shift);
+                    gluer.SetGlue(global::Kerf.Booleans.CoincidentFaces.Partial);
                     gluer.Perform();
 
                     lo.Clear();
@@ -762,7 +762,7 @@ internal sealed class Draft
                         history.Merge(gluer.InternalHistory());
 
                         result = gluer.InternalShape();
-                        expS.Init(result, ShapeType.Solid);
+                        expS.Init(result, ShapeKind.Solid);
                         isSingleOpNeeded = !expS.More();
                     }
                 }
@@ -794,7 +794,7 @@ internal sealed class Draft
         else
         {
             Explorer Exp = new();
-            Exp.Init(result, global::Kerf.Topology.ShapeType.Shell);
+            Exp.Init(result, global::Kerf.Topology.ShapeKind.Shell);
             if (Exp.More())
             {
                 _shape = Exp.Current();
@@ -842,7 +842,7 @@ internal sealed class Draft
     {
         bool toAss;
         bool ok = false;
-        toAss = (_top.Type != ShapeType.Wire);
+        toAss = (_top.Type != ShapeKind.Wire);
 
         if ((!toAss) || (!_done))
         {
@@ -865,12 +865,12 @@ internal sealed class Draft
         {
             Shape res;
             res = ass.InternalSewedShape();
-            if ((res.Type == global::Kerf.Topology.ShapeType.Shell) || (res.Type == ShapeType.Solid))
+            if ((res.Type == global::Kerf.Topology.ShapeKind.Shell) || (res.Type == ShapeKind.Solid))
             {
                 _shape = res;
                 ok = true;
             }
-            else if (res.Type == ShapeType.Compound)
+            else if (res.Type == ShapeKind.Compound)
             {
                 Iterator it = new(res);
                 res = it.Value();
@@ -945,7 +945,7 @@ internal sealed class Draft
         Edge e;
         int ii;
         e = ShapeCasts.Edge(s);
-        if (e.IsNull)
+        if (e.IsDefault)
         {
             // OCCT: E is null here, so no vertex matches (a vertex's S throws in TopoDS::Edge above).
             for (ii = 0; ii <= _loc!.LawCount; ii++)

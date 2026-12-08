@@ -96,7 +96,7 @@ internal sealed class MakeDraftPrism : Form
         _topEdges.Clear();
         _latEdges.Clear();
         Explorer exp = new();
-        for (exp.Init(_sbase, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(_sbase, ShapeKind.Face); exp.More(); exp.Next())
         {
             NCollection_List<Shape> thelist = new();
             _map[exp.Current()] = thelist;
@@ -112,7 +112,7 @@ internal sealed class MakeDraftPrism : Form
     {
         using WorkingOverlay.Scope scope = EnterWork(); // Kerf: the working overlay (unit 10H5)
         Explorer exp = new();
-        for (exp.Init(_sbase, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(_sbase, ShapeKind.Face); exp.More(); exp.Next())
         {
             if (exp.Current().IsSame(f))
             {
@@ -124,7 +124,7 @@ internal sealed class MakeDraftPrism : Form
             throw new ConstructionErrorException();
         }
 
-        for (exp.Init(_pbase, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(_pbase, ShapeKind.Edge); exp.More(); exp.Next())
         {
             if (exp.Current().IsSame(e))
             {
@@ -177,7 +177,7 @@ internal sealed class MakeDraftPrism : Form
         GeneratedShapeValid();
 
         Shape Base = theDPrism.InternalFirstShape();
-        Explorer exp = new(Base, ShapeType.Face);
+        Explorer exp = new(Base, ShapeKind.Face);
         exp.Next();
         if (exp.More())
         {
@@ -228,11 +228,11 @@ internal sealed class MakeDraftPrism : Form
     public void Perform(in Shape until)
     {
         using WorkingOverlay.Scope scope = EnterWork(); // Kerf: the working overlay (unit 10H5)
-        if (until.IsNull)
+        if (until.IsDefault)
         {
             throw new ConstructionErrorException();
         }
-        Explorer exp = new(until, ShapeType.Face);
+        Explorer exp = new(until, ShapeKind.Face);
         if (!exp.More())
         {
             throw new ConstructionErrorException();
@@ -259,7 +259,7 @@ internal sealed class MakeDraftPrism : Form
             _gShape = vraiDPrism;
             GeneratedShapeValid();
             Shape Base = theDPrism.InternalFirstShape();
-            exp.Init(Base, ShapeType.Face);
+            exp.Init(Base, ShapeKind.Face);
             exp.Next();
             if (exp.More())
             {
@@ -304,14 +304,14 @@ internal sealed class MakeDraftPrism : Form
                 Compound comp = new();
                 bB.MakeCompound(ref comp);
                 Solid s = global::Kerf.Engine.Features.BRepFeat.Tool(_sUntil, fUntil, or);
-                if (!s.IsNull)
+                if (!s.IsDefault)
                 {
                     bB.Add(comp, s);
                 }
 
                 Cut trP = new(vraiDPrism, comp);
                 UpdateDescendants(trP, trP.InternalShape(), false);
-                Explorer ex = new(trP.InternalShape(), ShapeType.Solid);
+                Explorer ex = new(trP.InternalShape(), ShapeKind.Solid);
                 Shape cutsh = ex.Current();
                 if (_fuse && !_justFeat)
                 {
@@ -354,12 +354,12 @@ internal sealed class MakeDraftPrism : Form
     public void Perform(in Shape From, in Shape until)
     {
         using WorkingOverlay.Scope scope = EnterWork(); // Kerf: the working overlay (unit 10H5)
-        if (From.IsNull || until.IsNull)
+        if (From.IsDefault || until.IsDefault)
         {
             throw new ConstructionErrorException();
         }
 
-        if (!_skface.IsNull)
+        if (!_skface.IsDefault)
         {
             if (From.IsSame(_skface))
             {
@@ -385,12 +385,12 @@ internal sealed class MakeDraftPrism : Form
         _perfSelection = PerfSelection.SelectionFU;
         PerfSelectionValid();
 
-        Explorer exp = new(From, ShapeType.Face);
+        Explorer exp = new(From, ShapeKind.Face);
         if (!exp.More())
         {
             throw new ConstructionErrorException();
         }
-        exp.Init(until, ShapeType.Face);
+        exp.Init(until, ShapeKind.Face);
         if (!exp.More())
         {
             throw new ConstructionErrorException();
@@ -490,7 +490,7 @@ internal sealed class MakeDraftPrism : Form
             BrepBuilder b = new();
             b.MakeCompound(ref comp);
             Solid s = global::Kerf.Engine.Features.BRepFeat.Tool(_sUntil, fUntil, orU);
-            if (!s.IsNull)
+            if (!s.IsDefault)
             {
                 b.Add(comp, s);
             }
@@ -500,7 +500,7 @@ internal sealed class MakeDraftPrism : Form
                 return;
             }
             Solid ss = global::Kerf.Engine.Features.BRepFeat.Tool(_sFrom, fFrom, orF);
-            if (!ss.IsNull)
+            if (!ss.IsDefault)
             {
                 b.Add(comp, ss);
             }
@@ -564,17 +564,17 @@ internal sealed class MakeDraftPrism : Form
     public void PerformFromEnd(in Shape until)
     {
         using WorkingOverlay.Scope scope = EnterWork(); // Kerf: the working overlay (unit 10H5)
-        if (until.IsNull)
+        if (until.IsDefault)
         {
             throw new ConstructionErrorException();
         }
-        if (!_skface.IsNull && until.IsSame(_skface))
+        if (!_skface.IsDefault && until.IsSame(_skface))
         {
             PerformUntilEnd();
             return;
         }
         Explorer exp = new();
-        exp.Init(until, ShapeType.Face);
+        exp.Init(until, ShapeKind.Face);
         if (!exp.More())
         {
             throw new ConstructionErrorException();
@@ -591,7 +591,7 @@ internal sealed class MakeDraftPrism : Form
         double height = sens * HeightMax(_sbase, _skface, _sFrom, _sUntil);
         DPrism theDPrism = new(_pbase, height, height, _angle);
         Shape vraiDPrism = theDPrism.InternalShape();
-        if (vraiDPrism.IsNull)
+        if (vraiDPrism.IsDefault)
         {
             NotDone();
             return;
@@ -671,7 +671,7 @@ internal sealed class MakeDraftPrism : Form
             BrepBuilder b = new();
             b.MakeCompound(ref comp);
             Solid sol = global::Kerf.Engine.Features.BRepFeat.Tool(_sUntil, fUntil, orU);
-            if (!sol.IsNull)
+            if (!sol.IsDefault)
             {
                 b.Add(comp, sol);
             }
@@ -682,7 +682,7 @@ internal sealed class MakeDraftPrism : Form
             }
 
             Solid sol1 = global::Kerf.Engine.Features.BRepFeat.Tool(_sFrom, fFrom, orF);
-            if (!sol1.IsNull)
+            if (!sol1.IsDefault)
             {
                 b.Add(comp, sol1);
             }
@@ -770,7 +770,7 @@ internal sealed class MakeDraftPrism : Form
         using WorkingOverlay.Scope scope = EnterWork(); // Kerf: the working overlay (unit 10H5)
         // Kerf: each of the two first calls returns, as OCCT does since 3f3d32d9f3; in 8.0.1 a null Until went on
         // and threw below, and a zero height went on and built the draft prism again with the height 0
-        if (until.IsNull)
+        if (until.IsDefault)
         {
             Perform(height);
             return;
@@ -780,7 +780,7 @@ internal sealed class MakeDraftPrism : Form
             Perform(until);
             return;
         }
-        Explorer exp = new(until, ShapeType.Face);
+        Explorer exp = new(until, ShapeKind.Face);
         if (!exp.More())
         {
             throw new ConstructionErrorException();
@@ -804,7 +804,7 @@ internal sealed class MakeDraftPrism : Form
             _gShape = vraiDPrism;
             GeneratedShapeValid();
             Shape Base = theDPrism.InternalFirstShape();
-            exp.Init(Base, ShapeType.Face);
+            exp.Init(Base, ShapeKind.Face);
             exp.Next();
             if (exp.More())
             {
@@ -850,7 +850,7 @@ internal sealed class MakeDraftPrism : Form
                 BrepBuilder b = new();
                 b.MakeCompound(ref comp);
                 Solid s = global::Kerf.Engine.Features.BRepFeat.Tool(_sUntil, fUntil, or);
-                if (!s.IsNull)
+                if (!s.IsDefault)
                 {
                     b.Add(comp, s);
                 }
@@ -913,7 +913,7 @@ internal sealed class MakeDraftPrism : Form
         for (itLS.Initialize(theLastShape); itLS.More(); itLS.Next())
         {
             Face ff = ShapeCasts.Face(itLS.Value());
-            for (expE.Init(ff, ShapeType.Edge); expE.More(); expE.Next())
+            for (expE.Init(ff, ShapeKind.Edge); expE.More(); expE.Next())
             {
                 Edge ee = ShapeCasts.Edge(expE.Current());
                 _topEdges.Append(ee);
@@ -928,7 +928,7 @@ internal sealed class MakeDraftPrism : Form
         }
         else if (signature > 0)
         {
-            if (!_shape.IsNull)
+            if (!_shape.IsDefault)
             {
                 // OCCT iterates this address-keyed map into the lateral edges: the port in the order of its additions and
                 // removals (decision 1054)
@@ -936,7 +936,7 @@ internal sealed class MakeDraftPrism : Form
                 bool found;
 
                 Explorer expF = new();
-                for (expF.Init(_shape, ShapeType.Face); expF.More(); expF.Next())
+                for (expF.Init(_shape, ShapeKind.Face); expF.More(); expF.Next())
                 {
                     found = false;
                     Face ff = ShapeCasts.Face(expF.Current());
@@ -945,7 +945,7 @@ internal sealed class MakeDraftPrism : Form
                         Face topFace = ShapeCasts.Face(itLS.Value());
                         if (!ff.IsSame(topFace))
                         {
-                            for (expE.Init(ff, ShapeType.Edge); expE.More() && !found; expE.Next())
+                            for (expE.Init(ff, ShapeKind.Edge); expE.More() && !found; expE.Next())
                             {
                                 Edge e1 = ShapeCasts.Edge(expE.Current());
                                 Exploration.Vertices(e1, out Vertex v1, out Vertex v2);
@@ -959,7 +959,7 @@ internal sealed class MakeDraftPrism : Form
                                     {
                                         found = true;
                                         Explorer expE2 = new();
-                                        for (expE2.Init(ff, ShapeType.Edge); expE2.More(); expE2.Next())
+                                        for (expE2.Init(ff, ShapeKind.Edge); expE2.More(); expE2.Next())
                                         {
                                             Edge e3 = ShapeCasts.Edge(expE2.Current());
                                             if (mapE.Contains(e3))
@@ -1034,11 +1034,11 @@ internal sealed class MakeDraftPrism : Form
         Box box = new();
         Bounds.Add(sbase, ref box);
         Bounds.Add(skface, ref box);
-        if (!sFrom.IsNull)
+        if (!sFrom.IsDefault)
         {
             Bounds.Add(sFrom, ref box);
         }
-        if (!sUntil.IsNull)
+        if (!sUntil.IsDefault)
         {
             Bounds.Add(sUntil, ref box);
         }
@@ -1079,37 +1079,37 @@ internal sealed class MakeDraftPrism : Form
                                ref Shape fShape, ref Shape lShape)
     {
         Explorer exp = new();
-        if (!p.InternalFirstShape().IsNull)
+        if (!p.InternalFirstShape().IsDefault)
         {
-            exp.Init(p.InternalFirstShape(), ShapeType.Wire);
+            exp.Init(p.InternalFirstShape(), ShapeKind.Wire);
             if (exp.More())
             {
                 fShape = exp.Current();
                 NCollection_List<Shape> thelist = new();
                 map[fShape] = thelist;
-                for (exp.Init(p.InternalFirstShape(), ShapeType.Face); exp.More(); exp.Next())
+                for (exp.Init(p.InternalFirstShape(), ShapeKind.Face); exp.More(); exp.Next())
                 {
                     map.GetValue(fShape).Append(exp.Current());
                 }
             }
         }
 
-        if (!p.InternalLastShape().IsNull)
+        if (!p.InternalLastShape().IsDefault)
         {
-            exp.Init(p.InternalLastShape(), ShapeType.Wire);
+            exp.Init(p.InternalLastShape(), ShapeKind.Wire);
             if (exp.More())
             {
                 lShape = exp.Current();
                 NCollection_List<Shape> thelist1 = new();
                 map[lShape] = thelist1;
-                for (exp.Init(p.InternalLastShape(), ShapeType.Face); exp.More(); exp.Next())
+                for (exp.Init(p.InternalLastShape(), ShapeKind.Face); exp.More(); exp.Next())
                 {
                     map.GetValue(lShape).Append(exp.Current());
                 }
             }
         }
 
-        for (exp.Init(b, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(b, ShapeKind.Edge); exp.More(); exp.Next())
         {
             if (!map.ContainsKey(exp.Current()))
             {
@@ -1140,7 +1140,7 @@ internal sealed class MakeDraftPrism : Form
             return null;
         }
         Plane3D pp = p.Plane;
-        Direction3D normale = pp.Position.XDirection ^ pp.Position.YDirection;
+        Direction3D normale = pp.CoordinateSystem.XDirection ^ pp.CoordinateSystem.YDirection;
         Axis3D theAx = new(bar, normale);
         LineCurve3D theLin = new(theAx);
         return theLin;

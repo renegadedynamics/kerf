@@ -1,3 +1,7 @@
+using Kerf.Exchange;
+
+using Kerf.Offsets;
+
 namespace Kerf.Modeling.Tests.Errors;
 
 using Kerf.Modeling;
@@ -29,7 +33,7 @@ public class OneWayToFailTests
     public void A_cylindrical_faces_length_and_width_are_null_until_they_can_be_measured()
     {
         // Threw NotImplementedException: no NotImplementedException is left in the public API
-        var side = new Cylinder(5, 10).Faces().Where(GeomType.Cylinder)[0];
+        var side = new Cylinder(5, 10).Faces().Where(GeometryKind.Cylinder)[0];
         Assert.Null(side.Length);
         Assert.Null(side.Width);
         Assert.Equal(10, Face.MakeRect(10, 4).Length!.Value, 9);
@@ -85,18 +89,18 @@ public class OneWayToFailTests
     {
         var box = new Box(20, 20, 20);
         var top = box.Faces().OrderBy(Axis.Z).Last();
-        var cup = Hollow(box, -2, new OffsetOptions { Openings = [top] });
+        var cup = Hollow(box, -2, new ModelOffsetOptions { Openings = [top] });
         Assert.Equal(8000 - 16 * 16 * 18, cup.Value.Volume, 6);
         Assert.Equal(cup.Value.Volume, box.Hollow([top], -2).Volume, 6);
         // Too thick: the kernel's code, as a failed result; the shorthand throws the same as a ModelingException
-        var tooThick = Hollow(box, -12, new OffsetOptions { Openings = [top] });
+        var tooThick = Hollow(box, -12, new ModelOffsetOptions { Openings = [top] });
         Assert.True(tooThick.IsFailure);
         var thrown = Assert.Throws<ModelingException>(() => box.Hollow([top], -12));
         Assert.Equal(tooThick.Error!.Code, thrown.Error.Code);
         // An opening from another copy is a failure with the selection's code
         var copy = new Box(20, 20, 20);
         Assert.Equal(ModelingDiagnostics.ForeignSelection,
-                     Hollow(box, -2, new OffsetOptions { Openings = [copy.Faces().OrderBy(Axis.Z).Last()] }).Error!.Code);
+                     Hollow(box, -2, new ModelOffsetOptions { Openings = [copy.Faces().OrderBy(Axis.Z).Last()] }).Error!.Code);
         // Misuse still throws
         Assert.Throws<ArgumentNullException>(() => Hollow(null!, -2));
     }
@@ -106,11 +110,11 @@ public class OneWayToFailTests
     {
         var box = new Box(20, 20, 20);
         var top = box.Edges().GroupBy(Axis.Z).Last();
-        Result<double> largest = box.MaxFillet(top);
+        Result<double> largest = box.FindMaximumFilletRadius(top);
         Assert.True(largest.IsSuccess);
         Assert.Equal(10, largest.Value, 6);
-        Assert.Equal(10, box.FilletSizeLimit(top)!.Value.Value, 9);
-        Assert.Equal(10, box.ChamferSizeLimit(top)!.Value.Value, 9);
+        Assert.Equal(10, box.FilletRadiusBound(top)!.Value.Value, 9);
+        Assert.Equal(10, box.ChamferDistanceBound(top)!.Value.Value, 9);
     }
 
     // ---- importers: options and the token last, one return type ----
@@ -126,7 +130,7 @@ public class OneWayToFailTests
         var stl = new MemoryStream();
         Kerf.Modeling.Exporters3D.ExportStl(box, stl);
         stl.Position = 0;
-        Assert.IsType<Sketch>(Importers.ImportStl(stl, Unit.Millimeter, ImportOptions.Default, CancellationToken.None).Value);
+        Assert.IsType<Sketch>(Importers.ImportStl(stl, LengthUnit.Millimeter, ImportOptions.Default, CancellationToken.None).Value);
         // A STEP stream's name is said in its messages
         var garbage = new MemoryStream("ISO-10303-21;\nHEADER;\ngarbage"u8.ToArray());
         var named = Importers.ImportStep(garbage, new ImportOptions { Name = "the bracket" });
@@ -162,10 +166,10 @@ public class OneWayToFailTests
     [Fact]
     public void An_extrusion_up_to_a_target_it_misses_is_a_failed_result()
     {
-        var target = new Pos(100, 0, 0) * new Box(10, 10, 10);
+        var target = new Translation(100, 0, 0) * new Box(10, 10, 10);
         var made = Extrude(new Rectangle(4, 4), Until.Next, target);
         Assert.True(made.IsFailure);
-        Assert.Equal(ModelingDiagnostics.LimitNotReached, made.Error!.Code);
+        Assert.Equal(ModelingDiagnostics.ExtentNotReached, made.Error!.Code);
     }
 
     [Fact]
@@ -181,7 +185,7 @@ public class OneWayToFailTests
     {
         Assert.Null(Edge.MakeLine(P(0, 0), P(1, 0)).ArcCenter);
         Assert.Equal(new Point3D(0, 0, 0), Edge.MakeCircle(2).ArcCenter!.Value);
-        Assert.Empty(new Cylinder(5, 10).Faces().Where(GeomType.Cylinder)[0].AxesOfSymmetry);
+        Assert.Empty(new Cylinder(5, 10).Faces().Where(GeometryKind.Cylinder)[0].AxesOfSymmetry);
         var sheet = Face.MakeRect(10, 10);
         Assert.Null(sheet.ConvexityOf(sheet.Edges()[0]));
         var cube = new Box(1, 1, 1);
@@ -201,7 +205,7 @@ public class OneWayToFailTests
         Assert.True(TopoUtilIsNothing(a & Vertex.Make(new Point3D(5, 2, 3))));
     }
 
-    private static bool TopoUtilIsNothing(Shape shape) => shape.IsNull || shape.IsEmpty;
+    private static bool TopoUtilIsNothing(Shape shape) => shape.IsDefault || shape.IsEmpty;
 
     [Fact]
     public void Misuse_throws_and_failures_are_results()
@@ -215,8 +219,8 @@ public class OneWayToFailTests
         Assert.Throws<ArgumentOutOfRangeException>(() => Trace(line, -1));
         // Another copy's edges are the selection's failure, as Fillet's are
         var copy = new Box(20, 20, 20);
-        Assert.Equal(ModelingDiagnostics.ForeignSelection, Assert.Throws<ModelingException>(() => box.FilletSizeLimit(copy.Edges())).Error.Code);
-        Assert.Throws<InvalidOperationException>(() => new Part().FilletSizeLimit(box.Edges()));
+        Assert.Equal(ModelingDiagnostics.ForeignSelection, Assert.Throws<ModelingException>(() => box.FilletRadiusBound(copy.Edges())).Error.Code);
+        Assert.Throws<InvalidOperationException>(() => new Part().FilletRadiusBound(box.Edges()));
     }
 
     // ---- round 3: gaps said once, Split and Project results, quiet results made loud ----
@@ -266,7 +270,7 @@ public class OneWayToFailTests
         // asked, where Top gave nothing and Bottom and All the whole box, each silently
         _ = where;
         var box = new Box(10, 10, 10);
-        var splitter = new Pos(x, y, 0) * Face.MakeRect(size, size);
+        var splitter = new Translation(x, y, 0) * Face.MakeRect(size, size);
         foreach (var keep in new[] { Keep.Top, Keep.Bottom, Keep.Both, Keep.All })
         {
             var split = Split(box, splitter, keep);
@@ -291,11 +295,11 @@ public class OneWayToFailTests
     public void Quiet_results_are_loud()
     {
         var box = new Box(20, 20, 20);
-        Assert.Throws<ArgumentException>(() => box.MaxFillet([]));
-        Assert.Throws<ArgumentException>(() => box.MaxChamfer([]));
+        Assert.Throws<ArgumentException>(() => box.FindMaximumFilletRadius([]));
+        Assert.Throws<ArgumentException>(() => box.FindMaximumChamferDistance([]));
         // A sphere of radius 5 hollowed by 6: the kernel's reason, with the most that fits
         var hollowed = Hollow(new Sphere(5), -6);
-        Assert.Equal(global::Kerf.Offsets.OffsetOperations.TooLarge, hollowed.Error!.Code);
+        Assert.Equal(OffsetDiagnostics.TooLarge, hollowed.Error!.Code);
         Assert.True(hollowed.Error.TryGetValue(DiagnosticValue.Limit, out double most));
         Assert.Equal(5, most, 6);
         Assert.Contains("to or past its centre", hollowed.Error.Message, StringComparison.Ordinal);
@@ -313,7 +317,7 @@ public class OneWayToFailTests
         Assert.Equal(1000 - 6 * 6 * 6, box.Hollow([], -2).Volume, 6);
         var sphere = new Sphere(5);
         Assert.Equal(4.0 / 3 * Math.PI * (125 - 27), Hollow(sphere, -2).Value.Volume, 3);
-        var joined = new Box(10, 10, 10) + new Pos(0, 0, 5) * new Cylinder(3, 6);
+        var joined = new Box(10, 10, 10) + new Translation(0, 0, 5) * new Cylinder(3, 6);
         Assert.Single(joined.Solids());
         var hollowJoined = Hollow(joined, -1);
         Assert.True(hollowJoined.IsSuccess);
@@ -323,7 +327,7 @@ public class OneWayToFailTests
 
     // ---- round 5: each solid judged alone, curved splitters must divide, several solids hollowed ----
 
-    private static Part TwoBoxes => new Box(10, 10, 10) + new Pos(30, 0, 0) * new Box(10, 10, 10);
+    private static Part TwoBoxes => new Box(10, 10, 10) + new Translation(30, 0, 0) * new Box(10, 10, 10);
 
     [Theory]
     [InlineData(0.0, 12.0)]
@@ -334,7 +338,7 @@ public class OneWayToFailTests
         // and the plane passes through it, so no side of it can be kept, where Top quietly dropped it
         var part = TwoBoxes;
         Assert.Equal(2, part.Solids().Count);
-        var face = new Pos(x, 0, 0) * Face.MakeRect(width, 12);
+        var face = new Translation(x, 0, 0) * Face.MakeRect(width, 12);
         foreach (var keep in new[] { Keep.Top, Keep.Bottom, Keep.Both, Keep.All })
         {
             var asPart = Split(part, face, keep);
@@ -343,14 +347,14 @@ public class OneWayToFailTests
             Assert.Equal(ModelingDiagnostics.NotSplit, asList.Error!.Code);
         }
         // A face right across both divides both
-        Assert.Equal(1000, Split(part, new Pos(15, 0, 0) * Face.MakeRect(50, 12), Keep.Top).Value.Volume, 6);
+        Assert.Equal(1000, Split(part, new Translation(15, 0, 0) * Face.MakeRect(50, 12), Keep.Top).Value.Volume, 6);
     }
 
     [Fact]
     public void A_curved_splitter_that_doesnt_divide_fails_whatever_is_kept()
     {
         var box = new Box(10, 10, 10);
-        var inside = new Cylinder(3, 4).Faces().Where(GeomType.Cylinder)[0];
+        var inside = new Cylinder(3, 4).Faces().Where(GeometryKind.Cylinder)[0];
         foreach (var keep in new[] { Keep.Top, Keep.Bottom, Keep.Both, Keep.All })
         {
             var split = Split(box, inside, keep);
@@ -358,7 +362,7 @@ public class OneWayToFailTests
             Assert.Contains("a curved splitter must cut right through", split.Error.Message, StringComparison.Ordinal);
         }
         // One right through divides it, as before
-        var through = new Cylinder(3, 20).Faces().Where(GeomType.Cylinder)[0];
+        var through = new Cylinder(3, 20).Faces().Where(GeometryKind.Cylinder)[0];
         Assert.True(Split(box, through, Keep.Both).Value.Solids().Count == 2);
     }
 
@@ -388,7 +392,7 @@ public class OneWayToFailTests
         var corners = Split(box, new Sphere(6).Faces()[0], Keep.Both);
         Assert.Equal(1000, corners.Value.Volume, 3);
         Assert.True(corners.Value.Solids().Count > 1);
-        Assert.Equal(2, Split(box, new Cylinder(3, 20).Faces().Where(GeomType.Cylinder)[0], Keep.Both).Value.Solids().Count);
+        Assert.Equal(2, Split(box, new Cylinder(3, 20).Faces().Where(GeometryKind.Cylinder)[0], Keep.Both).Value.Solids().Count);
     }
 
     [Fact]
@@ -404,13 +408,13 @@ public class OneWayToFailTests
     [Fact]
     public void A_hollow_refuses_loose_shapes_and_openings_on_no_solid()
     {
-        var loose = new Pos(60, 0, 0) * Face.MakeRect(4, 4);
+        var loose = new Translation(60, 0, 0) * Face.MakeRect(4, 4);
         var part = new Part([.. TwoBoxes.Solids().Select(s => (Shape)s), loose]);
         Assert.Equal(ModelingDiagnostics.MixedDimensions, Hollow(part, -2).Error!.Code);
         var single = new Part([new Box(10, 10, 10).SingleSolid(), loose]);
         Assert.Equal(ModelingDiagnostics.MixedDimensions, Hollow(single, -2).Error!.Code);
         // An opening that is no solid's face would open nothing
-        var stray = Hollow(TwoBoxes, -2, new OffsetOptions { Openings = [Face.MakeRect(4, 4)] });
+        var stray = Hollow(TwoBoxes, -2, new ModelOffsetOptions { Openings = [Face.MakeRect(4, 4)] });
         Assert.Equal(ModelingDiagnostics.ForeignSelection, stray.Error!.Code);
     }
 }

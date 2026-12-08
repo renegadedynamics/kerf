@@ -81,7 +81,7 @@ internal class CurveShapeIntersector
         _faces.Clear();
         _faceBoxes = null;
         _tolerance = tol;
-        var explorer = new Explorer(shape, global::Kerf.Topology.ShapeType.Face);
+        var explorer = new Explorer(shape, global::Kerf.Topology.ShapeKind.Face);
         for (; explorer.More(); explorer.Next())
         {
             _faces.Append(explorer.Current());

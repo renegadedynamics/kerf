@@ -137,7 +137,7 @@ public class GeomPlate_ClassesTests
         var aSeq = new NCollection_Sequence<Xy>();
         aSurf.Constraints(aSeq);
         Assert.Equal(5, aSeq.Length());
-        Assert.Null(aSurf.UIso(0.5));
+        Assert.Null(aSurf.UIsoCurve(0.5));
         EngineAssert.Throws<FailureException>(() => aSurf.IsCNu(1));
     }
 
@@ -167,7 +167,7 @@ public class GeomPlate_ClassesTests
         PlaneSurface aPlane = aBAP.Plane()!;
         Assert.True(aPlane.IsFrozen);
         Assert.Equal(1.0, Math.Abs(aPlane.Plane.Axis.Direction.Z), 12);
-        Assert.Equal(1.0, aPlane.Plane.Location.Z, 12);
+        Assert.Equal(1.0, aPlane.Plane.Origin.Z, 12);
         EngineAssert.Throws<NoSuchObjectException>(() => aBAP.Line());
         aBAP.MinMaxBox(out double u1, out double u2, out double v1, out double v2);
         Assert.Equal(5.0, Math.Sqrt((u2 - u1) * (u2 - u1) + (v2 - v1) * (v2 - v1)), 9);

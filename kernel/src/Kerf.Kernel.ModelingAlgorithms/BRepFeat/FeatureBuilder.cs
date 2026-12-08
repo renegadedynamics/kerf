@@ -93,7 +93,7 @@ internal class FeatureBuilder : Bop
         Explorer exp = new();
         //
         aLT.Clear();
-        exp.Init(_shape, ShapeType.Solid);
+        exp.Init(_shape, ShapeKind.Solid);
         for (; exp.More(); exp.Next())
         {
             Shape s = exp.Current();
@@ -140,7 +140,7 @@ internal class FeatureBuilder : Bop
         Shape args0 = _arguments.First();
         Shape args1 = _tools.First();
         //
-        exp.Init(args0, ShapeType.Solid);
+        exp.Init(args0, ShapeKind.Solid);
         for (; exp.More(); exp.Next())
         {
             Shape s = exp.Current();
@@ -208,7 +208,7 @@ internal class FeatureBuilder : Bop
         RebuildFaces();
         ps.Next(steps[0]);
         //
-        FillImagesContainers(ShapeType.Shell, ps.Next(steps[1]));
+        FillImagesContainers(ShapeKind.Shell, ps.Next(steps[1]));
         if (HasErrors)
         {
             return;
@@ -222,7 +222,7 @@ internal class FeatureBuilder : Bop
         //
         CheckSolidImages();
         //
-        BuildResult(ShapeType.Solid);
+        BuildResult(ShapeKind.Solid);
         if (HasErrors)
         {
             return;
@@ -234,7 +234,7 @@ internal class FeatureBuilder : Bop
             return;
         }
         //
-        BuildResult(ShapeType.Compound);
+        BuildResult(ShapeKind.Compound);
         if (HasErrors)
         {
             return;
@@ -262,10 +262,10 @@ internal class FeatureBuilder : Bop
         //
         foreach (Shape s in _shapes)
         {
-            if (s.Type == ShapeType.Face)
+            if (s.Type == ShapeKind.Face)
             {
                 ToolSet st = new();
-                st.Add(s, ShapeType.Edge);
+                st.Add(s, ShapeKind.Edge);
                 mst.Add(st);
             }
         }
@@ -298,7 +298,7 @@ internal class FeatureBuilder : Bop
                 continue;
             }
             //
-            if (si.ShapeType() != ShapeType.Face)
+            if (si.ShapeType() != ShapeKind.Face)
             {
                 continue;
             }
@@ -321,7 +321,7 @@ internal class FeatureBuilder : Bop
             le.Clear();
 
             // bounding edges
-            exp.Init(ff, ShapeType.Edge);
+            exp.Init(ff, ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 Edge e = ShapeCasts.Edge(exp.Current());
@@ -349,7 +349,7 @@ internal class FeatureBuilder : Bop
                         }
                         else
                         {
-                            expE.Init(s, ShapeType.Vertex);
+                            expE.Init(s, ShapeKind.Vertex);
                             for (; expE.More(); expE.Next())
                             {
                                 Shape v = expE.Current();
@@ -502,7 +502,7 @@ internal class FeatureBuilder : Bop
                 Shape fr = itIm.Value();
                 //
                 ToolSet st = new();
-                st.Add(fr, ShapeType.Edge);
+                st.Add(fr, ShapeKind.Edge);
                 bFlagSD = mst.Contains(st);
                 //
                 ToolSet sTx = mst[mst.Add(st)];
@@ -548,7 +548,7 @@ internal class FeatureBuilder : Bop
         // OCCT iterates this address-keyed map to find the one block with the same bounds: the order is not observable
         HashSet<PaveBlock> mpb = new(ReferenceEqualityComparer.Instance);
         //
-        si.SetShapeType(ShapeType.Edge);
+        si.SetShapeType(ShapeKind.Edge);
 
         // 1. collect origin vertices to aMV map.
         nE = _ds!.Index(e);
@@ -705,11 +705,11 @@ internal class FeatureBuilder : Bop
             Shape solIm = it.Value();
             //
             ToolSet st = new();
-            st.Add(solIm, ShapeType.Face);
+            st.Add(solIm, ShapeKind.Face);
             mst.Add(st);
         }
         //
-        exp.Init(args0, ShapeType.Solid);
+        exp.Init(args0, ShapeKind.Solid);
         for (; exp.More(); exp.Next())
         {
             Shape solid = exp.Current();
@@ -722,7 +722,7 @@ internal class FeatureBuilder : Bop
                     Shape solIm = it.Value();
                     //
                     ToolSet st = new();
-                    st.Add(solIm, ShapeType.Face);
+                    st.Add(solIm, ShapeKind.Face);
                     bFlagSD = mst.Contains(st);
                     //
                     ToolSet sTx = mst[mst.Add(st)];

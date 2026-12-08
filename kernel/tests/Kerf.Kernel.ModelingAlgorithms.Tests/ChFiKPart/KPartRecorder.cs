@@ -21,7 +21,7 @@ using static Kerf.Geometry.CurveKind;
 using static Kerf.Geometry.Continuity;
 using static Kerf.Geometry.SurfaceKind;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -158,21 +158,21 @@ internal static class KPartRecorder
     private static Edge EdgeOf(in Shape S, int k)
     {
         IndexedSet<Shape> M = new(ShapeHasher.Instance);
-        Exploration.MapShapes(S, ShapeType.Edge, M);
+        Exploration.MapShapes(S, ShapeKind.Edge, M);
         return ShapeCasts.Edge(M[k - 1]);
     }
 
     private static Face FaceOf(in Shape S, int k)
     {
         IndexedSet<Shape> M = new(ShapeHasher.Instance);
-        Exploration.MapShapes(S, ShapeType.Face, M);
+        Exploration.MapShapes(S, ShapeKind.Face, M);
         return ShapeCasts.Face(M[k - 1]);
     }
 
     private static void FacesOf(in Shape S, in Edge E, out Face F1, out Face F2)
     {
         Map M = new();
-        M.Fill(S, ShapeType.Edge, ShapeType.Face);
+        M.Fill(S, ShapeKind.Edge, ShapeKind.Face);
         ChFi3d_conexfaces(E, out F1, out F2, M);
     }
 
@@ -258,15 +258,15 @@ internal static class KPartRecorder
     {
         List<int> aRes = [];
         IndexedSet<Shape> M = new(ShapeHasher.Instance);
-        Exploration.MapShapes(S, ShapeType.Edge, M);
+        Exploration.MapShapes(S, ShapeKind.Edge, M);
         for (int k = 1; k <= M.Count; k++)
         {
             Edge E = ShapeCasts.Edge(M[k - 1]);
             EdgeCurveAdaptor C = new(E);
             FacesOf(S, E, out Face F1, out Face F2);
             bool aCylFace = new FaceSurfaceAdaptor(F1).GetType() == SurfaceKind.Cylinder
-                            || (!F2.IsNull && new FaceSurfaceAdaptor(F2).GetType() == SurfaceKind.Cylinder);
-            if (!aCylFace || F2.IsNull)
+                            || (!F2.IsDefault && new FaceSurfaceAdaptor(F2).GetType() == SurfaceKind.Cylinder);
+            if (!aCylFace || F2.IsDefault)
             {
                 continue;
             }
@@ -286,7 +286,7 @@ internal static class KPartRecorder
     {
         List<int> aRes = [];
         IndexedSet<Shape> M = new(ShapeHasher.Instance);
-        Exploration.MapShapes(S, ShapeType.Edge, M);
+        Exploration.MapShapes(S, ShapeKind.Edge, M);
         for (int k = 1; k <= M.Count; k++)
         {
             if (new EdgeCurveAdaptor(ShapeCasts.Edge(M[k - 1])).GetType() == theType)
@@ -435,7 +435,7 @@ internal static class KPartRecorder
             }
         }
         Surface aCyl = new CylindricalSurface(new CoordinateSystem(), 3.0);
-        Curve3D aC3d = aCyl.VIso(1.0);
+        Curve3D aC3d = aCyl.VIsoCurve(1.0);
         ChFi3d_ComputePCurv(aC3d, new Point2D(0.5, 1.0), new Point2D(2.0, 1.0), out Curve2D C2, aCyl, 0.5, 2.0,
                             1.0e-6, out double tolr, false);
         o.C2("pcurv", C2);
@@ -643,11 +643,11 @@ internal static class KPartRecorder
     private static void Topology(Out o, in Shape S)
     {
         Map EF = new(), VE = new(), VF = new();
-        EF.Fill(S, ShapeType.Edge, ShapeType.Face);
-        VE.Fill(S, ShapeType.Vertex, ShapeType.Edge);
-        VF.Fill(S, ShapeType.Vertex, ShapeType.Face);
+        EF.Fill(S, ShapeKind.Edge, ShapeKind.Face);
+        VE.Fill(S, ShapeKind.Vertex, ShapeKind.Edge);
+        VF.Fill(S, ShapeKind.Vertex, ShapeKind.Face);
         IndexedSet<Shape> MV = new(ShapeHasher.Instance);
-        Exploration.MapShapes(S, ShapeType.Vertex, MV);
+        Exploration.MapShapes(S, ShapeKind.Vertex, MV);
         for (int i = 1; i <= MV.Count; i++)
         {
             Vertex V = ShapeCasts.Vertex(MV[i - 1]);
@@ -677,7 +677,7 @@ internal static class KPartRecorder
             }
         }
         IndexedSet<Shape> ME = new(ShapeHasher.Instance);
-        Exploration.MapShapes(S, ShapeType.Edge, ME);
+        Exploration.MapShapes(S, ShapeKind.Edge, ME);
         for (int i = 1; i <= ME.Count; i++)
         {
             Edge E = ShapeCasts.Edge(ME[i - 1]);

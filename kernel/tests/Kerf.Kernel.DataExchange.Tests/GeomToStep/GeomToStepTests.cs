@@ -49,7 +49,7 @@ public sealed class GeomToStepTests
         var aBack = global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeCurve(C.Value(), Inches) as CircleCurve3D;
         Assert.NotNull(aBack);
         Assert.Equal(7.5, aBack.Radius, 1e-12);
-        Assert.True(aBack.Location.DistanceTo(Tilted.Location) < 1e-12);
+        Assert.True(aBack.Origin.DistanceTo(Tilted.Origin) < 1e-12);
 
         var aTorus = new ToroidalSurface(new CoordinateSystem(Tilted), 6, 1.5);
         var S = new MakeSurface(aTorus);

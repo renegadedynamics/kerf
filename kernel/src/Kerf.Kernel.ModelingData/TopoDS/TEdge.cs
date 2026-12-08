@@ -9,7 +9,7 @@ namespace Kerf.Engine.Topology;
 internal class TEdge : TShape
 {
     /// <summary>An empty TEdge.</summary>
-    protected TEdge() : base(global::Kerf.Topology.ShapeType.Edge)
+    protected TEdge() : base(global::Kerf.Topology.ShapeKind.Edge)
     {
     }
 

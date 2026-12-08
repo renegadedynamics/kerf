@@ -39,7 +39,7 @@ public class Geom2d_HyperbolaTest
     {
         // 2c = 2*sqrt(a^2 + b^2)
         double anExpected = 2.0 * Math.Sqrt(25.0 + 9.0);
-        Assert.Equal(anExpected, myHyperbola.Focal, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(anExpected, myHyperbola.FocalDistance, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public class Geom2d_HyperbolaTest
     public void Parameter()
     {
         // Semi-latus rectum = b^2/a = 9/5 = 1.8
-        Assert.Equal(1.8, myHyperbola.Parameter, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(1.8, myHyperbola.SemiLatusRectum, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -120,8 +120,8 @@ public class Geom2d_HyperbolaTest
     {
         Transform2D aTrsf = new Transform2D().WithTranslation(new Vector2D(10.0, 20.0));
         myHyperbola.Transform(aTrsf);
-        Assert.Equal(10.0, myHyperbola.Location.X, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(20.0, myHyperbola.Location.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(10.0, myHyperbola.Origin.X, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(20.0, myHyperbola.Origin.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -130,7 +130,7 @@ public class Geom2d_HyperbolaTest
         Axis2D anAsym1 = myHyperbola.Asymptote1;
         Axis2D anAsym2 = myHyperbola.Asymptote2;
         // Asymptotes pass through center
-        Assert.Equal(0.0, anAsym1.Location.X, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(0.0, anAsym2.Location.X, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(0.0, anAsym1.Origin.X, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(0.0, anAsym2.Origin.X, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 }

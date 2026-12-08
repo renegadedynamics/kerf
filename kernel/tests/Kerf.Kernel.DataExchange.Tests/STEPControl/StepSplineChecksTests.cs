@@ -357,7 +357,7 @@ public class StepSplineChecksTests
             // The damaged curve is the set's only element: nothing is left, so the read fails, with the warning (decision
             // 3001)
             Assert.False(read.IsSuccess);
-            Assert.Equal(Kerf.Exchange.Step.NothingDone, read.Error!.Code);
+            Assert.Equal(ExchangeDiagnostics.NothingDone, read.Error!.Code);
             Assert.Equal("Nothing was read: its root for transfer in the STEP data (1 PRODUCT_DEFINITION) gave no shape.", read.Error.Message);
             Assert.True(read.Error.TryGetValue("roots", out double roots));
             Assert.Equal(1, roots);
@@ -409,7 +409,7 @@ public class StepSplineChecksTests
             Assert.Contains("DESCRIPTIVE_REPRESENTATION_ITEM('data format','STEP AP214')", text, StringComparison.Ordinal);
             File.WriteAllText(main, change(text));
             files?.Invoke(folder);
-            return Step.Read(main, new StepReadOptions { ExternalReferences = true });
+            return Step.Read(main, new StepReadOptions { ReadExternalReferences = true });
         }
         finally
         {
@@ -455,7 +455,7 @@ public class StepSplineChecksTests
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Equal(2, read.Value.ToShape().AllSolids().Length);
         Diagnostic warning = Assert.Single(read.Diagnostics);
-        Assert.Equal("exchange.external-references", warning.Code.Value);
+        Assert.Equal("exchange.external-references-not-read", warning.Code.Value);
         Assert.Equal(Severity.Warning, warning.Severity);
         Assert.Equal("2 external references of the STEP data give their file's format as other than STEP AP203, AP214 or AP242, and were read as STEP all the same, as the file's content decides: partA.stp ('IGES'), partB.stp ('IGES').", warning.Message);
         Assert.True(warning.TryGetValue("count", out double count));
@@ -512,7 +512,7 @@ public class StepSplineChecksTests
 
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Single(read.Value.ToShape().AllSolids());
-        Diagnostic warning = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.external-references");
+        Diagnostic warning = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.external-references-not-read");
         Assert.Equal(Severity.Warning, warning.Severity);
         Assert.StartsWith("1 external reference of the STEP data gave no shape, and the part it holds is empty in the model: partA.stp: ", warning.Message, StringComparison.Ordinal);
         Assert.True(warning.TryGetValue("count", out double count));
@@ -530,7 +530,7 @@ public class StepSplineChecksTests
 
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Single(read.Value.ToShape().AllSolids());
-        Diagnostic warning = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.external-references");
+        Diagnostic warning = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.external-references-not-read");
         Assert.Contains("it names no file", warning.Message, StringComparison.Ordinal);
     }
 

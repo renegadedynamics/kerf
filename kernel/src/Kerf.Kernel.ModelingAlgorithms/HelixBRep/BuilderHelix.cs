@@ -51,7 +51,7 @@ internal class BuilderHelix
         Point3D p0 = new(0.0, 0.0, 0);
         // Initialize coordinate system and data arrays
         _axis3 = _axis3.WithDirection(Constants.DZ());
-        _axis3 = _axis3.WithLocation(p0);
+        _axis3 = _axis3.WithOrigin(p0);
         _diams = null;
         _heights = null;
         _pitches = null;
@@ -282,9 +282,9 @@ internal class BuilderHelix
         NCollection_List<Shape> lst = new();
 
         Axis3D axis = _axis3.Axis;
-        Point3D pStart = _axis3.Location;
+        Point3D pStart = _axis3.Origin;
         pStart = pStart.Translated(.5 * _diams!.Value(1) * new Vector3D(_axis3.XDirection));
-        bool bIsClockwise = _axis3.IsDirect;
+        bool bIsClockwise = _axis3.IsRightHanded;
 
         double height;
         double pitch;
@@ -318,7 +318,7 @@ internal class BuilderHelix
 
             pStart = Tool.Pnt(v2);
 
-            axis = axis.WithLocation(axis.Location.Translated(height * new Vector3D(axis.Direction)));
+            axis = axis.WithOrigin(axis.Origin.Translated(height * new Vector3D(axis.Direction)));
 
             lst.Append(part);
             // aBB.Add(myShape, aPart);
@@ -389,7 +389,7 @@ internal class BuilderHelix
         // const bool bIsOutWard = theTaperAngle > 0.0;
         Direction3D dir = axis.Direction;
         Vector3D vec1 = new(dir);
-        Point3D m0 = axis.Location;
+        Point3D m0 = axis.Origin;
         Vector3D vec = new(m0, pStart);
         dm = vec1.Dot(vec);
         Point3D m1 = m0.Translated(dm * vec1);

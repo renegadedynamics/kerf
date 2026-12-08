@@ -198,7 +198,7 @@ internal partial class PWalking
         //=========  D e t e c t    c o n f u s e d    P o in t s       ===========
         //==================================================================================
 
-        double sqDist = _previousPoint.Value().SquareDistanceTo(currentPoint.Value());
+        double sqDist = _previousPoint.Value().DistanceSquaredTo(currentPoint.Value());
 
         if (sqDist < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {

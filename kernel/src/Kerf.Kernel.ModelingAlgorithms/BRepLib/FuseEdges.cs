@@ -148,8 +148,8 @@ internal sealed class FuseEdges
         for (k = fk; k <= lk; k++)
         {
             Point3D p = bc.Value(bc.Knot(k));
-            double d = pf.SquareDistanceTo(p);
-            if (pf.SquareDistanceTo(p) > eps)
+            double d = pf.DistanceSquaredTo(p);
+            if (pf.DistanceSquaredTo(p) > eps)
             {
                 if (d < dmin)
                 {
@@ -206,7 +206,7 @@ internal sealed class FuseEdges
         _concatBSpl = false;
         //  if (theShape.ShapeType() != TopAbs_SHELL && theShape.ShapeType() != TopAbs_SOLID)
         //    throw Standard_ConstructionError("FuseEdges");
-        Standard_NullObject_Raise_if(shape.IsNull, "FuseEdges");
+        Standard_NullObject_Raise_if(shape.IsDefault, "FuseEdges");
         _mapFaces.Clear();
     }
 
@@ -330,7 +330,7 @@ internal sealed class FuseEdges
     /// <summary>The number of vertices removed by the fusion.</summary>
     public int NbVertices()
     {
-        Standard_NullObject_Raise_if(_shape.IsNull, "FuseEdges : No Shape");
+        Standard_NullObject_Raise_if(_shape.IsDefault, "FuseEdges : No Shape");
         int nbedges, nbvertices = 0;
 
         if (!_edgesDone)
@@ -362,7 +362,7 @@ internal sealed class FuseEdges
     /// <summary>The shape with its edges fused, without freezing it (ported code).</summary>
     internal Shape InternalShape()
     {
-        Standard_NullObject_Raise_if(_shape.IsNull, "FuseEdges : No Shape");
+        Standard_NullObject_Raise_if(_shape.IsDefault, "FuseEdges : No Shape");
 
         if (!_edgesDone)
         {
@@ -394,8 +394,8 @@ internal sealed class FuseEdges
         _mapVerLstEdg.Clear();
         _mapEdgLstFac.Clear();
 
-        Exploration.MapShapesAndUniqueAncestors(_shape, ShapeType.Vertex, ShapeType.Edge, _mapVerLstEdg);
-        Exploration.MapShapesAndAncestors(_shape, ShapeType.Edge, ShapeType.Face, _mapEdgLstFac);
+        Exploration.MapShapesAndUniqueAncestors(_shape, ShapeKind.Vertex, ShapeKind.Edge, _mapVerLstEdg);
+        Exploration.MapShapesAndAncestors(_shape, ShapeKind.Edge, ShapeKind.Face, _mapEdgLstFac);
 
         int iEdg;
         var mapUniqEdg = new HashSet<Shape>(ShapeHasher.Instance);
@@ -462,7 +462,7 @@ internal sealed class FuseEdges
 
                 if (!loc.IsIdentity)
                 {
-                    C = (Curve3D)C.Transformed(loc.Transformation);
+                    C = (Curve3D)C.Transformed(loc.Transform);
                 }
                 // if the curve is trimmed we get the basis curve to fit the new vertices
                 // otherwise the makeedge will fail.
@@ -614,7 +614,7 @@ internal sealed class FuseEdges
             bsub.Build(_shape);
 
             // before copying the resulting shape, map the modified faces into myMapFaces
-            var exp = new Explorer(_shape, ShapeType.Face);
+            var exp = new Explorer(_shape, ShapeKind.Face);
 
             for (; exp.More(); exp.Next())
             {
@@ -773,7 +773,7 @@ internal sealed class FuseEdges
 
     private bool SameSupport(in Edge e1, in Edge e2)
     {
-        if (e1.IsNull || e2.IsNull)
+        if (e1.IsDefault || e2.IsDefault)
         {
             return false;
         }
@@ -793,7 +793,7 @@ internal sealed class FuseEdges
 
         if (!loc.IsIdentity)
         {
-            Geometry3D gg1 = c1.Transformed(loc.Transformation);
+            Geometry3D gg1 = c1.Transformed(loc.Transform);
             c1 = (Curve3D)gg1;
         }
         c2 = Tool.Curve(e2, out loc, out f2, out l2);
@@ -806,7 +806,7 @@ internal sealed class FuseEdges
 
         if (!loc.IsIdentity)
         {
-            Geometry3D gg2 = c2.Transformed(loc.Transformation);
+            Geometry3D gg2 = c2.Transformed(loc.Transform);
             c2 = (Curve3D)gg2;
         }
 
@@ -864,7 +864,7 @@ internal sealed class FuseEdges
             Circle3D ci1 = ((CircleCurve3D)c1).Circle;
             Circle3D ci2 = ((CircleCurve3D)c2).Circle;
             return Math.Abs(ci1.Radius - ci2.Radius) <= tollin
-                   && ci1.Location.SquareDistanceTo(ci2.Location) <= tollin * tollin
+                   && ci1.Origin.DistanceSquaredTo(ci2.Origin) <= tollin * tollin
                    && ci1.Axis.IsParallel(ci2.Axis, tolang);
         }
         else if (typC1 == typeof(EllipseCurve3D))
@@ -874,7 +874,7 @@ internal sealed class FuseEdges
 
             return Math.Abs(ci1.MajorRadius - ci2.MajorRadius) <= tollin
                    && Math.Abs(ci1.MinorRadius - ci2.MinorRadius) <= tollin
-                   && ci1.Location.SquareDistanceTo(ci2.Location) <= tollin * tollin
+                   && ci1.Origin.DistanceSquaredTo(ci2.Origin) <= tollin * tollin
                    && ci1.Axis.IsParallel(ci2.Axis, tolang);
         }
         else if (typC1 == typeof(BSplineCurve3D))
@@ -919,8 +919,8 @@ internal sealed class FuseEdges
             BSplineCurve3D b1 = (BSplineCurve3D)c1;
             BSplineCurve3D b2 = (BSplineCurve3D)c2;
 
-            int nbpoles = b1.PoleCount;
-            if (nbpoles != b2.PoleCount)
+            int nbpoles = b1.ControlPointCount;
+            if (nbpoles != b2.ControlPointCount)
             {
                 return false;
             }
@@ -1004,8 +1004,8 @@ internal sealed class FuseEdges
             BezierCurve3D b1 = (BezierCurve3D)c1;
             BezierCurve3D b2 = (BezierCurve3D)c2;
 
-            int nbpoles = b1.PoleCount;
-            if (nbpoles != b2.PoleCount)
+            int nbpoles = b1.ControlPointCount;
+            if (nbpoles != b2.ControlPointCount)
             {
                 return false;
             }

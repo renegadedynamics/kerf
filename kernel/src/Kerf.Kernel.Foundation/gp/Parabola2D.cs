@@ -27,11 +27,11 @@ public readonly partial struct Parabola2D : IEquatable<Parabola2D>
         _focalLength = RealLast();
     }
 
-    /// <summary>A parabola with the given axis of symmetry and focal length, direct when <paramref name="sense"/> is true.</summary>
+    /// <summary>A parabola with the given axis of symmetry and focal length, direct when <paramref name="counterclockwise"/> is true.</summary>
     /// <exception cref="ArgumentException">The focal length is negative.</exception>
-    public Parabola2D(in Axis2D mirrorAxis, double focalLength, bool sense = true)
+    public Parabola2D(in Axis2D mirrorAxis, double focalLength, bool counterclockwise = true)
     {
-        _pos = new Frame2D(mirrorAxis, sense);
+        _pos = new Frame2D(mirrorAxis, counterclockwise);
         _focalLength = focalLength;
         Refusal.ArgumentIf(!(focalLength >= 0.0), FailureKind.ConstructionError, "gp_Parab2d() - focal length should be >= 0");
     }
@@ -46,11 +46,11 @@ public readonly partial struct Parabola2D : IEquatable<Parabola2D>
 
     /// <summary>
     /// The parabola with the given directrix and focus. When the focus is on the directrix, the axis of symmetry is
-    /// the directrix turned by -PI/2 (or PI/2 when <paramref name="sense"/> is false) and the focal length is zero.
+    /// the directrix turned by -PI/2 (or PI/2 when <paramref name="counterclockwise"/> is false) and the focal length is zero.
     /// </summary>
-    public Parabola2D(in Axis2D directrix, in Point2D focus, bool sense = true)
+    public Parabola2D(in Axis2D directrix, in Point2D focus, bool counterclockwise = true)
     {
-        Point2D dirLoc = directrix.Location;
+        Point2D dirLoc = directrix.Origin;
         Direction2D dirVec = directrix.Direction;
 
         Vector2D fVec = new(dirLoc, focus);
@@ -62,7 +62,7 @@ public readonly partial struct Parabola2D : IEquatable<Parabola2D>
 
         Direction2D xDir = (_focalLength > 0.0)
                              ? new Direction2D(focus.XY() - origin.XY())
-                             : directrix.Rotated(dirLoc, sense ? -M_PI_2 : M_PI_2).Direction;
+                             : directrix.Rotated(dirLoc, counterclockwise ? -M_PI_2 : M_PI_2).Direction;
 
         _pos = new Frame2D(apex, xDir, dirVec);
     }
@@ -70,20 +70,20 @@ public readonly partial struct Parabola2D : IEquatable<Parabola2D>
     // Copies
 
     /// <summary>A copy with this focal length.</summary>
-    /// <exception cref="ArgumentException"><paramref name="focal"/> is negative.</exception>
-    public readonly Parabola2D WithFocal(double focal)
+    /// <exception cref="ArgumentException"><paramref name="focalLength"/> is negative.</exception>
+    public readonly Parabola2D WithFocalLength(double focalLength)
     {
-        double focalLength = _focalLength;
-        Refusal.ArgumentIf(!(focal >= 0.0), FailureKind.ConstructionError, "gp_Parab2d::SetFocal() - focal length should be >= 0");
-        focalLength = focal;
-        return new Parabola2D(_pos, focalLength);
+        double length = _focalLength;
+        Refusal.ArgumentIf(!(focalLength >= 0.0), FailureKind.ConstructionError, "gp_Parab2d::SetFocal() - focal length should be >= 0");
+        length = focalLength;
+        return new Parabola2D(_pos, length);
     }
 
     /// <summary>A copy moved so that its apex is <paramref name="point"/>; its directions stay.</summary>
-    public readonly Parabola2D WithLocation(in Point2D point)
+    public readonly Parabola2D WithOrigin(in Point2D point)
     {
         Frame2D pos = _pos;
-        pos = pos.WithLocation(point);
+        pos = pos.WithOrigin(point);
         return new Parabola2D(pos, _focalLength);
     }
 
@@ -96,10 +96,10 @@ public readonly partial struct Parabola2D : IEquatable<Parabola2D>
     }
 
     /// <summary>A copy positioned by <paramref name="frame"/>, which replaces the whole frame.</summary>
-    public readonly Parabola2D WithAxis(in Frame2D frame)
+    public readonly Parabola2D WithFrame(in Frame2D frame)
     {
         Frame2D pos = _pos;
-        pos = pos.WithAxis(frame);
+        pos = pos.WithFrame(frame);
         return new Parabola2D(pos, _focalLength);
     }
 
@@ -112,7 +112,7 @@ public readonly partial struct Parabola2D : IEquatable<Parabola2D>
     public readonly void Coefficients(out double a, out double b, out double c, out double d, out double e, out double f)
     {
         double p = 2.0 * _focalLength;
-        Transform2D t = new Transform2D().WithTransformation(_pos.XAxis);
+        Transform2D t = new Transform2D().WithChangeOfCoordinates(_pos.XAxis);
         double t11 = t.Value(1, 1);
         double t12 = t.Value(1, 2);
         double t13 = t.Value(1, 3);
@@ -132,35 +132,35 @@ public readonly partial struct Parabola2D : IEquatable<Parabola2D>
     {
         get
         {
-            Point2D p = new(_pos.Location.X - _focalLength * _pos.XDirection.X,
-                              _pos.Location.Y - _focalLength * _pos.XDirection.Y);
+            Point2D p = new(_pos.Origin.X - _focalLength * _pos.XDirection.X,
+                              _pos.Origin.Y - _focalLength * _pos.XDirection.Y);
             Direction2D v = _pos.YDirection;
             return new Axis2D(p, v);
         }
     }
 
     /// <summary>The distance between the apex and the focus.</summary>
-    public readonly double Focal => _focalLength;
+    public readonly double FocalLength => _focalLength;
 
     /// <summary>The focus, at the focal length from the apex along the X axis.</summary>
     public readonly Point2D Focus
-        => new(_pos.Location.X + _focalLength * _pos.XDirection.X,
-               _pos.Location.Y + _focalLength * _pos.XDirection.Y);
+        => new(_pos.Origin.X + _focalLength * _pos.XDirection.X,
+               _pos.Origin.Y + _focalLength * _pos.XDirection.Y);
 
     /// <summary>The apex.</summary>
-    public readonly Point2D Location => _pos.Location;
+    public readonly Point2D Origin => _pos.Origin;
 
     /// <summary>The axis of symmetry, from the apex towards the focus.</summary>
     public readonly Axis2D MirrorAxis => _pos.XAxis;
 
     /// <summary>The frame the curve is positioned by, whose X direction is parameter 0's and whose handedness is the sense it runs in.</summary>
-    public readonly Frame2D Axis => _pos;
+    public readonly Frame2D Frame => _pos;
 
     /// <summary>The parameter: the distance between the focus and the directrix (2 * focal length).</summary>
-    public readonly double Parameter => 2.0 * _focalLength;
+    public readonly double SemiLatusRectum => 2.0 * _focalLength;
 
     /// <summary>True when the parabola's system is direct (counterclockwise).</summary>
-    public readonly bool IsDirect => (_pos.XDirection.Crossed(_pos.YDirection)) >= 0.0;
+    public readonly bool IsCounterclockwise => (_pos.XDirection.Cross(_pos.YDirection)) >= 0.0;
 
     /// <summary>The same curve, running the other way: the Y direction reverses, which flips the frame's handedness.</summary>
     public readonly Parabola2D Reversed()
@@ -168,7 +168,7 @@ public readonly partial struct Parabola2D : IEquatable<Parabola2D>
         Frame2D pos = _pos;
         Direction2D temp = _pos.YDirection;
         temp = temp.Reversed();
-        pos = pos.WithAxis(new Frame2D(_pos.Location, _pos.XDirection, temp));
+        pos = pos.WithFrame(new Frame2D(_pos.Origin, _pos.XDirection, temp));
         return new Parabola2D(pos, _focalLength);
     }
 
@@ -196,8 +196,8 @@ public readonly partial struct Parabola2D : IEquatable<Parabola2D>
         return new Parabola2D(pos, _focalLength);
     }
 
-    /// <summary>Scaled about <paramref name="point"/> by <paramref name="factor"/>: the focal length is multiplied by |factor|.</summary>
-    public readonly Parabola2D Scaled(in Point2D point, double factor)
+    /// <summary>Scaled about <paramref name="center"/> by <paramref name="factor"/>: the focal length is multiplied by |factor|.</summary>
+    public readonly Parabola2D Scaled(double factor, in Point2D center)
     {
         Frame2D pos = _pos;
         double focalLength = _focalLength;
@@ -207,7 +207,7 @@ public readonly partial struct Parabola2D : IEquatable<Parabola2D>
             focalLength = -focalLength;
         }
 
-        pos = pos.Scaled(point, factor);
+        pos = pos.Scaled(factor, center);
         return new Parabola2D(pos, focalLength);
     }
 

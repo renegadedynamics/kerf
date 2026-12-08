@@ -25,7 +25,7 @@ internal class DraftTrihedron : TrihedronLaw
     {
         double norma = f.Magnitude;
         Vector3D result = (d2F - 2 * df * (f * df) / (norma * norma)) / norma
-                        - f * ((df.SquareMagnitude + f * d2F - 3 * (f * df) * (f * df) / (norma * norma))
+                        - f * ((df.MagnitudeSquared + f * d2F - 3 * (f * df) * (f * df) / (norma * norma))
                                / (norma * norma * norma));
         return result;
     }
@@ -47,7 +47,7 @@ internal class DraftTrihedron : TrihedronLaw
     {
         _trimmed!.D1(param, out _, out Vector3D t);
         t = t.Normalized();
-        Vector3D b = t.Crossed(_b);
+        Vector3D b = t.Cross(_b);
         double normb = b.Magnitude;
         b /= normb;
         if (normb < 1.0e-12)
@@ -55,21 +55,21 @@ internal class DraftTrihedron : TrihedronLaw
             return false;
         }
 
-        Vector3D v = b.Crossed(t);
+        Vector3D v = b.Cross(t);
 
         double mu = _cos;
         mu = _cos;
 
         // La Normal est portee par la regle
-        normal = Vector3D.LinearForm(Math.Sqrt(1 - mu * mu), b, mu, v);
+        normal = Vector3D.LinearCombination(Math.Sqrt(1 - mu * mu), b, mu, v);
 
         // Le reste suit....
         // La tangente est perpendiculaire a la normale et a la direction de depouille
-        tangent = normal.Crossed(_b);
+        tangent = normal.Cross(_b);
         tangent = tangent.Normalized();
 
         biNormal = tangent;
-        biNormal = biNormal.Crossed(normal);
+        biNormal = biNormal.Cross(normal);
 
         return true;
     }
@@ -83,38 +83,38 @@ internal class DraftTrihedron : TrihedronLaw
         double normT, normb;
         normT = t.Magnitude;
         t /= normT;
-        dt = Vector3D.LinearForm(-(t.Dot(aux)), t, aux);
+        dt = Vector3D.LinearCombination(-(t.Dot(aux)), t, aux);
         dt /= normT;
 
-        Vector3D db = new Vector3D(), b = t.Crossed(_b);
+        Vector3D db = new Vector3D(), b = t.Cross(_b);
         normb = b.Magnitude;
         if (normb < 1.0e-12)
         {
             return false;
         }
         b /= normb;
-        aux = dt.Crossed(_b);
-        db = Vector3D.LinearForm(-(b.Dot(aux)), b, aux);
+        aux = dt.Cross(_b);
+        db = Vector3D.LinearCombination(-(b.Dot(aux)), b, aux);
         db /= normb;
 
-        Vector3D v = b.Crossed(t);
-        Vector3D dv = db.Crossed(t) + b.Crossed(dt);
+        Vector3D v = b.Cross(t);
+        Vector3D dv = db.Cross(t) + b.Cross(dt);
 
         double mu = _cos;
 
-        normal = Vector3D.LinearForm(Math.Sqrt(1 - mu * mu), b, mu, v);
-        dNormal = Vector3D.LinearForm(Math.Sqrt(1 - mu * mu), db, mu, dv);
+        normal = Vector3D.LinearCombination(Math.Sqrt(1 - mu * mu), b, mu, v);
+        dNormal = Vector3D.LinearCombination(Math.Sqrt(1 - mu * mu), db, mu, dv);
 
-        tangent = normal.Crossed(_b);
+        tangent = normal.Cross(_b);
         normT = tangent.Magnitude;
         tangent /= normT;
-        aux = dNormal.Crossed(_b);
-        dTangent = Vector3D.LinearForm(-(tangent.Dot(aux)), tangent, aux);
+        aux = dNormal.Cross(_b);
+        dTangent = Vector3D.LinearCombination(-(tangent.Dot(aux)), tangent, aux);
         dTangent /= normT;
 
         biNormal = tangent;
-        biNormal = biNormal.Crossed(normal);
-        dBiNormal = Vector3D.LinearForm(dTangent.Crossed(normal), tangent.Crossed(dNormal));
+        biNormal = biNormal.Cross(normal);
+        dBiNormal = Vector3D.LinearCombination(dTangent.Cross(normal), tangent.Cross(dNormal));
 
         return true;
     }
@@ -134,50 +134,50 @@ internal class DraftTrihedron : TrihedronLaw
         normT = t.Magnitude;
         t /= normT;
         dot = t.Dot(aux);
-        dt = Vector3D.LinearForm(-dot, t, aux);
+        dt = Vector3D.LinearCombination(-dot, t, aux);
         dt /= normT;
 
-        Vector3D db = new Vector3D(), d2b, b = t.Crossed(_b);
+        Vector3D db = new Vector3D(), d2b, b = t.Cross(_b);
         normb = b.Magnitude;
         if (normb < 1.0e-12)
         {
             return false;
         }
 
-        aux = dt.Crossed(_b);
-        aux2 = d2T.Crossed(_b);
+        aux = dt.Cross(_b);
+        aux2 = d2T.Cross(_b);
         d2b = DDeriv(b, aux, aux2);
         b /= normb;
         dot = b.Dot(aux);
-        db = Vector3D.LinearForm(-dot, b, aux);
+        db = Vector3D.LinearCombination(-dot, b, aux);
         db /= normb;
 
-        Vector3D v = b.Crossed(t);
-        Vector3D dv = db.Crossed(t) + b.Crossed(dt);
-        Vector3D d2v = d2b.Crossed(t) + 2 * db.Crossed(dt) + b.Crossed(d2T);
+        Vector3D v = b.Cross(t);
+        Vector3D dv = db.Cross(t) + b.Cross(dt);
+        Vector3D d2v = d2b.Cross(t) + 2 * db.Cross(dt) + b.Cross(d2T);
 
         double mu = _cos, rac;
         rac = Math.Sqrt(1 - mu * mu);
 
-        normal = Vector3D.LinearForm(rac, b, mu, v);
-        dNormal = Vector3D.LinearForm(rac, db, mu, dv);
-        d2Normal = Vector3D.LinearForm(rac, d2b, mu, d2v);
+        normal = Vector3D.LinearCombination(rac, b, mu, v);
+        dNormal = Vector3D.LinearCombination(rac, db, mu, dv);
+        d2Normal = Vector3D.LinearCombination(rac, d2b, mu, d2v);
 
-        tangent = normal.Crossed(_b);
+        tangent = normal.Cross(_b);
         normT = tangent.Magnitude;
 
-        aux = dNormal.Crossed(_b);
-        aux2 = d2Normal.Crossed(_b);
+        aux = dNormal.Cross(_b);
+        aux2 = d2Normal.Cross(_b);
         d2Tangent = DDeriv(tangent, aux, aux2);
         tangent /= normT;
         dot = tangent.Dot(aux);
-        dTangent = Vector3D.LinearForm(-dot, tangent, aux);
+        dTangent = Vector3D.LinearCombination(-dot, tangent, aux);
         dTangent /= normT;
 
         biNormal = tangent;
-        biNormal = biNormal.Crossed(normal);
-        dBiNormal = Vector3D.LinearForm(dTangent.Crossed(normal), tangent.Crossed(dNormal));
-        d2BiNormal = Vector3D.LinearForm(1, d2Tangent.Crossed(normal), 2, dTangent.Crossed(dNormal), tangent.Crossed(d2Normal));
+        biNormal = biNormal.Cross(normal);
+        dBiNormal = Vector3D.LinearCombination(dTangent.Cross(normal), tangent.Cross(dNormal));
+        d2BiNormal = Vector3D.LinearCombination(1, d2Tangent.Cross(normal), 2, dTangent.Cross(dNormal), tangent.Cross(d2Normal));
 
         return true;
     }

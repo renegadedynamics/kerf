@@ -117,7 +117,7 @@ internal class BrepShapeSet : ShapeSet
     {
         // Add the geometry
 
-        if (s.Type == ShapeType.Vertex)
+        if (s.Type == ShapeKind.Vertex)
         {
             BrepTVertex tv = (BrepTVertex)s.TShape()!;
             NCollection_List<PointRepresentation>.Iterator itrp = new(tv.Points());
@@ -146,7 +146,7 @@ internal class BrepShapeSet : ShapeSet
                 itrp.Next();
             }
         }
-        else if (s.Type == ShapeType.Edge)
+        else if (s.Type == ShapeKind.Edge)
         {
             // Add the curve geometry
             BrepTEdge te = (BrepTEdge)s.TShape()!;
@@ -223,7 +223,7 @@ internal class BrepShapeSet : ShapeSet
             }
         }
 
-        else if (s.Type == ShapeType.Face)
+        else if (s.Type == ShapeKind.Face)
         {
             // Add the surface geometry
             bool needNormals = _withNormals;
@@ -402,7 +402,7 @@ internal class BrepShapeSet : ShapeSet
     {
         // Dump the geometry
 
-        if (s.Type == ShapeType.Vertex)
+        if (s.Type == ShapeKind.Vertex)
         {
             // Dump the point geometry
             Vertex v = ShapeCasts.Vertex(s);
@@ -461,7 +461,7 @@ internal class BrepShapeSet : ShapeSet
             }
         }
 
-        else if (s.Type == ShapeType.Edge)
+        else if (s.Type == ShapeKind.Edge)
         {
             BrepTEdge te = (BrepTEdge)s.TShape()!;
             Point2D pf, pl;
@@ -627,7 +627,7 @@ internal class BrepShapeSet : ShapeSet
             }
         }
 
-        else if (s.Type == ShapeType.Face)
+        else if (s.Type == ShapeKind.Face)
         {
             Face f = ShapeCasts.Face(s);
             if (Tool.NaturalRestriction(f))
@@ -680,7 +680,7 @@ internal class BrepShapeSet : ShapeSet
     {
         // Write the geometry
 
-        if (s.Type == ShapeType.Vertex)
+        if (s.Type == ShapeKind.Vertex)
         {
             // Write the point geometry
             Vertex v = ShapeCasts.Vertex(s);
@@ -734,7 +734,7 @@ internal class BrepShapeSet : ShapeSet
             os.Write("0 0\n"); // end representations
         }
 
-        else if (s.Type == ShapeType.Edge)
+        else if (s.Type == ShapeKind.Edge)
         {
             // Write the curve geometry
 
@@ -895,7 +895,7 @@ internal class BrepShapeSet : ShapeSet
             os.Write("0\n"); // end of the list of representations
         }
 
-        else if (s.Type == ShapeType.Face)
+        else if (s.Type == ShapeKind.Face)
         {
             BrepTFace tf = (BrepTFace)s.TShape()!;
             Face f = ShapeCasts.Face(s);
@@ -986,7 +986,7 @@ internal class BrepShapeSet : ShapeSet
 
     /// <summary>Reads the geometry of a shape of type T and creates the shape in S, unfrozen.</summary>
     /// <exception cref="StreamFormatErrorException">The input can't be read safely.</exception>
-    internal override void ReadGeometry(ShapeType T, TextReader IS, ref Shape S)
+    internal override void ReadGeometry(ShapeKind T, TextReader IS, ref Shape S)
     {
         // Read the geometry
 
@@ -1003,7 +1003,7 @@ internal class BrepShapeSet : ShapeSet
             // vertex
             //---------
 
-            case ShapeType.Vertex:
+            case ShapeKind.Vertex:
             {
                 Vertex v = new();
 
@@ -1097,7 +1097,7 @@ internal class BrepShapeSet : ShapeSet
             // edge
             //---------
 
-            case ShapeType.Edge:
+            case ShapeKind.Edge:
 
                 // Create an edge
             {
@@ -1318,7 +1318,7 @@ internal class BrepShapeSet : ShapeSet
             // wire
             //---------
 
-            case ShapeType.Wire:
+            case ShapeKind.Wire:
             {
                 Wire w = new();
                 _builder.MakeWire(ref w);
@@ -1330,7 +1330,7 @@ internal class BrepShapeSet : ShapeSet
             // face
             //---------
 
-            case ShapeType.Face:
+            case ShapeKind.Face:
             {
                 // create a face :
                 Face f = new();
@@ -1397,7 +1397,7 @@ internal class BrepShapeSet : ShapeSet
             // shell
             //---------
 
-            case ShapeType.Shell:
+            case ShapeKind.Shell:
             {
                 Shell sh = new();
                 _builder.MakeShell(ref sh);
@@ -1409,7 +1409,7 @@ internal class BrepShapeSet : ShapeSet
             // solid
             //---------
 
-            case ShapeType.Solid:
+            case ShapeKind.Solid:
             {
                 Solid so = new();
                 _builder.MakeSolid(ref so);
@@ -1421,9 +1421,9 @@ internal class BrepShapeSet : ShapeSet
             // compsolid
             //---------
 
-            case ShapeType.CompSolid:
+            case ShapeKind.CompositeSolid:
             {
-                CompSolid cs = new();
+                CompositeSolid cs = new();
                 _builder.MakeCompSolid(ref cs);
                 S = cs;
             }
@@ -1433,7 +1433,7 @@ internal class BrepShapeSet : ShapeSet
             // compound
             //---------
 
-            case ShapeType.Compound:
+            case ShapeKind.Compound:
             {
                 Compound co = new();
                 _builder.MakeCompound(ref co);
@@ -1453,9 +1453,9 @@ internal class BrepShapeSet : ShapeSet
     }
 
     /// <summary>Completes a face read from a version 1 file: <c>BRepTools.Update</c> computes its UV points.</summary>
-    internal override void Check(ShapeType t, ref Shape s)
+    internal override void Check(ShapeKind t, ref Shape s)
     {
-        if (t == ShapeType.Face)
+        if (t == ShapeKind.Face)
         {
             Face f = ShapeCasts.Face(s);
             // Kerf: in a read through Kerf.Exchange, counted first and heard by the cancellation (decisions 2694, 2696)

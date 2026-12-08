@@ -692,7 +692,7 @@ internal sealed class TranslateFace : ImportRoot
 
     // Kerf (decision 8001): whether the face holds an edge: a wire of none (a loop whose only, closed, edge was passed
     // over) bounds nothing
-    private static bool HasEdge(Face face) => new Explorer(face, ShapeType.Edge).More();
+    private static bool HasEdge(Face face) => new Explorer(face, ShapeKind.Edge).More();
 
     // Kerf (decision 8001): whether the surface's parameters run to infinity either way (a plane, a cylinder, a cone, an
     // extrusion), so that a face of it with no bound has no finite extent
@@ -732,14 +732,14 @@ internal sealed class TranslateFace : ImportRoot
                 hasGeom = true;
             }
 
-            if (!f.IsNull && Tool.Surface(f) is not null && readTessellatedWhenNoBRepOnly)
+            if (!f.IsDefault && Tool.Surface(f) is not null && readTessellatedWhenNoBRepOnly)
             {
                 // Face has BRep but OnNoBRep param is specified
                 return;
             }
         }
 
-        if (f.IsNull)
+        if (f.IsDefault)
         {
             b.MakeFace(ref f);
             hasGeom = false;

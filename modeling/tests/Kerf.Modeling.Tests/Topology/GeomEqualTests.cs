@@ -40,8 +40,8 @@ public class EdgeGeomEqualLineTests
     {
         var e1 = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 1));
         var e2 = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 1));
-        Assert.Equal(GeomType.Line, e1.GeomType);
-        Assert.True(e1.GeomEqual(e2));
+        Assert.Equal(GeometryKind.Line, e1.GeomType);
+        Assert.True(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public class EdgeGeomEqualLineTests
     {
         var e1 = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 1));
         var e2 = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 2));
-        Assert.False(e1.GeomEqual(e2));
+        Assert.False(e1.IsGeometricallyEqual(e2));
     }
 }
 
@@ -61,12 +61,12 @@ public class EdgeGeomEqualCircleTests
         // Two circles with same radius/endpoints but different center/axis
         var f1 = Ops.MakeFace(new RadiusArc(new Point3D(5, 0, 0), new Point3D(-5, 0, 0), 15) + new Line(new Point3D(5, 0, 0), new Point3D(-5, 0, 0))).Value;
         var p1 = Ops.Revolve(f1, Axis.X, 90).Value;
-        var circles = p1.Edges().Where(GeomType.Circle);
+        var circles = p1.Edges().Where(GeometryKind.Circle);
         Assert.Equal(2, circles.Count);
         var value1 = circles[0];
         var value2 = circles[1].Reversed();
         // These circles have same endpoints after reversal but different center/axis
-        Assert.False(value1.GeomEqual(value2));
+        Assert.False(value1.IsGeometricallyEqual(value2));
     }
 
     [Fact]
@@ -74,20 +74,20 @@ public class EdgeGeomEqualCircleTests
     {
         var e1 = GeomEqualObjects.CircleEdge(10);
         var e2 = GeomEqualObjects.CircleEdge(10);
-        Assert.Equal(GeomType.Circle, e1.GeomType);
-        Assert.True(e1.GeomEqual(e2));
+        Assert.Equal(GeometryKind.Circle, e1.GeomType);
+        Assert.True(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
     public void DifferentRadius() =>
-        Assert.False(GeomEqualObjects.CircleEdge(10).GeomEqual(GeomEqualObjects.CircleEdge(11)));
+        Assert.False(GeomEqualObjects.CircleEdge(10).IsGeometricallyEqual(GeomEqualObjects.CircleEdge(11)));
 
     [Fact]
     public void SameArc()
     {
         var e1 = Edge.MakeCircle(10, startAngle: 0, endAngle: 90);
         var e2 = Edge.MakeCircle(10, startAngle: 0, endAngle: 90);
-        Assert.True(e1.GeomEqual(e2));
+        Assert.True(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public class EdgeGeomEqualCircleTests
     {
         var e1 = Edge.MakeCircle(10, startAngle: 0, endAngle: 90);
         var e2 = Edge.MakeCircle(10, startAngle: 0, endAngle: 180);
-        Assert.False(e1.GeomEqual(e2));
+        Assert.False(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public class EdgeGeomEqualCircleTests
         // Circles with same radius but different center location
         var e1 = Edge.MakeCircle(10);
         var e2 = Edge.MakeCircle(10).Located(new Location(new Point3D(5, 0, 0)));
-        Assert.False(e1.GeomEqual(e2));
+        Assert.False(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public class EdgeGeomEqualCircleTests
     {
         var e1 = Edge.MakeCircle(10).Located(new Location(new Point3D(5, 5, 0)));
         var e2 = Edge.MakeCircle(10).Located(new Location(new Point3D(5, 5, 0)));
-        Assert.True(e1.GeomEqual(e2));
+        Assert.True(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
@@ -120,7 +120,7 @@ public class EdgeGeomEqualCircleTests
     {
         var e1 = Edge.MakeCircle(10, plane: Plane.XY);
         var e2 = Edge.MakeCircle(10, plane: Plane.XZ);
-        Assert.False(e1.GeomEqual(e2));
+        Assert.False(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
@@ -128,7 +128,7 @@ public class EdgeGeomEqualCircleTests
     {
         var e1 = Edge.MakeCircle(10, plane: Plane.YZ);
         var e2 = Edge.MakeCircle(10, plane: Plane.YZ);
-        Assert.True(e1.GeomEqual(e2));
+        Assert.True(e1.IsGeometricallyEqual(e2));
     }
 }
 
@@ -139,24 +139,24 @@ public class EdgeGeomEqualEllipseTests
     {
         var e1 = GeomEqualObjects.EllipseEdge(10, 5);
         var e2 = GeomEqualObjects.EllipseEdge(10, 5);
-        Assert.Equal(GeomType.Ellipse, e1.GeomType);
-        Assert.True(e1.GeomEqual(e2));
+        Assert.Equal(GeometryKind.Ellipse, e1.GeomType);
+        Assert.True(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
     public void DifferentMajorRadius() =>
-        Assert.False(GeomEqualObjects.EllipseEdge(10, 5).GeomEqual(GeomEqualObjects.EllipseEdge(11, 5)));
+        Assert.False(GeomEqualObjects.EllipseEdge(10, 5).IsGeometricallyEqual(GeomEqualObjects.EllipseEdge(11, 5)));
 
     [Fact]
     public void DifferentMinorRadius() =>
-        Assert.False(GeomEqualObjects.EllipseEdge(10, 5).GeomEqual(GeomEqualObjects.EllipseEdge(10, 6)));
+        Assert.False(GeomEqualObjects.EllipseEdge(10, 5).IsGeometricallyEqual(GeomEqualObjects.EllipseEdge(10, 6)));
 
     [Fact]
     public void DifferentLocation()
     {
         var e1 = Edge.MakeEllipse(10, 5);
         var e2 = Edge.MakeEllipse(10, 5).Located(new Location(new Point3D(5, 0, 0)));
-        Assert.False(e1.GeomEqual(e2));
+        Assert.False(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public class EdgeGeomEqualEllipseTests
     {
         var e1 = Edge.MakeEllipse(10, 5).Located(new Location(new Point3D(5, 5, 0)));
         var e2 = Edge.MakeEllipse(10, 5).Located(new Location(new Point3D(5, 5, 0)));
-        Assert.True(e1.GeomEqual(e2));
+        Assert.True(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
@@ -172,7 +172,7 @@ public class EdgeGeomEqualEllipseTests
     {
         var e1 = Edge.MakeEllipse(10, 5, plane: Plane.XY);
         var e2 = Edge.MakeEllipse(10, 5, plane: Plane.XZ);
-        Assert.False(e1.GeomEqual(e2));
+        Assert.False(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
@@ -180,7 +180,7 @@ public class EdgeGeomEqualEllipseTests
     {
         var e1 = Edge.MakeEllipse(10, 5, plane: Plane.YZ);
         var e2 = Edge.MakeEllipse(10, 5, plane: Plane.YZ);
-        Assert.True(e1.GeomEqual(e2));
+        Assert.True(e1.IsGeometricallyEqual(e2));
     }
 }
 
@@ -194,29 +194,29 @@ public class EdgeGeomEqualHyperbolaTests
     {
         var e1 = Hyperbola(10, 5);
         var e2 = Hyperbola(10, 5);
-        Assert.Equal(GeomType.Hyperbola, e1.GeomType);
-        Assert.True(e1.GeomEqual(e2));
+        Assert.Equal(GeometryKind.Hyperbola, e1.GeomType);
+        Assert.True(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
-    public void DifferentXRadius() => Assert.False(Hyperbola(10, 5).GeomEqual(Hyperbola(11, 5)));
+    public void DifferentXRadius() => Assert.False(Hyperbola(10, 5).IsGeometricallyEqual(Hyperbola(11, 5)));
 
     [Fact]
-    public void DifferentYRadius() => Assert.False(Hyperbola(10, 5).GeomEqual(Hyperbola(10, 6)));
+    public void DifferentYRadius() => Assert.False(Hyperbola(10, 5).IsGeometricallyEqual(Hyperbola(10, 6)));
 
     [Fact]
     public void DifferentLocation() =>
-        Assert.False(Hyperbola(10, 5).GeomEqual(Hyperbola(10, 5).Located(new Location(new Point3D(5, 0, 0)))));
+        Assert.False(Hyperbola(10, 5).IsGeometricallyEqual(Hyperbola(10, 5).Located(new Location(new Point3D(5, 0, 0)))));
 
     [Fact]
     public void SameLocation() =>
-        Assert.True(Hyperbola(10, 5).Located(new Location(new Point3D(5, 5, 0))).GeomEqual(Hyperbola(10, 5).Located(new Location(new Point3D(5, 5, 0)))));
+        Assert.True(Hyperbola(10, 5).Located(new Location(new Point3D(5, 5, 0))).IsGeometricallyEqual(Hyperbola(10, 5).Located(new Location(new Point3D(5, 5, 0)))));
 
     [Fact]
-    public void DifferentAxis() => Assert.False(Hyperbola(10, 5, Plane.XY).GeomEqual(Hyperbola(10, 5, Plane.XZ)));
+    public void DifferentAxis() => Assert.False(Hyperbola(10, 5, Plane.XY).IsGeometricallyEqual(Hyperbola(10, 5, Plane.XZ)));
 
     [Fact]
-    public void SameAxis() => Assert.True(Hyperbola(10, 5, Plane.YZ).GeomEqual(Hyperbola(10, 5, Plane.YZ)));
+    public void SameAxis() => Assert.True(Hyperbola(10, 5, Plane.YZ).IsGeometricallyEqual(Hyperbola(10, 5, Plane.YZ)));
 }
 
 public class EdgeGeomEqualParabolaTests
@@ -229,26 +229,26 @@ public class EdgeGeomEqualParabolaTests
     {
         var e1 = Parabola(5);
         var e2 = Parabola(5);
-        Assert.Equal(GeomType.Parabola, e1.GeomType);
-        Assert.True(e1.GeomEqual(e2));
+        Assert.Equal(GeometryKind.Parabola, e1.GeomType);
+        Assert.True(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
-    public void DifferentFocalLength() => Assert.False(Parabola(5).GeomEqual(Parabola(6)));
+    public void DifferentFocalLength() => Assert.False(Parabola(5).IsGeometricallyEqual(Parabola(6)));
 
     [Fact]
     public void DifferentLocation() =>
-        Assert.False(Parabola(5).GeomEqual(Parabola(5).Located(new Location(new Point3D(5, 0, 0)))));
+        Assert.False(Parabola(5).IsGeometricallyEqual(Parabola(5).Located(new Location(new Point3D(5, 0, 0)))));
 
     [Fact]
     public void SameLocation() =>
-        Assert.True(Parabola(5).Located(new Location(new Point3D(5, 5, 0))).GeomEqual(Parabola(5).Located(new Location(new Point3D(5, 5, 0)))));
+        Assert.True(Parabola(5).Located(new Location(new Point3D(5, 5, 0))).IsGeometricallyEqual(Parabola(5).Located(new Location(new Point3D(5, 5, 0)))));
 
     [Fact]
-    public void DifferentAxis() => Assert.False(Parabola(5, Plane.XY).GeomEqual(Parabola(5, Plane.XZ)));
+    public void DifferentAxis() => Assert.False(Parabola(5, Plane.XY).IsGeometricallyEqual(Parabola(5, Plane.XZ)));
 
     [Fact]
-    public void SameAxis() => Assert.True(Parabola(5, Plane.YZ).GeomEqual(Parabola(5, Plane.YZ)));
+    public void SameAxis() => Assert.True(Parabola(5, Plane.YZ).IsGeometricallyEqual(Parabola(5, Plane.YZ)));
 }
 
 public class EdgeGeomEqualBezierTests
@@ -259,8 +259,8 @@ public class EdgeGeomEqualBezierTests
         Point3D[] pts = [new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)];
         var e1 = GeomEqualObjects.Bezier(pts);
         var e2 = GeomEqualObjects.Bezier(pts);
-        Assert.Equal(GeomType.Bezier, e1.GeomType);
-        Assert.True(e1.GeomEqual(e2));
+        Assert.Equal(GeometryKind.Bezier, e1.GeomType);
+        Assert.True(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
@@ -268,7 +268,7 @@ public class EdgeGeomEqualBezierTests
     {
         var e1 = GeomEqualObjects.Bezier(new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0));
         var e2 = GeomEqualObjects.Bezier(new Point3D(0, 0, 0), new Point3D(1, 2, 0), new Point3D(2, 0, 0));
-        Assert.False(e1.GeomEqual(e2));
+        Assert.False(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
@@ -278,9 +278,9 @@ public class EdgeGeomEqualBezierTests
         var e1 = GeomEqualObjects.Bezier(new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0));
         // Cubic (degree 3, 4 points) - adjusted to have same endpoints
         var e2 = GeomEqualObjects.Bezier(new Point3D(0, 0, 0), new Point3D(0.5, 1, 0), new Point3D(1.5, 1, 0), new Point3D(2, 0, 0));
-        Assert.Equal(GeomType.Bezier, e1.GeomType);
-        Assert.Equal(GeomType.Bezier, e2.GeomType);
-        Assert.False(e1.GeomEqual(e2));
+        Assert.Equal(GeometryKind.Bezier, e1.GeomType);
+        Assert.Equal(GeometryKind.Bezier, e2.GeomType);
+        Assert.False(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
@@ -289,8 +289,8 @@ public class EdgeGeomEqualBezierTests
         Point3D[] pts = [new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)];
         var e1 = Edge.MakeBezier(pts, weights: [1.0, 2.0, 1.0]);
         var e2 = Edge.MakeBezier(pts, weights: [1.0, 3.0, 1.0]);
-        Assert.Equal(GeomType.Bezier, e1.GeomType);
-        Assert.False(e1.GeomEqual(e2));
+        Assert.Equal(GeometryKind.Bezier, e1.GeomType);
+        Assert.False(e1.IsGeometricallyEqual(e2));
     }
 }
 
@@ -302,8 +302,8 @@ public class EdgeGeomEqualBSplineTests
         Point3D[] v = [new Point3D(-2, 0, 0), new Point3D(-1, 0, 0), new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(2, 0, 0)];
         var e1 = GeomEqualObjects.Spline(v);
         var e2 = GeomEqualObjects.Spline(v);
-        Assert.Equal(GeomType.BSpline, e1.GeomType);
-        Assert.True(e1.GeomEqual(e2));
+        Assert.Equal(GeometryKind.BSpline, e1.GeomType);
+        Assert.True(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
@@ -311,14 +311,14 @@ public class EdgeGeomEqualBSplineTests
     {
         var e1 = GeomEqualObjects.Spline(new Point3D(-2, 0, 0), new Point3D(-1, 0, 0), new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(2, 0, 0));
         var e2 = GeomEqualObjects.Spline(new Point3D(-2, 0, 0), new Point3D(-1, 1, 0), new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(2, 0, 0));
-        Assert.False(e1.GeomEqual(e2));
+        Assert.False(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
     public void ComplexSpline()
     {
         Point3D[] v = [new Point3D(-2, 0, 0), new Point3D(-1, 0, 0), new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(2, 0, 0), new Point3D(3, 0.1, 0), new Point3D(4, 1, 0), new Point3D(5, 2.2, 0), new Point3D(6, 3, 0), new Point3D(7, 2, 0), new Point3D(8, -1, 0)];
-        Assert.True(GeomEqualObjects.Spline(v).GeomEqual(GeomEqualObjects.Spline(v)));
+        Assert.True(GeomEqualObjects.Spline(v).IsGeometricallyEqual(GeomEqualObjects.Spline(v)));
     }
 
     [Fact]
@@ -328,9 +328,9 @@ public class EdgeGeomEqualBSplineTests
         Point3D[] pts = [new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0), new Point3D(1, -1, 0)];
         var e1 = Edge.MakeSpline(pts, periodic: false);
         var e2 = Edge.MakeSpline(pts, periodic: true);
-        Assert.Equal(GeomType.BSpline, e1.GeomType);
-        Assert.Equal(GeomType.BSpline, e2.GeomType);
-        Assert.False(e1.GeomEqual(e2));
+        Assert.Equal(GeometryKind.BSpline, e1.GeomType);
+        Assert.Equal(GeometryKind.BSpline, e2.GeomType);
+        Assert.False(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
@@ -338,9 +338,9 @@ public class EdgeGeomEqualBSplineTests
     {
         var e1 = GeomEqualObjects.Spline(new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0), new Point3D(3, 1, 0), new Point3D(4, 0, 0));
         var e2 = GeomEqualObjects.Spline(new Point3D(0, 0, 0), new Point3D(0.8, 0.8, 0), new Point3D(1.6, 0.2, 0), new Point3D(2.4, 0.8, 0), new Point3D(3.2, 0.2, 0), new Point3D(4, 0, 0));
-        Assert.Equal(GeomType.BSpline, e1.GeomType);
-        Assert.Equal(GeomType.BSpline, e2.GeomType);
-        Assert.False(e1.GeomEqual(e2));
+        Assert.Equal(GeometryKind.BSpline, e1.GeomType);
+        Assert.Equal(GeometryKind.BSpline, e2.GeomType);
+        Assert.False(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
@@ -353,9 +353,9 @@ public class EdgeGeomEqualBSplineTests
         // Internal knot at 0.3 - different position changes shape
         var e2 = GeomEqualObjects.BSpline(poles, [0.0, 0.3, 1.0], mults, 3);
 
-        Assert.Equal(GeomType.BSpline, e1.GeomType);
+        Assert.Equal(GeometryKind.BSpline, e1.GeomType);
         Assert.True(e1.PositionAt(0.5) != e2.PositionAt(0.5));
-        Assert.False(e1.GeomEqual(e2));
+        Assert.False(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
@@ -369,10 +369,10 @@ public class EdgeGeomEqualBSplineTests
         // Multiplicities [4, 2, 1, 4] - same sum, swapped internal mults
         var e2 = GeomEqualObjects.BSpline(poles, knots, [4, 2, 1, 4], 3);
 
-        Assert.Equal(GeomType.BSpline, e1.GeomType);
-        Assert.Equal(GeomType.BSpline, e2.GeomType);
+        Assert.Equal(GeometryKind.BSpline, e1.GeomType);
+        Assert.Equal(GeometryKind.BSpline, e2.GeomType);
         Assert.True(e1.PositionAt(0.5) != e2.PositionAt(0.5));
-        Assert.False(e1.GeomEqual(e2));
+        Assert.False(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
@@ -383,8 +383,8 @@ public class EdgeGeomEqualBSplineTests
         int[] mults = [4, 4];
         var e1 = GeomEqualObjects.BSpline(poles, knots, mults, 3, [1.0, 2.0, 2.0, 1.0]);
         var e2 = GeomEqualObjects.BSpline(poles, knots, mults, 3, [1.0, 3.0, 3.0, 1.0]);
-        Assert.Equal(GeomType.BSpline, e1.GeomType);
-        Assert.False(e1.GeomEqual(e2));
+        Assert.Equal(GeometryKind.BSpline, e1.GeomType);
+        Assert.False(e1.IsGeometricallyEqual(e2));
     }
 }
 
@@ -396,59 +396,59 @@ public class EdgeGeomEqualOffsetTests
         var spline = GeomEqualObjects.Spline(new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0), new Point3D(3, 1, 0));
         double first, last;
         var adaptor = spline.AsCurve();
-        (first, last) = (adaptor.Range.Min, adaptor.Range.Max);
+        (first, last) = (adaptor.Range.Minimum, adaptor.Range.Maximum);
         var topoEdge = ((Edge)spline);
         Assert.True(topoEdge.TryGetCurve(out var basis, out _));
         var dir = (direction ?? new Vector3D(0, 0, 1)).ToDirection();
         var curve = new OffsetCurve3D(basis, distance, dir);
         var edge = global::Kerf.Construction.ShapeFactory.FromCurve(curve, new(first, last)).Value;
-        Assert.Equal(GeomType.Offset, edge.GeomType);
+        Assert.Equal(GeometryKind.Offset, edge.GeomType);
         return edge;
     }
 
     [Fact]
-    public void SameOffset() => Assert.True(OffsetEdge(0.1).GeomEqual(OffsetEdge(0.1)));
+    public void SameOffset() => Assert.True(OffsetEdge(0.1).IsGeometricallyEqual(OffsetEdge(0.1)));
 
     [Fact]
-    public void DifferentOffsetValue() => Assert.False(OffsetEdge(0.1).GeomEqual(OffsetEdge(0.2)));
+    public void DifferentOffsetValue() => Assert.False(OffsetEdge(0.1).IsGeometricallyEqual(OffsetEdge(0.2)));
 
     [Fact]
-    public void DifferentOffsetDirection() => Assert.False(OffsetEdge(0.1).GeomEqual(OffsetEdge(0.1, new Vector3D(0, 0, -1))));
+    public void DifferentOffsetDirection() => Assert.False(OffsetEdge(0.1).IsGeometricallyEqual(OffsetEdge(0.1, new Vector3D(0, 0, -1))));
 }
 
 public class EdgeGeomEqualToleranceTests
 {
     [Fact]
     public void CircleRadiusWithinTolerance() =>
-        Assert.True(Edge.MakeCircle(10.0).GeomEqual(Edge.MakeCircle(10.0 + 1e-7)));   // within the default 1e-6
+        Assert.True(Edge.MakeCircle(10.0).IsGeometricallyEqual(Edge.MakeCircle(10.0 + 1e-7)));   // within the default 1e-6
 
     [Fact]
     public void CircleRadiusOutsideTolerance() =>
-        Assert.False(Edge.MakeCircle(10.0).GeomEqual(Edge.MakeCircle(10.0 + 1e-5)));
+        Assert.False(Edge.MakeCircle(10.0).IsGeometricallyEqual(Edge.MakeCircle(10.0 + 1e-5)));
 
     [Fact]
     public void TolParameterAccepted()
     {
         var e1 = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 0));
         var e2 = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 0));
-        Assert.True(e1.GeomEqual(e2, tolerance: 1e-9));
-        Assert.True(e1.GeomEqual(e2, tolerance: 0.1));
+        Assert.True(e1.IsGeometricallyEqual(e2, tolerance: 1e-9));
+        Assert.True(e1.IsGeometricallyEqual(e2, tolerance: 0.1));
     }
 
     [Fact]
     public void LineEndpointWithinTolerance() =>
-        Assert.True(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 1)).GeomEqual(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1 + 1e-7, 1, 1))));
+        Assert.True(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 1)).IsGeometricallyEqual(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1 + 1e-7, 1, 1))));
 
     [Fact]
     public void LineEndpointOutsideTolerance() =>
-        Assert.False(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 1)).GeomEqual(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1.001, 1, 1))));
+        Assert.False(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 1)).IsGeometricallyEqual(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1.001, 1, 1))));
 }
 
 public class EdgeGeomEqualReversedTests
 {
     [Fact]
     public void LineReversedNotEqual() =>
-        Assert.False(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 0)).GeomEqual(Edge.MakeLine(new Point3D(1, 1, 0), new Point3D(0, 0, 0))));
+        Assert.False(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 0)).IsGeometricallyEqual(Edge.MakeLine(new Point3D(1, 1, 0), new Point3D(0, 0, 0))));
 
     [Fact]
     public void ArcReversedNotEqual()
@@ -456,7 +456,7 @@ public class EdgeGeomEqualReversedTests
         var e1 = Edge.MakeCircle(10, startAngle: 0, endAngle: 90);
         var e2 = Edge.MakeCircle(10, startAngle: 0, endAngle: 90).Reversed();
         // Reversed edge has swapped start/end points
-        Assert.False(e1.GeomEqual(e2));
+        Assert.False(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
@@ -464,14 +464,14 @@ public class EdgeGeomEqualReversedTests
     {
         var e1 = GeomEqualObjects.Spline(new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0), new Point3D(3, 1, 0));
         var e2 = e1.Reversed();
-        Assert.False(e1.GeomEqual(e2));
+        Assert.False(e1.IsGeometricallyEqual(e2));
     }
 }
 
 public class EdgeGeomEqualArcVariationsTests
 {
     [Fact]
-    public void FullCircleEqual() => Assert.True(Edge.MakeCircle(10).GeomEqual(Edge.MakeCircle(10)));
+    public void FullCircleEqual() => Assert.True(Edge.MakeCircle(10).IsGeometricallyEqual(Edge.MakeCircle(10)));
 
     [Fact]
     public void ArcDifferentStartSameSweep()
@@ -479,16 +479,16 @@ public class EdgeGeomEqualArcVariationsTests
         var e1 = Edge.MakeCircle(10, startAngle: 0, endAngle: 90);
         var e2 = Edge.MakeCircle(10, startAngle: 90, endAngle: 180);
         // Same radius and sweep angle, but different positions
-        Assert.False(e1.GeomEqual(e2));
+        Assert.False(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
     public void ArcSameEndpointsDifferentDirection()
     {
-        var e1 = Edge.MakeCircle(10, startAngle: 0, endAngle: 90, angularDirection: AngularDirection.CounterClockwise);
+        var e1 = Edge.MakeCircle(10, startAngle: 0, endAngle: 90, angularDirection: AngularDirection.Counterclockwise);
         var e2 = Edge.MakeCircle(10, startAngle: 90, endAngle: 0, angularDirection: AngularDirection.Clockwise);
         // These trace different paths (short arc vs long arc)
-        Assert.False(e1.GeomEqual(e2));
+        Assert.False(e1.IsGeometricallyEqual(e2));
     }
 }
 
@@ -496,46 +496,46 @@ public class EdgeGeomEqualNumericalTests
 {
     [Fact]
     public void VerySmallEdge() =>
-        Assert.True(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1e-6, 1e-6, 0)).GeomEqual(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1e-6, 1e-6, 0))));
+        Assert.True(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1e-6, 1e-6, 0)).IsGeometricallyEqual(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1e-6, 1e-6, 0))));
 
     [Fact]
     public void VeryLargeCoordinates() =>
-        Assert.True(Edge.MakeLine(new Point3D(1e6, 1e6, 0), new Point3D(1e6 + 1, 1e6 + 1, 0)).GeomEqual(Edge.MakeLine(new Point3D(1e6, 1e6, 0), new Point3D(1e6 + 1, 1e6 + 1, 0))));
+        Assert.True(Edge.MakeLine(new Point3D(1e6, 1e6, 0), new Point3D(1e6 + 1, 1e6 + 1, 0)).IsGeometricallyEqual(Edge.MakeLine(new Point3D(1e6, 1e6, 0), new Point3D(1e6 + 1, 1e6 + 1, 0))));
 
     [Fact]
     public void LargeCoordinatesSmallDifference() =>
         // Difference is above tolerance
-        Assert.False(Edge.MakeLine(new Point3D(1e6, 1e6, 0), new Point3D(1e6 + 1, 1e6 + 1, 0)).GeomEqual(Edge.MakeLine(new Point3D(1e6, 1e6, 0), new Point3D(1e6 + 1 + 1e-5, 1e6 + 1, 0))));
+        Assert.False(Edge.MakeLine(new Point3D(1e6, 1e6, 0), new Point3D(1e6 + 1, 1e6 + 1, 0)).IsGeometricallyEqual(Edge.MakeLine(new Point3D(1e6, 1e6, 0), new Point3D(1e6 + 1 + 1e-5, 1e6 + 1, 0))));
 }
 
 public class EdgeGeomEqual3DPositioningTests
 {
     [Fact]
     public void SameShapeDifferentZ() =>
-        Assert.False(Edge.MakeCircle(10).GeomEqual(Edge.MakeCircle(10).Located(new Location(new Point3D(0, 0, 5)))));
+        Assert.False(Edge.MakeCircle(10).IsGeometricallyEqual(Edge.MakeCircle(10).Located(new Location(new Point3D(0, 0, 5)))));
 
     [Fact]
-    public void LineIn3D() => Assert.True(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 2, 3)).GeomEqual(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 2, 3))));
+    public void LineIn3D() => Assert.True(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 2, 3)).IsGeometricallyEqual(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 2, 3))));
 
     [Fact]
     public void LineIn3DDifferent() =>
-        Assert.False(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 0)).GeomEqual(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 1))));
+        Assert.False(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 0)).IsGeometricallyEqual(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 1))));
 }
 
 public class EdgeGeomEqualSplineVariationsTests
 {
     [Fact]
     public void SplineControlPointWithinTolerance() =>
-        Assert.True(GeomEqualObjects.Spline(new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)).GeomEqual(GeomEqualObjects.Spline(new Point3D(0, 0, 0), new Point3D(1 + 1e-7, 1, 0), new Point3D(2, 0, 0))));
+        Assert.True(GeomEqualObjects.Spline(new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)).IsGeometricallyEqual(GeomEqualObjects.Spline(new Point3D(0, 0, 0), new Point3D(1 + 1e-7, 1, 0), new Point3D(2, 0, 0))));
 
     [Fact]
     public void SplineControlPointOutsideTolerance() =>
-        Assert.False(GeomEqualObjects.Spline(new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)).GeomEqual(GeomEqualObjects.Spline(new Point3D(0, 0, 0), new Point3D(1.001, 1, 0), new Point3D(2, 0, 0))));
+        Assert.False(GeomEqualObjects.Spline(new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)).IsGeometricallyEqual(GeomEqualObjects.Spline(new Point3D(0, 0, 0), new Point3D(1.001, 1, 0), new Point3D(2, 0, 0))));
 
     [Fact]
     public void SplineDifferentPointCount() =>
         // Different number of poles
-        Assert.False(GeomEqualObjects.Spline(new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)).GeomEqual(GeomEqualObjects.Spline(new Point3D(0, 0, 0), new Point3D(0.5, 0.5, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0))));
+        Assert.False(GeomEqualObjects.Spline(new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)).IsGeometricallyEqual(GeomEqualObjects.Spline(new Point3D(0, 0, 0), new Point3D(0.5, 0.5, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0))));
 }
 
 public class EdgeGeomEqualUnknownTypeTests
@@ -546,8 +546,8 @@ public class EdgeGeomEqualUnknownTypeTests
         var e1 = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 0));
         var e2 = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 0));
         // Even with different numInterpolationPoints, these should be equal
-        Assert.True(e1.GeomEqual(e2, numInterpolationPoints: 3));
-        Assert.True(e1.GeomEqual(e2, numInterpolationPoints: 10));
+        Assert.True(e1.IsGeometricallyEqual(e2, interpolationPointCount: 3));
+        Assert.True(e1.IsGeometricallyEqual(e2, interpolationPointCount: 10));
     }
 }
 
@@ -555,11 +555,11 @@ public class WireGeomEqualTests
 {
     [Fact]
     public void SameRectangleWire() =>
-        Assert.True(GeomEqualObjects.RectangleWire(10, 5).GeomEqual(GeomEqualObjects.RectangleWire(10, 5)));
+        Assert.True(GeomEqualObjects.RectangleWire(10, 5).IsGeometricallyEqual(GeomEqualObjects.RectangleWire(10, 5)));
 
     [Fact]
     public void DifferentRectangleWire() =>
-        Assert.False(GeomEqualObjects.RectangleWire(10, 5).GeomEqual(GeomEqualObjects.RectangleWire(10, 6)));
+        Assert.False(GeomEqualObjects.RectangleWire(10, 5).IsGeometricallyEqual(GeomEqualObjects.RectangleWire(10, 6)));
 
     [Fact]
     public void SameSplineWire()
@@ -567,7 +567,7 @@ public class WireGeomEqualTests
         Point3D[] v = [new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0), new Point3D(3, 1, 0)];
         var w1 = Wire.Make([GeomEqualObjects.Spline(v)]);
         var w2 = Wire.Make([GeomEqualObjects.Spline(v)]);
-        Assert.True(w1.GeomEqual(w2));
+        Assert.True(w1.IsGeometricallyEqual(w2));
     }
 
     [Fact]
@@ -575,7 +575,7 @@ public class WireGeomEqualTests
     {
         var w1 = GeomEqualObjects.RectangleWire(10, 5);
         var w2 = Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0))]);
-        Assert.False(w1.GeomEqual(w2));
+        Assert.False(w1.IsGeometricallyEqual(w2));
     }
 
     [Fact]
@@ -587,14 +587,14 @@ public class WireGeomEqualTests
         var e3 = Edge.MakeLine(new Point3D(1, 1, 0), new Point3D(0, 0, 0));
         var w1 = Wire.Make([e1, e2, e3]);
         var w2 = Wire.Make([e1, e2, e3]);
-        Assert.True(w1.GeomEqual(w2));
+        Assert.True(w1.IsGeometricallyEqual(w2));
     }
 
     private static Wire Triangle() =>
         Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)), Edge.MakeLine(new Point3D(1, 0, 0), new Point3D(1, 1, 0)), Edge.MakeLine(new Point3D(1, 1, 0), new Point3D(0, 0, 0))]);
 
     [Fact]
-    public void GeometricallyEqualEdges() => Assert.True(Triangle().GeomEqual(Triangle()));
+    public void GeometricallyEqualEdges() => Assert.True(Triangle().IsGeometricallyEqual(Triangle()));
 
     [Fact]
     public void EdgesDifferentStartPoint()
@@ -602,7 +602,7 @@ public class WireGeomEqualTests
         // Two closed wires with same geometry but different starting vertex are not equal
         var w1 = Triangle();
         var w2 = Wire.Make([Edge.MakeLine(new Point3D(1, 1, 0), new Point3D(0, 0, 0)), Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)), Edge.MakeLine(new Point3D(1, 0, 0), new Point3D(1, 1, 0))]);
-        Assert.False(w1.GeomEqual(w2));
+        Assert.False(w1.IsGeometricallyEqual(w2));
     }
 
     [Fact]
@@ -612,7 +612,7 @@ public class WireGeomEqualTests
         // Middle edge is reversed (direction (1,1) -> (1,0) instead of (1,0) -> (1,1))
         var w2 = Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)), Edge.MakeLine(new Point3D(1, 1, 0), new Point3D(1, 0, 0)), Edge.MakeLine(new Point3D(1, 1, 0), new Point3D(0, 0, 0))]);
         // OrderEdges should correct the orientation
-        Assert.True(w1.GeomEqual(w2));
+        Assert.True(w1.IsGeometricallyEqual(w2));
     }
 
     [Fact]
@@ -629,7 +629,7 @@ public class WireGeomEqualTests
         var w2 = Square();
         Assert.True(w1.IsClosed);
         Assert.True(w2.IsClosed);
-        Assert.True(w1.GeomEqual(w2));
+        Assert.True(w1.IsGeometricallyEqual(w2));
     }
 
     [Fact]
@@ -642,7 +642,7 @@ public class WireGeomEqualTests
                 Edge.MakeCircle(0.5, startAngle: 0, endAngle: 180).Located(new Location(new Point3D(1.5, 0, 0))),
                 Edge.MakeLine(new Point3D(2, 0, 0), new Point3D(3, 0, 0)),
             ]);
-        Assert.True(Make().GeomEqual(Make()));
+        Assert.True(Make().IsGeometricallyEqual(Make()));
     }
 
     [Fact]
@@ -660,7 +660,7 @@ public class WireGeomEqualTests
                 Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)),
                 Edge.MakeCircle(0.6, startAngle: 0, endAngle: 180).Located(new Location(new Point3D(1.6, 0, 0))),
             ]);
-        Assert.False(w1.GeomEqual(w2));
+        Assert.False(w1.IsGeometricallyEqual(w2));
     }
 
     [Fact]
@@ -673,7 +673,7 @@ public class WireGeomEqualTests
         var e2b = Edge.MakeLine(new Point3D(2, 1, 0), new Point3D(1, 0, 0));
         var e3b = Edge.MakeLine(new Point3D(3, 0, 0), new Point3D(2, 1, 0));
         var w2 = Wire.Make([e3b, e2b, e1b]);
-        Assert.False(w1.GeomEqual(w2));
+        Assert.False(w1.IsGeometricallyEqual(w2));
     }
 
     [Fact]
@@ -682,7 +682,7 @@ public class WireGeomEqualTests
         var w1 = Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)), Edge.MakeLine(new Point3D(1, 0, 0), new Point3D(2, 1, 0)), Edge.MakeLine(new Point3D(2, 1, 0), new Point3D(3, 0, 0))]);
         // Different edges entirely (shifted)
         var w2 = Wire.Make([Edge.MakeLine(new Point3D(1, 0, 0), new Point3D(2, 0, 0)), Edge.MakeLine(new Point3D(2, 0, 0), new Point3D(3, 1, 0)), Edge.MakeLine(new Point3D(3, 1, 0), new Point3D(4, 0, 0))]);
-        Assert.False(w1.GeomEqual(w2));
+        Assert.False(w1.IsGeometricallyEqual(w2));
     }
 
     [Fact]
@@ -692,17 +692,17 @@ public class WireGeomEqualTests
         Point3D[] pts2 = [new Point3D(4, 0, 0), new Point3D(5, 1, 0), new Point3D(6, 0, 0)];
         var w1 = Wire.Make([GeomEqualObjects.Spline(pts1), GeomEqualObjects.Spline(pts2)]);
         var w2 = Wire.Make([GeomEqualObjects.Spline(pts1), GeomEqualObjects.Spline(pts2)]);
-        Assert.True(w1.GeomEqual(w2));
+        Assert.True(w1.IsGeometricallyEqual(w2));
     }
 
     [Fact]
     public void SingleEdgeWire() =>
-        Assert.True(Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(5, 5, 0))]).GeomEqual(Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(5, 5, 0))])));
+        Assert.True(Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(5, 5, 0))]).IsGeometricallyEqual(Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(5, 5, 0))])));
 
     [Fact]
     public void SingleEdgeWireReversedNotEqual() =>
         // Opposite direction means not equal
-        Assert.False(Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(5, 5, 0))]).GeomEqual(Wire.Make([Edge.MakeLine(new Point3D(5, 5, 0), new Point3D(0, 0, 0))])));
+        Assert.False(Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(5, 5, 0))]).IsGeometricallyEqual(Wire.Make([Edge.MakeLine(new Point3D(5, 5, 0), new Point3D(0, 0, 0))])));
 }
 
 public class GeomEqualTypeMismatchTests
@@ -712,6 +712,6 @@ public class GeomEqualTypeMismatchTests
     {
         var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 1));
         var circle = GeomEqualObjects.CircleEdge(10);
-        Assert.False(line.GeomEqual(circle));
+        Assert.False(line.IsGeometricallyEqual(circle));
     }
 }

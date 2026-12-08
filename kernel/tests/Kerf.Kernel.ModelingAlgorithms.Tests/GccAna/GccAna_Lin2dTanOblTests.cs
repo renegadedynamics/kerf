@@ -69,7 +69,7 @@ public class GccAna_Lin2dTanOblTests
         {
             Line2D aSol = anAlgo.ThisSolution(i);
             Assert.Equal(anAngle, aL.Direction.AngleTo(aSol.Direction), 1.0e-12);
-            Assert.Equal(aC.Radius, aSol.DistanceTo(aC.Location), Tol);
+            Assert.Equal(aC.Radius, aSol.DistanceTo(aC.Origin), Tol);
             anAlgo.Tangency1(i, out double aPs, out double aPa, out Point2D aT);
             Assert.True(global::Kerf.Engine.Geometry.ElCLib.Value(aPs, aSol).DistanceTo(aT) < Tol);
             Assert.True(global::Kerf.Engine.Geometry.ElCLib.Value(aPa, aC).DistanceTo(aT) < Tol);
@@ -93,8 +93,8 @@ public class GccAna_Lin2dTanOblTests
         Assert.Equal(1, anEnc.SolutionCount);
         Assert.Equal(1, anOut.SolutionCount);
         // Vertical solutions going up: the circle is on the left of the enclosing one (x = 1)
-        Assert.Equal(1.0, anEnc.ThisSolution(1).Location.X, Tol);
-        Assert.Equal(-1.0, anOut.ThisSolution(1).Location.X, Tol);
+        Assert.Equal(1.0, anEnc.ThisSolution(1).Origin.X, Tol);
+        Assert.Equal(-1.0, anOut.ThisSolution(1).Origin.X, Tol);
         CheckIntersection(anEnc, 1, aL);
         CheckIntersection(anOut, 1, aL);
     }

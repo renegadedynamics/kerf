@@ -9,7 +9,7 @@ using Kerf.Engine.Healing.Checks;
 using Kerf.Engine.Topology;
 using Kerf.Topology;
 using System.Globalization;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -89,7 +89,7 @@ public class ChFi3dBuilderNativeTests
     internal static Edge EdgeOf(in Shape S, int k)
     {
         IndexedSet<Shape> M = new(ShapeHasher.Instance);
-        Exploration.MapShapes(S, ShapeType.Edge, M);
+        Exploration.MapShapes(S, ShapeKind.Edge, M);
         return ShapeCasts.Edge(M[k - 1]);
     }
 
@@ -97,7 +97,7 @@ public class ChFi3dBuilderNativeTests
     internal static Face FaceOf(in Shape S, in Edge E)
     {
         IndexedMap<Shape, NCollection_List<Shape>> M = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(S, ShapeType.Edge, ShapeType.Face, M);
+        Exploration.MapShapesAndAncestors(S, ShapeKind.Edge, ShapeKind.Face, M);
         return ShapeCasts.Face(M.GetValue(E).First());
     }
 
@@ -398,7 +398,7 @@ public class ChFi3dBuilderNativeTests
                 Assert.Equal(ReconComparison.Volume(aNative), ReconComparison.Volume(aMine), 1.0e-6 * Math.Abs(ReconComparison.Volume(aNative)) + 1.0e-9);
                 Assert.Equal(ReconComparison.Area(aNative), ReconComparison.Area(aMine), 1.0e-6 * ReconComparison.Area(aNative));
             }
-            foreach (ShapeType T in new[] { ShapeType.Solid, ShapeType.Shell, ShapeType.Face, ShapeType.Edge, ShapeType.Vertex })
+            foreach (ShapeKind T in new[] { ShapeKind.Solid, ShapeKind.Shell, ShapeKind.Face, ShapeKind.Edge, ShapeKind.Vertex })
             {
                 Assert.Equal(ReconComparison.Count(aNative, T), ReconComparison.Count(aMine, T));
             }

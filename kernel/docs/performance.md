@@ -99,7 +99,7 @@ show, not what users do. Mesh and volume run on every recalculation whatever the
 
 | Rank | Operation | Thread time | Without "until" | Allocation | In the guide | Why here |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | **Meshing and the mesh's tolerance** | 15.0% + 12.7% | 30.8% + 23.3% | 29.2% + 8.3% | every recalculation | Runs on every shape. The second figure is `MeshTolerances.For` asking for an *optimal* bounding box to set the deflection: extrema on every face, for one number. It's the likeliest cheap win; a cheaper box has to give the same deflection, or the meshes change |
+| 1 | **Meshing and the mesh's tolerance** | 15.0% + 12.7% | 30.8% + 23.3% | 29.2% + 8.3% | every recalculation | Runs on every shape. The second figure is `MeshOptions.For` asking for an *optimal* bounding box to set the deflection: extrema on every face, for one number. It's the likeliest cheap win; a cheaper box has to give the same deflection, or the meshes change |
 | 2 | **Curve extrema in "extrude until"** (`DistanceShapeShape`, `GlobOptMin`, `NewtonMinimum`) | 48.6% | | 17.6% | `CAD_PT_EXTRUDE` 11, few with `until` | The longest by far, and 226 ms over target alone. It's one example, and slow on native too (457 ms). 11E may change the algorithm |
 | 3 | **Booleans**: pave filler, builder, clean | 8.1% + 2.2% + 1.2% | 14.0% + 4.5% + 2.4% | 16.9% + 2.3% + 4.8% | `CAD_CUT`, `CAD_FUSE`, `CAD_INTERSECT` 21 | The most used modelling operation. Each is quick, and there are many |
 | – | **The collector** (threads stopped, across all of the above) | 16.5% | 31.3% | | | Not an operation: 11B's measure. Doubles, `NCollection_Array1<double>`, `VectorBase` and `NCollection_Array2` are 29% of the bytes, which supports proposal 5 as the first step |
@@ -318,7 +318,7 @@ loaded machine lets more methods tier up during the first pass. The quiet run sh
     simply be reused;
   - the growth of the mesher's `Triangle[]`, `MeshCircle[]` and cell list arrays;
   - `Explorer`'s iterators and `Placement.Inverted`, from `ReShapeBuilder`;
-  - `MeshTolerances.For`'s optimal box, which is 11E's: finding it less often is an algorithm change.
+  - `MeshOptions.For`'s optimal box, which is 11E's: finding it less often is an algorithm change.
 
 To profile again, take a trace as `tools/profile-report.cs` says and read it with `tools/alloc-report.cs`, which sorts the bytes
 by type and by the first frame that isn't a collection.
@@ -349,7 +349,7 @@ The optimal box alone, warm: the bottle 121 to 13.5 ms, "extrude until" 25 to 2.
 
 ### The mesh's tolerance box
 
-**Why it's optimal:** `MeshTolerances.For` is build123d's: 0.1% of the box's diagonal. It has to keep the optimal box, or the meshes change: the loose box is 2.5% longer on the bottle and 8.2% on "extrude until". The mesher is
+**Why it's optimal:** `MeshOptions.For` is build123d's: 0.1% of the box's diagonal. It has to keep the optimal box, or the meshes change: the loose box is 2.5% longer on the bottle and 8.2% on "extrude until". The mesher is
 sensitive: a change of 3.4e-10 in the deflection moved `data/occ/bottle.brep` by 10 triangles. So the box got cheaper, and stayed the same box. Most of the time was in faces that could never affect the answer.
 
 | Commit | What changed |
@@ -1511,7 +1511,7 @@ Counted, not timed: the machine was shared with the owner and another helper, an
 #### Candidates, not done
 
 - **A cache of a few spans** for a B-spline adaptor: 15.5% of what's left of that check. The span must still be the one `LocateParameter` gives, so the same coefficients are used; a new cache allocates where a rebuild doesn't, so bytes go up a little where an adaptor walks along a curve.
-- **The placements in a validity check** (`bug26701`): `(eloc * loc).Predivided(vloc)` for each vertex, each of its edges and each representation, half of that case's bytes. A shape's identity reads its chain, so a shortcut has to give the very chain the product does. **Done** by composing only where read, and taking a product's transformation without its chain: -48% (decision 1971, "The perf search").
+- **The placements in a validity check** (`bug26701`): `(eloc * loc).LeftDivided(vloc)` for each vertex, each of its edges and each representation, half of that case's bytes. A shape's identity reads its chain, so a shortcut has to give the very chain the product does. **Done** by composing only where read, and taking a product's transformation without its chain: -48% (decision 1971, "The perf search").
 - **The box of a pcurve's arc** (`bug25232_9`): the segmented poles without the copy, if they come out the same. Measured since: the copy is 3% of the case and the segmentation 9% ("The perf search").
 
 ## The perf search (8 November 2026)

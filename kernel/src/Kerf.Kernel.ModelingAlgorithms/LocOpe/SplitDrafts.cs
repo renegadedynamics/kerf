@@ -99,7 +99,7 @@ internal sealed class SplitDrafts
 
         _result.Nullify();
         _map.Clear();
-        if (_shape.IsNull || F.IsNull || w.IsNull)
+        if (_shape.IsDefault || F.IsDefault || w.IsDefault)
         {
             throw new NullObjectException();
         }
@@ -120,7 +120,7 @@ internal sealed class SplitDrafts
 
         bool finS = false;
         Explorer exp = new(), exp2 = new();
-        for (exp.Init(shape, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(shape, ShapeKind.Face); exp.More(); exp.Next())
         {
             Shape fac = exp.Current();
             NCollection_List<Shape> thelist = new();
@@ -180,7 +180,7 @@ internal sealed class SplitDrafts
 
             LocalSplitShape splw = new(aW, _work);
 
-            for (exp.Init(aW, ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(aW, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Edge edg = ShapeCasts.Edge(exp.Current());
                 if (theMap.Add(edg))
@@ -212,10 +212,10 @@ internal sealed class SplitDrafts
                         tolf *= tolf;
                         toll *= toll;
 
-                        double dff = pf.SquareDistanceTo(Pf);
-                        double dfl = pf.SquareDistanceTo(Pl);
-                        double dlf = pl.SquareDistanceTo(Pf);
-                        double dll = pl.SquareDistanceTo(Pl);
+                        double dff = pf.DistanceSquaredTo(Pf);
+                        double dfl = pf.DistanceSquaredTo(Pl);
+                        double dlf = pl.DistanceSquaredTo(Pf);
+                        double dll = pl.DistanceSquaredTo(Pl);
 
                         if ((dff <= tolf && dll <= toll) || (dlf <= tolf && dfl <= toll))
                         {
@@ -252,8 +252,8 @@ internal sealed class SplitDrafts
                         {
                             CurveSurfaceIntersectionPoint Pi = intcs.Point(i);
                             Point3D pi = Pi.Pnt();
-                            double dif = pi.SquareDistanceTo(Pf);
-                            double dil = pi.SquareDistanceTo(Pl);
+                            double dif = pi.DistanceSquaredTo(Pf);
+                            double dil = pi.DistanceSquaredTo(Pl);
                             if (dif <= tolf)
                             {
                             }
@@ -296,7 +296,7 @@ internal sealed class SplitDrafts
                     {
                         _map.GetValue(exp.Current()).Append(itl.Value());
                     }
-                    for (exp2.Init(exp.Current(), ShapeType.Vertex); exp2.More(); exp2.Next())
+                    for (exp2.Init(exp.Current(), ShapeKind.Vertex); exp2.More(); exp2.Next())
                     {
                         if (!_map.ContainsKey(exp2.Current()))
                         {
@@ -310,14 +310,14 @@ internal sealed class SplitDrafts
         }
         else
         {
-            for (exp.Init(aW, ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(aW, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 if (!_map.ContainsKey(exp.Current()))
                 {
                     NCollection_List<Shape> thelist3 = new();
                     _map[exp.Current()] = thelist3;
                     _map.GetValue(exp.Current()).Append(exp.Current());
-                    for (exp2.Init(exp.Current(), ShapeType.Vertex); exp2.More(); exp2.Next())
+                    for (exp2.Init(exp.Current(), ShapeKind.Vertex); exp2.More(); exp2.Next())
                     {
                         if (!_map.ContainsKey(exp2.Current()))
                         {
@@ -348,7 +348,7 @@ internal sealed class SplitDrafts
         NCollection_List<Shape> theLeft = spls.InternalDirectLeft();
 
         // Descendants
-        for (exp.Init(shape, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(shape, ShapeKind.Face); exp.More(); exp.Next())
         {
             Shape fac = exp.Current();
             for (itl.Initialize(spls.InternalDescendantShapes(fac)); itl.More(); itl.Next())
@@ -358,12 +358,12 @@ internal sealed class SplitDrafts
         }
 
         Dictionary<Shape, Shape> mapW = new(ShapeHasher.Instance);
-        for (exp.Init(theW, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(theW, ShapeKind.Edge); exp.More(); exp.Next())
         {
             if (!mapW.ContainsKey(exp.Current()))
             {
                 mapW[exp.Current()] = new Shape();
-                for (exp2.Init(exp.Current(), ShapeType.Vertex); exp2.More(); exp2.Next())
+                for (exp2.Init(exp.Current(), ShapeKind.Vertex); exp2.More(); exp2.Next())
                 {
                     if (!mapW.ContainsKey(exp2.Current()))
                     {
@@ -374,7 +374,7 @@ internal sealed class SplitDrafts
         }
 
         IndexedMap<Shape, NCollection_List<Shape>> theMapEF = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(res, ShapeType.Edge, ShapeType.Face, theMapEF);
+        Exploration.MapShapesAndAncestors(res, ShapeKind.Edge, ShapeKind.Face, theMapEF);
 
         // On stocke les geometries potentiellement generees par les edges
         IndexedMap<Shape, Shape> mapEV = new(ShapeHasher.Instance); // genere
@@ -385,7 +385,7 @@ internal sealed class SplitDrafts
         for (itl.Initialize(_map.GetValue(aF)); itl.More(); itl.Next())
         {
             Shape fac = ShapeCasts.Face(itl.Value());
-            for (exp.Init(fac, ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(fac, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Shape edg = exp.Current();
                 if (mapEV.ContainsKey(edg))
@@ -399,7 +399,7 @@ internal sealed class SplitDrafts
                     {
                         c = ((TrimmedCurve3D)c).BasisCurve;
                     }
-                    c = (Curve3D)c.Transformed(loc.Transformation);
+                    c = (Curve3D)c.Transformed(loc.Transform);
 
                     SurfacePipe thePipe = new();
                     thePipe.GenerateParticularCase(true);
@@ -444,7 +444,7 @@ internal sealed class SplitDrafts
         nbedges = mapEV.Count;
         for (index = 1; index <= nbedges; index++)
         {
-            for (exp.Init(mapEV.KeyAt(index - 1), ShapeType.Vertex); exp.More(); exp.Next())
+            for (exp.Init(mapEV.KeyAt(index - 1), ShapeKind.Vertex); exp.More(); exp.Next())
             {
                 Vertex vtx = ShapeCasts.Vertex(exp.Current());
                 if (mapEV.ContainsKey(vtx))
@@ -463,7 +463,7 @@ internal sealed class SplitDrafts
                     {
                         continue;
                     }
-                    for (exp2.Init(mapEV.KeyAt(j - 1), ShapeType.Vertex); exp2.More(); exp2.Next())
+                    for (exp2.Init(mapEV.KeyAt(j - 1), ShapeKind.Vertex); exp2.More(); exp2.Next())
                     {
                         Shape vtx2 = exp2.Current();
                         if (vtx2.IsSame(vtx))
@@ -525,13 +525,13 @@ internal sealed class SplitDrafts
                 {
                     case 1:
                     {
-                        for (exp2.Init(res, ShapeType.Edge); exp2.More(); exp2.Next())
+                        for (exp2.Init(res, ShapeKind.Edge); exp2.More(); exp2.Next())
                         {
                             if (exp2.Current().IsSame(edg1) || exp2.Current().IsSame(edg2))
                             {
                                 continue;
                             }
-                            Explorer exp3 = new(exp2.Current().Oriented(Forward), ShapeType.Vertex);
+                            Explorer exp3 = new(exp2.Current().Oriented(Forward), ShapeKind.Vertex);
                             for (; exp3.More(); exp3.Next())
                             {
                                 if (exp3.Current().IsSame(vtx))
@@ -547,7 +547,7 @@ internal sealed class SplitDrafts
                         if (exp2.More())
                         {
                             newc = Tool.Curve(ShapeCasts.Edge(exp2.Current()), out Placement loc, out _, out _)!;
-                            newc = (Curve3D)newc.Transformed(loc.Transformation);
+                            newc = (Curve3D)newc.Transformed(loc.Transform);
                             ebind = ShapeCasts.Edge(exp2.Current());
                             knownp = Tool.Parameter(vtx, ebind);
                         }
@@ -560,7 +560,7 @@ internal sealed class SplitDrafts
                     case 2:
                     {
                         Line3D theLine = new(normalFg);
-                        theLine = theLine.Translated(normalFg.Location, Tool.Pnt(vtx));
+                        theLine = theLine.Translated(normalFg.Origin, Tool.Pnt(vtx));
                         newc = new LineCurve3D(theLine);
                         knownp = 0.0;
                     }
@@ -755,7 +755,7 @@ internal sealed class SplitDrafts
                     {
                         Shape localEdge = ebind.EmptyCopied();
                         Edge ne = ShapeCasts.Edge(localEdge);
-                        for (exp2.Init(ebind, ShapeType.Vertex); exp2.More(); exp2.Next())
+                        for (exp2.Init(ebind, ShapeKind.Vertex); exp2.More(); exp2.Next())
                         {
                             Vertex thevtx = ShapeCasts.Vertex(exp2.Current());
                             if (thevtx.IsSame(vtx))
@@ -824,7 +824,7 @@ internal sealed class SplitDrafts
         }
 
         theMap.Clear();
-        for (exp.Init(theW, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(theW, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge edg = ShapeCasts.Edge(exp.Current());
             if (!theMap.Add(edg))
@@ -845,7 +845,7 @@ internal sealed class SplitDrafts
             // (OCCT keeps its former construction here, commented out; nouveau code)
 
             Vertex vfd, vld, vfg, vlg;
-            if (gvf.Type == ShapeType.Vertex)
+            if (gvf.Type == ShapeKind.Vertex)
             {
                 vfg = ShapeCasts.Vertex(gvf);
                 vfd = vfg;
@@ -855,7 +855,7 @@ internal sealed class SplitDrafts
                 vfg = ShapeCasts.Vertex(mapSg.GetValue(vf).First());
                 vfd = ShapeCasts.Vertex(mapSd.GetValue(vf).First());
             }
-            if (gvl.Type == ShapeType.Vertex)
+            if (gvl.Type == ShapeKind.Vertex)
             {
                 vlg = ShapeCasts.Vertex(gvl);
                 vld = vlg;
@@ -867,19 +867,19 @@ internal sealed class SplitDrafts
             }
 
             Edge newEdgg = NewEdge(edg, genF, newSg, vfg, vlg);
-            if (newEdgg.IsNull)
+            if (newEdgg.IsDefault)
             {
                 return;
             }
 
             Edge newEdgd = NewEdge(edg, genF, newSd, vfd, vld);
-            if (newEdgg.IsNull) // OCCT: tests NewEdgg again
+            if (newEdgg.IsDefault) // OCCT: tests NewEdgg again
             {
                 return;
             }
 
             bool isedg = false;
-            if (gvf.Type == ShapeType.Vertex && gvl.Type == ShapeType.Vertex)
+            if (gvf.Type == ShapeKind.Vertex && gvl.Type == ShapeKind.Vertex)
             {
                 // edg ou face a 2 cotes
 
@@ -891,7 +891,7 @@ internal sealed class SplitDrafts
                 Point3D pg = cg.Value(prmg);
                 Point3D pd = cd.Value(prmd);
                 double tol = Max(Tool.Tolerance(newEdgg), Tool.Tolerance(newEdgg)); // OCCT: NewEdgg twice
-                if (pg.SquareDistanceTo(pd) <= tol * tol)
+                if (pg.DistanceSquaredTo(pd) <= tol * tol)
                 {
                     isedg = true;
                     // raffinement pour essayer de partager l`edge de depart...
@@ -903,7 +903,7 @@ internal sealed class SplitDrafts
                         prmd = (fd + ld) / 2.0;
                         pd = cd.Value(prmd);
                         tol = Max(Tool.Tolerance(newEdgg), Tool.Tolerance(edg));
-                        if (pg.SquareDistanceTo(pd) <= tol * tol)
+                        if (pg.DistanceSquaredTo(pd) <= tol * tol)
                         {
                             modified = false;
                         }
@@ -933,11 +933,11 @@ internal sealed class SplitDrafts
                 NCollection_List<Shape> theedges = new();
                 theedges.Append(newEdgg);
                 theedges.Append(newEdgd);
-                if (gvf.Type == ShapeType.Edge)
+                if (gvf.Type == ShapeKind.Edge)
                 {
                     theedges.Append(gvf);
                 }
-                if (gvl.Type == ShapeType.Edge)
+                if (gvl.Type == ShapeKind.Edge)
                 {
                     theedges.Append(gvl);
                 }
@@ -968,12 +968,12 @@ internal sealed class SplitDrafts
             }
 
             Explorer exp3 = new();
-            for (exp3.Init(fac.Oriented(Forward), ShapeType.Wire); exp3.More(); exp3.Next())
+            for (exp3.Init(fac.Oriented(Forward), ShapeKind.Wire); exp3.More(); exp3.Next())
             {
                 Shape wir = exp3.Current();
                 Wire newWireOnF = new();
                 b.MakeWire(ref newWireOnF);
-                for (exp.Init(wir.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+                for (exp.Init(wir.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     Edge edg = ShapeCasts.Edge(exp.Current());
                     if (!theMap.Add(edg))
@@ -1019,12 +1019,12 @@ internal sealed class SplitDrafts
                         Exploration.Vertices(ShapeCasts.Edge(localEdge), out Vertex vf, out Vertex vl);
                         Shape gvf = mapEV.GetValue(vf);
                         Shape gvl = mapEV.GetValue(vl);
-                        if (gvf.Type == ShapeType.Vertex && gvl.Type == ShapeType.Vertex)
+                        if (gvf.Type == ShapeKind.Vertex && gvl.Type == ShapeKind.Vertex)
                         {
                             if (!gvf.IsSame(vf) || !gvl.IsSame(vl))
                             {
                                 Edge newEdg = NewEdge(edg, genF, newS, ShapeCasts.Vertex(gvf), ShapeCasts.Vertex(gvl));
-                                if (newEdg.IsNull)
+                                if (newEdg.IsDefault)
                                 {
                                     return;
                                 }
@@ -1049,7 +1049,7 @@ internal sealed class SplitDrafts
                         else
                         {
                             Vertex vff, vll;
-                            if (gvf.Type == ShapeType.Vertex)
+                            if (gvf.Type == ShapeKind.Vertex)
                             {
                                 vff = ShapeCasts.Vertex(gvf);
                             }
@@ -1064,7 +1064,7 @@ internal sealed class SplitDrafts
                                     vff = ShapeCasts.Vertex(mapSd.GetValue(vf).First());
                                 }
                             }
-                            if (gvl.Type == ShapeType.Vertex)
+                            if (gvl.Type == ShapeKind.Vertex)
                             {
                                 vll = ShapeCasts.Vertex(gvl);
                             }
@@ -1081,7 +1081,7 @@ internal sealed class SplitDrafts
                             }
 
                             Edge newEdg = NewEdge(edg, genF, newS, vff, vll);
-                            if (newEdg.IsNull)
+                            if (newEdg.IsDefault)
                             {
                                 return;
                             }
@@ -1094,7 +1094,7 @@ internal sealed class SplitDrafts
                             {
                                 if (mapW.ContainsKey(vf))
                                 {
-                                    if (gvf.Type != ShapeType.Edge || mapedgadded.Contains(gvf))
+                                    if (gvf.Type != ShapeKind.Edge || mapedgadded.Contains(gvf))
                                     {
                                         mapSonS[edg] = newEdg;
                                     }
@@ -1123,7 +1123,7 @@ internal sealed class SplitDrafts
                                 }
                                 else
                                 {
-                                    if (gvl.Type != ShapeType.Edge || mapedgadded.Contains(gvl))
+                                    if (gvl.Type != ShapeKind.Edge || mapedgadded.Contains(gvl))
                                     {
                                         mapSonS[edg] = newEdg;
                                     }
@@ -1172,7 +1172,7 @@ internal sealed class SplitDrafts
         foreach (KeyValuePair<Shape, Shape> itdmss in mapSonS)
         {
             NCollection_List<Shape> lsubs = new();
-            for (exp.Init(itdmss.Value, ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(itdmss.Value, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 lsubs.Append(exp.Current());
             }
@@ -1180,7 +1180,7 @@ internal sealed class SplitDrafts
         }
 
         // on reconstruit les faces
-        for (exp.Init(res, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(res, ShapeKind.Face); exp.More(); exp.Next())
         {
             if (Contains(_map.GetValue(aF), exp.Current()))
             {
@@ -1193,7 +1193,7 @@ internal sealed class SplitDrafts
         foreach (Shape key in _map.Keys.ToList())
         {
             NCollection_List<Shape> value = _map.GetValue(key);
-            if (key.Type == ShapeType.Edge)
+            if (key.Type == ShapeKind.Edge)
             {
                 NCollection_List<Shape> thedesc = new();
                 theMap.Clear();
@@ -1250,7 +1250,7 @@ internal sealed class SplitDrafts
         {
             for (itl.Initialize(itdmsls.Value); itl.More(); itl.Next())
             {
-                if (itl.Value().Type == ShapeType.Face && theMap.Add(itl.Value()))
+                if (itl.Value().Type == ShapeKind.Face && theMap.Add(itl.Value()))
                 {
                     thefaces.Append(itl.Value());
                 }
@@ -1277,7 +1277,7 @@ internal sealed class SplitDrafts
     }
 
     /// <summary>Returns true if the modification has been successfully performed.</summary>
-    public bool IsDone => !_result.IsNull;
+    public bool IsDone => !_result.IsDefault;
 
     /// <summary>The shape given (the caller's).</summary>
     public Shape OriginalShape() => _shape;
@@ -1288,7 +1288,7 @@ internal sealed class SplitDrafts
     /// <summary><see cref="Shape"/> without freezing, for ported code.</summary>
     internal Shape InternalShape()
     {
-        if (_result.IsNull)
+        if (_result.IsDefault)
         {
             throw new NotDoneException();
         }
@@ -1301,7 +1301,7 @@ internal sealed class SplitDrafts
     /// <summary><see cref="ShapesFromShape"/> without freezing, for ported code.</summary>
     internal NCollection_List<Shape> InternalShapesFromShape(in Shape s)
     {
-        if (_result.IsNull)
+        if (_result.IsDefault)
         {
             throw new NotDoneException();
         }
@@ -1330,7 +1330,7 @@ internal sealed class SplitDrafts
         {
             newpl = plorig;
             normalF = newpl.Axis;
-            if ((newpl.IsDirect && f.Orientation == Reversed) || (!newpl.IsDirect && f.Orientation == Forward))
+            if ((newpl.IsRightHanded && f.Orientation == Reversed) || (!newpl.IsRightHanded && f.Orientation == Forward))
             {
                 normalF = normalF.Reversed();
             }
@@ -1347,13 +1347,13 @@ internal sealed class SplitDrafts
             Line3D linInters = i2pl.Line(1);
             Direction3D nx = linInters.Direction;
             normalF = plorig.Axis;
-            Direction3D ny = normalF.Direction.Crossed(nx);
+            Direction3D ny = normalF.Direction.Cross(nx);
             double a = extr.Dot(nx);
             if (Math.Abs(a) <= 1 - global::Kerf.Engine.Foundation.Precision.Angular())
             {
                 double b = extr.Dot(ny);
                 double c = extr.Dot(normalF.Direction);
-                bool direct = plorig.IsDirect;
+                bool direct = plorig.IsRightHanded;
                 Orientation oris = f.Orientation;
                 if ((direct && oris == Reversed) || (!direct && oris == Forward))
                 {
@@ -1372,7 +1372,7 @@ internal sealed class SplitDrafts
                     {
                         theta = -theta0 - phi;
                     }
-                    axe = linInters.Position;
+                    axe = linInters.Axis;
                     newpl = plorig.Rotated(axe, theta);
                     return true;
                 }

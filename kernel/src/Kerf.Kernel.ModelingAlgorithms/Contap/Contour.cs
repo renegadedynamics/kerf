@@ -293,7 +293,7 @@ internal sealed class Contour
                         lineOn2S.Add(l.Point(firstp));
                         for (int j = firstp + 1; j <= lastp; j++)
                         {
-                            double sqDist = l.Point(j).Value().SquareDistanceTo(l.Point(j - 1).Value());
+                            double sqDist = l.Point(j).Value().DistanceSquaredTo(l.Point(j - 1).Value());
                             if (sqDist > Constants.Resolution())
                             {
                                 lineOn2S.Add(l.Point(j));
@@ -629,14 +629,14 @@ internal sealed class Contour
                         SurfProps.DerivAndNorm(surf, x[1], x[2], out _, out v1, out v2, out normale);
                         tg3drst = tg2drst.X * v1 + tg2drst.Y * v2;
                         //	normale = v1.Crossed(v2);
-                        if (normale.SquareMagnitude < RealEpsilon())
+                        if (normale.MagnitudeSquared < RealEpsilon())
                         {
                             //-- std::cout<<"\n*** Contap_ContourGen_2.gxx  Normale Nulle en U:"<<X(1)<<"
                             // V:"<<X(2)<<std::endl;
                         }
                         else
                         {
-                            test = vectg.Dot(normale.Crossed(tg3drst));
+                            test = vectg.Dot(normale.Cross(tg3drst));
 
                             if (pStart.IsNew())
                             {
@@ -674,7 +674,7 @@ internal sealed class Contour
                                     HVertex vtx = pStart.Vertex();
                                     vtxorien = domain.Orientation(vtx);
                                     test = test / (vectg.Magnitude);
-                                    test = test / ((normale.Crossed(tg3drst)).Magnitude);
+                                    test = test / ((normale.Cross(tg3drst)).Magnitude);
 
                                     if (Math.Abs(test) <= Tole)
                                     {
@@ -724,9 +724,9 @@ internal sealed class Contour
                                                 {
                                                     ispassing = false;
                                                     tg3drst = tg2drst.X * v1 + tg2drst.Y * v2;
-                                                    test = vectg.Dot(normale.Crossed(tg3drst));
+                                                    test = vectg.Dot(normale.Cross(tg3drst));
                                                     test = test / (vectg.Magnitude);
-                                                    test = test / ((normale.Crossed(tg3drst)).Magnitude);
+                                                    test = test / ((normale.Cross(tg3drst)).Magnitude);
 
                                                     vtxorien = domain.Orientation(vtx2);
                                                     if (Math.Abs(test) <= Tole)
@@ -969,7 +969,7 @@ internal sealed class Contour
 
             ContourHCurve2dTool.D1(thesegsol.Curve(), u, out p2d, out Vector2D d2d);
             HSurfaceTool.D1(sFunc.Surface(), p2d.X, p2d.Y, out _, out Vector3D d1u, out Vector3D d1v);
-            tgline = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
+            tgline = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
             WalkingTypeTrans tral = ComputeTransitionOnLine(sFunc, p2d.X, p2d.Y, tgline);
 
             theline.SetTransitionOnS(tral);
@@ -1094,7 +1094,7 @@ internal sealed class Contour
             paraminf = ((nbpnts - indexinf) * paramf + (indexinf - 1) * paraml) / (nbpnts - 1);
             ContourHCurve2dTool.D1(thearc, paraminf, out p2d, out d2d);
             HSurfaceTool.D1(surf, p2d.X, p2d.Y, out pcour, out Vector3D d1u, out Vector3D d1v);
-            tgt = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
+            tgt = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
 
             if (tgt.Magnitude > Constants.Resolution())
             {
@@ -1102,7 +1102,7 @@ internal sealed class Contour
                 {
                     vecregard = vecregard.WithXYZ(pcour.XYZ() - sFunc.Eye().XYZ());
                 }
-                vecref = vecregard.Crossed(tgt);
+                vecref = vecregard.Cross(tgt);
 
                 if (vecref.Magnitude <= Constants.Resolution())
                 {
@@ -1126,7 +1126,7 @@ internal sealed class Contour
             paramsup = ((nbpnts - indexsup) * paramf + (indexsup - 1) * paraml) / (nbpnts - 1);
             ContourHCurve2dTool.D1(thearc, paramsup, out p2d, out d2d);
             HSurfaceTool.D1(surf, p2d.X, p2d.Y, out pcour, out Vector3D d1u, out Vector3D d1v);
-            tgt = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
+            tgt = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
 
             if (tgt.Magnitude > Constants.Resolution())
             {
@@ -1134,7 +1134,7 @@ internal sealed class Contour
                 {
                     vecregard = vecregard.WithXYZ(pcour.XYZ() - sFunc.Eye().XYZ());
                 }
-                vectest = vecregard.Crossed(tgt);
+                vectest = vecregard.Cross(tgt);
             }
             else
             {
@@ -1156,7 +1156,7 @@ internal sealed class Contour
                         paramp = (paraminf + paramsup) / 2.0;
                         ContourHCurve2dTool.D1(thearc, paramp, out p2d, out d2d);
                         HSurfaceTool.D1(surf, p2d.X, p2d.Y, out pcour, out d1u, out d1v);
-                        tgt = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
+                        tgt = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
 
                         if (tgt.Magnitude > Constants.Resolution())
                         {
@@ -1164,7 +1164,7 @@ internal sealed class Contour
                             {
                                 vecregard = vecregard.WithXYZ(pcour.XYZ() - sFunc.Eye().XYZ());
                             }
-                            vtestb = vecregard.Crossed(tgt);
+                            vtestb = vecregard.Cross(tgt);
                         }
                         else
                         {
@@ -1269,7 +1269,7 @@ internal sealed class Contour
                 {
                     vecregard = vecregard.WithXYZ(line.Point(indexinf).Value().XYZ() - sFunc.Eye().XYZ());
                 }
-                vecref = vecregard.Crossed(tgt);
+                vecref = vecregard.Cross(tgt);
 
                 if (vecref.Magnitude <= Constants.Resolution())
                 {
@@ -1300,7 +1300,7 @@ internal sealed class Contour
                 {
                     vecregard = vecregard.WithXYZ(line.Point(indexsup).Value().XYZ() - sFunc.Eye().XYZ());
                 }
-                vectest = vecregard.Crossed(tgt);
+                vectest = vecregard.Cross(tgt);
             }
             else
             {
@@ -1345,7 +1345,7 @@ internal sealed class Contour
                                     {
                                         vecregard = vecregard.WithXYZ(sFunc.Point().XYZ() - sFunc.Eye().XYZ());
                                     }
-                                    vtestb = vecregard.Crossed(tgt);
+                                    vtestb = vecregard.Cross(tgt);
                                 }
                                 else
                                 {
@@ -1914,7 +1914,7 @@ internal sealed class Contour
             ptmin = pt;
             tgmin = tg;
         }
-        return ptmin.SquareDistanceTo(ptref) <= Tolpetit;
+        return ptmin.DistanceSquaredTo(ptref) <= Tolpetit;
     }
 
     private static void PutPointsOnLine(TheSearch solrst, SurfaceAdaptorBase surf,
@@ -1966,7 +1966,7 @@ internal sealed class Contour
 
                         if (Math.Abs(d2d.Y) <= global::Kerf.Engine.Foundation.Precision.Confusion())
                         {
-                            tgtrst = d1v.Crossed(normale);
+                            tgtrst = d1v.Cross(normale);
                             if (d2d.X < 0.0)
                             {
                                 tgtrst = tgtrst.Reversed();
@@ -1974,7 +1974,7 @@ internal sealed class Contour
                         }
                         else
                         {
-                            tgtrst = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
+                            tgtrst = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
                         }
                         global::Kerf.Engine.Intersection.Walking.IntSurf.MakeTransition(vectg, tgtrst, new Direction3D(normale), ref tLine, ref tArc);
                     }

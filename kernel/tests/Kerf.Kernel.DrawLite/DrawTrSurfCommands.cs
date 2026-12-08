@@ -137,7 +137,7 @@ internal static class DrawTrSurfCommands
                 else if (a[0][0] == 's')
                 {
                     var Pl = new Plane3D(O, D);
-                    T = T.WithMirror(Pl.Position.Frame);
+                    T = T.WithMirror(Pl.CoordinateSystem.Frame);
                 }
             }
         }

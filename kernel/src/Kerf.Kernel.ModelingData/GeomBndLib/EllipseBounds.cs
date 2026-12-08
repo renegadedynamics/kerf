@@ -39,7 +39,7 @@ internal sealed class EllipseBounds : CurveBounds.ICurveEvaluator
         Box box = new();
         double majR = elips.MajorRadius;
         double minR = elips.MinorRadius;
-        Xyz o = elips.Location.XYZ();
+        Xyz o = elips.Origin.XYZ();
         Xyz xd = elips.XAxis.Direction.XYZ();
         Xyz yd = elips.YAxis.Direction.XYZ();
 
@@ -66,7 +66,7 @@ internal sealed class EllipseBounds : CurveBounds.ICurveEvaluator
         Box box = new();
         double majR = elips.MajorRadius;
         double minR = elips.MinorRadius;
-        Xyz o = elips.Location.XYZ();
+        Xyz o = elips.Origin.XYZ();
         Xyz xd = elips.XAxis.Direction.XYZ();
         Xyz yd = elips.YAxis.Direction.XYZ();
 
@@ -81,7 +81,7 @@ internal sealed class EllipseBounds : CurveBounds.ICurveEvaluator
         global::Kerf.Engine.Geometry.ElCLib.AdjustPeriodic(0.0, 2.0 * M_PI, aTol, ref aU1, ref aU2);
 
         // Add arc endpoints.
-        Frame3D pos = elips.Position;
+        Frame3D pos = elips.Frame;
         box.Add(global::Kerf.Engine.Geometry.ElCLib.EllipseValue(aU1, pos, majR, minR));
         box.Add(global::Kerf.Engine.Geometry.ElCLib.EllipseValue(aU2, pos, majR, minR));
 

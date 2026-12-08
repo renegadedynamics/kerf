@@ -955,8 +955,8 @@ internal static class FilBuilder_C3
         {
             return false;
         }
-        double scal1 = Math.Abs(bs.Plane().Position.XDirection.Dot(new Direction3D(v)));
-        double scal2 = Math.Abs(bs.Plane().Position.YDirection.Dot(new Direction3D(v)));
+        double scal1 = Math.Abs(bs.Plane().CoordinateSystem.XDirection.Dot(new Direction3D(v)));
+        double scal2 = Math.Abs(bs.Plane().CoordinateSystem.YDirection.Dot(new Direction3D(v)));
         return (scal1 <= global::Kerf.Engine.Foundation.Precision.Confusion() && scal2 <= global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 

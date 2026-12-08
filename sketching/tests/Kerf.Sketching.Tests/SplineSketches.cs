@@ -28,7 +28,7 @@ internal static class SplineSketches
         .Arc("a", new(0.2, -0.3), new(9.6, 0.4), new(0.5, 10.3))
         .Spline("s", [new(0.3, 10.2), new(-5, 10.5), new(-12, 14), new(-18, 8), new(-25, 9)])
         .Point("m", new(-14, 12))
-        .Fix("centre", "a.center", new(0, 0)).Radius("r", "a", 10).Sweep("quarter", "a", 90).Horizontal("level", "a.center", "a.start")
+        .Fix("centre", "a.center", new(0, 0)).Radius("r", "a", 10).SweepAngle("quarter", "a", 90).Horizontal("level", "a.center", "a.start")
         .Coincident("join", "s.start", "a.end").Tangent("smooth", "s.start", "a.end").Distance("leg", "s.start", "s.p1", 6)
         .Fix("f2", "s.p2").Fix("f3", "s.p3").Fix("f4", "s.end")
         .On("on", "m", "s").HorizontalDistance("across", "s.end", "m", 10);

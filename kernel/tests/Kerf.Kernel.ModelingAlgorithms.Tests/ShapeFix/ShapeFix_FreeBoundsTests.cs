@@ -9,7 +9,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -19,9 +19,9 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class ShapeFix_FreeBoundsTests
 {
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
-        if (theShape.IsNull)
+        if (theShape.IsDefault)
         {
             return 0;
         }
@@ -30,7 +30,7 @@ public class ShapeFix_FreeBoundsTests
         return aMap.Count;
     }
 
-    private static int NbChildren(in Shape theShape) => theShape.IsNull ? 0 : theShape.ChildCount;
+    private static int NbChildren(in Shape theShape) => theShape.IsDefault ? 0 : theShape.ChildCount;
 
     private static Vertex Vertex(double x, double y, double z = 0)
     {
@@ -78,7 +78,7 @@ public class ShapeFix_FreeBoundsTests
     public void ShellForm_BoxWithoutAFace_OneClosedWire_InputItself()
     {
         Shape aBox = new MakeBox(1, 2, 3).Shape();
-        Shell aShell = ShapeCasts.Shell(new Explorer(aBox, ShapeType.Shell).Current());
+        Shell aShell = ShapeCasts.Shell(new Explorer(aBox, ShapeKind.Shell).Current());
         // the box's shell without its first face
         var aB = new BrepBuilder();
         var anOpen = new Shell();
@@ -99,13 +99,13 @@ public class ShapeFix_FreeBoundsTests
         aSnap.AssertUnchanged(aShape);
         Assert.Equal(1, NbChildren(aFB.GetClosedWires()));
         Assert.Equal(0, NbChildren(aFB.GetOpenWires()));
-        Assert.Equal(4, Count(aFB.GetClosedWires(), global::Kerf.Topology.ShapeType.Edge));
+        Assert.Equal(4, Count(aFB.GetClosedWires(), global::Kerf.Topology.ShapeKind.Edge));
         Assert.True(aFB.GetClosedWires().TShape()!.IsFrozen);
         Assert.True(aFB.GetShape().IsSame(aShape)); // nothing to connect: the input itself
         // the free edges are the caller's own
         var anEdges = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aShape, global::Kerf.Topology.ShapeType.Edge, anEdges);
-        for (var anExp = new Explorer(aFB.GetClosedWires(), global::Kerf.Topology.ShapeType.Edge); anExp.More(); anExp.Next())
+        Exploration.MapShapes(aShape, global::Kerf.Topology.ShapeKind.Edge, anEdges);
+        for (var anExp = new Explorer(aFB.GetClosedWires(), global::Kerf.Topology.ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.True(anEdges.Contains(anExp.Current()));
         }
@@ -132,12 +132,12 @@ public class ShapeFix_FreeBoundsTests
         Shape aResult = aFB2.GetShape();
         Assert.True(aResult.TShape()!.IsFrozen);
         Assert.False(aResult.IsSame(aShape));
-        Assert.Equal(4, Count(aResult, global::Kerf.Topology.ShapeType.Vertex)); // the two corner vertices merged
+        Assert.Equal(4, Count(aResult, global::Kerf.Topology.ShapeKind.Vertex)); // the two corner vertices merged
         // the two edges not touching the corner are the caller's own
         var anEdges = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aShape, global::Kerf.Topology.ShapeType.Edge, anEdges);
+        Exploration.MapShapes(aShape, global::Kerf.Topology.ShapeKind.Edge, anEdges);
         int aKept = 0;
-        for (var anExp = new Explorer(aResult, global::Kerf.Topology.ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aResult, global::Kerf.Topology.ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             aKept += anEdges.Contains(anExp.Current()) ? 1 : 0;
         }
@@ -162,7 +162,7 @@ public class ShapeFix_FreeBoundsTests
             var aFB = new FreeBoundsFixer(aShape, 1e-6, 1e-6, aSplitClosed, true);
             aSnap.AssertUnchanged(aShape);
             Assert.Equal(1, NbChildren(aFB.GetClosedWires()));
-            Assert.Equal(6, Count(aFB.GetClosedWires(), global::Kerf.Topology.ShapeType.Edge));
+            Assert.Equal(6, Count(aFB.GetClosedWires(), global::Kerf.Topology.ShapeKind.Edge));
             Assert.Equal(0, NbChildren(aFB.GetOpenWires()));
             Assert.True(aFB.GetShape().IsSame(aShape));
         }
@@ -172,9 +172,9 @@ public class ShapeFix_FreeBoundsTests
     public void EmptyConstructor_GivesNullResults()
     {
         var aFB = new FreeBoundsFixer();
-        Assert.True(aFB.GetShape().IsNull);
-        Assert.True(aFB.GetClosedWires().IsNull);
-        Assert.True(aFB.GetOpenWires().IsNull);
+        Assert.True(aFB.GetShape().IsDefault);
+        Assert.True(aFB.GetClosedWires().IsDefault);
+        Assert.True(aFB.GetOpenWires().IsDefault);
     }
 
     [Fact]
@@ -189,6 +189,6 @@ public class ShapeFix_FreeBoundsTests
 
         var aFB = new FreeBoundsFixer(aC, 1e-3, false, false);
         Assert.True(aFB.GetShape().IsSame(aC)); // the same compound, its edges changed in place
-        Assert.Equal(4, Count(aC, global::Kerf.Topology.ShapeType.Vertex));
+        Assert.Equal(4, Count(aC, global::Kerf.Topology.ShapeKind.Vertex));
     }
 }

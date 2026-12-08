@@ -102,7 +102,7 @@ internal sealed class Modifier
     /// <exception cref="NullObjectException">The modifier has no shape.</exception>
     public void Perform(Modification m, ProgressRange progress = default)
     {
-        if (_shape.IsNull)
+        if (_shape.IsDefault)
         {
             throw new NullObjectException();
         }
@@ -113,8 +113,8 @@ internal sealed class Modifier
         var mef = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
         // Kerf: the walks hear the cancellation in force, as each visits every place of every sub-shape, half a second for
         // a STEP copy at the expansion bound (decision 2890)
-        Exploration.MapShapesAndAncestors(_shape, ShapeType.Vertex, ShapeType.Edge, mve, hearCancel: true);
-        Exploration.MapShapesAndAncestors(_shape, ShapeType.Edge, ShapeType.Face, mef, hearCancel: true);
+        Exploration.MapShapesAndAncestors(_shape, ShapeKind.Vertex, ShapeKind.Edge, mve, hearCancel: true);
+        Exploration.MapShapesAndAncestors(_shape, ShapeKind.Edge, ShapeKind.Face, mef, hearCancel: true);
 
         CreateNewVertices(mve, m);
 
@@ -135,7 +135,7 @@ internal sealed class Modifier
             return;
         }
 
-        if (_shape.Type == ShapeType.Face)
+        if (_shape.Type == ShapeKind.Face)
         {
             if (_shape.Orientation == Reversed)
             {
@@ -165,9 +165,9 @@ internal sealed class Modifier
                 var it = new NCollection_List<Shape>.Iterator();
                 it.Initialize(mef.GetValue(curE));
                 Face f1 = new(), f2 = new();
-                while (it.More() && f2.IsNull)
+                while (it.More() && f2.IsDefault)
                 {
-                    if (f1.IsNull)
+                    if (f1.IsDefault)
                     {
                         f1 = ShapeCasts.Face(it.Value());
                     }
@@ -177,7 +177,7 @@ internal sealed class Modifier
                     }
                     it.Next();
                 }
-                if (!f2.IsNull)
+                if (!f2.IsDefault)
                 {
                     Face newf1 = ShapeCasts.Face(_map.GetValue(f1));
                     Face newf2 = ShapeCasts.Face(_map.GetValue(f2));
@@ -251,11 +251,11 @@ internal sealed class Modifier
 
     private bool Rebuild(in Shape s, Modification m, out bool newGeom, ProgressRange progress)
     {
-        ShapeType ts = s.Type;
+        ShapeKind ts = s.Type;
         // Kerf: a reference into the map, as OCCT's TopoDS_Shape& result = myMap(S). The map gains no keys while
         // rebuilding (Put bound every sub-shape), so the reference stays valid through the recursion.
         ref Shape result = ref _map.GetValueRef(s);
-        if (!result.IsNull)
+        if (!result.IsDefault)
         {
             newGeom = _hasNewGeom.Contains(s);
             return !s.IsSame(result);
@@ -274,7 +274,7 @@ internal sealed class Modifier
 
         switch (ts)
         {
-            case ShapeType.Face:
+            case ShapeKind.Face:
             {
                 rebuild = _nsInfo.ContainsKey(ShapeCasts.Face(s));
                 if (rebuild)
@@ -284,7 +284,7 @@ internal sealed class Modifier
                     Face resultF = ShapeCasts.Face(result);
                     b.MakeFace(ref resultF,
                                nSinfo.mySurface,
-                               nSinfo.myLoc.Predivided(s.Placement),
+                               nSinfo.myLoc.LeftDivided(s.Placement),
                                nSinfo.Toler);
                     result = resultF;
                     result.Location(s.Placement, false);
@@ -312,7 +312,7 @@ internal sealed class Modifier
                         Surface? aSurface = Tool.Surface(sF, out Placement aSurfaceLoc);
                         if (aSurface is not null)
                         {
-                            b.MakeFace(ref resultF, aSurface, aSurfaceLoc.Predivided(s.Placement), Tool.Tolerance(sF));
+                            b.MakeFace(ref resultF, aSurface, aSurfaceLoc.LeftDivided(s.Placement), Tool.Tolerance(sF));
                             b.UpdateFace(resultF, triangulation);
                             b.NaturalRestriction(resultF, Tool.NaturalRestriction(sF));
                         }
@@ -328,7 +328,7 @@ internal sealed class Modifier
             }
                 break;
 
-            case ShapeType.Edge:
+            case ShapeKind.Edge:
             {
                 rebuild = _ncInfo.ContainsKey(ShapeCasts.Edge(s));
                 if (rebuild)
@@ -346,7 +346,7 @@ internal sealed class Modifier
                     {
                         b.MakeEdge(ref resultE,
                                    nCinfo.myCurve,
-                                   nCinfo.myLoc.Predivided(s.Placement),
+                                   nCinfo.myLoc.LeftDivided(s.Placement),
                                    nCinfo.Toler);
                         no3DCurve = false;
                     }
@@ -439,7 +439,7 @@ internal sealed class Modifier
                 b.Add(result, _map.GetValue(it.Value()).Oriented(orient));
             }
 
-            if (ts == ShapeType.Face)
+            if (ts == ShapeKind.Face)
             {
                 // pcurves
                 Face face = ShapeCasts.Face(s);
@@ -449,7 +449,7 @@ internal sealed class Modifier
                     fcor = Forward;
                 }
 
-                var ex = new Explorer(face.Oriented(fcor), ShapeType.Edge);
+                var ex = new Explorer(face.Oriented(fcor), ShapeKind.Edge);
                 for (; ex.More(); ex.Next())
                 {
                     Edge edge = ShapeCasts.Edge(ex.Current());
@@ -479,13 +479,13 @@ internal sealed class Modifier
                             if (!isClosed)
                             {
                                 Shape resface = (_map.ContainsKey(face) ? _map.GetValue(face) : face);
-                                if (resface.IsNull)
+                                if (resface.IsDefault)
                                 {
                                     resface = face;
                                 }
                                 Surface? surf = Tool.Surface(ShapeCasts.Face(resface), out Placement loc);
                                 // check other faces sharing the same surface
-                                var expF = new Explorer(_shape, ShapeType.Face);
+                                var expF = new Explorer(_shape, ShapeKind.Face);
                                 for (; expF.More() && !isClosed; expF.Next())
                                 {
                                     Face other = ShapeCasts.Face(expF.Current());
@@ -494,7 +494,7 @@ internal sealed class Modifier
                                         continue;
                                     }
                                     Shape resface2 = (_map.ContainsKey(other) ? _map.GetValue(other) : other);
-                                    if (resface2.IsNull)
+                                    if (resface2.IsDefault)
                                     {
                                         resface2 = other;
                                     }
@@ -502,7 +502,7 @@ internal sealed class Modifier
                                         Tool.Surface(ShapeCasts.Face(resface2), out Placement otherLoc);
                                     if (ReferenceEquals(surf, otherSurf) && loc.IsEqual(otherLoc))
                                     {
-                                        var expE = new Explorer(other, ShapeType.Edge);
+                                        var expE = new Explorer(other, ShapeKind.Edge);
                                         for (; expE.More() && !isClosed; expE.Next())
                                         {
                                             isClosed = edge.IsSame(expE.Current());
@@ -553,7 +553,7 @@ internal sealed class Modifier
                         if (c3D is null)
                         { // Update vertices
                             double param = 0.0;
-                            var ex2 = new Explorer(edge, ShapeType.Vertex);
+                            var ex2 = new Explorer(edge, ShapeKind.Vertex);
                             while (ex2.More())
                             {
                                 Vertex vertex = ShapeCasts.Vertex(ex2.Current());
@@ -624,7 +624,7 @@ internal sealed class Modifier
             }
 
             //    else if (ts == TopAbs_EDGE) {
-            else if (ts == ShapeType.Edge && !no3DCurve)
+            else if (ts == ShapeKind.Edge && !no3DCurve)
             {
                 // Vertices
                 double param = 0.0;
@@ -634,7 +634,7 @@ internal sealed class Modifier
                 {
                     edor = Forward;
                 }
-                var ex = new Explorer(edge.Oriented(edor), ShapeType.Vertex);
+                var ex = new Explorer(edge.Oriented(edor), ShapeKind.Vertex);
                 while (ex.More())
                 {
                     Vertex vertex = ShapeCasts.Vertex(ex.Current());
@@ -738,7 +738,7 @@ internal sealed class Modifier
     private void FillNewSurfaceInfo(Modification m)
     {
         var mf = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(_shape, ShapeType.Face, mf, hearCancel: true); // Kerf: decision 2890
+        Exploration.MapShapes(_shape, ShapeKind.Face, mf, hearCancel: true); // Kerf: decision 2890
         NewSurfaceInfo nSinfo = new NewSurfaceInfo();
         for (int i = 0; i < mf.Count; i++)
         {
@@ -764,7 +764,7 @@ internal sealed class Modifier
             {
                 // check if subshapes will be modified
                 bool notRebuilded = true;
-                var exE = new Explorer(f, ShapeType.Edge);
+                var exE = new Explorer(f, ShapeKind.Edge);
                 while (exE.More() && notRebuilded)
                 {
                     Edge ee = ShapeCasts.Edge(exE.Current());
@@ -773,11 +773,11 @@ internal sealed class Modifier
                         notRebuilded = false;
                         break;
                     }
-                    var exV = new Explorer(ee, ShapeType.Vertex);
+                    var exV = new Explorer(ee, ShapeKind.Vertex);
                     while (exV.More() && notRebuilded)
                     {
                         Vertex vv = ShapeCasts.Vertex(exV.Current());
-                        if (!_map.GetValue(vv).IsNull)
+                        if (!_map.GetValue(vv).IsDefault)
                         {
                             notRebuilded = false;
                             break;
@@ -811,7 +811,7 @@ internal sealed class Modifier
             Cancellation.ThrowIfRequested(); // Kerf: decision 2890
             Vertex v = ShapeCasts.Vertex(mve.KeyAt(i));
             Vertex newV = ShapeCasts.Vertex(_map.GetValue(v));
-            if (newV.IsNull)
+            if (newV.IsDefault)
             {
                 NCollection_List<Shape> lEdges = mve.ValueAt(i);
                 bool toReplace = false;

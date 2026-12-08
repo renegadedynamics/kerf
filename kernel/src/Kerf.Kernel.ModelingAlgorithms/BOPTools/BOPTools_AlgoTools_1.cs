@@ -60,7 +60,7 @@ internal static partial class AlgoTools
         Explorer exp = new();
         List<BOPTools_CPC> vcpc = [];
         //
-        exp.Init(aS, ShapeType.Edge);
+        exp.Init(aS, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             Edge e = ShapeCasts.Edge(exp.Current());
@@ -90,7 +90,7 @@ internal static partial class AlgoTools
         List<BOPTools_CWT> vcwt = [];
         List<BOPTools_CDT> vcdt = [];
         //
-        expF.Init(aS, ShapeType.Face);
+        expF.Init(aS, ShapeKind.Face);
         for (; expF.More(); expF.Next())
         {
             Face f = ShapeCasts.Face(expF.Current());
@@ -100,7 +100,7 @@ internal static partial class AlgoTools
             cwt.SetFace(f);
             cwt.SetMapToAvoid(aMapToAvoid);
             //
-            expE.Init(f, ShapeType.Edge);
+            expE.Init(f, ShapeKind.Edge);
             for (; expE.More(); expE.Next())
             {
                 Edge e = ShapeCasts.Edge(expE.Current());
@@ -134,7 +134,7 @@ internal static partial class AlgoTools
         List<BOPTools_CVT> vcvt = [];
         List<BOPTools_CET> vcet = [];
         //
-        exp.Init(aShape, ShapeType.Edge);
+        exp.Init(aShape, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             Edge e = ShapeCasts.Edge(exp.Current());
@@ -149,7 +149,7 @@ internal static partial class AlgoTools
         BooleanParallel.Perform(ToRunCorrectionsInParallel, vcvt);
         //======================================================
         //
-        exp.Init(aShape, ShapeType.Face);
+        exp.Init(aShape, ShapeKind.Face);
         for (; exp.More(); exp.Next())
         {
             Face f = ShapeCasts.Face(exp.Current());
@@ -317,7 +317,7 @@ internal static partial class AlgoTools
                     Curve3D? c = cr.Curve3D();
                     if (c is not null)
                     {
-                        Placement l = (eloc * cr.Location()).Predivided(v.Placement);
+                        Placement l = (eloc * cr.Location()).LeftDivided(v.Placement);
                         NCollection_List<PointRepresentation>.Iterator itPR = new(tv.Points());
                         while (itPR.More())
                         {
@@ -325,8 +325,8 @@ internal static partial class AlgoTools
                             if (pr.IsPointOnCurve(c, l))
                             {
                                 Point3D pc = c.Value(pr.Parameter());
-                                pc = pc.Transformed(l.Transformation);
-                                double d2 = pv.SquareDistanceTo(pc);
+                                pc = pc.Transformed(l.Transform);
+                                double d2 = pv.DistanceSquaredTo(pc);
                                 if (d2 > tol)
                                 {
                                     double newTolerance = Math.Sqrt(d2) + dd;
@@ -352,9 +352,9 @@ internal static partial class AlgoTools
                             {
                                 pc = c.Value(gc.Last());
                             }
-                            pc = pc.Transformed(l.Transformation);
+                            pc = pc.Transformed(l.Transform);
                             //
-                            double d2 = pv.SquareDistanceTo(pc);
+                            double d2 = pv.DistanceSquaredTo(pc);
                             if (d2 > tol)
                             {
                                 double newTolerance = Math.Sqrt(d2) + dd;
@@ -492,7 +492,7 @@ internal static partial class AlgoTools
             //
             p2d = pnt.Value();
             s.D0(p2d.X, p2d.Y, out p);
-            dist = pv.SquareDistanceTo(p);
+            dist = pv.DistanceSquaredTo(p);
             if (dist > maxDist && dist < maxThresDist)
             {
                 maxDist = dist;
@@ -516,7 +516,7 @@ internal static partial class AlgoTools
         f.Orient(Forward);
         Surface s = Tool.Surface(aFx)!;
 
-        Exploration.MapShapesAndUniqueAncestors(f, ShapeType.Vertex, ShapeType.Edge, mve, true);
+        Exploration.MapShapesAndUniqueAncestors(f, ShapeKind.Vertex, ShapeKind.Edge, mve, true);
 
         // OCCT's NCollection_DataMap<TopoDS_Shape, double> hashes with std::hash and compares with operator== (orientation included)
         Dictionary<Shape, double> mapEdgeLen = new(EqualityComparer<Shape>.Default);
@@ -551,7 +551,7 @@ internal static partial class AlgoTools
                 //
                 c2D.D0(t, out p2D);
                 s.D0(p2D.X, p2D.Y, out p);
-                d2 = pv.SquareDistanceTo(p);
+                d2 = pv.DistanceSquaredTo(p);
                 if (d2 > d2max)
                 {
                     d2max = d2;
@@ -671,14 +671,14 @@ internal static partial class AlgoTools
             {
                 if (myCref.IsCurve3D)
                 {
-                    Curve3D c3dx = (Curve3D)myCref.Curve3D()!.Transformed(myCref.Location().Transformation);
+                    Curve3D c3dx = (Curve3D)myCref.Curve3D()!.Transformed(myCref.Location().Transform);
                     CurveAdaptor gac3d = new(c3dx, first, last);
                     myHCurve = gac3d;
                 }
                 else
                 { // curve on surface
                     Surface sref = myCref.Surface()!;
-                    sref = (Surface)sref.Transformed(myCref.Location().Transformation);
+                    sref = (Surface)sref.Transformed(myCref.Location().Transform);
                     Curve2D pCref = myCref.PCurve()!;
                     SurfaceAdaptor gahSref = new(sref);
                     CurveAdaptor2D ghpCref = new(pCref, first, last);
@@ -709,7 +709,7 @@ internal static partial class AlgoTools
             Placement floc = s.Placement;
             Placement tFloc = tf.Location();
             Surface? su = tf.Surface();
-            Placement L = (floc * tFloc).Predivided(myShape.Placement);
+            Placement L = (floc * tFloc).LeftDivided(myShape.Placement);
             bool pcurvefound = false;
 
             NCollection_List<CurveRepresentation>.Iterator itcr = new(te.Curves());
@@ -728,7 +728,7 @@ internal static partial class AlgoTools
 
                     Surface sb;
                     _ = cr.Surface();
-                    sb = (Surface)su!.Transformed(L.Transformation);
+                    sb = (Surface)su!.Transformed(L.Transform);
                     Curve2D pc = cr.PCurve()!;
                     SurfaceAdaptor gahs = new(sb);
                     CurveAdaptor2D ghpc = new(pc, f, l);
@@ -785,7 +785,7 @@ internal static partial class AlgoTools
 
                 else
                 { // on fait la projection a la volee, comme BRep_Tool
-                    p = (PlaneSurface)p.Transformed(L.Transformation);
+                    p = (PlaneSurface)p.Transformed(L.Transform);
                     // on projette Cref sur ce plan
                     SurfaceAdaptor gahs = new(p);
 
@@ -797,7 +797,7 @@ internal static partial class AlgoTools
                     Curve3D projOnPlane =
                         global::Kerf.Engine.Geometry.Projection.GeomProjLib.ProjectOnPlane(new TrimmedCurve3D(c3dx, first, last),
                                                    p,
-                                                   p.Position.Direction,
+                                                   p.CoordinateSystem.ZDirection,
                                                    true)!;
 
                     CurveAdaptor hCurve = new(projOnPlane);
@@ -852,7 +852,7 @@ internal static partial class AlgoTools
         for (; itF.More(); itF.Next())
         {
             Shape s = itF.Value();
-            if (s.Type == ShapeType.Wire)
+            if (s.Type == ShapeKind.Wire)
             {
                 itW.Initialize(s);
                 for (; itW.More(); itW.Next())
@@ -886,16 +886,16 @@ internal static partial class AlgoTools
             return;
         }
         //
-        ShapeType type;
+        ShapeKind type;
         BrepBuilder bb = new();
         //
         type = aS.Type;
-        if (type == ShapeType.Edge)
+        if (type == ShapeKind.Edge)
         {
             Edge e = ShapeCasts.Edge(aS);
             bb.UpdateEdge(e, aTol);
         }
-        else if (type == ShapeType.Vertex)
+        else if (type == ShapeKind.Vertex)
         {
             Vertex v = ShapeCasts.Vertex(aS);
             bb.UpdateVertex(v, aTol);

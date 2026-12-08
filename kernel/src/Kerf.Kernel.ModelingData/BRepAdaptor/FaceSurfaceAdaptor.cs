@@ -51,7 +51,7 @@ internal class FaceSurfaceAdaptor : TransformedSurface
     /// <summary>Loads the surface of <paramref name="f"/>, over the face's UV bounds if <paramref name="restriction"/>.</summary>
     public void Initialize(in Face f, bool restriction = true)
     {
-        if (f.IsNull)
+        if (f.IsDefault)
         {
             return;
         }
@@ -66,11 +66,11 @@ internal class FaceSurfaceAdaptor : TransformedSurface
         if (restriction)
         {
             BrepTools.UVBounds(f, out double umin, out double umax, out double vmin, out double vmax);
-            Load(surface, umin, umax, vmin, vmax, l.Transformation);
+            Load(surface, umin, umax, vmin, vmax, l.Transform);
         }
         else
         {
-            Load(surface, l.Transformation);
+            Load(surface, l.Transform);
         }
     }
 

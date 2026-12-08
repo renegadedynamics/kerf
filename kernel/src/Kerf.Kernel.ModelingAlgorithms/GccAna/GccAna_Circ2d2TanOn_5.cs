@@ -58,7 +58,7 @@ internal sealed partial class AnalyticCirc2d2TanOn
                         _qualifier2[_nbrSol] = Qualifier.Noqualifier;
                         _pnttg1sol[_nbrSol] = point1;
                         _pnttg2sol[_nbrSol] = point2;
-                        _pntcen[_nbrSol] = _cirsol[_nbrSol].Location;
+                        _pntcen[_nbrSol] = _cirsol[_nbrSol].Origin;
                         _pararg1[_nbrSol] = 0.0;
                         _pararg2[_nbrSol] = 0.0;
                         _par1sol[_nbrSol] = global::Kerf.Engine.Geometry.ElCLib.Parameter(_cirsol[_nbrSol], _pnttg1sol[_nbrSol]);

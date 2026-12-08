@@ -36,7 +36,7 @@ public class Geom_SweptAndTrimmedSurfacesTests
             Assert.Equal(0.0, Math.Abs(P.X * aT.Y - P.Y * aT.X), 1e-12);
         }
         Assert.Equal(S.Axis.Direction, new Direction3D(0, 0, 1));
-        EngineAssert.Throws<MethodNotImplementedException>(() => S.ReferencePlane);
+        EngineAssert.Throws<MethodNotImplementedException>(() => S.ReferenceFrame);
     }
 
     [Fact]
@@ -76,11 +76,11 @@ public class Geom_SweptAndTrimmedSurfacesTests
     public void Revolution_UIso_Rotates_The_Basis_And_Reversal_Keeps_The_Points()
     {
         RevolutionSurface S = Torus();
-        Curve3D aIso = S.UIso(0.8);
+        Curve3D aIso = S.UIsoCurve(0.8);
         Assert.True(aIso.Value(1.1).IsEqual(S.Value(0.8, 1.1), 1e-12));
         // The V iso-curve: the circle described by the basis curve's point, centred on the axis
-        CircleCurve3D aVIso = Assert.IsType<CircleCurve3D>(S.VIso(0.5));
-        Assert.True(aVIso.Location.IsEqual(new Point3D(0, 0, Circle().Value(0.5).Z), 1e-15));
+        CircleCurve3D aVIso = Assert.IsType<CircleCurve3D>(S.VIsoCurve(0.5));
+        Assert.True(aVIso.Origin.IsEqual(new Point3D(0, 0, Circle().Value(0.5).Z), 1e-15));
         Assert.True(aVIso.Axis.Direction.IsEqual(S.Axis.Direction, 0.0));
         foreach (double U in new[] { 0.0, 0.8, 4.0 })
         {
@@ -89,7 +89,7 @@ public class Geom_SweptAndTrimmedSurfacesTests
         // A point on the axis: a circle of radius 0 at the point
         LineCurve3D aLine = new(new Point3D(0, 0, 0), new Direction3D(1, 0, 1));
         RevolutionSurface aCone = new(aLine, new Axis3D(new Point3D(), new Direction3D(0, 0, 1)));
-        Assert.Equal(0.0, ((CircleCurve3D)aCone.VIso(0.0)).Radius);
+        Assert.Equal(0.0, ((CircleCurve3D)aCone.VIsoCurve(0.0)).Radius);
 
         Surface aU = S.UReversed();
         Surface aV = S.VReversed();
@@ -125,10 +125,10 @@ public class Geom_SweptAndTrimmedSurfacesTests
         Assert.Equal(new Vector3D(0, 0, 0), S.DN(1, 1, 1, 1));
         Assert.Equal(new Vector3D(0, 0, 0), S.DN(1, 1, 0, 2));
 
-        Curve3D aVIso = S.VIso(4.0);
+        Curve3D aVIso = S.VIsoCurve(4.0);
         Assert.True(aVIso.Value(1.0).IsEqual(S.Value(1.0, 4.0), 1e-12));
-        LineCurve3D aUIso = Assert.IsType<LineCurve3D>(S.UIso(0.5));
-        Assert.Equal(new Direction3D(0, 0, 1), aUIso.Position.Direction);
+        LineCurve3D aUIso = Assert.IsType<LineCurve3D>(S.UIsoCurve(0.5));
+        Assert.Equal(new Direction3D(0, 0, 1), aUIso.Axis.Direction);
         Assert.True(aUIso.Value(-2.5).IsEqual(S.Value(0.5, -2.5), 1e-12));
 
         double U2 = 1.0, V2 = 3.0;
@@ -158,7 +158,7 @@ public class Geom_SweptAndTrimmedSurfacesTests
         EngineAssert.Throws<ImmutableObjectException>(() => R.VReverse());
 
         Assert.Equal(new Direction3D(1, 0, 0), E.WithDirection(new Direction3D(1, 0, 0)).Direction);
-        Assert.Equal(new Point3D(1, 1, 1), R.WithLocation(new Point3D(1, 1, 1)).Location);
+        Assert.Equal(new Point3D(1, 1, 1), R.WithOrigin(new Point3D(1, 1, 1)).Origin);
         Assert.Equal(new Direction3D(0, 1, 0), R.WithDirection(new Direction3D(0, 1, 0)).Direction);
         Assert.Equal(new Direction3D(1, 0, 0), R.WithAxis(new Axis3D(new Point3D(), new Direction3D(1, 0, 0))).Axis.Direction);
         LineCurve3D L = new(new Point3D(), new Direction3D(1, 0, 0));
@@ -255,16 +255,16 @@ public class Geom_SweptAndTrimmedSurfacesTests
     {
         RevolutionSurface S = Torus();
         TrimmedSurface T = new(S, 0.5, 2.0, true);
-        TrimmedCurve3D aVIso = Assert.IsType<TrimmedCurve3D>(T.VIso(0.3));
+        TrimmedCurve3D aVIso = Assert.IsType<TrimmedCurve3D>(T.VIsoCurve(0.3));
         Assert.IsType<CircleCurve3D>(aVIso.BasisCurve);
         Assert.Equal((0.5, 2.0), (aVIso.FirstParameter, aVIso.LastParameter));
         Assert.True(aVIso.Value(1.2).IsEqual(S.Value(1.2, 0.3), 1e-12));
-        Curve3D aIso = T.UIso(1.0); // V is not trimmed: the basis surface's iso-curve
+        Curve3D aIso = T.UIsoCurve(1.0); // V is not trimmed: the basis surface's iso-curve
         Assert.IsType<CircleCurve3D>(aIso);
         Assert.True(aIso.Value(0.4).IsEqual(S.Value(1.0, 0.4), 1e-12));
 
         TrimmedSurface T2 = new(S, 0.5, 2.0, 1.0, 3.0);
-        TrimmedCurve3D aUIso = Assert.IsType<TrimmedCurve3D>(T2.UIso(1.0));
+        TrimmedCurve3D aUIso = Assert.IsType<TrimmedCurve3D>(T2.UIsoCurve(1.0));
         Assert.Equal((1.0, 3.0), (aUIso.FirstParameter, aUIso.LastParameter));
         Assert.True(aUIso.Value(2.5).IsEqual(S.Value(1.0, 2.5), 1e-12));
     }
@@ -346,10 +346,10 @@ public class Geom_SweptAndTrimmedSurfacesTests
         Assert.Equal(aEBefore, aEBasis.Value(1.0));
 
         // The iso-curves copy the basis curve: they are not frozen, and don't share it
-        Curve3D aUIso = R.UIso(0.3);
+        Curve3D aUIso = R.UIsoCurve(0.3);
         Assert.False(aUIso.IsFrozen);
         Assert.NotSame(R.BasisCurve, aUIso);
-        Assert.False(E.VIso(0.3).IsFrozen);
+        Assert.False(E.VIsoCurve(0.3).IsFrozen);
 
     }
 }

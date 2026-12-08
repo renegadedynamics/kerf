@@ -349,7 +349,7 @@ internal sealed class BisecPC : BisectorCurve
         Vector2D ppc = new(pc.X - _point.X, pc.Y - _point.Y);
         Vector2D nor = new(-tu.Y, tu.X);
 
-        double squarePPC = ppc.SquareMagnitude;
+        double squarePPC = ppc.MagnitudeSquared;
         double norPPC = nor.Dot(ppc);
         double a1;
 
@@ -416,8 +416,8 @@ internal sealed class BisecPC : BisectorCurve
         Vector2D ppc = new(pc.X - _point.X, pc.Y - _point.Y);
         Vector2D nor = new(-tan.Y, tan.X);
 
-        double norNor = nor.SquareMagnitude;
-        double squareMagPPC = ppc.SquareMagnitude;
+        double norNor = nor.MagnitudeSquared;
+        double squareMagPPC = ppc.MagnitudeSquared;
         double prosca = nor.Dot(ppc);
 
         if (_point.IsEqual(pc, global::Kerf.Engine.Foundation.Precision.Confusion()))

@@ -227,7 +227,7 @@ internal class EdgeProjAuxFixer : Transient
                 {
                     double   cfi, cli;
                     var      lin = (LineCurve2D)theCurve2d;
-                    Point2D pnt = lin.Location;
+                    Point2D pnt = lin.Origin;
                     Direction2D dir = lin.Direction;
                     if (dir.Y == 0)
                     {
@@ -280,7 +280,7 @@ internal class EdgeProjAuxFixer : Transient
                         {
                             parU = true;
                         }
-                        Point2D pnt = lin.Location; // szv#4:S4163:12Mar99 moved
+                        Point2D pnt = lin.Origin; // szv#4:S4163:12Mar99 moved
                         double   cfi = (uf - pnt.X) / dir.X;
                         double   cli = (ul - pnt.X) / dir.X;
                         if (cfi < cli)

@@ -11,7 +11,7 @@ using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -24,7 +24,7 @@ public class IntTools_FaceFaceTests
     private static Face Face(in Shape theShape, int theIndex = 1)
     {
         IndexedSet<Shape> aMap = new(ShapeHasher.Instance);
-        Exploration.MapShapes(theShape, global::Kerf.Topology.ShapeType.Face, aMap);
+        Exploration.MapShapes(theShape, global::Kerf.Topology.ShapeKind.Face, aMap);
         return ShapeCasts.Face(aMap[theIndex - 1]);
     }
 

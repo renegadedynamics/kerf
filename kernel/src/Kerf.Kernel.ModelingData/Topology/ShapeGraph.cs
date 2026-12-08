@@ -17,7 +17,7 @@ public sealed class ShapeGraph
 {
     private readonly Shape _root;
     private readonly IndexedSet<Shape> _all;
-    private readonly ConcurrentDictionary<(ShapeType, ShapeType), IndexedMap<Shape, NCollection_List<Shape>>> _ancestors = new();
+    private readonly ConcurrentDictionary<(ShapeKind, ShapeKind), IndexedMap<Shape, NCollection_List<Shape>>> _ancestors = new();
 
     private ShapeGraph(Shape root)
     {
@@ -28,8 +28,8 @@ public sealed class ShapeGraph
 
     /// <summary>The graph of <paramref name="root"/> and its sub-shapes.</summary>
     /// <exception cref="ArgumentException"><paramref name="root"/> is null.</exception>
-    public static ShapeGraph Build(Shape root)
-        => root.IsNull ? throw new KernelArgumentException("The shape is null.", nameof(root)) : new ShapeGraph(root);
+    public static ShapeGraph Of(Shape root)
+        => root.IsDefault ? throw new KernelArgumentException("The shape is null.", nameof(root)) : new ShapeGraph(root);
 
     /// <summary>The root shape.</summary>
     public Shape Root => _root;
@@ -41,12 +41,12 @@ public sealed class ShapeGraph
     public int IndexOf(Shape shape) => _all.IndexOf(shape);
 
     /// <summary>The distinct sub-shapes of <paramref name="type"/>, in index order.</summary>
-    public ImmutableArray<Shape> All(ShapeType type)
+    public ImmutableArray<Shape> OfType(ShapeKind type)
     {
         var result = ImmutableArray.CreateBuilder<Shape>();
         foreach (Shape shape in _all)
         {
-            if (type == ShapeType.Shape || shape.Type == type)
+            if (type == ShapeKind.Shape || shape.Type == type)
             {
                 result.Add(shape);
             }
@@ -61,15 +61,15 @@ public sealed class ShapeGraph
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="ancestorType"/> isn't a type that contains
     /// <paramref name="shape"/>'s.</exception>
-    public ImmutableArray<Shape> Ancestors(Shape shape, ShapeType ancestorType)
+    public ImmutableArray<Shape> Ancestors(Shape shape, ShapeKind ancestorType)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return [];
         }
 
-        ShapeType type = shape.Type;
-        if (ancestorType >= type || ancestorType == ShapeType.Shape)
+        ShapeKind type = shape.Type;
+        if (ancestorType >= type || ancestorType == ShapeKind.Shape)
         {
             throw new KernelArgumentException($"A {type} has no ancestors of type {ancestorType}.", nameof(ancestorType));
         }

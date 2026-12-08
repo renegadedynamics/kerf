@@ -40,7 +40,7 @@ internal sealed class TranslateEdgeLoop : ImportRoot
 
     private static void RemovePCurves(in Wire aWire, in Face aFace)
     {
-        var edgeExp = new Explorer(aWire, ShapeType.Edge);
+        var edgeExp = new Explorer(aWire, ShapeKind.Edge);
         while (edgeExp.More())
         {
             Edge myEdge = ShapeCasts.Edge(edgeExp.Current());
@@ -392,7 +392,7 @@ internal sealed class TranslateEdgeLoop : ImportRoot
                 v2 = ShapeCasts.Vertex(myTranVertex2.InternalValue());
             }
 
-            if (v1.IsNull || v2.IsNull)
+            if (v1.IsDefault || v2.IsDefault)
             {
                 continue; // not treated
             }
@@ -474,7 +474,7 @@ internal sealed class TranslateEdgeLoop : ImportRoot
             if (myTranEdge.IsDone)
             {
                 e = ShapeCasts.Edge(myTranEdge.InternalValue());
-                if (e.IsNull)
+                if (e.IsDefault)
                 {
                     continue; // NULL, on saute
                 }
@@ -732,7 +732,7 @@ internal sealed class TranslateEdgeLoop : ImportRoot
                     }
                 }
 
-                if (e.IsNull)
+                if (e.IsDefault)
                 {
                     tp.AddFail(ec, " an Edge not mapped");
                     _done = false;

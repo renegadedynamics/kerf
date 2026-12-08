@@ -338,7 +338,7 @@ internal class EdgeFace
             double majorRadius, minorRadius, dc;
 
             Torus3D torus = aBAS.Torus();
-            Point3D pLoc = torus.Location;
+            Point3D pLoc = torus.Origin;
             majorRadius = torus.MajorRadius;
 
             dc = Math.Abs(pLoc.DistanceTo(aP) - majorRadius);
@@ -362,7 +362,7 @@ internal class EdgeFace
         bAllNullFlag = aCommonPrt.AllNullFlag();
         if (bAllNullFlag)
         {
-            aCommonPrt.SetType(global::Kerf.Topology.ShapeType.Edge);
+            aCommonPrt.SetType(global::Kerf.Topology.ShapeKind.Edge);
             return 0;
         }
         //
@@ -383,7 +383,7 @@ internal class EdgeFace
 
             if ((df1 > _criteria * 2.0) && isWholeRange)
             {
-                aCommonPrt.SetType(global::Kerf.Topology.ShapeType.Edge);
+                aCommonPrt.SetType(global::Kerf.Topology.ShapeKind.Edge);
             }
             else
             {
@@ -393,7 +393,7 @@ internal class EdgeFace
 
                     if (pf.DistanceTo(_c.Value(tm)) > _criteria * 2.0)
                     {
-                        aCommonPrt.SetType(global::Kerf.Topology.ShapeType.Edge);
+                        aCommonPrt.SetType(global::Kerf.Topology.ShapeKind.Edge);
                         return 0;
                     }
                 }
@@ -402,7 +402,7 @@ internal class EdgeFace
                 {
                     tm = (af1 + al1) * 0.5;
                 }
-                aCommonPrt.SetType(ShapeType.Vertex);
+                aCommonPrt.SetType(ShapeKind.Vertex);
                 aCommonPrt.SetVertexParameter1(tm);
                 aCommonPrt.SetRange1(af1, al1);
             }
@@ -598,7 +598,7 @@ internal class EdgeFace
         {
             if (IsCoincident())
             {
-                commonPrt.SetType(global::Kerf.Topology.ShapeType.Edge);
+                commonPrt.SetType(global::Kerf.Topology.ShapeKind.Edge);
                 commonPrt.SetRange1(_range.First(), _range.Last());
                 _seqOfCommonPrts.Append(new CommonPrt(commonPrt));
                 _isDone = true;
@@ -654,7 +654,7 @@ internal class EdgeFace
             // Line\Cylinder's Common Parts treatment
             CurveKind cType;
             SurfaceKind sType;
-            ShapeType type;
+            ShapeKind type;
             bool bIsTouch;
             double tx = 0.0;
 
@@ -667,17 +667,17 @@ internal class EdgeFace
                 {
                     CommonPrt cp = _seqOfCommonPrts.Value(i);
                     type = cp.Type();
-                    if (type == global::Kerf.Topology.ShapeType.Edge)
+                    if (type == global::Kerf.Topology.ShapeKind.Edge)
                     {
                         bIsTouch = CheckTouch(cp, ref tx);
                         if (bIsTouch)
                         {
-                            cp.SetType(ShapeType.Vertex);
+                            cp.SetType(ShapeKind.Vertex);
                             cp.SetVertexParameter1(tx);
                             // aCP.SetRange1 (aTx, aTx);
                         }
                     }
-                    else if (type == ShapeType.Vertex)
+                    else if (type == ShapeKind.Vertex)
                     {
                         bIsTouch = CheckTouchVertex(cp, ref tx);
                         if (bIsTouch)
@@ -702,17 +702,17 @@ internal class EdgeFace
                     {
                         CommonPrt cp = _seqOfCommonPrts.Value(i);
                         type = cp.Type();
-                        if (type == global::Kerf.Topology.ShapeType.Edge)
+                        if (type == global::Kerf.Topology.ShapeKind.Edge)
                         {
                             bIsTouch = CheckTouch(cp, ref tx);
                             if (bIsTouch)
                             {
-                                cp.SetType(ShapeType.Vertex);
+                                cp.SetType(ShapeKind.Vertex);
                                 cp.SetVertexParameter1(tx);
                                 // aCP.SetRange1 (aTx, aTx);
                             }
                         }
-                        else if (type == ShapeType.Vertex)
+                        else if (type == ShapeKind.Vertex)
                         {
                             bIsTouch = CheckTouchVertex(cp, ref tx);
                             if (bIsTouch)
@@ -864,7 +864,7 @@ internal class EdgeFace
         if (cType == Circle && sType == Plane)
         {
             Circle3D circ = aCurve.Circle();
-            Point3D center = circ.Location;
+            Point3D center = circ.Origin;
             double r = circ.Radius;
             Plane3D pln = aSurface.Plane();
             double d = pln.DistanceTo(center);

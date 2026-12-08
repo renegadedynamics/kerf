@@ -22,7 +22,7 @@ public class DistanceCrossingTests
     {
         Edge a = OffsetEllipseArc(new Point3D(-10.1267, -3.83438, 0), 3.05018, 3.28231, 3.22419, 3.74954, 8.81587);
         Edge b = OffsetEllipseArc(new Point3D(-4.28788, -4.29777, 0), 0.179513, 3.7124, 3.54058, 3.42763, 8.6199);
-        Assert.True(a.Distance(b) < 1e-9);
+        Assert.True(a.DistanceTo(b) < 1e-9);
         Assert.True(a.DistanceTo(b) < 1e-9);
 
         var (onA, onB) = a.ClosestPoints(b);

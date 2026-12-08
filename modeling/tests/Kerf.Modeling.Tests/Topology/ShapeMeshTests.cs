@@ -1,5 +1,7 @@
+using Kerf.Meshing;
 using System.Diagnostics;
 using Ops = Kerf.Modeling.Operations;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests.Topology;
 
@@ -9,8 +11,8 @@ public class ShapeMeshTests
 {
     private static Point3D Node(ReadOnlyMemory<float> xyz, int i) => new(xyz.Span[3 * i], xyz.Span[3 * i + 1], xyz.Span[3 * i + 2]);
 
-    private static Point3D Centroid(FaceMesh face) =>
-        Enumerable.Range(0, face.NodeCount).Aggregate(Vector3D.Zero, (sum, i) => sum + Node(face.Positions, i).ToVector()).ToPoint().Scaled(Point3D.Origin, 1.0 / face.NodeCount);
+    private static Point3D Centroid(ViewerFaceMesh face) =>
+        Enumerable.Range(0, face.NodeCount).Aggregate(Vector3D.Zero, (sum, i) => sum + Node(face.NodePositions, i).ToVector()).ToPoint().Scaled(1.0 / face.NodeCount, Point3D.Origin);
 
     [Fact]
     public void ABoxHasAMeshPerFaceEdgeAndVertex()
@@ -19,9 +21,9 @@ public class ShapeMeshTests
         var mesh = box.Triangulate(0.1);
         Assert.Equal(6, mesh.Faces.Count);
         Assert.Equal(12, mesh.Edges.Count);
-        Assert.Equal(8, mesh.Vertices.Count);
-        Assert.All(mesh.Faces, f => Assert.Equal((4, 2, GeomType.Plane), (f.NodeCount, f.TriangleCount, f.Type)));
-        Assert.All(mesh.Edges, e => Assert.Equal((2, GeomType.Line), (e.PointCount, e.Type)));
+        Assert.Equal(8, mesh.VertexPositions.Count);
+        Assert.All(mesh.Faces, f => Assert.Equal((4, 2, GeometryKind.Plane), (f.NodeCount, f.TriangleCount, f.Kind)));
+        Assert.All(mesh.Edges, e => Assert.Equal((2, GeometryKind.Line), (e.PointCount, e.Kind)));
         Assert.Equal(12, mesh.TriangleCount);
     }
 
@@ -37,9 +39,9 @@ public class ShapeMeshTests
         {
             // Every node of face i lies on face i
             var face = faces[i];
-            Assert.Equal(face.GeomType, mesh.Faces[i].Type);
+            Assert.Equal(face.GeomType, mesh.Faces[i].Kind);
             for (int n = 0; n < mesh.Faces[i].NodeCount; n += 7)
-                Assert.True(face.DistanceTo(Node(mesh.Faces[i].Positions, n)) < 1e-3, $"face {i} node {n}");
+                Assert.True(face.DistanceTo(Node(mesh.Faces[i].NodePositions, n)) < 1e-3, $"face {i} node {n}");
         }
         var edges = part.Edges();
         Assert.Equal(edges.Count, mesh.Edges.Count);
@@ -47,11 +49,11 @@ public class ShapeMeshTests
         {
             // Polylines run the way their edges do
             var points = mesh.Edges[i];
-            Assert.Equal(edges[i].GeomType, points.Type);
-            Check.AlmostEqual(edges[i].StartPoint(), Node(points.Points, 0), 4);
-            Check.AlmostEqual(edges[i].EndPoint(), Node(points.Points, points.PointCount - 1), 4);
+            Assert.Equal(edges[i].GeomType, points.Kind);
+            Check.AlmostEqual(edges[i].StartPoint(), Node(points.Positions, 0), 4);
+            Check.AlmostEqual(edges[i].EndPoint(), Node(points.Positions, points.PointCount - 1), 4);
         }
-        Assert.Equal(part.Vertices().Select(v => v.Point), mesh.Vertices);
+        Assert.Equal(part.Vertices().Select(v => v.Point), mesh.VertexPositions);
     }
 
     [Fact]
@@ -64,7 +66,7 @@ public class ShapeMeshTests
             var tri = face.Triangles.Span;
             for (int t = 0; t < face.TriangleCount; t++)
             {
-                Point3D a = Node(face.Positions, tri[3 * t]), b = Node(face.Positions, tri[3 * t + 1]), c = Node(face.Positions, tri[3 * t + 2]);
+                Point3D a = Node(face.NodePositions, tri[3 * t]), b = Node(face.NodePositions, tri[3 * t + 1]), c = Node(face.NodePositions, tri[3 * t + 2]);
                 var wound = (b - a).Cross(c - a);
                 if (wound.Magnitude < 1e-9)
                     continue;   // a degenerate triangle, at a pole, has no winding
@@ -72,8 +74,8 @@ public class ShapeMeshTests
                 Assert.True(wound.Dot(normal) > 0, "the winding agrees with the normals");
             }
             // Out of the solid: away from its centre on the box's sides, into the spherical pocket at the corner
-            var outward = face.Type == GeomType.Plane ? Centroid(face) - center : new Point3D(5, 5, 5) - Centroid(face);
-            Assert.True(Node(face.Normals, 0).ToVector().Dot(outward) > 0, $"{face.Type} faces out");
+            var outward = face.Kind == GeometryKind.Plane ? Centroid(face) - center : new Point3D(5, 5, 5) - Centroid(face);
+            Assert.True(Node(face.Normals, 0).ToVector().Dot(outward) > 0, $"{face.Kind} faces out");
         }
     }
 
@@ -90,19 +92,19 @@ public class ShapeMeshTests
     {
         var mesh = new Sphere(3).Triangulate(0.01);
         var face = Assert.Single(mesh.Faces);
-        Assert.Equal(GeomType.Sphere, face.Type);
+        Assert.Equal(GeometryKind.Sphere, face.Kind);
         for (int i = 0; i < face.NodeCount; i++)
-            Check.AlmostEqual(Node(face.Positions, i).ToVector().Normalized(), Node(face.Normals, i).ToVector(), 5);
+            Check.AlmostEqual(Node(face.NodePositions, i).ToVector().Normalized(), Node(face.Normals, i).ToVector(), 5);
     }
 
     [Fact]
     public void EdgesLieOnTheFaceMeshes()
     {
         var mesh = new Cylinder(5, 10).Triangulate(0.01);
-        var nodes = mesh.Faces.SelectMany(f => Enumerable.Range(0, f.NodeCount).Select(i => Node(f.Positions, i))).ToHashSet();
+        var nodes = mesh.Faces.SelectMany(f => Enumerable.Range(0, f.NodeCount).Select(i => Node(f.NodePositions, i))).ToHashSet();
         foreach (var edge in mesh.Edges)
             for (int i = 0; i < edge.PointCount; i++)
-                Assert.Contains(Node(edge.Points, i), nodes);
+                Assert.Contains(Node(edge.Positions, i), nodes);
     }
 
     [Fact]
@@ -111,16 +113,16 @@ public class ShapeMeshTests
         var mesh = Edge.MakeCircle(5).Triangulate(0.01);
         Assert.Empty(mesh.Faces);
         var circle = Assert.Single(mesh.Edges);
-        Assert.Equal(GeomType.Circle, circle.Type);
+        Assert.Equal(GeometryKind.Circle, circle.Kind);
         Assert.True(circle.PointCount > 20);
         for (int i = 0; i < circle.PointCount; i++)
-            Assert.Equal(5, Node(circle.Points, i).ToVector().Magnitude, 4);
+            Assert.Equal(5, Node(circle.Positions, i).ToVector().Magnitude, 4);
     }
 
     [Fact]
     public void AnEmptyShapeHasAnEmptyMesh()
     {
-        Assert.Same(ShapeMesh.Empty, Compound.Make([]).Triangulate(0.1));
+        Assert.Same(ViewerMesh.Empty, Compound.Make([]).Triangulate(0.1));
         Assert.Equal(0, new Part().Triangulate().TriangleCount);
     }
 
@@ -129,9 +131,9 @@ public class ShapeMeshTests
     {
         var box = new Box(2, 2, 2).Moved(new Location(new Point3D(10.0, 20.0, 30.0), new Vector3D(0.0, 0.0, 45.0)));
         var mesh = box.Triangulate(0.1);
-        var points = mesh.Faces.SelectMany(f => Enumerable.Range(0, f.NodeCount).Select(i => Node(f.Positions, i))).ToList();
+        var points = mesh.Faces.SelectMany(f => Enumerable.Range(0, f.NodeCount).Select(i => Node(f.NodePositions, i))).ToList();
         var bounds = box.Bounds();
-        Assert.All(points, p => Assert.True(p.X >= bounds.Min.X - 1e-4 && p.X <= bounds.Max.X + 1e-4 && p.Y >= bounds.Min.Y - 1e-4 && p.Y <= bounds.Max.Y + 1e-4 && p.Z >= bounds.Min.Z - 1e-4 && p.Z <= bounds.Max.Z + 1e-4));
+        Assert.All(points, p => Assert.True(p.X >= bounds.Minimum.X - 1e-4 && p.X <= bounds.Maximum.X + 1e-4 && p.Y >= bounds.Minimum.Y - 1e-4 && p.Y <= bounds.Maximum.Y + 1e-4 && p.Z >= bounds.Minimum.Z - 1e-4 && p.Z <= bounds.Maximum.Z + 1e-4));
         Check.AlmostEqual(box.Center().ToVector(), points.Aggregate(Vector3D.Zero, (s, p) => s + p.ToVector()) * (1.0 / points.Count), 4);
     }
 
@@ -145,7 +147,7 @@ public class ShapeMeshTests
         Assert.Equal(a.Faces.Count, b.Faces.Count);
         for (int i = 0; i < a.Faces.Count; i++)
         {
-            Assert.True(a.Faces[i].Positions.Span.SequenceEqual(b.Faces[i].Positions.Span));
+            Assert.True(a.Faces[i].NodePositions.Span.SequenceEqual(b.Faces[i].NodePositions.Span));
             Assert.True(a.Faces[i].Triangles.Span.SequenceEqual(b.Faces[i].Triangles.Span));
         }
     }
@@ -165,12 +167,12 @@ public class ShapeMeshTests
     [Fact]
     public void DefaultTolerancesFollowTheShapesSize()
     {
-        var small = MeshTolerances.For(new Box(1, 1, 1));
-        var large = MeshTolerances.For(new Box(1000, 1000, 1000));
-        Assert.Equal(1000, large.Linear / small.Linear, 6);
-        Assert.Equal(Math.Sqrt(3) * 0.1 / 100, small.Linear, 9);
+        var small = MeshOptions.For(new Box(1, 1, 1));
+        var large = MeshOptions.For(new Box(1000, 1000, 1000));
+        Assert.Equal(1000, large.LinearDeflection!.Value / small.LinearDeflection!.Value, 6);
+        Assert.Equal(Math.Sqrt(3) * 0.1 / 100, small.LinearDeflection!.Value, 9);
         var mesh = new Sphere(50).Triangulate();
-        Assert.Equal(MeshTolerances.For(new Sphere(50)), mesh.Tolerances);
+        Assert.Equal(MeshOptions.For(new Sphere(50)), mesh.Options);
         Assert.True(mesh.TriangleCount > 100);
     }
 
@@ -182,15 +184,15 @@ public class ShapeMeshTests
         Part filleted = Ops.Fillet(block, block.Edges(), radius: 2).Value;
         Part cylinder = new Cylinder(8, 6);
         Part disc = Ops.Fillet(cylinder, cylinder.Edges(), radius: 1).Value;
-        Shape shape = filleted + new Pos(0, 0, 7) * disc;
+        Shape shape = filleted + new Translation(0, 0, 7) * disc;
         var whole = shape.Bounds();
         var faces = shape.Faces().Select(f => f.Bounds()).Aggregate((a, b) => a.Union(b));
-        Assert.Equal(faces.Min.X, whole.Min.X, 1e-12);
-        Assert.Equal(faces.Min.Y, whole.Min.Y, 1e-12);
-        Assert.Equal(faces.Min.Z, whole.Min.Z, 1e-12);
-        Assert.Equal(faces.Max.X, whole.Max.X, 1e-12);
-        Assert.Equal(faces.Max.Y, whole.Max.Y, 1e-12);
-        Assert.Equal(faces.Max.Z, whole.Max.Z, 1e-12);
+        Assert.Equal(faces.Minimum.X, whole.Minimum.X, 1e-12);
+        Assert.Equal(faces.Minimum.Y, whole.Minimum.Y, 1e-12);
+        Assert.Equal(faces.Minimum.Z, whole.Minimum.Z, 1e-12);
+        Assert.Equal(faces.Maximum.X, whole.Maximum.X, 1e-12);
+        Assert.Equal(faces.Maximum.Y, whole.Maximum.Y, 1e-12);
+        Assert.Equal(faces.Maximum.Z, whole.Maximum.Z, 1e-12);
     }
 
     [Fact]
@@ -251,11 +253,11 @@ public class ShapeMeshTests
         Assert.Equal(("bolt", 0.8), (first.Label, first.Color!.Value.A));
         Assert.Same(first.Mesh, second.Mesh);
         Assert.NotSame(tree.Children[0].Mesh, first.Mesh);
-        Check.AlmostEqual(new Point3D(-5, 0, 0), first.Location.Position, 6);
-        Check.AlmostEqual(new Point3D(5, 0, 0), second.Location.Position, 6);
+        Check.AlmostEqual(new Point3D(-5, 0, 0), first.Location.Origin, 6);
+        Check.AlmostEqual(new Point3D(5, 0, 0), second.Location.Origin, 6);
         // An instance's mesh is in its own coordinates
-        var cylinder = first.Mesh!.Faces.Single(f => f.Type == GeomType.Cylinder);
-        var nodes = Enumerable.Range(0, cylinder.NodeCount).Select(i => Node(cylinder.Positions, i)).ToList();
+        var cylinder = first.Mesh!.Faces.Single(f => f.Kind == GeometryKind.Cylinder);
+        var nodes = Enumerable.Range(0, cylinder.NodeCount).Select(i => Node(cylinder.NodePositions, i)).ToList();
         Assert.All(nodes, n => Assert.Equal(1, Math.Sqrt(n.X * n.X + n.Y * n.Y), 4));   // about its own axis, not at x = ±5
     }
 
@@ -265,6 +267,6 @@ public class ShapeMeshTests
         var tree = new Box(1, 1, 1).Moved(new Location(new Point3D(1.0, 2.0, 3.0))).TriangulateTree();
         Assert.Empty(tree.Children);
         Assert.Equal(6, tree.Mesh!.Faces.Count);
-        Check.AlmostEqual(new Point3D(1, 2, 3), tree.Location.Position, 6);
+        Check.AlmostEqual(new Point3D(1, 2, 3), tree.Location.Origin, 6);
     }
 }

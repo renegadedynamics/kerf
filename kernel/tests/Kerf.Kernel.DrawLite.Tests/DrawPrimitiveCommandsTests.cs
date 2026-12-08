@@ -8,7 +8,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Engine;
 using Kerf.Kernel.DrawLite;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.DrawLite.Tests;
 
@@ -29,7 +29,7 @@ public class DrawPrimitiveCommandsTests
 
     private static string Error(DrawInterpreter theDI, string theScript) => Assert.ThrowsAny<DrawException>(() => theDI.Eval(theScript)).Reason;
 
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -39,9 +39,9 @@ public class DrawPrimitiveCommandsTests
     private static (int V, int E, int F) Counts(DrawInterpreter theDI, string theName)
     {
         Shape aShape = theDI.GetShape(theName);
-        Assert.False(aShape.IsNull);
+        Assert.False(aShape.IsDefault);
         Assert.True(aShape.TShape()!.IsFrozen);
-        return (Count(aShape, ShapeType.Vertex), Count(aShape, ShapeType.Edge), Count(aShape, ShapeType.Face));
+        return (Count(aShape, ShapeKind.Vertex), Count(aShape, ShapeKind.Edge), Count(aShape, ShapeKind.Face));
     }
 
     private static double Volume(DrawInterpreter theDI, string theName)
@@ -265,7 +265,7 @@ public class DrawPrimitiveCommandsTests
 
         // an edge crossing the axis: Draw's message, no result
         i.Eval("box c -1 -1 0 2 2 1");
-        for (Explorer anExp = new(i.GetShape("c"), ShapeType.Edge); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(i.GetShape("c"), ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             // the edge x = -1, z = 0 along Y, through the X axis
             var aBox = Box.Void();

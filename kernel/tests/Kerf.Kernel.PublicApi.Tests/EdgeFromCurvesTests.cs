@@ -19,11 +19,11 @@ public class EdgeFromCurvesTests
         var line = new LineCurve3D(Point3D.Origin, Direction3D.UnitX);
         var floor = new PlaneSurface(new CoordinateSystem(Point3D.Origin, Direction3D.UnitZ, Direction3D.UnitX));
         var wall = new PlaneSurface(new CoordinateSystem(Point3D.Origin, Direction3D.UnitY, Direction3D.UnitX));
-        var (start, end) = (Vertex.At(Point3D.Origin), Vertex.At(new Point3D(1, 0, 0)));
+        var (start, end) = (Vertex.VertexAt(Point3D.Origin), Vertex.VertexAt(new Point3D(1, 0, 0)));
         var along = new LineCurve2D(new Point2D(0, 0), new Direction2D(1, 0));
         var edge = Edge.FromCurves(line, new Interval(0, 1), start, end, [(along, floor), (along, wall)]).Value;
         Assert.True(edge.TryGetCurve(out _, out var range));
-        Assert.Equal(1, range.Max - range.Min, 12);
+        Assert.Equal(1, range.Maximum - range.Minimum, 12);
         Assert.True(edge.FirstVertex.IsSame(start));
         Assert.True(edge.LastVertex.IsSame(end));
         Assert.Equal(1e-7, edge.Tolerance, 15);
@@ -35,11 +35,11 @@ public class EdgeFromCurvesTests
         var line = new LineCurve3D(Point3D.Origin, Direction3D.UnitX);
         var floor = new PlaneSurface(new CoordinateSystem(Point3D.Origin, Direction3D.UnitZ, Direction3D.UnitX));
         var off = new LineCurve2D(new Point2D(0, 1e-4), new Direction2D(1, 0));
-        var result = Edge.FromCurves(line, new Interval(0, 1), Vertex.At(Point3D.Origin), Vertex.At(new Point3D(1, 0, 0)), [(off, floor)]);
-        Assert.Equal(ShapeFactory.CurvesApart, result.Error!.Code);
+        var result = Edge.FromCurves(line, new Interval(0, 1), Vertex.VertexAt(Point3D.Origin), Vertex.VertexAt(new Point3D(1, 0, 0)), [(off, floor)]);
+        Assert.Equal(ConstructionDiagnostics.CurvesApart, result.Error!.Code);
         Assert.True(result.Error.TryGetValue("largest", out var largest));
         Assert.Equal(1e-4, largest, 9);
-        KernelAssert.Throws<ArgumentException>(() => Edge.FromCurves(line, new Interval(1, 0), Vertex.At(Point3D.Origin), Vertex.At(Point3D.Origin), []));
+        KernelAssert.Throws<ArgumentException>(() => Edge.FromCurves(line, new Interval(1, 0), Vertex.VertexAt(Point3D.Origin), Vertex.VertexAt(Point3D.Origin), []));
     }
 
     [Fact]
@@ -48,9 +48,9 @@ public class EdgeFromCurvesTests
         // A cone from its apex at the origin, half-angle 45°, cut to a quarter turn and a generatrix of length √2: its face is
         // bounded by the two rulings, the arc at the top and, at the apex, the degenerate edge v = 0 from u = 0 to π/2
         var cone = new ConicalSurface(new CoordinateSystem(Point3D.Origin, Direction3D.UnitZ, Direction3D.UnitX), Math.PI / 4, 0);
-        var apex = Vertex.At(Point3D.Origin);
+        var apex = Vertex.VertexAt(Point3D.Origin);
         var length = Math.Sqrt(2);
-        var (a, b) = (Vertex.At(new Point3D(1, 0, 1)), Vertex.At(new Point3D(0, 1, 1)));
+        var (a, b) = (Vertex.VertexAt(new Point3D(1, 0, 1)), Vertex.VertexAt(new Point3D(0, 1, 1)));
         Edge Ruling(Vertex top, double u)
         {
             var line = new LineCurve3D(Point3D.Origin, new Direction3D(top.Point - Point3D.Origin));
@@ -59,7 +59,7 @@ public class EdgeFromCurvesTests
         var arc = Edge.FromCurves(new CircleCurve3D(new Frame3D(new Point3D(0, 0, 1), Direction3D.UnitZ, Direction3D.UnitX), 1), new Interval(0, Math.PI / 2), a, b,
                                   [(new LineCurve2D(new Point2D(0, length), new Direction2D(1, 0)), cone)]).Value;
         var bottom = Edge.Degenerate(apex, new LineCurve2D(new Point2D(0, 0), new Direction2D(1, 0)), cone, new Interval(0, Math.PI / 2)).Value;
-        Assert.True(bottom.IsDegenerated);
+        Assert.True(bottom.IsDegenerate);
         Assert.True(bottom.FirstVertex.IsSame(apex));
         Assert.True(bottom.LastVertex.IsSame(apex));
         var wire = Wire.FromEdges([bottom, Ruling(b, Math.PI / 2), arc.Reversed(), Ruling(a, 0).Reversed()]).Value;
@@ -74,10 +74,10 @@ public class EdgeFromCurvesTests
     {
         var cone = new ConicalSurface(new CoordinateSystem(Point3D.Origin, Direction3D.UnitZ, Direction3D.UnitX), Math.PI / 4, 0);
         var off = new LineCurve2D(new Point2D(0, 1e-3), new Direction2D(1, 0));
-        var result = Edge.Degenerate(Vertex.At(Point3D.Origin), off, cone, new Interval(0, 1));
-        Assert.Equal(ShapeFactory.CurvesApart, result.Error!.Code);
+        var result = Edge.Degenerate(Vertex.VertexAt(Point3D.Origin), off, cone, new Interval(0, 1));
+        Assert.Equal(ConstructionDiagnostics.CurvesApart, result.Error!.Code);
         Assert.True(result.Error.TryGetValue("largest", out var largest));
         Assert.Equal(1e-3, largest, 9);
-        KernelAssert.Throws<ArgumentException>(() => Edge.Degenerate(Vertex.At(Point3D.Origin), off, cone, new Interval(1, 1)));
+        KernelAssert.Throws<ArgumentException>(() => Edge.Degenerate(Vertex.VertexAt(Point3D.Origin), off, cone, new Interval(1, 1)));
     }
 }

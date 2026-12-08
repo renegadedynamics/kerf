@@ -103,7 +103,7 @@ internal class Section : BooleanBuilder
             return;
         }
         //
-        BuildResult(ShapeType.Vertex);
+        BuildResult(ShapeKind.Vertex);
         if (HasErrors)
         {
             return;
@@ -115,7 +115,7 @@ internal class Section : BooleanBuilder
             return;
         }
         //
-        BuildResult(ShapeType.Edge);
+        BuildResult(ShapeKind.Edge);
         if (HasErrors)
         {
             return;
@@ -155,14 +155,14 @@ internal class Section : BooleanBuilder
         //
         GetReport().Clear();
         //
-        AlgoTools.MakeContainer(ShapeType.Compound, ref rc1);
+        AlgoTools.MakeContainer(ShapeKind.Compound, ref rc1);
         //
         // 1. aRC1
         nb = _ds!.SourceShapeCount;
         for (i = 0; i < nb; ++i)
         {
             ShapeInfo si = _ds.ShapeInfo(i);
-            if (si.ShapeType() != ShapeType.Face)
+            if (si.ShapeType() != ShapeKind.Face)
             {
                 continue;
             }
@@ -268,7 +268,7 @@ internal class Section : BooleanBuilder
             ms.Clear();
             mFence.Clear();
             //
-            exp.Init(sa, ShapeType.Edge);
+            exp.Init(sa, ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 Shape e = exp.Current();
@@ -277,7 +277,7 @@ internal class Section : BooleanBuilder
                     ls.Append(e);
                 }
             }
-            exp.Init(sa, ShapeType.Vertex);
+            exp.Init(sa, ShapeKind.Vertex);
             for (; exp.More(); exp.Next())
             {
                 Shape e = exp.Current();
@@ -300,14 +300,14 @@ internal class Section : BooleanBuilder
                     for (; itIm.More(); itIm.Next())
                     {
                         Shape sIm = itIm.Value();
-                        Exploration.MapShapes(sIm, ShapeType.Vertex, ms);
-                        Exploration.MapShapes(sIm, ShapeType.Edge, ms);
+                        Exploration.MapShapes(sIm, ShapeKind.Vertex, ms);
+                        Exploration.MapShapes(sIm, ShapeKind.Edge, ms);
                     }
                 }
                 else
                 {
-                    Exploration.MapShapes(s, ShapeType.Vertex, ms);
-                    Exploration.MapShapes(s, ShapeType.Edge, ms);
+                    Exploration.MapShapes(s, ShapeKind.Vertex, ms);
+                    Exploration.MapShapes(s, ShapeKind.Edge, ms);
                 }
             }
             //
@@ -333,7 +333,7 @@ internal class Section : BooleanBuilder
         // 4. Build the result
         IndexedMap<Shape, NCollection_List<Shape>> mve = new(ShapeHasher.Instance);
         //
-        Exploration.MapShapesAndAncestors(rc1, ShapeType.Vertex, ShapeType.Edge, mve);
+        Exploration.MapShapesAndAncestors(rc1, ShapeKind.Vertex, ShapeKind.Edge, mve);
         //
         nbMS = msi.Count;
         for (i = 1; i <= nbMS; ++i)
@@ -342,11 +342,11 @@ internal class Section : BooleanBuilder
             int iCnt = msi.ValueAt(i - 1);
             if (iCnt > 1)
             {
-                Exploration.MapShapesAndAncestors(v, ShapeType.Vertex, ShapeType.Edge, mve);
+                Exploration.MapShapesAndAncestors(v, ShapeKind.Vertex, ShapeKind.Edge, mve);
             }
         }
         //
-        AlgoTools.MakeContainer(ShapeType.Compound, ref rc);
+        AlgoTools.MakeContainer(ShapeKind.Compound, ref rc);
         //
         nbMS = mve.Count;
         for (i = 1; i <= nbMS; ++i)

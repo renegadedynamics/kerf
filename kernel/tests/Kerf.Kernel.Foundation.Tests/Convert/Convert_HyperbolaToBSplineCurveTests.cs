@@ -27,7 +27,7 @@ public class Convert_HyperbolaToBSplineCurveTest
         NCollection_Array1<Point2D> aPoles = aConv.Poles();
         double aMajR = aHypr.MajorRadius;
         double aMinR = aHypr.MinorRadius;
-        Point2D aCenter = aHypr.Location;
+        Point2D aCenter = aHypr.Origin;
         Direction2D aXDir = aHypr.XAxis.Direction;
         Direction2D aYDir = aHypr.YAxis.Direction;
 
@@ -85,7 +85,7 @@ public class Convert_HyperbolaToBSplineCurveTest
         NCollection_Array1<Point2D> aPoles = aConv.Poles();
         double aMajR = aHypr.MajorRadius;
         double aMinR = aHypr.MinorRadius;
-        Point2D aCenter = aHypr.Location;
+        Point2D aCenter = aHypr.Origin;
         Direction2D aXDir = aHypr.XAxis.Direction;
         Direction2D aYDir = aHypr.YAxis.Direction;
 

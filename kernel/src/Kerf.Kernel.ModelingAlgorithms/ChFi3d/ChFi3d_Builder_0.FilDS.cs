@@ -252,7 +252,7 @@ internal static partial class Builder_0
 
                         Orientation oVtx = Forward;
 
-                        for (ex.Init(arcspine.Oriented(Forward), ShapeType.Vertex); ex.More(); ex.Next())
+                        for (ex.Init(arcspine.Oriented(Forward), ShapeKind.Vertex); ex.More(); ex.Next())
                         {
                             if (boutdeVtx.IsSame(ex.Current()))
                             {
@@ -346,7 +346,7 @@ internal static partial class Builder_0
                         int iArcspine = dStr.AddShape(arcspine);
                         int iVtx = dStr.AddShape(boutdeVtx);
                         Orientation oVtx = Forward;
-                        for (ex.Init(arcspine.Oriented(Forward), ShapeType.Vertex); ex.More(); ex.Next())
+                        for (ex.Init(arcspine.Oriented(Forward), ShapeKind.Vertex); ex.More(); ex.Next())
                         {
                             if (boutdeVtx.IsSame(ex.Current()))
                             {
@@ -703,7 +703,7 @@ internal static partial class Builder_0
                     while (numEdge <= spine!.EdgeCount && !trouve)
                     {
                         arcspine = spine.Edges(numEdge);
-                        for (ex.Init(arcspine.Oriented(Forward), global::Kerf.Topology.ShapeType.Vertex); ex.More() && (!trouve);
+                        for (ex.Init(arcspine.Oriented(Forward), global::Kerf.Topology.ShapeKind.Vertex); ex.More() && (!trouve);
                              ex.Next())
                         {
                             if (boutdeVtx.IsSame(ex.Current()))

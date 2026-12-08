@@ -12,9 +12,9 @@ public class ConflictSearchTests
     private static Diagnostic Conflict(Result<SketchSolution> result)
     {
         Assert.False(result.IsSuccess);
-        Assert.Equal(SketchCodes.Conflicting, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Conflicting, result.Error!.Code);
         Assert.True(result.TryGetInvalid(out var last));
-        return last.Issues[^1];
+        return last.Diagnostics[^1];
     }
 
     public static TheoryData<string, string[], int> Large => new()

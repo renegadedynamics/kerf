@@ -146,7 +146,7 @@ public class ExtremaCurveSurfaceOracleTests(ITestOutputHelper output)
                     anOracle.Same(aVv, aQV, $"{aW} V");
                     anOracle.Same(aNP1, aQ1.Value(), $"{aW} point on the curve");
                     anOracle.Same(aNP2, aQ2.Value(), $"{aW} point on the surface");
-                    anOracle.Same(Oracle.FromNative(aNP1).SquareDistanceTo(Oracle.FromNative(aNP2)),
+                    anOracle.Same(Oracle.FromNative(aNP1).DistanceSquaredTo(Oracle.FromNative(aNP2)),
                         aPort.SquareDistance(aMatch), $"{aW} square distance");
                     aCompared++;
                 }

@@ -18,7 +18,7 @@ internal partial class EdgeFixer
     // sub-shape changed without a request is recorded in it. A fix that changes nothing gives back the edge itself.
     private Edge FixedInOverlay(in Edge edge, Func<Edge, bool> fix, out bool isDone)
     {
-        if (edge.IsNull)
+        if (edge.IsDefault)
         {
             isDone = fix(edge);
             return edge;

@@ -62,7 +62,7 @@ internal class ImpPrmSvSurfaces<ThePSurface, ThePSurfaceTool> : SvSurfaces
     {
         Vector3D aDU = du, aDV = dv;
 
-        double sqMagnDU = aDU.SquareMagnitude, sqMagnDV = aDV.SquareMagnitude;
+        double sqMagnDU = aDU.MagnitudeSquared, sqMagnDV = aDV.MagnitudeSquared;
 
         if (sqMagnDU < sqLinTol)
         {
@@ -80,7 +80,7 @@ internal class ImpPrmSvSurfaces<ThePSurface, ThePSurfaceTool> : SvSurfaces
 
         // Here aDU and aDV vectors have magnitude 1.0.
 
-        if (aDU.Crossed(aDV).SquareMagnitude < angTol * angTol)
+        if (aDU.Cross(aDV).MagnitudeSquared < angTol * angTol)
         {
             return true;
         }
@@ -116,9 +116,9 @@ internal class ImpPrmSvSurfaces<ThePSurface, ThePSurfaceTool> : SvSurfaces
         // Attention: @ \sin theAngTol \approx theAngTol @ (for cross-product)
 
         // Really, vector theTg3D has to be normalized (if theIsTo3DTgCompute == FALSE).
-        double sqTan = tg3D.SquareMagnitude;
+        double sqTan = tg3D.MagnitudeSquared;
 
-        double sqMagnDU = du.SquareMagnitude, sqMagnDV = dv.SquareMagnitude;
+        double sqMagnDU = du.MagnitudeSquared, sqMagnDV = dv.MagnitudeSquared;
 
         // There are some reasons of singularity
 
@@ -153,7 +153,7 @@ internal class ImpPrmSvSurfaces<ThePSurface, ThePSurfaceTool> : SvSurfaces
                 // theTg3D is already defined.
                 // Here we check only, if this tangent is parallel to theDV.
 
-                if (dv.Crossed(tg3D).SquareMagnitude < angTol * angTol * sqMagnDV * sqTan)
+                if (dv.Cross(tg3D).MagnitudeSquared < angTol * angTol * sqMagnDV * sqTan)
                 {
                     // theTg3D is parallel to theDV
 
@@ -195,7 +195,7 @@ internal class ImpPrmSvSurfaces<ThePSurface, ThePSurfaceTool> : SvSurfaces
                 // theTg3D is already defined.
                 // Here we check only, if this tangent is parallel to theDU.
 
-                if (du.Crossed(tg3D).SquareMagnitude < angTol * angTol * sqMagnDU * sqTan)
+                if (du.Cross(tg3D).MagnitudeSquared < angTol * angTol * sqMagnDU * sqTan)
                 {
                     // theTg3D is parallel to theDU
 
@@ -238,7 +238,7 @@ internal class ImpPrmSvSurfaces<ThePSurface, ThePSurfaceTool> : SvSurfaces
                 // Here we check only, if this tangent is parallel to theDU
                 //(and theDV together).
 
-                if (du.Crossed(tg3D).SquareMagnitude < angTol * angTol * sqMagnDU * sqTan)
+                if (du.Cross(tg3D).MagnitudeSquared < angTol * angTol * sqMagnDU * sqTan)
                 {
                     // theTg3D is parallel to theDU
 
@@ -274,7 +274,7 @@ internal class ImpPrmSvSurfaces<ThePSurface, ThePSurfaceTool> : SvSurfaces
                 // Here we check only, if this tangent is parallel to theDU
                 //(and theDV together).
 
-                if (du.Crossed(tg3D).SquareMagnitude < angTol * angTol * sqMagnDU * sqTan)
+                if (du.Cross(tg3D).MagnitudeSquared < angTol * angTol * sqMagnDU * sqTan)
                 {
                     // theTg3D is parallel to theDU
 
@@ -315,8 +315,8 @@ internal class ImpPrmSvSurfaces<ThePSurface, ThePSurfaceTool> : SvSurfaces
     private static bool NonSingularProcessing(in Vector3D du, in Vector3D dv, in Vector3D tg3D, double linTol,
                                               double angTol, ref Vector2D tg2D)
     {
-        Vector3D normal = du.Crossed(dv);
-        double sqMagn = normal.SquareMagnitude;
+        Vector3D normal = du.Cross(dv);
+        double sqMagn = normal.MagnitudeSquared;
 
         if (IsSingular(du, dv, linTol, angTol))
         {
@@ -335,9 +335,9 @@ internal class ImpPrmSvSurfaces<ThePSurface, ThePSurfaceTool> : SvSurfaces
         //(if @\left \| \vec{A} \times \vec{B} \right \| > 0.0 @,
         // else it is singular case).
 
-        Vector3D tgU = tg3D.Crossed(du), tgV = tg3D.Crossed(dv);
-        double deltaU = tgV.SquareMagnitude / sqMagn;
-        double deltaV = tgU.SquareMagnitude / sqMagn;
+        Vector3D tgU = tg3D.Cross(du), tgV = tg3D.Cross(dv);
+        double deltaU = tgV.MagnitudeSquared / sqMagn;
+        double deltaV = tgU.MagnitudeSquared / sqMagn;
 
         tg2D = tg2D.WithCoord(Math.CopySign(Math.Sqrt(deltaU), tgV.Dot(normal)),
                          -Math.CopySign(Math.Sqrt(deltaV), tgU.Dot(normal)));
@@ -603,7 +603,7 @@ internal class ImpPrmSvSurfaces<ThePSurface, ThePSurfaceTool> : SvSurfaces
                     qSurf.D1(u1, v1, ref p2, ref d1uQuad, ref d1vQuad);
 
                     // Middle-point of P-P2 segment
-                    p = p.BaryCentered(1.0, p2, 1.0);
+                    p = p.WeightedAverage(1.0, p2, 1.0);
                 }
                 else
                 {
@@ -631,7 +631,7 @@ internal class ImpPrmSvSurfaces<ThePSurface, ThePSurfaceTool> : SvSurfaces
                     qSurf.D1(u2, v2, ref p2, ref d1uQuad, ref d1vQuad);
 
                     // Middle-point of P-P2 segment
-                    p = p.BaryCentered(1.0, p2, 1.0);
+                    p = p.WeightedAverage(1.0, p2, 1.0);
                 }
 
                 _myPnt = p;
@@ -639,10 +639,10 @@ internal class ImpPrmSvSurfaces<ThePSurface, ThePSurfaceTool> : SvSurfaces
                 _myResultS2 = new Point2D(u2, v2);
 
                 // Normals to the surfaces
-                Vector3D normalPrm = d1uPrm.Crossed(d1vPrm), normalImp = qSurf.Normale(_myPnt);
+                Vector3D normalPrm = d1uPrm.Cross(d1vPrm), normalImp = qSurf.Normale(_myPnt);
 
-                double sqMagnPrm = normalPrm.SquareMagnitude,
-                       sqMagnImp = normalImp.SquareMagnitude;
+                double sqMagnPrm = normalPrm.MagnitudeSquared,
+                       sqMagnImp = normalImp.MagnitudeSquared;
 
                 bool isPrmSingular = false, isImpSingular = false;
 
@@ -702,10 +702,10 @@ internal class ImpPrmSvSurfaces<ThePSurface, ThePSurfaceTool> : SvSurfaces
                     // aNormalImp and aNormalPrm are normalized.
                     // Therefore, @ \left \| \vec{Tg} \right \| = 0.0 @
                     // if and only if (aNormalImp || aNormalPrm).
-                    tg = normalImp.Crossed(normalPrm);
+                    tg = normalImp.Cross(normalPrm);
                 }
 
-                double sqMagnTg = tg.SquareMagnitude;
+                double sqMagnTg = tg.MagnitudeSquared;
 
                 if (sqMagnTg < nullValue)
                 {

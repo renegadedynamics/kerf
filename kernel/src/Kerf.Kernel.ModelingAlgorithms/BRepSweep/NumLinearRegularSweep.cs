@@ -130,32 +130,32 @@ internal abstract class NumLinearRegularSweep
             var kt = new NumShapeIterator();
             var lt = new SweepingIterator();
             Orientation or, pr;
-            if (_dirShapeTool.Type(aDirS) == ShapeType.Vertex)
+            if (_dirShapeTool.Type(aDirS) == ShapeKind.Vertex)
             {
                 // Ici on construit les "planchers" du Shape.
-                ShapeType genSType = _genShapeTool.Type(aGenS);
+                ShapeKind genSType = _genShapeTool.Type(aGenS);
                 switch (genSType)
                 {
-                    case ShapeType.Vertex:
+                    case ShapeKind.Vertex:
                         _shapes[iGenS, iDirS] = MakeEmptyVertex(aGenS, aDirS);
                         break;
-                    case ShapeType.Edge:
+                    case ShapeKind.Edge:
                         _shapes[iGenS, iDirS] = MakeEmptyGeneratingEdge(aGenS, aDirS);
                         break;
-                    case ShapeType.Wire:
+                    case ShapeKind.Wire:
                         _builder.MakeWire(ref _shapes[iGenS, iDirS]);
                         break;
-                    case ShapeType.Face:
+                    case ShapeKind.Face:
                         _shapes[iGenS, iDirS] = MakeEmptyFace(aGenS, aDirS);
                         break;
-                    case ShapeType.Shell:
+                    case ShapeKind.Shell:
                         _builder.MakeShell(ref _shapes[iGenS, iDirS]);
                         break;
-                    case ShapeType.Solid:
+                    case ShapeKind.Solid:
                         throw new NoSuchObjectException("Solids are not Processed");
-                    case ShapeType.CompSolid:
+                    case ShapeKind.CompositeSolid:
                         throw new NoSuchObjectException("Solids are not Processed");
-                    case ShapeType.Compound:
+                    case ShapeKind.Compound:
                         _builder.MakeCompound(ref _shapes[iGenS, iDirS]);
                         break;
                     default:
@@ -181,18 +181,18 @@ internal abstract class NumLinearRegularSweep
                             // sur.
                             _builder.Add(_shapes[iGenS, iDirS], newShape, or);
                             _usedShapes[iNewGenS, iNewDirS] = true;
-                            ShapeType subGenSType = _genShapeTool.Type(subGenS);
-                            if (genSType == ShapeType.Face)
+                            ShapeKind subGenSType = _genShapeTool.Type(subGenS);
+                            if (genSType == ShapeKind.Face)
                             {
-                                if (subGenSType == ShapeType.Vertex)
+                                if (subGenSType == ShapeKind.Vertex)
                                 {
                                     SetParameters(_shapes[iGenS, iDirS], ref newShape, aGenS, subGenS, aDirS);
                                 }
-                                else if (subGenSType == ShapeType.Edge)
+                                else if (subGenSType == ShapeKind.Edge)
                                 {
                                     SetPCurve(_shapes[iGenS, iDirS], ref newShape, aGenS, subGenS, aDirS, or);
                                 }
-                                else if (subGenSType == ShapeType.Wire)
+                                else if (subGenSType == ShapeKind.Wire)
                                 {
                                     var jt = new SweepingIterator();
                                     cGenS = subGenS;
@@ -209,7 +209,7 @@ internal abstract class NumLinearRegularSweep
                                     }
                                 }
                             }
-                            else if (genSType == ShapeType.Edge)
+                            else if (genSType == ShapeKind.Edge)
                             {
                                 SetGeneratingParameter(_shapes[iGenS, iDirS], ref newShape, bGenS, subGenS, aDirS);
                             }
@@ -217,19 +217,19 @@ internal abstract class NumLinearRegularSweep
                     }
                 }
             }
-            else if (_dirShapeTool.Type(aDirS) == ShapeType.Edge)
+            else if (_dirShapeTool.Type(aDirS) == ShapeKind.Edge)
             {
                 // Ici on construit les murs du Shape.
-                ShapeType genSType = _genShapeTool.Type(aGenS);
+                ShapeKind genSType = _genShapeTool.Type(aGenS);
                 Shape newWire = new(), newShell = new();
                 var wireSeq = new NCollection_Sequence<Shape>();
                 bool sepwires = false;
                 switch (genSType)
                 {
-                    case ShapeType.Vertex:
+                    case ShapeKind.Vertex:
                         _shapes[iGenS, iDirS] = MakeEmptyDirectingEdge(aGenS, aDirS);
                         break;
-                    case ShapeType.Edge:
+                    case ShapeKind.Edge:
                         // On cree un wire intermediaire qui contient tous les edges
                         // du montant (face) du Shape pour le cas standard, et une
                         // sequence de wires pour les cas merdiques necessitant des
@@ -237,24 +237,24 @@ internal abstract class NumLinearRegularSweep
                         _builder.MakeWire(ref newWire);
                         _shapes[iGenS, iDirS] = MakeEmptyFace(aGenS, aDirS);
                         break;
-                    case ShapeType.Wire:
+                    case ShapeKind.Wire:
                         _builder.MakeShell(ref _shapes[iGenS, iDirS]);
                         break;
-                    case ShapeType.Face:
+                    case ShapeKind.Face:
                         // On cree un shell intermediaire dans lequel on jette toutes
                         // les faces en direct, pour eviter les empilages compliques
                         // de shells et sous shells dans la structure du solide.
                         _builder.MakeShell(ref newShell);
                         _builder.MakeSolid(ref _shapes[iGenS, iDirS]);
                         break;
-                    case ShapeType.Shell:
+                    case ShapeKind.Shell:
                         _builder.MakeCompSolid(ref _shapes[iGenS, iDirS]);
                         break;
-                    case ShapeType.Solid:
+                    case ShapeKind.Solid:
                         throw new NoSuchObjectException("Solids are not Processed");
-                    case ShapeType.CompSolid:
+                    case ShapeKind.CompositeSolid:
                         throw new NoSuchObjectException("Solids are not Processed");
-                    case ShapeType.Compound:
+                    case ShapeKind.Compound:
                         _builder.MakeCompound(ref _shapes[iGenS, iDirS]);
                         break;
                     default:
@@ -272,8 +272,8 @@ internal abstract class NumLinearRegularSweep
                         int iNewDirS = iDirS;
                         if (GGDShapeIsToAdd(_shapes[iGenS, iDirS], newShape, aGenS, subGenS, aDirS))
                         {
-                            ShapeType subGenSType = _genShapeTool.Type(subGenS);
-                            if (genSType == ShapeType.Edge)
+                            ShapeKind subGenSType = _genShapeTool.Type(subGenS);
+                            if (genSType == ShapeKind.Edge)
                             {
                                 or = it.Orientation();
                                 if (SeparatedWires(_shapes[iGenS, iDirS], newShape, aGenS, subGenS, aDirS))
@@ -293,35 +293,35 @@ internal abstract class NumLinearRegularSweep
                                 }
                                 SetDirectingPCurve(_shapes[iGenS, iDirS], ref newShape, bGenS, subGenS, aDirS, or);
                             }
-                            else if (genSType == ShapeType.Wire)
+                            else if (genSType == ShapeKind.Wire)
                             {
                                 or = it.Orientation();
                                 _builder.Add(_shapes[iGenS, iDirS], newShape, or);
                                 _usedShapes[iNewGenS, iNewDirS] = true;
                             }
-                            else if (genSType == ShapeType.Face)
+                            else if (genSType == ShapeKind.Face)
                             {
                                 or = it.Orientation();
-                                if (subGenSType == ShapeType.Wire)
+                                if (subGenSType == ShapeKind.Wire)
                                 {
                                     for (lt.Init(newShape); lt.More(); lt.Next())
                                     {
                                         _builder.Add(newShell, lt.Value(), global::Kerf.Engine.Topology.TopAbs.Compose(lt.Orientation(), or));
                                     }
                                 }
-                                else if (subGenSType == ShapeType.Edge)
+                                else if (subGenSType == ShapeKind.Edge)
                                 {
                                     _builder.Add(newShell, newShape, or);
                                     _usedShapes[iNewGenS, iNewDirS] = true;
                                 }
                             }
-                            else if (genSType == ShapeType.Shell)
+                            else if (genSType == ShapeKind.Shell)
                             {
                                 or = Forward;
                                 _builder.Add(_shapes[iGenS, iDirS], newShape, or);
                                 _usedShapes[iNewGenS, iNewDirS] = true;
                             }
-                            else if (genSType == ShapeType.Compound)
+                            else if (genSType == ShapeKind.Compound)
                             {
                                 or = Forward;
                                 _builder.Add(_shapes[iGenS, iDirS], newShape, or);
@@ -347,21 +347,21 @@ internal abstract class NumLinearRegularSweep
                         int iNewDirS = _dirShapeTool.Index(subDirS);
                         if (GDDShapeIsToAdd(_shapes[iGenS, iDirS], newShape, aGenS, aDirS, subDirS))
                         {
-                            if (genSType == ShapeType.Edge)
+                            if (genSType == ShapeKind.Edge)
                             {
                                 or = global::Kerf.Engine.Topology.TopAbs.Reverse(kt.Orientation());
                                 _builder.Add(newWire, newShape, or);
                                 _usedShapes[iNewGenS, iNewDirS] = true;
                                 SetGeneratingPCurve(_shapes[iGenS, iDirS], ref newShape, aGenS, aDirS, subDirS, or);
                             }
-                            else if (genSType == ShapeType.Vertex)
+                            else if (genSType == ShapeKind.Vertex)
                             {
                                 or = kt.Orientation();
                                 _builder.Add(_shapes[iGenS, iDirS], newShape, or);
                                 _usedShapes[iNewGenS, iNewDirS] = true;
                                 SetDirectingParameter(_shapes[iGenS, iDirS], ref newShape, aGenS, aDirS, subDirS);
                             }
-                            else if (genSType == ShapeType.Face)
+                            else if (genSType == ShapeKind.Face)
                             {
                                 or = kt.Orientation();
                                 _builder.Add(newShell, newShape, or);
@@ -370,7 +370,7 @@ internal abstract class NumLinearRegularSweep
                         }
                     }
                 }
-                if (genSType == ShapeType.Edge)
+                if (genSType == ShapeKind.Edge)
                 {
                     if (sepwires)
                     {
@@ -387,11 +387,11 @@ internal abstract class NumLinearRegularSweep
                     _builtShapes[iGenS, iDirS] = true;
                     SetContinuity(aGenS, aDirS);
                 }
-                if (genSType == ShapeType.Wire)
+                if (genSType == ShapeKind.Wire)
                 {
                     SetContinuity(aGenS, aDirS);
                 }
-                if (genSType == ShapeType.Face)
+                if (genSType == ShapeKind.Face)
                 {
                     newShell.Closed(Tool.IsClosed(newShell));
                     Shape temp = SplitShell(newShell);
@@ -414,31 +414,31 @@ internal abstract class NumLinearRegularSweep
                     }
                 }
             }
-            else if (_dirShapeTool.Type(aDirS) == ShapeType.Wire)
+            else if (_dirShapeTool.Type(aDirS) == ShapeKind.Wire)
             {
-                ShapeType genSType = _genShapeTool.Type(aGenS);
+                ShapeKind genSType = _genShapeTool.Type(aGenS);
                 switch (genSType)
                 {
-                    case ShapeType.Vertex:
+                    case ShapeKind.Vertex:
                         _builder.MakeWire(ref _shapes[iGenS, iDirS]);
                         break;
-                    case ShapeType.Edge:
+                    case ShapeKind.Edge:
                         _builder.MakeShell(ref _shapes[iGenS, iDirS]);
                         break;
-                    case ShapeType.Wire:
+                    case ShapeKind.Wire:
                         _builder.MakeShell(ref _shapes[iGenS, iDirS]);
                         break;
-                    case ShapeType.Face:
+                    case ShapeKind.Face:
                         _builder.MakeCompSolid(ref _shapes[iGenS, iDirS]);
                         break;
-                    case ShapeType.Shell:
+                    case ShapeKind.Shell:
                         _builder.MakeCompSolid(ref _shapes[iGenS, iDirS]);
                         break;
-                    case ShapeType.Solid:
+                    case ShapeKind.Solid:
                         throw new NoSuchObjectException("Solids are not Processed");
-                    case ShapeType.CompSolid:
+                    case ShapeKind.CompositeSolid:
                         throw new NoSuchObjectException("Solids are not Processed");
-                    case ShapeType.Compound:
+                    case ShapeKind.Compound:
                         _builder.MakeCompound(ref _shapes[iGenS, iDirS]);
                         break;
                     default:
@@ -462,7 +462,7 @@ internal abstract class NumLinearRegularSweep
             _builtShapes[iGenS, iDirS] = true;
         }
         // Change the "Closed" flag only for Wires and Shells
-        if (_shapes[iGenS, iDirS].Type == ShapeType.Wire || _shapes[iGenS, iDirS].Type == ShapeType.Shell)
+        if (_shapes[iGenS, iDirS].Type == ShapeKind.Wire || _shapes[iGenS, iDirS].Type == ShapeKind.Shell)
         {
             // Kerf: frozen. OCCT sets the flag again on each call; a result already published (frozen), or a
             // generating shape's own wire, is written only if the flag changes, and only where a write is taken: after
@@ -509,7 +509,7 @@ internal abstract class NumLinearRegularSweep
         }
         if (isUsed)
         {
-            if (aGenS.Type == ShapeType.Vertex && IsInvariant(aGenS))
+            if (aGenS.Type == ShapeKind.Vertex && IsInvariant(aGenS))
             {
                 if (_usedShapes[iGenS, 1] || !Closed())
                 {
@@ -532,7 +532,7 @@ internal abstract class NumLinearRegularSweep
             {
                 return true;
             }
-            else if (aGenS.Type == ShapeType.Vertex && !Closed())
+            else if (aGenS.Type == ShapeKind.Vertex && !Closed())
             {
                 if (!_builtShapes[iGenS, 1])
                 {

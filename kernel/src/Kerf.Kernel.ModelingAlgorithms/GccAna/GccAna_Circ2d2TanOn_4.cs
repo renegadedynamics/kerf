@@ -46,7 +46,7 @@ internal sealed partial class AnalyticCirc2d2TanOn
         double tol = Math.Abs(tolerance);
         Direction2D dirx = new(Direction2D.D.X);
         Line2D l1 = qualified1.Qualified();
-        Point2D originL1 = l1.Location;
+        Point2D originL1 = l1.Origin;
         Direction2D dirL1 = l1.Direction;
         Direction2D normal = new(-dirL1.Y, dirL1.X);
 

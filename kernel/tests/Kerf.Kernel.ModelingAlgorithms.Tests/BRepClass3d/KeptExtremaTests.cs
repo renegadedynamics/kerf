@@ -40,7 +40,7 @@ public class KeptExtremaTests(ITestOutputHelper output)
     private static Shape Case(string name)
     {
         Shape shape = Splines.TryGetValue(name, out Func<Shape>? make) ? make() : ClassifierSweep.Shape(name);
-        return shape.IsNull ? shape : TestShapes.Frozen(shape);
+        return shape.IsDefault ? shape : TestShapes.Frozen(shape);
     }
 
     // The extrema kept (b), or none, as before (not b)
@@ -90,7 +90,7 @@ public class KeptExtremaTests(ITestOutputHelper output)
         var surfaces = new List<Surface>();
         foreach (Shape shape in shapes)
         {
-            for (var e = new Explorer(shape, ShapeType.Face); e.More(); e.Next())
+            for (var e = new Explorer(shape, ShapeKind.Face); e.More(); e.Next())
             {
                 surfaces.Add(Tool.Surface(ShapeCasts.Face(e.Current()))!);
             }
@@ -184,7 +184,7 @@ public class KeptExtremaTests(ITestOutputHelper output)
         int compared = 0, solutions = 0;
         foreach (Shape shape in shapes)
         {
-            for (var e = new Explorer(shape, ShapeType.Face); e.More(); e.Next())
+            for (var e = new Explorer(shape, ShapeKind.Face); e.More(); e.Next())
             {
                 Face face = ShapeCasts.Face(e.Current());
                 var kept = new Kerf.Engine.Measurement.Distance.ExtPF();
@@ -339,12 +339,16 @@ public class KeptExtremaTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>Under a budget of 2,500 nodes (one 46 by 46 grid at most), every point of the B-spline solids is classified as with none kept.</summary>
+    /// <summary>
+    /// Under a budget of 2,500 nodes (one 46 by 46 grid at most), every point of the B-spline solids is classified as with none
+    /// kept. The torus and the box keep some of their grids and make the rest for each point; the sphere's degenerate isos give
+    /// it grids of more than the budget, so it keeps none, which is the case of a budget already full (review 2 of lane P10, R2-1).
+    /// </summary>
     [Theory]
-    [InlineData("spline:sphere")]
-    [InlineData("spline:torus")]
-    [InlineData("spline:box")]
-    public void Every_point_is_classified_alike_under_a_small_budget(string name)
+    [InlineData("spline:sphere", false)]
+    [InlineData("spline:torus", true)]
+    [InlineData("spline:box", true)]
+    public void Every_point_is_classified_alike_under_a_small_budget(string name, bool keepsSome)
     {
         Shape shape = Case(name);
         var small = new ExtremaBudget(2_500);
@@ -365,5 +369,79 @@ public class KeptExtremaTests(ITestOutputHelper output)
         output.WriteLine($"{name}: {report.Points} points, {small.Nodes} nodes kept of {small.Most}");
         Assert.True(report.Differences.Count == 0, string.Join(Environment.NewLine, report.Differences));
         Assert.True(small.Nodes <= small.Most);
+        // Kept and not kept mixed where the case says so, or the comparison above would say nothing of a small budget
+        Assert.Equal(keepsSome, small.Nodes > 0);
+    }
+
+    /// <summary>
+    /// Decision 7704 (review 2 of lane P10, R2-3): a classifier kept with its shape for later points keeps its grids only while
+    /// every explorer's together hold less than half the budget, so short-lived ones always have half; and it classifies as one
+    /// that keeps none.
+    /// </summary>
+    [Fact]
+    public void A_classifier_kept_for_later_keeps_grids_only_in_half_the_budget()
+    {
+        Shape shape = TestShapes.Frozen(Spline(Primitives.Sphere(3).Value.Shape));
+        Point3D[] points = [.. Enumerable.Range(0, 6).Select(static i => new Point3D(0.4 * i, 0.2, -0.1 * i))];
+        var probe = new ExtremaBudget(long.MaxValue);
+        SolidExplorer.s_extremaBudget = probe;
+        try
+        {
+            var plain = new SolidClassifier(shape);
+            Containment[] states = [.. points.Select(p => { plain.Perform(p, 1e-7); return plain.StateOrUnknown(); })];
+            long grid = probe.Nodes;
+            Assert.True(grid > 0, "a sphere kept no grid");
+            plain.Destroy();
+
+            // A budget the grid fits, but not in half of it: kept for later, nothing is kept; otherwise it is
+            var budget = new ExtremaBudget(grid + grid / 2);
+            SolidExplorer.s_extremaBudget = budget;
+            var later = new SolidClassifier(shape) { KeptForLater = true };
+            Assert.Equal(states, points.Select(p => { later.Perform(p, 1e-7); return later.StateOrUnknown(); }));
+            Assert.Equal(0, budget.Nodes);
+            var now = new SolidClassifier(shape);
+            Assert.Equal(states, points.Select(p => { now.Perform(p, 1e-7); return now.StateOrUnknown(); }));
+            Assert.Equal(grid, budget.Nodes);
+            now.Destroy();
+            later.Destroy();
+
+            // In a budget whose half the grid fits, one kept for later keeps it too
+            budget = new ExtremaBudget(3 * grid);
+            SolidExplorer.s_extremaBudget = budget;
+            later = new SolidClassifier(shape) { KeptForLater = true };
+            Assert.Equal(states, points.Select(p => { later.Perform(p, 1e-7); return later.StateOrUnknown(); }));
+            Assert.Equal(grid, budget.Nodes);
+            later.Destroy();
+        }
+        finally
+        {
+            SolidExplorer.s_extremaBudget = null;
+        }
+    }
+
+    /// <summary>
+    /// Decision 7704 (R2-3): the Boolean volume check destroys the classifiers its proofs made when it's done, so the nodes of
+    /// the grids they kept go back to the budget at once, not when the collector takes them.
+    /// </summary>
+    [Fact]
+    public void The_volume_check_gives_its_classifiers_grids_back_when_done()
+    {
+        Shape torus = TestShapes.Frozen(Spline(Primitives.Torus(6, 1.5).Value.Shape));
+        Shape box = TestShapes.Frozen(Spline(Primitives.Box(8, 8, 8).Value.Shape).Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(1, 1, -4)))));
+        Shape cut = Kerf.Booleans.BooleanOperations.Cut([torus], [box], new Kerf.Booleans.BooleanOptions { CheckResult = false }).Value.Shape;
+        var budget = new ExtremaBudget(1L << 22);
+        SolidExplorer.s_extremaBudget = budget;
+        int reused = SolidExplorer.s_extremaReused;
+        try
+        {
+            Assert.Null(Kerf.Booleans.BooleanVolumes.Check(Kerf.Booleans.BooleanKind.Cut, [torus], [box], cut));
+        }
+        finally
+        {
+            SolidExplorer.s_extremaBudget = null;
+        }
+        // Its classifiers kept grids and used them again, and gave them back
+        Assert.True(SolidExplorer.s_extremaReused > reused, "the check kept no grid");
+        Assert.Equal(0, budget.Nodes);
     }
 }

@@ -60,7 +60,7 @@ internal class MiddlePath : MakeShape
         }
         else if (curve is BezierCurve3D theBezier)
         {
-            if (theBezier.PoleCount == 2)
+            if (theBezier.ControlPointCount == 2)
             {
                 pnt1 = theBezier.Pole(1);
                 pnt2 = theBezier.Pole(2);
@@ -70,7 +70,7 @@ internal class MiddlePath : MakeShape
         }
         else if (curve is BSplineCurve3D theBSpline)
         {
-            if (theBSpline.PoleCount == 2)
+            if (theBSpline.ControlPointCount == 2)
             {
                 pnt1 = theBSpline.Pole(1);
                 pnt2 = theBSpline.Pole(2);
@@ -125,7 +125,7 @@ internal class MiddlePath : MakeShape
         double tol = global::Kerf.Engine.Foundation.Precision.Confusion();
         int i;
 
-        Explorer explo = new(face, ShapeType.Edge);
+        Explorer explo = new(face, ShapeKind.Edge);
         for (; explo.More(); explo.Next())
         {
             Shape anEdge = explo.Current();
@@ -198,7 +198,7 @@ internal class MiddlePath : MakeShape
         _initialShape = unifier.Shape();
 
         Wire startWire, endWire;
-        if (startShape.Type == ShapeType.Face)
+        if (startShape.Type == ShapeKind.Face)
         {
             Face startFace = ShapeCasts.Face(startShape);
             startWire = BrepTools.OuterWire(startFace);
@@ -208,7 +208,7 @@ internal class MiddlePath : MakeShape
             startWire = ShapeCasts.Wire(startShape);
         }
 
-        if (endShape.Type == ShapeType.Face)
+        if (endShape.Type == ShapeKind.Face)
         {
             Face endFace = ShapeCasts.Face(endShape);
             endWire = BrepTools.OuterWire(endFace);
@@ -273,8 +273,8 @@ internal class MiddlePath : MakeShape
 
         IndexedMap<Shape, NCollection_List<Shape>> vEmap = new(ShapeHasher.Instance);
         IndexedMap<Shape, NCollection_List<Shape>> eFmap = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(_initialShape, ShapeType.Vertex, ShapeType.Edge, vEmap);
-        Exploration.MapShapesAndAncestors(_initialShape, ShapeType.Edge, ShapeType.Face, eFmap);
+        Exploration.MapShapesAndAncestors(_initialShape, ShapeKind.Vertex, ShapeKind.Edge, vEmap);
+        Exploration.MapShapesAndAncestors(_initialShape, ShapeKind.Edge, ShapeKind.Face, eFmap);
 
         HashSet<Shape> curVertices = new(ShapeHasher.Instance);
 
@@ -324,7 +324,7 @@ internal class MiddlePath : MakeShape
                 Shape theShape = _paths[i].Last();
                 Edge theEdge;
                 Vertex theVertex;
-                if (theShape.Type == ShapeType.Edge)
+                if (theShape.Type == ShapeKind.Edge)
                 {
                     theEdge = ShapeCasts.Edge(theShape);
                     theVertex = Exploration.LastVertex(theEdge, true);
@@ -423,7 +423,7 @@ internal class MiddlePath : MakeShape
 
             for (j = 2; j <= nbVer; j++)
             {
-                if (!edgeSeq[j - 1].IsNull)
+                if (!edgeSeq[j - 1].IsDefault)
                 {
                     continue;
                 }
@@ -448,13 +448,13 @@ internal class MiddlePath : MakeShape
 
                 if (toInsertVertex)
                 {
-                    if (path1[i].Type == ShapeType.Edge)
+                    if (path1[i].Type == ShapeKind.Edge)
                     {
                         Edge aE1 = ShapeCasts.Edge(path1[i]);
                         Shape fver = Exploration.FirstVertex(aE1, true);
                         path1.InsertBefore(i, fver);
                     }
-                    if (path2[i].Type == ShapeType.Edge)
+                    if (path2[i].Type == ShapeKind.Edge)
                     {
                         Edge aE2 = ShapeCasts.Edge(path2[i]);
                         Shape fver = Exploration.FirstVertex(aE2, true);
@@ -464,18 +464,18 @@ internal class MiddlePath : MakeShape
                 }
 
                 Edge e1 = new(), e2 = new();
-                if (path1[i].Type == ShapeType.Edge)
+                if (path1[i].Type == ShapeKind.Edge)
                 {
                     e1 = ShapeCasts.Edge(path1[i]);
                 }
-                if (path2[i].Type == ShapeType.Edge)
+                if (path2[i].Type == ShapeKind.Edge)
                 {
                     e2 = ShapeCasts.Edge(path2[i]);
                 }
                 Edge e12 = ShapeCasts.Edge(sectionsEdges[i][j - 1]);
                 // Find the face on which (E1 or E2) and E12 lie
-                Shape e1orE2 = (e1.IsNull) ? e2 : e1;
-                if (e1orE2.IsNull) // both E1 and E2 are vertices =>
+                Shape e1orE2 = (e1.IsDefault) ? e2 : e1;
+                if (e1orE2.IsDefault) // both E1 and E2 are vertices =>
                 {
                     edgeSeq[j - 1] = e12; // => proper edge is the edge of previous section between them
                     continue;
@@ -496,19 +496,19 @@ internal class MiddlePath : MakeShape
                             break;
                         }
                     }
-                    if (!theFace.IsNull)
+                    if (!theFace.IsDefault)
                     {
                         break;
                     }
                 }
 
-                Vertex prevVertex = (e1.IsNull) ? ShapeCasts.Vertex(path1[i]) : Exploration.LastVertex(e1, true);
-                Vertex curVertex = (e2.IsNull) ? ShapeCasts.Vertex(path2[i]) : Exploration.LastVertex(e2, true);
+                Vertex prevVertex = (e1.IsDefault) ? ShapeCasts.Vertex(path1[i]) : Exploration.LastVertex(e1, true);
+                Vertex curVertex = (e2.IsDefault) ? ShapeCasts.Vertex(path2[i]) : Exploration.LastVertex(e2, true);
 
                 Edge properEdge = new();
                 NCollection_List<Shape> le = vEmap.GetValue(prevVertex);
                 IndexedSet<Shape> edgesOfTheFace = new(ShapeHasher.Instance);
-                Exploration.MapShapes(theFace, ShapeType.Edge, edgesOfTheFace);
+                Exploration.MapShapes(theFace, ShapeKind.Edge, edgesOfTheFace);
                 for (itl.Initialize(le); itl.More(); itl.Next())
                 {
                     edge = ShapeCasts.Edge(itl.Value());
@@ -522,28 +522,28 @@ internal class MiddlePath : MakeShape
                     }
                 }
 
-                if ((path1[i]).Type == ShapeType.Vertex && (path2[i]).Type == ShapeType.Vertex)
+                if ((path1[i]).Type == ShapeKind.Vertex && (path2[i]).Type == ShapeKind.Vertex)
                 {
                     edgeSeq[j - 1] = properEdge;
                     continue;
                 }
 
-                Vertex prevPrevVer = (e1.IsNull) ? prevVertex : Exploration.FirstVertex(e1, true);
-                Vertex prevCurVer = (e2.IsNull) ? curVertex : Exploration.FirstVertex(e2, true);
-                if (properEdge.IsNull) // no connection between these two vertices
+                Vertex prevPrevVer = (e1.IsDefault) ? prevVertex : Exploration.FirstVertex(e1, true);
+                Vertex prevCurVer = (e2.IsDefault) ? curVertex : Exploration.FirstVertex(e2, true);
+                if (properEdge.IsDefault) // no connection between these two vertices
                 {
                     // Find the face on which E1, E2 and E12 lie
                     // ToInsertVertex = false;
                     NCollection_List<Shape> listOneFace = new();
                     listOneFace.Append(theFace);
 
-                    if (e1.IsNull || e2.IsNull)
+                    if (e1.IsDefault || e2.IsDefault)
                     {
-                        if (e1.IsNull)
+                        if (e1.IsDefault)
                         {
                             e1 = ShapeCasts.Edge(path1[i - 1]);
                         }
-                        if (e2.IsNull)
+                        if (e2.IsDefault)
                         {
                             e2 = ShapeCasts.Edge(path2[i - 1]);
                         }
@@ -746,7 +746,7 @@ internal class MiddlePath : MakeShape
         for (i = 1; i <= nbSecFaces; i++)
         {
             Properties properties = new();
-            if (secFaces[i].Type == ShapeType.Face)
+            if (secFaces[i].Type == ShapeKind.Face)
             {
                 MassPropertiesBuilder.SurfaceProperties(secFaces[i], properties);
             }
@@ -768,7 +768,7 @@ internal class MiddlePath : MakeShape
             for (j = 1; j <= _paths.Length(); j++)
             {
                 Shape shape = _paths[j][i];
-                if (shape.Type == ShapeType.Vertex)
+                if (shape.Type == ShapeKind.Vertex)
                 {
                     typeOfMidEdge = OtherCurve;
                     break;
@@ -814,8 +814,8 @@ internal class MiddlePath : MakeShape
                     if (j == 1)
                     {
                         theAxis = circ.Axis;
-                        theDir1 = new Direction3D(new Vector3D(circ.Location, pnt1));
-                        theDir2 = new Direction3D(new Vector3D(circ.Location, pnt2));
+                        theDir1 = new Direction3D(new Vector3D(circ.Origin, pnt1));
+                        theDir2 = new Direction3D(new Vector3D(circ.Origin, pnt2));
                         theAngle = lpar - fpar;
                         double theParam = (edge.Orientation == Forward) ? fpar : lpar;
                         curve.D1(theParam, out pnt1, out theTangent);
@@ -828,13 +828,13 @@ internal class MiddlePath : MakeShape
                     {
                         Axis3D axis = circ.Axis;
                         Line3D lin = new(axis);
-                        if (!lin.Contains(theAxis.Location, linTol) || !axis.IsParallel(theAxis, angTol))
+                        if (!lin.Contains(theAxis.Origin, linTol) || !axis.IsParallel(theAxis, angTol))
                         {
                             similarArcs = false;
                             break;
                         }
-                        Direction3D dir1 = new(new Vector3D(circ.Location, pnt1));
-                        Direction3D dir2 = new(new Vector3D(circ.Location, pnt2));
+                        Direction3D dir1 = new(new Vector3D(circ.Origin, pnt1));
+                        Direction3D dir2 = new(new Vector3D(circ.Origin, pnt2));
                         if (!((dir1.IsEqual(theDir1, angTol) && dir2.IsEqual(theDir2, angTol))
                               || (dir1.IsEqual(theDir2, angTol) && dir2.IsEqual(theDir1, angTol))))
                         {
@@ -845,7 +845,7 @@ internal class MiddlePath : MakeShape
                 }
                 if (similarArcs)
                 {
-                    Xyz axisLoc = theAxis.Location.XYZ();
+                    Xyz axisLoc = theAxis.Origin.XYZ();
                     Xyz axisDir = theAxis.Direction.XYZ();
                     double parameter = (centers[i].XYZ() - axisLoc) * axisDir;
                     Point3D theCenterOfCirc = new(axisLoc + parameter * axisDir);
@@ -853,7 +853,7 @@ internal class MiddlePath : MakeShape
                     Vector3D vec1 = new(theCenterOfCirc, centers[i]);
                     Vector3D vec2 = new(theCenterOfCirc, centers[i + 1]);
 
-                    double angle = vec1.AngleWithRef(vec2, new Vector3D(theAxis.Direction));
+                    double angle = vec1.SignedAngleTo(vec2, new Vector3D(theAxis.Direction));
                     if (angle < 0.0)
                     {
                         angle += 2.0 * M_PI;
@@ -882,11 +882,11 @@ internal class MiddlePath : MakeShape
         // Build missed edges
         for (i = 1; i < nbSecFaces; i++)
         {
-            if (midEdges[i].IsNull)
+            if (midEdges[i].IsDefault)
             {
                 for (j = i + 1; j < nbSecFaces; j++)
                 {
-                    if (!midEdges[j].IsNull)
+                    if (!midEdges[j].IsDefault)
                     {
                         break;
                     }
@@ -907,7 +907,7 @@ internal class MiddlePath : MakeShape
                         Vector3D tangent;
                         if (k == i)
                         {
-                            if (_paths[indp][k].Type == ShapeType.Vertex)
+                            if (_paths[indp][k].Type == ShapeKind.Vertex)
                             {
                                 continue;
                             }
@@ -915,7 +915,7 @@ internal class MiddlePath : MakeShape
                         }
                         else if (k == j)
                         {
-                            if (_paths[indp][k - 1].Type == ShapeType.Vertex)
+                            if (_paths[indp][k - 1].Type == ShapeKind.Vertex)
                             {
                                 continue;
                             }
@@ -923,7 +923,7 @@ internal class MiddlePath : MakeShape
                         }
                         else
                         {
-                            if (_paths[indp][k - 1].Type == ShapeType.Vertex || _paths[indp][k].Type == ShapeType.Vertex)
+                            if (_paths[indp][k - 1].Type == ShapeKind.Vertex || _paths[indp][k].Type == ShapeKind.Vertex)
                             {
                                 continue;
                             }
@@ -959,7 +959,7 @@ internal class MiddlePath : MakeShape
         LibraryMakeWire makeFinalWire = new();
         for (i = 1; i < nbSecFaces; i++)
         {
-            if (!midEdges[i].IsNull)
+            if (!midEdges[i].IsDefault)
             {
                 makeFinalWire.Add(ShapeCasts.Edge(midEdges[i]));
             }

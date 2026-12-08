@@ -71,8 +71,8 @@ public class Geom_BSplineSurfaceOracleTests(ITestOutputHelper output)
     {
         theOracle.Same(theN.UDegree(), theP.UDegree, theWhat + " UDegree");
         theOracle.Same(theN.VDegree(), theP.VDegree, theWhat + " VDegree");
-        theOracle.Same(theN.NbUPoles(), theP.UPoleCount, theWhat + " NbUPoles");
-        theOracle.Same(theN.NbVPoles(), theP.VPoleCount, theWhat + " NbVPoles");
+        theOracle.Same(theN.NbUPoles(), theP.UControlPointCount, theWhat + " NbUPoles");
+        theOracle.Same(theN.NbVPoles(), theP.VControlPointCount, theWhat + " NbVPoles");
         theOracle.Same(theN.NbUKnots(), theP.UKnotCount, theWhat + " NbUKnots");
         theOracle.Same(theN.NbVKnots(), theP.VKnotCount, theWhat + " NbVKnots");
         theOracle.Same(theN.IsUPeriodic(), theP.IsUPeriodic, theWhat + " IsUPeriodic");
@@ -144,9 +144,9 @@ public class Geom_BSplineSurfaceOracleTests(ITestOutputHelper output)
             }
         }
 
-        for (int i = 1; i <= theP.UPoleCount; i++)
+        for (int i = 1; i <= theP.UControlPointCount; i++)
         {
-            for (int j = 1; j <= theP.VPoleCount; j++)
+            for (int j = 1; j <= theP.VControlPointCount; j++)
             {
                 using N.gp_Pnt aNP = theN.Pole(i, j);
                 theOracle.Same(aNP, theP.Pole(i, j), theWhat + " Pole");
@@ -364,11 +364,11 @@ public class Geom_BSplineSurfaceOracleTests(ITestOutputHelper output)
                 {
                     using (N.Geom_Curve aNIso = aN.UIso(U, aCheck)!)
                     {
-                        GeomIsoCurveCompare.SameCurve(anOracle, aNIso, aP.UIso(U, aCheck), $"B-spline surface UIso({U}, {aCheck})");
+                        GeomIsoCurveCompare.SameCurve(anOracle, aNIso, aP.UIsoCurve(U, aCheck), $"B-spline surface UIso({U}, {aCheck})");
                     }
                     using (N.Geom_Curve aNIso = aN.VIso(V, aCheck)!)
                     {
-                        GeomIsoCurveCompare.SameCurve(anOracle, aNIso, aP.VIso(V, aCheck), $"B-spline surface VIso({V}, {aCheck})");
+                        GeomIsoCurveCompare.SameCurve(anOracle, aNIso, aP.VIsoCurve(V, aCheck), $"B-spline surface VIso({V}, {aCheck})");
                     }
                 }
             }
@@ -521,7 +521,7 @@ public class Geom_BSplineSurfaceOracleTests(ITestOutputHelper output)
             case 7:
             {
                 theWhat = "SetPole";
-                int ii = theOracle.Int(1, theP.UPoleCount), jj = theOracle.Int(1, theP.VPoleCount);
+                int ii = theOracle.Int(1, theP.UControlPointCount), jj = theOracle.Int(1, theP.VControlPointCount);
                 Point3D aPnt = theOracle.Pnt();
                 using N.gp_Pnt aNPnt = Oracle.ToNative(aPnt);
                 if (theOracle.Int(0, 1) == 0)
@@ -535,7 +535,7 @@ public class Geom_BSplineSurfaceOracleTests(ITestOutputHelper output)
             case 8:
             {
                 theWhat = "SetWeight";
-                int ii = theOracle.Int(1, theP.UPoleCount), jj = theOracle.Int(1, theP.VPoleCount);
+                int ii = theOracle.Int(1, theP.UControlPointCount), jj = theOracle.Int(1, theP.VControlPointCount);
                 double aW = theOracle.Int(0, 3) == 0 ? 1.0 : theOracle.Real(0.5, 2);
                 return Both(() => theN.SetWeight(ii, jj, aW), () => theP.SetWeight(ii, jj, aW), theWhat);
             }
@@ -543,10 +543,10 @@ public class Geom_BSplineSurfaceOracleTests(ITestOutputHelper output)
             {
                 theWhat = "SetWeightRow/Col";
                 bool aRow = theOracle.Int(0, 1) == 0;
-                int aNb = aRow ? theP.VPoleCount : theP.UPoleCount;
+                int aNb = aRow ? theP.VControlPointCount : theP.UControlPointCount;
                 NCollection_Array1<double> aWs = theOracle.Weights(aNb, true);
                 using N.TColStd_Array1OfReal aNWs = Oracle.ToNative(aWs);
-                int anIndex = theOracle.Int(1, aRow ? theP.UPoleCount : theP.VPoleCount);
+                int anIndex = theOracle.Int(1, aRow ? theP.UControlPointCount : theP.VControlPointCount);
                 return aRow ? Both(() => theN.SetWeightRow(anIndex, aNWs), () => theP.SetWeightRow(anIndex, aWs), theWhat)
                             : Both(() => theN.SetWeightCol(anIndex, aNWs), () => theP.SetWeightCol(anIndex, aWs), theWhat);
             }
@@ -554,7 +554,7 @@ public class Geom_BSplineSurfaceOracleTests(ITestOutputHelper output)
             {
                 theWhat = "SetPoleRow/Col";
                 bool aRow = theOracle.Int(0, 1) == 0;
-                int aNb = aRow ? theP.VPoleCount : theP.UPoleCount;
+                int aNb = aRow ? theP.VControlPointCount : theP.UControlPointCount;
                 var aPs = new NCollection_Array1<Point3D>(1, aNb);
                 for (int k = 1; k <= aNb; k++)
                 {
@@ -562,7 +562,7 @@ public class Geom_BSplineSurfaceOracleTests(ITestOutputHelper output)
                 }
 
                 using N.TColgp_Array1OfPnt aNPs = Oracle.ToNative(aPs);
-                int anIndex = theOracle.Int(1, aRow ? theP.UPoleCount : theP.VPoleCount);
+                int anIndex = theOracle.Int(1, aRow ? theP.UControlPointCount : theP.VControlPointCount);
                 return aRow ? Both(() => theN.SetPoleRow(anIndex, aNPs), () => theP.SetPoleRow(anIndex, aPs), theWhat)
                             : Both(() => theN.SetPoleCol(anIndex, aNPs), () => theP.SetPoleCol(anIndex, aPs), theWhat);
             }
@@ -612,8 +612,8 @@ public class Geom_BSplineSurfaceOracleTests(ITestOutputHelper output)
 
                 double aU = theOracle.Real(aU1, aU2), aV = theOracle.Real(aV1, aV2);
                 Point3D aTarget = theP.Value(aU, aV).Translated(new Vector3D(theOracle.Real(-1, 1), theOracle.Real(-1, 1), theOracle.Real(-1, 1)));
-                int aUI1 = 1, aUI2 = theP.UPoleCount;
-                int aVI1 = 1, aVI2 = theP.VPoleCount;
+                int aUI1 = 1, aUI2 = theP.UControlPointCount;
+                int aVI1 = 1, aVI2 = theP.VControlPointCount;
                 using N.gp_Pnt aNTarget = Oracle.ToNative(aTarget);
                 int aNF1 = 0, aNL1 = 0, aNF2 = 0, aNL2 = 0, aF1 = 0, aL1 = 0, aF2 = 0, aL2 = 0;
                 bool anOk = Both(() => theN.MovePoint(aU, aV, aNTarget, aUI1, aUI2, aVI1, aVI2, ref aNF1, ref aNL1, ref aNF2, ref aNL2),

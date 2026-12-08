@@ -18,7 +18,7 @@ public sealed record SphereOptions
     public double MaxLatitude { get; init; } = Math.PI / 2;
 
     /// <summary>The sweep about the axis, up to 2π.</summary>
-    public double Angle { get; init; } = 2 * Math.PI;
+    public double SweepAngle { get; init; } = 2 * Math.PI;
 }
 
 /// <summary>A torus's angles, for a part of one, in radians.</summary>
@@ -32,40 +32,40 @@ public sealed record TorusOptions
     /// slice of the tube: the section is that arc closed by a straight line across its ends. (OCCT's
     /// <c>BRepPrimAPI_MakeTorus</c> makes the solid under the arc instead, closed by flat discs to the axis.)
     /// </summary>
-    public double MinorStart { get; init; }
+    public double MinorStartAngle { get; init; }
 
-    /// <summary>Where the minor circle ends, up to <see cref="MinorStart"/> + 2π.</summary>
-    public double MinorEnd { get; init; } = 2 * Math.PI;
+    /// <summary>Where the minor circle ends, up to <see cref="MinorStartAngle"/> + 2π.</summary>
+    public double MinorEndAngle { get; init; } = 2 * Math.PI;
 
     /// <summary>The sweep about the axis, up to 2π.</summary>
-    public double Angle { get; init; } = 2 * Math.PI;
+    public double MajorAngle { get; init; } = 2 * Math.PI;
 }
 
-/// <summary>A wedge's top face (OCCT's <c>BRepPrimAPI_MakeWedge</c>): either its X length (<see cref="TopLength"/>), or its
-/// extent in X and Z (<see cref="TopMin"/>, <see cref="TopMax"/>), at Y = dy.</summary>
+/// <summary>A wedge's top face (OCCT's <c>BRepPrimAPI_MakeWedge</c>): either its X length (<see cref="TopLengthX"/>), or its
+/// extent in X and Z (<see cref="TopMinimum"/>, <see cref="TopMaximum"/>), at Y = dy.</summary>
 public sealed record WedgeOptions
 {
     /// <summary>The top face's length in X, from 0 (a prism with a triangular end) to dx (a box).</summary>
-    public double? TopLength { get; init; }
+    public double? TopLengthX { get; init; }
 
-    /// <summary>The top face's (X, Z) minimum corner, with <see cref="TopMax"/>.</summary>
-    public (double X, double Z)? TopMin { get; init; }
+    /// <summary>The top face's (X, Z) minimum corner, with <see cref="TopMaximum"/>.</summary>
+    public (double X, double Z)? TopMinimum { get; init; }
 
-    /// <summary>The top face's (X, Z) maximum corner, with <see cref="TopMin"/>.</summary>
-    public (double X, double Z)? TopMax { get; init; }
+    /// <summary>The top face's (X, Z) maximum corner, with <see cref="TopMinimum"/>.</summary>
+    public (double X, double Z)? TopMaximum { get; init; }
 }
 
 /// <summary>How <see cref="Sweeps.Extrude"/> extrudes (OCCT's <c>BRepPrimAPI_MakePrism</c>).</summary>
 public sealed record ExtrudeOptions
 {
-    /// <summary>Check the profile, the only way an extrusion comes out invalid, and if it isn't valid, the result; fail with <c>result.invalid</c>, carrying it, if that isn't valid either: true by default.</summary>
+    /// <summary>Check the profile, the only way an extrusion comes out invalid, and if it isn't valid, the result; fail with <c>kerf.invalid-result</c>, carrying it, if that isn't valid either: true by default.</summary>
     public bool CheckResult { get; init; } = true;
 
     /// <summary>The defaults.</summary>
     public static ExtrudeOptions Default { get; } = new();
 
     /// <summary>Simplify the swept surfaces to planes, cylinders… where they are (OCCT's <c>Canonize</c>).</summary>
-    public bool Canonize { get; init; } = true;
+    public bool UseAnalyticSurfaces { get; init; } = true;
 }
 
 /// <summary>How a sweep keeps its profile's orientation along the spine (OCCT's <c>BRepOffsetAPI_MakePipeShell.SetMode</c>).</summary>
@@ -86,14 +86,14 @@ public enum SweepFrame
     /// <summary>A constant binormal (<see cref="SweepOptions.Binormal"/>), as for a helix.</summary>
     Binormal,
 
-    /// <summary>The normal follows an auxiliary spine (<see cref="SweepOptions.AuxiliarySpine"/>).</summary>
+    /// <summary>The normal follows an auxiliary spine (<see cref="SweepOptions.AuxiliaryPath"/>).</summary>
     Auxiliary,
 }
 
 /// <summary>How <see cref="Sweeps.Sweep(Shape, Wire, SweepOptions?, IProgress{double}?, CancellationToken)"/> sweeps.</summary>
 public sealed record SweepOptions
 {
-    /// <summary>Check the result, and fail with <c>result.invalid</c>, carrying it, if it isn't valid (a sweep that folds over itself): true by default.</summary>
+    /// <summary>Check the result, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid (a sweep that folds over itself): true by default.</summary>
     public bool CheckResult { get; init; } = true;
 
     /// <summary>The defaults: a solid where the profiles are closed, corrected Frenet, transformed corners.</summary>
@@ -110,7 +110,7 @@ public sealed record SweepOptions
 
     /// <summary>
     /// If a sweep with the corrected Frenet frame fails, try the Frenet frame and then the discrete one, and take the first
-    /// valid result, with a warning saying which (<see cref="Sweeps.SweptWithFrenet"/>, <see cref="Sweeps.SweptWithDiscrete"/>).
+    /// valid result, with a warning saying which (<see cref="ConstructionDiagnostics.SweptWithFrenet"/>, <see cref="ConstructionDiagnostics.SweptWithDiscrete"/>).
     /// Otherwise, or if none works, the first failure is the result. The other frames are left as they are.
     /// </summary>
     public bool TryOtherFrames { get; init; } = true;
@@ -122,17 +122,17 @@ public sealed record SweepOptions
     public Frame3D? FixedFrame { get; init; }
 
     /// <summary>The auxiliary spine, for <see cref="SweepFrame.Auxiliary"/>.</summary>
-    public Wire? AuxiliarySpine { get; init; }
+    public Wire? AuxiliaryPath { get; init; }
 
     /// <summary>For <see cref="SweepFrame.Auxiliary"/>: the auxiliary spine's points matched to the spine's by the fraction
     /// of their lengths (OCCT's <c>CurvilinearEquivalence</c>) rather than by the planes normal to the spine.</summary>
-    public bool CurvilinearEquivalence { get; init; }
+    public bool MatchAuxiliaryPathByLength { get; init; }
 
     /// <summary>Translate each profile to touch the spine.</summary>
-    public bool WithContact { get; init; }
+    public bool MoveProfileToPath { get; init; }
 
     /// <summary>Rotate each profile to be orthogonal to the spine's tangent.</summary>
-    public bool WithCorrection { get; init; }
+    public bool TurnProfileNormalToPath { get; init; }
 
     /// <summary>The 3D tolerance of the approximation.</summary>
     public double Tolerance { get; init; } = 1e-4;
@@ -141,7 +141,7 @@ public sealed record SweepOptions
 /// <summary>How <see cref="Sweeps.Loft"/> passes surfaces through its sections (OCCT's <c>BRepOffsetAPI_ThruSections</c>).</summary>
 public sealed record LoftOptions
 {
-    /// <summary>Check the result, and fail with <c>result.invalid</c>, carrying it, if it isn't valid: true by default.</summary>
+    /// <summary>Check the result, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid: true by default.</summary>
     public bool CheckResult { get; init; } = true;
 
     /// <summary>The defaults: a smooth solid.</summary>
@@ -166,7 +166,7 @@ public sealed record LoftOptions
     public int MaxDegree { get; init; } = 8;
 
     /// <summary>How the sections are given parameters.</summary>
-    public ParametrizationType Parametrization { get; init; } = ParametrizationType.ChordLength;
+    public ParametrizationKind Parametrization { get; init; } = ParametrizationKind.ChordLength;
 
     /// <summary>Smooth the approximation (OCCT's <c>SetSmoothing</c>).</summary>
     public bool Smoothing { get; init; }

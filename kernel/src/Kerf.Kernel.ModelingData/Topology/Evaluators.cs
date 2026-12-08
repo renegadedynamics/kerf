@@ -48,30 +48,30 @@ public sealed class EdgeCurve
     /// <summary>The curve's continuity.</summary>
     public Continuity Continuity => _curve.Continuity();
 
-    /// <summary>The point at parameter <paramref name="u"/>.</summary>
-    public Point3D Evaluate(double u) => _curve.EvalD0(u);
+    /// <summary>The point at parameter <paramref name="parameter"/>.</summary>
+    public Point3D Evaluate(double parameter) => _curve.EvalD0(parameter);
 
-    /// <summary>The point and the derivatives up to <paramref name="order"/> (0 to 3) at parameter <paramref name="u"/>.</summary>
+    /// <summary>The point and the derivatives up to <paramref name="order"/> (0 to 3) at parameter <paramref name="parameter"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="order"/> is not 0 to 3.</exception>
-    public CurveDerivatives Derivatives(double u, int order)
+    public CurveDerivatives Derivatives(double parameter, int order)
     {
         switch (order)
         {
             case 0:
-                return new CurveDerivatives(0, _curve.EvalD0(u));
+                return new CurveDerivatives(0, _curve.EvalD0(parameter));
             case 1:
             {
-                Curve3D.ResD1 r = _curve.EvalD1(u);
+                Curve3D.ResD1 r = _curve.EvalD1(parameter);
                 return new CurveDerivatives(1, r.Point, r.D1);
             }
             case 2:
             {
-                Curve3D.ResD2 r = _curve.EvalD2(u);
+                Curve3D.ResD2 r = _curve.EvalD2(parameter);
                 return new CurveDerivatives(2, r.Point, r.D1, r.D2);
             }
             case 3:
             {
-                Curve3D.ResD3 r = _curve.EvalD3(u);
+                Curve3D.ResD3 r = _curve.EvalD3(parameter);
                 return new CurveDerivatives(3, r.Point, r.D1, r.D2, r.D3);
             }
             default:
@@ -79,23 +79,23 @@ public sealed class EdgeCurve
         }
     }
 
-    /// <summary>The first derivative at <paramref name="u"/>: the tangent, not normalised.</summary>
-    public Vector3D Tangent(double u) => _curve.EvalD1(u).D1;
+    /// <summary>The first derivative at <paramref name="parameter"/>: the tangent, not normalised.</summary>
+    public Vector3D Tangent(double parameter) => _curve.EvalD1(parameter).D1;
 
-    /// <summary>The derivative of order <paramref name="n"/> (1 or more) at <paramref name="u"/>.</summary>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="n"/> is less than 1.</exception>
-    public Vector3D DerivativeN(double u, int n)
+    /// <summary>The derivative of order <paramref name="order"/> (1 or more) at <paramref name="parameter"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="order"/> is less than 1.</exception>
+    public Vector3D Derivative(double parameter, int order)
     {
-        KernelArgumentOutOfRangeException.ThrowIfLessThan(n, 1);
-        return _curve.EvalDN(u, n);
+        KernelArgumentOutOfRangeException.ThrowIfLessThan(order, 1);
+        return _curve.EvalDN(parameter, order);
     }
 
     /// <summary>The length of the edge's curve over its range (OCCT's <c>GCPnts_AbscissaPoint::Length</c>).</summary>
     public double Length => CurveMeasures.Length(_curve);
 
-    /// <summary>The length of the curve between two parameters: never negative, whichever of <paramref name="u1"/> and
-    /// <paramref name="u2"/> comes first.</summary>
-    public double LengthBetween(double u1, double u2) => CurveMeasures.Length(_curve, u1, u2);
+    /// <summary>The length of the curve between two parameters: never negative, whichever of <paramref name="start"/> and
+    /// <paramref name="end"/> comes first.</summary>
+    public double LengthBetween(double start, double end) => CurveMeasures.Length(_curve, start, end);
 
     /// <summary>
     /// The parameter <paramref name="length"/> along the curve from the parameter <paramref name="from"/> (backwards for a
@@ -119,17 +119,17 @@ public sealed class EdgeCurve
     public ImmutableArray<double> Discretize(double deflection) => CurveMeasures.Discretize(_curve, deflection);
 
     /// <summary>
-    /// How smoothly this edge meets <paramref name="other"/> where this one's parameter <paramref name="u"/> and the
+    /// How smoothly this edge meets <paramref name="other"/> where this one's parameter <paramref name="parameter"/> and the
     /// other's <paramref name="otherU"/> meet, within the tolerances (OCCT's <c>BRepLProp::Continuity</c>): C0, G1, C1, G2 or C2.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="other"/> is null.</exception>
-    public Continuity ContinuityWith(EdgeCurve other, double u, double otherU, double linearTolerance = Tolerances.Confusion,
+    public Continuity ContinuityWith(EdgeCurve other, double parameter, double otherU, double linearTolerance = Tolerances.Linear,
                                      double angularTolerance = Tolerances.Angular)
     {
         KernelArgumentNullException.ThrowIfNull(other);
         try
         {
-            return Engine.Topology.Properties.BRepLProp.Continuity(_curve, other._curve, u, otherU, linearTolerance, angularTolerance);
+            return Engine.Topology.Properties.BRepLProp.Continuity(_curve, other._curve, parameter, otherU, linearTolerance, angularTolerance);
         }
         catch (FailureException failure)
         {
@@ -232,30 +232,30 @@ public sealed class WireCurve
     /// <summary>The continuity: that of its first edge (OCCT's).</summary>
     public Continuity Continuity => _curve.Continuity();
 
-    /// <summary>The point at <paramref name="u"/>.</summary>
-    public Point3D Evaluate(double u) => _curve.EvalD0(u);
+    /// <summary>The point at <paramref name="parameter"/>.</summary>
+    public Point3D Evaluate(double parameter) => _curve.EvalD0(parameter);
 
-    /// <summary>The point and derivatives up to <paramref name="order"/> (0 to 3) at <paramref name="u"/>.</summary>
+    /// <summary>The point and derivatives up to <paramref name="order"/> (0 to 3) at <paramref name="parameter"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="order"/> is outside 0 to 3.</exception>
-    public CurveDerivatives Derivatives(double u, int order)
+    public CurveDerivatives Derivatives(double parameter, int order)
     {
         switch (order)
         {
             case 0:
-                return new CurveDerivatives(0, _curve.EvalD0(u));
+                return new CurveDerivatives(0, _curve.EvalD0(parameter));
             case 1:
             {
-                Curve3D.ResD1 r = _curve.EvalD1(u);
+                Curve3D.ResD1 r = _curve.EvalD1(parameter);
                 return new CurveDerivatives(1, r.Point, r.D1);
             }
             case 2:
             {
-                Curve3D.ResD2 r = _curve.EvalD2(u);
+                Curve3D.ResD2 r = _curve.EvalD2(parameter);
                 return new CurveDerivatives(2, r.Point, r.D1, r.D2);
             }
             case 3:
             {
-                Curve3D.ResD3 r = _curve.EvalD3(u);
+                Curve3D.ResD3 r = _curve.EvalD3(parameter);
                 return new CurveDerivatives(3, r.Point, r.D1, r.D2, r.D3);
             }
             default:
@@ -263,20 +263,20 @@ public sealed class WireCurve
         }
     }
 
-    /// <summary>The derivative of order <paramref name="n"/> (1 or more) at <paramref name="u"/>.</summary>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="n"/> is less than 1.</exception>
-    public Vector3D DerivativeN(double u, int n)
+    /// <summary>The derivative of order <paramref name="order"/> (1 or more) at <paramref name="parameter"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="order"/> is less than 1.</exception>
+    public Vector3D Derivative(double parameter, int order)
     {
-        KernelArgumentOutOfRangeException.ThrowIfLessThan(n, 1);
-        return _curve.EvalDN(u, n);
+        KernelArgumentOutOfRangeException.ThrowIfLessThan(order, 1);
+        return _curve.EvalDN(parameter, order);
     }
 
     /// <summary>The length of the wire's curve (OCCT's <c>GCPnts_AbscissaPoint::Length</c>).</summary>
     public double Length => CurveMeasures.Length(_curve);
 
-    /// <summary>The length of the curve between two parameters: never negative, whichever of <paramref name="u1"/> and
-    /// <paramref name="u2"/> comes first.</summary>
-    public double LengthBetween(double u1, double u2) => CurveMeasures.Length(_curve, u1, u2);
+    /// <summary>The length of the curve between two parameters: never negative, whichever of <paramref name="start"/> and
+    /// <paramref name="end"/> comes first.</summary>
+    public double LengthBetween(double start, double end) => CurveMeasures.Length(_curve, start, end);
 
     /// <summary>
     /// The parameter <paramref name="length"/> along the curve from the parameter <paramref name="from"/> (backwards for a
@@ -513,16 +513,16 @@ internal static class CurveMeasures
 
 /// <summary>A surface's curvature at a point (<see cref="FaceSurface.TryGetCurvature"/>): its principal curvatures and the
 /// normal they are measured towards.</summary>
-/// <param name="Min">The smaller principal curvature: negative where the surface bends away from <paramref name="Normal"/>.</param>
-/// <param name="Max">The larger principal curvature.</param>
+/// <param name="Minimum">The smaller principal curvature: negative where the surface bends away from <paramref name="Normal"/>.</param>
+/// <param name="Maximum">The larger principal curvature.</param>
 /// <param name="Normal">The surface's normal there (the surface's, not the face's orientation).</param>
-public readonly record struct SurfaceCurvature(double Min, double Max, Direction3D Normal)
+public readonly record struct SurfaceCurvature(double Minimum, double Maximum, Direction3D Normal)
 {
     /// <summary>The mean curvature: the principal curvatures' average.</summary>
-    public double Mean => (Min + Max) / 2;
+    public double Mean => (Minimum + Maximum) / 2;
 
     /// <summary>The Gaussian curvature: the principal curvatures' product.</summary>
-    public double Gaussian => Min * Max;
+    public double Gaussian => Minimum * Maximum;
 }
 
 /// <summary>
@@ -593,8 +593,8 @@ public sealed class FaceSurface
     public Direction3D Normal(double u, double v)
     {
         Surface.ResD1 r = _surface.EvalD1(u, v);
-        Vector3D normal = r.D1U.Crossed(r.D1V);
-        if (normal.Magnitude <= Tolerances.Confusion * Tolerances.Confusion)
+        Vector3D normal = r.D1U.Cross(r.D1V);
+        if (normal.Magnitude <= Tolerances.Linear * Tolerances.Linear)
         {
             throw new KernelArgumentException($"The normal is undefined at ({u}, {v}): the surface is singular there.");
         }
@@ -646,7 +646,7 @@ public sealed class FaceSurface
     /// <summary>The partial derivative <paramref name="uOrder"/> times in u and <paramref name="vOrder"/> times in v (at least one
     /// in all) at (<paramref name="u"/>, <paramref name="v"/>), ignoring the face's orientation.</summary>
     /// <exception cref="ArgumentOutOfRangeException">An order is negative, or both are zero.</exception>
-    public Vector3D DerivativeN(double u, double v, int uOrder, int vOrder)
+    public Vector3D Derivative(double u, double v, int uOrder, int vOrder)
     {
         KernelArgumentOutOfRangeException.ThrowIfNegative(uOrder);
         KernelArgumentOutOfRangeException.ThrowIfNegative(vOrder);

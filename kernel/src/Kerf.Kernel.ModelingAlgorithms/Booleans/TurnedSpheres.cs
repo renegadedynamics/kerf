@@ -123,7 +123,7 @@ internal static class TurnedSpheres
         {
             foreach (Face face in Spheres(shape))
             {
-                for (var edges = new Explorer(face, ShapeType.Edge); edges.More(); edges.Next())
+                for (var edges = new Explorer(face, ShapeKind.Edge); edges.More(); edges.Next())
                 {
                     if (Tool.Degenerated(ShapeCasts.Edge(edges.Current())))
                     {
@@ -138,7 +138,7 @@ internal static class TurnedSpheres
     // A solid remade: valid, with the same volume, which a face bounded on the wrong side of its edges wouldn't have
     private static bool SameSolid(Shape before, Shape after)
     {
-        if (after.IsNull || Validity.Problem(after, "The turned input") is not null)
+        if (after.IsDefault || Validity.Problem(after, "The turned input") is not null)
         {
             return false;
         }
@@ -148,7 +148,7 @@ internal static class TurnedSpheres
 
     private static double LargestTolerance(IEnumerable<Shape> shapes)
     {
-        double largest = Tolerances.Confusion;
+        double largest = Tolerances.Linear;
         foreach (Shape shape in shapes)
         {
             largest = Math.Max(largest, Validity.LargestTolerance(shape));
@@ -175,28 +175,28 @@ internal static class TurnedSpheres
             var seen = new HashSet<Shape>(ShapeHasher.Instance);
             foreach (Shape shape in shapes)
             {
-                for (var faces = new Explorer(shape, ShapeType.Face); faces.More(); faces.Next())
+                for (var faces = new Explorer(shape, ShapeKind.Face); faces.More(); faces.Next())
                 {
                     builder.Add(compound, faces.Current());
                     if (seen.Add(faces.Current()))
                     {
                         Face face = ShapeCasts.Face(faces.Current());
-                        _faces.Add((face, faces.Current().BoundingBox()));
+                        _faces.Add((face, faces.Current().Bounds(optimal: false)));
                         if (Tool.Surface(face) is SphericalSurface sphere)
                         {
-                            _spheres.Add((face, sphere.Location, sphere.Radius));
+                            _spheres.Add((face, sphere.Origin, sphere.Radius));
                         }
                     }
                 }
-                for (var edges = new Explorer(shape, ShapeType.Edge); edges.More(); edges.Next())
+                for (var edges = new Explorer(shape, ShapeKind.Edge); edges.More(); edges.Next())
                 {
                     Edge edge = ShapeCasts.Edge(edges.Current());
                     if (seen.Add(edge) && !Tool.Degenerated(edge))
                     {
-                        _edges.Add((edge, edges.Current().BoundingBox()));
+                        _edges.Add((edge, edges.Current().Bounds(optimal: false)));
                     }
                 }
-                for (var vertices = new Explorer(shape, ShapeType.Vertex); vertices.More(); vertices.Next())
+                for (var vertices = new Explorer(shape, ShapeKind.Vertex); vertices.More(); vertices.Next())
                 {
                     if (seen.Add(vertices.Current()))
                     {
@@ -249,9 +249,9 @@ internal static class TurnedSpheres
         // How far a point is outside a box, 0 inside it
         private static double Outside(BoundingBox box, in Point3D point)
         {
-            double dx = Math.Max(0, Math.Max(box.Min.X - point.X, point.X - box.Max.X));
-            double dy = Math.Max(0, Math.Max(box.Min.Y - point.Y, point.Y - box.Max.Y));
-            double dz = Math.Max(0, Math.Max(box.Min.Z - point.Z, point.Z - box.Max.Z));
+            double dx = Math.Max(0, Math.Max(box.Minimum.X - point.X, point.X - box.Maximum.X));
+            double dy = Math.Max(0, Math.Max(box.Minimum.Y - point.Y, point.Y - box.Maximum.Y));
+            double dz = Math.Max(0, Math.Max(box.Minimum.Z - point.Z, point.Z - box.Maximum.Z));
             return Math.Sqrt(dx * dx + dy * dy + dz * dz);
         }
 
@@ -300,7 +300,7 @@ internal static class TurnedSpheres
     private static IEnumerable<Face> Spheres(Shape input)
     {
         var seen = new HashSet<Shape>(ShapeHasher.Instance);
-        for (var faces = new Explorer(input, ShapeType.Face); faces.More(); faces.Next())
+        for (var faces = new Explorer(input, ShapeKind.Face); faces.More(); faces.Next())
         {
             Face face = ShapeCasts.Face(faces.Current().Oriented(Orientation.Forward));
             if (seen.Add(face) && Tool.Surface(face) is SphericalSurface)
@@ -316,12 +316,12 @@ internal static class TurnedSpheres
         vertices = [];
         poles = [];
         var times = new Dictionary<Shape, int>(ShapeHasher.Instance);
-        for (var all = new Explorer(face, ShapeType.Edge); all.More(); all.Next())
+        for (var all = new Explorer(face, ShapeKind.Edge); all.More(); all.Next())
         {
             times[all.Current()] = times.GetValueOrDefault(all.Current()) + 1;
         }
         var uses = new List<Edge>();
-        for (var wires = new Explorer(face, ShapeType.Wire); wires.More(); wires.Next())
+        for (var wires = new Explorer(face, ShapeKind.Wire); wires.More(); wires.Next())
         {
             for (var edges = new Iterator(wires.Current()); edges.More(); edges.Next())
             {
@@ -384,12 +384,12 @@ internal static class TurnedSpheres
         // against its copy moved 1e-3, fused with a cap cut from the first, carried a face on the first's sphere far from the
         // crossing, and wasn't turned, 9% short (review 2 of the lane). A part fused with itself filleted (Too Tall Toby's light cap, a revolved crown on a sphere whose pole lies on its cut plane) claims
         // the one inside the other, rightly, and was made again turned, its edges 42 for 44 (decision 2820)
-        if (others.OnSameSphere(sphere.Location, sphere.Radius, tolerance + Tool.Tolerance(face), near))
+        if (others.OnSameSphere(sphere.Origin, sphere.Radius, tolerance + Tool.Tolerance(face), near))
         {
             return false;
         }
 
-        Point3D centre = sphere.Location;
+        Point3D centre = sphere.Origin;
         double radius = sphere.Radius;
         var context = new IntersectionContext();
         var boundary = new Others([EdgesOf(uses)]);
@@ -410,7 +410,7 @@ internal static class TurnedSpheres
                     clear = false;
                     break;
                 }
-                if (context.IsValidPointForFace(pole, face, Math.Max(1e-6 * radius, Tolerances.Confusion)))
+                if (context.IsValidPointForFace(pole, face, Math.Max(1e-6 * radius, Tolerances.Linear)))
                 {
                     worst = Math.Min(worst, others.Distance(pole));
                 }
@@ -445,7 +445,7 @@ internal static class TurnedSpheres
     {
         var builder = new BrepBuilder();
         var vertex = new Vertex();
-        builder.MakeVertex(ref vertex, centre, Tolerances.Confusion);
+        builder.MakeVertex(ref vertex, centre, Tolerances.Linear);
         var distance = new DistanceShapeShape(vertex, others);
         if (distance.IsDone && distance.SolutionCount > 0)
         {
@@ -510,7 +510,7 @@ internal static class TurnedSpheres
                                IntersectionContext context, ReShape reshape)
     {
         const double turn = 2 * Math.PI;
-        Point3D centre = sphere.Location;
+        Point3D centre = sphere.Origin;
         double radius = sphere.Radius;
         double tolerance = Tool.Tolerance(face);
         var builder = new BrepBuilder();
@@ -522,8 +522,8 @@ internal static class TurnedSpheres
 
         // The seam: at the middle of the widest run of azimuth where no vertex lies and no edge turns back, of the runs tried the one
         // whose seam inside the face keeps furthest from the other inputs
-        Direction3D x0 = Math.Abs(axis.X) < 0.9 ? axis.Crossed(Direction3D.UnitX) : axis.Crossed(Direction3D.UnitY);
-        Direction3D y0 = axis.Crossed(x0);
+        Direction3D x0 = Math.Abs(axis.X) < 0.9 ? axis.Cross(Direction3D.UnitX) : axis.Cross(Direction3D.UnitY);
+        Direction3D y0 = axis.Cross(x0);
         var marks = new List<double>();
         foreach (Vertex vertex in vertices)
         {
@@ -589,7 +589,7 @@ internal static class TurnedSpheres
                 {
                     double v = -Math.PI / 2 + Math.PI * i / 8;
                     Point3D on = OnSeam(centre, radius, xs, axis, v);
-                    if (context.IsValidPointForFace(on, face, Math.Max(1e-6 * radius, Tolerances.Confusion)))
+                    if (context.IsValidPointForFace(on, face, Math.Max(1e-6 * radius, Tolerances.Linear)))
                     {
                         nearest = Math.Min(nearest, others.Distance(on));
                     }
@@ -601,11 +601,11 @@ internal static class TurnedSpheres
             }
         }
         Direction3D xAxis = Turned(x0, y0, azimuth);
-        Direction3D yAxis = axis.Crossed(xAxis);
+        Direction3D yAxis = axis.Cross(xAxis);
 
         // The surface turned, as direct or indirect as it was, so that the face's edges keep the side of it they bound
         var position = new CoordinateSystem(centre, axis, xAxis);
-        if (!sphere.Position.IsDirect)
+        if (!sphere.CoordinateSystem.IsRightHanded)
         {
             position = position.YReversed();
         }
@@ -728,7 +728,7 @@ internal static class TurnedSpheres
                 return false; // two crossings in one place, or one at a pole
             }
         }
-        double classifyTolerance = Math.Max(1e-6 * radius, Tolerances.Confusion);
+        double classifyTolerance = Math.Max(1e-6 * radius, Tolerances.Linear);
         var used = new List<(Edge Use, Point2D Start, Point2D End)>();
         foreach (Edge use in uses)
         {
@@ -835,13 +835,13 @@ internal static class TurnedSpheres
         var kept = new HashSet<Shape>(ShapeHasher.Instance);
         foreach (Edge use in uses)
         {
-            for (var ends = new Explorer(use, ShapeType.Vertex); ends.More(); ends.Next())
+            for (var ends = new Explorer(use, ShapeKind.Vertex); ends.More(); ends.Next())
             {
                 kept.Add(ends.Current());
             }
         }
         var gone = new HashSet<Shape>(ShapeHasher.Instance);
-        for (var edges = new Explorer(face, ShapeType.Edge); edges.More(); edges.Next())
+        for (var edges = new Explorer(face, ShapeKind.Edge); edges.More(); edges.Next())
         {
             Edge edge = ShapeCasts.Edge(edges.Current());
             if (uses.Any(u => u.IsSame(edge)) || !gone.Add(edge))
@@ -849,7 +849,7 @@ internal static class TurnedSpheres
                 continue;
             }
             reshape.Remove(edge.Oriented(Orientation.Forward));
-            for (var ends = new Explorer(edge, ShapeType.Vertex); ends.More(); ends.Next())
+            for (var ends = new Explorer(edge, ShapeKind.Vertex); ends.More(); ends.Next())
             {
                 if (!kept.Contains(ends.Current()) && gone.Add(ends.Current()))
                 {
@@ -866,11 +866,11 @@ internal static class TurnedSpheres
     private static Curve2D? OnSphere(Curve3D curve, double from, double to, SphericalSurface sphere, double tolerance)
     {
         const double turn = 2 * Math.PI;
-        CoordinateSystem position = sphere.Position;
-        Point3D centre = position.Location;
+        CoordinateSystem position = sphere.CoordinateSystem;
+        Point3D centre = position.Origin;
         Vector3D x = new(position.XDirection.X, position.XDirection.Y, position.XDirection.Z);
         Vector3D y = new(position.YDirection.X, position.YDirection.Y, position.YDirection.Z);
-        Vector3D z = new(position.Direction.X, position.Direction.Y, position.Direction.Z);
+        Vector3D z = new(position.ZDirection.X, position.ZDirection.Y, position.ZDirection.Z);
         (Point2D Point, Vector2D Tangent) At(double t, double previousU)
         {
             curve.D1(t, out Point3D at, out Vector3D d1);

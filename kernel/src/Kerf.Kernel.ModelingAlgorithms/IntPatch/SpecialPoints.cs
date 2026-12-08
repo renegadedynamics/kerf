@@ -378,7 +378,7 @@ internal static class SpecialPoints
         isIsoChoosen = false;
 
         // A plane tangent to 2nd (intersected) surface. Its normal.
-        Xyz tgPlaneZ = dUofPSurf.Crossed(dVofPSurf).XYZ();
+        Xyz tgPlaneZ = dUofPSurf.Cross(dVofPSurf).XYZ();
         double sqModTg = tgPlaneZ.SquareModulus();
         if (sqModTg < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {
@@ -418,7 +418,7 @@ internal static class SpecialPoints
             {
                 // Vector {cos(a), sin(a)}
                 Vector2D vecCS = new(tgILine[idx].X(), tgILine[idx].Y());
-                double sqMod = vecCS.SquareMagnitude;
+                double sqMod = vecCS.MagnitudeSquared;
                 if (sqMod < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                 {
                     isIsoChoosen = true;
@@ -572,7 +572,7 @@ internal static class SpecialPoints
         else if (qSurf.GetType() == SurfaceKind.Cone)
         {
             Cone3D co = qSurf.Cone();
-            double radius = co.RefRadius;
+            double radius = co.ReferenceRadius;
             double semiAngle = co.SemiAngle;
             vquad = -radius / Math.Sin(semiAngle);
         }
@@ -583,7 +583,7 @@ internal static class SpecialPoints
 
         qSurf.D0(uquad, vquad, out Point3D pQuad);
         double tol = vertex.Tolerance();
-        if (isReqRefCheck && (pQuad.SquareDistanceTo(vertex.Value()) >= tol * tol))
+        if (isReqRefCheck && (pQuad.DistanceSquaredTo(vertex.Value()) >= tol * tol))
         {
             return false;
         }
@@ -616,8 +616,8 @@ internal static class SpecialPoints
 
         // Transforms parametric surface in coordinate-system of the quadric
         Transform3D tr = new();
-        tr = tr.WithTransformation((qSurf.GetType() == SurfaceKind.Sphere) ? qSurf.Sphere().Position
-                                                                      : qSurf.Cone().Position);
+        tr = tr.WithChangeOfCoordinates((qSurf.GetType() == SurfaceKind.Sphere) ? qSurf.Sphere().CoordinateSystem
+                                                                      : qSurf.Cone().CoordinateSystem);
 
         // Derivatives of transformed thePSurf
         vecDu = vecDu.Transformed(tr);
@@ -717,7 +717,7 @@ internal static class SpecialPoints
             pSurf.D1(u0, v0, out _, out Vector3D vecDu, out Vector3D vecDv);
 
             // Transforms parametric surface in coordinate-system of the quadric
-            Transform3D tr = new Transform3D().WithTransformation(qSurf.Cone().Position);
+            Transform3D tr = new Transform3D().WithChangeOfCoordinates(qSurf.Cone().CoordinateSystem);
 
             // Derivatives of transformed thePSurf
             vecDu = vecDu.Transformed(tr);

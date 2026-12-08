@@ -247,54 +247,54 @@ internal class Utils
     /// &lt;shape&gt; is a Compound, iterates on its items. If all are of the same type, returns this type. Else,
     /// returns COMPOUND. If it is empty, returns SHAPE For a Null Shape, returns SHAPE
     /// </summary>
-    public ShapeType ShapeType(Shape shape, bool compound)
+    public ShapeKind ShapeType(Shape shape, bool compound)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
-            return global::Kerf.Topology.ShapeType.Shape;
+            return global::Kerf.Topology.ShapeKind.Shape;
         }
-        ShapeType res = shape.Type;
-        if (!compound || res != global::Kerf.Topology.ShapeType.Compound)
+        ShapeKind res = shape.Type;
+        if (!compound || res != global::Kerf.Topology.ShapeKind.Compound)
         {
             return res;
         }
-        res = global::Kerf.Topology.ShapeType.Shape;
+        res = global::Kerf.Topology.ShapeKind.Shape;
         for (Iterator iter = new Iterator(shape); iter.More(); iter.Next())
         {
             Shape sh = iter.Value();
-            if (sh.IsNull)
+            if (sh.IsDefault)
             {
                 continue;
             }
-            ShapeType typ = sh.Type;
-            if (typ == global::Kerf.Topology.ShapeType.Compound)
+            ShapeKind typ = sh.Type;
+            if (typ == global::Kerf.Topology.ShapeKind.Compound)
             {
                 typ = ShapeType(sh, compound);
             }
-            if (res == global::Kerf.Topology.ShapeType.Shape)
+            if (res == global::Kerf.Topology.ShapeKind.Shape)
             {
                 res = typ;
                 //   Equality: OK;  Pseudo-Equality: EDGE/WIRE or FACE/SHELL
             }
-            else if (res == global::Kerf.Topology.ShapeType.Edge && typ == global::Kerf.Topology.ShapeType.Wire)
+            else if (res == global::Kerf.Topology.ShapeKind.Edge && typ == global::Kerf.Topology.ShapeKind.Wire)
             {
                 res = typ;
             }
-            else if (res == global::Kerf.Topology.ShapeType.Wire && typ == global::Kerf.Topology.ShapeType.Edge)
+            else if (res == global::Kerf.Topology.ShapeKind.Wire && typ == global::Kerf.Topology.ShapeKind.Edge)
             {
                 continue;
             }
-            else if (res == global::Kerf.Topology.ShapeType.Face && typ == global::Kerf.Topology.ShapeType.Shell)
+            else if (res == global::Kerf.Topology.ShapeKind.Face && typ == global::Kerf.Topology.ShapeKind.Shell)
             {
                 res = typ;
             }
-            else if (res == global::Kerf.Topology.ShapeType.Shell && typ == global::Kerf.Topology.ShapeType.Face)
+            else if (res == global::Kerf.Topology.ShapeKind.Shell && typ == global::Kerf.Topology.ShapeKind.Face)
             {
                 continue;
             }
             else if (res != typ)
             {
-                return global::Kerf.Topology.ShapeType.Compound;
+                return global::Kerf.Topology.ShapeKind.Compound;
             }
         }
         return res;
@@ -307,18 +307,18 @@ internal class Utils
     /// makes shells) If &lt;compound&gt; is True, gathers items in compounds which correspond to starting
     /// COMPOUND,SOLID or SHELL containers, or items directly contained in a Compound
     /// </summary>
-    public Shape SortedCompound(Shape shape, ShapeType type, bool explore, bool compound)
+    public Shape SortedCompound(Shape shape, ShapeKind type, bool explore, bool compound)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return shape;
         }
-        ShapeType typ = shape.Type;
+        ShapeKind typ = shape.Type;
         Shape sh = default, sh0;
         int nb = 0;
 
         //  Compound: we take it, either as is, or its content
-        if (typ == global::Kerf.Topology.ShapeType.Compound || typ == global::Kerf.Topology.ShapeType.CompSolid)
+        if (typ == global::Kerf.Topology.ShapeKind.Compound || typ == global::Kerf.Topology.ShapeKind.CompositeSolid)
         {
             Compound c = new Compound();
             BrepBuilder b = new BrepBuilder();
@@ -326,13 +326,13 @@ internal class Utils
             for (Iterator it = new Iterator(shape); it.More(); it.Next())
             {
                 sh0 = SortedCompound(it.Value(), type, explore, compound);
-                if (sh0.IsNull)
+                if (sh0.IsDefault)
                 {
                     continue;
                 }
                 sh = sh0;
                 typ = sh.Type;
-                if (typ == global::Kerf.Topology.ShapeType.Compound && !compound)
+                if (typ == global::Kerf.Topology.ShapeKind.Compound && !compound)
                 {
                     for (Iterator it2 = new Iterator(sh); it2.More(); it2.Next())
                     {
@@ -363,7 +363,7 @@ internal class Utils
         {
             return shape;
         }
-        if (typ == global::Kerf.Topology.ShapeType.Edge && type == global::Kerf.Topology.ShapeType.Wire)
+        if (typ == global::Kerf.Topology.ShapeKind.Edge && type == global::Kerf.Topology.ShapeKind.Wire)
         {
             BrepBuilder b = new BrepBuilder();
             Wire w = new Wire();
@@ -371,7 +371,7 @@ internal class Utils
             b.Add(w, shape); // ne passe pas ! : TopoDS::Edge(shape)
             return w;
         }
-        if (typ == global::Kerf.Topology.ShapeType.Face && type == global::Kerf.Topology.ShapeType.Shell)
+        if (typ == global::Kerf.Topology.ShapeKind.Face && type == global::Kerf.Topology.ShapeKind.Shell)
         {
             BrepBuilder b = new BrepBuilder();
             Shell s = new Shell();
@@ -390,7 +390,7 @@ internal class Utils
 
         //  Ici, on doit explorer
         //  SOLID + mode COMPOUND : reconduire les SHELLs
-        if (typ == global::Kerf.Topology.ShapeType.Solid && compound)
+        if (typ == global::Kerf.Topology.ShapeKind.Solid && compound)
         {
             Compound c = new Compound();
             BrepBuilder b = new BrepBuilder();
@@ -398,7 +398,7 @@ internal class Utils
             for (Iterator it = new Iterator(shape); it.More(); it.Next())
             {
                 sh0 = SortedCompound(it.Value(), type, explore, compound);
-                if (sh0.IsNull)
+                if (sh0.IsDefault)
                 {
                     continue;
                 }

@@ -151,7 +151,7 @@ internal class MeshCinert : Properties
             }
             else
             {
-                Transform3D tr = loc.Transformation;
+                Transform3D tr = loc.Transform;
                 for (i = 1; i <= nodes.Length(); ++i)
                 {
                     thePolyg.SetValue(i, nodes.Value(i).Transformed(tr));
@@ -178,7 +178,7 @@ internal class MeshCinert : Properties
             }
             else
             {
-                Transform3D tr = loc.Transformation;
+                Transform3D tr = loc.Transform;
                 for (i = 1; i <= nbNodes; ++i)
                 {
                     thePolyg.SetValue(i, tri!.Node(nodeInds[i]).Transformed(tr));
@@ -207,7 +207,7 @@ internal class MeshCinert : Properties
             }
             else
             {
-                Transform3D tr = loc.Transformation;
+                Transform3D tr = loc.Transform;
                 for (i = 1; i <= nbNodes; ++i)
                 {
                     Point2D p2d = nodes2D[i];

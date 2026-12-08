@@ -157,7 +157,7 @@ internal class ShellFixer : RootFixer
 
         Shape aNewsh = context.InternalApply(newsh);
         var          sas   = new ShellAnalysis();
-        for (var shellExp = new Explorer(aNewsh, global::Kerf.Topology.ShapeType.Shell); shellExp.More(); shellExp.Next())
+        for (var shellExp = new Explorer(aNewsh, global::Kerf.Topology.ShapeKind.Shell); shellExp.More(); shellExp.Next())
         {
             Shell curShell = ShapeCasts.Shell(shellExp.Current());
             if (curShell.ClosedFlag)
@@ -188,9 +188,9 @@ internal class ShellFixer : RootFixer
 
     private static bool GetFreeEdges(in Shape aShape, HashSet<Shape> mapEdges)
     {
-        for (var expF = new Explorer(aShape, ShapeType.Face); expF.More(); expF.Next())
+        for (var expF = new Explorer(aShape, ShapeKind.Face); expF.More(); expF.Next())
         {
-            for (var expE = new Explorer(expF.Current(), ShapeType.Edge); expE.More(); expE.Next())
+            for (var expE = new Explorer(expF.Current(), ShapeKind.Edge); expE.More(); expE.Next())
             {
                 Edge edge = ShapeCasts.Edge(expE.Current());
                 if (!mapEdges.Contains(edge))
@@ -326,7 +326,7 @@ internal class ShellFixer : RootFixer
         {
             tempEdges.Clear();
             Face face = ShapeCasts.Face(lfaces.Value(lfaceIdx));
-            for (var edgeExp = new Explorer(face, ShapeType.Edge); edgeExp.More(); edgeExp.Next())
+            for (var edgeExp = new Explorer(face, ShapeKind.Edge); edgeExp.More(); edgeExp.Next())
             {
                 tempEdges.Add(ShapeCasts.Edge(edgeExp.Current()));
                 numberOfEdges++;
@@ -835,7 +835,7 @@ internal class ShellFixer : RootFixer
                         firstRev = isRev;
                         firstInd = l;
                     }
-                    for (var e = new Explorer(anewShape, ShapeType.Face); e.More(); e.Next())
+                    for (var e = new Explorer(anewShape, ShapeKind.Face); e.More(); e.Next())
                     {
                         b1.Add(shell, e.Current());
                     }
@@ -857,7 +857,7 @@ internal class ShellFixer : RootFixer
 
             dire.Clear();
             reve.Clear();
-            for (var et = new Explorer(sh, ShapeType.Face); et.More(); et.Next())
+            for (var et = new Explorer(sh, ShapeKind.Face); et.More(); et.Next())
             {
                 for (int kk = 1; kk <= lface.Length(); kk++)
                 {
@@ -1058,7 +1058,7 @@ internal class ShellFixer : RootFixer
                         {
                             isRev = (isRev == mapOtherShells.GetValue(seqCandidate.Value(k)));
                         }
-                        for (var exp = new Explorer(seqCandidate.Value(l), ShapeType.Face); exp.More(); exp.Next())
+                        for (var exp = new Explorer(seqCandidate.Value(l), ShapeKind.Face); exp.More(); exp.Next())
                         {
                             Shape face = (isRev ? exp.Current().Reversed() : exp.Current());
                             b.Add(newSh, face);
@@ -1098,7 +1098,7 @@ internal class ShellFixer : RootFixer
                     break;
                 }
 
-                for (var expF = new Explorer(addShell, ShapeType.Face); expF.More(); expF.Next())
+                for (var expF = new Explorer(addShell, ShapeKind.Face); expF.More(); expF.Next())
                 {
                     Shape face = expF.Current();
                     if (isReversed)
@@ -1127,7 +1127,7 @@ internal class ShellFixer : RootFixer
         {
             Shape shell = seqShells.Value(i);
             var          medeg  = new IndexedSet<Shape>(ShapeHasher.Instance);
-            Exploration.MapShapes(shell, ShapeType.Edge, medeg);
+            Exploration.MapShapes(shell, ShapeKind.Edge, medeg);
             foreach (Shape ae in aMapMultiConnectEdges)
             {
                 // for(TopExp_Explorer aExp(aShell,TopAbs_EDGE); aExp.More(); aExp.Next(),nbe++) {
@@ -1162,7 +1162,7 @@ internal class ShellFixer : RootFixer
             {
                 if (!mapShells.ContainsKey(alit.Value()))
                 {
-                    for (var ef = new Explorer(alit.Value(), ShapeType.Face); ef.More(); ef.Next())
+                    for (var ef = new Explorer(alit.Value(), ShapeKind.Face); ef.More(); ef.Next())
                     {
                         b.Add(newShell, ef.Current());
                     }
@@ -1184,7 +1184,7 @@ internal class ShellFixer : RootFixer
 
                     if (!mapmerge.Contains(arshell))
                     {
-                        for (var ef = new Explorer(arshell, ShapeType.Face); ef.More(); ef.Next())
+                        for (var ef = new Explorer(arshell, ShapeKind.Face); ef.More(); ef.Next())
                         {
                             b.Add(newShell, ef.Current());
                         }
@@ -1205,7 +1205,7 @@ internal class ShellFixer : RootFixer
                     }
                     if (num == 1)
                     {
-                        for (var ef = new Explorer(arshell, ShapeType.Face); ef.More(); ef.Next())
+                        for (var ef = new Explorer(arshell, ShapeKind.Face); ef.More(); ef.Next())
                         {
                             b.Add(newShell, ef.Current());
                         }
@@ -1214,7 +1214,7 @@ internal class ShellFixer : RootFixer
                     }
                     else if (!mapmerge.Contains(arshell))
                     {
-                        for (var ef = new Explorer(arshell, ShapeType.Face); ef.More(); ef.Next())
+                        for (var ef = new Explorer(arshell, ShapeKind.Face); ef.More(); ef.Next())
                         {
                             b.Add(newShell, ef.Current());
                         }
@@ -1341,7 +1341,7 @@ internal class ShellFixer : RootFixer
                 }
                 var b = new BrepBuilder();
 
-                for (var expF21 = new Explorer(openShells.Value(j), ShapeType.Face); expF21.More(); expF21.Next())
+                for (var expF21 = new Explorer(openShells.Value(j), ShapeKind.Face); expF21.More(); expF21.Next())
                 {
                     Shape face = expF21.Current();
                     if (isReversed)
@@ -1403,7 +1403,7 @@ internal class ShellFixer : RootFixer
         }
 
         var mapEdgeFaces = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(_shell, ShapeType.Edge, ShapeType.Face, mapEdgeFaces);
+        Exploration.MapShapesAndAncestors(_shell, ShapeKind.Edge, ShapeKind.Face, mapEdgeFaces);
         var  mapMultiConnectEdges = new HashSet<Shape>(ShapeHasher.Instance);
         bool isFreeBoundaries      = false;
         for (int k = 0; k < mapEdgeFaces.Count; k++)

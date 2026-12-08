@@ -414,7 +414,7 @@ internal static partial class FilletLimits
 
         // The new faces go in beside a face replaced as the shell holds it, so they're turned as it is (decision 2170)
         var held = new Dictionary<Shape, Orientation>(ShapeHasher.Instance);
-        for (var explorer = new Explorer(shape, ShapeType.Face); explorer.More(); explorer.Next())
+        for (var explorer = new Explorer(shape, ShapeKind.Face); explorer.More(); explorer.Next())
         {
             held.TryAdd(explorer.Current(), explorer.Current().Orientation);
         }
@@ -422,12 +422,12 @@ internal static partial class FilletLimits
         {
             Face face = ShapeCasts.Face(key.Oriented(Orientation.Forward));
             Face copy = (Face)face.EmptyCopied();
-            for (var wires = new Explorer(face, ShapeType.Wire); wires.More(); wires.Next())
+            for (var wires = new Explorer(face, ShapeKind.Wire); wires.More(); wires.Next())
             {
                 var wire = new Wire();
                 builder.MakeWire(ref wire);
                 var done = new HashSet<Chain>();
-                for (var edges = new Explorer(wires.Current(), ShapeType.Edge); edges.More(); edges.Next())
+                for (var edges = new Explorer(wires.Current(), ShapeKind.Edge); edges.More(); edges.Next())
                 {
                     Edge edge = ShapeCasts.Edge(edges.Current());
                     (Chain Chain, Edge Contact)? on = null;
@@ -475,7 +475,7 @@ internal static partial class FilletLimits
             }
         }
         Shape result = reshape.Apply(shape);
-        if (result.IsNull)
+        if (result.IsDefault)
         {
             return null;
         }
@@ -526,7 +526,7 @@ internal static partial class FilletLimits
         foreach (Blend blend in blends)
         {
             Chain chain = blend.Chain;
-            if (faces.FirstOrDefault(f => ReferenceEquals(Tool.Surface(f), blend.Surface)) is not { IsNull: false } face)
+            if (faces.FirstOrDefault(f => ReferenceEquals(Tool.Surface(f), blend.Surface)) is not { IsDefault: false } face)
             {
                 return false;
             }

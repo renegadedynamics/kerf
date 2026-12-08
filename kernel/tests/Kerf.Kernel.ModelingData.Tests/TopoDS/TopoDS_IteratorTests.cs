@@ -6,7 +6,7 @@ using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingData.Tests;
 
@@ -64,7 +64,7 @@ public class TopoDS_IteratorTests
         int aCount = 0;
         for (var anIt = new Iterator(aCompound); anIt.More(); anIt.Next())
         {
-            Assert.Equal(ShapeType.Vertex, anIt.Value().Type);
+            Assert.Equal(ShapeKind.Vertex, anIt.Value().Type);
             ++aCount;
         }
 
@@ -93,7 +93,7 @@ public class TopoDS_IteratorTests
         int aCount = 0;
         for (var anIt = new Iterator(aWire); anIt.More(); anIt.Next())
         {
-            Assert.Equal(ShapeType.Edge, anIt.Value().Type);
+            Assert.Equal(ShapeKind.Edge, anIt.Value().Type);
             ++aCount;
         }
 
@@ -108,7 +108,7 @@ public class TopoDS_IteratorTests
         int aCount = 0;
         for (var anIt = new Iterator(anEdge); anIt.More(); anIt.Next())
         {
-            Assert.Equal(ShapeType.Vertex, anIt.Value().Type);
+            Assert.Equal(ShapeKind.Vertex, anIt.Value().Type);
             ++aCount;
         }
 
@@ -204,14 +204,14 @@ public class TopoDS_IteratorTests
         int aShellCount = 0;
         for (var anIt = new Iterator(aBox); anIt.More(); anIt.Next())
         {
-            Assert.Equal(ShapeType.Shell, anIt.Value().Type);
+            Assert.Equal(ShapeKind.Shell, anIt.Value().Type);
             ++aShellCount;
 
             // Iterate over shell's children (should be 6 faces)
             int aFaceCount = 0;
             for (var anIt2 = new Iterator(anIt.Value()); anIt2.More(); anIt2.Next())
             {
-                Assert.Equal(ShapeType.Face, anIt2.Value().Type);
+                Assert.Equal(ShapeKind.Face, anIt2.Value().Type);
                 ++aFaceCount;
             }
 
@@ -260,7 +260,7 @@ public class TopoDS_IteratorTests
 
         anIt.Initialize(aCompound);
         Assert.True(anIt.More());
-        Assert.Equal(ShapeType.Vertex, anIt.Value().Type);
+        Assert.Equal(ShapeKind.Vertex, anIt.Value().Type);
     }
 
     [Fact]
@@ -328,7 +328,7 @@ public class TopoDS_IteratorTests
         int aOuterCount = 0;
         for (var anIt = new Iterator(aOuter); anIt.More(); anIt.Next())
         {
-            Assert.Equal(ShapeType.Compound, anIt.Value().Type);
+            Assert.Equal(ShapeKind.Compound, anIt.Value().Type);
             ++aOuterCount;
         }
 
@@ -351,7 +351,7 @@ public class TopoDS_IteratorTests
         Shape aBox = MakeBox(1.0, 1.0, 1.0);
 
         // Get first face
-        var anExp = new Explorer(aBox, ShapeType.Face);
+        var anExp = new Explorer(aBox, ShapeKind.Face);
         Assert.True(anExp.More());
         Face aFace = ShapeCasts.Face(anExp.Current());
 
@@ -359,7 +359,7 @@ public class TopoDS_IteratorTests
         int aWireCount = 0;
         for (var anIt = new Iterator(aFace); anIt.More(); anIt.Next())
         {
-            Assert.Equal(ShapeType.Wire, anIt.Value().Type);
+            Assert.Equal(ShapeKind.Wire, anIt.Value().Type);
             ++aWireCount;
         }
 
@@ -391,7 +391,7 @@ public class TopoDS_IteratorTests
         Shape aBox = MakeBox(1.0, 1.0, 1.0);
 
         // Get shell from box
-        var anExp = new Explorer(aBox, ShapeType.Shell);
+        var anExp = new Explorer(aBox, ShapeKind.Shell);
         Assert.True(anExp.More());
         Shell aShell = ShapeCasts.Shell(anExp.Current());
 
@@ -399,7 +399,7 @@ public class TopoDS_IteratorTests
         int aFaceCount = 0;
         for (var anIt = new Iterator(aShell); anIt.More(); anIt.Next())
         {
-            Assert.Equal(ShapeType.Face, anIt.Value().Type);
+            Assert.Equal(ShapeKind.Face, anIt.Value().Type);
             ++aFaceCount;
         }
 

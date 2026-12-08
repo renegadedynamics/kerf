@@ -36,7 +36,7 @@ internal sealed class MeshTool : Transient
             MeshVertex vertex1 = _structure.GetNode(constraint.FirstNode());
             MeshVertex vertex2 = _structure.GetNode(constraint.LastNode());
 
-            _constraint = _constraint.WithLocation(new Point2D(vertex1.Coord()));
+            _constraint = _constraint.WithOrigin(new Point2D(vertex1.Coord()));
             _constraint = _constraint.WithDirection(new Direction2D(new Vector2D(new Point2D(vertex1.Coord()), new Point2D(vertex2.Coord()))));
             _sign = _constraint.Direction.X > 0;
         }
@@ -45,10 +45,10 @@ internal sealed class MeshTool : Transient
         public bool IsAbove(int nodeIndex)
         {
             MeshVertex vertex = _structure.GetNode(nodeIndex);
-            Vector2D nodeVec = new(_constraint.Location, new Point2D(vertex.Coord()));
-            if (nodeVec.SquareMagnitude > Constants.Resolution())
+            Vector2D nodeVec = new(_constraint.Origin, new Point2D(vertex.Coord()));
+            if (nodeVec.MagnitudeSquared > Constants.Resolution())
             {
-                double cross = nodeVec.Crossed(new Vector2D(_constraint.Direction));
+                double cross = nodeVec.Cross(new Vector2D(_constraint.Direction));
                 if (Math.Abs(cross) > Constants.Resolution())
                 {
                     return _sign ? cross < 0.0 : cross > 0.0;

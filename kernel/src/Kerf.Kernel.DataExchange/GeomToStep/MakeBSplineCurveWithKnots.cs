@@ -28,7 +28,7 @@ internal sealed class MakeBSplineCurveWithKnots : GeometryRoot
     public MakeBSplineCurveWithKnots(BSplineCurve3D bs, in Factors localFactors)
     {
         NCollection_Array1<Point3D> p = bs.InternalPoles();
-        NCollection_HArray1<StepCartesianPoint> listpoints = new NCollection_HArray1<StepCartesianPoint>(1, bs.PoleCount);
+        NCollection_HArray1<StepCartesianPoint> listpoints = new NCollection_HArray1<StepCartesianPoint>(1, bs.ControlPointCount);
         for (int i = p.Lower(); i <= p.Upper(); i++)
         {
             MakeCartesianPoint mkPoint = new MakeCartesianPoint(p.Value(i), localFactors.LengthFactor());
@@ -51,7 +51,7 @@ internal sealed class MakeBSplineCurveWithKnots : GeometryRoot
     public MakeBSplineCurveWithKnots(BSplineCurve2D bs, in Factors localFactors)
     {
         NCollection_Array1<Point2D> p = bs.InternalPoles();
-        NCollection_HArray1<StepCartesianPoint> listpoints = new NCollection_HArray1<StepCartesianPoint>(1, bs.PoleCount);
+        NCollection_HArray1<StepCartesianPoint> listpoints = new NCollection_HArray1<StepCartesianPoint>(1, bs.ControlPointCount);
         for (int i = p.Lower(); i <= p.Upper(); i++)
         {
             MakeCartesianPoint mkPoint = new MakeCartesianPoint(p.Value(i), localFactors.LengthFactor());

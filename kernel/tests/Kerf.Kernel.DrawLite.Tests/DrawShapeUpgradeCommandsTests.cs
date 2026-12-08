@@ -36,12 +36,12 @@ public class DrawShapeUpgradeCommandsTests(ITestOutputHelper output) : ICorpusTe
         aSewing.Perform();
         Shape aShell = aSewing.SewedShape();
         var aMap = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aShell, ShapeType.Edge, ShapeType.Face, aMap);
+        Exploration.MapShapesAndAncestors(aShell, ShapeKind.Edge, ShapeKind.Face, aMap);
         theSharedEdge = aMap.Keys.Single(e => aMap.GetValue(e).Extent() == 2);
         return aShell;
     }
 
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -56,23 +56,23 @@ public class DrawShapeUpgradeCommandsTests(ITestOutputHelper output) : ICorpusTe
         i.SetShape("e", aShared);
 
         i.Eval("unifysamedom r s");
-        Assert.Equal(1, Count(i.GetShape("r"), ShapeType.Face));
-        Assert.Equal(4, Count(i.GetShape("r"), ShapeType.Edge));
+        Assert.Equal(1, Count(i.GetShape("r"), ShapeKind.Face));
+        Assert.Equal(4, Count(i.GetShape("r"), ShapeKind.Edge));
 
         i.Eval("unifysamedom r s -e");
-        Assert.Equal(1, Count(i.GetShape("r"), ShapeType.Face));
-        Assert.Equal(6, Count(i.GetShape("r"), ShapeType.Edge));
+        Assert.Equal(1, Count(i.GetShape("r"), ShapeKind.Face));
+        Assert.Equal(6, Count(i.GetShape("r"), ShapeKind.Edge));
 
         i.Eval("unifysamedom r s -f");
-        Assert.Equal(2, Count(i.GetShape("r"), ShapeType.Face));
+        Assert.Equal(2, Count(i.GetShape("r"), ShapeKind.Face));
 
         i.Eval("unifysamedom r s e");
-        Assert.Equal(2, Count(i.GetShape("r"), ShapeType.Face));
+        Assert.Equal(2, Count(i.GetShape("r"), ShapeKind.Face));
 
         i.Eval("unifysamedom r s +b +i -nosafe -t 1e-5 -a 1");
-        Assert.Equal(1, Count(i.GetShape("r"), ShapeType.Face));
+        Assert.Equal(1, Count(i.GetShape("r"), ShapeKind.Face));
 
-        Assert.Equal(2, Count(i.GetShape("s"), ShapeType.Face));
+        Assert.Equal(2, Count(i.GetShape("s"), ShapeKind.Face));
         Assert.Contains("value expected after -t", Assert.ThrowsAny<DrawException>(() => i.Eval("unifysamedom r s -t")).Reason);
         Assert.Contains("Use unifysamedom result shape", Assert.ThrowsAny<DrawException>(() => i.Eval("unifysamedom r")).Reason);
     }

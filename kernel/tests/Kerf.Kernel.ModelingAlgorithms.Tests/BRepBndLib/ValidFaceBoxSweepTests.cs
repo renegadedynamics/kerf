@@ -456,7 +456,7 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
         Surface surface = Tool.Surface(face, out Placement placed)!;
         if (!placed.IsIdentity)
         {
-            surface = (Surface)surface.Transformed(placed.Transformation);
+            surface = (Surface)surface.Transformed(placed.Transform);
         }
         double[] Empty() => [double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity];
         double[] reach = Empty(), curves = Empty(), within = Empty();
@@ -478,7 +478,7 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
             Curve3D curve = Tool.Curve(edge, out Placement curvePlaced, out double cf, out double cl)!;
             if (!curvePlaced.IsIdentity)
             {
-                curve = (Curve3D)curve.Transformed(curvePlaced.Transformation);
+                curve = (Curve3D)curve.Transformed(curvePlaced.Transform);
             }
             double tolerance = Tool.Tolerance(edge);
             Func<double, Point3D?> image = t => Value(surface, pcurve.Value(t)), along = t => curve.Value(t);
@@ -1063,8 +1063,8 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
                 // box a caller asks for says so (measurement.box-fallback, decision 2977), or is measured from a mesh and
                 // says that, with the fallback's reason (measurement.box-measured, decision 2798)
                 j.Whole.Add(key);
-                ShapeBox said = face.CheckedBoundingBox(optimal);
-                if (said.IsKnown || said.Reason?.Code != (said.Kind == ShapeBoxKind.Measured ? MeasureOperations.BoxMeasured : MeasureOperations.BoxFallback))
+                ShapeBox said = face.CheckedBounds(optimal);
+                if (said.IsKnown || said.Reason?.Code != (said.Kind == ShapeBoxKind.Measured ? MeasurementDiagnostics.BoxMeasured : MeasurementDiagnostics.BoxFallback))
                 {
                     j.Unexpected.Add($"{key}: the whole space, and CheckedBoundingBox doesn't say so");
                 }

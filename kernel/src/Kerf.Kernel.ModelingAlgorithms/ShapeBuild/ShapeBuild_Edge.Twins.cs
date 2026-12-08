@@ -16,7 +16,7 @@ internal sealed partial class BuildEdgeBuilder
     // if nothing changed), frozen. The history is the overlay's, direct.
     private static Edge InOverlay(in Edge edge, Action<Edge> operation, out History history)
     {
-        if (edge.IsNull)
+        if (edge.IsDefault)
         {
             history = new History();
             return edge;

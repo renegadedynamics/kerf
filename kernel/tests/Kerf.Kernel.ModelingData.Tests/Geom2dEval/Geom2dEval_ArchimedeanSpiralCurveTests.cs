@@ -39,7 +39,7 @@ public class Geom2dEval_ArchimedeanSpiralCurveTest
         ArchimedeanSpiralCurve2D aCurve = new(anAx2d, aA, aB);
 
         // |C(t) - O| = a + b*t
-        Point2D anO = anAx2d.Location;
+        Point2D anO = anAx2d.Origin;
         double[] aParams = [0.0, 1.0, 2.0, M_PI, 10.0];
         foreach (double aT in aParams)
         {

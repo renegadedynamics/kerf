@@ -92,7 +92,7 @@ public abstract record LoftEnd
         public ImmutableArray<Face> Faces
         {
             get;
-            init => field = value.IsDefaultOrEmpty || value.Any(f => f.IsNull)
+            init => field = value.IsDefaultOrEmpty || value.Any(f => f.IsDefault)
                 ? throw new ArgumentException("A tangent condition needs one face or more, none of them null.", nameof(value))
                 : value;
         }
@@ -121,7 +121,7 @@ public enum LoftPairing
     /// By arc length: between two joined points (vertices, connectors and seams), equal fractions of each section's length
     /// are paired. Within each face the sections' own exact curves are paired by their parameters, which for a line is its
     /// length and for a circular arc its angle; elsewhere (an ellipse, a B-spline) that strays from equal arc length:
-    /// <see cref="LoftReport.PairingDeparture"/> says how far, and past a thousandth of a face the loft warns with
+    /// <see cref="LoftReport.PairingDeviation"/> says how far, and past a thousandth of a face the loft warns with
     /// <see cref="ModelingDiagnostics.LoftPairingApproximate"/>. Connectors place points exactly where it matters.
     /// </summary>
     ArcLength,
@@ -146,13 +146,13 @@ public sealed record LoftReport
     public sealed record Connector(int Section, Point3D From, Point3D To, bool IsSeam, bool IsChosen);
 
     /// <summary>How the loft leaves its first section or arrives at its last, in degrees.</summary>
-    /// <param name="Asked">The condition asked.</param>
-    /// <param name="OffNormal">The largest angle between the loft's surface and the section's normal along the section:
+    /// <param name="Requested">The condition asked.</param>
+    /// <param name="AngleFromNormal">The largest angle between the loft's surface and the section's normal along the section:
     /// 0 where it meets the section square. NaN for a section that isn't planar.</param>
-    /// <param name="OffAsked">The largest angle from what was asked: for <see cref="LoftEnd.Normal"/> the same as
-    /// <paramref name="OffNormal"/>, for <see cref="LoftEnd.Tangent"/> between the loft's surface and the faces'; null for
+    /// <param name="AngleFromRequested">The largest angle from what was asked: for <see cref="LoftEnd.Normal"/> the same as
+    /// <paramref name="AngleFromNormal"/>, for <see cref="LoftEnd.Tangent"/> between the loft's surface and the faces'; null for
     /// <see cref="LoftEnd.Free"/>.</param>
-    public sealed record EndReport(LoftEnd Asked, double OffNormal, double? OffAsked);
+    public sealed record EndReport(LoftEnd Requested, double AngleFromNormal, double? AngleFromRequested);
 
     /// <summary>The pairing used.</summary>
     public required LoftPairing Pairing { get; init; }
@@ -177,7 +177,7 @@ public sealed record LoftReport
     /// ellipses a quarter turn apart: 0.287). Past 1e-3 the loft warns, with
     /// <see cref="ModelingDiagnostics.LoftPairingApproximate"/>.
     /// </summary>
-    public required double PairingDeparture { get; init; }
+    public required double PairingDeviation { get; init; }
 
     /// <summary>How the loft leaves its first section; null for a closed loft.</summary>
     public required EndReport? Start { get; init; }
@@ -186,7 +186,7 @@ public sealed record LoftReport
     public required EndReport? End { get; init; }
 
     /// <summary>The lateral faces round the loft, one between each pair of neighboring joined points.</summary>
-    public required int Columns { get; init; }
+    public required int LateralFaceCount { get; init; }
 }
 
 /// <summary>A controlled loft's part and its report (<see cref="Operations.ControlledLoft"/>).</summary>

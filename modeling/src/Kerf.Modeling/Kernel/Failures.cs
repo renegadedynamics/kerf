@@ -20,7 +20,7 @@ namespace Kerf.Modeling;
 /// Inside the layer a failure travels as a <see cref="ModelingException"/>, an <see cref="InvalidOperationException"/>
 /// (decision 2008), holding its diagnostics (<see cref="Failed"/>), its message the first error's, its inner exception the
 /// kernel's own. The public operations that can fail as a caller should expect
-/// (<see cref="Operations"/>, the algebra's <c>Add</c>, <c>Subtract</c> and <c>Common</c>, the importers) catch it with
+/// (<see cref="Operations"/>, the algebra's <c>Add</c>, <c>Subtract</c> and <c>Intersect</c>, the importers) catch it with
 /// <see cref="Try{T}"/> and return a failed <see cref="Result{T}"/>; the shorthands that can't return a result (the
 /// operators, the objects' constructors, the topological shapes' methods) let it escape, as reading a failed result's
 /// value would. The modelling layer's own misuse errors (build123d's ArgumentException and
@@ -96,7 +96,7 @@ internal static class Failures
     // inlines a small kernel check into the layer's code, its throw comes from the layer's frame (decision 2028)
     private static bool IsKernelArgumentError(Exception e) => Diagnostic.IsKernelArgumentError(e);
 
-    /// <summary>A refused argument's diagnostic: <c>kernel.invalid-argument</c>, with the kernel's message.</summary>
+    /// <summary>A refused argument's diagnostic: <c>kerf.invalid-argument</c>, with the kernel's message.</summary>
     private static Diagnostic ArgumentDiagnostic(ArgumentException e)
     {
         var message = e.ParamName is { } name ? e.Message.Replace($" (Parameter '{name}')", "", StringComparison.Ordinal) : e.Message;
@@ -104,7 +104,7 @@ internal static class Failures
         return Diagnostic.Error(InvalidArgument, newline < 0 ? message : message[..newline].TrimEnd());
     }
 
-    private static DiagnosticCode InvalidArgument => ModelingDiagnostics.KernelInvalidArgument;
+    private static DiagnosticCode InvalidArgument => DiagnosticCode.InvalidArgument;
 
     /// <summary>
     /// A kernel operation's value, or, if it failed, a failure with its diagnostics that says what was being done
@@ -125,7 +125,7 @@ internal static class Failures
 
     /// <summary>
     /// As <see cref="Get{T}"/>, raising the operation's warnings (<see cref="Warnings"/>) with their codes, for an
-    /// operation that returns no result of its own to carry them (a mesh's <c>meshing.deflection-exceeded</c>).
+    /// operation that returns no result of its own to carry them (a mesh's <c>mesh.deflection-exceeded</c>).
     /// </summary>
     internal static T GetWarnedWithCodes<T>(Result<T> result, Func<string> what)
     {
@@ -146,13 +146,13 @@ internal static class Failures
     /// <summary>
     /// Whether <paramref name="point"/> is inside <paramref name="shape"/>, outside it or on it; where the kernel's classifier
     /// couldn't decide (every line it tried touches a B-spline or Bézier face, kernel decision 2941), the failure
-    /// <see cref="ModelingDiagnostics.ClassificationUnknown"/>, never a guess.
+    /// <see cref="MeasurementDiagnostics.ClassificationUnknown"/>, never a guess.
     /// </summary>
     internal static Containment Classified(in Shape shape, Point3D point, double tolerance)
     {
         Containment state = shape.ClassifyPoint(point, tolerance);
         return state != Containment.Unknown ? state
-            : throw Expected(ModelingDiagnostics.ClassificationUnknown, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            : throw Expected(MeasurementDiagnostics.ClassificationUnknown, string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"Whether the point ({point.X:G9}, {point.Y:G9}, {point.Z:G9}) is inside the solid couldn't be decided: no line the classifier tried from it could be proved to cross the solid's curved faces where it does. The point may be too near a curved surface, or the shape may be invalid (a face reaching far beyond the rest, or shells that don't close)."));
     }
 
@@ -177,7 +177,7 @@ internal static class Failures
     internal static ModelingException? Foreign<T>(IEnumerable<Shape> own, IReadOnlyList<T> given, string kind, string purpose) where T : IShape
     {
         var owned = new HashSet<Shape>(own, ShapeComparer.Same);
-        Shape[] foreign = [.. given.Select(g => g.AsShape()).Where(g => g.IsNull || !owned.Contains(g))];
+        Shape[] foreign = [.. given.Select(g => g.AsShape()).Where(g => g.IsDefault || !owned.Contains(g))];
         if (foreign.Length == 0)
             return null;
         // A selection made on another copy of the part (before it was rebuilt, or moved) is the usual cause
@@ -197,7 +197,7 @@ internal static class Failures
     /// </summary>
     internal static ModelingException NoFaces(string what, IEnumerable<Shape> given, string? where = null)
     {
-        Shape[] shapes = [.. given.Where(g => !g.IsNull).SelectMany(TopoUtil.TopLevelShapes)];
+        Shape[] shapes = [.. given.Where(g => !g.IsDefault).SelectMany(TopoUtil.TopLevelShapes)];
         return Expected(ModelingDiagnostics.NoFaces,
                         $"There's nothing to {what}: {where ?? "no faces were given"}, only {Contents(shapes)}.", shapes: shapes);
     }
@@ -228,12 +228,12 @@ internal static class Failures
 
     private static string KindOf(Shape shape) => shape.Type switch
     {
-        ShapeType.Vertex => "vertex",
-        ShapeType.Edge => "edge",
-        ShapeType.Wire => "wire",
-        ShapeType.Face => "face",
-        ShapeType.Shell => "shell",
-        ShapeType.Solid => "solid",
+        ShapeKind.Vertex => "vertex",
+        ShapeKind.Edge => "edge",
+        ShapeKind.Wire => "wire",
+        ShapeKind.Face => "face",
+        ShapeKind.Shell => "shell",
+        ShapeKind.Solid => "solid",
         _ => "shape",
     };
 
@@ -241,7 +241,7 @@ internal static class Failures
 
     /// <summary>
     /// A failure the modelling layer detects from a kernel result: as <see cref="Expected(DiagnosticCode, string, ImmutableArray{Diagnostic}, Exception?, ReadOnlySpan{Shape})"/>,
-    /// or, if the kernel made something invalid, the kernel's <c>result.invalid</c> with this advice after it, carrying the shape
+    /// or, if the kernel made something invalid, the kernel's <c>kerf.invalid-result</c> with this advice after it, carrying the shape
     /// (decision 1742).
     /// </summary>
     internal static ModelingException Expected<T>(DiagnosticCode code, string message, Result<T> kernel)
@@ -254,7 +254,7 @@ internal static class Failures
     }
 
     /// <summary>
-    /// The failure for <paramref name="shape"/>, which isn't valid: <c>result.invalid</c>, saying what's wrong with what
+    /// The failure for <paramref name="shape"/>, which isn't valid: <c>kerf.invalid-result</c>, saying what's wrong with what
     /// the operation made (<paramref name="what"/>), carrying it (decision 1742).
     /// </summary>
     internal static ModelingException Invalid(Shape shape, ValidationReport report, string what, string? advice = null)
@@ -295,10 +295,10 @@ internal static class Failures
 
     private static Shape? ShapeOf<T>(T value) => value switch
     {
-        Built<Shape> built => built.Shape,
-        Built<Solid> built => built.Shape,
-        Built<Shell> built => built.Shape,
-        Built<Face> built => built.Shape,
+        ShapeWithHistory<Shape> built => built.Shape,
+        ShapeWithHistory<Solid> built => built.Shape,
+        ShapeWithHistory<Shell> built => built.Shape,
+        ShapeWithHistory<Face> built => built.Shape,
         Kerf.Features.SplitFacesResult split => split.Shape,
         Shape shape => shape,
         Solid solid => solid,
@@ -400,7 +400,7 @@ internal static class Failures
     /// Builds an object for its constructor, so that a failure met while building it is a <see cref="ModelingException"/>
     /// (decision 2008): one already said (<see cref="Failed"/>) as it is; the kernel's, said in context as
     /// <see cref="Doing{T}(Func{string}, Func{T})"/> does; the layer's own (an <see cref="ArgumentException"/> or
-    /// <see cref="InvalidOperationException"/> from deep in the topology code) as <see cref="ModelingDiagnostics.ObjectFailed"/>
+    /// <see cref="InvalidOperationException"/> from deep in the topology code) as <see cref="ModelingDiagnostics.ConstructionFailed"/>
     /// with its message. The constructor checks its arguments on their own before, and those errors stay .NET's.
     /// Cancellation still throws.
     /// </summary>
@@ -421,7 +421,7 @@ internal static class Failures
         catch (Exception e) when (e is ArgumentException or InvalidOperationException)
         {
             var message = e is ArgumentException { ParamName: { } name } ? e.Message.Replace($" (Parameter '{name}')", "", StringComparison.Ordinal) : e.Message;
-            throw Failed([Diagnostic.Error(ModelingDiagnostics.ObjectFailed, message)], e);
+            throw Failed([Diagnostic.Error(ModelingDiagnostics.ConstructionFailed, message)], e);
         }
     }
 

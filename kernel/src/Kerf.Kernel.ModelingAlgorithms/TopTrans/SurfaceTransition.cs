@@ -452,7 +452,7 @@ internal class SurfaceTransition
             dironF = dironF.Reversed();
         }
 
-        double ang = beafter.AngleWithRef(dironF, tgC);
+        double ang = beafter.SignedAngleTo(dironF, tgC);
         return ang;
     }
 

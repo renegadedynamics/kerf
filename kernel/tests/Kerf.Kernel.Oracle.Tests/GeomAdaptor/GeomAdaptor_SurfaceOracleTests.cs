@@ -135,14 +135,14 @@ public class GeomAdaptor_SurfaceOracleTests(ITestOutputHelper output)
             {
                 using N.gp_Pln aN = theN.Plane();
                 using N.gp_Ax3 aNA = aN.Position();
-                SameAx3(theO, aNA, theP.Plane().Position, theWhat + " Plane");
+                SameAx3(theO, aNA, theP.Plane().CoordinateSystem, theWhat + " Plane");
                 break;
             }
             case SurfaceKind.Cylinder:
             {
                 using N.gp_Cylinder aN = theN.Cylinder();
                 using N.gp_Ax3 aNA = aN.Position();
-                SameAx3(theO, aNA, theP.Cylinder().Position, theWhat + " Cylinder");
+                SameAx3(theO, aNA, theP.Cylinder().CoordinateSystem, theWhat + " Cylinder");
                 theO.Same(aN.Radius(), theP.Cylinder().Radius, theWhat + " Cylinder radius");
                 break;
             }
@@ -150,8 +150,8 @@ public class GeomAdaptor_SurfaceOracleTests(ITestOutputHelper output)
             {
                 using N.gp_Cone aN = theN.Cone();
                 using N.gp_Ax3 aNA = aN.Position();
-                SameAx3(theO, aNA, theP.Cone().Position, theWhat + " Cone");
-                theO.Same(aN.RefRadius(), theP.Cone().RefRadius, theWhat + " Cone radius");
+                SameAx3(theO, aNA, theP.Cone().CoordinateSystem, theWhat + " Cone");
+                theO.Same(aN.RefRadius(), theP.Cone().ReferenceRadius, theWhat + " Cone radius");
                 theO.Same(aN.SemiAngle(), theP.Cone().SemiAngle, theWhat + " Cone angle");
                 break;
             }
@@ -159,7 +159,7 @@ public class GeomAdaptor_SurfaceOracleTests(ITestOutputHelper output)
             {
                 using N.gp_Sphere aN = theN.Sphere();
                 using N.gp_Ax3 aNA = aN.Position();
-                SameAx3(theO, aNA, theP.Sphere().Position, theWhat + " Sphere");
+                SameAx3(theO, aNA, theP.Sphere().CoordinateSystem, theWhat + " Sphere");
                 theO.Same(aN.Radius(), theP.Sphere().Radius, theWhat + " Sphere radius");
                 break;
             }
@@ -167,7 +167,7 @@ public class GeomAdaptor_SurfaceOracleTests(ITestOutputHelper output)
             {
                 using N.gp_Torus aN = theN.Torus();
                 using N.gp_Ax3 aNA = aN.Position();
-                SameAx3(theO, aNA, theP.Torus().Position, theWhat + " Torus");
+                SameAx3(theO, aNA, theP.Torus().CoordinateSystem, theWhat + " Torus");
                 theO.Same(aN.MajorRadius(), theP.Torus().MajorRadius, theWhat + " Torus major");
                 theO.Same(aN.MinorRadius(), theP.Torus().MinorRadius, theWhat + " Torus minor");
                 break;
@@ -176,7 +176,7 @@ public class GeomAdaptor_SurfaceOracleTests(ITestOutputHelper output)
             {
                 using N.Geom_BezierSurface aN = theN.Bezier()!;
                 BezierSurface aP = theP.Bezier();
-                theO.Same(aN.NbUPoles(), aP.UPoleCount, theWhat + " Bezier() NbUPoles");
+                theO.Same(aN.NbUPoles(), aP.UControlPointCount, theWhat + " Bezier() NbUPoles");
                 SameSurfaceEval(theO, aN, aP, 0.3, 0.6, 2, theWhat + " Bezier()");
                 break;
             }
@@ -184,7 +184,7 @@ public class GeomAdaptor_SurfaceOracleTests(ITestOutputHelper output)
             {
                 using N.Geom_BSplineSurface aN = theN.BSpline()!;
                 BSplineSurface aP = theP.BSpline();
-                theO.Same(aN.NbUPoles(), aP.UPoleCount, theWhat + " BSpline() NbUPoles");
+                theO.Same(aN.NbUPoles(), aP.UControlPointCount, theWhat + " BSpline() NbUPoles");
                 SameSurfaceEval(theO, aN, aP, aP.UKnot(1), aP.VKnot(aP.VKnotCount), 2, theWhat + " BSpline()");
                 break;
             }

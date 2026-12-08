@@ -1,0 +1,52 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Topology;
+
+namespace Kerf.Measurement;
+
+/// <summary>The codes of measurement: distances, properties, boxes and classification: <c>measurement.*</c>, one property per code (design-rules 1, N7).</summary>
+public static class MeasurementDiagnostics
+{
+    /// <summary>
+    /// The code of an area, volume or centre that couldn't be confirmed to the precision asked for:
+    /// <c>measurement.accuracy-unconfirmed</c> (decision 2460). The message names the face and why.
+    /// </summary>
+    public static DiagnosticCode AccuracyUnconfirmed { get; } = new("measurement.accuracy-unconfirmed");
+
+    /// <summary>The code of the warning: <c>measurement.box-fallback</c>.</summary>
+    public static DiagnosticCode BoxFallback { get; } = new("measurement.box-fallback");
+
+    /// <summary>The code of a measured box's note: <c>measurement.box-measured</c>, public as the kernel's
+    /// <c>MeasurementDiagnostics.BoxMeasured</c>.</summary>
+    public static DiagnosticCode BoxMeasured { get; } = new("measurement.box-measured");
+
+    /// <summary>The code of the failure a box that isn't known gives where its size is asked: <c>measurement.box-unknown</c>,
+    /// public as the kernel's <c>MeasurementDiagnostics.BoxUnknown</c>, beside the other measurement codes.</summary>
+    public static DiagnosticCode BoxUnknown { get; } = new("measurement.box-unknown");
+
+    /// <summary>
+    /// The code of a point the solid classifier couldn't decide is inside, outside or on a solid:
+    /// <c>measurement.classification-unknown</c> (decision 2941). Every line it tried touched a B-spline or Bézier face too
+    /// closely to prove where it crosses, or proving it took more work than a point is given. <c>ClassifyPoint</c> and
+    /// <c>Classify</c> say so as <see cref="Containment.Unknown"/>; the operations that classify points (Booleans, distances,
+    /// offsets, fillets) fail with this code, and so does <c>IsOnFace</c>'s result.
+    /// </summary>
+    public static DiagnosticCode ClassificationUnknown { get; } = new("measurement.classification-unknown");
+
+    /// <summary>The code of a distance that couldn't be computed: <c>measurement.distance-failed</c>.</summary>
+    public static DiagnosticCode DistanceFailed { get; } = new("measurement.distance-failed");
+
+    /// <summary>
+    /// The code of a distance that isn't proved the least: <c>measurement.distance-unproven</c> (decision 2736), a warning
+    /// on the distance's result. The distance and its closest points are real (two points that far apart, one on each
+    /// shape), so the least distance is no greater; a face near enough to be nearer couldn't be searched to the end (its
+    /// surface's derivatives can't be bounded, an offset surface for one, or the search didn't settle within its budget),
+    /// and the least distance is at least the value <c>lower</c>. The value <c>found</c> is the distance returned. It is
+    /// also given, with <c>lower</c> 0, where a vertex of one shape within 0.001 of a solid's boundary couldn't be
+    /// classified in the solid, so the shapes may overlap (decision 2792).
+    /// </summary>
+    public static DiagnosticCode DistanceUnproven { get; } = new("measurement.distance-unproven");
+
+    /// <summary>The code: <c>measurement.length-past-end</c>.</summary>
+    public static DiagnosticCode LengthPastEnd { get; } = new("measurement.length-past-end");
+}

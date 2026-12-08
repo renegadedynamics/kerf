@@ -229,8 +229,8 @@ internal class CurAndInf2d : CurAndInf
                 continue;
             }
 
-            double leftBend = leftD1.Crossed(leftD2);
-            double rightBend = rightD1.Crossed(rightD2);
+            double leftBend = leftD1.Cross(leftD2);
+            double rightBend = rightD1.Cross(rightD2);
             if ((leftBend < 0.0 && rightBend > 0.0) || (leftBend > 0.0 && rightBend < 0.0))
             {
                 knotInflections.Add(parameter);

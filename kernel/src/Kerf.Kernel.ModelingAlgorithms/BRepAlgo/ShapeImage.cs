@@ -272,7 +272,7 @@ internal sealed class ShapeImage
     /// Removes the images of type <paramref name="t"/> that aren't sub-shapes of <paramref name="s"/>; call
     /// <see cref="Compact"/> first.
     /// </summary>
-    public void Filter(in Shape s, ShapeType t)
+    public void Filter(in Shape s, ShapeKind t)
     {
         Explorer exp = new(s, t);
         HashSet<Shape> m = new(ShapeHasher.Instance);

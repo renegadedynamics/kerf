@@ -242,8 +242,8 @@ internal static partial class SketchSolver
 
     public static Result<SketchSolution> Solve(ConstrainedSketch sketch, SketchSolveOptions options)
     {
-        var drags = options.Drag.IsDefault ? [] : options.Drag;
-        double within = options.OtherAnswerWithin;
+        var drags = options.Drags.IsDefault ? [] : options.Drags;
+        double within = options.AlternativeSolutionDistance;
         if (!double.IsFinite(within) || within < 0)
             throw new ArgumentOutOfRangeException(nameof(options), within, "OtherAnswerWithin must be finite and not negative.");
         if (drags.Length == 0)

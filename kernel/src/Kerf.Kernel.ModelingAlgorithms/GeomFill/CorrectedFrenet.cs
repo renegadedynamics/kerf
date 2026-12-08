@@ -158,25 +158,25 @@ internal class CorrectedFrenet : TrihedronLaw
             break;
 
             case Circle:
-                p = new PlaneSurface(new CoordinateSystem(theC.Circle().Position));
+                p = new PlaneSurface(new CoordinateSystem(theC.Circle().Frame));
                 break;
 
             case Ellipse:
-                p = new PlaneSurface(new CoordinateSystem(theC.Ellipse().Position));
+                p = new PlaneSurface(new CoordinateSystem(theC.Ellipse().Frame));
                 break;
 
             case Hyperbola:
-                p = new PlaneSurface(new CoordinateSystem(theC.Hyperbola().Position));
+                p = new PlaneSurface(new CoordinateSystem(theC.Hyperbola().Frame));
                 break;
 
             case Parabola:
-                p = new PlaneSurface(new CoordinateSystem(theC.Parabola().Position));
+                p = new PlaneSurface(new CoordinateSystem(theC.Parabola().Frame));
                 break;
 
             case BezierCurve:
             {
                 BezierCurve3D gc = theC.Bezier();
-                int nbp = gc.PoleCount;
+                int nbp = gc.ControlPointCount;
                 if (nbp < 2)
                 {
                     found = false;
@@ -195,7 +195,7 @@ internal class CorrectedFrenet : TrihedronLaw
             case BSplineCurve:
             {
                 BSplineCurve3D gc = theC.BSpline();
-                int nbp = gc.PoleCount;
+                int nbp = gc.ControlPointCount;
                 if (nbp < 2)
                 {
                     found = false;
@@ -471,8 +471,8 @@ internal class CorrectedFrenet : TrihedronLaw
                 }
 
                 aT += tangent;
-                cross = tangent.Crossed(normal);
-                aN = Vector3D.LinearForm(Math.Sin(angleAT), cross, 1 - Math.Cos(angleAT), tangent.Crossed(cross), normal + aN);
+                cross = tangent.Cross(normal);
+                aN = Vector3D.LinearCombination(Math.Sin(angleAT), cross, 1 - Math.Cos(angleAT), tangent.Cross(cross), normal + aN);
                 prevTangent = tangent;
                 param = currParam;
                 i++;
@@ -551,9 +551,9 @@ internal class CorrectedFrenet : TrihedronLaw
         angle = tangent.AngleTo(prevTangent);
         if (Math.Abs(angle) > global::Kerf.Engine.Foundation.Precision.Angular() && Math.Abs(angle) < M_PI - global::Kerf.Engine.Foundation.Precision.Angular())
         {
-            cross = tangent.Crossed(prevTangent).Normalized();
-            Normal_rot = normal + Math.Sin(angle) * cross.Crossed(normal)
-                         + (1 - Math.Cos(angle)) * cross.Crossed(cross.Crossed(normal));
+            cross = tangent.Cross(prevTangent).Normalized();
+            Normal_rot = normal + Math.Sin(angle) * cross.Cross(normal)
+                         + (1 - Math.Cos(angle)) * cross.Cross(cross.Cross(normal));
         }
         else
         {
@@ -562,7 +562,7 @@ internal class CorrectedFrenet : TrihedronLaw
         double angleAT = Normal_rot.AngleTo(prevNormal);
         if (angleAT > global::Kerf.Engine.Foundation.Precision.Angular() && M_PI - angleAT > global::Kerf.Engine.Foundation.Precision.Angular())
         {
-            if (Normal_rot.Crossed(prevNormal).IsOpposite(prevTangent, global::Kerf.Engine.Foundation.Precision.Angular()))
+            if (Normal_rot.Cross(prevNormal).IsOpposite(prevTangent, global::Kerf.Engine.Foundation.Precision.Angular()))
             {
                 angleAT = -angleAT;
             }
@@ -641,9 +641,9 @@ internal class CorrectedFrenet : TrihedronLaw
 
         // rotation around Tangent
         Vector3D cross;
-        cross = tangent.Crossed(normal);
-        normal = Vector3D.LinearForm(Math.Sin(angleAT), cross, (1 - Math.Cos(angleAT)), tangent.Crossed(cross), normal);
-        biNormal = tangent.Crossed(normal);
+        cross = tangent.Cross(normal);
+        normal = Vector3D.LinearCombination(Math.Sin(angleAT), cross, (1 - Math.Cos(angleAT)), tangent.Cross(cross), normal);
+        biNormal = tangent.Cross(normal);
 
         return true;
     }
@@ -667,21 +667,21 @@ internal class CorrectedFrenet : TrihedronLaw
         sina = Math.Sin(angleAT);
         cosa = Math.Cos(angleAT);
 
-        cross = tangent.Crossed(normal);
-        dcross = Vector3D.LinearForm(1, dTangent.Crossed(normal), tangent.Crossed(dNormal));
+        cross = tangent.Cross(normal);
+        dcross = Vector3D.LinearCombination(1, dTangent.Cross(normal), tangent.Cross(dNormal));
 
-        tcross = tangent.Crossed(cross);
-        dtcross = Vector3D.LinearForm(1, dTangent.Crossed(cross), tangent.Crossed(dcross));
+        tcross = tangent.Cross(cross);
+        dtcross = Vector3D.LinearCombination(1, dTangent.Cross(cross), tangent.Cross(dcross));
 
-        aux = Vector3D.LinearForm(sina, dcross, cosa * d_angleAT, cross);
-        aux = Vector3D.LinearForm(1 - cosa, dtcross, sina * d_angleAT, tcross, aux);
+        aux = Vector3D.LinearCombination(sina, dcross, cosa * d_angleAT, cross);
+        aux = Vector3D.LinearCombination(1 - cosa, dtcross, sina * d_angleAT, tcross, aux);
         dNormal += aux;
 
-        normal = Vector3D.LinearForm(sina, cross, (1 - cosa), tcross, normal);
+        normal = Vector3D.LinearCombination(sina, cross, (1 - cosa), tcross, normal);
 
-        biNormal = tangent.Crossed(normal);
+        biNormal = tangent.Cross(normal);
 
-        dBiNormal = Vector3D.LinearForm(1, dTangent.Crossed(normal), tangent.Crossed(dNormal));
+        dBiNormal = Vector3D.LinearCombination(1, dTangent.Cross(normal), tangent.Cross(dNormal));
 
         return true;
     }
@@ -705,32 +705,32 @@ internal class CorrectedFrenet : TrihedronLaw
         Vector3D cross, dcross = new(), d2cross = new(), tcross, dtcross = new(), d2tcross = new(), aux = new();
         sina = Math.Sin(angleAT);
         cosa = Math.Cos(angleAT);
-        cross = tangent.Crossed(normal);
-        dcross = Vector3D.LinearForm(1, dTangent.Crossed(normal), tangent.Crossed(dNormal));
-        d2cross = Vector3D.LinearForm(1, d2Tangent.Crossed(normal), 2, dTangent.Crossed(dNormal), tangent.Crossed(d2Normal));
+        cross = tangent.Cross(normal);
+        dcross = Vector3D.LinearCombination(1, dTangent.Cross(normal), tangent.Cross(dNormal));
+        d2cross = Vector3D.LinearCombination(1, d2Tangent.Cross(normal), 2, dTangent.Cross(dNormal), tangent.Cross(d2Normal));
 
-        tcross = tangent.Crossed(cross);
-        dtcross = Vector3D.LinearForm(1, dTangent.Crossed(cross), tangent.Crossed(dcross));
-        d2tcross = Vector3D.LinearForm(1, d2Tangent.Crossed(cross), 2, dTangent.Crossed(dcross), tangent.Crossed(d2cross));
+        tcross = tangent.Cross(cross);
+        dtcross = Vector3D.LinearCombination(1, dTangent.Cross(cross), tangent.Cross(dcross));
+        d2tcross = Vector3D.LinearCombination(1, d2Tangent.Cross(cross), 2, dTangent.Cross(dcross), tangent.Cross(d2cross));
 
-        aux = Vector3D.LinearForm(sina, d2cross, 2 * cosa * d_angleAT, dcross, cosa * d2_angleAT - sina * d_angleAT * d_angleAT,
+        aux = Vector3D.LinearCombination(sina, d2cross, 2 * cosa * d_angleAT, dcross, cosa * d2_angleAT - sina * d_angleAT * d_angleAT,
                           cross);
 
-        aux = Vector3D.LinearForm(1 - cosa, d2tcross, 2 * sina * d_angleAT, dtcross,
+        aux = Vector3D.LinearCombination(1 - cosa, d2tcross, 2 * sina * d_angleAT, dtcross,
                           cosa * d_angleAT * d_angleAT + sina * d2_angleAT, tcross, aux);
         d2Normal += aux;
 
-        aux = Vector3D.LinearForm(sina, dcross, cosa * d_angleAT, cross);
-        aux = Vector3D.LinearForm(1 - cosa, dtcross, sina * d_angleAT, tcross, aux);
+        aux = Vector3D.LinearCombination(sina, dcross, cosa * d_angleAT, cross);
+        aux = Vector3D.LinearCombination(1 - cosa, dtcross, sina * d_angleAT, tcross, aux);
         dNormal += aux;
 
-        normal = Vector3D.LinearForm(sina, cross, (1 - cosa), tcross, normal);
+        normal = Vector3D.LinearCombination(sina, cross, (1 - cosa), tcross, normal);
 
-        biNormal = tangent.Crossed(normal);
+        biNormal = tangent.Cross(normal);
 
-        dBiNormal = Vector3D.LinearForm(1, dTangent.Crossed(normal), tangent.Crossed(dNormal));
+        dBiNormal = Vector3D.LinearCombination(1, dTangent.Cross(normal), tangent.Cross(dNormal));
 
-        d2BiNormal = Vector3D.LinearForm(1, d2Tangent.Crossed(normal), 2, dTangent.Crossed(dNormal), tangent.Crossed(d2Normal));
+        d2BiNormal = Vector3D.LinearCombination(1, d2Tangent.Cross(normal), 2, dTangent.Cross(dNormal), tangent.Cross(d2Normal));
 
         return true;
     }
@@ -875,7 +875,7 @@ internal class CorrectedFrenet : TrihedronLaw
             aTangent = _at;
             aNormal = _an;
             aBiNormal = aTangent;
-            aBiNormal = aBiNormal.Crossed(aNormal);
+            aBiNormal = aBiNormal.Cross(aNormal);
         }
     }
 

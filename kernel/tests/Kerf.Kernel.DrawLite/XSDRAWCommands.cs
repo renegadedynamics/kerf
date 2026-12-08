@@ -943,7 +943,7 @@ internal static class XSDRAWCommands
                 continue;
             }
             sh = global::Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(binder);
-            if (!sh.IsNull)
+            if (!sh.IsDefault)
             {
                 nbvar++;
                 if (tout)
@@ -996,7 +996,7 @@ internal static class XSDRAWCommands
                         nbvar = 0;
                     }
                     nbvar++;
-                    if (sh.IsNull)
+                    if (sh.IsDefault)
                     {
                         sout.Append(" (no Shape recorded)").Append('\n');
                         continue;
@@ -1010,7 +1010,7 @@ internal static class XSDRAWCommands
             }
             if (binder is global::Kerf.Engine.Exchange.Framework.Transfer.SimpleBinderOfTransient trb)
             {
-                global::Kerf.Engine.Foundation.Transient? resu = trb.Result();
+                global::Kerf.Engine.Foundation.Transient? resu = (global::Kerf.Engine.Foundation.Transient?)trb.Result();
                 if (resu is null)
                 {
                     sout.Append("Entity n0 ").Append(num).Append(" : no result").Append('\n');
@@ -1022,7 +1022,7 @@ internal static class XSDRAWCommands
                 continue;
             }
 
-            if (sh.IsNull)
+            if (sh.IsDefault)
             {
                 if (!tout)
                 {
@@ -1031,7 +1031,7 @@ internal static class XSDRAWCommands
             }
         }
 
-        if (sh.IsNull)
+        if (sh.IsDefault)
         {
             sout.Append(" (No Shape)").Append('\n');
         }

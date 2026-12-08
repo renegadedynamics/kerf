@@ -306,7 +306,7 @@ internal sealed class Tool2d
                 {
                     if (edgeType == typeof(CircleCurve2D))
                     {
-                        ori = ((CircleCurve2D)curve).Location;
+                        ori = ((CircleCurve2D)curve).Origin;
                         Point2D p2 = _circuit.Connexion(indexEdge).PointOnFirst();
                         line1 = new LineCurve2D(ori, new Direction2D(p2.X - ori.X, p2.Y - ori.Y));
                     }
@@ -317,7 +317,7 @@ internal sealed class Tool2d
                 {
                     if (edgeType == typeof(CircleCurve2D))
                     {
-                        ori = ((CircleCurve2D)curve).Location;
+                        ori = ((CircleCurve2D)curve).Origin;
                         Point2D p2 = _circuit.Connexion(iNext).PointOnSecond();
                         line2 = new LineCurve2D(ori, new Direction2D(p2.X - ori.X, p2.Y - ori.Y));
                     }
@@ -1069,7 +1069,7 @@ internal sealed class Tool2d
             if (type1 == typeof(ParabolaCurve2D))
             {
                 gpParabola = ((ParabolaCurve2D)basisCurve!).Parabola;
-                focus = gpParabola.Focal;
+                focus = gpParabola.FocalLength;
                 double val1 = Math.Sqrt(limit * focus);
                 double val2 = Math.Sqrt(limit * limit);
                 param2 = (val1 <= val2 ? val1 : val2);

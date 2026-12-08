@@ -39,7 +39,7 @@ internal class ConstThroatWithPenetration : ConstThroat
         if (Math.Abs(valsol[1]) <= tol && Math.Abs(valsol[2]) <= tol && Math.Abs(valsol[3]) <= tol * tol
             && Math.Abs(valsol[4]) <= tol)
         {
-            dnplan = Vector3D.LinearForm(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
+            dnplan = Vector3D.LinearCombination(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
 
             temp1 = temp1.WithXYZ(_pts1.XYZ() - _ptgui.XYZ());
             temp2 = temp2.WithXYZ(_pts2.XYZ() - _ptgui.XYZ());
@@ -57,8 +57,8 @@ internal class ConstThroatWithPenetration : ConstThroat
             if (resol.IsDone)
             {
                 resol.Solve(secmember);
-                _tg1 = Vector3D.LinearForm(secmember[1], _d1u1, secmember[2], _d1v1);
-                _tg2 = Vector3D.LinearForm(secmember[3], _d1u2, secmember[4], _d1v2);
+                _tg1 = Vector3D.LinearCombination(secmember[1], _d1u1, secmember[2], _d1v1);
+                _tg2 = Vector3D.LinearCombination(secmember[3], _d1u2, secmember[4], _d1v2);
                 _tg12d = _tg12d.WithCoord(secmember[1], secmember[2]);
                 _tg22d = _tg22d.WithCoord(secmember[3], secmember[4]);
                 _istangent = false;
@@ -86,7 +86,7 @@ internal class ConstThroatWithPenetration : ConstThroat
 
         Vector3D vref = new Vector3D(_ptgui, _pts1);
 
-        f[3] = vref.SquareMagnitude - _throat * _throat;
+        f[3] = vref.MagnitudeSquared - _throat * _throat;
 
         Vector3D vec12 = new Vector3D(_pts1, _pts2);
 

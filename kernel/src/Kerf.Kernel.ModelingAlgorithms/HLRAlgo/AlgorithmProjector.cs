@@ -62,7 +62,7 @@ internal partial struct AlgorithmProjector : IEquatable<AlgorithmProjector>
     {
         _persp = false;
         _focus = 0;
-        _scaledTrsf = _scaledTrsf.WithTransformation(new CoordinateSystem(cs));
+        _scaledTrsf = _scaledTrsf.WithChangeOfCoordinates(new CoordinateSystem(cs));
         Scaled();
         SetDirection();
     }
@@ -73,7 +73,7 @@ internal partial struct AlgorithmProjector : IEquatable<AlgorithmProjector>
     {
         _persp = true;
         _focus = focus;
-        _scaledTrsf = _scaledTrsf.WithTransformation(new CoordinateSystem(cs));
+        _scaledTrsf = _scaledTrsf.WithChangeOfCoordinates(new CoordinateSystem(cs));
         Scaled();
         SetDirection();
     }
@@ -115,7 +115,7 @@ internal partial struct AlgorithmProjector : IEquatable<AlgorithmProjector>
 
     private static int TrsfType(in Transform3D trsf)
     {
-        Matrix3x3 mat = trsf.VectorialPart;
+        Matrix3x3 mat = trsf.LinearPart;
         if ((Math.Abs(mat.Value(1, 1) - 1.0) < 1e-15) && (Math.Abs(mat.Value(2, 2) - 1.0) < 1e-15)
             && (Math.Abs(mat.Value(3, 3) - 1.0) < 1e-15))
         {

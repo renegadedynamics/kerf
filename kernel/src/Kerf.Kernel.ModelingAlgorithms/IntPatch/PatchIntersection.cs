@@ -558,9 +558,9 @@ internal partial class PatchIntersection
         Torus3D torus = aCTSurf.Torus();
         Sphere3D sphere = aGeomSurf.Sphere();
         double tol = global::Kerf.Engine.Foundation.Precision.Confusion();
-        Vector3D fromAxis = new(torus.Axis.Location, sphere.Location);
+        Vector3D fromAxis = new(torus.Axis.Origin, sphere.Origin);
         double along = fromAxis.Dot(new Vector3D(torus.Axis.Direction));
-        double radial = Math.Sqrt(Math.Max(0.0, fromAxis.SquareMagnitude - along * along));
+        double radial = Math.Sqrt(Math.Max(0.0, fromAxis.MagnitudeSquared - along * along));
         return torus.MajorRadius > torus.MinorRadius && Math.Abs(along) <= tol && Math.Abs(radial - torus.MajorRadius) <= tol
                && Math.Abs(sphere.Radius - torus.MinorRadius) <= tol;
     }
@@ -594,7 +594,7 @@ internal partial class PatchIntersection
                     {
                         if (aCTAx.IsParallel(aGeomAx, global::Kerf.Engine.Foundation.Precision.Angular())
                             || (aCTAx.IsNormal(aGeomAx, global::Kerf.Engine.Foundation.Precision.Angular())
-                                && (aGeomSurf.Plane().DistanceTo(aCTAx.Location) < global::Kerf.Engine.Foundation.Precision.Confusion())))
+                                && (aGeomSurf.Plane().DistanceTo(aCTAx.Origin) < global::Kerf.Engine.Foundation.Precision.Confusion())))
                         {
                             bGeomGeom = 1;
                         }
@@ -604,7 +604,7 @@ internal partial class PatchIntersection
                 }
                 case global::Kerf.Geometry.SurfaceKind.Sphere:
                 {
-                    if (IsTubeTangentSphere(aCTType, aCTSurf, aGeomSurf) || l1.DistanceTo(aGeomSurf.Sphere().Location) < global::Kerf.Engine.Foundation.Precision.Confusion())
+                    if (IsTubeTangentSphere(aCTType, aCTSurf, aGeomSurf) || l1.DistanceTo(aGeomSurf.Sphere().Origin) < global::Kerf.Engine.Foundation.Precision.Confusion())
                     {
                         bGeomGeom = 1;
                     }
@@ -628,7 +628,7 @@ internal partial class PatchIntersection
             if (bToCheck)
             {
                 if (aCTAx.IsParallel(aGeomAx, global::Kerf.Engine.Foundation.Precision.Angular())
-                    && (l1.DistanceTo(aGeomAx.Location) <= global::Kerf.Engine.Foundation.Precision.Confusion()))
+                    && (l1.DistanceTo(aGeomAx.Origin) <= global::Kerf.Engine.Foundation.Precision.Confusion()))
                 {
                     bGeomGeom = 1;
                 }

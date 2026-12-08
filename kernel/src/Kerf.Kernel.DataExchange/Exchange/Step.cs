@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Construction;
 using System.Collections.Immutable;
 using Kerf.Engine.Exchange.Documents;
 using Kerf.Engine.Exchange.Framework.Selection;
@@ -22,50 +23,6 @@ namespace Kerf.Exchange;
 public static class Step
 {
     /// <summary>
-    /// The warning of a read that left entities of the data out, and what refers to them with them:
-    /// <c>exchange.entity-skipped</c> (decision 2308).
-    /// </summary>
-    public static DiagnosticCode EntitySkipped => ExchangeTree.EntitySkipped;
-
-    /// <summary>
-    /// The error of a read of data that parsed but gave no shape, <c>exchange.nothing-done</c> (decision 3001): the data
-    /// holds no entities, or none of a type the reader supports, or no product or shape representation, or every root it
-    /// holds gave nothing. The message says which, with how many roots and of what kinds where it holds any (the values
-    /// <c>entities</c> and <c>roots</c>), and the warnings of what was left out come with it. A read that gives some shapes
-    /// and leaves others out succeeds, with its warnings.
-    /// </summary>
-    public static DiagnosticCode NothingDone { get; } = new("exchange.nothing-done");
-
-    /// <summary>
-    /// The warning of a read whose model holds faces that are invalid: <c>exchange.invalid-face</c> (decision 2314). The
-    /// read checks the faces the healing reported on and those with a vertex off its edge's curve, not every face; a
-    /// caller who won't take such a model refuses a result with this warning.
-    /// </summary>
-    public static DiagnosticCode InvalidFace => ExchangeTree.InvalidFace;
-
-    /// <summary>
-    /// The warning of a read some of whose parts declare no length unit, so their lengths are read as millimetres:
-    /// <c>exchange.unit-missing</c> (decision 2707), naming them. Such a part may be 25.4 times too small, if it was drawn
-    /// in inches. Every representation holding geometry is looked at, not only the roots'.
-    /// </summary>
-    public static DiagnosticCode UnitMissing { get; } = new("exchange.unit-missing");
-
-    /// <summary>
-    /// The warning of a read whose data declares more than one length unit, each part converted from its own:
-    /// <c>exchange.units-mixed</c> (decision 2707). <see cref="ModelNode.FileUnits"/> names them.
-    /// </summary>
-    public static DiagnosticCode UnitsMixed { get; } = new("exchange.units-mixed");
-
-    /// <summary>
-    /// The warning of a read some of whose parts declare a length unit converted from another but given no name (a
-    /// <c>CONVERSION_BASED_UNIT('', …)</c>): <c>exchange.unit-unnamed</c> (decision 2815), one for each size of such
-    /// a unit, naming its parts, its <c>millimetres</c> value that size. Their lengths are converted by its factor, rightly;
-    /// <see cref="ModelNode.FileUnits"/> holds it as the empty name. It isn't <see cref="UnitMissing"/>: the file says the
-    /// unit, only not its name.
-    /// </summary>
-    public static DiagnosticCode UnitUnnamed { get; } = new("exchange.unit-unnamed");
-
-    /// <summary>
     /// The model of STEP data: the free shapes as roots (one as it is, several in an assembly), assemblies with their
     /// components placed, names and colours. Data that refers to other STEP files is refused: there is no folder to read
     /// them from.
@@ -73,16 +30,16 @@ public static class Step
     /// <returns>The model, or a failure: <c>exchange.malformed</c>; <c>exchange.limit-exceeded</c> for data past
     /// <see cref="ReadLimits"/> (with the <c>count</c> and the <c>limit</c> where the limit is
     /// <see cref="ReadLimits.MaxNodes"/> or <see cref="ReadLimits.MaxExpandedShapes"/>, counted before the work they bound);
-    /// <c>exchange.external-references</c>; the reader's status (<c>exchange.invalid-data</c>…);
-    /// <see cref="NothingDone"/> for data that parsed but gave no shape (no product or shape representation, every entity
+    /// <c>exchange.external-references-not-read</c>; the reader's status (<c>exchange.invalid-data</c>…);
+    /// <see cref="ExchangeDiagnostics.NothingDone"/> for data that parsed but gave no shape (no product or shape representation, every entity
     /// of a type the reader doesn't support, or every root giving nothing: the message says which, decision 3001), with the
-    /// warnings of what was left out; or <c>engine.fault</c> where the reader met a fault of its
+    /// warnings of what was left out; or <c>kerf.engine-fault</c> where the reader met a fault of its
     /// own, which is a bug in Kerf (decision 2889). A model that places a shared assembly or part in several places holds
     /// one node for it, in each (decision 2888). The model's lengths are millimetres, converted from the
     /// units the data declares, which its root's <see cref="ModelNode.FileUnits"/> names. A model may come with warnings:
-    /// <see cref="EntitySkipped"/> for entities left out, <see cref="InvalidFace"/> for faces the read's check found
-    /// invalid, <see cref="UnitMissing"/> for data declaring no length unit, <see cref="UnitUnnamed"/> for one without a
-    /// name and <see cref="UnitsMixed"/> for several. A model read holds at least one face, edge or vertex: one that gives
+    /// <see cref="ExchangeDiagnostics.EntitySkipped"/> for entities left out, <see cref="ExchangeDiagnostics.InvalidFace"/> for faces the read's check found
+    /// invalid, <see cref="ExchangeDiagnostics.UnitMissing"/> for data declaring no length unit, <see cref="ExchangeDiagnostics.UnitUnnamed"/> for one without a
+    /// name and <see cref="ExchangeDiagnostics.UnitsMixed"/> for several. A model read holds at least one face, edge or vertex: one that gives
     /// some parts and leaves others out is a success with those warnings.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
@@ -94,7 +51,7 @@ public static class Step
     }
 
     /// <summary>
-    /// The model of a STEP file (see the stream form). With <see cref="StepReadOptions.ExternalReferences"/>, the other
+    /// The model of a STEP file (see the stream form). With <see cref="StepReadOptions.ReadExternalReferences"/>, the other
     /// STEP files it refers to are read from its folder, and only from inside it.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
@@ -106,7 +63,7 @@ public static class Step
         options ??= StepReadOptions.Default;
         string full = Path.GetFullPath(path);
         using var file = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.Read);
-        return ReadCore(full, file, options, options.ExternalReferences ? Path.GetDirectoryName(full) : null, progress, cancellationToken);
+        return ReadCore(full, file, options, options.ReadExternalReferences ? Path.GetDirectoryName(full) : null, progress, cancellationToken);
     }
 
     /// <summary>
@@ -131,7 +88,7 @@ public static class Step
     /// <see cref="Read(string, StepReadOptions?, IProgress{double}?, CancellationToken)"/> with the file read
     /// asynchronously, as the stream form reads its stream. The file is opened before the task is returned, so a
     /// missing one throws as it does in the synchronous form. The other STEP files it refers to, with
-    /// <see cref="StepReadOptions.ExternalReferences"/>, are read synchronously while it is translated.
+    /// <see cref="StepReadOptions.ReadExternalReferences"/>, are read synchronously while it is translated.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
     /// <exception cref="FileNotFoundException">There is no such file.</exception>
@@ -156,7 +113,7 @@ public static class Step
 
             using (data)
             {
-                return ReadCore(full, data, options, options.ExternalReferences ? Path.GetDirectoryName(full) : null, progress, cancellationToken);
+                return ReadCore(full, data, options, options.ReadExternalReferences ? Path.GetDirectoryName(full) : null, progress, cancellationToken);
             }
         }
     }
@@ -270,9 +227,9 @@ public static class Step
     {
         // The shapes' unit is the document's (XCAF's length unit, in metres); the file's is the writer's, which converts
         // every length from the one to the other (decision 2707: the file was the shapes' numbers labelled in its unit)
-        double millimetres = options.Unit.Millimetres();
+        double millimetres = options.Unit.MillimetersPerUnit();
         var shapesUnit = Units.GetLengthUnitByFactorValue(millimetres);
-        var unit = Units.GetLengthUnitByFactorValue((options.FileUnit ?? options.Unit).Millimetres());
+        var unit = Units.GetLengthUnitByFactorValue((options.FileUnit ?? options.Unit).MillimetersPerUnit());
         Tree tree = ExchangeTree.ToTree(model, mesh: null)
                                 .WithLengthUnit(new DocumentLengthUnit(Units.DumpLengthUnit(shapesUnit), millimetres / 1000.0));
         var document = ExchangeDocument.FromTree(tree);
@@ -284,8 +241,8 @@ public static class Step
         var parameters = writer.Writer().Model().InternalParameters;
         parameters.InitFromStatic(writer.Writer().WS().Statics());
         parameters.WriteUnit = unit;
-        parameters.WriteSurfaceCurMode = options.WritePcurves;
-        parameters.WritePrecisionMode = (Parameters.WriteMode_PrecisionMode)(int)options.Precision;
+        parameters.WriteSurfaceCurMode = options.WriteParametricCurves;
+        parameters.WritePrecisionMode = (Parameters.WriteMode_PrecisionMode)(int)options.Uncertainty;
         parameters.CleanDuplicates = options.CleanDuplicates;
         parameters.WriteSchema = options.Schema switch
         {
@@ -301,18 +258,24 @@ public static class Step
         {
             done = writer.Transfer(document, in parameters, ModelType.AsIs, null, new ProgressIndicator(cancellationToken, progress).Start());
             cancellationToken.ThrowIfCancellationRequested();
+            if (options.Timestamp is { } timestamp
+                && writer.Writer().Model().HeaderEntity(typeof(global::Kerf.Engine.Exchange.Step.Header.FileName)) is global::Kerf.Engine.Exchange.Step.Header.FileName fileName)
+            {
+                fileName.SetTimeStamp(new global::Kerf.Engine.TCollection_HAsciiString(timestamp));
+            }
+
             using OperationContext.Scope texts = OperationContext.Begin(StepWriter.TextsAsDirectives, true);
             done = done && writer.WriteStream(stream) == ReturnStatus.RetDone;
         }
         catch (Exception e) when (Refusal.IsFailure(e))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Result.Failure(Diagnostic.Error(ExchangeTree.WriteFailed, $"The model couldn't be written as STEP ({FailureDiagnostics.PublicText(e)})."));
+            return Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, $"The model couldn't be written as STEP ({FailureDiagnostics.PublicText(e)})."));
         }
 
         if (!done)
         {
-            return Result.Failure(Diagnostic.Error(ExchangeTree.WriteFailed, "The model couldn't be written as STEP."));
+            return Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, "The model couldn't be written as STEP."));
         }
 
         return global::Kerf.Engine.Foundation.EngineOperation.Inexact(fits.Recorded) is { } inexact ? Result.Success([inexact]) : Result.Success();
@@ -432,7 +395,7 @@ public static class Step
         // entity that needn't be the first listed, so it is said as that entity's (review 2)
         string why = string.IsNullOrWhiteSpace(reason) ? "" : anyRefused ? $" The first ({reasonOf}) says: {reason.Trim()}." : $" {reasonOf} says: {reason.Trim()}.";
         string nothing = empty ? " Nothing else was read: the model is empty." : "";
-        return Diagnostic.Warning(ExchangeTree.EntitySkipped,
+        return Diagnostic.Warning(ExchangeDiagnostics.EntitySkipped,
             FormattableString.Invariant($"{count} entities of the STEP data couldn't be read, and what refers to them is missing from the model{(anyRefused ? " or, where it could be, was made without them" : "")}: {listed}{more}.") + why + nothing)
             .WithValue("count", count);
     }
@@ -467,7 +430,7 @@ public static class Step
         {
             parts.Add($"{Count(passed.Count)} of the STEP data {(passed.Count == 1 ? "names a file" : "name files")} of a format other than STEP AP203, AP214 or AP242, which {(passed.Count == 1 ? "wasn't" : "weren't")} read, and the {(passed.Count == 1 ? "part it holds is" : "parts they hold are")} empty in the model: {Listed(passed, Item)}.");
         }
-        return Diagnostic.Warning(ExchangeTree.ExternalReferences, string.Join(" ", parts)).WithValue("count", named.Count);
+        return Diagnostic.Warning(ExchangeDiagnostics.ExternalReferencesNotRead, string.Join(" ", parts)).WithValue("count", named.Count);
     }
 
     /// <summary>
@@ -487,7 +450,7 @@ public static class Step
         string listed = string.Join("; ", unread.Take(8).Select(u => u.From is null ? $"{u.Reference}: {u.Why}" : $"{u.Reference}, named in {u.From}: {u.Why}"))
                         + (unread.Count > 8 ? FormattableString.Invariant($"; and {unread.Count - 8} more") : "");
         string count = unread.Count == 1 ? "1 external reference" : FormattableString.Invariant($"{unread.Count} external references");
-        return Diagnostic.Warning(ExchangeTree.ExternalReferences,
+        return Diagnostic.Warning(ExchangeDiagnostics.ExternalReferencesNotRead,
             $"{count} of the STEP data gave no shape, and the {(unread.Count == 1 ? "part it holds is" : "parts they hold are")} empty in the model: {listed}.")
             .WithValue("count", unread.Count);
     }
@@ -513,9 +476,9 @@ public static class Step
 
             Cancellation.ThrowIfRequested();
             if (node.Mesh is not null
-                || node.Shape is { } shape && (new Kerf.Engine.Topology.Explorer(shape, Kerf.Topology.ShapeType.Face).More()
-                                               || new Kerf.Engine.Topology.Explorer(shape, Kerf.Topology.ShapeType.Edge).More()
-                                               || new Kerf.Engine.Topology.Explorer(shape, Kerf.Topology.ShapeType.Vertex).More()))
+                || node.Shape is { } shape && (new Kerf.Engine.Topology.Explorer(shape, Kerf.Topology.ShapeKind.Face).More()
+                                               || new Kerf.Engine.Topology.Explorer(shape, Kerf.Topology.ShapeKind.Edge).More()
+                                               || new Kerf.Engine.Topology.Explorer(shape, Kerf.Topology.ShapeKind.Vertex).More()))
             {
                 return true;
             }
@@ -530,7 +493,7 @@ public static class Step
     }
 
     /// <summary>
-    /// The error of a read of data that parsed but gave no shape (<see cref="NothingDone"/>, decision 3001), saying why as
+    /// The error of a read of data that parsed but gave no shape (<see cref="ExchangeDiagnostics.NothingDone"/>, decision 3001), saying why as
     /// far as the data shows it: it holds no entities; every entity is of a type the reader doesn't support; it holds no
     /// product or shape representation to transfer; or its roots, how many and of what kinds, gave nothing, and how many
     /// of them failed, with the first failure's text. With the values <c>entities</c> and <c>roots</c>.
@@ -541,7 +504,7 @@ public static class Step
         int entities = model?.EntityCount ?? 0;
         static string Entities(int n) => n == 1 ? "1 entity" : FormattableString.Invariant($"{n} entities");
         Diagnostic Error(string message, int roots) =>
-            Diagnostic.Error(NothingDone, message).WithValue("entities", entities).WithValue("roots", roots);
+            Diagnostic.Error(ExchangeDiagnostics.NothingDone, message).WithValue("entities", entities).WithValue("roots", roots);
         if (model is null || entities == 0)
         {
             return Error("Nothing was read: the STEP data holds no entities.", 0);
@@ -622,7 +585,7 @@ public static class Step
     }
 
     /// <summary>
-    /// The warning of data some of whose parts declare no length unit, read as millimetres (<see cref="UnitMissing"/>),
+    /// The warning of data some of whose parts declare no length unit, read as millimetres (<see cref="ExchangeDiagnostics.UnitMissing"/>),
     /// naming them, the first eight; null where every part declares one (decision 2707).
     /// </summary>
     private static Diagnostic? UnitMissingWarning(List<(string Part, string? Unit, double Millimetres)> declared)
@@ -637,11 +600,11 @@ public static class Step
         string which = parts.Count == declared.Count
             ? "The STEP data doesn't say what unit its lengths are in"
             : $"The STEP data doesn't say what unit the lengths of {(parts.Count == 1 ? "a part" : "some parts")} are in ({named})";
-        return Diagnostic.Warning(UnitMissing, $"{which}, so they are read as millimetres{(parts.Count == declared.Count ? $" ({named})" : "")}.");
+        return Diagnostic.Warning(ExchangeDiagnostics.UnitMissing, $"{which}, so they are read as millimetres{(parts.Count == declared.Count ? $" ({named})" : "")}.");
     }
 
     /// <summary>
-    /// The warnings of data some of whose parts declare a length unit without a name (<see cref="UnitUnnamed"/>): one for
+    /// The warnings of data some of whose parts declare a length unit without a name (<see cref="ExchangeDiagnostics.UnitUnnamed"/>): one for
     /// each size of such a unit, naming its parts (the first eight) with the size as <c>millimetres</c>, in the order the
     /// sizes are first met; none where no part has one (decision 2815). Two unnamed units of different sizes are two
     /// units, and each part is converted from its own.
@@ -655,7 +618,7 @@ public static class Step
             string named = string.Join(", ", parts.Take(8).Select(p => $"'{p}'")) + (parts.Count > 8 ? FormattableString.Invariant($" and {parts.Count - 8} more") : "");
             double millimetres = group.Key;
             string size = double.IsNaN(millimetres) ? " (of a size that can't be worked out)" : FormattableString.Invariant($" of {millimetres:G} mm");
-            var warning = Diagnostic.Warning(UnitUnnamed, FormattableString.Invariant(
+            var warning = Diagnostic.Warning(ExchangeDiagnostics.UnitUnnamed, FormattableString.Invariant(
                 $"The STEP data gives the length unit of {(parts.Count == 1 ? "a part" : "some parts")} ({named}) no name: its lengths are converted from that unit{size} to millimetres."));
             yield return double.IsNaN(millimetres) ? warning : warning.WithValue("millimetres", millimetres);
         }
@@ -663,10 +626,10 @@ public static class Step
 
     /// <summary>
     /// The warning of data that declares more than one length unit, each part converted from its own
-    /// (<see cref="UnitsMixed"/>); null for one or none (decision 2707).
+    /// (<see cref="ExchangeDiagnostics.UnitsMixed"/>); null for one or none (decision 2707).
     /// </summary>
     private static Diagnostic? UnitsMixedWarning(ImmutableArray<string> units) => units.Length > 1
-        ? Diagnostic.Warning(UnitsMixed, $"The STEP data uses more than one length unit ({string.Join(", ", units.Select(u => u.Length == 0 ? "one without a name" : u))}); each part is converted from its own.")
+        ? Diagnostic.Warning(ExchangeDiagnostics.UnitsMixed, $"The STEP data uses more than one length unit ({string.Join(", ", units.Select(u => u.Length == 0 ? "one without a name" : u))}); each part is converted from its own.")
         : null;
 
     /// <summary>
@@ -695,7 +658,7 @@ public static class Step
         string which = ids.Count == 0
             ? ""
             : FormattableString.Invariant($" (#{string.Join(", #", ids.Take(8))}") + (ids.Count > 8 ? FormattableString.Invariant($" and {ids.Count - 8} more") : "") + ")";
-        return Diagnostic.Warning(global::Kerf.Construction.ShapeFactory.PieceTooShort,
+        return Diagnostic.Warning(ConstructionDiagnostics.PieceTooShort,
             FormattableString.Invariant($"{(count == 1 ? "1 edge" : $"{count} edges")} of the STEP data{which} {(count == 1 ? "spans" : "span")} less of {(count == 1 ? "its" : "their")} periodic curve's parameter than the kernel resolves (1e-9), which the edge builder refuses: the model holds {(count == 1 ? "it" : "them")} as the file gives {(count == 1 ? "it" : "them")}, and an operation on {(count == 1 ? "it" : "them")} may take {(count == 1 ? "it" : "each")} for the whole curve or fail."));
     }
 
@@ -717,7 +680,7 @@ public static class Step
         }
 
         int count = process.BoundlessFaces.Count;
-        return Diagnostic.Warning(ExchangeTree.InvalidFace, count == 1
+        return Diagnostic.Warning(ExchangeDiagnostics.InvalidFace, count == 1
             ? "1 face of the STEP data had all its edges removed by the healing, leaving its surface's whole extent, which is infinite; it couldn't be traced to its entity in the data, so the model holds it as healed rather than leave it out unnamed."
             : FormattableString.Invariant($"{count} faces of the STEP data had all their edges removed by the healing, leaving their surfaces' whole extent, which is infinite; they couldn't be traced to their entities in the data, so the model holds them as healed rather than leave them out unnamed."))
             .WithValue("count", count);
@@ -750,7 +713,7 @@ public static class Step
             : FormattableString.Invariant($" (from {string.Join(", ", ids.Take(8).Select(id => FormattableString.Invariant($"#{id}")))}")
               + (ids.Count > 8 ? FormattableString.Invariant($" and {ids.Count - 8} more") : "") + ")";
         string them = count == 1 ? "it" : "them";
-        return Diagnostic.Warning(ExchangeTree.InvalidFace,
+        return Diagnostic.Warning(ExchangeDiagnostics.InvalidFace,
             $"{faces} of the STEP data {(count == 1 ? "is" : "are")} invalid as read{which}: the healing reported on {them}, a vertex lies off its edge's curve or {(count == 1 ? "it is" : "they are")} bounded by two edges or fewer, and the check of such faces found {them} wrong. The model holds {them} as read.");
     }
 
@@ -789,9 +752,9 @@ public static class Step
             // Kerf: the parser's limits refuse the data as such, not as a failure to read it (decision 1965)
             if (status != ReturnStatus.RetDone && report.Exceeded is { } limit)
             {
-                return Result<ModelNode>.Failure(Diagnostic.Error(ExchangeTree.LimitExceeded, $"The STEP data is larger than the limits: its {limit} is above the limit."));
+                return Result<ModelNode>.Failure(Diagnostic.Error(ExchangeDiagnostics.LimitExceeded, $"The STEP data is larger than the limits: its {limit} is above the limit."));
             }
-            if (ExchangeDiagnostics.ToDiagnostic(status) is { } error)
+            if (ExchangeStatusDiagnostics.ToDiagnostic(status) is { } error)
             {
                 return Result<ModelNode>.Failure(error);
             }
@@ -802,7 +765,7 @@ public static class Step
                 var references = new ExternRefs(reader.Reader().WS()!);
                 if (references.LoadExternRefs() && references.ExternRefCount > 0)
                 {
-                    return Result<ModelNode>.Failure(Diagnostic.Error(ExchangeTree.ExternalReferences,
+                    return Result<ModelNode>.Failure(Diagnostic.Error(ExchangeDiagnostics.ExternalReferencesNotRead,
                         $"The STEP data refers to {references.ExternRefCount} other STEP file(s), which aren't read from a stream."));
                 }
             }
@@ -828,12 +791,12 @@ public static class Step
             }
             if (nodes > limits.MaxNodes)
             {
-                return Result<ModelNode>.Failure(Diagnostic.Error(ExchangeTree.LimitExceeded, FormattableString.Invariant(
+                return Result<ModelNode>.Failure(Diagnostic.Error(ExchangeDiagnostics.LimitExceeded, FormattableString.Invariant(
                         $"The STEP data's model has {nodes} nodes once each shared assembly or part is counted at every place it is placed, more than the limit of {limits.MaxNodes} (ReadLimits.MaxNodes). Data that places so many may be made to fill memory; a real assembly this large can be read with a higher limit."))
                     .WithValue("count", nodes).WithValue(DiagnosticValue.Limit, limits.MaxNodes));
             }
 
-            ModelNode? read = ExchangeTree.FromTree(tree, options.ProductNames, meshes: false, share: true);
+            ModelNode? read = ExchangeTree.FromTree(tree, options.ReadProductNames, meshes: false, share: true);
             // A read that gives no shape fails, saying why, with the warnings of what was left out: an empty success looks to
             // a caller like a valid model of nothing (the owner's ruling of 7 December 2026, decision 3001)
             bool empty = read is null || !HoldsShape(read);
@@ -854,7 +817,7 @@ public static class Step
         catch (ReadLimitExceededException e)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Result<ModelNode>.Failure(Diagnostic.Error(ExchangeTree.LimitExceeded, e.Message)
+            return Result<ModelNode>.Failure(Diagnostic.Error(ExchangeDiagnostics.LimitExceeded, e.Message)
                 .WithValue("count", e.Count).WithValue(DiagnosticValue.Limit, e.Limit));
         }
         catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))

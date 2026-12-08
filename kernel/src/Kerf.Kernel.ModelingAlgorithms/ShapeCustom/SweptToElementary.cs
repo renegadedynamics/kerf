@@ -224,7 +224,7 @@ internal class SweptToElementary : CustomModification
             // The modifier asks with a null new face whether to copy an edge's vertices (CreateOtherVertices): no
             // surface, no shift. A face whose surface isn't swept keeps it: no shift either. OCCT dereferenced both
             // (decision 1437).
-            Surface? ns = newF.IsNull ? null : Tool.Surface(newF, out L);
+            Surface? ns = newF.IsDefault ? null : Tool.Surface(newF, out L);
             if (ns is ToroidalSurface && ss is RevolutionSurface sr)
             {
                 sr.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
@@ -240,7 +240,7 @@ internal class SweptToElementary : CustomModification
                 sph.D0(us1, vs1, out Point3D ps);
                 sr2.ParameterBounds(out double ur1, out double ur2, out double vr1, out double vr2);
                 sr2.D0(ur1, vr1, out Point3D pr);
-                Point3D p0 = sph.Location;
+                Point3D p0 = sph.Origin;
                 Vector3D vs = new Vector3D(p0, ps);
                 Vector3D vr = new Vector3D(p0, pr);
                 double angle = vs.AngleTo(vr);

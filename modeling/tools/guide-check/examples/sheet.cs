@@ -20,26 +20,26 @@ var sheet = new Sheet(PageSize.A4)          // landscape by default; ISO A0 to A
     ],
 };
 LineDrawing drawn = sheet.Draw().Value;      // a Result: it warns of a view or an entry that doesn't fit
-File.WriteAllText("plate.svg", Svg.WriteToString(drawn, sheet.PageOptions()));   // a page of the paper's size
-new ExportDxf().AddDrawing(drawn).Write("plate.dxf");                             // millimetres from its corner
+File.WriteAllText("plate.svg", Svg.WriteToString(drawn, sheet.ToSvgOptions()));   // a page of the paper's size
+new ExportDxf().WithDrawing(drawn).Write("plate.dxf");                             // millimetres from its corner
 
 // A note on any drawing: text at a point, set in a font
 DrawingNote note = DrawingNote.Make("Ø8 through", new Point2D(20, 15), new NoteStyle { Size = 3.5 }).Value;
 LineDrawing annotated = plate.Shape.ProjectLines(Camera.Top).Value.WithNotes(note);
 string asText = Svg.WriteToString(annotated, new SvgOptions { TextOutput = TextOutput.Text });
-new ExportDxf(textOutput: TextOutput.Text).AddDrawing(annotated).Write("plate-top.dxf");
+new ExportDxf(textOutput: TextOutput.Text).WithDrawing(annotated).Write("plate-top.dxf");
 var dr = sheet.Draw(); Console.WriteLine($"sheet {dr.IsSuccess} diags [{string.Join(" | ", dr.Diagnostics)}]");
-var opts = sheet.PageOptions(); Console.WriteLine($"page {opts.PageWidth} x {opts.PageHeight} {opts.Unit}");
-Console.WriteLine($"plate.svg {new FileInfo("plate.svg").Length} bytes; plate.dxf {new ExportDxf().AddDrawing(drawn).Write("plate.dxf")}");
+var opts = sheet.ToSvgOptions(); Console.WriteLine($"page {opts.PageWidth} x {opts.PageHeight} {opts.Unit}");
+Console.WriteLine($"plate.svg {new FileInfo("plate.svg").Length} bytes; plate.dxf {new ExportDxf().WithDrawing(drawn).Write("plate.dxf")}");
 File.WriteAllText("plate-top-text.svg", asText);
 Console.WriteLine($"asText has <text> {asText.Contains("<text")}; plate-top.dxf {new FileInfo("plate-top.dxf").Length} bytes");
 File.WriteAllText("plate-top-outlines.svg", Svg.WriteToString(annotated));
-new ExportDxf().AddDrawing(annotated).Write("plate-top-outlines.dxf");
-new ExportDxf(fillOutlines: false).AddDrawing(annotated).Write("plate-top-nofill.dxf");
-var r12 = new ExportDxf(DxfVersion.R12, textOutput: TextOutput.Text).AddDrawing(annotated).Write("plate-top-r12.dxf");
+new ExportDxf().WithDrawing(annotated).Write("plate-top-outlines.dxf");
+new ExportDxf(fillOutlines: false).WithDrawing(annotated).Write("plate-top-nofill.dxf");
+var r12 = new ExportDxf(DxfVersion.R12, textOutput: TextOutput.Text).WithDrawing(annotated).Write("plate-top-r12.dxf");
 Console.WriteLine($"r12 text: [{string.Join(" | ", r12.Diagnostics.Select(d => d.Code))}]");
 var over = (sheet with { Views = [new SheetView(plate.Shape.ProjectLines(Camera.Top).Value, new Point2D(250, 30), 5)] }).Draw();
 Console.WriteLine($"overflow: {over.IsSuccess} [{string.Join(" | ", over.Diagnostics.Select(d => d.Code))}]");
 Console.WriteLine($"empty note: {DrawingNote.Make("", new Point2D(0,0)).Error?.Code}");
 // same sheet, same file
-Console.WriteLine($"deterministic {Svg.WriteToString(sheet.Draw().Value, sheet.PageOptions()) == File.ReadAllText("plate.svg")}");
+Console.WriteLine($"deterministic {Svg.WriteToString(sheet.Draw().Value, sheet.ToSvgOptions()) == File.ReadAllText("plate.svg")}");

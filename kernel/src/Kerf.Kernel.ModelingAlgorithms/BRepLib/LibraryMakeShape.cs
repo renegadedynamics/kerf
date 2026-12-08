@@ -70,7 +70,7 @@ internal abstract class LibraryMakeShape : LibraryCommand
     /// frozen: the maker changes its own shape in place, as OCCT.
     /// </summary>
     private protected WorkingOverlay? BeginResultChange()
-        => !_shape.IsNull && _shape.TShape()!.IsFrozen ? WorkingOverlay.Begin(_shape) : null;
+        => !_shape.IsDefault && _shape.TShape()!.IsFrozen ? WorkingOverlay.Begin(_shape) : null;
 
     /// <summary>Ends the change <see cref="BeginResultChange"/> opened: the maker's result is the new TShape.</summary>
     private protected void EndResultChange(WorkingOverlay? overlay)

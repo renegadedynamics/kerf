@@ -107,7 +107,7 @@ internal sealed class MakeCurve : GeometryRoot
             {
                 CircleCurve2D theC2d = c as CircleCurve2D;
                 Circle2D c2d = theC2d.Circle;
-                if (!c2d.IsDirect)
+                if (!c2d.IsCounterclockwise)
                 {
                     // OCCT_DEBUG output left out
                     BSplineCurve2D bSplineCurve2d = Geom2dConvert2D.CurveToBSplineCurve(theC2d);
@@ -126,7 +126,7 @@ internal sealed class MakeCurve : GeometryRoot
             {
                 EllipseCurve2D theE2d = c as EllipseCurve2D;
                 Ellipse2D e2d = theE2d.Ellipse;
-                if (!e2d.IsDirect)
+                if (!e2d.IsCounterclockwise)
                 {
                     // OCCT_DEBUG output left out
                     BSplineCurve2D bSplineCurve2d = Geom2dConvert2D.CurveToBSplineCurve(theE2d);

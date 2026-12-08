@@ -9,7 +9,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingData.Tests;
 
@@ -19,11 +19,11 @@ namespace Kerf.Kernel.ModelingData.Tests;
 /// </summary>
 public class FreezingTests
 {
-    private static Edge FirstEdge(in Shape theShape) => ShapeCasts.Edge(new Explorer(theShape, ShapeType.Edge).Current());
+    private static Edge FirstEdge(in Shape theShape) => ShapeCasts.Edge(new Explorer(theShape, ShapeKind.Edge).Current());
 
-    private static Face FirstFace(in Shape theShape) => ShapeCasts.Face(new Explorer(theShape, ShapeType.Face).Current());
+    private static Face FirstFace(in Shape theShape) => ShapeCasts.Face(new Explorer(theShape, ShapeKind.Face).Current());
 
-    private static Vertex FirstVertex(in Shape theShape) => ShapeCasts.Vertex(new Explorer(theShape, ShapeType.Vertex).Current());
+    private static Vertex FirstVertex(in Shape theShape) => ShapeCasts.Vertex(new Explorer(theShape, ShapeKind.Vertex).Current());
 
     // 4.1 Geometry, triangulations and polygons freeze when attached
 
@@ -151,7 +151,7 @@ public class FreezingTests
         Assert.False(FirstEdge(aBox).TShape()!.IsFrozen);
 
         aBox.TShape()!.FreezeGraph();
-        foreach (ShapeType aType in new[] { ShapeType.Shell, ShapeType.Face, ShapeType.Wire, ShapeType.Edge, ShapeType.Vertex })
+        foreach (ShapeKind aType in new[] { ShapeKind.Shell, ShapeKind.Face, ShapeKind.Wire, ShapeKind.Edge, ShapeKind.Vertex })
         {
             for (var anExp = new Explorer(aBox, aType); anExp.More(); anExp.Next())
             {
@@ -231,7 +231,7 @@ public class FreezingTests
 
         Shape aBox = TestShapes.Frozen(TestShapes.Box(1, 1, 1));
         var aFaces = new List<Shape>();
-        for (var anExp = new Explorer(aBox, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aFaces.Add(anExp.Current());
         }
@@ -242,7 +242,7 @@ public class FreezingTests
         Solid aSolid = Builder.MakeSolid([aShell]);
         Assert.True(aSolid.TShape()!.IsFrozen);
         Assert.True(new Iterator(aSolid).Value() == aShell);
-        CompSolid aCS = Builder.MakeCompSolid([aSolid, aSolid.Moved(new Placement(Transform3D.Translation(new Vector3D(1, 0, 0))))]);
+        CompositeSolid aCS = Builder.MakeCompSolid([aSolid, aSolid.Moved(new Placement(Transform3D.Translation(new Vector3D(1, 0, 0))))]);
         Assert.True(aCS.TShape()!.IsFrozen);
         Assert.Equal(2, aCS.ChildCount);
 

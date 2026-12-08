@@ -32,7 +32,7 @@ public class StatusDiagnosticsTests
             Assert.EndsWith(".", diagnostic.Message);
         }
         var unknown = bridge((TEnum)(object)999);
-        Assert.Equal(FailureDiagnostics.Fault, unknown!.Code);
+        Assert.Equal(DiagnosticCode.EngineFault, unknown!.Code);
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public class StatusDiagnosticsTests
     [Fact]
     public void SomeCodes()
     {
-        Assert.Equal("construction.disconnected-wire", StatusDiagnostics.ToDiagnostic(WireError.DisconnectedWire)!.Code.Value);
+        Assert.Equal("construction.wire-not-connected", StatusDiagnostics.ToDiagnostic(WireError.DisconnectedWire)!.Code.Value);
         Assert.Equal("fillet.walking-failed", StatusDiagnostics.ToDiagnostic(ErrorStatus.WalkingFailure)!.Code.Value);
         Assert.Equal("offset.c0-geometry", StatusDiagnostics.ToDiagnostic(Error.C0Geometry)!.Code.Value);
         var feature = StatusDiagnostics.ToDiagnostic(StatusError.LocOpeNotDone)!;

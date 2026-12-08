@@ -58,7 +58,7 @@ public class InfinitePointStateTests
             Assert.Equal(eager.GetMapEV().Count, deferred.GetMapEV().Count);
             for (int i = 0; i < eager.GetMapEV().Count; i++)
             {
-                Assert.True(eager.GetMapEV()[i].IsEqual(deferred.GetMapEV()[i]));
+                Assert.True(eager.GetMapEV()[i].IsSameAndOriented(deferred.GetMapEV()[i]));
             }
 
             // A point on an edge or a vertex is found near it through either tree

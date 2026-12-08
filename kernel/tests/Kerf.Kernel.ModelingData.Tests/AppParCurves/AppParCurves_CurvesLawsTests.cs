@@ -180,7 +180,7 @@ public class AppParCurves_CurvesLawsTests
             double t = 2.0 * (i - 1) / 29;
             aPnts[i] = new Point2D(3.0 * Math.Cos(t), 2.0 * Math.Sin(t));
         }
-        Compute aComputer = new(new MultiLine(aPnts), 3, 6, 1.0e-6, 1.0e-6, 5, true, global::Kerf.Geometry.ParametrizationType.ChordLength, false);
+        Compute aComputer = new(new MultiLine(aPnts), 3, 6, 1.0e-6, 1.0e-6, 5, true, global::Kerf.Geometry.ParametrizationKind.ChordLength, false);
         Assert.True(aComputer.IsAllApproximated);
         for (int c = 1; c <= aComputer.MultiCurveCount; c++)
         {

@@ -79,7 +79,7 @@ internal class FindSurface
         Vertex v = Exploration.FirstVertex(edge2, true);
         double tol3D = Tool.Tolerance(v);
         double tol2D = aSurface.UResolution(tol3D) + aSurface.VResolution(tol3D);
-        double dist2 = p1.SquareDistanceTo(p2);
+        double dist2 = p1.DistanceSquaredTo(p2);
         return dist2 < tol2D * tol2D;
     }
 
@@ -90,7 +90,7 @@ internal class FindSurface
         try
         {
             // get a wire theShape
-            var wireExp = new Explorer(shape, ShapeType.Wire);
+            var wireExp = new Explorer(shape, ShapeKind.Wire);
             if (!wireExp.More())
             {
                 return false;
@@ -233,7 +233,7 @@ internal class FindSurface
         // compute the tolerance
         var ex = new Explorer();
 
-        for (ex.Init(s, ShapeType.Edge); ex.More(); ex.Next())
+        for (ex.Init(s, ShapeKind.Edge); ex.More(); ex.Next())
         {
             double t = Tool.Tolerance(ShapeCasts.Edge(ex.Current()));
             if (t > _tolerance)
@@ -243,7 +243,7 @@ internal class FindSurface
         }
 
         // search an existing surface
-        ex.Init(s, ShapeType.Edge);
+        ex.Init(s, ShapeKind.Edge);
         if (!ex.More())
         {
             return; // no edges ....
@@ -266,7 +266,7 @@ internal class FindSurface
                 break;
             }
             // check the other edges
-            for (ex.Init(s, ShapeType.Edge); ex.More(); ex.Next())
+            for (ex.Init(s, ShapeKind.Edge); ex.More(); ex.Next())
             {
                 if (!E.IsSame(ex.Current()))
                 {
@@ -333,7 +333,7 @@ internal class FindSurface
         var weight = new NCollection_Sequence<double>();
 
         // ======================= Step #1
-        for (ex.Init(s, ShapeType.Edge); ex.More(); ex.Next())
+        for (ex.Init(s, ShapeKind.Edge); ex.More(); ex.Next())
         {
             var c = new EdgeCurveAdaptor(ShapeCasts.Edge(ex.Current()));
 
@@ -543,7 +543,7 @@ internal class FindSurface
         {
             _surface = plane;
             // If S is wire, try to orient surface according to orientation of wire.
-            if (s.Type == ShapeType.Wire && s.ClosedFlag)
+            if (s.Type == ShapeKind.Wire && s.ClosedFlag)
             {
                 Wire aW = ShapeCasts.Wire(s);
                 Face tmpFace = new LibraryMakeFace(_surface, global::Kerf.Engine.Foundation.Precision.Confusion()).InternalFace();
@@ -552,9 +552,9 @@ internal class FindSurface
                 var fClass = new FClass2d(tmpFace, 0.0);
                 if (fClass.PerformInfinitePoint() == In)
                 {
-                    Direction3D norm = plane.Position.Direction;
+                    Direction3D norm = plane.CoordinateSystem.ZDirection;
                     norm = norm.Reversed();
-                    _surface = new PlaneSurface(plane.Position.Location, norm);
+                    _surface = new PlaneSurface(plane.CoordinateSystem.Origin, norm);
                 }
             }
         }

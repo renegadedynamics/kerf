@@ -66,7 +66,7 @@ internal partial class FaceFace
             Point3D P1 = p1.Value();
             Point3D P2 = p2.Value();
 
-            if (P1.SquareDistanceTo(P2) < 1.0e-14)
+            if (P1.DistanceSquaredTo(P2) < 1.0e-14)
             {
                 bAvoidLineConstructor = false;
             }
@@ -523,7 +523,7 @@ internal partial class FaceFace
                     double tol2d, tolApproxImp;
                     NCollection_Sequence<PatchLine> seqOfL = new();
                     WLApprox theapp3d = new();
-                    global::Kerf.Geometry.ParametrizationType parType = global::Kerf.Geometry.ParametrizationType.ChordLength;
+                    global::Kerf.Geometry.ParametrizationKind parType = global::Kerf.Geometry.ParametrizationKind.ChordLength;
                     //
                     bool approx1 = _approx1;
                     bool approx2 = _approx2;

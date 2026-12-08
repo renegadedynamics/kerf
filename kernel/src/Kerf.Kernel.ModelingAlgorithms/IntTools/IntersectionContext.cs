@@ -239,7 +239,7 @@ internal class IntersectionContext : Transient
             ff.Orient(Forward);
             _ = Tool.Surface(ff);
 
-            exp.Init(ff, ShapeType.Edge);
+            exp.Init(ff, ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 Edge e = ShapeCasts.Edge(exp.Current());

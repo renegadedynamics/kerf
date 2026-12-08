@@ -99,7 +99,7 @@ public class ClassifierFallbackTests(ITestOutputHelper output)
             var n = new Vector3D(Math.Cos(t) * 6, Math.Sin(t) * 6, 4);
             n /= n.Magnitude;
             var x = new Vector3D(-Math.Sin(t), Math.Cos(t), 0);
-            Vector3D y = n.Crossed(x);
+            Vector3D y = n.Cross(x);
             Point3D o = P(0, 0, 6);
             halves.Add((o, n));
             var frame = new Frame3D(o.Translated(x * -40).Translated(y * -40), new Direction3D(n.X, n.Y, n.Z), new Direction3D(x.X, x.Y, x.Z));
@@ -319,7 +319,7 @@ public class ClassifierFallbackTests(ITestOutputHelper output)
     {
         Known known = name == "spline extrusion" ? SplineExtrusion() : Solids().First(k => k.Name == name);
         double expected = SClassifier.ExpectedTriangles(known.Shape, deflection);
-        ShapeMesh mesh = known.Shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = 0.5, Relative = false, Parallel = false }).Value;
+        ShapeMesh mesh = known.Shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = 0.5, IsRelative = false, Parallel = false }).Value;
         output.WriteLine($"{name} at {deflection}: expected {expected}, the mesh {mesh.TriangleCount}");
         Assert.True(expected <= mesh.TriangleCount, $"{expected} expected, {mesh.TriangleCount} made");
         if (name != "spline extrusion")
@@ -336,9 +336,9 @@ public class ClassifierFallbackTests(ITestOutputHelper output)
         var basis = new BSplineSurface(new Grid<Point3D>(new Point3D[] { new(0, 0, 0), new(0, 5, 1), new(5, 0, 1), new(5, 5, 0) }, 2, 2),
                                        [0.0, 1.0], [0.0, 1.0], [2, 2], [2, 2], 1, 1);
         Face offset = Face.FromSurface(new OffsetSurface(basis, 0.5)).Value;
-        ShapeMesh sampled = offset.Mesh(new MeshOptions { LinearDeflection = 0.01, Relative = false }).Value;
+        ShapeMesh sampled = offset.Mesh(new MeshOptions { LinearDeflection = 0.01, IsRelative = false }).Value;
         Assert.True(sampled.UnprovenFaces > 0);
-        ShapeMesh sphere = Primitives.Sphere(3).Value.Shape.Mesh(new MeshOptions { LinearDeflection = 0.01, Relative = false }).Value;
+        ShapeMesh sphere = Primitives.Sphere(3).Value.Shape.Mesh(new MeshOptions { LinearDeflection = 0.01, IsRelative = false }).Value;
         Assert.Equal(0, sphere.UnprovenFaces);
     }
 
@@ -351,10 +351,10 @@ public class ClassifierFallbackTests(ITestOutputHelper output)
         long before = GC.GetAllocatedBytesForCurrentThread();
         Result<ShapeMesh> mesh = solid.Mesh(new MeshOptions
         {
-            LinearDeflection = 1e-5, AngularDeflection = 0.5, Relative = false, Parallel = false, MaxTriangles = 20_000,
+            LinearDeflection = 1e-5, AngularDeflection = 0.5, IsRelative = false, Parallel = false, MaxTriangles = 20_000,
         });
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        Assert.Equal(Mesher.TooLarge, mesh.Error?.Code);
+        Assert.Equal(MeshDiagnostics.TooLarge, mesh.Error?.Code);
         Assert.True(allocated < 40_000_000, $"{allocated} bytes");
     }
 }

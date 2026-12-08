@@ -232,12 +232,12 @@ internal sealed class UniformDeflection
             case BSplineCurve:
             {
                 BSplineCurve3D bSpline = c.BSpline();
-                return (bSpline.PoleCount == 2) ? Linear : Curved;
+                return (bSpline.ControlPointCount == 2) ? Linear : Curved;
             }
             case BezierCurve:
             {
                 BezierCurve3D bezier = c.Bezier();
-                return (bezier.PoleCount == 2) ? Linear : Curved;
+                return (bezier.ControlPointCount == 2) ? Linear : Curved;
             }
             default:
             {
@@ -426,12 +426,12 @@ internal sealed class UniformDeflection
             case BSplineCurve:
             {
                 BSplineCurve2D bSpline = c.BSpline();
-                return (bSpline.PoleCount == 2) ? Linear : Curved;
+                return (bSpline.ControlPointCount == 2) ? Linear : Curved;
             }
             case BezierCurve:
             {
                 BezierCurve2D bezier = c.Bezier();
-                return (bezier.PoleCount == 2) ? Linear : Curved;
+                return (bezier.ControlPointCount == 2) ? Linear : Curved;
             }
             default:
             {

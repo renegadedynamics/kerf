@@ -42,9 +42,9 @@ public class OffsetCheckTests
         var offset = Operations.Offset((Shape)Solid.MakeCone(5, 0, 12), -1);
 
         Assert.True(offset.IsSuccess, offset.ToString());
-        Assert.Equal(107.7566, offset.Value.AsShape().IntegrateVolume(Measured), 0.001);
+        Assert.Equal(107.7566, offset.Value.Shape.IntegrateVolume(Measured), 0.001);
         var warning = Assert.Single(offset.Diagnostics);
-        Assert.Equal(OffsetOperations.JoinChanged, warning.Code);
+        Assert.Equal(OffsetDiagnostics.JoinChanged, warning.Code);
     }
 
     // Hollowed through its base, inwards by t, the cone's cavity is a cone with its apex lowered by 13 t / 5: round joins threw;
@@ -58,8 +58,8 @@ public class OffsetCheckTests
         double h = 12 + 13 * thickness / 5;
         Assert.Equal(volume, 100 * Math.PI - Math.PI * 25.0 / 144 * h * h * h / 3, 0.001);
 
-        foreach (var made in new[] { cone.Hollow(cone.Faces().Where(GeomType.Plane), thickness),
-                                     cone.Offset3D(cone.Faces().Where(GeomType.Plane), thickness) })
+        foreach (var made in new[] { cone.Hollow(cone.Faces().Where(GeometryKind.Plane), thickness),
+                                     cone.Offset3D(cone.Faces().Where(GeometryKind.Plane), thickness) })
             Assert.Equal(volume, made.AsShape().IntegrateVolume(Measured), 0.001);
     }
 
@@ -68,13 +68,13 @@ public class OffsetCheckTests
     // opening it is the cone eroded (apex 13 |d| / 5 up, top |d| down: a convex solid's inner offset is the same with either
     // join); hollowed through its top, the cone less the cone 13 |d| / 5 higher
     [Theory]
-    [InlineData(-1, Kind.Arc)]
-    [InlineData(-1, Kind.Intersection)]
-    [InlineData(-0.1, Kind.Arc)]
-    public void An_inverted_cone_offset_inwards_is_exact(double distance, Kind kind)
+    [InlineData(-1, JoinKind.Arc)]
+    [InlineData(-1, JoinKind.Intersection)]
+    [InlineData(-0.1, JoinKind.Arc)]
+    public void An_inverted_cone_offset_inwards_is_exact(double distance, JoinKind kind)
     {
         var cone = Solid.MakeCone(0, 5, 12);
-        var top = cone.Faces().Where(GeomType.Plane);
+        var top = cone.Faces().Where(GeometryKind.Plane);
         static double Cone(double h) => Math.PI * 25.0 / 144 * h * h * h / 3;
 
         Assert.Equal(Cone(12 + 3.6 * distance), cone.Offset3D(null, distance, kind: kind).AsShape().IntegrateVolume(Measured), 1e-6);
@@ -90,12 +90,12 @@ public class OffsetCheckTests
     public void The_inverted_cone_hollowed_outwards_with_mitres_is_its_wall(double thickness)
     {
         var cone = Solid.MakeCone(0, 5, 12);
-        var top = cone.Faces().Where(GeomType.Plane);
+        var top = cone.Faces().Where(GeometryKind.Plane);
         static double Cone(double h) => Math.PI * 25.0 / 144 * h * h * h / 3;
         double wall = Cone(12 + 2.6 * thickness) - Cone(12);
 
-        Assert.Equal(wall, cone.Hollow(top, thickness, kind: Kind.Intersection).AsShape().IntegrateVolume(Measured), 1e-6);
-        Assert.Equal(wall, cone.Offset3D(top, thickness, kind: Kind.Intersection).AsShape().IntegrateVolume(Measured), 1e-6);
+        Assert.Equal(wall, cone.Hollow(top, thickness, kind: JoinKind.Intersection).AsShape().IntegrateVolume(Measured), 1e-6);
+        Assert.Equal(wall, cone.Offset3D(top, thickness, kind: JoinKind.Intersection).AsShape().IntegrateVolume(Measured), 1e-6);
     }
 
     // Outwards, round joins are right as they are, by Steiner's formula, for both cones and both ways of asking: no warning

@@ -46,7 +46,7 @@ internal sealed partial class BOPTestObjects
 
     public double FuzzyValue { get; set; }
 
-    public global::Kerf.Booleans.GlueMode Glue { get; set; }
+    public global::Kerf.Booleans.CoincidentFaces Glue { get; set; }
 
     public bool DrawWarnShapes { get; set; }
 
@@ -97,7 +97,7 @@ internal sealed partial class BOPTestObjects
         RunParallel = false;
         NonDestructive = false;
         FuzzyValue = global::Kerf.Engine.Foundation.Precision.Confusion();
-        Glue = global::Kerf.Booleans.GlueMode.Off;
+        Glue = global::Kerf.Booleans.CoincidentFaces.None;
         DrawWarnShapes = false;
         CheckInverted = true;
         UseOBB = false;
@@ -142,7 +142,7 @@ internal sealed partial class BOPTestObjects
                     for (int aIt2 = aIt; aIt2 < aList.Count; ++aIt2)
                     {
                         if (aList[aIt2] is AlertWithShape aShapeAlert && aType == aShapeAlert.GetType()
-                            && !aShapeAlert.GetShape().IsNull)
+                            && !aShapeAlert.GetShape().IsDefault)
                         {
                             string aName = $"{(iGravity != 0 ? "e" : "w")}s_{aPassedTypes.Count}_{++aNbShapes}";
                             theDI.SetShape(aName, aShapeAlert.GetShape());

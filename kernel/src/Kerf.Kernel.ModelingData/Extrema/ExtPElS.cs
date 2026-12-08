@@ -58,9 +58,9 @@ internal class ExtPElS
         _nbExt = 0;
 
         // Projection of point P in plane XOY of the cylinder ...
-        CoordinateSystem pos = s.Position;
-        Point3D o = pos.Location;
-        Vector3D oz = new(pos.Direction);
+        CoordinateSystem pos = s.CoordinateSystem;
+        Point3D o = pos.Origin;
+        Vector3D oz = new(pos.ZDirection);
         double v = new Vector3D(o, p).Dot(oz);
         Point3D pp = p.Translated(oz.Multiplied(-v));
 
@@ -71,7 +71,7 @@ internal class ExtPElS
             return;
         }
         Vector3D myZ = new(pos.XDirection ^ pos.YDirection);
-        double u1 = new Vector3D(pos.XDirection).AngleWithRef(oPp, myZ); //-M_PI<U1<M_PI
+        double u1 = new Vector3D(pos.XDirection).SignedAngleTo(oPp, myZ); //-M_PI<U1<M_PI
         if (u1 > -ExtPElS_MyEps && u1 < ExtPElS_MyEps)
         {
             u1 = 0.0;
@@ -84,10 +84,10 @@ internal class ExtPElS
 
         Point3D ps;
         ps = global::Kerf.Engine.Geometry.ElSLib.Value(u1, v, s);
-        _sqDist[0] = ps.SquareDistanceTo(p);
+        _sqDist[0] = ps.DistanceSquaredTo(p);
         _point[0] = new POnSurf(u1, v, ps);
         ps = global::Kerf.Engine.Geometry.ElSLib.Value(u2, v, s);
-        _sqDist[1] = ps.SquareDistanceTo(p);
+        _sqDist[1] = ps.DistanceSquaredTo(p);
         _point[1] = new POnSurf(u2, v, ps);
 
         _nbExt = 2;
@@ -134,15 +134,15 @@ internal class ExtPElS
         _nbExt = 0;
 
         Point3D m = s.Apex;
-        CoordinateSystem pos = s.Position;
-        Point3D o = pos.Location;
+        CoordinateSystem pos = s.CoordinateSystem;
+        Point3D o = pos.Origin;
         double a = s.SemiAngle;
-        Vector3D oz = new(pos.Direction);
+        Vector3D oz = new(pos.ZDirection);
         Vector3D myZ = new(pos.XDirection ^ pos.YDirection);
         Vector3D mp = new(m, p);
 
-        double l2 = mp.SquareMagnitude;
-        double vm = -(s.RefRadius / Math.Sin(a));
+        double l2 = mp.MagnitudeSquared;
+        double vm = -(s.ReferenceRadius / Math.Sin(a));
 
         // Case when P is mixed with S ...
         if (l2 < tol * tol)
@@ -154,7 +154,7 @@ internal class ExtPElS
             return;
         }
         Vector3D dirZ;
-        if (m.SquareDistanceTo(o) < tol * tol)
+        if (m.DistanceSquaredTo(o) < tol * tol)
         {
             dirZ = (a < 0 ? -oz : oz);
         }
@@ -168,13 +168,13 @@ internal class ExtPElS
 
         Point3D pp = p.Translated(oz.Multiplied(-zp));
         Vector3D oPp = new(o, pp);
-        if (oPp.SquareMagnitude < tol * tol)
+        if (oPp.MagnitudeSquared < tol * tol)
         {
             return;
         }
         double u1, v1, u2, v2;
         bool same = dirZ.Dot(mp) >= 0.0;
-        u1 = new Vector3D(pos.XDirection).AngleWithRef(oPp, myZ); //-M_PI<U1<M_PI
+        u1 = new Vector3D(pos.XDirection).SignedAngleTo(oPp, myZ); //-M_PI<U1<M_PI
         if (u1 > -ExtPElS_MyEps && u1 < ExtPElS_MyEps)
         {
             u1 = 0.0;
@@ -214,10 +214,10 @@ internal class ExtPElS
 
         Point3D ps;
         ps = global::Kerf.Engine.Geometry.ElSLib.Value(u1, v1, s);
-        _sqDist[0] = ps.SquareDistanceTo(p);
+        _sqDist[0] = ps.DistanceSquaredTo(p);
         _point[0] = new POnSurf(u1, v1, ps);
         ps = global::Kerf.Engine.Geometry.ElSLib.Value(u2, v2, s);
-        _sqDist[1] = ps.SquareDistanceTo(p);
+        _sqDist[1] = ps.DistanceSquaredTo(p);
         _point[1] = new POnSurf(u2, v2, ps);
 
         _nbExt = 2;
@@ -253,25 +253,25 @@ internal class ExtPElS
         _done = false;
         _nbExt = 0;
 
-        CoordinateSystem pos = s.Position;
-        Vector3D op = new(pos.Location, p);
+        CoordinateSystem pos = s.CoordinateSystem;
+        Vector3D op = new(pos.Origin, p);
 
         // Case when P is mixed with O ...
-        if (op.SquareMagnitude < tol * tol)
+        if (op.MagnitudeSquared < tol * tol)
         {
             return;
         }
 
         // Projection if P in plane XOY of the sphere ...
-        Point3D o = pos.Location;
-        Vector3D oz = new(pos.Direction);
+        Point3D o = pos.Origin;
+        Vector3D oz = new(pos.ZDirection);
         double zp = op.Dot(oz);
         Point3D pp = p.Translated(oz.Multiplied(-zp));
 
         // Calculation of extrema ...
         Vector3D oPp = new(o, pp);
         double u1, u2, v;
-        if (oPp.SquareMagnitude < tol * tol)
+        if (oPp.MagnitudeSquared < tol * tol)
         {
             u1 = 0.0;
             u2 = 0.0;
@@ -287,7 +287,7 @@ internal class ExtPElS
         else
         {
             Vector3D myZ = new(pos.XDirection ^ pos.YDirection);
-            u1 = new Vector3D(pos.XDirection).AngleWithRef(oPp, myZ);
+            u1 = new Vector3D(pos.XDirection).SignedAngleTo(oPp, myZ);
             if (u1 > -ExtPElS_MyEps && u1 < ExtPElS_MyEps)
             {
                 u1 = 0.0;
@@ -306,10 +306,10 @@ internal class ExtPElS
 
         Point3D ps;
         ps = global::Kerf.Engine.Geometry.ElSLib.Value(u1, v, s);
-        _sqDist[0] = ps.SquareDistanceTo(p);
+        _sqDist[0] = ps.DistanceSquaredTo(p);
         _point[0] = new POnSurf(u1, v, ps);
         ps = global::Kerf.Engine.Geometry.ElSLib.Value(u2, -v, s);
-        _sqDist[1] = ps.SquareDistanceTo(p);
+        _sqDist[1] = ps.DistanceSquaredTo(p);
         _point[1] = new POnSurf(u2, -v, ps);
 
         _nbExt = 2;
@@ -345,21 +345,21 @@ internal class ExtPElS
         _nbExt = 0;
 
         // Projection of P in plane XOY ...
-        CoordinateSystem pos = s.Position;
-        Point3D o = pos.Location;
-        Vector3D oz = new(pos.Direction);
-        Point3D pp = p.Translated(oz.Multiplied(-(new Vector3D(o, p).Dot(new Vector3D(pos.Direction)))));
+        CoordinateSystem pos = s.CoordinateSystem;
+        Point3D o = pos.Origin;
+        Vector3D oz = new(pos.ZDirection);
+        Point3D pp = p.Translated(oz.Multiplied(-(new Vector3D(o, p).Dot(new Vector3D(pos.ZDirection)))));
 
         // Calculation of extrema ...
         Vector3D oPp = new(o, pp);
-        double r2 = oPp.SquareMagnitude;
+        double r2 = oPp.MagnitudeSquared;
         if (r2 < tol2)
         {
             return;
         }
 
         Vector3D myZ = new(pos.XDirection ^ pos.YDirection);
-        double u1 = new Vector3D(pos.XDirection).AngleWithRef(oPp, myZ);
+        double u1 = new Vector3D(pos.XDirection).SignedAngleTo(oPp, myZ);
         if (u1 > -ExtPElS_MyEps && u1 < ExtPElS_MyEps)
         {
             u1 = 0.0;
@@ -375,22 +375,22 @@ internal class ExtPElS
         Point3D o1 = o.Translated(oo1);
         Point3D o2 = o.Translated(oo2);
 
-        if (o1.SquareDistanceTo(p) < tol2)
+        if (o1.DistanceSquaredTo(p) < tol2)
         {
             return;
         }
-        if (o2.SquareDistanceTo(p) < tol2)
+        if (o2.DistanceSquaredTo(p) < tol2)
         {
             return;
         }
 
-        double v1 = oPp.AngleWithRef(new Vector3D(o1, p), oPp.Crossed(oz));
+        double v1 = oPp.SignedAngleTo(new Vector3D(o1, p), oPp.Cross(oz));
         if (v1 > -ExtPElS_MyEps && v1 < ExtPElS_MyEps)
         {
             v1 = 0.0;
         }
         oPp = oPp.Reversed();
-        double v2 = oPp.AngleWithRef(new Vector3D(p, o2), oPp.Crossed(oz));
+        double v2 = oPp.SignedAngleTo(new Vector3D(p, o2), oPp.Cross(oz));
         if (v2 > -ExtPElS_MyEps && v2 < ExtPElS_MyEps)
         {
             v2 = 0.0;
@@ -407,19 +407,19 @@ internal class ExtPElS
 
         Point3D ps;
         ps = global::Kerf.Engine.Geometry.ElSLib.Value(u1, v1, s);
-        _sqDist[0] = ps.SquareDistanceTo(p);
+        _sqDist[0] = ps.DistanceSquaredTo(p);
         _point[0] = new POnSurf(u1, v1, ps);
 
         ps = global::Kerf.Engine.Geometry.ElSLib.Value(u1, v1 + M_PI, s);
-        _sqDist[1] = ps.SquareDistanceTo(p);
+        _sqDist[1] = ps.DistanceSquaredTo(p);
         _point[1] = new POnSurf(u1, v1 + M_PI, ps);
 
         ps = global::Kerf.Engine.Geometry.ElSLib.Value(u2, v2, s);
-        _sqDist[2] = ps.SquareDistanceTo(p);
+        _sqDist[2] = ps.DistanceSquaredTo(p);
         _point[2] = new POnSurf(u2, v2, ps);
 
         ps = global::Kerf.Engine.Geometry.ElSLib.Value(u2, v2 + M_PI, s);
-        _sqDist[3] = ps.SquareDistanceTo(p);
+        _sqDist[3] = ps.DistanceSquaredTo(p);
         _point[3] = new POnSurf(u2, v2 + M_PI, ps);
 
         _nbExt = 4;
@@ -436,13 +436,13 @@ internal class ExtPElS
         _nbExt = 0;
 
         // Projection of point P in plane XOY of the cylinder ...
-        Point3D o = s.Location;
+        Point3D o = s.Origin;
         Vector3D oz = new(s.Axis.Direction);
         double u, v = new Vector3D(o, p).Dot(oz);
         Point3D pp = p.Translated(oz.Multiplied(-v));
 
         global::Kerf.Engine.Geometry.ElSLib.Parameters(s, p, out u, out v);
-        _sqDist[0] = pp.SquareDistanceTo(p);
+        _sqDist[0] = pp.DistanceSquaredTo(p);
         _point[0] = new POnSurf(u, v, pp);
         _nbExt = 1;
         _done = true;

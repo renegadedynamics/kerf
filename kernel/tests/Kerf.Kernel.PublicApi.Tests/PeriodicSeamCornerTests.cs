@@ -26,14 +26,14 @@ public class PeriodicSeamCornerTests
     private static Face FaceOf(BSplineCurve3D theCurve) =>
         ShapeFactory.FromWire(ShapeFactory.FromEdges([ShapeFactory.FromCurve(theCurve).Value]).Value).Value;
 
-    private static double Length(Result<Built<Shape>> theResult)
+    private static double Length(Result<ShapeWithHistory<Shape>> theResult)
     {
         Assert.True(theResult.IsSuccess, theResult.Error?.Message);
         Assert.True(theResult.Value.Shape.Validate().IsValid);
         return theResult.Value.Shape.IntegrateLength(Measured);
     }
 
-    private static double Volume(Result<Built<Shape>> theResult)
+    private static double Volume(Result<ShapeWithHistory<Shape>> theResult)
     {
         Assert.True(theResult.IsSuccess, theResult.Error?.Message);
         Assert.True(theResult.Value.Shape.Validate().IsValid);
@@ -44,7 +44,7 @@ public class PeriodicSeamCornerTests
     public void Offsets_and_fillets_of_a_closed_curve_with_a_corner_at_its_seam_are_the_clamped_curves()
     {
         BSplineCurve3D aPeriodic = Periodic();
-        BSplineCurve3D aClamped = aPeriodic.WithNotPeriodic();
+        BSplineCurve3D aClamped = aPeriodic.WithNonPeriodic();
         Assert.Equal(Continuity.C1, aPeriodic.Continuity);
         Face aFace = FaceOf(aPeriodic), aClampedFace = FaceOf(aClamped);
 
@@ -64,7 +64,7 @@ public class PeriodicSeamCornerTests
         {
             Assert.Equal(Volume(((Shape)aClampedSide).Offset(d)), Volume(((Shape)aSide).Offset(d)), 1e-9);
         }
-        Edge Top(Shape s) => s.AllEdges().Single(e => e.ToCurve().Kind == CurveKind.BSplineCurve && e.ToCurve().Evaluate(e.ToCurve().Range.Min).Z > 2.9);
+        Edge Top(Shape s) => s.AllEdges().Single(e => e.ToCurve().Kind == CurveKind.BSplineCurve && e.ToCurve().Evaluate(e.ToCurve().Range.Minimum).Z > 2.9);
         Assert.Equal(Volume(aClampedSolid.Fillet([Top(aClampedSolid)], 0.3)), Volume(aSolid.Fillet([Top(aSolid)], 0.3)), 1e-9);
 
         // A sweep along it fails as along the clamped curve
@@ -81,14 +81,14 @@ public class PeriodicSeamCornerTests
     {
         // OCCT's join is done and leaves no shape, for either curve: a failure, checked or not (decision 2634), where the check
         // threw InvalidOperationException ("the shape is null") on it
-        foreach (BSplineCurve3D aCurve in new[] { Periodic(), Periodic().WithNotPeriodic() })
+        foreach (BSplineCurve3D aCurve in new[] { Periodic(), Periodic().WithNonPeriodic() })
         {
             Shape aSolid = FaceOf(aCurve).Extrude(new Vector3D(0, 0, 3)).Value.Shape;
             foreach (OffsetOptions anOptions in new[] { OffsetOptions.Default, OffsetOptions.Default with { CheckResult = false } })
             {
-                Result<Built<Shape>> anOffset = aSolid.Offset(-0.3, anOptions);
+                Result<ShapeWithHistory<Shape>> anOffset = aSolid.Offset(-0.3, anOptions);
                 Assert.False(anOffset.IsSuccess);
-                Assert.Equal(OffsetOperations.Failed, anOffset.Error!.Code);
+                Assert.Equal(OffsetDiagnostics.Failed, anOffset.Error!.Code);
                 Assert.Contains("made no shape", anOffset.Error.Message);
             }
         }
@@ -98,7 +98,7 @@ public class PeriodicSeamCornerTests
     public void An_edge_across_the_seams_corner_is_measured_converted_and_discretised_with_the_corner()
     {
         BSplineCurve3D aPeriodic = Periodic();
-        BSplineCurve3D aClamped = aPeriodic.WithNotPeriodic();
+        BSplineCurve3D aClamped = aPeriodic.WithNonPeriodic();
         Edge anAcross = ShapeFactory.FromCurve(aPeriodic, new Interval(2.5, 3.5)).Value;
         double aPieces = ShapeFactory.FromCurve(aClamped, new Interval(2.5, 3)).Value.IntegrateLength(Measured)
                          + ShapeFactory.FromCurve(aClamped, new Interval(0, 0.5)).Value.IntegrateLength(Measured);

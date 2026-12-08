@@ -93,7 +93,7 @@ internal static class MeshTestCommands
             else
             {
                 Shape aShape = theDI.GetShape(a[anArgIter]);
-                if (aShape.IsNull)
+                if (aShape.IsDefault)
                 {
                     di.Append("Syntax error : NULL shape '").Append(a[anArgIter]).Append("'");
                     return 1;
@@ -275,7 +275,7 @@ internal static class MeshTestCommands
             else
             {
                 Shape anArgShape = theDI.GetShape(theArgVec[anArgIter]);
-                if (anArgShape.IsNull)
+                if (anArgShape.IsDefault)
                 {
                     di.Append("Syntax error: null shapes are not allowed here '").Append(theArgVec[anArgIter]).Append("'\n");
                     return 1;
@@ -391,7 +391,7 @@ internal static class MeshTestCommands
         else
         {
             Shape aShape = theDI.GetShape(aSrcName);
-            if (aShape.IsNull || aShape.Type != ShapeType.Face)
+            if (aShape.IsDefault || aShape.Type != ShapeKind.Face)
             {
                 theDI.Output.WriteLine("Error: " + aSrcName + " is not a face");
                 return 1;
@@ -482,7 +482,7 @@ internal static class MeshTestCommands
         var aUMaxPoly = new PolygonOnTriangulation(aUMaxIso);
         var aVMinPoly = new PolygonOnTriangulation(aVMinIso);
         var aVMaxPoly = new PolygonOnTriangulation(aVMaxIso);
-        for (var exp = new global::Kerf.Engine.Topology.Explorer(aFace, ShapeType.Edge); exp.More(); exp.Next())
+        for (var exp = new global::Kerf.Engine.Topology.Explorer(aFace, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge anEdge = global::Kerf.Engine.Topology.ShapeCasts.Edge(exp.Current());
             Curve2D aC = Tool.CurveOnSurface(anEdge, aFace, out double aFirst, out double aLast)!;
@@ -537,7 +537,7 @@ internal static class MeshTestCommands
         }
 
         Shape aShape = theDI.GetShape(theArgVec[1]);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             theResult.Append(theArgVec[1]).Append(" is not a shape\n");
             return 1;
@@ -549,7 +549,7 @@ internal static class MeshTestCommands
         int aNbFaces = 0, aNbEmptyFaces = 0, aNbTriangles = 0, aNbNodes = 0, aNbRepresentations = 0;
         var aLODsStat = new List<TriangulationStat>(); // NCollection_IndexedDataMap<int, ...> keyed 0, 1, 2 ...
         var aNbLODs = new List<int>();
-        for (var anExp = new global::Kerf.Engine.Topology.Explorer(aShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new global::Kerf.Engine.Topology.Explorer(aShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             Face aFace = global::Kerf.Engine.Topology.ShapeCasts.Face(anExp.Current());
             aNbFaces++;
@@ -635,7 +635,7 @@ internal static class MeshTestCommands
         }
 
         var anEdges = new IndexedSet<Shape>(global::Kerf.Engine.Topology.ShapeHasher.Instance);
-        global::Kerf.Engine.Topology.Exploration.MapShapes(aShape, ShapeType.Edge, anEdges);
+        global::Kerf.Engine.Topology.Exploration.MapShapes(aShape, ShapeKind.Edge, anEdges);
         for (int i = 0; i < anEdges.Count; ++i)
         {
             var aTE = (BrepTEdge)anEdges[i].TShape()!;
@@ -752,21 +752,21 @@ internal static class MeshTestCommands
         for (int i = 1; i < nbarg; i++)
         {
             Shape aShape = theDI.GetShape(argv[i]);
-            if (aShape.IsNull)
+            if (aShape.IsDefault)
             {
                 continue;
             }
 
             var anEdgeSet = new HashSet<Shape>(global::Kerf.Engine.Topology.ShapeHasher.Instance);
             var anEdgeMap = new List<Shape>();
-            if (aShape.Type == ShapeType.Edge)
+            if (aShape.Type == ShapeKind.Edge)
             {
                 anEdgeSet.Add(aShape);
                 anEdgeMap.Add(aShape);
             }
             else
             {
-                for (var ex = new global::Kerf.Engine.Topology.Explorer(aShape, ShapeType.Edge); ex.More(); ex.Next())
+                for (var ex = new global::Kerf.Engine.Topology.Explorer(aShape, ShapeKind.Edge); ex.More(); ex.Next())
                 {
                     if (anEdgeSet.Add(ex.Current()))
                     {
@@ -797,7 +797,7 @@ internal static class MeshTestCommands
                     Point3D P3d = aT.Node(Indices[j]);
                     if (!aLoc.IsIdentity)
                     {
-                        P3d = P3d.Transformed(aLoc.Transformation);
+                        P3d = P3d.Transformed(aLoc.Transform);
                     }
 
                     string newname = anEdgeMap.Count > 1 ? $"{aPrefix}{nbEdge}_{j}" : $"{aPrefix}{j}";
@@ -826,7 +826,7 @@ internal static class MeshTestCommands
         }
 
         Shape aShape = theDI.GetShape(theArgVec[1]);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             theResult.Append("Syntax error: '").Append(theArgVec[1]).Append("' is not a shape");
             return 1;
@@ -884,7 +884,7 @@ internal static class MeshTestCommands
         if (aResFace.Length > 0)
         {
             var aMergeTool = new MergeNodesTool(aMergeAngle, aMergeToler);
-            for (var aFaceIter = new global::Kerf.Engine.Topology.Explorer(aShape, ShapeType.Face); aFaceIter.More(); aFaceIter.Next())
+            for (var aFaceIter = new global::Kerf.Engine.Topology.Explorer(aShape, ShapeKind.Face); aFaceIter.More(); aFaceIter.Next())
             {
                 Face aFace = global::Kerf.Engine.Topology.ShapeCasts.Face(aFaceIter.Value());
                 Triangulation? aTris = Tool.Triangulation(aFace, out Placement aFaceLoc);
@@ -895,7 +895,7 @@ internal static class MeshTestCommands
 
                 aNbNodesOld += aTris.NodeCount;
                 aNbTrisOld += aTris.TriangleCount;
-                aMergeTool.AddTriangulation(aTris, aFaceLoc.Transformation, aFace.Orientation == Orientation.Reversed);
+                aMergeTool.AddTriangulation(aTris, aFaceLoc.Transform, aFace.Orientation == Orientation.Reversed);
             }
 
             Triangulation? aNewTris = aMergeTool.Result();
@@ -917,7 +917,7 @@ internal static class MeshTestCommands
             Shape aCopy = DrawShapeCopy.Copy(aShape);
             bool isChanged = false;
             var aProcessedFaces = new HashSet<Shape>(global::Kerf.Engine.Topology.ShapeHasher.Instance);
-            for (var aFaceIter = new global::Kerf.Engine.Topology.Explorer(aCopy, ShapeType.Face); aFaceIter.More(); aFaceIter.Next())
+            for (var aFaceIter = new global::Kerf.Engine.Topology.Explorer(aCopy, ShapeKind.Face); aFaceIter.More(); aFaceIter.Next())
             {
                 Face aFace = global::Kerf.Engine.Topology.ShapeCasts.Face(aFaceIter.Value());
                 if (!aProcessedFaces.Add(aFace.Located(new Placement())))
@@ -972,7 +972,7 @@ internal static class MeshTestCommands
         // port attaches corrected copies with BRep_Builder::UpdateFace, which marks the faces modified and unchecked.
         // The faces get their flags back, so the shape writes OCCT's text.
         var aFlags = new List<(global::Kerf.Engine.Topology.TShape Face, bool Modified, bool Checked)>();
-        for (var anExp = new global::Kerf.Engine.Topology.Explorer(aCopy, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new global::Kerf.Engine.Topology.Explorer(aCopy, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             global::Kerf.Engine.Topology.TShape aTFace = anExp.Current().TShape()!;
             aFlags.Add((aTFace, aTFace.Modified(), aTFace.Checked()));
@@ -1088,7 +1088,7 @@ internal static class MeshTestCommands
         }
 
         Shape aS = theDI.GetShape(a[1]);
-        if (aS.IsNull)
+        if (aS.IsDefault)
         {
             theDI.Output.Write(" null shape is not allowed here\n");
             return 0;
@@ -1129,7 +1129,7 @@ internal static class MeshTestCommands
         }
 
         Shape shape = theDI.GetShape(a[1]);
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return 1;
         }
@@ -1141,7 +1141,7 @@ internal static class MeshTestCommands
         }
 
         var aMapF = new IndexedSet<Shape>(global::Kerf.Engine.Topology.ShapeHasher.Instance);
-        global::Kerf.Engine.Topology.Exploration.MapShapes(shape, ShapeType.Face, aMapF);
+        global::Kerf.Engine.Topology.Exploration.MapShapes(shape, ShapeKind.Face, aMapF);
 
         // detect if a shape has triangulation
         bool hasPoly = false;
@@ -1216,7 +1216,7 @@ internal static class MeshTestCommands
         }
 
         Shape shape = theDI.GetShape(a[1]);
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return 1;
         }
@@ -1308,7 +1308,7 @@ internal static class MeshTestCommands
         }
 
         int aFaceIndex = 1;
-        for (var aFaceExp = new global::Kerf.Engine.Topology.Explorer(shape, ShapeType.Face); aFaceExp.More(); aFaceExp.Next(), ++aFaceIndex)
+        for (var aFaceExp = new global::Kerf.Engine.Topology.Explorer(shape, ShapeKind.Face); aFaceExp.More(); aFaceExp.Next(), ++aFaceIndex)
         {
             Shape aShape = aFaceExp.Current();
             Face aFace = global::Kerf.Engine.Topology.ShapeCasts.Face(aShape);
@@ -1316,7 +1316,7 @@ internal static class MeshTestCommands
 
             // Iterate boundary edges (BRepMesh_Edge: equal in either direction)
             var aBoundaryEdgeMap = new HashSet<(int, int)>();
-            for (var anExp = new global::Kerf.Engine.Topology.Explorer(aShape, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (var anExp = new global::Kerf.Engine.Topology.Explorer(aShape, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 PolygonOnTriangulation? aPoly = Tool.PolygonOnTriangulation(global::Kerf.Engine.Topology.ShapeCasts.Edge(anExp.Current()), aT, aLoc);
                 if (aPoly is null)

@@ -118,7 +118,7 @@ internal class ArgumentAnalyzer : BooleanAlgorithm
     /// <summary>Prepares the data.</summary>
     protected void Prepare()
     {
-        bool isS1 = _shape1.IsNull, isS2 = _shape2.IsNull;
+        bool isS1 = _shape1.IsDefault, isS2 = _shape2.IsDefault;
         if (!isS1)
         {
             _empty1 = AlgoTools3D.IsEmptyShape(_shape1);
@@ -270,7 +270,7 @@ internal class ArgumentAnalyzer : BooleanAlgorithm
     /// <summary>Checks the types of the shapes, and for two shapes their dimensions for the operation.</summary>
     protected void TestTypes()
     {
-        bool isS1 = _shape1.IsNull, isS2 = _shape2.IsNull;
+        bool isS1 = _shape1.IsDefault, isS2 = _shape2.IsDefault;
 
         if (isS1 && isS2)
         {
@@ -350,13 +350,13 @@ internal class ArgumentAnalyzer : BooleanAlgorithm
     /// <summary>Checks each shape on self-interference with <see cref="CheckerSI"/>.</summary>
     protected void TestSelfInterferences(ProgressRange range)
     {
-        using var ps = new ProgressScope(range, null, (!_shape1.IsNull && !_shape2.IsNull ? 2 : 1));
+        using var ps = new ProgressScope(range, null, (!_shape1.IsDefault && !_shape2.IsDefault ? 2 : 1));
         int ii;
         //
         for (ii = 0; ii < 2; ii++)
         {
             Shape s = (ii == 0) ? _shape1 : _shape2;
-            if (s.IsNull)
+            if (s.IsDefault)
             {
                 continue;
             }
@@ -452,12 +452,12 @@ internal class ArgumentAnalyzer : BooleanAlgorithm
         {
             Shape s = (i == 0) ? _shape1 : _shape2;
 
-            if (s.IsNull)
+            if (s.IsDefault)
             {
                 continue;
             }
 
-            Explorer exp = new(s, ShapeType.Edge);
+            Explorer exp = new(s, ShapeKind.Edge);
 
             for (; exp.More(); exp.Next())
             {
@@ -475,13 +475,13 @@ internal class ArgumentAnalyzer : BooleanAlgorithm
                     {
                         Shape otherS = (i == 0) ? _shape2 : _shape1;
 
-                        if (!otherS.IsNull)
+                        if (!otherS.IsDefault)
                         {
                             dist.LoadS2(otherS);
 
                             bool bVertexIsOnShape = false;
                             int ii = 0;
-                            Explorer expV = new(edge, ShapeType.Vertex);
+                            Explorer expV = new(edge, ShapeKind.Vertex);
 
                             for (; expV.More(); expV.Next())
                             {
@@ -499,17 +499,17 @@ internal class ArgumentAnalyzer : BooleanAlgorithm
 
                                         switch (supportShape.Type)
                                         {
-                                            case ShapeType.Vertex:
+                                            case ShapeKind.Vertex:
                                             {
                                                 tolerance += Tool.Tolerance(ShapeCasts.Vertex(supportShape));
                                                 break;
                                             }
-                                            case ShapeType.Edge:
+                                            case ShapeKind.Edge:
                                             {
                                                 tolerance += Tool.Tolerance(ShapeCasts.Edge(supportShape));
                                                 break;
                                             }
-                                            case ShapeType.Face:
+                                            case ShapeKind.Face:
                                             {
                                                 tolerance += Tool.Tolerance(ShapeCasts.Face(supportShape));
                                                 break;
@@ -575,12 +575,12 @@ internal class ArgumentAnalyzer : BooleanAlgorithm
         {
             Shape s = (i == 0) ? _shape1 : _shape2;
 
-            if (s.IsNull)
+            if (s.IsDefault)
             {
                 continue;
             }
 
-            Explorer exp = new(s, ShapeType.Face);
+            Explorer exp = new(s, ShapeKind.Face);
             NCollection_List<Shape> ls = new();
 
             for (; exp.More(); exp.Next())
@@ -589,7 +589,7 @@ internal class ArgumentAnalyzer : BooleanAlgorithm
 
                 Face ff = face;
                 ff.Orient(Forward);
-                Explorer expE = new(ff, ShapeType.Edge);
+                Explorer expE = new(ff, ShapeKind.Edge);
                 int nbstartedges = 0;
                 ls.Clear();
                 //
@@ -626,7 +626,7 @@ internal class ArgumentAnalyzer : BooleanAlgorithm
                 else
                 {
                     int nbedgeused = 0;
-                    expE.Init(lf.First(), ShapeType.Edge);
+                    expE.Init(lf.First(), ShapeKind.Edge);
 
                     for (; expE.More(); expE.Next(), nbedgeused++)
                     {
@@ -672,9 +672,9 @@ internal class ArgumentAnalyzer : BooleanAlgorithm
     }
 
     /// <summary>Finds sub-shapes of one shape that would merge with several of the other's.</summary>
-    protected void TestMergeSubShapes(ShapeType type)
+    protected void TestMergeSubShapes(ShapeKind type)
     {
-        if (_shape1.IsNull || _shape2.IsNull)
+        if (_shape1.IsDefault || _shape2.IsDefault)
         {
             return;
         }
@@ -688,17 +688,17 @@ internal class ArgumentAnalyzer : BooleanAlgorithm
 
         switch (type)
         {
-            case ShapeType.Vertex:
+            case ShapeKind.Vertex:
             {
                 status = CheckStatus.IncompatibilityOfVertex;
                 break;
             }
-            case ShapeType.Edge:
+            case ShapeKind.Edge:
             {
                 status = CheckStatus.IncompatibilityOfEdge;
                 break;
             }
-            case ShapeType.Face:
+            case ShapeKind.Face:
             {
                 status = CheckStatus.IncompatibilityOfFace;
                 break;
@@ -756,7 +756,7 @@ internal class ArgumentAnalyzer : BooleanAlgorithm
                 Shape s2 = seq2.Value(j);
                 bool bIsEqual = false;
 
-                if (type == ShapeType.Vertex)
+                if (type == ShapeKind.Vertex)
                 {
                     Vertex v1 = ShapeCasts.Vertex(s1);
                     Vertex v2 = ShapeCasts.Vertex(s2);
@@ -769,7 +769,7 @@ internal class ArgumentAnalyzer : BooleanAlgorithm
                         bIsEqual = true;
                     }
                 }
-                else if (type == ShapeType.Edge)
+                else if (type == ShapeKind.Edge)
                 {
                     Edge e1 = ShapeCasts.Edge(s1);
                     Edge e2 = ShapeCasts.Edge(s2);
@@ -786,14 +786,14 @@ internal class ArgumentAnalyzer : BooleanAlgorithm
                         {
                             CommonPrt cPart = cPrts.Value(ii);
 
-                            if (cPart.Type() == ShapeType.Edge)
+                            if (cPart.Type() == ShapeKind.Edge)
                             {
                                 bIsEqual = true;
                             }
                         }
                     }
                 }
-                else if (type == ShapeType.Face)
+                else if (type == ShapeKind.Face)
                 {
                     // not yet implemented!
                 }
@@ -875,13 +875,13 @@ internal class ArgumentAnalyzer : BooleanAlgorithm
     /// <summary>Checks the vertices of the two shapes for merging problems.</summary>
     protected void TestMergeVertex()
     {
-        TestMergeSubShapes(ShapeType.Vertex);
+        TestMergeSubShapes(ShapeKind.Vertex);
     }
 
     /// <summary>Checks the edges of the two shapes for merging problems.</summary>
     protected void TestMergeEdge()
     {
-        TestMergeSubShapes(ShapeType.Edge);
+        TestMergeSubShapes(ShapeKind.Edge);
     }
 
     /// <summary>Lists the edges and faces whose geometry is only C0.</summary>
@@ -893,14 +893,14 @@ internal class ArgumentAnalyzer : BooleanAlgorithm
         for (i = 0; i < 2; ++i)
         {
             Shape s = i == 0 ? _shape1 : _shape2;
-            if (s.IsNull)
+            if (s.IsDefault)
             {
                 continue;
             }
             //
             IndexedSet<Shape> ms = new(ShapeHasher.Instance);
             // Edges
-            exp.Init(s, ShapeType.Edge);
+            exp.Init(s, ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 Edge e = ShapeCasts.Edge(exp.Current());
@@ -915,7 +915,7 @@ internal class ArgumentAnalyzer : BooleanAlgorithm
                 }
             }
             // Faces
-            exp.Init(s, ShapeType.Face);
+            exp.Init(s, ShapeKind.Face);
             for (; exp.More(); exp.Next())
             {
                 Face f = ShapeCasts.Face(exp.Current());
@@ -958,17 +958,17 @@ internal class ArgumentAnalyzer : BooleanAlgorithm
         for (i = 0; i < 2; i++)
         {
             Shape s = (i == 0) ? _shape1 : _shape2;
-            if (s.IsNull)
+            if (s.IsDefault)
             {
                 continue;
             }
             //
-            expF.Init(s, ShapeType.Face);
+            expF.Init(s, ShapeKind.Face);
             for (; expF.More(); expF.Next())
             {
                 Face f = ShapeCasts.Face(expF.Current());
                 //
-                expE.Init(f, ShapeType.Edge);
+                expE.Init(f, ShapeKind.Edge);
                 for (; expE.More(); expE.Next())
                 {
                     Edge e = ShapeCasts.Edge(expE.Current());

@@ -83,7 +83,7 @@ internal sealed class FindEdgesInFace
         FaceSurfaceAdaptor hs = new(_face);
         BrepTopolTool tpt = new(hs);
 
-        for (exp.Init(_shape, global::Kerf.Topology.ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(_shape, global::Kerf.Topology.ShapeKind.Edge); exp.More(); exp.Next())
         {
             toAdd = false;
             Edge edg = ShapeCasts.Edge(exp.Current());
@@ -92,7 +92,7 @@ internal sealed class FindEdgesInFace
                 continue;
             }
 
-            for (expf.Init(_face, global::Kerf.Topology.ShapeType.Edge); expf.More(); expf.Next())
+            for (expf.Init(_face, global::Kerf.Topology.ShapeKind.Edge); expf.More(); expf.Next())
             {
                 if (expf.Current().IsSame(edg))
                 {
@@ -107,7 +107,7 @@ internal sealed class FindEdgesInFace
             }
 
             c = Tool.Curve(edg, out Placement loc, out f, out l)!;
-            c = (Curve3D)c.Transformed(loc.Transformation);
+            c = (Curve3D)c.Transformed(loc.Transform);
             tc = c.GetType();
             if (tc == typeof(TrimmedCurve3D))
             {
@@ -139,7 +139,7 @@ internal sealed class FindEdgesInFace
                 }
                 else
                 { // Ts == STANDARD_TYPE(Geom_CylindricalSurface)
-                    if (cy.Axis.IsParallel(li.Position, tolAng) && Math.Abs(li.DistanceTo(cy.Location) - cy.Radius) < tol)
+                    if (cy.Axis.IsParallel(li.Axis, tolAng) && Math.Abs(li.DistanceTo(cy.Origin) - cy.Radius) < tol)
                     {
                         toAdd = true;
                     }
@@ -150,7 +150,7 @@ internal sealed class FindEdgesInFace
                 Circle3D ci = ((CircleCurve3D)c).Circle;
                 if (ts == typeof(PlaneSurface))
                 {
-                    if (pl.Position.IsCoplanar(new CoordinateSystem(ci.Position), tol, tolAng))
+                    if (pl.CoordinateSystem.IsCoplanar(new CoordinateSystem(ci.Frame), tol, tolAng))
                     {
                         toAdd = true;
                     }

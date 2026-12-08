@@ -6,7 +6,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingData.Tests;
 
@@ -25,7 +25,7 @@ public class BRepTools_WireExplorerTests
             Edge anE = theExp.Current();
             Vertex aFirst = Exploration.FirstVertex(anE, true);
             Assert.True(theExp.CurrentVertex().IsSame(aFirst), $"edge {aCount}: current vertex");
-            if (!aPrevLast.IsNull)
+            if (!aPrevLast.IsDefault)
             {
                 Assert.True(aFirst.IsSame(aPrevLast), $"edge {aCount}: connected");
             }
@@ -40,10 +40,10 @@ public class BRepTools_WireExplorerTests
     public void ClosedWires_InConnectionOrder()
     {
         Shape aBox = TestShapes.Frozen(TestShapes.Box(1, 2, 3));
-        for (var aFaces = new Explorer(aBox, ShapeType.Face); aFaces.More(); aFaces.Next())
+        for (var aFaces = new Explorer(aBox, ShapeKind.Face); aFaces.More(); aFaces.Next())
         {
             Face aF = ShapeCasts.Face(aFaces.Current());
-            Wire aW = ShapeCasts.Wire(new Explorer(aF, ShapeType.Wire).Current());
+            Wire aW = ShapeCasts.Wire(new Explorer(aF, ShapeKind.Wire).Current());
             Assert.Equal(4, CheckChain(new WireExplorer(aW)));
             Assert.Equal(4, CheckChain(new WireExplorer(aW, aF)));
         }
@@ -63,7 +63,7 @@ public class BRepTools_WireExplorerTests
         Assert.True(anExp.CurrentVertex().IsSame(aV[0]));
         Assert.Equal(3, CheckChain(anExp));
         Assert.False(anExp.More());
-        Assert.True(anExp.Current().IsNull);
+        Assert.True(anExp.Current().IsDefault);
 
         anExp.Init(aW);
         anExp.Next();
@@ -105,7 +105,7 @@ public class BRepTools_WireExplorerTests
     public void SeamWire_WithFace()
     {
         Face aFace = TestShapes.Frozen(TestShapes.CylinderFace(1.0, 2.0));
-        Wire aW = ShapeCasts.Wire(new Explorer(aFace, ShapeType.Wire).Current());
+        Wire aW = ShapeCasts.Wire(new Explorer(aFace, ShapeKind.Wire).Current());
         var anExp = new WireExplorer(aW, aFace);
         var anOrder = new List<Edge>();
         for (; anExp.More(); anExp.Next())

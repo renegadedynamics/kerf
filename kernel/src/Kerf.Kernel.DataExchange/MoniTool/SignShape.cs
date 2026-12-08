@@ -42,7 +42,7 @@ internal class SignShape : SignText
             return ent.DynamicTypeName();
         }
         Shape sh = hs.Shape();
-        if (sh.IsNull)
+        if (sh.IsDefault)
         {
             return "SHAPE";
         }

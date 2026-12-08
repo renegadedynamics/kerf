@@ -66,7 +66,7 @@ public class ResolveTests
         var frame = free;
         for (int i = 0; i < 4; i++)
         {
-            var options = new SketchSolveOptions { Drag = [new(point, new(target.X + 0.25 * i, target.Y + 0.125 * i))] };
+            var options = new SketchSolveOptions { Drags = [new(point, new(target.X + 0.25 * i, target.Y + 0.125 * i))] };
             var cold = Afresh(TimingSketches.Drag(family, size, Solved(TimingSketches.Make(family, size)).Sketch).Free, frame);
             var warm = frame.Solve(options);
             Assert.True(warm.IsSuccess, warm.IsSuccess ? "" : warm.Error!.ToString());
@@ -92,9 +92,9 @@ public class ResolveTests
         // Dragging one point, then another: the drag's pattern differs, and the second is worked out afresh, giving the
         // bits of a cold solve
         var solved = Solved(ClassicSketches.RectangleSketch().Remove("height"));
-        var first = solved.Sketch.Solve(new SketchSolveOptions { Drag = [new("top.start", new(41, 25))] }).Value;
+        var first = solved.Sketch.Solve(new SketchSolveOptions { Drags = [new("top.start", new(41, 25))] }).Value;
         var firstPattern = first.Sketch.Structure.Kept(dragged: true);
-        var options = new SketchSolveOptions { Drag = [new("left.start", new(-1, 26))] };
+        var options = new SketchSolveOptions { Drags = [new("left.start", new(-1, 26))] };
         var second = first.Sketch.Solve(options).Value;
         Assert.NotSame(firstPattern, second.Sketch.Structure.Kept(dragged: true));
         var cold = Afresh(ClassicSketches.RectangleSketch().Remove("height"), first.Sketch);
@@ -107,7 +107,7 @@ public class ResolveTests
         var sketch = ClassicSketches.RectangleSketch();
         Assert.Same(sketch.Structure, sketch.WithValue("width", 45).Structure);
         Assert.Same(sketch.Structure, sketch.WithPoint("top.end", new(2, 22)).Structure);
-        Assert.NotSame(sketch.Structure, sketch.WithDriven("width").Structure);
+        Assert.NotSame(sketch.Structure, sketch.AsDriven("width").Structure);
         Assert.NotSame(sketch.Structure, sketch.Remove("origin").Structure);
     }
 

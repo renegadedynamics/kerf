@@ -1,6 +1,7 @@
 // Derived from build123d (Apache-2.0), changed: see NOTICE.md in this folder.
 using Xunit.Abstractions;
 using Xunit.Sdk;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests.Examples.Build123d;
 
@@ -26,7 +27,7 @@ internal static class ModelCheck
         double measured = model.Volume;
         // Written out first, so a failing assertion still leaves the figures in the log
         output.WriteLine($"{name}: volume {measured:R}, solids {solidCount}, faces {faceCount}, edges {edgeCount}, " +
-                         $"box ({box.Min.X:R}, {box.Min.Y:R}, {box.Min.Z:R}) to ({box.Max.X:R}, {box.Max.Y:R}, {box.Max.Z:R})");
+                         $"box ({box.Minimum.X:R}, {box.Minimum.Y:R}, {box.Minimum.Z:R}) to ({box.Maximum.X:R}, {box.Maximum.Y:R}, {box.Maximum.Z:R})");
         if (volume is double expected)
             output.WriteLine($"{name}: independent volume {expected:R}, relative difference {(measured - expected) / expected:E3}");
 
@@ -37,9 +38,9 @@ internal static class ModelCheck
         if (edges is int e)
             Assert.Equal(e, edgeCount);
         if (min is var (x0, y0, z0))
-            Near(name, "minimum", new Point3D(x0, y0, z0), box.Min, boxTolerance);
+            Near(name, "minimum", new Point3D(x0, y0, z0), box.Minimum, boxTolerance);
         if (max is var (x1, y1, z1))
-            Near(name, "maximum", new Point3D(x1, y1, z1), box.Max, boxTolerance);
+            Near(name, "maximum", new Point3D(x1, y1, z1), box.Maximum, boxTolerance);
         if (volume is double v && Math.Abs(measured - v) > relative * Math.Abs(v))
             throw new XunitException($"{name}: volume {measured:R} differs from the independent {v:R} by " +
                                      $"{(measured - v) / v:E3} of it, more than {relative:E0}");

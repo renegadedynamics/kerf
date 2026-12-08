@@ -29,7 +29,7 @@ public class Draft_LawsTests
 
     private static IEnumerable<Face> Faces(Shape theShape)
     {
-        for (var anExp = new Explorer(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             yield return ShapeCasts.Face(anExp.Current());
         }
@@ -160,7 +160,7 @@ public class Draft_LawsTests
     {
         Shape aBox = new MakeBox(10, 10, 10).Shape();
         var aFillet = new MakeFillet(aBox);
-        for (var anExp = new Explorer(aBox, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anEdge = ShapeCasts.Edge(anExp.Current());
             Exploration.Vertices(anEdge, out Vertex aV1, out Vertex aV2);

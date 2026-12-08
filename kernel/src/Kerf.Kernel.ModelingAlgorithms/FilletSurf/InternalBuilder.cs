@@ -53,7 +53,7 @@ internal sealed class InternalBuilder : FilBuilder
         bool done = false;
         double f = ed.FirstParameter();
         double l = ed.LastParameter();
-        Point3D or = p.Location;
+        Point3D or = p.Origin;
         PlaneSurface pln = new(p);
         SurfaceAdaptor plan = new(pln);
 
@@ -124,7 +124,7 @@ internal sealed class InternalBuilder : FilBuilder
 
     //=================================================================================================
 
-    internal InternalBuilder(in Shape s, global::Kerf.Fillets.FilletShape fShape = global::Kerf.Fillets.FilletShape.Polynomial,
+    internal InternalBuilder(in Shape s, global::Kerf.Fillets.FilletSurfaceForm fShape = global::Kerf.Fillets.FilletSurfaceForm.Polynomial,
                                         double ta = 1.0e-2, double tapp3d = 1.0e-4, double tapp2d = 1.0e-5)
         : base(s, fShape, ta)
     {
@@ -161,7 +161,7 @@ internal sealed class InternalBuilder : FilBuilder
         for (it.Initialize(E); it.More(); it.Next())
         {
             Edge cured = ShapeCasts.Edge(it.Value());
-            if (cured.IsNull)
+            if (cured.IsDefault)
             {
                 return 4;
             }
@@ -173,7 +173,7 @@ internal sealed class InternalBuilder : FilBuilder
             Face ff1 = new(), ff2 = new();
             for (it.Initialize(_efMap[cured]); it.More(); it.Next())
             {
-                if (ff1.IsNull)
+                if (ff1.IsDefault)
                 {
                     ff1 = ShapeCasts.Face(it.Value());
                 }
@@ -186,7 +186,7 @@ internal sealed class InternalBuilder : FilBuilder
                     }
                 }
             }
-            if (ff1.IsNull || ff2.IsNull)
+            if (ff1.IsDefault || ff2.IsDefault)
             {
                 return 5;
             }
@@ -339,13 +339,13 @@ internal sealed class InternalBuilder : FilBuilder
         fInv.Set(fsp.Radius(), choix);
         switch (GetFilletShape())
         {
-            case global::Kerf.Fillets.FilletShape.Rational:
+            case global::Kerf.Fillets.FilletSurfaceForm.Rational:
                 func.Set(SectionShape.Rational);
                 break;
-            case global::Kerf.Fillets.FilletShape.QuasiAngular:
+            case global::Kerf.Fillets.FilletSurfaceForm.QuasiAngular:
                 func.Set(SectionShape.QuasiAngular);
                 break;
-            case global::Kerf.Fillets.FilletShape.Polynomial:
+            case global::Kerf.Fillets.FilletSurfaceForm.Polynomial:
                 func.Set(SectionShape.Polynomial);
                 break;
         }

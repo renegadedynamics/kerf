@@ -22,9 +22,9 @@ public class TraceTransformTests
 
     private static Part Transform(Part p, string how) => how switch
     {
-        "mirror" => p.Mirror(Plane.XY.Offset(20)),
-        "scale" => p.Scale(1.5),
-        "rotate" => p.Rotate(Axis.Z, 30, transform: true),
+        "mirror" => p.Mirrored(Plane.XY.Offset(20)),
+        "scale" => p.Scaled(1.5),
+        "rotate" => p.Rotated(Axis.Z, 30, transformGeometry: true),
         "clean" => p.Clean(),
         _ => throw new ArgumentOutOfRangeException(nameof(how)),
     };
@@ -58,7 +58,7 @@ public class TraceTransformTests
     [Fact]
     public void TheReviewsRepro()
     {
-        Part mirrored = Rounded().Mirror(Plane.XY.Offset(20));
+        Part mirrored = Rounded().Mirrored(Plane.XY.Offset(20));
         var f = mirrored.FacesMadeBy(mirrored).Value[0];
         Assert.True(Assert.Single(mirrored.Trace(f, mirrored).Value).IsSame(f));
     }
@@ -67,9 +67,9 @@ public class TraceTransformTests
     public void AChainOfTransformationsTracesAtEveryStep()
     {
         var rounded = Rounded();
-        var mirrored = rounded.Mirror(Plane.XY.Offset(20));
-        var scaled = mirrored.Scale(1.5);
-        var turned = scaled.Rotate(Axis.Z, 30, transform: true);
+        var mirrored = rounded.Mirrored(Plane.XY.Offset(20));
+        var scaled = mirrored.Scaled(1.5);
+        var turned = scaled.Rotated(Axis.Z, 30, transformGeometry: true);
         var cleaned = turned.Clean();
         Part[] chain = [rounded, mirrored, scaled, turned, cleaned];
         for (int i = 1; i < chain.Length; i++)
@@ -80,7 +80,7 @@ public class TraceTransformTests
                 Assert.Single(cleaned.Trace(f, earlier).Value);
         // What the box made is still the box's, traced to the box
         Part box = new Box(40, 30, 10);
-        var fromBox = Ops.Fillet(box, box.Edges().Where(e => Near(e.Center().Z, 5)).ToList(), 1).Value.Mirror(Plane.XY.Offset(20));
+        var fromBox = Ops.Fillet(box, box.Edges().Where(e => Near(e.Center().Z, 5)).ToList(), 1).Value.Mirrored(Plane.XY.Offset(20));
         foreach (var f in fromBox.FacesMadeBy(box).Value)
             Assert.Single(fromBox.Trace(f, box).Value);
     }
@@ -88,8 +88,8 @@ public class TraceTransformTests
     [Fact]
     public void AJoinAfterATransformationTracesInTheTransformedObject()
     {
-        var mirrored = Rounded().Mirror(Plane.XY.Offset(20));
-        Part joined = mirrored + new Pos(0, 0, 40) * new Box(10, 10, 10);
+        var mirrored = Rounded().Mirrored(Plane.XY.Offset(20));
+        Part joined = mirrored + new Translation(0, 0, 40) * new Box(10, 10, 10);
         var rounds = joined.FacesMadeBy(mirrored).Value;
         Assert.NotEmpty(rounds);
         var mirroredFaces = mirrored.Faces();

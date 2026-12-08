@@ -91,12 +91,12 @@ public class gp_Vec2dTests
         Vector2D aV1 = new(1.0, 0.0);
         Vector2D aV2 = new(0.0, 1.0);
         // V1.X*V2.Y - V1.Y*V2.X = 1*1 - 0*0 = 1
-        Assert.Equal(1.0, aV1.Crossed(aV2), global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(1.0, aV1.Cross(aV2), global::Kerf.Engine.Foundation.Precision.Confusion());
 
         Vector2D aV3 = new(3.0, 4.0);
         Vector2D aV4 = new(2.0, 5.0);
         // 3*5 - 4*2 = 15 - 8 = 7
-        Assert.Equal(7.0, aV3.Crossed(aV4), global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(7.0, aV3.Cross(aV4), global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public class gp_Vec2dTests
     {
         Vector2D aVec = new(3.0, 4.0);
         Assert.Equal(5.0, aVec.Magnitude, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(25.0, aVec.SquareMagnitude, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(25.0, aVec.MagnitudeSquared, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public class gp_Vec2dTests
         Vector2D aV1 = new(1.0, 0.0);
         Vector2D aV2 = new(0.0, 1.0);
         Vector2D aResult = new();
-        aResult = Vector2D.LinearForm(2.0, aV1, 3.0, aV2);
+        aResult = Vector2D.LinearCombination(2.0, aV1, 3.0, aV2);
         Assert.Equal(2.0, aResult.X, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(3.0, aResult.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
     }

@@ -45,8 +45,8 @@ internal sealed class MakeBSplineSurfaceWithKnotsAndRationalBSplineSurface : Geo
         uDegree = bs.UDegree;
         vDegree = bs.VDegree;
 
-        nu = bs.UPoleCount;
-        nv = bs.VPoleCount;
+        nu = bs.UControlPointCount;
+        nv = bs.VControlPointCount;
         NCollection_Array2<Point3D> p = bs.InternalPoles();
         controlPointsList = new NCollection_HArray2<StepCartesianPoint>(1, nu, 1, nv);
         for (i = p.LowerRow(); i <= p.UpperRow(); i++)

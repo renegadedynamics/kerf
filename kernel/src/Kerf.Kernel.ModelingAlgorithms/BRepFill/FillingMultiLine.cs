@@ -95,7 +95,7 @@ internal sealed class FillingMultiLine : Function
 
         // Result on Face1
         bool first = true;
-        for (exp.Init(_face1, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(_face1, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge curEdge = ShapeCasts.Edge(exp.Current());
             Tool.UVPoints(curEdge, _face1, out p1, out p2);
@@ -127,52 +127,52 @@ internal sealed class FillingMultiLine : Function
         Surface s = Tool.Surface(_face1, out l)!;
         if (!l.IsIdentity)
         {
-            s = (Surface)s.Transformed(l.Transformation);
+            s = (Surface)s.Transformed(l.Transform);
         }
 
         if (_isoU1)
         {
             if (!Tool.Degenerated(edge1) && !inv1)
             {
-                uu1 = s.UIso(umin);
+                uu1 = s.UIsoCurve(umin);
                 CurveAdaptor dummy = new(uu1);
                 if (dummy.GetType() == Circle && dummy.Circle().Radius < eps)
                 {
-                    uu1 = s.UIso(umax);
+                    uu1 = s.UIsoCurve(umax);
                 }
             }
             else
             {
-                uu1 = s.UIso(umax);
+                uu1 = s.UIsoCurve(umax);
                 CurveAdaptor dummy = new(uu1);
                 if (dummy.GetType() == Circle && dummy.Circle().Radius < eps)
                 {
-                    uu1 = s.UIso(umin);
+                    uu1 = s.UIsoCurve(umin);
                 }
             }
-            vv1 = s.VIso(vmin);
+            vv1 = s.VIsoCurve(vmin);
         }
         else
         {
             if (!Tool.Degenerated(edge1) && !inv1)
             {
-                uu1 = s.VIso(vmin);
+                uu1 = s.VIsoCurve(vmin);
                 CurveAdaptor dummy = new(uu1);
                 if (dummy.GetType() == Circle && dummy.Circle().Radius < eps)
                 {
-                    uu1 = s.VIso(vmax);
+                    uu1 = s.VIsoCurve(vmax);
                 }
             }
             else
             {
-                uu1 = s.VIso(vmax);
+                uu1 = s.VIsoCurve(vmax);
                 CurveAdaptor dummy = new(uu1);
                 if (dummy.GetType() == Circle && dummy.Circle().Radius < eps)
                 {
-                    uu1 = s.VIso(vmin);
+                    uu1 = s.VIsoCurve(vmin);
                 }
             }
-            vv1 = s.UIso(umin);
+            vv1 = s.UIsoCurve(umin);
         }
 
         if (_isoU1)
@@ -206,7 +206,7 @@ internal sealed class FillingMultiLine : Function
         _v1 = new CurveAdaptor2D(global::Kerf.Engine.Geometry.Projection.GeomProjLib.Curve2d(vv1, refPlane)!, vmin, vmax);
 
         first = true;
-        for (exp.Init(_face2, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(_face2, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge curEdge = ShapeCasts.Edge(exp.Current());
             Tool.UVPoints(curEdge, _face2, out p1, out p2);
@@ -238,52 +238,52 @@ internal sealed class FillingMultiLine : Function
 
         if (!l.IsIdentity)
         {
-            s = (Surface)s.Transformed(l.Transformation);
+            s = (Surface)s.Transformed(l.Transform);
         }
 
         if (_isoU2)
         {
             if (!Tool.Degenerated(edge2) && !inv2)
             {
-                uu2 = s.UIso(umin);
+                uu2 = s.UIsoCurve(umin);
                 CurveAdaptor dummy = new(uu2);
                 if (dummy.GetType() == Circle && dummy.Circle().Radius < eps)
                 {
-                    uu2 = s.UIso(umax);
+                    uu2 = s.UIsoCurve(umax);
                 }
             }
             else
             {
-                uu2 = s.UIso(umax);
+                uu2 = s.UIsoCurve(umax);
                 CurveAdaptor dummy = new(uu2);
                 if (dummy.GetType() == Circle && dummy.Circle().Radius < eps)
                 {
-                    uu2 = s.UIso(umin);
+                    uu2 = s.UIsoCurve(umin);
                 }
             }
-            vv2 = s.VIso(vmin);
+            vv2 = s.VIsoCurve(vmin);
         }
         else
         {
             if (!Tool.Degenerated(edge2) && !inv2)
             {
-                uu2 = s.VIso(vmin);
+                uu2 = s.VIsoCurve(vmin);
                 CurveAdaptor dummy = new(uu2);
                 if (dummy.GetType() == Circle && dummy.Circle().Radius < eps)
                 {
-                    uu2 = s.VIso(vmax);
+                    uu2 = s.VIsoCurve(vmax);
                 }
             }
             else
             {
-                uu2 = s.VIso(vmax);
+                uu2 = s.VIsoCurve(vmax);
                 CurveAdaptor dummy = new(uu2);
                 if (dummy.GetType() == Circle && dummy.Circle().Radius < eps)
                 {
-                    uu2 = s.VIso(vmin);
+                    uu2 = s.VIsoCurve(vmin);
                 }
             }
-            vv2 = s.UIso(umin);
+            vv2 = s.UIsoCurve(umin);
         }
 
         if (_isoU2)
@@ -384,13 +384,13 @@ internal sealed class FillingMultiLine : Function
             Surface s = Tool.Surface(_face1, out Placement L)!;
             if (!L.IsIdentity)
             {
-                s = (Surface)s.Transformed(L.Transformation);
+                s = (Surface)s.Transformed(L.Transform);
             }
 
             bool sens;
             if (!_isoU1)
             {
-                curve = s.UIso(pMil.X);
+                curve = s.UIsoCurve(pMil.X);
                 sens = p1.Y < p2.Y;
                 if (sens)
                 {
@@ -415,7 +415,7 @@ internal sealed class FillingMultiLine : Function
             }
             else
             {
-                curve = s.VIso(pMil.Y);
+                curve = s.VIsoCurve(pMil.Y);
                 sens = p1.X < p2.X;
                 if (sens)
                 {
@@ -474,7 +474,7 @@ internal sealed class FillingMultiLine : Function
             Surface s = Tool.Surface(_face1, out Placement L)!;
             if (!L.IsIdentity)
             {
-                s = (Surface)s.Transformed(L.Transformation);
+                s = (Surface)s.Transformed(L.Transform);
             }
 
             if (s is TrimmedSurface rts1)
@@ -484,7 +484,7 @@ internal sealed class FillingMultiLine : Function
 
             PlaneSurface plane = (PlaneSurface)s;
             // eval the 3d curve corresponding to the bissectrice.
-            Point2D p = _bis.Line().Location;
+            Point2D p = _bis.Line().Origin;
             Direction2D d = _bis.Line().Direction;
             LineCurve3D line = new(new Point3D(p.X, p.Y, 0.0), new Direction3D(d.X, d.Y, 0.0));
             TrimmedCurve3D tLine = new(line, _bis.FirstParameter(), _bis.LastParameter());
@@ -497,7 +497,7 @@ internal sealed class FillingMultiLine : Function
             s = Tool.Surface(_face2, out L)!;
             if (!L.IsIdentity)
             {
-                s = (Surface)s.Transformed(L.Transformation);
+                s = (Surface)s.Transformed(L.Transform);
             }
             if (s is TrimmedSurface rts2)
             {
@@ -522,7 +522,7 @@ internal sealed class FillingMultiLine : Function
         Point2D p2d = ValueOnF1(u);
 
         Point3D p3d = s.Value(p2d.X, p2d.Y);
-        p3d = p3d.Transformed(l.Transformation);
+        p3d = p3d.Transformed(l.Transform);
 
         return p3d;
     }
@@ -560,7 +560,7 @@ internal sealed class FillingMultiLine : Function
                     Vector2D axis = new(theU.Circle().XAxis.Direction);
                     Vector2D d12d = theBis.DN(theBis.FirstParameter(), 1);
                     double ang = axis.AngleTo(d12d);
-                    if (!theU.Circle().IsDirect)
+                    if (!theU.Circle().IsCounterclockwise)
                     {
                         ang = -ang;
                     }
@@ -673,7 +673,7 @@ internal sealed class FillingMultiLine : Function
 
         Surface s = Tool.Surface(_face1, out Placement l)!;
         p3d = s.Value(pf1.X, pf1.Y);
-        p3d = p3d.Transformed(l.Transformation);
+        p3d = p3d.Transformed(l.Transform);
     }
 
     /// <inheritdoc/>

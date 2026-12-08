@@ -48,7 +48,7 @@ internal class ConeProjector : Projector
 
     public override void Project(in Line3D l)
     {
-        Point3D pnt = l.Location, apex = _cone.Apex;
+        Point3D pnt = l.Origin, apex = _cone.Apex;
 
         double deltaV = 0.0;
 
@@ -60,12 +60,12 @@ internal class ConeProjector : Projector
             deltaV = 1.0; // == ||L.Direction()|| == 1.0
         }
 
-        global::Kerf.Engine.Geometry.ElSLib.ConeParameters(_cone.Position, _cone.RefRadius, _cone.SemiAngle, pnt, out u, out v);
+        global::Kerf.Engine.Geometry.ElSLib.ConeParameters(_cone.CoordinateSystem, _cone.ReferenceRadius, _cone.SemiAngle, pnt, out u, out v);
         //
         Point3D p;
         Vector3D vu, vv;
 
-        global::Kerf.Engine.Geometry.ElSLib.ConeD1(u, v, _cone.Position, _cone.RefRadius, _cone.SemiAngle, out p, out vu, out vv);
+        global::Kerf.Engine.Geometry.ElSLib.ConeD1(u, v, _cone.CoordinateSystem, _cone.ReferenceRadius, _cone.SemiAngle, out p, out vu, out vv);
 
         Direction3D dv = new(vv);
         if (dv.IsParallel(l.Direction, global::Kerf.Engine.Foundation.Precision.Angular()))
@@ -89,22 +89,22 @@ internal class ConeProjector : Projector
         // that is not done, and Line() returns the default line instead of throwing
         _type = global::Kerf.Geometry.CurveKind.Line;
 
-        CoordinateSystem conePos = _cone.Position;
-        CoordinateSystem circPos = new(c.Position);
+        CoordinateSystem conePos = _cone.CoordinateSystem;
+        CoordinateSystem circPos = new(c.Frame);
         //
-        if (!conePos.Direction.IsParallel(circPos.Direction, global::Kerf.Engine.Foundation.Precision.Angular()))
+        if (!conePos.ZDirection.IsParallel(circPos.ZDirection, global::Kerf.Engine.Foundation.Precision.Angular()))
         {
             _isDone = false;
             return;
         }
         //
-        Direction3D zCone = conePos.XDirection.Crossed(conePos.YDirection);
-        Direction3D zCir = circPos.XDirection.Crossed(circPos.YDirection);
+        Direction3D zCone = conePos.XDirection.Cross(conePos.YDirection);
+        Direction3D zCir = circPos.XDirection.Cross(circPos.YDirection);
 
         double u, v;
         double x = conePos.XDirection.Dot(circPos.XDirection);
         double y = conePos.YDirection.Dot(circPos.XDirection);
-        double z = new Vector3D(_cone.Location, c.Location).Dot(new Vector3D(conePos.Direction));
+        double z = new Vector3D(_cone.Origin, c.Origin).Dot(new Vector3D(conePos.ZDirection));
 
         // to find point U V, we use the code from ElSLib
         // without applying the Trsf to the point (unnecessary round trip).
@@ -114,7 +114,7 @@ internal class ConeProjector : Projector
         {
             u = 0.0;
         }
-        else if (-_cone.RefRadius > z * Math.Tan(_cone.SemiAngle))
+        else if (-_cone.ReferenceRadius > z * Math.Tan(_cone.SemiAngle))
         {
             u = Math.Atan2(-y, -x);
         }

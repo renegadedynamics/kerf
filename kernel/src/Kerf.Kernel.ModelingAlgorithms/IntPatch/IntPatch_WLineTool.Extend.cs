@@ -129,7 +129,7 @@ internal static partial class WLineTool
         Point3D p1 = s1.Value(u1, v1);
         Point3D p2 = s2.Value(u2, v2);
 
-        return (p1.SquareDistanceTo(p2) <= tol * tol);
+        return (p1.DistanceSquaredTo(p2) <= tol * tol);
     }
 
     // Adds thePOn2S to the begin of theWline.
@@ -227,7 +227,7 @@ internal static partial class WLineTool
     {
         double sqToler = toler3D * toler3D;
         IntPatchWT_WLsConnectionType retVal = IntPatchWT_WLsConnectionType.IntPatchWT_NotConnected;
-        if (vec3.SquareMagnitude <= sqToler)
+        if (vec3.MagnitudeSquared <= sqToler)
         {
             if ((vec1.AngleTo(vec2) > myMaxConcatAngle))
             {
@@ -760,7 +760,7 @@ internal static partial class WLineTool
                         Point3D pt = itr.Value();
                         if ((checkResult & (IntPatchWT_DisFirstFirst | IntPatchWT_DisFirstLast)) == 0)
                         {
-                            if (pt.SquareDistanceTo(pntFWL1.Value().Value()) < global::Kerf.Engine.Foundation.Precision.Confusion())
+                            if (pt.DistanceSquaredTo(pntFWL1.Value().Value()) < global::Kerf.Engine.Foundation.Precision.Confusion())
                             {
                                 checkResult |= IntPatchWT_DisFirstFirst | IntPatchWT_DisFirstLast;
                             }
@@ -768,7 +768,7 @@ internal static partial class WLineTool
 
                         if ((checkResult & (IntPatchWT_DisLastFirst | IntPatchWT_DisLastLast)) == 0)
                         {
-                            if (pt.SquareDistanceTo(pntLWL1.Value().Value()) < global::Kerf.Engine.Foundation.Precision.Confusion())
+                            if (pt.DistanceSquaredTo(pntLWL1.Value().Value()) < global::Kerf.Engine.Foundation.Precision.Confusion())
                             {
                                 checkResult |= IntPatchWT_DisLastFirst | IntPatchWT_DisLastLast;
                             }
@@ -776,7 +776,7 @@ internal static partial class WLineTool
 
                         if ((checkResult & (IntPatchWT_DisFirstFirst | IntPatchWT_DisLastFirst)) == 0)
                         {
-                            if (pt.SquareDistanceTo(pntFWL2.Value()) < global::Kerf.Engine.Foundation.Precision.Confusion())
+                            if (pt.DistanceSquaredTo(pntFWL2.Value()) < global::Kerf.Engine.Foundation.Precision.Confusion())
                             {
                                 checkResult |= IntPatchWT_DisFirstFirst | IntPatchWT_DisLastFirst;
                             }
@@ -784,7 +784,7 @@ internal static partial class WLineTool
 
                         if ((checkResult & (IntPatchWT_DisFirstLast | IntPatchWT_DisLastLast)) == 0)
                         {
-                            if (pt.SquareDistanceTo(pntLWL2.Value()) < global::Kerf.Engine.Foundation.Precision.Confusion())
+                            if (pt.DistanceSquaredTo(pntLWL2.Value()) < global::Kerf.Engine.Foundation.Precision.Confusion())
                             {
                                 checkResult |= IntPatchWT_DisFirstLast | IntPatchWT_DisLastLast;
                             }

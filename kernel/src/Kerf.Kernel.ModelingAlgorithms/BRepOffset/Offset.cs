@@ -88,7 +88,7 @@ internal sealed class Offset
     private static Point3D GetFarestCorner(in Wire aWire)
     {
         var vertices = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aWire, ShapeType.Vertex, vertices);
+        Exploration.MapShapes(aWire, ShapeKind.Vertex, vertices);
 
         double maxDist = 0.0;
         Point3D thePoint = new();
@@ -100,7 +100,7 @@ internal sealed class Offset
                 Vertex v2 = ShapeCasts.Vertex(vertices[j]);
                 Point3D p1 = Tool.Pnt(v1);
                 Point3D p2 = Tool.Pnt(v2);
-                double dist = p1.SquareDistanceTo(p2);
+                double dist = p1.DistanceSquaredTo(p2);
                 if (dist > maxDist)
                 {
                     maxDist = dist;
@@ -199,7 +199,7 @@ internal sealed class Offset
                 { // Iso V.
                     if (sTy == SurfaceKind.Sphere)
                     {
-                        Point2D p = c.Line().Location;
+                        Point2D p = c.Line().Origin;
                         if (Math.Abs(Math.Abs(p.Y) - M_PI / 2.0) < global::Kerf.Engine.Foundation.Precision.PConfusion())
                         {
                             theBuilder.Degenerated(edge, true);
@@ -207,10 +207,10 @@ internal sealed class Offset
                         else
                         {
                             Sphere3D sph = s.Sphere();
-                            CoordinateSystem axis = sph.Position;
+                            CoordinateSystem axis = sph.CoordinateSystem;
                             Circle3D ci = global::Kerf.Engine.Geometry.ElSLib.SphereVIso(axis, sph.Radius, p.Y);
-                            Direction3D dRev = axis.XDirection.Crossed(axis.YDirection);
-                            var axeRev = new Axis3D(axis.Location, dRev);
+                            Direction3D dRev = axis.XDirection.Cross(axis.YDirection);
+                            var axeRev = new Axis3D(axis.Origin, dRev);
                             ci = ci.Rotated(axeRev, p.X);
                             CircleCurve3D circle = new CircleCurve3D(ci);
                             if (d.IsOpposite(Constants.DX2d(), global::Kerf.Engine.Foundation.Precision.Angular()))
@@ -224,11 +224,11 @@ internal sealed class Offset
                     else if (sTy == SurfaceKind.Cylinder)
                     {
                         Cylinder3D cyl = s.Cylinder();
-                        Point2D p = c.Line().Location;
-                        CoordinateSystem axis = cyl.Position;
+                        Point2D p = c.Line().Origin;
+                        CoordinateSystem axis = cyl.CoordinateSystem;
                         Circle3D ci = global::Kerf.Engine.Geometry.ElSLib.CylinderVIso(axis, cyl.Radius, p.Y);
-                        Direction3D dRev = axis.XDirection.Crossed(axis.YDirection);
-                        var axeRev = new Axis3D(axis.Location, dRev);
+                        Direction3D dRev = axis.XDirection.Cross(axis.YDirection);
+                        var axeRev = new Axis3D(axis.Origin, dRev);
                         ci = ci.Rotated(axeRev, p.X);
                         CircleCurve3D circle = new CircleCurve3D(ci);
                         if (d.IsOpposite(Constants.DX2d(), global::Kerf.Engine.Foundation.Precision.Angular()))
@@ -241,11 +241,11 @@ internal sealed class Offset
                     else if (sTy == SurfaceKind.Cone)
                     {
                         Cone3D cone = s.Cone();
-                        Point2D p = c.Line().Location;
-                        CoordinateSystem axis = cone.Position;
-                        Circle3D ci = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(axis, cone.RefRadius, cone.SemiAngle, p.Y);
-                        Direction3D dRev = axis.XDirection.Crossed(axis.YDirection);
-                        var axeRev = new Axis3D(axis.Location, dRev);
+                        Point2D p = c.Line().Origin;
+                        CoordinateSystem axis = cone.CoordinateSystem;
+                        Circle3D ci = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(axis, cone.ReferenceRadius, cone.SemiAngle, p.Y);
+                        Direction3D dRev = axis.XDirection.Cross(axis.YDirection);
+                        var axeRev = new Axis3D(axis.Origin, dRev);
                         ci = ci.Rotated(axeRev, p.X);
                         CircleCurve3D circle = new CircleCurve3D(ci);
                         if (d.IsOpposite(Constants.DX2d(), global::Kerf.Engine.Foundation.Precision.Angular()))
@@ -258,11 +258,11 @@ internal sealed class Offset
                     else if (sTy == SurfaceKind.Torus)
                     {
                         Torus3D tore = s.Torus();
-                        Point2D p = c.Line().Location;
-                        CoordinateSystem axis = tore.Position;
+                        Point2D p = c.Line().Origin;
+                        CoordinateSystem axis = tore.CoordinateSystem;
                         Circle3D ci = global::Kerf.Engine.Geometry.ElSLib.TorusVIso(axis, tore.MajorRadius, tore.MinorRadius, p.Y);
-                        Direction3D dRev = axis.XDirection.Crossed(axis.YDirection);
-                        var axeRev = new Axis3D(axis.Location, dRev);
+                        Direction3D dRev = axis.XDirection.Cross(axis.YDirection);
+                        var axeRev = new Axis3D(axis.Origin, dRev);
                         ci = ci.Rotated(axeRev, p.X);
                         CircleCurve3D circle = new CircleCurve3D(ci);
                         if (d.IsOpposite(Constants.DX2d(), global::Kerf.Engine.Foundation.Precision.Angular()))
@@ -278,19 +278,19 @@ internal sealed class Offset
                     if (sTy == SurfaceKind.Sphere)
                     {
                         Sphere3D sph = s.Sphere();
-                        Point2D p = c.Line().Location;
-                        CoordinateSystem axis = sph.Position;
+                        Point2D p = c.Line().Origin;
+                        CoordinateSystem axis = sph.CoordinateSystem;
                         // calculate iso 0.
                         Circle3D ci = global::Kerf.Engine.Geometry.ElSLib.SphereUIso(axis, sph.Radius, 0.0);
 
                         // set to sameparameter (rotation of circle - offset of Y)
-                        Direction3D dRev = axis.XDirection.Crossed(axis.Direction);
-                        var axeRev = new Axis3D(axis.Location, dRev);
+                        Direction3D dRev = axis.XDirection.Cross(axis.ZDirection);
+                        var axeRev = new Axis3D(axis.Origin, dRev);
                         ci = ci.Rotated(axeRev, p.Y);
 
                         // transformation en iso U ( = P.X())
-                        dRev = axis.XDirection.Crossed(axis.YDirection);
-                        axeRev = new Axis3D(axis.Location, dRev);
+                        dRev = axis.XDirection.Cross(axis.YDirection);
+                        axeRev = new Axis3D(axis.Origin, dRev);
                         ci = ci.Rotated(axeRev, p.X);
                         CircleCurve3D circle = new CircleCurve3D(ci);
 
@@ -304,8 +304,8 @@ internal sealed class Offset
                     else if (sTy == SurfaceKind.Cylinder)
                     {
                         Cylinder3D cyl = s.Cylinder();
-                        Point2D p = c.Line().Location;
-                        Line3D l = global::Kerf.Engine.Geometry.ElSLib.CylinderUIso(cyl.Position, cyl.Radius, p.X);
+                        Point2D p = c.Line().Origin;
+                        Line3D l = global::Kerf.Engine.Geometry.ElSLib.CylinderUIso(cyl.CoordinateSystem, cyl.Radius, p.X);
                         var tr = new Vector3D(l.Direction);
                         tr = tr.Multiplied(p.Y);
                         l = l.Translated(tr);
@@ -320,8 +320,8 @@ internal sealed class Offset
                     else if (sTy == SurfaceKind.Cone)
                     {
                         Cone3D cone = s.Cone();
-                        Point2D p = c.Line().Location;
-                        Line3D l = global::Kerf.Engine.Geometry.ElSLib.ConeUIso(cone.Position, cone.RefRadius, cone.SemiAngle, p.X);
+                        Point2D p = c.Line().Origin;
+                        Line3D l = global::Kerf.Engine.Geometry.ElSLib.ConeUIso(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle, p.X);
                         var tr = new Vector3D(l.Direction);
                         tr = tr.Multiplied(p.Y);
                         l = l.Translated(tr);
@@ -336,8 +336,8 @@ internal sealed class Offset
                     else if (sTy == SurfaceKind.Torus)
                     {
                         Torus3D tore = s.Torus();
-                        Point2D p = c.Line().Location;
-                        CoordinateSystem axis = tore.Position;
+                        Point2D p = c.Line().Origin;
+                        CoordinateSystem axis = tore.CoordinateSystem;
                         Circle3D ci = global::Kerf.Engine.Geometry.ElSLib.TorusUIso(axis, tore.MajorRadius, tore.MinorRadius, p.X);
                         ci = ci.Rotated(ci.Axis, p.Y);
                         CircleCurve3D circle = new CircleCurve3D(ci);
@@ -459,7 +459,7 @@ internal sealed class Offset
             && !L.IsIdentity)
         {
             s = (Surface)s.Copy();
-            s.Transform(L.Transformation);
+            s.Transform(L.Transform);
             isTransformed = true;
         }
         // particular case of cone
@@ -476,7 +476,7 @@ internal sealed class Offset
             {
                 myOffset *= -1;
             }
-            if (!co.Position.IsDirect)
+            if (!co.CoordinateSystem.IsRightHanded)
             {
                 myOffset *= -1;
             }
@@ -498,7 +498,7 @@ internal sealed class Offset
         // An apex found above is on the unplaced surface, where the other points made into vertices below are placed by L. OCCT
         // put the apex's vertex unplaced, at the cone's apex as if it weren't moved, so a moved cone's offset came out a valid
         // solid with the wrong volume (decision 2817)
-        Point3D Placed(Point3D apex) => !L.IsIdentity && !isTransformed ? apex.Transformed(L.Transformation) : apex;
+        Point3D Placed(Point3D apex) => !L.IsIdentity && !isTransformed ? apex.Transformed(L.Transform) : apex;
         bool hasSingularity = false;
         double fpar, lpar;
         BrepTools.UVBounds(face, out double uf1, out double uf2, out double vf1, out double vf2);
@@ -508,7 +508,7 @@ internal sealed class Offset
             && (theSurf.GetType() == typeof(ConicalSurface) || theSurf.GetType() == typeof(global::Kerf.Geometry.OffsetSurface)))
         {
             var degEdges = new NCollection_Sequence<Shape>();
-            var explo = new Explorer(face, ShapeType.Edge);
+            var explo = new Explorer(face, ShapeKind.Edge);
             for (; explo.More(); explo.Next())
             {
                 Edge edge = ShapeCasts.Edge(explo.Current());
@@ -525,7 +525,7 @@ internal sealed class Offset
                     //  aFPnt.SquareDistance(aLPnt) > Precision::SquareConfusion() -
                     // is a sufficient condition of troubles: non-singular case, but edge is degenerated.
                     // So, normal handling of degenerated edges is not applicable in case of non-singular point.
-                    if (fPnt.SquareDistanceTo(lPnt) < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+                    if (fPnt.DistanceSquaredTo(lPnt) < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                     {
                         degEdges.Append(edge);
                     }
@@ -609,7 +609,7 @@ internal sealed class Offset
                     // Kerf: the bounds of the extended surface are named aU1.. (C# forbids reusing u1.. below)
                     if (uminDegen)
                     {
-                        Curve3D uiso = theSurf.UIso(uf1);
+                        Curve3D uiso = theSurf.UIsoCurve(uf1);
                         if (OffsetTool.Gabarit(uiso) > tolApex)
                         {
                             Surface basisSurf = offsetBasis;
@@ -638,7 +638,7 @@ internal sealed class Offset
                             }
                             else
                             {
-                                Curve3D viso = theSurf.VIso(vf1);
+                                Curve3D viso = theSurf.VIsoCurve(vf1);
                                 var projector = new ProjectPointOnCurve(pint1, viso);
                                 double newFirstU = MeetsTheAxis(theSurf, true, uf1, uf2, vf1, vf2, projector.LowerDistanceParameter(), papex, dirApex, CutMargin(face, papex, pfirst), out minReach);
                                 theSurf = new TrimmedSurface(theSurf, newFirstU, uf2, vf1, vf2);
@@ -649,7 +649,7 @@ internal sealed class Offset
                     } // end of if (UminDegen)
                     if (umaxDegen)
                     {
-                        Curve3D uiso = theSurf.UIso(uf2);
+                        Curve3D uiso = theSurf.UIsoCurve(uf2);
                         if (OffsetTool.Gabarit(uiso) > tolApex)
                         {
                             Surface basisSurf = offsetBasis;
@@ -675,7 +675,7 @@ internal sealed class Offset
                             }
                             else
                             {
-                                Curve3D viso = theSurf.VIso(vf1);
+                                Curve3D viso = theSurf.VIsoCurve(vf1);
                                 var projector = new ProjectPointOnCurve(pint1, viso);
                                 double newLastU = MeetsTheAxis(theSurf, true, uf2, uf1, vf1, vf2, projector.LowerDistanceParameter(), papex, dirApex, CutMargin(face, papex, pfirst), out maxReach);
                                 theSurf = new TrimmedSurface(theSurf, uf1, newLastU, vf1, vf2);
@@ -686,7 +686,7 @@ internal sealed class Offset
                     } // end of if (UmaxDegen)
                     if (vminDegen)
                     {
-                        Curve3D viso = theSurf.VIso(vf1);
+                        Curve3D viso = theSurf.VIsoCurve(vf1);
                         if (OffsetTool.Gabarit(viso) > tolApex)
                         {
                             Surface basisSurf = offsetBasis;
@@ -712,7 +712,7 @@ internal sealed class Offset
                             }
                             else
                             {
-                                Curve3D uiso = theSurf.UIso(uf1);
+                                Curve3D uiso = theSurf.UIsoCurve(uf1);
                                 var projector = new ProjectPointOnCurve(pint1, uiso);
                                 double newFirstV = MeetsTheAxis(theSurf, false, vf1, vf2, uf1, uf2, projector.LowerDistanceParameter(), papex, dirApex, CutMargin(face, papex, pfirst), out minReach);
                                 theSurf = new TrimmedSurface(theSurf, uf1, uf2, newFirstV, vf2);
@@ -725,7 +725,7 @@ internal sealed class Offset
                     } // end of if (VminDegen)
                     if (vmaxDegen)
                     {
-                        Curve3D viso = theSurf.VIso(vf2);
+                        Curve3D viso = theSurf.VIsoCurve(vf2);
                         if (OffsetTool.Gabarit(viso) > tolApex)
                         {
                             Surface basisSurf = offsetBasis;
@@ -751,7 +751,7 @@ internal sealed class Offset
                             }
                             else
                             {
-                                Curve3D uiso = theSurf.UIso(uf1);
+                                Curve3D uiso = theSurf.UIsoCurve(uf1);
                                 var projector = new ProjectPointOnCurve(pint1, uiso);
                                 double newLastV = MeetsTheAxis(theSurf, false, vf2, vf1, uf1, uf2, projector.LowerDistanceParameter(), papex, dirApex, CutMargin(face, papex, pfirst), out maxReach);
                                 theSurf = new TrimmedSurface(theSurf, uf1, uf2, vf1, newLastV);
@@ -789,7 +789,7 @@ internal sealed class Offset
         var vonDegen = new HashSet<Shape>(ShapeHasher.Instance);
         theSurf.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
 
-        var exp = new Explorer(curFace, ShapeType.Edge);
+        var exp = new Explorer(curFace, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             Edge e = ShapeCasts.Edge(exp.Current());
@@ -827,11 +827,11 @@ internal sealed class Offset
             }
         }
 
-        var expw = new Explorer(curFace, ShapeType.Wire);
+        var expw = new Explorer(curFace, ShapeKind.Wire);
         for (; expw.More(); expw.Next())
         {
             Wire w = ShapeCasts.Wire(expw.Current());
-            var expe = new Explorer(w.Oriented(Forward), ShapeType.Edge);
+            var expe = new Explorer(w.Oriented(Forward), ShapeKind.Edge);
             Wire ow = new();
             myBuilder.MakeWire(ref ow);
             for (; expe.More(); expe.Next())
@@ -885,7 +885,7 @@ internal sealed class Offset
                         theSurf.D0(p2d1.X, p2d1.Y, out p1);
                         if (!L.IsIdentity && !isTransformed)
                         {
-                            p1 = p1.Transformed(L.Transformation);
+                            p1 = p1.Transformed(L.Transform);
                         }
                         vstart = p2d1.Y;
                     }
@@ -907,7 +907,7 @@ internal sealed class Offset
                         theSurf.D0(p2d2.X, p2d2.Y, out p2);
                         if (!L.IsIdentity && !isTransformed)
                         {
-                            p2 = p2.Transformed(L.Transformation);
+                            p2 = p2.Transformed(L.Transform);
                         }
                         vend = p2d2.Y;
                     }
@@ -1179,7 +1179,7 @@ internal sealed class Offset
                 {
                     myOffset *= -1;
                 }
-                if (!co.Position.IsDirect)
+                if (!co.CoordinateSystem.IsRightHanded)
                 {
                     myOffset *= -1;
                 }
@@ -1212,7 +1212,7 @@ internal sealed class Offset
         }
         double tolerance = Math.Max(Tool.Tolerance(face), global::Kerf.Engine.Foundation.Precision.Confusion());
         PointWay way = PointWay.None;
-        for (var explo = new Explorer(face, ShapeType.Edge); explo.More(); explo.Next())
+        for (var explo = new Explorer(face, ShapeKind.Edge); explo.More(); explo.Next())
         {
             Edge edge = ShapeCasts.Edge(explo.Current());
             if (!Tool.Degenerated(edge) || Tool.CurveOnSurface(edge, face, out double f, out double l) is not { } c2d)
@@ -1220,7 +1220,7 @@ internal sealed class Offset
                 continue;
             }
             Point2D p = c2d.Value(f), q = c2d.Value(l);
-            if (s.Value(p.X, p.Y).SquareDistanceTo(s.Value(q.X, q.Y)) >= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+            if (s.Value(p.X, p.Y).DistanceSquaredTo(s.Value(q.X, q.Y)) >= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
             {
                 continue;
             }
@@ -1322,7 +1322,7 @@ internal sealed class Offset
         for (int i = 0; i < RoundThePole; i++)
         {
             int j = (i + 1) % RoundThePole;
-            swept += tangents[i].Crossed(tangents[j]) + normals[i].Crossed(normals[j]);
+            swept += tangents[i].Cross(tangents[j]) + normals[i].Cross(normals[j]);
         }
         if (!(swept.Magnitude > 1e-9))
         {
@@ -1339,7 +1339,7 @@ internal sealed class Offset
         var (u, v) = inU ? (at, w) : (w, at);
         s.D2(u, v, out p, out Vector3D du, out Vector3D dv, out _, out _, out Vector3D duv);
         Vector3D off = inU ? du : dv;
-        Vector3D limit = (inU ? off.Crossed(duv) : duv.Crossed(off)) * into;
+        Vector3D limit = (inU ? off.Cross(duv) : duv.Cross(off)) * into;
         double offLength = off.Magnitude, limitLength = limit.Magnitude;
         if (!(offLength > 0.0 && double.IsFinite(offLength)) || !(limitLength > 1e-12 * offLength * duv.Magnitude && double.IsFinite(limitLength)))
         {
@@ -1475,7 +1475,7 @@ internal sealed class Offset
             var (u, v) = Uv(w, h);
             s.D1(u, v, out Point3D p, out Vector3D du, out Vector3D dv);
             Vector3D r = new(apex, p);
-            Vector3D normal = du.Crossed(dv);
+            Vector3D normal = du.Cross(dv);
             double length = normal.Magnitude;
             if (r.Magnitude > reach || !(length > 0.0) || !double.IsFinite(length))
             {
@@ -1555,7 +1555,7 @@ internal sealed class Offset
             return bent || Between(w, h0, t0, hm, tm, depth + 1) || Between(w, hm, tm, h1, t1, depth + 1);
         }
 
-        static double Turn(Vector3D a, Vector3D b) => Math.Atan2(a.Crossed(b).Magnitude, a.Dot(b));
+        static double Turn(Vector3D a, Vector3D b) => Math.Atan2(a.Cross(b).Magnitude, a.Dot(b));
 
         // The unit tangent across at (w, h), and whether the curve across bends there more tightly than the offset: its
         // curvature |C' x C''| / |C'|^3 at least 1 / |offset|; a curve that doesn't move there can't be read, and bends
@@ -1569,7 +1569,7 @@ internal sealed class Offset
             {
                 return (new Vector3D(0, 0, 0), true);
             }
-            return (d1 / speed, d1.Crossed(d2).Magnitude * Math.Abs(offset) >= speed * speed * speed);
+            return (d1 / speed, d1.Cross(d2).Magnitude * Math.Abs(offset) >= speed * speed * speed);
         }
     }
 
@@ -1636,7 +1636,7 @@ internal sealed class Offset
                 }
                 Axis3D line = revolution.Axis;
                 Vector3D d = new(line.Direction);
-                Vector3D w = new(line.Location, apex);
+                Vector3D w = new(line.Origin, apex);
                 return (w - d * w.Dot(d)).Magnitude <= global::Kerf.Engine.Foundation.Precision.Confusion()
                        && Math.Abs(Math.Abs(d.Dot(axis)) - 1) <= Roundness;
             }
@@ -1734,7 +1734,7 @@ internal sealed class Offset
 
         Curve3D cp = Tool.Curve(path, out loc, out f[0], out l[0])!;
         cp = new TrimmedCurve3D(cp, f[0], l[0]);
-        cp.Transform(loc.Transformation);
+        cp.Transform(loc.Transform);
         var hcp = new CurveAdaptor(cp);
 
         Curve3D? c1 = Tool.Curve(edge1, out loc, out f[1], out l[1]);
@@ -1745,7 +1745,7 @@ internal sealed class Offset
         {
             c1is3D = false;
             Tool.CurveOnSurface(edge1, out Curve2D? c12d, out Surface? s1, out loc, out f[1], out l[1]);
-            s1 = (Surface)s1!.Transformed(loc.Transformation);
+            s1 = (Surface)s1!.Transformed(loc.Transform);
             c12d = new TrimmedCurve2D(c12d!, f[1], l[1]);
             var hs1 = new SurfaceAdaptor(s1);
             var hc1 = new CurveAdaptor2D(c12d);
@@ -1755,7 +1755,7 @@ internal sealed class Offset
         else
         {
             c1 = new TrimmedCurve3D(c1, f[1], l[1]);
-            c1.Transform(loc.Transformation);
+            c1.Transform(loc.Transform);
             hEdge1 = new CurveAdaptor(c1);
             var ac1 = new CurveAdaptor(c1);
             if (ac1.GetType() == Circle)
@@ -1772,7 +1772,7 @@ internal sealed class Offset
         {
             c2is3D = false;
             Tool.CurveOnSurface(edge2, out Curve2D? c12d, out Surface? s1, out loc, out f[2], out l[2]);
-            s1 = (Surface)s1!.Transformed(loc.Transformation);
+            s1 = (Surface)s1!.Transformed(loc.Transform);
             c12d = new TrimmedCurve2D(c12d!, f[2], l[2]);
             var hs1 = new SurfaceAdaptor(s1);
             var hc1 = new CurveAdaptor2D(c12d);
@@ -1782,7 +1782,7 @@ internal sealed class Offset
         else
         {
             c2 = new TrimmedCurve3D(c2, f[2], l[2]);
-            c2.Transform(loc.Transformation);
+            c2.Transform(loc.Transform);
             hEdge2 = new CurveAdaptor(c2);
             var ac2 = new CurveAdaptor(c2);
             if (ac2.GetType() == Circle)
@@ -1822,7 +1822,7 @@ internal sealed class Offset
             u2 = l1;
             if (!c1is3D)
             {
-                c1 = s.VIso(f2);
+                c1 = s.VIsoCurve(f2);
             }
         }
         else
@@ -1832,7 +1832,7 @@ internal sealed class Offset
             u2 = l2;
             if (!c1is3D)
             {
-                c1 = s.UIso(f1);
+                c1 = s.UIsoCurve(f1);
             }
         }
 
@@ -1875,7 +1875,7 @@ internal sealed class Offset
             u2 = l1;
             if (!c2is3D)
             {
-                c2 = s.VIso(l2);
+                c2 = s.VIsoCurve(l2);
             }
         }
         else
@@ -1885,7 +1885,7 @@ internal sealed class Offset
             u2 = l2;
             if (!c2is3D)
             {
-                c2 = s.UIso(l1);
+                c2 = s.UIsoCurve(l1);
             }
         }
 
@@ -1934,7 +1934,7 @@ internal sealed class Offset
         bool e4rev = false;
 
         Vertex vVf, vVl;
-        if (firstEdge.IsNull)
+        if (firstEdge.IsDefault)
         {
             myBuilder.MakeEdge(ref edge3);
             myBuilder.Add(edge3, v1f.Oriented(Forward));
@@ -2002,14 +2002,14 @@ internal sealed class Offset
             {
                 myBuilder.Degenerated(edge3, true);
             }
-            else if (firstEdge.IsNull)
+            else if (firstEdge.IsDefault)
             { // then the 3d curve has not been yet computed
                 ComputeCurve3d(edge3, L1, s, id, tolApp);
             }
         }
         else
         {
-            if (lastEdge.IsNull)
+            if (lastEdge.IsDefault)
             {
                 myBuilder.MakeEdge(ref edge4);
                 myBuilder.Add(edge4, v1l.Oriented(Forward));
@@ -2062,7 +2062,7 @@ internal sealed class Offset
             {
                 myBuilder.Degenerated(edge3, true);
             }
-            else if (firstEdge.IsNull)
+            else if (firstEdge.IsDefault)
             { // then the 3d curve has not been yet computed
                 ComputeCurve3d(edge3, L1, s, id, tolApp);
             }
@@ -2092,21 +2092,21 @@ internal sealed class Offset
             {
                 myBuilder.Degenerated(edge4, true);
             }
-            else if (lastEdge.IsNull)
+            else if (lastEdge.IsDefault)
             { // then the 3d curve has not been yet computed
                 ComputeCurve3d(edge4, L2, s, id, tolApp);
             }
         }
 
         // SameParameter ??
-        if (!firstEdge.IsNull && !startDegenerated)
+        if (!firstEdge.IsDefault && !startDegenerated)
         {
             BrepLibrary.BuildCurve3d(edge3, pathTol);
             myBuilder.SameRange(edge3, false);
             myBuilder.SameParameter(edge3, false);
             BrepLibrary.SameParameter(edge3, tol);
         }
-        if (!lastEdge.IsNull && !endDegenerated)
+        if (!lastEdge.IsDefault && !endDegenerated)
         {
             BrepLibrary.BuildCurve3d(edge4, pathTol);
             myBuilder.SameRange(edge4, false);
@@ -2235,7 +2235,7 @@ internal sealed class Offset
                 c = Tool.Curve(e, out loc, out f, out l);
             }
             c = new TrimmedCurve3D(c!, f, l);
-            c.Transform(loc.Transformation);
+            c.Transform(loc.Transform);
 
             Curve2D pCurve = global::Kerf.Engine.Geometry.Projection.GeomProjLib.Curve2d(c, s)!;
             // check if the first point of PCurve in is the canonical boundaries
@@ -2293,7 +2293,7 @@ internal sealed class Offset
 
         Curve3D cp = Tool.Curve(edge, out Placement loc, out double f, out double l)!;
         cp = new TrimmedCurve3D(cp, f, l);
-        cp.Transform(loc.Transformation);
+        cp.Transform(loc.Transform);
 
         var pipe = new SurfacePipe(cp, myOffset);
         pipe.Perform();
@@ -2348,10 +2348,10 @@ internal sealed class Offset
 
         switch (_shape.Type)
         {
-            case global::Kerf.Topology.ShapeType.Face:
+            case global::Kerf.Topology.ShapeKind.Face:
             {
-                var exp = new Explorer(_shape.Oriented(Forward), ShapeType.Edge);
-                var expo = new Explorer(_face.Oriented(Forward), ShapeType.Edge);
+                var exp = new Explorer(_shape.Oriented(Forward), ShapeKind.Edge);
+                var expo = new Explorer(_face.Oriented(Forward), ShapeKind.Edge);
                 for (; exp.More() && expo.More(); exp.Next(), expo.Next())
                 {
                     if (shape.IsSame(exp.Current()))
@@ -2370,13 +2370,13 @@ internal sealed class Offset
             }
             break;
 
-            case ShapeType.Edge:
+            case ShapeKind.Edge:
                 // have generate a pipe.
             {
                 Exploration.Vertices(ShapeCasts.Edge(_shape), out Vertex v1, out Vertex v2);
 
-                var expf = new Explorer(_face.Oriented(Forward), ShapeType.Wire);
-                var expo = new Explorer(expf.Current().Oriented(Forward), ShapeType.Edge);
+                var expf = new Explorer(_face.Oriented(Forward), ShapeKind.Wire);
+                var expo = new Explorer(expf.Current().Oriented(Forward), ShapeKind.Edge);
                 expo.Next();
                 expo.Next();
 

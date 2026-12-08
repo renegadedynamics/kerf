@@ -39,7 +39,7 @@ internal sealed class HyperbolaBounds : CurveBounds.ICurveEvaluator
     // Kerf: the points of the half-line from the finite end where a coordinate is extreme (decision 1964)
     private static void AddHalfLineExtrema(in Hyperbola3D hypr, double finite, int towards, ref Box box)
     {
-        Xyz xDir = hypr.Position.XDirection.XYZ(), yDir = hypr.Position.YDirection.XYZ();
+        Xyz xDir = hypr.Frame.XDirection.XYZ(), yDir = hypr.Frame.YDirection.XYZ();
         for (int i = 1; i <= 3; ++i)
         {
             double a = hypr.MinorRadius * yDir.Coord(i), b = hypr.MajorRadius * xDir.Coord(i);
@@ -68,7 +68,7 @@ internal sealed class HyperbolaBounds : CurveBounds.ICurveEvaluator
             box.Add(global::Kerf.Engine.Geometry.ElCLib.Value(0.0, hypr));
         }
 
-        Frame3D pos = hypr.Position;
+        Frame3D pos = hypr.Frame;
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
         double rmaj = hypr.MajorRadius;
@@ -112,8 +112,8 @@ internal sealed class HyperbolaBounds : CurveBounds.ICurveEvaluator
             Point3D end = global::Kerf.Engine.Geometry.ElCLib.Value(finite, hypr);
             box.Add(end);
             AddHalfLineExtrema(hypr, finite, towards, ref box);
-            Xyz along = (hypr.MajorRadius * hypr.Position.XDirection.XYZ()) + (towards * hypr.MinorRadius * hypr.Position.YDirection.XYZ());
-            Xyz back = hypr.Location.XYZ() - end.XYZ();
+            Xyz along = (hypr.MajorRadius * hypr.Frame.XDirection.XYZ()) + (towards * hypr.MinorRadius * hypr.Frame.YDirection.XYZ());
+            Xyz back = hypr.Origin.XYZ() - end.XYZ();
             InfiniteHelpers.OpenAlong(new Xyz(along.X() != 0.0 ? along.X() : back.X(), along.Y() != 0.0 ? along.Y() : back.Y(),
                                               along.Z() != 0.0 ? along.Z() : back.Z()), ref box);
             box.Enlarge(tol);

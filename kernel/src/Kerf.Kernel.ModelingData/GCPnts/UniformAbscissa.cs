@@ -232,7 +232,7 @@ internal sealed class UniformAbscissa
             case BezierCurve:
             {
                 BezierCurve3D bz = c.Bezier();
-                if (bz.PoleCount == 2 && !bz.IsRational)
+                if (bz.ControlPointCount == 2 && !bz.IsRational)
                 {
                     return LengthParametrized;
                 }
@@ -241,7 +241,7 @@ internal sealed class UniformAbscissa
             case BSplineCurve:
             {
                 BSplineCurve3D bs = c.BSpline();
-                if (bs.PoleCount == 2 && !bs.IsRational)
+                if (bs.ControlPointCount == 2 && !bs.IsRational)
                 {
                     return LengthParametrized;
                 }
@@ -564,7 +564,7 @@ internal sealed class UniformAbscissa
             case BezierCurve:
             {
                 BezierCurve2D bz = c.Bezier();
-                if (bz.PoleCount == 2 && !bz.IsRational)
+                if (bz.ControlPointCount == 2 && !bz.IsRational)
                 {
                     return LengthParametrized;
                 }
@@ -573,7 +573,7 @@ internal sealed class UniformAbscissa
             case BSplineCurve:
             {
                 BSplineCurve2D bs = c.BSpline();
-                if (bs.PoleCount == 2 && !bs.IsRational)
+                if (bs.ControlPointCount == 2 && !bs.IsRational)
                 {
                     return LengthParametrized;
                 }

@@ -124,7 +124,7 @@ internal class HlrToShape
             int f2 = ds.FaceCount;
             bool explor = false;
             //    bool todraw;
-            if (!s.IsNull)
+            if (!s.IsDefault)
             {
                 int v1, v2;
                 int index = _algo.Index(s);
@@ -162,7 +162,7 @@ internal class HlrToShape
                 IndexedSet<Shape> faces = ds.FaceMap();
                 Explorer exp = new();
 
-                for (exp.Init(s, ShapeType.Face); exp.More(); exp.Next())
+                for (exp.Init(s, ShapeKind.Face); exp.More(); exp.Next())
                 {
                     int iface = faces.IndexOf(exp.Current()) + 1;
                     if (iface != 0)
@@ -172,7 +172,7 @@ internal class HlrToShape
                 }
                 if (typ >= 3)
                 {
-                    for (exp.Init(s, ShapeType.Edge, ShapeType.Face); exp.More(); exp.Next())
+                    for (exp.Init(s, ShapeKind.Edge, ShapeKind.Face); exp.More(); exp.Next())
                     {
                         int ie = edges.IndexOf(exp.Current()) + 1;
                         if (ie != 0)
@@ -327,7 +327,7 @@ internal class HlrToShape
                     {
                         e = HlrbRep.MakeEdge3d(ed.Geometry(), sta, end);
                     }
-                    if (!e.IsNull)
+                    if (!e.IsDefault)
                     {
                         b.Add(result, e);
                         added = true;
@@ -347,7 +347,7 @@ internal class HlrToShape
                     {
                         e = HlrbRep.MakeEdge3d(ed.Geometry(), sta, end);
                     }
-                    if (!e.IsNull)
+                    if (!e.IsDefault)
                     {
                         b.Add(result, e);
                         added = true;

@@ -41,7 +41,7 @@ internal abstract class GeometryVector3D : Geometry3D
     /// </summary>
     /// <exception cref="DomainErrorException">The three vectors are coplanar and this and Other are not parallel.</exception>
     /// <exception cref="NullVectorException">A magnitude is at most <c>gp::Resolution()</c>.</exception>
-    public double AngleWithRef(GeometryVector3D other, GeometryVector3D vRef) => _gpVec.AngleWithRef(other.Vec(), vRef.Vec());
+    public double AngleWithRef(GeometryVector3D other, GeometryVector3D vRef) => _gpVec.SignedAngleTo(other.Vec(), vRef.Vec());
 
     /// <summary>The coordinates.</summary>
     public void Coord(out double x, out double y, out double z) => _gpVec.Coord(out x, out y, out z);
@@ -79,7 +79,7 @@ internal abstract class GeometryVector3D : Geometry3D
     public double Dot(GeometryVector3D other) => _gpVec.Dot(other.Vec());
 
     /// <summary>The triple scalar product this . (V1 ^ V2).</summary>
-    public double DotCross(GeometryVector3D v1, GeometryVector3D v2) => _gpVec.DotCross(v1.Vec(), v2.Vec());
+    public double DotCross(GeometryVector3D v1, GeometryVector3D v2) => _gpVec.ScalarTripleProduct(v1.Vec(), v2.Vec());
 
     /// <summary>The vector as a <see cref="Vector3D"/>.</summary>
     public Vector3D Vec() => _gpVec;

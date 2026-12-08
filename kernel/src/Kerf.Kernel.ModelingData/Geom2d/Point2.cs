@@ -35,6 +35,6 @@ internal abstract class Point2 : Geometry2D
     {
         Point2D p1 = this.Pnt2d();
         Point2D p2 = other.Pnt2d();
-        return p1.SquareDistanceTo(p2);
+        return p1.DistanceSquaredTo(p2);
     }
 }

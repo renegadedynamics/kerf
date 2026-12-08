@@ -35,15 +35,15 @@ internal class Axis2Placement : AxisPlacement
     public Axis2Placement(in Point3D p, in Direction3D n, in Direction3D vx)
     {
         _axis = new Axis3D(p, n);
-        _vxdir = n.CrossCrossed(vx, n);
-        _vydir = n.Crossed(_vxdir);
+        _vxdir = n.CrossOfCross(vx, n);
+        _vydir = n.Cross(_vxdir);
     }
 
     private Axis2Placement(in Point3D p, in Direction3D vz, in Direction3D vx, in Direction3D vy)
     {
         _vxdir = vx;
         _vydir = vy;
-        _axis = _axis.WithLocation(p);
+        _axis = _axis.WithOrigin(p);
         _axis = _axis.WithDirection(vz);
     }
 
@@ -51,7 +51,7 @@ internal class Axis2Placement : AxisPlacement
     public override Geometry3D Copy()
     {
         Axis2Placement a2;
-        a2 = new Axis2Placement(_axis.Location, _axis.Direction, _vxdir, _vydir);
+        a2 = new Axis2Placement(_axis.Origin, _axis.Direction, _vxdir, _vydir);
         return a2;
     }
 
@@ -75,8 +75,8 @@ internal class Axis2Placement : AxisPlacement
     {
         CheckMutable();
         _axis = _axis.WithDirection(v);
-        _vxdir = v.CrossCrossed(_vxdir, v);
-        _vydir = v.Crossed(_vxdir);
+        _vxdir = v.CrossOfCross(_vxdir, v);
+        _vydir = v.Cross(_vxdir);
     }
 
     /// <summary>Changes the X direction to Direction ^ (Vx ^ Direction); the main direction is kept.</summary>
@@ -84,8 +84,8 @@ internal class Axis2Placement : AxisPlacement
     internal void SetXDirection(in Direction3D vx)
     {
         CheckMutable();
-        _vxdir = _axis.Direction.CrossCrossed(vx, _axis.Direction);
-        _vydir = _axis.Direction.Crossed(_vxdir);
+        _vxdir = _axis.Direction.CrossOfCross(vx, _axis.Direction);
+        _vydir = _axis.Direction.Cross(_vxdir);
     }
 
     /// <summary>Changes the Y direction to the projection of Vy; the main direction is kept, X is recomputed.</summary>
@@ -93,12 +93,12 @@ internal class Axis2Placement : AxisPlacement
     internal void SetYDirection(in Direction3D vy)
     {
         CheckMutable();
-        _vxdir = vy.Crossed(_axis.Direction);
-        _vydir = (_axis.Direction).Crossed(_vxdir);
+        _vxdir = vy.Cross(_axis.Direction);
+        _vydir = (_axis.Direction).Cross(_vxdir);
     }
 
     /// <summary>The coordinate system as a <see cref="Frame3D"/>.</summary>
-    public Frame3D Ax2() => new Frame3D(_axis.Location, _axis.Direction, _vxdir);
+    public Frame3D Ax2() => new Frame3D(_axis.Origin, _axis.Direction, _vxdir);
 
     /// <summary>
     /// Applies T: the origin and the X and Y directions are transformed, and the main direction becomes X ^ Y.
@@ -107,10 +107,10 @@ internal class Axis2Placement : AxisPlacement
     {
         CheckMutable();
         // axis.Location().Transform (T);
-        _axis = _axis.WithLocation(_axis.Location.Transformed(t)); // 10-03-93
+        _axis = _axis.WithOrigin(_axis.Origin.Transformed(t)); // 10-03-93
         _vxdir = _vxdir.Transformed(t);
         _vydir = _vydir.Transformed(t);
-        _axis = _axis.WithDirection(_vxdir.Crossed(_vydir));
+        _axis = _axis.WithDirection(_vxdir.Cross(_vydir));
     }
 
     // Non-mutating twins of the Set methods (Kerf)

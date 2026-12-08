@@ -201,7 +201,7 @@ internal static class GeomProjLib
 
         if (surfaceAdaptor.GetType() == Plane)
         {
-            ProjectOnPlane proj = new(surfaceAdaptor.Plane().Position);
+            ProjectOnPlane proj = new(surfaceAdaptor.Plane().CoordinateSystem);
             // OCCT copies AC into a handle: AC itself is used.
             CurveAdaptor hc = ac;
             proj.Load(hc, global::Kerf.Engine.Foundation.Precision.PApproximation());
@@ -289,7 +289,7 @@ internal static class GeomProjLib
         // OCCT copies AC into a handle: AC itself is used.
         CurveAdaptor hc = new(curve);
 
-        ProjectOnPlane proj = new(plane.Position, dir);
+        ProjectOnPlane proj = new(plane.CoordinateSystem, dir);
         proj.Load(hc, global::Kerf.Engine.Foundation.Precision.Approximation(), keepParametrization);
 
         Curve3D? gc = null;

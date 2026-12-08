@@ -47,9 +47,9 @@ internal class ReflectLines
         Point3D at = new(xAt, yAt, zAt);
         Direction3D zpers = new(nx, ny, nz);
         Direction3D ypers = new(xUp, yUp, zUp);
-        Direction3D xpers = ypers.Crossed(zpers);
+        Direction3D xpers = ypers.Cross(zpers);
         CoordinateSystem axe = new(at, zpers, xpers);
-        Transform3D t = new Transform3D().WithTransformation(axe);
+        Transform3D t = new Transform3D().WithChangeOfCoordinates(axe);
 
         // myProjector = aPrs3dProjector.Projector();
         _projector = new AlgorithmProjector(t, isPerspective, focus);

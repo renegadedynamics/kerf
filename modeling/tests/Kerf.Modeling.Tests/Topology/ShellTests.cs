@@ -1,7 +1,7 @@
 // Ported from build123d tests/test_direct_api/test_shells.py.
 // Omitted:
 // - The Shell(foo="bar") check in test_constructor: an argument-type check the compiler rules out.
-// Translated: the objects become direct-API shapes (Rectangle, Circle, Spline, Polyline, JernArc as three-point
+// Translated: the objects become direct-API shapes (Rectangle, Circle, Spline, Polyline, TangentRadiusArc as three-point
 // arcs), and in test_constructor sweep() of a 1D section becomes the Shell.sweep it calls.
 namespace Kerf.Modeling.Tests.Topology;
 
@@ -20,7 +20,7 @@ public class ShellTests
     [Fact]
     public void ShellInitSingleFace()
     {
-        var face = Solid.MakeCone(1, 0, 2).Faces().Where(GeomType.Cone).First();
+        var face = Solid.MakeCone(1, 0, 2).Faces().Where(GeometryKind.Cone).First();
         var shell = Shell.Make(face);
         Assert.True(shell.IsValid);
     }
@@ -30,7 +30,7 @@ public class ShellTests
     {
         // the lid sits 1e-5 above the box's sides: too far for the default tolerance, within reach of a larger one
         var sorted = Solid.MakeBox(1, 1, 1).Faces().OrderBy(Axis.Z);
-        Face[] faces = [.. sorted.Take(sorted.Count - 1), sorted.Last().Moved(new Pos(0, 0, 1e-5))];
+        Face[] faces = [.. sorted.Take(sorted.Count - 1), sorted.Last().Moved(new Translation(0, 0, 1e-5))];
         Assert.Throws<ArgumentException>(() => Shell.Make(faces));
         Assert.Throws<ArgumentException>(() => Shell.Make(faces, tolerance: 1e-6));
         var sewn = Shell.Make(faces, tolerance: 1e-4);
@@ -75,10 +75,10 @@ public class ShellTests
     [Fact]
     public void Sweep()
     {
-        // JernArc((0, 0), (-1, 0), 1, 180): a half circle about (0, -1)
+        // TangentRadiusArc((0, 0), (-1, 0), 1, 180): a half circle about (0, -1)
         var pathC1 = Edge.MakeThreePointArc(new Point3D(0, 0, 0), new Point3D(-1, -1, 0), new Point3D(0, -2, 0));
         var pathE = pathC1;
-        // ... + JernArc((0, 0), (1, 0), 2, -90): a clockwise quarter circle about (0, -2)
+        // ... + TangentRadiusArc((0, 0), (1, 0), 2, -90): a clockwise quarter circle about (0, -2)
         var pathC2 = new Curve([pathC1, Edge.MakeThreePointArc(new Point3D(0, 0, 0), new Point3D(Math.Sqrt(2), -2 + Math.Sqrt(2), 0), new Point3D(2, -2, 0))]);
         var pathW = Assert.Single(pathC2.Wires());
         var sectionE = Edge.MakeCircle(0.5);
@@ -126,7 +126,7 @@ public class ShellTests
     {
         var shell = Solid.MakeCylinder(1, 2).SingleShell();
         var topCenter = shell.LocationAt(new Point3D(0, 0, 2));
-        Check.AlmostEqual(new Point3D(0, 0, 2), topCenter.Position, 5);
+        Check.AlmostEqual(new Point3D(0, 0, 2), topCenter.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 1), topCenter.ZAxis.Direction, 5);
         Check.AlmostEqual(new Vector3D(1, 0, 0), topCenter.XAxis.Direction, 5);
     }
@@ -140,8 +140,8 @@ public class ShellTests
         var shell = Shell.Make(tube.Faces());
         Assert.Single(shell.Bends());
         Assert.Equal(2, shell.Flats().Count);
-        Assert.Equal(shell.Faces().Where(GeomType.Cylinder), shell.Bends());
-        Assert.Equal(shell.Faces().Where(GeomType.Plane), shell.Flats());
+        Assert.Equal(shell.Faces().Where(GeometryKind.Cylinder), shell.Bends());
+        Assert.Equal(shell.Faces().Where(GeometryKind.Plane), shell.Flats());
         Assert.Equal(shell.Faces().Count, shell.Bends().Count + shell.Flats().Count);
     }
 
@@ -165,7 +165,7 @@ public class ShellAddTests
 
     /// <summary>A Rectangle(20, 10) standing on the base's x=10 edge, as a Sketch.</summary>
     static Sketch SketchWall() =>
-        new Plane(new Point3D(10, 0, 5), xDir: new Vector3D(0, 1, 0), zDir: new Vector3D(1, 0, 0)) * new Sketch([Face.MakeRect(20, 10)]);
+        new Plane(new Point3D(10, 0, 5), xDirection: new Vector3D(0, 1, 0), zDirection: new Vector3D(1, 0, 0)) * new Sketch([Face.MakeRect(20, 10)]);
 
     /// <summary>The result is one connected Shell with the expected faces.</summary>
     static void AssertSewn(Shape result, int faceCount)
@@ -216,7 +216,7 @@ public class ShellAddTests
     {
         // clean() removes the seam between coplanar faces, as BuildSheet does
         var left = Face.MakeRect(10, 10);
-        var right = new Pos(10, 0, 0) * Face.MakeRect(10, 10);
+        var right = new Translation(10, 0, 0) * Face.MakeRect(10, 10);
         AssertSewn(Shell.Make([left]) + right, 1);
     }
 
@@ -225,7 +225,7 @@ public class ShellAddTests
     {
         // Silently returning a Compound would make the result type depend on the geometry, so an unsewable operand is
         // an error
-        var far = new Pos(80, 0, 0) * Face.MakeRect(5, 5);
+        var far = new Translation(80, 0, 0) * Face.MakeRect(5, 5);
         Assert.Throws<ArgumentException>(() => Shell.Make([_base]) + far);
         Assert.Throws<ArgumentException>(() => _base + Shell.Make([far]));
     }
@@ -267,7 +267,7 @@ public class ShellAddTests
     {
         // Sketch algebra keeps fusing: no Shell operand means no sewing
         var left = Face.MakeRect(10, 10);
-        var overlapping = new Pos(3, 0, 0) * Face.MakeRect(10, 10);
+        var overlapping = new Translation(3, 0, 0) * Face.MakeRect(10, 10);
         Check.Is<Face>(left + overlapping);
         Assert.IsNotType<Shell>(_base + _wall);
     }

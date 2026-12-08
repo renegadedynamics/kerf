@@ -109,14 +109,14 @@ public class StepFaceBoundsTests
     private static void AssertNothingLeftNaming(Result<ModelNode> read, string step, string named, string why)
     {
         Assert.False(read.IsSuccess);
-        Assert.Equal(Step.NothingDone, read.Error!.Code);
+        Assert.Equal(ExchangeDiagnostics.NothingDone, read.Error!.Code);
         Assert.Equal("Nothing was read: its root for transfer in the STEP data (1 PRODUCT_DEFINITION) gave no shape.", read.Error.Message);
         Assert.True(read.Error.TryGetValue("roots", out double roots));
         Assert.Equal(1, roots);
         Assert.True(read.Error.TryGetValue("entities", out double entities));
         Assert.Equal(EntityCount(step), entities);
         Diagnostic skipped = Assert.Single(read.Diagnostics, d => !d.IsError);
-        Assert.Equal(Step.EntitySkipped, skipped.Code);
+        Assert.Equal(ExchangeDiagnostics.EntitySkipped, skipped.Code);
         // The entities the translation refused come first, the first of them giving the reason
         Assert.Contains($": {named}. The first ({named.Split(',')[0]}) says: {why}. Nothing else was read: the model is empty.", skipped.Message, StringComparison.Ordinal);
     }
@@ -265,7 +265,7 @@ public class StepFaceBoundsTests
         Assert.True(beside.IsSuccess, beside.Error?.Message);
         Assert.Equal(100, Assert.Single(beside.Value.ToShape().AllFaces()).IntegrateArea(), 1e-9);
         Diagnostic skipped = Assert.Single(beside.Diagnostics);
-        Assert.Equal(Step.EntitySkipped, skipped.Code);
+        Assert.Equal(ExchangeDiagnostics.EntitySkipped, skipped.Code);
         Assert.EndsWith($": #80. The first (#80) says: {Healed}.", skipped.Message, StringComparison.Ordinal);
 
         // Review 2's G1: the face referred to again stays out. N8: the shell, then the disc again as its own item; N3: the
@@ -327,7 +327,7 @@ public class StepFaceBoundsTests
         Face face = Assert.Single(read.Value.ToShape().AllFaces());
         Assert.Equal(100, face.IntegrateArea(), 1e-9);
         Diagnostic skipped = Assert.Single(read.Diagnostics);
-        Assert.Equal(Step.EntitySkipped, skipped.Code);
+        Assert.Equal(ExchangeDiagnostics.EntitySkipped, skipped.Code);
         Assert.Equal($"2 entities of the STEP data couldn't be read, and what refers to them is missing from the model or, where it could be, was made without them: #83, #74. The first (#83) says: {BoundUnread}.", skipped.Message);
     }
 
@@ -361,7 +361,7 @@ public class StepFaceBoundsTests
         Assert.Equal(5, shape.AllFaces().Length);
         Assert.All(shape.AllFaces(), f => Assert.True(f.IntegrateArea() < 1000));
         Diagnostic skipped = Assert.Single(read.Diagnostics);
-        Assert.Equal(Step.EntitySkipped, skipped.Code);
+        Assert.Equal(ExchangeDiagnostics.EntitySkipped, skipped.Code);
         Assert.Contains($"{face.Groups[1].Value}, {bound.Groups[1].Value}. The first ({face.Groups[1].Value}) says: {BoundUnread}.", skipped.Message, StringComparison.Ordinal);
     }
 
@@ -379,7 +379,7 @@ public class StepFaceBoundsTests
         Result<ModelNode> read = Read(two);
 
         Assert.False(read.IsSuccess);
-        Assert.Equal(Step.NothingDone, read.Error!.Code);
+        Assert.Equal(ExchangeDiagnostics.NothingDone, read.Error!.Code);
         Assert.Equal("Nothing was read: all 2 of its roots for transfer in the STEP data (2 PRODUCT_DEFINITION) gave no shape.", read.Error.Message);
         Assert.True(read.Error.TryGetValue("roots", out double roots));
         Assert.Equal(2, roots);
@@ -410,7 +410,7 @@ public class StepFaceBoundsTests
             Assert.True(beside.IsSuccess, beside.Error?.Message);
             Assert.Equal(100, Assert.Single(beside.Value.ToShape().AllFaces()).IntegrateArea(), 1e-9);
             Diagnostic skipped = Assert.Single(beside.Diagnostics);
-            Assert.Equal(Step.EntitySkipped, skipped.Code);
+            Assert.Equal(ExchangeDiagnostics.EntitySkipped, skipped.Code);
             Assert.Equal($"1 entities of the STEP data couldn't be read, and what refers to them is missing from the model or, where it could be, was made without them: {named}. The first ({named}) says: {Loose}.", skipped.Message);
         }
 

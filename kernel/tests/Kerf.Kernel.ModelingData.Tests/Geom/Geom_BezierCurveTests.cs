@@ -50,7 +50,7 @@ public class Geom_BezierCurve_Test
 
         // Verify basic properties are identical
         Assert.Equal(myOriginalCurve.Degree, aCopiedCurve.Degree);
-        Assert.Equal(myOriginalCurve.PoleCount, aCopiedCurve.PoleCount);
+        Assert.Equal(myOriginalCurve.ControlPointCount, aCopiedCurve.ControlPointCount);
         Assert.Equal(myOriginalCurve.IsRational, aCopiedCurve.IsRational);
         Assert.Equal(myOriginalCurve.IsClosed, aCopiedCurve.IsClosed);
     }
@@ -61,7 +61,7 @@ public class Geom_BezierCurve_Test
         BezierCurve3D aCopiedCurve = new(myOriginalCurve);
 
         // Verify all poles are identical
-        for (int i = 1; i <= myOriginalCurve.PoleCount; ++i)
+        for (int i = 1; i <= myOriginalCurve.ControlPointCount; ++i)
         {
             Point3D anOrigPole = myOriginalCurve.Pole(i);
             Point3D aCopyPole = aCopiedCurve.Pole(i);
@@ -78,7 +78,7 @@ public class Geom_BezierCurve_Test
 
         // Verify the copy is functionally identical
         Assert.Equal(myOriginalCurve.Degree, aCopiedCurve.Degree);
-        Assert.Equal(myOriginalCurve.PoleCount, aCopiedCurve.PoleCount);
+        Assert.Equal(myOriginalCurve.ControlPointCount, aCopiedCurve.ControlPointCount);
 
         // Test evaluation at several points
         for (double u = 0.0; u <= 1.0; u += 0.25)
@@ -100,7 +100,7 @@ public class Geom_BezierCurve_Test
         Assert.True(aCopiedRational.IsRational);
 
         // Verify weights are copied correctly
-        for (int i = 1; i <= aRationalCurve.PoleCount; ++i)
+        for (int i = 1; i <= aRationalCurve.ControlPointCount; ++i)
         {
             Assert.Equal(aRationalCurve.Weight(i), aCopiedRational.Weight(i));
         }
@@ -217,10 +217,10 @@ public class Geom_BezierCurve_Test
     [Fact]
     public void InsertPoleAfter()
     {
-        int aNbBefore = myOriginalCurve.PoleCount;
+        int aNbBefore = myOriginalCurve.ControlPointCount;
         Point3D aNewPole = new(1.5, 2.0, 0);
         myOriginalCurve.InsertPoleAfter(2, aNewPole);
-        Assert.Equal(aNbBefore + 1, myOriginalCurve.PoleCount);
+        Assert.Equal(aNbBefore + 1, myOriginalCurve.ControlPointCount);
         Assert.Equal(4, myOriginalCurve.Degree);
         Assert.True(myOriginalCurve.Pole(3).IsEqual(aNewPole, 1e-10));
     }
@@ -228,10 +228,10 @@ public class Geom_BezierCurve_Test
     [Fact]
     public void InsertPoleBefore()
     {
-        int aNbBefore = myOriginalCurve.PoleCount;
+        int aNbBefore = myOriginalCurve.ControlPointCount;
         Point3D aNewPole = new(0.5, 2.0, 0);
         myOriginalCurve.InsertPoleBefore(2, aNewPole);
-        Assert.Equal(aNbBefore + 1, myOriginalCurve.PoleCount);
+        Assert.Equal(aNbBefore + 1, myOriginalCurve.ControlPointCount);
         Assert.True(myOriginalCurve.Pole(2).IsEqual(aNewPole, 1e-10));
     }
 
@@ -240,9 +240,9 @@ public class Geom_BezierCurve_Test
     {
         // Add a pole first so we have 5, then remove one
         myOriginalCurve.InsertPoleAfter(2, new Point3D(1.5, 2, 0));
-        Assert.Equal(5, myOriginalCurve.PoleCount);
+        Assert.Equal(5, myOriginalCurve.ControlPointCount);
         myOriginalCurve.RemovePole(3);
-        Assert.Equal(4, myOriginalCurve.PoleCount);
+        Assert.Equal(4, myOriginalCurve.ControlPointCount);
         Assert.Equal(3, myOriginalCurve.Degree);
     }
 
@@ -252,7 +252,7 @@ public class Geom_BezierCurve_Test
         Point3D aValBefore = myOriginalCurve.Value(0.5);
         myOriginalCurve.Increase(5);
         Assert.Equal(5, myOriginalCurve.Degree);
-        Assert.Equal(6, myOriginalCurve.PoleCount);
+        Assert.Equal(6, myOriginalCurve.ControlPointCount);
         Point3D aValAfter = myOriginalCurve.Value(0.5);
         Assert.True(aValBefore.IsEqual(aValAfter, 1e-10));
     }
@@ -300,7 +300,7 @@ public class Geom_BezierCurve_Test
     public void PolesAccess()
     {
         // Poles() returns an immutable copy indexed from 0 (OCCT: a reference indexed from 1)
-        IReadOnlyList<Point3D> aPoles = myOriginalCurve.Poles;
+        IReadOnlyList<Point3D> aPoles = myOriginalCurve.ControlPoints;
         Assert.Equal(4, aPoles.Count);
         Assert.True(aPoles[0].IsEqual(new Point3D(0, 0, 0), 1e-10));
     }
@@ -351,7 +351,7 @@ public class Geom_BezierCurve_Test
         BezierCurve3D aCurve = new(Poles3(new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)),
                                       Weights3(1.0, 2.0, 1.0));
         aCurve.InsertPoleAfter(2, new Point3D(1.5, 0.5, 0), 3.0);
-        Assert.Equal(4, aCurve.PoleCount);
+        Assert.Equal(4, aCurve.ControlPointCount);
         Assert.Equal(3.0, aCurve.Weight(3));
         Assert.True(aCurve.IsRational);
     }
@@ -441,7 +441,7 @@ public class Geom_BezierCurve_Test
     {
         Assert.False(myOriginalCurve.IsRational);
         NCollection_Array1<double> aWeights = myOriginalCurve.InternalWeightsArray();
-        Assert.Equal(myOriginalCurve.PoleCount, aWeights.Length());
+        Assert.Equal(myOriginalCurve.ControlPointCount, aWeights.Length());
         Assert.False(aWeights.IsDeletable());
         for (int i = 1; i <= aWeights.Length(); ++i)
         {
