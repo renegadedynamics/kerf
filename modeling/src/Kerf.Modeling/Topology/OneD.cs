@@ -71,6 +71,7 @@ internal static class OneD
     /// <summary>See <c>Edge.ConnectedEdges</c>.</summary>
     internal static ShapeList<Edge> ConnectedEdges(Edge edge, Shape parent, Continuity continuity = Continuity.C0)
     {
+        ContinuityLevels.Checked(continuity, nameof(continuity));
         if (parent.IsEmpty)
             throw new ArgumentException("edge has no valid parent");
         if (edge.IsEmpty)
@@ -528,4 +529,17 @@ public static partial class Shape1DExtensions
         }
     }
 
+}
+
+/// <summary>
+/// The continuity levels the modelling layer takes, C0, C1 and C2, of the kernel's <see cref="Continuity"/> (before 0.11,
+/// Kerf.Modeling's own <c>ContinuityLevel</c>, whose numbers differed: C1 was 1, now 2). G1, G2, C3 and CN are refused.
+/// </summary>
+internal static class ContinuityLevels
+{
+    /// <exception cref="ArgumentOutOfRangeException">Not C0, C1 or C2.</exception>
+    internal static Continuity Checked(Continuity continuity, string name) =>
+        continuity is Continuity.C0 or Continuity.C1 or Continuity.C2
+            ? continuity
+            : throw new ArgumentOutOfRangeException(name, continuity, "The modelling layer takes C0, C1 or C2 here.");
 }

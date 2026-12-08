@@ -658,16 +658,16 @@ internal class ProcessForFinder : Transient
     }
 
     /// <summary>Safe variant for arbitrary type of argument (OCCT's template).</summary>
-    public bool FindTypedTransient<T>(Finder? start, Type? atype, ref T? val) where T : Transient
+    public bool FindTypedTransient<T>(Finder? start, Type? atype, ref T? val) where T : class, ITransient
     {
-        Transient? aVal = val;
+        ITransient? aVal = val;
         return FindTypedTransient(start, atype, ref aVal) && (val = aVal as T) is not null;
     }
 
     /// <summary>Safe variant for arbitrary type of argument (OCCT's template).</summary>
-    public bool GetTypedTransient<T>(Binder? start, Type? atype, ref T? val) where T : Transient
+    public bool GetTypedTransient<T>(Binder? start, Type? atype, ref T? val) where T : class, ITransient
     {
-        Transient? aVal = val;
+        ITransient? aVal = val;
         return GetTypedTransient(start, atype, ref aVal) && (val = aVal as T) is not null;
     }
 

@@ -328,7 +328,7 @@ public class BlendCurve : BaseEdgeObject
     /// </exception>
     public BlendCurve(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = null,
                       (double Start, double End)? tangentScalars = null)
-        : base(Failures.Building(() => "blend curve", () => Make(curve0, curve1, continuity, endPoints, tangentScalars ?? (1.0, 1.0))))
+        : base(Failures.Building(() => "blend curve", Blend(curve0, curve1, ContinuityLevels.Checked(continuity, nameof(continuity)), endPoints, tangentScalars ?? (1.0, 1.0))))
     {
     }
 
@@ -337,6 +337,10 @@ public class BlendCurve : BaseEdgeObject
         var (a, b) = curve0.Vertices().SelectMany(a => curve1.Vertices().Select(b => (a, b))).MinBy(pair => pair.a.DistanceTo(pair.b));
         return (a.Point, b.Point);
     }
+
+    // The continuity checked first, as an argument the caller got wrong (ArgumentOutOfRangeException), not a failure to build
+    private static Func<Edge> Blend(Edge curve0, Edge curve1, Continuity continuity, (Point3D, Point3D)? endPoints, (double Start, double End) scalars)
+        => () => Make(curve0, curve1, continuity, endPoints, scalars);
 
     private static Edge Make(Edge curve0, Edge curve1, Continuity continuity, (Point3D, Point3D)? endPoints, (double Start, double End) scalars)
     {

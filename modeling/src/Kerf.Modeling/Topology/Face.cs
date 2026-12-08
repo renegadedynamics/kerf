@@ -777,7 +777,9 @@ public static partial class FaceExtensions
         public static Face MakeSurfacePatch(IEnumerable<(Edge Edge, Face Face, Continuity Continuity)>? edgeFaceConstraints = null,
                                             IEnumerable<Edge>? edgeConstraints = null, IEnumerable<Point3D>? pointConstraints = null)
         {
-            static Continuity Continuity(Continuity c) => c switch
+            // The modelling layer's levels, C0, C1 and C2, as the fill's: positional, tangent and curvature (before 0.11
+            // Kerf.Modeling's own ContinuityLevel; the others are refused)
+            static Continuity Continuity(Continuity c) => ContinuityLevels.Checked(c, "edgeFaceConstraints") switch
             {
                 Kerf.Geometry.Continuity.C0 => global::Kerf.Geometry.Continuity.C0,
                 Kerf.Geometry.Continuity.C1 => global::Kerf.Geometry.Continuity.G1,
