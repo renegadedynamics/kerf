@@ -198,7 +198,7 @@ public class CopyTests
         Assert.Contains("r", redundant.Ids);
 
         // And WithValue changes the turn, which the solve then meets
-        var turned = Solved(Lines().WithValue("r", 45));
+        var turned = Solved(Lines().WithValue("r", Angle.FromDegrees(45)));
         var b = (SketchLine)turned.Entity("b");
         var a = (SketchLine)turned.Entity("a");
         Near(a.Start.X * Math.Sqrt(0.5) - a.Start.Y * Math.Sqrt(0.5), b.Start.X);
@@ -485,10 +485,10 @@ public class CopyTests
         Assert.Contains("degrees", Assert.Throws<ArgumentException>(() => s.Translated("t", "s2", "s1", "step", 1)).Message);
         Assert.Contains("a line", Assert.Throws<ArgumentException>(() => s.Translated("t", "b", "a", "a", 1)).Message);
         Assert.Throws<ArgumentException>(() => s.Rotated("r", "b", "a", "l", Angle.FromDegrees(90), 1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => s.Rotated("r", "b", "a", "p", Angle.FromDegrees(double.NaN), 1));
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => s.Rotated("r", "b", "a", "p", Angle.FromDegrees(double.NaN), 1));   // the Angle refuses it
         Assert.Contains("whole number of turns", Assert.Throws<ArgumentOutOfRangeException>(() => s.Rotated("r", "b", "a", "p", Angle.FromDegrees(360), 1)).Message);
         Assert.Throws<ArgumentOutOfRangeException>(() => s.Rotated("r", "b", "a", "p", Angle.FromDegrees(120), 3));
-        Assert.Throws<ArgumentOutOfRangeException>(() => s.Rotated("r", "b", "a", "p", Angle.FromDegrees(90), 1).WithValue("r", -360));
+        Assert.Throws<ArgumentOutOfRangeException>(() => s.Rotated("r", "b", "a", "p", Angle.FromDegrees(90), 1).WithValue("r", Angle.FromDegrees(-360)));
         Assert.Contains("neither", Assert.Throws<ArgumentException>(() => s.Offset("o", "e2", "e1", 1)).Message);
         Assert.Throws<ArgumentException>(() => s.Offset("o", "q", "p", 1));
         Assert.Contains("no ends", Assert.Throws<ArgumentException>(() => s.Offset("o", "b", "a", 1, SketchOffsetEnds.BothMeet)).Message);
@@ -509,8 +509,8 @@ public class CopyTests
     {
         var s = new ConstrainedSketch().Point("p", new(0, 0)).Circle("a", new(5, 0), 1).Circle("b", new(0, 5), 1).Circle("c", new(5, 0), 2)
             .Rotated("r", "b", "a", "p", Angle.FromDegrees(90), 1).Offset("o", "c", "a", -1);
-        Assert.Equal(30, s.WithValue("r", 30).Constraint("r").Value);
-        Assert.Equal(-3, s.WithValue("o", -3).Constraint("o").Value);
+        Assert.Equal(30, s.WithValue("r", Angle.FromDegrees(30)).Constraint("r").Angle!.Value.Degrees);
+        Assert.Equal(-3, s.WithValue("o", -3).Constraint("o").Distance);
         Assert.Throws<ArgumentException>(() => s.AsDriven("r"));
         Assert.Throws<ArgumentException>(() => s.AsDriven("o"));
         Assert.Throws<ArgumentOutOfRangeException>(() => s.WithValue("o", double.NaN));
