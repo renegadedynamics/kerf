@@ -431,8 +431,8 @@ public static class MeasureOperations
                 throw new KernelArgumentException("The face has no surface, so no parameters: a face of triangles (a mesh) is classified as the solid it bounds, by ClassifyPoint.", nameof(face));
             }
 
-            var classifier = new FaceClassifier2D(NotNull(face.AsShape()).As<Face>(), tolerance);
-            return classifier.Perform(parameters);
+            // A frozen face's classifier is kept for its next point (decision 5002), which gets what a new one gives it
+            return KeptFaceClassifiers.State(NotNull(face.AsShape()).As<Face>(), parameters, tolerance);
         }
 
         /// <summary>
