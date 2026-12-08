@@ -28,7 +28,8 @@ of one in `KERF_WORK`), which must be on `<branch>` with nothing uncommitted, it
    pull request's branch (`gh pr list`), then `map-placeholders.py <prefix>` and the CHANGELOGs' and
    `occt-defects.md`'s closing references; `<prefix>` is the placeholders' first digits (`298` for 29801 to 29809). It
    prints the placeholders still left in the docs, to check each, and commits the numbering with the new
-   `decision-map.d/` file;
+   `decision-map.d/` file; it stops if `renumber.pl` refuses (a placeholder the history holds, one shared with another
+   lane, an Oracle key it can't re-key; below);
 3. **runs the suites the change against `origin/main` can affect** (`choose-suites.pl --base origin/main`), in
    Release, building first the projects it names to build, into `KERF_WORK/pr-<worktree>-test.log`, and stops
    (exit 3) if a build or a test fails;
@@ -39,13 +40,17 @@ of one in `KERF_WORK`), which must be on `<branch>` with nothing uncommitted, it
 commit it makes ends with a `Co-Authored-By:` line. Exits 1 at the first step that fails, leaving the worktree as it is
 (3 for the suites, 4 for the push).
 
-## `map-placeholders.py <prefix>`
+## `map-placeholders.py [--dry-run] [--closing] <prefix>`
 
 Run by `pr-unit.sh` in the worktree, after `renumber.pl`: maps the placeholders starting with `<prefix>` that
 `renumber.pl` misses (bare numbers in the CHANGELOGs, the modelling and sketching layers, the kernel's docs and code
 comments) by the latest numbering in `decision-map.txt` and `decision-map.d/`. Only on a line that says "decision" and,
 in code, only in its comment, as a number in a data table can match a placeholder; it prints `LOOK` for other lines
-holding one.
+holding one. It applies the history as `renumber.pl` does: only keys of 5000 or more whose latest mapping is a real
+heading in the tree, and not in `decisions.md`, the record, which quotes old placeholders (its lines are printed,
+`LOOK`). A key that is also a placeholder heading in the tree is refused (exit 2, naming each, nothing written), and
+`pr-unit.sh` stops. `--closing` maps instead the closing references (`occt-defects.md`'s rows, the CHANGELOGs' lines
+ending "N).") that `pr-unit.sh` used to map inline from every key with the prefix; `--dry-run` writes nothing.
 
 ## `stack-prs.sh <pr:row> ...`
 
@@ -84,7 +89,8 @@ Merges `<branch>` into the branch checked out in the repository that holds this 
      call or a comment.
 
    Any other conflict stops the merge (exit 2) and leaves it for you to resolve by hand.
-3. **Runs `renumber.pl`** to turn the unit's placeholder decision numbers into real ones.
+3. **Runs `renumber.pl`** to turn the unit's placeholder decision numbers into real ones. If it refuses (below), the merge
+   stops, uncommitted (exit 2).
 4. **Runs the test suites the change can affect** (`choose-suites.pl`, below), in Release, and commits only if
    everything passes (exit 3 and the merge left uncommitted otherwise). The change is everything since the last merge
    this gate tested, so a merge committed with `--no-gate`, or a commit made on the branch directly, counts too. It
@@ -162,25 +168,56 @@ When its pull request is opened, `renumber.pl` gives the placeholders their numb
 `decision-map.d/<first number>.txt`. Nothing shared is appended to, so branches touching different code merge without
 conflicts. A release runs `gather-fragments.pl`, below, to fold the fragments into the shared files.
 
-## `renumber.pl <repo> [floor]`
+## `renumber.pl [--dry-run] [--literals-checked] <repo> [floor]`
 
 Helpers number their decisions with placeholders of 5000 or more (one range per unit, e.g. 8201…). Real numbers passed 1000 in phase 7, so the threshold was raised from 1000 to 5000. This script gives
 every placeholder heading in `docs/decisions.md` and then in the fragments in `docs/decisions.d/` (by name) the next
 real number in that order, and rewrites every reference to them ("decision 926", "decisions 924, 925 and 928–930")
 in the kernel's `docs`, `src`, `tests`, `tools`, `samples`, `benchmarks` and `changelog.d`, the modelling layer's and
 the sketching package's `docs`, `src`, `tests` and `changelog.d`, and the READMEs (`.md .cs .csproj .props .targets
-.ps1 .py .cpp .sh .sed`).
+.ps1 .py .cpp .sh .sed`, and `.txt` under `tests`, the Oracle's snapshots). A placeholder is only a heading `N. ` with
+N of 5000 or more; nothing else makes a number one.
+
+**Pick a placeholder range the history doesn't hold.** Its keys run from 4001 to 39003 with gaps (`grep '^N '
+decision-map.txt` finds a number; 39004 and up are all free). The script refuses (exit 2, naming each, writing
+nothing) when:
+
+- a placeholder heading is also a key in the history: a citation of it from a tree without its heading would silently
+  become the old decision (R1's 5001–5006 are keys, to 0.10.0's 2989–2994; spline-bends' 6101–6104, to 617–620);
+- a number is headed twice: one placeholder in two lanes' fragments (bottle's and R1's 5001–5003 on 8 December), or a
+  real number doubled. The old script gave the second lane the first lane's numbers;
+- an Oracle known difference (listed by the hash of its words, decision 2994) names a renumbered decision in its comment,
+  but the comment's words don't hash to its key, so it can't be re-keyed: re-key it by hand from a `KERF_KNOWN_WRITE=1` run;
+- a string literal in a file of known differences names a renumbered decision that no re-keyed difference names: its
+  text may be hashed; check it, then run again with `--literals-checked`.
+
+**The Oracle's known differences are re-keyed.** Each is listed as `["<16 hex>"] = cause` under a comment holding its
+words; when those words (the comment's lines, or its last few, joined by single spaces) hash to the key and name a
+renumbered decision, the script writes the new number into the comment and the new words' hash as the key. On the
+0.10.0 tree before d4af7451b (its 77 keys hashing "decision 32710") it gives exactly that commit's keys and comments;
+the release had re-keyed them by hand after three Oracle tests failed.
+
+**`--dry-run`** (`-n`) prints the numbering in the order given, with where each placeholder is, the Oracle keys it
+would change and the files it would rewrite, and writes nothing (no `decision-map.d` file either); it exits 2 on
+anything it would refuse. Run it before a release's or a pull request's renumbering. Either way it prints `LEFT` for
+each reference to a number of 5000 or more that it leaves: a placeholder of a lane not in the tree, or a typo.
 
 ## `decision-map.txt` and `decision-map.d/`
 
 Every mapping applied so far (`placeholder real`): `decision-map.txt`, then `decision-map.d/*.txt` in the order of
-their names (each named after the first number it gave), latest last. A reference to a placeholder with no heading in the
-merge being renumbered (a unit citing a decision renumbered before it merged) takes its latest mapping, so stale
-citations are corrected automatically. Placeholders are reused across units, so a heading in the current merge always
-wins over this history. `renumber.pl` writes a new file in `decision-map.d/` each time; commit it with the branch.
+their names (each named after the first number it gave), latest last. Placeholders are reused across units, so a key
+is ambiguous; the history is applied only to stale citations of decisions already numbered: a reference to a number of
+5000 or more that is no placeholder heading in the tree, and whose latest mapping is a real heading in it (a unit
+citing a decision renumbered before it merged). Keys below 5000 (4001 to 4809, placeholders under the former threshold)
+are never applied, so a real number is never rewritten through the history, and `decisions.md` itself, which quotes
+old placeholders as history, is renumbered only by the tree's own placeholders. `renumber.pl` writes a new file in
+`decision-map.d/` each time; commit it with the branch.
 
 ## `gather-fragments.pl <repository root>`
 
 For a release: appends the decision fragments to `decisions.md` in order of their first number, the numbering
 fragments to `decision-map.txt`, and each package's CHANGELOG fragments at the top of its `## Unreleased` section, then
-deletes the fragments. It refuses a decision fragment that still holds a placeholder.
+deletes the fragments. It refuses a decision fragment that still holds a placeholder. A release that numbers the lanes'
+placeholders itself (as 0.10.0 did) runs `perl kernel/tools/merge/renumber.pl --dry-run kernel` first, and settles
+what it refuses (a lane's range the history holds, two lanes sharing a range, an Oracle key it can't re-key) before
+the real run; then `gather-fragments.pl`.
