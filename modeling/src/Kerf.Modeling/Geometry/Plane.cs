@@ -97,8 +97,8 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
 
     static Plane3D FromFace(Face face, Vector3D? xDir)
     {
-        var (x14, z14) = FaceDirections(face, xDir);
-        return Build(TopoUtil.FaceCenter(face), x14, z14);
+        var (x, z) = FaceDirections(face, xDir);
+        return Build(TopoUtil.FaceCenter(face), x, z);
     }
 
     /// <summary>
@@ -108,8 +108,8 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
     /// <exception cref="ArgumentException">The face isn't planar.</exception>
     internal static Direction3D NormalOf(Face face)
     {
-        var (x14, z14) = FaceDirections(face, null);
-        return new Plane(Build(Point3D.Origin, x14, z14), owned: true).ZDirection;
+        var (x, z) = FaceDirections(face, null);
+        return new Plane(Build(Point3D.Origin, x, z), owned: true).ZDirection;
     }
 
     static (Vector3D X, Vector3D Z) FaceDirections(Face face, Vector3D? xDir)
@@ -130,9 +130,7 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
             var x = position.XDirection;
             faceXDir = x;
         }
-        var x14 = (xDir ?? faceXDir).Rounded(14);
-        var z14 = FaceNormal(topoFace, surface).Rounded(14);
-        return (x14, z14);
+        return (xDir ?? faceXDir, FaceNormal(topoFace, surface));
     }
 
     /// <summary>The normal of a face where it is nearest the global origin (build123d's <c>get_topods_face_normal</c>).</summary>
@@ -238,7 +236,7 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
         var ty = dy.Transformed(trsf);
         Vector3D x = tx;
         var normal = x.Cross(ty);
-        return Build(location.Origin, x.Rounded(14), normal.Rounded(14));
+        return Build(location.Origin, x, normal);
     }
 
     static Plane3D EnsureRightHanded(Plane3D pln)
