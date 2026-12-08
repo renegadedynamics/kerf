@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Engine.Measurement.Distance;
 
 /// <summary>
-/// Kerf (decision 10708): pairs whose distance has a closed form, or reduces to a search along one curve with a closed form
+/// Kerf (decision 2726): pairs whose distance has a closed form, or reduces to a search along one curve with a closed form
 /// at each point, answered exactly rather than from OCCT's samples: a whole sphere against anything (its centre's
 /// distance, less the radius); two cylinders (their axes' segments' distance, less or plus the radii); two coaxial
 /// cylinders or cones (their profiles' distance in the meridian); a tube (a cylinder's side about its axis, a torus about
@@ -293,7 +293,7 @@ internal static partial class PairNearest
         {
             Proven = proven, Lower = proven ? near.Distance : Math.Min(near.Distance, Math.Max(p.Lower, q.Lower)),
             CoversA = p.Proven && p.CoversA || q.Proven && q.CoversA, CoversB = p.Proven && p.CoversB || q.Proven && q.CoversB,
-            // Each outcome's floor bounds every pair inside both whatever its limit, so the higher holds (decision 11901)
+            // Each outcome's floor bounds every pair inside both whatever its limit, so the higher holds (decision 2852)
             Floor = Bound.Of(Higher(FloorOf(p, tolerance), FloorOf(q, tolerance))),
         };
     }
@@ -495,8 +495,8 @@ internal static partial class PairNearest
 
         bool proven = unsettled >= best - Math.Max(tolerance, Share * best);
         double low = proven ? best : Math.Max(0, Math.Min(unsettled, best));
-        // The face's own distance, its boundary too, over the edge's whole run: the proof covers both (decision 10711)
-        // What its boxes were proved no nearer than (decision 11901)
+        // The face's own distance, its boundary too, over the edge's whole run: the proof covers both (decision 2729)
+        // What its boxes were proved no nearer than (decision 2852)
         double floor = Math.Max(0, Math.Min(setAside, unsettled));
         return edgeFirst ? new Outcome(onEdge, onFace, best, proven, low, proven, proven, Floor: Bound.Of(floor))
                          : new Outcome(onFace, onEdge, best, proven, low, proven, proven, Floor: Bound.Of(floor));
@@ -532,7 +532,7 @@ internal static partial class PairNearest
                         return (null, null);
                     }
 
-                    // The edge's range as it is: past the knots the curve's end patches are carried on (decision 12501)
+                    // The edge's range as it is: past the knots the curve's end patches are carried on (decision 2683)
                     bounds.Over(a.FirstParameter(), a.LastParameter(), 0, 1, cut);
                     if (cut.Count == 0)
                     {
@@ -589,7 +589,7 @@ internal static partial class PairNearest
                     break;
                 }
 
-                // Settled to the share: divided on to the tolerance for what that proves (decision 11903)
+                // Settled to the share: divided on to the tolerance for what that proves (decision 2854)
                 (tightening, budget) = (true, count + TightenBudget + count);
                 boxes.Enqueue(box, below);
                 foreach (var (b0, parkedLower) in parked)
@@ -692,8 +692,8 @@ internal static partial class PairNearest
 
         bool proven = unsettled >= best - Math.Max(tolerance, Share * best);
         double low = proven ? best : Math.Max(0, Math.Min(unsettled, best));
-        // The other's whole (or own) distance over the tube's whole parameters: the proof covers both (decision 10711), and
-        // its boxes' least bound is its floor (decision 11902)
+        // The other's whole (or own) distance over the tube's whole parameters: the proof covers both (decision 2729), and
+        // its boxes' least bound is its floor (decision 2853)
         double floor = Math.Max(0, Math.Min(setAside, unsettled));
         return tubeFirst ? new Outcome(onTube, onOther, best, proven, low, proven, proven, Floor: Bound.Of(floor))
                          : new Outcome(onOther, onTube, best, proven, low, proven, proven, Floor: Bound.Of(floor));
@@ -721,7 +721,7 @@ internal static partial class PairNearest
 
         global::Kerf.Engine.Geometry.ElSLib.Parameters(cy, cy.Axis.Location.Translated(across / across.Magnitude * cy.Radius), out double facing, out _);
         Outcome result = new(null, null, limit, true, limit);
-        // The pairs inside both are on the two lines: the lesser of their floors (decision 11902)
+        // The pairs inside both are on the two lines: the lesser of their floors (decision 2853)
         double least = double.PositiveInfinity;
         foreach (double turn in new[] { facing, facing + Math.PI })
         {
@@ -857,9 +857,9 @@ internal static partial class PairNearest
         bool proven = done && !inside;
         lower = Math.Max(0, Math.Min(best, lower));
         // A whole sphere's every point is r from its centre: its seam and poles are covered as its inside is
-        // The centre's extrema are closed forms: proved to the tolerance (decision 11305)
+        // The centre's extrema are closed forms: proved to the tolerance (decision 2795)
         // Proved, the pair is its nearest foot's (or has none inside both); not proved, the outcome shows no bound: its best
-        // may be only the limit (decision 11901, as its review amended)
+        // may be only the limit (decision 2852, as its review amended)
         Bound floor = proven ? Bound.Of(best - tolerance) : Bound.None;
         return sphereFirst ? new Outcome(onSphere, onOther, best, proven, proven ? best : lower, CoversA: proven, Floor: floor)
                            : new Outcome(onOther, onSphere, best, proven, proven ? best : lower, CoversB: proven, Floor: floor);
@@ -1255,7 +1255,7 @@ internal static partial class PairNearest
                 }
 
                 // Settled to the share: the boxes within the tolerance of the nearest found are divided on, to the
-                // tolerance, for what that proves, nothing nearer looked for (decision 11903)
+                // tolerance, for what that proves, nothing nearer looked for (decision 2854)
                 (tightening, budget) = (true, count + TightenBudget + count);
                 boxes.Enqueue(box, below);
                 foreach (var (t0, t1, low) in parked)
@@ -1354,8 +1354,8 @@ internal static partial class PairNearest
                     Math.Max(0, Math.Min(setAside, unsettled)));
 
         // Its bounds are the whole other's distance (or the face's own, its boundary too) from every point within r of
-        // the core's whole run: the proof covers both, boundaries and all (decision 10711); its boxes' least bound is its
-        // floor (decision 11902)
+        // the core's whole run: the proof covers both, boundaries and all (decision 2729); its boxes' least bound is its
+        // floor (decision 2853)
         Outcome Done(bool proven, double lowerBound, double least) => coreFirst
             ? new Outcome(onCore, onOther, best, proven, proven ? best : lowerBound, proven, proven, Floor: Bound.Of(least))
             : new Outcome(onOther, onCore, best, proven, proven ? best : lowerBound, proven, proven, Floor: Bound.Of(least));
@@ -1483,7 +1483,7 @@ internal static partial class PairNearest
             }
 
             bool proven = low >= best - Math.Max(tolerance, Share * best) || hi < lo;
-            // Proved to how far the pair found is above the closed form's bound (decision 11305)
+            // Proved to how far the pair found is above the closed form's bound (decision 2795)
             return new Outcome(fa, fb, best, proven, proven ? best : low, Floor: Bound.Of(hi < lo ? best - tolerance : Math.Min(best - tolerance, low)));
         }
 
@@ -1547,7 +1547,7 @@ internal static partial class PairNearest
             }
 
             bool proven = d >= best - Math.Max(tolerance, Share * best);
-            // The segments' distance is the pair's in closed form (decision 11305)
+            // The segments' distance is the pair's in closed form (decision 2795)
             return new Outcome(fa, fb, best, proven, proven ? best : d, Floor: Bound.Of(Math.Min(best - tolerance, d)));
         };
     }

@@ -15,7 +15,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.DataExchange.Tests.BrepRead;
 
 /// <summary>
-/// A BREP read bounds and can stop its own work (Swarf's request 70, its BREP part; decisions 5100 to 5105): the items its
+/// A BREP read bounds and can stop its own work (Swarf's request 70, its BREP part; decisions 2693 to 2698): the items its
 /// table of placements makes, the walks its listings multiply, an edge's curves and version-1 faces, and a scaled root's
 /// copy are counted before the work and refused past their limits; Cancel is heard in each; a scale the geometry can't take
 /// and a placement that isn't rigid are coded failures, never thrown or squared up. Each hostile file is a review's.
@@ -49,7 +49,7 @@ public class BrepReadLimitsTests
         return result.Error;
     }
 
-    // ---- The table of placements (decision 5100) ----
+    // ---- The table of placements (decision 2693) ----
 
     [Theory]
     [InlineData(2_000)]
@@ -89,7 +89,7 @@ public class BrepReadLimitsTests
         Assert.Contains("table of placements", refused.Message, StringComparison.Ordinal);
     }
 
-    // ---- An item's power (decision 5106) ----
+    // ---- An item's power (decision 2699) ----
 
     [Theory]
     [InlineData(1_000)]
@@ -146,7 +146,7 @@ public class BrepReadLimitsTests
         Assert.InRange(CheckSteps(text), 25 * CheckSteps(HostileBrep.WalkPower(copies, 1)), 32 * CheckSteps(HostileBrep.WalkPower(copies, 1)));
     }
 
-    // The steps decision 5101's check for a scale is charged, read unbounded through the engine's reader
+    // The steps decision 2694's check for a scale is charged, read unbounded through the engine's reader
     private static long CheckSteps(string text)
     {
         BrepTools.Read(out Shape shape, new StringReader(text));
@@ -245,7 +245,7 @@ public class BrepReadLimitsTests
     [Fact]
     public void A_root_scale_made_tiny_by_a_product_of_scales_is_refused_as_composed_not_only_as_a_power()
     {
-        // Review 3's N2: two entries each scaled by 1e-60 pass decision 5105's test, as each one's cube, 1e-180, is normal,
+        // Review 3's N2: two entries each scaled by 1e-60 pass decision 2698's test, as each one's cube, 1e-180, is normal,
         // but their product's cube, 1e-360, is zero; the words name composing, which a power or a product does
         string[] locations =
         [
@@ -292,7 +292,7 @@ public class BrepReadLimitsTests
         Assert.Contains("compose an item to the power", past.Error.Message, StringComparison.Ordinal);
     }
 
-    // ---- The walks (decision 5101) ----
+    // ---- The walks (decision 2694) ----
 
     [Fact]
     public void Placements_composed_along_the_check_for_a_scale_are_counted_before_it()
@@ -379,7 +379,7 @@ public class BrepReadLimitsTests
         Assert.Contains("finish the faces of version-1 data", binary.Message, StringComparison.Ordinal);
     }
 
-    // ---- The scaled root's copy (decision 5102) ----
+    // ---- The scaled root's copy (decision 2695) ----
 
     [Fact]
     public void A_scaled_root_over_a_million_placed_boxes_is_refused_before_its_copy()
@@ -393,7 +393,7 @@ public class BrepReadLimitsTests
         Assert.Equal(10_000 * 8000.0, tenThousand.Value.IntegrateVolume(), 3);
     }
 
-    // ---- Failures, never thrown (decision 5104) ----
+    // ---- Failures, never thrown (decision 2697) ----
 
     [Theory]
     [InlineData(1e100)]
@@ -418,7 +418,7 @@ public class BrepReadLimitsTests
     [Fact]
     public void Compounds_nested_too_deep_are_refused_as_past_a_limit()
     {
-        // The engine's guard (decision 1854) in a read refuses the read with its limit, as STEP's does (decision 7008):
+        // The engine's guard (decision 1854) in a read refuses the read with its limit, as STEP's does (decision 2892):
         // said as malformed before, which a well-formed file isn't
         string box = HostileBrep.Box();
         // each compound holds the one before it, the first the box; references count from the end of the table
@@ -428,7 +428,7 @@ public class BrepReadLimitsTests
         Assert.Equal(64, Value(read.Error, "limit"));
     }
 
-    // ---- Placements that aren't rigid (decision 5105) ----
+    // ---- Placements that aren't rigid (decision 2698) ----
 
     [Theory]
     [InlineData(8, false)]
@@ -541,7 +541,7 @@ public class BrepReadLimitsTests
         Assert.Equal(1, Value(read.Error, "placement"));
     }
 
-    // ---- Cancel (decision 5103) ----
+    // ---- Cancel (decision 2696) ----
 
     public static TheoryData<string, int> Walks => new()
     {
@@ -570,7 +570,7 @@ public class BrepReadLimitsTests
         // review 2's composition at 64 levels, each place an item to a power of up to about 2^30
         "nested" => (HostileBrep.Bytes(HostileBrep.Nested(64, 16, 1 << 24)), new ReadLimits { MaxWalkSteps = long.MaxValue }),
         // Swarf's FreeCAD round 8: one entry of the table, a shell naming one face 4,000,000 times, read whole and deaf to
-        // Cancel for up to 2.2 s; heard within the entry now, and in the walks after it (decision 6203)
+        // Cancel for up to 2.2 s; heard within the entry now, and in the walks after it (decision 2689)
         "wide" => (HostileBrep.Bytes(HostileBrep.Wide(4_000_000)), new ReadLimits()),
         _ => throw new ArgumentOutOfRangeException(nameof(walk)),
     };
@@ -642,7 +642,7 @@ public class BrepReadLimitsTests
         Assert.ThrowsAny<OperationCanceledException>(() => Read(HostileBrep.Box(), cancellationToken: cancelled.Token));
     }
 
-    // ---- Real data (decisions 5100 to 5105 change nothing it reads) ----
+    // ---- Real data (decisions 2693 to 2698 change nothing it reads) ----
 
     public static TheoryData<string> LargestReal =>
     [
@@ -655,7 +655,7 @@ public class BrepReadLimitsTests
     public void OCCTs_largest_real_counts_read_with_each_limit_at_a_fifth_of_its_default(string file)
     {
         // The files of OCCT's data that charge each count most (the whole corpus measured: the most placement items 67,591,
-        // the most walk steps 17,684,602; the most sub-shapes listed 9,723, bug27845_shape.brep, decision 6201): read alike
+        // the most walk steps 17,684,602; the most sub-shapes listed 9,723, bug27845_shape.brep, decision 2687): read alike
         // with every limit at a fifth, so the defaults keep a margin of five
         string path = Path.Combine(RWStlNativeTests.OcctTestDataDir, "brep", file);
         if (!File.Exists(path))

@@ -17,13 +17,13 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Lane U3's algorithms: a bent polyline edge's mesh (upstream 4dbfdcc448, decision 6001), the cone seam's side at the stored point's parameter (upstream b98a5bf471, decision 6004), the
-/// offset of one circle or arc on its requested side (#1760, da3425a05d, decision 6006), 2D intersections after a failed
-/// solve (3270746444, decision 6003), and a thick solid whose glue leaves a shell open refused (88cc61507b, decision 6008).
+/// Lane U3's algorithms: a bent polyline edge's mesh (upstream 4dbfdcc448, decision 2962), the cone seam's side at the stored point's parameter (upstream b98a5bf471, decision 2965), the
+/// offset of one circle or arc on its requested side (#1760, da3425a05d, decision 2967), 2D intersections after a failed
+/// solve (3270746444, decision 2964), and a thick solid whose glue leaves a shell open refused (88cc61507b, decision 2969).
 /// </summary>
 public class UpstreamU3Tests
 {
-    // ---- The cone's seam (decision 6004)
+    // ---- The cone's seam (decision 2965)
 
     private static readonly double s_vMin = -25.0 * Math.Sqrt(2.0);
     private static readonly ConicalSurface s_cone = new(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Math.PI / 4.0, 36.4);
@@ -156,7 +156,7 @@ public class UpstreamU3Tests
         }
     }
 
-    // ---- A bent polyline edge's mesh (decision 6001)
+    // ---- A bent polyline edge's mesh (decision 2962)
 
     /// <summary>
     /// A planar face bounded by a degree-1 B-spline (0, 0) → (500, h) → (1000, 0) and two lines, meshed through the public
@@ -183,7 +183,7 @@ public class UpstreamU3Tests
         Assert.True(height - atBend <= 0.01 + 1e-9, $"the bend is {height - atBend} from the mesh's boundary");
     }
 
-    // ---- One circle or arc offset in its plane (decision 6006)
+    // ---- One circle or arc offset in its plane (decision 2967)
 
     private const double SourceRadius = 30.0;
     private const double ArcFirst = 1.2 * Math.PI;
@@ -375,7 +375,7 @@ public class UpstreamU3Tests
         Assert.Equal(expected, props.Mass(), 0.001);
     }
 
-    // ---- 2D intersections after a failed solve (decision 6003)
+    // ---- 2D intersections after a failed solve (decision 2964)
 
     // Two pairs of B-splines from a random search (seed 1, cases 454 and 499 of 500): in each, a solve for a section
     // point fails before others are reached
@@ -442,7 +442,7 @@ public class UpstreamU3Tests
         }
     }
 
-    // ---- The law B-spline's weights (decision 6002)
+    // ---- The law B-spline's weights (decision 2963)
 
     /// <summary>
     /// The law B-spline refuses a weight that isn't a positive finite number in its constructor and in its setter (review
@@ -463,7 +463,7 @@ public class UpstreamU3Tests
         Assert.Throws<global::Kerf.Engine.Foundation.ConstructionErrorException>(() => law.SetWeight(2, weight));
     }
 
-    // ---- A thick solid whose glue leaves a shell open (decision 6008)
+    // ---- A thick solid whose glue leaves a shell open (decision 2969)
 
     /// <summary>
     /// Upstream's <c>ThickSolidDoesNotReportOpenShellsAsSuccess</c>: a quarter revolution of a profile with an elliptic

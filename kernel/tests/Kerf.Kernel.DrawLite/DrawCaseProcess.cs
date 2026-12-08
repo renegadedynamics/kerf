@@ -96,7 +96,7 @@ internal static class DrawCaseProcess
         }
 
         aStart.Environment[DrawCorpus.TimeScaleVariable] = theCorpus.TimeScale.ToString(CultureInfo.InvariantCulture);
-        // The case ends if this process goes before it does, as its limit is kept here (decision 11304)
+        // The case ends if this process goes before it does, as its limit is kept here (decision 2794)
         Kerf.Kernel.Tests.OrphanGuard.Pass(aStart);
 
         aStart.ArgumentList.Add(typeof(DrawCaseProcess).Assembly.Location);

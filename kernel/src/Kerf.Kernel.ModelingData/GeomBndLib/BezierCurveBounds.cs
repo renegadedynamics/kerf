@@ -33,7 +33,7 @@ internal sealed class BezierCurveBounds : CurveBounds.ICurveEvaluator
     {
         if (u1 < 0 || u2 > 1)
         {
-            // Kerf (decision 12501): a range past a Bézier's [0, 1] is the curve continued there: the part inside it
+            // Kerf (decision 2683): a range past a Bézier's [0, 1] is the curve continued there: the part inside it
             // bounded as before, each end's continuation by its own poles. OCCT samples the range, then clips the box to
             // the curve's poles, which don't hold the continuation
             BezierCurve3D g = _geom;
@@ -42,7 +42,7 @@ internal sealed class BezierCurveBounds : CurveBounds.ICurveEvaluator
             {
                 return past;
             }
-            // Every overhang on its knot (decision 12503): bounded as OCCT bounds the range, below
+            // Every overhang on its knot (decision 2685): bounded as OCCT bounds the range, below
         }
 
         const double weakness = 1.5;

@@ -69,7 +69,7 @@ public class EngineOperationTests
         }, Failed, cancellationToken: later.Token));
     }
 
-    // Decision 11303: an approximation kept past its tolerance deep in the engine is said on the operation's result, the
+    // Decision 2793: an approximation kept past its tolerance deep in the engine is said on the operation's result, the
     // worst's figures as its values; an operation where none was kept says nothing of it
     [Fact]
     public void An_approximation_kept_past_its_tolerance_is_said_on_the_result()

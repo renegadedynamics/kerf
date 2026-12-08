@@ -45,7 +45,7 @@ public static partial class ShapeExtensions
         if (TopoUtil.IsNothing(s))
             return 0.0;
         // A mesh's volume is the one its triangles enclose, or none at all where they don't close (Swarf's request 38),
-        // wherever the shape holds it, beside the rest's (the kernel's decision 3806)
+        // wherever the shape holds it, beside the rest's (the kernel's decision 2808)
         if (Meshes.Parts(s) is { HasMesh: true } parts)
         {
             return Meshes.Volume(parts) + (parts.Rest.IsNull ? 0 : VolumeOf(parts.Rest));

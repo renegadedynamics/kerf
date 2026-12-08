@@ -1,4 +1,4 @@
-// Kernel decision 11302: a point just inside a solid is no distance from it. OCCT classifies the other shape's vertices
+// Kernel decision 2792: a point just inside a solid is no distance from it. OCCT classifies the other shape's vertices
 // in the solid with a tolerance of 0.001, so a point up to that far inside was on the boundary to it and was given its
 // distance to the boundary, up to 0.00099, with no warning: the review's 29 of 43 points just inside a revolution of a
 // rational spline and 4 of 6 just inside a box. A caller that tests a distance above 0, or at most 1e-5, misread them.
@@ -111,7 +111,7 @@ public class DistanceInsideTests
         Assert.Equal(inner, result.Value.IsInnerSolution);
     }
 
-    // Kernel decision 11307: a point on a cone's axis in the last 0.6 below its apex was classified OUT at any tolerance,
+    // Kernel decision 2796: a point on a cone's axis in the last 0.6 below its apex was classified OUT at any tolerance,
     // never undecided, as every line the classifier tried from it ran through the apex's vertex and was given up, and a
     // line given up on read as OUT: its distance was its distance to the side (0.0277 at 0.05 inside), and IsInside false.
     // Lines in fixed directions are tried there now

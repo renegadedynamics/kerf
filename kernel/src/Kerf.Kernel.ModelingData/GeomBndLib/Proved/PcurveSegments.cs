@@ -97,7 +97,7 @@ internal static class PcurveSegments
         {
             return null;
         }
-        // Past its knots the pcurve is continued (decision 12501): its end pieces blossomed over the range, whatever the
+        // Past its knots the pcurve is continued (decision 2683): its end pieces blossomed over the range, whatever the
         // overhang, where it was refused past the parametric tolerance and clamped within it, leaving the sliver out
         if (!spline.IsPeriodic && (first < spline.FirstParameter || last > spline.LastParameter))
         {

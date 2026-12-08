@@ -30,7 +30,7 @@ public class FailuresAsDataTests
     {
         // A box's vertical edge filleted at 2, then a top edge ending at it at 4: the contour runs on round the corner's arc of 2,
         // where no ball of 4 rolls. Before, ChFi3d's walk failed along the top edge and the two tangent edges it ran on to, and
-        // modeling.fillet-failed named those three; now it's refused before ChFi3d (kernel decision 5804), naming the arc
+        // modeling.fillet-failed named those three; now it's refused before ChFi3d (kernel decision 2974), naming the arc
         Part box = new Box(10, 10, 10);
         Part rounded = Fillet(box, box.Edges().ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last(), 2).Value;
         var top = rounded.Edges().GroupBy(Axis.Z).Last().ParallelTo(Axis.X).GroupBy(Axis.Y).Last();

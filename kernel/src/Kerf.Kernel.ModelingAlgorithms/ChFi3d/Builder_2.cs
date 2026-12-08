@@ -30,12 +30,12 @@ namespace Kerf.Engine.Fillets;
 internal partial class FilletBuilderBase
 {
     /// <summary>
-    /// Kerf (decision 11306): the corner filling furthest from its edges past their tolerance, of those this builder has
+    /// Kerf (decision 2797): the corner filling furthest from its edges past their tolerance, of those this builder has
     /// kept, as its figure and the tolerance, or null: for the fillet or chamfer that keeps the builder's result to warn of.
     /// </summary>
     internal (double Largest, double Tolerance, bool Measured)? CornerStrays { get; private set; }
 
-    // Kerf (decision 11306): a corner filling kept, noted where it strays past its edges' tolerance
+    // Kerf (decision 2797): a corner filling kept, noted where it strays past its edges' tolerance
     internal void NoteFilling(global::Kerf.Engine.Construction.Surfaces.ConstrainedFilling filling)
     {
         // The worst: unmeasured before measured, then furthest past its tolerance as a share of it
@@ -2435,7 +2435,7 @@ internal static class Builder_2
     internal static void ChFi3d_CoupeParPlan(in CommonPoint compoint1, in CommonPoint compoint2, SurfaceAdaptor? hConge, in Point2D uv1, in Point2D uv2, double tol3d, double tol2d, ref Curve3D? c3d, ref Curve2D? pcurve, ref double tolreached, ref double pardeb, ref double parfin, ref bool plane)
     {
         // Upstream 3f3d32d9f3: a collapsed section does not define a stable cutting plane. Its boundary is built from the two
-        // surface parameters (decision 5801)
+        // surface parameters (decision 2971)
         if (compoint1.Point().IsEqual(compoint2.Point(), tol3d))
         {
             plane = false;
@@ -3009,7 +3009,7 @@ internal static class Builder_2
         return true;
     }
 
-    // Upstream 3f3d32d9f3: shares a generated point at a collapsed section, retaining source vertex identities (decision 5801)
+    // Upstream 3f3d32d9f3: shares a generated point at a collapsed section, retaining source vertex identities (decision 2971)
     private static int SectionEndPointIndex(in CommonPoint first, in CommonPoint second, int firstIndex, DsDataStructure dStr, double tolerance)
     {
         if (!first.IsVertex && !second.IsVertex && first.Point().IsEqual(second.Point(), tolerance))

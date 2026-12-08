@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// The inputs of a Boolean with their spheres turned (decision 5901): a sphere whose pole lies on the other input within ten
+/// The inputs of a Boolean with their spheres turned (decision 2820): a sphere whose pole lies on the other input within ten
 /// times their tolerances is remade on its sphere turned, the same solid, its poles as far from the other input as they go.
 /// </summary>
 public class TurnedSpheresTests

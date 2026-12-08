@@ -27,7 +27,7 @@ internal sealed class Curve2dBounds
 
         Box2d Box(double u1, double u2, double tol);
 
-        /// <summary>Kerf (decision 11906): the arc's box, and whether it is proved to hold the arc, not sampled.</summary>
+        /// <summary>Kerf (decision 2857): the arc's box, and whether it is proved to hold the arc, not sampled.</summary>
         Box2d Box(double u1, double u2, double tol, out bool proved);
 
         Box2d BoxOptimal(double u1, double u2, double tol);
@@ -199,7 +199,7 @@ internal sealed class Curve2dBounds
         => _evaluator is null ? new Box2d() : _evaluator.Box(u1, u2, tol);
 
     /// <summary>
-    /// Kerf (decision 11906): the arc's box, and whether it is proved to hold the arc: the evaluator's own word, false for
+    /// Kerf (decision 2857): the arc's box, and whether it is proved to hold the arc: the evaluator's own word, false for
     /// samples (OtherCurve2dBounds, anywhere in the chain) and where there is no evaluator.
     /// </summary>
     public Box2d Box(double u1, double u2, double tol, out bool proved)

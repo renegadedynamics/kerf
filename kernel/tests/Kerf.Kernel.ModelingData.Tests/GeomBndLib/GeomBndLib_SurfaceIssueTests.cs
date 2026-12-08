@@ -48,7 +48,7 @@ public class GeomBndLib_SurfaceIssueTest
     public void BezierSurface_TrimmedPatch_IsBoundedByItsOwnPoles()
     {
         // z(u, v) = 20 u (1 - u): maximum 5 at u = 0.5. OCCT samples 6 U values on [0.1, 0.65], none at 0.5, and doesn't
-        // enlarge the box by a deflection estimate, so its box stops below 4.98. Kerf (K-40, decision 12402) bounds the
+        // enlarge the box by a deflection estimate, so its box stops below 4.98. Kerf (K-40, decision 2847) bounds the
         // patch by its own poles, cut out by de Casteljau's construction: in z 1.8 and 4.55 at its ends and the blossom
         // 10 (a + b) − 20 a b = 6.2 between, so its box reaches 6.2 and holds the maximum.
         NCollection_Array2<Point3D> aPoles = new(1, 3, 1, 2);

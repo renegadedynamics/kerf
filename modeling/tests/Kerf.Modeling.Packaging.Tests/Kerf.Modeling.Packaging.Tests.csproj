@@ -3,7 +3,7 @@
   <!-- Loads Kerf.Modeling from a build output folder (KERF_MODELING_LIB), not its projects, so it references neither -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>
-    <!-- Loops optimised from the first call: .NET 10.0.11's on-stack replacement miscompiles on arm64 (decision 10101) -->
+    <!-- Loops optimised from the first call: .NET 10.0.11's on-stack replacement miscompiles on arm64 (decision 2844) -->
     <TieredCompilationQuickJitForLoops>false</TieredCompilationQuickJitForLoops>
   </PropertyGroup>
 

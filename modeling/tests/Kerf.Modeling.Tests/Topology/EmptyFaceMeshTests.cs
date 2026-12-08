@@ -4,7 +4,7 @@ using Kerf.Construction;
 using Kerf.Modeling;
 
 /// <summary>
-/// The kernel's decisions 5201 and 5202 at the modelling layer: a face that meshes to no triangle of any area (the revolved
+/// The kernel's decisions 2742 and 2743 at the modelling layer: a face that meshes to no triangle of any area (the revolved
 /// offset of a cusp) is said by <c>Triangulate()</c> and every export, and a part none of whose faces does fails, where
 /// <c>Triangulate()</c> gave an empty mesh and 3MF and glTF wrote an empty file without a word.
 /// </summary>

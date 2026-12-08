@@ -11,7 +11,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// The size check's enclosure (<c>ProvedBoxes</c>, decision 12101): it holds every point of the shape, comes within its
+/// The size check's enclosure (<c>ProvedBoxes</c>, decision 2826): it holds every point of the shape, comes within its
 /// limit where the shape does, and costs little on dense faces, right or wrong.
 /// </summary>
 public class ProvedBoxesTests(ITestOutputHelper output)
@@ -299,7 +299,7 @@ public class ProvedBoxesTests(ITestOutputHelper output)
         Assert.True(seconds < 3, $"passing took {seconds:F2} s");
     }
 
-    // A tilted torus's face, whole and in part (decision 12601): its loose box, which the enclosure takes as proved, was
+    // A tilted torus's face, whole and in part (decision 2950): its loose box, which the enclosure takes as proved, was
     // OCCT's, short of the torus (the tube's cross-section at eight points on it), so a limit 0.1 inside the face's
     // greatest x was met by the review's torus (radii 10 and 3, tilted π/8, turned 22°: the box reached 12.0534 where the
     // torus reaches 12.2388), and the size check passed a result reaching past its limit. The enclosure must now reach

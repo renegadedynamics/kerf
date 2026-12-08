@@ -50,7 +50,7 @@ public class DrawConstructionCorpusTests(ITestOutputHelper output) : ICorpusTest
     private static void Check(DrawCaseRun theRun)
         => Assert.True(DrawCheapGapsCorpusTests.CheckExact(theRun) || theRun.Passed || theRun.Status.StartsWith("SKIPPED", StringComparison.Ordinal)
                        || DrawCheapGapsCorpusTests.KnownFailures.ContainsKey(theRun.Case.Id)
-                       // offset/bugs/bug26030, a mitred offset refused (decision 5306)
+                       // offset/bugs/bug26030, a mitred offset refused (decision 2898)
                        || DrawOffsetDraftCorpusTests.KnownFailures.ContainsKey(theRun.Case.Id), $"{theRun.Case.Id}: {theRun.Status}");
 
     /// <summary>The cases the corpus test runs, a row each in DrawConstructionCorpusShard*Tests (decision 2082).</summary>

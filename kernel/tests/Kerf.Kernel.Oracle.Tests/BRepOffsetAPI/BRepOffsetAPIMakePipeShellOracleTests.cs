@@ -311,8 +311,8 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
 
     private static N.gp_Dir ToN(in Direction3D theD) => Oracle.ToNative(theD);
 
-    // In a known item (decision 11801's sweeps through several sections blend by length, native's by the path's parameter,
-    // so the two differ wherever the path isn't parametrised by length: decision 5006) the result is compared with its
+    // In a known item (decision 2917's sweeps through several sections blend by length, native's by the path's parameter,
+    // so the two differ wherever the path isn't parametrised by length: decision 2994) the result is compared with its
     // snapshot, and checked against its own inputs too, which native's recording can't do: valid, through each of its
     // sections, and within the sections' reach of the spine. A result that fails that is a difference of its own
     private void ThroughItsSections(string theWhat, in Shape theResult, Case theCase)
@@ -557,7 +557,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
             && Tape.PortOnly(aWhat + " build", aPError is null ? "no exception" : "throws " + aPError, aNError is null ? "no exception" : "throws " + aNError,
                              aNError == aPError))
         {
-            // a known item's, compared with its snapshot of the port's own (decision 5006)
+            // a known item's, compared with its snapshot of the port's own (decision 2994)
             if (aPError is not null)
             {
                 return;
@@ -593,7 +593,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
         bool isSameStatus = (int)aN.GetStatus() == (int)aP!.GetStatus() && aN.IsDone() == aP.IsDone && aN.IsReady() == aP.IsReady;
         if (Tape.PortOnly(aWhat + " status", $"{aP.GetStatus()}/{aP.IsDone}/{aP.IsReady}", "another", isSameStatus))
         {
-            // a known item's, compared with its snapshot of the port's own (decision 5006); the rest goes on from the port's
+            // a known item's, compared with its snapshot of the port's own (decision 2994); the rest goes on from the port's
         }
         else if (!isSameStatus)
         {
@@ -610,7 +610,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
         double aNErrorOnSurface = aN.ErrorOnSurface();
         if (Tape.PortOnly(aWhat + " ErrorOnSurface", aP.ErrorOnSurface(), aNErrorOnSurface))
         {
-            // a known item's, compared with its snapshot of the port's own (decision 5006)
+            // a known item's, compared with its snapshot of the port's own (decision 2994)
         }
         else if (BitConverter.DoubleToInt64Bits(aNErrorOnSurface) != BitConverter.DoubleToInt64Bits(aP.ErrorOnSurface()))
         {
@@ -625,7 +625,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
         }
         if (Tape.PortOnly(aWhat + " MakeSolid", aPSolid, aNSolid))
         {
-            // a known item's, compared with its snapshot of the port's own (decision 5006)
+            // a known item's, compared with its snapshot of the port's own (decision 2994)
         }
         else if (aNSolid != aPSolid)
         {
@@ -679,7 +679,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
         }
         if (Tape.PortOnly(aWhat + " Generated", Tape.TextOf(string.Join(" ", aPH)), Tape.TextOf(string.Join(" ", aNH)), aNH.SequenceEqual(aPH)))
         {
-            myHistory++; // a known item's, compared with its snapshot of the port's own (decision 5006)
+            myHistory++; // a known item's, compared with its snapshot of the port's own (decision 2994)
         }
         else if (aNH.SequenceEqual(aPH))
         {
@@ -724,7 +724,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
             {
                 isSame = CompareShapes($"{aWhat} Simulate {i}", aNSecs[i], aPSecs[i], false);
             }
-            // in a known item every section of the port's is pinned, however many native's stand-in has (decision 5006)
+            // in a known item every section of the port's is pinned, however many native's stand-in has (decision 2994)
             for (int i = aNSecs.Length; isPortOnly && i < aPSecs.Count; i++)
             {
                 Tape.PortOnly($"{aWhat} Simulate {i}", aPSecs[i].IsNull ? "null" : Tape.TextOf(PortText(aPSecs[i])), "no section", false);
@@ -762,7 +762,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
             {
                 if (Tape.PortOnly(theWhat, theP.IsNull ? "null" : Tape.TextOf(PortText(theP)), theP.IsNull ? "a shape" : "null", false))
                 {
-                    return true; // a known item's, compared with its snapshot of the port's own (decision 5006)
+                    return true; // a known item's, compared with its snapshot of the port's own (decision 2994)
                 }
                 myDifferences.Add($"{theWhat}: null natively {theN.IsNull()}, in the port {theP.IsNull}");
                 return false;
@@ -774,7 +774,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
         BRepTextDiff aDiff = BRepTextComparison.Compare(aNT, aPT);
         if (Tape.PortOnly(theWhat, Tape.TextOf(aPT), Tape.TextOf(aNT), aDiff.IsIdentical || aDiff.IsIdenticalMaskingFree))
         {
-            return true; // a known item's, compared with its snapshot of the port's own (decision 5006)
+            return true; // a known item's, compared with its snapshot of the port's own (decision 2994)
         }
         if (myIsGuided && !aDiff.IsIdentical && !aDiff.IsIdenticalMaskingFree)
         {
@@ -1002,7 +1002,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
     public void Several_sections_punctual_sections_contact_and_correction()
     {
         var anOracle = new Oracle(output, 20261104);
-        // Known items (decision 5006): each runs its whole body in port-only mode, every comparison it makes of the port's
+        // Known items (decision 2994): each runs its whole body in port-only mode, every comparison it makes of the port's
         // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
         // where the recording's item ends; the items after it are compared as before
         Tape.KnownItem("sections item 0", new Tape.TapePoint(215, 39637, 445782933, 137, 24), KnownCauses.SweepsBySections);

@@ -4,13 +4,13 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// The outline of a tapered wire that isn't one of lines and arcs alone, followed exactly from the profile to the far end
-/// with no kernel offset (decision 3217): where it changes shape, its area at each distance, and the volume its taper
+/// with no kernel offset (decision 2937): where it changes shape, its area at each distance, and the volume its taper
 /// holds.
 /// </summary>
 /// <remarks>
 /// <para>
 /// Each side is offset exactly (a line parallel to itself, an arc about its centre, a free-form curve along its normal) and
-/// carried on past its ends where a corner needs it (round its end's circle of curvature, decision 3216); each sharp
+/// carried on past its ends where a corner needs it (round its end's circle of curvature, decision 2936); each sharp
 /// corner is where its two sides' offsets cross, followed from the profile in steps, each crossing solved from the one a
 /// step before, so it stays the same corner (<see cref="Cross"/>, the ruled build's own solve); a smooth join stays at its
 /// two sides' ends. It changes shape where a side's trims pass each other (the side shrinks away), an arc's offset radius
@@ -111,7 +111,7 @@ internal sealed partial class TaperOutline
         return change;
     }
 
-    /// <summary>Whether wire <paramref name="i"/> is followed exactly (decision 3217) and keeps its shape to the far end.</summary>
+    /// <summary>Whether wire <paramref name="i"/> is followed exactly (decision 2937) and keeps its shape to the far end.</summary>
     private bool KeepsItsShapeTraced(int i) => _mitred[i] is null && TraceOf(i) is not null && TracedChangeKept(i) is null;
 
     /// <summary>
@@ -159,7 +159,7 @@ internal sealed partial class TaperOutline
     }
 
     // Where corner k's sides stop meeting and one of them meets it carried on past its own end (its run-on along its
-    // circle of curvature, decision 3216), the profile's vertex there: no taper is defined past it. Null where the sides
+    // circle of curvature, decision 2936), the profile's vertex there: no taper is defined past it. Null where the sides
     // stop meeting at their own crossing, a change of shape
     private static (double X, double Y)? PartedRunOn(Traced trace, TraceState clear, int k)
     {
@@ -410,7 +410,7 @@ internal sealed partial class TaperOutline
                 if (SegmentGap(g.P, g.Q, h.P, h.Q) > margin)
                     continue;
                 // A round, an arc of a circle turning less than a half turn, never meets itself, though while its radius
-                // is within the tolerance all of it is (decision 3226)
+                // is within the tolerance all of it is (decision 2923)
                 if (g.Side == h.Side && trace.Sides[g.Side].IsRound)
                     continue;
                 if (PiecesMeet(trace, state, ranges, g, h, tolerance))
@@ -420,7 +420,7 @@ internal sealed partial class TaperOutline
         return false;
     }
 
-    // Whether side h follows side g round the wire: next to it, or next but a round between them (decision 3226), whose two
+    // Whether side h follows side g round the wire: next to it, or next but a round between them (decision 2923), whose two
     // sides meet as neighbours do, at the round's vertex, when the distance moved is nothing
     private static bool Follows(Traced trace, int g, int h)
     {

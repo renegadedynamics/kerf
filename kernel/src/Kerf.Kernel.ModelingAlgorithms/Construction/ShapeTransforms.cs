@@ -78,7 +78,7 @@ public static class ShapeProjections
         MakerOutcome.NotNull(wire, nameof(wire));
         MakerOutcome.NotNull(target, nameof(target));
         MakerOutcome.Valid(direction, nameof(direction));
-        // A mesh is projected onto as the solid it bounds (decision 3807)
+        // A mesh is projected onto as the solid it bounds (decision 2809)
         if (Kerf.Meshing.MeshParts.Of(target) is { HasMesh: true } parts)
         {
             Result<Shape> solid = parts.ToSolid();
@@ -98,7 +98,7 @@ public static class ShapeProjections
         MakerOutcome.NotNull(edge, nameof(edge));
         MakerOutcome.NotNull(target, nameof(target));
         MakerOutcome.Valid(direction, nameof(direction));
-        // A mesh is projected onto as the solid it bounds (decision 3807)
+        // A mesh is projected onto as the solid it bounds (decision 2809)
         if (Kerf.Meshing.MeshParts.Of(target) is { HasMesh: true } parts)
         {
             Result<Shape> solid = parts.ToSolid();
@@ -116,7 +116,7 @@ public static class ShapeProjections
     {
         MakerOutcome.NotNull(edge, nameof(edge));
         MakerOutcome.NotNull(target, nameof(target));
-        // A mesh is projected onto as the solid it bounds (decision 3807)
+        // A mesh is projected onto as the solid it bounds (decision 2809)
         if (Kerf.Meshing.MeshParts.Of(target) is { HasMesh: true } parts)
         {
             Result<Shape> solid = parts.ToSolid();
@@ -135,7 +135,7 @@ public static class ShapeProjections
     {
         MakerOutcome.NotNull(wire, nameof(wire));
         MakerOutcome.NotNull(target, nameof(target));
-        // A mesh is projected onto as the solid it bounds (decision 3807)
+        // A mesh is projected onto as the solid it bounds (decision 2809)
         if (Kerf.Meshing.MeshParts.Of(target) is { HasMesh: true } parts)
         {
             Result<Shape> solid = parts.ToSolid();
@@ -148,7 +148,7 @@ public static class ShapeProjections
         return Wires(() => new Projection(wire, target, eye));
     }
 
-    // Kerf (decision 11306): watched for approximations kept past their tolerance, as every public boundary is
+    // Kerf (decision 2797): watched for approximations kept past their tolerance, as every public boundary is
     private static Result<ImmutableArray<Wire>> Wires(Func<Projection> project) => InexactFits.Watched(() => Projected(project));
 
     private static Result<ImmutableArray<Wire>> Projected(Func<Projection> project)

@@ -4,7 +4,7 @@ using Kerf.Construction;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// A tapered wire's sides built exactly (decision 3208): each edge's side the ruled surface from the edge to its own
+/// A tapered wire's sides built exactly (decision 2927): each edge's side the ruled surface from the edge to its own
 /// offset at the far end, where a loft only approaches it.
 /// </summary>
 /// <remarks>
@@ -22,7 +22,7 @@ namespace Kerf.Modeling;
 /// Lines and arcs cross in closed form, and a line's crossing with a line moves straight; a free-form curve's crossing is
 /// solved by Newton's method. Each curved trim is fitted through crossings solved at heights spaced where it needs them,
 /// and checked between them. A side is carried on past its end where a corner needs it along its end's osculating circle
-/// (decision 3216, rule C): a line along itself, an arc round its circle, a free-form curve round its circle of curvature.
+/// (decision 2936, rule C): a line along itself, an arc round its circle, a free-form curve round its circle of curvature.
 /// </para>
 /// <para>
 /// The faces share their edges as built: one edge at each corner, carrying its curve on both sides it bounds, and the
@@ -86,7 +86,7 @@ internal sealed partial class TaperOutline
         // The edges at its two ends of the length, and its face
         public Edge Near, Far;
         public Shape Face;
-        // A rounded corner's arc (decision 3226): an arc of no radius about the profile's vertex, its angle from 0 to its
+        // A rounded corner's arc (decision 2923): an arc of no radius about the profile's vertex, its angle from 0 to its
         // turn, its radius the distance moved (Away·s), so its side is a cone from the vertex; it has no edge of the
         // profile, but the vertex it is made about, and its frame (the vertex, the cone's axis, the angle's zero)
         public bool IsRound;
@@ -97,7 +97,7 @@ internal sealed partial class TaperOutline
         public double EndParameter => Sense > 0 ? T1 : T0;
 
         // The point, first and second derivatives at u; a line and an arc are carried on past their ends as themselves, a
-        // free-form side past its edge's ends round its end's circle of curvature (decision 3216, rule C)
+        // free-form side past its edge's ends round its end's circle of curvature (decision 2936, rule C)
         public (Flat P, Flat D1, Flat D2) At(double u)
         {
             switch (Kind)
@@ -125,7 +125,7 @@ internal sealed partial class TaperOutline
             }
         }
 
-        // Past a free-form edge's end at u, its run-on (decision 3216, rule C): along its end's osculating circle, the
+        // Past a free-form edge's end at u, its run-on (decision 2936, rule C): along its end's osculating circle, the
         // circle of curvature there, at the end's own speed, so a curve that is a circle stored another way (a rational
         // Bézier) runs on as that circle, and one that ends straight runs on along its tangent. The point is
         // P + t·sin(kσ)/k + n·(1 − cos(kσ))/k, σ the arc length past the end, t the unit tangent, n its left normal and k
@@ -711,7 +711,7 @@ internal sealed partial class TaperOutline
             case SideKind.Arc when side.IsRound && alongNormal:
             {
                 // A round's cone, its apex the profile's vertex: its angle is the round's, from its frame's x axis, and
-                // its second parameter runs along the generatrix from the apex, 0 to ±its length (decision 3226)
+                // its second parameter runs along the generatrix from the apex, 0 to ±its length (decision 2923)
                 var frame = side.RoundFrame;
                 var length = Math.Sqrt(lift.Z * lift.Z + far * far);
                 var up = Math.Sign(lift.Z * frame.Direction.Z);
@@ -830,7 +830,7 @@ internal sealed partial class TaperOutline
                 // whole won't come within it). A B-spline or a Bézier is its own near curve; any other (an ellipse) is
                 // approximated too, as the ruled surface would make it a B-spline with another parameter
                 // Its offset mustn't fold where its face is. Where the outline was followed exactly and keeps its shape
-                // (decision 3217), no offset folds between the trims at any height, though one may fold past a trim, off
+                // (decision 2937), no offset folds between the trims at any height, though one may fold past a trim, off
                 // the face, where the surface runs on: its far curve is still smooth in its parameter, cusped only as a
                 // point set, and fitted so (a side's end curving more tightly than the taper moves it, cut off by its
                 // corner's trim before it would fold). Otherwise the whole edge mustn't fold
@@ -843,7 +843,7 @@ internal sealed partial class TaperOutline
                 // would be blended in homogeneous coordinates, so a ruling's middle would lie off the straight line
                 // between its ends by as much as the weights differ (the quarter disc stored as a rational Bézier, drawn
                 // in 20° over 4: 0.0994 mm off halfway, caught by the dense check and lofted, 0.19% short); and carried
-                // on, its run-on, a circle in its own parameter, isn't a rational span of its weights (decision 3216)
+                // on, its run-on, a circle in its own parameter, isn't a rational span of its weights (decision 2936)
                 var rational = side.Basis switch
                 {
                     BSplineCurve3D given => given.IsRational && given.Weights.Any(w => w != given.Weights[0]),
@@ -860,7 +860,7 @@ internal sealed partial class TaperOutline
                 farFit = 2 * FarCurveFit;
                 var nearSpline = near as BSplineCurve3D ?? Failures.Get(near.ToBSpline(), () => "a free-form side's curve as a B-spline");
                 // Where a corner's trim reaches past an end, both curves carried on along the side's run-on there (decision
-                // 3216, rule C: its end's circle of curvature), the near curve along the run-on itself and the far along
+                // 2936, rule C: its end's circle of curvature), the near curve along the run-on itself and the far along
                 // its exact offset, each fitted as Bézier spans in the side's own parameter joined C1, so the surface's
                 // rulings past the end are the taper's, point for point, as they are along the edge
                 var (t0, t1) = (side.T0, side.T1);
@@ -881,7 +881,7 @@ internal sealed partial class TaperOutline
         // The surface must be the side's, at the near end, halfway and at the far end, densely: at 64 steps along, and,
         // where the surface is a B-spline, at four points of each of its spans
         var along = Enumerable.Range(0, 65).Select(k => side.T0 + (side.T1 - side.T0) * k / 64.0).ToList();
-        // and along what it's carried on past its ends (decision 3216)
+        // and along what it's carried on past its ends (decision 2936)
         if (lo < side.T0)
             along.AddRange(Enumerable.Range(0, 9).Select(k => lo + (side.T0 - lo) * k / 9.0));
         if (hi > side.T1)
@@ -906,7 +906,7 @@ internal sealed partial class TaperOutline
     }
 
     // A B-spline carried on past each end, `before` and `after` further in its parameter, along `truth` (the side's run-on,
-    // or its offset; decision 3216): in Bézier spans of the curve's degree (5 at least), each turning through a quarter
+    // or its offset; decision 2936): in Bézier spans of the curve's degree (5 at least), each turning through a quarter
     // of a radian at most, its first two poles fixed by the end it continues (its point and derivative there) and the rest
     // fitted to the run-on by least squares, joined with the knot one less than the degree deep. The join is C1 exactly,
     // as the span shares the end's first derivative, so the pole the full-depth knot would add is the one removed: the
@@ -1147,7 +1147,7 @@ internal sealed partial class TaperOutline
     // as the side (Offset's derivative is the side's times that), so moved in by more than its radius it folds, and moved
     // out it never does. (K3d's sign was the other way round, so the fold guard refused convex sides moved out, which never
     // fold, and passed convex sides moved in past their radius: the blob widening 15°, slanted, was lofted for a fold it
-    // hasn't; the K3e sweep, decision 3218)
+    // hasn't; the K3e sweep, decision 2938)
     private static double Convexity(Side side, double u)
     {
         var (_, d1, d2) = side.At(u);
@@ -1312,7 +1312,7 @@ internal sealed partial class TaperOutline
     }
 
     // The outline's area at the far end: a wire of lines and arcs worked out by hand, one with no corner by Steiner's
-    // formula (decision 3210), any other followed exactly (decision 3217), or, where it can't be, by the kernel's offset
+    // formula (decision 2929), any other followed exactly (decision 2937), or, where it can't be, by the kernel's offset
     private double FarArea(int i)
     {
         var far = _far[i];

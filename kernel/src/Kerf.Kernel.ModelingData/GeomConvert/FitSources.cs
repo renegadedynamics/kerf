@@ -7,7 +7,7 @@ using Kerf.Geometry;
 namespace Kerf.Engine.Geometry.Conversion;
 
 /// <summary>
-/// The linear equation an analytic curve satisfies in its parameter, C'' = −K (C − O) + Constant (decision 11306): a line
+/// The linear equation an analytic curve satisfies in its parameter, C'' = −K (C − O) + Constant (decision 2797): a line
 /// and a parabola with K = 0, a circle and an ellipse with K = 1, a hyperbola with K = −1. A fit P then differs from it
 /// by e with e'' = L(P) − K e, L(P) = P'' + K (P − O) − Constant a polynomial in the fit's own parameter, bounded by its
 /// Bernstein coefficients, with nothing of the curve's to subdivide.
@@ -29,7 +29,7 @@ internal readonly record struct CurvePiece(double A, double B, BernsteinPatch Pa
 internal readonly record struct SurfacePiece(double U0, double U1, double V0, double V1, BernsteinPatch Patch);
 
 /// <summary>
-/// The Bézier pieces of B-splines, by blossoming (decision 11306): the Bernstein coefficients of the span [a, b] of a
+/// The Bézier pieces of B-splines, by blossoming (decision 2797): the Bernstein coefficients of the span [a, b] of a
 /// B-spline of degree p are its blossom at (a, …, a, b, …, b), each worked by de Boor's recursion with those arguments,
 /// so every distinct knot is a break, whatever the curve's continuity there.
 /// </summary>
@@ -345,7 +345,7 @@ internal static class BezierPieces
 }
 
 /// <summary>
-/// Proved bounds on a patch's derivatives (decision 11306), from its Bernstein form: a polynomial's derivative is one of
+/// Proved bounds on a patch's derivatives (decision 2797), from its Bernstein form: a polynomial's derivative is one of
 /// degree one lower whose coefficients bound it, and a rational one's follow from its numerator's and weight's by the
 /// quotient rule (N = wC, so C' = (N' − C w') / w and so on), with C's own size bounded about a point of it. Over part of a
 /// piece, the derivatives are taken of the whole piece and then cut to the part: cut first, a short part's coefficients
@@ -664,7 +664,7 @@ internal static class PatchBounds
 }
 
 /// <summary>
-/// A curve whose distance from a fit is to be proved (decision 11306): its value, and where it has one its exact
+/// A curve whose distance from a fit is to be proved (decision 2797): its value, and where it has one its exact
 /// Bernstein form, or else proved bounds on its derivatives over an interval; infinite bounds where it has none.
 /// </summary>
 internal abstract class CurveSource
@@ -746,7 +746,7 @@ internal abstract class CurveSource
     /// </summary>
     public virtual bool Box(double t0, double t1, Span<double> lo, Span<double> hi)
     {
-        // Past the pieces the curve is its end piece carried on, which their poles don't hold (decision 12501): none known,
+        // Past the pieces the curve is its end piece carried on, which their poles don't hold (decision 2683): none known,
         // as Bound says, where clamping to the pieces left that part out
         if (Exact is not { } pieces || !(pieces[0].A <= t0 && t1 <= pieces[^1].B))
         {
@@ -789,7 +789,7 @@ internal abstract class CurveSource
     {
         if (Exact is not { } pieces || Dim != 3 || !(pieces[0].A <= t0 && t1 <= pieces[^1].B))
         {
-            // Past the pieces, unknown, as in Box (decision 12501)
+            // Past the pieces, unknown, as in Box (decision 2683)
             return double.PositiveInfinity;
         }
 
@@ -1397,7 +1397,7 @@ internal abstract class CurveSource
 }
 
 /// <summary>
-/// A surface whose distance from a fit is to be proved (decision 11306): its value, its exact Bernstein form where it
+/// A surface whose distance from a fit is to be proved (decision 2797): its value, its exact Bernstein form where it
 /// has one, and proved bounds on its first, second and third partial derivatives over a box; infinite where it has none.
 /// </summary>
 internal abstract class SurfaceSource

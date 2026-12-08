@@ -47,14 +47,14 @@ internal static class MassReferenceCases
         ["bugs/modalg_3/bug5805_9"] = ["The area of result shape is 495.614"],
         ["bugs/modalg_5/bug23706_2"] = ["The area of result shape is 241.61"],
         // The pipe's three swept faces fold back and forth about 80 times within 2e-6 of their V, where the approximation
-        // crowds 80 knots: their area counts the folds, which OCCT's integration and Kerf's before decision 5401 stepped over
+        // crowds 80 knots: their area counts the folds, which OCCT's integration and Kerf's before decision 2978 stepped over
         // (1.67216 in OCCT's script, the faces as meant; the faces as made are 57.69). A known issue for the pipe's lane, with
-        // the evidence: offline/pipe-bug23706_3-note.md (decision 5410)
+        // the evidence: offline/pipe-bug23706_3-note.md (decision 2987)
         ["bugs/modalg_5/bug23706_3"] = ["The area of result shape is 57.6875"],
         ["bugs/modalg_7/bug28828_21"] = ["The volume of result shape is 446299"],
         ["bugs/modalg_7/bug28828_6"] = ["The volume of result shape is 73604.4"],
         // Every figure above and below as Kerf's adaptive integration at OCCT's 1e-4 gives it since it breaks at every knot and
-        // where a boundary crosses the surface's spans (decision 5401); each moved within that 1e-4 (bug5805_9's 495.651 and
+        // where a boundary crosses the surface's spans (decision 2978); each moved within that 1e-4 (bug5805_9's 495.651 and
         // bug5805_10's 1041.34 before, 7.5e-5 and 3.5e-5 from their figures at 1e-10, 495.614 and 1041.30 now)
         // bug31845_2, L3, L4 and L5 at Kerf's figures since offset, extrusion and revolution faces are integrated in their
         // basis's spans (unit 15E15, decision 2455: 213.285, 330.72, 252.144 and 347.677 before; L3's and L5's now agree

@@ -10,7 +10,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// Booleans of a solid and its copy moved a little (decisions 5602 and 5901; OCCT #1766): right, or refused, never an empty
+/// Booleans of a solid and its copy moved a little (decisions 2952 and 2820; OCCT #1766): right, or refused, never an empty
 /// cut or a common of the whole first solid passed as a success; spheres crossing near their poles right, made with the spheres
 /// turned. Exact figures: two spheres of radius r, d apart, differ by
 /// π r² d − π d³ / 12; a box moved along its diagonal keeps a cube of its side less the move along each axis; tori moved
@@ -51,7 +51,7 @@ public class NearCoincidentBooleanTests
     // poles and split the faces along their meridians: the cut came back empty, then refused, the common and fuse right only to
     // that tolerance (5000 times the inputs'), and along y every Boolean refused or a common of the whole sphere. Made with the
     // spheres turned, their poles along the move, each is right to the crescent's closed form with the inputs' tolerance
-    // (decision 5901). Along z the poles lie on the line of the move already, and nothing is turned
+    // (decision 2820). Along z the poles lie on the line of the move already, and nothing is turned
     [Theory]
     [InlineData(1.0, 1e-3, 'x')]
     [InlineData(1.0, 1e-4, 'x')]
@@ -135,7 +135,7 @@ public class NearCoincidentBooleanTests
     }
 
     // The turned spheres' history stands for the shapes given: every face, edge and vertex of both inputs is in the result, or
-    // modified, or removed, as the old seams and poles are, gone with the turning; none is left unaccounted for (decision 5901;
+    // modified, or removed, as the old seams and poles are, gone with the turning; none is left unaccounted for (decision 2820;
     // review 1 found 8 edges of each pair of spheres neither removed, nor modified, nor in the result)
     [Theory]
     [InlineData(1e-3, 'x', false)]
@@ -187,7 +187,7 @@ public class NearCoincidentBooleanTests
 
     // Spheres moved along (1, 1, 0) cross d / 2 from their poles too: their edges stayed at 1e-7 but a vertex grew to 1.2e-3,
     // which excused the common of the whole first sphere from the check. The vertex now triggers the turning, and the claim is
-    // decided by the inputs alone (decisions 5901, 5903). And spheres of radius 1 moved along -x cut to nothing, a claim of
+    // decided by the inputs alone (decisions 2820, 2822). And spheres of radius 1 moved along -x cut to nothing, a claim of
     // containment, are made again turned
     [Theory]
     [InlineData(100.0, 1e-3, 1.0, 1.0)]
@@ -211,7 +211,7 @@ public class NearCoincidentBooleanTests
     // A lens of spheres of radius 10 made with them turned, then less a third sphere moved d along z: by slices the difference
     // is a layer d max(0, -n_z - max(0, -n_y)) thick over the sphere, pi d r^2 / sqrt 2. Its faces on turned spheres made the
     // next Boolean's simplification move its boundary, up to 70% of that (review 1 of the lane); a simplification that moves a
-    // valid result's boundary is now left out (decision 5904)
+    // valid result's boundary is now left out (decision 2823)
     [Theory]
     [InlineData(1e-3)]
     [InlineData(1e-4)]
@@ -229,7 +229,7 @@ public class NearCoincidentBooleanTests
 
     // A sphere's south cap, z < -r / 2, fused with its copy moved along y: made with the spheres turned, it was simplified to a
     // fuse 1.46 short at radius 100 (2.2e-6 of it, which no check of the whole can see), where made as given it was right; a
-    // simplification that moves a valid result's boundary is now left out (decision 5904), and these are right or refused
+    // simplification that moves a valid result's boundary is now left out (decision 2823), and these are right or refused
     [Theory]
     [InlineData(1.0, 1e-3)]
     [InlineData(1.0, 1e-4)]
@@ -253,7 +253,7 @@ public class NearCoincidentBooleanTests
 
     // The turned lens moved, or written to STEP and read back, then less the third sphere moved along z: the faces' mark as
     // turned is lost by the copy, and the next Boolean's simplification moved the boundary again, 0.62% to 70% of the difference
-    // out (review 3 of the lane); the spheres near-coincident with each other are now found by their geometry (decision 5904)
+    // out (review 3 of the lane); the spheres near-coincident with each other are now found by their geometry (decision 2823)
     [Theory]
     [InlineData(1e-3, false)]
     [InlineData(1e-3, true)]
@@ -284,7 +284,7 @@ public class NearCoincidentBooleanTests
         Assert.True(!less.IsSuccess || Math.Abs(volume - exact) <= 1e-3 * exact, $"{volume} for {exact}");
     }
 
-    // What the turning doesn't make right is refused, never a success that's wrong (decisions 5902, 5903): a sphere cut by the
+    // What the turning doesn't make right is refused, never a success that's wrong (decisions 2821, 2822): a sphere cut by the
     // plane z = r / 2 and moved along y, whose caps' circles cross nearly tangentially at their own vertices, gave a common of the
     // whole first solid made with a fuzzy value as large as the move, and a fuse with a vertex of 205, a third of it missing; a
     // box of 10, every edge filleted at 2, moved 1e-5 along its diagonal, a common of the whole box
@@ -321,7 +321,7 @@ public class NearCoincidentBooleanTests
     // A ball of radius 2 on a box's corner patch, every edge filleted at 2, moved 1e-5 out along the diagonal: its cut by the box
     // was nothing, and its fuse the box, with only `boolean.empty-result`; one point of the ball's grid was out of the box by 9.7e-6
     // and no other, so the claim passed. A claimed face with one point out is now asked again on the finer grid (decision
-    // 5903). The bulge is sqrt 3 pi d to first order
+    // 2822). The bulge is sqrt 3 pi d to first order
     [Fact]
     public void A_ball_on_a_filleted_corner_moved_out_is_not_inside_it()
     {
@@ -404,7 +404,7 @@ public class NearCoincidentBooleanTests
 
     // Spheres of radius 100, the second moved 1e-6 to 5e-6 along x and built with its axis along y: their common was a solid of
     // 9e-10 that passed, a claim that the inputs barely overlap, which the check now asks as it asks one of containment (review 2
-    // of the lane; decision 5903)
+    // of the lane; decision 2822)
     [Theory]
     [InlineData(1e-6, 1.0)]
     [InlineData(2e-6, 1.0)]
@@ -426,7 +426,7 @@ public class NearCoincidentBooleanTests
 
     // A hemisphere of radius 100 fused with its copy moved 1e-4 along (1, 1, 1) had its edges and vertices at 199, a third of it
     // missing, and passed with only `boolean.tolerance-grown`; a result whose grown tolerance passes a hundredth of its size is
-    // refused (review 2 of the lane; decision 5902)
+    // refused (review 2 of the lane; decision 2821)
     [Theory]
     [InlineData(1e-4)]
     [InlineData(1e-5)]
@@ -444,7 +444,7 @@ public class NearCoincidentBooleanTests
 
     // A ball of radius 25, 5e-6 or 2e-5 off a box's face, cut by the box: the first result was right by volume, with edges at
     // 50, two thirds of its size, and nothing after it was: a hole drilled through removed nothing, a block fused to its bottom
-    // lost their overlap, 33724.9 for 33258.6 (review 3 of the lane). Such a result is refused (decision 5902) and made again,
+    // lost their overlap, 33724.9 for 33258.6 (review 3 of the lane). Such a result is refused (decision 2821) and made again,
     // right; then the hole and the block are right. The hole by Gauss-Legendre over its disc in polar parameters, the block's
     // overlap by slices of the ball against the block's square
     [Theory]
@@ -653,7 +653,7 @@ public class NearCoincidentBooleanTests
         Assert.Equal(0, Volume(cut));
     }
 
-    // An ordinary Boolean says nothing of its tolerance (decision 5605): a T of two cylinders grows a vertex to 5.3e-4 where
+    // An ordinary Boolean says nothing of its tolerance (decision 2955): a T of two cylinders grows a vertex to 5.3e-4 where
     // its crossings meet, which says only where that point is, and a hole widened from a tube's bore has B-spline sections
     // approximated to 1.3e-4, their approximation's error, not a growth
     [Fact]

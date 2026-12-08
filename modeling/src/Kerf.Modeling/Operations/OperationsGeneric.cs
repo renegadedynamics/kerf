@@ -21,14 +21,14 @@ public static partial class Operations
     /// along one of the world's axes, otherwise as boxes (a Part), vertices being skipped. No objects give an empty Sketch.
     /// </summary>
     /// <returns>
-    /// The boxes. Where an object's box fell back and was measured from a fine mesh instead (kernel decision 5501), its box is
+    /// The boxes. Where an object's box fell back and was measured from a fine mesh instead (kernel decision 2798), its box is
     /// built from the measured box, a size to within its tolerance, and the kernel's note <c>measurement.box-measured</c>,
     /// saying the tolerance, is on the result. Where it couldn't be measured (the mesh failed, missed its deflection, or
     /// couldn't be kept to a hundredth of the face's size, as a box looser than that is no usable size), a failure naming the
     /// object: <see cref="ModelingDiagnostics.BoxNotKnown"/> where its box is only an
     /// enclosure, larger than it by an amount not known; <see cref="ModelingDiagnostics.BoxNotFinite"/> where it fell back to
     /// the whole space. A valid shape can have either, so they are failures a caller should expect, not misuse (kernel
-    /// decision 12701).
+    /// decision 2977).
     /// </returns>
     /// <exception cref="ArgumentException">An object that needs a box has no extent along an axis, as a straight edge has none;
     /// or its geometry is unbounded (a face on a whole plane), whose box is infinite by what it is.</exception>
@@ -42,10 +42,10 @@ public static partial class Operations
         if (objectList.Count > 0 && objectList.All(o => o.IsEmpty))
             return NothingOf(objectList[0].Dim);
 
-        // Only a size builds a box: a box known, or measured from a fine mesh to a stated tolerance (kernel decision 5501),
+        // Only a size builds a box: a box known, or measured from a fine mesh to a stated tolerance (kernel decision 2798),
         // said by its note. An enclosure larger than the shape by an amount nobody knows would be read as the shape's size
         // (stock, packing, a pocket): the apex offset's was 33 times the volume of its measured box. A box that isn't finite
-        // would stand for "anywhere" (kernel decision 12701). Each is a failure of a valid shape where a face's box fell
+        // would stand for "anywhere" (kernel decision 2977). Each is a failure of a valid shape where a face's box fell
         // back; where the geometry itself is unbounded it is misuse
         var boxes = new BoundingBox?[objectList.Count];
         var notes = new List<Diagnostic>();
@@ -179,7 +179,7 @@ public static partial class Operations
     }
 
     // What an operation that consumes what it is given (a sweep, a loft, a revolution) was given, as objects where they are,
-    // so its result knows what each sub-shape was derived from (decision 32716)
+    // so its result knows what each sub-shape was derived from (decision 2759)
     private static List<IShape> Listed<T>(IEnumerable<T> shapes) where T : IShape
     {
         ArgumentNullException.ThrowIfNull(shapes);
@@ -715,7 +715,7 @@ public static partial class Operations
         // A shell keeps every face it doesn't open as a wall: a record that doesn't say where one of them, or one of their edges
         // or vertices, went would call its kept self new. What is left of an opening (its rim, an edge between two openings
         // cut where the walls meet it) must be named too. Failing either, the record is dropped and Select.New says it
-        // doesn't know (decisions 32710, 32712)
+        // doesn't know (decisions 2763, 2765)
         if (record is not null && openingList.Count > 0)
         {
             var walls = solids.SelectMany(s => s.Faces()).Where(f => !openingList.Contains(f, ShapeComparer<Face>.Same)).Select(f => (Shape)f);
@@ -726,12 +726,12 @@ public static partial class Operations
         // the walls it keeps are its own (rule B). Inwards, the rim of an opening is the opening trimmed and stays its maker's;
         // outwards, the rim (or the band round a side opening) lies beside the opening, not on it, and the owner ruled it the
         // shell's, derived from the opening (27 November 2026): an exception to rule B, keyed on the direction, never the
-        // geometry (decision 32715)
+        // geometry (decision 2758)
         var (shellRecord, madeFromGone) = Outwards(record, openingList, amount);
         return OfInputDimension(objectList, made).MadeBy(shellRecord, CreditRule.Carry, openingList.Count > 0 ? "Shell" : "Offset", madeFromGone);
     }
 
-    // A shell's record as the owner ruled (decision 32715): grown outwards, each opening's rim, or band round a side opening,
+    // A shell's record as the owner ruled (decision 2758): grown outwards, each opening's rim, or band round a side opening,
     // is generated from the opening rather than modified from it, and is the shell's, though the opening is gone
     private static (ModelHistory? Record, IEnumerable<Shape>? MadeFromGone) Outwards(ModelHistory? record, List<Face> openings, double thickness)
     {
@@ -765,7 +765,7 @@ public static partial class Operations
     /// apply. <c>part.Hollow(faces, thickness)</c> is its shorthand, which throws the failure as a
     /// <see cref="ModelingException"/>. A tapered extrusion (along its profile's normal, its caps the only faces left open)
     /// is shelled exactly, with no 3D offset: its other side is its own sides moved by the thickness (kernel decisions
-    /// 3221 to 3223); with the arc join outwards, or a concave corner the arc join would round about a curved edge, it is
+    /// 2918 to 2920); with the arc join outwards, or a concave corner the arc join would round about a curved edge, it is
     /// shelled as any other solid.
     /// </summary>
     /// <returns>
@@ -791,7 +791,7 @@ public static partial class Operations
         return Failures.TryWarned(null, () => HollowOrThrow(target, thickness, options));
     }
 
-    // The hollow with its record where its shell has one (a tapered extrusion's, decision 3221; the kernel's hollow keeps
+    // The hollow with its record where its shell has one (a tapered extrusion's, decision 2918; the kernel's hollow keeps
     // none): its walls and caps kept, carried as they were made, the inside its own, as Offset with openings records it
     private static Part HollowOrThrow(Part target, double thickness, OffsetOptions options)
     {
@@ -1221,7 +1221,7 @@ public static partial class Operations
         // Everything a sweep makes is its own, whatever its record says: the sections are consumed
         if (newSolids.Count > 0)
         {
-            // A face swept is the cap at the start of its solid, its edges and vertices that cap's (decision 32710): a record
+            // A face swept is the cap at the start of its solid, its edges and vertices that cap's (decision 2763): a record
             // that doesn't say where one went would call its copy new, so it is dropped and Select.New says it doesn't know.
             // A multi-section sweep and a sweep of curves record nothing, so are unknown too
             var record = multisection || edgeList.Count > 0 ? null : Recorded(faceList.Select(f => (Shape)f), newSolids);

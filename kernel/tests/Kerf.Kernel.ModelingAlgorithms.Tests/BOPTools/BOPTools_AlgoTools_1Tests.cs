@@ -189,7 +189,7 @@ public class BOPTools_AlgoTools_1Tests
         Assert.Equal(aCS.MaxParameter(), aT);
     }
 
-    // Upstream's WireCorrectionUsesTheShorterEdgeLength (3f3d32d9f3; decision 5603): a face whose wire crosses itself 4 from
+    // Upstream's WireCorrectionUsesTheShorterEdgeLength (3f3d32d9f3; decision 2953): a face whose wire crosses itself 4 from
     // its start vertex, on a long edge (a Bézier 10 long whose y is 100 t (t - 0.4) (t - 1), crossing the x axis at 4) that
     // comes first at the vertex, with a short one (the line to 11 along the axis). The crossing is within 0.3 of the long
     // edge but past 0.3 of the short one, so the vertex mustn't grow over it: 8.0.1 took the long edge's length twice, and

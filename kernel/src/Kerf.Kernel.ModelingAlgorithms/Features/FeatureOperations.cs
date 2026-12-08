@@ -72,7 +72,7 @@ public static class FeatureOperations
     private static readonly Diagnostic Failure = Diagnostic.Error(Failed, "The feature couldn't be built.");
 
     // BRepOffsetAPI_DraftAngle's status in plain words: it was written as OCCT's name ("The draft failed
-    // (EdgeRecomputation).", decision 12303). A side of a 10 box drafted 60 degrees about its foot fails at the edge, as
+    // (EdgeRecomputation).", decision 2883). A side of a 10 box drafted 60 degrees about its foot fails at the edge, as
     // its top would cross the opposite side 10 away, 17.3 in
     private static string DraftFailure(DraftErrorStatus status) => status switch
     {

@@ -31,7 +31,7 @@ public static partial class Operations
     /// <summary>
     /// The face an edge was taken from, with the edge replaced by an arc of the circle that touches the edge and both its
     /// neighbours from inside the face: the end of the face rounded off (or, with <paramref name="invert"/>, hollowed out).
-    /// The circle is exact (decision 11701): for lines and circular arcs it is found in closed form (for three lines, the
+    /// The circle is exact (decision 2749): for lines and circular arcs it is found in closed form (for three lines, the
     /// incentre or an excentre of the triangle they make), for other curves by Newton's method, and it is checked against
     /// the edges before it is used. Each edge's inner side is the face's; where more than one circle touches all three
     /// within their extents, the largest is taken. The neighbours are cut back to where the circle touches them; one it
@@ -201,7 +201,7 @@ public static partial class Operations
     // it would miss a crossing less than ten times the tolerance deep, or one between its points.
     // A boolean subtraction of the two, which this was, is noise at large radii: with sides of radius 1e6 and pieces
     // spanning 1.01e-9 and 1.02e-9 of them, and of radius 1e5 and 1.3e-9, it gave the whole face as outside (decision
-    // 11701, round 6)
+    // 2749, round 6)
     private static bool BoundaryWithin(Face rounded, Face original) =>
         rounded.Edges().All(e => Enumerable.Range(0, 65).All(i => original.IsInside(e.PositionAt(i / 64.0), 10 * Constants.Tolerance)));
 
@@ -386,7 +386,7 @@ public static partial class Operations
             throw CurvesLeftOut(leftOut, outerEdges.Count);
         if (pendingFace.NormalAt().Z < 0)   // flip up-side-down faces
             pendingFace = (Face)(-pendingFace);
-        // A step of its own, so what is made from the face and its edges can be asked about (decision 32719)
+        // A step of its own, so what is made from the face and its edges can be asked about (decision 2762)
         return (Sketch)new Sketch([pendingFace]).MadeFromCurves("MakeFace");
     }
 

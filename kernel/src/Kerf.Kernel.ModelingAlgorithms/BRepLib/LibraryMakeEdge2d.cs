@@ -264,7 +264,7 @@ internal class LibraryMakeEdge2d : LibraryMakeShape
         if (periodic)
         {
             // Kerf: a piece shorter than the parameters resolve is refused, where OCCT widens it to the whole curve
-            // (decision 12001)
+            // (decision 2859)
             if (!global::Kerf.Engine.Geometry.ElCLib.IsResolvedPeriodicPiece(cf, cl, epsilon, p1, p2))
             {
                 _error = LibraryEdgeError.PieceTooShort;

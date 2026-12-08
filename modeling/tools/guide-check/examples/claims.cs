@@ -22,6 +22,7 @@ Console.WriteLine($"b123d {filleted.Volume:F3}");
 Console.WriteLine($"glb {Exporters3D.ExportGltf(part, "part.glb", new GltfExportOptions { Binary = true })} 3mf {Exporters3D.Export3mf(part, "part.3mf")} brep {Exporters3D.ExportBrep(part, "part.brep")}");
 var brep = Importers.ImportBrep("part.brep");
 Console.WriteLine($"brep {brep.IsSuccess} {new Point3D(1, 2, 3).IsNear(new Point3D(1, 2, 3 + 1e-9))}");
-Console.WriteLine($"fillet edges only {Fillet(box.Edges().GroupBy(Axis.Z).Last(), 2).IsSuccess}");
+// The forms without a target are gone in 0.10 (the guide's "Common mistakes"): the part comes first
+Console.WriteLine($"fillet part first {Fillet(box, box.Edges().GroupBy(Axis.Z).Last(), 2).IsSuccess}");
 Console.WriteLine($"taper {Extrude(new Rectangle(10, 10), 10, new ExtrudeOptions { Taper = 5 }).Value.Volume:F3}");
 try { var x = Fillet(box, box.Edges().GroupBy(Axis.Z).Last(), 20).Value; } catch (InvalidOperationException) { Console.WriteLine("Value throws IOE"); }

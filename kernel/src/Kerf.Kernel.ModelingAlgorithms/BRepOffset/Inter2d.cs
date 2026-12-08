@@ -1090,7 +1090,7 @@ internal static class Inter2d
     //  Modified by skv - Fri Dec 26 17:00:55 2003 OCC4455 Begin
     // static void ExtentEdge(const TopoDS_Edge& E,TopoDS_Edge& NE)
 
-    // Kerf (decision 5301): the iso of a B-spline or revolution surface along which the pcurve of rep runs (a line square
+    // Kerf (decision 2893): the iso of a B-spline or revolution surface along which the pcurve of rep runs (a line square
     // to an axis of its parameters), placed by placement and parametrised as the pcurve is; null if there is none
     private static Curve3D? StraightIso(CurveRepresentation rep, Placement placement)
     {
@@ -1362,7 +1362,7 @@ internal static class Inter2d
         }
 
         Curve3D? c3d = Tool.Curve(ne, out double f, out double l);
-        // Kerf (decision 5301): a mitred offset's faces are carried on straight; an edge on one along an iso of its
+        // Kerf (decision 2893): a mitred offset's faces are carried on straight; an edge on one along an iso of its
         // parameters is carried on along that iso, the face's own line, exactly, where its old curve (a circle, say) would
         // carry on round itself, off the face
         Curve3D? straightIso = null;
@@ -1862,7 +1862,7 @@ internal static class Inter2d
                     Edge oe = ShapeCasts.Edge(localShape);
                     if (!mes.ContainsKey(oe) && !build.ContainsKey(ei))
                     {
-                        // Kerf (decision 5301): this is a mitred offset's (BuildOffsetByInter): straight
+                        // Kerf (decision 2893): this is a mitred offset's (BuildOffsetByInter): straight
                         if (!ExtentEdge(oe, out ne, offset, straight: true))
                         {
                             return false;

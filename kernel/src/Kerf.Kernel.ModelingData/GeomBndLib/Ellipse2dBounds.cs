@@ -27,7 +27,7 @@ internal sealed class Ellipse2dBounds : Curve2dBounds.ICurve2dEvaluator
     /// <summary>Compute bounding box for full ellipse.</summary>
     public Box2d Box(double tol) => Box(_geom.Ellipse, tol);
 
-    /// <summary>Kerf (decision 11906): as <see cref="Box(double, double, double)"/>, and whether the box is proved to hold the
+    /// <summary>Kerf (decision 2857): as <see cref="Box(double, double, double)"/>, and whether the box is proved to hold the
     /// arc: always, its coordinates' extremes over the arc in closed form.</summary>
     public Box2d Box(double u1, double u2, double tol, out bool proved)
     {

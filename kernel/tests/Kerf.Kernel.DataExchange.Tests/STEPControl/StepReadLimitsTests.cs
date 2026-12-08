@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.DataExchange.Tests.STEPControl;
 
 /// <summary>
-/// A STEP read bounds and can stop its own work (Swarf's request 70, decisions 7001 to 7006): data a few kilobytes long
+/// A STEP read bounds and can stop its own work (Swarf's request 70, decisions 2885 to 2890): data a few kilobytes long
 /// that places a shared assembly in a shared assembly many deep, however it is spelt, is refused before anything is
 /// expanded; copies made to give a mapped item a scale are counted before they are made; Cancel is heard throughout; and
 /// damaged attribute records are passed over and said, never thrown.
@@ -104,7 +104,7 @@ public class StepReadLimitsTests
     public void Roots_given_one_shared_representation_read_it_once()
     {
         // Five more products given the representation of 111,111 mapped boxes: each root's shape was encoded again, a
-        // walk of every place each sub-shape is used (6 s and 3.5 GB); now the encoding of the first is kept (decision 7007)
+        // walk of every place each sub-shape is used (6 s and 3.5 GB); now the encoding of the first is kept (decision 2891)
         long allocated = GC.GetAllocatedBytesForCurrentThread();
 
         Result<ModelNode> read = Read(HostileStep.MappedForProducts(5, 10, 10, 10, 10, 10));
@@ -208,7 +208,7 @@ public class StepReadLimitsTests
     {
         // Kerf's guard on a compound's walk (decision 1857) was caught per entity: the root went missing and the read said
         // "Nothing was read or written", or, for the scaled part, gave one node of 2 KB as read with a vague warning. In a
-        // read it refuses the whole read now (decision 7008), with what it counted and its limit
+        // read it refuses the whole read now (decision 2892), with what it counted and its limit
         string step = kind switch
         {
             "assemblies 10 wide 8 deep" => HostileStep.Assembly(HostileStep.Names.Long, false, [.. Enumerable.Repeat(10, 8)]),
@@ -233,7 +233,7 @@ public class StepReadLimitsTests
     public void Shapes_nested_in_compounds_past_64_are_refused_whole_and_64_are_read()
     {
         // Kerf's guard on a compound's nesting (decision 1854) was caught per entity: the part went missing and the read
-        // gave an empty model as read, with a vague warning. In a read it refuses the whole read now (decision 7008)
+        // gave an empty model as read, with a vague warning. In a read it refuses the whole read now (decision 2892)
         Result<ModelNode> deep = Read(HostileStep.Spine(65));
         Result<ModelNode> deepest = Read(HostileStep.Spine(64));
 
@@ -250,7 +250,7 @@ public class StepReadLimitsTests
     public void A_single_scaled_copy_refused_for_the_encoding_of_its_regularity_says_so()
     {
         // One copy is charged twice: as the copy, and as the walk that encodes its edges' regularity into another copy
-        // (decision 7007). With the limit at the first charge, the copy is made and the encoding refused, in its own words
+        // (decision 2891). With the limit at the first charge, the copy is made and the encoding refused, in its own words
         string step = HostileStep.ScaledCopy(10, 10);
         Result<ModelNode> none = Read(step, new ReadLimits { MaxExpandedShapes = 0 });
         Assert.Contains("copied as geometry", none.Error!.Message, StringComparison.Ordinal);
@@ -270,7 +270,7 @@ public class StepReadLimitsTests
     {
         // OCCT maps every sub-shape of each item's result, at every place it is used, to ask whether a later result is
         // already held; HeldShapes answers without the walk, building the map only where a result is below an earlier
-        // one (decision 7002). Results and pieces of them, at their own places and elsewhere, asked of both
+        // one (decision 2886). Results and pieces of them, at their own places and elsewhere, asked of both
         Shape box = Solid.Box(10, 10, 10).Value.Shape;
         Placement Along(double x) => new(Kerf.Geometry.Transform3D.Translation(new Kerf.Geometry.Vector3D(x, 0, 0)));
         // A placement is compared as the kernel compares it, by the placement made, so each is made once
@@ -331,7 +331,7 @@ public class StepReadLimitsTests
         }
         catch (OperationCanceledException)
         {
-            // Heard within milliseconds on a quiet machine (decision 7006); a generous ceiling for a loaded one
+            // Heard within milliseconds on a quiet machine (decision 2890); a generous ceiling for a loaded one
             Assert.InRange(time.ElapsedMilliseconds - Interlocked.Read(ref asked), 0, 3_000);
         }
     }

@@ -10,7 +10,7 @@ namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
 /// An approximation the engine keeps further off than its tolerance, with no exact form to fall back on, is said by the
-/// operation that made it: <c>geometry.conversion-inexact</c>, with <c>largest</c> and <c>tolerance</c> (decision 11303).
+/// operation that made it: <c>geometry.conversion-inexact</c>, with <c>largest</c> and <c>tolerance</c> (decision 2793).
 /// </summary>
 public class InexactFitWarningTests
 {
@@ -41,9 +41,9 @@ public class InexactFitWarningTests
     {
         // The STEP writer turns a torus whose tube passes through its axis, or an offset of one, into a surface of
         // revolution of the tube's circle, converted to a B-spline where the face is less than a whole turn of the tube:
-        // the review's case through ShapeConstruct's conversion (decision 11303). A circle's approximation is kept only
+        // the review's case through ShapeConstruct's conversion (decision 2793). A circle's approximation is kept only
         // within its tolerance, and the circle converts exactly otherwise, so the surface read back is the face's, at the
-        // same parameters, with nothing said. (The face's boundary read back isn't checked here: see decision 11303.)
+        // same parameters, with nothing said. (The face's boundary read back isn't checked here: see decision 2793.)
         var torus = new ToroidalSurface(new CoordinateSystem(Point3D.Origin, Direction3D.UnitZ, Direction3D.UnitX), 2, 3);
         Surface surface = offset ? new OffsetSurface(torus, 0.5) : torus;
         var face = ShapeFactory.FromSurface(surface, (new Interval(0, Math.PI), new Interval(0.5, 2.5))).Value;

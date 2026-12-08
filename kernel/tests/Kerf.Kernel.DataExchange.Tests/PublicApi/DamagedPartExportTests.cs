@@ -9,7 +9,7 @@ using Xunit;
 namespace Kerf.Kernel.DataExchange.Tests.PublicApi;
 
 /// <summary>
-/// Decision 5054: a mesh writer judges a part whose box isn't known by its mesh, and writes it where the mesh fits, as STL
+/// Decision 2682: a mesh writer judges a part whose box isn't known by its mesh, and writes it where the mesh fits, as STL
 /// does; but never in silence. Each format's result says what STL's says, <c>meshing.faces-not-meshed</c> for the faces
 /// left without triangles, and the formats that read the box (3MF, glTF, OBJ) say why it isn't known,
 /// <c>measurement.box-fallback</c>, naming the part. Two of the OCCT corpus's parts whose box is the whole space and one

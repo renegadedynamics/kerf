@@ -45,7 +45,7 @@ internal class BrepShapeSet : ShapeSet
     private readonly IndexedSet<object> _nodes = new(ReferenceEqualityComparer.Instance);
     private bool _withTriangles;
     private bool _withNormals;
-    // Kerf: the budget of a read through Kerf.Exchange, or null (decisions 5101 and 5103)
+    // Kerf: the budget of a read through Kerf.Exchange, or null (decisions 2694 and 2696)
     private BrepReadBudget? _budget;
 
     /// <summary>Builds an empty set, which writes triangulation data if asked, and normals if asked.</summary>
@@ -317,7 +317,7 @@ internal class BrepShapeSet : ShapeSet
     /// <inheritdoc/>
     /// <remarks>
     /// Kerf: in a read through <c>Kerf.Exchange.Brep.Read</c>, the walks of each edge's curves and of each version-1 face
-    /// are counted against the read's budget before they're made, and hear the cancellation (decisions 5101 and 5103).
+    /// are counted against the read's budget before they're made, and hear the cancellation (decisions 2694 and 2696).
     /// </remarks>
     public override void Read(TextReader IS, ProgressRange progress = default)
     {
@@ -1179,7 +1179,7 @@ internal class BrepShapeSet : ShapeSet
                             }
                             //  Modified by Sergey KHROMOV - Wed Apr 24 12:11:17 2002 End
 
-                            // Kerf: the update, the continuity and the range each walk the edge's curves (decision 5101)
+                            // Kerf: the update, the continuity and the range each walk the edge's curves (decision 2694)
                             _budget?.ChargeEdgeCurves(e, Locations().Location(l));
                             if (closed)
                             {
@@ -1458,7 +1458,7 @@ internal class BrepShapeSet : ShapeSet
         if (t == ShapeType.Face)
         {
             Face f = ShapeCasts.Face(s);
-            // Kerf: in a read through Kerf.Exchange, counted first and heard by the cancellation (decisions 5101, 5103)
+            // Kerf: in a read through Kerf.Exchange, counted first and heard by the cancellation (decisions 2694, 2696)
             if (_budget is not null)
             {
                 _budget.ChargeFaceFinishing(f);

@@ -103,7 +103,7 @@ internal static class WireFillet
                                                   $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: "
                                                   + "no arc of that radius touches both of its edges within their lengths, so the radius is too large for them "
                                                   + "(a fillet already made at an edge's other end leaves less of it).");
-        // What was built is judged as the kernel's 2D fillet judges it (kernel decision 12304, rounds 3 and 4): every edge it
+        // What was built is judged as the kernel's 2D fillet judges it (kernel decision 2884, rounds 3 and 4): every edge it
         // makes or trims at least the tolerance long, its pieces joined, a closed wire still closed. A piece of an edge left
         // shorter than the tolerance is the radius all but using that edge up, said as that; the rest name a larger radius
         // where one is shown to build, and only then call the radius too small
@@ -156,7 +156,7 @@ internal static class WireFillet
 
         // A kernel step of the fillet (splitting an edge, the tangent-arc solver, joining the wire) failing in OCCT's own
         // words ("command not done") is said plainly, with the corner; why it failed isn't known, so nothing is said of it
-        // (kernel decision 12304, round 7). The kernel's failure is kept as the inner exception, for reporting
+        // (kernel decision 2884, round 7). The kernel's failure is kept as the inner exception, for reporting
         T Guarded<T>(Func<T> step)
         {
             try
@@ -173,7 +173,7 @@ internal static class WireFillet
     private static readonly DiagnosticCode Fault = new("engine.fault");
 
     // The one classifier for failures caught in the wire fillet's kernel steps, as the kernel's 2D fillet has (kernel
-    // decision 12304, round 9): OCCT's own failure (a ModelingException carrying the engine's codes other than a fault),
+    // decision 2884, round 9): OCCT's own failure (a ModelingException carrying the engine's codes other than a fault),
     // which may be judged (a radius that didn't build), against a bug in the port (an engine.fault, or an exception of the
     // kinds the engine catches that isn't the kernel's own, by the kernel's one list of them, Diagnostic.IsKernelBug: a null
     // reference, a bad cast, an index or argument out of range, a division by zero), which never is, and always reaches
@@ -198,7 +198,7 @@ internal static class WireFillet
         e is ModelingException m ? [.. m.Diagnostics.Where(d => d.Code == Fault)] : [Diagnostic.FromException(e)];
 
     /// <summary>
-    /// The one composer of the wire fillet's failure, as the kernel's 2D fillet's (kernel decision 12304, round 9): the
+    /// The one composer of the wire fillet's failure, as the kernel's 2D fillet's (kernel decision 2884, round 9): the
     /// asked radius's own failure, <paramref name="own"/>, first; then, where a step after it (<paramref name="tried"/>)
     /// met a fault, a notice saying what was being tried and where, followed by the fault's own entries; with no step
     /// named, the fault's entries follow directly (the radius asked itself met it, which <paramref name="own"/> says).
@@ -217,7 +217,7 @@ internal static class WireFillet
     /// <summary>
     /// A kernel step of the fillet failing, in plain words after <paramref name="subject"/>: of OCCT's own failures nothing
     /// more is known, so nothing is said of why; a bug in the port says why, so the message says it is one and its
-    /// diagnostics follow (kernel decision 12304, rounds 8 and 9). The failure is the inner exception either way.
+    /// diagnostics follow (kernel decision 2884, rounds 8 and 9). The failure is the inner exception either way.
     /// </summary>
     internal static ModelingException KernelStepFailed(string subject, Exception e) => IsPortBug(e)
         ? Composed($"{subject}: a step of the fillet failed through a fault in the kernel (a bug); its details follow.", null, null, FaultsOf(e), e)
@@ -244,7 +244,7 @@ internal static class WireFillet
     /// <summary>
     /// The edge at the corner whose far end the fillet's arc runs past, and by how much: from the corner along the edge's
     /// own curve to the arc's end on it, against the edge's length (the kernel's <c>LengthAlong</c>, the measure its 2D
-    /// fillet and chamfer use, kernel decision 12304, round 6). Round 5 measured the straight line, which on an arc edge
+    /// fillet and chamfer use, kernel decision 2884, round 6). Round 5 measured the straight line, which on an arc edge
     /// falls short of the arc and past half a turn isn't monotone. Null where the arc ends short on both.
     /// </summary>
     private static (Edge Edge, double Excess)? Overrun(Corner corner, Solution solution)

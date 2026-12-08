@@ -8,7 +8,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// Decision 12601: an analytic surface's loose box (<c>SurfaceBounds.Box</c>, so <c>BndLib</c>'s) holds its patch, since
+/// Decision 2950: an analytic surface's loose box (<c>SurfaceBounds.Box</c>, so <c>BndLib</c>'s) holds its patch, since
 /// the offset size check's proved enclosure and a pcurve's proved bound take it as an enclosure. Each box is checked
 /// against the patch's extremes along each world axis, found by a refined grid (and, for a whole torus, its closed form:
 /// the centre ± (R·√(1 − a²) + r), a the axis's component), and is no looser than a share of the surface's size, so a fix
@@ -111,7 +111,7 @@ public class AnalyticLooseBoxTests(ITestOutputHelper output)
         ("both in part", 0.4, 1.3, 1.0, 2.0), ("past a turn", -1, 7, 0, 6.5), ("small", 1.0, 1.05, 3.0, 3.03),
         ("across the seam", 5.5, 7.0, 5.9, 6.6), ("reversed v", 0.2, 2.2, 1.9, -0.4), ("sliver of v", 0, 2 * Math.PI, 0.7, 0.701),
         ("upper half", 0, 2 * Math.PI, 0, Math.PI), ("negative", -2.0, -0.5, -3.0, -1.2),
-        // Far from zero, where reducing an angle into a turn drifts (decision 12601)
+        // Far from zero, where reducing an angle into a turn drifts (decision 2950)
         ("u at 1e6", 1e6, 1e6 + 0.5, 0.2, 1.4), ("v at 1e6", 0.3, 1.9, 1e6, 1e6 + 0.5),
         ("u at 1e12", 1e12, 1e12 + 0.5, 0.2, 1.4), ("v at 1e12", 0.3, 1.9, 1e12, 1e12 + 0.5), ("both at -1e12", -1e12 - 0.5, -1e12, -1e12 - 0.4, -1e12),
     ];
@@ -172,7 +172,7 @@ public class AnalyticLooseBoxTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Decision 12602: a torus patch's optimal box (worked out from where each coordinate is extreme, unit 11E) holds the
+    /// Decision 2748: a torus patch's optimal box (worked out from where each coordinate is extreme, unit 11E) holds the
     /// patch, over the same tori, frames and ranges as the loose box, far from zero too: finding where an extreme falls by
     /// ElCLib.InPeriod, whose period is (u1 + 2π) − u1 rounded at u1's size, drifted there as the loose boxes did (0.39
     /// short over u in [1e12, 1e12 + 0.5] at radii 10 and 3), until the range was moved into a turn by the one rule.
@@ -218,7 +218,7 @@ public class AnalyticLooseBoxTests(ITestOutputHelper output)
                     }
                     Assert.True(shortBy <= 1e-12, $"torus {major}/{minor} ×{scale}, frame {f}, {r.Name}: the optimal box is short by {shortBy * size:G4}");
                     // Every point the box is made of lies on the patch, so it is larger only by Confusion and, far from zero,
-                    // by the move into a turn's widening (8e-16 of the angle each way, decision 12601, at most twice that times
+                    // by the move into a turn's widening (8e-16 of the angle each way, decision 2950, at most twice that times
                     // the radii); the grid can miss the extreme it refines towards where two lie close (6e-4 seen over part of
                     // u), so it is held to a thousandth of the size here, which a box that wasn't moved into a turn passes too
                     double reachAngle = Math.Max(Math.Max(Math.Abs(r.U1), Math.Abs(r.U2)), Math.Max(Math.Abs(r.V1), Math.Abs(r.V2)));
@@ -335,7 +335,7 @@ public class AnalyticLooseBoxTests(ITestOutputHelper output)
     }
 
     // The box of a circle's or an ellipse's arc, in 3D and 2D, by each of the two ways the kernel boxes one (BndLib's
-    // polygon and GeomBndLib's extremes), holds the arc at its true angles near zero and far from it (decision 12601:
+    // polygon and GeomBndLib's extremes), holds the arc at its true angles near zero and far from it (decision 2950:
     // reducing 1e12 into a turn drifts by 3.9e-5, which left such an arc's box short)
     [Fact]
     public void An_arcs_loose_box_holds_it_far_from_zero()

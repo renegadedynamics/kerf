@@ -44,7 +44,7 @@ internal sealed class DistanceSS
     private double _provedFloor = double.PositiveInfinity; // Kerf: see ProvedFloor
     private bool _coversFirst, _coversSecond; // Kerf: see CoversFirst
     private bool _whole; // Kerf: see Whole
-    private double _scale; // Kerf: the largest coordinate of the pair's boxes, for the floors' rounding (decision 11901)
+    private double _scale; // Kerf: the largest coordinate of the pair's boxes, for the floors' rounding (decision 2852)
 
     /// <summary>
     /// Computes the distance between two shapes (face, edge or vertex), starting from the distance
@@ -75,20 +75,20 @@ internal sealed class DistanceSS
     public double DistValue() => _dstRef;
 
     /// <summary>
-    /// Kerf (decision 10601): a bound below the distance to the parts of a face that couldn't be searched for a point
+    /// Kerf (decision 2735): a bound below the distance to the parts of a face that couldn't be searched for a point
     /// nearer than the one found, or infinity where every face was searched (or needed none).
     /// </summary>
     public double UnprovenBelow => _unproven;
 
     /// <summary>
-    /// Kerf (decision 11305): the least distance a proven search of this pair rules out no nearer than: the pair's
+    /// Kerf (decision 2795): the least distance a proven search of this pair rules out no nearer than: the pair's
     /// distance found less what it was proved to (a closed form's tolerance, a search's share of the distance); infinity
     /// where no search ran (OCCT's closed forms, exact).
     /// </summary>
     public double ProvedFloor => _provedFloor;
 
     /// <summary>
-    /// Kerf (decision 10711): whether what was proved of the pair holds for every point of the first (second) shape, its
+    /// Kerf (decision 2729): whether what was proved of the pair holds for every point of the first (second) shape, its
     /// boundary too: the pair set aside by its boxes' distance, or a search whose proof covers it (a whole sphere's).
     /// </summary>
     public bool CoversFirst => _coversFirst;
@@ -97,7 +97,7 @@ internal sealed class DistanceSS
     public bool CoversSecond => _coversSecond;
 
     /// <summary>
-    /// Kerf (decision 11601): the pair was proved over its faces' own regions, bounded by their pcurves, not their edges'
+    /// Kerf (decision 2949): the pair was proved over its faces' own regions, bounded by their pcurves, not their edges'
     /// curves (PairNearest.Outcome.Whole), so their edges' gaps from their pcurves needn't be added for it.
     /// </summary>
     public bool Whole => _whole;
@@ -116,7 +116,7 @@ internal sealed class DistanceSS
 
     //=================================================================================================
 
-    // Kerf (decision 11901): the largest coordinate a box reaches, how large the points its bounds are worked out from are
+    // Kerf (decision 2852): the largest coordinate a box reaches, how large the points its bounds are worked out from are
     private static double Extent(in Box box)
     {
         if (box.IsVoid)
@@ -128,7 +128,7 @@ internal sealed class DistanceSS
         return Math.Max(Math.Max(Math.Max(Math.Abs(x0), Math.Abs(x1)), Math.Max(Math.Abs(y0), Math.Abs(y1))), Math.Max(Math.Abs(z0), Math.Abs(z1)));
     }
 
-    // Kerf (decision 11901): a floor taken into the proved floor, less what its bounds' rounding may have raised it by: the
+    // Kerf (decision 2852): a floor taken into the proved floor, less what its bounds' rounding may have raised it by: the
     // bounds are worked out from points as large as the boxes' coordinates and from the distance, each within a few dozen
     // roundings of its exact value
     private void Credit(double floor, double distance) => _provedFloor = Math.Min(_provedFloor, floor - Rounding * (_scale + Math.Abs(distance)));
@@ -136,7 +136,7 @@ internal sealed class DistanceSS
     // 256 roundings of a double (its machine epsilon, 2^-52)
     private const double Rounding = 256 * 2.220446049250313e-16;
 
-    // Kerf (decision 10715): OCCT's (d < ref - eps) || |d - ref| < eps, which is d < ref + eps but for d = ref - eps exactly:
+    // Kerf (decision 2733): OCCT's (d < ref - eps) || |d - ref| < eps, which is d < ref + eps but for d = ref - eps exactly:
     // a point on a line 1e-7 past its first vertex, with the deflection 1e-7, lost its foot to the vertex's distance
     private static bool NoFurther(double d, double dstRef, double eps) => d < dstRef + eps;
 
@@ -898,7 +898,7 @@ internal sealed class DistanceSS
 
         var ext = new ExtPC(s1, s2);
         var feet = Feet(ext, s2, Tool.Pnt(s1));
-        // Kerf (decisions 11305 and 11902): a point's extrema on a line or a circle are closed forms; on another curve they
+        // Kerf (decisions 2795 and 2853): a point's extrema on a line or a circle are closed forms; on another curve they
         // are OCCT's sampled ones refined, so the edge is searched along for what it proves (a foot the extrema missed,
         // nearer by more than the deflection, kept), and keeps the share only where no bound holds for its curve
         if (new EdgeCurveAdaptor(s2).GetType() is not (CurveKind.Line or CurveKind.Circle))
@@ -920,7 +920,7 @@ internal sealed class DistanceSS
                 floor = from - Math.Max(_eps, PairNearest.Share * from);
             }
 
-            // Kerf (decision 11401): and where the edge is a helix or on a helicoid, the screw's bound below it
+            // Kerf (decision 2750): and where the edge is a helix or on a helicoid, the screw's bound below it
             if (feet.Count > 0 && PairNearest.ScrewFloor(Tool.Pnt(s1), s2, from) is { } screwed)
             {
                 floor = double.IsNaN(floor) ? Math.Min(screwed, from) : Math.Max(floor, Math.Min(screwed, from));
@@ -971,12 +971,12 @@ internal sealed class DistanceSS
         }
     }
 
-    // Kerf (decision 10715): the extrema of a point's distance to an edge, each foot refined by Newton's method within the
+    // Kerf (decision 2733): the extrema of a point's distance to an edge, each foot refined by Newton's method within the
     // edge's run and kept only inside it. OCCT's extrema take a foot within their parameter tolerance of an end to be the
     // end (a point on a spline edge 5.7e-8 from its vertex measured 5.7e-8, not 0), and keep a line's foot past its end by
     // as much (a point 5e-8 beyond a line's end measured 0, its solution the vertex 5e-8 away). An end's own distance is
     // the vertices' pair's, measured before; a point within a vertex's tolerance isn't on the edge for this, as the
-    // distance is the geometry's and the allowance (decision 10709) covers the tolerance's 1e-7
+    // distance is the geometry's and the allowance (decision 2727) covers the tolerance's 1e-7
     private static List<(double Distance, double T, Point3D Point)> Feet(ExtPC ext, in Edge edge, in Point3D p)
     {
         var feet = new List<(double, double, Point3D)>();
@@ -1088,7 +1088,7 @@ internal sealed class DistanceSS
         }
     }
 
-    // Kerf (decision 10701): where a pair's extrema weren't worked out in closed form, both shapes' parameters are searched
+    // Kerf (decision 2719): where a pair's extrema weren't worked out in closed form, both shapes' parameters are searched
     // for a pair nearer than the distance found so far (to it, or to the vertices and edges before it, which bound its
     // boundaries'), and a pair found replaces the extrema's. What the search couldn't settle is kept as a bound.
     private void SearchPair(in Shape s1, in Shape s2, NCollection_Sequence<SolutionElem> seqSolShape1,
@@ -1096,7 +1096,7 @@ internal sealed class DistanceSS
     {
         if (PairNearest.IsLeft(s1, s2))
         {
-            // Kerf (decisions 11305 and 11902): OCCT's iterative extrema of two skew circles prove nothing, so where the
+            // Kerf (decisions 2795 and 2853): OCCT's iterative extrema of two skew circles prove nothing, so where the
             // pair's box is near enough to matter both circles are searched for what that proves (and a pair nearer than
             // the iteration's kept); where the search doesn't settle the pair keeps the share, as before
             if (!(_boxDistance < _dstRef && PairNearest.IsIterativeLeft(s1, s2)))
@@ -1121,7 +1121,7 @@ internal sealed class DistanceSS
         Keep(outcome, s1, s2, seqSolShape1, seqSolShape2);
         if (outcome.Proven)
         {
-            // Kerf (decision 11901): what the pair's proof shows, the share only where it shows nothing
+            // Kerf (decision 2852): what the pair's proof shows, the share only where it shows nothing
             Credit(PairNearest.FloorOf(outcome, tolerance), outcome.Distance);
 
             // The pair's shapes in the tool's own order: a face–edge pair is searched edge first
@@ -1157,7 +1157,7 @@ internal sealed class DistanceSS
             : new SolutionElem(distance, foot.Point, SupportType.IsInFace, ShapeCasts.Face(shape), foot.U, foot.V);
     }
 
-    // Kerf (decision 10601): where the extrema were sampled, the face is searched for a point nearer than the distance
+    // Kerf (decision 2735): where the extrema were sampled, the face is searched for a point nearer than the distance
     // found so far (to it, or to an edge or vertex before it, which bounds its boundary's), and a point found replaces the
     // extrema's. What the search couldn't settle is kept as a bound.
     private void SearchFace(in Vertex s1,
@@ -1375,7 +1375,7 @@ internal sealed class DistanceSS
             double u, v;
             double tol = Tool.Tolerance(s2);
 
-            // Kerf (decision 6301): one extrema of the face for every interval's end, as ExtPF is made to be used (initialised
+            // Kerf (decision 2745): one extrema of the face for every interval's end, as ExtPF is made to be used (initialised
             // with the face, then performed with each vertex); OCCT makes one for each end, whose sample grid of the face is
             // the same each time, and Perform sets the rest afresh, so each end gets the same, bit for bit
             var extPF = new ExtPF();

@@ -119,7 +119,7 @@ internal class Options
 
     /// <summary>
     /// Adds <see cref="AlertUserBreak"/> as an error if the user broke the operation; true then. The operation's cancellation
-    /// token is looked at here too, where no progress is reported (Kerf, decision 5905): a fuse that classified its faces against
+    /// token is looked at here too, where no progress is reported (Kerf, decision 2824): a fuse that classified its faces against
     /// its solids for 14 s without one ran that long past its cancellation.
     /// </summary>
     protected internal bool UserBreak(ProgressScope ps)

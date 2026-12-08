@@ -239,7 +239,7 @@ internal class MakePipeShell : MakeSweep
         return _generated;
     }
 
-    /// <summary>Each profile, in order, where the sweep ought to pass through it (Kerf, decision 11801).</summary>
+    /// <summary>Each profile, in order, where the sweep ought to pass through it (Kerf, decision 2917).</summary>
     internal List<Shape> PlacedSections() => _pipe.PlacedSections();
 
     /// <summary>The approximation error of the swept surfaces.</summary>

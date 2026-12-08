@@ -93,7 +93,7 @@ internal sealed class DistanceShapeShape
         {
             var box = new Box();
             Bounds.Add(map[i - 1], ref box);
-            // Kerf (decision 11601): a face's box may be made from its edges' curves, enlarged by their tolerances, but its
+            // Kerf (decision 2949): a face's box may be made from its edges' curves, enlarged by their tolerances, but its
             // own region, bounded by its pcurves, can stand out of that by as much as an edge's gap is past its tolerance:
             // so a face's box is enlarged by Beyond more, as the edges' gaps are looked for, or a pair whose only nearer
             // points are in that margin would be set aside by its boxes, its gaps never counted
@@ -200,7 +200,7 @@ internal sealed class DistanceShapeShape
                     Point3D point2 = Tool.Pnt(vertex2);
                     double dist = point1.DistanceTo(point2);
                     {
-                        if (dist <= Solution.Dist[index] - Eps) // Kerf (decision 10715): OCCT's <, which with the else below lost d = ref - eps
+                        if (dist <= Solution.Dist[index] - Eps) // Kerf (decision 2733): OCCT's <, which with the else below lost d = ref - eps
                         {
                             var sol1 = new SolutionElem(dist, point1, SupportType.IsVertex, vertex1);
                             var sol2 = new SolutionElem(dist, point2, SupportType.IsVertex, vertex2);
@@ -276,7 +276,7 @@ internal sealed class DistanceShapeShape
         for (int i = 0; i < functor.Solution.Dist.Length(); ++i)
         {
             double dist = functor.Solution.Dist[i];
-            if (dist <= _distRef - _eps) // Kerf (decision 10715): as above
+            if (dist <= _distRef - _eps) // Kerf (decision 2733): as above
             {
                 _solutionsShape1.Clear();
                 _solutionsShape2.Clear();
@@ -361,7 +361,7 @@ internal sealed class DistanceShapeShape
                 double dist = distTool.DistValue();
                 if (distTool.IsDone)
                 {
-                    if (dist <= Solution.Dist[index] - Eps) // Kerf (decision 10715): OCCT's <, which with the else below lost d = ref - eps
+                    if (dist <= Solution.Dist[index] - Eps) // Kerf (decision 2733): OCCT's <, which with the else below lost d = ref - eps
                     {
                         Solution.Shape1[index].Clear();
                         Solution.Shape2[index].Clear();
@@ -601,7 +601,7 @@ internal sealed class DistanceShapeShape
             _measured.AddRange(functor.Solution.Measured[i]);
             _relying.AddRange(functor.Solution.Relying[i]);
             double dist = functor.Solution.Dist[i];
-            if (dist <= _distRef - _eps) // Kerf (decision 10715): as above
+            if (dist <= _distRef - _eps) // Kerf (decision 2733): as above
             {
                 _solutionsShape1.Clear();
                 _solutionsShape2.Clear();
@@ -623,27 +623,27 @@ internal sealed class DistanceShapeShape
     }
 
     /// <summary>
-    /// Kerf (decision 10601): a bound below the distance to the parts of the faces whose search for a nearer point than
+    /// Kerf (decision 2735): a bound below the distance to the parts of the faces whose search for a nearer point than
     /// the one found didn't settle (or whose surface couldn't be searched), or infinity where there are none. Where it is
     /// below <see cref="Value"/>, the value isn't proved the least.
     /// </summary>
     public double UnprovenBelow => _unprovenBelow;
 
     /// <summary>
-    /// Kerf (decision 11302): a vertex of one shape within 0.001 of a solid's boundary couldn't be classified in that
+    /// Kerf (decision 2792): a vertex of one shape within 0.001 of a solid's boundary couldn't be classified in that
     /// solid at the model's tolerance, so it may be inside and the distance 0. Read only where <see cref="InnerSolution"/>
     /// is false: an inner point found elsewhere decides it.
     /// </summary>
     public bool InsideUndecided => _insideUndecided;
 
     /// <summary>
-    /// Kerf (decision 11305): the least distance the pairs' proven searches rule out no nearer than, infinity where none was
+    /// Kerf (decision 2795): the least distance the pairs' proven searches rule out no nearer than, infinity where none was
     /// searched: the value is proved the least to within itself less this (and less <see cref="UnprovenBelow"/>).
     /// </summary>
     public double ProvedFloor => _provedFloor;
 
     /// <summary>
-    /// Kerf (decision 11601): how much nearer than <see cref="Value"/> the shapes' faces may be at their boundaries, which
+    /// Kerf (decision 2949): how much nearer than <see cref="Value"/> the shapes' faces may be at their boundaries, which
     /// are their pcurves' points on their surfaces while their edges' curves are measured in their place: each shape's
     /// largest gap between the two (<see cref="EdgeGaps.Band"/>) over the edges of its faces, in the pairs whose proof read
     /// those boundaries as the edges' curves, whose boxes are within the value of the pair's other shape's, the two added;
@@ -652,7 +652,7 @@ internal sealed class DistanceShapeShape
     public double BoundaryGap => _boundaryGap;
 
     /// <summary>
-    /// Kerf (decision 11601, amending 11402): the largest tolerance of a solid's edges and vertices within which a vertex of
+    /// Kerf (decision 2949, amending 2751): the largest tolerance of a solid's edges and vertices within which a vertex of
     /// the other shape was classified as on it, where that could put the distance where 0 is right: those whose boxes
     /// (each enlarged by its tolerance) hold a vertex of the other shape, and whose tolerance is at least half the value.
     /// 0 where there is none, or neither shape is a solid.
@@ -746,7 +746,7 @@ internal sealed class DistanceShapeShape
         public double DistRef;
         public volatile bool InnerSol;
         public volatile bool IsDone;
-        public volatile bool Undecided; // Kerf (decision 11302): a vertex near the boundary couldn't be classified
+        public volatile bool Undecided; // Kerf (decision 2792): a vertex near the boundary couldn't be classified
         public object? Mutex;
 
         public TreatmentFunctor(NCollection_Array1<NCollection_Array1<Shape>> arrayOfArrays,
@@ -795,7 +795,7 @@ internal sealed class DistanceShapeShape
                 Containment state = classifier.State();
                 if (state == On)
                 {
-                    // Kerf (decision 11302): at OCCT's tolerance a vertex up to 0.001 inside is on the boundary, and the
+                    // Kerf (decision 2792): at OCCT's tolerance a vertex up to 0.001 inside is on the boundary, and the
                     // distance went on to the boundary, up to 0.001 where 0 is right. Such a vertex is classified again
                     // at the model's tolerance: inside by more is inside. One the classifier can't decide there may be
                     // inside, so the distance isn't proved, and it says so rather than failing a distance it once gave
@@ -1069,7 +1069,7 @@ internal sealed class DistanceShapeShape
         return _isDone;
     }
 
-    // Kerf (decision 11601): a face is the part of its surface its pcurves bound, but its boundary is measured as its edges'
+    // Kerf (decision 2949): a face is the part of its surface its pcurves bound, but its boundary is measured as its edges'
     // curves, and every search over a face but the screw's sets aside what is nearest on that boundary as measured there.
     // Where an edge's curve and its pcurve's points are apart (by its proved gap, or its tolerance where that can't be
     // proved), the face's own boundary may be nearer the other shape than the edge by as much, and a pair of such
@@ -1148,10 +1148,10 @@ internal sealed class DistanceShapeShape
     // found to be (4.6e-6 measured); an edge further off than its tolerance by more than this is taken at its box
     private const double Beyond = Helicoids.MostApart;
 
-    // Kerf (decisions 11402, 11601): a vertex of the other shape is on a solid's boundary where it is within an edge's or a
+    // Kerf (decisions 2751, 2949): a vertex of the other shape is on a solid's boundary where it is within an edge's or a
     // vertex's tolerance of it, so one inside by less reads as its distance to the boundary, no more than that tolerance,
     // where 0 is right. Only an edge or vertex whose box holds such a vertex (its box, enlarged by its tolerance, meets the
-    // vertex's) and whose tolerance is at least half the value can have done it (decision 11402's twice)
+    // vertex's) and whose tolerance is at least half the value can have done it (decision 2751's twice)
     private double ClassifierMarginOf(IndexedSet<Shape> vertices, NCollection_Array1<Box> vertexBoxes, IndexedSet<Shape> edges,
                                       NCollection_Array1<Box> edgeBoxes, NCollection_Array1<Box> others, int count)
     {
@@ -1215,7 +1215,7 @@ internal sealed class DistanceShapeShape
         return false;
     }
 
-    // Kerf (decision 10711): the least bound left by a pair's search, of the pairs it can't be discharged from. A pair inside
+    // Kerf (decision 2729): the least bound left by a pair's search, of the pairs it can't be discharged from. A pair inside
     // another of the shapes' pairs (an edge of a face, a vertex of an edge or a face) is no nearer than that pair, but a
     // pair's proof mostly covers only the points inside its shapes, their boundaries' pairs (the very pairs inside it)
     // being measured apart: so it discharges a pair inside it only on a side its proof covers wholly. That is a side of a

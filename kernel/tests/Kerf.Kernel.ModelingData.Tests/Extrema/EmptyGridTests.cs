@@ -9,7 +9,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// Decision 5053 (K-40b's check, decision 12701, brought to the other readers): a grid evaluator gives an empty grid where a
+/// Decision 2681 (K-40b's check, decision 2977, brought to the other readers): a grid evaluator gives an empty grid where a
 /// point can't be evaluated, and a reader that read it indexed past it (an index fault, the kernel's bug code) or, where
 /// it iterated, read nothing as data. Each reader now refuses with an undefined value, as a point that can't be evaluated
 /// is. The surface is <see cref="Extrema_SurfacePSTests.GenExtPS_refuses_a_grid_it_cant_evaluate"/>'s: a revolution of an

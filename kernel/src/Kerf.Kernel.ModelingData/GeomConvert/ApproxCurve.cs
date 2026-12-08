@@ -175,14 +175,14 @@ internal sealed class ApproxCurve
     public bool HasResult => _hasResult;
 
     /// <summary>
-    /// Kerf (decision 11306): whether there is an approximation proved within the tolerance asked (its proved bound
+    /// Kerf (decision 2797): whether there is an approximation proved within the tolerance asked (its proved bound
     /// <see cref="Deviation"/> within it). AdvApprox's "done", which OCCT's callers read as that, is given when it stops cutting,
     /// within or not (an offset curve asked for 1e-7 came back done 0.238 off), so it isn't offered.
     /// </summary>
     public bool IsWithin => _hasResult && _deviation <= _tolerance;
 
     /// <summary>
-    /// Kerf (decision 11306): a proved bound on how far the approximation is from what it stands for at the same
+    /// Kerf (decision 2797): a proved bound on how far the approximation is from what it stands for at the same
     /// parameter (<see cref="FitDeviation"/>; infinite where none could be proved); infinity without an approximation.
     /// AdvApprox's own figure, made at the points it fitted, isn't read (it can overstate a proved fit, the review of
     /// f476fc251).
@@ -191,7 +191,7 @@ internal sealed class ApproxCurve
 
     /// <summary>
     /// AdvApprox's own "done" and error, as OCCT's <c>IsDone</c> and <c>MaxError</c> give them: for comparing the port with
-    /// OCCT only, never for whether the approximation is within its tolerance (<see cref="IsWithin"/>; decision 11306).
+    /// OCCT only, never for whether the approximation is within its tolerance (<see cref="IsWithin"/>; decision 2797).
     /// </summary>
     internal (bool Done, double Error) Occt => (_occtDone, _occtError);
 

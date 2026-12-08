@@ -16,7 +16,7 @@ public static partial class Operations
         /// <summary>
         /// Each section's seam, where its first face starts, one for every section; empty (the default) to have them chosen:
         /// carried along each pair's connectors from the first connector given, and where a pair has none, the point
-        /// whose pairing with the section before lies closest (decision 11203). <see cref="LoftReport.Seams"/> says which.
+        /// whose pairing with the section before lies closest (decision 2713). <see cref="LoftReport.Seams"/> says which.
         /// </summary>
         /// <exception cref="ArgumentException">A seam is null.</exception>
         public ImmutableArray<SectionPoint> Seams
@@ -64,7 +64,7 @@ public static partial class Operations
     /// <summary>
     /// A solid lofted through closed sections (wires, or faces without holes) whose points are joined as asked: seams and
     /// connectors between consecutive sections, paired by arc length or parameter between them, and its ends free,
-    /// square to their sections or tangent (G1) to faces, each with a weight (decisions 11201 to 11207). Beside
+    /// square to their sections or tangent (G1) to faces, each with a weight (decisions 2711 to 2717). Beside
     /// <see cref="Loft(IEnumerable{IShape}, bool, bool)"/>, which stays the default. The result's report says what was
     /// joined, chosen or given, how far each pair twists and how the ends were met.
     /// </summary>
@@ -103,7 +103,7 @@ public static partial class Operations
 
     /// <summary>
     /// The loft through objects or shapes of one kind (<see cref="ControlledLoft(IEnumerable{Shape}, LoftOptions?)"/>): an
-    /// object given brings its record, so what each of the loft's faces and edges was derived from is known (decision 32716).
+    /// object given brings its record, so what each of the loft's faces and edges was derived from is known (decision 2759).
     /// </summary>
     /// <inheritdoc cref="ControlledLoft(IEnumerable{Shape}, LoftOptions?)"/>
     public static Result<LoftedPart> ControlledLoft<T>(IEnumerable<T> sections, LoftOptions? options = null) where T : IShape
@@ -122,7 +122,7 @@ public static partial class Operations
             throw new ArgumentException("A closed loft has no ends, so it takes no end conditions.", nameof(options));
         return Failures.TryWarned(null, () =>
         {
-            // The objects given, so what each face and edge of the loft was derived from is known (decision 32716)
+            // The objects given, so what each face and edge of the loft was derived from is known (decision 2759)
             using var log = HistoryLog.Open();
             log.Bring(given);
             return Kerf.Modeling.ControlledLoft.Build(list, options);

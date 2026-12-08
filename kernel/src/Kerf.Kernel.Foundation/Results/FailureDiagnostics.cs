@@ -53,13 +53,13 @@ internal static partial class FailureDiagnostics
         KernelArgumentNullException.ThrowIfNull(exception);
         if (exception is BoxUnknownException unknown)
         {
-            // A box's size asked where it isn't known says so with its own code (decision 5051)
+            // A box's size asked where it isn't known says so with its own code (decision 2679)
             return unknown.Diagnostic;
         }
 
         if (exception is LengthPastEndException pastEnd)
         {
-            // A point by length that can't be given says so with its own code (decision 5411)
+            // A point by length that can't be given says so with its own code (decision 2988)
             return pastEnd.Diagnostic;
         }
 
@@ -71,13 +71,13 @@ internal static partial class FailureDiagnostics
 
         if (exception is UndecidedPointException undecided)
         {
-            // A point the classifier couldn't decide says so with its own code (decision 9501)
+            // A point the classifier couldn't decide says so with its own code (decision 2941)
             return undecided.Diagnostic;
         }
 
         if (exception is UnwatchedFitException unwatched)
         {
-            // A fit kept past its tolerance where nothing could warn of it is refused with its own code (decision 5002)
+            // A fit kept past its tolerance where nothing could warn of it is refused with its own code (decision 2990)
             return unwatched.Diagnostic;
         }
 

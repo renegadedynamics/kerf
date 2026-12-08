@@ -1,4 +1,4 @@
-// New in Kerf (Swarf's request 70, decision 7002): the shapes a representation's compound already holds, asked without
+// New in Kerf (Swarf's request 70, decision 2886): the shapes a representation's compound already holds, asked without
 // walking every place a shared one is used. Not a port.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 

@@ -5,7 +5,7 @@ namespace Kerf.Engine.Geometry.Conversion;
 /// <summary>
 /// A polynomial patch in Bernstein form over the unit square, of degree <see cref="Nu"/> by <see cref="Nv"/>, each
 /// coefficient <see cref="Stride"/> numbers (a point's coordinates, then its weight where it has one); a curve is a patch
-/// of degree 0 in v. What the proved fit deviation (decision 11306) works on: a polynomial lies within the convex hull of
+/// of degree 0 in v. What the proved fit deviation (decision 2797) works on: a polynomial lies within the convex hull of
 /// its Bernstein coefficients, so their largest size bounds it, and halving it (de Casteljau) gives coefficients closer
 /// to it, which is what makes the bound converge.
 /// </summary>

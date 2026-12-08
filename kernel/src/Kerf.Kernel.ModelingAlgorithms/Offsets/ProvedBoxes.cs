@@ -13,7 +13,7 @@ using Kerf.Topology;
 namespace Kerf.Offsets;
 
 /// <summary>
-/// A box that encloses a shape, refined past its loose box only where that is proved (decision 12101): for the size check of
+/// A box that encloses a shape, refined past its loose box only where that is proved (decision 2826): for the size check of
 /// an offset, which may refuse a result only where it truly reaches too far, and must never pass one that does.
 /// </summary>
 /// <remarks>
@@ -45,7 +45,7 @@ namespace Kerf.Offsets;
 /// box; a face whose pieces pass <see cref="MostPieces"/> keeps its loose box, which refuses as the check always did. The
 /// box is an enclosure as far as the loose boxes are: those of B-spline and Bézier faces, analytic surfaces and planes are;
 /// a face the kernel bounds by sampling (a surface it has no other bound for) is as it always was. A face with an edge it
-/// can't read (decision 12602) is accepted by its surface's kind alone, conservatively, where its loose box encloses it (a
+/// can't read (decision 2748) is accepted by its surface's kind alone, conservatively, where its loose box encloses it (a
 /// ruled surface bounded by its edges, an untrimmed sphere, torus or offset sphere); for any other the box returned reaches
 /// past every limit.
 /// </para>
@@ -72,7 +72,7 @@ internal static class ProvedBoxes
         var box = BoundingBox.Empty;
         foreach (Face face in shape.AllFaces())
         {
-            // Kerf (decision 12602): a face with an edge it can't read is accepted by its kind alone, conservatively, only
+            // Kerf (decision 2748): a face with an edge it can't read is accepted by its kind alone, conservatively, only
             // where its loose box is an enclosure (EnclosesUnread), and then by that box alone: its range of parameters is
             // sampled where it is known at all, so no refinement over it is a proof. Any other is unproven, so the box
             // returned reaches past every limit, refusing the result loudly
@@ -114,8 +114,8 @@ internal static class ProvedBoxes
         return box;
     }
 
-    // Whether a face with an edge it can't read has a loose box that encloses it, by its surface's kind (decision 12602): a
-    // surface ruled along a parameter over the face (Bounds.EdgesBound, decision 12701),
+    // Whether a face with an edge it can't read has a loose box that encloses it, by its surface's kind (decision 2748): a
+    // surface ruled along a parameter over the face (Bounds.EdgesBound, decision 2977),
     // bounded by its edges and the other pcurves'
     // reach; or an untrimmed sphere, torus or offset of an untrimmed sphere, bounded over its whole range. Every other kind is refused: a trimmed surface or a swept trimmed
     // curve is evaluated on past its trim, and a spline continued past its knots is held only as far as a projection found
@@ -156,7 +156,7 @@ internal static class ProvedBoxes
                 break;
             }
         }
-        // The range the face's pcurves reach, past a spline's knots too (decision 12501)
+        // The range the face's pcurves reach, past a spline's knots too (decision 2683)
         BrepTools.ReachedUVBounds(face, out double u1, out double u2, out double v1, out double v2);
         if (!(u2 > u1) || !(v2 > v1) || !double.IsFinite(u1 + u2 + v1 + v2))
         {
@@ -219,7 +219,7 @@ internal static class ProvedBoxes
         copy.ParameterBounds(out double a1, out double a2, out double b1, out double b2);
         if ((uPeriod == 0 && (u1 < a1 || u2 > a2)) || (vPeriod == 0 && (v1 < b1 || v2 > b2)))
         {
-            // Past a non-periodic direction's knots the surface is continued (decision 12501): its pieces continued over
+            // Past a non-periodic direction's knots the surface is continued (decision 2683): its pieces continued over
             // the range. A periodic direction beside it keeps the loose box, which holds the continuation too
             return uPeriod == 0 && vPeriod == 0 ? Continued(spline, u1, u2, v1, v2, work) : null;
         }
@@ -495,7 +495,7 @@ internal static class ProvedBoxes
         double slack = 1e-9 * (Math.Abs(first) + Math.Abs(last) + 1);
         if (!(period > 0))
         {
-            // A non-periodic range past the knots is continued by the caller (decision 12501), never clamped here
+            // A non-periodic range past the knots is continued by the caller (decision 2683), never clamped here
             return from >= first && to <= last ? [(from, to)] : null;
         }
         if (from >= first - slack && to <= last + slack)
@@ -563,7 +563,7 @@ internal static class ProvedBoxes
         }
         if (!copy.IsPeriodic && (from < copy.FirstParameter || to > copy.LastParameter))
         {
-            // Past its knots the curve is continued (decision 12501), where it was clamped by any amount, leaving out
+            // Past its knots the curve is continued (decision 2683), where it was clamped by any amount, leaving out
             // part of the edge or meridian: its pieces continued over the range, each cut to it
             return ContinuedSegments(original, from, to);
         }

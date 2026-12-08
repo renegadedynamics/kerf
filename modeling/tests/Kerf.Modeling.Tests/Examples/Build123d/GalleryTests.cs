@@ -20,7 +20,7 @@ public class GalleryTests(ITestOutputHelper output)
 
     /// <summary>The toy truck (toy_truck.py): its body and its cab, two parts joined by a rigid joint.</summary>
     /// <remarks>
-    /// Kerf's differs from build123d's in three places (kernel decisions 5804 and 6105; the owner, 7 December 2026, for the body; the
+    /// Kerf's differs from build123d's in three places (kernel decisions 2974 and 6105; the owner, 7 December 2026, for the body; the
     /// cab's corners by the same rule, below). build123d rounds its plan's
     /// corners 1 and the body's top 1, but the body is extruded 10 at a taper of 4 degrees, so the top's corners are arcs of 0.3007
     /// beside cone walls, round which no ball of more than 0.3225 rolls: the fillet it asks for can't exist, and OCCT built a
@@ -461,7 +461,7 @@ public class GalleryTests(ITestOutputHelper output)
     {
         Part handle = Handle();
         ModelCheck.Solid(output, "handle", handle, solids: 1, faces: 11, edges: 27);
-        // Through every section, blended by length along the path (kernel decision 11801): 94.7809 before, as OCCT's
+        // Through every section, blended by length along the path (kernel decision 2917): 94.7809 before, as OCCT's
         // missed the sections between the ends
         Assert.Equal(94.9431, handle.Volume, 4);
     }
@@ -550,7 +550,7 @@ public class GalleryTests(ITestOutputHelper output)
     }
 
     // The tea cup's bowl (a revolved spline, open at its planar top and bottom) shelled 3 inwards. Kerf refused it until
-    // kernel decision 12101: the offset's size check read the inner wall's loose box, whose poles (the turned spline made a
+    // kernel decision 2826: the offset's size check read the inner wall's loose box, whose poles (the turned spline made a
     // B-spline, its circles three rational arcs) reach twice its radius out on one side, as the shell reaching far outside
     // its input; it now refines such a box by the control hull, which encloses the face. Its volume is checked against Pappus on the wall's section (Independent.TeaCupBowlShell: the spline, its
     // offset by 3, the arc join's arc about the corner where the spline meets the cone, the cone moved in); build123d

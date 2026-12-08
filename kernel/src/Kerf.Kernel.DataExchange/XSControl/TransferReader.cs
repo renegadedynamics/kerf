@@ -626,7 +626,7 @@ internal class TransferReader : Transient
         {
             return sh;
         }
-        // Kerf (Swarf's request 70, decision 7007): a shape asked again (several roots given one representation) is
+        // Kerf (Swarf's request 70, decision 2891): a shape asked again (several roots given one representation) is
         // given as it was encoded the first time: encoding an encoded shape changes nothing, and its walk visits every
         // place each sub-shape is used, so a shared assembly asked by each of several roots cost its expansion each time
         if (_regularityEncoded.TryGetValue(sh, out Shape encoded))
@@ -640,7 +640,7 @@ internal class TransferReader : Transient
         }
         else if (sh.TShape()!.IsFrozen)
         {
-            // Into a copy: its walk charged to the read's expansion bound first (decision 7003)
+            // Into a copy: its walk charged to the read's expansion bound first (decision 2887)
             if (ReadBudget.Current is { } budget)
             {
                 budget.ChargeWalk(budget.Uses(sh), ReadBudget.RegularityWalk);
@@ -659,7 +659,7 @@ internal class TransferReader : Transient
         return sh;
     }
 
-    // The shapes ShapeResult encoded, by the shape asked (its TShape, location and orientation), as encoded (decision 7007)
+    // The shapes ShapeResult encoded, by the shape asked (its TShape, location and orientation), as encoded (decision 2891)
     private readonly Dictionary<Shape, Shape> _regularityEncoded = new(EqualityComparer<Shape>.Default);
 
     private static void EncodeRegularityAround(in Shape shape, double tolAng)

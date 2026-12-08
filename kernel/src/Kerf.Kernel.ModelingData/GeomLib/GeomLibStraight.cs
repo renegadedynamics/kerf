@@ -10,7 +10,7 @@ namespace Kerf.Engine.Geometry.Library;
 internal static partial class GeomLib
 {
     /// <summary>
-    /// Kerf (decision 5301, the owner's decision 9 of 5 December 2026): extends the bounded surface by about
+    /// Kerf (decision 2893, the owner's decision 9 of 5 December 2026): extends the bounded surface by about
     /// <paramref name="length"/> in U (<paramref name="inU"/>) or V, after its end (<paramref name="after"/>) or before its
     /// start, <b>straight</b>: past the bound, every iso across it is carried on by its tangent line there, not along a
     /// curve that keeps the surface's curvature as <see cref="ExtendSurfByLength"/> does. A mitred offset of a curved face is
@@ -29,7 +29,7 @@ internal static partial class GeomLib
     /// below a quarter of their value at the bound, it is first approximated by a polynomial one. The caller's surface is
     /// never changed.</para>
     /// </remarks>
-    /// <exception cref="StraightNotExactException">No straight extension could be made exactly (decision 5306).</exception>
+    /// <exception cref="StraightNotExactException">No straight extension could be made exactly (decision 2898).</exception>
     internal static void ExtendSurfStraight(ref Surface surface, double length, bool inU, bool after, double tolerance = 0)
     {
         // Nothing to carry on (a bound on the axis it would go towards): a span of no length would make knots that coincide
@@ -104,7 +104,7 @@ internal static partial class GeomLib
     }
 
     /// <summary>
-    /// Kerf (decision 5306): <paramref name="surface"/>, an offset surface, carried on straight as the offset of its basis
+    /// Kerf (decision 2898): <paramref name="surface"/>, an offset surface, carried on straight as the offset of its basis
     /// carried on straight, exactly, where that is so (see the private overload); false, and the surface unchanged, elsewhere.
     /// A bound never read is carried on so where it can be: cheap, and its basis keeps its degree.
     /// </summary>
@@ -119,7 +119,7 @@ internal static partial class GeomLib
     }
 
     /// <summary>
-    /// Kerf (decision 5306): an offset surface carried on straight as the offset of its basis carried on straight, where that
+    /// Kerf (decision 2898): an offset surface carried on straight as the offset of its basis carried on straight, where that
     /// is the same surface: where the basis's continuation is developable (its normal the same all along each of its lines, as
     /// an extrusion's and a surface of revolution's are), the offset of each line is the line moved along that normal, so the
     /// offset carried on is the offset's own straight continuation, and exact where the basis's is. Its isos across the bound
@@ -251,7 +251,7 @@ internal static partial class GeomLib
         return true;
     }
 
-    // Kerf (decision 5306): the bases made here by carrying on straight a basis whose isos are its lines of curvature, with the
+    // Kerf (decision 2898): the bases made here by carrying on straight a basis whose isos are its lines of curvature, with the
     // axis it turns about if any; weak, so a surface dropped is forgotten
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Surface, Principal> PrincipalIsos = new();
 
@@ -350,12 +350,12 @@ internal static partial class GeomLib
 
     // The surface as a B-spline over its own parameters: exactly where it can be (a B-spline or Bezier, an extrusion of one or
     // of a line, a surface of revolution or an elementary one: ExactBSpline); else approximated, within the confusion tolerance
-    // and checked, or refused (decision 5306)
+    // and checked, or refused (decision 2898)
     private static global::Kerf.Geometry.BSplineSurface AsBSpline(Surface surface, double tolerance) =>
         ExactBSpline(surface) ?? Approximated(surface, tolerance);
 
     /// <summary>
-    /// Kerf (decision 5306): <paramref name="surface"/> as a B-spline over its own parameters, exactly, or null where it can't
+    /// Kerf (decision 2898): <paramref name="surface"/> as a B-spline over its own parameters, exactly, or null where it can't
     /// be made so: a B-spline or Bézier as it is; an extrusion of a B-spline, a Bézier or a line, its poles the curve's moved
     /// along the direction (degree 1 across); a surface of revolution, or a cylinder, cone, sphere or torus, as
     /// <c>A(v) + cos u B(v) + sin u C(v)</c>, its meridian's own poles turned (the meridian exact where it is a B-spline or
@@ -570,10 +570,10 @@ internal static partial class GeomLib
     }
 
     // Where no exact B-spline is made (an offset surface, whose basis isn't carried on straight as itself: see
-    // TryExtendOffsetStraight), as ExtendSurfByLength approximates it (decision 11306), within the confusion tolerance, and
+    // TryExtendOffsetStraight), as ExtendSurfByLength approximates it (decision 2797), within the confusion tolerance, and
     // checked again against the surface, knot lines of its basis included (an offset's speed jumps at its basis's C1 knots,
     // where an approximation's own errors are largest). Never OCCT's conversion of a surface it can't convert exactly: of an
-    // offset surface that approximates to 1e-4, unsaid. Where none is within, refused (decision 5306).
+    // offset surface that approximates to 1e-4, unsaid. Where none is within, refused (decision 2898).
     private static global::Kerf.Geometry.BSplineSurface Approximated(Surface surface, double tolerance)
     {
         double tol = global::Kerf.Engine.Foundation.Precision.Confusion();
@@ -829,7 +829,7 @@ internal static partial class GeomLib
     }
 
     /// <summary>
-    /// Kerf (decision 5301): <paramref name="s"/>, a surface of revolution (a sphere, torus, cone, cylinder, a surface of
+    /// Kerf (decision 2893): <paramref name="s"/>, a surface of revolution (a sphere, torus, cone, cylinder, a surface of
     /// revolution or an offset of one) over a whole turn and over its meridian's parameters [<paramref name="v1"/>,
     /// <paramref name="v2"/>], carried on straight past either end of the meridian (by <paramref name="lengthFirst"/> before
     /// <paramref name="v1"/>, <paramref name="lengthLast"/> after <paramref name="v2"/>; nought: not there), as a surface
@@ -964,7 +964,7 @@ internal static partial class GeomLib
         Point3D a = meridian.Value(v1), b = meridian.Value(v2), c = meridian.Value(0.5 * (v1 + v2));
         double size = Math.Max(a.DistanceTo(b), Math.Max(a.DistanceTo(c), b.DistanceTo(c)));
         var trimmed = new TrimmedCurve3D(meridian, v1, v2);
-        // Decision 5306: smooth where it can be; else only C1 or C0 (an offset of a meridian with a C1 knot has a kink in speed
+        // Decision 2898: smooth where it can be; else only C1 or C0 (an offset of a meridian with a C1 knot has a kink in speed
         // there, which a C2 approximation smooths over, out by up to 2.9e-5 in a volume while it said it was within); and
         // each checked against the curve itself, its basis's knots and their neighbours included
         foreach (double tol in new[] { Math.Max(1e-11, 1e-11 * size), global::Kerf.Engine.Foundation.Precision.Confusion() })
@@ -1105,7 +1105,7 @@ internal static partial class GeomLib
 }
 
 /// <summary>
-/// Kerf (decision 5306): a mitred offset's face that can't be carried on straight exactly (no B-spline of it, or of its
+/// Kerf (decision 2898): a mitred offset's face that can't be carried on straight exactly (no B-spline of it, or of its
 /// offset's basis carried on, within the confusion tolerance): the offset is refused, <c>offset.mitre-not-straight</c>, never
 /// built on an approximation past its tolerance.
 /// </summary>

@@ -82,7 +82,7 @@ public static partial class ShapeExtensions
 
         // A result right only to a tolerance grown over a sphere's pole, where an input's pole lies on the other inputs, is made
         // again with the spheres turned, their poles away from where the inputs cross, and kept if that's checked right without
-        // the growth (kernel decision 5901); cleaned and checked as the first was
+        // the growth (kernel decision 2820); cleaned and checked as the first was
         if (made && wrong is null && invalid is null && RuleOf(operation) is { } overPole
             && BooleanOperations.Turned(overPole, arg, tool, result, (options ?? BooleanOptions.Default) with { Simplify = false, CheckResult = true }) is { } turned
             && turned.TryGetValue(out var turnedBuilt))
@@ -94,7 +94,7 @@ public static partial class ShapeExtensions
                                           ModelHistory.FromHistory(turnedBuilt.History, arg, tool), made, proved: true);
         }
 
-        // Where the result's tolerance grew far past its inputs', it is said (kernel decision 5605)
+        // Where the result's tolerance grew far past its inputs', it is said (kernel decision 2955)
         if (made && RuleOf(operation) is not null && BooleanOperations.ToleranceGrowth(arg, tool, result) is { } grown)
             Warnings.Warn(grown);
 
@@ -161,7 +161,7 @@ public static partial class ShapeExtensions
             && BooleanVolumes.Check(rule, arg, tool, result, options?.FuzzyValue ?? 0) is { } wrong)
         {
             // The result as made stands in only if it's valid too: a sphere less a box over half of it, as made, was invalid with a
-            // vertex of 49.9, which no point of the check could see past, and was returned (kernel decision 9602)
+            // vertex of 49.9, which no point of the check could see past, and was returned (kernel decision 2944)
             if (result.IsSame(uncleaned) || !proved && BooleanVolumes.Check(rule, arg, tool, uncleaned, options?.FuzzyValue ?? 0) is not null
                 || !uncleaned.Validate().IsValid)
                 return (result, history, wrong);
@@ -280,7 +280,7 @@ public static partial class ShapeExtensions
                                           bool? parallelVolumes = null)
         {
             using ParallelVolumes.Scope parallel = TopoUtil.ParallelVolumesFor(parallelVolumes);
-            // A mesh, wherever it is held, takes part as the solid it bounds (the kernel's decision 3806), before the
+            // A mesh, wherever it is held, takes part as the solid it bounds (the kernel's decision 2808), before the
             // compounds are taken apart below
             var list = toIntersect.Select(o => o.Target is Shape shape ? Meshes.AsSolid(shape) : o.Target).ToList();
             if (list.Count == 0 || self.IsEmpty)
@@ -369,7 +369,7 @@ public static partial class ShapeExtensions
                 IShape s => s.AsShape(),
                 _ => throw new ArgumentException($"Can't split with a {tool.GetType().Name}"),
             };
-            // A mesh is split as the solid it bounds (the kernel's decision 3806)
+            // A mesh is split as the solid it bounds (the kernel's decision 2808)
             var whole = Meshes.AsSolid(self.AsShape());
             var split = Failures.Get(TopoUtil.Boolean(BooleanKind.Split, [whole], [trimTool]), () => TopoUtil.BooleanName(BooleanKind.Split));
             var splitResult = TopoUtil.Downcast(split.Shape);

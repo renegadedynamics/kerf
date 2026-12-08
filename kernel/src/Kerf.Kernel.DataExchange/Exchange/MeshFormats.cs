@@ -19,27 +19,27 @@ using Triangle = Kerf.Meshing.Triangle;
 namespace Kerf.Exchange;
 
 /// <summary>
-/// STL: meshes read (OCCT's RWStl) and written (Kerf's own writer, decision 4701), as <see cref="TriangleMesh"/>es
-/// (decision 4801).
+/// STL: meshes read (OCCT's RWStl) and written (Kerf's own writer, decision 2704), as <see cref="TriangleMesh"/>es
+/// (decision 2812).
 /// </summary>
 public static class Stl
 {
     /// <summary>
-    /// STL data with a corner that isn't a finite number: <c>exchange.not-finite</c> (decision 4705), its
+    /// STL data with a corner that isn't a finite number: <c>exchange.not-finite</c> (decision 2708), its
     /// <c>triangle</c> value the first such triangle, from 1, as its message counts.
     /// </summary>
     public static DiagnosticCode NotFinite { get; } = new("exchange.not-finite");
 
     /// <summary>
     /// STL data with a corner further from the origin than <see cref="MaxCoordinate"/>: <c>exchange.out-of-range</c>
-    /// (decision 4705), its <c>triangle</c> value the first such triangle, from 1, and its <c>limit</c> the largest
+    /// (decision 2708), its <c>triangle</c> value the first such triangle, from 1, and its <c>limit</c> the largest
     /// coordinate read.
     /// </summary>
     public static DiagnosticCode OutOfRange { get; } = new("exchange.out-of-range");
 
     /// <summary>
     /// The warning of STL data some of whose triangles have two corners at one point, which are left out:
-    /// <c>exchange.triangles-dropped</c> (decision 4803), its <c>triangle</c> value the first such triangle, from 1 in the
+    /// <c>exchange.triangles-dropped</c> (decision 2814), its <c>triangle</c> value the first such triangle, from 1 in the
     /// data's order, and its <c>count</c> how many; the message names the first ten. Such a triangle has no area, so the
     /// surface is the same without it, and no mesh can hold it (3MF forbids it). Three corners in a line are kept.
     /// </summary>
@@ -47,19 +47,19 @@ public static class Stl
 
     /// <summary>
     /// The warning of STL text that ends where a facet or <c>endsolid</c> is due: <c>exchange.unterminated</c> (decision
-    /// 4802), its <c>line</c> value the last line, from 1. Its facets are read, but the file may have been cut short at a
+    /// 2813), its <c>line</c> value the last line, from 1. Its facets are read, but the file may have been cut short at a
     /// facet's end, its last triangles missing.
     /// </summary>
     public static DiagnosticCode Unterminated { get; } = new("exchange.unterminated");
 
     /// <summary>
     /// The warning of binary STL data with bytes after the triangles its header counts that aren't another binary file:
-    /// <c>exchange.trailing-data</c> (decision 4802), its <c>bytes</c> value how many, which aren't read. A count one short
+    /// <c>exchange.trailing-data</c> (decision 2813), its <c>bytes</c> value how many, which aren't read. A count one short
     /// leaves a triangle's worth, 50 bytes, its last triangle not read.
     /// </summary>
     public static DiagnosticCode TrailingData { get; } = new("exchange.trailing-data");
 
-    /// <summary>The largest coordinate an STL may hold, in its own unit: 1e9, a thousand kilometres in millimetres (decision 4705).</summary>
+    /// <summary>The largest coordinate an STL may hold, in its own unit: 1e9, a thousand kilometres in millimetres (decision 2708).</summary>
     public const double MaxCoordinate = Kerf.Engine.Exchange.Stl.Reader.MaxCoordinate;
 
     /// <summary>
@@ -68,11 +68,11 @@ public static class Stl
     /// the order first met, and its triangles in the data's order.
     /// </summary>
     /// <remarks>
-    /// Data is binary when its length is 84 bytes and 50 for each triangle its header counts (decision 4705); otherwise
+    /// Data is binary when its length is 84 bytes and 50 for each triangle its header counts (decision 2708); otherwise
     /// it is judged by its first bytes, as OCCT judges it. A corner that isn't a finite number (NaN, an infinity, or text
     /// such as <c>1e999</c> past a double) is refused, never read as a point, and so is one past
     /// <see cref="MaxCoordinate"/>. Text is read line by line, and a line that isn't what STL has there is refused, naming
-    /// it (decision 4802): a vertex line must be <c>vertex</c> and three numbers, so a word, a decimal comma (<c>1,5</c>)
+    /// it (decision 2813): a vertex line must be <c>vertex</c> and three numbers, so a word, a decimal comma (<c>1,5</c>)
     /// or a line cut short fails, where OCCT kept the triangles before it and reported success. Blank lines between facets
     /// are passed over.
     /// </remarks>
@@ -124,7 +124,7 @@ public static class Stl
 
         if (reader.Fault() is { } fault)
         {
-            // Kerf (decision 4802): none of the data is given, as the triangles before the fault are not the file's
+            // Kerf (decision 2813): none of the data is given, as the triangles before the fault are not the file's
             Diagnostic error = reader.FaultLine() is > 0 and long line
                 ? Diagnostic.Error(ExchangeTree.Malformed, FormattableString.Invariant($"The STL text can't be read at line {line}: {fault}.")).WithValue("line", line)
                 : Diagnostic.Error(ExchangeTree.Malformed, FormattableString.Invariant($"The STL data can't be read: {fault}.")).WithValue("triangle", reader.FaultTriangle());
@@ -234,7 +234,7 @@ public static class Stl
     /// <summary>
     /// Writes a mesh as STL, binary or ASCII with LF line ends: its triangles in its order, each corner its point, so
     /// triangles meeting at a point hold the same numbers there and a mesh closed by its points' indices is closed by
-    /// their values (decisions 4701, 4801). Each point is written in single precision, as STL holds it, and each facet's
+    /// their values (decisions 2704, 2812). Each point is written in single precision, as STL holds it, and each facet's
     /// normal is worked out from its corners as written. A shape's mesh is written as <see cref="ShapeMesh.ToTriangleMesh"/>
     /// gives it. The mark is <see cref="StlWriteOptions.Producer"/>.
     /// </summary>
@@ -253,7 +253,7 @@ public static class Stl
     /// <summary>
     /// Writes a model as STL: every part's triangles in one list, as STL has no parts or names, each placed where the model
     /// has it. A part's shape is meshed to <see cref="StlWriteOptions.Tolerance"/> and <see cref="StlWriteOptions.Angle"/>
-    /// (as drawn, its own placement applied last: decision 4701); a part's mesh is written as it is, placed by its
+    /// (as drawn, its own placement applied last: decision 2704); a part's mesh is written as it is, placed by its
     /// assemblies once, in double precision. Colours aren't written (STL's are not standard).
     /// </summary>
     /// <returns>Success, with the meshes' warnings (<c>meshing.deflection-exceeded</c>, <c>meshing.faces-not-meshed</c>);
@@ -289,7 +289,7 @@ public static class Stl
                 return Named(meshed.Error!, node.Name);
             }
 
-            // A shape with no faces (a wire) adds nothing, and says so (decision 5202)
+            // A shape with no faces (a wire) adds nothing, and says so (decision 2743)
             if (value.ToTriangleMesh() is { } triangles)
             {
                 bodies.Add(triangles);
@@ -320,7 +320,7 @@ public static class Stl
         return null;
     }
 
-    // A face not meshed, or none, said of the part it is in, as the other mesh writers say it (decision 5201): STL has no
+    // A face not meshed, or none, said of the part it is in, as the other mesh writers say it (decision 2742): STL has no
     // parts, so the message is the only place a part's name reaches
     private static Diagnostic Named(Diagnostic d, string? name) =>
         name is not null && (d.Code == Mesher.FacesNotMeshed || d.Code == Mesher.MeshFailed) ? d with { Message = $"In {name}: {d.Message}" } : d;
@@ -467,13 +467,13 @@ public static class Gltf
 {
     /// <summary>
     /// The warning of glTF data with a primitive that isn't triangles (points, lines) or has no positions, which isn't
-    /// read: <c>exchange.primitive-skipped</c> (decision 4805), its <c>mesh</c> and <c>primitive</c>, from 0.
+    /// read: <c>exchange.primitive-skipped</c> (decision 2816), its <c>mesh</c> and <c>primitive</c>, from 0.
     /// </summary>
     public static DiagnosticCode PrimitiveSkipped { get; } = new("exchange.primitive-skipped");
 
     /// <summary>
     /// The warning of glTF data requiring an extension of its materials or textures, read without it:
-    /// <c>exchange.extension-ignored</c> (decision 4805).
+    /// <c>exchange.extension-ignored</c> (decision 2816).
     /// </summary>
     public static DiagnosticCode ExtensionIgnored { get; } = new("exchange.extension-ignored");
 
@@ -551,11 +551,11 @@ public static class Gltf
     /// Writes a model as glTF 2.0: binary (<c>.glb</c>) or JSON with its buffer embedded; Z up turned Y up, and the unit
     /// into metres, as glTF wants; a material per colour; a node per assembly child, named by its name. The parts'
     /// shapes are meshed to <see cref="GltfWriteOptions.Tolerance"/> and <see cref="GltfWriteOptions.Angle"/>, as drawn
-    /// (decision 4701); meshes are written as they are.
+    /// (decision 2704); meshes are written as they are.
     /// </summary>
     /// <returns>Success, with a warning (<c>meshing.deflection-exceeded</c>) for each part meshed further from its surfaces than
     /// the deflection, <c>meshing.faces-not-meshed</c> for each part with faces left without triangles, and
-    /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 5054); or a
+    /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 2682); or a
     /// failure (<c>exchange.write-failed</c>).</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
@@ -713,12 +713,12 @@ public static class ThreeMf
     /// build item. A part's shape is meshed to <see cref="ThreeMfWriteOptions.Tolerance"/> and
     /// <see cref="ThreeMfWriteOptions.Angle"/> as drawn, its own placement its item's or component's transform; a part's
     /// mesh is written as it is, at no transform. Every object's triangles share its vertices, so a closed solid's
-    /// object is closed (decision 4701). Vertices are written in single precision, without exponents; the objects are
+    /// object is closed (decision 2704). Vertices are written in single precision, without exponents; the objects are
     /// named by their nodes' names; the <c>Application</c> metadata is <see cref="ThreeMfWriteOptions.Producer"/>.
     /// </summary>
     /// <returns>Success, with a warning (<c>meshing.deflection-exceeded</c>) for each part meshed further from its surfaces than
     /// the deflection, <c>meshing.faces-not-meshed</c> for each part with faces left without triangles, and
-    /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 5054); or a
+    /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 2682); or a
     /// failure (<c>exchange.write-failed</c>).</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
@@ -813,11 +813,11 @@ public static class Obj
     /// <summary>
     /// Writes a model as OBJ to <paramref name="obj"/>, and its materials (one per colour) to <paramref name="materials"/>
     /// if given, which the OBJ names <paramref name="materialsName"/>. The parts' shapes are meshed with
-    /// <see cref="ObjWriteOptions.Tolerance"/> and <see cref="ObjWriteOptions.Angle"/>, as drawn (decision 4701).
+    /// <see cref="ObjWriteOptions.Tolerance"/> and <see cref="ObjWriteOptions.Angle"/>, as drawn (decision 2704).
     /// </summary>
     /// <returns>Success, with a warning (<c>meshing.deflection-exceeded</c>) for each part meshed further from its surfaces than
     /// the deflection, <c>meshing.faces-not-meshed</c> for each part with faces left without triangles, and
-    /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 5054); or a
+    /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 2682); or a
     /// failure (<c>exchange.write-failed</c>).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="model"/> or <paramref name="obj"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>

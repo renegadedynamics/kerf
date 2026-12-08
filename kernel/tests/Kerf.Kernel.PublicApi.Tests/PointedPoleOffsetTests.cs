@@ -10,7 +10,7 @@ namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
 /// Faces that come to a point other than a cone's apex: a surface of revolution or a loft closing to a point on its axis
-/// (decision 6805, review 3). Each is offset the way its normal points at the point itself, read from the surface's
+/// (decision 2819, review 3). Each is offset the way its normal points at the point itself, read from the surface's
 /// derivatives there; where that can't be read soundly (the face turns over within the offset's reach of the point, leaves it
 /// along its axis, or has no single normal there) the offset is refused with <c>offset.cone-apex</c>, never guessed. Exact
 /// figures: the meridian section offset in its plane and turned (Pappus), with Gauss–Legendre on the curves.
@@ -110,7 +110,7 @@ public class PointedPoleOffsetTests
         {
             var made = shape.Offset(distance, Round);
             Assert.True(made.IsSuccess, $"{distance}: {made.Error?.Code} {made.Error?.Message}");
-            // A shape placed by a reflection is offset as its mirror image, built (decision 6803)
+            // A shape placed by a reflection is offset as its mirror image, built (decision 2817)
             Assert.Equal(sign * 1379.0840598931, made.Value.Shape.IntegrateVolume(), 1e-7 * 1379);
         }
     }
@@ -257,7 +257,7 @@ public class PointedPoleOffsetTests
         {
             var made = Place(shape, place).Offset(d, Round);
             Assert.True(made.IsSuccess, $"{d}: {made.Error?.Code} {made.Error?.Message}");
-            // A shape placed by a reflection is offset as its mirror image, built the right way out (decision 6803)
+            // A shape placed by a reflection is offset as its mirror image, built the right way out (decision 2817)
             Assert.Equal(exact, made.Value.Shape.IntegrateVolume(), 1e-7 * exact);
         }
     }
@@ -322,8 +322,8 @@ public class PointedPoleOffsetTests
         // Review 4's SHOULD 3: a loft of a point and coaxial circles, the first (0.5, 8.5), offset +0.3 with mitred joins: OCCT
         // carries the face on to its axis along its own extension, and the faces crossed (1767.0605270868, OCCT's checker flagging
         // it), on the base too. With mitred joins a pole read away from its axis is now checked for faces crossing. Carried on
-        // straight (decision 5301), its face, an offset of the loft, has no straight continuation within the tolerance, so it
-        // is refused before anything is made (decision 5306): it was built on OCCT's conversion of that offset surface, an
+        // straight (decision 2893), its face, an offset of the loft, has no straight continuation within the tolerance, so it
+        // is refused before anything is made (decision 2898): it was built on OCCT's conversion of that offset surface, an
         // approximation to 1e-4, and its faces were found crossing (review 1's SHOULD 5)
         static Shape Ring(double r, double z) =>
             ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(0, 0, z), new Direction3D(0, 0, 1)), r)).Value]).Value;

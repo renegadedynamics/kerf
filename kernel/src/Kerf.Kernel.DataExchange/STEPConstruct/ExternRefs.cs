@@ -228,9 +228,9 @@ internal class ExternRefs : ConstructTool
                             {
                                 continue;
                             }
-                            // Kerf (Swarf's request 70, decision 7005): a representation that couldn't be read (damaged
+                            // Kerf (Swarf's request 70, decision 2889): a representation that couldn't be read (damaged
                             // data) is null, and isn't a format
-                            // Kerf (lane U2, decision 5703): the format from a representation of any kind that holds an
+                            // Kerf (lane U2, decision 2958): the format from a representation of any kind that holds an
                             // item named 'data format' (DataFormat), where OCCT 8.0.1 took a SHAPE_REPRESENTATION's
                             // first descriptive item whatever its name, and upstream 8f95c78c7c any representation's:
                             // the recommended practice and OCCT's own writer give it in a plain REPRESENTATION, and
@@ -584,12 +584,12 @@ internal class ExternRefs : ConstructTool
             return format;
         }
 
-        // Kerf (lane U2, decision 5703): the item named 'data format', not the first descriptive item
+        // Kerf (lane U2, decision 2958): the item named 'data format', not the first descriptive item
         return DataFormat(pdr.UsedRepresentation());
     }
 
     /// <summary>
-    /// Kerf (lane U2, decision 5703): the description of the first item of <paramref name="rep"/> that is a descriptive
+    /// Kerf (lane U2, decision 2958): the description of the first item of <paramref name="rep"/> that is a descriptive
     /// representation item named <c>data format</c> (any case, as the recommended practice and OCCT's writer name it), or
     /// null where there is none; an item that couldn't be read (damaged data) is null, and isn't one.
     /// </summary>

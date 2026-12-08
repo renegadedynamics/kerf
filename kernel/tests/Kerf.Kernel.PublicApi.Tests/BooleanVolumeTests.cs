@@ -63,7 +63,7 @@ public class BooleanVolumeTests
         // Depth under a thousandth of the size proves nothing
         Assert.Null(Check(BooleanVolumeRule.Common, Box(10), Box(10, at: 10 - 1e-3), Compound()));
 
-    // Decision 5602: a result as large as one input, or a cut that left nothing, says that input lies inside the other; a point
+    // Decision 2952: a result as large as one input, or a cut that left nothing, says that input lies inside the other; a point
     // of it outside the other by more than ten times their tolerances proves it doesn't. Boxes 5e-3 apart are inside each
     // other to the rules of volume and to points a thousandth of their size deep (OCCT #1766 has spheres 1e-3 apart)
     [Fact]
@@ -268,7 +268,7 @@ public class BooleanVolumeTests
     }
 
     // The tools overlap, so their sum can't be held against the result; the cut as made, the object less x below 15, passes.
-    // A box of 5 stood in for a result here until decision 9602, when a cut by several tools was asked only of its volume:
+    // A box of 5 stood in for a result here until decision 2944, when a cut by several tools was asked only of its volume:
     // its points now show it isn't the cut
     [Fact]
     public void Overlapping_tools_only_loosen_a_cut()

@@ -135,7 +135,7 @@ public class BooleanOracleTests(ITestOutputHelper output)
     public void Random_primitives_as_native()
     {
         var anOracle = new Oracle(output, 20261102);
-        // Known items (decision 5006): each runs its whole body in port-only mode, every comparison it makes of the port's
+        // Known items (decision 2994): each runs its whole body in port-only mode, every comparison it makes of the port's
         // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
         // where the recording's item ends; the items after it are compared as before
         Tape.KnownItem("run 6: 6: spheres Section", new Tape.TapePoint(2929, 159947, 21561074, 1202, 115), KnownCauses.LooseBoxes);
@@ -243,7 +243,7 @@ public class BooleanOracleTests(ITestOutputHelper output)
             theTally.Differences.Add($"{aWhat}: the port's arguments changed");
         }
         // in a known item, the port's result or error and its history are compared with its snapshot, and the comparisons
-        // below go on as if they were native's (decision 5006)
+        // below go on as if they were native's (decision 2994)
         bool isPortOnly = Tape.PortOnly(aWhat + " result or error, and history", Tape.TextOf(aPRecord), Tape.TextOf(aNText ?? aNErr ?? ""),
                                         aNErr == aPErr && (aNText is null || aPText is null || BRepTextComparison.Compare(aNText, aPText).IsIdenticalMaskingFree));
         if (aNErr is not null || aPErr is not null)
@@ -251,7 +251,7 @@ public class BooleanOracleTests(ITestOutputHelper output)
             if (isPortOnly)
             {
                 theTally.PortOnly++;
-                // the port's own check of its result runs on the port's answer, whatever native's (decision 5006)
+                // the port's own check of its result runs on the port's answer, whatever native's (decision 2994)
                 if (aPErr is null)
                 {
                     CheckFrozen(theTally, aWhat, aPRes!.Value);

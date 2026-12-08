@@ -38,8 +38,8 @@ internal sealed class BSplineSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         Box box = new();
         double pTol = global::Kerf.Engine.Foundation.Precision.Parametric(global::Kerf.Engine.Foundation.Precision.Confusion());
 
-        // The hull of the poles acting over the patch. Kerf (K-40, decision 12401): a periodic direction's range is taken
-        // wherever it lies, across the seam or past the stored period, by whole periods (PoleWindow). Kerf (decision 12501):
+        // The hull of the poles acting over the patch. Kerf (K-40, decision 2846): a periodic direction's range is taken
+        // wherever it lies, across the seam or past the stored period, by whole periods (PoleWindow). Kerf (decision 2683):
         // a non-periodic direction's range past its knots is the surface continued there, bounded by the continuation's own
         // poles beside the poles of the part inside the knots; OCCT samples a grid past the knots by more than the
         // parametric tolerance, which the surface bulges past, and within it takes the poles alone, which don't hold the
@@ -91,7 +91,7 @@ internal sealed class BSplineSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
                 }
             }
         }
-        // Each overhang on its knot where it is proved rounding that the box's growth holds (decision 12503), so a face read
+        // Each overhang on its knot where it is proved rounding that the box's growth holds (decision 2685), so a face read
         // from a file is bounded bit for bit as OCCT bounds it; otherwise its continuation's poles are in the box
         _geom.ParameterBounds(out double a1, out double a2, out double b1, out double b2);
         (double Knot, double Far, double Overhang)[] ends =

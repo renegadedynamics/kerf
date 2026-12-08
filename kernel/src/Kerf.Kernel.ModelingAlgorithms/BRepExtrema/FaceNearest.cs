@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Engine.Measurement.Distance;
 
 /// <summary>
-/// Kerf (decision 10601): a point's nearest on a face, looked for over the whole face by branch and bound, so that a
+/// Kerf (decision 2735): a point's nearest on a face, looked for over the whole face by branch and bound, so that a
 /// basin OCCT's sampled extrema step over (Extrema_GenExtPS's grid on a rational surface, or on a revolution touching its
 /// axis) is found, and so that what can't be searched is known.
 /// </summary>

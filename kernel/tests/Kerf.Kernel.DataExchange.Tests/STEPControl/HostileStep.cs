@@ -176,7 +176,7 @@ internal static partial class HostileStep
     /// <summary>
     /// One part whose shape representation is one mapped item, scaled by 1.01, of a representation that maps the one below
     /// <c>fans[i]</c> times at each level (innermost first) unscaled: a single copy of the whole (review 1's
-    /// <c>bigscaled</c>, decision 7007's charge).
+    /// <c>bigscaled</c>, decision 2891's charge).
     /// </summary>
     public static string ScaledCopy(params int[] fans)
     {
@@ -211,7 +211,7 @@ internal static partial class HostileStep
 
     /// <summary>
     /// <see cref="Mapped(string, string, double, int[])"/> by <c>MAPPED_ITEM</c>, with <paramref name="products"/> more
-    /// products given the same shape representation, each a root of its own (decision 7007's case).
+    /// products given the same shape representation, each a root of its own (decision 2891's case).
     /// </summary>
     public static string MappedForProducts(int products, params int[] fans) => Mapped("MAPPED_ITEM", "REPRESENTATION_MAP", 1.0, products, fans);
 
@@ -251,7 +251,7 @@ internal static partial class HostileStep
     /// <summary>
     /// One part whose representation lists a mapped item of a representation of two boxes (the box and a mapped copy of
     /// it) and then, with <paramref name="piece"/>, the box's solid itself, which OCCT's reader passes over as a piece of
-    /// the first item; else the mapped copy's own mapped item, which isn't one. Decision 7002's case that asks OCCT's map.
+    /// the first item; else the mapped copy's own mapped item, which isn't one. Decision 2886's case that asks OCCT's map.
     /// </summary>
     public static string PieceListed(bool piece)
     {

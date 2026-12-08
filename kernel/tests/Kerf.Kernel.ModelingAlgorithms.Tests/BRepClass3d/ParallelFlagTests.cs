@@ -10,7 +10,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepClass3d;
 
 /// <summary>
-/// Decision kidx-1: each <c>Perform</c> of a face's intersector clears its flag of a line found parallel, where OCCT left it
+/// Decision 2701: each <c>Perform</c> of a face's intersector clears its flag of a line found parallel, where OCCT left it
 /// from an earlier curve whenever a call returned early, and the solid classifier cleared every face's before each point.
 /// Every point of the sweep is classified the same both ways, by the same route.
 /// </summary>
@@ -71,7 +71,7 @@ public class ParallelFlagTests(ITestOutputHelper output)
     /// <summary>
     /// The offset check's crossings (OffsetReach.Crossings) keep one intersector a face across lines. Under the old handling a
     /// line in a face's plane left its flag set, so a later line through that face had its crossing there unclear, and the
-    /// ray went unjudged; now the crossing is judged (decision kidx-1, a deliberate change of answer in the offset check).
+    /// ray went unjudged; now the crossing is judged (decision 2701, a deliberate change of answer in the offset check).
     /// </summary>
     [Fact]
     public void An_offset_checks_line_through_a_face_is_judged_after_a_line_in_its_plane()

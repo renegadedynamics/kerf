@@ -13,7 +13,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 12501: a range past a spline's knots is the spline continued there, and every box holds it. A face's range comes
+/// Decision 2683: a range past a spline's knots is the spline continued there, and every box holds it. A face's range comes
 /// from its pcurves, which in files reach past the surface's knots by a rounding or by 1e-8 (NASA's nlgr01, DPW-4, CRM-HL);
 /// the loose box clamped or sampled there, the optimal box clamped, the proved core lost the side past the knots, and each
 /// fell short. Each case is a face whose range overhangs one end of one direction, through every box, against a dense sample
@@ -48,7 +48,7 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
         {
             foreach (End end in Enum.GetValues<End>())
             {
-                // A periodic direction has no knots to overhang: its range is laid over whole periods (decision 12401)
+                // A periodic direction has no knots to overhang: its range is laid over whole periods (decision 2846)
                 if (kind == Kind.PeriodicInU && end is End.ULow or End.UHigh)
                 {
                     continue;
@@ -282,7 +282,7 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
                              + $"the surface's own optimal box over the range short by {Short(own, points):G3})");
             if (name.Contains("optimal", StringComparison.Ordinal) && shortBy > Rounding && cuts > 0 && Short(own, points) <= Rounding)
             {
-                // Decision 12403's known gap, left to K-40b: AdjustFaceBox cut a side back to the edges' box though the
+                // Decision 2848's known gap, left to K-40b: AdjustFaceBox cut a side back to the edges' box though the
                 // surface's own optimal box over the face's whole range (past the knots) holds it. Not this rule's
                 continue;
             }
@@ -367,7 +367,7 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Decision 12503: an overhang that is the parameter's own rounding, which the box's growth is proved to hold, is on the
+    /// Decision 2685: an overhang that is the parameter's own rounding, which the box's growth is proved to hold, is on the
     /// knot, so a shape read from a file has the loose box OCCT gives it, bit for bit, as on c4c449c4b. OCCT's bug26077_1 (a
     /// sphere converted to NURBS, its pole edges' pcurves written [0, 6.28318530717959] on knots to 6.283185307179586).
     /// </summary>
@@ -399,7 +399,7 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Condition (b) of decision 12503: an overhang of a single unit in the last place is continued where the end's speed
+    /// Condition (b) of decision 2685: an overhang of a single unit in the last place is continued where the end's speed
     /// carries it past half the growth (3e12 a unit, so 6.7e-4 at 2.2e-16 past 0, beyond a growth of 1e-7): curve and
     /// surface, the box holds the point there.
     /// </summary>
@@ -454,7 +454,7 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// A pcurve's loose box grown by nothing (decision 12504, the review of rounds 3 to 5): a cubic of UV extent 1 over
+    /// A pcurve's loose box grown by nothing (decision 2686, the review of rounds 3 to 5): a cubic of UV extent 1 over
     /// [t0, t0 + 1e-3], its range 60 units in the last place of its parameter before its first knot. At 1, 1e3 and 1e6 the
     /// sliver reaches 1.2e-11, 6.1e-9 and 6.3e-6 in u, which (a) in the parameter alone took as on the knot with the box said
     /// proved; it is now continued, as is t0 = 0's (3.9e-14 in v, past the UV's rounding allowance of 1.4e-14). Each box

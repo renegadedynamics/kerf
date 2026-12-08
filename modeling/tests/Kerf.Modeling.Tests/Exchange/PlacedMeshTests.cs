@@ -11,7 +11,7 @@ using Triangle = Kerf.Meshing.Triangle;
 using Kerf.Modeling;
 
 /// <summary>
-/// Swarf's request 47 (the kernel's decision 4701): a mesh is closed whenever its solid is, whatever placements its faces
+/// Swarf's request 47 (the kernel's decision 2704): a mesh is closed whenever its solid is, whatever placements its faces
 /// or the solid carry, through <see cref="Mesher"/> and every writer; and a solid placed rigidly meshes as its as-drawn
 /// mesh, moved. The faces either side of an edge gave its points through their own placements, each composed with the
 /// solid's, and rounded them apart by about 1e-15: open along those edges once a Join of moved parts was turned.

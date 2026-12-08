@@ -11,7 +11,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// Batch K1b (decisions 4801 to 4804): a mesh's triangles as a value of their own (<see cref="TriangleMesh"/>, Swarf's
+/// Batch K1b (decisions 2812 to 2815): a mesh's triangles as a value of their own (<see cref="TriangleMesh"/>, Swarf's
 /// request 48), the STL reader failing where it read in part (request 50) and saying the triangles it leaves out, and a
 /// STEP length unit with an empty name kept (request 51).
 /// </summary>
@@ -346,7 +346,7 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(Stl.Read(new MemoryStream(whole)).IsSuccess);
     }
 
-    // ---- triangles left out at import are said (decision 4803) ----
+    // ---- triangles left out at import are said (decision 2814) ----
 
     [Fact]
     public void A_triangle_with_two_corners_at_one_point_is_left_out_and_said()
@@ -416,7 +416,7 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Contains("no name", warned.Message, StringComparison.Ordinal);
     }
 
-    // ---- the fix round (decision 4805) ----
+    // ---- the fix round (decision 2816) ----
 
     public static TheoryData<double, string> FarCoordinates()
     {

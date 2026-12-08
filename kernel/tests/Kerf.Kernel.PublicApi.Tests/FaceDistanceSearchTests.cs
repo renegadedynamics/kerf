@@ -8,7 +8,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// A point's distance to a face whose extrema OCCT samples (decisions 10601 and 10602): a rational curve revolved about an
+/// A point's distance to a face whose extrema OCCT samples (decisions 2735 and 2736): a rational curve revolved about an
 /// axis it touches, and off it, where Extrema_GenExtPS's grid stepped over the nearest basin and the distance came out
 /// silently far too large; and a face whose surface can't be searched, whose distance says it isn't proved the least.
 /// </summary>
@@ -106,7 +106,7 @@ public class FaceDistanceSearchTests
     }
 
     [Theory]
-    // The sweep's worst cases: OCCT's extrema gave 2.38 for 0.045, 1.98 for 0.097 and 0.96 for 0.256 (decision 10601)
+    // The sweep's worst cases: OCCT's extrema gave 2.38 for 0.045, 1.98 for 0.097 and 0.96 for 0.256 (decision 2735)
     [InlineData(20, 1.5, -1.8323378165799706, 3.3614831350944487, 5.48771757754767)]
     [InlineData(100, 0, -1.4630460150604871, 2.68400535151992, 5.48771757754767)]
     [InlineData(100, 1.5, -4.700313398151088, 2.8175018768069013, 4.942404083222008)]
@@ -149,7 +149,7 @@ public class FaceDistanceSearchTests
     {
         // An offset of a plane: OCCT samples its extrema, and its basis has no poles to bound a search by
         // The plane tilted, so its box is wider than it and below the face's distance, the bound left: a square along the
-        // axes is proved by its box (decision 10709). The point is 5 off the offset plane over the face's middle, so the
+        // axes is proved by its box (decision 2727). The point is 5 off the offset plane over the face's middle, so the
         // figure checked is the face's, inside it
         var normal = new Direction3D(0, 0.6, 0.8);
         var plane = new PlaneSurface(new CoordinateSystem(new Point3D(0, 0, 0), normal, new Direction3D(1, 0, 0)));

@@ -121,7 +121,7 @@ internal static class DrawBasicCommands
     // What the heap holds once everything unreachable and everything waiting on a finalizer has gone: two forced,
     // blocking, compacting collections about the finalizers, where GC.GetTotalMemory(true) stops when two figures come
     // within 5% of each other, hundreds of kilobytes here. The figure is the collector's own count of what survived the
-    // second, made while everything else was stopped (decision 9701): GC.GetTotalMemory reads the heap after it, and
+    // second, made while everything else was stopped (decision 2801): GC.GetTotalMemory reads the heap after it, and
     // reads more than survived. On macOS it counted the small-object heap twice, so a kept box read as 24 kB a cycle
     // where 12 kB survived, and on Windows a reading now and then stood 8 to 10 kB above the next, enough to hide a kept
     // box from checktrend. In a case's own process (DrawCaseProcess), to a multiple of HeapResolution: the list of

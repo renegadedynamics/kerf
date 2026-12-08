@@ -353,7 +353,7 @@ public sealed class BRepExtremaOracleTests(ITestOutputHelper output) : IDisposab
     public void DistShapeShape_on_twin_scenes_matches_native_OCCT()
     {
         var anOracle = new Oracle(output, 31011);
-        // Known items (decision 5006): each runs its whole body in port-only mode, every comparison it makes of the port's
+        // Known items (decision 2994): each runs its whole body in port-only mode, every comparison it makes of the port's
         // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
         // where the recording's item ends; the items after it are compared as before
         Tape.KnownItem("pair 17", new Tape.TapePoint(6092, 27457, 3095896306, 3278, 1759), KnownCauses.DistancePairs);
@@ -366,8 +366,8 @@ public sealed class BRepExtremaOracleTests(ITestOutputHelper output) : IDisposab
         Tape.KnownItem("pair 444", new Tape.TapePoint(190678, 730113, 646061523, 102748, 59238), KnownCauses.DistancePairs);
         Tape.KnownItem("pair 455", new Tape.TapePoint(196234, 750507, 1291964327, 105802, 60581), KnownCauses.DistancePairs);
         // Known differences from native's recording, each listed by its whole text, native's value and the port's (decision
-        // 5006), grouped by the decision that made them, bisected on Windows x64
-        anOracle.Known("decision 10601 (1f2cd1ea2): a point's distance to a face searched over the whole face, which finds a nearer point than native's sampled search",
+        // 2994), grouped by the decision that made them, bisected on Windows x64
+        anOracle.Known("decision 2735 (1f2cd1ea2): a point's distance to a face searched over the whole face, which finds a nearer point than native's sampled search",
             "pair 299: cylinder / B-spline face and edge (edge, face) (deflection 1E-05, single-threaded) Value: native 310.2104636148911, port 307.8691431429375 (relative difference 7.55E-003)",
             "pair 299: cylinder / B-spline face and edge (edge, face) (deflection 1E-05, single-threaded) solution 1 ParOnFaceS2 U: native 0.3391060013010353, port -1.4855721617719726 (relative difference 1.82E+000)",
             "pair 299: cylinder / B-spline face and edge (edge, face) (deflection 1E-05, single-threaded) solution 1 ParOnFaceS2 V: native 2.5914011915608968, port 3.6229602795259375 (relative difference 3.98E-001)",

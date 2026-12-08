@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Fillets;
 
 /// <summary>
-/// The bends of decision 5804 on any curve in a plane, not only a circle or an ellipse (decisions 6101 to 6105): a B-spline
+/// The bends of decision 2974 on any curve in a plane, not only a circle or an ellipse (decisions 6101 to 6105): a B-spline
 /// or Bézier outline, from a sketch, a DXF or a STEP file, beside a wall swept square to the plane, a cone about its normal, a
 /// cylinder at any angle, or any other face. Beside a wall swept square to the plane the contact on the plane is the edge stepped
 /// in by r, and closes to a cusp at the edge's own radius of curvature; beside a cone about the normal it closes at ρ/k, as for a
@@ -23,7 +23,7 @@ namespace Kerf.Fillets;
 internal static partial class FilletLimits
 {
     /// <summary>
-    /// The bends of an edge on a plane where decision 5804's circles and ellipses don't take it: a curve that bends towards the
+    /// The bends of an edge on a plane where decision 2974's circles and ellipses don't take it: a curve that bends towards the
     /// plane (a B-spline or Bézier curve by <see cref="PlanarCurvature"/>, a circle or an ellipse by its own form), beside a
     /// wall of any kind, one bend for each limit that holds there (a sphere about the normal has two). None where it doesn't
     /// bend towards the plane, or where the curve's kind isn't one of those (an offset curve, a parabola, a hyperbola: never
@@ -240,7 +240,7 @@ internal static partial class FilletLimits
     }
 
     /// <summary>A cone about the plane's normal: the corner is the same all round the circle the plane cuts from it and its
-    /// meridian is straight, so ρ/k is exact, as for decision 5804's cones.</summary>
+    /// meridian is straight, so ρ/k is exact, as for decision 2974's cones.</summary>
     private static bool ConeAbout(SurfaceAdaptorBase surface, Direction3D up) =>
         surface.GetType() == SurfaceKind.Cone && Math.Abs(Math.Abs(surface.Cone().Position.Direction.Dot(up)) - 1) <= 1e-9;
 
@@ -296,7 +296,7 @@ internal static partial class FilletLimits
     /// or the wall nearer the centre than r along the section;</item>
     /// <item>the centres turn back along the edge (proved);</item>
     /// <item>a guard, not a proof: the contact on the plane past the edge's centre of curvature, measured, and, beside a wall that
-    /// isn't one of revolution about the plane's normal, also as the corner at the edge puts it (r·k, decision 5804's ρ/k). Past
+    /// isn't one of revolution about the plane's normal, also as the corner at the edge puts it (r·k, decision 2974's ρ/k). Past
     /// it ChFi3d's sections, square to the edge, cross before they reach the contact, and ChFi3d has built valid solids there
     /// that were wrong (a loft pinched below its top, review 1 of this lane), as well as some that were right: Kerf can't confirm
     /// which. Beside a wall of revolution about the normal the contact is the same all round, and the measured one is exact;</item>
@@ -552,7 +552,7 @@ internal static partial class FilletLimits
                 }
 
                 // And the same with the contact where the corner at the edge puts it, r·k, k = tan(θ/2) from the faces' normals
-                // there: decision 5804's ρ/k, point by point. Beside an overhang the measured contact passed the crossing up to 10%
+                // there: decision 2974's ρ/k, point by point. Beside an overhang the measured contact passed the crossing up to 10%
                 // later than the planes' own crossing did (review 1), so this stands too, except beside a wall of revolution
                 // about the normal, where the measured contact is the same all round and exact (review 2: a vase and a spool
                 // built right to twice what r·k allowed)

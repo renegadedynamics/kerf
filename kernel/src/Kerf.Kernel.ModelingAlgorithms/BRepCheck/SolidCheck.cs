@@ -28,7 +28,7 @@ namespace Kerf.Engine.Healing.Checks;
 internal class SolidCheck : ResultCheck
 {
     /// <summary>
-    /// Kerf (decision 9502): the diagnostic of the first point the check couldn't decide
+    /// Kerf (decision 2942): the diagnostic of the first point the check couldn't decide
     /// (<c>measurement.classification-unknown</c>), with the status <see cref="StatusCheck.UndecidedPoint"/>; null if none.
     /// </summary>
     internal Diagnostic? Undecided { get; private set; }
@@ -284,7 +284,7 @@ internal class SolidCheck : ResultCheck
             {
                 BRepCheck_ToolSolid tSj = vts[j];
                 //
-                // Kerf (decision 9502): a point the classifier can't decide leaves the check unable to vouch for the solid: said
+                // Kerf (decision 2942): a point the classifier can't decide leaves the check unable to vouch for the solid: said
                 // as a status of its own, the point's diagnostic kept, never thrown out of a check that promises a report
                 try
                 {

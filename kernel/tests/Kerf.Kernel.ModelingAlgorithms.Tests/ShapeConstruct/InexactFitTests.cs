@@ -8,14 +8,14 @@ using static Kerf.Geometry.Continuity;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// The ported routines that kept OCCT's approximation whenever it had one, within its tolerance or not (decision 11303):
+/// The ported routines that kept OCCT's approximation whenever it had one, within its tolerance or not (decision 2793):
 /// where an exact form exists the approximation is kept only within its tolerance; an offset curve, which has none, is
 /// approximated piece by piece, and only where that misses too is OCCT's approximation kept, and reported for the
 /// operation to warn of.
 /// </summary>
 public class InexactFitTests
 {
-    // The K3d spike's bumped circle (decision 3212): a closed cubic through n points round a circle of radius r, one
+    // The K3d spike's bumped circle (decision 2700): a closed cubic through n points round a circle of radius r, one
     // pushed out by `bump`, one curve of n − 1 spans
     private static BSplineCurve3D BumpedCircle(double r, int n, double bump)
     {
@@ -117,8 +117,8 @@ public class InexactFitTests
             Assert.Equal(3, outer.Recorded.Count);
         }
 
-        // Outside every scope a report is a public entry point left unwatched (decision 11306), and the fit is refused with
-        // its code (decision 5002): never a failure an operation could catch and carry on from, nor an
+        // Outside every scope a report is a public entry point left unwatched (decision 2797), and the fit is refused with
+        // its code (decision 2990): never a failure an operation could catch and carry on from, nor an
         // InvalidOperationException thrown at a user
         Assert.False(InexactFits.IsWatched);
         var thrown = Assert.Throws<Kerf.Engine.Foundation.UnwatchedFitException>(() => InexactFits.Report(1, 0.1, "an offset curve"));

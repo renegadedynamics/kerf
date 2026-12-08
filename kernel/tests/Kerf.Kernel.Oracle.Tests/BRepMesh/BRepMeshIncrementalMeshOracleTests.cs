@@ -362,7 +362,7 @@ public sealed class BRepMeshIncrementalMeshOracleTests(ITestOutputHelper output)
         double aDeflection = theSetting.Deflection;
         if (aDeflection < 0)
         {
-            // The deflection from the shape's size as OCCT boxes it, as the recording gave native (decision 12601)
+            // The deflection from the shape's size as OCCT boxes it, as the recording gave native (decision 2950)
             var aBox = new Box();
             OcctBoxes.Add(aPortF1, ref aBox, false);
             if (aBox.IsVoid)

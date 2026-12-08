@@ -114,7 +114,7 @@ public class BRepCheckTests
         {
             var aWriter = new StringWriter();
             BRepCheckCheck.Print(aStatus, aWriter);
-            // Kerf's own status, a point the solid check couldn't decide (decision 9502), has no OCCT name
+            // Kerf's own status, a point the solid check couldn't decide (decision 2942), has no OCCT name
             string expected = aStatus == StatusCheck.UndecidedPoint ? "Kerf_UndecidedPoint" : Kerf.Engine.Foundation.OcctTypeNames.Of(aStatus);
             Assert.Equal(expected + "\n", aWriter.ToString());
         }

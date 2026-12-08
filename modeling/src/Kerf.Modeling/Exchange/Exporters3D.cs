@@ -11,7 +11,7 @@ public sealed record StepExportOptions
 
     /// <summary>
     /// The length unit the file is written in, the model's millimetres converted to it (a 10 mm box written in inches
-    /// holds 0.3937…; decision 4704); a unit that isn't a length throws <see cref="ArgumentException"/> when used.
+    /// holds 0.3937…; decision 2707); a unit that isn't a length throws <see cref="ArgumentException"/> when used.
     /// </summary>
     public Unit Unit { get; init; } = Unit.Millimeter;
 
@@ -32,7 +32,7 @@ public sealed record StepExportOptions
 }
 
 /// <summary>
-/// The tolerances the mesh exports mesh to (decision 4702): <c>Tolerance</c>, the most a facet may stand off the true
+/// The tolerances the mesh exports mesh to (decision 2705): <c>Tolerance</c>, the most a facet may stand off the true
 /// surface, a distance in the model's units (millimetres) whatever the model's size; and <c>Angle</c>, the most two
 /// neighbouring facets may turn, in radians, which keeps a small hole round. Before 0.10 the distance was relative to each
 /// edge's size, as build123d's; it is a distance now, and its only meaning.
@@ -66,7 +66,7 @@ public sealed record StlExportOptions
     /// <summary>The options by default: binary, to 0.01 mm and 0.1 radians, marked "Kerf.Modeling".</summary>
     public static StlExportOptions Default { get; } = new();
 
-    /// <summary>The most a facet may stand off the true surface, in millimetres (decision 4702).</summary>
+    /// <summary>The most a facet may stand off the true surface, in millimetres (decision 2705).</summary>
     public double Tolerance { get; init => field = ExportTolerances.Checked(value, nameof(Tolerance)); } = ExportTolerances.Tolerance;
 
     /// <summary>The most two neighbouring facets may turn, in radians.</summary>
@@ -76,7 +76,7 @@ public sealed record StlExportOptions
     public bool Ascii { get; init; }
 
     /// <summary>
-    /// The writer's mark (decision 4703): the binary header's text, or the name after <c>solid</c> in ASCII; null for
+    /// The writer's mark (decision 2706): the binary header's text, or the name after <c>solid</c> in ASCII; null for
     /// none. Printable ASCII of at most 80 characters, not beginning "solid"; another throws as it is set.
     /// </summary>
     public string? Producer { get; init => field = ExportTolerances.CheckedProducer(value, nameof(Producer), stl: true); } = ExportTolerances.Producer;
@@ -94,13 +94,13 @@ public sealed record GltfExportOptions
     /// <summary>Whether to write binary (<c>.glb</c>) rather than JSON (<c>.gltf</c>).</summary>
     public bool Binary { get; init; }
 
-    /// <summary>The most a facet may stand off the true surface, in the model's units (decision 4702).</summary>
+    /// <summary>The most a facet may stand off the true surface, in the model's units (decision 2705).</summary>
     public double Tolerance { get; init => field = ExportTolerances.Checked(value, nameof(Tolerance)); } = ExportTolerances.Tolerance;
 
     /// <summary>The most two neighbouring facets may turn, in radians.</summary>
     public double Angle { get; init => field = ExportTolerances.Checked(value, nameof(Angle)); } = ExportTolerances.Angle;
 
-    /// <summary>The writer's mark, the file's <c>asset.generator</c> (decision 4703); null for none. Printable ASCII, at most
+    /// <summary>The writer's mark, the file's <c>asset.generator</c> (decision 2706); null for none. Printable ASCII, at most
     /// 80 characters; another throws as it is set.</summary>
     public string? Producer { get; init => field = ExportTolerances.CheckedProducer(value, nameof(Producer)); } = ExportTolerances.Producer;
 }
@@ -112,18 +112,18 @@ public sealed record ThreeMfExportOptions
     public static ThreeMfExportOptions Default { get; } = new();
 
     /// <summary>
-    /// The length unit the file is written in, the model's millimetres converted to it (decision 4704); a unit that isn't a
+    /// The length unit the file is written in, the model's millimetres converted to it (decision 2707); a unit that isn't a
     /// length throws <see cref="ArgumentException"/> when used.
     /// </summary>
     public Unit Unit { get; init; } = Unit.Millimeter;
 
-    /// <summary>The most a facet may stand off the true surface, in millimetres (decision 4702).</summary>
+    /// <summary>The most a facet may stand off the true surface, in millimetres (decision 2705).</summary>
     public double Tolerance { get; init => field = ExportTolerances.Checked(value, nameof(Tolerance)); } = ExportTolerances.Tolerance;
 
     /// <summary>The most two neighbouring facets may turn, in radians.</summary>
     public double Angle { get; init => field = ExportTolerances.Checked(value, nameof(Angle)); } = ExportTolerances.Angle;
 
-    /// <summary>The writer's mark, the model's <c>Application</c> metadata (decision 4703); null for none. Printable ASCII, at
+    /// <summary>The writer's mark, the model's <c>Application</c> metadata (decision 2706); null for none. Printable ASCII, at
     /// most 80 characters; another throws as it is set.</summary>
     public string? Producer { get; init => field = ExportTolerances.CheckedProducer(value, nameof(Producer)); } = ExportTolerances.Producer;
 }
@@ -182,7 +182,7 @@ public static class Exporters3D
         options ??= StepExportOptions.Default;
         var writeOptions = new StepWriteOptions
         {
-            // The model is in millimetres, converted to the unit asked for (decision 4704)
+            // The model is in millimetres, converted to the unit asked for (decision 2707)
             Unit = LengthUnit.Millimetre,
             FileUnit = ExchangeUnits.LengthUnit(options.Unit, "unit"),
             WritePcurves = options.WritePcurves,
@@ -206,7 +206,7 @@ public static class Exporters3D
 
     /// <summary>
     /// Writes a shape's or assembly's mesh as STL, binary or ASCII: every part meshed as drawn and placed last, its points
-    /// shared by topology, so a closed solid's file is closed (decision 4701). A mesh already made is written with
+    /// shared by topology, so a closed solid's file is closed (decision 2704). A mesh already made is written with
     /// <see cref="Stl.Write(global::Kerf.Meshing.TriangleMesh, Stream, StlWriteOptions?, CancellationToken)"/>.
     /// </summary>
     public static Result ExportStl(IShape toExport, Stream stream, StlExportOptions? options = null, CancellationToken cancellationToken = default)
@@ -271,7 +271,7 @@ public static class Exporters3D
         options ??= ThreeMfExportOptions.Default;
         var writeOptions = new ThreeMfWriteOptions
         {
-            // The model is in millimetres, converted to the unit asked for (decision 4704)
+            // The model is in millimetres, converted to the unit asked for (decision 2707)
             Unit = LengthUnit.Millimetre,
             FileUnit = ExchangeUnits.LengthUnit(options.Unit, "unit"),
             Tolerance = options.Tolerance,
@@ -441,7 +441,7 @@ public static class Exporters3D
         return written;
     }
 
-    // The tree the mesh writers take (they mesh each part to the options' tolerance, a distance: decision 4702): the
+    // The tree the mesh writers take (they mesh each part to the options' tolerance, a distance: decision 2705): the
     // tree STEP is written from
     private static ModelNode MeshTree(IShape shape) => StepTree(shape);
 

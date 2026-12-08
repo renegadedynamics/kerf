@@ -52,7 +52,7 @@ internal class ExternFile : Transient
     public Label GetLabel() => _label;
 
     /// <summary>
-    /// Kerf (lane U2, decision 5705): why the file read gave its part no shape (a file that isn't STEP, or gives no
+    /// Kerf (lane U2, decision 2960): why the file read gave its part no shape (a file that isn't STEP, or gives no
     /// shape), for the read to say; null where it gave one, or wasn't opened.
     /// </summary>
     internal string? Why { get; set; }

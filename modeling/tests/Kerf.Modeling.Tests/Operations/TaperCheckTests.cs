@@ -85,7 +85,7 @@ public class TaperCheckTests
     {
         // Request 32's third example: the upper half of a disc of radius 10, widening 60° over 5.5, keeps its shape, but
         // its draft is wrong, and its loft held 2752.842 where the sides carried straight on hold 2781.636, 1% short (K3c
-        // refused it, 0.43 mm off). Its sides ruled are the arc's cone and the line's plane (decision 3208): clean, and the
+        // refused it, 0.43 mm off). Its sides ruled are the arc's cone and the line's plane (decision 2927): clean, and the
         // taper's volume
         var result = Tapered(TaperProfiles.HalfDisc(), 5.5, -60);
         Assert.Equal(HalfDiscTaper(5.5, 60), Clean(result).Volume, 6);
@@ -122,7 +122,7 @@ public class TaperCheckTests
         // (10, 0), tapered atan(0.0001) over 1. Under K3c the P's loft (0.41 mm off) was refused and the a's loft failed
         // after it; under K3d the P's hole was ruled right and the a's, which the kernel offsets at the far end but not
         // along the length, failed as taper-not-offset. Its outline is now followed exactly with no kernel offset
-        // (decision 3217), so every wire is ruled and the plate is built clean
+        // (decision 2937), so every wire is ruled and the plate is built clean
         var (p, a) = (TaperProfiles.Letters("P")[0].OuterWire(), TaperProfiles.Letters("a")[0].InnerWires()[0]);
         var (pc, ac) = (p.Center(), a.Center());
         var plate = Face.MakeRect(40, 20).MakeHoles([p.Moved(new Location(new Point3D(-10 - pc.X, -pc.Y, 0))),
@@ -271,8 +271,8 @@ public class TaperCheckTests
     {
         // The review's: a plate 40 × 20 with the D's hole at (−10, 0) and the a's at (10, 0), tapered atan(0.013) over 1.
         // The D's loft was wrong and the a's then failed, and the failure gave the D hole's figures as if the profile's
-        // (decision 3207); later the D's loft was measured and the a's failed as itself. With every wire's outline followed
-        // exactly and ruled (decisions 3216, 3217), it is built clean
+        // (decision 2935); later the D's loft was measured and the a's failed as itself. With every wire's outline followed
+        // exactly and ruled (decisions 2936, 2937), it is built clean
         var (d, a) = (TaperProfiles.Letters("D")[0].InnerWires()[0], TaperProfiles.Letters("a")[0].InnerWires()[0]);
         var (dc, ac) = (d.Center(), a.Center());
         var plate = Face.MakeRect(40, 20).MakeHoles([d.Moved(new Location(new Point3D(-10 - dc.X, -dc.Y, 0))),
@@ -286,7 +286,7 @@ public class TaperCheckTests
     {
         // Request 31(a): the letter A tapered 1° over 1 threw "could not be built. The taper may collapse the profile",
         // which wasn't why: its hole's offset fails at every distance, so K3 refused it as taper-not-offset, saying so. Its
-        // outline is now followed exactly with no kernel offset and its sides ruled (decisions 3216, 3217), so it is built,
+        // outline is now followed exactly with no kernel offset and its sides ruled (decisions 2936, 2937), so it is built,
         // clean, and nothing of the kernel's offset is said
         var result = Tapered(TaperProfiles.Letters("A")[0], 1, 1);
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -301,7 +301,7 @@ public class TaperCheckTests
         // the neck's corners open, so its two arcs are carried on round their circles to meet; drawn in by d they are
         // circles of radius 3 − d, which stop meeting when 2(3 − d) < 5, at d = 0.5, as far along. Kerf threw "may
         // collapse" (the kernel's offset of the outline leaves nothing at any distance); the outline is now worked out by
-        // hand, and the corner said to part (decision 3216), not the shape to change: the true inward offset, rounding the
+        // hand, and the corner said to part (decision 2936), not the shape to change: the true inward offset, rounding the
         // neck, would go on until the neck's width is gone, at d = 1.658
         var error = Failed(Tapered(TaperProfiles.Peanut(), 1.5, 45), ModelingDiagnostics.TaperCornerUnmet);
         Assert.Equal(0.5, Bound(error), 6);
@@ -379,7 +379,7 @@ public class TaperCheckTests
     public void Arcs_meeting_corners_are_worked_out_by_hand_and_built_as_before()
     {
         // A D-shaft's flat meets its arc at corners, an L's inner corner is rounded (a concave arc), a plate has a D-shaped
-        // hole: each was right on 17855d1ac, and its figure is the outline's own, with no kernel offset (decision 3204)
+        // hole: each was right on 17855d1ac, and its figure is the outline's own, with no kernel offset (decision 2788)
         Assert.Equal(126.45363961458607, Tapered(TaperProfiles.DShaft(), 10, 5).Value.Volume, 8);
         Assert.Equal(53.43973032958844, Tapered(TaperProfiles.DShaft(), 3, 2).Value.Volume, 8);
         Assert.Equal(214.1422116408937, Tapered(TaperProfiles.RoundedL(), 5, 5).Value.Volume, 8);

@@ -8,7 +8,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 12701: a box query returns a box. A face whose surface can't be evaluated where its box would be searched (an
+/// Decision 2977: a box query returns a box. A face whose surface can't be evaluated where its box would be searched (an
 /// offset of a turned line across its axis, whose normal isn't defined at the apex) is held by its loose box, decided before
 /// any search, and said: <c>measurement.box-fallback</c> on the checked box; a face beside it keeps its own box.
 /// </summary>
@@ -158,7 +158,7 @@ public class BoxFallbackTests
         }
     }
 
-    // The review's case (decision 12701): a hundred faces, one of which has no finite box that is proved. That face's box is
+    // The review's case (decision 2977): a hundred faces, one of which has no finite box that is proved. That face's box is
     // the whole space, said, so the shape's box is too: it holds every face, coarser, never short of one, and the warning
     // names the one face
     [Fact]

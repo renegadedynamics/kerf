@@ -38,7 +38,7 @@ internal sealed class BrepBuilder : Builder
     }
 
     // Kerf: an edge holds a handful of curves, and thousands only in hostile data, where one walk of them could take
-    // seconds: every 4,096 curves walked, the cancellation in force is heard (decision 5103), which no ordinary edge reaches
+    // seconds: every 4,096 curves walked, the cancellation in force is heard (decision 2696), which no ordinary edge reaches
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private static void HearCancel(ref int walked)
     {

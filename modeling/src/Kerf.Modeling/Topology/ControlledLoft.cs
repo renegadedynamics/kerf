@@ -5,7 +5,7 @@ using Kerf.Measurement;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The controlled loft (decisions 11201 to 11207): a loft whose sections' points are joined as asked (connectors and seams),
+/// The controlled loft (decisions 2711 to 2717): a loft whose sections' points are joined as asked (connectors and seams),
 /// paired between them by arc length or parameter, and whose ends leave free, square to their sections, or tangent to
 /// faces, each with a weight. Beside <see cref="Operations.Loft(IEnumerable{IShape}, bool, bool)"/>, which stays the default.
 /// </summary>
@@ -395,7 +395,7 @@ internal static partial class ControlledLoft
     private const int PairingSamples = 64;
 
     /// <summary>
-    /// How far the pairing within each face strays from the rule (decision 11202, as amended): at each ruling across the
+    /// How far the pairing within each face strays from the rule (decision 2712, as amended): at each ruling across the
     /// face (the same u on every section), the fraction of the face's width each section's point lies along its part, by
     /// arc length or parameter as asked; the departure is the largest difference between consecutive sections' fractions
     /// (the last and the first for a ring), at 65 rulings and refined about the largest. Lines are exact, and a pair of

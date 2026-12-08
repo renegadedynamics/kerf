@@ -6,7 +6,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// GeomLib.ExtendSurfStraight (decision 5301, the owner's decision 9): past the bound, every iso across it goes on along its
+/// GeomLib.ExtendSurfStraight (decision 2893, the owner's decision 9): past the bound, every iso across it goes on along its
 /// tangent line there; inside, the surface is unchanged; the join is C1; the caller's surface is never changed.
 /// </summary>
 public class GeomLibStraightTests
@@ -164,7 +164,7 @@ public class GeomLibStraightTests
         }
     }
 
-    // Decision 5306: the offset of an extrusion of a degree-2 B-spline with a C1 knot (its speed jumps there, and an approximation
+    // Decision 2898: the offset of an extrusion of a degree-2 B-spline with a C1 knot (its speed jumps there, and an approximation
     // of the offset surface was 3.4e-3 out in a volume, unsaid) is carried on as the offset of its basis carried on: exact
     // inside, on the tangent lines past the bound
     [Theory]
@@ -193,7 +193,7 @@ public class GeomLibStraightTests
         Assert.True(anInside < 1e-10, $"inside, off the offset by {anInside}");
     }
 
-    // Decision 5306: a quarter of a sphere is made a B-spline over its own parameters (cos u and sin u to 1e-12, its meridian
+    // Decision 2898: a quarter of a sphere is made a B-spline over its own parameters (cos u and sin u to 1e-12, its meridian
     // circle so too) before it is carried on straight: inside, the sphere to a few 1e-9, where an approximation within the
     // confusion tolerance was taken before
     [Fact]

@@ -489,7 +489,7 @@ public static class Tangents2D
     {
         try
         {
-            // Kerf (decision 11306): watched for approximations kept past their tolerance, as every public boundary is
+            // Kerf (decision 2797): watched for approximations kept past their tolerance, as every public boundary is
             return InexactFits.Watched(run);
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))

@@ -5,7 +5,7 @@ using Kerf.Topology;
 namespace Kerf.Engine.Meshing;
 
 /// <summary>
-/// Kerf: a face the mesher didn't mesh, a step of it said so or not (decision 5201).
+/// Kerf: a face the mesher didn't mesh, a step of it said so or not (decision 2742).
 /// </summary>
 /// <param name="Index">The face's index in the shape's distinct faces (<see cref="MeshExtraction.Faces"/>).</param>
 /// <param name="Face">The face.</param>

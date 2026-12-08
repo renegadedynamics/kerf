@@ -1,4 +1,4 @@
-// Kerf: an evaluated grid checked before it is read (not a port of an OCCT file; decisions 12701 and 5053).
+// Kerf: an evaluated grid checked before it is read (not a port of an OCCT file; decisions 2977 and 2681).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Foundation;
@@ -10,7 +10,7 @@ namespace Kerf.Engine.Geometry.Evaluation.Grid;
 /// A grid of points as an evaluator gave it, or an undefined value where it couldn't be evaluated. A grid evaluator returns
 /// an empty grid where a point can't be evaluated (OCCT's contract: an offset whose normal isn't defined there), which OCCT's
 /// readers read as no points, so leaving a face out of its box or searching default samples without a word, or indexed past
-/// (decision 12701, for the box and the projection of a point; decision 5053, for the rest). Thrown, it is the undefined
+/// (decision 2977, for the box and the projection of a point; decision 2681, for the rest). Thrown, it is the undefined
 /// value the reader's callers refuse, as a point that can't be evaluated is; an empty grid is never read as data.
 /// </summary>
 internal static class GridEvaluated

@@ -96,7 +96,7 @@ public static partial class EdgeExtensions
                 var own = self.Length;
                 value = (forward ? position : own - position) / own;
             }
-            // A point by length the kernel can't give (measurement.length-past-end, decision 5411) is a failure that says so
+            // A point by length the kernel can't give (measurement.length-past-end, decision 2988) is a failure that says so
             return (curve, Failures.Doing(() => "the position along the edge", () => curve.ParameterAtLength(length * value, curve.Range.Min)), forward);
         }
 
@@ -213,7 +213,7 @@ public static partial class EdgeExtensions
                 self.TryGetCurve(out var curve, out _);
                 var range = new Interval(Math.Min(paramStart, paramEnd), Math.Max(paramStart, paramEnd));
                 // A piece of a periodic curve spanning less of its parameter than the kernel resolves, the same
-                // position twice included, would be the whole curve: refused, saying how short (decision 12001). The
+                // position twice included, would be the whole curve: refused, saying how short (decision 2859). The
                 // kernel refuses the short ones too, but takes an empty range for the whole curve, as OCCT does
                 if (curve!.IsPeriodic && range.Max - range.Min < Tolerances.Parametric)
                     throw Failures.Expected(ShapeFactory.PieceTooShort, string.Create(System.Globalization.CultureInfo.InvariantCulture,
@@ -231,7 +231,7 @@ public static partial class EdgeExtensions
         /// A new edge of a given length starting at a position (a normalised parameter or a point on the edge), along the
         /// edge as it is oriented (back towards its start for a negative length). The piece must lie on the edge: a length
         /// past what the edge has beyond <paramref name="start"/> is refused (<c>measurement.length-past-end</c>), as is
-        /// one past the whole edge, which a closed periodic edge may otherwise wrap round to (decision 6009).
+        /// one past the whole edge, which a closed periodic edge may otherwise wrap round to (decision 2970).
         /// </summary>
         public Edge TrimToLength(CurvePosition start, double length)
         {
@@ -240,7 +240,7 @@ public static partial class EdgeExtensions
             var startU = start.ToParam(self);
             // A length past the edge's end gave the whole rest of a spline, shorter than asked, without a word (the
             // kernel's search is held at a spline's end, which Kerf.Modeling's full round reads as the end, so the
-            // refusal is here and not in the kernel), and ran a line or an arc on past the edge (decisions 5410, 6009)
+            // refusal is here and not in the kernel), and ran a line or an arc on past the edge (decisions 2987, 2970)
             double edgeLength = self.Length;
             bool wraps = self.IsClosed && self.TryGetCurve(out var own, out _) && own!.IsPeriodic;
             double available = wraps ? edgeLength : edgeLength * (length >= 0 ? 1 - startU : startU);

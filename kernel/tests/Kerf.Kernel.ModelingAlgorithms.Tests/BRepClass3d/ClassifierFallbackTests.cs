@@ -11,7 +11,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepClass3d;
 
 /// <summary>
-/// The classifier's fallback (decision 11307), where every line the explorer offered failed: lines in 8 fixed and 32
+/// The classifier's fallback (decision 2796), where every line the explorer offered failed: lines in 8 fixed and 32
 /// spiral directions, one clean line deciding on a solid of analytic faces and three that agree on any other, each line's
 /// crossings entering and leaving in turn; then the winding number of a mesh kept within a quarter of the point's proved
 /// distance, judged before it is made against its budget; then undecided. Never a wrong side: the review's solids and

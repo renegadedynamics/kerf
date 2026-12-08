@@ -31,7 +31,7 @@ internal static class BndLib
     // The anonymous-namespace template Compute<PointType, BndBoxType>, ported per instantiation (2D and 3D).
 
     /// <summary>
-    /// Kerf (decision 12601): brings an angular range [u1, u2] (either order) more than a turn from zero to within half a
+    /// Kerf (decision 2950): brings an angular range [u1, u2] (either order) more than a turn from zero to within half a
     /// turn of it, exactly (an IEEE remainder by the double 2π, the span kept), and widens it by the error that may make,
     /// so a box of the range so moved holds the arc at its true angles. The double 2π is 2.4e-16 short of 2π, so moving
     /// by k turns drifts by k times that; and an angle as large as the range's own is no place to find where an extreme
@@ -140,14 +140,14 @@ internal static class BndLib
     }
 
     // Internal, not private, so the oracle tests can bound a torus as OCCT 8.0.1 does when they give native an argument
-    // its box sets (OcctBoxes, decision 12601)
+    // its box sets (OcctBoxes, decision 2950)
     internal static void Compute(double p1, double p2, double ra, double rb,
                                  in Point3D xd, in Point3D yd, in Point3D o, ref Box b)
     {
         new ArcSweep(p1, p2).Add(ra, rb, xd, yd, o, ref b);
     }
 
-    // Compute's arc split in two (Kerf, decision 12601): its range's angles and their sines and cosines, found once, then
+    // Compute's arc split in two (Kerf, decision 2950): its range's angles and their sines and cosines, found once, then
     // the points for each radius, so a torus's corners swept over one range of u share the trigonometry. The arithmetic
     // is Compute's, operation for operation, so a circle's box is OCCT's to the bit
     private readonly struct ArcSweep
@@ -1292,7 +1292,7 @@ internal static class BndLib
         CoordinateSystem pos = cone.Position;
         double r = cone.RefRadius;
         double sang = cone.SemiAngle;
-        // Kerf (decision 12601): an end circle of any radius is boxed as its arc; OCCT took a circle within Confusion of
+        // Kerf (decision 2950): an end circle of any radius is boxed as its arc; OCCT took a circle within Confusion of
         // the apex for its centre, short of the cone by up to that radius (8.9e-8 seen)
         Circle3D c = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(pos, r, sang, vMin);
         if (c.Radius > 0.0)
@@ -1480,7 +1480,7 @@ internal static class BndLib
     public static void Add(in Sphere3D s, double uMin, double uMax, double vMin, double vMax, double tol, ref Box b)
     {
         ReduceForTurns(ref uMin, ref uMax);
-        // Kerf (decision 12601): a patch past a pole is the patches of the sphere it covers
+        // Kerf (decision 2950): a patch past a pole is the patches of the sphere it covers
         Span<double> u = stackalloc double[SpherePieces], v1 = stackalloc double[SpherePieces], v2 = stackalloc double[SpherePieces];
         int n = SpherePatches(vMin, vMax, u, v1, v2);
         if (n == 0)
@@ -1504,9 +1504,9 @@ internal static class BndLib
     /// more than a half turn, or isn't a number: the whole sphere then holds it.
     /// </summary>
     /// <remarks>
-    /// Kerf (decision 12601): OCCT reads the patch as given, so past a pole its parallel there (whose radius r·cos v is
+    /// Kerf (decision 2950): OCCT reads the patch as given, so past a pole its parallel there (whose radius r·cos v is
     /// negative, which ElSLib turns into the circle reversed, not reflected) is the wrong arc and an extreme reached on
-    /// the far side is never tested: 0.15 short at radius 5. Decision 12505 bounded such a face by the whole sphere; this
+    /// the far side is never tested: 0.15 short at radius 5. Decision 2747 bounded such a face by the whole sphere; this
     /// rule, here for every caller, bounds it by the sphere it covers.
     /// </remarks>
     internal static int SpherePatches(double vMin, double vMax, Span<double> uShift, Span<double> v1, Span<double> v2)
@@ -1553,7 +1553,7 @@ internal static class BndLib
 
     /// <summary>
     /// Adds the patch [UMin, UMax] x [VMin, VMax] of the torus S to B, then enlarges B by Tol. UMax - UMin can be
-    /// in [0, 2*pi]. Kerf (decision 12601): the tube's arc over [VMin, VMax] is enclosed by a polygon circumscribed about
+    /// in [0, 2*pi]. Kerf (decision 2950): the tube's arc over [VMin, VMax] is enclosed by a polygon circumscribed about
     /// it (<see cref="MeridianPolygon"/>), and each of its corners swept over [UMin, UMax] is a circle, boxed as
     /// <see cref="Compute(double, double, double, double, in Point3D, in Point3D, in Point3D, ref Box)"/> boxes an arc.
     /// </summary>

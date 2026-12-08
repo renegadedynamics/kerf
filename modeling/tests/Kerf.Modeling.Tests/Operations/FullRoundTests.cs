@@ -7,7 +7,7 @@ using Kerf.Modeling;
 using Kerf.Modeling.Tests.Examples.Build123d;
 
 /// <summary>
-/// FullRound's circle against closed-form references (decision 11701): it touches the edge and both neighbours exactly,
+/// FullRound's circle against closed-form references (decision 2749): it touches the edge and both neighbours exactly,
 /// from inside the face, or the round is refused. Each reference is worked out here from the face's corners alone.
 /// </summary>
 public class FullRoundTests(ITestOutputHelper output)
@@ -571,7 +571,7 @@ public class FullRoundTests(ITestOutputHelper output)
         Assert.Equal(50 + 25 * Math.PI / 2 + 100, rounded.Area, 1e-9);
     }
 
-    // The rule near a neighbour's far end, one distance in space for every kind of side (decision 11701, rounds 2 to 4):
+    // The rule near a neighbour's far end, one distance in space for every kind of side (decision 2749, rounds 2 to 4):
     // the top of a face rounded, its sides touched at or near their far (bottom) ends, the bottom δ past the touch
     // (δ < 0) or short of it (δ > 0). Within 1e-6 the arc takes the vertices (2 edges); short of the touch by more,
     // refused as beyond the end; past it by more, the sides cut back to stubs (4 edges), or, where the kernel can't make a
@@ -694,7 +694,7 @@ public class FullRoundTests(ITestOutputHelper output)
             }, 5 * s, offsets);
         }
     }
-    // The limit on a piece left beyond the round is the kernel's own (decision 12001), not a margin of FullRound's: on
+    // The limit on a piece left beyond the round is the kernel's own (decision 2859), not a margin of FullRound's: on
     // circular sides of radius 1e3, 1e5 and 1e6 (the face 10 wide, upright where the circle touches them), pieces spanning
     // just over 1e-9 of the sides' parameter, and up to the old limit of 2e-9, are built into the whole round, not only
     // on their own; one spanning less is refused as too short. At 1e3 the stub of 1.1e-6 was refused, which could be built

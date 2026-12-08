@@ -10,7 +10,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.PublicApi;
 
 /// <summary>
 /// Every public operation of the kernel runs its approximations inside a scope that watches for one kept past its
-/// tolerance (<c>InexactFits.Watched</c>, decision 11306), checked at run time (the review of f476fc251, which found the
+/// tolerance (<c>InexactFits.Watched</c>, decision 2797), checked at run time (the review of f476fc251, which found the
 /// first check, a reading of the sources for the boundaries' shape, would miss one written another way): under the
 /// tests' hook every fit proved and every report made outside a scope is noted, and a sweep calls every public static
 /// method and extension member that returns a result, on simple shapes, with arguments it can make (a box, a filleted

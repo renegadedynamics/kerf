@@ -463,7 +463,7 @@ internal static partial class AlgoTools
         //
         // evaluate the length of the smallest edge, so that not to return too large distance
         double len1 = MapEdgeLength(eData1.Edge, mapEdgeLen);
-        // Kerf: upstream's 3f3d32d9f3 (decision 5603): 8.0.1 took the first edge's length again, so where a long edge came
+        // Kerf: upstream's 3f3d32d9f3 (decision 2953): 8.0.1 took the first edge's length again, so where a long edge came
         // first a crossing of the wire up to 0.3 of the long edge from the vertex grew the vertex over it, hiding it
         double len2 = MapEdgeLength(eData2.Edge, mapEdgeLen);
         const double maxEdgePartCoveredByVertex = 0.3;

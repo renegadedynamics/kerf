@@ -9,7 +9,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepOffset;
 
 /// <summary>
 /// <c>offset.faces-meet</c>'s place among what the kernel reported, and its search's obedience to cancellation (Swarf's request
-/// 14, the review of decision 31405).
+/// 14, the review of decision 2908).
 /// </summary>
 public class FacesMeetTests
 {

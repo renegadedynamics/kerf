@@ -609,7 +609,7 @@ public class ShapeAnalysisOracleTests(ITestOutputHelper output) : IDisposable
             string aWhat = $"{theCase}, Singularity({num})";
             theOracle.Same(aNOk, aPOk, aWhat);
             // in a known item the figures are compared (with its snapshot) where the port finds a singularity: past its
-            // divergence native's answer is a stand-in, which mustn't decide what is pinned (decision 5006)
+            // divergence native's answer is a stand-in, which mustn't decide what is pinned (decision 2994)
             if (Tape.IsPortOnly ? aPOk : aNOk)
             {
                 theOracle.Same(aNPreci, aPPreci, aWhat + " preci");
@@ -767,7 +767,7 @@ public class ShapeAnalysisOracleTests(ITestOutputHelper output) : IDisposable
     public void ShapeAnalysis_Surface_on_native_shapes_as_native_OCCT()
     {
         var anOracle = new Oracle(output, 42014);
-        // Known items (decision 5006): each runs its whole body in port-only mode, every comparison it makes of the port's
+        // Known items (decision 2994): each runs its whole body in port-only mode, every comparison it makes of the port's
         // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
         // where the recording's item ends; the items after it are compared as before
         Tape.KnownItem("shape 9 face 1", new Tape.TapePoint(8586, 229187, 809121842, 3551, 3371), KnownCauses.LooseBoxes);

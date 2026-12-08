@@ -6,7 +6,7 @@ namespace Kerf.Modeling;
 /// <summary>
 /// The check of a shell the kernel's 3D offset made (a hollow, or an offset with openings): one solid in is one solid out,
 /// and points across each face it made lie at the thickness from the input's surface, by Kerf's proved distances
-/// (decision 3225). A failure is a proof that the shell is wrong; a pass proves nothing beyond the points measured.
+/// (decision 2922). A failure is a proof that the shell is wrong; a pass proves nothing beyond the points measured.
 /// </summary>
 /// <remarks>
 /// <para>

@@ -5,7 +5,7 @@ using Kerf.Geometry;
 namespace Kerf.Engine.Geometry.Bounds.Computation;
 
 /// <summary>
-/// A spline continued past its knots, for the boxes (decision 12501): a non-periodic direction's range that reaches past the
+/// A spline continued past its knots, for the boxes (decision 2683): a non-periodic direction's range that reaches past the
 /// knots is taken as it is, and the part past them is the end span's polynomial continued, which is what evaluating the
 /// spline there gives. Its Bézier poles over [range end, knot] are the span's blossom at those arguments, combinations of
 /// the span's own poles; the hull of them holds the continuation wherever its weights are positive.
@@ -98,14 +98,14 @@ internal static class KnotContinuation
 
     /// <summary>
     /// How many units in the last place of the range's size an overhang may be and still be the parameter's own rounding
-    /// (decision 12503). A BREP or STEP file writes a range's ends with 15 to 17 significant digits: at 17 a written knot
+    /// (decision 2685). A BREP or STEP file writes a range's ends with 15 to 17 significant digits: at 17 a written knot
     /// reads back to the bit, at 15 it is within half a unit of its fifteenth digit, 5e-15 of its size, which is at most 45
     /// units in the last place (one is at least 1.1e-16 of the size). 64 is the power of two above that.
     /// </summary>
     public const int RoundingUlps = 64;
 
     /// <summary>
-    /// Whether a loose box may take an overhang past a knot as on the knot, bit for bit as OCCT does (decision 12503): only
+    /// Whether a loose box may take an overhang past a knot as on the knot, bit for bit as OCCT does (decision 2685): only
     /// where both are proved. (a) The overhang is within the parameter's own rounding, <see cref="RoundingUlps"/> units in
     /// the last place of the larger of the knot and the range's far end: a range written to a file and read back, not a
     /// face that reaches past its knots. (b) The sliver can't reach outside what the box's growth already covers: every
@@ -160,7 +160,7 @@ internal static class KnotContinuation
 
     /// <summary>
     /// A 2D curve's range with each end that passes a non-periodic B-spline's or Bézier's knots by no more than condition
-    /// (a)'s rounding moved onto the knot; the range as it is otherwise (decision 12503).
+    /// (a)'s rounding moved onto the knot; the range as it is otherwise (decision 2685).
     /// </summary>
     public static (double T1, double T2) RoundedOntoKnots(Curve2D curve, double t1, double t2)
     {
@@ -178,7 +178,7 @@ internal static class KnotContinuation
 
     /// <summary>
     /// Whether a 2D curve's loose box grown by nothing (a pcurve's, as UVBounds reads them) may take an overhang past a knot
-    /// as on the knot, as OCCT does (decision 12504): (a), the overhang within the rounding of the curve's parameter, and
+    /// as on the knot, as OCCT does (decision 2686): (a), the overhang within the rounding of the curve's parameter, and
     /// (b) in UV, every pole of the sliver's continuation within <see cref="RoundingUlps"/> units in the last place of the
     /// box's own size (the largest of its coordinates' magnitudes) of the box of the part inside the knots. (a) alone isn't
     /// enough: it bounds the overhang in the curve's parameter, and a curve whose parameter is large beside its UV extent

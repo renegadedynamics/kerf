@@ -37,14 +37,14 @@ internal class Properties
     protected Matrix3x3 _inertia;
 
     /// <summary>
-    /// Kerf (decision 5403): how far the mass may be from the truth, as the integrations that confirmed it said: the sum, over
+    /// Kerf (decision 2980): how far the mass may be from the truth, as the integrations that confirmed it said: the sum, over
     /// what was added, of each face's difference from the integration ten times finer that confirmed it. Zero where nothing
     /// was confirmed (closed forms, meshes, elementary faces and OCCT's fixed points).
     /// </summary>
     internal double Doubt;
 
     /// <summary>
-    /// Kerf (decision 5403): the sum of the sizes of the parts added (each face's mass, whatever its sign), against which a
+    /// Kerf (decision 2980): the sum of the sizes of the parts added (each face's mass, whatever its sign), against which a
     /// whole that comes to nought is nought: faces' volumes about a point cancel.
     /// </summary>
     internal double Parts;

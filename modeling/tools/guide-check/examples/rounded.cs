@@ -34,8 +34,8 @@ Result<SketchSolution> solved = rounded.Solve();
 if (!solved.TryGetValue(out var solution)) { Console.WriteLine(solved.Error); return; }
 var tr = (SketchArc)solution.Entity("tr");
 Console.WriteLine($"1 tr centre ({tr.Center.X:F6}, {tr.Center.Y:F6}), radius {tr.Radius:F6}, sweep {tr.SweepAngle:F6} (guide: 55, 35; 5; 90)");
-Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge));
+Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge)).Value;
 Console.WriteLine($"2 face {face.Area:F3} (guide: 2378.540, 2400 - (4 - pi) 25)");
 Console.WriteLine($"3 compare build123d's RectangleRounded: {new RectangleRounded(60, 40, 5).Area:F3}");
 SketchSolution rounder = solution.Sketch.WithValue("corner", 10).Solve().Value;
-Console.WriteLine($"4 corner 10: face {MakeFace(rounder.Edges().Select(e => (Shape)e.Edge)).Area:F3} (guide: 2314.159, 2400 - (4 - pi) 100)");
+Console.WriteLine($"4 corner 10: face {MakeFace(rounder.Edges().Select(e => (Shape)e.Edge)).Value.Area:F3} (guide: 2314.159, 2400 - (4 - pi) 100)");

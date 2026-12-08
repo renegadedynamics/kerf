@@ -54,7 +54,7 @@ internal sealed class CompatibleWires
     // Kerf: OCCT recurses, and a cycle in <theEdgeNewEdges> (8.0.1 made one closing a loft whose last section is its
     // first, #1783) recursed for ever: a stack overflow, which kills the process. Walked here with a stack of its own, in
     // OCCT's order (depth first, each edge's new edges in turn), and an edge met again on its own path is a cycle: false,
-    // and the caller fails the matching loudly, where OCCT overflowed (decision 5601).
+    // and the caller fails the matching loudly, where OCCT overflowed (decision 2951).
     private static bool AddNewEdge(in Shape edge,
                                    Dictionary<Shape, NCollection_Sequence<Shape>> edgeNewEdges,
                                    NCollection_List<Shape> listNewEdges)
@@ -560,7 +560,7 @@ internal sealed class CompatibleWires
                 Edge e = ShapeCasts.Edge(localShape);
                 //      TopoDS_Edge E = TopoDS::Edge(DSS.SupportOnShape2(isol));
                 // Kerf: upstream's f24a3e5ecc (#1783): the edge is bound to its pieces only once it is cut, and not at all
-                // where the caller passes no map (decision 5601)
+                // where the caller passes no map (decision 2951)
                 DSS.ParOnEdgeS2(isol, out double param);
                 Tool.Range(e, out double first, out double last);
                 LibraryMakeWire mw = new();
@@ -1267,7 +1267,7 @@ internal sealed class CompatibleWires
                         double percent = _percent;
                         // Kerf: upstream's f24a3e5ecc (#1783): a last section that is the first is cut without
                         // recording it, as its edges are the first's, whose history the first section's cuts hold; the
-                        // last section is then the first, below (decision 5601)
+                        // last section is then the first, below (decision 2951)
                         newVertex = EdgeIntersectOnWire(pos.Value(i + 1),
                                                         pnew,
                                                         percent,
@@ -1452,7 +1452,7 @@ internal sealed class CompatibleWires
         {
             // Kerf: upstream's f24a3e5ecc (#1783): both end sections share the original edges and the first section's
             // history. 8.0.1 bound each edge of the last section to the first's edge in its place here, which made a
-            // cycle in <EdgeNewEdges> where the two had been cut alike, and AddNewEdge recursed for ever (decision 5601).
+            // cycle in <EdgeNewEdges> where the two had been cut alike, and AddNewEdge recursed for ever (decision 2951).
             _work[_work.Length()] = _work[1];
         }
 

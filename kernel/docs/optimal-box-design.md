@@ -2,7 +2,7 @@
 
 *Rev 3, 1 December 2026. Rev 3 follows the review of rev 2 (eef32c40a), which closed 10 of its 13 findings and
 added A to F below; the changes from rev 2 are listed at the end. Rev 2 followed the first review ("build after these changes to the
-design"); rev 1 was 1e9207d94. Branch `fix/optimal-box-proved`, off `integration/offline` at 3893948b3. It closes decisions 12403 and 12406
+design"); rev 1 was 1e9207d94. Branch `fix/optimal-box-proved`, off `integration/offline` at 3893948b3. It closes decisions 2848 and 2851
 (`decisions.d/seam-box.md`). No code yet. The probes are throwaway Python, not in the branch.*
 
 **In short.** A face's optimal box becomes the largest of two things, each bounded with proof:
@@ -19,7 +19,7 @@ is never short. The exceptions are stated in the contract in section 3.
 
 ## 1. Root causes, in the code
 
-**12403: the cut.** `Bounds.AddCurvedFaceOptimal` calls `AdjustFaceBox`, which calls `IsModifySize`
+**2848: the cut.** `Bounds.AddCurvedFaceOptimal` calls `AdjustFaceBox`, which calls `IsModifySize`
 (`ModelingAlgorithms/BRepBndLib/Bounds.cs`).
 
 A face that isn't a natural restriction starts from its surface's optimal box over its parameter rectangle. That
@@ -49,7 +49,7 @@ There are two lesser causes on the same path:
 - `CanUseEdges` faces take their edges' searched boxes. These are planes, cylinders, cones, extrusions, revolved lines,
   and ruled B-splines and Béziers.
 
-**12406: the search.** The code is `BezierSurfaceBounds.SurfaceBoxOptimal`, shared by `BSplineSurfaceBounds.BoxOptimal`.
+**2851: the search.** The code is `BezierSurfaceBounds.SurfaceBoxOptimal`, shared by `BSplineSurfaceBounds.BoxOptimal`.
 Curves use `SplineHelpers.CurveBoxOptimal`. The search does four things:
 
 1. It samples a uniform grid sized from the knot count (`SamplingHelpers.ComputeNbUSamples`). The grid isn't aligned to
@@ -79,10 +79,10 @@ midpoints. PSO also stops at local optima.
 - It returns `Outer`, `Inner`, and a flag for each side.
 
 **The geometry's own optimal boxes** call the core over a whole rectangle. These are the B-spline and Bézier surface and
-curve bounds (3D and 2D), and offsets of those. This layer closes 12406.
+curve bounds (3D and 2D), and offsets of those. This layer closes 2851.
 
 **`AddCurvedFaceOptimal`** calls a new `FaceBounds.Proved(face)`. `AdjustFaceBox`, `IsModifySize` and their `ExtSS` go.
-ProvedBoxes, the offset size check of decision 12101, is rebuilt on the same core:
+ProvedBoxes, the offset size check of decision 2826, is rebuilt on the same core:
 
 - It refuses on `Inner`, which is made of real points, and passes on `Outer`.
 - Today it reads a sampled optimal box as if it were real points.
@@ -432,7 +432,7 @@ built.
 
 ## 5. What changes for callers
 
-**Public API, as decided by review per decision 10602:**
+**Public API, as decided by review per decision 2736:**
 
 - A new `Result<BoundingBox>` measurement, `TightBoundingBox()`, carries `measurement.box-unproven`.
 - `BoundingBox(optimal: true)` returns `Outer` silently, for the mesher and other internal callers.
@@ -554,7 +554,7 @@ Baselines tolerate fused multiply-add differences in the last bits.
 These are the defaults, to be put to the owner.
 
 1. **Grow by Confusion**, as OCCT does. Yes.
-2. **The flag's form follows decision 10602:** `TightBoundingBox()` returns a `Result<BoundingBox>` carrying
+2. **The flag's form follows decision 2736:** `TightBoundingBox()` returns a `Result<BoundingBox>` carrying
    `measurement.box-unproven`; `BoundingBox(optimal: true)` returns `Outer` silently; `Bounds()` uses the Result.
 3. **Rounding `MeshTolerances.For` to 3 significant figures** is a separate change, landed first. It isn't part of K-40b.
 4. **OCCT's edge-tolerance meaning is accepted** near edges, and documented in the contract.
@@ -620,8 +620,8 @@ Each pull request lists what moved.
    - the cache;
    - `TightBoundingBox()` and the warning;
    - the doc comments' contract;
-   - the known gap of 12403 closed.
-3. **The surfaces' and curves' own optimal boxes** (12406), and the edges on `CanUseEdges` faces moved to proved curve
+   - the known gap of 2848 closed.
+3. **The surfaces' and curves' own optimal boxes** (2851), and the edges on `CanUseEdges` faces moved to proved curve
    bounds. The must-pass cases are `SeamBoxKnownGaps.OptimalSearches`' 7 real ones. PR 1's reconstruction of the review's
    probe didn't reproduce the 1.78 shortfall, so it isn't a stand-in.
 

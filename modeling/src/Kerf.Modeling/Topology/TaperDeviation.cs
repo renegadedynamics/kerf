@@ -2,7 +2,7 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// How far a loft built for one wire of a taper strays from the taper's true sides, measured on its sides themselves
-/// (decision 3206): what decides whether the loft is the taper, as its volume can't (a loft's errors on either side of the
+/// (decision 2934): what decides whether the loft is the taper, as its volume can't (a loft's errors on either side of the
 /// true surface cancel in the volume, a dozen to one for Liberation Sans's c).
 /// </summary>
 /// <remarks>
@@ -34,7 +34,7 @@ internal sealed partial class TaperOutline
 
     /// <summary>
     /// How far <paramref name="loft"/>, built for wire <paramref name="i"/>, lies from the taper's sides; or, where it can't
-    /// be measured, null and why. With <paramref name="trimmed"/> (a wire's sides ruled, decision 3208), each side is
+    /// be measured, null and why. With <paramref name="trimmed"/> (a wire's sides ruled, decision 2927), each side is
     /// measured only where its face is at each height, between its trims there, as a ruled side's surface runs on past the
     /// corners its face is trimmed at: the trims are read from the face's own curves on its surface, so the clip needs
     /// nothing of how the sides were built. The distances themselves are measured as for a loft.
@@ -54,7 +54,7 @@ internal sealed partial class TaperOutline
         {
             profile = new Reference(_wires[i]);
             // Which way across each edge the taper moves it: towards the far end's exact offset, worked out on its own
-            // (decision 3217), else the kernel's
+            // (decision 2937), else the kernel's
             Reference? farEnd = null;
             try
             {
@@ -90,7 +90,7 @@ internal sealed partial class TaperOutline
             // worked out on its own (Section), else the kernel's offset there
             var made = _samples.Keys.Where(key => key.Wire == i && key.Sixteenths > 0 && key.Sixteenths < MostPieces).Select(key => key.Sixteenths);
             // (A wire followed exactly makes no kernel offsets, so it is measured at the quarters and the middle alone, as
-            // one whose corners all lie between lines always was; decision 3217)
+            // one whose corners all lie between lines always was; decision 2937)
             foreach (var k in made.Concat([4, 8, 12]).Distinct().Order())
             {
                 if (SectionAt(i, k / (double)MostPieces, k) is not { } section)

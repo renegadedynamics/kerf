@@ -178,7 +178,7 @@ public readonly struct Result<T>
 
     /// <summary>
     /// The same result with <paramref name="warning"/> among its diagnostics: where one of the same code is there already
-    /// (an operation run inside another warns of the same approximation as the outer does, decision 11306), the worse of
+    /// (an operation run inside another warns of the same approximation as the outer does, decision 2797), the worse of
     /// the two, by its <c>largest</c> over its <c>tolerance</c> (one without <c>largest</c>, unproved, the worst), kept in
     /// its place; nothing for a failure that carries nothing for the warning to be about.
     /// </summary>

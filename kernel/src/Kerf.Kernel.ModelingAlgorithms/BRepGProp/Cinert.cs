@@ -66,7 +66,7 @@ internal class Cinert : Properties
         NCollection_Array1<double> ti;
         if (_settled && c.Is3DCurve())
         {
-            // Kerf (decision 5401): every knot of the curve and its rational spans' grades; the adaptor's intervals of CN
+            // Kerf (decision 2978): every knot of the curve and its rational spans' grades; the adaptor's intervals of CN
             // are one interval on a quintic with simple knots, which it calls CN there, and a short span goes unseen
             double[] spans = IntegrationSpans.OfCurve(c.GeomCurve(), Min(lower, upper), Max(lower, upper));
             nbIntervals = spans.Length - 1;

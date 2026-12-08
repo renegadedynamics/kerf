@@ -9,11 +9,11 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// A mitred offset of a curved face is the straight mitre (decision 5301, the owner's decision 9 of 5 December 2026): each
+/// A mitred offset of a curved face is the straight mitre (decision 2893, the owner's decision 9 of 5 December 2026): each
 /// face is carried on along its tangent past its edge until it meets its neighbour's offset, as flat faces are mitred, where
 /// OCCT carried it on along its own curve. Each figure is the exact straight mitre (Pappus on the straight profile, or the
 /// section's area by hand), placed every way; where the straight mitre can't be built exactly, the offset is refused
-/// (<c>offset.mitre-not-straight</c>, decision 5303); a pole a hair off its axis is refused quickly (decision 5302).
+/// (<c>offset.mitre-not-straight</c>, decision 2895); a pole a hair off its axis is refused quickly (decision 2894).
 /// </summary>
 public class StraightMitreTests
 {
@@ -90,7 +90,7 @@ public class StraightMitreTests
         Exactly(Math.PI * Math.PI / 2 * 10 * 16 + 2 * Math.PI * 16, Solid.Torus(10, 3, new TorusOptions { Angle = Math.PI / 2 }).Value.Shape, place, 1, "torus quarter +1");
     }
 
-    // A tip-down cone mitred is the tip-up cone's offset turned over (decision 5305): both are the cone grown along its axis
+    // A tip-down cone mitred is the tip-up cone's offset turned over (decision 2897): both are the cone grown along its axis
     [Theory]
     [InlineData(1.0)]
     [InlineData(-1.0)]
@@ -288,7 +288,7 @@ public class StraightMitreTests
     }
 
     // Review 3's SHOULD 2: a sphere carried on past its edge towards its axis is its tangent cone, built exactly by the engine
-    // (decision 5303, since round 4; refused before): the domed button, Sphere(15) from 0 to 60 degrees, offset mitred. Exact:
+    // (decision 2895, since round 4; refused before): the domed button, Sphere(15) from 0 to 60 degrees, offset mitred. Exact:
     // the cylinder r R below z 0, the sphere r R to 60 degrees, then its tangent cone up to the offset top plane; by Pappus
     [Theory]
     [InlineData(1.0)]

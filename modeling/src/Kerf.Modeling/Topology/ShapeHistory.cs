@@ -222,7 +222,7 @@ public sealed class ModelHistory
     /// each is still there, or was rebuilt into something that is. For an operation that keeps what it was given in some
     /// form (a profile an extrusion or sweep stands on, a face a thickening keeps as one side, the walls a shell keeps), one
     /// the record calls removed, or only generated something, was rebuilt without being named, and the record would call
-    /// its rebuilt self new (decision 32710). A shape generated from it isn't it. With <paramref name="everyPiece"/>, each
+    /// its rebuilt self new (decision 2763). A shape generated from it isn't it. With <paramref name="everyPiece"/>, each
     /// piece in the result of those and of <paramref name="alsoPiecesOf"/> (a shell's openings) must be named too
     /// (<see cref="NamesEveryPieceOf(IEnumerable{Shape}, Shape)"/>).
     /// </summary>
@@ -246,7 +246,7 @@ public sealed class ModelHistory
     /// or in part, is named by this record: as that shape, or as rebuilt or generated from something given. A piece of what
     /// an operation was given that the record names nowhere would be called new, and its maker the operation, and
     /// <see cref="KeepsAllOf"/> doesn't see it when the record calls the whole removed (an edge between a shell's two
-    /// openings, cut where the walls meet it), or names only another of its pieces (decision 32712). Only what the record
+    /// openings, cut where the walls meet it), or names only another of its pieces (decision 2765). Only what the record
     /// names nowhere is measured, which is seldom anything: a shape it says was generated is taken at its word. Erring the
     /// other way, a new shape that merely lies on a given one drops the record, which is loud, not wrong.
     /// </summary>
@@ -361,7 +361,7 @@ public sealed class ModelHistory
 
     /// <summary>
     /// This record extended with what each of <paramref name="made"/> was made from, a sub-shape of another kind or of its own
-    /// (decision 32716). Rebuilt with the removals first: a merged record can name a sub-shape both removed and modified,
+    /// (decision 2759). Rebuilt with the removals first: a merged record can name a sub-shape both removed and modified,
     /// and a kernel history built from its entries in their own order would drop the modification.
     /// </summary>
     internal ModelHistory AddingGenerated(IReadOnlyList<(Shape From, Shape Made)> made)
@@ -377,7 +377,7 @@ public sealed class ModelHistory
     }
 
     /// <summary>
-    /// This record with the walls between a profile and its far copy named (decision 32716), for an operation that keeps
+    /// This record with the walls between a profile and its far copy named (decision 2759), for an operation that keeps
     /// each face it is given as one side and generates the other (a thickening): each edge's wall is the one face of the
     /// result bounded by both the edge, as kept, and the far edge it generated; each vertex's edge across, the one edge
     /// joining it, as kept, to the far vertex it generated. Found from what the record names and the result's topology, so
@@ -430,7 +430,7 @@ public sealed class ModelHistory
     /// <summary>
     /// This record with what it says each of <paramref name="sources"/> was modified into said as generated from it instead:
     /// for an operation whose result there lies wholly beside the source rather than being it trimmed (an outward shell's
-    /// rim round an opening, decision 32715). Rebuilt with the removals first, as <see cref="AddingGenerated"/> is.
+    /// rim round an opening, decision 2758). Rebuilt with the removals first, as <see cref="AddingGenerated"/> is.
     /// </summary>
     internal ModelHistory GeneratingInsteadOfModifying(IReadOnlyCollection<Shape> sources)
     {

@@ -6,7 +6,7 @@ namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
 /// A known fault of the offset surface's evaluation, pinned as it is today so the day it is mended this test says so
-/// (decision 12701, occt-issues.md). Where an offset's basis has a line of zero speed, its normal is read from higher
+/// (decision 2977, occt-issues.md). Where an offset's basis has a line of zero speed, its normal is read from higher
 /// derivatives (<c>OffsetSurfaceUtils</c> through <c>CSLib.Normal</c>), whose sign doesn't follow the side: an offset of an
 /// extrusion of an offset hyperbola that meets its vertex's centre of curvature (the vertex's radius of curvature is
 /// b²/a = 0.5, the curve offset 0.5 towards it) is a smooth sheet at x = 14.7 on both sides of u = 0, but at u = 1e-7 it is

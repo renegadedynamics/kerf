@@ -60,7 +60,7 @@ public static class OffsetVolumes
         }
         catch (Kerf.Engine.Foundation.UndecidedPointException e)
         {
-            // A point the check needs that the classifier couldn't decide: it can't vouch for the result (decision 9501)
+            // A point the check needs that the classifier couldn't decide: it can't vouch for the result (decision 2941)
             return e.Diagnostic;
         }
     }
@@ -179,7 +179,7 @@ public static class OffsetVolumes
 
     /// <summary>The error if <paramref name="result"/>, a thickening of <paramref name="input"/> (a face or shell), reaches
     /// further from it than <paramref name="reach"/>, or null: the size check of <see cref="Check"/>, which a face or shell,
-    /// having no volume to compare, gets alone, its reach worked out from its geometry (decision 6801).</summary>
+    /// having no volume to compare, gets alone, its reach worked out from its geometry (decision 2709).</summary>
     internal static Diagnostic? ThickeningReaches(Shape input, double reach, Shape result, string what)
     {
         BoundingBox inputBox = input.BoundingBox(), resultBox = result.BoundingBox();
@@ -198,7 +198,7 @@ public static class OffsetVolumes
         {
             // A loose box bounds a face by its surface's poles, which for a turned free-form face made a B-spline (its circles
             // three rational arcs, their poles a triangle about the circle) reach twice its radius out on one side: the tea
-            // cup's bowl shelled 3 inwards, right, was refused so (decision 12101). The result's box is refined where that is
+            // cup's bowl shelled 3 inwards, right, was refused so (decision 2826). The result's box is refined where that is
             // proved, each such face by its control hull split until it lies within the limit (ProvedBoxes), so it still
             // encloses the result; the input's tight box is sampled, so may fall short of the input, which can only refuse a
             // result that is right, loudly, never pass one that is wrong. With no tight box of the input, the loose refusal
@@ -232,7 +232,7 @@ public static class OffsetVolumes
     {
         Point3D centre = input.MassProperties(Dimension.Volume, Measured).CentreOfMass;
         double depth = distance / 2;
-        // A point that can't be decided fails the offset with its code (decision 9501), never reads as no proof
+        // A point that can't be decided fails the offset with its code (decision 2941), never reads as no proof
         return global::Kerf.Engine.Classification.KeptClassifiers.Decided(input, centre, depth) == Containment.In && global::Kerf.Engine.Classification.KeptClassifiers.Decided(wall, centre, depth) == Containment.In;
     }
 

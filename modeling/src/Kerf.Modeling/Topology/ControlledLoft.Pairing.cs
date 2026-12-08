@@ -88,7 +88,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// The sections' seams and anchors: as given; or, where no seams are given, carried along each pair's connectors, and
-    /// chosen where a pair has none (decision 11203).
+    /// chosen where a pair has none (decision 2713).
     /// </summary>
     private static Correspondence Correspond(List<Section> sections, Operations.LoftOptions options)
     {

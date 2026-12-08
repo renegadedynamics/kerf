@@ -4,7 +4,7 @@ namespace Kerf.Modeling;
 /// <summary>
 /// What the native binding's wrapper classes gave a shape, for Kerf's shape structs: its kind (the wrappers were
 /// subclasses, TopoDS_Edge for an edge). OCCT's <c>std::hash</c>, which build123d listed sub-shapes by, is gone: a hash
-/// can be shared by two different shapes, so it never says two are the same (decision 11501).
+/// can be shared by two different shapes, so it never says two are the same (decision 2790).
 /// </summary>
 internal static class ShapeKinds
 {

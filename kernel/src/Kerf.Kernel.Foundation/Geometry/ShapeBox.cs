@@ -20,22 +20,22 @@ public enum ShapeBoxKind
     Unknown,
 
     /// <summary>
-    /// The box measured from a fine mesh where the box asked fell back (decision 5501): a size to within
+    /// The box measured from a fine mesh where the box asked fell back (decision 2798): a size to within
     /// <see cref="ShapeBox.Tolerance"/> on each side, holding the shape, said as such by <see cref="ShapeBox.Reason"/>.
     /// </summary>
     Measured,
 }
 
 /// <summary>
-/// A shape's box as far as it is known (decision 5051): <see cref="ShapeBoxKind.Known"/>,
-/// <see cref="ShapeBoxKind.Measured"/> to within a stated tolerance (decision 5501), only an
+/// A shape's box as far as it is known (decision 2679): <see cref="ShapeBoxKind.Known"/>,
+/// <see cref="ShapeBoxKind.Measured"/> to within a stated tolerance (decision 2798), only an
 /// <see cref="ShapeBoxKind.Enclosure"/>, or <see cref="ShapeBoxKind.Unknown"/>, with the reason where it isn't known. An
 /// unknown box is never a figure: its size is asked of <see cref="Box"/>, which throws where it is neither known nor measured.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Kerf gives a face it can't bound tightly a coarser box that still holds it (decision 12701): its loose box, or the whole
-/// space (±1e100) where nothing finite is proved, as for a damaged face with an edge it can't read (decision 12602) or a
+/// Kerf gives a face it can't bound tightly a coarser box that still holds it (decision 2977): its loose box, or the whole
+/// space (±1e100) where nothing finite is proved, as for a damaged face with an edge it can't read (decision 2748) or a
 /// spline continued through a zero of its weight. Read as a size, the whole space would make a through hole 3.5e100 long
 /// or a mesh 3.5e97 coarse, and a box larger than the shape by an unknown amount is no size either. So the box is given
 /// with what is known of it, and <see cref="Reason"/> says why it isn't known, with the kernel's code
@@ -48,7 +48,7 @@ public enum ShapeBoxKind
 /// </para>
 /// <para>
 /// Where the box asked falls back, Kerf measures it from a fine mesh of the faces that fell back, grown by the deflection the
-/// mesh is kept to (decision 5501): <see cref="ShapeBoxKind.Measured"/>, a size, which <see cref="Box"/> gives, but known only
+/// mesh is kept to (decision 2798): <see cref="ShapeBoxKind.Measured"/>, a size, which <see cref="Box"/> gives, but known only
 /// to within <see cref="Tolerance"/>, which a caller tells from a known box by <see cref="Kind"/> (or <see cref="IsKnown"/>,
 /// or a <see cref="Tolerance"/> above zero), and which <see cref="Reason"/> says, with the code
 /// <c>measurement.box-measured</c>. Where the mesh fails, or can't keep to its deflection, the box stays an enclosure or
@@ -125,7 +125,7 @@ public readonly struct ShapeBox : IEquatable<ShapeBox>
 
     /// <summary>
     /// How far, at most, each side of <see cref="Box"/> may lie past the shape's own: 0 where the box is known; the measured
-    /// box's tolerance where it is <see cref="ShapeBoxKind.Measured"/> (the deflection its mesh is kept to, decision 5501);
+    /// box's tolerance where it is <see cref="ShapeBoxKind.Measured"/> (the deflection its mesh is kept to, decision 2798);
     /// positive infinity for an enclosure or an unknown box, larger than the shape by an amount nobody knows. No side lies
     /// short of the shape's. It is said of the tight box; a loose box adds what its known counterpart adds (the shape's
     /// tolerances, and its edges' loose boxes, which may lie past their curves), so a measured loose box may lie further past

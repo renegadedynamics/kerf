@@ -55,7 +55,7 @@ public class Build123dBooleanOracleTests(ITestOutputHelper output)
         var aBoolean = new BooleanOracleTests(output);
         var aUnify = new ShapeUpgradeUnifySameDomainOracleTests(output);
         var anOracle = new Oracle(output, 20261131);
-        // Known items (decision 5006): each runs its whole body in port-only mode, every comparison it makes of the port's
+        // Known items (decision 2994): each runs its whole body in port-only mode, every comparison it makes of the port's
         // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
         // where the recording's item ends; the items after it are compared as before
         Tape.KnownItem("call 4: Generic.MirrorChangingObjectType #1", new Tape.TapePoint(3513, 380302, 2041243263, 1849, 0), KnownCauses.LooseBoxes);
@@ -78,7 +78,7 @@ public class Build123dBooleanOracleTests(ITestOutputHelper output)
                 CheckTranscription(aTally, aCall, aNResult);
                 if (aCall.Clean)
                 {
-                    // the clean takes native's result in both: past a known item's divergence that is a stand-in (decision 5006)
+                    // the clean takes native's result in both: past a known item's divergence that is a stand-in (decision 2994)
                     Tape.NeedsNative("the clean of native's result");
                 }
                 if (aCall.Clean && aNResult is not null && !aNResult.IsNull())
@@ -136,7 +136,7 @@ public class Build123dBooleanOracleTests(ITestOutputHelper output)
         }
         else if (aT.PortOnly > 0)
         {
-            anOutcome = "snapshot"; // a known item's, compared with its snapshot of the port's own (decision 5006)
+            anOutcome = "snapshot"; // a known item's, compared with its snapshot of the port's own (decision 2994)
             theTally.Snapshot++;
         }
         else if (aT.SameError > 0)
@@ -222,7 +222,7 @@ public class Build123dBooleanOracleTests(ITestOutputHelper output)
         }
         else if (aT.PortOnly > 0)
         {
-            anOutcome = "snapshot"; // a known item's, compared with its snapshot of the port's own (decision 5006)
+            anOutcome = "snapshot"; // a known item's, compared with its snapshot of the port's own (decision 2994)
             theTally.Snapshot++;
         }
         else if (aT.Exceptions > 0)

@@ -58,7 +58,7 @@ internal class DelaunayNodeInsertionMeshAlgoOfDelabella<RangeSplitter> : NodeIns
         {
             // Kerf: triangulating so long a boundary may itself take all the memory, before the nodes inside are counted, and
             // their list is quick to make and stops when it's too long (decision 1856); a B-spline face's too, its iso lines'
-            // refinement stopping at the budget (decision 11307: a spline extrusion's boundary took 3.3 s to triangulate
+            // refinement stopping at the budget (decision 2796: a spline extrusion's boundary took 3.3 s to triangulate
             // before its 12,000 nodes inside were counted)
             if (GetRangeSplitter().GenerateSurfaceNodes(GetParameters()) is { } inside)
             {

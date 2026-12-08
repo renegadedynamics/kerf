@@ -57,11 +57,11 @@ internal class SolidExplorer
     private bool _unscaledAsked;
     // Kerf (Swarf's request 43): each B-spline or Bézier face's patches, made when a ray first needs them; see Patches
     private Dictionary<Shape, SplinePatches?>? _patches;
-    // Kerf (decision kidx-2): the faces a line can reach, made when a line first asks, and how many faces the walk meets
+    // Kerf (decision 2702): the faces a line can reach, made when a line first asks, and how many faces the walk meets
     // (-1 not yet counted); see IndexForALine
     private FaceIndex? _faceIndex;
     private int _walked = -1;
-    // Kerf (decision 6301): OtherSegment's point-surface extrema of each face, by the face's place in the shape's faces
+    // Kerf (decision 2745): OtherSegment's point-surface extrema of each face, by the face's place in the shape's faces
     // (from 1), the nodes of their sample grids, and the process's budget they are taken from (ExtremaBudget); see Extrema
     private ExtPS?[]? _extrema;
     private long _extremaNodes;
@@ -1067,7 +1067,7 @@ internal class SolidExplorer
     /// Kerf (units 15C and 15C2): the choice of face and of where on an edge to aim set back to what
     /// <see cref="InitShape(in Shape)"/> leaves, each face's intersector that <see cref="OtherSegment"/> replaced by an
     /// unrestricted one put back (each intersector's flag of a line found parallel is now its last call's alone, decision
-    /// kidx-1): all a classification leaves in the explorer that the next one can read before setting it itself. Every classification of a
+    /// 41101): all a classification leaves in the explorer that the next one can read before setting it itself. Every classification of a
     /// point starts here (<see cref="SClassifier.Perform(SolidExplorer, in Point3D, double)"/>), so it gives what a new
     /// classifier would; OCCT carries them over.
     /// </summary>
@@ -1083,7 +1083,7 @@ internal class SolidExplorer
             }
             _restricted.Clear();
         }
-        // Kerf (decision kidx-1): each Perform now clears its intersector's flag of a line found parallel, so nothing of it
+        // Kerf (decision 2701): each Perform now clears its intersector's flag of a line found parallel, so nothing of it
         // carries over; the old handling, kept for the tests that compare the two, cleared every face's here
         if (CurveSurfaceIntersector.s_parallelCarriedOver)
         {
@@ -1094,7 +1094,7 @@ internal class SolidExplorer
         }
     }
 
-    /// <summary>The faces a shape needs before its classifier's lines ask only the faces they can reach (decision kidx-2).</summary>
+    /// <summary>The faces a shape needs before its classifier's lines ask only the faces they can reach (decision 2702).</summary>
     internal const int IndexFrom = 32;
 
     /// <summary>For the tests: on this thread, the faces a shape needs for its index, where positive.</summary>
@@ -1102,7 +1102,7 @@ internal class SolidExplorer
     internal static int s_indexFrom;
 
     /// <summary>
-    /// Kerf (decision kidx-2): the index of the faces a line can reach, for the classifier's walks of the faces; null where
+    /// Kerf (decision 2702): the index of the faces a line can reach, for the classifier's walks of the faces; null where
     /// every face is to be walked. Made when first asked and kept, only for a frozen shape outside a working overlay
     /// (<see cref="GetMapEF"/>'s rule: an algorithm may still change a shape that isn't frozen between points, and inside an
     /// overlay a frozen TShape can read as its working copy), of <see cref="IndexFrom"/> faces or more, for an explorer of
@@ -1138,7 +1138,7 @@ internal class SolidExplorer
         return _faceIndex ??= FaceIndex.Build(this);
     }
 
-    // Kerf (decision kidx-2): the only writes to the faces' intersectors. The face index holds the intersectors it was made
+    // Kerf (decision 2702): the only writes to the faces' intersectors. The face index holds the intersectors it was made
     // with and tests their boxes, so it is dropped wherever a face is given any other intersector (OtherSegment's unrestricted
     // one): an index can't outlive the intersectors it describes. Putting back the one it holds (ForANewPoint) keeps it
     private void PutIntersector(in Shape face, CurveSurfaceIntersector? intersector)
@@ -1183,7 +1183,7 @@ internal class SolidExplorer
     }
 
     /// <summary>
-    /// The most nodes of sample grids an explorer keeps for <see cref="OtherSegment"/> (decision 6301): 32 MiB at 64 bytes a
+    /// The most nodes of sample grids an explorer keeps for <see cref="OtherSegment"/> (decision 2745): 32 MiB at 64 bytes a
     /// node. A B-spline face's grid has a node for each of its degree's steps in each knot span, 44 by 44 at least; the
     /// perf repros' faces hold 6,762 to 10,074, and a loft of 1,136 knots by 25 about 270,000.
     /// </summary>
@@ -1210,7 +1210,7 @@ internal class SolidExplorer
     internal static int s_extremaReused;
 
     /// <summary>
-    /// Kerf (decision 6301): the extrema of the distance from <paramref name="p"/> to the surface of the face
+    /// Kerf (decision 2745): the extrema of the distance from <paramref name="p"/> to the surface of the face
     /// <paramref name="index"/>th among the shape's faces, as OCCT's <c>OtherSegment</c> makes them,
     /// <c>Extrema_ExtPS(P, GeomAdaptor_Surface(surface), tolU, tolV, Extrema_ExtFlag_MIN)</c>, for every face and point.
     /// The algorithm is kept for the face's next point: its sample grid of the whole surface depends on the face alone,
@@ -1259,7 +1259,7 @@ internal class SolidExplorer
         return ext;
     }
 
-    // Kerf (decision 6301): the extrema kept dropped, with the shape they were made for, and their nodes given back
+    // Kerf (decision 2745): the extrema kept dropped, with the shape they were made for, and their nodes given back
     private void ForgetExtrema()
     {
         _extremaBudget?.Give(_extremaCharge, _extremaNodes);
@@ -1315,11 +1315,11 @@ internal class SolidExplorer
     }
 
     /// <summary>
-    /// Kerf (decision 11307): the shape explored, for the classifier's fallback lines.
+    /// Kerf (decision 2796): the shape explored, for the classifier's fallback lines.
     /// </summary>
     internal Shape ExploredShape => _shape;
 
-    /// <summary>Kerf (decision 11307): the diagonal of the shape's box, or 0 for a shape without one.</summary>
+    /// <summary>Kerf (decision 2796): the diagonal of the shape's box, or 0 for a shape without one.</summary>
     internal double BoxDiagonal()
     {
         if (_bounds is null)

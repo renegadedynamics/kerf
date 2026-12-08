@@ -13,7 +13,7 @@ namespace Kerf.Booleans;
 /// <summary>
 /// Whether a unification (OCCT's <c>ShapeUpgrade_UnifySameDomain</c>, a Boolean's <c>SimplifyResult</c> or <c>Unify</c>) left
 /// the shape it was given as it was: only tidying, it may merge faces lying on one surface, never move a boundary (decision
-/// 5904). Asked only where it changed a face on a sphere made with the spheres turned (decision 5901), or near-coincident with
+/// 2823). Asked only where it changed a face on a sphere made with the spheres turned (decision 2820), or near-coincident with
 /// another of the shapes' spheres; then the faces it
 /// changed are compared by the divergence theorem and, where they differ, the whole volumes (or, holding no solid, the areas
 /// of the faces it changed), to the tolerance over the area of the faces it changed and the precision they are measured to. A
@@ -104,7 +104,7 @@ internal static class Unified
         return properties.Mass();
     }
 
-    // The spheres whose faces' merging is measured: one made with the spheres turned (decision 5901), whose curves on it are
+    // The spheres whose faces' merging is measured: one made with the spheres turned (decision 2820), whose curves on it are
     // fitted, and one near-coincident with another of the shapes' spheres, not the same: where faces on such spheres meet,
     // their crossing is near-tangent, and merging them moved the boundary (a cap's and a lens's, made turned; review 1 of the
     // lane). Their mark doesn't survive a copy, and a turned lens moved or read back from STEP, less a third sphere, was 0.62%

@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision kidx-3: a Boolean check finds the result's planes parallel to an input's planar face from cells of their normals,
+/// Decision 2703: a Boolean check finds the result's planes parallel to an input's planar face from cells of their normals,
 /// not by scanning every plane: the same planes, in the same order, as the scan keeps.
 /// </summary>
 public sealed class ResultBoundaryCellsTests : IDisposable

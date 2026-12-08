@@ -14,7 +14,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// Decision 12304, round 3: a 2D fillet or chamfer of any size either builds, every edge it makes or cuts back at least the
+/// Decision 2884, round 3: a 2D fillet or chamfer of any size either builds, every edge it makes or cuts back at least the
 /// tolerance long and the face valid, or is refused as too small, any size it names then building. Swept over corners of
 /// lines, of a line and an arc and of two arcs, from 2 to 178 degrees and a reflex corner, with sizes from 1e-12 to 1e-4
 /// and the reviewer's wedges (k·1e-7·tan(θ/2)).
