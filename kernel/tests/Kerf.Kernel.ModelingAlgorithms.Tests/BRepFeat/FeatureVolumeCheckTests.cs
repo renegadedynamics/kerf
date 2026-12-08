@@ -459,6 +459,30 @@ public class FeatureVolumeCheckTests
             Assert.Equal(Volume(loft), Volume(sideSplit.Value.Shape), 1e-6 * Volume(loft));
         }
 
+        // The faces left out are those whose boundaries cancel, added less gone (review 2): a plane cut in two by a chord, and a
+        // B-spline side cut along an iso curve, cancel with both pieces; with one piece, or one piece twice, they don't, and are
+        // measured
+        {
+            var rings = new List<Shape>();
+            for (int i = 0; i < 12; i++)
+            {
+                rings.Add(ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(Math.Sin(i * 1.3) * 2, Math.Cos(i * 0.7), i * 20.0 / 11),
+                    Direction3D.UnitZ), i == 0 ? 10 : 7 + 3 * Math.Abs(Math.Sin(i * 0.9)))).Value]).Value);
+            }
+            Shape loft = Sweeps.Loft(rings).Value.Shape;
+            Face cap = loft.AllFaces().First(f => f.Bounds().Size.Z < 1e-6 && f.Bounds().Maximum.Z < 1e-6);
+            Shape halves = loft.SplitFaces([(cap, (Shape)ShapeFactory.Line(new Point3D(-10, 0, 0), new Point3D(10, 0, 0)).Value)]).Value.Shape;
+            Shape[] pieces = [.. halves.AllFaces().Where(f => f.Bounds().Size.Z < 1e-6 && f.Bounds().Maximum.Z < 1e-6).Select(f => (Shape)f)];
+            Assert.Equal(2, pieces.Length);
+            // As the solid holds them, their orientation composed
+            Shape Held(Shape s, Shape f) => s.AllSolids()[0].SubShapes<Face>().First(g => g.IsSame(f));
+            Shape gone = Held(loft, cap);
+            Shape[] held = [.. pieces.Select(p => Held(halves, p))];
+            Assert.True(FeatureVolumes.Cancels([gone], [.. held], plane: true));
+            Assert.False(FeatureVolumes.Cancels([gone], [held[0]], plane: true));
+            Assert.False(FeatureVolumes.Cancels([gone], [held[0], held[0]], plane: true));
+        }
+
         // And a copy whose volume nothing kept, its margin's scale integrated coarsely
         Shape copy = tube.Transformed(new Transform3D(), copyGeometry: true).Value.Shape;
         Face copyOuter = Faces(copy, (f, b) => Kind(f) == SurfaceKind.Cylinder && b.Size.X > 30)[0];

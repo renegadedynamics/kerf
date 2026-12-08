@@ -23,8 +23,9 @@ namespace Kerf.Features;
 // Every region is also held to the box of the shape and the result together, as nothing outside both changed.
 internal static class FeatureVolumes
 {
-    // How finely a split's margin's scale is measured where the shape's volume isn't kept: a hundredth
-    private static readonly MassOptions ScaleOptions = new() { Tolerance = 1e-2 };
+    // How finely a split's margin's scale is measured where the shape's volume isn't kept: a tenth, taken a tenth over, so its
+    // error can only widen the margin; a refusal is confirmed on the whole volumes, measured as the check measures them
+    private static readonly MassOptions ScaleOptions = new() { Tolerance = 1e-1 };
 
     // Slices of a solid of revolution's shell, each bounded by its ends' radii
     private const int Slices = 64;
@@ -197,14 +198,21 @@ internal static class FeatureVolumes
     // shape, the same face the same way round, add the same to both, and the change is what the result's new faces hold less
     // what the faces it no longer has held, both about the shape's box's center. That is the whole volume's change, not a
     // weaker figure. Of the faces that changed (lane volchk's review 1, F1):
-    // - a face rebuilt only because an edge of it was split (the same surface the same way round, bounded by the same pieces of
-    //   the same curves in its parameters) holds the same as before, exactly, and is left out on both sides;
+    // - faces on one surface whose boundaries cancel, the added less the gone, as chains on their curves, cover the same region
+    //   and hold the same, exactly: they are left out on both sides (a face rebuilt only as an edge of it was split, a face
+    //   cut into pieces, a plane's or any other surface's, review 2);
     // - a planar face bounded by lines and circles is given in closed form, exact to rounding; where only such faces are left,
-    //   a change at rounding (a billionth of their figures) passes without the shape's volume;
-    // - any other face is integrated to a tolerance of its own figure set so that their errors together stay within a tenth of
-    //   the margin (a millionth at the finest, a thousandth at the coarsest), measured first at a thousandth.
-    // The margin is the same ten-thousandth of the shape's volume, as kept where it was measured (decision 7701) or else
-    // integrated to a hundredth, a scale. Where a figure can't be had, both volumes are compared whole, as before
+    //   a change at rounding (a billionth of their figures) passes without the shape's volume: that is more than the margin, a
+    //   ten-thousandth of the volume, only where the faces' figures come to more than 1e5 times the volume, which even a
+    //   closed shell a thousandth of its size thick doesn't (about 6e3);
+    // - any other face is integrated to a tolerance of its own figure aimed at keeping their errors together within a tenth of
+    //   the margin (a millionth at the finest, a thousandth at the coarsest), measured first at a thousandth. The tolerance is
+    //   the integrator's target, not a proven bound, and at a millionth on a thin wall the target itself can pass the margin.
+    // The margin is a ten-thousandth of the shape's volume, as kept where it was measured (decision 7701) or else integrated to
+    // a tenth and taken a tenth over, so its error only widens it. A change past it is confirmed before it is refused: both
+    // whole volumes, as Booleans measure them, compared with the same margin (review 2), so no integration error of this
+    // cheaper measure refuses a right result, and the cost falls on refusals alone. Where a figure can't be had, both volumes
+    // are compared whole, as before
     private static Diagnostic? SplitVolumeProblem(Shape shape, Shape made, string what)
     {
         List<Shape> gone = [.. Unshared(shape, made)], added = [.. Unshared(made, shape)];
@@ -222,7 +230,8 @@ internal static class FeatureVolumes
             {
                 return null;
             }
-            scale = Math.Abs(KeptVolumes.TryKept(shape, out double kept) ? kept : MeasureOperations.IntegratedVolume(shape, ScaleOptions));
+            scale = KeptVolumes.TryKept(shape, out double kept) ? Math.Abs(kept)
+                : (1 + ScaleOptions.Tolerance) * Math.Abs(MeasureOperations.IntegratedVolume(shape, ScaleOptions));
             if (!double.IsFinite(scale) || scale <= 0)
             {
                 return ResultVolumes.ChangeProblem(shape, made, 0, what, "splitting its faces");
@@ -241,19 +250,8 @@ internal static class FeatureVolumes
         {
             return null;
         }
-        // Refused: the figures the message gives, the shape's volume as Booleans measure it
-        double before;
-        try
-        {
-            before = BooleanVolumes.VolumeOf(shape);
-        }
-        catch (ArithmeticException)
-        {
-            before = scale;
-        }
-        double after = before + change;
-        return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"{what} is wrong: its volume is {after:G6} where the shape's was {before:G6}, a change of {Math.Abs(change):G4}, and splitting its faces can't change it."));
+        // Past the margin: confirmed on the whole volumes before it is refused, which then gives the message its figures
+        return ResultVolumes.ChangeProblem(shape, made, 0, what, "splitting its faces");
     }
 
     // The faces of one shape's solids, each as it lies in them (its orientation composed), that the other's solids don't have
@@ -321,8 +319,9 @@ internal static class FeatureVolumes
         return (change, size, others);
     }
 
-    // The faces' figures summed with their signs, each integrated to a tolerance of its own figure that keeps their errors
-    // together within the budget: measured first at a thousandth, again finer only where the budget asks
+    // The faces' figures summed with their signs, each integrated to a tolerance of its own figure aimed at keeping their errors
+    // together within the budget (the integrator's target, not a proven bound; a millionth at the finest): measured first at a
+    // thousandth, again finer only where the budget asks
     private static double Integrated(List<(Face Face, int Sign)> faces, Point3D apex, double budget)
     {
         if (faces.Count == 0)
@@ -341,85 +340,130 @@ internal static class FeatureVolumes
         return sum;
     }
 
-    // Pairs of a gone face and an added face that hold the same, left out of both: the same surface at the same placement, the
-    // same way round, bounded by the same edges or by pieces of them on the same parameter curves that together run each one's
-    // whole range (a face rebuilt only as an edge of it was split). Where a face's bound isn't stored (a plane's projections),
-    // it isn't paired, and is measured as any other
+    // The faces that changed, grouped by their surface (the same surface object at the same placement, the same way round),
+    // left out of both sides where the group's boundaries cancel: the added faces' boundaries less the gone faces', as signed
+    // chains on the boundary curves (in the surface's parameters on its stored curves; on a plane, its edges' 3D curves, as a
+    // plane's parameters aren't stored), summing to nought piece by piece. A region is its boundary, so the added faces then
+    // cover the gone ones exactly, and their figures (integrals over those regions) are the same: a face rebuilt only as an
+    // edge of it was split, a face cut into pieces along edges each piece shares the other way round (review 2). A group with
+    // a curve not stored, or that doesn't cancel, is measured as any other
     private static void LeaveOutSameRegions(List<Shape> gone, List<Shape> added)
     {
-        for (int i = gone.Count - 1; i >= 0; i--)
+        foreach (Shape face in gone.ToList())
         {
-            Face before = ShapeCasts.Face(gone[i]);
-            int match = added.FindIndex(a => SameRegion(before, ShapeCasts.Face(a)));
-            if (match >= 0)
+            if (!gone.Contains(face))
             {
-                gone.RemoveAt(i);
-                added.RemoveAt(match);
+                continue;
+            }
+            Face first = ShapeCasts.Face(face);
+            Surface? surface = Tool.Surface(first, out Placement at);
+            if (surface is null)
+            {
+                continue;
+            }
+            bool Same(Shape other)
+            {
+                Face f = ShapeCasts.Face(other);
+                return f.Orientation == first.Orientation && ReferenceEquals(Tool.Surface(f, out Placement p), surface) && p.IsEqual(at);
+            }
+            List<Shape> was = [.. gone.Where(Same)], now = [.. added.Where(Same)];
+            if (now.Count > 0 && Cancels(was, now, Basis(surface) is PlaneSurface))
+            {
+                gone.RemoveAll(f => was.Any(w => ReferenceEquals(w.TShape(), f.TShape()) && w.IsSameAndOriented(f)));
+                added.RemoveAll(f => now.Any(w => ReferenceEquals(w.TShape(), f.TShape()) && w.IsSameAndOriented(f)));
             }
         }
     }
 
-    private static bool SameRegion(Face before, Face after)
+    // Whether the added faces' boundaries less the gone faces' are nought as chains: on each curve, every stretch between the
+    // pieces' ends run as often one way as the other
+    internal static bool Cancels(List<Shape> gone, List<Shape> added, bool plane)
     {
-        if (before.Orientation != after.Orientation)
+        var chains = new List<(object Curve, Placement At, List<(double First, double Last, int Sign)> Runs)>();
+        bool Add(Shape shape, int sign)
         {
-            return false;
-        }
-        Surface? surface = Tool.Surface(before, out Placement at);
-        if (surface is null || !ReferenceEquals(surface, Tool.Surface(after, out Placement at2)) || !at.IsEqual(at2))
-        {
-            return false;
-        }
-        List<(Shape Edge, Curve2D? Curve, double First, double Last, bool Stored)> Bound(Face face)
-        {
-            var list = new List<(Shape, Curve2D?, double, double, bool)>();
+            Face face = ShapeCasts.Face(shape);
             for (var exp = new Explorer(face, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Edge edge = ShapeCasts.Edge(exp.Current());
-                Curve2D? curve = Tool.CurveOnSurface(edge, face, out double first, out double last, out bool stored);
-                list.Add((exp.Current(), curve, first, last, stored));
-            }
-            return list;
-        }
-        var was = Bound(before);
-        var now = Bound(after);
-        // The edges both have, the same way round
-        for (int i = was.Count - 1; i >= 0; i--)
-        {
-            int k = now.FindIndex(n => n.Edge.IsSame(was[i].Edge) && n.Edge.Orientation == was[i].Edge.Orientation);
-            if (k >= 0)
-            {
-                was.RemoveAt(i);
-                now.RemoveAt(k);
-            }
-        }
-        // Each edge left of the face before is run end to end, the same way round, by pieces on its stored curve
-        foreach (var edge in was)
-        {
-            if (!edge.Stored || edge.Curve is null)
-            {
-                return false;
-            }
-            var pieces = now.Where(n => n.Stored && ReferenceEquals(n.Curve, edge.Curve) && n.Edge.Orientation == edge.Edge.Orientation).ToList();
-            double span = Math.Abs(edge.Last - edge.First), slack = 1e-9 * Math.Max(1, span);
-            pieces = [.. pieces.Where(n => n.First >= Math.Min(edge.First, edge.Last) - slack && n.Last <= Math.Max(edge.First, edge.Last) + slack).OrderBy(n => n.First)];
-            if (pieces.Count == 0 || Math.Abs(pieces[0].First - edge.First) > slack || Math.Abs(pieces[^1].Last - edge.Last) > slack)
-            {
-                return false;
-            }
-            for (int i = 1; i < pieces.Count; i++)
-            {
-                if (Math.Abs(pieces[i].First - pieces[i - 1].Last) > slack)
+                int way = edge.Orientation switch { Orientation.Forward => 1, Orientation.Reversed => -1, _ => 0 };
+                if (way == 0)
+                {
+                    continue; // an edge inside the face bounds nothing
+                }
+                object? curve;
+                Placement at;
+                double first, last;
+                if (plane)
+                {
+                    curve = Tool.Curve(edge, out at, out first, out last);
+                }
+                else
+                {
+                    curve = Tool.CurveOnSurface(edge, face, out first, out last, out bool stored);
+                    at = new Placement();
+                    if (!stored)
+                    {
+                        return false;
+                    }
+                }
+                if (curve is null)
                 {
                     return false;
                 }
+                int k = chains.FindIndex(c => ReferenceEquals(c.Curve, curve) && c.At.IsEqual(at));
+                if (k < 0)
+                {
+                    chains.Add((curve, at, []));
+                    k = chains.Count - 1;
+                }
+                chains[k].Runs.Add((Math.Min(first, last), Math.Max(first, last), sign * way));
             }
-            foreach (var piece in pieces)
+            return true;
+        }
+        foreach (Shape face in added)
+        {
+            if (!Add(face, 1))
             {
-                now.Remove(piece);
+                return false;
             }
         }
-        return now.Count == 0;
+        foreach (Shape face in gone)
+        {
+            if (!Add(face, -1))
+            {
+                return false;
+            }
+        }
+        foreach ((_, _, List<(double First, double Last, int Sign)> runs) in chains)
+        {
+            double span = runs.Max(r => r.Last) - runs.Min(r => r.First), slack = 1e-9 * Math.Max(1, span);
+            // The pieces' ends, those within the slack taken as one
+            var ends = new List<double>();
+            foreach (double t in runs.SelectMany(r => (double[])[r.First, r.Last]).Order())
+            {
+                if (ends.Count == 0 || t - ends[^1] > slack)
+                {
+                    ends.Add(t);
+                }
+            }
+            int[] count = new int[Math.Max(ends.Count - 1, 0)];
+            foreach ((double first, double last, int sign) in runs)
+            {
+                for (int i = 0; i < count.Length; i++)
+                {
+                    if (ends[i] >= first - slack && ends[i + 1] <= last + slack)
+                    {
+                        count[i] += sign;
+                    }
+                }
+            }
+            if (count.Any(c => c != 0))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     // The volume of the region between two surfaces, a face's and its draft's, within the box: the points on one side of one and
