@@ -24,6 +24,7 @@
     <!-- The public surface as text, and what in it could change (unit 13P): PublicApiBaselineTests, ImmutabilityGuardTests -->
     <Compile Include="..\Shared\ApiSurface.cs" Link="Shared\ApiSurface.cs" />
     <Compile Include="..\Shared\DiagnosticCodeRules.cs" Link="Shared\DiagnosticCodeRules.cs" />
+    <Compile Include="..\Shared\NameMapRules.cs" Link="Shared\NameMapRules.cs" />
   </ItemGroup>
 
   <ItemGroup>
