@@ -84,7 +84,15 @@ and an optional `keeps-double` (the kernel keeps an internal `double` overload o
 - `default`/`null` arguments and compound assignments are listed for hand work. A name the new code captures (a member
   called `Angle` in scope) is left for the compiler to find.
 
-`ang-lane.sh` runs it for a lane branched before ANG (below).
+`ang-lane.sh` runs it for a lane branched after R1 but before ANG, then applies ANG's renames with `apply-tsv`:
+
+```sh
+bash <(git show rename/ang:kernel/tools/kerf-rename/ang-lane.sh)     # report into kerf-tools/work/ang-lane-<branch>-<time>
+```
+
+then merge ANG as R1's recipe below says (ANG's base, 5d2d94b4e, as the three-way base). Bento and Swarf run the
+`wrap-angles` step alone, with their own solution and no `--internal-callers`; Kerf's members are metadata there, so
+only their call sites change.
 
 ### A lane branched before R1
 

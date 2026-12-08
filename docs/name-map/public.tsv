@@ -831,7 +831,6 @@ Kerf.Fillets.FilletDiagnostics.InterruptedByFault			diagnostic	code fillet.inter
 Kerf.Fillets.FilletDiagnostics.LeavesSliver			diagnostic	code fillet.leaves-sliver; was Kerf.Fillets.FilletOperations.LeavesSliver
 Kerf.Fillets.FilletDiagnostics.NoFace	ChFi2d_NoFace		diagnostic	code fillet.no-face; R1: new property for the 2D status's code, built from its name before
 Kerf.Fillets.FilletDiagnostics.NoStartingSolution			diagnostic	R1: new property for the inline code fillet.no-starting-solution
-Kerf.Fillets.FilletDiagnostics.UnsupportedEdge	ChFi2d_NotAuthorized		diagnostic	code fillet.unsupported-edge; R1: new property for the 2D status's code, fillet.not-authorized built from its name before
 Kerf.Fillets.FilletDiagnostics.NotPlanar	ChFi2d_NotPlanar		diagnostic	code fillet.not-planar; R1: new property for the 2D status's code, built from its name before
 Kerf.Fillets.FilletDiagnostics.NotRounded			diagnostic	code fillet.not-rounded; was Kerf.Fillets.FilletOperations.NotRounded
 Kerf.Fillets.FilletDiagnostics.RadiusChangesAtACorner			diagnostic	R1: new property for the inline code fillet.radius-changes-at-a-corner
@@ -843,6 +842,7 @@ Kerf.Fillets.FilletDiagnostics.TimedOut			diagnostic	code fillet.timed-out; was 
 Kerf.Fillets.FilletDiagnostics.TooLarge			diagnostic	code fillet.too-large; was Kerf.Fillets.FilletOperations.TooLarge
 Kerf.Fillets.FilletDiagnostics.TooSmall			diagnostic	code fillet.too-small; was Kerf.Fillets.FilletOperations.TooSmall
 Kerf.Fillets.FilletDiagnostics.TwistedSurface			diagnostic	R1: new property for the inline code fillet.twisted-surface
+Kerf.Fillets.FilletDiagnostics.UnsupportedEdge	ChFi2d_NotAuthorized		diagnostic	code fillet.unsupported-edge; R1: new property for the 2D status's code, fillet.not-authorized built from its name before
 Kerf.Fillets.FilletDiagnostics.WalkingFailed			diagnostic	R1: new property for the inline code fillet.walking-failed
 Kerf.Fillets.FilletOperations			type	
 Kerf.Fillets.FilletOperations.Chamfer			member	
@@ -994,6 +994,22 @@ Kerf.Fonts.TextOptions.ToString			member	to fill
 Kerf.Fonts.TextOptions.VerticalAlignment			member	was Kerf.Fonts.TextOptions.Vertical
 Kerf.Fonts.TextShapes			type	
 Kerf.Fonts.TextShapes.Make			member	
+Kerf.Geometry.Angle			type	to fill
+Kerf.Geometry.Angle.Absolute			member	to fill
+Kerf.Geometry.Angle.CompareTo			member	to fill
+Kerf.Geometry.Angle.Degrees			member	to fill
+Kerf.Geometry.Angle.Equals			member	to fill
+Kerf.Geometry.Angle.FromDegrees			member	to fill
+Kerf.Geometry.Angle.FromRadians			member	to fill
+Kerf.Geometry.Angle.FullTurn			member	to fill
+Kerf.Geometry.Angle.GetHashCode			member	to fill
+Kerf.Geometry.Angle.HalfTurn			member	to fill
+Kerf.Geometry.Angle.Radians			member	to fill
+Kerf.Geometry.Angle.RightAngle			member	to fill
+Kerf.Geometry.Angle.ToString			member	to fill
+Kerf.Geometry.Angle.Wrapped			member	to fill
+Kerf.Geometry.Angle.WrappedSigned			member	to fill
+Kerf.Geometry.Angle.Zero			member	to fill
 Kerf.Geometry.ApproximationOptions			type	
 Kerf.Geometry.ApproximationOptions.Continuity			member	
 Kerf.Geometry.ApproximationOptions.Default			member	
@@ -3157,7 +3173,7 @@ Kerf.Modeling.Assembly.FindIntersectingChildren		do_children_intersect	member	b1
 Kerf.Modeling.Assembly.ToString			member	to fill
 Kerf.Modeling.Assembly.WithChildren		with_children	member	b123d derived (verify)
 Kerf.Modeling.Axis			type	
-Kerf.Modeling.Axis.AngleInDegreesTo		angle_between	member	b123d derived (verify); was Kerf.Modeling.Axis.AngleBetween
+Kerf.Modeling.Axis.AngleTo			member	to fill
 Kerf.Modeling.Axis.Direction		direction	member	b123d derived (verify)
 Kerf.Modeling.Axis.Equals			member	to fill
 Kerf.Modeling.Axis.FromPoints		Axis	member	b123d name-map.md
@@ -3230,8 +3246,8 @@ Kerf.Modeling.CenterOf.Geometry		geometry	enum-member	b123d derived (verify)
 Kerf.Modeling.CenterOf.Mass		mass	enum-member	b123d derived (verify)
 Kerf.Modeling.Circle			type	
 Kerf.Modeling.Circle.Align		Align3D	member	b123d name-map.md
-Kerf.Modeling.Circle.ArcSize		arc_size	member	b123d derived (verify)
 Kerf.Modeling.Circle.Radius		radius	member	b123d derived (verify)
+Kerf.Modeling.Circle.SweepAngle			member	to fill
 Kerf.Modeling.ColorExtensions			type	
 Kerf.Modeling.ColorExtensions.CategoricalSet		categorical_set	member	b123d name-map.md
 Kerf.Modeling.ColorExtensions.Deconstruct			member	to fill
@@ -3260,9 +3276,9 @@ Kerf.Modeling.CompoundExtensions.Unwrap		unwrap	member	b123d derived (verify)
 Kerf.Modeling.CompoundExtensions.get_Count		count	member	b123d derived (verify)
 Kerf.Modeling.Cone			type	
 Kerf.Modeling.Cone.Align		Align3D	member	b123d name-map.md
-Kerf.Modeling.Cone.ArcSize		arc_size	member	b123d derived (verify)
 Kerf.Modeling.Cone.BottomRadius		bottom_radius	member	b123d derived (verify)
 Kerf.Modeling.Cone.Height		box_height	member	b123d name-map.md
+Kerf.Modeling.Cone.SweepAngle			member	to fill
 Kerf.Modeling.Cone.TopRadius		top_radius	member	b123d derived (verify)
 Kerf.Modeling.Constants			type	
 Kerf.Modeling.Constants.LooseTolerance		TOL	member	b123d name-map.md
@@ -3306,9 +3322,9 @@ Kerf.Modeling.CurvePosition.ToString			member	to fill
 Kerf.Modeling.CurvePosition.Value		value	member	b123d derived (verify)
 Kerf.Modeling.Cylinder			type	
 Kerf.Modeling.Cylinder.Align		Align3D	member	b123d name-map.md
-Kerf.Modeling.Cylinder.ArcSize		arc_size	member	b123d derived (verify)
 Kerf.Modeling.Cylinder.Height		box_height	member	b123d name-map.md
 Kerf.Modeling.Cylinder.Radius		radius	member	b123d derived (verify)
+Kerf.Modeling.Cylinder.SweepAngle			member	to fill
 Kerf.Modeling.DerivationKind			enum	
 Kerf.Modeling.DerivationKind.BetweenShapes		filter_by_position	enum-member	b123d name-map.md; was Kerf.Modeling.DerivationKind.Between
 Kerf.Modeling.DerivationKind.FromOtherKind		of_another_kind	enum-member	b123d derived (verify); was Kerf.Modeling.DerivationKind.OfAnotherKind
@@ -4037,7 +4053,6 @@ Kerf.Modeling.PointComparer.Equals			member	to fill
 Kerf.Modeling.PointComparer.GetHashCode			member	to fill
 Kerf.Modeling.PointComparer.Near		near	member	b123d derived (verify)
 Kerf.Modeling.PointExtensions			type	
-Kerf.Modeling.PointExtensions.AngleInDegreesTo		get_angle	member	b123d derived (verify); was Kerf.Modeling.PointExtensions.GetAngle
 Kerf.Modeling.PointExtensions.Describe		describe	member	b123d derived (verify)
 Kerf.Modeling.PointExtensions.DistanceTo		distance_to_plane	member	b123d derived (verify); was Kerf.Modeling.PointExtensions.DistanceToPlane
 Kerf.Modeling.PointExtensions.Dot		dot	member	b123d derived (verify)
@@ -4045,9 +4060,7 @@ Kerf.Modeling.PointExtensions.Intersect		intersect	member	b123d name-map.md
 Kerf.Modeling.PointExtensions.IsNear		is_near	member	b123d derived (verify)
 Kerf.Modeling.PointExtensions.ProjectToLine		project_to_line	member	b123d derived (verify)
 Kerf.Modeling.PointExtensions.ProjectToPlane		project_to_plane	member	b123d derived (verify)
-Kerf.Modeling.PointExtensions.Rotated		mirror	member	b123d name-map.md; was Kerf.Modeling.PointExtensions.Rotate
 Kerf.Modeling.PointExtensions.Rounded		round	member	b123d name-map.md; was Kerf.Modeling.PointExtensions.Round
-Kerf.Modeling.PointExtensions.SignedAngleInDegreesTo		get_signed_angle	member	b123d derived (verify); was Kerf.Modeling.PointExtensions.GetSignedAngle
 Kerf.Modeling.PointExtensions.SignedDistanceTo		signed_distance_from_plane	member	b123d derived (verify); was Kerf.Modeling.PointExtensions.SignedDistanceFromPlane
 Kerf.Modeling.PointExtensions.ToDirection		to_dir	member	b123d name-map.md
 Kerf.Modeling.PointExtensions.ToPoint		to_pnt	member	b123d name-map.md
@@ -4797,10 +4810,13 @@ Kerf.Sketching.SketchCircle.Radius			member
 Kerf.Sketching.SketchCircle.ToString			member	to fill
 Kerf.Sketching.SketchConstraint			type	
 Kerf.Sketching.SketchConstraint.Anchor			member	
+Kerf.Sketching.SketchConstraint.Angle			member	to fill
+Kerf.Sketching.SketchConstraint.Distance			member	to fill
 Kerf.Sketching.SketchConstraint.Ends			member	
 Kerf.Sketching.SketchConstraint.Equals			member	to fill
 Kerf.Sketching.SketchConstraint.GetHashCode			member	to fill
 Kerf.Sketching.SketchConstraint.Id			member	
+Kerf.Sketching.SketchConstraint.IsAngular			member	to fill
 Kerf.Sketching.SketchConstraint.IsCopy			member	was Kerf.Sketching.SketchConstraint.IsImage
 Kerf.Sketching.SketchConstraint.IsDimension			member	
 Kerf.Sketching.SketchConstraint.IsDriven			member	
@@ -4808,7 +4824,6 @@ Kerf.Sketching.SketchConstraint.Kind			member
 Kerf.Sketching.SketchConstraint.Multiplier			member	
 Kerf.Sketching.SketchConstraint.References			member	
 Kerf.Sketching.SketchConstraint.ToString			member	to fill
-Kerf.Sketching.SketchConstraint.Value			member	
 Kerf.Sketching.SketchConstraint.WithinEnds			member	
 Kerf.Sketching.SketchConstraintKind			enum	
 Kerf.Sketching.SketchConstraintKind.Angle			enum-member	
@@ -4890,12 +4905,13 @@ Kerf.Sketching.SketchLine.Length			member
 Kerf.Sketching.SketchLine.Start			member	
 Kerf.Sketching.SketchLine.ToString			member	to fill
 Kerf.Sketching.SketchMeasure			type	
+Kerf.Sketching.SketchMeasure.Angle			member	to fill
 Kerf.Sketching.SketchMeasure.Deconstruct			member	to fill
+Kerf.Sketching.SketchMeasure.Distance			member	to fill
 Kerf.Sketching.SketchMeasure.Equals			member	to fill
 Kerf.Sketching.SketchMeasure.GetHashCode			member	to fill
 Kerf.Sketching.SketchMeasure.Id			member	
 Kerf.Sketching.SketchMeasure.ToString			member	to fill
-Kerf.Sketching.SketchMeasure.Value			member	
 Kerf.Sketching.SketchOffsetEnds			enum	
 Kerf.Sketching.SketchOffsetEnds.BothMeet			enum-member	
 Kerf.Sketching.SketchOffsetEnds.EndMeets			enum-member	

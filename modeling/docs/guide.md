@@ -46,6 +46,10 @@ runs are quick.
    to each.
 2. **Shapes never change.** Every operation returns a new shape. `part.Moved(…)`, `part.Rotated(…)`, `WithLabel(…)`
    are copies; there's no `shape.location = …`.
+   **Angles are `Angle`s,** never bare numbers: `Angle.FromDegrees(30)` or `Angle.FromRadians(r)` in, `.Degrees` or
+   `.Radians` out (`part.Rotated(Axis.Z, Angle.FromDegrees(30))`, `new Cone(10, 4, 20, Angle.FromDegrees(270))`). An
+   angle reads back exactly in the unit it was made in, and the kernel's and the modelling layer's are the same type.
+   (Until R2, `Location`, `Rotation` and `Plane.Rotated` still take degrees as numbers.)
 3. **Operations that can fail return `Result<T>`.** Every operation in `Operations` that can fail (fillet, chamfer,
    offset, hollow, loft, sweep, extrude, revolve, draft, thicken, split, project, `MakeFace`, `MakeHull`, `Section`,
    `Trace`…), the imports and exports, and a kept `Selector`'s `Apply` return a `Result`; the few that are pure
@@ -253,7 +257,7 @@ centres, not the overall size.
 Options are records, not keyword arguments:
 
 ```csharp
-Extrude(face, 10, new ExtrudeOptions { Both = true, Taper = 5 });
+Extrude(face, 10, new ExtrudeOptions { Both = true, Taper = Angle.FromDegrees(5) });
 Extrude(face, Until.Next, target);
 Sweep([section], path, new SweepOptions { IsFrenet = true });
 ```
@@ -329,8 +333,8 @@ Result<Sketch> regions = MakeRegions([frame, divider, tail]);   // 2 faces: 500 
 // warning modeling.curves-enclose-nothing: 1 curve encloses nothing and was left out: curve 3, from (40, 10, 0) to (50, 10, 0).
 Result<Part> left = Extrude(regions.Value.Faces().OrderBy(Axis.X).First(), 5);   // 2500
 
-Result<Sketch> lens = MakeRegions([new CenterArc(new Point3D(0, 0, 0), 10, 0, 360),
-                                   new CenterArc(new Point3D(12, 0, 0), 10, 0, 360)]);   // 224.700, 224.700, 89.459
+Result<Sketch> lens = MakeRegions([new CenterArc(new Point3D(0, 0, 0), 10, Angle.Zero, Angle.FullTurn),
+                                   new CenterArc(new Point3D(12, 0, 0), 10, Angle.Zero, Angle.FullTurn)]);   // 224.700, 224.700, 89.459
 ```
 
 - **The order is stable:** by area, largest first, then by the centre's x and then y in the plane (areas equal to a
@@ -899,7 +903,7 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
 
 ```csharp
 using var warnings = Warnings.Capture();
-part.Tessellate(0.005, 0.5);
+part.Tessellate(0.005, Angle.FromRadians(0.5));
 foreach (Diagnostic w in warnings.Diagnostics)
     Console.WriteLine($"{w.Code}: {w.Shapes.Length} shapes");   // mesh.deflection-exceeded: 1 shapes
 ```
@@ -919,7 +923,7 @@ need to know which faces did, use the kernel's mesher,** which returns a `Result
 ```csharp
 using Kerf.Meshing;
 
-Result<Kerf.Meshing.ShapeMesh> result = part.Shape.Mesh(new MeshOptions { LinearDeflection = 0.05, AngularDeflection = 0.3 });
+Result<Kerf.Meshing.ShapeMesh> result = part.Shape.Mesh(new MeshOptions { LinearDeflection = 0.05, AngularDeflection = Angle.FromRadians(0.3) });
 if (result.IsFailure) Console.WriteLine(result.Error);           // mesh.failed: why
 foreach (var d in result.Diagnostics) Console.WriteLine(d);      // mesh.faces-not-meshed: which faces were left out
 var m = result.Value;                                            // Positions, Normals, Triangles, Faces, Edges
@@ -957,7 +961,7 @@ var m = result.Value;                                            // Positions, N
 ```csharp
 Part rod = new Cylinder(10, 40);
 Part pin = Fillet(rod, rod.Edges().GroupBy(Axis.Z).Last(), 0.3).Value;
-var meshed = pin.Shape.Mesh(new MeshOptions { LinearDeflection = 0.005, AngularDeflection = 0.5, IsRelative = true });
+var meshed = pin.Shape.Mesh(new MeshOptions { LinearDeflection = 0.005, AngularDeflection = Angle.FromRadians(0.5), IsRelative = true });
 foreach (var d in meshed.Diagnostics) Console.WriteLine(d);               // warning mesh.deflection-exceeded: Face 2 is … 1.032 times the deflection
 ```
 
@@ -1368,9 +1372,10 @@ Each is a method named for it, taking its own id first, then the ids it concerns
 
 - **With a value, a dimension drives:** it is a constraint. `Length("width", "bottom", 40)`.
 - **Without one, it is driven:** it only measures, after the solve, and never over-constrains.
-  `Length("inside", "wall")`, then `solution.Measure("inside")`, or all of them in `solution.DrivenValues`.
-- `WithValue(id, value)` makes a dimension drive with a new value; `AsDriven(id)` makes it driven. Each returns a new
-  sketch.
+  `Length("inside", "wall")`, then `solution.Measure("inside")`, or all of them in `solution.DrivenValues`: each a
+  `SketchMeasure` with a `Distance` (millimetres) or an `Angle`.
+- `WithValue(id, value)` makes a dimension drive with a new value (a number of millimetres, or an `Angle` for an angle's);
+  `AsDriven(id)` makes it driven. Each returns a new sketch.
 - A distance from a point to a line, and horizontal and vertical distances, keep the side drawn; an angle keeps its
   sense, so 30°, −30° and 210° are different angles. Measured values are never negative.
 
@@ -1398,7 +1403,7 @@ var sketch = new ConstrainedSketch(Plane.XY)
 Result<SketchSolution> solved = sketch.Solve();
 if (!solved.TryGetValue(out var solution)) { Console.WriteLine(solved.Error); return; }
 Point2D corner = solution.Position("top.start");                   // (40, 20)
-double diagonal = solution.Measure("diagonal");                     // 44.721
+double diagonal = solution.Measure("diagonal").Distance!.Value;                     // 44.721
 var bottom = (SketchLine)solution.Entity("bottom");                 // (0, 0) to (40, 0), Length 40
 
 // A new value: a new sketch, solved from where the last solve left it
