@@ -113,7 +113,7 @@ internal class CylinderProjector : Projector
 
         Direction3D zCyl = cylPos.XDirection.Cross(cylPos.YDirection);
 
-        double u = cylPos.XDirection.SignedAngleTo(circPos.XDirection, zCyl);
+        double u = cylPos.XDirection.SignedAngleRadiansTo(circPos.XDirection, zCyl);
 
         Vector3D op = new(_cylinder.Origin, c.Origin);
         double v = op.Dot(new Vector3D(cylPos.ZDirection));

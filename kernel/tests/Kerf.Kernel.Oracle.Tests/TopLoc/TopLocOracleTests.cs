@@ -218,7 +218,7 @@ public class TopLocOracleTests(ITestOutputHelper output)
                 double anAngle = theOracle.Angle();
                 using var aNAxis = Oracle.ToNative(anAxis);
                 aNative.SetRotation(aNAxis, anAngle);
-                return (aNative, Transform3D.Rotation(anAxis, anAngle));
+                return (aNative, Transform3D.Rotation(anAxis, Angle.FromRadians(anAngle)));
             }
             case 1:
             {

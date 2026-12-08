@@ -122,7 +122,7 @@ public static partial class ShellExtensions
             var wire = Wire.Make(profile.Edges());
             var ax1 = axis.ToAxis3D();
             // On a copy of the profile, as build123d revolves (BRepPrimAPI_MakeRevol with copy)
-            var revolved = Failures.Get(wire.Revolve(ax1, angle * Constants.DegToRad, copyProfile: true), () => "revolve");
+            var revolved = Failures.Get(wire.Revolve(ax1, Angle.FromDegrees(angle), copyProfile: true), () => "revolve");
             return (Shell)revolved.Shape;
         }
 

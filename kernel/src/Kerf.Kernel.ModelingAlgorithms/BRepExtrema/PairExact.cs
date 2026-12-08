@@ -117,7 +117,7 @@ internal static partial class PairNearest
                 Cone3D co = s.Cone();
                 var axis = new Axis3D(co.Origin, co.Axis.Direction);
                 var (z, radial, rho) = Cylindrical(axis, p);
-                double sa = Math.Sin(co.SemiAngle), ca = Math.Cos(co.SemiAngle), r0 = co.ReferenceRadius;
+                double sa = Math.Sin(co.SemiAngle.Radians), ca = Math.Cos(co.SemiAngle.Radians), r0 = co.ReferenceRadius;
                 Vector3D dir = rho > 1e-300 ? radial / rho : new Vector3D(co.XAxis.Direction);
                 Near? best = null;
                 foreach (double side in new[] { 1.0, -1.0 })
@@ -765,7 +765,7 @@ internal static partial class PairNearest
         // A cone's normals are at 90° − a from its axis
         Cone3D co = s.Cone();
         double angle = Math.Acos(Math.Min(1, Math.Abs(n.Dot(new Vector3D(co.Axis.Direction)))));
-        return Math.Abs(angle - (Math.PI / 2 - Math.Abs(co.SemiAngle))) < 1e-9;
+        return Math.Abs(angle - (Math.PI / 2 - Math.Abs(co.SemiAngle.Radians))) < 1e-9;
     }
 
     // A whole sphere: its centre's extrema to the other (OCCT's closed forms, all of them, inside the face), less r
@@ -1412,7 +1412,7 @@ internal static partial class PairNearest
         var d = new Vector3D(line.Direction);
         var offAxis = new Vector3D(co.Origin, line.Origin);
         if (Math.Abs(d.Cross(a).Dot(offAxis)) > 1e-12 * (1 + offAxis.Magnitude)
-            || Math.Abs(Math.Abs(d.Dot(a)) - Math.Cos(co.SemiAngle)) > 1e-12)
+            || Math.Abs(Math.Abs(d.Dot(a)) - Math.Cos(co.SemiAngle.Radians)) > 1e-12)
         {
             return false;
         }
@@ -1566,7 +1566,7 @@ internal static partial class PairNearest
             case SurfaceKind.Cone:
             {
                 Cone3D co = s.Cone();
-                double sa = Math.Sin(co.SemiAngle), ca = Math.Cos(co.SemiAngle);
+                double sa = Math.Sin(co.SemiAngle.Radians), ca = Math.Cos(co.SemiAngle.Radians);
                 var axis = new Axis3D(co.Origin, co.Axis.Direction);
                 return (axis, (co.ReferenceRadius + e.V0 * sa, e.V0 * ca), (co.ReferenceRadius + e.V1 * sa, e.V1 * ca));
             }

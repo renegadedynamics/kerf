@@ -361,7 +361,7 @@ public static partial class FaceExtensions
                 if (self.GeomType != GeometryKind.Cone)
                     return null;
                 self.ToSurface().TryGetCone(out var cone);
-                return cone.SemiAngle * Constants.RadToDeg;
+                return cone.SemiAngle.Degrees;
             }
         }
 
@@ -802,7 +802,7 @@ public static partial class FaceExtensions
         {
             var ax1 = axis.ToAxis3D();
             // On a copy of the profile, as build123d revolves (BRepPrimAPI_MakeRevol with copy)
-            var revolved = Failures.Get(profile.Revolve(ax1, angle * Constants.DegToRad, copyProfile: true), () => "revolve");
+            var revolved = Failures.Get(profile.Revolve(ax1, Angle.FromDegrees(angle), copyProfile: true), () => "revolve");
             return (Face)revolved.Shape;
         }
 

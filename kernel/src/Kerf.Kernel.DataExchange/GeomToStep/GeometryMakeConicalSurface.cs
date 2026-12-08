@@ -36,7 +36,7 @@ internal sealed class GeometryMakeConicalSurface : GeometryRoot
         Axis2Placement3dMaker mkAxis = new Axis2Placement3dMaker(cs.CoordinateSystem, localFactors);
         position = mkAxis.Value();
         radius = cs.ReferenceRadius;
-        semiAngle = cs.SemiAngle;
+        semiAngle = cs.SemiAngle.Radians;
         if (semiAngle < 0.0 || semiAngle > M_PI / 2.0)
         {
             throw new DomainErrorException("Conicalsurface not STEP conformant");

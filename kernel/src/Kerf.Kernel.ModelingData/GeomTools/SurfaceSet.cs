@@ -260,7 +260,7 @@ internal class SurfaceSet
             os.Write("\n  Angle :");
         }
 
-        Out(os, p.SemiAngle);
+        Out(os, p.SemiAngle.Radians);
         os.Write("\n");
         if (!compact)
         {

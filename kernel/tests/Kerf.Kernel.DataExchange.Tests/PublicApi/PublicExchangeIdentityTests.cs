@@ -12,6 +12,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Exchange;
 using Kerf.Meshing;
 using Kerf.Topology;
+using Kerf.Geometry;
 
 namespace Kerf.Kernel.DataExchange.Tests.PublicApi;
 
@@ -34,7 +35,7 @@ public class PublicExchangeIdentityTests
         => new IncrementalMesh(new Copy(shape, false, false).Shape(), linear, relative, angular, true).Shape();
 
     private static MeshOptions Options(double linear, double angular)
-        => new() { LinearDeflection = linear, AngularDeflection = angular, Parallel = true };
+        => new() { LinearDeflection = linear, AngularDeflection = Angle.FromRadians(angular), Parallel = true };
 
     // A binary STL's triangles as their corners, each turned to start at its least corner, in order
     private static List<string> Triangles(byte[] stl)
@@ -83,13 +84,13 @@ public class PublicExchangeIdentityTests
             var glbBefore = new MemoryStream();
             Assert.True(new GltfTreeWriter(new GltfWriterOptions { InputLengthUnit = 0.001, Generator = "Kerf" }).WriteGlb(tree, glbBefore));
             var glbAfter = new MemoryStream();
-            Assert.True(Gltf.Write(ModelNode.Part(shape, "part"), glbAfter, new GltfWriteOptions { LinearDeflection = 0.01, AngularDeflection = 0.2 }).IsSuccess);
+            Assert.True(Gltf.Write(ModelNode.Part(shape, "part"), glbAfter, new GltfWriteOptions { LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(0.2) }).IsSuccess);
             Assert.Equal(glbBefore.ToArray(), glbAfter.ToArray());
 
             var mfBefore = new MemoryStream();
             Assert.True(new TreeWriter(new WriteOptions { InputLengthUnit = 0.001 }).Write(tree, mfBefore));
             var mfAfter = new MemoryStream();
-            Assert.True(ThreeMf.Write(ModelNode.Part(shape, "part"), mfAfter, new ThreeMfWriteOptions { LinearDeflection = 0.01, AngularDeflection = 0.2 }).IsSuccess);
+            Assert.True(ThreeMf.Write(ModelNode.Part(shape, "part"), mfAfter, new ThreeMfWriteOptions { LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(0.2) }).IsSuccess);
             Assert.Equal(mfBefore.ToArray(), mfAfter.ToArray());
         }
     }

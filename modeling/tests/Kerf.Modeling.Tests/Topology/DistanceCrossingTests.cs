@@ -12,8 +12,8 @@ public class DistanceCrossingTests
     private static Edge OffsetEllipseArc(Point3D centre, double angle, double major, double minor, double u1, double u2)
     {
         Direction3D z = new(0, 0, 1);
-        Frame3D frame = new Frame3D(centre, z).Rotated(new Axis3D(centre, z), angle);
-        TrimmedCurve3D arc = GeometryOperations.Arc(new Ellipse3D(frame, major, minor), u1, u2).Value;
+        Frame3D frame = new Frame3D(centre, z).Rotated(new Axis3D(centre, z), Angle.FromRadians(angle));
+        TrimmedCurve3D arc = GeometryOperations.Arc(new Ellipse3D(frame, major, minor), Angle.FromRadians(u1), Angle.FromRadians(u2)).Value;
         return ShapeFactory.FromCurve(new OffsetCurve3D(arc, 1.358370, z)).Value;
     }
 

@@ -25,7 +25,7 @@ public class PointedPoleOffsetTests
     {
         "none" => shape,
         "turned" => shape.Moved(new Placement(Transform3D.Translation(new Vector3D(-4, 5, 2))
-                                              * Transform3D.Rotation(new Axis3D(new Point3D(1, 0, 0), new Direction3D(1, 1, 1)), 0.7))),
+                                              * Transform3D.Rotation(new Axis3D(new Point3D(1, 0, 0), new Direction3D(1, 1, 1)), Angle.FromRadians(0.7)))),
         "reflected" => shape.Moved(new Placement(Transform3D.Mirror(new Frame3D(new Point3D(3, 0, 0), new Direction3D(1, 0.3, 0.2))))),
         _ => throw new ArgumentException(how, nameof(how)),
     };
@@ -282,7 +282,7 @@ public class PointedPoleOffsetTests
         Shape shape = place switch
         {
             "moved" => crater.Moved(new Placement(Transform3D.Translation(new Vector3D(1, 2, 3)))),
-            "tilted" => crater.Transformed(Transform3D.Translation(new Vector3D(3, -2, 7)) * Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(1, 1, 0)), 0.9), copyGeometry: true).Value.Shape,
+            "tilted" => crater.Transformed(Transform3D.Translation(new Vector3D(3, -2, 7)) * Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(1, 1, 0)), Angle.FromRadians(0.9)), copyGeometry: true).Value.Shape,
             "far" => crater.Moved(new Placement(Transform3D.Translation(new Vector3D(1000, -2000, 3000)))),
             "scaled" => crater.Transformed(Transform3D.Scale(new Point3D(0, 0, 0), k), copyGeometry: true).Value.Shape,
             _ => Place(crater, place),

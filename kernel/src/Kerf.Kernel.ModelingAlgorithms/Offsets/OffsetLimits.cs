@@ -79,7 +79,7 @@ internal static class OffsetLimits
                     return null;
                 }
                 // The radius at v is RefRadius + v sin(α); the normal meets the axis at that over cos(α)
-                double sin = Math.Sin(cone.SemiAngle), cos = Math.Cos(cone.SemiAngle);
+                double sin = Math.Sin(cone.SemiAngle.Radians), cos = Math.Cos(cone.SemiAngle.Radians);
                 double r0 = cone.ReferenceRadius + v0 * sin, r1 = cone.ReferenceRadius + v1 * sin;
                 double radius = r0 * r1 <= 0 ? 0 : Math.Min(Math.Abs(r0), Math.Abs(r1)) / cos;
                 return new Bend(radius, Whole: false, Exact: true, "the conical face", "its narrow end closes to a point on its axis");
@@ -217,7 +217,7 @@ internal static class OffsetLimits
         var surface = new FaceSurfaceAdaptor(face);
         Cone3D cone = surface.Cone();
         BrepTools.UVBounds(face, out _, out _, out double v0, out double v1);
-        double sin = Math.Sin(cone.SemiAngle), cos = Math.Cos(cone.SemiAngle);
+        double sin = Math.Sin(cone.SemiAngle.Radians), cos = Math.Cos(cone.SemiAngle.Radians);
         return Math.Max(Math.Abs(cone.ReferenceRadius + v0 * sin), Math.Abs(cone.ReferenceRadius + v1 * sin)) / cos;
     }
 
@@ -325,7 +325,7 @@ internal static class OffsetLimits
         var faces = input.AllFaces();
         foreach (var (_, cone) in Apexes(input))
         {
-            factor = Math.Max(factor, 1 / Math.Sin(Math.Abs(cone.SemiAngle)));
+            factor = Math.Max(factor, 1 / Math.Sin(Math.Abs(cone.SemiAngle.Radians)));
         }
         // Each edge with the faces either side of it, and each vertex with the faces it's on
         var edgeFaces = new Dictionary<Shape, List<Face>>(global::Kerf.Engine.Topology.ShapeHasher.Instance);
@@ -407,7 +407,7 @@ internal static class OffsetLimits
                 return MitreFallback;
             }
             // The same normal twice adds no plane
-            if (!n.Any(m => m.Dot(normal) > 1 - Tolerances.Angular))
+            if (!n.Any(m => m.Dot(normal) > 1 - Tolerances.AngularRadians))
             {
                 n.Add(normal);
             }
@@ -737,7 +737,7 @@ internal static class OffsetLimits
             for (int j = i + 1; j < planes.Count; j++)
             {
                 var (a, b) = (planes[i], planes[j]);
-                if ((a.Open && b.Open) || a.Outward.Dot(b.Outward) > -1 + Tolerances.Angular)
+                if ((a.Open && b.Open) || a.Outward.Dot(b.Outward) > -1 + Tolerances.AngularRadians)
                 {
                     continue;
                 }

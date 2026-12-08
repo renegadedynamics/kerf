@@ -508,10 +508,10 @@ internal static partial class PairNearest
                 {
                     // S = O + (R + v sin a)(cos u X + sin u Y) + v cos a Z: |S_u| is the radius, at most at an end of v
                     Cone3D cone = own.Cone();
-                    double sine = Math.Abs(Math.Sin(cone.SemiAngle)), radius = cone.ReferenceRadius;
+                    double sine = Math.Abs(Math.Sin(cone.SemiAngle.Radians)), radius = cone.ReferenceRadius;
                     return new Element(face, own, own, null, (_, _, v0, v1) =>
                     {
-                        double most = Math.Max(Math.Abs(radius + v0 * Math.Sin(cone.SemiAngle)), Math.Abs(radius + v1 * Math.Sin(cone.SemiAngle)));
+                        double most = Math.Max(Math.Abs(radius + v0 * Math.Sin(cone.SemiAngle.Radians)), Math.Abs(radius + v1 * Math.Sin(cone.SemiAngle.Radians)));
                         return new PoleBounds.Sizes(most, s, most, 0, sine);
                     }, 0, own);
                 }

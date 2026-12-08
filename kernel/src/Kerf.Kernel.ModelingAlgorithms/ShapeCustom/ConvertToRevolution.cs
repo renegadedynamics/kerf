@@ -107,7 +107,7 @@ internal class ConvertToRevolution : CustomModification
         }
         else if (es is ConicalSurface coS)
         {
-            Direction3D n = new Direction3D(dir.XYZ() + x.XYZ() * Math.Tan(coS.SemiAngle));
+            Direction3D n = new Direction3D(dir.XYZ() + x.XYZ() * Math.Tan(coS.SemiAngle.Radians));
             Axis3D ax1 = new Axis3D(new Point3D(pos.XYZ() + x.XYZ() * coS.ReferenceRadius), n);
             basisCurve = new LineCurve3D(ax1);
         }

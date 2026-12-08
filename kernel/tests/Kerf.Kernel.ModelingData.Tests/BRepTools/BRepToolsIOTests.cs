@@ -96,7 +96,7 @@ public class BRepToolsIOTests
         var aT1 = new Transform3D();
         aT1 = aT1.WithTranslation(new Vector3D(1, 2, 3));
         var aT2 = new Transform3D();
-        aT2 = aT2.WithRotation(new Axis3D(new Point3D(), new Direction3D(0, 0, 1)), Math.PI / 2);
+        aT2 = aT2.WithRotation(new Axis3D(new Point3D(), new Direction3D(0, 0, 1)), Angle.FromRadians(Math.PI / 2));
         var aL1 = new Placement(aT1);
         var aL2 = new Placement(aT2);
         Placement aComplex = aL1 * aL2.Power(2);

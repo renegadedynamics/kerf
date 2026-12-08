@@ -75,7 +75,7 @@ public class GeomConvert_CurveToAnaCurveTests
         Line3D aLin = CurveToAnaCurve.GetLine(new Point3D(1, 2, 3), new Point3D(1, 2, 7), out double cf, out double cl);
         Assert.Equal(0.0, cf, 12);
         Assert.Equal(4.0, cl, 12);
-        Assert.True(aLin.Direction.IsEqual(new Direction3D(0, 0, 1), 1e-12));
+        Assert.True(aLin.Direction.IsEqual(new Direction3D(0, 0, 1), Angle.FromRadians(1e-12)));
 
         var aCirc = new Circle3D();
         var aP0 = new Point3D(3, 1, 0);
@@ -83,7 +83,7 @@ public class GeomConvert_CurveToAnaCurveTests
         Assert.Equal(2.0, aCirc.Radius, 12);
         Assert.True(aCirc.Origin.DistanceTo(new Point3D(1, 1, 0)) < 1e-12);
         // The X axis points to P0
-        Assert.True(aCirc.XAxis.Direction.IsEqual(new Direction3D(1, 0, 0), 1e-12));
+        Assert.True(aCirc.XAxis.Direction.IsEqual(new Direction3D(1, 0, 0), Angle.FromRadians(1e-12)));
 
         var aSame = new Circle3D();
         Assert.False(CurveToAnaCurve.GetCircle(ref aSame, new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(2, 0, 0)));

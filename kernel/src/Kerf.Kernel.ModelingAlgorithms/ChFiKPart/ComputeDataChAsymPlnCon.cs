@@ -73,7 +73,7 @@ internal static class ComputeDataChAsymPlnCon
         bool dedans = (dx.Dot(dcon) <= 0.0);
         bool ouvert = (dpl.Dot(dcon) >= 0.0);
         // variables used to compute the semiangle of the chamfer
-        double angCon = con.SemiAngle;
+        double angCon = con.SemiAngle.Radians;
         double move;
         double chamfRad, semiAngl;
         bool pointu = false;
@@ -374,7 +374,7 @@ internal static class ComputeDataChAsymPlnCon
             {
                 gcon.VReverse(); // be careful : the SemiAngle was changed
                 chamfAx3 = gcon.CoordinateSystem;
-                semiAngl = gcon.SemiAngle;
+                semiAngl = gcon.SemiAngle.Radians;
             }
             // changes due to the fact we have reversed the V direction of
             // parametrization

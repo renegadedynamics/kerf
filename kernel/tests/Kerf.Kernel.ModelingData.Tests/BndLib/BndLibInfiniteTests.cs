@@ -95,7 +95,7 @@ public class BndLibInfiniteTests
     private static void CylinderAndCone(out Cylinder3D theCylinder, out Cone3D theCone)
     {
         theCylinder = new Cylinder3D(new CoordinateSystem(XY), 2);
-        theCone = new Cone3D(new CoordinateSystem(XY), 0.25, 2);
+        theCone = new Cone3D(new CoordinateSystem(XY), Angle.FromRadians(0.25), 2);
     }
 
     [Theory]

@@ -250,7 +250,7 @@ public class LoftCheckedTests
         Assert.True(part.IsValid);
         Assert.True(part.Volume > 0);
         Kerf.Topology.Shape shape = part.Shape;
-        double meshed = Kerf.Meshing.Mesher.Mesh(shape, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.02, AngularDeflection = 0.1 }).Value
+        double meshed = Kerf.Meshing.Mesher.Mesh(shape, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.02, AngularDeflection = Angle.FromRadians(0.1) }).Value
                                            .ToTriangleMesh()!.Measure(Kerf.Measurement.Dimension.Volume).Value.Mass;
         Assert.Equal(part.Volume, meshed, part.Volume * 3e-3);
     }

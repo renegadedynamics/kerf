@@ -92,7 +92,7 @@ public sealed class ResultBoundaryCellsTests : IDisposable
                 {
                     foreach (Direction3D about in new[] { across, new Direction3D(new Vector3D(normal.X, normal.Y, normal.Z).Cross(new Vector3D(across.X, across.Y, across.Z))) })
                     {
-                        Direction3D turned = normal.Rotated(new Axis3D(Point3D.Origin, about), angle);
+                        Direction3D turned = normal.Rotated(new Axis3D(Point3D.Origin, about), Angle.FromRadians(angle));
                         Direction3D d = way > 0 ? turned : turned.Reversed();
                         faces.Add(Face.FromPlane(new Plane3D(new Point3D(faces.Count, 0, 0), d)).Value);
                     }

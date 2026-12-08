@@ -19,7 +19,7 @@ public class AngleUnitTests
     {
         Assert.Equal(90, X.SignedAngleInDegreesTo(Y, Up), 9);
         Assert.Equal(-90, X.SignedAngleInDegreesTo(Y), 9);
-        Assert.Equal(Math.PI / 2, X.SignedAngleTo(Y, Up), 12);
+        Assert.Equal(Math.PI / 2, X.SignedAngleTo(Y, Up).Radians, 12);
     }
 
     [Fact]
@@ -27,7 +27,7 @@ public class AngleUnitTests
     {
         Direction3D x = Direction3D.UnitX, y = Direction3D.UnitY, up = Direction3D.UnitZ;
         Assert.Equal(90, x.SignedAngleInDegreesTo(y, up), 9);
-        Assert.Equal(Math.PI / 2, x.SignedAngleTo(y, up), 12);
+        Assert.Equal(Math.PI / 2, x.SignedAngleTo(y, up).Radians, 12);
     }
 
     [Fact]
@@ -35,8 +35,8 @@ public class AngleUnitTests
     {
         Assert.Equal(90, X.AngleInDegreesTo(Y), 9);
         Assert.Equal(90, Direction3D.UnitX.AngleInDegreesTo(Y), 9);
-        Assert.Equal(Math.PI / 2, X.AngleTo(Y), 12);
-        Assert.Equal(Math.PI / 2, Direction3D.UnitX.AngleTo(Direction3D.UnitY), 12);
+        Assert.Equal(Math.PI / 2, X.AngleTo(Y).Radians, 12);
+        Assert.Equal(Math.PI / 2, Direction3D.UnitX.AngleTo(Direction3D.UnitY).Radians, 12);
     }
 
     [Fact]

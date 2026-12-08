@@ -264,14 +264,14 @@ internal class QuadQuadGeo
         Line3D ax1 = new(pa1, con1.CoordinateSystem.ZDirection);
         Line2D ax12d = global::Kerf.Engine.Geometry.Projection.ProjLib.Project(pln, ax1);
         Span<Line2D> lines1 = [new Line2D(), new Line2D()];
-        double ang1 = con1.SemiAngle;
+        double ang1 = con1.SemiAngle.Radians;
         lines1[0] = ax12d.Rotated(ax12d.Origin, ang1);
         lines1[1] = ax12d.Rotated(ax12d.Origin, -ang1);
         //
         Line3D ax2 = new(pa2, con2.CoordinateSystem.ZDirection);
         Line2D ax22d = global::Kerf.Engine.Geometry.Projection.ProjLib.Project(pln, ax2);
         Span<Line2D> lines2 = [new Line2D(), new Line2D()];
-        double ang2 = con2.SemiAngle;
+        double ang2 = con2.SemiAngle.Radians;
         lines2[0] = ax22d.Rotated(ax22d.Origin, ang2);
         lines2[1] = ax22d.Rotated(ax22d.Origin, -ang2);
 
@@ -512,10 +512,10 @@ internal class QuadQuadGeo
 
         Vector3D ldv = new(axec.Direction);
         Vector3D npv = new(normp);
-        double dA = Math.Abs(ldv.AngleTo(npv));
+        double dA = Math.Abs(ldv.AngleRadiansTo(npv));
         if (dA > (M_PI / 4.0))
         {
-            double dang = Math.Abs(ldv.AngleTo(npv)) - M_PI / 2.0;
+            double dang = Math.Abs(ldv.AngleRadiansTo(npv)) - M_PI / 2.0;
             double dangle = Math.Abs(dang);
             if (dangle > Tolang)
             {
@@ -699,7 +699,7 @@ internal class QuadQuadGeo
         axey = normp.Crossed(co.Axis.Direction.XYZ());
         axex = axey.Crossed(normp);
 
-        angl = co.SemiAngle;
+        angl = co.SemiAngle.Radians;
 
         cosa = Math.Cos(angl);
         sina = Math.Abs(Math.Sin(angl));
@@ -1112,7 +1112,7 @@ internal class QuadQuadGeo
                 Direction3D dirCyl2 = cyl2.CoordinateSystem.ZDirection;
                 _pt1 = _pt2 = a1A2.PtIntersect();
 
-                double a = dirCyl1.AngleTo(dirCyl2);
+                double a = dirCyl1.AngleRadiansTo(dirCyl2);
                 double b;
                 b = Math.Abs(Math.Sin(0.5 * (M_PI - a)));
                 a = Math.Abs(Math.Sin(0.5 * a));
@@ -1193,7 +1193,7 @@ internal class QuadQuadGeo
         if (a1A2.Same())
         {
             Point3D pt = con.Apex;
-            double dist = cyl.Radius / (Math.Tan(con.SemiAngle));
+            double dist = cyl.Radius / (Math.Tan(con.SemiAngle.Radians));
             Direction3D dir = cyl.CoordinateSystem.ZDirection;
             _pt1 = _pt1.WithCoord(pt.X + dist * dir.X, pt.Y + dist * dir.Y, pt.Z + dist * dir.Z);
             _pt2 = _pt2.WithCoord(pt.X - dist * dir.X, pt.Y - dist * dir.Y, pt.Z - dist * dir.Z);
@@ -1269,8 +1269,8 @@ internal class QuadQuadGeo
         double TOL_APEX_CONF = 1.0e-10;
 
         //
-        tg1 = Math.Tan(con1.SemiAngle);
-        tg2 = Math.Tan(con2.SemiAngle);
+        tg1 = Math.Tan(con1.SemiAngle.Radians);
+        tg2 = Math.Tan(con2.SemiAngle.Radians);
 
         if ((tg1 * tg2) < 0.0)
         {
@@ -1462,7 +1462,7 @@ internal class QuadQuadGeo
             //
             ax1 = con1.Axis;
             ax2 = con2.Axis;
-            gamma = ax1.AngleTo(ax2);
+            gamma = ax1.AngleRadiansTo(ax2);
             if (gamma > halfPI)
             {
                 gamma = M_PI - gamma;
@@ -1470,11 +1470,11 @@ internal class QuadQuadGeo
             cosGamma = Math.Cos(gamma);
             sinGamma = Math.Sin(gamma);
             //
-            beta1 = con1.SemiAngle;
+            beta1 = con1.SemiAngle.Radians;
             tgBeta1 = Math.Tan(beta1);
             tgBeta1 = Math.Abs(tgBeta1);
             //
-            beta2 = con2.SemiAngle;
+            beta2 = con2.SemiAngle.Radians;
             tgBeta2 = Math.Tan(beta2);
             tgBeta2 = Math.Abs(tgBeta2);
             //
@@ -1758,7 +1758,7 @@ internal class QuadQuadGeo
             }
 
             double rad = sph.Radius;
-            double tga = Math.Tan(con.SemiAngle);
+            double tga = Math.Tan(con.SemiAngle.Radians);
 
             //-- 2 circles
             //-- x: Roots of    (x**2 + y**2 = Rad**2)
@@ -2136,7 +2136,7 @@ internal class QuadQuadGeo
         Span<Point3D> pt = stackalloc Point3D[4];
         Span<Direction3D> dir = [new Direction3D(), new Direction3D(), new Direction3D(), new Direction3D()];
         //
-        angle = con.SemiAngle;
+        angle = con.SemiAngle.Radians;
         torLoc = torAx.Origin;
         //
         pn = pn.WithXYZ(torLoc.XYZ() + rMaj * tor.YAxis.Direction.XYZ());

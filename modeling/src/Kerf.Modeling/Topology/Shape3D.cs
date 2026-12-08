@@ -115,7 +115,7 @@ public static partial class Shape3DExtensions
                 ModifySketchFace = false,
             };
             foreach (var face in faces)
-                shape = Failures.Get(shape.ExtrudeUntil(face, basis?.TopoFace ?? noBasis, taper * Constants.DegToRad, options),
+                shape = Failures.Get(shape.ExtrudeUntil(face, basis?.TopoFace ?? noBasis, Angle.FromDegrees(taper), options),
                                      () => "draft prism").Shape;
             return (shape);
         }

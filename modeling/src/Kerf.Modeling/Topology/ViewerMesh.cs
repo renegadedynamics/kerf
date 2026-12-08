@@ -41,12 +41,12 @@ public static class MeshOptionsExtensions
             {
                 var diagonal = known.Diagonal;
                 // A point or an empty shape has no size: any small value does
-                return new MeshOptions { LinearDeflection = diagonal > Constants.Tolerance ? diagonal * percentOfDiagonal / 100 : 1e-3, AngularDeflection = angularDeflection };
+                return new MeshOptions { LinearDeflection = diagonal > Constants.Tolerance ? diagonal * percentOfDiagonal / 100 : 1e-3, AngularDeflection = Angle.FromRadians(angularDeflection) };
             }
 
             // Never a figure of the whole space, nor one of a box larger than the shape unsaid
             var estimated = Failures.GetWarnedWithCodes(global::Kerf.Meshing.Mesher.EstimatedDeflection(shape, box, percentOfDiagonal / 100), () => "mesh tolerances");
-            return new MeshOptions { LinearDeflection = estimated, AngularDeflection = angularDeflection };
+            return new MeshOptions { LinearDeflection = estimated, AngularDeflection = Angle.FromRadians(angularDeflection) };
         }
     }
 
@@ -65,7 +65,7 @@ public static class MeshOptionsExtensions
             throw new ArgumentException("A relative deflection must be given: set LinearDeflection with IsRelative, as the default is a distance.", "tolerances");
         if (given.LinearDeflection is not null && given.AngularDeflection is not null)
             return given;
-        var defaults = given.LinearDeflection is null ? MeshOptions.For(shape) : new MeshOptions { LinearDeflection = given.LinearDeflection, AngularDeflection = 0.2 };
+        var defaults = given.LinearDeflection is null ? MeshOptions.For(shape) : new MeshOptions { LinearDeflection = given.LinearDeflection, AngularDeflection = Angle.FromRadians(0.2) };
         return given with { LinearDeflection = defaults.LinearDeflection, AngularDeflection = given.AngularDeflection ?? defaults.AngularDeflection };
     }
 }
@@ -246,7 +246,7 @@ public static partial class ShapeExtensions
         /// changed, and the same shape and tolerances always give the same mesh.
         /// </summary>
         public ViewerMesh Triangulate(double linearDeflection, double angularDeflection = 0.2, bool isRelative = false) =>
-            ViewerMesh.Of(self.AsShape(), new MeshOptions { LinearDeflection = linearDeflection, AngularDeflection = angularDeflection, IsRelative = isRelative });
+            ViewerMesh.Of(self.AsShape(), new MeshOptions { LinearDeflection = linearDeflection, AngularDeflection = Angle.FromRadians(angularDeflection), IsRelative = isRelative });
 
         /// <summary>The shape's triangulation with the given tolerances, by default <see cref="MeshOptionsExtensions.extension(MeshOptions).For(Shape, double, double)"/> it.</summary>
         public ViewerMesh Triangulate(MeshOptions? tolerances = null) => ViewerMesh.Of(self.AsShape(), MeshOptionsExtensions.Filled(tolerances, self.AsShape()));

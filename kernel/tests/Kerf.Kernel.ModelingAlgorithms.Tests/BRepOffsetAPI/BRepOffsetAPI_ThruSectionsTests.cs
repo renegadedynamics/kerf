@@ -345,7 +345,7 @@ public class BRepOffsetAPI_ThruSectionsTests
 
         // Wire 1: arc from a circle whose axis is rotated 5 degrees around Z
         Point3D aCenter1 = new(0, 10, 0);
-        Frame3D aAxis1 = new Frame3D(aCenter1, Constants.DY().Reversed(), Constants.DX()).Rotated(new Axis3D(aCenter1, Constants.DZ()), aAngle);
+        Frame3D aAxis1 = new Frame3D(aCenter1, Constants.DY().Reversed(), Constants.DX()).Rotated(new Axis3D(aCenter1, Constants.DZ()), Angle.FromRadians(aAngle));
 
         MakeCirc aMakeCirc1 = new(aAxis1, aRad);
         Assert.True(aMakeCirc1.IsDone);

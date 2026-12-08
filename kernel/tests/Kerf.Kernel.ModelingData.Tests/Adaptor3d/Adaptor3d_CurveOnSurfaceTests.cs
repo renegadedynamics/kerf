@@ -194,7 +194,7 @@ public class Adaptor3d_CurveOnSurfaceTests
     private static Surface Elementary(string theName) => theName switch
     {
         "cylinder" => new CylindricalSurface(SomeAxes(), 2.0),
-        "cone" => new ConicalSurface(SomeAxes(), 0.4, 1.5),
+        "cone" => new ConicalSurface(SomeAxes(), Angle.FromRadians(0.4), 1.5),
         "sphere" => new SphericalSurface(SomeAxes(), 2.0),
         _ => new ToroidalSurface(SomeAxes(), 3.0, 1.0),
     };

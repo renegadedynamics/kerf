@@ -28,7 +28,7 @@ public class MakeRegionsTests
         var normal = (plane ?? Plane.XY).ZDirection;
         foreach (var face in sketch.Faces())
         {
-            Assert.True(face.NormalAt().ToDirection().IsEqual(normal, 1e-9), $"normal {face.NormalAt()}");
+            Assert.True(face.NormalAt().ToDirection().IsEqual(normal, Angle.FromRadians(1e-9)), $"normal {face.NormalAt()}");
             foreach (var edge in face.Edges())
             {
                 Assert.NotEqual(Orientation.Internal, edge.Orientation);
@@ -302,7 +302,7 @@ public class MakeRegionsTests
 
         // found from the curves: XZ's normal is -y, and the found plane faces +y, as it has no z to face up with
         var found = MakeRegions(curves).Value!;
-        Assert.All(found.Faces(), f => Assert.True(f.NormalAt().ToDirection().IsEqual(Direction3D.UnitY, 1e-9)));
+        Assert.All(found.Faces(), f => Assert.True(f.NormalAt().ToDirection().IsEqual(Direction3D.UnitY, Angle.FromRadians(1e-9))));
 
         // a tilted plane
         var tilted = new Plane(P(1, 2, 3), new Vector3D(1, 0, 0), new Vector3D(0, -1, 1));

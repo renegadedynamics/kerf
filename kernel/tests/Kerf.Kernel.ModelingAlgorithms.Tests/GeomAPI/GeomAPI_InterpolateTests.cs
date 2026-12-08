@@ -44,9 +44,9 @@ public class GeomAPI_Interpolate_Test
         aCur.D1(aCur.FirstParameter, out _, out Vector3D aFirstTang1);
         aCur.D1(aCur.LastParameter, out _, out Vector3D aLastTang1);
 
-        Assert.True(aFirstTang.IsEqual(aFirstTang1, global::Kerf.Engine.Foundation.Precision.Confusion(), global::Kerf.Engine.Foundation.Precision.Angular()),
+        Assert.True(aFirstTang.IsEqual(aFirstTang1, global::Kerf.Engine.Foundation.Precision.Confusion(), Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())),
                     "First tangent should be preserved after recomputation");
-        Assert.True(aLastTang.IsEqual(aLastTang1, global::Kerf.Engine.Foundation.Precision.Confusion(), global::Kerf.Engine.Foundation.Precision.Angular()),
+        Assert.True(aLastTang.IsEqual(aLastTang1, global::Kerf.Engine.Foundation.Precision.Confusion(), Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())),
                     "Last tangent should be preserved after recomputation");
     }
 }

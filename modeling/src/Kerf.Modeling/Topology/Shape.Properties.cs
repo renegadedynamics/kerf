@@ -277,7 +277,7 @@ public static partial class ShapeExtensions
             if (self.IsEmpty)
                 throw new InvalidOperationException("Cannot tessellate an empty shape");
             // The kernel's mesher leaves the shape alone and hands the meshes back (unit 10L3)
-            var options = new MeshOptions { LinearDeflection = linearDeflection, AngularDeflection = angularDeflection, IsRelative = true, Parallel = true };
+            var options = new MeshOptions { LinearDeflection = linearDeflection, AngularDeflection = Angle.FromRadians(angularDeflection), IsRelative = true, Parallel = true };
             var mesh = Failures.GetWarnedWithCodes(self.AsShape().Mesh(options), () => "tessellate");
             var meshes = new Dictionary<Shape, global::Kerf.Meshing.FaceMesh>(ShapeComparer.Same);
             foreach (var faceMesh in mesh.Faces)

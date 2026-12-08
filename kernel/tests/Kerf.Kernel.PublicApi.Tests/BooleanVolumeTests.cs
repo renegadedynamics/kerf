@@ -340,7 +340,7 @@ public class BooleanVolumeTests
     public void A_round_notch_of_equal_radius_nearly_crossing_is_right(double offset)
     {
         Shape cylinder = Solid.Cylinder(5, 10).Value.Shape;
-        var turn = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitX), -Math.PI / 2);
+        var turn = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitX), Angle.FromRadians(-Math.PI / 2));
         Shape tool = Solid.Cylinder(5, 20).Value.Shape.Transformed(turn).Value.Shape
             .Transformed(Transform3D.Translation(new Vector3D(offset, -10, 10))).Value.Shape;
         double whole = Math.PI * 25 * 10, length = Math.PI * 25 * 20, half = 16.0 / 3 * 125 / 2;
@@ -660,7 +660,7 @@ public class BooleanVolumeTests
     private static (Shape Cylinder, Shape Tool, double Common) Crossing(double radius, double offset, double height)
     {
         Shape cylinder = Solid.Cylinder(radius, 2 * radius).Value.Shape.Transformed(Transform3D.Translation(new Vector3D(0, 0, -radius))).Value.Shape;
-        var turn = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitX), -Math.PI / 2);
+        var turn = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitX), Angle.FromRadians(-Math.PI / 2));
         Shape tool = Solid.Cylinder(radius, 4 * radius).Value.Shape.Transformed(turn).Value.Shape
             .Transformed(Transform3D.Translation(new Vector3D(offset, -2 * radius, height * radius))).Value.Shape;
         double z = height * radius, from = Math.Max(-radius, offset - radius), to = Math.Min(radius, offset + radius), middle = (from + to) / 2, half = (to - from) / 2, sum = 0;
@@ -679,7 +679,7 @@ public class BooleanVolumeTests
     private static (Shape Cylinder, Shape Tool, double Common) CrossingTurned(double radius, double offset)
     {
         (Shape cylinder, _, double common) = Crossing(radius, offset, 1.0);
-        var turn = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitX), Math.PI / 2);
+        var turn = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitX), Angle.FromRadians(Math.PI / 2));
         Shape tool = Solid.Cylinder(radius, 4 * radius).Value.Shape.Transformed(turn).Value.Shape
             .Transformed(Transform3D.Translation(new Vector3D(offset, 2 * radius, radius))).Value.Shape;
         return (cylinder, tool, common);

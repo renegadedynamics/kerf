@@ -32,7 +32,7 @@ public static partial class SolidExtensions
                         $"The face to draft is a {face.GeomType}: a draft takes planes, cylinders and cones only.", shapes: face);
             var dir = neutralPlane.ZDirection.ToDirection();
             var pln = neutralPlane.ToPlane3D();
-            var drafted = self.Draft(faceList.Select(f => f), dir, angle * Constants.DegToRad, pln);
+            var drafted = self.Draft(faceList.Select(f => f), dir, Angle.FromDegrees(angle), pln);
             if (!drafted.TryGetValue(out var built))
             {
                 var error = drafted.Error!;
@@ -196,7 +196,7 @@ public static partial class SolidExtensions
             Failures.Doing(() => $"cone of radii {Formatting.Number(bottomRadius)} and {Formatting.Number(topRadius)}, height {Formatting.Number(height)}", () =>
             {
                 var ax2 = (plane ?? Plane.XY).ToFrame3D();
-                return Failures.Get(Solid.Cone(bottomRadius, topRadius, height, ax2, angle * Constants.DegToRad),
+                return Failures.Get(Solid.Cone(bottomRadius, topRadius, height, ax2, Angle.FromDegrees(angle)),
                                               () => "cone").Shape;
             });
 
@@ -205,7 +205,7 @@ public static partial class SolidExtensions
             Failures.Doing(() => $"cylinder of radius {Formatting.Number(radius)}, height {Formatting.Number(height)}", () =>
             {
                 var ax2 = (plane ?? Plane.XY).ToFrame3D();
-                return Failures.Get(Solid.Cylinder(radius, height, ax2, angle * Constants.DegToRad),
+                return Failures.Get(Solid.Cylinder(radius, height, ax2, Angle.FromDegrees(angle)),
                                               () => "cylinder").Shape;
             });
 
@@ -216,9 +216,9 @@ public static partial class SolidExtensions
                 var ax2 = (plane ?? Plane.XY).ToFrame3D();
                 var options = new SphereOptions
                 {
-                    MinLatitude = minLatitude * Constants.DegToRad,
-                    MaxLatitude = maxLatitude * Constants.DegToRad,
-                    SweepAngle = sweepAngle * Constants.DegToRad,
+                    MinLatitude = Angle.FromDegrees(minLatitude),
+                    MaxLatitude = Angle.FromDegrees(maxLatitude),
+                    SweepAngle = Angle.FromDegrees(sweepAngle),
                 };
                 return Failures.Get(Solid.Sphere(radius, ax2, options), () => "sphere").Shape;
             });
@@ -231,9 +231,9 @@ public static partial class SolidExtensions
                 var ax2 = (plane ?? Plane.XY).ToFrame3D();
                 var options = new TorusOptions
                 {
-                    MinorStartAngle = startAngle * Constants.DegToRad,
-                    MinorEndAngle = endAngle * Constants.DegToRad,
-                    MajorAngle = majorAngle * Constants.DegToRad,
+                    MinorStartAngle = Angle.FromDegrees(startAngle),
+                    MinorEndAngle = Angle.FromDegrees(endAngle),
+                    MajorAngle = Angle.FromDegrees(majorAngle),
                 };
                 return Failures.Get(Solid.Torus(majorRadius, minorRadius, ax2, options), () => "torus").Shape;
             });
@@ -328,7 +328,7 @@ public static partial class SolidExtensions
             {
                 var ax1 = axis.ToAxis3D();
                 // On a copy of the profile, as build123d revolves (BRepPrimAPI_MakeRevol with copy)
-                var revolved = Failures.Get(section.Revolve(ax1, angle * Constants.DegToRad, copyProfile: true), () => "revolve");
+                var revolved = Failures.Get(section.Revolve(ax1, Angle.FromDegrees(angle), copyProfile: true), () => "revolve");
                 return ((Solid)revolved.Shape).MadeFrom(revolved.History, [section]);
             });
 
@@ -541,7 +541,7 @@ public static partial class SolidExtensions
             var pullDir = pull.ToDirection();
             var neutral = new Plane3D(center, pullDir);
             // The draft can't build every taper a loft can: a failure falls back to the loft
-            var drafted = prism.Draft(sideFaces.Select(s => (s.Face, s.Angle * Constants.DegToRad)), pullDir, neutral);
+            var drafted = prism.Draft(sideFaces.Select(s => (s.Face, Angle.FromDegrees(s.Angle))), pullDir, neutral);
             ShapeWithHistory<Shape>? draft = null;
             // Not if the draft's sides run into each other, as when a hole widens through a wall: that fails, as not valid
             if (drafted.TryGetValue(out var built) && built.Shape.IsSolid())

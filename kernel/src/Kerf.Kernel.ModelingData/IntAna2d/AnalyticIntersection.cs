@@ -298,8 +298,8 @@ internal class AnalyticIntersection
 
             double xs = (c1.Origin.X * r2 + c2.Origin.X * r1) / sum;
             double ys = (c1.Origin.Y * r2 + c2.Origin.Y * r1) / sum;
-            double ang1 = ox1.AngleTo(ax); // Result between -PI and +PI
-            double ang2 = ox2.AngleTo(ax) + M_PI;
+            double ang1 = ox1.AngleRadiansTo(ax); // Result between -PI and +PI
+            double ang2 = ox2.AngleRadiansTo(ax) + M_PI;
             if (ang1 < 0)
             {
                 ang1 = 2 * M_PI + ang1;
@@ -318,8 +318,8 @@ internal class AnalyticIntersection
             Vector2D ax = new(c1.Origin, c2.Origin);
             Vector2D ox1 = new(c1.XAxis.Direction);
             Vector2D ox2 = new(c2.XAxis.Direction);
-            double ref1 = ox1.AngleTo(ax); // Result between -PI and +PI
-            double ref2 = ox2.AngleTo(ax); // Result between -PI and +PI
+            double ref1 = ox1.AngleRadiansTo(ax); // Result between -PI and +PI
+            double ref2 = ox2.AngleRadiansTo(ax); // Result between -PI and +PI
 
             double l1 = (d * d + r1 * r1 - r2 * r2) / (2.0 * d);
             if (r1 * r1 - l1 * l1 < 0.0)
@@ -422,8 +422,8 @@ internal class AnalyticIntersection
 
             Vector2D ox1 = new(c1.XAxis.Direction);
             Vector2D ox2 = new(c2.XAxis.Direction);
-            double ang1 = ox1.AngleTo(ax); // Result between -PI and +PI
-            double ang2 = ox2.AngleTo(ax);
+            double ang1 = ox1.AngleRadiansTo(ax); // Result between -PI and +PI
+            double ang2 = ox2.AngleRadiansTo(ax);
             if (ang1 < 0)
             {
                 ang1 = 2 * M_PI + ang1;

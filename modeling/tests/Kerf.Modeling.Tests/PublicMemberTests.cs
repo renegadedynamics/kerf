@@ -175,7 +175,7 @@ public class PublicMemberTests
                      new[] { LengthUnit.Micrometer, LengthUnit.Millimeter, LengthUnit.Centimeter, LengthUnit.Meter, LengthUnit.Inch, LengthUnit.Foot }.Select(u => u.Symbol()));
         Assert.ThrowsAny<ArgumentOutOfRangeException>(() => ((LengthUnit)999).Symbol());
         Assert.Equal([1.0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], new GeneralTransform3D().TransposedList());
-        Assert.True(new MeshOptions { LinearDeflection = 0.1, AngularDeflection = 0.2 } with { IsRelative = true, LinearDeflection = 0.3, AngularDeflection = 0.4 } is { IsRelative: true, LinearDeflection: 0.3, AngularDeflection: 0.4 });
+        Assert.True(new MeshOptions { LinearDeflection = 0.1, AngularDeflection = Angle.FromRadians(0.2) } with { IsRelative = true, LinearDeflection = 0.3, AngularDeflection = Angle.FromRadians(0.4) } is { IsRelative: true, LinearDeflection: 0.3, AngularDeflection: { Radians: 0.4 } });
 
         BoundingBox box = new Box(2, 2, 2).Bounds();
         Assert.Equal(1, box.Maximum.X, 9);

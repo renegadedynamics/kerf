@@ -21,7 +21,7 @@ internal readonly struct ConicalSurfaceHasher(double theCompTolerance, double th
         [
             axisHasher.Hash(cone.CoordinateSystem.Frame),
             HashUtils.Hash((long)HashUtils.Round(cone.ReferenceRadius * factor)),
-            HashUtils.Hash((long)HashUtils.Round(cone.SemiAngle * factor))
+            HashUtils.Hash((long)HashUtils.Round(cone.SemiAngle.Radians * factor))
         ];
         return HashUtils.HashBytes(hashes);
     }
@@ -32,6 +32,6 @@ internal readonly struct ConicalSurfaceHasher(double theCompTolerance, double th
         var axisHasher = new AxisPlacement(CompTolerance, HashTolerance);
         return axisHasher.IsEqual(cone1.CoordinateSystem.Frame, cone2.CoordinateSystem.Frame)
                && Math.Abs(cone1.ReferenceRadius - cone2.ReferenceRadius) <= CompTolerance
-               && Math.Abs(cone1.SemiAngle - cone2.SemiAngle) <= CompTolerance;
+               && Math.Abs(cone1.SemiAngle.Radians - cone2.SemiAngle.Radians) <= CompTolerance;
     }
 }

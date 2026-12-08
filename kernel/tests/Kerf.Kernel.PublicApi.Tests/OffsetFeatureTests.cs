@@ -71,13 +71,13 @@ public class OffsetFeatureTests
         Solid box = Solid.Box(10, 10, 10).Value;
         Face side = box.AllFaces().First(f => f.AllVertices().All(v => Math.Abs(v.Point.X) < 1e-9));
         var basePlane = new Plane3D(Point3D.Origin, Direction3D.UnitZ);
-        ShapeWithHistory<Shape> drafted = box.Draft([side], Direction3D.UnitZ, 5 * Math.PI / 180, basePlane).Value;
+        ShapeWithHistory<Shape> drafted = box.Draft([side], Direction3D.UnitZ, Angle.FromRadians(5 * Math.PI / 180), basePlane).Value;
         Assert.Equal(6, drafted.Shape.AllFaces().Length);
         Assert.Single(drafted.History.Generated(side));
         Assert.Contains(drafted.Shape.AllVertices(), v => Math.Abs(Math.Abs(v.Point.X) - 10 * Math.Tan(5 * Math.PI / 180)) < 1e-6);
 
         Face top = Top(box);
-        var cant = box.Draft([top], Direction3D.UnitZ, 5 * Math.PI / 180, basePlane);
+        var cant = box.Draft([top], Direction3D.UnitZ, Angle.FromRadians(5 * Math.PI / 180), basePlane);
         Assert.False(cant.IsSuccess);
         Assert.Equal(FeatureDiagnostics.DraftFaceFailed, cant.Error!.Code);
     }
@@ -89,7 +89,7 @@ public class OffsetFeatureTests
         // OCCT's status name, "The draft failed (EdgeRecomputation)." (decision 2883)
         Solid box = Solid.Box(10, 10, 10).Value;
         Face side = box.AllFaces().First(f => f.AllVertices().All(v => Math.Abs(v.Point.X) < 1e-9));
-        var tooFar = box.Draft([side], Direction3D.UnitZ, 60 * Math.PI / 180, new Plane3D(Point3D.Origin, Direction3D.UnitZ));
+        var tooFar = box.Draft([side], Direction3D.UnitZ, Angle.FromRadians(60 * Math.PI / 180), new Plane3D(Point3D.Origin, Direction3D.UnitZ));
         Assert.True(tooFar.IsFailure);
         Assert.Equal(FeatureDiagnostics.DraftFaceFailed, tooFar.Error!.Code);
         Assert.Equal("The draft couldn't be built: where a drafted face meets a face beside it, the new edge between them couldn't be computed. This "
@@ -104,9 +104,9 @@ public class OffsetFeatureTests
         Solid box = Solid.Box(10, 10, 10).Value;
         Face top = Top(box);
         Face profile = Face.FromWire(Wire.Polygon([new(3, 3, 10), new(6, 3, 10), new(6, 6, 10), new(3, 6, 10)], closed: true).Value).Value;
-        ShapeWithHistory<Shape> boss = box.ExtrudeUntil(profile, top, 0, new ExtrudeUntilOptions { Until = ExtrudeExtent.Height, Height = 5 }).Value;
+        ShapeWithHistory<Shape> boss = box.ExtrudeUntil(profile, top, Angle.FromRadians(0), new ExtrudeUntilOptions { Until = ExtrudeExtent.Height, Height = 5 }).Value;
         Assert.Equal(15, boss.Shape.AllVertices().Max(v => v.Point.Z), 6);
-        KernelAssert.Throws<ArgumentException>(() => box.ExtrudeUntil(profile, top, 0, new ExtrudeUntilOptions { Until = ExtrudeExtent.Face }));
+        KernelAssert.Throws<ArgumentException>(() => box.ExtrudeUntil(profile, top, Angle.FromRadians(0), new ExtrudeUntilOptions { Until = ExtrudeExtent.Face }));
 
         Edge across = Edge.Line(new(5, 0, 10), new(5, 10, 10)).Value;
         ShapeWithHistory<Shape> split = box.SplitFaces([(top, (Shape)across)]).Value;

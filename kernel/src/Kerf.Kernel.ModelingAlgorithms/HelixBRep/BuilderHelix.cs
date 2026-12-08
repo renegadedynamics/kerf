@@ -556,7 +556,7 @@ internal class BuilderHelix
         cPrev.D1(l1, out p1, out v1);
         cNext.D1(f2, out p2, out v2);
 
-        if (v1.AngleTo(v2) < epsAng)
+        if (v1.AngleRadiansTo(v2) < epsAng)
         {
             return;
         }

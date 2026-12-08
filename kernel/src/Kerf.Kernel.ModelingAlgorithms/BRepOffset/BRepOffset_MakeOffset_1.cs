@@ -2800,7 +2800,7 @@ internal sealed class BuildOffsetFaces
         Vector3D vi = new(pi1, pi2);
         Vector3D vOv = new(po1, po2);
         //
-        double angle = vi.AngleTo(vOv);
+        double angle = vi.AngleRadiansTo(vOv);
         bool bInverted = Math.Abs(angle - M_PI) < 1.0e-4;
         if (bInverted)
         {

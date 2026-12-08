@@ -40,13 +40,13 @@ public class MovedOffsetTests
 
     private static Shape Place(Shape shape, string how)
     {
-        Transform3D turn = Transform3D.Translation(new Vector3D(-4, 5, 2)) * Transform3D.Rotation(new Axis3D(new Point3D(1, 0, 0), new Direction3D(1, 1, 1)), 0.7);
+        Transform3D turn = Transform3D.Translation(new Vector3D(-4, 5, 2)) * Transform3D.Rotation(new Axis3D(new Point3D(1, 0, 0), new Direction3D(1, 1, 1)), Angle.FromRadians(0.7));
         return how switch
         {
             "none" => shape,
             "moved" => shape.Moved(new Placement(Transform3D.Translation(new Vector3D(1, 2, 3)))),
             "turned" => shape.Moved(new Placement(turn)),
-            "tilted" => shape.Moved(new Placement(Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0)), 0.7))),
+            "tilted" => shape.Moved(new Placement(Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0)), Angle.FromRadians(0.7)))),
             "turned-geometry" => shape.Transformed(turn, copyGeometry: true).Value.Shape,
             "mirrored-geometry-turned" => shape.Mirrored(new Frame3D(new Point3D(1, 0, 0), new Direction3D(1, 1, 0))).Value.Shape.Moved(new Placement(turn)),
             _ => throw new ArgumentException(how, nameof(how)),
@@ -109,7 +109,7 @@ public class MovedOffsetTests
     [MemberData(nameof(Places))]
     public void A_hemisphere_and_a_sphere_moved_are_offset_and_thickened_exactly(string place)
     {
-        Shape hemisphere = Place(Solid.Sphere(5, new SphereOptions { MinLatitude = 0 }).Value.Shape, place);
+        Shape hemisphere = Place(Solid.Sphere(5, new SphereOptions { MinLatitude = Angle.FromRadians(0) }).Value.Shape, place);
         Shape sphere = Place(Solid.Sphere(5).Value.Shape, place);
         foreach (var options in new[] { Mitred, Round })
         {
@@ -135,7 +135,7 @@ public class MovedOffsetTests
     private static Transform3D Reflection(string how)
     {
         Transform3D mirror = Transform3D.Mirror(new Frame3D(new Point3D(1, 0, 0), new Direction3D(1, 1, 0)));
-        Transform3D turn = Transform3D.Translation(new Vector3D(-4, 5, 2)) * Transform3D.Rotation(new Axis3D(new Point3D(1, 0, 0), new Direction3D(1, 1, 1)), 0.7);
+        Transform3D turn = Transform3D.Translation(new Vector3D(-4, 5, 2)) * Transform3D.Rotation(new Axis3D(new Point3D(1, 0, 0), new Direction3D(1, 1, 1)), Angle.FromRadians(0.7));
         return how switch
         {
             "mirror" => mirror,
@@ -313,7 +313,7 @@ public class MovedOffsetTests
         // A thickening is the solid the face, its offset and the strips joining their edges bound, not every point its normals
         // sweep (the owner's ruling, decision 2818): near the tip the normals cross the axis, and part of a turn holds nothing
         // past it. Half a cone at -2 was refused (offset.face-left-out, as the half lacked what crosses the axis)
-        Face side = Of<ConicalSurface>(Place(Solid.Cone(10, 0, 20, angle).Value.Shape, place));
+        Face side = Of<ConicalSurface>(Place(Solid.Cone(10, 0, 20, Angle.FromRadians(angle)).Value.Shape, place));
         foreach (double t in new[] { 2, 0.1, 5, 11 })
         {
             double part = angle / (2 * Math.PI) * Turned((0, 20), (10, 0), (10 - t * C, -t * S), (0, 20 - t / S));

@@ -91,7 +91,7 @@ public static class PointExtensions
 
         /// <summary>The unsigned angle to another vector, in degrees.</summary>
         /// <remarks>Interim (unit R1): degrees as a <c>double</c>, named so that the kernel's radians can't be mistaken for them. The <c>Angle</c> unit that follows R1 replaces it, as every angle in both layers becomes an <c>Angle</c>.</remarks>
-        public double AngleInDegreesTo(Vector3D other) => vector.AngleTo(other) * Constants.RadToDeg;
+        public double AngleInDegreesTo(Vector3D other) => vector.AngleTo(other).Degrees;
 
         /// <summary>
         /// The signed angle to another vector, in degrees, positive when the turn is anticlockwise seen from
@@ -99,7 +99,7 @@ public static class PointExtensions
         /// </summary>
         /// <remarks>Interim (unit R1): degrees as a <c>double</c>, named so that the kernel's radians can't be mistaken for them. The <c>Angle</c> unit that follows R1 replaces it, as every angle in both layers becomes an <c>Angle</c>.</remarks>
         public double SignedAngleInDegreesTo(Vector3D other, Vector3D? normal = null) =>
-            vector.SignedAngleTo(other, normal ?? new Vector3D(0, 0, -1)) * Constants.RadToDeg;
+            vector.SignedAngleTo(other, normal ?? new Vector3D(0, 0, -1)).Degrees;
 
         /// <summary>The projection of this vector onto the line through the origin along <paramref name="line"/>.</summary>
         public Vector3D ProjectToLine(Vector3D line)
@@ -109,7 +109,7 @@ public static class PointExtensions
         }
 
         /// <summary>This vector rotated by an angle in degrees about an axis's direction (its position doesn't matter to a vector).</summary>
-        public Vector3D Rotated(Axis axis, double angle) => vector.Rotated(axis.ToAxis3D(), angle * Constants.DegToRad);
+        public Vector3D Rotated(Axis axis, double angle) => vector.Rotated(axis.ToAxis3D(), Angle.FromDegrees(angle));
 
         /// <summary>
         /// This vector transformed by a matrix as a vector is, as the kernel's <c>Vector3D.Transformed</c>: turned, scaled

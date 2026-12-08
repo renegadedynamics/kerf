@@ -337,7 +337,7 @@ internal static partial class PairNearest
                 Cone3D co = s.Cone();
                 var dir = new Vector3D(co.Axis.Direction);
                 var off = new Vector3D(screw.O, co.Origin);
-                double height = off.Dot(screw.A), apart = (off - screw.A * height).Magnitude, sine = Math.Sin(co.SemiAngle);
+                double height = off.Dot(screw.A), apart = (off - screw.A * height).Magnitude, sine = Math.Sin(co.SemiAngle.Radians);
                 double reach = Math.Abs(co.ReferenceRadius) + Math.Max(Math.Abs(element.V0), Math.Abs(element.V1));
                 double misaligned = apart + dir.Cross(screw.A).Magnitude * reach;
                 if (!(misaligned <= 1e-8) || Math.Abs(sine) < 1e-6)
@@ -346,7 +346,7 @@ internal static partial class PairNearest
                 }
 
                 double sigma = dir.Dot(screw.A) >= 0 ? 1 : -1;
-                round = new Round(element, [], null, co, height, co.ReferenceRadius, sine, sigma * Math.Cos(co.SemiAngle), element.V0, element.V1, misaligned);
+                round = new Round(element, [], null, co, height, co.ReferenceRadius, sine, sigma * Math.Cos(co.SemiAngle.Radians), element.V0, element.V1, misaligned);
                 break;
             }
             default:

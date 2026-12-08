@@ -136,7 +136,7 @@ internal sealed class SphereDeflectionMeshAlgo : DelaunayNodeInsertionMeshAlgo<S
                     {
                         // As OCCT's control: the normals at its ends, which on a sphere are the directions from the centre
                         Vector3D a = new(centre, points[i]), b = new(centre, points[j]);
-                        split = a.MagnitudeSquared > 0 && b.MagnitudeSquared > 0 && a.AngleTo(b) > angle;
+                        split = a.MagnitudeSquared > 0 && b.MagnitudeSquared > 0 && a.AngleRadiansTo(b) > angle;
                     }
 
                     if (split)

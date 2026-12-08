@@ -650,7 +650,7 @@ public static partial class Operations
             return t.TryGetSphere(out var f) && Between(e.Origin, f.Origin).Magnitude <= within && Math.Abs(e.Radius - f.Radius) <= within;
         if (s.TryGetCone(out var g))
             return t.TryGetCone(out var h) && Parallel(Unit(g.Axis.Direction), Unit(h.Axis.Direction)) && Between(g.Apex, h.Apex).Magnitude <= within
-                   && Math.Abs(Math.Abs(g.SemiAngle) - Math.Abs(h.SemiAngle)) <= 1e-9;
+                   && Math.Abs(Math.Abs(g.SemiAngle.Radians) - Math.Abs(h.SemiAngle.Radians)) <= 1e-9;
         if (t.Kind is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Sphere or SurfaceKind.Cone)
             return false;
         // Five points of a, not in a line in its parameters, each on b's surface. That shows a meets b's surface at those

@@ -32,16 +32,16 @@ internal abstract class GeometryVector3D : Geometry3D
         return v;
     }
 
-    /// <summary>The angle to Other, in [0, PI].</summary>
+    /// <summary>The angle to Other, from 0° to 180°.</summary>
     /// <exception cref="NullVectorException">Either magnitude is at most <c>gp::Resolution()</c>.</exception>
-    public double Angle(GeometryVector3D other) => _gpVec.AngleTo(other.Vec());
+    public double Angle(GeometryVector3D other) => _gpVec.AngleRadiansTo(other.Vec());
 
     /// <summary>
     /// The angle to Other, in [-PI, PI], positive if this ^ Other has the orientation of VRef.
     /// </summary>
     /// <exception cref="DomainErrorException">The three vectors are coplanar and this and Other are not parallel.</exception>
     /// <exception cref="NullVectorException">A magnitude is at most <c>gp::Resolution()</c>.</exception>
-    public double AngleWithRef(GeometryVector3D other, GeometryVector3D vRef) => _gpVec.SignedAngleTo(other.Vec(), vRef.Vec());
+    public double AngleWithRef(GeometryVector3D other, GeometryVector3D vRef) => _gpVec.SignedAngleRadiansTo(other.Vec(), vRef.Vec());
 
     /// <summary>The coordinates.</summary>
     public void Coord(out double x, out double y, out double z) => _gpVec.Coord(out x, out y, out z);

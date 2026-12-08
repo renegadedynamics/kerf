@@ -91,7 +91,11 @@ public readonly partial struct Vector2D : IEquatable<Vector2D>
     internal readonly Xy XY() => _coord;
 
     /// <summary>True when the lengths differ by at most the linear tolerance and, if both are longer than it, the angle is at most the angular tolerance.</summary>
-    public readonly bool IsEqual(in Vector2D other, double linearTolerance, double angularTolerance)
+    public readonly bool IsEqual(in Vector2D other, double linearTolerance, Angle angularTolerance)
+        => IsEqual(other, linearTolerance, angularTolerance.Radians);
+
+    /// <summary>True when the lengths differ by at most the linear tolerance and, if both are longer than it, the angle is at most the angular tolerance.</summary>
+    internal readonly bool IsEqual(in Vector2D other, double linearTolerance, double angularTolerance)
     {
         double norm = Magnitude;
         double otherNorm = other.Magnitude;
@@ -101,40 +105,58 @@ public readonly partial struct Vector2D : IEquatable<Vector2D>
 
         if (norm > linearTolerance && otherNorm > linearTolerance)
         {
-            double ang = Math.Abs(AngleTo(other));
+            double ang = Math.Abs(AngleRadiansTo(other));
             return isEqualLength && (ang <= angularTolerance);
         }
 
         return isEqualLength;
     }
 
+    /// <summary>True when at right angles to <paramref name="other"/>, within <paramref name="angularTolerance"/>.</summary>
+    /// <exception cref="InvalidOperationException">Either vector is shorter than the resolution.</exception>
+    public readonly bool IsNormal(in Vector2D other, Angle angularTolerance)
+        => IsNormal(other, angularTolerance.Radians);
+
     /// <summary>True when at right angles to <paramref name="other"/>, within <paramref name="angularTolerance"/> radians.</summary>
     /// <exception cref="InvalidOperationException">Either vector is shorter than the resolution.</exception>
-    public readonly bool IsNormal(in Vector2D other, double angularTolerance)
+    internal readonly bool IsNormal(in Vector2D other, double angularTolerance)
     {
-        double ang = Math.Abs(M_PI_2 - Math.Abs(AngleTo(other)));
+        double ang = Math.Abs(M_PI_2 - Math.Abs(AngleRadiansTo(other)));
         return !(ang > angularTolerance);
     }
 
+    /// <summary>True when pointing the opposite way to <paramref name="other"/>, within <paramref name="angularTolerance"/>.</summary>
+    /// <exception cref="InvalidOperationException">Either vector is shorter than the resolution.</exception>
+    public readonly bool IsOpposite(in Vector2D other, Angle angularTolerance)
+        => IsOpposite(other, angularTolerance.Radians);
+
     /// <summary>True when pointing the opposite way to <paramref name="other"/>, within <paramref name="angularTolerance"/> radians.</summary>
     /// <exception cref="InvalidOperationException">Either vector is shorter than the resolution.</exception>
-    public readonly bool IsOpposite(in Vector2D other, double angularTolerance)
+    internal readonly bool IsOpposite(in Vector2D other, double angularTolerance)
     {
-        double ang = Math.Abs(AngleTo(other));
+        double ang = Math.Abs(AngleRadiansTo(other));
         return M_PI - ang <= angularTolerance;
     }
 
+    /// <summary>True when parallel to <paramref name="other"/>, in either sense, within <paramref name="angularTolerance"/>.</summary>
+    /// <exception cref="InvalidOperationException">Either vector is shorter than the resolution.</exception>
+    public readonly bool IsParallel(in Vector2D other, Angle angularTolerance)
+        => IsParallel(other, angularTolerance.Radians);
+
     /// <summary>True when parallel to <paramref name="other"/>, in either sense, within <paramref name="angularTolerance"/> radians.</summary>
     /// <exception cref="InvalidOperationException">Either vector is shorter than the resolution.</exception>
-    public readonly bool IsParallel(in Vector2D other, double angularTolerance)
+    internal readonly bool IsParallel(in Vector2D other, double angularTolerance)
     {
-        double ang = Math.Abs(AngleTo(other));
+        double ang = Math.Abs(AngleRadiansTo(other));
         return ang <= angularTolerance || M_PI - ang <= angularTolerance;
     }
 
-    /// <summary>The signed angle from this vector to <paramref name="other"/>, in ]-PI, PI].</summary>
+    /// <summary>The signed angle from this vector to <paramref name="other"/>, in (−180°, 180°].</summary>
     /// <exception cref="InvalidOperationException">Either vector's magnitude is at most the resolution.</exception>
-    public readonly double AngleTo(in Vector2D other)
+    public readonly Angle AngleTo(in Vector2D other) => Angle.FromRadians(AngleRadiansTo(other));
+
+    /// <summary><see cref="AngleTo"/> as a number of radians, for the engine's own calls.</summary>
+    internal readonly double AngleRadiansTo(in Vector2D other)
     {
         double norm = Magnitude;
         double otherNorm = other.Magnitude;
@@ -281,8 +303,12 @@ public readonly partial struct Vector2D : IEquatable<Vector2D>
         return new Vector2D(coord);
     }
 
+    /// <summary>Rotated by <paramref name="angle"/>, anticlockwise.</summary>
+    public readonly Vector2D Rotated(Angle angle)
+        => Rotated(angle.Radians);
+
     /// <summary>Rotated by <paramref name="angle"/> radians, anticlockwise.</summary>
-    public readonly Vector2D Rotated(double angle)
+    internal readonly Vector2D Rotated(double angle)
     {
         Xy coord = _coord;
         Transform2D t = new Transform2D().WithRotation(new Point2D(0.0, 0.0), angle);

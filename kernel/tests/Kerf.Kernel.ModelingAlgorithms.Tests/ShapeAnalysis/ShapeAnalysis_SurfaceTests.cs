@@ -130,7 +130,7 @@ public class ShapeAnalysis_SurfaceTests
     [Fact]
     public void Cone_apex_is_a_singularity()
     {
-        var aCone = new ConicalSurface(XOY, M_PI / 6, 1);
+        var aCone = new ConicalSurface(XOY, Angle.FromRadians(M_PI / 6), 1);
         var aSAS = new SurfaceAnalysis(aCone);
         Assert.Equal(1, aSAS.NbSingularities(0));
         double aPreci = -1, aFirstPar = 0, aLastPar = 0;

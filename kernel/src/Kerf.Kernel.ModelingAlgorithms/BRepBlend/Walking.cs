@@ -2484,7 +2484,7 @@ internal class Walking
         }
         Plane3D oldPlane = planeBuilder.Value();
         Direction3D oldDir = oldPlane.Axis.Direction;
-        double angle = oldDir.AngleTo(dir0);
+        double angle = oldDir.AngleRadiansTo(dir0);
         if (angle > M_PI / 2)
         {
             angle = M_PI - angle;
@@ -2507,7 +2507,7 @@ internal class Walking
         }
         Plane3D newPlane = planeBuilder.Value();
         Direction3D dirOfNewPlane = newPlane.Axis.Direction;
-        angle = dir0.AngleTo(dirOfNewPlane);
+        angle = dir0.AngleRadiansTo(dirOfNewPlane);
         if (angle > M_PI / 2)
         {
             angle = M_PI - angle;

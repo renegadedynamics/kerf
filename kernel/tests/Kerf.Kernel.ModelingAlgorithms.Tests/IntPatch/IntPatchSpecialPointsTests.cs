@@ -82,7 +82,7 @@ public class IntPatchSpecialPointsTests
     {
         // Cone of semi-angle pi/4 and reference radius 1: the apex is at V = -sqrt(2), point (0, 0, -1). The plane
         // x = 0 through the apex contains the generatrices at U = pi/2 and 3*pi/2; the vertex's U chooses pi/2.
-        SurfaceAdaptor aQ = new(new ConicalSurface(Origin, M_PI / 4, 1.0));
+        SurfaceAdaptor aQ = new(new ConicalSurface(Origin, Angle.FromRadians(M_PI / 4), 1.0));
         SurfaceAdaptor aP = Plane(0, 0, -1, 1, 0, 0);
 
         PatchPoint aVertex = new();

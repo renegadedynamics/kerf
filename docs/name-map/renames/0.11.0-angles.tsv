@@ -1,0 +1,117 @@
+member	slot	unit	flag
+Kerf.Geometry.Axis2D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Circle2D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Ellipse2D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Frame2D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Hyperbola2D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Line2D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Parabola2D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Point2D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Geometry2D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Axis3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Circle3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Cone3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.CoordinateSystem.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Cylinder3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Direction3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Ellipse3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Frame3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Hyperbola3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Line3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Parabola3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Plane3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Point3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Sphere3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Torus3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Vector3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Geometry3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Direction2D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Vector2D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Axis2D.AngleTo	return	radians
+Kerf.Geometry.Axis3D.AngleTo	return	radians
+Kerf.Geometry.CoordinateSystem.AngleTo	return	radians
+Kerf.Geometry.Direction2D.AngleTo	return	radians
+Kerf.Geometry.Direction3D.AngleTo	return	radians
+Kerf.Geometry.Frame3D.AngleTo	return	radians
+Kerf.Geometry.Line2D.AngleTo	return	radians
+Kerf.Geometry.Line3D.AngleTo	return	radians
+Kerf.Geometry.Vector2D.AngleTo	return	radians
+Kerf.Geometry.Vector3D.AngleTo	return	radians
+Kerf.Geometry.Direction3D.SignedAngleTo	return	radians
+Kerf.Geometry.Vector3D.SignedAngleTo	return	radians
+Kerf.Geometry.Axis2D.IsNormal	angularTolerance	radians	keeps-double
+Kerf.Geometry.Axis2D.IsOpposite	angularTolerance	radians	keeps-double
+Kerf.Geometry.Axis2D.IsParallel	angularTolerance	radians	keeps-double
+Kerf.Geometry.Axis3D.IsNormal	angularTolerance	radians	keeps-double
+Kerf.Geometry.Axis3D.IsOpposite	angularTolerance	radians	keeps-double
+Kerf.Geometry.Axis3D.IsParallel	angularTolerance	radians	keeps-double
+Kerf.Geometry.Direction2D.IsNormal	angularTolerance	radians	keeps-double
+Kerf.Geometry.Direction2D.IsOpposite	angularTolerance	radians	keeps-double
+Kerf.Geometry.Direction2D.IsParallel	angularTolerance	radians	keeps-double
+Kerf.Geometry.Direction3D.IsNormal	angularTolerance	radians	keeps-double
+Kerf.Geometry.Direction3D.IsOpposite	angularTolerance	radians	keeps-double
+Kerf.Geometry.Direction3D.IsParallel	angularTolerance	radians	keeps-double
+Kerf.Geometry.Vector2D.IsNormal	angularTolerance	radians	keeps-double
+Kerf.Geometry.Vector2D.IsOpposite	angularTolerance	radians	keeps-double
+Kerf.Geometry.Vector2D.IsParallel	angularTolerance	radians	keeps-double
+Kerf.Geometry.Vector3D.IsNormal	angularTolerance	radians	keeps-double
+Kerf.Geometry.Vector3D.IsOpposite	angularTolerance	radians	keeps-double
+Kerf.Geometry.Vector3D.IsParallel	angularTolerance	radians	keeps-double
+Kerf.Geometry.Axis2D.IsCoaxial	angularTolerance	radians	keeps-double
+Kerf.Geometry.Axis3D.IsCoaxial	angularTolerance	radians	keeps-double
+Kerf.Geometry.Direction2D.IsEqual	angularTolerance	radians	keeps-double
+Kerf.Geometry.Direction3D.IsEqual	angularTolerance	radians	keeps-double
+Kerf.Geometry.Vector2D.IsEqual	angularTolerance	radians	keeps-double
+Kerf.Geometry.Vector3D.IsEqual	angularTolerance	radians	keeps-double
+Kerf.Geometry.CoordinateSystem.IsCoplanar	angularTolerance	radians	keeps-double
+Kerf.Geometry.Frame3D.IsCoplanar	angularTolerance	radians	keeps-double
+Kerf.Geometry.Plane3D.Contains	angularTolerance	radians	keeps-double
+Kerf.Geometry.Cone3D.Cone3D	angle	radians	keeps-double
+Kerf.Geometry.Cone3D.SemiAngle	value	radians
+Kerf.Geometry.Cone3D.WithSemiAngle	angle	radians	keeps-double
+Kerf.Geometry.ConicalSurface.ConicalSurface	angle	radians	keeps-double
+Kerf.Geometry.ConicalSurface.SemiAngle	value	radians
+Kerf.Geometry.ConicalSurface.WithSemiAngle	angle	radians	keeps-double
+Kerf.Geometry.Tolerances.Angular	value	radians
+Kerf.Geometry.Transform2D.RotationAngle	value	radians
+Kerf.Geometry.Transform2D.WithRotation	angle	radians	keeps-double
+Kerf.Geometry.Transform3D.WithRotation	angle	radians	keeps-double
+Kerf.Geometry.Transform2D.Rotation	angle	radians	keeps-double
+Kerf.Geometry.Transform3D.Rotation	angle	radians	keeps-double
+Kerf.Geometry.Transform3D.Rotation	alpha	radians	keeps-double
+Kerf.Geometry.Transform3D.Rotation	beta	radians	keeps-double
+Kerf.Geometry.Transform3D.Rotation	gamma	radians	keeps-double
+Kerf.Geometry.GeometryOperations.Arc	startAngle	radians	keeps-double
+Kerf.Geometry.GeometryOperations.Arc	endAngle	radians	keeps-double
+Kerf.Geometry.Tangents2D.Lines	angularTolerance	radians	keeps-double
+Kerf.Geometry.Tangents2D.LinesAtAngle	angle	radians	keeps-double
+Kerf.Geometry.Tangents2D.LinesAtAngle	angularTolerance	radians	keeps-double
+Kerf.Topology.EdgeCurve.ContinuityWith	angularTolerance	radians	keeps-double
+Kerf.Construction.Primitives.Cone	sweepAngle	radians	keeps-double
+Kerf.Construction.Primitives.Cylinder	sweepAngle	radians	keeps-double
+Kerf.Construction.ShapeFactory.Arc	startAngle	radians	keeps-double
+Kerf.Construction.ShapeFactory.Arc	endAngle	radians	keeps-double
+Kerf.Construction.Sweeps.Revolve	angle	radians	keeps-double
+Kerf.Construction.SphereOptions.MaxLatitude	value	radians
+Kerf.Construction.SphereOptions.MinLatitude	value	radians
+Kerf.Construction.SphereOptions.SweepAngle	value	radians
+Kerf.Construction.TorusOptions.MajorAngle	value	radians
+Kerf.Construction.TorusOptions.MinorEndAngle	value	radians
+Kerf.Construction.TorusOptions.MinorStartAngle	value	radians
+Kerf.Construction.FillOptions.AngularTolerance	value	radians
+Kerf.Features.FeatureOperations.Draft	angle	radians	keeps-double
+Kerf.Features.FeatureOperations.ExtrudeUntil	taper	radians	keeps-double
+Kerf.Fillets.EdgeChamfer.EdgeChamfer	Angle	radians
+Kerf.Fillets.EdgeChamfer.Angle	value	radians
+Kerf.Fillets.FilletOptions.AngularTolerance	value	radians
+Kerf.Fillets.FilletTolerances.Angular	value	radians
+Kerf.Healing.SimplifyOptions.AngularTolerance	value	radians
+Kerf.Meshing.MeshOptions.AngularDeflection	value	radians
+Kerf.Exchange.GltfWriteOptions.AngularDeflection	value	radians
+Kerf.Exchange.ObjWriteOptions.AngularDeflection	value	radians
+Kerf.Exchange.StlWriteOptions.AngularDeflection	value	radians
+Kerf.Exchange.ThreeMfWriteOptions.AngularDeflection	value	radians
+Kerf.Drawing.NoteStyle.Rotation	value	degrees
+Kerf.Drawing.RenderOptions.FeatureAngle	value	degrees
+Kerf.Fonts.Font.ItalicAngle	value	degrees
+Kerf.Fonts.TextOptions.Slant	value	degrees

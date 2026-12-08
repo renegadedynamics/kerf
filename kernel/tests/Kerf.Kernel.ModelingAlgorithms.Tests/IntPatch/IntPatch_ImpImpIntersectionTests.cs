@@ -58,7 +58,7 @@ public class IntPatch_ImpImpIntersectionTests
 
     private static CylindricalSurface Cyl(CoordinateSystem theAx, double theR) => new(theAx, theR);
 
-    private static ConicalSurface Cone(CoordinateSystem theAx, double theAng, double theR) => new(theAx, theAng, theR);
+    private static ConicalSurface Cone(CoordinateSystem theAx, double theAng, double theR) => new(theAx, Angle.FromRadians(theAng), theR);
 
     private static SphericalSurface Sph(CoordinateSystem theAx, double theR) => new(theAx, theR);
 

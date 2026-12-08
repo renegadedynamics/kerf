@@ -24,7 +24,7 @@ public class CrossingsApartTests
     private static (Shape Cylinder, Shape Tool) Inputs(double radius, double offset)
     {
         Shape cylinder = Solid.Cylinder(radius, 2 * radius).Value.Shape.Transformed(Transform3D.Translation(new Vector3D(0, 0, -radius))).Value.Shape;
-        var turn = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitX), Math.PI / 2);
+        var turn = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitX), Angle.FromRadians(Math.PI / 2));
         Shape tool = Solid.Cylinder(radius, 4 * radius).Value.Shape.Transformed(turn).Value.Shape
             .Transformed(Transform3D.Translation(new Vector3D(offset, 2 * radius, radius))).Value.Shape;
         return (cylinder, tool);
@@ -211,7 +211,7 @@ public class CrossingsApartTests
     {
         const double Radius = 0.1;
         Shape cylinder = Solid.Cylinder(Radius, 2 * Radius).Value.Shape.Transformed(Transform3D.Translation(new Vector3D(0, 0, -Radius))).Value.Shape;
-        var turn = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitX), -Math.PI / 2);
+        var turn = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitX), Angle.FromRadians(-Math.PI / 2));
         Shape tool = Solid.Cylinder(Radius, 4 * Radius).Value.Shape.Transformed(turn).Value.Shape
             .Transformed(Transform3D.Translation(new Vector3D(-2e-7, -2 * Radius, 0.5 * Radius))).Value.Shape;
         Shape made = cylinder.Cut(tool).Value.Shape;

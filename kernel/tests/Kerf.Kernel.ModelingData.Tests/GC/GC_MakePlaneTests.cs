@@ -38,6 +38,6 @@ public class GC_MakePlaneTest
         MakePlane aMaker = new(aAxis);
         Assert.True(aMaker.IsDone);
         Assert.Equal(Done, aMaker.Status());
-        Assert.True(aMaker.Value().Plane.Axis.Direction.IsParallel(aAxis.Direction, global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aMaker.Value().Plane.Axis.Direction.IsParallel(aAxis.Direction, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 }

@@ -137,8 +137,8 @@ internal static class EdgeGaps
             // (R + v sin α)(cos u X + sin u Y) + v cos α Z: S_u and S_uu as long as the radius there, no more than at the
             // pcurve's furthest v; S_v of unit length, S_uv of |sin α|, S_vv nothing
             ConicalSurface co when FurthestV(pc, first, last) is var v && double.IsFinite(v)
-                => (Math.Abs(co.ReferenceRadius) + v * Math.Abs(Math.Sin(co.SemiAngle)), 1.0,
-                    Math.Abs(co.ReferenceRadius) + v * Math.Abs(Math.Sin(co.SemiAngle)), Math.Abs(Math.Sin(co.SemiAngle)), 0.0),
+                => (Math.Abs(co.ReferenceRadius) + v * Math.Abs(Math.Sin(co.SemiAngle.Radians)), 1.0,
+                    Math.Abs(co.ReferenceRadius) + v * Math.Abs(Math.Sin(co.SemiAngle.Radians)), Math.Abs(Math.Sin(co.SemiAngle.Radians)), 0.0),
             _ => (double.NaN, double.NaN, double.NaN, double.NaN, double.NaN),
         };
         if (!double.IsFinite(su + sv + suu + suv + svv) || Pieces(c3) is not var (breaks3, bounds3) || Pieces(pc) is not var (breaks2, bounds2)

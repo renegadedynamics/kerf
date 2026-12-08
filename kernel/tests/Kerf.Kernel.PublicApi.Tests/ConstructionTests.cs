@@ -50,7 +50,7 @@ public class ConstructionTests
         Assert.Equal(2, line.AllVertices().Length);
         Assert.Equal("construction.line-through-identical-points", Edge.Line(Point3D.Origin, Point3D.Origin).Error!.Code.Value);
         Assert.Single(Edge.Circle(new Circle3D(Frame3D.World, 1)).Value.AllVertices());
-        Assert.Equal(2, Edge.Arc(new Circle3D(Frame3D.World, 1), 0, Math.PI).Value.AllVertices().Length);
+        Assert.Equal(2, Edge.Arc(new Circle3D(Frame3D.World, 1), Angle.FromRadians(0), Angle.FromRadians(Math.PI)).Value.AllVertices().Length);
         Assert.Equal(new Point3D(2, 0, 0), Vertex.VertexAt(new Point3D(2, 0, 0)).Point);
 
         Edge far = Edge.Line(new(5, 5, 0), new(6, 5, 0)).Value;
@@ -61,7 +61,7 @@ public class ConstructionTests
         Wire square = Square(10);
         Face face = Face.FromWire(square).Value;
         Assert.True(square.TryGetPlane(out Plane3D plane));
-        Assert.True(plane.Axis.Direction.IsParallel(Direction3D.UnitZ, 1e-9));
+        Assert.True(plane.Axis.Direction.IsParallel(Direction3D.UnitZ, Angle.FromRadians(1e-9)));
         Assert.True(face.TryFindSurface(-1, out Surface? surface) && surface is PlaneSurface);
 
         Wire hole = Wire.Polygon([new(2, 2, 0), new(2, 4, 0), new(4, 4, 0), new(4, 2, 0)], closed: true).Value;
@@ -149,7 +149,7 @@ public class ConstructionTests
         Assert.Contains(prism.History.Generated(corner), g => g.Type == ShapeKind.Vertex && Math.Abs(((Vertex)g).Point.Z - 15) < 1e-9);
 
         Face section = Face.FromWire(Wire.Polygon([new(5, 0, 0), new(6, 0, 0), new(6, 0, 1), new(5, 0, 1)], closed: true).Value).Value;
-        ShapeWithHistory<Shape> quarter = section.Revolve(Axis3D.ZAxis, Math.PI / 2).Value;
+        ShapeWithHistory<Shape> quarter = section.Revolve(Axis3D.ZAxis, Angle.FromRadians(Math.PI / 2)).Value;
         Shape end = Assert.Single(quarter.History.Generated(section), g => g.Type == ShapeKind.Face);
         Assert.Equal(5, end.AllVertices().Min(v => v.Point.Y), 9);
         // a whole turn ends where it starts: no cap
@@ -164,7 +164,7 @@ public class ConstructionTests
         ShapeWithHistory<Shape> ring = face.Revolve(Axis3D.ZAxis).Value;
         Assert.Equal(ShapeKind.Solid, ring.Shape.Type);
         Assert.Single(ring.History.Generated(face.AllEdges()[0]));
-        KernelAssert.Throws<ArgumentOutOfRangeException>(() => face.Revolve(Axis3D.ZAxis, 0));
+        KernelAssert.Throws<ArgumentOutOfRangeException>(() => face.Revolve(Axis3D.ZAxis, Angle.FromRadians(0)));
     }
 
     [Fact]
@@ -173,7 +173,7 @@ public class ConstructionTests
         Face face = Face.FromWire(Wire.Polygon([new(5, 0, 0), new(6, 0, 0), new(6, 0, 1), new(5, 0, 1)], closed: true).Value).Value;
         foreach (double angle in new[] { Math.PI / 2, 2 * Math.PI })
         {
-            ShapeWithHistory<Shape> revolved = face.Revolve(Axis3D.ZAxis, angle).Value;
+            ShapeWithHistory<Shape> revolved = face.Revolve(Axis3D.ZAxis, Angle.FromRadians(angle)).Value;
             // no copy of the profile: its vertices are the result's own
             Assert.All(face.AllVertices(), v => Assert.Contains(revolved.Shape.AllVertices(), r => r.IsSame(v)));
             // every edge swept a face of the result, even those a whole turn leaves out (decision 1558)

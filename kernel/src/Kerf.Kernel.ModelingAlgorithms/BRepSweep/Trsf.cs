@@ -89,7 +89,7 @@ internal abstract class Trsf : NumLinearRegularSweep
         double tl = global::Kerf.Engine.Foundation.Precision.Confusion();
         // Upstream 3f3d32d9f3: preserve shallow profile corners for subsequent fillet/chamfer selection. 8.0.1 coded a corner
         // under 0.00175 radians (0.1 degree) G1, which no fillet or chamfer would then take (decision 2973)
-        const double ta = global::Kerf.Geometry.Tolerances.Angular;
+        const double ta = global::Kerf.Geometry.Tolerances.AngularRadians;
         Continuity cont;
         BrepBuilder b = _builder.Builder();
         if (aGenS.Type == ShapeKind.Edge)

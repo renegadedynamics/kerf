@@ -216,7 +216,7 @@ public sealed class STEPControlNativeTests(ITestOutputHelper output)
     {
         var aBuilder = new BrepBuilder();
         var aTrsf = new Transform3D();
-        aTrsf = aTrsf.WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 0.5);
+        aTrsf = aTrsf.WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(0.5));
         aTrsf = aTrsf.WithTranslationPart(new Vector3D(100.0, 50.0, 0.0));
         var anAssembly = new Compound();
         aBuilder.MakeCompound(ref anAssembly);

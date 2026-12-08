@@ -1505,7 +1505,7 @@ internal class WireCheck : ResultCheck
                                             {
                                                 Direction2D dir1 = aL1.Direction;
                                                 Direction2D dir2 = aL2.Direction;
-                                                if (dir1.IsParallel(dir2, global::Kerf.Engine.Foundation.Precision.Angular()))
+                                                if (dir1.IsParallel(dir2, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())))
                                                 {
                                                     localok = false;
                                                     break; // from for (k = 0; k < 2; ++k){...
@@ -1774,7 +1774,7 @@ internal class WireCheck : ResultCheck
                 continue;
             }
 
-            angle = -derRef.AngleTo(der);
+            angle = -derRef.AngleTo(der).Radians;
 
             if (angle < 0.0)
             {

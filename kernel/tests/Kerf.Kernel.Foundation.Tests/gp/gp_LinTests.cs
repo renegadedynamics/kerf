@@ -14,7 +14,7 @@ public class gp_LinTest
         Axis3D anAx1 = new(new Point3D(1.0, 2.0, 3.0), new Direction3D(1.0, 0.0, 0.0));
         Line3D aLin = new(anAx1);
         Assert.True(aLin.Origin.IsEqual(new Point3D(1.0, 2.0, 3.0), global::Kerf.Engine.Foundation.Precision.Confusion()));
-        Assert.True(aLin.Direction.IsEqual(new Direction3D(1.0, 0.0, 0.0), global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aLin.Direction.IsEqual(new Direction3D(1.0, 0.0, 0.0), Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]
@@ -22,7 +22,7 @@ public class gp_LinTest
     {
         Line3D aLin = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0));
         Assert.True(aLin.Origin.IsEqual(new Point3D(0.0, 0.0, 0.0), global::Kerf.Engine.Foundation.Precision.Confusion()));
-        Assert.True(aLin.Direction.IsEqual(new Direction3D(0.0, 0.0, 1.0), global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aLin.Direction.IsEqual(new Direction3D(0.0, 0.0, 1.0), Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public class gp_LinTest
     {
         Line3D aL1 = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(1.0, 0.0, 0.0));
         Line3D aL2 = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 1.0, 0.0));
-        Assert.Equal(M_PI_2, aL1.AngleTo(aL2), global::Kerf.Engine.Foundation.Precision.Angular());
+        Assert.Equal(M_PI_2, aL1.AngleTo(aL2).Radians, global::Kerf.Engine.Foundation.Precision.Angular());
     }
 
     [Fact]
@@ -82,10 +82,10 @@ public class gp_LinTest
     {
         Line3D aLin = new(new Point3D(1.0, 0.0, 0.0), new Direction3D(1.0, 0.0, 0.0));
         Axis3D anAxis = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0));
-        Line3D aRotated = aLin.Rotated(anAxis, M_PI_2);
+        Line3D aRotated = aLin.Rotated(anAxis, Kerf.Geometry.Angle.FromRadians(M_PI_2));
         Assert.Equal(0.0, aRotated.Origin.X, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(1.0, aRotated.Origin.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.True(aRotated.Direction.IsEqual(new Direction3D(0.0, 1.0, 0.0), global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aRotated.Direction.IsEqual(new Direction3D(0.0, 1.0, 0.0), Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]

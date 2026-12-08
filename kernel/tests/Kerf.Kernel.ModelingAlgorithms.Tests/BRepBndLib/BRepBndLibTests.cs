@@ -221,7 +221,7 @@ public class BRepBndLibTests
         aLoft.AddWire(Circle(30, 20));
         aLoft.AddWire(Circle(10, 40));
         aLoft.Build();
-        Transform3D aTurn = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), theDegrees * Math.PI / 180);
+        Transform3D aTurn = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(theDegrees * Math.PI / 180));
         Shape aShape = new Kerf.Engine.Construction.Api.Transform(aLoft.Shape(), aTurn, true).Shape();
         Box aBox = new();
         Bounds.AddOptimal(aShape, ref aBox, false, false);

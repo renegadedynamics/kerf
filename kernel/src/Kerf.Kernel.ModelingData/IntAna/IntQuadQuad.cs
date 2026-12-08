@@ -704,7 +704,7 @@ internal class IntQuadQuad
         tAx3 = tAx3.WithOrigin(cone.Apex);
         quad.NewCoefficients(ref qxx, ref qyy, ref qzz, ref qxy, ref qxz, ref qyz, ref qx, ref qy, ref qz, ref q1, tAx3);
         //
-        tgAngle = 1.0 / (Math.Tan(cone.SemiAngle));
+        tgAngle = 1.0 / (Math.Tan(cone.SemiAngle.Radians));
         //
         // The parametrization of the Cone
         //

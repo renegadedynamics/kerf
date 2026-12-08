@@ -171,7 +171,7 @@ internal static partial class FilletLimits
         public double Length => Start.DistanceTo(End);
 
         /// <summary>The angle between the faces, on the side away from the material when the corner is convex.</summary>
-        public double Angle => One.Inward.AngleTo(Two.Inward);
+        public double Angle => One.Inward.AngleRadiansTo(Two.Inward);
 
         /// <summary>The material is the wedge between the faces: a fillet here cuts, rather than adds.</summary>
         public bool IsConvex => One.Normal.Dot(Two.Inward) < 0;
@@ -212,7 +212,7 @@ internal static partial class FilletLimits
     /// <summary>As for a fillet, for a chamfer of one length on both faces, measured from the edge: a chamfer's length has the same
     /// limit as a contact's distance.</summary>
     public static Fit? Judge(Shape shape, EdgeChamfer[] specs, ChamferOptions options) =>
-        options.Mode != ChamferMode.ByDistances || specs.Any(s => s.Angle is not null || (s.SecondDistance is { } d2 && d2 != s.Distance) || s.Distance != specs[0].Distance)
+        options.Mode != ChamferMode.ByDistances || specs.Any(s => s.Angle?.Radians is not null || (s.SecondDistance is { } d2 && d2 != s.Distance) || s.Distance != specs[0].Distance)
             ? null
             : Quietly(() => JudgeChamfer(shape, [.. specs.Select(s => s.Edge)], specs[0].Distance));
 
@@ -305,7 +305,7 @@ internal static partial class FilletLimits
     /// <summary>The error for a chamfer of two lengths on one edge that doesn't fit, or null.</summary>
     public static Diagnostic? TooLarge(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options)
     {
-        if (options.Mode == ChamferMode.ByDistances && specs.Length == 1 && specs[0].Angle is null && specs[0].SecondDistance is { } second && second != specs[0].Distance)
+        if (options.Mode == ChamferMode.ByDistances && specs.Length == 1 && specs[0].Angle?.Radians is null && specs[0].SecondDistance is { } second && second != specs[0].Distance)
         {
             var neighbours = new Neighbours(shape);
             return (Read(neighbours, specs[0].Edge) ?? ReadRim(neighbours, specs[0].Edge)) is { } corner ? TwoLengths(corner, specs[0].Distance, second, referenceFaces[0]) : null;
@@ -401,7 +401,7 @@ internal static partial class FilletLimits
     /// <summary>The chamfer, under the same conditions as <see cref="Fillet"/>; a chamfer by an angle isn't handled.</summary>
     public static EngineOutcome? Chamfer(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options)
     {
-        if (options.Mode != ChamferMode.ByDistances || specs.Any(s => s.Angle is not null))
+        if (options.Mode != ChamferMode.ByDistances || specs.Any(s => s.Angle?.Radians is not null))
         {
             return null;
         }
@@ -1082,7 +1082,7 @@ internal static partial class FilletLimits
         }
 
         // Two faces in one plane aren't a corner
-        double angle = one.Inward.AngleTo(two.Inward);
+        double angle = one.Inward.AngleRadiansTo(two.Inward);
         if (angle < 1e-6 || angle > Math.PI - 1e-6)
         {
             return null;
@@ -1119,7 +1119,7 @@ internal static partial class FilletLimits
         {
             return null;
         }
-        double angle = one.Inward.AngleTo(two.Inward);
+        double angle = one.Inward.AngleRadiansTo(two.Inward);
         return angle < 1e-6 || angle > Math.PI - 1e-6 ? null : new Corner(edge, at, at, one, two);
     }
 
@@ -1155,7 +1155,7 @@ internal static partial class FilletLimits
                 break;
             case SurfaceKind.Cone:
                 position = surface.Cone().CoordinateSystem;
-                semiAngle = surface.Cone().SemiAngle;
+                semiAngle = surface.Cone().SemiAngle.Radians;
                 break;
             default:
                 return null;

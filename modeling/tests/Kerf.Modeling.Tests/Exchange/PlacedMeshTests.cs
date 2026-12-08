@@ -18,7 +18,7 @@ using Kerf.Modeling;
 /// </summary>
 public class PlacedMeshTests
 {
-    private static readonly MeshOptions Options = new() { LinearDeflection = 0.01, AngularDeflection = 15 * Math.PI / 180 };
+    private static readonly MeshOptions Options = new() { LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(15 * Math.PI / 180) };
 
     // Request 47's part: a Join of two boxes each moved before the Boolean, so its faces carry placements of their own
     private static Shape Part47() =>

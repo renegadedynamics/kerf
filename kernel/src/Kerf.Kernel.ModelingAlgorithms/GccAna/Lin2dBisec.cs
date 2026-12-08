@@ -95,7 +95,7 @@ internal sealed class Lin2dBisec
                         _nbrSol++;
                         _linsol[_nbrSol] = new Line2D(intp.Point(i).Value(),
                                                       new Direction2D(lin1.Direction.XY() - lin2.Direction.XY()));
-                        if (lin1.AngleTo(lin2) >= 0.0)
+                        if (lin1.AngleRadiansTo(lin2) >= 0.0)
                         {
                             _linsol[_nbrSol] = _linsol[_nbrSol].Reversed();
                         }

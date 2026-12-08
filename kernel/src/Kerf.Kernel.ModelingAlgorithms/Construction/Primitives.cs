@@ -58,12 +58,23 @@ public static class Primitives
         }
 
         /// <summary>A cylinder on the world Z axis, its base at the origin.</summary>
-        public static Result<ShapeWithHistory<Solid>> Cylinder(double radius, double height, double sweepAngle = 2 * Math.PI) =>
+        /// <remarks><paramref name="sweepAngle"/>: the sweep about the axis, from the X direction; null (the default) for a full turn, 360° (2π radians).</remarks>
+        public static Result<ShapeWithHistory<Solid>> Cylinder(double radius, double height, Angle? sweepAngle = null)
+            => Cylinder(radius, height, sweepAngle?.Radians ?? 2 * Math.PI);
+
+        /// <summary>A cylinder on the world Z axis, its base at the origin.</summary>
+        internal static Result<ShapeWithHistory<Solid>> Cylinder(double radius, double height, double sweepAngle) =>
             Cylinder(radius, height, Frame3D.World, sweepAngle);
 
         /// <summary>A cylinder on <paramref name="frame"/>'s axis, its base at its origin, swept by <paramref name="sweepAngle"/>
         /// from its X direction.</summary>
-        public static Result<ShapeWithHistory<Solid>> Cylinder(double radius, double height, in Frame3D frame, double sweepAngle = 2 * Math.PI)
+        /// <remarks><paramref name="sweepAngle"/>: the sweep about the axis, from the X direction; null (the default) for a full turn, 360° (2π radians).</remarks>
+        public static Result<ShapeWithHistory<Solid>> Cylinder(double radius, double height, in Frame3D frame, Angle? sweepAngle = null)
+            => Cylinder(radius, height, frame, sweepAngle?.Radians ?? 2 * Math.PI);
+
+        /// <summary>A cylinder on <paramref name="frame"/>'s axis, its base at its origin, swept by <paramref name="sweepAngle"/>
+        /// from its X direction.</summary>
+        internal static Result<ShapeWithHistory<Solid>> Cylinder(double radius, double height, in Frame3D frame, double sweepAngle)
         {
             MakerOutcome.Positive(radius, nameof(radius));
             MakerOutcome.Positive(height, nameof(height));
@@ -76,11 +87,22 @@ public static class Primitives
 
         /// <summary>A cone (or truncated cone) on the world Z axis, of radius <paramref name="bottomRadius"/> at the origin and
         /// <paramref name="topRadius"/> at <paramref name="height"/>; one radius may be zero.</summary>
-        public static Result<ShapeWithHistory<Solid>> Cone(double bottomRadius, double topRadius, double height, double sweepAngle = 2 * Math.PI) =>
+        /// <remarks><paramref name="sweepAngle"/>: the sweep about the axis, from the X direction; null (the default) for a full turn, 360° (2π radians).</remarks>
+        public static Result<ShapeWithHistory<Solid>> Cone(double bottomRadius, double topRadius, double height, Angle? sweepAngle = null)
+            => Cone(bottomRadius, topRadius, height, sweepAngle?.Radians ?? 2 * Math.PI);
+
+        /// <summary>A cone (or truncated cone) on the world Z axis, of radius <paramref name="bottomRadius"/> at the origin and
+        /// <paramref name="topRadius"/> at <paramref name="height"/>; one radius may be zero.</summary>
+        internal static Result<ShapeWithHistory<Solid>> Cone(double bottomRadius, double topRadius, double height, double sweepAngle) =>
             Cone(bottomRadius, topRadius, height, Frame3D.World, sweepAngle);
 
         /// <summary>A cone on <paramref name="frame"/>'s axis.</summary>
-        public static Result<ShapeWithHistory<Solid>> Cone(double bottomRadius, double topRadius, double height, in Frame3D frame, double sweepAngle = 2 * Math.PI)
+        /// <remarks><paramref name="sweepAngle"/>: the sweep about the axis, from the X direction; null (the default) for a full turn, 360° (2π radians).</remarks>
+        public static Result<ShapeWithHistory<Solid>> Cone(double bottomRadius, double topRadius, double height, in Frame3D frame, Angle? sweepAngle = null)
+            => Cone(bottomRadius, topRadius, height, frame, sweepAngle?.Radians ?? 2 * Math.PI);
+
+        /// <summary>A cone on <paramref name="frame"/>'s axis.</summary>
+        internal static Result<ShapeWithHistory<Solid>> Cone(double bottomRadius, double topRadius, double height, in Frame3D frame, double sweepAngle)
         {
             KernelArgumentOutOfRangeException.ThrowIfNegative(bottomRadius);
             KernelArgumentOutOfRangeException.ThrowIfNegative(topRadius);
@@ -105,16 +127,16 @@ public static class Primitives
         {
             options ??= SphereOptions.Default;
             MakerOutcome.Positive(radius, nameof(radius));
-            Angle(options.SweepAngle, nameof(options));
-            if (!(options.MinLatitude < options.MaxLatitude) || options.MinLatitude < -Math.PI / 2 - Tolerances.Angular
-                || options.MaxLatitude > Math.PI / 2 + Tolerances.Angular)
+            Angle(options.SweepAngle.Radians, nameof(options));
+            if (!(options.MinLatitude.Radians < options.MaxLatitude.Radians) || options.MinLatitude.Radians < -Math.PI / 2 - Tolerances.AngularRadians
+                || options.MaxLatitude.Radians > Math.PI / 2 + Tolerances.AngularRadians)
             {
                 throw new KernelArgumentException("The latitudes must increase, within -π/2 to π/2.", nameof(options));
             }
             MakerOutcome.Valid(frame, nameof(frame));
             Frame3D f = frame;
-            double smallest = radius * Math.Min(1, Math.Min(options.MaxLatitude - options.MinLatitude, options.SweepAngle));
-            return Run(() => new MakeSphere(f, radius, options.MinLatitude, options.MaxLatitude, options.SweepAngle),
+            double smallest = radius * Math.Min(1, Math.Min(options.MaxLatitude.Radians - options.MinLatitude.Radians, options.SweepAngle.Radians));
+            return Run(() => new MakeSphere(f, radius, options.MinLatitude.Radians, options.MaxLatitude.Radians, options.SweepAngle.Radians),
                        checkedAs: CheckedIf(smallest, "The sphere"));
         }
 
@@ -129,23 +151,23 @@ public static class Primitives
             options ??= TorusOptions.Default;
             MakerOutcome.Positive(majorRadius, nameof(majorRadius));
             MakerOutcome.Positive(minorRadius, nameof(minorRadius));
-            if (majorRadius + minorRadius * LeastCosine(options.MinorStartAngle, options.MinorEndAngle) <= Tolerances.Linear)
+            if (majorRadius + minorRadius * LeastCosine(options.MinorStartAngle.Radians, options.MinorEndAngle.Radians) <= Tolerances.Linear)
             {
                 throw new KernelArgumentException("The torus's minor circle reaches its axis, so the solid would pass through itself.", nameof(minorRadius));
             }
 
-            Angle(options.MajorAngle, nameof(options));
+            Angle(options.MajorAngle.Radians, nameof(options));
             MakerOutcome.Valid(frame, nameof(frame));
             Frame3D f = frame;
-            double span = options.MinorEndAngle - options.MinorStartAngle;
+            double span = options.MinorEndAngle.Radians - options.MinorStartAngle.Radians;
             // The minor circle, its arc if partial, and its nearest approach to the axis, each as long as the revolution
-            double clearance = majorRadius + minorRadius * LeastCosine(options.MinorStartAngle, options.MinorEndAngle);
+            double clearance = majorRadius + minorRadius * LeastCosine(options.MinorStartAngle.Radians, options.MinorEndAngle.Radians);
             double arc = span > 0 ? Math.Min(span, 2 * Math.PI) : 2 * Math.PI;
-            double smallest = Math.Min(Math.Min(minorRadius, minorRadius * arc), Math.Min(clearance, clearance * options.MajorAngle));
+            double smallest = Math.Min(Math.Min(minorRadius, minorRadius * arc), Math.Min(clearance, clearance * options.MajorAngle.Radians));
             string? checkedAs = CheckedIf(smallest, "The torus");
-            return span > 0 && span < 2 * Math.PI - Tolerances.Angular
-                ? Run(() => TubeSlice(f, majorRadius, minorRadius, options.MinorStartAngle, options.MinorEndAngle, options.MajorAngle), checkedAs: checkedAs)
-                : Run(() => new MakeTorus(f, majorRadius, minorRadius, options.MinorStartAngle, options.MinorEndAngle, options.MajorAngle), checkedAs: checkedAs);
+            return span > 0 && span < 2 * Math.PI - Tolerances.AngularRadians
+                ? Run(() => TubeSlice(f, majorRadius, minorRadius, options.MinorStartAngle.Radians, options.MinorEndAngle.Radians, options.MajorAngle.Radians), checkedAs: checkedAs)
+                : Run(() => new MakeTorus(f, majorRadius, minorRadius, options.MinorStartAngle.Radians, options.MinorEndAngle.Radians, options.MajorAngle.Radians), checkedAs: checkedAs);
         }
 
         /// <summary>A wedge: a box of the given sizes whose face at Y = dy is narrowed as <paramref name="options"/> says.</summary>
@@ -194,7 +216,7 @@ public static class Primitives
 
     private static void Angle(double angle, string name)
     {
-        if (!(angle > Tolerances.Angular) || angle > 2 * Math.PI + Tolerances.Angular)
+        if (!(angle > Tolerances.AngularRadians) || angle > 2 * Math.PI + Tolerances.AngularRadians)
         {
             throw new KernelArgumentOutOfRangeException(name, angle, "The angle must be more than 0 and at most 2π.");
         }

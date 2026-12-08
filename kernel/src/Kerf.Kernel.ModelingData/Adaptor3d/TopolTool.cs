@@ -1568,7 +1568,7 @@ internal class TopolTool : Transient
     {
         CoordinateSystem pos = c.CoordinateSystem;
         double radius = c.ReferenceRadius;
-        double sAngle = c.SemiAngle;
+        double sAngle = c.SemiAngle.Radians;
         Point3D p = c.Apex;
 
         Transform3D t = new Transform3D().WithChangeOfCoordinates(pos);

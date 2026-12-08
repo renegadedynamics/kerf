@@ -241,7 +241,7 @@ internal sealed class ContAna
     {
         _done = false;
 
-        double tgtalpha = Math.Tan(c.SemiAngle);
+        double tgtalpha = Math.Tan(c.SemiAngle.Radians);
 
         double coefcos = d.Dot(c.CoordinateSystem.XDirection);
         double coefsin = d.Dot(c.CoordinateSystem.YDirection);
@@ -293,7 +293,7 @@ internal sealed class ContAna
         _done = false;
         _nbSol = 0;
 
-        double ang = c.SemiAngle;
+        double ang = c.SemiAngle.Radians;
         double cosa = Math.Cos(ang);
         double sina = Math.Sin(ang);
 
@@ -389,7 +389,7 @@ internal sealed class ContAna
     {
         _done = false;
 
-        double tgtalpha = Math.Tan(c.SemiAngle);
+        double tgtalpha = Math.Tan(c.SemiAngle.Radians);
 
         Xyz apexeye = eye.XYZ();
         apexeye.Subtract(c.Apex.XYZ());

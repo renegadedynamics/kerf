@@ -45,7 +45,7 @@ public class HLRBRep_PropsLawsTests
         aProps.TangentV(out Direction3D aTv);
         Direction3D aN = aProps.Normal();
         // the normal is along the radius, the tangents across it
-        Assert.True(aN.IsParallel(new Direction3D(aP.X, aP.Y, aP.Z), 1e-9));
+        Assert.True(aN.IsParallel(new Direction3D(aP.X, aP.Y, aP.Z), Angle.FromRadians(1e-9)));
         Assert.Equal(0, aTu.Dot(aN), 9);
         Assert.Equal(0, aTv.Dot(aN), 9);
         Assert.Equal(0, aProps.D1U().Dot(new Vector3D(aN)), 9);
@@ -77,7 +77,7 @@ public class HLRBRep_PropsLawsTests
         // the direction of no curvature is the axis
         aProps.CurvatureDirections(out Direction3D aMax, out Direction3D aMin);
         Direction3D aFlat = Math.Abs(aProps.MaxCurvature()) < Math.Abs(aProps.MinCurvature()) ? aMax : aMin;
-        Assert.True(aFlat.IsParallel(new Direction3D(0, 0, 1), 1e-9));
+        Assert.True(aFlat.IsParallel(new Direction3D(0, 0, 1), Angle.FromRadians(1e-9)));
         // second derivatives: none along the axis, the radius inwards round it
         Assert.Equal(0, aProps.D2V().Magnitude, 9);
         Assert.Equal(0, aProps.DUV().Magnitude, 9);
@@ -132,7 +132,7 @@ public class HLRBRep_PropsLawsTests
         Assert.Equal(0, aT.Dot(new Direction2D(new Vector2D(new Point2D(1, 2), aP))), 9);
         Assert.Equal(0.2, aProps.Curvature(), 9);
         aProps.Normal(out Direction2D aN);
-        Assert.True(aN.IsParallel(new Direction2D(new Vector2D(aP, new Point2D(1, 2))), 1e-9));
+        Assert.True(aN.IsParallel(new Direction2D(new Vector2D(aP, new Point2D(1, 2))), Angle.FromRadians(1e-9)));
         aProps.CentreOfCurvature(out Point2D aC);
         Assert.True(aC.DistanceTo(new Point2D(1, 2)) < 1e-9);
         Assert.Equal(5, aProps.D1().Magnitude, 9);
@@ -151,7 +151,7 @@ public class HLRBRep_PropsLawsTests
         aProps.SetParameter(0.5 * (aCurve.FirstParameter() + aCurve.LastParameter()));
         Assert.True(aProps.IsTangentDefined());
         aProps.Tangent(out Direction2D aT);
-        Assert.True(aT.IsParallel(new Direction2D(3, 4), 1e-9));
+        Assert.True(aT.IsParallel(new Direction2D(3, 4), Angle.FromRadians(1e-9)));
         Assert.Equal(0, aProps.Curvature(), 12);
     }
 }

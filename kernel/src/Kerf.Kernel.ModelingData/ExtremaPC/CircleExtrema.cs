@@ -72,7 +72,7 @@ internal sealed class CircleExtrema : global::Kerf.Engine.Extrema.PointCurve.Ext
 
         // Step 3: Compute the angle of the closest point
         // Us1 corresponds to minimum distance (closest point)
-        double us1 = _circle.XAxis.Direction.SignedAngleTo(new Direction3D(oPp), axis);
+        double us1 = _circle.XAxis.Direction.SignedAngleRadiansTo(new Direction3D(oPp), axis);
 
         // Handle angle boundaries
         double angTol = global::Kerf.Engine.Foundation.Precision.Angular();

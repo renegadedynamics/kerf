@@ -148,7 +148,7 @@ internal static class LocOpe
             {
                 d2 = d2.Reversed();
             }
-            ang = d1.AngleTo(d2);
+            ang = d1.AngleRadiansTo(d2);
             if (ang <= angmin)
             {
                 angmin = ang;

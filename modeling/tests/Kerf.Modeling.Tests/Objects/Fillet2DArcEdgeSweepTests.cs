@@ -41,7 +41,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
         if (t <= 0)
             return null;
         var q = at + n * r + dir * t;
-        return radius * (at - centre).AngleTo(q - centre);
+        return radius * (at - centre).AngleTo(q - centre).Radians;
     };
 
     private static Case ArcCase(double degrees)

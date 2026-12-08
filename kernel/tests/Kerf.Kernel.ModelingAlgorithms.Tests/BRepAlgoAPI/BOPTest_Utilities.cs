@@ -137,7 +137,7 @@ public static class BOPTest_Utilities
     /// <summary>Rotate shape around axis.</summary>
     public static Shape RotateShape(in Shape theShape, in Axis3D theAxis, double theAngle)
     {
-        Transform3D aTrsf = new Transform3D().WithRotation(theAxis, theAngle);
+        Transform3D aTrsf = new Transform3D().WithRotation(theAxis, Angle.FromRadians(theAngle));
         Transform aTransformer = new(theShape, aTrsf);
         return aTransformer.Shape();
     }
@@ -495,7 +495,7 @@ public static class BOPTest_Utilities
     /// <summary>Apply rotation around Z-axis (equivalent to "trotate shape 0 0 0 0 0 1 angle").</summary>
     public static Shape RotateZ(in Shape theShape, double theAngleDeg)
     {
-        Transform3D aRotation = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(Direction3D.D.Z)), theAngleDeg * M_PI / 180.0);
+        Transform3D aRotation = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(Direction3D.D.Z)), Angle.FromRadians(theAngleDeg * M_PI / 180.0));
         Transform aTransform = new(theShape, aRotation);
         return aTransform.Shape();
     }
@@ -503,7 +503,7 @@ public static class BOPTest_Utilities
     /// <summary>Apply rotation around Y-axis (equivalent to "trotate shape 0 0 0 0 1 0 angle").</summary>
     public static Shape RotateY(in Shape theShape, double theAngleDeg)
     {
-        Transform3D aRotation = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(Direction3D.D.Y)), theAngleDeg * M_PI / 180.0);
+        Transform3D aRotation = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(Direction3D.D.Y)), Angle.FromRadians(theAngleDeg * M_PI / 180.0));
         Transform aTransform = new(theShape, aRotation);
         return aTransform.Shape();
     }
@@ -511,7 +511,7 @@ public static class BOPTest_Utilities
     /// <summary>Apply rotation around X-axis (equivalent to "trotate shape 0 0 0 1 0 0 angle").</summary>
     public static Shape RotateX(in Shape theShape, double theAngleDeg)
     {
-        Transform3D aRotation = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(Direction3D.D.X)), theAngleDeg * M_PI / 180.0);
+        Transform3D aRotation = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(Direction3D.D.X)), Angle.FromRadians(theAngleDeg * M_PI / 180.0));
         Transform aTransform = new(theShape, aRotation);
         return aTransform.Shape();
     }
@@ -534,7 +534,7 @@ public static class BOPTest_Utilities
     /// <summary>Apply Y-axis 90-degree rotation (common pattern: "trotate shape 0 0 1 0 1 0 90").</summary>
     public static Shape RotateY90(in Shape theShape)
     {
-        Transform3D aRotation = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 1), new Direction3D(Direction3D.D.Y)), 90.0 * M_PI / 180.0);
+        Transform3D aRotation = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 1), new Direction3D(Direction3D.D.Y)), Angle.FromRadians(90.0 * M_PI / 180.0));
         Transform aTransform = new(theShape, aRotation);
         return aTransform.Shape();
     }

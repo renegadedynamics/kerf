@@ -931,7 +931,7 @@ internal partial class PWalking
                                                         }
                                                         else
                                                         {
-                                                            angleS1 = Math.Abs(prevToParamOnS1.AngleTo(prevToCurOnS1));
+                                                            angleS1 = Math.Abs(prevToParamOnS1.AngleRadiansTo(prevToCurOnS1));
                                                         }
 
                                                         if (sqmCurS2 < Constants.Resolution())
@@ -949,7 +949,7 @@ internal partial class PWalking
                                                         }
                                                         else
                                                         {
-                                                            angleS2 = Math.Abs(prevToParamOnS2.AngleTo(prevToCurOnS2));
+                                                            angleS2 = Math.Abs(prevToParamOnS2.AngleRadiansTo(prevToCurOnS2));
                                                         }
 
                                                         if ((angleS1 > maxAngle) && (angleS2 > maxAngle))

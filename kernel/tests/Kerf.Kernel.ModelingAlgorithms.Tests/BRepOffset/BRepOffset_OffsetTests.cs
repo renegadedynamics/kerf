@@ -49,8 +49,8 @@ public class BRepOffset_OffsetTests
     // The top (z = 30) and front (y = 0) faces of the box, and their common edge.
     private static (Face, Face, Edge) TopFrontAndEdge(in Shape theBox)
     {
-        Face aTop = FaceOnPlane(theBox, p => Math.Abs(p.Origin.Z - 30) < 1e-9 && p.Axis.Direction.IsParallel(new Direction3D(0, 0, 1), 1e-9));
-        Face aFront = FaceOnPlane(theBox, p => Math.Abs(p.Origin.Y) < 1e-9 && p.Axis.Direction.IsParallel(new Direction3D(0, 1, 0), 1e-9));
+        Face aTop = FaceOnPlane(theBox, p => Math.Abs(p.Origin.Z - 30) < 1e-9 && p.Axis.Direction.IsParallel(new Direction3D(0, 0, 1), Angle.FromRadians(1e-9)));
+        Face aFront = FaceOnPlane(theBox, p => Math.Abs(p.Origin.Y) < 1e-9 && p.Axis.Direction.IsParallel(new Direction3D(0, 1, 0), Angle.FromRadians(1e-9)));
         foreach (Shape anE in SubShapes(aTop, ShapeKind.Edge))
         {
             foreach (Shape anE2 in SubShapes(aFront, ShapeKind.Edge))

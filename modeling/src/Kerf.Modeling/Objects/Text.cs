@@ -124,7 +124,7 @@ public class Text : BaseSketchObject
         {
             HorizontalAlignment = textAlign.H,
             VerticalAlignment = textAlign.V,
-            Slant = slanted ? 10.0 : 0.0,
+            Slant = Angle.FromDegrees(slanted ? 10.0 : 0.0),
             SingleStroke = singleStroke,
         };
         Shape text = Failures.Get(TextShapes.Make(resolved, txt, fontSize, options), () => "text");

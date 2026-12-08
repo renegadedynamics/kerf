@@ -184,12 +184,12 @@ public class CurveEditTests
     {
         var flat = new CircleCurve2D(Frame2D.World, 2);
         Assert.Equal(new Interval(0, 2 * Math.PI), flat.Range);
-        Assert.True(flat.Derivative(0, 1).IsEqual(new Vector2D(0, 2), 1e-12, 1e-12));
+        Assert.True(flat.Derivative(0, 1).IsEqual(new Vector2D(0, 2), 1e-12, Angle.FromRadians(1e-12)));
         CurveDerivatives2D d = flat.Derivatives(0, 3);
         Assert.Equal(3, d.Order);
         Assert.True(d.Point.IsEqual(new Point2D(2, 0), 1e-12));
-        Assert.True(d.SecondDerivative.IsEqual(new Vector2D(-2, 0), 1e-12, 1e-12));
-        Assert.True(d.ThirdDerivative.IsEqual(new Vector2D(0, -2), 1e-12, 1e-12));
+        Assert.True(d.SecondDerivative.IsEqual(new Vector2D(-2, 0), 1e-12, Angle.FromRadians(1e-12)));
+        Assert.True(d.ThirdDerivative.IsEqual(new Vector2D(0, -2), 1e-12, Angle.FromRadians(1e-12)));
 
         var trimmed = new TrimmedCurve3D(new LineCurve3D(Point3D.Origin, Direction3D.UnitX), 0, 2);
         Assert.Equal(3, trimmed.WithTrim(1, 3).LastParameter);
@@ -197,7 +197,7 @@ public class CurveEditTests
 
         Assert.True(((CircleCurve2D)new CircleCurve2D(new Frame2D(new Point2D(1, 2), new Direction2D(1, 0)), 2).Mirrored(new Point2D(0, 0))).Evaluate(0).IsEqual(new Point2D(-3, -2), 1e-12));
         Assert.True(((CircleCurve2D)flat.Mirrored(Axis2D.YAxis)).Evaluate(0).IsEqual(new Point2D(-2, 0), 1e-12));
-        Assert.True(((CircleCurve2D)flat.Rotated(Point2D.Origin, Math.PI / 2)).Evaluate(0).IsEqual(new Point2D(0, 2), 1e-12));
+        Assert.True(((CircleCurve2D)flat.Rotated(Point2D.Origin, Angle.FromRadians(Math.PI / 2))).Evaluate(0).IsEqual(new Point2D(0, 2), 1e-12));
         Assert.Equal(4, ((CircleCurve2D)flat.Scaled(2, Point2D.Origin)).Radius, 12);
     }
 

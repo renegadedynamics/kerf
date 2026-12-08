@@ -69,7 +69,7 @@ internal class CurveContinuity
             {
                 _lambda1 = norm1 / norm2;
             }
-            ang = v1.AngleTo(v2);
+            ang = v1.AngleRadiansTo(v2);
             if (ang > M_PI / 2)
             {
                 _contC1 = M_PI - ang;
@@ -113,7 +113,7 @@ internal class CurveContinuity
                     _lambda1 = norm1 / norm2;
                     _lambda2 = norm12 / norm22;
                 }
-                ang = v12.AngleTo(v22);
+                ang = v12.AngleRadiansTo(v22);
                 if (ang > M_PI / 2)
                 {
                     _contC2 = M_PI - ang;
@@ -143,7 +143,7 @@ internal class CurveContinuity
         {
             curv1.Tangent(out Direction3D tang1);
             curv2.Tangent(out Direction3D tang2);
-            ang = tang1.AngleTo(tang2);
+            ang = tang1.AngleRadiansTo(tang2);
             if (ang > M_PI / 2)
             {
                 _contG1 = M_PI - ang;
@@ -176,7 +176,7 @@ internal class CurveContinuity
                 _ = curv2.D1();
                 curv1.Normal(out Direction3D d1);
                 curv2.Normal(out Direction3D d2);
-                ang = d1.AngleTo(d2);
+                ang = d1.AngleRadiansTo(d2);
                 if (ang > M_PI / 2)
                 {
                     _contG2 = M_PI - ang;

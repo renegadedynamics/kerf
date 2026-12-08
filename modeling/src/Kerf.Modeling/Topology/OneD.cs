@@ -101,8 +101,8 @@ internal static class OneD
                 var u1 = given.ParameterOf(common);
                 var u2 = otherEdge.ParameterOf(common);
                 var actual = (Continuity)Math.Max(
-                    (int)given.ToCurve().ContinuityWith(otherEdge.ToCurve(), u1, u2, Constants.Tolerance, Constants.Tolerance),
-                    (int)given.ToCurve().ContinuityWith(((Edge)otherEdge.Reversed()).ToCurve(), u1, u2, Constants.Tolerance, Constants.Tolerance));
+                    (int)given.ToCurve().ContinuityWith(otherEdge.ToCurve(), u1, u2, Constants.Tolerance, Angle.FromRadians(Constants.Tolerance)),
+                    (int)given.ToCurve().ContinuityWith(((Edge)otherEdge.Reversed()).ToCurve(), u1, u2, Constants.Tolerance, Angle.FromRadians(Constants.Tolerance)));
                 level = actual switch
                 {
                     Continuity.C0 or Continuity.G1 or Continuity.C1 => Continuity.C1,
@@ -138,7 +138,7 @@ internal static class OneD
             var leavingA = Leaving(a, point);
             var leavingB = Leaving(b, point);
             // Smooth here if some way off along one is straight back along the other
-            if (!leavingA.Any(la => leavingB.Any(lb => la.AngleTo(-lb) <= Constants.Tolerance)))
+            if (!leavingA.Any(la => leavingB.Any(lb => la.AngleTo(-lb).Radians <= Constants.Tolerance)))
                 return false;
         }
         return shared;

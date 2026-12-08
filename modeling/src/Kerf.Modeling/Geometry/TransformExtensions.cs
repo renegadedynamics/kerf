@@ -38,7 +38,7 @@ public static class TransformExtensions
         /// <summary>This transformation followed by a rotation about an axis by an angle in degrees.</summary>
         public GeneralTransform3D Rotated(Axis axis, double angle)
         {
-            var rotation = new Transform3D().WithRotation(axis.ToAxis3D(), angle * Constants.DegToRad);
+            var rotation = new Transform3D().WithRotation(axis.ToAxis3D(), Angle.FromDegrees(angle));
             return transform.Multiplied(new GeneralTransform3D(rotation));
         }
 

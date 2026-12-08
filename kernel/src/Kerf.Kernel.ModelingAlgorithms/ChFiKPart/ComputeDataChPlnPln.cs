@@ -79,7 +79,7 @@ internal static class ComputeDataChPlnPln
             vecTransl2 = vecTransl2.Reversed();
         }
         double Dis1 = dis1, Dis2 = dis2;
-        double alpha = vecTransl1.AngleTo(vecTransl2);
+        double alpha = vecTransl1.AngleRadiansTo(vecTransl2);
         double cosHalfAlpha = Math.Cos(alpha / 2);
         if (mode == ChamfMode.ConstThroatChamfer)
         {

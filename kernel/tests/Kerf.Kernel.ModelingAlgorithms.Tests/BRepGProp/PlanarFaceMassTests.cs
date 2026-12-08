@@ -45,7 +45,7 @@ public class PlanarFaceMassTests
         AssertSame(box, 105.0);
         AssertSame(box.Reversed(), -105.0);
 
-        var turned = Transform3D.Rotation(new Axis3D(new Point3D(10, -20, 30), new Direction3D(1, 2, 3)), 0.7);
+        var turned = Transform3D.Rotation(new Axis3D(new Point3D(10, -20, 30), new Direction3D(1, 2, 3)), Angle.FromRadians(0.7));
         AssertSame(box.MovedAny(new Placement(turned)), 105.0);
     }
 
@@ -129,7 +129,7 @@ public class PlanarFaceMassTests
     public void A_boxes_faces_have_their_centres_wherever_they_are_and_whichever_way_turned()
     {
         Shape box = TestShapes.Frozen(TestShapes.Box(4, 6, 2));
-        var turned = Transform3D.Rotation(new Axis3D(new Point3D(10, -20, 30), new Direction3D(1, 2, 3)), 0.7);
+        var turned = Transform3D.Rotation(new Axis3D(new Point3D(10, -20, 30), new Direction3D(1, 2, 3)), Angle.FromRadians(0.7));
         var far = Transform3D.Translation(new Vector3D(1000, -2000, 500));
         var scaled = Transform3D.Scale(new Point3D(1, 1, 1), 2.0);
         foreach (Face face in BRepGPropTestShapes.Faces(box))

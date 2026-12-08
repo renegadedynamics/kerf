@@ -265,8 +265,11 @@ public readonly partial struct CoordinateSystem : IEquatable<CoordinateSystem>
 
     // Queries
 
-    /// <summary>The angle between the main directions, in [0, PI] radians, with no sign.</summary>
-    public readonly double AngleTo(in CoordinateSystem other) => _axis.AngleTo(other._axis);
+    /// <summary>The angle between the main directions, from 0° to 180°, with no sign.</summary>
+    public readonly Angle AngleTo(in CoordinateSystem other) => _axis.AngleTo(other._axis);
+
+    /// <summary><see cref="AngleTo"/> as a number of radians, for the engine's own calls.</summary>
+    internal readonly double AngleRadiansTo(in CoordinateSystem other) => _axis.AngleRadiansTo(other._axis);
 
     /// <summary>The main axis: the location and the main direction.</summary>
     public readonly Axis3D Axis => _axis;
@@ -301,8 +304,12 @@ public readonly partial struct CoordinateSystem : IEquatable<CoordinateSystem>
     /// <summary>True for a right-handed system.</summary>
     public readonly bool IsRightHanded => _vxdir.Cross(_vydir).Dot(_axis.Direction) > 0.0;
 
+    /// <summary>True when the main directions are parallel within <paramref name="angularTolerance"/>, and each location is within <paramref name="linearTolerance"/> of the other's XY plane.</summary>
+    public readonly bool IsCoplanar(in CoordinateSystem other, double linearTolerance, Angle angularTolerance)
+        => IsCoplanar(other, linearTolerance, angularTolerance.Radians);
+
     /// <summary>True when the main directions are parallel within <paramref name="angularTolerance"/> radians, and each location is within <paramref name="linearTolerance"/> of the other's XY plane.</summary>
-    public readonly bool IsCoplanar(in CoordinateSystem other, double linearTolerance, double angularTolerance)
+    internal readonly bool IsCoplanar(in CoordinateSystem other, double linearTolerance, double angularTolerance)
     {
         Vector3D vec = new(_axis.Origin, other._axis.Origin);
         double d1 = new Vector3D(_axis.Direction).Dot(vec);
@@ -320,8 +327,12 @@ public readonly partial struct CoordinateSystem : IEquatable<CoordinateSystem>
         return d1 <= linearTolerance && d2 <= linearTolerance && _axis.IsParallel(other._axis, angularTolerance);
     }
 
+    /// <summary>True when <paramref name="axis"/> is normal to the main direction within <paramref name="angularTolerance"/> and this location is within <paramref name="linearTolerance"/> of the axis, not only of its plane.</summary>
+    public readonly bool IsCoplanar(in Axis3D axis, double linearTolerance, Angle angularTolerance)
+        => IsCoplanar(axis, linearTolerance, angularTolerance.Radians);
+
     /// <summary>True when <paramref name="axis"/> is normal to the main direction within <paramref name="angularTolerance"/> radians and this location is within <paramref name="linearTolerance"/> of the axis, not only of its plane.</summary>
-    public readonly bool IsCoplanar(in Axis3D axis, double linearTolerance, double angularTolerance)
+    internal readonly bool IsCoplanar(in Axis3D axis, double linearTolerance, double angularTolerance)
     {
         Vector3D vec = new(_axis.Origin, axis.Origin);
         double d1 = new Vector3D(_axis.Direction).Dot(vec);
@@ -375,8 +386,12 @@ public readonly partial struct CoordinateSystem : IEquatable<CoordinateSystem>
         return new CoordinateSystem(axis, vydir, vxdir);
     }
 
+    /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/>, anticlockwise looking against the axis's direction.</summary>
+    public readonly CoordinateSystem Rotated(in Axis3D axis, Angle angle)
+        => Rotated(axis, angle.Radians);
+
     /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/> radians, anticlockwise looking against the axis's direction.</summary>
-    public readonly CoordinateSystem Rotated(in Axis3D axis, double angle)
+    internal readonly CoordinateSystem Rotated(in Axis3D axis, double angle)
     {
         Axis3D newAxis = _axis;
         Direction3D vydir = _vydir;

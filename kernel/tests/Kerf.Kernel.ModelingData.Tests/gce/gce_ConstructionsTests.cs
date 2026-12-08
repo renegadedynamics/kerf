@@ -76,7 +76,7 @@ public class gce_ConstructionsTests
         Plane3D aPlane = new(new CoordinateSystem(XY));
         Circle3D anInPlane = new MakeCirc(new Point3D(1, 1, 0), aPlane, 2).Value();
         Assert.Equal(new Point3D(1, 1, 0), anInPlane.Origin);
-        Assert.True(anInPlane.Axis.Direction.IsParallel(Z, Tol));
+        Assert.True(anInPlane.Axis.Direction.IsParallel(Z, Angle.FromRadians(Tol)));
         Assert.Equal(NegativeRadius, new MakeCirc(O, aPlane, -2).Status());
 
         Assert.Equal(NullAxis, new MakeCirc(O, O, 2).Status());
@@ -101,7 +101,7 @@ public class gce_ConstructionsTests
     [Fact]
     public void Cones_every_form()
     {
-        Assert.Equal(0.5, new MakeCone(XY, 0.5, 2).Value().SemiAngle);
+        Assert.Equal(0.5, new MakeCone(XY, 0.5, 2).Value().SemiAngle.Radians);
         Assert.Equal(NegativeRadius, new MakeCone(XY, 0.5, -2).Status());
         Assert.Equal(BadAngle, new MakeCone(XY, 0, 2).Status());
         Assert.Equal(BadAngle, new MakeCone(XY, M_PI / 2, 2).Status());
@@ -109,7 +109,7 @@ public class gce_ConstructionsTests
         // the axis P1P2, P3 the base radius, P4 another section's
         Cone3D aPoints = new MakeCone(O, new Point3D(0, 0, 4), new Point3D(3, 0, 0), new Point3D(1, 0, 4)).Value();
         Assert.Equal(3.0, aPoints.ReferenceRadius, Tol);
-        Assert.Equal(-Math.Atan(0.5), aPoints.SemiAngle, Tol);
+        Assert.Equal(-Math.Atan(0.5), aPoints.SemiAngle.Radians, Tol);
         Assert.Equal(ConfusedPoints, new MakeCone(O, O, new Point3D(3, 0, 0), new Point3D(1, 0, 4)).Status());
         Assert.Equal(ConfusedPoints, new MakeCone(O, new Point3D(0, 0, 4), new Point3D(3, 0, 0), new Point3D(3, 0, 0)).Status());
         // P3 and P4 in one section: no angle
@@ -117,24 +117,24 @@ public class gce_ConstructionsTests
 
         // by an axis and two points, as an axis, or as a line
         Cone3D anAxis = new MakeCone(ZAxis, new Point3D(3, 0, 0), new Point3D(1, 0, 4)).Value();
-        Assert.Equal(Math.Atan(0.5), Math.Abs(anAxis.SemiAngle), Tol);
+        Assert.Equal(Math.Atan(0.5), Math.Abs(anAxis.SemiAngle.Radians), Tol);
         Cone3D aLine = new MakeCone(new Line3D(O, Z), new Point3D(3, 0, 0), new Point3D(1, 0, 4)).Value();
-        Assert.Equal(Math.Atan(0.5), Math.Abs(aLine.SemiAngle), Tol);
+        Assert.Equal(Math.Atan(0.5), Math.Abs(aLine.SemiAngle.Radians), Tol);
 
         // two radii: 3 at P1, 1 at P2
         Cone3D aRadii = new MakeCone(O, new Point3D(0, 0, 4), 3, 1).Value();
         Assert.Equal(3.0, aRadii.ReferenceRadius, Tol);
-        Assert.Equal(-Math.Atan(0.5), aRadii.SemiAngle, Tol);
+        Assert.Equal(-Math.Atan(0.5), aRadii.SemiAngle.Radians, Tol);
         Cone3D anOpening = new MakeCone(O, new Point3D(0, 0, 4), 1, 3).Value();
-        Assert.Equal(Math.Atan(0.5), anOpening.SemiAngle, Tol);
+        Assert.Equal(Math.Atan(0.5), anOpening.SemiAngle.Radians, Tol);
         Assert.Equal(NullAxis, new MakeCone(O, O, 3, 1).Status());
         Assert.Equal(NegativeRadius, new MakeCone(O, new Point3D(0, 0, 4), -3, 1).Status());
         Assert.Equal(NegativeRadius, new MakeCone(O, new Point3D(0, 0, 4), 3, -1).Status());
         Assert.False(new MakeCone(O, new Point3D(0, 0, 4), 2, 2).IsDone);
 
         // coaxial, through a point and at a distance: the angle stays, the radius moves
-        Cone3D aCone = new(new CoordinateSystem(XY), 0.5, 2);
-        Assert.Equal(0.5, new MakeCone(aCone, new Point3D(5, 0, 0)).Value().SemiAngle, Tol);
+        Cone3D aCone = new(new CoordinateSystem(XY), Angle.FromRadians(0.5), 2);
+        Assert.Equal(0.5, new MakeCone(aCone, new Point3D(5, 0, 0)).Value().SemiAngle.Radians, Tol);
         EngineAssert.Throws<NotDoneException>(() => new MakeCone(XY, 0.5, -2).Value());
         // the distance is normal to the surface: the radius moves by 1 / cos(0.5)
         Assert.Equal(2.0 + 1.0 / Math.Cos(0.5), new MakeCone(aCone, 1).Value().ReferenceRadius, Tol);

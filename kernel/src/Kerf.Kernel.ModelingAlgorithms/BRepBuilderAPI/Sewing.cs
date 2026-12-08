@@ -1334,7 +1334,7 @@ internal class Sewing : Transient
                 else if ((n.Magnitude > Constants.Resolution()) && (normRef[j].Magnitude > Constants.Resolution()))
                 {
                     nbComputedAngle++;
-                    double angular = n.AngleTo(normRef[j]);
+                    double angular = n.AngleRadiansTo(normRef[j]);
                     if (angular > M_PI / 2.0)
                     {
                         angular = M_PI - angular;

@@ -1035,7 +1035,7 @@ internal static class GeomliteTestCommands
                 if (aName == "cone")
                 {
                     par1 *= Math.PI / 180.0;
-                    result = new ConicalSurface(loc, par1, par2);
+                    result = new ConicalSurface(loc, Angle.FromRadians(par1), par2);
                 }
                 else if (aName == "torus")
                 {

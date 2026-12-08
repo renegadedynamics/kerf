@@ -82,15 +82,15 @@ internal sealed class SurfacePipe
         c1.D0(u, out p1);
         u += h;
         c1.D0(u, out p2);
-        alpha1 = new Vector3D(pos, p1).SignedAngleTo(new Vector3D(pos, p2), new Vector3D(axeRef.ZDirection));
+        alpha1 = new Vector3D(pos, p1).SignedAngleRadiansTo(new Vector3D(pos, p2), new Vector3D(axeRef.ZDirection));
         p1 = p2;
         u += h;
         c1.D0(u, out p2);
-        alpha2 = new Vector3D(pos, p1).SignedAngleTo(new Vector3D(pos, p2), new Vector3D(axeRef.ZDirection));
+        alpha2 = new Vector3D(pos, p1).SignedAngleRadiansTo(new Vector3D(pos, p2), new Vector3D(axeRef.ZDirection));
         p1 = p2;
         u += h;
         c1.D0(u, out p2);
-        alpha3 = new Vector3D(pos, p1).SignedAngleTo(new Vector3D(pos, p2), new Vector3D(axeRef.ZDirection));
+        alpha3 = new Vector3D(pos, p1).SignedAngleRadiansTo(new Vector3D(pos, p2), new Vector3D(axeRef.ZDirection));
         seq2.Append(c1);
 
         for (int iseq = 2; iseq <= seq1.Length(); iseq++)
@@ -123,15 +123,15 @@ internal sealed class SurfacePipe
             c2.D0(u, out p1);
             u += h;
             c2.D0(u, out p2);
-            beta1 = new Vector3D(pos, p1).SignedAngleTo(new Vector3D(pos, p2), new Vector3D(axeRef.ZDirection));
+            beta1 = new Vector3D(pos, p1).SignedAngleRadiansTo(new Vector3D(pos, p2), new Vector3D(axeRef.ZDirection));
             p1 = p2;
             u += h;
             c2.D0(u, out p2);
-            beta2 = new Vector3D(pos, p1).SignedAngleTo(new Vector3D(pos, p2), new Vector3D(axeRef.ZDirection));
+            beta2 = new Vector3D(pos, p1).SignedAngleRadiansTo(new Vector3D(pos, p2), new Vector3D(axeRef.ZDirection));
             p1 = p2;
             u += h;
             c2.D0(u, out p2);
-            beta3 = new Vector3D(pos, p1).SignedAngleTo(new Vector3D(pos, p2), new Vector3D(axeRef.ZDirection));
+            beta3 = new Vector3D(pos, p1).SignedAngleRadiansTo(new Vector3D(pos, p2), new Vector3D(axeRef.ZDirection));
 
             // meme sens ?
             bool ok = true,
@@ -792,7 +792,7 @@ internal sealed class SurfacePipe
             axis = axis.Rotated(new Axis3D(p0, zRef), -M_PI / 2.0);
 
             _surface = new CylindricalSurface(axis, _radius);
-            double alpha = v1.SignedAngleTo(v2, zRef);
+            double alpha = v1.SignedAngleRadiansTo(v2, zRef);
             _surface = new TrimmedSurface(_surface,
                                                            M_PI / 2.0,
                                                            M_PI / 2.0 + alpha,
@@ -854,9 +854,9 @@ internal sealed class SurfacePipe
             Torus3D t = new Torus3D(new CoordinateSystem(a0), ci.Radius, _radius);
             Vector3D xRef = new Vector3D(a0.Origin, p0);
             // au maximum on fait un tore d`ouverture en V = PI
-            double vv1 = v1.SignedAngleTo(new Direction3D(xRef), new Direction3D(yRef));
-            double vv2 = v2.SignedAngleTo(new Direction3D(xRef), new Direction3D(yRef));
-            double deltaV = v2.SignedAngleTo(v1, new Direction3D(yRef));
+            double vv1 = v1.SignedAngleRadiansTo(new Direction3D(xRef), new Direction3D(yRef));
+            double vv2 = v2.SignedAngleRadiansTo(new Direction3D(xRef), new Direction3D(yRef));
+            double deltaV = v2.SignedAngleRadiansTo(v1, new Direction3D(yRef));
             if (deltaV < 0.0)
             {
                 t = t.VReversed();

@@ -132,7 +132,7 @@ public class gp_PntTest
     {
         Point3D aPnt = new(1.0, 0.0, 0.0);
         Axis3D anAxis = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0));
-        Point3D aResult = aPnt.Rotated(anAxis, M_PI_2);
+        Point3D aResult = aPnt.Rotated(anAxis, Angle.FromRadians(M_PI_2));
         Assert.Equal(0.0, aResult.X, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(1.0, aResult.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(0.0, aResult.Z, global::Kerf.Engine.Foundation.Precision.Confusion());

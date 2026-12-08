@@ -152,7 +152,7 @@ public class GeomAdaptor_SurfaceOracleTests(ITestOutputHelper output)
                 using N.gp_Ax3 aNA = aN.Position();
                 SameAx3(theO, aNA, theP.Cone().CoordinateSystem, theWhat + " Cone");
                 theO.Same(aN.RefRadius(), theP.Cone().ReferenceRadius, theWhat + " Cone radius");
-                theO.Same(aN.SemiAngle(), theP.Cone().SemiAngle, theWhat + " Cone angle");
+                theO.Same(aN.SemiAngle(), theP.Cone().SemiAngle.Radians, theWhat + " Cone angle");
                 break;
             }
             case SurfaceKind.Sphere:

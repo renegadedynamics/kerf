@@ -227,8 +227,12 @@ public readonly partial struct Frame2D : IEquatable<Frame2D>
         return new Frame2D(vydir, vxdir, point);
     }
 
+    /// <summary>Rotated about <paramref name="point"/> by <paramref name="angle"/>, anticlockwise.</summary>
+    public readonly Frame2D Rotated(in Point2D point, Angle angle)
+        => Rotated(point, angle.Radians);
+
     /// <summary>Rotated about <paramref name="point"/> by <paramref name="angle"/> radians, anticlockwise.</summary>
-    public readonly Frame2D Rotated(in Point2D point, double angle)
+    internal readonly Frame2D Rotated(in Point2D point, double angle)
     {
         Point2D newPoint = _point;
         Direction2D vydir = _vydir;

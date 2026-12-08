@@ -31,7 +31,7 @@ public class MeshToleranceTests
     }
 
     private static Result<ShapeMesh> Meshed(Shape shape, double tolerance) =>
-        shape.Mesh(new MeshOptions { LinearDeflection = tolerance, AngularDeflection = 15 * Math.PI / 180, IsRelative = false });
+        shape.Mesh(new MeshOptions { LinearDeflection = tolerance, AngularDeflection = Angle.FromRadians(15 * Math.PI / 180), IsRelative = false });
 
     // The weights of the points measured on each triangle: its middle, between it and each corner, the sides' midpoints and
     // nearer each corner
@@ -109,7 +109,7 @@ public class MeshToleranceTests
     // The review's cases, meshed at Swarf's angle of 0.1: two over their tolerance by a little, between the seven points the
     // first measure took, and a box's corner spheres it overstated (decision 2868)
     private static Result<ShapeMesh> Fine(Shape shape, double tolerance) =>
-        shape.Mesh(new MeshOptions { LinearDeflection = tolerance, AngularDeflection = 0.1, IsRelative = false });
+        shape.Mesh(new MeshOptions { LinearDeflection = tolerance, AngularDeflection = Angle.FromRadians(0.1), IsRelative = false });
 
     [Theory]
     [InlineData("duct", 0.01)]

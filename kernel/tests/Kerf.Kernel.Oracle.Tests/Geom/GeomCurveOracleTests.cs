@@ -195,7 +195,7 @@ public class GeomCurveOracleTests(ITestOutputHelper output)
                 using var aNAxisOwner = aNAxis;
                 double anAngle = theO.Angle();
                 aNative.SetRotation(aNAxis, anAngle);
-                return (aNative, Transform3D.Rotation(anAxis, anAngle));
+                return (aNative, Transform3D.Rotation(anAxis, Angle.FromRadians(anAngle)));
             }
             case 1:
             {
@@ -231,7 +231,7 @@ public class GeomCurveOracleTests(ITestOutputHelper output)
                 aNative.SetRotation(aNAxis, anAngle);
                 aNS.SetScale(aNP, aS);
                 aNative.Multiply(aNS);
-                return (aNative, Transform3D.Rotation(anAxis, anAngle).Multiplied(Transform3D.Scale(aP, aS)));
+                return (aNative, Transform3D.Rotation(anAxis, Angle.FromRadians(anAngle)).Multiplied(Transform3D.Scale(aP, aS)));
             }
         }
     }

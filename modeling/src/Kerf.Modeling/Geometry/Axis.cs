@@ -105,7 +105,7 @@ public readonly struct Axis : IEquatable<Axis>, IFormattable, IGeometry
     {
         var a = ToAxis3D();
         var b = other.ToAxis3D();
-        return a.IsCoaxial(b, Rad(angularTolerance), linearTolerance);
+        return a.IsCoaxial(b, Angle.FromRadians(Rad(angularTolerance)), linearTolerance);
     }
 
     /// <summary>True if the axes are at 90° to each other, within the tolerance in degrees.</summary>
@@ -113,7 +113,7 @@ public readonly struct Axis : IEquatable<Axis>, IFormattable, IGeometry
     {
         var a = ToAxis3D();
         var b = other.ToAxis3D();
-        return a.IsNormal(b, Rad(angularTolerance));
+        return a.IsNormal(b, Angle.FromRadians(Rad(angularTolerance)));
     }
 
     /// <summary>True if the axes are parallel and point opposite ways, within the tolerance in degrees.</summary>
@@ -121,7 +121,7 @@ public readonly struct Axis : IEquatable<Axis>, IFormattable, IGeometry
     {
         var a = ToAxis3D();
         var b = other.ToAxis3D();
-        return a.IsOpposite(b, Rad(angularTolerance));
+        return a.IsOpposite(b, Angle.FromRadians(Rad(angularTolerance)));
     }
 
     /// <summary>True if the axes are parallel, pointing the same or opposite ways, within the tolerance in degrees.</summary>
@@ -129,7 +129,7 @@ public readonly struct Axis : IEquatable<Axis>, IFormattable, IGeometry
     {
         var a = ToAxis3D();
         var b = other.ToAxis3D();
-        return a.IsParallel(b, Rad(angularTolerance));
+        return a.IsParallel(b, Angle.FromRadians(Rad(angularTolerance)));
     }
 
     /// <summary>True if the axes are skew: neither parallel nor coplanar, so they never meet.</summary>
@@ -153,7 +153,7 @@ public readonly struct Axis : IEquatable<Axis>, IFormattable, IGeometry
     {
         var a = ToAxis3D();
         var b = other.ToAxis3D();
-        return a.AngleTo(b) * Constants.RadToDeg;
+        return a.AngleTo(b).Degrees;
     }
 
     /// <summary>This axis with its direction reversed.</summary>

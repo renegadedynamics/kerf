@@ -75,8 +75,11 @@ public readonly partial struct Line2D : IEquatable<Line2D>
     /// <summary>The axis the line is positioned by, which gives its location and sense.</summary>
     public readonly Axis2D Axis => _pos;
 
-    /// <summary>The signed angle between the directions of the two lines, in ]-PI, PI].</summary>
-    public readonly double AngleTo(in Line2D other) => _pos.Direction.AngleTo(other._pos.Direction);
+    /// <summary>The signed angle between the directions of the two lines, in (−180°, 180°].</summary>
+    public readonly Angle AngleTo(in Line2D other) => _pos.Direction.AngleTo(other._pos.Direction);
+
+    /// <summary><see cref="AngleTo"/> as a number of radians, for the engine's own calls.</summary>
+    internal readonly double AngleRadiansTo(in Line2D other) => _pos.Direction.AngleRadiansTo(other._pos.Direction);
 
     /// <summary>True when <paramref name="point"/> is within <paramref name="linearTolerance"/> of it.</summary>
     public readonly bool Contains(in Point2D point, double linearTolerance) => DistanceTo(point) <= linearTolerance;
@@ -150,8 +153,12 @@ public readonly partial struct Line2D : IEquatable<Line2D>
         return new Line2D(pos);
     }
 
+    /// <summary>Rotated about <paramref name="point"/> by <paramref name="angle"/>, anticlockwise.</summary>
+    public readonly Line2D Rotated(in Point2D point, Angle angle)
+        => Rotated(point, angle.Radians);
+
     /// <summary>Rotated about <paramref name="point"/> by <paramref name="angle"/> radians, anticlockwise.</summary>
-    public readonly Line2D Rotated(in Point2D point, double angle)
+    internal readonly Line2D Rotated(in Point2D point, double angle)
     {
         Axis2D pos = _pos;
         pos = pos.Rotated(point, angle);

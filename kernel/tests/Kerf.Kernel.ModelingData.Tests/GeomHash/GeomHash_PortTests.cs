@@ -94,7 +94,7 @@ public class GeomHash_PortTests
         {
             case 0: return new PlaneSurface(new CoordinateSystem(Ax2(r)));
             case 1: return new CylindricalSurface(new CoordinateSystem(Ax2(r)), R(r, 1, 5));
-            case 2: return new ConicalSurface(new CoordinateSystem(Ax2(r)), R(r, 0.1, 1), R(r, 0, 3));
+            case 2: return new ConicalSurface(new CoordinateSystem(Ax2(r)), Angle.FromRadians(R(r, 0.1, 1)), R(r, 0, 3));
             case 3: return new SphericalSurface(new CoordinateSystem(Ax2(r)), R(r, 1, 5));
             case 4: return new ToroidalSurface(new CoordinateSystem(Ax2(r)), R(r, 6, 9), R(r, 1, 5));
             case 5: return new RevolutionSurface(BSpline(r, false), new Axis3D(Pnt(r), new Direction3D(0, 0, 1)));

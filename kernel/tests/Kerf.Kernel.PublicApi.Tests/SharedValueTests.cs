@@ -29,7 +29,7 @@ public class SharedValueTests
     public void The_tolerances_are_OCCTs_precisions()
     {
         Assert.Equal(1e-7, Tolerances.Linear);
-        Assert.Equal(1e-12, Tolerances.Angular);
+        Assert.Equal(1e-12, Tolerances.Angular.Radians);
         Assert.Equal(Tolerances.Linear * 0.01, Tolerances.Parametric);
         Assert.Equal(Tolerances.Linear * 10.0, Tolerances.Approximation);
         Assert.Equal(Tolerances.Linear * 0.01, Tolerances.Intersection);

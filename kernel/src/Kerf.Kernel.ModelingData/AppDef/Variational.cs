@@ -358,7 +358,7 @@ internal class Variational
                             vt2d = tabV2d.Value(jp2d);
                             vt2d = vt2d.Normalized();
                             vc2d = tabV2dcurv.Value(jp2d);
-                            if (Math.Abs(Math.Abs(vc2d.AngleTo(vt2d)) - M_PI / 2.0) > global::Kerf.Engine.Foundation.Precision.Angular())
+                            if (Math.Abs(Math.Abs(vc2d.AngleRadiansTo(vt2d)) - M_PI / 2.0) > global::Kerf.Engine.Foundation.Precision.Angular())
                             {
                                 throw new ConstructionErrorException();
                             }
@@ -430,7 +430,7 @@ internal class Variational
                             vt2d = tabV2d.Value(jp2d);
                             vt2d = vt2d.Normalized();
                             vc2d = tabV2dcurv.Value(jp2d);
-                            if (Math.Abs(Math.Abs(vc2d.AngleTo(vt2d)) - M_PI / 2.0) > global::Kerf.Engine.Foundation.Precision.Angular())
+                            if (Math.Abs(Math.Abs(vc2d.AngleRadiansTo(vt2d)) - M_PI / 2.0) > global::Kerf.Engine.Foundation.Precision.Angular())
                             {
                                 throw new ConstructionErrorException();
                             }

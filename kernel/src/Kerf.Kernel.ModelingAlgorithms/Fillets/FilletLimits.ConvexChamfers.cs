@@ -28,7 +28,7 @@ internal static partial class FilletLimits
     /// that, or isn't proved. Only asked at a limit, where ChFi3d can't end the faces that close up.</summary>
     public static EngineOutcome? ConvexChamfer(Shape shape, EdgeChamfer[] specs, ChamferOptions options)
     {
-        if (options.Mode != ChamferMode.ByDistances || specs.Any(s => s.Angle is not null || (s.SecondDistance is { } d2 && d2 != s.Distance) || s.Distance != specs[0].Distance))
+        if (options.Mode != ChamferMode.ByDistances || specs.Any(s => s.Angle?.Radians is not null || (s.SecondDistance is { } d2 && d2 != s.Distance) || s.Distance != specs[0].Distance))
         {
             return null;
         }

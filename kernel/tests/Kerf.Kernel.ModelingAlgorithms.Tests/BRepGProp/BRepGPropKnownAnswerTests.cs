@@ -46,7 +46,7 @@ public class BRepGPropKnownAnswerTests
 
     private static Placement RigidLocation()
     {
-        Transform3D aR = Transform3D.Rotation(new Axis3D(new Point3D(1, -2, 0.5), new Direction3D(1, 2, 3)), 0.7);
+        Transform3D aR = Transform3D.Rotation(new Axis3D(new Point3D(1, -2, 0.5), new Direction3D(1, 2, 3)), Angle.FromRadians(0.7));
         return new Placement(Transform3D.Translation(new Vector3D(4, -1, 2)).Multiplied(aR));
     }
 
@@ -636,7 +636,7 @@ public class BRepGPropKnownAnswerTests
         Assert.Equal(2 * Math.PI * 2.0 * 12.0, aProps.Mass(), 1e-8);
         AssertPnt(new Point3D(1, 2, 6), aProps.CentreOfMass(), 1e-8);
 
-        var aCone = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Math.PI / 6, 1.0);
+        var aCone = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(Math.PI / 6), 1.0);
         Face aCF = BRepGPropTestShapes.NaturalFace(new TrimmedSurface(aCone, 0.0, 2 * Math.PI, 0.5, 4.0));
         var aCKnots = new NCollection_Array1<double>(1, new FaceIntegrand(aCF).SVIntSubs() + 1);
         new FaceIntegrand(aCF).VKnots(aCKnots);

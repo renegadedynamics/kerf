@@ -51,7 +51,7 @@ public static class Surfaces
         return EngineOperation.Run<Face>(range =>
         {
             var filling = new MakeFilling(options.Degree, options.SamplesPerCurve, options.Iterations, options.Anisotropic,
-                                          options.Tolerance2D, options.Tolerance3D, options.AngularTolerance,
+                                          options.Tolerance2D, options.Tolerance3D, options.AngularTolerance.Radians,
                                           options.CurvatureTolerance, options.MaxDegree, options.MaxSegments);
             if (options.InitialSurface is { IsDefault: false } initial)
             {
@@ -125,8 +125,8 @@ public sealed record FillOptions
     /// <summary>The 3D tolerance of the constraints.</summary>
     public double Tolerance3D { get; init; } = 0.0001;
 
-    /// <summary>The angular tolerance of the G1 constraints, in radians.</summary>
-    public double AngularTolerance { get; init; } = 0.01;
+    /// <summary>The angular tolerance of the G1 constraints; 0.01 radians (about 0.57°) by default.</summary>
+    public Angle AngularTolerance { get; init; } = Angle.FromRadians(0.01);
 
     /// <summary>The curvature tolerance of the G2 constraints.</summary>
     public double CurvatureTolerance { get; init; } = 0.1;

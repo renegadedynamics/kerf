@@ -840,11 +840,11 @@ internal class Frenet : TrihedronLaw
 
         D0(u + h, ref t, ref N, ref bn);
 
-        if (tangent.AngleTo(t) > M_PI / 2)
+        if (tangent.AngleRadiansTo(t) > M_PI / 2)
         {
             tFlag = -1;
         }
-        if (biNormal.AngleTo(bn) > M_PI / 2)
+        if (biNormal.AngleRadiansTo(bn) > M_PI / 2)
         {
             bnFlag = -1;
         }

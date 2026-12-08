@@ -49,7 +49,7 @@ internal static partial class FilletLimits
         {
             return null;
         }
-        EngineOutcome? instead = Safely(() => BuildConvexFirst(shape, specs, options, unless: () => Smooth(fillet, specs, result(), options.Tolerances.Angular)));
+        EngineOutcome? instead = Safely(() => BuildConvexFirst(shape, specs, options, unless: () => Smooth(fillet, specs, result(), options.Tolerances.Angular.Radians)));
         if (instead is not null)
         {
             Interlocked.Increment(ref s_convexFirstInstead);
@@ -332,8 +332,8 @@ internal static partial class FilletLimits
         // ChFi3d, on the rest
         var fillet = new MakeFillet(middle, options.SurfaceForm);
         FilletTolerances t = options.Tolerances;
-        fillet.SetParams(t.Angular, t.EdgeChain, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
-        fillet.SetContinuity(options.InternalContinuity, options.AngularTolerance);
+        fillet.SetParams(t.Angular.Radians, t.EdgeChain, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
+        fillet.SetContinuity(options.InternalContinuity, options.AngularTolerance.Radians);
         foreach (Edge edge in second)
         {
             fillet.Add(radius, edge);
@@ -429,7 +429,7 @@ internal static partial class FilletLimits
                 case SurfaceKind.Cone:
                     position = surface.Cone().CoordinateSystem;
                     radius = surface.Cone().ReferenceRadius;
-                    semiAngle = surface.Cone().SemiAngle;
+                    semiAngle = surface.Cone().SemiAngle.Radians;
                     break;
                 default:
                     return null;
@@ -662,7 +662,7 @@ internal static partial class FilletLimits
                     {
                         continue;
                     }
-                    if (n1.Dot(n2) < Math.Cos(t.Angular) * n1.Magnitude * n2.Magnitude)
+                    if (n1.Dot(n2) < Math.Cos(t.Angular.Radians) * n1.Magnitude * n2.Magnitude)
                     {
                         return false;
                     }

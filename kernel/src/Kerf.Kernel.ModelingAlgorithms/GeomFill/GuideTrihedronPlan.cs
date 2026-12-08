@@ -336,7 +336,7 @@ internal class GuideTrihedronPlan : TrihedronWithGuide
             if ((_curve!.GetType() == Line) && (_guide!.GetType() == Line))
             {
                 double angle;
-                angle = _curve.Line().AngleTo(_guide.Line());
+                angle = _curve.Line().AngleRadiansTo(_guide.Line());
                 if ((angle < 1.0e-12) || ((2 * M_PI - angle) < 1.0e-12))
                 {
                     return true;

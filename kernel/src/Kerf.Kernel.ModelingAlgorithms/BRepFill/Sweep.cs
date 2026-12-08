@@ -868,7 +868,7 @@ internal sealed class Sweep
             return false;
         }
 
-        angle = v1.AngleTo(v2);
+        angle = v1.AngleRadiansTo(v2);
 
         Axis3D axe = new(Axe.Origin, Axe.YDirection);
 
@@ -886,7 +886,7 @@ internal sealed class Sweep
         bool toReverseResult = false;
         Vector3D d1u;
         d1u = surf.DN(0, prm[maxIdx], 1, 0);
-        if (d1u.AngleTo(tangentOnPart1) > M_PI / 2)
+        if (d1u.AngleRadiansTo(tangentOnPart1) > M_PI / 2)
         { // Invert everything
             toReverseResult = true;
         }
@@ -1064,7 +1064,7 @@ internal sealed class Sweep
                 continue;
             }
 
-            angle = n1.AngleTo(n2);
+            angle = n1.AngleRadiansTo(n2);
 
             break;
         }
@@ -1408,7 +1408,7 @@ internal sealed class Sweep
             cl.D1(f2d, out p2d, out Vector2D v2d);
             s.D1(p2d.X, p2d.Y, out pOnS, out Vector3D du, out Vector3D dv);
             v3d = Vector3D.LinearCombination(v2d.X, du, v2d.Y, dv);
-            reverse = (dC3d.AngleTo(v3d) > Tol);
+            reverse = (dC3d.AngleRadiansTo(v3d) > Tol);
         }
         if (reverse)
         { // Return curve 2d
@@ -3216,7 +3216,7 @@ internal sealed class Sweep
         _loc.Law(i2).GetCurve()!.D1(f, out p2, out T2);
         T2 = T2.Normalized();
 
-        if (T1.AngleTo(T2) < _angMin)
+        if (T1.AngleRadiansTo(T2) < _angMin)
         {
             isTangent = true;
             Vector3D t1, t2, v = new();
@@ -3228,18 +3228,18 @@ internal sealed class Sweep
             _loc.Law(i2).D0(l, ref m, ref v); // OCCT: the next law's frame at its end, not its start
             t2 = new Vector3D(m.Column(3));
 
-            if (t1.AngleTo(t2) < _angMin)
+            if (t1.AngleRadiansTo(t2) < _angMin)
             {
                 return true;
             }
             sortant = t2 - t1;
         }
 
-        if (T1.AngleTo(T2) >= M_PI - angularTol)
+        if (T1.AngleRadiansTo(T2) >= M_PI - angularTol)
         {
             return false;
         }
-        if ((theTransition == TransitionStyle.Right) && (T1.AngleTo(T2) > _angMax))
+        if ((theTransition == TransitionStyle.Right) && (T1.AngleRadiansTo(T2) > _angMax))
         {
             theTransition = TransitionStyle.Round;
         }
@@ -3499,7 +3499,7 @@ internal sealed class Sweep
             _loc.Law(i2).D0(f, ref m2, ref v2);
             t2 = t2.WithXYZ(m2.Column(3));
 
-            double alpha = t1.AngleTo(t2);
+            double alpha = t1.AngleRadiansTo(t2);
             if ((alpha > _angMax) || (alpha < _angMin))
             {
                 // Angle too great => No "straight" connection

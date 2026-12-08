@@ -705,7 +705,7 @@ internal static class Inter2d
         if ((gac1.GetType() == Line) && (gac2.GetType() == Line))
         {
             // Just quickly check if lines coincide
-            double angle = Math.Abs(gac1.Line().Direction.AngleTo(gac2.Line().Direction));
+            double angle = Math.Abs(gac1.Line().Direction.AngleRadiansTo(gac2.Line().Direction));
             if (angle <= 1.0e-8 || M_PI - angle <= 1.0e-8)
             {
                 coincide = true;

@@ -201,8 +201,11 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
 
     // Queries
 
-    /// <summary>The angle between the main directions, in [0, PI] radians, with no sign.</summary>
-    public readonly double AngleTo(in Frame3D other) => _axis.AngleTo(other._axis);
+    /// <summary>The angle between the main directions, from 0° to 180°, with no sign.</summary>
+    public readonly Angle AngleTo(in Frame3D other) => _axis.AngleTo(other._axis);
+
+    /// <summary><see cref="AngleTo"/> as a number of radians, for the engine's own calls.</summary>
+    internal readonly double AngleRadiansTo(in Frame3D other) => _axis.AngleRadiansTo(other._axis);
 
     /// <summary>The main axis: the location and the main direction.</summary>
     public readonly Axis3D Axis => _axis;
@@ -219,8 +222,12 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
     /// <summary>The Y direction: the main direction cross the X direction.</summary>
     public readonly Direction3D YDirection => _vydir;
 
+    /// <summary>True when the main directions are parallel within <paramref name="angularTolerance"/> and the other's location is within <paramref name="linearTolerance"/> of this XY plane.</summary>
+    public readonly bool IsCoplanar(in Frame3D other, double linearTolerance, Angle angularTolerance)
+        => IsCoplanar(other, linearTolerance, angularTolerance.Radians);
+
     /// <summary>True when the main directions are parallel within <paramref name="angularTolerance"/> radians and the other's location is within <paramref name="linearTolerance"/> of this XY plane.</summary>
-    public readonly bool IsCoplanar(in Frame3D other, double linearTolerance, double angularTolerance)
+    internal readonly bool IsCoplanar(in Frame3D other, double linearTolerance, double angularTolerance)
     {
         Direction3D dd = _axis.Direction;
         Point3D pp = _axis.Origin;
@@ -234,8 +241,12 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
         return d1 <= linearTolerance && _axis.IsParallel(other._axis, angularTolerance);
     }
 
+    /// <summary>True when <paramref name="axis"/> is normal to the main direction within <paramref name="angularTolerance"/> and its location is within <paramref name="linearTolerance"/> of this XY plane.</summary>
+    public readonly bool IsCoplanar(in Axis3D axis, double linearTolerance, Angle angularTolerance)
+        => IsCoplanar(axis, linearTolerance, angularTolerance.Radians);
+
     /// <summary>True when <paramref name="axis"/> is normal to the main direction within <paramref name="angularTolerance"/> radians and its location is within <paramref name="linearTolerance"/> of this XY plane.</summary>
-    public readonly bool IsCoplanar(in Axis3D axis, double linearTolerance, double angularTolerance)
+    internal readonly bool IsCoplanar(in Axis3D axis, double linearTolerance, double angularTolerance)
     {
         Direction3D dd = _axis.Direction;
         Point3D pp = _axis.Origin;
@@ -293,8 +304,12 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
         return new Frame3D(axis, vydir, vxdir);
     }
 
+    /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/>, anticlockwise looking against the axis's direction.</summary>
+    public readonly Frame3D Rotated(in Axis3D axis, Angle angle)
+        => Rotated(axis, angle.Radians);
+
     /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/> radians, anticlockwise looking against the axis's direction.</summary>
-    public readonly Frame3D Rotated(in Axis3D axis, double angle)
+    internal readonly Frame3D Rotated(in Axis3D axis, double angle)
     {
         Axis3D newAxis = _axis;
         Direction3D vydir = _vydir;

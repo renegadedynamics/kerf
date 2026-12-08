@@ -422,7 +422,7 @@ public class BinToolsRoundTripTests
         var aT1 = new Transform3D();
         aT1 = aT1.WithTranslation(new Vector3D(1, 2, 3));
         var aT2 = new Transform3D();
-        aT2 = aT2.WithRotation(new Axis3D(new Point3D(), new Direction3D(1, 0, 0)), 1.0);
+        aT2 = aT2.WithRotation(new Axis3D(new Point3D(), new Direction3D(1, 0, 0)), Angle.FromRadians(1.0));
         var aL1 = new Placement(aT1);
         var aL2 = new Placement(aT2);
         Placement aComplex = aL2.Power(3) * aL1.Power(-2);

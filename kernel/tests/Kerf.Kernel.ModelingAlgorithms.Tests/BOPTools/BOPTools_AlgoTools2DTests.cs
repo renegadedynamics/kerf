@@ -83,7 +83,7 @@ public class BOPTools_AlgoTools2DTests
             Assert.Equal(1.0, aTau.Magnitude, 1.0e-15);
             Point3D aP1 = Tool.Pnt(Exploration.FirstVertex(aE, true));
             Point3D aP2 = Tool.Pnt(Exploration.LastVertex(aE, true));
-            Assert.True(aTau.IsParallel(new Vector3D(aP1, aP2), 1.0e-12) && aTau.Dot(new Vector3D(aP1, aP2)) > 0);
+            Assert.True(aTau.IsParallel(new Vector3D(aP1, aP2), Angle.FromRadians(1.0e-12)) && aTau.Dot(new Vector3D(aP1, aP2)) > 0);
         }
         // the sphere's degenerated edges: false, output kept
         Edge aDeg = BOPToolsTestShapes.Edges(BOPToolsTestShapes.Sphere()).First(e => Tool.Degenerated(e));

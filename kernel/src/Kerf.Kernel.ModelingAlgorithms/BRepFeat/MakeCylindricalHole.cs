@@ -756,7 +756,7 @@ internal sealed class MakeCylindricalHole : FeatureBuilder
         {
             return false;
         }
-        double angle = axis.Direction.AngleTo(normF);
+        double angle = axis.Direction.AngleRadiansTo(normF);
         if (Math.Abs(M_PI / 2.0 - angle) < global::Kerf.Engine.Foundation.Precision.Angular())
         {
             return false;

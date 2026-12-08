@@ -51,7 +51,7 @@ internal static class ComputeDataFilPlnPln
             return false;
         }
         Direction3D axisCylinder = spine.Direction;
-        double ang = d1.AngleTo(d2);
+        double ang = d1.AngleRadiansTo(d2);
         Vector3D V = new Vector3D(d1) + new Vector3D(d2);
         Direction3D s = new(V);
         Point3D c = new();

@@ -83,7 +83,7 @@ public class Draft_InfoLawsTests
         var aTrimmed = new DraftFaceInfo(new TrimmedSurface(aPlane, 0, 1, 0, 1), true);
         Assert.True(aTrimmed.NewGeometry());
         Assert.IsType<PlaneSurface>(aTrimmed.Geometry()); // the trimmed surface's copy of its basis, as OCCT keeps
-        Assert.True(((PlaneSurface)aTrimmed.Geometry()!).Plane.Axis.Direction.IsEqual(Up, 1.0e-15));
+        Assert.True(((PlaneSurface)aTrimmed.Geometry()!).Plane.Axis.Direction.IsEqual(Up, Angle.FromRadians(1.0e-15)));
     }
 
     [Fact]

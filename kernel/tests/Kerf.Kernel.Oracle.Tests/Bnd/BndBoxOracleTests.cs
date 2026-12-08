@@ -281,7 +281,7 @@ public class BndBoxOracleTests(ITestOutputHelper output)
                 Vector3D aV = theOracle.Vec();
                 using var aNV = Oracle.ToNative(aV);
                 aNative.SetTranslationPart(aNV);
-                return (aNative, Transform3D.Rotation(anAxis, anAngle).WithTranslationPart(aV));
+                return (aNative, Transform3D.Rotation(anAxis, Angle.FromRadians(anAngle)).WithTranslationPart(aV));
             }
         }
     }

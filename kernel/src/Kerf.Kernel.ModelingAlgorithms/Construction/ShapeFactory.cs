@@ -194,8 +194,12 @@ public static class ShapeFactory
             return BuildEdge(() => new MakeEdge(c));
         }
 
+        /// <summary>The edge of an arc of <paramref name="circle"/>, between two angles.</summary>
+        public static Result<Edge> Arc(in Circle3D circle, Angle startAngle, Angle endAngle)
+            => Arc(circle, startAngle.Radians, endAngle.Radians);
+
         /// <summary>The edge of an arc of <paramref name="circle"/>, between two angles (radians).</summary>
-        public static Result<Edge> Arc(in Circle3D circle, double startAngle, double endAngle)
+        internal static Result<Edge> Arc(in Circle3D circle, double startAngle, double endAngle)
         {
             Circle3D c = circle;
             return BuildEdge(() => new MakeEdge(c, startAngle, endAngle));

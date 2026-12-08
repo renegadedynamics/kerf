@@ -167,9 +167,9 @@ internal class IntersectionTopolTool : TopolTool
             case SurfaceKind.Cone:
                 {
                     Cone3D cone = _s.Cone();
-                    Circle3D circle = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle, vinf);
+                    Circle3D circle = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle.Radians, vinf);
                     double radius = circle.Radius;
-                    circle = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle, vsup);
+                    circle = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle.Radians, vsup);
 
                     if (radius < circle.Radius)
                     {

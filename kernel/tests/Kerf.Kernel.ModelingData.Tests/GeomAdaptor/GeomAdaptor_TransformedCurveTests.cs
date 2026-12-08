@@ -33,7 +33,7 @@ public class GeomAdaptor_TransformedCurveTest
     //! Helper function to create a rotation transformation around Z axis.
     private static Transform3D CreateRotationZ(double theAngleRad)
     {
-        Transform3D aTrsf = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), theAngleRad);
+        Transform3D aTrsf = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(theAngleRad));
         return aTrsf;
     }
 

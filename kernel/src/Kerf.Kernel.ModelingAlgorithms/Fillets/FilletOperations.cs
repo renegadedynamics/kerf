@@ -25,9 +25,9 @@ public readonly record struct EdgeFillet(Edge Edge, double Radius, double? EndRa
 /// <param name="Edge">The edge, of the shape chamfered.</param>
 /// <param name="Distance">The distance (on the reference face, when there are two values).</param>
 /// <param name="SecondDistance">The distance on the other face, or null.</param>
-/// <param name="Angle">The angle (radians) from the reference face, or null.</param>
+/// <param name="Angle">The angle from the reference face, or null.</param>
 /// <param name="ReferenceFace">The face <paramref name="Distance"/> is measured on, or null for the edge's first.</param>
-public readonly record struct EdgeChamfer(Edge Edge, double Distance, double? SecondDistance = null, double? Angle = null, Face? ReferenceFace = null);
+public readonly record struct EdgeChamfer(Edge Edge, double Distance, double? SecondDistance = null, Angle? Angle = null, Face? ReferenceFace = null);
 
 /// <summary>
 /// The most a fillet's radius or a chamfer's length can be on some edges, proved from their geometry, and how closely the shape knows
@@ -48,8 +48,8 @@ public sealed record FilletTolerances
     /// <summary>OCCT's defaults.</summary>
     public static FilletTolerances Default { get; } = new();
 
-    /// <summary>The angular tolerance (OCCT's <c>Tang</c>).</summary>
-    public double Angular { get; init; } = 1e-2;
+    /// <summary>The angular tolerance (OCCT's <c>Tang</c>); 0.01 radians (about 0.57°) by default.</summary>
+    public Angle Angular { get; init; } = Angle.FromRadians(1e-2);
 
     /// <summary>The 3D tolerance of the spine (<c>Tesp</c>).</summary>
     public double EdgeChain { get; init; } = 1e-4;
@@ -82,8 +82,8 @@ public sealed record FilletOptions
     /// <summary>The continuity of the fillet surfaces between themselves.</summary>
     public Continuity InternalContinuity { get; init; } = Continuity.C1;
 
-    /// <summary>The angular tolerance of that continuity.</summary>
-    public double AngularTolerance { get; init; } = 1e-2;
+    /// <summary>The angular tolerance of that continuity; 0.01 radians (about 0.57°) by default.</summary>
+    public Angle AngularTolerance { get; init; } = Angle.FromRadians(1e-2);
 
     /// <summary>The algorithm's tolerances.</summary>
     public FilletTolerances Tolerances { get; init; } = FilletTolerances.Default;
@@ -394,8 +394,8 @@ public static class FilletOperations
             {
                 var fillet = new MakeFillet(solid, options.SurfaceForm);
                 FilletTolerances t = options.Tolerances;
-                fillet.SetParams(t.Angular, t.EdgeChain, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
-                fillet.SetContinuity(options.InternalContinuity, options.AngularTolerance);
+                fillet.SetParams(t.Angular.Radians, t.EdgeChain, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
+                fillet.SetContinuity(options.InternalContinuity, options.AngularTolerance.Radians);
                 foreach (EdgeFillet spec in radii)
                 {
                     Cancellation.ThrowIfRequested(); // Kerf: finding a contour takes time on a large shape
@@ -420,8 +420,8 @@ public static class FilletOperations
             {
                 var single = new MakeFillet(solid, options.SurfaceForm);
                 FilletTolerances t = options.Tolerances;
-                single.SetParams(t.Angular, t.EdgeChain, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
-                single.SetContinuity(options.InternalContinuity, options.AngularTolerance);
+                single.SetParams(t.Angular.Radians, t.EdgeChain, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
+                single.SetContinuity(options.InternalContinuity, options.AngularTolerance.Radians);
                 single.Add(specs[0].Radius, edge);
                 EngineOutcome alone = MakerOutcome.Of(single, default, [solid]);
                 return alone.IsDone ? alone.Shape() : null;
@@ -546,7 +546,7 @@ public static class FilletOperations
             {
                 EdgeChamfer spec = given[i];
                 MakerOutcome.Positive(spec.Distance, nameof(edges));
-                if (spec.SecondDistance is not null && spec.Angle is not null)
+                if (spec.SecondDistance is not null && spec.Angle?.Radians is not null)
                 {
                     throw new KernelArgumentException("A chamfer takes a second distance or an angle, not both.", nameof(edges));
                 }
@@ -657,7 +657,7 @@ public static class FilletOperations
                 // Where two meet at a corner at different angles, ChFi3d's corner can be valid and wrong (unit 18D): on a convex
                 // polyhedron, at one length, the chamfer from its planes in its place (unit 18C's construction, proved by its polytope);
                 // otherwise a failure saying so
-                if (outcome.IsDone && options.CheckResult && options.Mode == ChamferMode.ByDistances && specs.All(static s => s.Angle is null)
+                if (outcome.IsDone && options.CheckResult && options.Mode == ChamferMode.ByDistances && specs.All(static s => s.Angle?.Radians is null)
                     && FilletLimits.WrongAtMixedMitre(solid, [.. specs.Select(static s => s.Edge)], outcome.Shape(), AloneChamfer, "chamfer", "length", specs[0].Distance,
                                                        e => specs.Where(s => s.Edge.IsSame(e)).Max(static s => Math.Max(s.Distance, s.SecondDistance ?? s.Distance)),
                                                        OneLength() ? () => FilletLimits.ConvexChamferVolume(solid, [.. specs.Select(static s => s.Edge)], specs[0].Distance) : null) is { } wrong)
@@ -726,7 +726,7 @@ public static class FilletOperations
                 {
                     Cancellation.ThrowIfRequested();
                     EdgeChamfer spec = lengths[i];
-                    if (spec.Angle is { } angle)
+                    if (spec.Angle?.Radians is { } angle)
                     {
                         chamfer.AddDA(spec.Distance, angle, spec.Edge, faces[i]);
                     }
@@ -1591,7 +1591,7 @@ public static class FilletOperations
     private static string CouldNotBuild(EdgeChamfer[] specs)
     {
         double longest = specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0));
-        string length = specs.All(s => s.Distance == specs[0].Distance && s.Angle is null && (s.SecondDistance ?? s.Distance) == s.Distance)
+        string length = specs.All(s => s.Distance == specs[0].Distance && s.Angle?.Radians is null && (s.SecondDistance ?? s.Distance) == s.Distance)
             ? $"a length of {specs[0].Distance.ToString("G6", System.Globalization.CultureInfo.CurrentCulture)}"
             : $"these lengths, the longest {longest.ToString("G6", System.Globalization.CultureInfo.CurrentCulture)}";
         return $"The chamfer couldn't be built at {length}: try a smaller one.";

@@ -19,7 +19,7 @@ public class GeomBndLib_SurfaceIssueTest
     public void Cone_InfiniteV_RadialDirectionsStayClosed()
     {
         // Cone about Z, V in [0, +inf): OCCT opens only Zmax, but the radius grows with V.
-        ConicalSurface aCone = new(new CoordinateSystem(Constants.XOY()), M_PI / 4.0, 2.0);
+        ConicalSurface aCone = new(new CoordinateSystem(Constants.XOY()), Angle.FromRadians(M_PI / 4.0), 2.0);
         Box aBox = new SurfaceBounds(aCone).Box(0.0, 2.0 * M_PI, 0.0, global::Kerf.Engine.Foundation.Precision.Infinite(), 0.0);
 
         Assert.True(aBox.IsOpenZmax);

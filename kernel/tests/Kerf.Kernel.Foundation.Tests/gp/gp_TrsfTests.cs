@@ -14,8 +14,8 @@ public class gp_TrsfTest
         Point3D aP = new(0, 0, 2);
 
         Transform3D aT1 = new(), aT2 = new();
-        aT1 = aT1.WithRotation(new Axis3D(aP, new Direction3D(Direction3D.D.Y)), -0.49328285294022267);
-        aT2 = aT2.WithRotation(new Axis3D(aP, new Direction3D(Direction3D.D.Z)), 0.87538474718473880);
+        aT1 = aT1.WithRotation(new Axis3D(aP, new Direction3D(Direction3D.D.Y)), Angle.FromRadians(-0.49328285294022267));
+        aT2 = aT2.WithRotation(new Axis3D(aP, new Direction3D(Direction3D.D.Z)), Angle.FromRadians(0.87538474718473880));
 
         Transform3D aTComp = aT2 * aT1;
 
@@ -70,8 +70,8 @@ public class gp_TrsfTest
         KernelAssert.Throws<ArgumentException>(() => new Parabola3D(aFrame, aNaN));
         KernelAssert.Throws<ArgumentException>(() => new Sphere3D(aSystem, aNaN));
         KernelAssert.Throws<ArgumentException>(() => new Cylinder3D(aSystem, aNaN));
-        KernelAssert.Throws<ArgumentException>(() => new Cone3D(aSystem, aNaN, 1.0));
-        KernelAssert.Throws<ArgumentException>(() => new Cone3D(aSystem, 0.5, aNaN));
+        KernelAssert.Throws<ArgumentException>(() => new Cone3D(aSystem, Angle.FromRadians(aNaN), 1.0));
+        KernelAssert.Throws<ArgumentException>(() => new Cone3D(aSystem, Angle.FromRadians(0.5), aNaN));
         KernelAssert.Throws<ArgumentException>(() => new Torus3D(aSystem, aNaN, 1.0));
     }
 }

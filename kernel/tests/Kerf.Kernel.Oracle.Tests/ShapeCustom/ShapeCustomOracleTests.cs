@@ -2536,7 +2536,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
     {
         Direction3D aZ = theO.Dir();
         Direction3D aRef = theO.Dir();
-        Direction3D aX = aZ.Cross(aRef.IsParallel(aZ, 0.1) ? (aZ.IsParallel(new Direction3D(1, 0, 0), 0.1) ? new Direction3D(0, 1, 0) : new Direction3D(1, 0, 0)) : aRef);
+        Direction3D aX = aZ.Cross(aRef.IsParallel(aZ, Angle.FromRadians(0.1)) ? (aZ.IsParallel(new Direction3D(1, 0, 0), Angle.FromRadians(0.1)) ? new Direction3D(0, 1, 0) : new Direction3D(1, 0, 0)) : aRef);
         return new Frame3D(new Point3D(theO.Real(-20, 20), theO.Real(-20, 20), theO.Real(-20, 20)), aZ, aX);
     }
 

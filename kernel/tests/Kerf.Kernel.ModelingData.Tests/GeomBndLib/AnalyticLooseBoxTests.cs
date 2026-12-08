@@ -280,7 +280,7 @@ public class AnalyticLooseBoxTests(ITestOutputHelper output)
         foreach (var f in Frames())
         {
             CoordinateSystem frame = Frame(new Point3D(1, -2, 3), f.Tilt, f.Turn, f.Spin);
-            var cone = new ConicalSurface(frame, 0.3, 2);
+            var cone = new ConicalSurface(frame, Angle.FromRadians(0.3), 2);
             var cylinder = new CylindricalSurface(frame, 4);
             var cases = bands.Select(b => ((Surface)cone, "cone " + b.Name, b.V1, b.V2)).Append(((Surface)cylinder, "cylinder", -3, 7));
             foreach (var (surface, name, v1, v2) in cases)

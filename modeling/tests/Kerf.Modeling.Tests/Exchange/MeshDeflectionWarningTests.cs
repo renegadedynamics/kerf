@@ -26,10 +26,10 @@ public class MeshDeflectionWarningTests
 
     private static Result Export(string format, IShape shape, double tolerance, Stream stream) => format switch
     {
-        "stl" => Exporters3D.ExportStl(shape, stream, new StlWriteOptions { LinearDeflection = tolerance, AngularDeflection = 0.5 }),
-        "glb" => Exporters3D.ExportGltf(shape, stream, new GltfWriteOptions { LinearDeflection = tolerance, AngularDeflection = 0.5 }),
-        "gltf" => Exporters3D.ExportGltf(shape, stream, new GltfWriteOptions { LinearDeflection = tolerance, AngularDeflection = 0.5, Binary = false }),
-        _ => Exporters3D.ExportThreeMf(shape, stream, new ThreeMfWriteOptions { LinearDeflection = tolerance, AngularDeflection = 0.5 }),
+        "stl" => Exporters3D.ExportStl(shape, stream, new StlWriteOptions { LinearDeflection = tolerance, AngularDeflection = Angle.FromRadians(0.5) }),
+        "glb" => Exporters3D.ExportGltf(shape, stream, new GltfWriteOptions { LinearDeflection = tolerance, AngularDeflection = Angle.FromRadians(0.5) }),
+        "gltf" => Exporters3D.ExportGltf(shape, stream, new GltfWriteOptions { LinearDeflection = tolerance, AngularDeflection = Angle.FromRadians(0.5), Binary = false }),
+        _ => Exporters3D.ExportThreeMf(shape, stream, new ThreeMfWriteOptions { LinearDeflection = tolerance, AngularDeflection = Angle.FromRadians(0.5) }),
     };
 
     [Theory]

@@ -253,7 +253,7 @@ public class ProjLib_ComputeApproxTests
 
     [Fact]
     public void Cone_SpiralOfMoreThanATurn_FollowsTheSpiral()
-        => CheckWinding(new ConicalSurface(Tilted, M_PI / 6.0, 1.0), new Point2D(0.3, 0.5), new Direction2D(1.0, 0.1), 14.0);
+        => CheckWinding(new ConicalSurface(Tilted, Angle.FromRadians(M_PI / 6.0), 1.0), new Point2D(0.3, 0.5), new Direction2D(1.0, 0.1), 14.0);
 
     [Fact]
     public void Torus_CoilOfMoreThanATurn_FollowsTheCoil()
@@ -267,7 +267,7 @@ public class ProjLib_ComputeApproxTests
     [Fact]
     public void Cone_Generator()
     {
-        var aCone = new ConicalSurface(Std, M_PI / 6.0, 2.0);
+        var aCone = new ConicalSurface(Std, Angle.FromRadians(M_PI / 6.0), 2.0);
         var aC = new TrimmedCurve3D(aCone.UIsoCurve(2.5), -1.0, 3.0);
         Approx(aC, aCone);
     }
@@ -275,7 +275,7 @@ public class ProjLib_ComputeApproxTests
     [Fact]
     public void Cone_ParallelCrossingSeam()
     {
-        var aCone = new ConicalSurface(Tilted, M_PI / 5.0, 1.0);
+        var aCone = new ConicalSurface(Tilted, Angle.FromRadians(M_PI / 5.0), 1.0);
         var aC = new TrimmedCurve3D(aCone.VIsoCurve(0.8), 4.5, 8.0);
         Approx(aC, aCone);
     }
@@ -283,7 +283,7 @@ public class ProjLib_ComputeApproxTests
     [Fact]
     public void Cone_WholeParallel()
     {
-        var aCone = new ConicalSurface(Tilted, M_PI / 5.0, 1.0);
+        var aCone = new ConicalSurface(Tilted, Angle.FromRadians(M_PI / 5.0), 1.0);
         Approx(aCone.VIsoCurve(-0.5), aCone);
     }
 
@@ -293,7 +293,7 @@ public class ProjLib_ComputeApproxTests
         // A section of a cone x^2 + y^2 = (1 + z tan a)^2 by a slightly tilted plane is an ellipse; its points are
         // projected through ElSLib, so build the ellipse from the plane section directly.
         double aTan = Math.Tan(M_PI / 6.0);
-        var aCone = new ConicalSurface(Std, M_PI / 6.0, 1.0);
+        var aCone = new ConicalSurface(Std, Angle.FromRadians(M_PI / 6.0), 1.0);
         // The plane z = 0.2 x + 1: intersection points along x at y = 0.
         double x1 = (1.0 + aTan) / (1.0 - 0.2 * aTan), x2 = -(1.0 + aTan) / (1.0 + 0.2 * aTan);
         // Not an exact section away from the major axis; the ellipse branch of SetUVBounds only needs the type.

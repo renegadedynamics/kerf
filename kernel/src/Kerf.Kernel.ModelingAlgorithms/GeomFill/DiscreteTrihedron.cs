@@ -155,7 +155,7 @@ internal class DiscreteTrihedron : TrihedronLaw
                 }
                 else // good value of angle
                 {
-                    double theAngle = lastTangent.SignedAngleTo(tangent, axisOfRotation);
+                    double theAngle = lastTangent.SignedAngleRadiansTo(tangent, axisOfRotation);
                     Axis3D theAxisOfRotation = new Axis3D(origin, new Direction3D(axisOfRotation));
                     Frame3D newAxis = lastAxis.Rotated(theAxisOfRotation, theAngle);
                     newAxis = newAxis.WithDirection(tangDir); // to prevent accumulation of floating computations error
@@ -238,7 +238,7 @@ internal class DiscreteTrihedron : TrihedronLaw
                 }
                 else // good value of angle
                 {
-                    double theAngle = prevTangent.SignedAngleTo(tangent, axisOfRotation);
+                    double theAngle = prevTangent.SignedAngleRadiansTo(tangent, axisOfRotation);
                     Axis3D theAxisOfRotation = new Axis3D(origin, new Direction3D(axisOfRotation));
                     theAxis = prevAxis.Rotated(theAxisOfRotation, theAngle);
                 }

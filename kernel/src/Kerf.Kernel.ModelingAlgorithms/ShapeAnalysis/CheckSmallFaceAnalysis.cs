@@ -1228,8 +1228,8 @@ internal sealed class CheckSmallFaceAnalysis
             double angle1 = 0, angle2 = 0;
             try
             {
-                angle1 = v11.AngleTo(v12);
-                angle2 = v21.AngleTo(v22);
+                angle1 = v11.AngleRadiansTo(v12);
+                angle2 = v21.AngleRadiansTo(v22);
             }
             catch (Exception caught) when (Refusal.IsFailure(caught))
             {

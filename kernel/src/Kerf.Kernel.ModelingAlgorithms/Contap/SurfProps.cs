@@ -67,7 +67,7 @@ internal static class SurfProps
             {
                 Cone3D co = HSurfaceTool.Cone(s);
                 p = global::Kerf.Engine.Geometry.ElSLib.Value(u, v, co);
-                double angle = co.SemiAngle;
+                double angle = co.SemiAngle.Radians;
                 double sina = Math.Sin(angle);
                 double cosa = Math.Cos(angle);
                 double rad = co.ReferenceRadius;
@@ -159,7 +159,7 @@ internal static class SurfProps
             {
                 Cone3D co = HSurfaceTool.Cone(s);
                 global::Kerf.Engine.Geometry.ElSLib.D1(u, v, co, out p, out d1u, out d1v);
-                double angle = co.SemiAngle;
+                double angle = co.SemiAngle.Radians;
                 double sina = Math.Sin(angle);
                 double cosa = Math.Cos(angle);
                 double rad = co.ReferenceRadius;
@@ -265,7 +265,7 @@ internal static class SurfProps
             {
                 Cone3D co = HSurfaceTool.Cone(s);
                 p = global::Kerf.Engine.Geometry.ElSLib.Value(u, v, co);
-                double angle = co.SemiAngle;
+                double angle = co.SemiAngle.Radians;
                 double sina = Math.Sin(angle);
                 double cosa = Math.Cos(angle);
                 double rad = co.ReferenceRadius;

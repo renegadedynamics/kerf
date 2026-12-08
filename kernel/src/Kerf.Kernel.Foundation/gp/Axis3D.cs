@@ -56,8 +56,12 @@ public readonly partial struct Axis3D : IEquatable<Axis3D>
     /// <summary>The point the axis passes through.</summary>
     public readonly Point3D Origin => _loc;
 
+    /// <summary>True when the directions agree within <paramref name="angularTolerance"/>, in the same sense, and each location is within <paramref name="linearTolerance"/> of the other axis.</summary>
+    public readonly bool IsCoaxial(in Axis3D other, Angle angularTolerance, double linearTolerance)
+        => IsCoaxial(other, angularTolerance.Radians, linearTolerance);
+
     /// <summary>True when the directions agree within <paramref name="angularTolerance"/> radians, in the same sense, and each location is within <paramref name="linearTolerance"/> of the other axis.</summary>
-    public readonly bool IsCoaxial(in Axis3D other, double angularTolerance, double linearTolerance)
+    internal readonly bool IsCoaxial(in Axis3D other, double angularTolerance, double linearTolerance)
     {
         Xyz xyz1 = _loc.XYZ();
         xyz1.Subtract(other._loc.XYZ());
@@ -70,17 +74,32 @@ public readonly partial struct Axis3D : IEquatable<Axis3D>
         return _vdir.IsEqual(other._vdir, angularTolerance) && d1 <= linearTolerance && d2 <= linearTolerance;
     }
 
+    /// <summary>True when at right angles to <paramref name="other"/>, within <paramref name="angularTolerance"/>. Only the directions are compared, not the locations.</summary>
+    public readonly bool IsNormal(in Axis3D other, Angle angularTolerance)
+        => IsNormal(other, angularTolerance.Radians);
+
     /// <summary>True when at right angles to <paramref name="other"/>, within <paramref name="angularTolerance"/> radians. Only the directions are compared, not the locations.</summary>
-    public readonly bool IsNormal(in Axis3D other, double angularTolerance) => _vdir.IsNormal(other._vdir, angularTolerance);
+    internal readonly bool IsNormal(in Axis3D other, double angularTolerance) => _vdir.IsNormal(other._vdir, angularTolerance);
+
+    /// <summary>True when pointing the opposite way to <paramref name="other"/>, within <paramref name="angularTolerance"/>. Only the directions are compared, not the locations.</summary>
+    public readonly bool IsOpposite(in Axis3D other, Angle angularTolerance)
+        => IsOpposite(other, angularTolerance.Radians);
 
     /// <summary>True when pointing the opposite way to <paramref name="other"/>, within <paramref name="angularTolerance"/> radians. Only the directions are compared, not the locations.</summary>
-    public readonly bool IsOpposite(in Axis3D other, double angularTolerance) => _vdir.IsOpposite(other._vdir, angularTolerance);
+    internal readonly bool IsOpposite(in Axis3D other, double angularTolerance) => _vdir.IsOpposite(other._vdir, angularTolerance);
+
+    /// <summary>True when parallel to <paramref name="other"/>, in either sense, within <paramref name="angularTolerance"/>. Only the directions are compared, not the locations.</summary>
+    public readonly bool IsParallel(in Axis3D other, Angle angularTolerance)
+        => IsParallel(other, angularTolerance.Radians);
 
     /// <summary>True when parallel to <paramref name="other"/>, in either sense, within <paramref name="angularTolerance"/> radians. Only the directions are compared, not the locations.</summary>
-    public readonly bool IsParallel(in Axis3D other, double angularTolerance) => _vdir.IsParallel(other._vdir, angularTolerance);
+    internal readonly bool IsParallel(in Axis3D other, double angularTolerance) => _vdir.IsParallel(other._vdir, angularTolerance);
 
-    /// <summary>The angle between the main directions, in [0, PI] radians, with no sign.</summary>
-    public readonly double AngleTo(in Axis3D other) => _vdir.AngleTo(other._vdir);
+    /// <summary>The angle between the main directions, from 0° to 180°, with no sign.</summary>
+    public readonly Angle AngleTo(in Axis3D other) => _vdir.AngleTo(other._vdir);
+
+    /// <summary><see cref="AngleTo"/> as a number of radians, for the engine's own calls.</summary>
+    internal readonly double AngleRadiansTo(in Axis3D other) => _vdir.AngleRadiansTo(other._vdir);
 
     /// <summary>The same axis, pointing the other way.</summary>
     public readonly Axis3D Reversed() => new(_loc, _vdir.Reversed());
@@ -115,8 +134,12 @@ public readonly partial struct Axis3D : IEquatable<Axis3D>
         return new Axis3D(loc, vdir);
     }
 
+    /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/>, anticlockwise looking against the axis's direction.</summary>
+    public readonly Axis3D Rotated(in Axis3D axis, Angle angle)
+        => Rotated(axis, angle.Radians);
+
     /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/> radians, anticlockwise looking against the axis's direction.</summary>
-    public readonly Axis3D Rotated(in Axis3D axis, double angle)
+    internal readonly Axis3D Rotated(in Axis3D axis, double angle)
     {
         Point3D loc = _loc;
         Direction3D vdir = _vdir;

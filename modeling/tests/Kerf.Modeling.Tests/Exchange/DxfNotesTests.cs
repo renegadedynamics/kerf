@@ -18,7 +18,7 @@ public class DxfNotesTests
     internal static LineDrawing Annotated()
         => ((Part)new Box(30, 20, 10)).Shape.ProjectLines(Camera.Top).Value.WithNotes(
             Note("Plate 30 × 20", -15, -16, new NoteStyle { Size = 4 }),
-            Note("centre\nline", 0, 0, new NoteStyle { Size = 2.5, HorizontalAlignment = TextAlign.Center, VerticalAlignment = TextAlign.Center, Rotation = 30 }),
+            Note("centre\nline", 0, 0, new NoteStyle { Size = 2.5, HorizontalAlignment = TextAlign.Center, VerticalAlignment = TextAlign.Center, Rotation = Angle.FromDegrees(30) }),
             Note("10% off, 20%% on", 17, 0, new NoteStyle { Size = 2, Font = FontLibrary.Default(FontStyle.Bold) }));
 
     internal static Sheet ExampleSheet()
@@ -116,7 +116,7 @@ public class DxfNotesTests
             (DrawingNote note, NoteLine line) = noteLines[i];
             Assert.Equal(line.Anchor, lines[i].Point(10));
             Assert.Equal(note.CapHeight, lines[i].Number(40));
-            Assert.Equal(note.Style.Rotation, lines[i].Text(50) is null ? 0 : lines[i].Number(50), 1e-12);
+            Assert.Equal(note.Style.Rotation.Degrees, lines[i].Text(50) is null ? 0 : lines[i].Number(50), 1e-12);
             if (note.Style.HorizontalAlignment == TextAlign.Center)
             {
                 Assert.Equal(1, (int)lines[i].Number(72));
@@ -456,7 +456,7 @@ public class DxfNotesTests
     [Fact]
     public void A_rotation_is_written_in_degrees_from_0_to_360()
     {
-        DrawingNote turned = Note("A", 0, 0, new NoteStyle { Rotation = -90 });
+        DrawingNote turned = Note("A", 0, 0, new NoteStyle { Rotation = Angle.FromDegrees(-90) });
         Item text = DxfTestReader.Read(new ExportDxf(textOutput: TextOutput.Text).WithNotes([turned]).WriteToString()).Entities.Single();
         Assert.Equal(270, text.Number(50));
     }

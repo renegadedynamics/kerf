@@ -1425,7 +1425,7 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
                 return false;
             }
 
-            if (Math.Abs(v1.AngleTo(v2)) > angTol)
+            if (Math.Abs(v1.AngleRadiansTo(v2)) > angTol)
             {
                 return false;
             }
@@ -1449,7 +1449,7 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
             return false;
         }
 
-        if (Math.Abs(v1b.AngleTo(v2b)) > angTol)
+        if (Math.Abs(v1b.AngleRadiansTo(v2b)) > angTol)
         {
             return false;
         }

@@ -5,7 +5,7 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// The tolerances the mesh exports mesh to (decision 2705): <c>Tolerance</c>, the most a facet may stand off the true
-/// surface, a distance in the model's units (millimetres) whatever the model's size; and <c>Angle</c>, the most two
+/// surface, a distance in the model's units (millimetres) whatever the model's size; and <c>AngleRadians</c>, the most two
 /// neighbouring facets may turn, in radians, which keeps a small hole round. Before 0.10 the distance was relative to each
 /// edge's size, as build123d's; it is a distance now, and its only meaning.
 /// </summary>
@@ -15,7 +15,7 @@ internal static class ExportTolerances
     public const double Tolerance = 0.01;
 
     /// <summary>0.1 radians, about 5.7°, as build123d's.</summary>
-    public const double Angle = 0.1;
+    public const double AngleRadians = 0.1;
 
     /// <summary>The writers' mark: Kerf.Modeling, as STEP's originating system.</summary>
     public const string Producer = "Kerf.Modeling";
@@ -24,14 +24,14 @@ internal static class ExportTolerances
     public static readonly StepWriteOptions Step = new();
 
     /// <summary>The modelling layer's STL options where none are given: binary, to 0.01 mm and 0.1 radians, marked "Kerf.Modeling".</summary>
-    public static readonly StlWriteOptions Stl = new() { LinearDeflection = Tolerance, AngularDeflection = Angle, Producer = Producer };
+    public static readonly StlWriteOptions Stl = new() { LinearDeflection = Tolerance, AngularDeflection = Angle.FromRadians(AngleRadians), Producer = Producer };
 
     /// <summary>The modelling layer's glTF options where none are given: JSON, from millimetres, to 0.01 mm and 0.1 radians,
     /// marked "Kerf.Modeling".</summary>
-    public static readonly GltfWriteOptions Gltf = new() { Binary = false, LinearDeflection = Tolerance, AngularDeflection = Angle, Producer = Producer };
+    public static readonly GltfWriteOptions Gltf = new() { Binary = false, LinearDeflection = Tolerance, AngularDeflection = Angle.FromRadians(AngleRadians), Producer = Producer };
 
     /// <summary>The modelling layer's 3MF options where none are given: millimetres, to 0.01 mm and 0.1 radians, marked "Kerf.Modeling".</summary>
-    public static readonly ThreeMfWriteOptions ThreeMf = new() { LinearDeflection = Tolerance, AngularDeflection = Angle, Producer = Producer };
+    public static readonly ThreeMfWriteOptions ThreeMf = new() { LinearDeflection = Tolerance, AngularDeflection = Angle.FromRadians(AngleRadians), Producer = Producer };
 
     /// <summary>
     /// The modelling layer's shapes are in millimetres: a write option's <c>Unit</c> is the shapes' unit, so it must be
@@ -48,13 +48,13 @@ internal static class ExportTolerances
 
     /// <summary>
     /// The options as the modelling layer writes with them: a field left unset (null) is the modelling layer's, as before
-    /// 0.11 (the owner's ruling, 8 December 2026): <see cref="Tolerance"/>, <see cref="Angle"/>, <see cref="Producer"/>,
+    /// 0.11 (the owner's ruling, 8 December 2026): <see cref="Tolerance"/>, <see cref="AngleRadians"/>, <see cref="Producer"/>,
     /// and for glTF JSON rather than binary.
     /// </summary>
     public static StlWriteOptions Filled(StlWriteOptions options) => options with
     {
         LinearDeflection = options.LinearDeflection ?? Tolerance,
-        AngularDeflection = options.AngularDeflection ?? Angle,
+        AngularDeflection = options.AngularDeflection ?? Angle.FromRadians(AngleRadians),
         Producer = options.Producer ?? Producer,
     };
 
@@ -63,7 +63,7 @@ internal static class ExportTolerances
     {
         Binary = options.Binary ?? false,
         LinearDeflection = options.LinearDeflection ?? Tolerance,
-        AngularDeflection = options.AngularDeflection ?? Angle,
+        AngularDeflection = options.AngularDeflection ?? Angle.FromRadians(AngleRadians),
         Producer = options.Producer ?? Producer,
     };
 
@@ -71,7 +71,7 @@ internal static class ExportTolerances
     public static ThreeMfWriteOptions Filled(ThreeMfWriteOptions options) => options with
     {
         LinearDeflection = options.LinearDeflection ?? Tolerance,
-        AngularDeflection = options.AngularDeflection ?? Angle,
+        AngularDeflection = options.AngularDeflection ?? Angle.FromRadians(AngleRadians),
         Producer = options.Producer ?? Producer,
     };
 

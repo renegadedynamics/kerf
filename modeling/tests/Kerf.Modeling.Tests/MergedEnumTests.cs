@@ -32,12 +32,12 @@ public class MergedEnumTests
         // A sweep transforms its section at a corner unless told otherwise, as before the merge
         Assert.Equal(TransitionMode.Transformed, ModelSweepOptions.Default.Transition);
         // Exports without options keep the modelling layer's own settings, not the kernel's
-        Assert.Equal((0.01, 0.1, "Kerf.Modeling"), (ExportTolerances.Stl.LinearDeflection, ExportTolerances.Stl.AngularDeflection, ExportTolerances.Stl.Producer));
+        Assert.Equal((0.01, 0.1, "Kerf.Modeling"), (ExportTolerances.Stl.LinearDeflection, ExportTolerances.Stl.AngularDeflection?.Radians, ExportTolerances.Stl.Producer));
         Assert.False(ExportTolerances.Gltf.Binary);
         Assert.Equal(LengthUnit.Millimeter, ExportTolerances.Step.Unit);
         // A mesh tolerance from a shape is the kernel's options, as MeshTolerances was
         MeshOptions tolerances = MeshOptions.For(new Box(10, 10, 10).Shape);
-        Assert.Equal(0.2, tolerances.AngularDeflection);
+        Assert.Equal(0.2, tolerances.AngularDeflection?.Radians);
         Assert.False(tolerances.IsRelative);
     }
 

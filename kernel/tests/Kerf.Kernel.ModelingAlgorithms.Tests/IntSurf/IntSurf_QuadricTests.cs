@@ -14,7 +14,7 @@ public class IntSurf_Quadric_Test
     public void ConeApexGradientRemainsFinite()
     {
         Cone3D aCone = new(new CoordinateSystem(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0), new Direction3D(1.0, 0.0, 0.0)),
-                            0.5, 0.0);
+                            Angle.FromRadians(0.5), 0.0);
         SurfaceQuadric aQuadric = new(aCone);
         Point3D anApex = aCone.Apex;
 
@@ -41,7 +41,7 @@ public class IntSurf_QuadricTests
         0 => new SurfaceQuadric(new Plane3D(Frame)),
         1 => new SurfaceQuadric(new Cylinder3D(Frame, 2.0)),
         2 => new SurfaceQuadric(new Sphere3D(Frame, 3.0)),
-        3 => new SurfaceQuadric(new Cone3D(Frame, 0.4, 1.5)),
+        3 => new SurfaceQuadric(new Cone3D(Frame, Angle.FromRadians(0.4), 1.5)),
         _ => new SurfaceQuadric(new Torus3D(Frame, 4.0, 1.0)),
     };
 
@@ -89,14 +89,14 @@ public class IntSurf_QuadricTests
             if (theKind != 3)
             {
                 // the cone's "distance" is measured along the axis' normal, not orthogonally: only its sign agrees
-                Assert.True(aGrad.IsEqual(aFD, 1e-5, 1e-5), $"{aGrad} vs {aFD}");
+                Assert.True(aGrad.IsEqual(aFD, 1e-5, Angle.FromRadians(1e-5)), $"{aGrad} vs {aFD}");
             }
 
             double aDist = 0.0;
             Vector3D aG2 = new();
             aQ.ValAndGrad(aP, ref aDist, ref aG2);
             Assert.Equal(aQ.Distance(aP), aDist, 1e-14);
-            Assert.True(aG2.IsEqual(aGrad, 1e-14, 1e-12));
+            Assert.True(aG2.IsEqual(aGrad, 1e-14, Angle.FromRadians(1e-12)));
             QuadricTool.Gradient(aQ, aP.X, aP.Y, aP.Z, out Vector3D aG3);
             Assert.Equal(aGrad, aG3);
         }
@@ -118,14 +118,14 @@ public class IntSurf_QuadricTests
         Vector3D aD1U = new(), aD1V = new();
         aQ.D1(u0, v0, ref aP1, ref aD1U, ref aD1V);
         Assert.True(aP1.IsEqual(aP, 1e-14));
-        Assert.True(aQ.DN(u0, v0, 1, 0).IsEqual(aD1U, 1e-14, 1e-14));
-        Assert.True(aQ.DN(u0, v0, 0, 1).IsEqual(aD1V, 1e-14, 1e-14));
+        Assert.True(aQ.DN(u0, v0, 1, 0).IsEqual(aD1U, 1e-14, Angle.FromRadians(1e-14)));
+        Assert.True(aQ.DN(u0, v0, 0, 1).IsEqual(aD1V, 1e-14, Angle.FromRadians(1e-14)));
 
         // The normal at (u, v) is along the gradient at the point
         Vector3D aN = aQ.Normale(u0, v0);
         Vector3D aG = aQ.Gradient(aP);
-        Assert.True(aN.IsParallel(aG, 1e-9));
-        Assert.True(aQ.Normale(aP).IsParallel(aN, 1e-9));
+        Assert.True(aN.IsParallel(aG, Angle.FromRadians(1e-9)));
+        Assert.True(aQ.Normale(aP).IsParallel(aN, Angle.FromRadians(1e-9)));
     }
 
     [Fact]
@@ -139,9 +139,9 @@ public class IntSurf_QuadricTests
         Assert.Equal(6.0e-6, QuadricTool.Tolerance(new SurfaceQuadric(new Sphere3D(Frame, 3.0))));
         Assert.Equal(1.0e-6, QuadricTool.Tolerance(new SurfaceQuadric(new Plane3D(Frame))));
 
-        Cone3D aCone = new(Frame, 0.4, 1.5);
+        Cone3D aCone = new(Frame, Angle.FromRadians(0.4), 1.5);
         SurfaceQuadric aQc = new(aCone);
-        Assert.Equal(0.4, aQc.Cone().SemiAngle);
+        Assert.Equal(0.4, aQc.Cone().SemiAngle.Radians);
         Assert.Equal(1.5, aQc.Cone().ReferenceRadius);
 
         // SetValue rebuilds the whole quadric, as the constructor does

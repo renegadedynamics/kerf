@@ -22,9 +22,9 @@ public class ClosedLoftTests
         var left = new Circle3D(new Frame3D(new Point3D(x, 0, 0), Direction3D.UnitZ, Direction3D.UnitX), 5);
         var right = new Circle3D(new Frame3D(new Point3D(x + 10, 0, 0), Direction3D.UnitZ, Direction3D.UnitX), 5);
         return ShapeFactory.FromEdgesInAnyOrder([
-            ShapeFactory.Arc(left, 0.5 * Math.PI, 1.5 * Math.PI).Value,
+            ShapeFactory.Arc(left, Angle.FromRadians(0.5 * Math.PI), Angle.FromRadians(1.5 * Math.PI)).Value,
             ShapeFactory.Line(new Point3D(x, -5, 0), new Point3D(x + 10, -5, 0)).Value,
-            ShapeFactory.Arc(right, 1.5 * Math.PI, 2.5 * Math.PI).Value,
+            ShapeFactory.Arc(right, Angle.FromRadians(1.5 * Math.PI), Angle.FromRadians(2.5 * Math.PI)).Value,
             ShapeFactory.Line(new Point3D(x + 10, 5, 0), new Point3D(x, 5, 0)).Value]).Value;
     }
 
@@ -34,7 +34,7 @@ public class ClosedLoftTests
     // The volume of a mesh of the shape, a measure independent of the integration over its faces: inside it, by about 1e-3
     // of the capsule ring's 13798.107 at this deflection (5.5e-5 at 1e-3, which takes 100 s)
     private static double MeshVolume(Shape shape) =>
-        shape.Mesh(new MeshOptions { LinearDeflection = 0.02, AngularDeflection = 0.1 }).Value
+        shape.Mesh(new MeshOptions { LinearDeflection = 0.02, AngularDeflection = Angle.FromRadians(0.1) }).Value
               .ToTriangleMesh()!.Measure(Dimension.Volume).Value.Mass;
 
     [Fact]

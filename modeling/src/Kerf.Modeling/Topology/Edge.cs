@@ -520,7 +520,7 @@ public static partial class EdgeExtensions
                 return Failures.Get(Edge.Circle(circle), () => "circle");
             bool ccw = angularDirection == AngularDirection.Counterclockwise;
             var (start, end) = ccw ? (startAngle, endAngle) : (endAngle, startAngle);
-            var arc = Failures.Get(TrimmedCurve3D.Arc(circle, start * Constants.DegToRad, end * Constants.DegToRad, ccw), () => "arc of circle");
+            var arc = Failures.Get(TrimmedCurve3D.Arc(circle, Angle.FromDegrees(start), Angle.FromDegrees(end), ccw), () => "arc of circle");
             return EdgeExtensions.FromCurve(arc);
         }
 
@@ -540,7 +540,7 @@ public static partial class EdgeExtensions
                 // OCCT wants the major radius first: swap the radii and turn the ellipse a quarter turn
                 correction = 90.0 * Constants.DegToRad;
                 var swapped = new Ellipse3D(ax2, yRadius, xRadius);
-                ellipse = swapped.Rotated(ax1, correction);
+                ellipse = swapped.Rotated(ax1, Angle.FromRadians(correction));
             }
             else
             {
@@ -566,7 +566,7 @@ public static partial class EdgeExtensions
                         a2 -= 2 * Math.PI;
                     (sense, alpha1, alpha2) = (false, a2, a1);
                 }
-                var arc = Failures.Get(TrimmedCurve3D.Arc(ellipse, alpha1, alpha2, sense), () => "arc of ellipse");
+                var arc = Failures.Get(TrimmedCurve3D.Arc(ellipse, Angle.FromRadians(alpha1), Angle.FromRadians(alpha2), sense), () => "arc of ellipse");
                 return EdgeExtensions.FromCurve(arc);
             }
         }
@@ -598,7 +598,7 @@ public static partial class EdgeExtensions
             {
                 correction = 90.0 * Constants.DegToRad;
                 var swapped = new Hyperbola3D(ax2, yRadius, xRadius);
-                hyperbola = swapped.Rotated(ax1, correction);
+                hyperbola = swapped.Rotated(ax1, Angle.FromRadians(correction));
             }
             else
             {
@@ -627,7 +627,7 @@ public static partial class EdgeExtensions
             // The surface the helix is wrapped around
             Surface surface = coneAngle == 0.0
                 ? new CylindricalSurface(ax3, radius)
-                : new ConicalSurface(ax3, coneAngle * Constants.DegToRad, radius);
+                : new ConicalSurface(ax3, Angle.FromDegrees(coneAngle), radius);
             // A segment in the surface's (u, v) domain
             var lineDir = new Vector3D((leftHanded ? -1 : 1) * 2 * Math.PI, pitch, 0).Normalized();
             var lineLength = height / lineDir.Y / Math.Cos(coneAngle * Constants.DegToRad);

@@ -36,7 +36,7 @@ public class ShapeFix_Face_Test
     private static Face MakeFaceOnPeriodicConicalSingleWire(out ConicalSurface theCone)
     {
         var anAxis = new CoordinateSystem(new Point3D(0.0, 4.0, -9.1), new Direction3D(0.0, 0.09, -1.0));
-        theCone = new ConicalSurface(anAxis, 0.35, 0.0);
+        theCone = new ConicalSurface(anAxis, Angle.FromRadians(0.35), 0.0);
 
         const int anN = 8;
         const double aV = 0.5;

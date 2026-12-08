@@ -113,10 +113,14 @@ public readonly partial struct Direction2D : IEquatable<Direction2D>
 
     internal readonly Xy XY() => _coord;
 
+    /// <summary>True when the angle to <paramref name="other"/> is at most <paramref name="angularTolerance"/>.</summary>
+    public readonly bool IsEqual(in Direction2D other, Angle angularTolerance)
+        => IsEqual(other, angularTolerance.Radians);
+
     /// <summary>True when the angle to <paramref name="other"/> is at most <paramref name="angularTolerance"/> radians.</summary>
-    public readonly bool IsEqual(in Direction2D other, double angularTolerance)
+    internal readonly bool IsEqual(in Direction2D other, double angularTolerance)
     {
-        double ang = AngleTo(other);
+        double ang = AngleRadiansTo(other);
         if (ang < 0)
         {
             ang = -ang;
@@ -125,10 +129,14 @@ public readonly partial struct Direction2D : IEquatable<Direction2D>
         return ang <= angularTolerance;
     }
 
+    /// <summary>True when at right angles to <paramref name="other"/>, within <paramref name="angularTolerance"/>.</summary>
+    public readonly bool IsNormal(in Direction2D other, Angle angularTolerance)
+        => IsNormal(other, angularTolerance.Radians);
+
     /// <summary>True when at right angles to <paramref name="other"/>, within <paramref name="angularTolerance"/> radians.</summary>
-    public readonly bool IsNormal(in Direction2D other, double angularTolerance)
+    internal readonly bool IsNormal(in Direction2D other, double angularTolerance)
     {
-        double ang = AngleTo(other);
+        double ang = AngleRadiansTo(other);
         if (ang < 0)
         {
             ang = -ang;
@@ -143,10 +151,14 @@ public readonly partial struct Direction2D : IEquatable<Direction2D>
         return ang <= angularTolerance;
     }
 
+    /// <summary>True when pointing the opposite way to <paramref name="other"/>, within <paramref name="angularTolerance"/>.</summary>
+    public readonly bool IsOpposite(in Direction2D other, Angle angularTolerance)
+        => IsOpposite(other, angularTolerance.Radians);
+
     /// <summary>True when pointing the opposite way to <paramref name="other"/>, within <paramref name="angularTolerance"/> radians.</summary>
-    public readonly bool IsOpposite(in Direction2D other, double angularTolerance)
+    internal readonly bool IsOpposite(in Direction2D other, double angularTolerance)
     {
-        double ang = AngleTo(other);
+        double ang = AngleRadiansTo(other);
         if (ang < 0)
         {
             ang = -ang;
@@ -155,10 +167,14 @@ public readonly partial struct Direction2D : IEquatable<Direction2D>
         return M_PI - ang <= angularTolerance;
     }
 
+    /// <summary>True when parallel to <paramref name="other"/>, in either sense, within <paramref name="angularTolerance"/>.</summary>
+    public readonly bool IsParallel(in Direction2D other, Angle angularTolerance)
+        => IsParallel(other, angularTolerance.Radians);
+
     /// <summary>True when parallel to <paramref name="other"/>, in either sense, within <paramref name="angularTolerance"/> radians.</summary>
-    public readonly bool IsParallel(in Direction2D other, double angularTolerance)
+    internal readonly bool IsParallel(in Direction2D other, double angularTolerance)
     {
-        double ang = AngleTo(other);
+        double ang = AngleRadiansTo(other);
         if (ang < 0)
         {
             ang = -ang;
@@ -167,8 +183,11 @@ public readonly partial struct Direction2D : IEquatable<Direction2D>
         return ang <= angularTolerance || M_PI - ang <= angularTolerance;
     }
 
-    /// <summary>The signed angle from this direction to <paramref name="other"/>, in ]-PI, PI].</summary>
-    public readonly double AngleTo(in Direction2D other)
+    /// <summary>The signed angle from this direction to <paramref name="other"/>, in (−180°, 180°].</summary>
+    public readonly Angle AngleTo(in Direction2D other) => Angle.FromRadians(AngleRadiansTo(other));
+
+    /// <summary><see cref="AngleTo"/> as a number of radians, for the engine's own calls.</summary>
+    internal readonly double AngleRadiansTo(in Direction2D other)
     {
         double cosinus = _coord.Dot(other._coord);
         double sinus = _coord.Crossed(other._coord);
@@ -249,8 +268,12 @@ public readonly partial struct Direction2D : IEquatable<Direction2D>
         return new Direction2D(coord, isUnit: true);
     }
 
+    /// <summary>Rotated by <paramref name="angle"/>, anticlockwise.</summary>
+    public readonly Direction2D Rotated(Angle angle)
+        => Rotated(angle.Radians);
+
     /// <summary>Rotated by <paramref name="angle"/> radians, anticlockwise.</summary>
-    public readonly Direction2D Rotated(double angle)
+    internal readonly Direction2D Rotated(double angle)
     {
         Xy coord = _coord;
         Transform2D t = new Transform2D().WithRotation(new Point2D(0.0, 0.0), angle);

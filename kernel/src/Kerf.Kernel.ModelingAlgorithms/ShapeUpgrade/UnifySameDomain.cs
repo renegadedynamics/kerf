@@ -494,7 +494,7 @@ internal partial class UnifySameDomain : Transient
                         if (GetNormalToSurface(checkedFace, edge, tMid, ref dn2))
                         {
                             // and check if the adjacent faces are having approximately same normals
-                            double angle = dn1.AngleTo(dn2);
+                            double angle = dn1.AngleRadiansTo(dn2);
                             // Kerf: or as near as the edge's curves on the two faces allow (decision 2292)
                             if (angle > _angTol && angle > _angTol + NormalSlack(face, checkedFace, edge, tMid))
                             {
@@ -1222,7 +1222,7 @@ internal partial class UnifySameDomain : Transient
                                     {
                                         dir = dir.Reversed();
                                     }
-                                    double angle = curDir.AngleTo(dir);
+                                    double angle = curDir.AngleRadiansTo(dir);
                                     if (angle > maxAngle)
                                     {
                                         maxAngle = angle;

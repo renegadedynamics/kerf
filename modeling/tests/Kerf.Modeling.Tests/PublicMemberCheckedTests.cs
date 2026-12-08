@@ -85,16 +85,16 @@ public class PublicMemberCheckedTests
             return stream.Length;
         }
 
-        long fineStl = Size(s => Exporters3D.ExportStl(new Sphere(5), s, new StlWriteOptions { LinearDeflection = 1e-3, AngularDeflection = 0.1 }));
-        long coarseStl = Size(s => Exporters3D.ExportStl(new Sphere(5), s, new StlWriteOptions { LinearDeflection = 1, AngularDeflection = 1 }));
+        long fineStl = Size(s => Exporters3D.ExportStl(new Sphere(5), s, new StlWriteOptions { LinearDeflection = 1e-3, AngularDeflection = Angle.FromRadians(0.1) }));
+        long coarseStl = Size(s => Exporters3D.ExportStl(new Sphere(5), s, new StlWriteOptions { LinearDeflection = 1, AngularDeflection = Angle.FromRadians(1) }));
         Assert.True(coarseStl < fineStl, $"{coarseStl} against {fineStl}");
 
-        long fineGltf = Size(s => Exporters3D.ExportGltf(new Sphere(5), s, new GltfWriteOptions { LinearDeflection = 1e-3, AngularDeflection = 0.1, Unit = LengthUnit.Millimeter }));
-        long coarseGltf = Size(s => Exporters3D.ExportGltf(new Sphere(5), s, new GltfWriteOptions { LinearDeflection = 1, AngularDeflection = 1, Unit = LengthUnit.Millimeter }));
+        long fineGltf = Size(s => Exporters3D.ExportGltf(new Sphere(5), s, new GltfWriteOptions { LinearDeflection = 1e-3, AngularDeflection = Angle.FromRadians(0.1), Unit = LengthUnit.Millimeter }));
+        long coarseGltf = Size(s => Exporters3D.ExportGltf(new Sphere(5), s, new GltfWriteOptions { LinearDeflection = 1, AngularDeflection = Angle.FromRadians(1), Unit = LengthUnit.Millimeter }));
         Assert.True(coarseGltf < fineGltf, $"{coarseGltf} against {fineGltf}");
 
-        long fine3mf = Size(s => Exporters3D.ExportThreeMf(new Sphere(5), s, new ThreeMfWriteOptions { LinearDeflection = 1e-3, AngularDeflection = 0.1, Unit = LengthUnit.Millimeter }));
-        long coarse3mf = Size(s => Exporters3D.ExportThreeMf(new Sphere(5), s, new ThreeMfWriteOptions { LinearDeflection = 1, AngularDeflection = 1, Unit = LengthUnit.Millimeter }));
+        long fine3mf = Size(s => Exporters3D.ExportThreeMf(new Sphere(5), s, new ThreeMfWriteOptions { LinearDeflection = 1e-3, AngularDeflection = Angle.FromRadians(0.1), Unit = LengthUnit.Millimeter }));
+        long coarse3mf = Size(s => Exporters3D.ExportThreeMf(new Sphere(5), s, new ThreeMfWriteOptions { LinearDeflection = 1, AngularDeflection = Angle.FromRadians(1), Unit = LengthUnit.Millimeter }));
         Assert.True(coarse3mf < fine3mf, $"{coarse3mf} against {fine3mf}");
     }
 

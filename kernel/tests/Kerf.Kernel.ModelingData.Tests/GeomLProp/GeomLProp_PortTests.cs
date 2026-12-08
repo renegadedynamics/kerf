@@ -192,7 +192,7 @@ public class GeomLProp_PortTests
         Assert.Equal(new Direction3D(Math.Cos(1.0), Math.Sin(1.0), 0.0).X, aCylinder.Normal().X, 1e-15);
 
         // a cone at its apex: no normal, no curvature
-        var aCone = new global::Kerf.Engine.Geometry.Properties.SLProps(new ConicalSurface(anAx3, 0.5, 0.0), 0.0, 0.0, 2, 1e-7);
+        var aCone = new global::Kerf.Engine.Geometry.Properties.SLProps(new ConicalSurface(anAx3, Angle.FromRadians(0.5), 0.0), 0.0, 0.0, 2, 1e-7);
         Assert.False(aCone.IsNormalDefined);
         Assert.False(aCone.IsCurvatureDefined());
         EngineAssert.ThrowsAny<global::Kerf.Engine.Geometry.Properties.NotDefinedException>(() => aCone.Normal());

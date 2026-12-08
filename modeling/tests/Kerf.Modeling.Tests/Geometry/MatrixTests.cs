@@ -100,7 +100,7 @@ public class MatrixTests
         var dx = new Direction3D(1, 0, 0);
         var ax = new Axis3D(origin, dx);
         double t = Math.PI;
-        rotX = rotX.WithRotation(ax, t);
+        rotX = rotX.WithRotation(ax, Angle.FromRadians(t));
         var rotXMatrix = new double[,]
         {
             { 1, 0, 0, 0 }, { 0, Math.Cos(t), -Math.Sin(t), 0 }, { 0, Math.Sin(t), Math.Cos(t), 0 }, { 0, 0, 0, 1 },

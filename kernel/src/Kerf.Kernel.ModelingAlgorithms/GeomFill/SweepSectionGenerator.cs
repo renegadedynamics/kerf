@@ -288,7 +288,7 @@ internal sealed class SweepSectionGenerator : ISectionGenerator<int>
                 if (!d1Ref.IsParallel(d1, global::Kerf.Engine.Foundation.Precision.Angular()))
                 {
                     // Eval the Rotation between (i-1) section and the i-th.
-                    rot = rot.WithRotation(new Axis3D(p, new Direction3D(d1Ref ^ d1)), d1Ref.SignedAngleTo(d1, d1Ref ^ d1));
+                    rot = rot.WithRotation(new Axis3D(p, new Direction3D(d1Ref ^ d1)), d1Ref.SignedAngleRadiansTo(d1, d1Ref ^ d1));
                 }
                 // (opposite tangents: no rotation is defined)
                 // TR is the transformation between (i-1) section and the i-th, at each section (OCCT set it only for

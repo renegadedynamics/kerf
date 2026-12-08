@@ -91,14 +91,14 @@ public class ProjLib_ComputeApproxOnPolarSurfacePropertyTests
     [Fact]
     public void Cone_Parallel()
     {
-        var aCone = new ConicalSurface(Std, M_PI / 6.0, 2.0);
+        var aCone = new ConicalSurface(Std, Angle.FromRadians(M_PI / 6.0), 2.0);
         Project(aCone.VIsoCurve(1.5), aCone);
     }
 
     [Fact]
     public void Cone_GeneratorToApex()
     {
-        var aCone = new ConicalSurface(Std, M_PI / 6.0, 2.0);
+        var aCone = new ConicalSurface(Std, Angle.FromRadians(M_PI / 6.0), 2.0);
         Point3D anApex = aCone.Apex;
         Point3D aBase = aCone.Value(0.8, 0.0);
         var aC = new TrimmedCurve3D(new LineCurve3D(aBase, new Direction3D(new Vector3D(aBase, anApex))), 0.0,

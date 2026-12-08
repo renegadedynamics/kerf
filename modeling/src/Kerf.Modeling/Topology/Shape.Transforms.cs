@@ -14,7 +14,7 @@ internal static class ShapeTransforms
     }
 
     internal static Transform3D Rotation(Axis axis, double angle) =>
-        new Transform3D().WithRotation(axis.ToAxis3D(), angle * Constants.DegToRad);
+        new Transform3D().WithRotation(axis.ToAxis3D(), Angle.FromDegrees(angle));
 
     internal static Transform3D Translation(Vector3D vector) => new Transform3D().WithTranslation(vector);
 
@@ -68,7 +68,7 @@ internal static class ShapeTransforms
         var radians = rotate * Constants.DegToRad;
         var origin = new Point3D(0, 0, 0);
         Transform3D About(double x, double y, double z, double angle) =>
-            new Transform3D().WithRotation(new Axis3D(origin, new Direction3D(x, y, z)), angle);
+            new Transform3D().WithRotation(new Axis3D(origin, new Direction3D(x, y, z)), Angle.FromRadians(angle));
         var to = new Transform3D().WithTranslation(offset);
         return to.Multiplied(About(1, 0, 0, radians.X)).Multiplied(About(0, 1, 0, radians.Y)).Multiplied(About(0, 0, 1, radians.Z));
     }

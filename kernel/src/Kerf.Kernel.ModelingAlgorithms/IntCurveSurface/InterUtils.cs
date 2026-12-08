@@ -541,7 +541,7 @@ internal static class InterUtils
         else if (typeOfBasSurf == SurfaceKind.Cone)
         {
             Cone3D con = basSurf.Cone();
-            double ang = con.SemiAngle;
+            double ang = con.SemiAngle.Radians;
             double r = con.ReferenceRadius + offVal * Math.Cos(ang);
             CoordinateSystem a = con.CoordinateSystem;
             if (r >= 0.0)

@@ -229,7 +229,7 @@ internal static partial class WLineTool
         IntPatchWT_WLsConnectionType retVal = IntPatchWT_WLsConnectionType.IntPatchWT_NotConnected;
         if (vec3.MagnitudeSquared <= sqToler)
         {
-            if ((vec1.AngleTo(vec2) > myMaxConcatAngle))
+            if ((vec1.AngleRadiansTo(vec2) > myMaxConcatAngle))
             {
                 return retVal;
             }
@@ -238,8 +238,8 @@ internal static partial class WLineTool
                 retVal = IntPatchWT_WLsConnectionType.IntPatchWT_Common;
             }
         }
-        else if ((vec1.AngleTo(vec2) > myMaxConcatAngle) || (vec1.AngleTo(vec3) > myMaxConcatAngle)
-                 || (vec2.AngleTo(vec3) > myMaxConcatAngle))
+        else if ((vec1.AngleRadiansTo(vec2) > myMaxConcatAngle) || (vec1.AngleRadiansTo(vec3) > myMaxConcatAngle)
+                 || (vec2.AngleRadiansTo(vec3) > myMaxConcatAngle))
         {
             return retVal;
         }
