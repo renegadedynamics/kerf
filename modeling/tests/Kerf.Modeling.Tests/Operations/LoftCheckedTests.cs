@@ -156,6 +156,21 @@ public class LoftCheckedTests
     }
 
     [Fact]
+    public void A_ruled_loft_of_four_or_more_circles_or_ellipses_is_built()
+    {
+        // Kernel decision 44002: these failed engine.no-such-object (the history's walk along the seams). Four circles of
+        // radius 5 round the ring of 30: each piece a slanted cylinder over the chord of 30 * sqrt(2), its sections at 45
+        // degrees to it, so pi * 25 * 30 * sqrt(2) * cos 45 = 750 pi a piece
+        var ring = Solid.MakeLoft(Ring(p => Wire.MakeCircle(5, p), 0, 90, 180, 270), ruled: true);
+        Assert.True(ring.IsValid);
+        Assert.Equal(3000 * Math.PI, ring.Volume, 1e-6);
+        List<Shape> arc = [.. new[] { 0.0, 60, 120, 180 }.Select(a => (Shape)Wire.MakeEllipse(5, 3, RingPlane(a)))];
+        var open = Solid.MakeLoft(arc, ruled: true);
+        Assert.True(open.IsValid);
+        Assert.Equal(3672.944, open.Volume, 0.001); // the divergence theorem over its faces, integrated apart from Kerf
+    }
+
+    [Fact]
     public void A_closed_loft_of_circles_is_built()
     {
         // Three circles of radius 5 round the ring: between the 12,243 of straight segments and the 14,804 of a torus
