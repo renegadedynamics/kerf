@@ -244,12 +244,13 @@ public class ModelingLayerApiTests
         Assert.Equal(96, onSurface.IntegrateArea(), 9);
     }
 
-    // What Wire.Connect does that Wire.FromEdges doesn't (rename spec, Q8): FromEdges adds the edges one by one, each
-    // meeting the wire so far (OCCT's MakeWire.Add(edge)); Connect takes them in any order, joining them where their
-    // vertices coincide (MakeWire.Add(list)). The same square's edges, out of order, show it: FromEdges refuses them,
-    // naming the edge that doesn't meet the wire so far (decision 3000; WireFromEdgesTests has the rest).
+    // What Wire.FromEdgesInAnyOrder does that Wire.FromEdges doesn't (rename spec, Q8): FromEdges adds the edges one
+    // by one, each meeting the wire so far (OCCT's MakeWire.Add(edge)); FromEdgesInAnyOrder takes them in any order,
+    // joining them where their vertices coincide (MakeWire.Add(list)). The same square's edges, out of order, show it:
+    // FromEdges refuses them, naming the edge that doesn't meet the wire so far (decision 3000; WireFromEdgesTests
+    // has the rest).
     [Fact]
-    public void FromEdges_needs_the_edges_in_order_and_Connect_takes_them_in_any_order()
+    public void FromEdges_needs_the_edges_in_order_and_FromEdgesInAnyOrder_takes_them_in_any_order()
     {
         Edge[] edges = [.. Square().AllEdges()];
         Edge[] shuffled = [edges[0], edges[2], edges[1], edges[3]];

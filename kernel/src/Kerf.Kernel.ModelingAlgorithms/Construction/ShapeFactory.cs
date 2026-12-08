@@ -211,12 +211,12 @@ public static class ShapeFactory
         /// <c>construction.wire-not-connected</c>, never leaving the edge out: the message names the edge by its index
         /// (from 0) and says how far each of its ends is from the wire's open ends; the diagnostic carries the index as its
         /// value <c>edge</c>, the nearest of those distances as <c>gap</c>, and the edge as its shape. For edges in any
-        /// order, use <c>Wire.Connect</c>. No edges is <c>construction.empty-wire</c>.
+        /// order, use <c>Wire.FromEdgesInAnyOrder</c>. No edges is <c>construction.empty-wire</c>.
         /// </summary>
         /// <example><code>
         /// // A square's edges, the third and second swapped: edge 1 (the top) doesn't meet the bottom, edge 0
-        /// Result&lt;Wire&gt; inOrder = Wire.FromEdges([bottom, top, right, left]);        // fails, naming edge 1
-        /// Result&lt;Wire&gt; anyOrder = Wire.Connect([bottom, top, right, left]);         // the closed square
+        /// Result&lt;Wire&gt; inOrder = Wire.FromEdges([bottom, top, right, left]);           // fails, naming edge 1
+        /// Result&lt;Wire&gt; anyOrder = Wire.FromEdgesInAnyOrder([bottom, top, right, left]); // the closed square
         /// </code></example>
         /// <exception cref="ArgumentException">An edge is null.</exception>
         public static Result<Wire> FromEdges(IEnumerable<Edge> edges)
@@ -688,7 +688,7 @@ public static class ShapeFactory
                 : "it has no vertices";
         var diagnostic = Diagnostic.Error(ConstructionDiagnostics.WireNotConnected,
             $"Edge {index} doesn't meet the wire of {so}: {where}. Wire.FromEdges takes the edges in the order given, each "
-            + "meeting the wire so far; Wire.Connect takes them in any order.")
+            + "meeting the wire so far; Wire.FromEdgesInAnyOrder takes them in any order.")
             .WithValue("edge", index)
             .WithShapes(edges[index]);
         return gaps.Length > 0 && double.IsFinite(gaps.Min()) ? diagnostic.WithValue("gap", gaps.Min()) : diagnostic;

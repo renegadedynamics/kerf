@@ -9,7 +9,7 @@ namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
 /// <c>Wire.FromEdges</c> takes the edges in the order given, each meeting the wire so far, and fails on one that doesn't,
-/// naming it; it never leaves an edge out (decision 3000). <c>Wire.Connect</c> takes them in any order.
+/// naming it; it never leaves an edge out (decision 3000). <c>Wire.FromEdgesInAnyOrder</c> takes them in any order.
 /// </summary>
 public class WireFromEdgesTests
 {
@@ -39,7 +39,7 @@ public class WireFromEdgesTests
         Assert.True(Assert.Single(error.Shapes).IsSame(edges[2]));
         Assert.Equal("Edge 1 doesn't meet the wire of edge 0: its ends, at (10, 10, 0) and (0, 10, 0), are 10 and 10 from "
                      + "the wire's open ends at (0, 0, 0) and (10, 0, 0). Wire.FromEdges takes the edges in the order given, "
-                     + "each meeting the wire so far; Wire.Connect takes them in any order.", error.Message);
+                     + "each meeting the wire so far; Wire.FromEdgesInAnyOrder takes them in any order.", error.Message);
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public class WireFromEdgesTests
     }
 
     [Fact]
-    public void Connect_takes_the_edges_in_any_order()
+    public void FromEdgesInAnyOrder_takes_the_edges_in_any_order()
     {
         Edge[] edges = SquareEdges();
         Wire connected = Wire.FromEdgesInAnyOrder([edges[0], edges[2], edges[1], edges[3]]).Value;

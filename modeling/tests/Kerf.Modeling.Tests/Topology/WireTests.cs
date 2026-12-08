@@ -50,7 +50,7 @@ public class WireTests
         var error = ex.Diagnostics.First(d => d.Code.Value == "construction.wire-not-connected");
         Assert.True(error.TryGetValue("edge", out var index));
         Assert.Equal(1, index);
-        Assert.Contains("Wire.Connect", error.Message);
+        Assert.Contains("Wire.FromEdgesInAnyOrder", error.Message);
         // The other way round, each edge meets the wire so far
         Assert.Equal(3, other.Stitch(self).Edges().Count);
     }
