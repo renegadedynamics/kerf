@@ -162,8 +162,12 @@ internal class BoundSortBox
         // indicates the Y-axis. If both bits are set (0b11), and the box also occupies the Z-axis,
         // we check for actual intersection with the given box and add it to the result if
         // intersection occurs.
-        // (OCCT's NCollection_LinearVector<uint8_t> is a plain array here.)
-        byte[] resultIndices = new byte[_boxes!.Upper() + 1];
+        // (OCCT's NCollection_LinearVector<uint8_t> is a plain array here. Kerf, decision 46002: rented from the shared pool and
+        // cleared, not allocated for every comparison, as a classification's rays ask one polyhedron's boxes thousands of
+        // times; given back at the end, so the sorter, which a kept classifier can hold, holds none.)
+        int markCount = _boxes!.Upper() + 1;
+        byte[] resultIndices = System.Buffers.ArrayPool<byte>.Shared.Rent(markCount);
+        Array.Clear(resultIndices, 0, markCount);
         const byte occupiedX = 0b01;
         const byte occupiedY = 0b10;
         const byte occupiedXY = 0b11;
@@ -226,6 +230,7 @@ internal class BoundSortBox
             }
         }
 
+        System.Buffers.ArrayPool<byte>.Shared.Return(resultIndices);
         return _lastResult;
     }
 
