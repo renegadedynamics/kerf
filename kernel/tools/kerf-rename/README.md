@@ -163,7 +163,6 @@ git diff --name-only $fork ORIG_HEAD | while read f; do          # the lane's ow
   git show MERGE_HEAD:$f > $t/ours 2>/dev/null || { cp $lane/$f $f; continue; }   # new in the lane: its rewritten file
   git show $base:$f > $t/base 2>/dev/null || : > $t/base
   tr -d '\r' < $lane/$f > $t/theirs
-' < $lane/$f > $t/theirs
   git merge-file -p $t/ours $t/base $t/theirs > $f
 done
 rm -r $t
@@ -172,6 +171,54 @@ rm -r $t
 Then build with warnings as errors and do the hand work `wrap-report.txt` lists. Bento and Swarf run the `wrap-angles`
 step alone, with their own solution and no `--internal-callers`; Kerf's members are metadata there, so only their call
 sites change.
+
+## Twins: `rewrite-twins` (unit R2)
+
+0.11.0 merges Kerf.Modeling's `Location` (with `Translation` and `Rotation`), `Plane`, `Axis` and `RotationOrder`/`Intrinsic`/
+`Extrinsic` into the kernel's `Placement`, `Frame3D`, `Axis3D` and `EulerSequence`. The survivors have other constructors and
+some other members, so the merge can't be a rename: `rewrite-twins` binds every site on the code *before* the merge and
+writes it as the survivor's, in one pass, from a table:
+
+```sh
+dotnet $TOOL rewrite-twins --solution Kerf.slnx --table 0.11.0-twins.tsv [--dry-run] --report report.txt
+```
+
+The table (`docs/name-map/renames/0.11.0-twins.tsv`) has `type` rows (a reference to the old type is written as the survivor,
+with a `using` of its namespace where none is in scope, or in full where its simple name means something else there) and
+`member` rows, keyed `Type.Name(ParameterTypes)` (a constructor as `Type.Type(…)`, an operator as `Type.op_Multiply(…)`, a
+property or enum member as `Type.Name`), each with a template:
+
+- `KEEP`: the survivor has it by that name (an extension member where the kernel doesn't); `HAND`: listed for hand work.
+- `{this}` is the receiver, `{0}` and `{1}` an operator's operands; `{p:name}` the argument given for parameter `name`,
+  `{pp:name}` the same parenthesised where a member access follows, `{deg:name}` it as `Angle.FromDegrees(…)`; `!text` after
+  a name is written when the argument is left out; `«…»` is written only if the arguments it names were given;
+  `{args:a,b=c:deg!d}` writes the given arguments in order, positionally until one is left out and by name after it.
+- Arguments and receivers are rewritten first, so nested uses compose (`new Location(new Plane(face))` is
+  `Placement.FromFrame(Frame3D.Of(face))`); documentation crefs are rewritten too.
+
+It also casts where the merge changes what a call binds to: a kernel shape struct's own `Moved(in Placement)` and
+`Located(in Placement)` (returning `Shape`) take the place of the modelling layer's typed extensions (returning the shape's
+own type), so `face.Moved(at)` is written `(Face)face.Moved(at)` where the result was a `Face`.
+
+It never guesses. The report lists every row's sites, and as hand work: members with no survivor (`Location.Orientation`,
+the unary minus, the twins' formatted `ToString`), every `?.` use, and **every equality on the merged types** (`==`,
+`Equals`, `Assert.Equal`, hash sets): the twins' equality was rounded to five places, the kernel's is exact, so each is
+judged, and `IsNear` (or `PlacementComparer.Near`) keeps the rounding where it was meant. That change shows at run time,
+not in the build.
+
+### A lane, Swarf or Bento before R2
+
+`r2-lane.sh` runs `rewrite-twins` on the lane's tree while it builds before R2, and prints the `apply-tsv` command for R2's
+rename rows (the "Location" word, `plane`→`frame`, `location`→`placement`, the part objects' `rotation`→`placement`), which
+bind on R2's own types and so run after the merge:
+
+```sh
+bash <(git show rename/r2:kernel/tools/kerf-rename/r2-lane.sh)     # report into kerf-tools/work/r2-lane-<branch>-<time>
+```
+
+Then merge R2 as for ANG above (each file the lane changed, three ways, its base the merge-base), run the printed
+`apply-tsv`, build with warnings as errors, and do the report's hand work. Swarf and Bento run the same two steps on their
+own solution, before and after taking 0.11.0; Kerf's members are metadata there, so only their call sites change.
 
 ## The map
 

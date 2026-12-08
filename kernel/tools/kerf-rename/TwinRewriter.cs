@@ -1,0 +1,509 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using System.Collections.Concurrent;
+using System.Text;
+using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
+using Microsoft.CodeAnalysis.Text;
+
+namespace Kerf.Tools.Rename;
+
+/// <summary>
+/// <c>rewrite-twins</c> (unit R2): merges types into survivors that have other constructors and members, binding every site
+/// on the code as it is, before the merge, in one pass. A table (<c>docs/name-map/renames/0.11.0-twins.tsv</c>) has two
+/// kinds of row:
+/// <list type="bullet">
+/// <item><c>type</c>, old full name, new full name: every reference to the type is written as the survivor (with a
+/// <c>using</c> of its namespace where none is in scope, or in full where its simple name means something else there).</item>
+/// <item><c>member</c>, the member's key (<c>Type.Name(ParameterTypes)</c>, a constructor as <c>Type.Type(…)</c>, a property
+/// or field <c>Type.Name</c>), and a template the use is written as. <c>KEEP</c> leaves it (the survivor has it by that
+/// name); <c>HAND</c> lists it for hand work.</item>
+/// </list>
+/// Templates: <c>{this}</c> is the receiver (<c>{0}</c> and <c>{1}</c> an operator's operands); <c>{p:name}</c> the argument
+/// given for parameter <c>name</c>; <c>{pp:name}</c> the same, parenthesised where a member access would bind into it;
+/// <c>{deg:name}</c> it as <c>Angle.FromDegrees(…)</c>; <c>!text</c> after a name gives the text used when the argument is left
+/// out; <c>«…»</c> is written only if the arguments it names were given; <c>{args:a,b=c:deg!d,…}</c> writes the given
+/// arguments in order, positionally until one is left out and by name (<c>c</c> where renamed) after it.
+/// Arguments are rewritten first, so nested uses compose. Equality on the merged types (<c>==</c>, <c>Equals</c>,
+/// <c>Assert.Equal</c>, hash sets, records holding them) is listed, never changed: rounded equality may be exact now.
+/// </summary>
+internal static class TwinRewriter
+{
+    private sealed record Edit(TextSpan Span, Func<Func<TextSpan, string>, string> Text, string Row);
+
+    private static readonly Regex Placeholder = new(@"\{(?<kind>this|0|1|p|pp|deg|args)(?::(?<arg>[^{}]*))?\}", RegexOptions.CultureInvariant);
+
+    public static async Task<int> RunAsync(Loaded loaded, string tablePath, bool dryRun, string? reportPath, TextWriter log)
+    {
+        var types = new Dictionary<string, string>(StringComparer.Ordinal);
+        var members = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string raw in File.ReadLines(tablePath))
+        {
+            string line = raw.TrimEnd('\r');
+            if (line.Length == 0 || line.StartsWith('#') || line.StartsWith("kind\t", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string[] f = line.Split('\t');
+            if (f.Length < 3 || f[0] is not ("type" or "member"))
+            {
+                throw new FormatException("rewrite-twins: bad row: " + raw);
+            }
+
+            (f[0] == "type" ? types : members)[f[1]] = f[2];
+        }
+
+        var used = new ConcurrentDictionary<string, int>();
+        var notices = new ConcurrentBag<string>();
+        var results = new ConcurrentBag<(string Path, string Text, int Count)>();
+        await Parallel.ForEachAsync(loaded.Documents, async (document, ct) =>
+        {
+            SemanticModel model = (await document.GetSemanticModelAsync(ct))!;
+            SyntaxNode root = (await document.GetSyntaxRootAsync(ct))!;
+            string text = (await document.GetTextAsync(ct)).ToString();
+            string Where(SyntaxNode n) => $"{document.FilePath}({n.GetLocation().GetLineSpan().StartLinePosition.Line + 1})";
+            var edits = new List<Edit>();
+            var namespaces = new HashSet<string>(StringComparer.Ordinal);
+
+            bool IsTwin(ITypeSymbol? t) => t is not null && types.ContainsKey(Full(t.OriginalDefinition));
+            string? TwinIn(ITypeSymbol? t) => t switch
+            {
+                null => null,
+                INamedTypeSymbol n when IsTwin(n) => n.Name,
+                INamedTypeSymbol n when n.IsGenericType => n.TypeArguments.Select(TwinIn).FirstOrDefault(x => x is not null),
+                IArrayTypeSymbol a => TwinIn(a.ElementType),
+                _ => null,
+            };
+
+            // A survivor's simple name, or its full name where the simple one means something else here
+            string Name(string fullName, int position)
+            {
+                int dot = fullName.LastIndexOf('.');
+                string simple = fullName[(dot + 1)..], ns = fullName[..dot];
+                var found = model.LookupNamespacesAndTypes(position, name: simple);
+                if (found.Length > 0 && !found.All(s => s is INamedTypeSymbol n && Full(n) == fullName))
+                {
+                    return "global::" + fullName;
+                }
+
+                if (found.Length == 0 && !InNamespace(model, position, ns))
+                {
+                    namespaces.Add(ns);
+                }
+
+                return simple;
+            }
+
+            // The names a template writes, each in scope or written in full
+            string Scoped(string written, int position)
+                => Regex.Replace(written, @"(?<![\w.])(Placement|Frame3D|Axis3D|EulerSequence|Angle|Point3D|Vector3D|Direction3D|Transform3D|CoordinateSystem|Constants|FrameExtensions)(?=[.(\s])",
+                    m => Name(m.Value switch
+                    {
+                        "Placement" => "Kerf.Topology.Placement",
+                        "Constants" => "Kerf.Modeling.Constants",
+                        "FrameExtensions" => "Kerf.Modeling.FrameExtensions",
+                        var other => "Kerf.Geometry." + other,
+                    }, position));
+
+            bool InsideTwin(SyntaxNode node) => node.Ancestors().OfType<BaseTypeDeclarationSyntax>()
+                .Any(d => model.GetDeclaredSymbol(d, ct) is INamedTypeSymbol t && IsTwin(t));
+
+            void Notice(SyntaxNode node, string what) => notices.Add($"{Where(node)}: {what}: {Flat(node)}");
+
+            // Documentation too: crefs name the merged types and their members
+            foreach (SyntaxNode node in root.DescendantNodes(descendIntoTrivia: true))
+            {
+                if (node is not (ExpressionSyntax or TypeSyntax or CrefSyntax) || InsideTwin(node))
+                {
+                    continue;
+                }
+
+                // Equality on the merged types: listed
+                if (node is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.EqualsExpression or (int)SyntaxKind.NotEqualsExpression } equality
+                    && model.GetSymbolInfo(equality, ct).Symbol is IMethodSymbol { ContainingType: var opType } && IsTwin(opType))
+                {
+                    Notice(equality, $"equality of {opType.Name}, rounded before, exact after (IsNear keeps the rounding)");
+                }
+                else if (node is InvocationExpressionSyntax call && model.GetSymbolInfo(call, ct).Symbol is IMethodSymbol called)
+                {
+                    if (called.Name is "Equals" or "GetHashCode" && (TwinIn(called.ContainingType) ?? TwinIn(call.Expression is MemberAccessExpressionSyntax ma ? model.GetTypeInfo(ma.Expression, ct).Type : null)) is { } eq)
+                    {
+                        Notice(call, $"{called.Name} of {eq}, rounded before, exact after");
+                    }
+                    else if (called.Name is "Equal" or "NotEqual" or "Contains" or "DoesNotContain" or "Distinct" or "ToHashSet" or "GroupBy" or "IndexOf" or "Single"
+                             && called.TypeArguments.Select(TwinIn).FirstOrDefault(x => x is not null) is { } generic)
+                    {
+                        Notice(call, $"{called.ContainingType.Name}.{called.Name} compares {generic}s, rounded before, exact after");
+                    }
+                }
+
+                switch (node)
+                {
+                    case BaseObjectCreationExpressionSyntax creation when model.GetSymbolInfo(creation, ct).Symbol is IMethodSymbol ctor && IsTwin(ctor.ContainingType):
+                        Member(creation, ctor, null, model.GetOperation(creation, ct) is IObjectCreationOperation c ? c.Arguments : []);
+                        break;
+                    case BaseObjectCreationExpressionSyntax hashed when model.GetTypeInfo(hashed, ct).Type is INamedTypeSymbol { IsGenericType: true, Name: "HashSet" or "Dictionary" or "ConcurrentDictionary" } hashType
+                                                                  && TwinIn(hashType.TypeArguments[0]) is { } key:
+                        Notice(hashed, $"{hashType.Name} keyed by {key}: rounded before, exact after (PlacementComparer.Near keeps the rounding)");
+                        break;
+                    case InvocationExpressionSyntax captured when model.GetSymbolInfo(captured, ct).Symbol is IMethodSymbol extension && !IsTwin(extension.ContainingType)
+                                                                && extension.Parameters.Any(p => TwinIn(p.Type) is not null)
+                                                                && captured.Expression is MemberAccessExpressionSyntax { Expression: var receiver, Name.Identifier.Text: var called }
+                                                                && model.GetTypeInfo(receiver, ct).Type is INamedTypeSymbol { IsValueType: true } receiverType
+                                                                && receiverType.GetMembers(called).OfType<IMethodSymbol>().Any(m => !m.IsStatic && m.DeclaredAccessibility == Accessibility.Public
+                                                                    && m.Parameters.Length > 0 && types.ContainsValue(Full(m.Parameters[0].Type)))
+                                                                && !SymbolEqualityComparer.Default.Equals(model.GetTypeInfo(captured, ct).Type, receiverType.GetMembers(called).OfType<IMethodSymbol>().First(m => !m.IsStatic).ReturnType):
+                        // The survivor's own instance member (the kernel's Face.Moved(in Placement), returning Shape) will bind
+                        // where the merged type's extension (returning the receiver's type) did: the result is cast back
+                        {
+                            string cast = receiverType.Name;
+                            bool member = captured.Parent is MemberAccessExpressionSyntax or ElementAccessExpressionSyntax or ConditionalAccessExpressionSyntax
+                                          or PrefixUnaryExpressionSyntax or PostfixUnaryExpressionSyntax;
+                            edits.Add(new Edit(captured.Span, render => member ? $"(({cast}){render(captured.Span)})" : $"({cast}){render(captured.Span)}", "capture " + called));
+                            used.AddOrUpdate("capture " + called, 1, (_, n) => n + 1);
+                        }
+
+                        break;
+                    case InvocationExpressionSyntax invocation when model.GetSymbolInfo(invocation, ct).Symbol is IMethodSymbol method && IsTwin(method.ContainingType):
+                        Member(invocation, method, invocation.Expression is MemberAccessExpressionSyntax calledAccess ? calledAccess.Expression : null,
+                               model.GetOperation(invocation, ct) is IInvocationOperation inv ? inv.Arguments : []);
+                        break;
+                    case MemberAccessExpressionSyntax access when access.Parent is not InvocationExpressionSyntax { Expression: var e } || e != access:
+                        if (model.GetSymbolInfo(access, ct).Symbol is { Kind: SymbolKind.Property or SymbolKind.Field } property && IsTwin(property.ContainingType))
+                        {
+                            Member(access, property, property.IsStatic ? null : access.Expression, []);
+                        }
+
+                        break;
+                    case BinaryExpressionSyntax binary when model.GetSymbolInfo(binary, ct).Symbol is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator } op && IsTwin(op.ContainingType)
+                                                         && op.Name != "op_Equality" && op.Name != "op_Inequality":
+                        Operator(binary, op, [binary.Left, binary.Right]);
+                        break;
+                    case PrefixUnaryExpressionSyntax unary when model.GetSymbolInfo(unary, ct).Symbol is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator } op && IsTwin(op.ContainingType):
+                        Operator(unary, op, [unary.Operand]);
+                        break;
+                    case IdentifierNameSyntax name when name.Parent is not QualifiedNameSyntax
+                                                     && model.GetSymbolInfo(name, ct).Symbol is INamedTypeSymbol type && IsTwin(type):
+                        TypeReference(name, type);
+                        break;
+                    case QualifiedNameSyntax qualified when model.GetSymbolInfo(qualified, ct).Symbol is INamedTypeSymbol type && IsTwin(type):
+                        edits.Add(new Edit(qualified.Span, _ => "global::" + types[Full(type)], "type " + Full(type)));
+                        used.AddOrUpdate("type " + Full(type), 1, (_, n) => n + 1);
+                        break;
+                }
+            }
+
+            if (edits.Count == 0)
+            {
+                return;
+            }
+
+            // The outermost edits, each rendering the edits inside its arguments and receiver; an argument rewritten itself
+            // has an edit of the argument's own span, applied when that span is rendered (never the edit being written)
+            edits.Sort((a, b) => a.Span.Start != b.Span.Start ? a.Span.Start.CompareTo(b.Span.Start) : b.Span.Length.CompareTo(a.Span.Length));
+            var writing = new HashSet<Edit>();
+            string Render(TextSpan span)
+            {
+                var builder = new StringBuilder();
+                int at = span.Start;
+                foreach (Edit edit in edits)
+                {
+                    if (edit.Span.Start < at || !span.Contains(edit.Span) || writing.Contains(edit))
+                    {
+                        continue;
+                    }
+
+                    builder.Append(text, at, edit.Span.Start - at);
+                    writing.Add(edit);
+                    builder.Append(edit.Text(Render));
+                    writing.Remove(edit);
+                    at = edit.Span.End;
+                }
+
+                builder.Append(text, at, span.End - at);
+                return builder.ToString();
+            }
+
+            string newText = Render(new TextSpan(0, text.Length));
+            foreach (string ns in namespaces.Order(StringComparer.Ordinal))
+            {
+                newText = AddUsing(newText, ns);
+            }
+
+            results.Add((document.FilePath!, newText, edits.Count));
+            return;
+
+            void TypeReference(SimpleNameSyntax name, INamedTypeSymbol type)
+            {
+                string survivor = types[Full(type)];
+                if (name.Parent is MemberAccessExpressionSyntax { Expression: var qualifier } access && qualifier == name
+                    && model.GetSymbolInfo(access, ct).Symbol is { } member && IsTwin(member.ContainingType) && member.IsStatic
+                    && members.ContainsKey(KeyOf(member)) && members[KeyOf(member)] != "KEEP")
+                {
+                    return;   // a static member's template writes its type itself
+                }
+
+                int position = name.SpanStart;
+                edits.Add(new Edit(name.Span, _ => Name(survivor, position), "type " + Full(type)));
+                used.AddOrUpdate("type " + Full(type), 1, (_, n) => n + 1);
+            }
+
+            void Operator(ExpressionSyntax node, IMethodSymbol op, ExpressionSyntax[] operands)
+            {
+                string key = KeyOf(op);
+                if (!members.TryGetValue(key, out string? template))
+                {
+                    Notice(node, $"no row for {key}");
+                    return;
+                }
+
+                used.AddOrUpdate(key, 1, (_, n) => n + 1);
+                if (template == "KEEP")
+                {
+                    return;
+                }
+
+                if (template == "HAND")
+                {
+                    Notice(node, $"{key}, by hand");
+                    return;
+                }
+
+                int position = node.SpanStart;
+                edits.Add(new Edit(node.Span, render => Scoped(Placeholder.Replace(template, m => m.Groups["kind"].Value switch
+                {
+                    "0" => Primary(operands[0], render),
+                    "1" => Primary(operands[1], render),
+                    var k => throw new FormatException($"rewrite-twins: {k} in an operator's template: {template}"),
+                }), position), key));
+            }
+
+            void Member(ExpressionSyntax node, ISymbol symbol, ExpressionSyntax? receiver, IEnumerable<IArgumentOperation> arguments)
+            {
+                string key = KeyOf(symbol);
+                if (!members.TryGetValue(key, out string? template))
+                {
+                    Notice(node, $"no row for {key}");
+                    return;
+                }
+
+                used.AddOrUpdate(key, 1, (_, n) => n + 1);
+                if (template == "KEEP")
+                {
+                    return;
+                }
+
+                if (template == "HAND")
+                {
+                    Notice(node, $"{key}, by hand");
+                    return;
+                }
+
+                if (!symbol.IsStatic && symbol is not IMethodSymbol { MethodKind: MethodKind.Constructor } && receiver is null)
+                {
+                    Notice(node, $"{key} without a receiver written, by hand");
+                    return;
+                }
+
+                // A ?. access: the receiver is the binding's; by hand
+                if (node.Ancestors().OfType<ConditionalAccessExpressionSyntax>().FirstOrDefault()?.WhenNotNull.Span.Contains(node.Span) == true && receiver is null)
+                {
+                    Notice(node, $"{key} after ?., by hand");
+                    return;
+                }
+
+                var given = arguments.Where(a => a.ArgumentKind != ArgumentKind.DefaultValue && a.Parameter is not null && a.Syntax is ArgumentSyntax)
+                                     .ToDictionary(a => a.Parameter!.Name, a => ((ArgumentSyntax)a.Syntax).Expression);
+                int position = node.SpanStart;
+                edits.Add(new Edit(node.Span, render => Scoped(Fill(template, given, receiver, render), position), key));
+            }
+        });
+
+        int files = 0, changes = 0;
+        foreach ((string path, string newText, int count) in results.OrderBy(r => r.Path, StringComparer.Ordinal))
+        {
+            files++;
+            changes += count;
+            if (!dryRun)
+            {
+                File.WriteAllText(path, newText, Program.EncodingOf(path));
+            }
+        }
+
+        var report = new StringBuilder();
+        report.AppendLine($"kerf-rename rewrite-twins {tablePath}: {(dryRun ? "would change" : "changed")} {files} files, {changes} edits");
+        report.AppendLine();
+        report.AppendLine("Rows and the sites they matched:");
+        foreach (string key in types.Keys.Select(k => "type " + k).Concat(members.Keys).Order(StringComparer.Ordinal))
+        {
+            string row = key.StartsWith("type ", StringComparison.Ordinal) ? types[key[5..]] : members[key];
+            report.AppendLine($"  {used.GetValueOrDefault(key),6}  {key}  ->  {row}");
+        }
+
+        report.AppendLine();
+        report.AppendLine($"Left for hand work, or to judge ({notices.Count}):");
+        foreach (string notice in notices.Order(StringComparer.Ordinal))
+        {
+            report.AppendLine("  " + notice);
+        }
+
+        if (reportPath is not null)
+        {
+            File.WriteAllText(reportPath, report.ToString());
+        }
+
+        log.WriteLine(report.ToString().Split('\n')[0]);
+        return 0;
+    }
+
+    /// <summary>A template filled from a call's arguments (by parameter name) and receiver.</summary>
+    private static string Fill(string template, Dictionary<string, ExpressionSyntax> given, ExpressionSyntax? receiver, Func<TextSpan, string> render)
+    {
+        // «…»: written only if every argument named in it was given
+        template = Regex.Replace(template, "«(?<body>[^«»]*)»", m =>
+            Placeholder.Matches(m.Groups["body"].Value).All(p => p.Groups["kind"].Value is "this" or "args"
+                || given.ContainsKey(p.Groups["arg"].Value.Split('!')[0])) ? m.Groups["body"].Value : "");
+        return Placeholder.Replace(template, m =>
+        {
+            string kind = m.Groups["kind"].Value, arg = m.Groups["arg"].Value;
+            if (kind == "this")
+            {
+                return Primary(receiver!, render);
+            }
+
+            if (kind == "args")
+            {
+                var parts = new List<string>();
+                bool named = false;
+                foreach (string entry in arg.Split(','))
+                {
+                    var e = Regex.Match(entry.Trim(), @"^(?<old>\w+)(=(?<new>\w+))?(:(?<conv>\w+))?(!(?<default>.+))?$");
+                    string old = e.Groups["old"].Value, name = e.Groups["new"].Success ? e.Groups["new"].Value : old;
+                    if (given.TryGetValue(old, out ExpressionSyntax? value))
+                    {
+                        string written = Convert(render(value.Span), e.Groups["conv"].Value);
+                        parts.Add(named ? $"{name}: {written}" : written);
+                    }
+                    else if (e.Groups["default"].Success)
+                    {
+                        parts.Add(named ? $"{name}: {e.Groups["default"].Value}" : e.Groups["default"].Value);
+                    }
+                    else
+                    {
+                        named = true;
+                    }
+                }
+
+                return string.Join(", ", parts);
+            }
+
+            string[] pair = arg.Split('!', 2);
+            if (!given.TryGetValue(pair[0], out ExpressionSyntax? argument))
+            {
+                return pair.Length > 1 ? Convert(pair[1], kind == "deg" ? "deg" : "") : throw new FormatException($"rewrite-twins: {pair[0]} isn't given: {template}");
+            }
+
+            return kind switch
+            {
+                "p" => render(argument.Span),
+                "pp" => Primary(argument, render),
+                "deg" => Convert(render(argument.Span), "deg"),
+                _ => throw new FormatException("rewrite-twins: " + m.Value),
+            };
+        });
+    }
+
+    private static string Convert(string text, string conversion) => conversion switch
+    {
+        "" => text,
+        "deg" => $"Angle.FromDegrees({text})",
+        _ => throw new FormatException("rewrite-twins: conversion " + conversion),
+    };
+
+    /// <summary>An expression's text, parenthesised unless a member access after it binds to all of it.</summary>
+    private static string Primary(ExpressionSyntax expression, Func<TextSpan, string> render)
+    {
+        string text = render(expression.Span);
+        return expression is IdentifierNameSyntax or MemberAccessExpressionSyntax or InvocationExpressionSyntax or ParenthesizedExpressionSyntax
+            or ElementAccessExpressionSyntax or ThisExpressionSyntax or BaseObjectCreationExpressionSyntax or LiteralExpressionSyntax
+            && !text.StartsWith("new ", StringComparison.Ordinal) || text.StartsWith('(') && text.EndsWith(')') && Balanced(text[1..^1])
+            ? text : $"({text})";
+    }
+
+    private static bool Balanced(string text)
+    {
+        int depth = 0;
+        foreach (char c in text)
+        {
+            depth += c == '(' ? 1 : c == ')' ? -1 : 0;
+            if (depth < 0)
+            {
+                return false;
+            }
+        }
+
+        return depth == 0;
+    }
+
+    /// <summary>A member's key: its type's full name and its name, with its parameters' types for a method or constructor.</summary>
+    private static string KeyOf(ISymbol symbol)
+    {
+        if (symbol is IMethodSymbol method)
+        {
+            method = (method.ReducedFrom ?? method).OriginalDefinition;
+            string name = method.MethodKind == MethodKind.Constructor ? method.ContainingType.Name : method.Name;
+            return $"{Full(method.ContainingType)}.{name}({string.Join(",", method.Parameters.Select(p => p.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)))})";
+        }
+
+        return Full(symbol.ContainingType) + "." + symbol.Name;
+    }
+
+    private static bool InNamespace(SemanticModel model, int position, string name)
+    {
+        for (INamespaceSymbol? ns = model.GetEnclosingSymbol(position)?.ContainingNamespace; ns is { IsGlobalNamespace: false }; ns = ns.ContainingNamespace)
+        {
+            if (ns.ToDisplayString() == name)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string Full(ITypeSymbol type) => type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat).Replace("global::", "");
+
+    private static string Flat(SyntaxNode node)
+    {
+        string text = Regex.Replace(node.ToString(), @"\s+", " ");
+        return text.Length > 160 ? text[..160] + "…" : text;
+    }
+
+    private static string AddUsing(string text, string ns)
+    {
+        if (Regex.IsMatch(text, $@"^using {Regex.Escape(ns)};", RegexOptions.Multiline))
+        {
+            return text;
+        }
+
+        int at = 0;
+        foreach (Match m in Regex.Matches(text, @"^using [^=\r\n(]+;\r?\n", RegexOptions.Multiline))
+        {
+            at = m.Index + m.Length;
+        }
+
+        string newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        if (at == 0)
+        {
+            int namespaceAt = text.IndexOf("namespace ", StringComparison.Ordinal);
+            at = namespaceAt < 0 ? 0 : namespaceAt;
+            return text[..at] + $"using {ns};" + newline + newline + text[at..];
+        }
+
+        return text[..at] + $"using {ns};" + newline + text[at..];
+    }
+}

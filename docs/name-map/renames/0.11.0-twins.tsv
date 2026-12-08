@@ -1,0 +1,201 @@
+# Unit R2: Kerf.Modeling's twins merged into the kernel's Placement, Frame3D, Axis3D and EulerSequence. The table of
+# kerf-rename rewrite-twins (README, "Twins: rewrite-twins"): a type row sends references to the survivor; a member row is
+# how a use is written (KEEP: the survivor has it by that name; HAND: listed for hand work). Bound on the code before R2.
+kind	old	new	note
+type	Kerf.Modeling.Location	Kerf.Topology.Placement	decision 5, ruling 6: datum identity kept
+type	Kerf.Modeling.Translation	Kerf.Topology.Placement	a factory, Placement.Translation
+type	Kerf.Modeling.Rotation	Kerf.Topology.Placement	a factory, Placement.Rotation
+type	Kerf.Modeling.Plane	Kerf.Geometry.Frame3D	a plane with an X direction is a frame; the System.Numerics clash goes
+type	Kerf.Modeling.Axis	Kerf.Geometry.Axis3D	
+type	Kerf.Modeling.RotationOrder	Kerf.Geometry.EulerSequence	
+type	Kerf.Modeling.Intrinsic	Kerf.Geometry.EulerSequence	
+type	Kerf.Modeling.Extrinsic	Kerf.Geometry.EulerSequence	
+member	Kerf.Modeling.Location.Location()	Placement.Identity	
+member	Kerf.Modeling.Location.Location(Location)	{p:location}	
+member	Kerf.Modeling.Location.Location(Placement)	{p:location}	
+member	Kerf.Modeling.Location.Location(Transform3D)	Placement.FromTransform({p:transform})	
+member	Kerf.Modeling.Location.Location(Point3D)	Placement.At({p:position})	
+member	Kerf.Modeling.Location.Location(Vector3D)	Placement.Translation({p:offset})	
+member	Kerf.Modeling.Location.Location(Point3D,double)	Placement.At({p:position}, z: {deg:angle})	
+member	Kerf.Modeling.Location.Location(Point3D,Vector3D,double)	Placement.At({p:position}) * Placement.Rotation(new Axis3D(Point3D.Origin, {pp:direction}.ToDirection()), {deg:angle})	two datums where there was one; src builds one by hand
+member	Kerf.Modeling.Location.Location(Point3D,Vector3D,RotationOrder)	Placement.At({p:position}, Angle.FromDegrees({pp:orientation}.X), Angle.FromDegrees({pp:orientation}.Y), Angle.FromDegrees({pp:orientation}.Z)«, {p:ordering}»)	
+member	Kerf.Modeling.Location.Location(Plane)	Placement.FromFrame({p:plane})	
+member	Kerf.Modeling.Location.Origin	KEEP	
+member	Kerf.Modeling.Location.Inverted()	KEEP	
+member	Kerf.Modeling.Location.Power(int)	KEEP	
+member	Kerf.Modeling.Location.Mirrored(Plane)	KEEP	
+member	Kerf.Modeling.Location.Intersect(Shape)	KEEP	
+member	Kerf.Modeling.Location.Intersect(Point3D)	KEEP	
+member	Kerf.Modeling.Location.Intersect(Location)	KEEP	
+member	Kerf.Modeling.Location.Intersect(Axis)	KEEP	
+member	Kerf.Modeling.Location.Intersect(Plane)	KEEP	
+member	Kerf.Modeling.Location.Key	KEEP	
+member	Kerf.Modeling.Location.Equals(Location?)	KEEP	
+member	Kerf.Modeling.Location.Equals(object?)	KEEP	
+member	Kerf.Modeling.Location.GetHashCode()	KEEP	
+member	Kerf.Modeling.Location.op_Multiply(Location,Location)	KEEP	
+member	Kerf.Modeling.Location.op_Multiply(Location,IEnumerable<Location>)	KEEP	
+member	Kerf.Modeling.Location.op_Equality(Location?,Location?)	KEEP	
+member	Kerf.Modeling.Location.op_Inequality(Location?,Location?)	KEEP	
+member	Kerf.Modeling.Location.WithOrigin(Point3D)	KEEP	
+member	Kerf.Modeling.Location.Orientation	HAND	Euler degrees as a Vector3D: ToEulerAngles() gives three Angles
+member	Kerf.Modeling.Location.Deconstruct(out Point3D,out Vector3D)	HAND	
+member	Kerf.Modeling.Location.WithOrientation(Vector3D)	{this}.WithEulerAngles(Angle.FromDegrees({pp:orientation}.X), Angle.FromDegrees({pp:orientation}.Y), Angle.FromDegrees({pp:orientation}.Z))	
+member	Kerf.Modeling.Location.XAxis	Axis3D.Through({this}.Frame.Origin, {this}.Frame.XDirection)	
+member	Kerf.Modeling.Location.YAxis	Axis3D.Through({this}.Frame.Origin, {this}.Frame.YDirection)	
+member	Kerf.Modeling.Location.ZAxis	Axis3D.Through({this}.Frame.Origin, {this}.Frame.ZDirection)	
+member	Kerf.Modeling.Location.ToPlacement()	{this}	
+member	Kerf.Modeling.Location.ToTransform3D()	{this}.Transform	
+member	Kerf.Modeling.Location.Wrapped	{this}	
+member	Kerf.Modeling.Location.Center()	{this}.Origin	
+member	Kerf.Modeling.Location.op_UnaryNegation(Location)	HAND	Z flipped: Placement.FromFrame(p.Frame.Reversed())
+member	Kerf.Modeling.Location.ToString()	HAND	the text changes
+member	Kerf.Modeling.Location.ToString(string?,IFormatProvider?)	HAND	the text changes
+member	Kerf.Modeling.Rotation.Rotation(double,double,double,RotationOrder)	Placement.Rotation({args:x:deg,y:deg,z:deg,ordering=sequence})	
+member	Kerf.Modeling.Rotation.Rotation(Vector3D,RotationOrder)	Placement.Rotation(Angle.FromDegrees({pp:angles}.X), Angle.FromDegrees({pp:angles}.Y), Angle.FromDegrees({pp:angles}.Z)«, {p:ordering}»)	
+member	Kerf.Modeling.Rotation.Rotation(Axis,double)	Placement.Rotation({p:axis}, {deg:angle})	
+member	Kerf.Modeling.Rotation.Rotation(Rotation)	{p:rotation}	
+member	Kerf.Modeling.Translation.Translation(double,double,double)	Placement.Translation({args:x,y,z})	
+member	Kerf.Modeling.Translation.Translation(Vector3D)	Placement.Translation({p:v})	
+member	Kerf.Modeling.Translation.Translation(Point3D)	Placement.At({p:p})	
+member	Kerf.Modeling.Plane.Plane(Plane3D)	Frame3D.Of({p:plane})	
+member	Kerf.Modeling.Plane.Plane(Point3D,Vector3D?,Vector3D?)	Frame3D.At({args:origin,xDirection,zDirection})	
+member	Kerf.Modeling.Plane.Plane(Location)	{pp:location}.Frame	
+member	Kerf.Modeling.Plane.Plane(Face,Vector3D?)	Frame3D.Of({args:face,xDirection})	
+member	Kerf.Modeling.Plane.Plane(Axis,Vector3D?)	Frame3D.Of({args:axis,xDirection})	
+member	Kerf.Modeling.Plane.XY	Frame3D.XY	
+member	Kerf.Modeling.Plane.YZ	Frame3D.YZ	
+member	Kerf.Modeling.Plane.ZX	Frame3D.ZX	
+member	Kerf.Modeling.Plane.XZ	Frame3D.XZ	
+member	Kerf.Modeling.Plane.YX	Frame3D.YX	
+member	Kerf.Modeling.Plane.ZY	Frame3D.ZY	
+member	Kerf.Modeling.Plane.Front	Frame3D.XZ	one name per frame
+member	Kerf.Modeling.Plane.Back	Frame3D.Back	
+member	Kerf.Modeling.Plane.Left	Frame3D.Left	
+member	Kerf.Modeling.Plane.Right	Frame3D.YZ	one name per frame
+member	Kerf.Modeling.Plane.Top	Frame3D.XY	one name per frame
+member	Kerf.Modeling.Plane.Bottom	Frame3D.Bottom	
+member	Kerf.Modeling.Plane.Isometric	Frame3D.Isometric	
+member	Kerf.Modeling.Plane.Origin	KEEP	
+member	Kerf.Modeling.Plane.XDirection	KEEP	
+member	Kerf.Modeling.Plane.YDirection	KEEP	
+member	Kerf.Modeling.Plane.ZDirection	KEEP	
+member	Kerf.Modeling.Plane.FromXAndYDirections(Point3D,Vector3D,Vector3D)	KEEP	
+member	Kerf.Modeling.Plane.ThroughPoints(Point3D,Point3D,Point3D)	KEEP	
+member	Kerf.Modeling.Plane.Offset(double)	KEEP	
+member	Kerf.Modeling.Plane.Reversed()	KEEP	
+member	Kerf.Modeling.Plane.WithOrigin(Point3D)	KEEP	
+member	Kerf.Modeling.Plane.WithXDirection(Vector3D)	KEEP	
+member	Kerf.Modeling.Plane.WithYDirection(Vector3D)	KEEP	
+member	Kerf.Modeling.Plane.ShiftOrigin(Point3D)	KEEP	
+member	Kerf.Modeling.Plane.ShiftOrigin(Vertex)	KEEP	
+member	Kerf.Modeling.Plane.ShiftOrigin(Axis)	KEEP	
+member	Kerf.Modeling.Plane.ShiftOriginBy(double,double)	KEEP	
+member	Kerf.Modeling.Plane.Moved(Location)	KEEP	
+member	Kerf.Modeling.Plane.Moved(Plane)	KEEP	
+member	Kerf.Modeling.Plane.ForwardTransform	KEEP	
+member	Kerf.Modeling.Plane.ReverseTransform	KEEP	
+member	Kerf.Modeling.Plane.ToLocalCoordinates(Point3D)	KEEP	
+member	Kerf.Modeling.Plane.FromLocalCoordinates(Point3D)	KEEP	
+member	Kerf.Modeling.Plane.ToLocalCoordinates(BoundingBox)	KEEP	
+member	Kerf.Modeling.Plane.FromLocalCoordinates(BoundingBox)	KEEP	
+member	Kerf.Modeling.Plane.ToLocalCoordinates(T)	KEEP	
+member	Kerf.Modeling.Plane.FromLocalCoordinates(T)	KEEP	
+member	Kerf.Modeling.Plane.Contains(Point3D,double)	KEEP	
+member	Kerf.Modeling.Plane.Contains(Axis,double)	KEEP	
+member	Kerf.Modeling.Plane.Intersect(Shape)	KEEP	
+member	Kerf.Modeling.Plane.Intersect(Axis)	KEEP	
+member	Kerf.Modeling.Plane.Intersect(Plane)	KEEP	
+member	Kerf.Modeling.Plane.Intersect(Point3D)	KEEP	
+member	Kerf.Modeling.Plane.Intersect(Location)	KEEP	
+member	Kerf.Modeling.Plane.Key	KEEP	
+member	Kerf.Modeling.Plane.Equals(Plane?)	KEEP	
+member	Kerf.Modeling.Plane.Equals(object?)	KEEP	
+member	Kerf.Modeling.Plane.GetHashCode()	KEEP	
+member	Kerf.Modeling.Plane.op_Equality(Plane?,Plane?)	KEEP	
+member	Kerf.Modeling.Plane.op_Inequality(Plane?,Plane?)	KEEP	
+member	Kerf.Modeling.Plane.op_Multiply(Location,Plane)	KEEP	
+member	Kerf.Modeling.Plane.op_Multiply(IEnumerable<Location>,Plane)	KEEP	
+member	Kerf.Modeling.Plane.Pln	{this}.Plane3D	
+member	Kerf.Modeling.Plane.Create(Point3D,Vector3D?,Vector3D)	FrameExtensions.Create({p:origin}, {p:xDir}, {p:zDir})	
+member	Kerf.Modeling.Plane.NormalOf(Face)	FrameExtensions.NormalOf({p:face})	
+member	Kerf.Modeling.Plane.ToPlane3D()	new Plane3D(new CoordinateSystem({this}))	
+member	Kerf.Modeling.Plane.ToCoordinateSystem()	new CoordinateSystem({this})	
+member	Kerf.Modeling.Plane.ToFrame3D()	{this}	
+member	Kerf.Modeling.Plane.Location	Placement.FromFrame({this})	
+member	Kerf.Modeling.Plane.LocationBetween(Plane)	{this}.PlacementTo({p:other})	
+member	Kerf.Modeling.Plane.Rotated(Vector3D,RotationOrder)	{this}.Rotated(Angle.FromDegrees({pp:rotation}.X), Angle.FromDegrees({pp:rotation}.Y), Angle.FromDegrees({pp:rotation}.Z)«, {p:ordering}»)	
+member	Kerf.Modeling.Plane.op_UnaryNegation(Plane)	{0}.Reversed()	
+member	Kerf.Modeling.Plane.op_Multiply(Plane,Location)	Placement.FromFrame({0}) * {1}	
+member	Kerf.Modeling.Plane.op_Multiply(Plane,Plane)	Placement.FromFrame({0}) * Placement.FromFrame({1})	
+member	Kerf.Modeling.Plane.op_Multiply(Plane,IEnumerable<Location>)	Placement.FromFrame({0}) * {1}	
+member	Kerf.Modeling.Plane.op_Multiply(Plane,IEnumerable<Plane>)	HAND	
+member	Kerf.Modeling.Plane.op_Multiply(IEnumerable<Plane>,Plane)	HAND	
+member	Kerf.Modeling.Plane.ToString()	HAND	the text changes
+member	Kerf.Modeling.Plane.ToString(string?,IFormatProvider?)	HAND	the text changes
+member	Kerf.Modeling.Axis.Axis(Point3D,Vector3D)	Axis3D.Through({p:origin}, {p:direction})	
+member	Kerf.Modeling.Axis.Axis(Axis3D)	{p:axis}	
+member	Kerf.Modeling.Axis.Axis(Edge)	Axis3D.Of({p:edge})	
+member	Kerf.Modeling.Axis.Axis(Location)	Axis3D.ZAxis.Located({p:location})	
+member	Kerf.Modeling.Axis.Axis(Point3D,Direction3D,bool)	new Axis3D({p:position}, {p:direction})	
+member	Kerf.Modeling.Axis.X	Axis3D.XAxis	
+member	Kerf.Modeling.Axis.Y	Axis3D.YAxis	
+member	Kerf.Modeling.Axis.Z	Axis3D.ZAxis	
+member	Kerf.Modeling.Axis.Origin	KEEP	
+member	Kerf.Modeling.Axis.Direction	KEEP	
+member	Kerf.Modeling.Axis.FromPoints(Point3D,Point3D)	KEEP	
+member	Kerf.Modeling.Axis.WithOrigin(Point3D)	KEEP	
+member	Kerf.Modeling.Axis.WithDirection(Vector3D)	KEEP	
+member	Kerf.Modeling.Axis.Located(Location)	KEEP	
+member	Kerf.Modeling.Axis.AngleTo(Axis)	KEEP	
+member	Kerf.Modeling.Axis.Reversed()	KEEP	
+member	Kerf.Modeling.Axis.Intersect(Shape)	KEEP	
+member	Kerf.Modeling.Axis.Intersect(Axis)	KEEP	
+member	Kerf.Modeling.Axis.Intersect(Plane)	KEEP	
+member	Kerf.Modeling.Axis.Intersect(Point3D)	KEEP	
+member	Kerf.Modeling.Axis.Intersect(Location)	KEEP	
+member	Kerf.Modeling.Axis.Key	KEEP	
+member	Kerf.Modeling.Axis.Equals(Axis)	KEEP	
+member	Kerf.Modeling.Axis.Equals(object?)	KEEP	
+member	Kerf.Modeling.Axis.GetHashCode()	KEEP	
+member	Kerf.Modeling.Axis.op_Equality(Axis,Axis)	KEEP	
+member	Kerf.Modeling.Axis.op_Inequality(Axis,Axis)	KEEP	
+member	Kerf.Modeling.Axis.Location	Placement.FromFrame(Frame3D.At({this}.Origin, zDirection: {this}.Direction))	
+member	Kerf.Modeling.Axis.ToAxis3D()	{this}	
+member	Kerf.Modeling.Axis.IsCoaxial(Axis,double,double)	{this}.IsCoaxial({args:other,angularTolerance:deg!Constants.AngularTolerance,linearTolerance!1e-5})	
+member	Kerf.Modeling.Axis.IsNormal(Axis,double)	{this}.IsNormal({args:other,angularTolerance:deg!Constants.AngularTolerance})	
+member	Kerf.Modeling.Axis.IsOpposite(Axis,double)	{this}.IsOpposite({args:other,angularTolerance:deg!Constants.AngularTolerance})	
+member	Kerf.Modeling.Axis.IsParallel(Axis,double)	{this}.IsParallel({args:other,angularTolerance:deg!Constants.AngularTolerance})	
+member	Kerf.Modeling.Axis.IsSkew(Axis,double)	{this}.IsSkew({p:other}, {deg:tolerance!1e-5}, {p:tolerance!1e-5})	one number was degrees and a distance: now an Angle and a distance
+member	Kerf.Modeling.Axis.op_UnaryNegation(Axis)	{0}.Reversed()	
+member	Kerf.Modeling.Axis.ToString()	HAND	the text changes
+member	Kerf.Modeling.Axis.ToString(string?,IFormatProvider?)	HAND	the text changes
+member	Kerf.Modeling.Intrinsic.XYZ	EulerSequence.IntrinsicXYZ	
+member	Kerf.Modeling.Intrinsic.XZY	EulerSequence.IntrinsicXZY	
+member	Kerf.Modeling.Intrinsic.YZX	EulerSequence.IntrinsicYZX	
+member	Kerf.Modeling.Intrinsic.YXZ	EulerSequence.IntrinsicYXZ	
+member	Kerf.Modeling.Intrinsic.ZXY	EulerSequence.IntrinsicZXY	
+member	Kerf.Modeling.Intrinsic.ZYX	EulerSequence.IntrinsicZYX	
+member	Kerf.Modeling.Intrinsic.XYX	EulerSequence.IntrinsicXYX	
+member	Kerf.Modeling.Intrinsic.XZX	EulerSequence.IntrinsicXZX	
+member	Kerf.Modeling.Intrinsic.YZY	EulerSequence.IntrinsicYZY	
+member	Kerf.Modeling.Intrinsic.YXY	EulerSequence.IntrinsicYXY	
+member	Kerf.Modeling.Intrinsic.ZXZ	EulerSequence.IntrinsicZXZ	
+member	Kerf.Modeling.Intrinsic.ZYZ	EulerSequence.IntrinsicZYZ	
+member	Kerf.Modeling.Extrinsic.XYZ	EulerSequence.ExtrinsicXYZ	
+member	Kerf.Modeling.Extrinsic.XZY	EulerSequence.ExtrinsicXZY	
+member	Kerf.Modeling.Extrinsic.YZX	EulerSequence.ExtrinsicYZX	
+member	Kerf.Modeling.Extrinsic.YXZ	EulerSequence.ExtrinsicYXZ	
+member	Kerf.Modeling.Extrinsic.ZXY	EulerSequence.ExtrinsicZXY	
+member	Kerf.Modeling.Extrinsic.ZYX	EulerSequence.ExtrinsicZYX	
+member	Kerf.Modeling.Extrinsic.XYX	EulerSequence.ExtrinsicXYX	
+member	Kerf.Modeling.Extrinsic.XZX	EulerSequence.ExtrinsicXZX	
+member	Kerf.Modeling.Extrinsic.YZY	EulerSequence.ExtrinsicYZY	
+member	Kerf.Modeling.Extrinsic.YXY	EulerSequence.ExtrinsicYXY	
+member	Kerf.Modeling.Extrinsic.ZXZ	EulerSequence.ExtrinsicZXZ	
+member	Kerf.Modeling.Extrinsic.ZYZ	EulerSequence.ExtrinsicZYZ	
+member	Kerf.Modeling.RotationOrder.IsExtrinsic	HAND	
+member	Kerf.Modeling.RotationOrder.Intrinsic	HAND	
+member	Kerf.Modeling.RotationOrder.Extrinsic	HAND	
+member	Kerf.Modeling.RotationOrder.ToString()	HAND	
+member	Kerf.Modeling.RotationOrder.ToOcct()	{this}	
