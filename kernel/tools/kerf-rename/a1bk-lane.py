@@ -84,8 +84,11 @@ def main():
             return 0
         changed = 0
         for path, lines in flagged.items():
-            with open(path, encoding='utf-8') as f:
-                src = f.read().split('\n')
+            # Each file keeps its line ends, CRLF or LF (A1b-K review 1)
+            with open(path, encoding='utf-8', newline='') as f:
+                raw = f.read()
+            ends = '\r\n' if '\r\n' in raw else '\n'
+            src = raw.split(ends)
             for n, text in lines.items():
                 new = rewrite(src[n - 1])
                 if new != src[n - 1]:
@@ -112,7 +115,7 @@ def main():
                             changed += 1
                         break
             with open(path, 'w', encoding='utf-8', newline='') as f:
-                f.write('\n'.join(src))
+                f.write(ends.join(src))
         print(f'round {round_}: {sum(len(v) for v in flagged.values())} lines flagged, {changed} rewritten')
         if changed == 0:
             print('Left for hand work:')

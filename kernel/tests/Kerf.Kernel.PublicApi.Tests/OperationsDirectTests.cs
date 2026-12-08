@@ -131,7 +131,7 @@ public class OperationsDirectTests
         double middle = (start + end) / 2;
         double reach = big + small * 0.9 * Math.Cos(middle);
         var inside = new Point3D(1 + reach * Math.Cos(angle / 2), 2 + reach * Math.Sin(angle / 2), 3 + small * 0.9 * Math.Sin(middle));
-        Assert.Equal(Containment.In, slice.Classify(inside));
+        Assert.Equal(Containment.In, slice.Classify(inside).Value);
     }
 
     [Fact]

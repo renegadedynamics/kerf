@@ -159,9 +159,9 @@ public class MeasurementTests
     public void A_point_is_classified_in_out_or_on()
     {
         Solid box = Fixtures.Box();
-        Assert.Equal(Containment.In, box.Classify(new Point3D(5, 10, 15)));
-        Assert.Equal(Containment.Out, box.Classify(new Point3D(50, 10, 15)));
-        Assert.Equal(Containment.On, MeasureOperations.Classify(box, new Point3D(0, 10, 15)));
+        Assert.Equal(Containment.In, box.Classify(new Point3D(5, 10, 15)).Value);
+        Assert.Equal(Containment.Out, box.Classify(new Point3D(50, 10, 15)).Value);
+        Assert.Equal(Containment.On, MeasureOperations.Classify(box, new Point3D(0, 10, 15)).Value);
     }
 
     [Fact]

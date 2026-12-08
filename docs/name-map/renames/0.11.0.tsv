@@ -1828,7 +1828,7 @@ returns	Kerf.Topology.Wire.OrderedEdges	Result<ImmutableArray<Edge>>	[A1b-K] as 
 returns	Kerf.Topology.Wire.ToCurve	Result<WireCurve>	[A1b-K] as Bounds
 returns	Kerf.Topology.Face.OuterWire	Kerf.Topology.Face.OuterWire(): Result<Wire>	[A1b-K] decision 42002: a property became a method returning a result; face.OuterWire is face.OuterWire().Value
 returns	Kerf.Topology.Face.UVBounds	Kerf.Topology.Face.UVBounds(): Result<(Interval U, Interval V)>	[A1b-K] as OuterWire
-returns	Kerf.Topology.Edge.TryGetCurveOnFace	Kerf.Topology.Edge.CurveOnFace(face): Result<(Curve2D Curve, Interval Range)?>	[A1b-K] decision 42002: null where the edge has no curve there; TryGetCurveOnFace(f, out c, out r) is CurveOnFace(f).Value is var (c, r)
+returns	Kerf.Topology.Edge.TryGetCurveOnFace	Kerf.Topology.Edge.CurveOnFace(face): Result<(Curve2D Curve, Interval Range)?>	[A1b-K] decision 42002: null where the edge has no curve there; a test `TryGetCurveOnFace(f, out c, out r)` becomes `CurveOnFace(f).Value is var (c, r)`, false where null
 returns	Kerf.Topology.Edge.TryGetCurveOnPlane	Kerf.Topology.Edge.CurveOnPlane(plane): Result<(Curve2D Curve, Interval Range)?>	[A1b-K] as TryGetCurveOnFace
 returns	Kerf.Fillets.FilletOperations.FilletRadiusBound	Result<SizeBound?>	[A1b-K] FilletRadiusBound(…)?.Value is FilletRadiusBound(…).Value?.Value
 returns	Kerf.Fillets.FilletOperations.ChamferDistanceBound	Result<SizeBound?>	[A1b-K] as FilletRadiusBound

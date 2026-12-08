@@ -284,6 +284,7 @@ offset edge TryGetCurveOnPlane | ok [0, 31] (-16.90253318829437, 47.469524736798
 offset edge TryGetCurveOnPlane XY | ok [0, 31] (-17.437269311254266, 47.26571167614958)
 offset edge Bounds | ok (-50.37956061915154, -50.37956061915155, -1E-07) (54.51460209136049, 50.37956061915155, 1E-07)
 offset edge OrientedBounds | ok (2.145553593601595, 0.2190161534386481, 0) <1E-07, 50.37975379907246, 52.5364569076351> <0, -0, 1> <0.1015513691101454, -0.9948302968003413, -0>
+offset curve Join | ok 14 | warns warning geometry.conversion-inexact | The result may be off by up to 0.0428: an approximation of an offset curve was kept up to 0.0428 from it, past its tolerance of 0.0001, as there was no exact form to fall back on. | largest=0.04277094488827789 tolerance=0.0001
 Curve3D.ParameterAtLength span 0.001 past 0.001 | ok 1.00000004377932
 EdgeCurve.ParameterAtLength span 0.001 past 0.001 | ok 1.0000000437793248
 WireCurve.ParameterAtLength span 0.001 past 0.001 | ok 1.0000000437793248

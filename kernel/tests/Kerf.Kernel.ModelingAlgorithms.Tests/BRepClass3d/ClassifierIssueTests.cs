@@ -31,8 +31,8 @@ public class ClassifierIssueTests
         Point3D p = new(142.98277910146606, -1.303540193564, 8.904633106342246);
         Assert.True(cheek.Bounds(optimal: false).Value.Minimum.Y > p.Y + 6);
 
-        Assert.Equal(Containment.Out, cheek.Classify(p, 1e-7));
-        Assert.Equal(Containment.Out, cheek.Classify(p, 1e-3));
+        Assert.Equal(Containment.Out, cheek.Classify(p, 1e-7).Value);
+        Assert.Equal(Containment.Out, cheek.Classify(p, 1e-3).Value);
 
         Solid cube = Primitives.Box(new Point3D(p.X - 1, p.Y - 1, p.Z - 1), p).Value.Shape;
         foreach (bool parallel in new[] { false, true })
@@ -94,8 +94,8 @@ public class ClassifierIssueTests
     {
         Solid sleeve = Read("1703-teeth").AllSolids().Single();
         Point3D p = new(106.667, 6.60084, 0.465566);
-        Assert.Equal(Containment.Out, sleeve.Classify(p, 1e-6));
-        Assert.Equal(Containment.Out, sleeve.Classify(p, 1e-7));
+        Assert.Equal(Containment.Out, sleeve.Classify(p, 1e-6).Value);
+        Assert.Equal(Containment.Out, sleeve.Classify(p, 1e-7).Value);
         Assert.True(Vertex.VertexAt(p).Distance(sleeve).Value.Value > 0.5);
     }
 }

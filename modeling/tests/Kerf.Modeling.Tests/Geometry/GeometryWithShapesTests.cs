@@ -282,8 +282,8 @@ public class BoundBoxWithShapesTests
     {
         var v = Vertex.Make(1, 1, 1);
         var v2 = Vertex.Make(2, 2, 2);
-        Assert.IsType<BoundingBox>(v.Bounds());
-        Assert.IsType<BoundingBox>(v2.Bounds());
+        Assert.IsType<BoundingBox>(v.Bounds().Value);
+        Assert.IsType<BoundingBox>(v2.Bounds().Value);
 
         var bb1 = v.Bounds().Value.Union(v2.Bounds().Value);
         // OCC uses some approximations

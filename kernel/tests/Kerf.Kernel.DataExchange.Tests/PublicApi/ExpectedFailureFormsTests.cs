@@ -41,6 +41,7 @@ public class ExpectedFailureFormsTests(ITestOutputHelper output)
 
     private readonly StringBuilder _text = new();
     private int _unwatched;
+    private int _watched;
 
     [Fact]
     public void Each_member_gives_what_it_gave()
@@ -76,6 +77,14 @@ public class ExpectedFailureFormsTests(ITestOutputHelper output)
         Line("offset edge TryGetCurveOnPlane XY", () => CurveOnPlane(offsetEdge, new Plane3D(new Point3D(0, 0, 0), Direction3D.UnitZ)));
         Line("offset edge Bounds", () => Bounds(offsetEdge, true));
         Line("offset edge OrientedBounds", () => OrientedBounds(offsetEdge));
+
+        // A fit kept past its tolerance (decision 2793), on real geometry: joining the offset of the bumped circle approximates
+        // it within 1e-4 and misses, so the join gives its curve and warns how far off it may be. No member converted by
+        // A1b-K measured a fit on any input here, nor on any the reviews tried (their only route to one, an edge's curve
+        // on a plane made on the fly, converts a line, exactly): their scopes are the bound the IL guard proves, and this
+        // line is what a fit inside such a scope gives (decision 42003)
+        var wider = new OffsetCurve3D(BumpedCircle(50, 32, 6), 3, Direction3D.UnitZ);
+        Line("offset curve Join", () => BSplineCurve3D.Join([new TrimmedCurve3D(wider, wider.FirstParameter, wider.LastParameter)]).Map(c => c.Degree));
 
         // Points by length past the end (decision 2988)
         foreach (double span in new[] { 1e-3, 1e-5 })
@@ -116,9 +125,11 @@ public class ExpectedFailureFormsTests(ITestOutputHelper output)
         Unconfirmable(() => Checks(" unconfirmed", Primitives.Box(11, 8, 6).Value.Shape, cylinder,
             Primitives.Box(11, 8, 6).Value.Shape.Cut(cylinder, new BooleanOptions { CheckResult = false }).Value.Shape, grown));
 
-        output.WriteLine($"{_unwatched} fits measured outside every scope");
+        output.WriteLine($"{_unwatched} fits measured outside every scope, {_watched} inside");
         // Each Result form watches its fits, as every public boundary does (decision 2797)
         Assert.Equal(0, _unwatched);
+        // and the fits were measured, inside a scope: the sweep reached one
+        Assert.True(_watched > 0, "no fit was measured");
         string found = _text.ToString();
         string path = SnapshotPath();
         if (Environment.GetEnvironmentVariable("KERF_FORMS_UPDATE") == "1")
@@ -302,6 +313,7 @@ public class ExpectedFailureFormsTests(ITestOutputHelper output)
                 outcome = $"threw {e.GetType().Name}: {FirstLine(e.Message)}";
             }
             _unwatched += check.Unwatched.Count;
+            _watched += check.Watched;
         }
         _text.Append(name).Append(" | ").Append(outcome).Append('\n');
     }

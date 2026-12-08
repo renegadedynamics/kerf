@@ -118,10 +118,19 @@ internal static class Failures
     /// by length: kernel decision 42001), or, if it failed, that failure thrown as the kernel's exception was: not yet said
     /// in context, so the operation round it (<see cref="Doing{T}(Func{string}, Func{T})"/>, <see cref="Building{T}"/>,
     /// <see cref="Try{T}"/>) says it in its own words, as it said the kernel's, and a caller with none round it meets the
-    /// kernel's diagnostics as they are, in a <see cref="ModelingException"/>.
+    /// kernel's diagnostics as they are, in a <see cref="ModelingException"/>. A success's warnings are raised
+    /// (<see cref="Warnings"/>), as <see cref="GetWarned{T}"/> raises them: a fit kept past its tolerance, which threw before
+    /// 0.11 and is the result's warning since, is said, never dropped (decision 2793; A1b-K review 1).
     /// </summary>
-    internal static T ValueOrFailure<T>(this Result<T> result) =>
-        result.TryGetValue(out var value) ? value : throw new ModelingException(Failed(result.Diagnostics).Message, result.Diagnostics, null) { Unsaid = true };
+    internal static T ValueOrFailure<T>(this Result<T> result)
+    {
+        if (!result.TryGetValue(out var value))
+            throw new ModelingException(Failed(result.Diagnostics).Message, result.Diagnostics, null) { Unsaid = true };
+        foreach (var diagnostic in result.Diagnostics)
+            if (!diagnostic.IsError)
+                Warnings.Note(diagnostic);
+        return value;
+    }
 
     /// <summary>As <see cref="Get{T}"/>, raising the operation's warnings (<see cref="Warnings"/>).</summary>
     internal static T GetWarned<T>(Result<T> result, Func<string> what)

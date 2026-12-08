@@ -101,6 +101,10 @@ public static class BooleanOperations
     {
         KernelArgumentNullException.ThrowIfNull(arguments);
         KernelArgumentNullException.ThrowIfNull(tools);
+        // Whether to make it again bounds the inputs' and the result's faces, which can make a curve on a face on the fly: inside
+        // a scope, as every public boundary is (A1b-K review 1, decision 42003). A fit kept past its tolerance there is the
+        // retried result's warning; where no retry is made, the given result stands as its own Boolean made and warned it
+        using InexactFits.Scope fits = InexactFits.Watch();
         if (OverAPole(arguments, tools, result) is not { } why)
         {
             return null;
@@ -108,7 +112,11 @@ public static class BooleanOperations
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
         Result<ShapeWithHistory<Shape>> made = InexactFits.Watched(() => WithSpheresTurned(kind, arguments, tools, options, cancellationToken, why ? result : null, result) ?? Result<ShapeWithHistory<Shape>>.Failure(Failure));
-        return made.IsFailure ? (Result<ShapeWithHistory<Shape>>?)null : made;
+        if (made.IsFailure)
+        {
+            return null;
+        }
+        return fits.Recorded.Warning() is { } inexact ? made.WithWarning(inexact) : made;
     }
 
     // Whether a result that passed the check is made again with the spheres turned (decision 2820), where an input's sphere has a
@@ -478,14 +486,19 @@ public static class BooleanOperations
             return refused;
         }
 
-        // The volumes' check and the closing of gaps run after the Boolean's own scope: watched too (decision 2990)
-        Result<ShapeWithHistory<Shape>> made = InexactFits.Watched(() => RunSolids(operation, arguments, tools, options, progress, cancellationToken));
-        // A checked Boolean says where its result's tolerance grew far past its inputs' (decision 2955)
-        if (options is not { CheckResult: false } && RuleOf(operation) is not null && made.TryGetValue(out ShapeWithHistory<Shape>? built)
-            && BooleanVolumes.ToleranceGrowth(arguments, tools, built.Shape) is { } grown)
+        // The volumes' check and the closing of gaps run inside the Boolean's scope: watched too (decision 2990); so does the
+        // check of the tolerance's growth, which bounds the result's faces (A1b-K review 1, decision 42003)
+        Result<ShapeWithHistory<Shape>> made = InexactFits.Watched(() =>
         {
-            warnings.Add(grown);
-        }
+            Result<ShapeWithHistory<Shape>> solids = RunSolids(operation, arguments, tools, options, progress, cancellationToken);
+            // A checked Boolean says where its result's tolerance grew far past its inputs' (decision 2955)
+            if (options is not { CheckResult: false } && RuleOf(operation) is not null && solids.TryGetValue(out ShapeWithHistory<Shape>? built)
+                && BooleanVolumes.ToleranceGrowth(arguments, tools, built.Shape) is { } grown)
+            {
+                warnings.Add(grown);
+            }
+            return solids;
+        });
         return WithWarnings(made, warnings);
     }
 

@@ -38,7 +38,7 @@ public class BoxFallbackTests
         Assert.Equal(loose, optimal.Enclosure);
         Assert.False(optimal.Enclosure.IsInfinite);
         // The plain box gives the same, without a word, as every box read in the kernel does
-        Assert.Equal(optimal.Enclosure, face.Bounds(optimal: true));
+        Assert.Equal(optimal.Enclosure, face.Bounds(optimal: true).Value);
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public class BoxFallbackTests
         Diagnostic warning = optimal.Reason!;
         Assert.Equal(MeasurementDiagnostics.BoxFallback, warning.Code);
         Assert.Contains("may be larger than the shape", warning.Message, StringComparison.Ordinal);
-        Assert.Equal(face.Bounds(optimal: false), optimal.Enclosure);
+        Assert.Equal(face.Bounds(optimal: false).Value, optimal.Enclosure);
     }
 
     // A surface the loose box can only sample (a kind the bounds don't know), which can't be evaluated over a disc in the

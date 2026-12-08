@@ -56,7 +56,8 @@ public class ExpectedFailureGuardTests
         Assert.Contains(ExpectedFailureEscapes.Unwatched, Escapes.Value.EscapingFrom("Kerf.InexactFits::Report("));
         Assert.Contains(ExpectedFailureEscapes.PastEnd, Escapes.Value.EscapingFrom("Kerf.Topology.CurveMeasures::ParameterAtLength("));
         Assert.Contains(ExpectedFailureEscapes.BoxUnknown, Escapes.Value.EscapingFrom("Kerf.Geometry.ShapeBox::get_Box("));
-        Assert.Empty(Escapes.Value.EscapingFrom("Kerf.Measurement.MeasureOperations::IntegrateVolume(").Intersect(Expected));
+        // A throw of a local (throw undecided; after a loop of tries, review 1 of A1b-K)
+        Assert.Contains(ExpectedFailureEscapes.Undecided, Escapes.Value.EscapingFrom("Kerf.Engine.Booleans.Tools.AlgoTools::ComputeState(ref Kerf.Topology.Face"));        Assert.Empty(Escapes.Value.EscapingFrom("Kerf.Measurement.MeasureOperations::IntegrateVolume(").Intersect(Expected));
         Assert.Empty(Escapes.Value.EscapingFrom("Kerf.InexactFits::Watched(").Intersect(Expected));
         Assert.Empty(Escapes.Value.EscapingFrom("Kerf.Booleans.BooleanVolumes::Check(").Intersect(Expected));
     }

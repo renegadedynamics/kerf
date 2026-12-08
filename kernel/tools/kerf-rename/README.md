@@ -193,6 +193,22 @@ of the layer's own `Bounds()`, which doesn't compile: take it off); a catch of `
 `InvalidOperationException` round a measure, which `.Value` turns into a different exception (read the `Result` instead:
 `Shape.Booleans`' `Unconfirmed`); and `Try…` calls of the curves on faces, which it leaves for hand work.
 
+**Then run the analyzer.** The recipe sees only what doesn't compile, and a `Result` compiles wherever an object does:
+`Assert.IsType<BoundingBox>(v.Bounds())` fails at run time, and `Assert.Equal(Containment.In, s.Classify(p))` compares two
+`Result`s (the value made one), passing until either carries a warning. `resultscan/` is a Roslyn analyzer, a tool that
+no product project references, which lists each `Kerf.Result` boxed to `object` or an interface, made from a value for a
+generic method, interpolated, compared or formatted (`Equals`, `ToString`, an operator), used as an `Assert` or LINQ type
+argument, or discarded (A1b-K review 1):
+
+```sh
+kernel/tools/kerf-rename/resultscan/scan.sh Kerf.slnx resultscan.txt
+```
+
+It builds the solution once more with the analyzer added (warning `RSCAN1`, never an error) and writes one line a
+finding. Read each: most at the A1b-K commit were results already (a sketch's `Solve()` in an `Assert.Throws`, an export
+discarded in a size test); those on the converted members were `Assert.Equal` of a value and a result, now `.Value`, and
+the forms test's, which writes the result itself.
+
 ## The map
 
 A text file, one entry per line, sorted by kind and id, so a review is a diff. `#` starts a comment.

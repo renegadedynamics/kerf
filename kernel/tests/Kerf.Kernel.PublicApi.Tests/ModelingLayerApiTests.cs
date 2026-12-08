@@ -355,8 +355,8 @@ public class ModelingLayerApiTests
     public void Points_are_classified_on_faces_and_their_parameters_found()
     {
         Face face = SquareFace();
-        Assert.Equal(Containment.In, face.Classify(face.ParametersOf(new Point3D(5, 5, 0)).Parameters));
-        Assert.Equal(Containment.Out, face.Classify(face.ParametersOf(new Point3D(15, 5, 0)).Parameters));
+        Assert.Equal(Containment.In, face.Classify(face.ParametersOf(new Point3D(5, 5, 0)).Parameters).Value);
+        Assert.Equal(Containment.Out, face.Classify(face.ParametersOf(new Point3D(15, 5, 0)).Parameters).Value);
         (Point2D uv, double gap) = face.ParametersOf(new Point3D(3, 4, 1));
         Assert.Equal(1, gap, 9);
         Assert.True(face.ToSurface().Value.Evaluate(uv.X, uv.Y).DistanceTo(new Point3D(3, 4, 0)) < Tol);

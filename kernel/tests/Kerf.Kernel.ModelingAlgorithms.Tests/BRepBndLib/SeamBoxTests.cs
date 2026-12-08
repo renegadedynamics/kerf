@@ -185,7 +185,7 @@ public class SeamBoxTests(ITestOutputHelper output)
         var made = new Box();
         Kerf.Engine.Measurement.Bounds.AddOptimal(face, ref made, false, false, out int cuts);
         BoundingBox optimal = Bounding(made);
-        Assert.Equal(face.Bounds(optimal: true), optimal);
+        Assert.Equal(face.Bounds(optimal: true).Value, optimal);
         bool cut = cuts > 0;
         Box whole = new SurfaceBounds(offset).BoxOptimal(u.Minimum, u.Maximum, v.Minimum, v.Maximum, 0);
         output.WriteLine($"optimal {optimal.Minimum} .. {optimal.Maximum} (cut by AdjustFaceBox: {cut}); surface's {whole.CornerMin()} .. {whole.CornerMax()}; points {sampled.Minimum} .. {sampled.Maximum}");

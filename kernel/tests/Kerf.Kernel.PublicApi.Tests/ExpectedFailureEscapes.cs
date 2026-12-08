@@ -16,13 +16,16 @@ namespace Kerf.Tests;
 /// <para>
 /// <b>What it tracks.</b> The four exceptions that carry their diagnostic (<c>UnconfirmedMeasureException</c>,
 /// <c>UndecidedPointException</c>, <c>UnwatchedFitException</c>, <c>LengthPastEndException</c>) and <c>BoxUnknownException</c>,
-/// thrown where a <c>throw</c> follows their construction, or a call of a method that returns one.
+/// thrown where a <c>throw</c> follows their construction, a call of a method that returns one, or the load of a local of
+/// that type (<c>throw undecided;</c>).
 /// </para>
 /// <para>
 /// <b>How it reads catches.</b> A typed catch catches what derives from its type; a filter catches the types it tests
 /// (<c>isinst</c>), looking one level into a predicate it calls (<c>ExpectedFailures.Is</c>), and all four where it calls
-/// <c>IsKernelFailure</c>; a handler that rethrows catches nothing. A method that opens an <c>InexactFits</c> scope (<c>Watch</c>,
-/// <c>Watched</c>) can't throw <c>UnwatchedFitException</c> while it is open, so it catches that throughout.
+/// <c>IsKernelFailure</c>; a handler that rethrows catches nothing. Where a method opens an <c>InexactFits</c> scope
+/// (<c>Watch</c>), a fit can't throw <c>UnwatchedFitException</c> from the call to the scope's <c>Dispose</c>: that span
+/// catches it, and only that span, so code before the scope opens or after it ends is read as unwatched (review 1 of A1b-K).
+/// <c>Watched(lambda)</c> needs nothing of its own: its catch and scope are where it runs the lambda.
 /// </para>
 /// <para>
 /// <b>Delegates.</b> A lambda or local function made in a method counts as called there, and what escapes it is caught
@@ -30,7 +33,10 @@ namespace Kerf.Tests;
 /// as it is) to one that runs it inside one, to five levels.
 /// </para>
 /// <para>
-/// <b>Its limit.</b> A virtual or interface call reaches the method named only, not its overrides: following every override
+/// <b>Its limits.</b> A filter is read as catching every type it tests with <c>isinst</c>, so <c>when (e is not X)</c> reads as
+/// catching <c>X</c>, and a typed catch's filter as catching all its type whatever the condition. A lambda counts as caught where
+/// any method it is handed to that takes a delegate runs delegates inside a catch, not only the one it is given to. A virtual or
+/// interface call reaches the method named only, not its overrides: following every override
 /// reaches nearly everything through <c>Geometry3D.Copy</c> and the like, whose receivers can't be those types. Where a
 /// public member's expected failure could only come through an override, this doesn't see it; the runtime sweeps
 /// (<c>InexactFitScopeSweepTests</c>, <c>ExpectedFailureFormsTests</c>) cover what they call.
@@ -235,14 +241,39 @@ internal sealed class ExpectedFailureEscapes
             regions.Add(new Region(r.TryOffset, r.TryOffset + r.TryLength, catches, all, rethrows));
         }
 
-        bool watches = false;
+        // The locals' types, for a throw of a local (throw e; where e was made or caught before)
+        string[] locals = body.LocalSignature.IsNil ? []
+            : [.. md.GetStandaloneSignature(body.LocalSignature).DecodeLocalSignature(new Signatures(), null)];
+
+        // Where a scope opened with InexactFits.Watch is open: from the call to the scope's Dispose after it (the using's
+        // finally), or to the end. A fit reported there is the scope's, never thrown; before it opens or after it ends, it
+        // throws as anywhere. Watched(lambda) needs no region: its own catch and scope are where the lambda runs
+        var watched = new List<(int Start, int End)>();
         for (int i = 0; i < code.Count; i++)
         {
             Instruction x = code[i];
             if (x.Op is 0x28 or 0x6F or 0x73 or 0xFE06 or 0xFE07)
             {
                 List<int> targets = Resolve(m.Assembly, md, MetadataTokens.EntityHandle(x.Token), out string type, out string name);
-                watches |= type == "Kerf.InexactFits" && name is "Watch" or "Watched";
+                if (type == "Kerf.InexactFits" && name == "Watch")
+                {
+                    // the scope's Dispose: called on Scope, or through IDisposable constrained to it (a using of a struct)
+                    int end = 0;
+                    for (int j = i + 1; j < code.Count && end == 0; j++)
+                    {
+                        if (code[j].Op is 0x28 or 0x6F)
+                        {
+                            Resolve(m.Assembly, md, MetadataTokens.EntityHandle(code[j].Token), out string dt, out string dn);
+                            bool constrained = j > 0 && code[j - 1].Op == 0xFE16
+                                && TypeName(md, MetadataTokens.EntityHandle(code[j - 1].Token)) == "Kerf.InexactFits/Scope";
+                            if (dn == "Dispose" && (dt == "Kerf.InexactFits/Scope" || constrained))
+                            {
+                                end = code[j].Offset;
+                            }
+                        }
+                    }
+                    watched.Add((x.Offset, end > x.Offset ? end : int.MaxValue));
+                }
                 if (name == "Invoke" && targets.Count == 0)
                 {
                     _invokes[id].Add(x.Offset);
@@ -277,6 +308,15 @@ internal sealed class ExpectedFailureEscapes
                     }
                 }
             }
+            else if (x.Op == 0x7A && i > 0 && Local(code[i - 1]) is int local && local < locals.Length)
+            {
+                // throw of a local: of its declared type (the engine's throw undecided; after a loop, AlgoTools)
+                int k = Array.IndexOf(Kinds, locals[local].TrimEnd('?'));
+                if (k >= 0)
+                {
+                    _throws[id].Add((k, x.Offset));
+                }
+            }
             else if (x.Op == 0x7A && i > 0 && code[i - 1].Op is 0x73 or 0x28 or 0x6F)
             {
                 EntityHandle h = MetadataTokens.EntityHandle(code[i - 1].Token);
@@ -290,9 +330,9 @@ internal sealed class ExpectedFailureEscapes
             }
         }
 
-        if (watches)
+        foreach ((int start, int end) in watched)
         {
-            regions.Add(new Region(0, int.MaxValue, [Unwatched], false, false));
+            regions.Add(new Region(start, end, [Unwatched], false, false));
         }
         _regions[id] = [.. regions];
     }
@@ -582,6 +622,14 @@ internal sealed class ExpectedFailureEscapes
         return sizes;
     }
 
+    // The local an instruction loads: ldloc.0 to .3, ldloc.s, ldloc; null for any other
+    private static int? Local(Instruction x) => x.Op switch
+    {
+        >= 0x06 and <= 0x09 => x.Op - 0x06,
+        0x11 or 0xFE0C => x.Token,
+        _ => null,
+    };
+
     private static List<Instruction> Decode(byte[] il)
     {
         var code = new List<Instruction>();
@@ -603,10 +651,13 @@ internal sealed class ExpectedFailureEscapes
             }
             else
             {
-                if (size == 4)
+                token = size switch
                 {
-                    token = BitConverter.ToInt32(il, i);
-                }
+                    4 => BitConverter.ToInt32(il, i),
+                    2 => BitConverter.ToUInt16(il, i),
+                    1 => il[i],
+                    _ => 0,
+                };
                 i += size;
             }
             code.Add(new Instruction(start, op, token));

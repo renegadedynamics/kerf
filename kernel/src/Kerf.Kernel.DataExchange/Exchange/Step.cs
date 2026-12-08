@@ -230,6 +230,9 @@ public static class Step
         double millimetres = options.Unit.MillimetersPerUnit();
         var shapesUnit = Units.GetLengthUnitByFactorValue(millimetres);
         var unit = Units.GetLengthUnitByFactorValue((options.FileUnit ?? options.Unit).MillimetersPerUnit());
+        // An approximation the translation keeps past its tolerance is said (decision 2793): the tree's making too, which
+        // copies a part met twice and can make its curves on faces on the fly (A1b-K review 1, decision 42003)
+        using InexactFits.Scope fits = InexactFits.Watch();
         Tree tree = ExchangeTree.ToTree(model, mesh: null)
                                 .WithLengthUnit(new DocumentLengthUnit(Units.DumpLengthUnit(shapesUnit), millimetres / 1000.0));
         var document = ExchangeDocument.FromTree(tree);
@@ -252,8 +255,6 @@ public static class Step
             _ => throw new KernelArgumentOutOfRangeException(nameof(options), options.Schema, "An unknown STEP schema."),
         };
         bool done;
-        // An approximation the translation keeps past its tolerance is said (decision 2793)
-        using InexactFits.Scope fits = InexactFits.Watch();
         try
         {
             done = writer.Transfer(document, in parameters, ModelType.AsIs, null, new ProgressIndicator(cancellationToken, progress).Start());

@@ -21,6 +21,8 @@
   spheres were turned and whose volume couldn't be confirmed; an offset, thickening or hollow whose check met a face's
   centre or a point it couldn't have; `Fillet2D` and `Chamfer2D` an edge's length; `Measure`, `IsOnFace`, `Extrude`,
   `Sweep`, `Partition`, a mesh made a solid, and the STL, glTF, 3MF and OBJ writers and glTF's reader, a fit kept past its
-  tolerance (now a warning). `InexactFits.Watched` and the operations' boundaries catch all four.
+  tolerance (now a warning); so too the Booleans' check of their result's tolerance, `RetryWithSpheresTurned` and
+  `Step.Write`'s assembly tree, which ran outside their scopes. `InexactFits.Watched` and the operations' boundaries catch
+  all four.
 - `Diagnostic.IsKernelFailure`, `IsKernelArgumentError`, `FromException` and `IsKernelBug` stay public and hidden
   (`[EditorBrowsable(Never)]`) until Kerf.Modeling checks its own arguments; nothing in the kernel uses them.

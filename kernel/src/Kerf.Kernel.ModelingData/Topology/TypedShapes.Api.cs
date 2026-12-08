@@ -203,8 +203,11 @@ public partial struct Face
     /// <summary>The face's outer wire: its boundary, as opposed to the holes' wires; a null wire if it has none.</summary>
     /// <returns>The wire; an approximation kept past its tolerance on the way is the result's warning (decision 2797);
     /// before 0.11 such an approximation threw (decision 42001) (it was a property: decision 42002).</returns>
-    /// <exception cref="InvalidOperationException">The face is null.</exception>
-    public readonly Result<Wire> OuterWire() => ExpectedFailures.Run(ShapeChecks.NotNull(this), static face => BrepTools.OuterWire(face));
+    /// <exception cref="InvalidOperationException">The face is null (empty): "An empty Face has no outer wire."</exception>
+    public readonly Result<Wire> OuterWire() => IsDefault
+        // As Kerf.Modeling's extension of the name said it, which this method hides since 0.11 (A1b-K review 1)
+        ? throw new InvalidOperationException("An empty Face has no outer wire.")
+        : ExpectedFailures.Run(this, static face => BrepTools.OuterWire(face));
 
     /// <summary>The bounds of the face's parameters, from its boundary's curves on its surface.</summary>
     /// <returns>The bounds; an approximation kept past its tolerance on the way is the result's warning (decision 2797);

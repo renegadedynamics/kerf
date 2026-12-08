@@ -68,7 +68,7 @@ public class FaceParameterClassifierTests
                     {
                         Containment state = classifier.Classify(uv).Value;
                         Assert.Equal(Fresh(f, uv, tolerance), state);
-                        Assert.Equal(f.Classify(uv, tolerance), state);
+                        Assert.Equal(f.Classify(uv, tolerance).Value, state);
                         inside += state == Containment.In ? 1 : 0;
                         outside += state == Containment.Out ? 1 : 0;
                     }
