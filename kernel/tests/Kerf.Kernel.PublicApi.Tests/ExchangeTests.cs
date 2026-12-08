@@ -234,7 +234,9 @@ public class ExchangeTests
     /// <summary>
     /// Upstream OCCT's `573b4be651` (decision 2395): an oriented edge that refers to itself, or two that refer to each
     /// other, sent the reader round the chain until the stack overflowed, ending the process. The chain is followed in a
-    /// loop now and has no vertices where it comes back on itself.
+    /// loop now and has no vertices where it comes back on itself. The ring is no edge, so the strip's loop isn't whole
+    /// and the strip is left out, named (decision 8001), where it was made of the one edge left; nothing else is left, so
+    /// the read fails (decision 3001).
     /// </summary>
     [Theory]
     [InlineData("#50=ORIENTED_EDGE('',*,*,#50,.T.);", "#51=ORIENTED_EDGE('',*,*,#41,.F.);")]
@@ -246,10 +248,12 @@ public class ExchangeTests
 
         Result<ModelNode> read = Step.Read(new MemoryStream(Encoding.ASCII.GetBytes(step)));
 
-        // Before, the read never returned: the process ended with a stack overflow. What the ring leaves of the strip is
-        // the file's fault; the second ring's face is reported invalid
-        Assert.True(read.IsSuccess, read.Error?.Message);
-        Assert.True(read.Value.ToShape().AllFaces().Length <= 1);
+        // Before, the read never returned: the process ended with a stack overflow
+        Assert.False(read.IsSuccess);
+        Assert.Equal(ExchangeDiagnostics.NothingDone, read.Error!.Code);
+        Diagnostic skipped = Assert.Single(read.Diagnostics, d => !d.IsError);
+        Assert.Equal(ExchangeDiagnostics.EntitySkipped, skipped.Code);
+        Assert.Contains("#64, #60. The first (#64) says: A face whose loop couldn't be made is left out.", skipped.Message, StringComparison.Ordinal);
     }
 
     /// <summary>A strip of plane 0.001 wide and 1 long, its first vertex at the point <paramref name="firstVertexPoint"/>.</summary>

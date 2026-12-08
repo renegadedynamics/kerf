@@ -164,7 +164,9 @@ public static class Importers
         }
         var root = read.Value;
         var token = AsyncIo.Effective(cancellationToken);
-        ModelShape model = root.Shape is null && root.Children.IsEmpty ? new Assembly(TopoUtil.EmptyCompound()) : FromModel(root, token);
+        // A model read holds a face, an edge or a vertex: one that would hold none is the reader's failure (the kernel's
+        // decision 3001), so there is no empty model to make here
+        ModelShape model = FromModel(root, token);
         // The units the file declares, on the root, as the kernel's model has them (Swarf's request 49)
         model = model.WithFileUnits(root.FileUnits);
         // The reader's warnings come with the model: the entities it had to leave out (the kernel's decision 2308)

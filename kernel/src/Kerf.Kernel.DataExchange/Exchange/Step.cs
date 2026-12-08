@@ -293,7 +293,10 @@ public static class Step
     /// isn't in the file among them, those whose translation recorded a failure, and those the translation refused
     /// (<paramref name="refused"/>: a B-spline whose data can't be a spline's, decision 2956, and an element of a
     /// geometric set that made nothing, decision 2957). Where nothing is left of the model (<paramref name="empty"/>, the
-    /// read then failing, decision 3001), the warning says so (decision 2315). Null where there are none.
+    /// read then failing, decision 3001), the warning says so (decision 2315). The entities the translation refused are
+    /// listed first, in the order refused, then the others by number, and the reason names its entity ("The first (#n)
+    /// says"), so that a face left out is found by its number among many unresolved references (decision 8001). Null
+    /// where there are none.
     /// </summary>
     private static Diagnostic? SkippedEntities(CafReader reader, bool empty, EntityRefusals refused)
     {
@@ -302,14 +305,21 @@ public static class Step
             return null;
         }
 
-        var ids = new SortedSet<int>();
+        // The entities the translation refused, in the order refused, then the others by number (decision 8001: a face
+        // left out is named first, not lost among the unresolved references after the first eight)
+        var ids = new HashSet<int>();
+        var refusedIds = new List<int>();
+        var otherIds = new SortedSet<int>();
         string? reason = null;
+        string? reasonOf = null;
         void Note(Kerf.Engine.Foundation.Transient? entity, Kerf.Engine.Exchange.Framework.FrameworkCheck? check, string? why = null)
         {
-            if (entity is null || !ids.Add(model.IdentLabel(entity)))
+            int id = entity is null ? 0 : model.IdentLabel(entity);
+            if (entity is null || !ids.Add(id))
             {
                 return;
             }
+            (why is not null ? (ICollection<int>)refusedIds : otherIds).Add(id);
             if (reason is null && why is not null)
             {
                 reason = why;
@@ -317,6 +327,10 @@ public static class Step
             if (reason is null && check is { FailCount: > 0 })
             {
                 reason = check.CFail(1);
+            }
+            if (reason is not null)
+            {
+                reasonOf ??= FormattableString.Invariant($"#{id}");
             }
         }
 
@@ -356,7 +370,15 @@ public static class Step
         {
             if (file is null ? ids.Add(number) : external.Add((file, number)))
             {
-                reason ??= unread;
+                if (file is null)
+                {
+                    otherIds.Add(number);
+                }
+                if (reason is null)
+                {
+                    reason = unread;
+                    reasonOf = file is null ? FormattableString.Invariant($"#{number}") : FormattableString.Invariant($"#{number} of {file}");
+                }
             }
         }
         int count = ids.Count + external.Count;
@@ -365,11 +387,13 @@ public static class Step
             return null;
         }
 
-        IEnumerable<string> named = ids.Select(id => FormattableString.Invariant($"#{id}"))
+        IEnumerable<string> named = refusedIds.Concat(otherIds).Select(id => FormattableString.Invariant($"#{id}"))
             .Concat(external.Select(x => FormattableString.Invariant($"#{x.Number} of {x.File}")));
         string listed = string.Join(", ", named.Take(8));
         string more = count > 8 ? FormattableString.Invariant($" and {count - 8} more") : "";
-        string why = string.IsNullOrWhiteSpace(reason) ? "" : $" The first says: {reason.Trim()}.";
+        // The first refused entity's reason leads the list; otherwise the reason is the first failure's text, of an
+        // entity that needn't be the first listed, so it is said as that entity's (review 2)
+        string why = string.IsNullOrWhiteSpace(reason) ? "" : anyRefused ? $" The first ({reasonOf}) says: {reason.Trim()}." : $" {reasonOf} says: {reason.Trim()}.";
         string nothing = empty ? " Nothing else was read: the model is empty." : "";
         return Diagnostic.Warning(ExchangeDiagnostics.EntitySkipped,
             FormattableString.Invariant($"{count} entities of the STEP data couldn't be read, and what refers to them is missing from the model{(anyRefused ? " or, where it could be, was made without them" : "")}: {listed}{more}.") + why + nothing)
@@ -642,6 +666,26 @@ public static class Step
     /// The warning for faces the read's check found invalid after healing (decision 2314): how many, and the STEP
     /// identifiers of the faces they were read from, the first eight. Null where there are none.
     /// </summary>
+    /// <summary>
+    /// Kerf (decision 8001): the faces the healing left with no edge on a surface of infinite extent that couldn't be
+    /// traced to the file's entity, so were kept as their surface's whole extent rather than left out unnamed, said as
+    /// such (<c>exchange.invalid-face</c>). Null where there are none.
+    /// </summary>
+    private static Diagnostic? BoundlessFaces(CafReader reader)
+    {
+        if (reader.Reader().WS() is not { } session || session.TransferReader()?.TransientProcess() is not { } process
+            || process.BoundlessFaces.Count == 0)
+        {
+            return null;
+        }
+
+        int count = process.BoundlessFaces.Count;
+        return Diagnostic.Warning(ExchangeDiagnostics.InvalidFace, count == 1
+            ? "1 face of the STEP data had all its edges removed by the healing, leaving its surface's whole extent, which is infinite; it couldn't be traced to its entity in the data, so the model holds it as healed rather than leave it out unnamed."
+            : FormattableString.Invariant($"{count} faces of the STEP data had all their edges removed by the healing, leaving their surfaces' whole extent, which is infinite; they couldn't be traced to their entities in the data, so the model holds them as healed rather than leave them out unnamed."))
+            .WithValue("count", count);
+    }
+
     private static Diagnostic? InvalidFaces(CafReader reader)
     {
         if (reader.Reader().WS() is not { } session || session.TransferReader()?.TransientProcess() is not { } process
@@ -761,7 +805,7 @@ public static class Step
             List<(string Part, string? Unit, double Millimetres)> declared = reader.Reader().GeometryLengthUnits();
             ImmutableArray<string> units = [.. declared.Select(d => d.Unit).OfType<string>().Distinct(StringComparer.Ordinal)];
             ImmutableArray<Diagnostic> warnings =
-                [.. new[] { SkippedEntities(reader, empty, refused), ExternUnread(reader), ExternFormatsNamed(reader), InvalidFaces(reader), ShortPieces(reader), UnitMissingWarning(declared) }.Concat(UnitUnnamedWarnings(declared)).Append(UnitsMixedWarning(units))
+                [.. new[] { SkippedEntities(reader, empty, refused), ExternUnread(reader), ExternFormatsNamed(reader), InvalidFaces(reader), BoundlessFaces(reader), ShortPieces(reader), UnitMissingWarning(declared) }.Concat(UnitUnnamedWarnings(declared)).Append(UnitsMixedWarning(units))
                     .Append(global::Kerf.Engine.Foundation.EngineOperation.Inexact(fits.Recorded)).OfType<Diagnostic>()];
             if (empty)
             {
