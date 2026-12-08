@@ -29,9 +29,9 @@ public class CurveBoundedSurfaceTests
 
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Empty(read.Diagnostics);
-        Face face = Assert.Single(read.Value.ToShape().AllFaces());
+        Face face = Assert.Single(read.Value.ToShape().Value.AllFaces());
         Assert.True(face.Validate().IsValid);
-        Assert.Equal(area, face.IntegrateArea(new MassOptions { Tolerance = 1e-7 }), 3);
+        Assert.Equal(area, face.IntegrateArea(new MassOptions { Tolerance = 1e-7 }).Value, 3);
     }
 
     // The issue's patch_cw.stp, generated as its script makes it, on a sphere or a torus, its boundary either way round

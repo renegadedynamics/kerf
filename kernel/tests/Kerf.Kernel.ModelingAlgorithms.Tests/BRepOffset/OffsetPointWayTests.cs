@@ -28,7 +28,7 @@ public class OffsetPointWayTests
         var curve = new BezierCurve3D([.. poles.Select(p => new Point3D(p.R, 0, p.Z))], weights.Length == 0 ? default : weights);
         Wire wire = ShapeFactory.FromEdges([ShapeFactory.FromCurve(curve).Value, Line(10, 0, 0, 0), Line(0, 0, 0, 10)]).Value;
         Shape solid = ShapeFactory.FromWire(wire, planarOnly: true).Value.Revolve(Z).Value.Shape.AllSolids().Single();
-        return solid.IntegrateVolume() < 0 ? solid.Reversed() : solid;
+        return solid.IntegrateVolume().Value < 0 ? solid.Reversed() : solid;
     }
 
     private static Face Pointed(Shape shape) => shape.AllFaces().First(f => f.AllEdges().Any(e => e.IsDegenerate));
@@ -39,7 +39,7 @@ public class OffsetPointWayTests
     private static Shape Lofted(params Shape[] rings)
     {
         Shape solid = Sweeps.Loft([ShapeFactory.VertexAt(new Point3D(0, 0, 10)), .. rings], LoftOptions.Default with { MakeSolid = true }).Value.Shape.AllSolids().Single();
-        return solid.IntegrateVolume() < 0 ? solid.Reversed() : solid;
+        return solid.IntegrateVolume().Value < 0 ? solid.Reversed() : solid;
     }
 
     [Theory]
@@ -132,7 +132,7 @@ public class OffsetPointWayTests
         {
             Shape solid = Sweeps.Loft([ShapeFactory.VertexAt(apex), ShapeFactory.FromEdges([ShapeFactory.FromCurve(section).Value]).Value],
                                       LoftOptions.Default with { MakeSolid = true, Ruled = true }).Value.Shape.AllSolids().Single();
-            return solid.IntegrateVolume() < 0 ? solid.Reversed() : solid;
+            return solid.IntegrateVolume().Value < 0 ? solid.Reversed() : solid;
         }
         Face elliptic = Pointed(Ruled(new Point3D(0, 0, 20), new EllipseCurve3D(new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 10, 6)));
         Face oblique = Pointed(Ruled(new Point3D(3, 0, 20), new CircleCurve3D(new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 10)));

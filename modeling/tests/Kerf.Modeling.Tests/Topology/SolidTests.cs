@@ -71,7 +71,7 @@ public class SolidTests
         var b = a + 2 * offsetAmt;
         var v = h * (a * a + b * b + a * b) / 3;
         Check.AlmostEqual(v, taperSolid.Volume, 5);
-        var bbox = taperSolid.Bounds();
+        var bbox = taperSolid.Bounds().Value;
         var size = Math.Max(1, b) / 2;
         if (direction.Z > 0)
         {
@@ -95,7 +95,7 @@ public class SolidTests
         var recess = cross.Fillet2D(5.3 / 3, inner);
         var tapered = Solid.ExtrudeTaper(recess, new Vector3D(0, 0, -1.2), 20);
         Assert.True(tapered.IsValid);
-        Check.AlmostEqual(-1.2, tapered.Bounds().Minimum.Z, 5);
+        Check.AlmostEqual(-1.2, tapered.Bounds().Value.Minimum.Z, 5);
         var e = Assert.Throws<ModelingException>(() => Solid.ExtrudeTaper(recess, new Vector3D(0, 0, -3.27), 20));
         Assert.Equal(ModelingDiagnostics.TaperChangesShape, e.Error.Code);
         Assert.True(e.Error.TryGetValue(DiagnosticValue.Bound, out var bound));
@@ -189,7 +189,7 @@ public class SolidTests
             var profile = Face.Make(Wire.MakePolygon(outline));
             foreach (var direction in new Vector3D[] { new Vector3D(0, 0, 5), new Vector3D(0, 0, -5) })
             {
-                var box = Solid.ExtrudeTaper(profile, direction, 1).Bounds();
+                var box = Solid.ExtrudeTaper(profile, direction, 1).Bounds().Value;
                 Check.AlmostEqual(5, box.Maximum.Z - box.Minimum.Z, 5);
                 Check.AlmostEqual(direction.Z / 2, box.Center.Z, 5);
             }
@@ -222,7 +222,7 @@ public class SolidTests
         var tapered = Solid.ExtrudeTaper(ellipse, new Vector3D(0, 0, 5), 10);
         Assert.True(tapered.IsValid);
         Assert.True(tapered.Volume < ellipse.Area * 5);
-        Check.AlmostEqual(5, tapered.Bounds().Maximum.Z, 5);
+        Check.AlmostEqual(5, tapered.Bounds().Value.Maximum.Z, 5);
 
         var holed = ellipse.MakeHoles([Wire.MakeCircle(1)]);
         var taperedHoled = Solid.ExtrudeTaper(holed, new Vector3D(0, 0, 5), 10);
@@ -374,9 +374,9 @@ public class SolidTests
         var cyl = Solid.MakeCylinder(0.001, 10).Located(new Location(Plane.Isometric));
         var cyl2 = Solid.MakeCylinder(1, 10).Located(new Location(Plane.Isometric));
 
-        var rbb = Solid.FromBoundingBox(cyl.Bounds());
-        var obb = Solid.FromBoundingBox(cyl.OrientedBounds());
-        var obb2 = Solid.FromBoundingBox(cyl2.OrientedBounds());
+        var rbb = Solid.FromBoundingBox(cyl.Bounds().Value);
+        var obb = Solid.FromBoundingBox(cyl.OrientedBounds().Value);
+        var obb2 = Solid.FromBoundingBox(cyl2.OrientedBounds().Value);
 
         Check.AlmostEqual(Math.Pow(10, 3) * Math.Sqrt(3) / 9, rbb.Volume, 0);
         Assert.True(rbb.Volume > obb.Volume);

@@ -107,16 +107,21 @@ public sealed record ModelNode
     /// (<see cref="TriangleMesh.ToFace"/>), which every measure and operation reads as the mesh it is (decision 2809).
     /// Meshes were left out before, so a glTF read made a shape of nothing.
     /// </summary>
-    public Shape ToShape()
+    /// <returns>The shape; an approximation kept past its tolerance while placing the parts is the result's warning
+    /// (decision 2797). Before 0.11 such an approximation threw (decision 42001).</returns>
+    public Result<Shape> ToShape()
     {
         if (Shape is { } shape)
         {
             return shape;
         }
 
-        var shapes = new List<Shape>();
-        Collect(this, new Placement(), shapes);
-        return Compound.Create(shapes);
+        return ExpectedFailures.Run(this, static node =>
+        {
+            var shapes = new List<Shape>();
+            Collect(node, new Placement(), shapes);
+            return (Shape)Compound.Create(shapes);
+        });
     }
 
     /// <summary>
@@ -126,7 +131,12 @@ public sealed record ModelNode
     /// </summary>
     /// <returns>The scene, or the first part's meshing failure.</returns>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
-    public Result<Scene> ToScene(MeshOptions? meshOptions = null, Color? defaultColor = null, CancellationToken cancellationToken = default)
+    public Result<Scene> ToScene(MeshOptions? meshOptions = null, Color? defaultColor = null, CancellationToken cancellationToken = default) =>
+        // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+        // failure and a fit kept past its tolerance its warning, never a throw
+        InexactFits.Watched(() => ToSceneWatched(meshOptions, defaultColor, cancellationToken));
+
+    private Result<Scene> ToSceneWatched(MeshOptions? meshOptions = null, Color? defaultColor = null, CancellationToken cancellationToken = default)
     {
         var items = new List<SceneItem>();
         var warnings = new List<Diagnostic>();

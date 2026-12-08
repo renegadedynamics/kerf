@@ -92,7 +92,7 @@ public class ShellRefereeTests
         var h = Kerf.Modeling.Tests.Topology.TaperProfiles.Letters("h")[0];
         var part = Extrude([h], 1, new ModelExtrudeOptions { Taper = 1 }).Value;
         var up = h.NormalAt().Normalized();
-        var origin = h.OuterWire().Edges()[0].PositionAt(0);
+        var origin = h.OuterWire().Value.Edges()[0].PositionAt(0);
         var top = part.Faces().Where(f => f.GeomType == GeometryKind.Plane && Math.Abs((f.Center() - origin).Dot(up) - 1) < 1e-6).ToList();
         var shelled = Offset(part, -0.1, new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Arc });
         Assert.False(shelled.IsSuccess);

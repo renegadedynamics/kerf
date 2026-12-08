@@ -825,7 +825,7 @@ public static class Step
             cancellationToken.ThrowIfCancellationRequested();
             return Result<ModelNode>.Failure(ExchangeTree.BadData(e, "STEP"));
         }
-        catch (Exception e) when (Diagnostic.IsKernelBug(e))
+        catch (Exception e) when (Kerf.Engine.Foundation.FailureDiagnostics.IsBug(e))
         {
             // A fault of the reader's own, met on data that is likely damaged: said with the fault's code, never thrown
             // (Swarf's request 70, decision 2889)

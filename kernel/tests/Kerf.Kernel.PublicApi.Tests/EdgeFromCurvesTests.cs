@@ -66,7 +66,7 @@ public class EdgeFromCurvesTests
         var face = Face.FromSurface(cone, boundary: wire).Value;
         // A quarter of the cone's side, π·r·l / 4
         Assert.True(Kerf.Healing.HealingOperations.Validate(face).IsValid);
-        Assert.Equal(Math.PI * length / 4, Kerf.Measurement.MeasureOperations.IntegrateArea(face), 1e-9);
+        Assert.Equal(Math.PI * length / 4, Kerf.Measurement.MeasureOperations.IntegrateArea(face).Value, 1e-9);
     }
 
     [Fact]

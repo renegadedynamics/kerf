@@ -69,7 +69,7 @@ public static partial class Shape1DExtensions
         }
 
         /// <summary>The length.</summary>
-        public double Length => self.IsEmpty ? 0.0 : self.AsShape().IntegrateLength();
+        public double Length => self.IsEmpty ? 0.0 : self.AsShape().IntegrateLength().ValueOrFailure();
 
         /// <summary>
         /// The radius of the circle the edge lies on; for a wire, that of its first edge; null where the curve isn't a circle
@@ -571,7 +571,7 @@ internal sealed class ShapeCurve
     public double LengthBetween(double u1, double u2) => _edge?.LengthBetween(u1, u2) ?? _wire!.LengthBetween(u1, u2);
 
     public double ParameterAtLength(double length, double from) =>
-        _edge?.ParameterAtLength(length, from) ?? _wire!.ParameterAtLength(length, from);
+        _edge?.ParameterAtLength(length, from).ValueOrFailure() ?? _wire!.ParameterAtLength(length, from).ValueOrFailure();
 
     public System.Collections.Immutable.ImmutableArray<double> Discretize(double deflection) =>
         _edge?.Discretize(deflection) ?? _wire!.Discretize(deflection);

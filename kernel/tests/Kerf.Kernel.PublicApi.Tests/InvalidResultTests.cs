@@ -87,7 +87,7 @@ public class InvalidResultTests
 
         if (result.IsSuccess)
         {
-            Assert.Equal(29799.87, result.Value.Shape.IntegrateVolume(), 1);
+            Assert.Equal(29799.87, result.Value.Shape.IntegrateVolume().Value, 1);
         }
         else
         {
@@ -230,9 +230,9 @@ public class InvalidResultTests
         Solid torus = Solid.Torus(5, 1, new TorusOptions { MajorAngle = Math.PI / 2 }).Value.Shape;
         Solid sphere = Solid.Sphere(1, new Frame3D(new Point3D(5, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0))).Value.Shape;
         double sector = Math.PI * 5 * (Math.PI / 2), half = 2.0 / 3.0 * Math.PI;
-        Assert.Equal(sector + half, torus.Fuse(sphere).Value.Shape.IntegrateVolume(), 1e-6);
-        Assert.Equal(sector - half, torus.Cut(sphere).Value.Shape.IntegrateVolume(), 1e-6);
-        Assert.Equal(half, torus.Intersect(sphere).Value.Shape.IntegrateVolume(), 1e-6);
+        Assert.Equal(sector + half, torus.Fuse(sphere).Value.Shape.IntegrateVolume().Value, 1e-6);
+        Assert.Equal(sector - half, torus.Cut(sphere).Value.Shape.IntegrateVolume().Value, 1e-6);
+        Assert.Equal(half, torus.Intersect(sphere).Value.Shape.IntegrateVolume().Value, 1e-6);
     }
 
     [Theory]
@@ -262,7 +262,7 @@ public class InvalidResultTests
         Solid cylinder = Fixtures.Cylinder();
         Result<ShapeWithHistory<Shape>> result = cylinder.ApproximateBSplines();
         Assert.True(result.IsSuccess);
-        Assert.Equal(cylinder.IntegrateVolume(), result.Value.Shape.IntegrateVolume(), 1e-3 * cylinder.IntegrateVolume());
+        Assert.Equal(cylinder.IntegrateVolume().Value, result.Value.Shape.IntegrateVolume().Value, 1e-3 * cylinder.IntegrateVolume().Value);
         Assert.All(result.Value.Shape.AllEdges(), e => Assert.True(e.Tolerance < 0.02));
     }
 

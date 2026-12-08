@@ -250,7 +250,7 @@ public static class ShapeSelection
         Axis shapeAxis;
         if (shape.IsFace() && shape.TryAs(out Face face) && face.IsPlanarSurface())
         {
-            var (u0, _, v0, _) = face.UVBounds();
+            var (u0, _, v0, _) = face.ParameterRange();
             shapeAxis = new Axis(shape.Center(), face.NormalAtParameters(u0, v0));
         }
         else if (shape.IsEdge() && shape.TryAs(out Edge edge) && shape.GeomType == GeometryKind.Line)
@@ -274,7 +274,7 @@ public static class ShapeSelection
             case ShapeKind.Face when ((Face)shape).IsPlanarSurface():
             {
                 var face = (Face)shape;
-                var (u0, _, v0, _) = face.UVBounds();
+                var (u0, _, v0, _) = face.ParameterRange();
                 return planeAxis.IsParallel(new Axis(shape.Center(), face.NormalAtParameters(u0, v0)), tolerance);
             }
             case ShapeKind.Wire:

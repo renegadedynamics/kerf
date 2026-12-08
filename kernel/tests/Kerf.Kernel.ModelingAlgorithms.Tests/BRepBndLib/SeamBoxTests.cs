@@ -47,11 +47,11 @@ public class SeamBoxTests(ITestOutputHelper output)
     {
         BSplineSurface surface = Probe(seed);
         Face face = Face.FromSurface(surface, (new Interval(-0.5, 0.5), new Interval(0, 1))).Value;
-        var (u, v) = face.UVBounds;
+        var (u, v) = face.UVBounds().Value;
         BoundingBox points = FacePoints(surface, u, v, 2000, 2);
         foreach (bool optimal in new[] { false, true })
         {
-            BoundingBox box = face.Bounds(optimal);
+            BoundingBox box = face.Bounds(optimal).Value;
             output.WriteLine($"uv {u} {v}, optimal {optimal}: box {box.Minimum} .. {box.Maximum}; points {points.Minimum} .. {points.Maximum}");
             Assert.True(Short(box, points, 0) <= 0, $"box {box.Minimum} .. {box.Maximum} misses points {points.Minimum} .. {points.Maximum}");
         }
@@ -98,7 +98,7 @@ public class SeamBoxTests(ITestOutputHelper output)
         var surface = new BSplineSurface(new Grid<Point3D>(poles, count, 2), knots, [0, 1], [.. Enumerable.Repeat(2, 9)], [2, 2], 3, 1,
                                          uPeriodic: true, weights: new Grid<double>(weights, count, 2));
         Face face = Face.FromSurface(surface, (new Interval(origin + 1, origin + 3), new Interval(0, 1))).Value;
-        var (u, v) = face.UVBounds;
+        var (u, v) = face.UVBounds().Value;
         var points = new List<Point3D>();
         for (int i = 0; i <= 400; i++)
         {
@@ -110,10 +110,10 @@ public class SeamBoxTests(ITestOutputHelper output)
         BoundingBox sampled = BoundingBox.Of([.. points]);
         double size = sampled.Minimum.DistanceTo(sampled.Maximum);
 
-        BoundingBox loose = face.Bounds(optimal: false);
+        BoundingBox loose = face.Bounds(optimal: false).Value;
         Assert.True(Short(loose, sampled, 1e-10 * size) <= 0, $"the loose box {loose.Minimum} .. {loose.Maximum} misses {sampled.Minimum} .. {sampled.Maximum}");
 
-        OrientedBox oriented = face.OrientedBounds();
+        OrientedBox oriented = face.OrientedBounds().Value;
         Assert.False(oriented.IsEmpty);
         foreach (Point3D p in points)
         {
@@ -177,10 +177,10 @@ public class SeamBoxTests(ITestOutputHelper output)
                                        3, 1, uPeriodic: true, weights: new Grid<double>(weights, 8, 2));
         var offset = new OffsetSurface(ruled, 0.3);
         Face face = Face.FromSurface(offset, (new Interval(-0.6, 0.6), new Interval(0, 1))).Value;
-        var (u, v) = face.UVBounds;
+        var (u, v) = face.UVBounds().Value;
         BoundingBox sampled = FacePoints(offset, u, v, 1200, 40);
         double slack = 1e-10 * Math.Max(1, sampled.Minimum.DistanceTo(sampled.Maximum));
-        BoundingBox loose = face.Bounds(optimal: false);
+        BoundingBox loose = face.Bounds(optimal: false).Value;
         Assert.True(Short(loose, sampled, slack) <= 0, $"the loose box {loose.Minimum} .. {loose.Maximum} misses points {sampled.Minimum} .. {sampled.Maximum}");
         var made = new Box();
         Kerf.Engine.Measurement.Bounds.AddOptimal(face, ref made, false, false, out int cuts);
@@ -271,7 +271,7 @@ public class SeamBoxTests(ITestOutputHelper output)
             {
                 return;
             }
-            var (u, v) = face.UVBounds;
+            var (u, v) = face.UVBounds().Value;
             Box whole = new SurfaceBounds(surface).BoxOptimal(u.Minimum, u.Maximum, v.Minimum, v.Maximum, 0);
             if (Short(new BoundingBox(whole.CornerMin(), whole.CornerMax()), points, slack) > 0)
             {
@@ -428,9 +428,9 @@ public class SeamBoxTests(ITestOutputHelper output)
     private static void SweepFace(string name, Surface surface, Face face, Action<string, BoundingBox, BoundingBox> checkBox,
                                   Action<string, Face, Surface, BoundingBox> checkOptimal)
     {
-        var (fu, fv) = face.UVBounds;
+        var (fu, fv) = face.UVBounds().Value;
         BoundingBox points = FacePoints(surface, fu, fv, 120, 120);
-        checkBox($"{name}: face box", face.Bounds(optimal: false), points);
+        checkBox($"{name}: face box", face.Bounds(optimal: false).Value, points);
         checkOptimal($"{name}: face optimal box", face, surface, points);
     }
 
@@ -445,8 +445,8 @@ public class SeamBoxTests(ITestOutputHelper output)
             check($"{name}: curve box a period on", bounds.Box(a + curve.Period, b + curve.Period, 0), points);
         }
         Edge edge = Edge.FromCurve(curve, new Interval(a, b)).Value;
-        checkBox($"{name}: edge box", edge.Bounds(optimal: false), points);
-        checkBox($"{name}: edge optimal box", edge.Bounds(optimal: true), points);
+        checkBox($"{name}: edge box", edge.Bounds(optimal: false).Value, points);
+        checkBox($"{name}: edge optimal box", edge.Bounds(optimal: true).Value, points);
     }
 
     // A weight from 0.01 to 100, its logarithm even

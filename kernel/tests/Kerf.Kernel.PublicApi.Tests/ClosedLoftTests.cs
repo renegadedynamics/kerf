@@ -53,7 +53,7 @@ public class ClosedLoftTests
             Assert.NotEmpty(generated);
             Assert.All(generated, face => Assert.Equal(ShapeKind.Face, face.Type));
         }
-        double volume = made.IntegrateVolume();
+        double volume = made.IntegrateVolume().Value;
         Assert.True(volume > 0);
         Assert.Equal(13798.107, volume, 1e-2);
         Assert.Equal(volume, MeshVolume(made), volume * 3e-3);
@@ -67,7 +67,7 @@ public class ClosedLoftTests
 
         Assert.True(loft.IsSuccess, loft.Error?.Message);
         Assert.True(loft.Value.Shape.Validate().IsValid);
-        Assert.Equal(13798.107, loft.Value.Shape.IntegrateVolume(), 1e-2);
+        Assert.Equal(13798.107, loft.Value.Shape.IntegrateVolume().Value, 1e-2);
     }
 
     // The same sections ending on a copy of the first, not the first itself, aren't closed: the loft is open there, and it
@@ -109,6 +109,6 @@ public class ClosedLoftTests
 
         Assert.True(loft.IsSuccess, loft.Error?.Message);
         Assert.True(loft.Value.Shape.Validate().IsValid);
-        Assert.Equal(n * Math.Sin(2 * Math.PI / n) * (14 * 14 - 10 * 10) * 2, loft.Value.Shape.IntegrateVolume(), 1e-6);
+        Assert.Equal(n * Math.Sin(2 * Math.PI / n) * (14 * 14 - 10 * 10) * 2, loft.Value.Shape.IntegrateVolume().Value, 1e-6);
     }
 }

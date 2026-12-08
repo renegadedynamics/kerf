@@ -64,7 +64,7 @@ public class KeptClassifiersTests
         int inside = 0, on = 0;
         foreach (Point3D point in Points())
         {
-            Containment state = part.ClassifyPoint(point, 1e-7);
+            Containment state = part.ClassifyPoint(point, 1e-7).Value;
             Assert.Equal(Fresh(part, point), state);
             Assert.Equal(state == Containment.On, part.IsOnFace(point, 1e-7).Value);
             inside += state == Containment.In ? 1 : 0;
@@ -83,7 +83,7 @@ public class KeptClassifiersTests
         List<Point3D> points = Points();
         Containment[] expected = [.. points.Select(p => Fresh(part, p))];
         var states = new Containment[points.Count];
-        Parallel.For(0, points.Count, new ParallelOptions { MaxDegreeOfParallelism = 2 }, i => states[i] = part.ClassifyPoint(points[i], 1e-7));
+        Parallel.For(0, points.Count, new ParallelOptions { MaxDegreeOfParallelism = 2 }, i => states[i] = part.ClassifyPoint(points[i], 1e-7).Value);
         Assert.Equal(expected, states);
     }
 
@@ -92,19 +92,19 @@ public class KeptClassifiersTests
     {
         Shape part = Part();
         var point = new Point3D(3, 3, 3);
-        Assert.Equal(Containment.In, part.ClassifyPoint(point));
+        Assert.Equal(Containment.In, part.ClassifyPoint(point).Value);
         KeptClassifiers.s_made = 0;
         KeptClassifiers.s_lent = 0;
         using (WorkingOverlay.Begin(part))
         {
-            Assert.Equal(Containment.In, part.ClassifyPoint(point));
+            Assert.Equal(Containment.In, part.ClassifyPoint(point).Value);
         }
         Assert.Equal((1, 0), (KeptClassifiers.s_made, KeptClassifiers.s_lent));
 
         // Moved off the point: a classifier of its own, kept for the next point there
         Shape moved = Moved(part, 100, 0, 0);
-        Assert.Equal(Containment.Out, moved.ClassifyPoint(point));
-        Assert.Equal(Containment.In, moved.ClassifyPoint(new Point3D(103, 3, 3)));
+        Assert.Equal(Containment.Out, moved.ClassifyPoint(point).Value);
+        Assert.Equal(Containment.In, moved.ClassifyPoint(new Point3D(103, 3, 3)).Value);
         Assert.Equal((2, 1), (KeptClassifiers.s_made, KeptClassifiers.s_lent));
     }
 }

@@ -110,7 +110,7 @@ public class MeshingTests
             area += new Vector3D(nodes[t.A], nodes[t.B]).Cross(new Vector3D(nodes[t.A], nodes[t.C])).Magnitude / 2;
         }
 
-        Assert.Equal(face.IntegrateArea(), area, face.IntegrateArea() * 0.01);
+        Assert.Equal(face.IntegrateArea().Value, area, face.IntegrateArea().Value * 0.01);
         Assert.InRange(Deviation(mesh), 0, 0.1);
     }
 
@@ -151,7 +151,7 @@ public class MeshingTests
         foreach (Solid solid in new[] { Fixtures.Box(), Fixtures.Cylinder() })
         {
             ShapeMesh mesh = solid.Mesh(new MeshOptions { LinearDeflection = 0.01, AngularDeflection = 0.1 }).Value;
-            Assert.Equal(solid.IntegrateArea(), MeshArea(mesh), 1e-2 * solid.IntegrateArea());
+            Assert.Equal(solid.IntegrateArea().Value, MeshArea(mesh), 1e-2 * solid.IntegrateArea().Value);
         }
     }
 

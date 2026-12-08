@@ -100,7 +100,7 @@ public class CancellationTests
         Shape plate = Plate(12);
         Edge[] edges = [.. plate.AllEdges()];
         var clock = Stopwatch.StartNew();
-        double whole = plate.Fillet(edges, 0.1).Value.Shape.IntegrateVolume();
+        double whole = plate.Fillet(edges, 0.1).Value.Shape.IntegrateVolume().Value;
         TimeSpan delay = clock.Elapsed / 4;
 
         bool stopped = false;
@@ -121,7 +121,7 @@ public class CancellationTests
                 {
                     done = plate.Fillet(edges, 0.1, cancellationToken: source.Token);
                 }
-                Assert.Equal(whole, done.Value.Shape.IntegrateVolume());
+                Assert.Equal(whole, done.Value.Shape.IntegrateVolume().Value);
             }
             catch (OperationCanceledException)
             {
@@ -130,7 +130,7 @@ public class CancellationTests
         }
 
         Assert.True(stopped, "no cancel fell while the fillet ran");
-        Assert.Equal(whole, plate.Fillet(edges, 0.1).Value.Shape.IntegrateVolume());
+        Assert.Equal(whole, plate.Fillet(edges, 0.1).Value.Shape.IntegrateVolume().Value);
     }
 
     [Fact]

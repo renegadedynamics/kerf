@@ -35,13 +35,13 @@ public class ShapeTests
     [Fact]
     public void Mirror()
     {
-        var boxBb = Solid.MakeBox(1, 1, 1).Mirrored(Plane.XZ).Bounds();
+        var boxBb = Solid.MakeBox(1, 1, 1).Mirrored(Plane.XZ).Bounds().Value;
         Check.AlmostEqual(0, boxBb.Minimum.X, 5);
         Check.AlmostEqual(1, boxBb.Maximum.X, 5);
         Check.AlmostEqual(-1, boxBb.Minimum.Y, 5);
         Check.AlmostEqual(0, boxBb.Maximum.Y, 5);
 
-        boxBb = Solid.MakeBox(1, 1, 1).Mirrored().Bounds();
+        boxBb = Solid.MakeBox(1, 1, 1).Mirrored().Bounds().Value;
         Check.AlmostEqual(-1, boxBb.Minimum.Z, 5);
         Check.AlmostEqual(0, boxBb.Maximum.Z, 5);
     }
@@ -277,7 +277,7 @@ public class ShapeTests
     [Fact]
     public void LocateBb()
     {
-        var boundingBox = Solid.MakeCone(1, 2, 1).Bounds();
+        var boundingBox = Solid.MakeCone(1, 2, 1).Bounds().Value;
         var relocatedBoundingBox = Plane.XZ.FromLocalCoordinates(boundingBox);
         Check.AlmostEqual(-2, relocatedBoundingBox.Minimum.X, 5);
         Check.AlmostEqual(2, relocatedBoundingBox.Maximum.X, 5);
@@ -298,7 +298,7 @@ public class ShapeTests
         Check.AlmostEqual(1, extracted.Located(new Translation(1, 0, 0)).X, 5);
 
         var box = Solid.MakeBox(1, 1, 1).Moved(new Translation(-2.5, 0, 0));
-        Check.AlmostEqual(1, box.Located(new Translation(1, 0, 0)).Bounds().Minimum.X, 5);
+        Check.AlmostEqual(1, box.Located(new Translation(1, 0, 0)).Bounds().Value.Minimum.X, 5);
     }
 
     [Fact]
@@ -743,8 +743,8 @@ public class TransformShapeTests
 
         Check.Is<Solid>(rotated);
         Check.AlmostEqual(box.Volume, rotated.Volume, 6);
-        Check.AlmostEqual(2, rotated.Bounds().Size.X, 6);
-        Check.AlmostEqual(1, rotated.Bounds().Size.Y, 6);
+        Check.AlmostEqual(2, rotated.Bounds().Value.Size.X, 6);
+        Check.AlmostEqual(1, rotated.Bounds().Value.Size.Y, 6);
     }
 
     [Fact]
@@ -755,7 +755,7 @@ public class TransformShapeTests
         var rotated = box.TransformShape(matrix);
 
         Check.NotSame(box, rotated);
-        Check.AlmostEqual(1, box.Bounds().Size.X, 6);
+        Check.AlmostEqual(1, box.Bounds().Value.Size.X, 6);
     }
 }
 

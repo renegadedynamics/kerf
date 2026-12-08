@@ -10,7 +10,7 @@ internal static partial class TopoUtil
     /// <summary>The point of a face at normalised (u, v), each from 0 to 1 across the face's own parameter range.</summary>
     internal static Point3D FacePosition(Face face, double u, double v)
     {
-        var (us, vs) = face.UVBounds;
+        var (us, vs) = face.UVBounds().ValueOrFailure();
         face.TryGetSurface(out var surface);
         var p = surface!.Evaluate(us.Minimum + u * (us.Maximum - us.Minimum), vs.Minimum + v * (vs.Maximum - vs.Minimum));
         return p;
@@ -22,12 +22,12 @@ internal static partial class TopoUtil
     /// </summary>
     internal static Vector3D FaceNormal(Face face, double u = 0.5, double v = 0.5)
     {
-        var (us, vs) = face.UVBounds;
+        var (us, vs) = face.UVBounds().ValueOrFailure();
         return FaceNormalVector(face, us.Minimum + u * (us.Maximum - us.Minimum), vs.Minimum + v * (vs.Maximum - vs.Minimum)).Normalized();
     }
 
     /// <summary>The centre of mass of a face's area.</summary>
-    internal static Point3D FaceCenter(Face face) => Measuring("centre", () => face.CenterOfArea(MeasuredMoments));
+    internal static Point3D FaceCenter(Face face) => Measuring("centre", () => face.CenterOfArea(MeasuredMoments).ValueOrFailure());
 
     // How much further apart than the clean's own 1e-7 and 1e-12 two neighbours must be for this to be sure of them
     private const double SurelyAtAnAngle = 1e-6, SurelyApart = 1e-5;

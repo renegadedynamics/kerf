@@ -105,7 +105,7 @@ internal sealed partial class TaperOutline
         var trims = new List<List<(Curve2D Curve, double T0, double T1)>>();
         foreach (var face in loft.Faces())
         {
-            var surface = face.ToSurface();
+            var surface = face.ToSurface().ValueOrFailure();
             var (u, v) = surface.Bounds;
             double Z(double a, double b) => Dot(surface.Evaluate(a, b) - o, az);
             var (um, vm) = ((u.Minimum + u.Maximum) / 2, (v.Minimum + v.Maximum) / 2);
@@ -118,7 +118,7 @@ internal sealed partial class TaperOutline
             var climbing = new List<(Curve2D, double, double)>();
             if (trimmed)
                 foreach (var edge in face.Edges())
-                    if (edge.TryGetCurveOnFace(face, out var pcurve, out var range) && pcurve is not null)
+                    if (edge.CurveOnFace(face).ValueOrFailure() is var (pcurve, range))
                     {
                         var (p0, p1) = (pcurve.Evaluate(range.Minimum), pcurve.Evaluate(range.Maximum));
                         var (h0, h1) = heightIsV ? (p0.Y, p1.Y) : (p0.X, p1.X);

@@ -142,7 +142,7 @@ internal static class TaperHollow
         var walls = faces.Where(f => !f.IsSame(near) && !f.IsSame(far)).ToList();
         // The slope of the side on each of the profile's wires, by the side its first edge makes: positive where it leans
         // away from its wire's region going up (an outer wire narrowing, a hole widening)
-        var wires = new List<Wire> { near.OuterWire() };
+        var wires = new List<Wire> { near.OuterWire().ValueOrFailure() };
         wires.AddRange(near.InnerWires());
         var slopes = new List<double>();
         foreach (var wire in wires)
@@ -245,13 +245,13 @@ internal static class TaperHollow
     private static List<Point3D> Points(Face face)
     {
         var points = new List<Point3D>();
-        var (uMin, uMax, vMin, vMax) = face.UVBounds();
+        var (uMin, uMax, vMin, vMax) = face.ParameterRange();
         for (int a = 0; a < 5; a++)
             for (int b = 0; b < 5; b++)
             {
                 // Classified by its parameters, which never leaves a point undecided as a point's classification can
                 var (u, v) = (uMin + (uMax - uMin) * (a + 0.5) / 5, vMin + (vMax - vMin) * (b + 0.5) / 5);
-                if (MeasureOperations.Classify(face, new Point2D(u, v)) == Containment.In)
+                if (MeasureOperations.Classify(face, new Point2D(u, v)).ValueOrFailure() == Containment.In)
                     points.Add(face.PositionAt((a + 0.5) / 5, (b + 0.5) / 5));
             }
         points.AddRange(face.Edges().Select(e => e.PositionAt(0.5)));
@@ -502,12 +502,12 @@ internal static class TaperHollow
     {
         var plane = new Plane(taper.Profile);
         var up = plane.ZDirection;
-        var wires = new List<Wire> { taper.Profile.OuterWire() };
+        var wires = new List<Wire> { taper.Profile.OuterWire().ValueOrFailure() };
         wires.AddRange(taper.Profile.InnerWires());
         var found = new List<Concave>();
         for (int w = 0; w < wires.Count; w++)
         {
-            var edges = wires[w].OrderedEdges().ToList();
+            var edges = wires[w].OrderedEdges().ValueOrFailure().ToList();
             var travel = Travel(edges);
             // The wire's own turning about the profile's normal, by the shoelace of its points as it runs
             double twice = 0;

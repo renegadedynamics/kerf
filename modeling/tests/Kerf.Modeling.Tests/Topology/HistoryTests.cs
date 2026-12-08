@@ -351,7 +351,7 @@ public class ShapeHistoryTests
     {
         using var log = HistoryLog.Open();
         var history = new ModelHistory();
-        var wire = _top.OuterWire();
+        var wire = _top.OuterWire().Value;
         Assert.Empty(history.Modified(wire));
         Assert.Empty(history.Generated(wire));
         Assert.False(history.IsRemoved(wire));

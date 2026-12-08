@@ -168,7 +168,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
 
     private static string? Wrong(Face made)
     {
-        double shortest = made.AllEdges().Min(static e => e.IntegrateLength());
+        double shortest = made.AllEdges().Min(static e => e.IntegrateLength().Value);
         return shortest < Tolerance ? string.Create(CultureInfo.InvariantCulture, $"an edge {shortest:G3} long")
             : made.Validate().IsValid ? null : "invalid";
     }
@@ -209,7 +209,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
                         {
                             // Well short, the check that the true gap is what's left: the arc's remaining piece
                             double piece = made.Value.Shape.AllEdges().Where(e => e.ToCurve().TryGetCircle(out Circle3D circle) && Math.Abs(circle.Radius - c.Radius) < 1e-9)
-                                                                       .Sum(e => e.IntegrateLength());
+                                                                       .Sum(e => e.IntegrateLength().Value);
                             if (Math.Abs(piece - left) > 1e-7)
                             {
                                 wrong.Add(string.Create(CultureInfo.InvariantCulture, $"{at}: the arc's piece left is {piece:G9}, not {left:G9}"));

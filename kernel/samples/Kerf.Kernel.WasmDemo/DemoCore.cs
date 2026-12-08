@@ -39,7 +39,7 @@ public static class DemoCore
         Shape aShape = Brep.Read(new MemoryStream(theBrep)).Value;
         long t1 = Stopwatch.GetTimestamp();
 
-        BoundingBox aBox = aShape.Bounds(optimal: false);
+        BoundingBox aBox = aShape.Bounds(optimal: false).Value;
         double aDiagonal = aBox.IsEmpty ? 0.0 : aBox.Size.Magnitude;
         aResult.Deflection = aDiagonal > 1e-6 ? aDiagonal * thePercent / 100 : 1e-3;
 

@@ -43,7 +43,7 @@ public class BooleanVolumesTapeTests(ITestOutputHelper output)
 
     private static (double, double, double) About(Shape shape, bool taped)
     {
-        BoundingBox box = shape.Bounds();
+        BoundingBox box = shape.Bounds().Value;
         if (taped)
         {
             return BooleanVolumes.VolumesAbout(shape, box.Minimum, box.Maximum);

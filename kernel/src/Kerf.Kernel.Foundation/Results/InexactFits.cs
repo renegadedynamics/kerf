@@ -122,12 +122,24 @@ internal static class InexactFits
 
     /// <summary>
     /// Runs <paramref name="operation"/> inside a scope, its result given the warning for what was reported in it
-    /// (<see cref="Recorder.Warning"/>): what every public operation's boundary wraps its work in (decision 2797).
+    /// (<see cref="Recorder.Warning"/>): what every public operation's boundary wraps its work in (decision 2797). An
+    /// expected failure that escapes the work (<see cref="ExpectedFailures.Is"/>: a measure it needed that couldn't be
+    /// confirmed, say) is its result's error, as at every public boundary (decision 42003): a member that returns a result
+    /// never throws one.
     /// </summary>
     public static Result<T> Watched<T>(Func<Result<T>> operation)
     {
         using Scope scope = Watch();
-        Result<T> result = operation();
+        Result<T> result;
+        try
+        {
+            result = operation();
+        }
+        catch (Exception e) when (ExpectedFailures.Is(e))
+        {
+            result = Result<T>.Failure(ExpectedFailures.DiagnosticOf(e));
+        }
+
         return scope.Recorded.Warning() is { } warning ? result.WithWarning(warning) : result;
     }
 

@@ -144,7 +144,7 @@ public class ShortPieceTests
             var narrow = Face.FromSurface(cylinder, (new Interval(0, 2e-9), new Interval(0, 1)));
             Assert.True(narrow.IsSuccess, narrow.Error?.Message);
             // The narrow strip, r × 2e-9 by 1, not the whole cylinder
-            Assert.Equal(r * 2e-9, Kerf.Measurement.MeasureOperations.IntegrateArea(narrow.Value), r * 2e-9 * 1e-6);
+            Assert.Equal(r * 2e-9, Kerf.Measurement.MeasureOperations.IntegrateArea(narrow.Value).Value, r * 2e-9 * 1e-6);
         }
     }
     // Round 2. A whole turn a little over, by rounding, is the whole circle: the span asked for is judged before it is
@@ -175,7 +175,7 @@ public class ShortPieceTests
         {
             var face = Face.FromSurface(cylinder, (new Interval(a, b), new Interval(0, 1)));
             Assert.True(face.IsSuccess, face.Error?.Message);
-            Assert.Equal(2 * Math.PI, Kerf.Measurement.MeasureOperations.IntegrateArea(face.Value), 1e-6);
+            Assert.Equal(2 * Math.PI, Kerf.Measurement.MeasureOperations.IntegrateArea(face.Value).Value, 1e-6);
         }
     }
 
@@ -189,7 +189,7 @@ public class ShortPieceTests
         {
             var edge = Edge.FromCurve(new TrimmedCurve3D(circle, a, a + 2 * Math.PI));
             Assert.True(edge.IsSuccess, $"from {a}: {edge.Error?.Message}");
-            Assert.Equal(4 * Math.PI, Kerf.Measurement.MeasureOperations.IntegrateLength(edge.Value), 1e-6);
+            Assert.Equal(4 * Math.PI, Kerf.Measurement.MeasureOperations.IntegrateLength(edge.Value).Value, 1e-6);
             Assert.True(Edge.FromCurve(circle, new Interval(a, a + 2 * Math.PI)).IsSuccess, $"from {a}");
         }
     }

@@ -135,7 +135,7 @@ public static partial class Operations
         if (combined.Count != 1)
             throw Failures.Expected(ModelingDiagnostics.NoSolution, "The full round's arc and the cut-back edges don't join into one closed wire.", shapes: middle);
         var newWire = combined[0];
-        bool outer = own.IsSame(face.OuterWire());
+        bool outer = own.IsSame(face.OuterWire().ValueOrFailure());
         var holes = face.InnerWires().Where(w => !w.IsSame(own)).ToList();
 
         // A hole the round (or the hollow) takes in would be cut away with it: refused, as the round can't keep it. Rounding
@@ -147,7 +147,7 @@ public static partial class Operations
                 throw Failures.Expected(ModelingDiagnostics.NoSolution,
                     $"The full round would cut away a hole of the face: the hole lies in the part {(invert ? "the hollow scoops out" : "the round cuts off")}.",
                     shapes: hole);
-        var pending = outer ? Face.Make(newWire, holes) : Face.Make(face.OuterWire(), [.. holes, newWire]);
+        var pending = outer ? Face.Make(newWire, holes) : Face.Make(face.OuterWire().ValueOrFailure(), [.. holes, newWire]);
 
         // Flip the face to match the original
         if (!face.NormalAt().IsNear(pending.NormalAt()))
@@ -466,7 +466,7 @@ public static partial class Operations
             if (own.Contains(edge))
                 continue;
             // A copy of one of the face's edges, else lying along its boundary (along part of an edge, or across several)
-            if (!boundary.Any(b => Coincident(b, edge)) && !EdgeLiesOn(edge, face.OuterWire))
+            if (!boundary.Any(b => Coincident(b, edge)) && !EdgeLiesOn(edge, face.OuterWire().ValueOrFailure()))
                 leftOut.Add(edge);
         }
         return leftOut;

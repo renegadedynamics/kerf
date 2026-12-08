@@ -642,7 +642,7 @@ internal static class OffsetLimits
     /// </summary>
     internal static (Face Face, Point3D Point)? ApexPassed(Shape input, Shape result, double reach)
     {
-        BoundingBox inputBox = input.Bounds(optimal: false), resultBox = result.Bounds(optimal: false);
+        BoundingBox inputBox = input.BoundsOrThrow(optimal: false), resultBox = result.BoundsOrThrow(optimal: false);
         // How far past, along each axis, either side
         Vector3D past = new(Math.Max(0, Math.Max(resultBox.Maximum.X - inputBox.Maximum.X, inputBox.Minimum.X - resultBox.Minimum.X) - reach),
                             Math.Max(0, Math.Max(resultBox.Maximum.Y - inputBox.Maximum.Y, inputBox.Minimum.Y - resultBox.Minimum.Y) - reach),
@@ -724,7 +724,7 @@ internal static class OffsetLimits
             Plane3D plane = surface.Plane();
             Direction3D normal = plane.CoordinateSystem.XDirection.Cross(plane.CoordinateSystem.YDirection);
             Direction3D outward = face.Orientation == Orientation.Reversed ? normal.Reversed() : normal;
-            planes.Add((face, face.CenterOfArea(), outward, openings.Any(o => o.IsSame(face)),
+            planes.Add((face, face.CenterOfAreaOrThrow(), outward, openings.Any(o => o.IsSame(face)),
                         Math.Max(Tolerances.Linear, Tool.Tolerance(face))));
         }
 
@@ -856,14 +856,14 @@ internal static class OffsetLimits
         foreach (Edge edge in input.AllEdges())
         {
             bool straight = !edge.IsDegenerate && new EdgeCurveAdaptor(edge).GetType() == CurveKind.Line;
-            if (straight ? !edge.AllVertices().All(v => Within(v.Point)) : !BoxWithin(edge.Bounds(optimal: true)))
+            if (straight ? !edge.AllVertices().All(v => Within(v.Point)) : !BoxWithin(edge.BoundsOrThrow(optimal: true)))
             {
                 return false;
             }
         }
         foreach (Face face in input.AllFaces())
         {
-            if (new FaceSurfaceAdaptor(face).GetType() != SurfaceKind.Plane && !BoxWithin(face.Bounds(optimal: true)))
+            if (new FaceSurfaceAdaptor(face).GetType() != SurfaceKind.Plane && !BoxWithin(face.BoundsOrThrow(optimal: true)))
             {
                 return false;
             }

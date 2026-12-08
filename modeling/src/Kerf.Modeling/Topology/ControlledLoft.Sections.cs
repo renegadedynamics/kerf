@@ -278,12 +278,12 @@ internal static partial class ControlledLoft
         {
             if (face.InnerWires().Count > 0)
                 throw new ArgumentException($"Section {index} is a face with holes, which a controlled loft can't take yet: give its outer wire.", "sections");
-            wire = face.OuterWire();
+            wire = face.OuterWire().ValueOrFailure();
         }
         else if (!given.TryAs(out wire))
             throw new ArgumentException($"Section {index} is a {given.Type}, where a controlled loft takes wires and faces.", "sections");
 
-        var edges = wire.OrderedEdges().Where(e => !e.IsDegenerate).ToList();
+        var edges = wire.OrderedEdges().ValueOrFailure().Where(e => !e.IsDegenerate).ToList();
         if (edges.Count == 0)
             throw Failures.Expected(ModelingDiagnostics.LoopNotClosed, $"Section {index + 1} has no edges, so there is nothing to loft through.", shapes: [given]);
         var pieces = new List<Piece>();

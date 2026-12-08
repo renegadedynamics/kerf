@@ -60,10 +60,10 @@ public class FilletPinchTests
         Assert.Empty(EdgeCrossings.All(notched, shape));
         Assert.Equal(10, shape.AllFaces().Length);
         Assert.Contains(shape.AllVertices(), v => Math.Abs(v.Point.X) < 0.01 && Math.Abs(v.Point.Y + 20) < 1e-5 && Math.Abs(v.Point.Z - 50) < 1e-5);
-        Assert.Equal(NotchedAt30(), shape.IntegrateVolume(Precise), 0.01);
+        Assert.Equal(NotchedAt30(), shape.IntegrateVolume(Precise).Value, 0.01);
 
         // OCCT's figure for the case (checkprops -s 43339.8)
-        Assert.Equal(43339.8, shape.IntegrateArea(Precise), 0.05);
+        Assert.Equal(43339.8, shape.IntegrateArea(Precise).Value, 0.05);
 
         // Its history gives the edge both faces of the fillet
         Assert.Equal(2, made.History.Generated(FrontTop(notched)).Count(s => s.Type == ShapeKind.Face));
@@ -101,7 +101,7 @@ public class FilletPinchTests
         // ChFi3d splits the fillet where the faces are tangent at some radii and not at others (30 to 70 here), leaving one face
         // whose edges touch; either way the fillet has no width there, and now each is built with a vertex there
         (Shape shape, Edge rim) = ConeOnPrism(125);
-        double before = shape.IntegrateVolume(Precise);
+        double before = shape.IntegrateVolume(Precise).Value;
         var added = new List<double>();
         foreach (double radius in (double[])[20, 40, 60, 75, 80, 100])
         {
@@ -109,7 +109,7 @@ public class FilletPinchTests
             Assert.True(made.Validate().IsValid);
             Assert.Empty(EdgeCrossings.All(shape, made));
             Assert.Contains(made.AllVertices(), v => Math.Abs(v.Point.X) < 0.1 && Math.Abs(v.Point.Y + 125) < 1e-3 && Math.Abs(v.Point.Z - 250) < 1e-3);
-            added.Add((made.IntegrateVolume(Precise) - before) / (radius * radius));
+            added.Add((made.IntegrateVolume(Precise).Value - before) / (radius * radius));
         }
 
         // What it adds, over the radius squared, changes smoothly with the radius, through the radii where ChFi3d split the face

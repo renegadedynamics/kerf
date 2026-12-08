@@ -307,7 +307,7 @@ public static partial class Operations
             else
                 foreach (var face in s.Faces())
                 {
-                    loftSections.Add(face.OuterWire());
+                    loftSections.Add(face.OuterWire().ValueOrFailure());
                     faces.Add(face);
                     sectionOf.Add(i + 1);
                 }

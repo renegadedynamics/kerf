@@ -656,7 +656,7 @@ public static partial class Operations
             // An outer wire offset inwards may close up (the face goes) or split at a waist (a face for each piece); a hole
             // may close up (it goes) or split (each piece is cut away). Any other failure is the offset's (unit 12S: it was
             // taken for a hole closing up, and the hole silently left out)
-            var outerWires = OffsetLoop(face.OuterWire(), amount, kind, minEdgeLength);
+            var outerWires = OffsetLoop(face.OuterWire().ValueOrFailure(), amount, kind, minEdgeLength);
             var innerWires = face.InnerWires().SelectMany(w => OffsetLoop(w, -amount, kind, minEdgeLength)).ToList();
             int before = newFaces.Count;
             foreach (var outerWire in outerWires)
@@ -1091,7 +1091,7 @@ public static partial class Operations
         {
             3 => shape.Volume,
             2 => shape.Area,
-            _ => Kerf.Measurement.MeasureOperations.IntegrateLength(shape.AsShape()),
+            _ => Kerf.Measurement.MeasureOperations.IntegrateLength(shape.AsShape()).ValueOrFailure(),
         };
         double whole = Measure(piece), sum = pieces.Sum(Measure);
         if (!(Math.Abs(sum - whole) <= 1e-5 * Math.Abs(whole)))
@@ -1246,7 +1246,7 @@ public static partial class Operations
                 ? binormal.AsShape().IsEdge() ? (Edge)binormal.AsShape() : (Wire)binormal.AsShape()
                 : normal is { } n ? n : null;
             if (multisection)
-                newSolids.Add(Solid.SweepMulti(faceList.Select(f => f.OuterWire()), pathWire, true, isFrenet, binormalMode));
+                newSolids.Add(Solid.SweepMulti(faceList.Select(f => f.OuterWire().ValueOrFailure()), pathWire, true, isFrenet, binormalMode));
             else
                 newSolids.AddRange(faceList.Select(face => Solid.Sweep(face, pathWire, makeSolid: true, isFrenet: isFrenet,
                                                                        guide: binormalMode, transition: transition)));

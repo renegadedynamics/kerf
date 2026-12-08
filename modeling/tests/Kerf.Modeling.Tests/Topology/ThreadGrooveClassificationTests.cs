@@ -42,7 +42,7 @@ public class ThreadGrooveClassificationTests(ThreadPairs pairs) : IClassFixture<
         {
             var point = new Point3D(0, 2.59, z);
             Assert.Equal(0.01, plate.DistanceTo(point), 9);
-            Assert.Equal(Containment.Out, plate.Shape.AsShape().ClassifyPoint(point));
+            Assert.Equal(Containment.Out, plate.Shape.AsShape().ClassifyPoint(point).Value);
             Assert.False(plate.IsInside(point));
         }
     }
@@ -70,7 +70,7 @@ public class ThreadGrooveClassificationTests(ThreadPairs pairs) : IClassFixture<
                     double d = sign * depth;
                     var point = At(r + d * nr, angle, z + d * nz);
                     Containment expected = sign switch { < 0 => Containment.Out, > 0 => Containment.In, _ => Containment.On };
-                    Containment state = shape.ClassifyPoint(point);
+                    Containment state = shape.ClassifyPoint(point).Value;
                     if (state != expected)
                     {
                         wrong.Add($"{name} at {k * 15}°, {side}: {state}");

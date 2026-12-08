@@ -23,8 +23,8 @@ public class OffsetLimitTests
     {
         Face round = Round(Solid.Cylinder(5, 10).Value.Shape);
         // OCCT's own: 6 inwards made the tube of 4 inwards, valid and wrong
-        Assert.Equal(Math.PI * (25 - 1) * 10, round.Thicken(-4).Value.Shape.IntegrateVolume(), 1e-6);
-        Assert.Equal(Math.PI * (25 - 0.001 * 0.001) * 10, round.Thicken(-4.999).Value.Shape.IntegrateVolume(), 1e-6);
+        Assert.Equal(Math.PI * (25 - 1) * 10, round.Thicken(-4).Value.Shape.IntegrateVolume().Value, 1e-6);
+        Assert.Equal(Math.PI * (25 - 0.001 * 0.001) * 10, round.Thicken(-4.999).Value.Shape.IntegrateVolume().Value, 1e-6);
         foreach (double past in new[] { -5, -5.001, -6, -10, -11 })
         {
             var thick = round.Thicken(past);
@@ -37,7 +37,7 @@ public class OffsetLimitTests
             Assert.Equal(5, most);
         }
         // Outwards it curves away from its axis
-        Assert.Equal(Math.PI * (36 - 25) * 10, round.Thicken(1).Value.Shape.IntegrateVolume(), 1e-6);
+        Assert.Equal(Math.PI * (36 - 25) * 10, round.Thicken(1).Value.Shape.IntegrateVolume().Value, 1e-6);
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public class OffsetLimitTests
         Face round = Round(Solid.Cylinder(5, 10).Value.Shape);
         // As Kerf.Modeling asks, with no checks: OCCT's tube of 4 inwards
         var options = new OffsetOptions { Tolerance = 1e-5, IntersectAllFaces = true, Join = JoinKind.Intersection, RemoveInternalEdges = true };
-        Assert.Equal(Math.PI * (25 - 1) * 10, round.Thicken(-6, options with { CheckResult = false }).Value.Shape.IntegrateVolume(), 1e-6);
+        Assert.Equal(Math.PI * (25 - 1) * 10, round.Thicken(-6, options with { CheckResult = false }).Value.Shape.IntegrateVolume().Value, 1e-6);
         Assert.Equal(OffsetDiagnostics.TooLarge, round.Thicken(-6, options).Error!.Code);
     }
 
@@ -82,7 +82,7 @@ public class OffsetLimitTests
         Assert.Equal(2, made.Error.Shapes.Length);
         // The two faces named are planes facing each other across the gap
         Face[] faces = [.. made.Error.Shapes.Select(s => s.As<Face>())];
-        Point3D one = faces[0].CenterOfArea(), two = faces[1].CenterOfArea();
+        Point3D one = faces[0].CenterOfArea().Value, two = faces[1].CenterOfArea().Value;
         Assert.Equal(gap, Math.Max(Math.Abs(one.X - two.X), Math.Max(Math.Abs(one.Y - two.Y), Math.Abs(one.Z - two.Z))), 9);
         Assert.Contains(opening ? "reaches the opening" : "two faces facing each other", made.Error.Message, StringComparison.Ordinal);
     }
@@ -164,18 +164,18 @@ public class OffsetLimitTests
         {
             var thick = side.Thicken(2, options);
             Assert.True(thick.IsSuccess, thick.Error?.Message);
-            Assert.Equal(sharp, thick.Value.Shape.IntegrateVolume(), 1e-6 * sharp);
-            Assert.Equal(20 + 2 / s, thick.Value.Shape.Bounds(optimal: true).Maximum.Z, 1e-5);
+            Assert.Equal(sharp, thick.Value.Shape.IntegrateVolume().Value, 1e-6 * sharp);
+            Assert.Equal(20 + 2 / s, thick.Value.Shape.Bounds(optimal: true).Value.Maximum.Z, 1e-5);
             // The face's history is carried back from its two halves to the face
             Assert.NotEmpty(thick.Value.History.Modified(side).Concat(thick.Value.History.Generated(side)));
         }
         // Its tip pointing down, the same solid upside down
-        Assert.Equal(sharp, ConeSide(Solid.Cone(0, 10, 20).Value.Shape).Thicken(2, Mitred).Value.Shape.IntegrateVolume(), 1e-6 * sharp);
+        Assert.Equal(sharp, ConeSide(Solid.Cone(0, 10, 20).Value.Shape).Thicken(2, Mitred).Value.Shape.IntegrateVolume().Value, 1e-6 * sharp);
         // Round joins: the tip a sphere of radius 2 about the apex
         double rounded = Turned((0, 20), (10, 0), (10 + 2 * c, 2 * s), (2 * c, 20 + 2 * s)) + 2 * Math.PI / 3 * 8 * (1 - s);
-        Assert.Equal(rounded, side.Thicken(2).Value.Shape.IntegrateVolume(), 1e-6 * rounded);
+        Assert.Equal(rounded, side.Thicken(2).Value.Shape.IntegrateVolume().Value, 1e-6 * rounded);
         // Unchecked, OCCT's own
-        Assert.True(side.Thicken(2, Mitred with { CheckResult = false }).Value.Shape.IntegrateVolume() > 1e100);
+        Assert.True(side.Thicken(2, Mitred with { CheckResult = false }).Value.Shape.IntegrateVolume().Value > 1e100);
     }
 
     [Fact]
@@ -190,7 +190,7 @@ public class OffsetLimitTests
             Face face = Face.FromSurface(surface, (new Interval(u0, u0 + 2 * Math.PI), new Interval(0, Math.Sqrt(500)))).Value;
             var thick = face.Thicken(2, Mitred);
             Assert.True(thick.IsSuccess, thick.Error?.Message);
-            Assert.Equal(sharp, thick.Value.Shape.IntegrateVolume(), 1e-6 * sharp);
+            Assert.Equal(sharp, thick.Value.Shape.IntegrateVolume().Value, 1e-6 * sharp);
         }
     }
 
@@ -200,12 +200,12 @@ public class OffsetLimitTests
         double s = Math.Sin(Math.Atan(0.5)), c = Math.Cos(Math.Atan(0.5));
         double sharp = Turned((0, 20), (10, 0), (10 + 2 * c, 2 * s), (0, 20 + 2 / s)) / 2;
         Face half = ConeSide(Solid.Cone(10, 0, 20, Math.PI).Value.Shape);
-        Assert.Equal(sharp, half.Thicken(2, Mitred).Value.Shape.IntegrateVolume(), 1e-6 * sharp);
+        Assert.Equal(sharp, half.Thicken(2, Mitred).Value.Shape.IntegrateVolume().Value, 1e-6 * sharp);
         // A needle's: its tip 1 / sin(α) = 2000 above the apex, past a fixed allowance of a thousand times the thickness
         double needle = 1 / Math.Sin(Math.Atan(0.005 / 10));
         var thin = ConeSide(Solid.Cone(0.005, 0, 10, Math.PI).Value.Shape).Thicken(1, Mitred);
         Assert.True(thin.IsSuccess, thin.Error?.Message);
-        Assert.Equal(10 + needle, thin.Value.Shape.Bounds(optimal: true).Maximum.Z, 1e-4);
+        Assert.Equal(10 + needle, thin.Value.Shape.Bounds(optimal: true).Value.Maximum.Z, 1e-4);
     }
 
     [Fact]
@@ -214,11 +214,11 @@ public class OffsetLimitTests
         // The wedge's floor and its slope, 0.1 apart at one end and meeting at the other, sewn and thickened outwards by 0.05:
         // their offsets meet 100 beyond the edge, at x = 200.000025, two thousand times the thickness
         Solid wedge = Solid.Wedge(100, 0.1, 10, new WedgeOptions { TopLengthX = 0 }).Value.Shape;
-        var big = wedge.AllFaces().OrderByDescending(f => f.IntegrateArea()).Take(2).ToList();
+        var big = wedge.AllFaces().OrderByDescending(f => f.IntegrateArea().Value).Take(2).ToList();
         Shell shell = Kerf.Healing.HealingOperations.Sew(big.Select(f => (Shape)f)).Value.Shape.AllShells().Single();
         var thick = shell.Thicken(0.05, Mitred);
         Assert.True(thick.IsSuccess, thick.Error?.Message);
-        Assert.Equal(200.000025, thick.Value.Shape.Bounds(optimal: true).Maximum.X, 1e-4);
-        Assert.Equal(150.0000375, thick.Value.Shape.IntegrateVolume(), 1e-4);
+        Assert.Equal(200.000025, thick.Value.Shape.Bounds(optimal: true).Value.Maximum.X, 1e-4);
+        Assert.Equal(150.0000375, thick.Value.Shape.IntegrateVolume().Value, 1e-4);
     }
 }

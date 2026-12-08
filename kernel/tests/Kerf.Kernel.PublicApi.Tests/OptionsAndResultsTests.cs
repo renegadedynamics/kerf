@@ -49,10 +49,10 @@ public class OptionsAndResultsTests
     {
         Solid a = Box();
         Solid b = Box().Moved(new Placement(Transform3D.Translation(new Vector3D(5, 0, 0)))).As<Solid>();
-        double plain = a.Fuse(b).Value.Shape.IntegrateVolume();
+        double plain = a.Fuse(b).Value.Shape.IntegrateVolume().Value;
         var options = new BooleanOptions { CheckInsideOutInputs = false, Parallel = true, UseOrientedBoxes = true };
         Assert.True(options.Parallel && options.UseOrientedBoxes && !options.CheckInsideOutInputs);
-        Assert.Equal(plain, a.Fuse(b, options).Value.Shape.IntegrateVolume(), Tol);
+        Assert.Equal(plain, a.Fuse(b, options).Value.Shape.IntegrateVolume().Value, Tol);
         Assert.Equal(1500, plain, Tol);
     }
 
@@ -61,7 +61,7 @@ public class OptionsAndResultsTests
     {
         Face square = Face.FromWire(Square(2)).Value;
         ShapeWithHistory<Shape> prism = square.Extrude(new Vector3D(0, 0, 3), new ExtrudeOptions { UseAnalyticSurfaces = false }).Value;
-        Assert.Equal(12, prism.Shape.IntegrateVolume(), Tol);
+        Assert.Equal(12, prism.Shape.IntegrateVolume().Value, Tol);
 
         var loftOptions = new LoftOptions
         {
@@ -73,16 +73,16 @@ public class OptionsAndResultsTests
             Tolerance = 1e-5,
         };
         ShapeWithHistory<Shape> loft = Sweeps.Loft([Square(2), Square(2, 3)], loftOptions).Value;
-        Assert.Equal(12, loft.Shape.IntegrateVolume(), 1e-3);
+        Assert.Equal(12, loft.Shape.IntegrateVolume().Value, 1e-3);
 
         Wire spine = Wire.Polygon([new(1, 1, 0), new(1, 1, 3)]).Value;
         var sweepOptions = new SweepOptions { Tolerance = 1e-5, MoveProfileToPath = false, Frame = SweepFrame.Binormal, Binormal = Direction3D.UnitX };
         ShapeWithHistory<Shape> swept = Sweeps.Sweep(Square(2), spine, sweepOptions).Value;
-        Assert.Equal(12, swept.Shape.IntegrateVolume(), 1e-3);
+        Assert.Equal(12, swept.Shape.IntegrateVolume().Value, 1e-3);
 
         var helixOptions = new HelixOptions { Continuity = Continuity.C1, MaxDegree = 9, Tolerance = 1e-3 };
         Wire helix = Sweeps.Helix(5, 2, 4, helixOptions).Value;
-        Assert.Equal(2 * Math.Sqrt(Math.Pow(2 * Math.PI * 5, 2) + 4), helix.IntegrateLength(), 1e-1);
+        Assert.Equal(2 * Math.Sqrt(Math.Pow(2 * Math.PI * 5, 2) + 4), helix.IntegrateLength().Value, 1e-1);
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public class OptionsAndResultsTests
             Tolerance2D = 1e-5,
             Tolerance3D = 1e-4,
         };
-        Assert.Equal(100, Surfaces.Fill(boundaries, options).Value.Shape.IntegrateArea(), 1e-2);
+        Assert.Equal(100, Surfaces.Fill(boundaries, options).Value.Shape.IntegrateArea().Value, 1e-2);
     }
 
     [Fact]
@@ -128,12 +128,12 @@ public class OptionsAndResultsTests
             SurfaceForm = FilletSurfaceForm.Rational,
             Tolerances = tolerances,
         };
-        double plain = box.Fillet([edge], 1).Value.Shape.IntegrateVolume();
-        Assert.Equal(plain, box.Fillet([edge], 1, options).Value.Shape.IntegrateVolume(), 1e-3);
+        double plain = box.Fillet([edge], 1).Value.Shape.IntegrateVolume().Value;
+        Assert.Equal(plain, box.Fillet([edge], 1, options).Value.Shape.IntegrateVolume().Value, 1e-3);
         Assert.Equal(1000 - (1 - Math.PI / 4) * 10, plain, 1e-3);
 
         ShapeWithHistory<Shape> chamfer = box.Chamfer([edge], 1, new ChamferOptions { Mode = ChamferMode.ByDistances }).Value;
-        Assert.Equal(1000 - 0.5 * 10, chamfer.Shape.IntegrateVolume(), Tol);
+        Assert.Equal(1000 - 0.5 * 10, chamfer.Shape.IntegrateVolume().Value, Tol);
     }
 
     [Fact]
@@ -141,13 +141,13 @@ public class OptionsAndResultsTests
     {
         Solid box = Box();
         var fix = new FixOptions { FixFaces = true, FixEdgeCurveAgreement = true, FixWires = true, MinTolerance = 1e-7, Tolerance = 1e-6 };
-        Assert.Equal(1000, box.Fix(fix).Value.Shape.IntegrateVolume(), Tol);
+        Assert.Equal(1000, box.Fix(fix).Value.Shape.IntegrateVolume().Value, Tol);
 
         var sew = new SewOptions { MaxTolerance = 1e-2, MinTolerance = 1e-5, NonManifold = false };
         ShapeWithHistory<Shape> sewn = HealingOperations.Sew(box.AllFaces().Select(f => (Shape)f), sew).Value;
         Assert.Equal(6, sewn.Shape.AllFaces().Length);
 
-        Assert.Equal(1000, box.Simplify(new SimplifyOptions { AngularTolerance = 1e-3, LinearTolerance = 1e-3 }).Value.Shape.IntegrateVolume(), Tol);
+        Assert.Equal(1000, box.Simplify(new SimplifyOptions { AngularTolerance = 1e-3, LinearTolerance = 1e-3 }).Value.Shape.IntegrateVolume().Value, Tol);
         Assert.True(box.Validate(new ValidationOptions { CheckGeometry = true }).IsValid);
 
         var approximate = new BSplineApproximationOptions
@@ -162,18 +162,18 @@ public class OptionsAndResultsTests
             Tolerance3D = 1e-3,
         };
         Solid cylinder = Fixtures.Cylinder();
-        Assert.Equal(cylinder.IntegrateVolume(), cylinder.ApproximateBSplines(approximate with { CheckResult = false }).Value.Shape.IntegrateVolume(), 1e-1);
+        Assert.Equal(cylinder.IntegrateVolume().Value, cylinder.ApproximateBSplines(approximate with { CheckResult = false }).Value.Shape.IntegrateVolume().Value, 1e-1);
 
         var convert = BSplineConversionOptions.Default with { ConvertExtrusions = true, ConvertOffsets = true, ConvertRevolutions = true };
         Assert.True(convert.ConvertRevolutions && convert.ConvertOffsets && convert.ConvertExtrusions);
-        Assert.Equal(cylinder.IntegrateVolume(), cylinder.ConvertToBSpline(convert).Value.Shape.IntegrateVolume(), 1e-3);
+        Assert.Equal(cylinder.IntegrateVolume().Value, cylinder.ConvertToBSpline(convert).Value.Shape.IntegrateVolume().Value, 1e-3);
     }
 
     [Fact]
     public void Measuring_and_meshing_take_their_options()
     {
         Solid box = Box();
-        Assert.Equal(1000, box.IntegrateVolume(new MassOptions { ClosedShellsOnly = true, UseTriangulation = false }), Tol);
+        Assert.Equal(1000, box.IntegrateVolume(new MassOptions { ClosedShellsOnly = true, UseTriangulation = false }).Value, Tol);
         Assert.Equal(0, box.Distance(box, new DistanceOptions { Parallel = true }).Value.Value, Tol);
 
         var options = new MeshOptions { IncludeInternalVertices = false, MinSize = 0.01 };
@@ -192,13 +192,13 @@ public class OptionsAndResultsTests
         {
             Assert.True(Brep.Write(box, stream, new BrepWriteOptions { WithNormals = false }).IsSuccess);
             stream.Position = 0;
-            Assert.Equal(1000, Brep.Read(stream).Value.IntegrateVolume(), Tol);
+            Assert.Equal(1000, Brep.Read(stream).Value.IntegrateVolume().Value, Tol);
         }
         using (var stream = new MemoryStream())
         {
             Assert.True(Step.Write(box, stream).IsSuccess);
             stream.Position = 0;
-            Assert.Equal(1000, Step.Read(stream, new StepReadOptions { ReadProductNames = false }).Value.Shape!.Value.IntegrateVolume(), 1e-3);
+            Assert.Equal(1000, Step.Read(stream, new StepReadOptions { ReadProductNames = false }).Value.Shape!.Value.IntegrateVolume().Value, 1e-3);
         }
 
         ModelNode model = ModelNode.Part(box);
@@ -261,7 +261,7 @@ public class OptionsAndResultsTests
         Wire open = Wire.Polygon([new(0, 0, 0), new(10, 0, 0)]).Value;
         Face plane = Face.FromPlane(new Plane3D(CoordinateSystem.World)).Value;
         ShapeWithHistory<Shape> offset = open.Offset2D(1, plane, new Offset2DOptions { OneSided = true }).Value;
-        Assert.True(offset.Shape.IntegrateLength() > 0);
+        Assert.True(offset.Shape.IntegrateLength().Value > 0);
     }
 
     [Fact]
@@ -287,16 +287,16 @@ public class OptionsAndResultsTests
         EdgeCurve curve = line.ToCurve();
         Assert.False(curve.IsClosed);
         Assert.Equal(Continuity.CN, curve.Continuity);
-        Assert.True(box.AllFaces()[0].ToSurface().Bounds.Item1.Length > 0);
+        Assert.True(box.AllFaces()[0].ToSurface().Value.Bounds.Item1.Length > 0);
 
-        WireCurve wire = Square(10).ToCurve();
+        WireCurve wire = Square(10).ToCurve().Value;
         Assert.Equal(4, wire.Wire.AllEdges().Length);
         Assert.Equal(Continuity.C0, wire.Continuity);
         CurveDerivatives atStart = wire.Derivatives(0.5, 1);
         Assert.Equal(1, atStart.Order);
         Assert.Equal(atStart.FirstDerivative, wire.Derivative(0.5, 1));
 
-        var hits = box.Intersect(new Line3D(new Point3D(5, 5, -1), Direction3D.UnitZ));
+        var hits = box.Intersect(new Line3D(new Point3D(5, 5, -1), Direction3D.UnitZ)).Value;
         Assert.Equal(2, hits.Length);
         Assert.All(hits, h => Assert.InRange(h.U + h.V, -1e6, 1e6));
 

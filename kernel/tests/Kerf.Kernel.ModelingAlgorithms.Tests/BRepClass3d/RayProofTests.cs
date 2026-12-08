@@ -60,9 +60,9 @@ public class RayProofTests
     {
         Shape plate = Read("swarf43-tapped-plate");
         var point = new Point3D(0, 2.59, -3.84);
-        Assert.Equal(Containment.Out, plate.ClassifyPoint(point));
-        Assert.Equal(Containment.Out, plate.ClassifyPoint(point, 1e-7));
-        Assert.Equal(Containment.Out, plate.ClassifyPoint(new Point3D(0, 2.59, -3.83)));
+        Assert.Equal(Containment.Out, plate.ClassifyPoint(point).Value);
+        Assert.Equal(Containment.Out, plate.ClassifyPoint(point, 1e-7).Value);
+        Assert.Equal(Containment.Out, plate.ClassifyPoint(new Point3D(0, 2.59, -3.83)).Value);
         Assert.Equal(0.01, Vertex.VertexAt(point).Distance(plate).Value.Value, 9);
 
         // The ray alone, as before
@@ -180,15 +180,15 @@ public class RayProofTests
             var classifier = new SolidClassifier(plate, new Point3D(0, 2.59, -3.84), 1e-6);
             Assert.Equal(Containment.Unknown, classifier.StateOrUnknown());
             Assert.True(classifier.Rejected());
-            Assert.Equal(Containment.Unknown, plate.ClassifyPoint(new Point3D(0, 2.59, -3.84)));
+            Assert.Equal(Containment.Unknown, plate.ClassifyPoint(new Point3D(0, 2.59, -3.84)).Value);
             Assert.Equal(MeasurementDiagnostics.ClassificationUnknown,
                 Diagnostic.FromException(Assert.ThrowsAny<ArithmeticException>(() => classifier.State())).Code);
             // IsOnFace's undecided point is a failed result with the code, not a throw
             Result<bool> onFace = plate.IsOnFace(new Point3D(0, 2.59, -3.84));
             Assert.True(onFace.IsFailure);
             Assert.Equal(MeasurementDiagnostics.ClassificationUnknown, onFace.Error!.Code);
-            Assert.Equal(Containment.Out, plate.ClassifyPoint(new Point3D(0, 2.59, 3)));
-            Assert.Equal(Containment.In, plate.ClassifyPoint(new Point3D(8, 8, -4)));
+            Assert.Equal(Containment.Out, plate.ClassifyPoint(new Point3D(0, 2.59, 3)).Value);
+            Assert.Equal(Containment.In, plate.ClassifyPoint(new Point3D(8, 8, -4)).Value);
         }
         finally
         {
@@ -244,7 +244,7 @@ public class RayProofTests
                 }
 
                 var p = new Point3D(o.X + x, o.Y + y, o.Z + w);
-                Containment state = shape.ClassifyPoint(p);
+                Containment state = shape.ClassifyPoint(p).Value;
                 if (state != (d < 0 ? Containment.In : Containment.Out))
                 {
                     wrong.Add($"{name} at ({x}, {y}, {w}) + {offset}: {state}");

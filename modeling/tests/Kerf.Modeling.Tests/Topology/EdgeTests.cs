@@ -327,7 +327,7 @@ public class EdgeTests
         Assert.Throws<ArgumentException>(() => Edge.MakeBezier([new Point3D(0, 0, 0), new Point3D(1, 1, 1)], weights: [1.0]));
 
         var bezier = Edge.MakeBezier(new Point3D(0, 0, 0), new Point3D(0, 1, 0), new Point3D(1, 1, 0), new Point3D(1, 0, 0));
-        var bbox = bezier.Bounds();
+        var bbox = bezier.Bounds().Value;
         Check.AlmostEqual(new Point3D(0, 0, 0), bbox.Minimum, 5);
         Check.AlmostEqual(new Point3D(1, 0.75, 0), bbox.Maximum, 5);
     }
@@ -469,7 +469,7 @@ public class EdgeTests
     public void ConicalHelix()
     {
         var helix = Edge.MakeHelix(1, 4, 1, normal: new Vector3D(-1, 0, 0), coneAngle: 10, leftHanded: true);
-        Check.AlmostEqual(-4, helix.Bounds().Minimum.X, 5);
+        Check.AlmostEqual(-4, helix.Bounds().Value.Minimum.X, 5);
     }
 
     [Fact]
@@ -493,7 +493,7 @@ public class EdgeTests
     [Fact]
     public void IsInterior()
     {
-        var path = new RegularPolygon(5, 5).SingleFace().OuterWire();
+        var path = new RegularPolygon(5, 5).SingleFace().OuterWire().Value;
         var profile = path.LocationAt(0) * (new Circle(0.6) & new Rectangle(2, 1));
         var target = Sweep(profile, path, new ModelSweepOptions { Transition = TransitionMode.RightCorner }).Value;
         var insideEdges = target.Edges().Where(Convexity.Concave);

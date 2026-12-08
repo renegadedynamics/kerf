@@ -193,7 +193,7 @@ public static partial class Shape3DExtensions
             // As Fillet's: the selection's failure, where the kernel refused the argument
             if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to fillet") is { } foreign)
                 return Result<double>.Failure(foreign.Diagnostics);
-            return Shape3DExtensions.Largest(self.AsShape().FilletRadiusBound(edgeItems), r => self.AsShape().Fillet(edgeItems, r).IsSuccess,
+            return Shape3DExtensions.Largest(self.AsShape().FilletRadiusBound(edgeItems).ValueOrFailure(), r => self.AsShape().Fillet(edgeItems, r).IsSuccess,
                                              2 * self.BoxWithWarnings().Diagonal, tolerance, maxIterations, ModelingDiagnostics.FilletFailed, "fillet radius");
         }
 
@@ -220,7 +220,7 @@ public static partial class Shape3DExtensions
                 throw new ArgumentException("No edgeItems are given.", nameof(edges));
             if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to chamfer") is { } foreign)
                 return Result<double>.Failure(foreign.Diagnostics);
-            return Shape3DExtensions.Largest(self.AsShape().ChamferDistanceBound(edgeItems), d => self.AsShape().Chamfer(edgeItems, d).IsSuccess,
+            return Shape3DExtensions.Largest(self.AsShape().ChamferDistanceBound(edgeItems).ValueOrFailure(), d => self.AsShape().Chamfer(edgeItems, d).IsSuccess,
                                              2 * self.BoxWithWarnings().Diagonal, tolerance, maxIterations, ModelingDiagnostics.ChamferFailed, "chamfer length");
         }
 
@@ -461,7 +461,7 @@ public static partial class Shape3DExtensions
             // Convex where its centre of curvature, a radius in from the face's middle, lies in the solid
             var at = face.Center();
             var inward = face.NormalAt(at) * -r;
-            if (global::Kerf.Measurement.MeasureOperations.ClassifyPoint(shape, at + inward, Constants.Tolerance) is Containment.In or Containment.On)
+            if (global::Kerf.Measurement.MeasureOperations.ClassifyPoint(shape, at + inward, Constants.Tolerance).ValueOrFailure() is Containment.In or Containment.On)
                 (tightest, most) = (face, r);
         }
         if (tightest is not { } bent || -thickness < most - Constants.Tolerance)

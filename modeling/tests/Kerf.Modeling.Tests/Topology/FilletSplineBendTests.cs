@@ -55,7 +55,7 @@ public class FilletSplineBendTests
     public void FilletRadiusBound_and_FindMaximumFilletRadius_give_the_least_radius_of_curvature()
     {
         Edge seed = TopAt(Plate, 20)[0];
-        Assert.Equal(Least, Plate.Shape.FilletRadiusBound([seed])!.Value.Value, 1e-12);
+        Assert.Equal(Least, Plate.Shape.FilletRadiusBound([seed]).Value!.Value.Value, 1e-12);
         // Its first try, at the limit, builds; before, every try past the bend reached ChFi3d
         Result<double> most = Plate.FindMaximumFilletRadius([seed], 1e-3);
         Assert.True(most.IsSuccess, most.Error?.Message);
@@ -94,7 +94,7 @@ public class FilletSplineBendTests
             Assert.True(Exporters3D.ExportStep(Plate, path).IsSuccess);
             var back = new Part(Importers.ImportStep(path).Value.Shape);
             Edge seed = TopAt(back, 20)[0];
-            Assert.Equal(Least, back.Shape.FilletRadiusBound([seed])!.Value.Value, 1e-9);
+            Assert.Equal(Least, back.Shape.FilletRadiusBound([seed]).Value!.Value.Value, 1e-9);
             Assert.True(Fillet(back, seed, 1.1 * Least).IsFailure);
             Assert.True(Fillet(back, seed, 0.99 * Least).IsSuccess);
         }
@@ -111,7 +111,7 @@ public class FilletSplineBendTests
         // the ball's contact closes at 0.882/0.9163 = 0.9625 (decision 56103, where the ball touches the side)
         Part tapered = Extrude(Outline(), 10, new ModelExtrudeOptions { Taper = 5 }).Value;
         Edge seed = TopAt(tapered, 10)[0];
-        double limit = tapered.Shape.FilletRadiusBound([seed])!.Value.Value;
+        double limit = tapered.Shape.FilletRadiusBound([seed]).Value!.Value.Value;
         Assert.InRange(limit, 0.9625, 0.96254);
         Assert.True(Fillet(tapered, seed, 0.9 * limit).IsSuccess);
         Assert.True(Fillet(tapered, seed, 1.01 * limit).IsFailure);
@@ -138,7 +138,7 @@ public class FilletSplineBendTests
         Sketch top = Outline(4, 16, 12);
         Part loft = Loft(new IShape[] { Outline(), top.Moved(new Location(new Vector3D(0, 0, 10))) }, ruled).Value;
         Edge seed = TopAt(loft, 10)[0];
-        double limit = loft.Shape.FilletRadiusBound([seed])!.Value.Value;
+        double limit = loft.Shape.FilletRadiusBound([seed]).Value!.Value.Value;
         Assert.InRange(limit, 1.4870, 1.4872);
         Assert.True(Fillet(loft, seed, 0.99 * limit).IsSuccess);
         Assert.True(Fillet(loft, seed, 1.01 * limit).IsFailure);
@@ -187,7 +187,7 @@ public class FilletSplineBendTests
             : [Outline(), Outline().Moved(new Location(new Vector3D(0, 0, 6))), Pinch(), Outline().Moved(new Location(new Vector3D(0, 0, 10)))];
         Part loft = Loft(sections).Value;
         Edge seed = TopAt(loft, 10)[0];
-        double limit = loft.Shape.FilletRadiusBound([seed])!.Value.Value;
+        double limit = loft.Shape.FilletRadiusBound([seed]).Value!.Value.Value;
         Assert.InRange(limit, low, high);
         foreach (double share in new[] { 0.5, 0.9 })
         {
@@ -210,7 +210,7 @@ public class FilletSplineBendTests
             new Line(new Point3D(10, 0, 10), new Point3D(0, 0, 10))]).Value;
         Part disc = Revolve(MakeFace(profile).Value, Axis.Z).Value;
         Edge rim = disc.Edges().First(e => Math.Abs(e.StartPoint().Z - 10) < 1e-7 && e.GeomType == GeometryKind.Circle);
-        Assert.InRange(disc.Shape.FilletRadiusBound([rim])!.Value.Value, 0.9999, 1.0);
+        Assert.InRange(disc.Shape.FilletRadiusBound([rim]).Value!.Value.Value, 0.9999, 1.0);
         Result<Part> made = Fillet(disc, rim, 0.9);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(BallError(disc, made.Value, 10, 0.9) < 1e-4);
@@ -224,7 +224,7 @@ public class FilletSplineBendTests
         Edge curve = Edge.MakeBezier([new Point3D(-10, 0, 0), new Point3D(-10, 0, 0), new Point3D(0, 12, 0), new Point3D(10, 0, 0)]);
         Part plate = Extrude(MakeFace(new IShape[] { curve, new Polyline([new Point3D(10, 0, 0), new Point3D(10, -20, 0), new Point3D(-10, -20, 0), new Point3D(-10, 0, 0)]) }).Value, 10).Value;
         Edge[] top = [.. TopAt(plate, 10).Where(e => e.GeomType != GeometryKind.Line)];
-        Assert.Null(plate.Shape.FilletRadiusBound(top));
+        Assert.Null(plate.Shape.FilletRadiusBound(top).Value);
         Assert.True(plate.FindMaximumFilletRadius(top, 1e-3).IsFailure);
     }
 
@@ -236,10 +236,10 @@ public class FilletSplineBendTests
         // The contact search now carries on across the tangent seam (decision 56105), and the limit is the unsplit wall's
         Part one = Loft(new IShape[] { Outline(), Outline(5, 19, 14).Moved(new Location(new Vector3D(0, 0, 10))) }, ruled: true).Value;
         Part split = Loft(new IShape[] { Outline(), Outline(5, 19.03, 14.03).Moved(new Location(new Vector3D(0, 0, 9.7))), Outline(5, 19, 14).Moved(new Location(new Vector3D(0, 0, 10))) }, ruled: true).Value;
-        Edge Tightest(Part part) => TopAt(part, 10).Where(e => e.GeomType == GeometryKind.BSpline).OrderBy(e => part.Shape.FilletRadiusBound([e])?.Value ?? double.MaxValue).First();
-        double whole = one.Shape.FilletRadiusBound([Tightest(one)])!.Value.Value;
+        Edge Tightest(Part part) => TopAt(part, 10).Where(e => e.GeomType == GeometryKind.BSpline).OrderBy(e => part.Shape.FilletRadiusBound([e]).Value?.Value ?? double.MaxValue).First();
+        double whole = one.Shape.FilletRadiusBound([Tightest(one)]).Value!.Value.Value;
         Edge seed = Tightest(split);
-        Assert.Equal(whole, split.Shape.FilletRadiusBound([seed])!.Value.Value, 1e-6);
+        Assert.Equal(whole, split.Shape.FilletRadiusBound([seed]).Value!.Value.Value, 1e-6);
         foreach (double r in new[] { 1.0, 1.5 })
         {
             Result<Part> made = Fillet(split, seed, r);
@@ -270,7 +270,7 @@ public class FilletSplineBendTests
             ? Revolved(new ThreePointArc(new Point3D(10, 0, 0), new Point3D(8, 0, 5), new Point3D(10, 0, 10)), 10, 10)
             : Revolved(new Spline([new Point3D(6, 0, 0), new Point3D(8, 0, 4), new Point3D(6.5, 0, 7.5), new Point3D(7.5, 0, 10)]), 6, 7.5);
         Edge rim = part.Edges().First(e => Math.Abs(e.StartPoint().Z - 10) < 1e-7 && e.GeomType == GeometryKind.Circle);
-        Assert.Equal(limit, part.Shape.FilletRadiusBound([rim])!.Value.Value, 1e-4);
+        Assert.Equal(limit, part.Shape.FilletRadiusBound([rim]).Value!.Value.Value, 1e-4);
         Result<Part> made = Fillet(part, rim, builds);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(BallError(part, made.Value, 10, builds) < 1e-4);
@@ -290,7 +290,7 @@ public class FilletSplineBendTests
         Part cap = new Sphere(10) - new Box(40, 40, 40, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(new Location(new Vector3D(0, 0, h)));
         Edge rim = cap.Edges().First(e => e.GeomType == GeometryKind.Circle);
         double truth = (10 + h) / 2;
-        Assert.InRange(cap.Shape.FilletRadiusBound([rim])!.Value.Value, truth * (1 - 2e-5), truth);
+        Assert.InRange(cap.Shape.FilletRadiusBound([rim]).Value!.Value.Value, truth * (1 - 2e-5), truth);
         Result<Part> made = Fillet(cap, rim, 0.98 * truth);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(BallError(cap, made.Value, h, 0.98 * truth) < 1e-4);
@@ -339,7 +339,7 @@ public class FilletSplineBendTests
         var (part, rim) = TorusCut(1.5, 0);
         Edge[] outer = [.. rim.Where(e => e.PositionAt(0.3).X * e.PositionAt(0.3).X + e.PositionAt(0.3).Y * e.PositionAt(0.3).Y > 100)];
         Assert.Single(outer);
-        Assert.InRange(part.Shape.FilletRadiusBound(outer)!.Value.Value, 2.25 * (1 - 2e-4), 2.25);
+        Assert.InRange(part.Shape.FilletRadiusBound(outer).Value!.Value.Value, 2.25 * (1 - 2e-4), 2.25);
         foreach (double r in new[] { 1.6, 2.1 })
         {
             Result<Part> made = Fillet(part, outer, r);
@@ -358,7 +358,7 @@ public class FilletSplineBendTests
         // found the limit 0 there and these refused; the base built them right (decision 56105). Past what Kerf confirms, 1.546466,
         // ChFi3d fails loudly
         var (part, rim) = TorusCut(1.5, 8);
-        Assert.InRange(part.Shape.FilletRadiusBound(rim)!.Value.Value, 1.5, 1.55);
+        Assert.InRange(part.Shape.FilletRadiusBound(rim).Value!.Value.Value, 1.5, 1.55);
         Result<Part> made = Fillet(part, rim, r);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(made.Value.IsValid);
@@ -371,7 +371,7 @@ public class FilletSplineBendTests
         // Tilted 8° through z = -1.5, the plane passes under the tube's foot on one side: ChFi3d fails on these rims at any radius
         // (as on the base), and the limit is small but not nothing, without an exception
         var (part, rim) = TorusCut(-1.5, 8);
-        Assert.InRange(part.Shape.FilletRadiusBound(rim)!.Value.Value, 1e-3, 0.3);
+        Assert.InRange(part.Shape.FilletRadiusBound(rim).Value!.Value.Value, 1e-3, 0.3);
         Assert.True(Fillet(part, rim, 0.3).IsFailure);
     }
 }

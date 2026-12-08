@@ -136,7 +136,7 @@ public class BooleanVolumeKeptTests
         Assert.False(TestCopies.HoldsFrozen(open));
         int measured = KeptVolumes.s_measured, read = KeptVolumes.s_read;
         Assert.Equal(Bits(Fresh(open)), Bits(BooleanVolumes.VolumeOf(open)));
-        Assert.Equal(Bits(Fresh(open)), Bits(open.IntegrateVolume(Measured)));
+        Assert.Equal(Bits(Fresh(open)), Bits(open.IntegrateVolume(Measured).Value));
         Assert.Equal(measured, KeptVolumes.s_measured);
         Assert.Equal(read, KeptVolumes.s_read);
     }
@@ -148,17 +148,17 @@ public class BooleanVolumeKeptTests
         double fresh = FreshAsPlaced(sphere);
         int measured = KeptVolumes.s_measured, read = KeptVolumes.s_read;
         // The public measure keeps it, the check reads it, and the public measure reads it again
-        Assert.Equal(Bits(fresh), Bits(sphere.IntegrateVolume(Measured)));
+        Assert.Equal(Bits(fresh), Bits(sphere.IntegrateVolume(Measured).Value));
         Assert.Equal(Bits(fresh), Bits(BooleanVolumes.VolumeOf(sphere)));
-        Assert.Equal(Bits(fresh), Bits(sphere.IntegrateVolume()));
+        Assert.Equal(Bits(fresh), Bits(sphere.IntegrateVolume().Value));
         Assert.Equal(1, KeptVolumes.s_measured - measured);
         Assert.Equal(2, KeptVolumes.s_read - read);
         // Other options, threads asked for, and a shape placed or reversed, are integrated as they are
-        Assert.Equal(Bits(fresh), Bits(sphere.IntegrateVolume(Measured with { ParallelVolumes = true })));
-        Assert.Equal(Bits(FreshAsPlaced(sphere.Reversed())), Bits(sphere.Reversed().IntegrateVolume(Measured)));
+        Assert.Equal(Bits(fresh), Bits(sphere.IntegrateVolume(Measured with { ParallelVolumes = true }).Value));
+        Assert.Equal(Bits(FreshAsPlaced(sphere.Reversed())), Bits(sphere.Reversed().IntegrateVolume(Measured).Value));
         Shape up = Moved(sphere, 0, 0, 3);
-        Assert.Equal(Bits(FreshAsPlaced(up)), Bits(up.IntegrateVolume(Measured)));
-        _ = sphere.IntegrateVolume(new MassOptions { Tolerance = 1e-7 });
+        Assert.Equal(Bits(FreshAsPlaced(up)), Bits(up.IntegrateVolume(Measured).Value));
+        _ = sphere.IntegrateVolume(new MassOptions { Tolerance = 1e-7 }).Value;
         Assert.Equal(1, KeptVolumes.s_measured - measured);
         Assert.Equal(2, KeptVolumes.s_read - read);
     }

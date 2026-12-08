@@ -10,7 +10,7 @@ internal static class OneD
     /// <summary>The wires made by connecting edges end to end within <paramref name="tolerance"/>.</summary>
     internal static ShapeList<Wire> EdgesToWires(IEnumerable<Edge> edges, double tolerance = 1e-6)
     {
-        var wiresOut = HealingOperations.ConnectEdges(edges.Where(e => !e.IsEmpty).Select(e => e), tolerance, edgesShareVertices: false);
+        var wiresOut = HealingOperations.ConnectEdges(edges.Where(e => !e.IsEmpty).Select(e => e), tolerance, edgesShareVertices: false).ValueOrFailure();
         return new ShapeList<Wire>(wiresOut.Select(w => w));
     }
 
@@ -209,8 +209,8 @@ internal static class OneD
     {
         var curve = edge.ToCurve();
         double first = curve.Range.Minimum, last = curve.Range.Maximum;
-        edge.TryGetCurveOnFace(face1, out var pcurve1, out _);
-        edge.TryGetCurveOnFace(face2, out var pcurve2, out _);
+        Curve2D? pcurve1 = edge.CurveOnFace(face1).ValueOrFailure()?.Curve;
+        Curve2D? pcurve2 = edge.CurveOnFace(face2).ValueOrFailure()?.Curve;
         bool reversedInFace2 = AsBoundedBy(face2, edge).Orientation == Orientation.Reversed;
         var kinds = new HashSet<Convexity>();
         for (int i = 0; i < samples; i++)

@@ -193,7 +193,7 @@ public class StepSplineChecksTests
 
     private static Result<ModelNode> Read(string text) => Step.Read(new MemoryStream(Encoding.ASCII.GetBytes(text)));
 
-    private static double Volume(ModelNode model) => model.ToShape().AllSolids().Sum(s => s.IntegrateVolume());
+    private static double Volume(ModelNode model) => model.ToShape().Value.AllSolids().Sum(s => s.IntegrateVolume().Value);
 
     private const string Knots = "(0.,5.,9.472135955,13.077687230464)";
 
@@ -218,7 +218,7 @@ public class StepSplineChecksTests
 
         Assert.True(read.IsSuccess, read.Error?.Message);
         // OCCT merged the knots that go down into a valid solid of 120.21 mm³, and ignored the extra knot
-        Assert.Empty(read.Value.ToShape().AllSolids());
+        Assert.Empty(read.Value.ToShape().Value.AllSolids());
         string skipped = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped").Message;
         Assert.Contains("#33", skipped, StringComparison.Ordinal);
         Assert.Contains($"The first (#33) says: {why}.", skipped, StringComparison.Ordinal);
@@ -235,10 +235,10 @@ public class StepSplineChecksTests
         Result<ModelNode> read = Read(text.Replace(curve.Value, curve.Value.Replace(Knots, "(5.,5.,5.,5.)", StringComparison.Ordinal), StringComparison.Ordinal));
 
         Assert.True(read.IsSuccess, read.Error?.Message);
-        Shape shape = read.Value.ToShape();
+        Shape shape = read.Value.ToShape().Value;
         Assert.Empty(shape.AllSolids());
         Assert.NotEmpty(shape.AllFaces());
-        Assert.All(shape.AllFaces(), face => Assert.True(face.IntegrateArea() < 1000, $"a face of area {face.IntegrateArea()}"));
+        Assert.All(shape.AllFaces(), face => Assert.True(face.IntegrateArea().Value < 1000, $"a face of area {face.IntegrateArea().Value}"));
         string skipped = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped").Message;
         Assert.Contains("#65", skipped, StringComparison.Ordinal);
         Assert.Contains("The first (#65) says: The knots of a B-spline curve span nothing.", skipped, StringComparison.Ordinal);
@@ -258,7 +258,7 @@ public class StepSplineChecksTests
 
         // OCCT merged them into a valid solid of 333.26 mm³
         Assert.True(read.IsSuccess, read.Error?.Message);
-        Assert.Empty(read.Value.ToShape().AllSolids());
+        Assert.Empty(read.Value.ToShape().Value.AllSolids());
         string skipped = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped").Message;
         Assert.Contains("#35", skipped, StringComparison.Ordinal);
         Assert.Contains("The first (#35) says: The knots of a B-spline surface in U go down (0.724297483804 then 0.382330599584).", skipped, StringComparison.Ordinal);
@@ -306,7 +306,7 @@ public class StepSplineChecksTests
     private static string Weighted(string weights) =>
         $"#20=(BOUNDED_CURVE() B_SPLINE_CURVE(2,(#21,#22,#23,#24),.UNSPECIFIED.,.F.,.F.) B_SPLINE_CURVE_WITH_KNOTS((3,1,3),(0.,1.,2.),.UNSPECIFIED.) CURVE() GEOMETRIC_REPRESENTATION_ITEM() RATIONAL_B_SPLINE_CURVE({weights}) REPRESENTATION_ITEM(''));";
 
-    private static IEnumerable<Edge> Edges(ModelNode model) => model.ToShape().AllEdges();
+    private static IEnumerable<Edge> Edges(ModelNode model) => model.ToShape().Value.AllEdges();
 
     [Fact]
     public void A_sound_free_curve_is_an_edge_and_nothing_is_said()
@@ -315,7 +315,7 @@ public class StepSplineChecksTests
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Empty(read.Diagnostics);
         Edge edge = Assert.Single(Edges(read.Value));
-        Assert.True(double.IsFinite(edge.IntegrateLength()));
+        Assert.True(double.IsFinite(edge.IntegrateLength().Value));
     }
 
     [Theory]
@@ -367,7 +367,7 @@ public class StepSplineChecksTests
         else
         {
             Assert.True(read.IsSuccess, read.Error?.Message);
-            Assert.All(Edges(read.Value), edge => Assert.True(double.IsFinite(edge.IntegrateLength())));
+            Assert.All(Edges(read.Value), edge => Assert.True(double.IsFinite(edge.IntegrateLength().Value)));
         }
         string skipped = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped").Message;
         Assert.StartsWith(string.Create(CultureInfo.InvariantCulture, $"1 entities of the STEP data couldn't be read, and what refers to them is missing from the model or, where it could be, was made without them: {named}."), skipped, StringComparison.Ordinal);
@@ -436,7 +436,7 @@ public class StepSplineChecksTests
 
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Empty(read.Diagnostics);
-        Assert.Equal(2, read.Value.ToShape().AllSolids().Length);
+        Assert.Equal(2, read.Value.ToShape().Value.AllSolids().Length);
         Assert.Equal(9000, Volume(read.Value), 6);
     }
 
@@ -453,7 +453,7 @@ public class StepSplineChecksTests
         });
 
         Assert.True(read.IsSuccess, read.Error?.Message);
-        Assert.Equal(2, read.Value.ToShape().AllSolids().Length);
+        Assert.Equal(2, read.Value.ToShape().Value.AllSolids().Length);
         Diagnostic warning = Assert.Single(read.Diagnostics);
         Assert.Equal("exchange.external-references-not-read", warning.Code.Value);
         Assert.Equal(Severity.Warning, warning.Severity);
@@ -479,7 +479,7 @@ public class StepSplineChecksTests
 
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Empty(read.Diagnostics);
-        Assert.Equal(2, read.Value.ToShape().AllSolids().Length);
+        Assert.Equal(2, read.Value.ToShape().Value.AllSolids().Length);
     }
 
     // review 1's X1: a 'document creation' property of each document beside its format, as CAx-IF files give
@@ -511,7 +511,7 @@ public class StepSplineChecksTests
             : ""));
 
         Assert.True(read.IsSuccess, read.Error?.Message);
-        Assert.Single(read.Value.ToShape().AllSolids());
+        Assert.Single(read.Value.ToShape().Value.AllSolids());
         Diagnostic warning = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.external-references-not-read");
         Assert.Equal(Severity.Warning, warning.Severity);
         Assert.StartsWith("1 external reference of the STEP data gave no shape, and the part it holds is empty in the model: partA.stp: ", warning.Message, StringComparison.Ordinal);
@@ -529,7 +529,7 @@ public class StepSplineChecksTests
             .Replace("IDENTIFIER('partA.stp')", "IDENTIFIER('')", StringComparison.Ordinal));
 
         Assert.True(read.IsSuccess, read.Error?.Message);
-        Assert.Single(read.Value.ToShape().AllSolids());
+        Assert.Single(read.Value.ToShape().Value.AllSolids());
         Diagnostic warning = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.external-references-not-read");
         Assert.Contains("it names no file", warning.Message, StringComparison.Ordinal);
     }
@@ -566,7 +566,7 @@ public class StepSplineChecksTests
         Result<Shape> read = Brep.Read(new MemoryStream(Encoding.ASCII.GetBytes(changed)));
 
         Assert.True(read.IsSuccess, read.Error?.Message);
-        Assert.Equal(6000, read.Value.IntegrateVolume(), 6);
+        Assert.Equal(6000, read.Value.IntegrateVolume().Value, 6);
         var sound = new MemoryStream();
         Assert.True(Brep.Write(Brep.Read(new MemoryStream(Encoding.ASCII.GetBytes(text))).Value, sound).IsSuccess);
         var again = new MemoryStream();

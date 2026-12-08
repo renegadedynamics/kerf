@@ -113,6 +113,16 @@ internal static class Failures
     internal static T Get<T>(Result<T> result, Func<string> what) =>
         result.TryGetValue(out var value) ? value : throw In(what(), Failed(result.Diagnostics).Carrying(result));
 
+    /// <summary>
+    /// The value of a kernel member that returns a result where it threw its failure before 0.11 (a measure, a box, a point
+    /// by length: kernel decision 42001), or, if it failed, that failure thrown as the kernel's exception was: not yet said
+    /// in context, so the operation round it (<see cref="Doing{T}(Func{string}, Func{T})"/>, <see cref="Building{T}"/>,
+    /// <see cref="Try{T}"/>) says it in its own words, as it said the kernel's, and a caller with none round it meets the
+    /// kernel's diagnostics as they are, in a <see cref="ModelingException"/>.
+    /// </summary>
+    internal static T ValueOrFailure<T>(this Result<T> result) =>
+        result.TryGetValue(out var value) ? value : throw new ModelingException(Failed(result.Diagnostics).Message, result.Diagnostics, null) { Unsaid = true };
+
     /// <summary>As <see cref="Get{T}"/>, raising the operation's warnings (<see cref="Warnings"/>).</summary>
     internal static T GetWarned<T>(Result<T> result, Func<string> what)
     {
@@ -150,7 +160,7 @@ internal static class Failures
     /// </summary>
     internal static Containment Classified(in Shape shape, Point3D point, double tolerance)
     {
-        Containment state = shape.ClassifyPoint(point, tolerance);
+        Containment state = shape.ClassifyPoint(point, tolerance).ValueOrFailure();
         return state != Containment.Unknown ? state
             : throw Expected(MeasurementDiagnostics.ClassificationUnknown, string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"Whether the point ({point.X:G9}, {point.Y:G9}, {point.Z:G9}) is inside the solid couldn't be decided: no line the classifier tried from it could be proved to cross the solid's curved faces where it does. The point may be too near a curved surface, or the shape may be invalid (a face reaching far beyond the rest, or shells that don't close)."));
@@ -350,7 +360,7 @@ internal static class Failures
         {
             return Result<T>.Success(operation());
         }
-        catch (Exception e) when (IsFailure(e))
+        catch (Exception e) when (IsFailure(e) && e is not ModelingException { Unsaid: true })
         {
             return InvalidOf(e) is { } invalid && TryWrap(invalid, out T carried)
                 ? Result<T>.Invalid(carried, DiagnosticsOf(e))
@@ -410,11 +420,11 @@ internal static class Failures
         {
             return build();
         }
-        catch (ModelingException)
+        catch (ModelingException e) when (!e.Unsaid)
         {
             throw;
         }
-        catch (Exception e) when (e is not OperationCanceledException && (Diagnostic.IsKernelFailure(e) || IsKernelArgumentError(e)))
+        catch (Exception e) when (e is not OperationCanceledException && (Diagnostic.IsKernelFailure(e) || IsKernelArgumentError(e) || e is ModelingException { Unsaid: true }))
         {
             throw In(what(), e);
         }

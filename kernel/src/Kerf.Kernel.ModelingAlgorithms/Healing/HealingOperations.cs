@@ -284,12 +284,17 @@ public static class HealingOperations
         /// share a vertex, or (with a <paramref name="tolerance"/> more than zero) the boundaries sewing the faces
         /// within it would leave (OCCT's <c>ShapeAnalysis_FreeBounds</c>). Closed wires first, then open ones.
         /// </summary>
+        /// <returns>The wires; an approximation kept past its tolerance on the way is the result's warning (decision 2797).
+        /// Before 0.11 such an approximation threw (decision 42001).</returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
-        public ImmutableArray<Wire> OpenBoundaries(double tolerance = 0)
+        public Result<ImmutableArray<Wire>> OpenBoundaries(double tolerance = 0)
         {
             Shape input = NotNull(shape.AsShape());
-            FreeBounds bounds = tolerance > 0 ? new FreeBounds(input, tolerance) : new FreeBounds(input);
-            return [.. bounds.GetClosedWires().AllWires(), .. bounds.GetOpenWires().AllWires()];
+            return ExpectedFailures.Run((input, tolerance), static a =>
+            {
+                FreeBounds bounds = a.tolerance > 0 ? new FreeBounds(a.input, a.tolerance) : new FreeBounds(a.input);
+                return (ImmutableArray<Wire>)[.. bounds.GetClosedWires().AllWires(), .. bounds.GetOpenWires().AllWires()];
+            });
         }
     }
 
@@ -383,8 +388,10 @@ public static class HealingOperations
     /// <paramref name="tolerance"/>. Each wire grows until no edge connects at either end.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
+    /// <returns>The wires; an approximation kept past its tolerance on the way is the result's warning (decision 2797).
+    /// Before 0.11 such an approximation threw (decision 42001).</returns>
     /// <exception cref="ArgumentException">An edge is null.</exception>
-    public static ImmutableArray<Wire> ConnectEdges(IEnumerable<Edge> edges, double tolerance, bool edgesShareVertices = false)
+    public static Result<ImmutableArray<Wire>> ConnectEdges(IEnumerable<Edge> edges, double tolerance, bool edgesShareVertices = false)
     {
         KernelArgumentNullException.ThrowIfNull(edges);
         var sequence = new NCollection_HSequence<Shape>();
@@ -393,8 +400,11 @@ public static class HealingOperations
             sequence.Append(NotNull(edge.AsShape(), nameof(edges)));
         }
 
-        NCollection_HSequence<Shape>? wires = FreeBounds.ConnectEdgesToWires(sequence, tolerance, edgesShareVertices);
-        return wires is null ? [] : [.. wires.Select(w => w.As<Wire>())];
+        return ExpectedFailures.Run((sequence, tolerance, edgesShareVertices), static a =>
+        {
+            NCollection_HSequence<Shape>? wires = FreeBounds.ConnectEdgesToWires(a.sequence, a.tolerance, a.edgesShareVertices);
+            return wires is null ? ImmutableArray<Wire>.Empty : [.. wires.Select(w => w.As<Wire>())];
+        });
     }
 
     // Sewing's history: each input face it rebuilt modified into the face it made (Modified), each edge and vertex it merged

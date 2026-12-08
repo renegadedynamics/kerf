@@ -180,7 +180,7 @@ internal static partial class FilletLimits
             {
                 return null;
             }
-            most += Math.PI * reach * reach * MeasureOperations.IntegrateLength(edge) + 4.0 / 3.0 * Math.PI * reach * reach * reach;
+            most += Math.PI * reach * reach * MeasureOperations.IntegrateLengthOrThrow(edge) + 4.0 / 3.0 * Math.PI * reach * reach * reach;
         }
         double before, after;
         try

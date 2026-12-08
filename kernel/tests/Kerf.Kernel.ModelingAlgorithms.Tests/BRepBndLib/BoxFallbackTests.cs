@@ -34,7 +34,7 @@ public class BoxFallbackTests
         Assert.Equal(MeasurementDiagnostics.BoxFallback, warning.Code);
         Assert.False(warning.IsError);
         // The optimal box is the face's loose box (its offset's basis grown by the distance): finite, and it holds the face
-        BoundingBox loose = face.Bounds(optimal: false);
+        BoundingBox loose = face.Bounds(optimal: false).Value;
         Assert.Equal(loose, optimal.Enclosure);
         Assert.False(optimal.Enclosure.IsInfinite);
         // The plain box gives the same, without a word, as every box read in the kernel does
@@ -54,7 +54,7 @@ public class BoxFallbackTests
         ShapeBox alone = off.CheckedBounds(optimal: true);
         Assert.True(alone.IsKnown);
         Assert.Null(alone.Reason);
-        BoundingBox expected = across.Bounds(optimal: false).Union(alone.Box);
+        BoundingBox expected = across.Bounds(optimal: false).Value.Union(alone.Box);
         Assert.Equal(expected, optimal.Enclosure);
     }
 
@@ -171,7 +171,7 @@ public class BoxFallbackTests
         var hundred = Compound.Create(faces);
         foreach (bool optimal in new[] { false, true })
         {
-            Assert.True(hundred.Bounds(optimal).IsInfinite, $"optimal {optimal}: the shape's box is finite, short of the face it can't bound");
+            Assert.True(hundred.Bounds(optimal).Value.IsInfinite, $"optimal {optimal}: the shape's box is finite, short of the face it can't bound");
             ShapeBox box = hundred.CheckedBounds(optimal);
             Assert.Equal(ShapeBoxKind.Unknown, box.Kind);
             Diagnostic warning = box.Reason!;
@@ -227,7 +227,7 @@ public class BoxFallbackTests
         var shape = Compound.Create(faces);
         foreach (bool optimal in new[] { false, true })
         {
-            BoundingBox box = shape.Bounds(optimal);
+            BoundingBox box = shape.Bounds(optimal).Value;
             Assert.True(box.IsInfinite, $"optimal {optimal}: a face falls back to the whole space, and the shape's box is finite, {box.Minimum} to {box.Maximum}");
             ShapeBox said = shape.CheckedBounds(optimal);
             Assert.Equal(ShapeBoxKind.Unknown, said.Kind);

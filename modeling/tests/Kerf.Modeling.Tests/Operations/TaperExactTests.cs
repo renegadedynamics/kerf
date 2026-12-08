@@ -123,7 +123,7 @@ public class TaperExactTests
     // sections, apart from TaperTrace: where a convex side moved in by its radius folds
     private static double BlobsTightestRadius()
     {
-        var edge = TaperProfiles.Blob().OuterWire().Edges().Single();
+        var edge = TaperProfiles.Blob().OuterWire().Value.Edges().Single();
         Assert.True(edge.TryGetCurve(out var curve, out var range));
         double Curvature(double t)
         {

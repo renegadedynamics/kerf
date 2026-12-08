@@ -178,7 +178,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
                     unconfirmed++;
                     row["error"] = m.Error?.ToString();
                 }
-                double g = solid.IntegrateVolume(new MassOptions { Tolerance = 0 });
+                double g = solid.IntegrateVolume(new MassOptions { Tolerance = 0 }).Value;
                 row["gauss"] = g;
                 gauss += g;
                 if (solids.Count < 40)
@@ -278,7 +278,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
             }
             d["volumeBefore"] = exactVolume;
             d["volumeAfter"] = volume;
-            BoundingBox before = Kerf.Measurement.MeasureOperations.Bounds(drawn, optimal: true), after = Kerf.Measurement.MeasureOperations.Bounds(b, optimal: true);
+            BoundingBox before = Kerf.Measurement.MeasureOperations.Bounds(drawn, optimal: true).Value, after = Kerf.Measurement.MeasureOperations.Bounds(b, optimal: true).Value;
             d["boxBefore"] = B(before);
             d["boxAfter"] = B(after);
             d["boxDelta"] = before.IsEmpty || after.IsEmpty ? null
@@ -777,9 +777,9 @@ public class ExternalStepProbe(ITestOutputHelper output)
                 whole = whole.Including(p);
             }
             string kind = BasisKind(face);
-            BoundingBox loose = Kerf.Measurement.MeasureOperations.Bounds(face, optimal: false);
+            BoundingBox loose = Kerf.Measurement.MeasureOperations.Bounds(face, optimal: false).Value;
             sw.Restart();
-            BoundingBox optimal = Kerf.Measurement.MeasureOperations.Bounds(face, optimal: true);
+            BoundingBox optimal = Kerf.Measurement.MeasureOperations.Bounds(face, optimal: true).Value;
             optimalSeconds += sw.Elapsed.TotalSeconds;
             double so = Shortfall(optimal, samples, out double rawOptimal), sl = Shortfall(loose, samples);
             worstRawOptimal = Math.Max(worstRawOptimal, rawOptimal);
@@ -879,10 +879,10 @@ public class ExternalStepProbe(ITestOutputHelper output)
         }
         // The whole shape's boxes, timed alone: K-40b's timing gate reads these
         sw.Restart();
-        BoundingBox shapeLoose = Kerf.Measurement.MeasureOperations.Bounds(drawn, optimal: false);
+        BoundingBox shapeLoose = Kerf.Measurement.MeasureOperations.Bounds(drawn, optimal: false).Value;
         d["shapeLooseSeconds"] = sw.Elapsed.TotalSeconds;
         sw.Restart();
-        BoundingBox shapeOptimal = Kerf.Measurement.MeasureOperations.Bounds(drawn, optimal: true);
+        BoundingBox shapeOptimal = Kerf.Measurement.MeasureOperations.Bounds(drawn, optimal: true).Value;
         d["shapeOptimalSeconds"] = sw.Elapsed.TotalSeconds;
         long before = GC.GetTotalAllocatedBytes(precise: true);
         sw.Restart();

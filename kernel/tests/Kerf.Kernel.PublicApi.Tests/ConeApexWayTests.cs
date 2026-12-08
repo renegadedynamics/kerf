@@ -110,7 +110,7 @@ public class ConeApexWayTests
     // +1 if a positive thickness of the face goes away from its cone's axis, by the face's own normal at its middle
     private static int OutwardOf(Face face)
     {
-        var surface = face.ToSurface();
+        var surface = face.ToSurface().Value;
         var (u, v) = surface.Bounds;
         double um = (u.Minimum + u.Maximum) / 2, vm = (v.Minimum + v.Maximum) / 2;
         Point3D p = surface.Evaluate(um, vm);
@@ -125,7 +125,7 @@ public class ConeApexWayTests
     {
         if (made.TryGetValue(out ShapeWithHistory<Solid>? built) && !made.Diagnostics.Any(d => d.Code == OffsetDiagnostics.JoinChanged))
         {
-            Assert.Equal(expected, built.Shape.IntegrateVolume(), 1e-7 * expected);
+            Assert.Equal(expected, built.Shape.IntegrateVolume().Value, 1e-7 * expected);
         }
         else
         {
@@ -137,7 +137,7 @@ public class ConeApexWayTests
     {
         Assert.True(made.IsSuccess, $"{what}: {made.Error?.Code} {made.Error?.Message}");
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == OffsetDiagnostics.JoinChanged);
-        Assert.Equal(expected, made.Value.Shape.IntegrateVolume(), 1e-7 * expected);
+        Assert.Equal(expected, made.Value.Shape.IntegrateVolume().Value, 1e-7 * expected);
     }
 
     [Fact]
@@ -151,7 +151,7 @@ public class ConeApexWayTests
         {
             var made = cone.Reversed().Offset(1, options);
             Assert.True(made.IsSuccess, made.Error?.Message);
-            Assert.Equal(-inwards, made.Value.Shape.IntegrateVolume(), 1e-7 * inwards);
+            Assert.Equal(-inwards, made.Value.Shape.IntegrateVolume().Value, 1e-7 * inwards);
         }
     }
 
@@ -178,7 +178,7 @@ public class ConeApexWayTests
         // 3480.52174, nothing said. Where the offset cone is cut at its own apex instead (the solid growing, or mitred), OCCT's
         // offset of a hole whose cone's reference radius is at its apex fails: loud (found, not fixed)
         Solid drilled = Drilled();
-        Assert.Equal(3073.727042367148, drilled.IntegrateVolume(), 1e-7 * 3073);
+        Assert.Equal(3073.727042367148, drilled.IntegrateVolume().Value, 1e-7 * 3073);
         foreach (string place in new[] { "none", "moved", "reflected" })
         {
             Shape shape = Place(drilled, place);
@@ -188,7 +188,7 @@ public class ConeApexWayTests
                 if (distance < 0 && options == Round)
                 {
                     Assert.True(made.IsSuccess, $"{place} {distance}: {made.Error?.Message}");
-                    Assert.Equal(exact, made.Value.Shape.IntegrateVolume(), 1e-7 * exact);
+                    Assert.Equal(exact, made.Value.Shape.IntegrateVolume().Value, 1e-7 * exact);
                 }
                 else
                 {
@@ -213,7 +213,7 @@ public class ConeApexWayTests
         {
             var outwards = shape.Thicken(-sign * 0.5, Round);
             Assert.True(outwards.IsSuccess, outwards.Error?.Message);
-            Assert.Equal(367.09341896226715, outwards.Value.Shape.IntegrateVolume(), 1e-7 * 367);
+            Assert.Equal(367.09341896226715, outwards.Value.Shape.IntegrateVolume().Value, 1e-7 * 367);
             var inwards = shape.Thicken(sign * 0.5, Round);
             NeverWrong(335.7669337751218, inwards, "inwards round");
         }
@@ -222,7 +222,7 @@ public class ConeApexWayTests
     // As OutwardOf, for a surface of revolution about z
     private static int OutwardOf2(Face face)
     {
-        var surface = face.ToSurface();
+        var surface = face.ToSurface().Value;
         var (u, v) = surface.Bounds;
         double um = (u.Minimum + u.Maximum) / 2, vm = (v.Minimum + v.Maximum) / 2;
         Point3D p = surface.Evaluate(um, vm);

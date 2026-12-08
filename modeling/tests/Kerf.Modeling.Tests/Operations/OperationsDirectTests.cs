@@ -542,8 +542,8 @@ public class OperationsDirectTests
         Assert.Equal(8, global.Volume, 7);
         Check.Near(plane.FromLocalCoordinates(new Point3D(0, 0, 0)), global.Vertices().OrderBy(v => v.Point.DistanceTo(plane.Origin)).First().Point);
         Solid back = plane.ToLocalCoordinates(global);
-        Check.Near(cube.Bounds().Minimum, back.Bounds().Minimum);
-        Check.Near(cube.Bounds().Maximum, back.Bounds().Maximum);
+        Check.Near(cube.Bounds().Value.Minimum, back.Bounds().Value.Minimum);
+        Check.Near(cube.Bounds().Value.Maximum, back.Bounds().Value.Maximum);
     }
 
     // ---- Value types' forms ----

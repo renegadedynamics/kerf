@@ -19,7 +19,8 @@ namespace Kerf.Kernel.DataExchange.Tests.PublicApi;
 /// The public members that threw an expected failure before batch A1b (unit A1b-K): what each gives, value or failure, on
 /// the same inputs, written down as text (ExpectedFailureForms.txt). Written on the commit before their <c>Result</c>
 /// forms, so the forms are held to the figures, to the bit, and the diagnostics (code, message and values) the throwing
-/// members gave. A value is written with every digit ("R"), a failure as its diagnostic, any other exception as its type.
+/// members gave. A value is written with every digit ("R"), a failure as its diagnostic, any other exception as its type;
+/// since the forms, a failed result is written as the exception it replaces was, and a warning a result carries after it.
 /// </summary>
 public class ExpectedFailureFormsTests(ITestOutputHelper output)
 {
@@ -116,6 +117,8 @@ public class ExpectedFailureFormsTests(ITestOutputHelper output)
             Primitives.Box(11, 8, 6).Value.Shape.Cut(cylinder, new BooleanOptions { CheckResult = false }).Value.Shape, grown));
 
         output.WriteLine($"{_unwatched} fits measured outside every scope");
+        // Each Result form watches its fits, as every public boundary does (decision 2797)
+        Assert.Equal(0, _unwatched);
         string found = _text.ToString();
         string path = SnapshotPath();
         if (Environment.GetEnvironmentVariable("KERF_FORMS_UPDATE") == "1")
@@ -141,7 +144,7 @@ public class ExpectedFailureFormsTests(ITestOutputHelper output)
             Face face = faces[i];
             string f = $"{name} face {i}";
             List<Wire> wires = [.. face.SubShapes<Wire>()];
-            Line($"{f} OuterWire", () => wires.IndexOf(OuterWire(face)));
+            Line($"{f} OuterWire", () => OuterWire(face, wires));
             Line($"{f} UVBounds", () => UVBounds(face));
             Line($"{f} ToSurface", () => Surface(face));
             Line($"{f} Classify", () => ClassifyFace(face, new Point2D(0.3, 0.2)));
@@ -153,7 +156,7 @@ public class ExpectedFailureFormsTests(ITestOutputHelper output)
         {
             Wire wire = allWires[i];
             List<Edge> edges = [.. wire.SubShapes<Edge>()];
-            Line($"{name} wire {i} OrderedEdges", () => string.Join(" ", OrderedEdges(wire).Select(e => edges.IndexOf(e))));
+            Line($"{name} wire {i} OrderedEdges", () => OrderedEdges(wire, edges));
             Line($"{name} wire {i} ToCurve", () => WireCurveOf(wire));
             Line($"{name} wire {i} ParameterAtLength", () => ParameterAtLength(wire, -0.7));
         }
@@ -175,8 +178,8 @@ public class ExpectedFailureFormsTests(ITestOutputHelper output)
         List<Edge> some = [.. allEdges.Take(3)];
         Line($"{name} FilletRadiusBound", () => FilletRadiusBound(shape, some));
         Line($"{name} ChamferDistanceBound", () => ChamferDistanceBound(shape, some));
-        Line($"{name} OpenBoundaries", () => Wires(OpenBoundaries(shape)));
-        Line($"{name} ConnectEdges", () => Wires(ConnectEdges(allEdges)));
+        Line($"{name} OpenBoundaries", () => OpenBoundaries(shape));
+        Line($"{name} ConnectEdges", () => ConnectEdges(allEdges));
         Line($"{name} ModelNode.ToShape", () => NodeShape(shape));
     }
 
@@ -188,7 +191,7 @@ public class ExpectedFailureFormsTests(ITestOutputHelper output)
         Line($"{name} CenterOfArea", () => CenterOfArea(shape));
         foreach (Line3D line in new[] { new Line3D(new Point3D(1, 1, -50), Direction3D.UnitZ), new Line3D(new Point3D(-50, 2.5, 1.5), Direction3D.UnitX) })
         {
-            Line($"{name} Intersect {P(line.Axis.Origin)}", () => Hits(Intersect(shape, line)));
+            Line($"{name} Intersect {P(line.Axis.Origin)}", () => Intersect(shape, line));
         }
         foreach (Point3D p in new[] { new Point3D(1, 1, 1), new Point3D(0, 0, 0), new Point3D(50, 50, 50) })
         {
@@ -208,7 +211,7 @@ public class ExpectedFailureFormsTests(ITestOutputHelper output)
         Line($"OffsetVolumes.CheckFaces{name}", () => OffsetVolumes.CheckFaces(box, 1, JoinKind.Arc, grown, [], "the offset"));
     }
 
-    // ---- the members, as called before their Result forms ----
+    // ---- the members, by their Result forms (decisions 42001, 42002): a failure is the result's error ----
 
     private static object IntegrateVolume(Shape s) => s.IntegrateVolume();
 
@@ -224,7 +227,7 @@ public class ExpectedFailureFormsTests(ITestOutputHelper output)
 
     private static object CheckedBounds(Shape s) => s.CheckedBounds();
 
-    private static System.Collections.Immutable.ImmutableArray<LineHit> Intersect(Shape s, Line3D line) => s.Intersect(line);
+    private static object Intersect(Shape s, Line3D line) => s.Intersect(line).Map(Hits);
 
     private static object ClassifyPoint(Shape s, Point3D p) => s.ClassifyPoint(p);
 
@@ -234,28 +237,23 @@ public class ExpectedFailureFormsTests(ITestOutputHelper output)
 
     private static object ParameterClassify(Face f, Point2D p) => f.ParameterClassifier().Classify(p);
 
-    private static Wire OuterWire(Face f) => f.OuterWire;
+    private static object OuterWire(Face f, List<Wire> wires) => f.OuterWire().Map(w => wires.IndexOf(w));
 
-    private static object UVBounds(Face f) => f.UVBounds;
+    private static object UVBounds(Face f) => f.UVBounds();
 
-    private static object Surface(Face f)
+    private static object Surface(Face f) => f.ToSurface().Map(s =>
     {
-        FaceSurface s = f.ToSurface();
         var (u, v) = s.Bounds;
         return $"{s.Kind} {I(u)} {I(v)} {P(s.Evaluate(u.At(0.3), v.At(0.6)))}";
-    }
+    });
 
-    private static IEnumerable<Edge> OrderedEdges(Wire w) => w.OrderedEdges();
+    private static object OrderedEdges(Wire w, List<Edge> edges) => w.OrderedEdges().Map(o => string.Join(" ", o.Select(e => edges.IndexOf(e))));
 
-    private static object WireCurveOf(Wire w)
-    {
-        WireCurve c = w.ToCurve();
-        return $"{I(c.Range)} {D(c.Length)} {P(c.Evaluate(c.Range.At(0.3)))}";
-    }
+    private static object WireCurveOf(Wire w) => w.ToCurve().Map(c => $"{I(c.Range)} {D(c.Length)} {P(c.Evaluate(c.Range.At(0.3)))}");
 
     private static object ParameterAtLength(Curve3D c, double past)
     {
-        double length = Kerf.Measurement.MeasureOperations.IntegrateLength(ShapeFactory.FromCurve(c).Value);
+        double length = Kerf.Measurement.MeasureOperations.IntegrateLength(ShapeFactory.FromCurve(c).Value).Value;
         return c.ParameterAtLength(length + past, c.FirstParameter);
     }
 
@@ -267,29 +265,26 @@ public class ExpectedFailureFormsTests(ITestOutputHelper output)
 
     private static object ParameterAtLength(Wire w, double past)
     {
-        WireCurve c = w.ToCurve();
+        WireCurve c = w.ToCurve().Value;
         return c.ParameterAtLength(c.Length + past, c.Range.Minimum);
     }
 
     private static object CurveOnFace(Edge e, Face f) =>
-        e.TryGetCurveOnFace(f, out Curve2D? curve, out Interval range) ? $"{I(range)} {P(curve!.Evaluate(range.At(0.3)))}" : "none";
+        e.CurveOnFace(f).Map(found => found is var (curve, range) ? $"{I(range)} {P(curve.Evaluate(range.At(0.3)))}" : "none");
 
     private static object CurveOnPlane(Edge e, Plane3D plane) =>
-        e.TryGetCurveOnPlane(plane, out Curve2D? curve, out Interval range) ? $"{I(range)} {P(curve!.Evaluate(range.At(0.3)))}" : "none";
+        e.CurveOnPlane(plane).Map(found => found is var (curve, range) ? $"{I(range)} {P(curve.Evaluate(range.At(0.3)))}" : "none");
 
-    private static object? FilletRadiusBound(Shape s, List<Edge> edges) => s.FilletRadiusBound(edges);
+    private static object FilletRadiusBound(Shape s, List<Edge> edges) => s.FilletRadiusBound(edges);
 
-    private static object? ChamferDistanceBound(Shape s, List<Edge> edges) => s.ChamferDistanceBound(edges);
+    private static object ChamferDistanceBound(Shape s, List<Edge> edges) => s.ChamferDistanceBound(edges);
 
-    private static System.Collections.Immutable.ImmutableArray<Wire> OpenBoundaries(Shape s) => s.OpenBoundaries();
+    private static object OpenBoundaries(Shape s) => s.OpenBoundaries().Map(Wires);
 
-    private static System.Collections.Immutable.ImmutableArray<Wire> ConnectEdges(List<Edge> edges) => HealingOperations.ConnectEdges(edges, 1e-6);
+    private static object ConnectEdges(List<Edge> edges) => HealingOperations.ConnectEdges(edges, 1e-6).Map(Wires);
 
-    private static object NodeShape(Shape s)
-    {
-        Shape made = ModelNode.Part(s).ToShape();
-        return $"{made.SubShapes<Face>().Count()} faces {made.SubShapes<Edge>().Count()} edges";
-    }
+    private static object NodeShape(Shape s) =>
+        ModelNode.Part(s).ToShape().Map(made => $"{made.SubShapes<Face>().Count()} faces {made.SubShapes<Edge>().Count()} edges");
 
     // ---- writing ----
 
@@ -300,11 +295,7 @@ public class ExpectedFailureFormsTests(ITestOutputHelper output)
         {
             try
             {
-                outcome = "ok " + Format(call());
-            }
-            catch (Exception e) when (IsExpected(e))
-            {
-                outcome = "failed " + Format(Diagnostic.FromException(e));
+                outcome = Outcome(call());
             }
             catch (Exception e)
             {
@@ -315,9 +306,21 @@ public class ExpectedFailureFormsTests(ITestOutputHelper output)
         _text.Append(name).Append(" | ").Append(outcome).Append('\n');
     }
 
-    private static bool IsExpected(Exception e) =>
-        e is Kerf.Engine.Foundation.UnconfirmedMeasureException or Kerf.Engine.Foundation.UndecidedPointException
-            or Kerf.Engine.Foundation.UnwatchedFitException or Kerf.Engine.Foundation.LengthPastEndException;
+    // A result as the throwing member's outcome was written: its value, or its error as the exception's diagnostic was; a
+    // warning it carries is written after it, which no member gave before (it threw where it now warns)
+    private static string Outcome(object? value)
+    {
+        if (value?.GetType() is { IsGenericType: true } type && type.GetGenericTypeDefinition() == typeof(Result<>))
+        {
+            var diagnostics = (System.Collections.Immutable.ImmutableArray<Diagnostic>)type.GetProperty(nameof(Result<int>.Diagnostics))!.GetValue(value)!;
+            string warns = string.Concat(diagnostics.Where(d => !d.IsError).Select(d => " | warns " + Format(d)));
+            return (bool)type.GetProperty(nameof(Result<int>.IsSuccess))!.GetValue(value)!
+                ? "ok " + Format(type.GetProperty(nameof(Result<int>.Value))!.GetValue(value)) + warns
+                : "failed " + Format(diagnostics.First(d => d.IsError)) + warns;
+        }
+
+        return "ok " + Format(value);
+    }
 
     private static string FirstLine(string s) => s.Split('\n')[0].TrimEnd();
 

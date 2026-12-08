@@ -35,8 +35,8 @@ public class PreciseMeasureTests
     {
         Shape example = IntroductoryExamplesTests.Build(12);
         var mesh = OfMesh(example, 0.002);
-        Assert.True(Math.Abs(example.Volume - mesh.Volume) < Math.Abs(example.IntegrateVolume(FixedPoints) - mesh.Volume) / 2);
-        Assert.True(Math.Abs(example.Area - mesh.Area) < Math.Abs(example.IntegrateArea(FixedPoints) - mesh.Area) / 2);
+        Assert.True(Math.Abs(example.Volume - mesh.Volume) < Math.Abs(example.IntegrateVolume(FixedPoints).Value - mesh.Volume) / 2);
+        Assert.True(Math.Abs(example.Area - mesh.Area) < Math.Abs(example.IntegrateArea(FixedPoints).Value - mesh.Area) / 2);
         Assert.Equal(mesh.Area, example.Area, 1e-5 * mesh.Area);
     }
 
@@ -52,7 +52,7 @@ public class PreciseMeasureTests
         double expected = Math.PI * Math.Pow(size / 10, 2) * (4 * 2 * Math.PI * size);
         Assert.Equal(expected, swept.Volume, expected * within);
         // And the integration itself is as close at every size
-        double tighter = swept.IntegrateVolume(new MassOptions { Tolerance = 1e-9 });
+        double tighter = swept.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value;
         Assert.Equal(tighter, swept.Volume, tighter * 1e-5);
     }
 

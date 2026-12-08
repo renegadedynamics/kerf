@@ -209,7 +209,7 @@ public class ShapeBoxTests
         Face face = Sphere();
         Result<MeshOptions> options = Renderer.DefaultMeshOptions(face);
         Assert.Empty(options.Diagnostics);
-        BoundingBox loose = face.Bounds(optimal: false);
+        BoundingBox loose = face.Bounds(optimal: false).Value;
         double d = Math.Sqrt((loose.Maximum.X - loose.Minimum.X) * (loose.Maximum.X - loose.Minimum.X) + (loose.Maximum.Y - loose.Minimum.Y) * (loose.Maximum.Y - loose.Minimum.Y)
                              + (loose.Maximum.Z - loose.Minimum.Z) * (loose.Maximum.Z - loose.Minimum.Z));
         Assert.Equal(d / 1000, options.Value.LinearDeflection);
@@ -250,7 +250,7 @@ public class ShapeBoxTests
         BoundingBox edges = BoundingBox.Empty;
         foreach (Shape edge in face.SubShapes<Edge>())
         {
-            edges = edges.Union(edge.Bounds(optimal: true));
+            edges = edges.Union(edge.Bounds(optimal: true).Value);
         }
 
         Vector3D size = edges.Size;

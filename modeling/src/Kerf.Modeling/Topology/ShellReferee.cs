@@ -160,7 +160,7 @@ internal static class ShellReferee
         if (!surface.TryProjectNearest(p, out var nearest))
             return (0, false);
         // Classified by its parameters, which the projection gives: no second projection, as a point's classification makes
-        var inside = uv.Value.Classify(new Point2D(nearest.U, nearest.V)) is Containment.In or Containment.On;
+        var inside = uv.Value.Classify(new Point2D(nearest.U, nearest.V)).ValueOrFailure() is Containment.In or Containment.On;
         return (nearest.Point.DistanceTo(p), inside);
     }
 
@@ -262,7 +262,7 @@ internal static class ShellReferee
         var inFace = Classifier(face);
         var points = new List<Point3D>();
         foreach (var (at, byBoundary) in chosen)
-            if (!byBoundary || inFace.Value.Classify(at) == Containment.In)
+            if (!byBoundary || inFace.Value.Classify(at).ValueOrFailure() == Containment.In)
                 points.Add(surface.Evaluate(at.X, at.Y));
         return points;
     }

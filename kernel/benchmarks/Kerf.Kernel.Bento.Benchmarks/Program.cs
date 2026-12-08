@@ -307,8 +307,8 @@ if (args.Length > 0 && args[0] == "measures")
             // Warmed first, so the order of the precisions doesn't favour one with the JIT's work
             Cpu(() => shape.IntegrateVolume(options), 50);
             Cpu(() => shape.IntegrateArea(options), 50);
-            double volumeMs = Cpu(() => volume = shape.IntegrateVolume(options), measurePasses);
-            double areaMs = Cpu(() => area = shape.IntegrateArea(options), measurePasses);
+            double volumeMs = Cpu(() => volume = shape.IntegrateVolume(options).Value, measurePasses);
+            double areaMs = Cpu(() => area = shape.IntegrateArea(options).Value, measurePasses);
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"  eps {eps:G3}: volume {volume:F6} in {volumeMs:F3} ms, area {area:F6} in {areaMs:F3} ms"));
         }

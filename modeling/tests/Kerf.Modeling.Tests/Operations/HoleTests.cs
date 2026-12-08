@@ -114,7 +114,7 @@ public class HoleTests
         // Through the left arm: 5 of hole, 20 pi. Swarf's way, the object at a depth of the diagonal, cut both arms (40 pi):
         // the object cuts as far behind its start as ahead
         Cut(CutHole(Channel, [InnerFace], 2), 10500 - 20 * Math.PI);
-        Near(10500 - 40 * Math.PI, Channel.Subtract(InnerFace * new Hole(2, Channel.Shape.Bounds().Diagonal + 1)).Value.Volume);
+        Near(10500 - 40 * Math.PI, Channel.Subtract(InnerFace * new Hole(2, Channel.Shape.Bounds().Value.Diagonal + 1)).Value.Volume);
         // A counterbore 4 across and 1 deep with it: 16 pi * 1 + 4 pi * 4 = 32 pi. Swarf's way bored the far arm out at
         // the counterbore's radius too: 112 pi
         Cut(CutCounterBoreHole(Channel, [InnerFace], 2, 4, 1), 10500 - 32 * Math.PI);
@@ -686,7 +686,7 @@ public class HoleTests
         // the face nowhere, and is left alone. This failed, the start on a free-form face with some of the part behind its
         // plane. The hole removes what the near arm has inside the cylinder ahead of the start, by a Boolean of its own
         var (bracket, farArm) = SplineBracket();
-        Assert.Contains(bracket.Faces(), f => f.ToSurface().Kind is not (SurfaceKind.Plane or SurfaceKind.Cylinder));
+        Assert.Contains(bracket.Faces(), f => f.ToSurface().Value.Kind is not (SurfaceKind.Plane or SurfaceKind.Cylinder));
         var at = At(-13, 25, 15, zx: 1, zz: 0);
         var ahead = bracket.Intersect(Solid.MakeCylinder(2, 50, new Plane(new Point3D(-13, 25, 15), zDirection: new Vector3D(-1, 0, 0)))).Value.Volume;
         Assert.True(ahead > 4 * Math.PI * 5);

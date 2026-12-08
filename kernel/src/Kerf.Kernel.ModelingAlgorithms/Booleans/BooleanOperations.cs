@@ -81,7 +81,8 @@ public static class BooleanOperations
     {
         KernelArgumentNullException.ThrowIfNull(arguments);
         KernelArgumentNullException.ThrowIfNull(tools);
-        return BooleanVolumes.ToleranceGrowth(arguments, tools, result);
+        // An expected failure on the way is the verdict, an error (decision 42001)
+        return ExpectedFailures.Verdict((arguments, tools, result), static a => BooleanVolumes.ToleranceGrowth(a.arguments, a.tools, a.result));
     }
 
     /// <summary>
@@ -152,7 +153,7 @@ public static class BooleanOperations
         {
             return false;
         }
-        Kerf.Geometry.BoundingBox box = result.Bounds(optimal: false);
+        Kerf.Geometry.BoundingBox box = result.BoundsOrThrow(optimal: false);
         return largest > Math.Max(band, Math.Min(2 * vertices, box.IsEmpty ? 0 : SizeOfVertex * box.Minimum.DistanceTo(box.Maximum)));
     }
 
@@ -394,6 +395,12 @@ public static class BooleanOperations
     /// <summary>All of <paramref name="shapes"/> split by each other (OCCT's General Fuse): every piece, shared where
     /// they meet. Never simplified, whatever <see cref="BooleanOptions.Simplify"/> says: unifying would join the pieces again.</summary>
     public static Result<ShapeWithHistory<Shape>> Partition(IReadOnlyList<Shape> shapes, BooleanOptions? options = null,
+                                                 IProgress<double>? progress = null, CancellationToken cancellationToken = default) =>
+        // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+        // failure and a fit kept past its tolerance its warning, never a throw
+        InexactFits.Watched(() => PartitionWatched(shapes, options, progress, cancellationToken));
+
+    private static Result<ShapeWithHistory<Shape>> PartitionWatched(IReadOnlyList<Shape> shapes, BooleanOptions? options = null,
                                                  IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
         options = Unsimplified(options);
@@ -417,7 +424,7 @@ public static class BooleanOperations
         options ??= BooleanOptions.Default;
         var analysis = new ShapeToleranceAnalysis();
         double tolerance = shapes.Max(s => analysis.Tolerance(s, 1));
-        double size = shapes.Max(static s => s.Bounds(optimal: false) is { IsEmpty: false } box ? box.Minimum.DistanceTo(box.Maximum) : 0);
+        double size = shapes.Max(static s => s.BoundsOrThrow(optimal: false) is { IsEmpty: false } box ? box.Minimum.DistanceTo(box.Maximum) : 0);
         foreach (double times in FuzzyOfTolerance)
         {
             double fuzzy = times * tolerance;
@@ -919,7 +926,7 @@ public static class BooleanOperations
             {
                 if (size < 0)
                 {
-                    size = arguments.Concat(tools).Max(static s => s.Bounds(optimal: false) is { IsEmpty: false } box ? box.Minimum.DistanceTo(box.Maximum) : 0);
+                    size = arguments.Concat(tools).Max(static s => s.BoundsOrThrow(optimal: false) is { IsEmpty: false } box ? box.Minimum.DistanceTo(box.Maximum) : 0);
                 }
                 if (!(fuzzy <= FuzzyOfSize * size))
                 {

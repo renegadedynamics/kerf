@@ -497,7 +497,7 @@ public static class OffsetOperations
 
     private static Result<ShapeWithHistory<Solid>>? SplitAtApexes(Shape s, double thickness, OffsetOptions options, CancellationToken cancellationToken, bool atStart)
     {
-        BoundingBox box = s.Bounds(optimal: false);
+        BoundingBox box = s.BoundsOrThrow(optimal: false);
         double size = 2 * box.Minimum.DistanceTo(box.Maximum) + 1;
         var tools = new List<Shape>();
         foreach (var (face, cone) in OffsetLimits.Apexes(s))
@@ -657,6 +657,12 @@ public static class OffsetOperations
     // or solid) is refused, as applying it there would part the face from its neighbours. The operation is given the shape it
     // runs on and what each of s's faces is in it; its history and the shapes its diagnostics name are carried back to s's own
     private static Result<ShapeWithHistory<T>> Unmirrored<T>(Shape s, Func<Shape, Func<Shape, Shape>, Result<ShapeWithHistory<T>>> operation)
+        where T : struct, IShape<T> =>
+        // Kerf (decision 42003): the whole operation, its checks among it, inside the scope every public boundary opens, so a
+        // measure or a point a check needs that couldn't be had is its failure, never a throw
+        InexactFits.Watched(() => UnmirroredCore(s, operation));
+
+    private static Result<ShapeWithHistory<T>> UnmirroredCore<T>(Shape s, Func<Shape, Func<Shape, Shape>, Result<ShapeWithHistory<T>>> operation)
         where T : struct, IShape<T>
     {
         if (!s.AllFaces().Any(Reflected))
@@ -885,11 +891,11 @@ public static class OffsetOperations
         {
             return null;
         }
-        BoundingBox box = BoundingBox.Of([.. images.Select(static f => f.Bounds(optimal: false)).Where(static b => !b.IsEmpty).SelectMany(static b => new[] { b.Minimum, b.Maximum })]);
+        BoundingBox box = BoundingBox.Of([.. images.Select(static f => f.BoundsOrThrow(optimal: false)).Where(static b => !b.IsEmpty).SelectMany(static b => new[] { b.Minimum, b.Maximum })]);
         var all = result.AllFaces();
         double tolerance = all.Max(static f => Math.Max(Tolerances.Linear, global::Kerf.Engine.Topology.Brep.Tool.Tolerance(f)));
         box = box.Enlarged(10 * tolerance);
-        Face[] near = [.. all.Where(f => f.Bounds(optimal: false) is { IsEmpty: false } b && b.Intersects(box))];
+        Face[] near = [.. all.Where(f => f.BoundsOrThrow(optimal: false) is { IsEmpty: false } b && b.Intersects(box))];
         return near.Length == all.Length ? null : Compound.Create(near.Select(static f => (Shape)f));
     }
 

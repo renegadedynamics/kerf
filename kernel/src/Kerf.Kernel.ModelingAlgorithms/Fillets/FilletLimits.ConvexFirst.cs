@@ -701,12 +701,12 @@ internal static partial class FilletLimits
     internal static bool ClearOfTheRest(Shape result, List<Face> blends)
     {
         Face[] faces = [.. result.AllFaces()];
-        BoundingBox[] boxes = [.. faces.Select(static f => f.Bounds(optimal: false))];
+        BoundingBox[] boxes = [.. faces.Select(static f => f.BoundsOrThrow(optimal: false))];
         foreach (Face blend in blends)
         {
             Cancellation.ThrowIfRequested();
             var own = new HashSet<Shape>(blend.AllVertices().Select(static v => (Shape)v), ShapeHasher.Instance);
-            BoundingBox box = blend.Bounds(optimal: false);
+            BoundingBox box = blend.BoundsOrThrow(optimal: false);
             for (int i = 0; i < faces.Length; i++)
             {
                 Face face = faces[i];

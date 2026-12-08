@@ -49,7 +49,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
     internal static double PrismVolume(double w, double h, double height, double r, int rounded = 4) => (w * h - rounded * (1 - Math.PI / 4) * r * r) * height;
 
     private string Say(Result<ShapeWithHistory<Shape>> made) =>
-        made.IsSuccess ? $"ok {made.Value.Shape.IntegrateVolume():R} faces {made.Value.Shape.AllFaces().Length}"
+        made.IsSuccess ? $"ok {made.Value.Shape.IntegrateVolume().Value:R} faces {made.Value.Shape.AllFaces().Length}"
         : $"fail {made.Error!.Code}: {made.Error.Message}";
 
     [Theory]
@@ -67,7 +67,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Shape shape = made.Value.Shape;
         Assert.Null(Kerf.Engine.Foundation.Validity.Problem(shape, "It"));
         double expected = PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, length, length);
-        Assert.Equal(expected, shape.IntegrateVolume(), 1e-6 * expected);
+        Assert.Equal(expected, shape.IntegrateVolume().Value, 1e-6 * expected);
         Assert.Equal(18, shape.AllFaces().Length);
     }
 
@@ -76,7 +76,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Assert.True(made.IsSuccess, made.Error?.Message);
         Shape shape = made.Value.Shape;
         Assert.Null(Kerf.Engine.Foundation.Validity.Problem(shape, "It"));
-        Assert.Equal(expected, shape.IntegrateVolume(), 1e-6 * expected);
+        Assert.Equal(expected, shape.IntegrateVolume().Value, 1e-6 * expected);
         if (faces is { } count)
         {
             Assert.Equal(count, shape.AllFaces().Length);
@@ -93,7 +93,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         double expected = PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 1.69, 1.69);
         Assert.Equal(35734.872, expected, 1e-3);
         Right(on, expected, 18);
-        Assert.Equal(off.Value.Shape.IntegrateVolume(), on.Value.Shape.IntegrateVolume());
+        Assert.Equal(off.Value.Shape.IntegrateVolume().Value, on.Value.Shape.IntegrateVolume().Value);
         Assert.Equal(off.Value.Shape.AllFaces().Length, on.Value.Shape.AllFaces().Length);
         Assert.Equal(off.Value.Shape.AllEdges().Length, on.Value.Shape.AllEdges().Length);
     }
@@ -111,7 +111,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Assert.True(prism.Chamfer([.. Top(prism, 30).AllEdges()], 2, Collapse).IsSuccess);
 
         // The limit is the default's: with the option, the arcs set none
-        Assert.Equal(1.7, prism.ChamferDistanceBound([.. Top(prism, 30).AllEdges()])!.Value.Value, 1e-9);
+        Assert.Equal(1.7, prism.ChamferDistanceBound([.. Top(prism, 30).AllEdges()]).Value!.Value.Value, 1e-9);
     }
 
     [Fact]
@@ -167,7 +167,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         EdgeChamfer[] specs = [.. top.AllEdges().Select(e => new EdgeChamfer(e, 1, 3, ReferenceFace: top))];
         Result<ShapeWithHistory<Shape>> on = prism.Chamfer(specs, Collapse), off = prism.Chamfer(specs);
         Right(on, PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 1, 3), 18);
-        Assert.Equal(off.Value.Shape.IntegrateVolume(), on.Value.Shape.IntegrateVolume());
+        Assert.Equal(off.Value.Shape.IntegrateVolume().Value, on.Value.Shape.IntegrateVolume().Value);
     }
 
     [Fact]
@@ -178,7 +178,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Face boxTop = Top(box, 10);
         Edge edge = boxTop.AllEdges().First();
         double angle = Math.Atan(0.5);
-        Assert.Equal(1000 - 0.5 * 2 * 1 * 10, box.Chamfer([new EdgeChamfer(edge, 2, Angle: angle, ReferenceFace: boxTop)]).Value.Shape.IntegrateVolume(), 1e-6);
+        Assert.Equal(1000 - 0.5 * 2 * 1 * 10, box.Chamfer([new EdgeChamfer(edge, 2, Angle: angle, ReferenceFace: boxTop)]).Value.Shape.IntegrateVolume().Value, 1e-6);
 
         // So past the corner too
         Shape prism = Prism(40, 30, 30, 1.7);
@@ -329,11 +329,11 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Shape result = made.Value.Shape;
         Assert.Null(Kerf.Engine.Foundation.Validity.Problem(result, "It"));
         ChamferHull.Outline outline = ChamferHull.OfFace(Top(shape, z));
-        double before = shape.IntegrateVolume(), removed = ChamferHull.Removed(outline, a, b, grown);
-        output.WriteLine($"removed {before - result.IntegrateVolume():R}, the hull's {removed:R}");
-        Assert.Equal(before - removed, result.IntegrateVolume(), 1e-8 * before);
+        double before = shape.IntegrateVolume().Value, removed = ChamferHull.Removed(outline, a, b, grown);
+        output.WriteLine($"removed {before - result.IntegrateVolume().Value:R}, the hull's {removed:R}");
+        Assert.Equal(before - removed, result.IntegrateVolume().Value, 1e-8 * before);
         Shape slab = Solid.Box(new Point3D(-1000, -1000, z - b / 2), new Point3D(1000, 1000, z + 1)).Value.Shape;
-        double above = result.Intersect(slab).Value.Shape.IntegrateVolume();
+        double above = result.Intersect(slab).Value.Shape.IntegrateVolume().Value;
         double sections = b / 12 * (ChamferHull.SectionArea(outline, a, b, 0, grown) + 4 * ChamferHull.SectionArea(outline, a, b, b / 4, grown)
                                     + ChamferHull.SectionArea(outline, a, b, b / 2, grown));
         Assert.Equal(sections, above, 1e-8 * before);
@@ -362,7 +362,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         // contact's corner turns sharp there
         Shape shape = DShape();
         Edge[] loop = [.. Top(shape, 10).AllEdges()];
-        double Removed(double length, ChamferOptions? options) => shape.IntegrateVolume() - shape.Chamfer(loop, length, options).Value.Shape.IntegrateVolume();
+        double Removed(double length, ChamferOptions? options) => shape.IntegrateVolume().Value - shape.Chamfer(loop, length, options).Value.Shape.IntegrateVolume().Value;
         double below = 2 * Removed(1.4999, null) - Removed(1.4998, null), at = Removed(1.5, Collapse), above = 2 * Removed(1.5001, Collapse) - Removed(1.5002, Collapse);
         output.WriteLine($"{below:R} {at:R} {above:R}");
         Assert.Equal(at, below, 1e-5); // to the curvature over 1e-4, about 1e-6
@@ -464,8 +464,8 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         // collapse runs on from it
         Shape shape = DraftedPrism(5, aboutTop: true);
         Edge[] loop = [.. Top(shape, 30).AllEdges()];
-        double before = shape.IntegrateVolume();
-        double Removed(double length, ChamferOptions? options) => before - shape.Chamfer(loop, length, options).Value.Shape.IntegrateVolume();
+        double before = shape.IntegrateVolume().Value;
+        double Removed(double length, ChamferOptions? options) => before - shape.Chamfer(loop, length, options).Value.Shape.IntegrateVolume().Value;
         double hull = ChamferHull.Removed(ChamferHull.OfFace(Top(shape, 30)), 1.6999, 1.6999 * Math.Sqrt(1 - Sine5 * Sine5), 1.6999 * Sine5);
         double at = Removed(1.7, Collapse);
         Assert.Equal(hull, Removed(1.6999, null), 1e-8 * before);
@@ -672,7 +672,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         // A hole of radius 0.5, 1.5 in from a side: the chamfer of 3 would run through it, which the outline doesn't know
         Shape prism = Prism(40, 30, 30, 1.7);
         Shape drilled = prism.Cut(Solid.Cylinder(0.5, 30, new Frame3D(new Point3D(1.5, 15, 0), Direction3D.D.Z)).Value.Shape).Value.Shape;
-        Edge[] loop = [.. Top(drilled, 30).OuterWire.AllEdges()];
+        Edge[] loop = [.. Top(drilled, 30).OuterWire().Value.AllEdges()];
         Assert.Equal(8, loop.Length);
         Result<ShapeWithHistory<Shape>> made = drilled.Chamfer(loop, 3, Collapse);
         Assert.False(made.IsSuccess);
@@ -691,7 +691,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Assert.Equal(8, rim.Length);
         Result<ShapeWithHistory<Shape>> on = holed.Chamfer(rim, 3, Collapse), off = holed.Chamfer(rim, 3);
         Assert.True(on.IsSuccess, on.Error?.Message);
-        Assert.Equal(off.Value.Shape.IntegrateVolume(), on.Value.Shape.IntegrateVolume());
+        Assert.Equal(off.Value.Shape.IntegrateVolume().Value, on.Value.Shape.IntegrateVolume().Value);
     }
 
     [Fact]
@@ -787,11 +787,11 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
     {
         (Shape shape, EdgeChamfer[] specs, double expected) = Case(name);
         ShapeWithHistory<Shape> faces = Built(shape, specs, assemble: true), boolean = Built(shape, specs, assemble: false);
-        double volume = faces.Shape.IntegrateVolume(), area = faces.Shape.IntegrateArea();
-        output.WriteLine($"{name}: {volume:R} against {boolean.Shape.IntegrateVolume():R}, closed form {expected:R}");
+        double volume = faces.Shape.IntegrateVolume().Value, area = faces.Shape.IntegrateArea().Value;
+        output.WriteLine($"{name}: {volume:R} against {boolean.Shape.IntegrateVolume().Value:R}, closed form {expected:R}");
         Assert.Null(Kerf.Engine.Foundation.Validity.Problem(faces.Shape, "It"));
-        Assert.Equal(boolean.Shape.IntegrateVolume(), volume, 1e-9 * volume);
-        Assert.Equal(boolean.Shape.IntegrateArea(), area, 1e-9 * area);
+        Assert.Equal(boolean.Shape.IntegrateVolume().Value, volume, 1e-9 * volume);
+        Assert.Equal(boolean.Shape.IntegrateArea().Value, area, 1e-9 * area);
         if (!double.IsNaN(expected))
         {
             Assert.Equal(expected, volume, 1e-9 * expected);
@@ -841,6 +841,6 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         EdgeChamfer[] specs = [.. Top(housing, 25).AllEdges().Select(e => new EdgeChamfer(e, 3))];
         ShapeWithHistory<Shape> made = Built(housing, specs, assemble: true);
         Assert.Contains(made.Shape.AllEdges(), e => new EdgeCurveAdaptor(e).GetType() == CurveKind.BSplineCurve);
-        Assert.Equal(Built(housing, specs, assemble: false).Shape.IntegrateVolume(), made.Shape.IntegrateVolume());
+        Assert.Equal(Built(housing, specs, assemble: false).Shape.IntegrateVolume().Value, made.Shape.IntegrateVolume().Value);
     }
 }

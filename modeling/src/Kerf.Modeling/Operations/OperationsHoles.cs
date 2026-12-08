@@ -415,7 +415,7 @@ public static partial class Operations
             Shape? ring = null;
             foreach (var face in faces)
             {
-                var surface = face.ToSurface();
+                var surface = face.ToSurface().ValueOrFailure();
                 if (surface.Kind != SurfaceKind.Plane || !surface.TryGetPlane(out var flat) || Math.Abs(flat.SignedDistanceTo(centre)) > within)
                     continue;
                 if (face.NormalAt().Dot(z) < 1 - 1e-9)
@@ -451,7 +451,7 @@ public static partial class Operations
         }
         bool Coaxial(Face face)
         {
-            var surface = face.ToSurface();
+            var surface = face.ToSurface().ValueOrFailure();
             Axis3D axis;
             if (surface.TryGetCylinder(out var cylinder))
                 axis = cylinder.Axis;
@@ -464,7 +464,7 @@ public static partial class Operations
         }
         foreach (var cone in faces)
         {
-            if (cone.ToSurface().Kind != SurfaceKind.Cone || !new[] { 0.25, 0.5, 0.75 }.All(v => OnCone(cone.PositionAt(0.5, v))))
+            if (cone.ToSurface().ValueOrFailure().Kind != SurfaceKind.Cone || !new[] { 0.25, 0.5, 0.75 }.All(v => OnCone(cone.PositionAt(0.5, v))))
                 continue;
             foreach (var edge in cone.Edges())
             {
@@ -558,7 +558,7 @@ public static partial class Operations
     // The face as a start face, if its surface passes through p
     private static StartFace? Through(Face face, Point3D p, double within)
     {
-        var surface = face.ToSurface();
+        var surface = face.ToSurface().ValueOrFailure();
         switch (surface.Kind)
         {
             case SurfaceKind.Plane:
@@ -626,7 +626,7 @@ public static partial class Operations
     // the surfaces themselves, as a face lies on one surface throughout
     private static bool Bounding(Face face, IReadOnlyList<Face> known, Point3D p, Vector3D z, double widest, double within)
     {
-        var surface = face.ToSurface();
+        var surface = face.ToSurface().ValueOrFailure();
         if (surface.TryGetPlane(out var flat) && Parallel(Unit(flat.Axis.Direction), z) && Math.Abs(flat.SignedDistanceTo(p)) <= within)
             return true;
         if (surface.TryGetCylinder(out var wall) && Parallel(Unit(wall.Axis.Direction), z) && Distance(wall.Axis.Origin, p, z) <= within
@@ -640,7 +640,7 @@ public static partial class Operations
     // counted as standing proud, which is never the quieter mistake), but for two kinds with no such test, compared by points
     private static bool SameSurface(Face a, Face b, double within)
     {
-        var (s, t) = (a.ToSurface(), b.ToSurface());
+        var (s, t) = (a.ToSurface().ValueOrFailure(), b.ToSurface().ValueOrFailure());
         if (s.TryGetPlane(out var m))
             return t.TryGetPlane(out var n) && Parallel(Unit(m.Axis.Direction), Unit(n.Axis.Direction)) && Math.Abs(n.SignedDistanceTo(m.Origin)) <= within;
         if (s.TryGetCylinder(out var c))
@@ -714,7 +714,7 @@ public static partial class Operations
     // sum or difference of their radii; a sphere and a cylinder of one radius, its centre on the axis
     private static bool Tangent(StartFace f, Face g, double within)
     {
-        var s = g.ToSurface();
+        var s = g.ToSurface().ValueOrFailure();
         var cylinder = f.Kind == SurfaceKind.Cylinder;
         if (s.TryGetPlane(out var m))
             return (!cylinder || Math.Abs(Unit(m.Axis.Direction).Dot(f.Axis)) <= 1e-9) && Math.Abs(Math.Abs(m.SignedDistanceTo(f.Centre)) - f.Radius) <= within;

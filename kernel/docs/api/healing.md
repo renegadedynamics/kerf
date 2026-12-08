@@ -19,7 +19,7 @@ public static class HealingOperations   // extension members on Shape
     public static Result<ShapeWithHistory<Solid>> MakeSolid(Shell shell);                                     // ShapeFix_Solid.SolidFromShell
     public static Result<ShapeWithHistory<Shape>> FixWireframe(Shape shape, double tolerance);               // ShapeFix_Wireframe: gaps, small edges
     public static Result<ImmutableArray<Wire>> ConnectEdges(IEnumerable<Edge> edges, double tolerance, bool shared = false);  // ShapeAnalysis_FreeBounds
-    public static ImmutableArray<Wire> FreeBoundaries(Shape shellOrFaces, double tolerance);        // open edges of a shell
+    public static Result<ImmutableArray<Wire>> OpenBoundaries(Shape shellOrFaces, double tolerance);  // open edges of a shell
     public static Result<ShapeWithHistory<Shape>> ConvertToBSpline(Shape shape, BSplineConversionOptions? options = null);  // ShapeCustom
 }
 
@@ -76,7 +76,7 @@ Shape tidy = part.Simplify(new SimplifyOptions { ConcatBSplines = false }).Value
 ```
 
 ```csharp
-var wires = HealingOperations.ConnectEdges(looseEdges, tolerance: 1e-3);
+var wires = HealingOperations.ConnectEdges(looseEdges, tolerance: 1e-3).Value;
 ```
 
 ## From OCCT.NET

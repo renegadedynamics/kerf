@@ -78,7 +78,7 @@ public class BooleanTests
         foreach (BooleanOptions? options in new BooleanOptions?[] { null, new() { Simplify = true }, new() { Simplify = false } })
         {
             Shape split = BooleanOperations.Split([sheet], cuts, options).Value.Shape;
-            double[] areas = [.. split.AllFaces().Select(f => Math.Round(Kerf.Measurement.MeasureOperations.IntegrateArea(f), 6)).Order()];
+            double[] areas = [.. split.AllFaces().Select(f => Math.Round(Kerf.Measurement.MeasureOperations.IntegrateArea(f).Value, 6)).Order()];
             Assert.Equal([300, 500, 22400 - 800], areas);
         }
 
@@ -104,10 +104,10 @@ public class BooleanTests
         var solids = partition.Value.Shape.AllSolids();
         Assert.Equal(2, solids.Length);
         Assert.True(Kerf.Healing.HealingOperations.Validate(partition.Value.Shape).IsValid);
-        double[] volumes = [.. solids.Select(s => Kerf.Measurement.MeasureOperations.IntegrateVolume(s)).Order()];
+        double[] volumes = [.. solids.Select(s => Kerf.Measurement.MeasureOperations.IntegrateVolume(s).Value).Order()];
         Assert.Equal(319.32425, volumes[0], 1e-4);
         Assert.Equal(3173.54846, volumes[1], 1e-4);
-        Assert.Equal(Kerf.Measurement.MeasureOperations.IntegrateVolume(parts[2]), volumes.Sum(), 1e-4);
+        Assert.Equal(Kerf.Measurement.MeasureOperations.IntegrateVolume(parts[2]).Value, volumes.Sum(), 1e-4);
 
         // unchecked, it's as OCCT has it
         Assert.Single(BooleanOperations.Partition(parts, new BooleanOptions { CheckResult = false }).Value.Shape.AllSolids());
@@ -126,7 +126,7 @@ public class BooleanTests
         // on the faces, some keep a fraction of it, each a success before decision 2301
         Shape disc = Fixtures.Named("section-disc");
         Shape cylinder = Primitives.Cylinder(6, 100, new Frame3D(new Point3D(x, y, -50), Direction3D.UnitZ)).Value.Shape;
-        double whole = Kerf.Measurement.MeasureOperations.IntegrateLength(disc.Section(cylinder).Value.Shape);
+        double whole = Kerf.Measurement.MeasureOperations.IntegrateLength(disc.Section(cylinder).Value.Shape).Value;
         Assert.InRange(whole, 38, 43);
 
         int failures = 0;
@@ -140,7 +140,7 @@ public class BooleanTests
             Result<ShapeWithHistory<Shape>> section = disc.Section(cylinder, options);
             if (section.IsSuccess)
             {
-                Assert.Equal(whole, Kerf.Measurement.MeasureOperations.IntegrateLength(section.Value.Shape), 2e-3);
+                Assert.Equal(whole, Kerf.Measurement.MeasureOperations.IntegrateLength(section.Value.Shape).Value, 2e-3);
             }
             else
             {

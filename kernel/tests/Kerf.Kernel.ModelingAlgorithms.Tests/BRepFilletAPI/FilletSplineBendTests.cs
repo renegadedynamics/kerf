@@ -101,9 +101,9 @@ public class FilletSplineBendTests
     // from it, on a convex outline turning 2π, along the perimeter less 2π times that (while r is under the least radius)
     private static double Pappus(Shape prism, double r)
     {
-        double perimeter = prism.AllFaces().First(f => f.AllVertices().All(v => Math.Abs(v.Point.Z) < 1e-9)).IntegrateLength();
+        double perimeter = prism.AllFaces().First(f => f.AllVertices().All(v => Math.Abs(v.Point.Z) < 1e-9)).IntegrateLength().Value;
         double section = r * r * (1 - Math.PI / 4), centroid = r * (10 - 3 * Math.PI) / (12 - 3 * Math.PI);
-        return prism.IntegrateVolume() - section * (perimeter - 2 * Math.PI * centroid);
+        return prism.IntegrateVolume().Value - section * (perimeter - 2 * Math.PI * centroid);
     }
 
     [Theory]
@@ -114,7 +114,7 @@ public class FilletSplineBendTests
     {
         (Shape prism, Edge seed, BezierCurve3D[] corners) = Plate(rho, h);
         double least = SampledLeast(corners);
-        SizeBound limit = prism.FilletRadiusBound([seed])!.Value;
+        SizeBound limit = prism.FilletRadiusBound([seed]).Value!.Value;
         // Said to nine places rounded down; the sampled least is never below the true least
         Assert.InRange(limit.Value, least - 2e-9, least + 1e-12);
     }
@@ -127,10 +127,10 @@ public class FilletSplineBendTests
     public void Below_and_at_the_least_radius_the_top_loop_is_right_by_pappus(double share)
     {
         (Shape prism, Edge seed, BezierCurve3D[] corners) = Plate(5, 0.3);
-        double r = share * prism.FilletRadiusBound([seed])!.Value.Value;
+        double r = share * prism.FilletRadiusBound([seed]).Value!.Value.Value;
         Result<ShapeWithHistory<Shape>> made = prism.Fillet([seed], r);
         Assert.True(made.IsSuccess, made.Error?.Message);
-        Assert.Equal(Pappus(prism, r), made.Value.Shape.IntegrateVolume(), 1e-4);
+        Assert.Equal(Pappus(prism, r), made.Value.Shape.IntegrateVolume().Value, 1e-4);
         _ = corners;
     }
 
@@ -143,7 +143,7 @@ public class FilletSplineBendTests
     {
         // OCCT built such fillets valid and low (review 1: 0.80 to 13.4 mm³ on five-point splines), each try taking seconds
         (Shape prism, Edge seed, _) = Plate(5, 0.3);
-        double limit = prism.FilletRadiusBound([seed])!.Value.Value;
+        double limit = prism.FilletRadiusBound([seed]).Value!.Value.Value;
         Result<ShapeWithHistory<Shape>> made = prism.Fillet([seed], share * limit);
         Assert.True(made.IsFailure);
         Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
@@ -192,7 +192,7 @@ public class FilletSplineBendTests
         // No false refusal: every edge of the plate at half its least radius (0.964); at 1, past it, the top and bottom loops
         // are refused, as they should be
         (Shape prism, Edge seed, _) = Plate(5, 0.3);
-        double least = prism.FilletRadiusBound([seed])!.Value.Value;
+        double least = prism.FilletRadiusBound([seed]).Value!.Value.Value;
         Assert.Equal(0.964285714, least, 1e-9);
         Result<ShapeWithHistory<Shape>> made = prism.Fillet(prism.AllEdges(), 0.5);
         Assert.True(made.IsSuccess, made.Error?.Message);
@@ -221,7 +221,7 @@ public class FilletSplineBendTests
         Edge foot = tilted.AllEdges().First(e => e.AllVertices().All(v => Math.Abs(v.Point.X) < 1e-9) && new EdgeCurveAdaptor(e).GetType() == CurveKind.Line
             && e.AllVertices().All(v => Math.Abs((v.Point.X - through.X) * up.X + (v.Point.Y - through.Y) * up.Y + (v.Point.Z - through.Z) * up.Z) < 1e-9));
 
-        Assert.Equal(r, tilted.FilletRadiusBound([foot])!.Value.Value, 1e-12);
+        Assert.Equal(r, tilted.FilletRadiusBound([foot]).Value!.Value.Value, 1e-12);
         Assert.True(tilted.Fillet([foot], r).IsSuccess);
         Result<ShapeWithHistory<Shape>> past = tilted.Fillet([foot], r + 0.01);
         Assert.Equal(FilletDiagnostics.TooLarge, past.Error!.Code);

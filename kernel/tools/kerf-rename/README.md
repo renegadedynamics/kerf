@@ -110,6 +110,27 @@ one line. Build with warnings as errors and fix what remains: calls to members R
 would capture (the engine's class `Bounds` inside `MeasureOperations`, whose `BoundingBox` is `Bounds`) is written in
 full by the tool; in a comment or a doc it isn't, so read those.
 
+### A lane meeting A1b-K (members that return a `Result` since 0.11)
+
+Unit A1b-K changed signatures, not names (decisions 42001 to 42003; its rows in `0.11.0.tsv` are kind `returns`, which
+`apply-tsv` lists as hand work): 31 members that threw an expected failure return a `Result` of what they returned, and
+`Face.OuterWire`, `Face.UVBounds`, `Edge.TryGetCurveOnFace` and `TryGetCurveOnPlane` became `OuterWire()`, `UVBounds()`,
+`CurveOnFace` and `CurveOnPlane`. After merging it, build, and let the recipe add the reads the build asks for:
+
+```sh
+A1BK_BEFORE_BUILD='source …/offline/win/slot.sh && slot' python kernel/tools/kerf-rename/a1bk-lane.py Kerf.slnx
+python kernel/tools/kerf-rename/a1bk-lane.py modeling/src/Kerf.Modeling/Kerf.Modeling.csproj --read ".ValueOrFailure()"
+```
+
+Round after round it builds, and on each line the build flags appends `.Value` to a call of those members whose value is
+used as before (or, through a variable, on the line that declared it), until the build is clean or a round changes
+nothing; what's left is printed. Kerf.Modeling's own code reads with `.ValueOrFailure()` instead (internal), which throws
+the failure as the kernel's exception was, so that the operation round it says it in its context as before. Then read
+what it did, as the build can't judge three things: a `.Value` on a member of the same name that isn't the kernel's (one
+of the layer's own `Bounds()`, which doesn't compile: take it off); a catch of `ArithmeticException` or
+`InvalidOperationException` round a measure, which `.Value` turns into a different exception (read the `Result` instead:
+`Shape.Booleans`' `Unconfirmed`); and `Try…` calls of the curves on faces, which it leaves for hand work.
+
 ## The map
 
 A text file, one entry per line, sorted by kind and id, so a review is a diff. `#` starts a comment.

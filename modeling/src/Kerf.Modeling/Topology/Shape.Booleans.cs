@@ -188,7 +188,7 @@ public static partial class ShapeExtensions
             else
             {
                 // A volume the kernel couldn't confirm is NaN here, which keeps the result as made (decision 2460)
-                double cleanedVolume = Unconfirmed(() => result.IntegrateVolume()), asMadeVolume = Unconfirmed(() => uncleaned.IntegrateVolume());
+                double cleanedVolume = Unconfirmed(result.IntegrateVolume()), asMadeVolume = Unconfirmed(uncleaned.IntegrateVolume());
                 if (!(Math.Abs(cleanedVolume - asMadeVolume) <= 1e-6 * Math.Max(Math.Abs(cleanedVolume), Math.Abs(asMadeVolume))))
                 {
                     Warnings.Note(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean: that would change its result's volume");
@@ -398,9 +398,9 @@ public static partial class ShapeExtensions
                 Face toolFace = trimTool.IsShell()
                     ? trimTool.SubShapes<Face>().First()
                     : (Face)trimTool;
-                var (us, vs) = toolFace.UVBounds;
+                var (us, vs) = toolFace.UVBounds().ValueOrFailure();
                 double u = (us.Minimum + us.Maximum) / 2, v = (vs.Minimum + vs.Maximum) / 2;
-                var surfacePnt = toolFace.ToSurface().Evaluate(u, v);
+                var surfacePnt = toolFace.ToSurface().ValueOrFailure().Evaluate(u, v);
                 var surfaceNormal = TopoUtil.FaceNormalVector(toolFace, u, v);
                 var refPoint = surfacePnt + surfaceNormal.Normalized();
                 var refPnt = refPoint;
@@ -427,7 +427,7 @@ public static partial class ShapeExtensions
                     // Intersect the piece and the thickened tool
                     var isUpObj = TopoUtil.BoolOp([part], [toolSolid!.Value], BooleanKind.Common);
                     // Mass is the total length for linear properties
-                    isUp = isUpObj.IntegrateLength() >= Constants.Tolerance;
+                    isUp = isUpObj.IntegrateLength().ValueOrFailure() >= Constants.Tolerance;
                 }
                 (isUp ? tops : bottoms).Add(subShape);
             }
@@ -481,16 +481,7 @@ public static partial class ShapeExtensions
             _ => Dimension.Volume,
         }).CenterOfMass);
 
-    // A measure, or NaN where the kernel couldn't confirm it (decision 2460)
-    private static double Unconfirmed(Func<double> measure)
-    {
-        try
-        {
-            return measure();
-        }
-        catch (ArithmeticException e) when (Diagnostic.FromException(e).Code == MeasurementDiagnostics.AccuracyUnconfirmed)
-        {
-            return double.NaN;
-        }
-    }
+    // A measure, or NaN where the kernel couldn't confirm it (decision 2460); any other failure is thrown as the kernel's
+    private static double Unconfirmed(Result<double> measured) =>
+        measured.Error?.Code == MeasurementDiagnostics.AccuracyUnconfirmed ? double.NaN : measured.ValueOrFailure();
 }

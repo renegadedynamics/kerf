@@ -105,7 +105,7 @@ public class GapClosuresTests
         Shape made = cylinder.Cut(tool).Value.Shape;
         Assert.True(Gaps(made) > 0);
         Assert.True(made.Validate().IsValid);
-        Assert.Equal(Expected, made.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }), 1e-9 * Expected);
+        Assert.Equal(Expected, made.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value, 1e-9 * Expected);
     }
 
     // The cylinder less half of two equal cylinders' common part, 16/3 r^3, which the offset changes by less than 1e-12 of it
@@ -168,9 +168,9 @@ public class GapClosuresTests
         var closed = new Properties();
         MassPropertiesBuilder.VolumeProperties(cut, closed, 1e-9, massOnly: true, closeGaps: true);
         Assert.Equal(Expected, closed.Mass(), 1e-9 * Expected);
-        Assert.Equal(Expected, cut.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }), 1e-9 * Expected);
+        Assert.Equal(Expected, cut.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value, 1e-9 * Expected);
         // The fixed Gauss points and the whole properties take the arcs too; on these curves they are 6e-4 out with or without
-        Assert.Equal(Expected, cut.IntegrateVolume(new MassOptions { Tolerance = 0 }), 1e-3 * Expected);
+        Assert.Equal(Expected, cut.IntegrateVolume(new MassOptions { Tolerance = 0 }).Value, 1e-3 * Expected);
         Assert.Equal(Expected, cut.MassProperties(Dimension.Volume).Mass, 1e-3 * Expected);
     }
 
@@ -202,7 +202,7 @@ public class GapClosuresTests
         Shape cut = Cut();
         // The cylinder's side less the tool's hole in it, 4 r^2; the tool's side inside the cylinder, 4 r^2; and the far end
         double expected = 2 * Math.PI * Radius * 2 * Radius + Math.PI * Radius * Radius;
-        Assert.Equal(expected, cut.IntegrateArea(new MassOptions { Tolerance = 1e-9 }), 1e-9 * expected);
+        Assert.Equal(expected, cut.IntegrateArea(new MassOptions { Tolerance = 1e-9 }).Value, 1e-9 * expected);
         var asOcct = new Properties();
         MassPropertiesBuilder.SurfaceProperties(cut, asOcct, 1e-9, massOnly: true);
         Assert.InRange(expected - asOcct.Mass(), 50, 60);

@@ -155,7 +155,7 @@ internal static class CurveObjects
         {
             edges = solve();
         }
-        catch (ModelingException)
+        catch (ModelingException e) when (!e.Unsaid)
         {
             throw;
         }

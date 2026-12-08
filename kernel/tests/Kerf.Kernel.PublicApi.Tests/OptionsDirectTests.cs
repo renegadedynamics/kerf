@@ -82,7 +82,7 @@ public class OptionsDirectTests
                 Result<ModelNode> aRead = Step.Read(aPath, new StepReadOptions { ReadExternalReferences = aReferences }, aRecorder, CancellationToken.None);
                 Assert.True(aRead.IsSuccess, aRead.Error?.Message);
                 // a file with no references reads the same either way
-                Assert.Equal(6000, aRead.Value.Shape!.Value.IntegrateVolume(), 1e-6);
+                Assert.Equal(6000, aRead.Value.Shape!.Value.IntegrateVolume().Value, 1e-6);
                 Assert.NotEmpty(aRecorder.Values);
                 Assert.All(aRecorder.Values, v => Assert.InRange(v, 0, 1));
                 Assert.Equal(1, aRecorder.Values[^1], 9);
@@ -114,7 +114,7 @@ public class OptionsDirectTests
         Assert.True(aWithout.Length < aWith.Length);
         Result<ModelNode> aRead = Step.Read(Stream(aWithout));
         Assert.True(aRead.IsSuccess);
-        Assert.Equal(6000, aRead.Value.Shape!.Value.IntegrateVolume(), 1e-6);
+        Assert.Equal(6000, aRead.Value.Shape!.Value.IntegrateVolume().Value, 1e-6);
     }
 
     [Fact]
@@ -145,7 +145,7 @@ public class OptionsDirectTests
         Assert.True(BoundingBox.Empty != a);
         // a solid's box, asked twice, is the same box
         Solid aBox = Fixtures.Box();
-        Assert.True(aBox.Bounds(optimal: false) == aBox.Bounds(optimal: false));
+        Assert.True(aBox.Bounds(optimal: false).Value == aBox.Bounds(optimal: false).Value);
     }
 
     [Fact]
@@ -163,7 +163,7 @@ public class OptionsDirectTests
         {
             Result<ShapeWithHistory<Shape>> aGrown = aBox.Offset(1, anOptions);
             Assert.True(aGrown.IsSuccess, aGrown.Error?.Message);
-            Assert.Equal(aRounded, aGrown.Value.Shape.IntegrateVolume(), 5);
+            Assert.Equal(aRounded, aGrown.Value.Shape.IntegrateVolume().Value, 5);
         }
         Assert.Equal(1e-5, new OffsetOptions { Tolerance = 1e-5 }.Tolerance);
         Assert.True(new OffsetOptions { IntersectAllFaces = true, RemoveInternalEdges = true } is { IntersectAllFaces: true, RemoveInternalEdges: true });
@@ -186,7 +186,7 @@ public class OptionsDirectTests
         Result<ModelNode> aRead = Step.Read(Stream(aText));
         Assert.True(aRead.IsSuccess, aRead.Error?.Message);
         double k = theUnit.MillimetersPerUnit(), aVolume = 6000 * k * k * k;
-        Assert.Equal(aVolume, aRead.Value.Shape!.Value.IntegrateVolume(), aVolume * 1e-9);
+        Assert.Equal(aVolume, aRead.Value.Shape!.Value.IntegrateVolume().Value, aVolume * 1e-9);
     }
 
     public static TheoryData<string> Solids() => ["cone", "sphere", "torus", "half cone", "ring", "lofted", "holed"];
@@ -231,10 +231,10 @@ public class OptionsDirectTests
     {
         // apexes, poles, seams and holes go through STEP's degenerate edges, vertex loops and inner loops
         (Shape aShape, double aVolume) = SolidOf(theName);
-        Assert.Equal(aVolume, aShape.IntegrateVolume(), aVolume * 1e-6);
+        Assert.Equal(aVolume, aShape.IntegrateVolume().Value, aVolume * 1e-6);
         Result<ModelNode> aRead = Step.Read(Stream(StepText(aShape)));
         Assert.True(aRead.IsSuccess, aRead.Error?.Message);
-        Assert.Equal(aVolume, aRead.Value.Shape!.Value.IntegrateVolume(), aVolume * 1e-6);
+        Assert.Equal(aVolume, aRead.Value.Shape!.Value.IntegrateVolume().Value, aVolume * 1e-6);
     }
 
     [Fact]
@@ -261,10 +261,10 @@ public class OptionsDirectTests
         Assert.Equal(2, aPair.Children.Length);
         ModelNode aReadBody = aPair.Children.Single(c => c.Name == "Body");
         Assert.Equal(aRed, aReadBody.Color);
-        Shape aAll = aRead.ToShape();
-        Assert.Equal(6000 + Fixtures.Cylinder().IntegrateVolume(), aAll.IntegrateVolume(), 1e-3);
+        Shape aAll = aRead.ToShape().Value;
+        Assert.Equal(6000 + Fixtures.Cylinder().IntegrateVolume().Value, aAll.IntegrateVolume().Value, 1e-3);
         // the cylinder of radius 5 about the origin, moved 100 along X, is the leftmost
-        Assert.Equal(95, aAll.Bounds(optimal: true).Minimum.X, 1e-6);
+        Assert.Equal(95, aAll.Bounds(optimal: true).Value.Minimum.X, 1e-6);
         // a node changed by `with` is another node
         ModelNode aRenamed = aBody with { Name = "Frame" };
         Assert.Equal("Frame", aRenamed.Name);
@@ -307,10 +307,10 @@ public class OptionsDirectTests
     public void A_built_solid_written_and_read_keeps_its_volume_and_area(string theName)
     {
         Shape aShape = BuiltOf(theName);
-        double aVolume = aShape.IntegrateVolume(), anArea = aShape.IntegrateArea();
+        double aVolume = aShape.IntegrateVolume().Value, anArea = aShape.IntegrateArea().Value;
         Result<ModelNode> aRead = Step.Read(Stream(StepText(aShape)));
         Assert.True(aRead.IsSuccess, aRead.Error?.Message);
-        Assert.Equal(aVolume, aRead.Value.Shape!.Value.IntegrateVolume(), Math.Abs(aVolume) * 1e-6);
-        Assert.Equal(anArea, aRead.Value.Shape!.Value.IntegrateArea(), anArea * 1e-6);
+        Assert.Equal(aVolume, aRead.Value.Shape!.Value.IntegrateVolume().Value, Math.Abs(aVolume) * 1e-6);
+        Assert.Equal(anArea, aRead.Value.Shape!.Value.IntegrateArea().Value, anArea * 1e-6);
     }
 }

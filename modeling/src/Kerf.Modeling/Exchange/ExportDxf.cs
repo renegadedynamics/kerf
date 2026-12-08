@@ -456,7 +456,7 @@ public sealed class ExportDxf : Export2D
                                        range3D.Minimum, range3D.Maximum, layer, entities);
                 continue;
             }
-            if (!edge.TryGetCurveOnPlane(xy, out Curve2D? curve, out Interval range))
+            if (edge.CurveOnPlane(xy).ValueOrFailure() is not var (curve, range))
                 continue;
             converter.Add(curve, range.Minimum, range.Maximum, edge.AsShape().Orientation == Orientation.Reversed, layer, entities);
         }
