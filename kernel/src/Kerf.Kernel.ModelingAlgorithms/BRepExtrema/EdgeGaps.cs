@@ -45,8 +45,94 @@ internal static class EdgeGaps
             return double.PositiveInfinity;
         }
 
-        // A plane's projection of the curve, made for the call, is measured and not kept
-        return stored ? Apart(edge, pcurve, surface, placed, first, last) : Measure(edge, pcurve, first, last, surface, placed);
+        // A plane's projection of the curve is made for the call, so its gap is kept by what the projection is made from
+        return stored ? Apart(edge, pcurve, surface, placed, first, last) : OnPlane(edge, pcurve, surface, placed, first, last);
+    }
+
+    // The proved gap of an edge's projection on a plane (decision 5001), kept with the edge by everything the projection
+    // and the proof read. The projection (Tool.CurveOnPlane) is a function of the edge's 3D curve, its range and placement,
+    // the plane and the plane's placement, and the proof (Measure) of those and the projection, each worked the same way
+    // every time; so with the curve and the surface frozen (they never change again) and the placements the same by their
+    // datums (Placement.IsEqual, so their chains and transformations match), the figure is the same, bit for bit. Not kept
+    // for a curve or a surface that isn't frozen
+    private static double OnPlane(in Edge edge, Curve2D pcurve, Surface surface, in Placement placed, double first, double last)
+    {
+        if (edge.TShape() is not { } tShape || !surface.IsFrozen || Tool.Curve(edge, out Placement located, out _, out _) is not { IsFrozen: true } curve)
+        {
+            s_planeProofs++;
+            return Measure(edge, pcurve, first, last, surface, placed);
+        }
+
+        PlaneGaps kept = PlaneCache.GetValue(tShape, static _ => new PlaneGaps());
+        if (kept.Find(curve, located, surface, placed, first, last) is { } known)
+        {
+            return known;
+        }
+
+        s_planeProofs++;
+        double gap = Measure(edge, pcurve, first, last, surface, placed);
+        kept.Add(curve, located, surface, placed, first, last, gap);
+        return gap;
+    }
+
+    // Each edge's proved gaps on planes, as OnPlane keys them, held as ApartCache's are: weak keys, and values of the edge's
+    // own curve, the planes it lies on and their placements' datums, which keep nothing else alive. Threads: an edge's list
+    // is of nodes that never change, read and published with Volatile; two threads adding at once can lose one, which is
+    // only a gap proved again
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, PlaneGaps> PlaneCache = new();
+
+    /// <summary>Whether an edge's proved gaps on planes are kept (for the tests).</summary>
+    internal static bool KeepsOnPlane(in Edge edge) => PlaneCache.TryGetValue(edge.TShape()!, out PlaneGaps? kept) && kept.First is not null;
+
+    // The proofs of gaps on planes run on this thread (for the tests)
+    [ThreadStatic]
+    internal static int s_planeProofs;
+
+    private sealed class PlaneGaps
+    {
+        // At most this many planes and placements of one edge: an edge lies on two faces, and a part moved about has new
+        // placements at every move; past it a gap is proved each time, as before
+        private const int Most = 8;
+
+        private Node? _first;
+
+        public Node? First => Volatile.Read(ref _first);
+
+        public double? Find(Curve3D curve, in Placement located, Surface surface, in Placement placed, double first, double last)
+        {
+            for (Node? node = First; node is not null; node = node.Next)
+            {
+                if (ReferenceEquals(node.Curve, curve) && ReferenceEquals(node.Surface, surface) && node.First.Equals(first)
+                    && node.Last.Equals(last) && node.Located.IsEqual(located) && node.Placed.IsEqual(placed))
+                {
+                    return node.Gap;
+                }
+            }
+
+            return null;
+        }
+
+        public void Add(Curve3D curve, in Placement located, Surface surface, in Placement placed, double first, double last, double gap)
+        {
+            Node? head = First;
+            if ((head?.Count ?? 0) < Most)
+            {
+                Volatile.Write(ref _first, new Node(curve, located, surface, placed, first, last, gap, head));
+            }
+        }
+
+        public sealed class Node(Curve3D curve, Placement located, Surface surface, Placement placed, double first, double last, double gap, Node? next)
+        {
+            public readonly Curve3D Curve = curve;
+            public readonly Placement Located = located;
+            public readonly Surface Surface = surface;
+            public readonly Placement Placed = placed;
+            public readonly double First = first;
+            public readonly double Last = last;
+            public readonly double Gap = gap;
+            public readonly Node? Next = next;
+            public readonly int Count = (next?.Count ?? 0) + 1;
+        }
     }
 
     // Each edge's proved distances from its surfaces, by pcurve and surface, worked out once for the edge (its TShape: a
@@ -91,7 +177,7 @@ internal static class EdgeGaps
     }
 
     // W's largest length over the pcurve's range, proved as Apart says; infinity where it can't be
-    private static double Measure(Edge edge, Curve2D pcurve, double first, double last, Surface surface, Placement placed)
+    internal static double Measure(Edge edge, Curve2D pcurve, double first, double last, Surface surface, Placement placed)
     {
         if (Tool.Curve(edge, out Placement cl, out double cf, out double clast) is not { } curve || Math.Abs(cf - first) > 1e-9 * (1 + Math.Abs(first))
             || Math.Abs(clast - last) > 1e-9 * (1 + Math.Abs(last)) || !(last > first))
