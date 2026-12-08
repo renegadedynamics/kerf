@@ -49,7 +49,7 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | `Plane(origin, x_dir, y_dir=…)` | `Plane.FromXAndYDirections(origin, xDir, yDir)` |
 | `Plane([p0, p1, p2])` | `Plane.ThroughPoints(p0, p1, p2)` |
 | `Plane.front`, `.isometric`, … | `Plane.Front`, `Plane.Isometric`, … (cached; planes are immutable) |
-| `plane.origin = …`, `.x_dir = …`, `.y_dir = …` | `WithOrigin(…)`, `WithXDir(…)`, `WithYDir(…)` |
+| `plane.origin = …`, `.x_dir = …`, `.y_dir = …` | `WithOrigin(…)`, `WithXDirection(…)`, `WithYDirection(…)` |
 | `plane.move(loc)` | `plane.Moved(loc)` |
 | `plane.wrapped`, `.to_gp_ax3()`, `.to_gp_ax2()` | `ToPlane3D()`, `ToCoordinateSystem()`, `ToFrame3D()` |
 | `plane.shift_origin((x, y))` (local coordinates) | `ShiftOriginBy(x, y)`; `ShiftOrigin(point)` takes a global point |
@@ -86,8 +86,8 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | `vertex()`, `edge()`, `wire()`, `face()`, `shell()`, `solid()`, `compound()` | `SingleVertex()`, `SingleEdge()`, … `SingleCompound()` (a method can't share its type's name) |
 | `locate(loc)`, `move(loc)`, `shape.location = …` | `Located(loc)`, `Moved(loc)`, `WithLocation(loc)`: copies |
 | `shape.label = …`, `.color = …` | `WithLabel(…)`, `WithColor(…)` |
-| `relocate`, `clean()`, `fix()`, `mirror()`, `rotate()`, `scale()`, `translate()` | `Clean()`, `Fix()`, `Mirror()`, `Rotate()`, `Scale()`, `Translate()`: copies of the caller's class |
-| `a + b`, `a - b`, `a & b` on a Part, Sketch or Curve | The same operators, typed (`Part + Shape` is a `Part`), or the methods `Add`, `Subtract`, `Common`, which give a `Result<T>` |
+| `relocate`, `clean()`, `fix()`, `mirror()`, `rotate()`, `scale()`, `translate()` | `Clean()`, `Fix()`, `Mirror()`, `Rotated()`, `Scale()`, `Translated()`: copies of the caller's class |
+| `a + b`, `a - b`, `a & b` on a Part, Sketch or Curve | The same operators, typed (`Part + Shape` is a `Part`), or the methods `Add`, `Subtract`, `Intersect`, which give a `Result<T>` |
 | `a + b`, `a - b`, `a & b` on a Solid, Face, Edge… | The same operators, giving the kernel's result as a `Shape` (one solid or a compound, a wire or a compound); `Fuse`, `Cut`, `Intersect` as in Python |
 | `shape + None` | Not allowed: a null operand throws `ArgumentNullException`; add nothing with an empty list |
 | `loc * shape`, `[locs] * shape` | The same operators, keeping the shape's class |
@@ -135,7 +135,7 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | `ConstrainedArcs(…, selector=lambda arcs: …)` | `new ConstrainedArcs(…, selector: arcs => …)`, the selector returning edges; `center_on` with two targets is `ConstrainedArcs.CenteredOn(…)` |
 | `GridLocations(…) * Circle(1)` | The same operator over the `LocationList` |
 | `Text(txt, font_size, font=, font_path=, font_style=, text_align=(h, v), align=, path=, position_on_path=, single_line_width=, rotation=)` | `new Text(txt, fontSize, font, fontPath, fontStyle, textAlign: (h, v), align, path, positionOnPath, singleLineWidth, rotation)`; `Operations.MakeText(…)` for a `Result<Text>` (unit 13E) |
-| `text.txt`, `.font_size`, `.font`, `.font_path`, `.text_path`, … | `Txt`, `FontSize`, `Font`, `FontPath`, `TextPath`, …: the font and path used, as build123d resolves them (`FontPath` null for Kerf's own Liberation Sans) |
+| `text.txt`, `.font_size`, `.font`, `.font_path`, `.text_path`, … | `Content`, `FontSize`, `Font`, `FontPath`, `TextPath`, …: the font and path used, as build123d resolves them (`FontPath` null for Kerf's own Liberation Sans) |
 | `Compound.make_text(…)` | `Operations.MakeText(…).Value.Shape`: the text's compound |
 | `FontManager().available_fonts()`, `find_font(name, style)`, `register_font(path)` | The kernel's `FontLibrary.System.Fonts`, `FontLibrary.System.Find(name, style)`, `FontLibrary.Scan(folders)` or `Font.Read(stream)` (`Kerf.Fonts`) |
 | An object that can't be made from its values (`ValueError`, `RuntimeError`, an OCCT error: `Triangle(a=1, b=1, c=3)`, `RadiusArc` too small, a `Spline` through points too close) | `ModelingException` (an `InvalidOperationException`), carrying the error a `Result` would: `Error`, with its `Code`, and `Diagnostics`. An argument wrong on its own (a null, too few points, a missing angle) stays an `ArgumentException` (kernel decision 2013) |
@@ -178,17 +178,17 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | `export_gltf(shape, path, unit, binary, linear_deflection, angular_deflection)` | `Exporters3D.ExportGltf(shape, stream or path, GltfWriteOptions, token)`; to a stream, a `.gltf` embeds its buffer |
 | `Mesher(unit).add_shape(shape, linear_deflection, angular_deflection)` then `write("x.3mf")` | `Exporters3D.ExportThreeMf(shape, stream or path, ThreeMfWriteOptions, token)` |
 | `ExportDXF(version=DXF2013, unit=Unit.MM, color, line_weight, line_type)` | `new ExportDxf(DxfVersion.R2013, Unit.Millimeter, color, lineWeight, lineType, tolerance)`: immutable, each `Add…` returning a new exporter; `DxfVersion.R12` as well (kernel decision 2011) |
-| `exporter.add_layer(name, color=, line_weight=, line_type=)` | `AddLayer(name, color, lineWeight, lineType)`; a duplicate name, a forbidden character or a weight DXF hasn't got is `ArgumentException` |
-| `exporter.add_shape(shape or shapes, layer="")` | `AddShape(shape, layer)`, `AddShape(shapes, layer)`; the layer must have been added (`""` is `"0"`) |
-| `ExportDXF().add_shape(drawing.visible_lines).add_shape(drawing.hidden_lines, layer=…)` | `AddDrawing(lineDrawing, visibleLayer, hiddenLayer)`, from `Kerf.Drawing`'s `ProjectLines` |
+| `exporter.add_layer(name, color=, line_weight=, line_type=)` | `WithLayer(name, color, lineWeight, lineType)`; a duplicate name, a forbidden character or a weight DXF hasn't got is `ArgumentException` |
+| `exporter.add_shape(shape or shapes, layer="")` | `WithShape(shape, layer)`, `WithShape(shapes, layer)`; the layer must have been added (`""` is `"0"`) |
+| `ExportDXF().add_shape(drawing.visible_lines).add_shape(drawing.hidden_lines, layer=…)` | `WithDrawing(lineDrawing, visibleLayer, hiddenLayer)`, from `Kerf.Drawing`'s `ProjectLines` |
 | `exporter.write(path)` | `Write(stream or path, token)`: a `Result`, warning `modeling.dxf-not-planar` of edges off the XY plane; `WriteToString()` |
-| (none: text in an exported drawing) | `Kerf.Drawing`'s `DrawingNote.Make(text, position, NoteStyle)` and `LineDrawing.WithNotes(…)`; `ExportDxf(textOutput: TextOutput.Text)` or `ExportDxf(fillOutlines: false)` (unit 13N), `AddDrawing(…, notesLayer)`, `AddNotes(notes, layer)` (unit 13F2) |
+| (none: text in an exported drawing) | `Kerf.Drawing`'s `DrawingNote.Make(text, position, NoteStyle)` and `LineDrawing.WithNotes(…)`; `ExportDxf(textOutput: TextOutput.Text)` or `ExportDxf(fillOutlines: false)` (unit 13N), `WithDrawing(…, notesLayer)`, `WithNotes(notes, layer)` (unit 13F2) |
 | `TechnicalDrawing(designed_by, design_date, page_size, title, sub_title, drawing_number, sheet_number, drawing_scale, …)` | `new Sheet(pageSize, orientation) { TitleBlock = new TitleBlock { Title, PartNumber, Scale, Units, Date, Author, Sheet }, Views = [new SheetView(drawing, center, scale)] }.Draw()`: a `LineDrawing` in millimetres with the views on it, not a sketch of faces (`Kerf.Drawing`, unit 13F2) |
 | `PageSize.A4`, `PageSize.LETTER`, `LEGAL`, `LEDGER` | `Kerf.Drawing.PageSize.A4`, `Letter`, `Legal`, `Ledger`; and `AnsiC`, `AnsiD`, `AnsiE` (`AnsiA` is `Letter`, `AnsiB` `Ledger`) |
 | `LineType.HIDDEN`, `LineType.ISO_DASH`, … | `LineType.Hidden`, `LineType.IsoDash`, …; the DXF name from `Export2D.LineTypeDefinition(type).Name` |
 | `ColorIndex.RED`, … `LIGHT_GRAY` | `ColorIndex.Red`, … `LightGray` |
 | `Export2D.LINETYPE_DEFS`, `LTYPE_SCALE`, `DEFAULT_LINE_WEIGHT`, `PARAMETRIC_TOLERANCE` | `Export2D.LineTypeDefinition(type)`, `LineTypeScale(unit)`, `DefaultLineWeight`, `ParametricTolerance` |
-| (none: async I/O) | `Importers.ImportBrepAsync`, `ImportStepAsync`, `ImportStlAsync`, `ImportGltfAsync`, `Exporters3D.ExportBrepAsync`, `ExportStepAsync`, `ExportStlAsync`, `ExportGltfAsync`, `Export3mfAsync` and `ExportDxf.WriteAsync`, by stream or path, with a token: the file read into memory asynchronously, then parsed, or made in memory, then written asynchronously (unit 14G; guide.md section 8). The modelling operations have no async forms (guide.md section 9) |
+| (none: async I/O) | `Importers.ImportBrepAsync`, `ImportStepAsync`, `ImportStlAsync`, `ImportGltfAsync`, `Exporters3D.ExportBrepAsync`, `ExportStepAsync`, `ExportStlAsync`, `ExportGltfAsync`, `ExportThreeMfAsync` and `ExportDxf.WriteAsync`, by stream or path, with a token: the file read into memory asynchronously, then parsed, or made in memory, then written asynchronously (unit 14G; guide.md section 8). The modelling operations have no async forms (guide.md section 9) |
 | `ValueError` from a reader | `ArgumentException`; past an `ReadLimits` limit, `InvalidDataException` |
 | `FileNotFoundError` (no file, or `export_stl`'s missing folder) | `FileNotFoundException`, `DirectoryNotFoundException` (every exporter) |
 

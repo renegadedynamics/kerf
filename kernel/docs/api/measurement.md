@@ -81,7 +81,7 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   the warning `measurement.distance-unproven` (`MeasurementDiagnostics.DistanceUnproven`), its value `found` the distance
   returned, which is real, and `lower` the least it may be (decision 2736). An edge's or face's distance to a face is
   OCCT's, not searched (decision 2739).
-- `Allowance` is how far below `Value` the least distance may be, as the method that settled it proves (decision
+- `Uncertainty` is how far below `Value` the least distance may be, as the method that settled it proves (decision
   2795): the deflection (at least 1e-7) where the near pairs are settled in closed form (two planes; lines and circles
   but two skew circles; a line or circle against a plane, cylinder or sphere, a line not parallel to a plane by its
   ends; a whole sphere; cylinders by their axes; coaxial cylinders and cones, and a cone a plane can't face; a point
@@ -94,7 +94,7 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   axes). A Ø5.6 pin in a Ø6 hole: 0.2, allowance 2e-7. An M8 bolt in its tapped hole, built as Swarf builds them with
   allowances of 0.2 on each diameter: 0.0998717, allowance 2e-7; with a lead-in and a chamfered tip the allowance is the
   distance the section edges keep from the flanks they lie on, proved (up to about 5e-6).
-- A vertex of one shape inside a solid makes the distance 0, `IsInnerSolution` true, and the vertex the solution. OCCT
+- A vertex of one shape inside a solid makes the distance 0, `IsInside` true, and the vertex the solution. OCCT
   classifies the vertices with a tolerance of 0.001, so one up to that far inside was given its distance to the
   boundary, up to 0.00099; a vertex within 0.001 of the boundary is now classified again at the model's tolerance
   (1e-7, or an edge's or vertex's own where the point is within it), and inside by more is inside (decision 2792).
@@ -140,7 +140,7 @@ Console.WriteLine($"{box.Size.X} × {box.Size.Y} × {box.Size.Z}");
 
 A box Kerf can't give tightly is still a box (decision 2977): a face it can't bound is held by its loose box, or by the
 whole space (±1e100) where nothing finite is proved (a damaged face with an edge it can't read, a spline continued
-through a zero of its weight). Where the box is read as a size, ask `CheckedBoundingBox`, which says what is known
+through a zero of its weight). Where the box is read as a size, ask `CheckedBounds`, which says what is known
 (decision 2679): `Known`, the box; `Enclosure`, a finite box that holds the shape but may be larger by an amount not
 known; or `Unknown`, where no finite box is known to hold it (and for a face on a whole plane, which reaches infinity).
 `Reason` says why, with the code `measurement.box-fallback`. Where a face's box fell back, Kerf measures it from a fine

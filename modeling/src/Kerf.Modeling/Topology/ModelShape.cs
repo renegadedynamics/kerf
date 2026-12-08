@@ -1306,7 +1306,7 @@ public partial class Part : ModelShape
 
     /// <summary>
     /// The most a fillet's radius on <paramref name="edges"/> can be, from their geometry, without trying (the kernel's
-    /// <c>FilletSizeLimit</c>, on the part's shape): no fillet fits above it, though other things can stop one sooner. Null
+    /// <c>FilletRadiusBound</c>, on the part's shape): no fillet fits above it, though other things can stop one sooner. Null
     /// if the edges say nothing. <see cref="Shape3DExtensions.FindMaximumFilletRadius"/> finds the largest that builds.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
@@ -1332,7 +1332,7 @@ public partial class Part : ModelShape
 
     /// <summary>
     /// The most one chamfer length on both faces of <paramref name="edges"/> can be, from their geometry, without trying (the
-    /// kernel's <c>ChamferSizeLimit</c>, on the part's shape). Null if the edges say nothing.
+    /// kernel's <c>ChamferDistanceBound</c>, on the part's shape). Null if the edges say nothing.
     /// <see cref="Shape3DExtensions.FindMaximumChamferDistance"/> finds the largest that builds.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>

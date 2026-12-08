@@ -411,7 +411,7 @@ An operation of Kerf.Modeling that fails in the kernel returns a failed `Result<
 The operations that return results are every operation in `Operations` that can fail (`Fillet`, `Chamfer`, `Extrude`,
 `Loft`, `Revolve`, `Sweep`, `Offset`, `Hollow`, `Thicken`, `Draft`, `Split`, `Project`, `MakeFace`, `MakeHull`,
 `FullRound`, `Section`, `Trace` and the objects' `Make…` twins; `Mirror`, `Scale`, `BoundingBox`, `ProjectPoints` and
-`ProjectWorkplane`, pure computations on a valid shape, return the value), the algebra's `Add`, `Subtract` and `Common`, a `Selector`'s `Apply`, `MaxFillet`, `MaxChamfer`,
+`ProjectWorkplane`, pure computations on a valid shape, return the value), the algebra's `Add`, `Subtract` and `Intersect`, a `Selector`'s `Apply`, `FindMaximumFilletRadius`, `FindMaximumChamferDistance`,
 `Measure` and the importers. The shorthands that can't return one (the operators `+ - &`, the objects' constructors such
 as `new Box(0, 1, 1)`, the properties, the topological shapes' own methods) throw `ModelingException` (an
 `InvalidOperationException`) with the same diagnostics, the kernel's failure inside (unit 10M3; batch A1 of 0.10). The
@@ -432,7 +432,7 @@ them following:
 | `modeling.hole-changed-solids` | A warning, not a failure, in the result of `CutHole`, `CutCounterBoreHole` or `CutCounterSinkHole`: the holes took away a whole solid of the part (a pin a through hole passes over) or split one into more. The part is returned as cut; the message says how many solids it had and has |
 | `modeling.no-faces` | An extrusion, revolution, sweep, thickening or loft section, or a 2D fillet or chamfer, given something with no faces (a sketch of points, a curve); what it was given is the diagnostic's shapes. Nothing at all still gives nothing |
 | `modeling.mixed-dimensions` | A fillet or chamfer of a shape that mixes dimensions, such as a sketch's faces with loose points beside them; the shapes of the lower dimensions are the diagnostic's |
-| `modeling.foreign-selection` | Edges or faces to fillet, chamfer or draft, a chamfer's reference face, an offset's or `Hollow`'s openings, the edges `MaxFillet` or `MaxChamfer` measures, or a 2D or 1D fillet's or chamfer's vertices that aren't the shape's own (taken from another copy of it); they are the diagnostic's shapes |
+| `modeling.foreign-selection` | Edges or faces to fillet, chamfer or draft, a chamfer's reference face, an offset's or `Hollow`'s openings, the edges `FindMaximumFilletRadius` or `FindMaximumChamferDistance` measures, or a 2D or 1D fillet's or chamfer's vertices that aren't the shape's own (taken from another copy of it); they are the diagnostic's shapes |
 | `modeling.selector-not-applicable` | A `Selector`'s step can't be applied to the shapes it was given (a group by radius over straight edges): `Selector.Apply` returns it as a failure (until 0.10 it threw it as a `ModelingException`), carrying the step's index as `step` (a whole number, from 0) and the shapes it couldn't measure each alone; where it fails only on them together, it says so and names none (not known which); the step's own failure (`modeling.not-measurable`, or an unconfirmed measure) is in its message |
 | `modeling.not-planar` | `MakeFace` or `Face.Make` given wires that don't lie in one plane; the wires are its shapes (0.10) |
 | `modeling.face-failed` | A face that can't be made from closed, planar wires (or on the surface given), and `Face.MakeSurface`'s, `MakeSurfacePatch`'s, `MakeHoles`' and `SewFaces`' failures, the kernel's error after it (0.10) |

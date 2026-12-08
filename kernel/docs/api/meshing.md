@@ -73,7 +73,7 @@ public readonly record struct Triangle(int A, int B, int C);   // 0-based
 
 A vertex of the shape is one point of its mesh, and so is each node along an edge, whichever faces meet there: each
 face's node of it holds the same numbers (`Positions`, `FaceMesh.ToNodeArray`), and is the same entry of `Points`
-(`NodePoints`). So the mesh of a closed solid is closed whether it is read by indices (`GetPointTriangles`, which leaves
+(`NodePointIndices`). So the mesh of a closed solid is closed whether it is read by indices (`ToPointTriangleArray`, which leaves
 out the triangles of no area at a pole or apex) or by values, as a slicer reads an STL. Nothing is joined by distance.
 
 A shape whose own placement is rigid (turns, moves and mirrors) is meshed as drawn, and each point is then placed once,
@@ -153,7 +153,7 @@ than two, or a point whose triangles make two fans (`mesh.non-manifold`), triang
 (`mesh.non-orientable`), a triangle of no area (`mesh.degenerate`) and triangles that cross or touch where they share no
 edge (`mesh.self-intersecting`) are refused, as is a piece inside another facing the same way (`mesh.nested`: a cavity
 or a second solid?); triangles wound against their neighbours (`mesh.flipped`) and pieces inside
-out (`mesh.inside-out`) are turned round, with a warning. A solid that would take more than `MemoryLimit` (about 2.1 KB
+out (`mesh.inside-out`) are turned round, with a warning. A solid that would take more than `MaxMemoryBytes` (about 2.1 KB
 a face of one triangle; a gibibyte, about 500,000 faces, by default) is refused with `mesh.limit-exceeded`, saying the
 estimate. What it costs, measured on a loaded machine: a sphere of 99,904 triangles (which don't merge) took 5 s to
 build and 214 MB; Kerf's Boolean on it about 8 s, and the Boolean's check of its result, which classifies points
@@ -169,8 +169,8 @@ is turned round, and one facing as its parent does within one object is `mesh.ne
 (decisions 2808 to 2811). Distances, point classification, a line's crossings, projection and the STEP writer take
 each mesh as its solid too; BREP, STL, 3MF, glTF and OBJ keep its triangles. `TriangleMesh.MakeSolid` gives the solid
 with what merging did (`MeshSolid`); `mesh.faces-merged` is a warning only past `MergeWarningThreshold` (0.001). Every measure
-(`IntegrateArea`, `IntegrateVolume`, `MassProperties`, `Measure`, `CentreOfArea`), box (`BoundingBox` and
-`CheckedBoundingBox`, loose and optimal) and Boolean (`Fuse`, `Cut`, `Common`, `Section`: each operand's mesh made its
+(`IntegrateArea`, `IntegrateVolume`, `MassProperties`, `Measure`, `CenterOfArea`), box (`BoundingBox` and
+`CheckedBounds`, loose and optimal) and Boolean (`Fuse`, `Cut`, `Intersect`, `Section`: each operand's mesh made its
 solid, its warnings on the result, or the operation failing with the mesh's own code) goes through it. `MeshParts.ToSolid`
 gives such a shape with its mesh made a solid; `mesh.mixed-with-faces` is a shell or solid holding both kinds of face.
 

@@ -11,7 +11,7 @@ using Kerf.Topology;
 namespace Kerf.Booleans;
 
 /// <summary>
-/// Whether a unification (OCCT's <c>ShapeUpgrade_UnifySameDomain</c>, a Boolean's <c>SimplifyResult</c> or <c>Unify</c>) left
+/// Whether a unification (OCCT's <c>ShapeUpgrade_UnifySameDomain</c>, a Boolean's <c>SimplifyResult</c> or <c>Simplify</c>) left
 /// the shape it was given as it was: only tidying, it may merge faces lying on one surface, never move a boundary (decision
 /// 2823). Asked only where it changed a face on a sphere made with the spheres turned (decision 2820), or near-coincident with
 /// another of the shapes' spheres; then the faces it

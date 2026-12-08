@@ -26,7 +26,7 @@ the kernel's `Precision.Linear`). Every residual is a length in millimetres, so 
 constraint: a point within 10⁻⁷ mm of its line, a length within 10⁻⁷ mm of its value, a line's far end within 10⁻⁷ mm
 of parallel (for an angle, |u|·sin of the angle's error). **A sketch is satisfied when every residual is within it**, and
 it is the one tolerance for whether a solve succeeded, for the checks after it, for collapse, and (from 17B) for which
-constraints are redundant or conflict. A success's `MaxResidual` is never more than it; in practice the solve stops near
+constraints are redundant or conflict. A success's `MaximumResidual` is never more than it; in practice the solve stops near
 10⁻¹⁵ mm.
 
 ## The two phases

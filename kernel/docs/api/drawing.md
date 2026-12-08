@@ -41,7 +41,7 @@ foreach (DrawnEdge edge in drawing.Value.Visible) { /* edge.Curve, edge.Kind, ed
 - **Two algorithms,** as OCCT: `Exact` (HLRBRep_Algo, the default) is slower and gives true curves; `Polygonal`
   (HLRBRep_PolyAlgo) hides the edges of a mesh (made in the mesher's overlay, the shape untouched) and gives polylines.
   The polygonal one is orthographic only: OCCT's results conversion ignores the perspective.
-- **Kinds** (OCCT's `HLRBRep_TypeOfResultingEdge`): `Sharp`, `Smooth` (G1 between faces), `Sewn` (CN inside a surface,
+- **Kinds** (OCCT's `HLRBRep_TypeOfResultingEdge`): `Sharp`, `Smooth` (G1 between faces), `Seam` (CN inside a surface,
   such as a seam), `Outline` (silhouettes), `IsoLine` (`IsoLineCount` per face direction, exact only). OCCT's rules are
   kept: an edge lying on an outline is drawn as sharp.
 - **Curves** are public 2D curves, bounded: `TrimmedCurve2D` of `LineCurve2D`, `CircleCurve2D` or `EllipseCurve2D`,
@@ -121,7 +121,7 @@ string svg = Svg.WriteToString(annotated, new SvgOptions { TextOutput = TextOutp
   tolerance; in DXF 2013 they are also filled, as the SVG fills them: a solid `HATCH` for each outer contour, its
   boundary that contour's polyline and the holes in it, under the contours, in the notes' layer and its colour
   (`fillOutlines: false` leaves the fill out). R12 has no `HATCH`, so its notes are their contours alone (unit 13N).
-- A drawing keeps its notes (`LineDrawing.Notes`, `WithNotes`, or the constructor), and `GetBounds` counts them, so a
+- A drawing keeps its notes (`LineDrawing.Notes`, `WithNotes`, or the constructor), and `Bounds` counts them, so a
   page fitted to the drawing fits its notes too. A drawing without notes is written as before.
 
 ## Sheets
@@ -145,7 +145,7 @@ string svg = Svg.WriteToString(drawn.Value, sheet.ToSvgOptions());
 - **Views:** each a line drawing, the centre of its extent placed at a point of the paper, drawn at a scale (paper
   millimetres to the drawing's unit); its curves are transformed, its notes made again at the scale.
 - **`Draw`** gives the sheet as one `LineDrawing` in millimetres from the paper's bottom left corner, so it is written
-  as any drawing is: `Svg` on a page of the paper's size with `PageOptions` (or any `SvgOptions` with `PageOptions(style)`),
+  as any drawing is: `Svg` on a page of the paper's size with `ToSvgOptions` (or any `SvgOptions` with `ToSvgOptions(style)`),
   Kerf.Modeling's `ExportDxf.WithDrawing` as it is. A view outside the border or over the title block, and an entry wider
   than its cell, are warnings (`drawing.sheet-overflow`); an entry the default font can't set fails.
 
@@ -172,7 +172,7 @@ byte[] png = Png.Encode(picture.Value);
   every node with the camera, fits the scene in the picture inside `Margin` (or uses `Scale`, pixels a unit, centred
   on the target), and rasterises triangles with a depth buffer (nearer wins, whatever the order), into a buffer
   `Supersampling`² times larger (2 × 2 by default), averaged down with the colours weighted by opacity.
-- **Shading:** `Smooth` interpolates the mesh's normals; `Flat` uses each triangle's. The light is `Ambient` plus each
+- **Shading:** `Smooth` interpolates the mesh's normals; `Flat` uses each triangle's. The light is `AmbientLight` plus each
   `DirectionalLight`'s intensity times the cosine, the lights given in the view's frame so they follow the camera; the
   colour is the face's sRGB colour times the light, clamped. A triangle seen from behind is lit as if it faced the eye.
 - **See-through:** a colour's opacity under 1 (`new Color(r, g, b, a)`) makes those faces, and the item's edges,

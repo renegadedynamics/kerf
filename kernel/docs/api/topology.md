@@ -166,7 +166,7 @@ switch (shape.Type)
 | `TopExp.MapShapes`, `MapShapesAndAncestors`, `FirstVertex`, `LastVertex` | `Faces()`…, `ShapeGraph`, `Edge.FirstVertex`… |
 | `TopTools_IndexedMapOfShape`, `…DataMapOfShapeShape`, `…ListOfShape` | `ShapeGraph`; `Dictionary<Shape, T>(ShapeComparer.Same)`; `ImmutableArray<Shape>` |
 | `TopTools_ShapeMapHasher` | `ShapeComparer.Same`, `ShapeComparer.Equal` |
-| `BRep_Tool.Pnt/Tolerance/Range/Curve/CurveOnSurface/Surface/Degenerated/IsClosed/Parameter/Triangulation` | `Vertex.Point`, `Tolerance`, `Edge.Range`, `TryGetCurve`, `TryGetCurveOnFace`, `Face.TryGetSurface`, `IsDegenerated`, `IsClosed`, `ParameterOf`, `Face.TryGetMesh` |
+| `BRep_Tool.Pnt/Tolerance/Range/Curve/CurveOnSurface/Surface/Degenerated/IsClosed/Parameter/Triangulation` | `Vertex.Point`, `Tolerance`, `Edge.Range`, `TryGetCurve`, `TryGetCurveOnFace`, `Face.TryGetSurface`, `IsDegenerate`, `IsClosed`, `ParameterOf`, `Face.TryGetMesh` |
 | `BRepTools.UVBounds`, `OuterWire`; `BRepTools_WireExplorer` | `Face.UVBounds`, `Face.OuterWire`; `Wire.OrderedEdges()` |
 | `BRepAdaptor_Curve`, `_Surface`, `_CompCurve`, `_Curve2d` | `EdgeCurve`, `FaceSurface`, `WireCurve`, `Edge.TryGetCurveOnFace` |
 | `BRepLProp_SLProps`, `BRepLProp.Continuity` | `FaceSurface.Curvature`, `Normal`; `EdgeCurve` continuity |

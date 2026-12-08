@@ -160,7 +160,7 @@ public static class ShapeOperations
         /// <summary>A copy moved onto <paramref name="plane"/>, relative to where it is now.</summary>
         public T Moved(Plane plane) => shape.Moved(plane.Location);
 
-        /// <summary>A copy with extraneous internal edges removed (the kernel's <c>Unify</c>).</summary>
+        /// <summary>A copy with extraneous internal edges removed (the kernel's <c>Simplify</c>).</summary>
         public T Clean()
         {
             if (shape.IsEmpty)
@@ -306,7 +306,7 @@ public static class ModelShapeOperations
         /// <summary>A copy moved onto <paramref name="plane"/>, relative to where it is now.</summary>
         public T Moved(Plane plane) => shape.Moved(plane.Location);
 
-        /// <summary>A copy with extraneous internal edges removed (the kernel's <c>Unify</c>).</summary>
+        /// <summary>A copy with extraneous internal edges removed (the kernel's <c>Simplify</c>).</summary>
         public T Clean()
         {
             if (shape.IsEmpty)

@@ -83,7 +83,7 @@ through a generated C shim, or OCCT.NET through a generated forwarding layer (se
   decides by the kind of shape held (`Shape.Dispatch.cs`).
 - **Objects.** `ModelShape` ← `Part`, `Sketch`, `Curve`, `Assembly`. It holds a kernel shape, with the label, colour, construction flag and
   record, and converts implicitly to `Shape`.
-- **`Self` return types.** Operations that keep a shape's type (`Moved`, `Located`, `Rotate`, `Clean`, `Location * shape`, …) are C# 14
+- **`Self` return types.** Operations that keep a shape's type (`Moved`, `Located`, `Rotated`, `Clean`, `Location * shape`, …) are C# 14
   extension members generic in the type, twice: `ShapeOperations` on the structs (`edge.Moved(loc)` is an `Edge`) and `ModelShapeOperations` on
   objects (`box.Moved(loc)` is a `Box`). An object's copy is a `MemberwiseClone` around a new kernel shape, which carries a subclass's
   own fields (a Box's dimensions) as Python's `copy.copy` does.
@@ -258,7 +258,7 @@ with no native code, and calls its types directly (unit 10B).
 #### Import and export
 
 build123d's `importers.py` and `exporters3d.py` are `Importers` and `Exporters3D`: `ImportBrep`, `ImportStep`,
-`ImportStl` and `ExportBrep`, `ExportStep`, `ExportStl`, `ExportGltf`, with `Export3mf` for build123d's `Mesher` and
+`ImportStl` and `ExportBrep`, `ExportStep`, `ExportStl`, `ExportGltf`, with `ExportThreeMf` for build123d's `Mesher` and
 `ImportGltf`, which build123d doesn't have.
 
 - **Streams first.** Each function reads or writes a `Stream`; the file forms open the file and call it. Bento does its
@@ -329,7 +329,7 @@ Unit 10M2 redesigned the layer's public API for .NET users (kernel decisions 157
 
 - **Selections** are LINQ-friendly typed methods (see "Selectors").
 - **Typed results.** A Part, Sketch or Curve combines into its own class: `Part + Shape` is a `Part`, with `Add`,
-  `Subtract` and `Common` methods beside `+`, `-` and `&`. `Mirror`, `Scale`, `Split` and `Offset` of a Part give a
+  `Subtract` and `Intersect` methods beside `+`, `-` and `&`. `Mirror`, `Scale`, `Split` and `Offset` of a Part give a
   Part (of a Sketch, a Sketch; of a Curve, a Curve); `Sweep` of a face or sketch gives a Part, of an edge or curve a
   Sketch. The kernel's shapes (Solid, Face, Edge…) keep `+ - &` returning `Shape`, the kernel's result: one solid or
   a compound of pieces, a wire or a compound of edges, as build123d returns them and the Python-reference tests pin
@@ -345,7 +345,7 @@ Unit 10M2 redesigned the layer's public API for .NET users (kernel decisions 157
   kernel's that led to it. They are every operation in `Operations` that can fail (`Fillet`, `Chamfer`, `Extrude`, `Loft`,
   `Revolve`, `Sweep`, `Offset`, `Hollow`, `Thicken`, `Draft`, `Split`, `Project`, `MakeFace`, `MakeHull`, `FullRound`,
   `Section`, `Trace`, the objects' `Make…` twins; the pure computations on a valid shape, `Mirror`, `Scale`,
-  `BoundingBox`, `ProjectPoints` and `ProjectWorkplane`, return the value), the algebra's `Add`, `Subtract` and `Common`, a `Selector`'s `Apply`, `MaxFillet` and `MaxChamfer`,
+  `BoundingBox`, `ProjectPoints` and `ProjectWorkplane`, return the value), the algebra's `Add`, `Subtract` and `Intersect`, a `Selector`'s `Apply`, `FindMaximumFilletRadius` and `FindMaximumChamferDistance`,
   `Measure`, and the importers. A chain of them reads as a
   LINQ query (`from … in … select …`) or with `Bind` and `Map`; `Match` turns the result into one value either way, as
   a cell needs. Misuse throws .NET's argument exceptions (a null operand: `ArgumentNullException`), and reading a

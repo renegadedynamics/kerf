@@ -61,9 +61,26 @@ the edits), is listed. That is where a new name captures a call that meant anoth
 
 ### A lane branched before R1
 
-`bash kernel/tools/kerf-rename/r1-lane.sh` renames a lane's branch as R1 renamed Kerf, before the lane merges R1: it
-takes R1's map and holders from `rename/public-r1` (`R1_REF` for another ref), runs `apply-tsv --verify`, and reports.
-Commit, merge R1, and fix what the build and the report say.
+In the lane's worktree, on its branch (the lane doesn't have the script, so it is read from R1's branch):
+
+```sh
+bash <(git show rename/public-r1:kernel/tools/kerf-rename/r1-lane.sh)
+```
+
+It renames the lane's code as R1 renamed Kerf, before the lane merges R1: it takes R1's map and holders from
+`rename/public-r1` (`R1_REF` for another ref), restores the solution, runs `apply-tsv --verify`, and reports. Then
+`git merge --no-commit` R1, and for each file the lane changed, merge three ways with R1's mechanical commit as the base,
+so that only the lane's own change is applied to R1's text (the rest of the lane's renamed tree is discarded):
+
+```sh
+git show HEAD:$f > ours; git show b6d7ee53c:$f > base; tr -d '\r' < $lane/$f > theirs   # b6d7ee53c: R1's mechanical commit
+git merge-file -p ours base theirs > $f                                                 # a file new in the lane: copied
+```
+
+The lane must contain R1's base (2d6473cfb) first. Build with warnings as errors and fix what remains: calls to members
+R1 removed or merged by hand (`FilletLimit` is `FilletRadiusBound(…)?.Value`), and names in comments and strings. The
+build can't see a `BoundingBox()` call that relied on the loose box (`Bounds()` is tight by default): look for the
+lane's own before renaming (`git diff 2d6473cfb -- '*.cs' | grep '^+.*BoundingBox('`) and give them `optimal: false`.
 
 ## The map
 

@@ -142,7 +142,7 @@ poles that it doesn't fold or pinch and that its parts that don't meet lie apart
 `largest-end-weight` are the largest that build, each end's with the other as asked; one it can't show free of them
 (a twist within a degree of half a turn) fails with `modeling.loft-not-proved`. Where an ellipse's or a B-spline's
 exact curve pairs more than a thousandth of a face away from equal arc length, the result warns with
-`modeling.loft-pairing-approximate`, and the report's `PairingDeparture` says how far. Connectors that cross fail with `modeling.loft-connectors-cross`, a
+`modeling.loft-pairing-approximate`, and the report's `PairingDeviation` says how far. Connectors that cross fail with `modeling.loft-connectors-cross`, a
 vertex an edit took away with `modeling.loft-no-such-vertex`, a ring whose connectors don't come round with
 `modeling.loft-ring-twisted`.
 
@@ -424,7 +424,7 @@ are `Faces()`.
 What each operation records:
 
 - **The objects** (`Box`, `Rectangle`, `Line`…): everything in them is new.
-- **Booleans** (`+ - &`, `Add`, `Subtract`, `Common`): a cut makes new only the edges where the tool met the part; the
+- **Booleans** (`+ - &`, `Add`, `Subtract`, `Intersect`): a cut makes new only the edges where the tool met the part; the
   tool's faces it brought in are last.
 - **`Extrude`** (one way, both ways, or up to a face): the sides and the far end are new, the profile isn't.
 - **`Revolve`**: the sides and, short of a whole turn, the end; the start is a copy of the profile, so isn't new.
@@ -522,7 +522,7 @@ var from = rounded.ParentsOf(side[0], slot).Value;                         // th
 
 `FacesDerivedFrom`, `EdgesDerivedFrom` and `VerticesDerivedFrom` follow the links through every later step (one
 generation with `directly: true`); `ParentsOf` gives a sub-shape's parents, as sub-shapes of the object named, and can
-be narrowed to one `DerivationKind`: `OfItsKind` (an offset, a far edge, a far cap), `OfAnotherKind` (a round from an
+be narrowed to one `DerivationKind`: `FromSameKind` (an offset, a far edge, a far cap), `FromOtherKind` (a round from an
 edge, a side from a profile edge), `Intersection` (where two operands meet) or `Between` (a fillet's or chamfer's new edge,
 between its new face and the face beside it). A sub-shape a later step keeps or trims
 is the same sub-shape, never one derived from itself. Nothing is guessed from the geometry: where an operation didn't
@@ -626,11 +626,11 @@ its edge is the outline stepped in by the length, and past the arc's radius that
 `Chamfer` refuses such a length at once, saying what fits (`modeling.chamfer-failed`: "… the most that fits is 1.7,
 the radius of the tightest convex arc in a face beside them …"), as `Fillet` does for a radius wider than a face.
 With two lengths, or a length and an angle, it's the length on that face that counts. A chain of tangent edges is
-chamfered all round, so one straight edge of a rounded outline is held to the arcs too. `MaxChamfer(edges)`, as
-`MaxFillet`, finds the largest single length that builds: the proved limit where it builds, or else just under it, by
+chamfered all round, so one straight edge of a rounded outline is held to the arcs too. `FindMaximumChamferDistance(edges)`, as
+`FindMaximumFilletRadius`, finds the largest single length that builds: the proved limit where it builds, or else just under it, by
 twice the shape's tolerance there, where that builds (1.6999998 on the box above, whose corners close to a point at
 1.7), and otherwise a search to within 0.1. Both return a `Result<double>`, a failure with the fillet's or chamfer's
-code where the search finds none. The kernel's `ChamferSizeLimit` and `FilletSizeLimit` (on a `Part`, its own
+code where the search finds none. The kernel's `ChamferDistanceBound` and `FilletRadiusBound` (on a `Part`, its own
 `part.FilletRadiusBound(edges)`) give the limit with that tolerance, without trying. **Within that tolerance of a limit, either way (1e-7 on most parts), a radius or length is the limit,** for
 fillets and chamfers alike: a chamfer of 5 + 1e-9 on the top rim of a cylinder of radius 5 gives the same cone as 5, and
 10 − 1e-9 on one edge of a 10 mm cube the same half. What a failure says fits is the real limit, the less of an arc's
@@ -780,14 +780,14 @@ Result<Part> refused = Chamfer(body, end, 3);                        // longer t
 Result<Part> past = Chamfer(body, end, 3, options: new ChamferOptions { TightCorners = TightCorners.Collapse });   // 35336.538
 ```
 
-Below every corner's radius the option changes nothing. `MaxChamfer` and the kernel's `ChamferLimit` take no options
+Below every corner's radius the option changes nothing. `FindMaximumChamferDistance` and the kernel's `ChamferDistanceBound` take no options
 and give the default's limit, the arcs' radius; with `Collapse` the arcs set no limit, and what fits is set by the
 face's width, which they don't work out.
 
 **A fillet or chamfer whose edges meet** where no vertex is, or run along each other (the surfaces run through each
 other where two fillets' ends meet: OCCT #1570's part at 5.5), is a failure with the kernel's code
 `fillet.self-intersecting`, carrying the shape in `TryGetInvalid` and naming the edges, though the shape passes
-`IsValid`; a smaller size is clean, and `MaxFillet` stops below it. Where they only touch, because the fillet's face
+`IsValid`; a smaller size is clean, and `FindMaximumFilletRadius` stops below it. Where they only touch, because the fillet's face
 narrows to a point between them (its line just reaching a notch, or its edge's faces tangent at a point), the fillet
 is built, its face in two meeting at that point.
 
@@ -870,14 +870,14 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
   inputs the other way round, then with a fuzzy value of ten times their largest tolerance, then a thousand times, then
   with each crossing near a vertex given a vertex of its own. A retry that passes is the result, with the warning
   `boolean.retried-with-inputs-swapped`, `boolean.retried-with-fuzzy-tolerance` (which names the value) or `boolean.retried-with-separate-crossing-vertices`: in
-  `Diagnostics` from `Add`, `Subtract` and `Common`, and raised to `Warnings` from `Cut`, `Fuse`, `Intersect` and the
+  `Diagnostics` from `Add`, `Subtract` and `Intersect`, and raised to `Warnings` from `Cut`, `Fuse`, `Intersect` and the
   operators.
   A retry is checked as the first attempt was, at the fuzzy value you asked for (none by default), so a fuzzy value
   that only hides what was wrong doesn't make it a success.
 - **A Boolean whose result's exact edges' tolerance grew far past its inputs' says so** with the warning `boolean.tolerance-grown`
   (kernel decision 2955), naming both tolerances: its faces meet, and its volume and area are sure, only to within it.
   Nearly coincident inputs make such results (two spheres of radius 100, 1e-3 apart: 5e-4 from 1e-7). It's in
-  `Diagnostics` from `Add`, `Subtract` and `Common`, and raised to `Warnings` from the others, as the retries' warnings are.
+  `Diagnostics` from `Add`, `Subtract` and `Intersect`, and raised to `Warnings` from the others, as the retries' warnings are.
 - **A Boolean whose result's faces don't close fails,** even where every point of it is near where it should be: the
   faces then bound no definite solid, and its volume depends on where it's measured from. It's made again first, as
   above, and fails with `kerf.invalid-result` only if nothing closes it; `TryGetInvalid` gives what was made. This is
@@ -938,7 +938,7 @@ var m = result.Value;                                            // Positions, N
 - **A closed solid's mesh is closed, wherever it is placed** (the kernel's decision 2704): the faces either side of an
   edge share its points (`m.Points`, and `m.ToPointTriangleArray()` for the triangles on them), and a part moved or turned
   meshes as it does where it was drawn, moved, the same triangles.
-- Exports mesh for you: `ExportStl`, `ExportGltf` and `Export3mf` take a `Tolerance`, the most a facet may stand off
+- Exports mesh for you: `ExportStl`, `ExportGltf` and `ExportThreeMf` take a `Tolerance`, the most a facet may stand off
   the surface in millimetres, and an `Angle` in radians (0.01 and 0.1 by default; before 0.10 the tolerance was
   relative to each edge's size). A mesh you have made already is written as it is with the kernel's writers
   (`Kerf.Exchange.Stl.Write(mesh, stream)`, `ThreeMf.Write([ModelNode.Part(mesh, "name")], stream)`).
@@ -994,7 +994,7 @@ Result<Part> holed = Operations.MeshToSolid(stl).Value.Subtract(new Cylinder(2, 
 
 A closed part's mesh is written closed, wherever it is placed: in 3MF the faces share their edges' vertices, so a
 slicer reads it as one watertight mesh; in glTF and STL a vertex shared by faces has the same coordinates in each (since
-0.5.1, and for parts placed after a Boolean of moved parts since 0.10). `ExportStep` and `Export3mf` in inches write
+0.5.1, and for parts placed after a Boolean of moved parts since 0.10). `ExportStep` and `ExportThreeMf` in inches write
 inches, the model's millimetres converted (before 0.10 they wrote the millimetres labelled as inches). A STEP file read
 names the units it declares, and warns of a part that declares none (`exchange.unit-missing`, naming it).
 
@@ -1143,7 +1143,7 @@ new ExportDxf(textOutput: TextOutput.Text).WithDrawing(annotated).Write("plate-t
 - A view is placed by the centre of its drawing's extent, at a scale of paper millimetres to the model's unit; a view
   outside the border or over the title block, or an entry too long for its cell, is a warning (`drawing.sheet-overflow`).
 - `ExportDxf.WithDrawing` puts notes on a layer `"notes"` (`notesLayer:` to change it, null to leave them out);
-  `AddNotes(notes, layer)` adds notes alone.
+  `WithNotes(notes, layer)` adds notes alone.
 
 ### Pictures: shaded PNG
 
@@ -1370,7 +1370,7 @@ Each is a method named for it, taking its own id first, then the ids it concerns
 - **With a value, a dimension drives:** it is a constraint. `Length("width", "bottom", 40)`.
 - **Without one, it is driven:** it only measures, after the solve, and never over-constrains.
   `Length("inside", "wall")`, then `solution.Measure("inside")`, or all of them in `solution.DrivenValues`.
-- `WithValue(id, value)` makes a dimension drive with a new value; `WithDriven(id)` makes it driven. Each returns a new
+- `WithValue(id, value)` makes a dimension drive with a new value; `AsDriven(id)` makes it driven. Each returns a new
   sketch.
 - A distance from a point to a line, and horizontal and vertical distances, keep the side drawn; an angle keeps its
   sense, so 30°, −30° and 210° are different angles. Measured values are never negative.
@@ -1416,8 +1416,8 @@ SketchSolution wider = solution.Sketch.WithValue("width", 50).Solve().Value;   /
   bits between platforms.
 - **The solution:** `Sketch` (the sketch with everything where the solve put it, the same constraints: solve it again
   and it starts there), `Entities`, `Entity(id)` and `Position(point)` (the geometry by id), `Edges()` and `Edge(id)`,
-  `GlobalPoint(point)` (a point in space), `DrivenValues` and `Measure(id)`, `Residuals`, `MaxResidual`,
-  `Iterations` and `Issues`.
+  `GlobalPoint(point)` (a point in space), `DrivenValues` and `Measure(id)`, `Residuals`, `MaximumResidual`,
+  `Iterations` and `Diagnostics`.
 
 ### Into faces: MakeFace and MakeRegions
 
@@ -1655,7 +1655,7 @@ Misuse throws an `ArgumentException`, as in the rest of Kerf: a null, an id that
 reference to nothing (`"nowhere.start"`), the wrong kind of entity, a negative length. **What a sketch itself can do is
 the `Result`,** never an exception. A failure's `Error` has one of these codes and a message naming the constraints or
 entities, and the constraints and entities it concerns as data, in its `Ids`, the most concerned first; it carries the
-positions the solve reached (`TryGetInvalid`), whose `Issues` are the result's diagnostics again, so an application can
+positions the solve reached (`TryGetInvalid`), whose `Diagnostics` are the result's diagnostics again, so an application can
 show how far it got and where. A solve obeys cancellation (`Solve(options, cancellationToken)`, or the cancellation in
 force), at every step, and is then stopped with an `OperationCanceledException`:
 
@@ -1686,7 +1686,7 @@ A solution reports how finished the sketch is, so an application can colour free
 - **`DegreesOfFreedom`:** 0 when the sketch is fully constrained (`IsFullyConstrained`). Moving or turning the whole
   sketch counts, so one with nothing fixed has at least 3.
 - **`FreeEntities`:** each entity that can still move, with the coordinates that can (`left.start.y`, `rim.radius`).
-- **Warnings** in the `Result`'s `Diagnostics` (the solution's `Issues` are the same list), each with its `Ids`:
+- **Warnings** in the `Result`'s `Diagnostics` (the solution's `Diagnostics` are the same list), each with its `Ids`:
   `sketching.redundant`, a constraint that follows from others, named with them, with how many of its equations follow
   as values (`SketchValues.Equations`, `SketchValues.RedundantEquations`: fewer than all, and it still takes a freedom
   away); `sketching.flipped`, where the solve turned part of the sketch the other way from the drawing (a mirrored
@@ -1804,7 +1804,7 @@ Shape whole = plate.Fuse(Extrude([ring, tab], 5).Value);                        
   equal box made again, or the part moved or rebuilt, has edges of its own. `Fillet`, `Chamfer`, `Draft` and
   `Offset`'s `Openings` given another copy's fail with `modeling.foreign-selection`, carrying them, and so do a 2D or
   1D fillet or chamfer of another copy's vertices, `Hollow`'s openings (the shorthand throws it as a
-  `ModelingException`) and `MaxFillet`'s and `MaxChamfer`'s edges; select again from the part.
+  `ModelingException`) and `FindMaximumFilletRadius`'s and `FindMaximumChamferDistance`'s edges; select again from the part.
 - **Extruding a sketch with no faces.** `Extrude`, `Revolve`, `Sweep`, `Thicken` and `Loft` of a sketch of points, or
   a curve, fail with `modeling.no-faces` ("There's nothing to extrude: no faces were given, only 1 vertex."); a fillet
   or chamfer of a sketch whose faces have loose points beside them fails with `modeling.mixed-dimensions`. An empty

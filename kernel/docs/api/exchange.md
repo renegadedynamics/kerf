@@ -133,7 +133,7 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   A BREP read is bounded the same way (Swarf's request 70, decisions 2693 to 2699): the items its table of placements
   makes, past `MaxPlacementItems`; the steps of its walks that the data's listings make long (the check of every
   sub-shape's placement for a scale, each curve of an edge compared as another is added, the finishing of every
-  version-1 face), past `MaxWalkSteps`; and the copy that makes a scaled root's scale part of the geometry, past
+  version-1 face), past `MaxTraversalSteps`; and the copy that makes a scaled root's scale part of the geometry, past
   `MaxExpandedShapes`; each counted before the work, refused with `exchange.limit-exceeded`, the `count` and the
   `limit`. Cancel is heard throughout. A placement that isn't rigid (a shear, a scale that differs along its axes), which
   OCCT squares up without a word, is refused, `exchange.malformed` with its number as `placement` and how far it departs
@@ -141,7 +141,7 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   squared up to the turn, as is a uniform scale within 1e-9 of one, which can't be told from such a turn (a point moves
   by at most 1e-9 of its distance from the placement's origin). Each placement item made, composed or inverted is
   counted by its power's bits, as composing it works out its transformation to its power a round for each bit, so
-  `MaxWalkSteps` bounds the time alike whatever the powers; an item's power past the 2,147,483,647 either way it holds,
+  `MaxTraversalSteps` bounds the time alike whatever the powers; an item's power past the 2,147,483,647 either way it holds,
   which OCCT wraps without a word, is `exchange.malformed` with `power` (and `placement` where the table makes it)
   (decision 2699). A root scaled past what the geometry holds is `exchange.malformed`, never an exception.
   The sub-shapes its table of shapes lists, each built as it is read, are counted as they are read, in every entry,
@@ -243,7 +243,7 @@ public static Task<Result<TriangleMesh>> ReadAsync(Stream stream, StlReadOptions
   so no difference shows in them.
 - **Arguments are checked before the task:** a null argument, and for `Step.ReadAsync(path)` a missing file, throw at
   once, as the synchronous forms do; cancellation cancels the task. `Step.ReadAsync(path)` with
-  `ExternalReferences` reads the files the data refers to synchronously, while it is translated.
+  `ReadExternalReferences` reads the files the data refers to synchronously, while it is translated.
 - Fonts (`Font.ReadAsync`, `ReadCollectionAsync`) and drawings (`Svg.WriteAsync`, `Png.WriteAsync`) work the same way:
   fonts.md, drawing.md.
 

@@ -29,7 +29,7 @@ public static class Mesher
     /// defaults took a thousandth of 3.5e100 from a damaged face's box, and meshed it with six triangles.
     /// </summary>
     /// <param name="shape">The shape to mesh.</param>
-    /// <param name="box">Its box (its <c>CheckedBoundingBox</c>).</param>
+    /// <param name="box">Its box (its <c>CheckedBounds</c>).</param>
     /// <param name="fraction">The deflection as a share of the size, more than zero.</param>
     /// <exception cref="ArgumentException">The shape is null, or <paramref name="fraction"/> isn't a finite number more than
     /// zero.</exception>

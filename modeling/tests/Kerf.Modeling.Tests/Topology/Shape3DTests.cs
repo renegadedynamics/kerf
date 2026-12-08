@@ -14,7 +14,7 @@ using Kerf.Modeling;
 
 public class FilletFailuresTests
 {
-    const string Advice = " failed; try a smaller radius, or MaxFillet to find the largest that works.";
+    const string Advice = " failed; try a smaller radius, or FindMaximumFilletRadius to find the largest that works.";
 
     const string UsesUp = ", where it uses up the whole width of a face beside the edge.";
 

@@ -20,7 +20,7 @@ namespace Kerf.Modeling;
 /// Inside the layer a failure travels as a <see cref="ModelingException"/>, an <see cref="InvalidOperationException"/>
 /// (decision 2008), holding its diagnostics (<see cref="Failed"/>), its message the first error's, its inner exception the
 /// kernel's own. The public operations that can fail as a caller should expect
-/// (<see cref="Operations"/>, the algebra's <c>Add</c>, <c>Subtract</c> and <c>Common</c>, the importers) catch it with
+/// (<see cref="Operations"/>, the algebra's <c>Add</c>, <c>Subtract</c> and <c>Intersect</c>, the importers) catch it with
 /// <see cref="Try{T}"/> and return a failed <see cref="Result{T}"/>; the shorthands that can't return a result (the
 /// operators, the objects' constructors, the topological shapes' methods) let it escape, as reading a failed result's
 /// value would. The modelling layer's own misuse errors (build123d's ArgumentException and

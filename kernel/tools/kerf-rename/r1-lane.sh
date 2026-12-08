@@ -1,11 +1,11 @@
 #!/bin/bash
 # r1-lane.sh [report folder] - renames a lane branched before the public rename (unit R1) as R1 renamed Kerf, so that
 # merging R1 afterwards meets the lane's code already renamed. Run from the lane's worktree, on its branch, before
-# merging R1; then commit, merge rename/public-r1 (or the integration branch holding it), take R1's side where both
-# changed a file the lane didn't otherwise touch, build, and fix what the build says (R1's hand work: merged types,
-# removed members, moved codes; the report lists each name that binds differently).
+# merging R1; then merge rename/public-r1 (or the integration branch holding it) as the tool's README says: each file
+# the lane changed three ways, R1's mechanical commit the base; build, and fix what the build says (R1's hand work:
+# merged types, removed members, moved codes; the report lists each name that binds differently).
 #
-#   bash kernel/tools/kerf-rename/r1-lane.sh                     # report into ../kerf-tools/work/r1-lane-<branch>
+#   bash <(git show rename/public-r1:kernel/tools/kerf-rename/r1-lane.sh)   # report into ../kerf-tools/work/r1-lane-<branch>
 #
 # It takes R1's map from the R1 branch (git show rename/public-r1:docs/name-map/renames/0.11.0.tsv) and R1's holder
 # classes, which the moves need, from the same branch; the tool itself from this branch if it has apply-tsv, else R1's.

@@ -231,7 +231,7 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// Edges, faces or vertices given to an operation on a shape (to fillet, chamfer or draft, a chamfer's reference face, an
-    /// offset's or a hollow solid's openings, the edges <c>MaxFillet</c> or <c>MaxChamfer</c> measures, a 2D or 1D fillet's
+    /// offset's or a hollow solid's openings, the edges <c>FindMaximumFilletRadius</c> or <c>FindMaximumChamferDistance</c> measures, a 2D or 1D fillet's
     /// or chamfer's vertices) aren't the shape's own: taken from another shape, or from another copy of it, as a selection
     /// made before the part was rebuilt or moved is. They are the diagnostic's shapes: <c>modeling.foreign-selection</c>.
     /// </summary>

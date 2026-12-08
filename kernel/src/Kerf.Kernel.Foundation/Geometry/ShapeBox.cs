@@ -42,7 +42,7 @@ public enum ShapeBoxKind
 /// <c>measurement.box-fallback</c>.
 /// </para>
 /// <para>
-/// The kernel's <c>CheckedBoundingBox</c> and Kerf.Modeling's <c>CheckedBounds</c> give one, worked out once for a shape's
+/// The kernel's and Kerf.Modeling's <c>CheckedBounds</c> give one, worked out once for a shape's
 /// geometry at its placement and kept with it, as the geometry never changes. Reading it raises nothing into any ambient
 /// scope: the reason is in the value, for every reader alike.
 /// </para>

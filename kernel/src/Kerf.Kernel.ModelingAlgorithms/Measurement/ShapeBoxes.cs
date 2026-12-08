@@ -11,7 +11,7 @@ namespace Kerf.Measurement;
 
 /// <summary>
 /// The <see cref="ShapeBox"/> of each frozen shape at each placement it is asked at, kept with its <c>TShape</c>
-/// (<see cref="MeasureOperations"/>' <c>CheckedBoundingBox</c>).
+/// (<see cref="MeasureOperations"/>' <c>CheckedBounds</c>).
 /// </summary>
 /// <remarks>
 /// <para>

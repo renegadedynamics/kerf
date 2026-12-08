@@ -103,7 +103,7 @@ public static partial class EdgeExtensions
 
         /// <summary>
         /// The OCCT curve parameter at a normalised arc-length position, 0 at the start of the edge and 1 at its end as the
-        /// edge is oriented (on a reversed edge, <c>ParamAt(0)</c> is larger than <c>ParamAt(1)</c>). A closed edge may give a
+        /// edge is oriented (on a reversed edge, <c>ParameterAt(0)</c> is larger than <c>ParameterAt(1)</c>). A closed edge may give a
         /// value outside its nominal range.
         /// </summary>
         internal double ParamAtOfEdge(double position)

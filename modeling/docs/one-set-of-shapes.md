@@ -143,7 +143,7 @@ the layer every set and comparison names `ShapeComparer<T>.Same` (new in the ker
 
 **`BoundBox` is the kernel's `BoundingBox`, and its gap went.** Only a box begun from nothing by `Add(point, tolerance)` had a gap; every
 shape's box was made with none, so none reached a result. `Min` and `Max` of an empty box throw, where the layer's gave the origin; the
-layer's `Center`, `Diagonal`, `Measure` and `ToAlignOffset` read an empty box as nothing, and `Section` checks. A transformed box's corners
+layer's `Center`, `Diagonal`, `Measure` and `AlignmentOffset` read an empty box as nothing, and `Section` checks. A transformed box's corners
 are `BoxCorners`, not a box: build123d keeps them as they land, so `Min` can be above `Max`, and its `test_locate_bb` pins that.
 
 **`Matrix` is the general form, `GeneralTransform3D`.** `Transform3D` can't hold a stretch. `Plane.ForwardTransform` stays general, so a point

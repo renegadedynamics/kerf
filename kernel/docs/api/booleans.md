@@ -95,7 +95,7 @@ IReadOnlyList<Shape> newFaces = cut.Value.History.Generated(cutterFace);  // the
 | Today | Kerf |
 |---|---|
 | `new BRepAlgoAPI_Fuse(a, b)`, `SetArguments`, `SetTools`, `Build()`, `IsDone()`, `Shape()` | `BooleanOperations.Fuse(a, b)` / `Fuse(arguments, tools)` |
-| `BRepAlgoAPI_Cut`, `Common`, `Section` | `Cut`, `Common`, `Section` |
+| `BRepAlgoAPI_Cut`, `Common`, `Section` | `Cut`, `Intersect`, `Section` |
 | `BRepAlgoAPI_Splitter`, `BOPAlgo_Splitter` | `Split` |
 | `BRepAlgoAPI_BuilderAlgo` (General Fuse) | `Partition` |
 | `SetFuzzyValue`, `SetGlue(BOPAlgo_GlueEnum)`, `SetRunParallel`, `SetUseOBB`, `SetCheckInverted` | `BooleanOptions` |

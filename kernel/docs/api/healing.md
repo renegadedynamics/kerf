@@ -52,7 +52,7 @@ public sealed record SimplifyOptions
 - `Validate` returns a report, not a `Result`: an invalid shape is a finding, not a failed operation.
 - **What `Fix` can't fix is a failure** (decision 1742): `kerf.invalid-result`, with the shapes left invalid, carrying what fixing
   did for `TryGetInvalid`, as it may be as good as the shape can be made. `FixOptions.CheckResult = false` leaves the check out.
-- **`Unify` never moves a boundary on spheres made turned or near-coincident** (decision 2823): where merging such faces changed a solid's volume (or, holding no solid,
+- **`Simplify` never moves a boundary on spheres made turned or near-coincident** (decision 2823): where merging such faces changed a solid's volume (or, holding no solid,
   the faces' area) by more than the shape's largest tolerance and the linear tolerance over the faces merged, it fails
   `healing.simplify-failed`, with what it made for `TryGetInvalid`.
 - **Diagnostics:** `kerf.invalid-result`, `healing.sewing-failed`, `healing.simplify-failed`,
@@ -87,8 +87,8 @@ var wires = HealingOperations.ConnectEdges(looseEdges, tolerance: 1e-3);
 | `new ShapeFix_Shape(copy)`, `SetPrecision`, `SetMaxTolerance`, `FixSolidMode()`… `Perform()`, `Shape()` | `Fix` with `FixOptions` |
 | `ShapeFix_Face`, `ShapeFix_Solid`, `ShapeFix_Wireframe` | `FixOptions`, `MakeSolid`, `FixWireframe` |
 | `BRepBuilderAPI_Sewing` (`Add`, `Perform`, `SewedShape`) | `Sew` |
-| `ShapeUpgrade_UnifySameDomain(shape, edges, faces, concat)`, `Build()`, `History()` | `Unify`; history in `Built` |
-| `ShapeAnalysis_FreeBounds.ConnectEdgesToWires`, `GetOpenWires` | `ConnectEdges`, `FreeBoundaries` |
+| `ShapeUpgrade_UnifySameDomain(shape, edges, faces, concat)`, `Build()`, `History()` | `Simplify`; history in `Built` |
+| `ShapeAnalysis_FreeBounds.ConnectEdgesToWires`, `GetOpenWires` | `ConnectEdges`, `OpenBoundaries` |
 | `ShapeAnalysis_Shell`, `ShapeAnalysis_Edge` | `Validate`'s report |
 | `ShapeAnalysis_Surface.ValueOfUV` | `FaceSurface.Parameters` (topology.md) |
 | `ShapeCustom.BSplineRestriction`, `ShapeCustom_RestrictionParameters` | `ConvertToBSpline`, `BSplineConversionOptions` |

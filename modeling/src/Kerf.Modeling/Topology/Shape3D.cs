@@ -150,9 +150,9 @@ public static partial class Shape3DExtensions
                     ? edgeItems.Count > 1 && details.Length > 0 ? $"{tooLarge} It failed{details}." : tooLarge
                     // An edge it would leave sharp, named (decision 2972)
                     : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.NotRounded)?.Message is { } notRounded ? notRounded
-                    : $"The fillet with a radius of {Formatting.Number(radius)}{details} failed; try a smaller radius, or MaxFillet "
-                      + "to find the largest that works.";
-                const string advice = "Try a smaller radius, or MaxFillet to find the largest that works.";
+                    : $"The fillet with a radius of {Formatting.Number(radius)}{details} failed; try a smaller radius, "
+                      + "or FindMaximumFilletRadius to find the largest that works.";
+                const string advice = "Try a smaller radius, or FindMaximumFilletRadius to find the largest that works.";
                 if (filleted.TryGetInvalid(out var invalid))
                     // A result that isn't valid is described from its own report; one the kernel failed for a reason of its own (its
                     // edgeItems cross, fillet.self-intersecting) keeps that error and its edgeItems, carrying the shape (decision 2123)
@@ -178,7 +178,7 @@ public static partial class Shape3DExtensions
         /// <returns>
         /// The radius, or a failure: <see cref="ModelingDiagnostics.FilletFailed"/> where no radius that builds was found within
         /// <paramref name="maxIterations"/> halvings, <see cref="ModelingDiagnostics.ForeignSelection"/> where an edge isn't this
-        /// shape's own, carrying it. The kernel's <c>FilletSizeLimit</c> (on a <see cref="Part"/>, its own) gives the geometry's
+        /// shape's own, carrying it. The kernel's <c>FilletRadiusBound</c> (on a <see cref="Part"/>, its own) gives the geometry's
         /// upper bound without trying.
         /// </returns>
         /// <exception cref="ArgumentException">The shape isn't valid.</exception>
@@ -201,13 +201,13 @@ public static partial class Shape3DExtensions
         /// The largest chamfer length the edgeItems take, as one length on both faces: what the geometry gives (the tightest convex arc
         /// in a face beside them, or the width of a face beside straight edgeItems and rims), if that can be built, or else that less what
         /// the shape's tolerance there needs, if that can (an arc's radius, where the edge closes to a point, less twice its tolerance);
-        /// otherwise found by the same binary search as <c>MaxFillet</c>, to within <paramref name="tolerance"/>, which doesn't try
+        /// otherwise found by the same binary search as <c>FindMaximumFilletRadius</c>, to within <paramref name="tolerance"/>, which doesn't try
         /// what the geometry says can't fit. build123d has no <c>max_chamfer</c>.
         /// </summary>
         /// <returns>
         /// The length, or a failure: <see cref="ModelingDiagnostics.ChamferFailed"/> where no length that builds was found within
         /// <paramref name="maxIterations"/> halvings, <see cref="ModelingDiagnostics.ForeignSelection"/> where an edge isn't this
-        /// shape's own, carrying it. The kernel's <c>ChamferSizeLimit</c> (on a <see cref="Part"/>, its own) gives the geometry's
+        /// shape's own, carrying it. The kernel's <c>ChamferDistanceBound</c> (on a <see cref="Part"/>, its own) gives the geometry's
         /// upper bound without trying.
         /// </returns>
         /// <exception cref="ArgumentException">The shape isn't valid.</exception>
