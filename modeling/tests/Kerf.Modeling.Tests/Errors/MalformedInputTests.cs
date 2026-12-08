@@ -38,6 +38,7 @@ public class MalformedInputTests
         {
             // Most often the end is found as such; cut in the right place, a record is malformed instead
             var read = Extras.ReadBRep(data.AsSpan(0, length));
+            Assert.True(read.Error is not null, $"The first {length} of {data.Length} bytes read without an error, ending '{System.Text.Encoding.ASCII.GetString(data, Math.Max(0, length - 60), Math.Min(60, length)).Replace('\n', '|')}'");
             Assert.Equal("exchange.malformed", read.Error!.Code.Value);
         }
     }
@@ -124,15 +125,15 @@ public class MalformedInputTests
         ["extrude by nothing"] = () => Ops.Extrude(Face.MakeRect(1, 1), 0),
         ["loft of two equal sections"] = () => Solid.MakeLoft([Wire.MakeRect(1, 1), Wire.MakeRect(1, 1)]),
         ["loft of one section"] = () => Solid.MakeLoft([Wire.MakeRect(1, 1)]),
-        ["revolve about an axis through the face"] = () => Solid.Revolve(Face.MakeRect(1, 1), Angle.FromDegrees(360), Axis.X),
-        ["revolve by nothing"] = () => Solid.Revolve(Face.MakeRect(1, 1).Moved(new Location(new Point3D(5.0, 0.0, 0.0))), Angle.FromDegrees(0), Axis.Y),
+        ["revolve about an axis through the face"] = () => Solid.Revolve(Face.MakeRect(1, 1), Angle.FromDegrees(360), Axis3D.XAxis),
+        ["revolve by nothing"] = () => Solid.Revolve(((Face)Face.MakeRect(1, 1).Moved(Placement.At(new Point3D(5.0, 0.0, 0.0)))), Angle.FromDegrees(0), Axis3D.YAxis),
         ["fillet too large"] = () => Ops.Fillet(Cube, Cube.Edges(), 5),
         ["chamfer too large"] = () => Ops.Chamfer(Cube, Cube.Edges(), 5),
         ["offset through itself"] = () => Ops.Offset(new Box(1, 1, 1), -2),
         ["thicken by nothing"] = () => Solid.Thicken(Face.MakeRect(1, 1), 0),
         ["sweep along a point"] = () => Solid.Sweep(Wire.MakeCircle(1), Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 1e-9))),
         ["cut by itself"] = () => (new Box(1, 1, 1) - new Box(1, 1, 1)).Volume,
-        ["fuse with a huge fuzzy value"] = () => new Box(1, 1, 1).Fuse([new Box(1, 1, 1).Moved(new Location(new Point3D(0.5, 0.0, 0.0)))], tolerance: 10),
+        ["fuse with a huge fuzzy value"] = () => new Box(1, 1, 1).Fuse([new Box(1, 1, 1).Moved(Placement.At(new Point3D(0.5, 0.0, 0.0)))], tolerance: 10),
         ["triangulate a point"] = () => Vertex.Make(1, 2, 3).Triangulate(),
         ["triangulate with zero deflection"] = () => new Box(1, 1, 1).Triangulate(0),
     };
