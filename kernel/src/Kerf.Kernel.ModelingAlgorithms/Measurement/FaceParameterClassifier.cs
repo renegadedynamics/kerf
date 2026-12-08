@@ -19,7 +19,8 @@ public sealed class FaceParameterClassifier
 {
     private readonly Face _face;
     private readonly double _tolerance;
-    private readonly Lock _lock = new();
+    // A plain object, never a Lock (decision 2476)
+    private readonly object _lock = new();
 
     // Made on the first point; its queries keep no result-changing state (the face explorer made on the first point its
     // polygons can't decide restarts its probing at every classification), so each point gets what a new one gives it. One
