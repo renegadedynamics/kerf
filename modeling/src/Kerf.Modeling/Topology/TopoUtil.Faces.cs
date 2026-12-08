@@ -207,6 +207,11 @@ internal static partial class TopoUtil
         if (built is null && made.Error!.Code == Sweeps.NoVolume && made.TryGetInvalid(out var flat))
             throw Failures.Expected(Sweeps.NoVolume, "The loft encloses no volume: its sections lie in one plane.", shapes: flat.Shape);
         var result = built ?? Failures.Get(made, () => "loft");
+        // The kernel's warnings on a loft it built, for the result (kernel decision 7901: construction.loft-knots-merged)
+        if (made.IsSuccess)
+            foreach (var diagnostic in made.Diagnostics)
+                if (!diagnostic.IsError)
+                    Warnings.Warn(diagnostic);
         history = result.History;
         return result.Shape;
     }

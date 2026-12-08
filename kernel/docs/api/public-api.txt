@@ -1816,6 +1816,7 @@ public static class Kerf.Construction.Sweeps
   public static DiagnosticCode HelixFailed { get; }
   public static DiagnosticCode HelixTolerance { get; }
   public static DiagnosticCode LoftFolds { get; }
+  public static DiagnosticCode LoftKnotsMerged { get; }
   public static DiagnosticCode LoftSectionsDiffer { get; }
   public static DiagnosticCode NoVolume { get; }
   public static DiagnosticCode NotSolid { get; }

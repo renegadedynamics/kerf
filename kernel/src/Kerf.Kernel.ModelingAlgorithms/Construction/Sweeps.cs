@@ -55,6 +55,17 @@ public static class Sweeps
     public static DiagnosticCode LoftFolds { get; } = new("construction.loft-folds");
 
     /// <summary>
+    /// A warning on a loft whose surface has far more knots than its sections' edges, as many as all of theirs merged: the
+    /// sections' curves were interpolated with different parameters (each by its own chord lengths, say), and the loft had
+    /// to give its surface every section's knots, which makes everything done with it slower:
+    /// <c>construction.loft-knots-merged</c>, its values <c>surface-knots</c> (the most knots of a face's surface, in either
+    /// direction) and <c>section-knots</c> (the most of a section's edge). Said where the surface has more than 64 and more than
+    /// four times the larger of that and the count of sections (decision 7901). Sections interpolated through the same
+    /// parameters, or made with the same knots, loft with their own.
+    /// </summary>
+    public static DiagnosticCode LoftKnotsMerged { get; } = new("construction.loft-knots-merged");
+
+    /// <summary>
     /// A sweep whose surface folds back on itself or crosses itself, or whose solid's volume comes out less than nothing, so
     /// its volume is wrong, though the validity check passes it: <c>construction.sweep-folds</c>, carrying it. A circle of
     /// radius 4.5 swept round a bend of radius 3 was such a sweep, a torus whose tube passes through its axis.
@@ -82,11 +93,22 @@ public static class Sweeps
     /// <remarks>Kerf: given <paramref name="inverted"/>, a volume that comes out less than nothing is that problem too: a loft or
     /// a sweep that turns inside out where it crosses itself (decision 2866), as a closed ring of five hexagons lofted to
     /// -2,670.</remarks>
-    private static Diagnostic? EnclosesNothing(in Shape shape, string what, DiagnosticCode? inverted = null)
+    /// <remarks>Kerf: with <paramref name="exactFirst"/> (a loft's), a solid whose faces allow it is integrated exactly first
+    /// (<see cref="ExactVolume"/>, decision 7903), and decided by that where the figure, less its rounding, is past the line
+    /// against the bound on its area: then the same answer as the confirmed measurement's, proved. Otherwise it is
+    /// measured as before.</remarks>
+    private static Diagnostic? EnclosesNothing(in Shape shape, string what, DiagnosticCode? inverted = null, bool exactFirst = false)
     {
         if (shape.AllSolids().IsEmpty)
         {
             return null;
+        }
+
+        if (exactFirst && ExactVolume.TryMeasure(shape, out double exact, out double areaBound, out double error)
+            && Math.Abs(exact) - error > 1e-10 * Math.Pow(areaBound, 1.5))
+        {
+            // Its size is past the line, and so is its sign, as the rounding is less than the figure
+            return Inverted(exact);
         }
 
         try
@@ -98,16 +120,19 @@ public static class Sweeps
                 return Diagnostic.Error(NoVolume, $"{what} encloses no volume.");
             }
 
-            return inverted is { } code && volume < 0
-                ? Diagnostic.Error(code, FormattableString.Invariant(
-                    $"{what}'s volume comes out at {volume:G6}, less than nothing: it turns inside out where it crosses itself, and its volume is wrong."))
-                : null;
+            return Inverted(volume);
         }
         catch (Kerf.Engine.Foundation.UnconfirmedMeasureException e)
         {
             // A volume not known proves nothing either way (decision 2460)
             return e.Diagnostic;
         }
+
+        Diagnostic? Inverted(double volume) =>
+            inverted is { } code && volume < 0
+                ? Diagnostic.Error(code, FormattableString.Invariant(
+                    $"{what}'s volume comes out at {volume:G6}, less than nothing: it turns inside out where it crosses itself, and its volume is wrong."))
+                : null;
     }
 
     /// <summary>Whether a profile needn't be measured: a plane's extrusion has a volume unless the direction lies in the plane.</summary>
@@ -502,16 +527,66 @@ public static class Sweeps
             loft.SetParType(options.Parametrization);
             loft.SetMaxDegree(options.MaxDegree);
             loft.SetSmoothing(options.Smoothing);
-            EngineOutcome outcome = MakerOutcome.Of(loft, range, inputs, () => StatusDiagnostics.ToDiagnostic(loft.GetStatus()));
+            loft.Build(range);
+            Diagnostic? knots = null;
+            if (loft.IsDone)
+            {
+                // Before the shape is frozen: weights that are only the fit's noise go (decision 7902)
+                Shape made = loft.InternalShape();
+                LoftWeights.DropNoise(made);
+                knots = KnotsMerged(inputs, made);
+            }
+            EngineOutcome outcome = MakerOutcome.Done(loft, inputs, () => StatusDiagnostics.ToDiagnostic(loft.GetStatus()));
             matched = outcome.IsDone ? loft.MatchedSections() : null;
+            if (knots is not null)
+            {
+                outcome = outcome with { Warnings = [knots] };
+            }
             // Checked below, a fold first: a folded loft is often invalid too, and the fold is what went wrong
             return options.CheckResult ? outcome with { Valid = true } : outcome;
         }, Failure, progress, cancellationToken, options.CheckResult ? "The loft's result" : null,
            made => SurfaceFolds.Problem(made, LoftFolds, "loft", LoftAdvice, meshed: options.Ruled)
                    ?? Validity.Problem(made, "The loft's result")
-                   ?? (options.MakeSolid ? EnclosesNothing(made, "The loft", LoftFolds) : null)
+                   ?? (options.MakeSolid ? EnclosesNothing(made, "The loft", LoftFolds, exactFirst: true) : null)
                    // last, so that a loft refused above keeps the reason given there (decision 2989)
                    ?? SurfaceFolds.MirroredProblem(made, matched, LoftFolds, "loft", LoftAdvice));
+    }
+
+    // The loft's surface against its sections' edges, in knots (decision 7901): the warning if the surface has as many as
+    // sections of different parameters merge into it
+    private static Diagnostic? KnotsMerged(Shape[] sections, in Shape made)
+    {
+        int sectionKnots = 0;
+        foreach (Shape section in sections)
+        {
+            for (var edges = new Explorer(section, ShapeType.Edge); edges.More(); edges.Next())
+            {
+                Curve3D? curve = Tool.Curve((Edge)edges.Current(), out _, out _);
+                while (curve is TrimmedCurve3D trimmed)
+                {
+                    curve = trimmed.BasisCurve;
+                }
+                if (curve is BSplineCurve3D bspline)
+                {
+                    sectionKnots = Math.Max(sectionKnots, bspline.InternalKnots().Length());
+                }
+            }
+        }
+        int surfaceKnots = 0;
+        for (var faces = new Explorer(made, ShapeType.Face); faces.More(); faces.Next())
+        {
+            if (Tool.Surface((Face)faces.Current(), out _) is BSplineSurface bspline)
+            {
+                surfaceKnots = Math.Max(surfaceKnots, Math.Max(bspline.InternalUKnots().Length(), bspline.InternalVKnots().Length()));
+            }
+        }
+        if (!(surfaceKnots > 64 && surfaceKnots > 4 * Math.Max(sectionKnots, sections.Length)))
+        {
+            return null;
+        }
+        return Diagnostic.Warning(LoftKnotsMerged, FormattableString.Invariant(
+                $"The loft's surface has {surfaceKnots} knots where its sections' edges have at most {sectionKnots}: the sections' curves have different parameters, and the loft merged their knots, which makes everything done with it slower. Interpolate every section through the same parameters (the same count of points at the same parameters), or make the sections' edges with the same knots."))
+            .WithValue("surface-knots", surfaceKnots).WithValue("section-knots", sectionKnots);
     }
 
     /// <summary>The ruled face between two edges (OCCT's <c>BRepFill::Face</c>).</summary>
