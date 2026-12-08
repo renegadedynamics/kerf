@@ -87,13 +87,16 @@ public static partial class ShapeExtensions
         // A result right only to a tolerance grown over a sphere's pole, where an input's pole lies on the other inputs, is made
         // again with the spheres turned, their poles away from where the inputs cross, and kept if that's checked right without
         // the growth (kernel decision 2820); cleaned and checked as the first was
-        if (made && wrong is null && invalid is null && RuleOf(operation) is { } overPole
-            && BooleanOperations.RetryWithSpheresTurned(overPole, arg, tool, result, (options ?? BooleanOptions.Default) with { Simplify = false, CheckResult = true }) is { } turned
-            && turned.TryGetValue(out var turnedBuilt))
+        var turned = made && wrong is null && invalid is null && RuleOf(operation) is { } overPole
+            ? BooleanOperations.RetryWithSpheresTurned(overPole, arg, tool, result, (options ?? BooleanOptions.Default) with { Simplify = false, CheckResult = true })
+            : null;
+        // Its warnings are raised whether or not it was made again: one not made carries a fit kept past its tolerance on the
+        // way (kernel decision 42003)
+        foreach (var diagnostic in turned?.Diagnostics ?? [])
+            if (!diagnostic.IsError)
+                Warnings.Warn(diagnostic);
+        if (turned is { } turnedResult && turnedResult.TryGetValue(out var turnedBuilt))
         {
-            foreach (var diagnostic in turned.Diagnostics)
-                if (!diagnostic.IsError)
-                    Warnings.Warn(diagnostic);
             (result, history, _) = Finish(operation, arg, tool, options, TopoUtil.Downcast(turnedBuilt.Shape),
                                           ModelHistory.FromHistory(turnedBuilt.History, arg, tool), made, proved: true);
         }

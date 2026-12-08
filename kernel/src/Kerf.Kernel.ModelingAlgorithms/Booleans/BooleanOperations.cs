@@ -92,7 +92,9 @@ public static class BooleanOperations
     /// within ten times their tolerances, the Boolean made again with those spheres turned so that their poles and
     /// seams lie away from where the inputs cross, with the warning <see cref="BooleanDiagnostics.RetriedWithSpheresTurned"/>, if that passes the check
     /// of volumes and is valid with no edge's tolerance grown so, and no vertex's past twice the given result's; null otherwise
-    /// (decision 2820). Its spherical faces have new seams and poles, so edges and vertices on them differ from the inputs': an
+    /// (decision 2820). Where a fit was kept past its tolerance on the way (deciding whether to make it again bounds the
+    /// faces again) and no retried result is given, a failure carrying that warning
+    /// (<see cref="Kerf.Geometry.GeometryDiagnostics.ConversionInexact"/>) instead of null, so the warning is never dropped. Its spherical faces have new seams and poles, so edges and vertices on them differ from the inputs': an
     /// edge may come back split where a new seam crosses it. The kernel's checked Booleans do this themselves; this is for a
     /// caller that makes its own result of them, as Kerf.Modeling does.
     /// </summary>
@@ -102,22 +104,29 @@ public static class BooleanOperations
         KernelArgumentNullException.ThrowIfNull(arguments);
         KernelArgumentNullException.ThrowIfNull(tools);
         // Whether to make it again bounds the inputs' and the result's faces, which can make a curve on a face on the fly: inside
-        // a scope, as every public boundary is (A1b-K review 1, decision 42003). A fit kept past its tolerance there is the
-        // retried result's warning; where no retry is made, the given result stands as its own Boolean made and warned it
+        // a scope, as every public boundary is (A1b-K reviews 1 and 2, decision 42003). A fit kept past its tolerance there is
+        // carried on what this returns: the retried result's warning, or, where none is given, a failure carrying it
         using InexactFits.Scope fits = InexactFits.Watch();
         if (OverAPole(arguments, tools, result) is not { } why)
         {
-            return null;
+            return NoneMade(fits, null);
         }
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
         Result<ShapeWithHistory<Shape>> made = InexactFits.Watched(() => WithSpheresTurned(kind, arguments, tools, options, cancellationToken, why ? result : null, result) ?? Result<ShapeWithHistory<Shape>>.Failure(Failure));
         if (made.IsFailure)
         {
-            return null;
+            return NoneMade(fits, made.Error);
         }
         return fits.Recorded.Warning() is { } inexact ? made.WithWarning(inexact) : made;
     }
+
+    // No retried result: null, or, where a fit was kept past its tolerance on the way, a failure carrying it as a warning
+    private static Result<ShapeWithHistory<Shape>>? NoneMade(in InexactFits.Scope fits, Diagnostic? error) =>
+        fits.Recorded.Warning() is { } inexact
+            ? Result<ShapeWithHistory<Shape>>.Failure(error ?? Diagnostic.Error(BooleanDiagnostics.Failed,
+                  "The Boolean wasn't made again with its spheres turned."), [inexact])
+            : (Result<ShapeWithHistory<Shape>>?)null;
 
     // Whether a result that passed the check is made again with the spheres turned (decision 2820), where an input's sphere has a
     // pole: true where its tolerance grew past the margin of tolerance, which a crossing over the pole makes, any edge's or
