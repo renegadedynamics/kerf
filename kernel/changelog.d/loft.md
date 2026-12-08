@@ -5,7 +5,7 @@
   its weights 1 ± 1e-11 from OCCT's fit; `Sweeps.Loft` now makes those faces and edges polynomial, the same poles and knots,
   moved by under 1e-8 mm (proved), so the loft and everything done with it evaluate faster
   (the jacket's volume and area about 40% quicker). Volumes change in the last
-  digits (about 3e-13 relative). The ported `ThruSections` is unchanged.
+  digits (at most about 1e-12 relative). The ported `ThruSections` is unchanged.
 - **The loft's zero-volume check is exact where it can be** (decision 7903): a loft whose faces are polynomial B-spline
   patches over their whole parameter box and planes of polynomial sides is integrated exactly, per knot span, and decided
   by that when it's clear of the line; otherwise it's measured as before. The same verdicts; the perf repros' jacket, a loft of 28

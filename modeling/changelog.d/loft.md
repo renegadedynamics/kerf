@@ -4,4 +4,4 @@
   parameters (`Edge.MakeSpline`'s `parameters`).
 - Smooth lofts are polynomial where OCCT's fit left noise weights, and their check that they enclose something is exact
   where their faces allow it (kernel decisions 7902, 7903): the same shapes to under 1e-8 mm, volumes the same to about
-  3e-13, lofts and what's done with them faster.
+  1e-12, lofts and what's done with them faster.
