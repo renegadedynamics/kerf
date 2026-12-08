@@ -92,11 +92,12 @@ public static class Sweeps
     /// </summary>
     /// <remarks>Kerf: given <paramref name="inverted"/>, a volume that comes out less than nothing is that problem too: a loft or
     /// a sweep that turns inside out where it crosses itself (decision 2866), as a closed ring of five hexagons lofted to
-    /// -2,670.</remarks>
-    /// <remarks>Kerf: with <paramref name="exactFirst"/> (a loft's), a solid whose faces allow it is integrated exactly first
-    /// (<see cref="ExactVolume"/>, decision 7903), and decided by that where the figure, less its rounding, is past the line
-    /// against the bound on its area: then the same answer as the confirmed measurement's, proved. Otherwise it is
-    /// measured as before.</remarks>
+    /// -2,670.
+    /// <para>Kerf: with <paramref name="exactFirst"/> (a loft's), a solid whose faces allow it is integrated exactly first
+    /// (<see cref="ExactVolume"/>, decision 7903), and decided by that where the figure, less the bound on its rounding, is
+    /// past the line against the bound on its area: the verdict the true volume gives. Where the confirmed figure lies within
+    /// its own error (1e-6) of the line, its verdict could differ from that one, and this one is the right one. Otherwise
+    /// it is measured as before.</para></remarks>
     private static Diagnostic? EnclosesNothing(in Shape shape, string what, DiagnosticCode? inverted = null, bool exactFirst = false)
     {
         if (shape.AllSolids().IsEmpty)

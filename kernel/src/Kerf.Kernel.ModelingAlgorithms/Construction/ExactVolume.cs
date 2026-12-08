@@ -27,14 +27,17 @@ namespace Kerf.Construction;
 /// and the solid isn't measured here: the caller measures it as before.
 /// </summary>
 /// <remarks>
-/// The figure is exact but for rounding. <see cref="TryMeasure"/>'s <c>error</c> bounds that, generously: a billionth of
-/// the sum, over the terms, of the sizes of what each multiplies (<c>|S||Su||Sv|</c>, the distance of the plane from the
-/// origin times <c>|u||v′|</c>), where a term's rounding in double precision is under 1e-13 of it for the degrees a B-spline
-/// can have; a decision near the line is left to the confirmed measurement.
+/// The figure is exact but for rounding. <see cref="TryMeasure"/>'s <c>error</c> allows for that generously, by argument
+/// rather than proof: a billionth of the sum, over the terms, of the sizes of what each multiplies (<c>|S||Su||Sv|</c>, the
+/// distance of the plane from the origin times <c>|u||v′|</c>), where double precision rounds a term by about 1e-16 of
+/// it. A computed derivative's error scales with the poles' coordinates and spans rather than with the derivative, so
+/// where sections are closer than about 1e-7 of their distance from the origin a term's relative error can pass 1e-9
+/// locally; the allowance, summed over every term, still covers that many times over, and a figure near the line is left
+/// to the confirmed measurement (review 1 of the lane found no case deciding wrongly in 125 lofts across the line).
 /// </remarks>
 internal static class ExactVolume
 {
-    // The rounding allowed for, per unit of the terms' sizes: far over what double precision makes of them
+    // The rounding allowed for, per unit of the terms' sizes: far over what double precision makes of them (argued)
     private const double Rounding = 1e-9;
 
     /// <summary>

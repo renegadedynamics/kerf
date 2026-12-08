@@ -177,12 +177,43 @@ public class LoftChecksTests
         {
             if (Tool.Curve((Edge)edges.Current(), out _, out _) is BSplineCurve3D c)
             {
-                Assert.True(!c.IsRational || LoftWeights.Polynomial(c) is null);
+                Assert.True(!c.IsRational || LoftWeights.Polynomial(c, out _) is null);
             }
         }
+        // Each edge's tolerance as the port left it, or grown over it and its vertices' by at most the two moves allowed
+        // (decision 7902), and an unchecked loft valid too
+        List<Edge> portedEdges = Edges(ported), madeEdges = Edges(made);
+        int grown = 0;
+        for (int k = 0; k < portedEdges.Count; k++)
+        {
+            double was = Tool.Tolerance(portedEdges[k]), now = Tool.Tolerance(madeEdges[k]);
+            double over = was;
+            for (var vertices = new Explorer(portedEdges[k], ShapeType.Vertex); vertices.More(); vertices.Next())
+            {
+                over = Math.Max(over, Tool.Tolerance((Vertex)vertices.Current()));
+            }
+            Assert.True(now == was || (now > over && now <= over + 2 * LoftWeights.Move + 1e-20), $"edge {k}: {was:E3} to {now:E3}");
+            grown += now > was ? 1 : 0;
+        }
+        Assert.True(grown > 0);
+        Assert.True(Sweeps.Loft(sections, new LoftOptions { CheckResult = false }).Value.Shape.Validate().IsValid);
         Assert.True(made.Validate().IsValid);
         double v0p = ported.IntegrateVolume(new MassOptions { Tolerance = 1e-10 }), v0m = made.IntegrateVolume(new MassOptions { Tolerance = 1e-10 });
         Assert.Equal(v0p, v0m, Math.Abs(v0p) * 1e-11);
+    }
+
+    private static List<Edge> Edges(in Shape shape)
+    {
+        var seen = new HashSet<Shape>(ShapeHasher.Instance);
+        var list = new List<Edge>();
+        for (var e = new Explorer(shape, ShapeType.Edge); e.More(); e.Next())
+        {
+            if (seen.Add(e.Current()))
+            {
+                list.Add((Edge)e.Current());
+            }
+        }
+        return list;
     }
 
     private static int Count(in Shape shape, ShapeType type)

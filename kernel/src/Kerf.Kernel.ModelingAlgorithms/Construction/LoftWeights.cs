@@ -25,6 +25,12 @@ namespace Kerf.Construction;
 /// [1 − δ, 1 + δ], as the basis <c>N</c> sums to 1), the rational point less the polynomial one is
 /// <c>Σ N (a / W − 1) (P − c)</c> for any point <c>c</c>, as <c>Σ N (a / W − 1)</c> is 0; so it is at most
 /// <c>2δ / (1 − δ)</c> times the poles' furthest distance from <c>c</c>, the middle of their box.</para>
+/// <para>The tolerances: an edge's curve on a face is now at most its 3D curve's move plus the surface's further from the
+/// 3D curve than it was, and its curves' ends that much further from its vertices. The validity check allows the first the
+/// edge's tolerance (plus the curves' precision, 1e-16 or so for B-splines: no room), and the second the larger of the
+/// vertex's and the edge's. So the edge's tolerance becomes the larger of its own and its vertices', grown by the sum of
+/// the moves (rounded up): whatever passed the check before passes it after, proved, whether the loft is checked or not.
+/// The vertices are the sections' own, frozen, and keep theirs.</para>
 /// </remarks>
 internal static class LoftWeights
 {
@@ -33,7 +39,9 @@ internal static class LoftWeights
     internal const double Spread = 1e-9;
 
     /// <summary>The most dropping the weights may move a surface or curve, proved: a tenth of <c>Precision.Confusion</c>
-    /// (1e-8), so the edges' tolerances, never under Confusion, still hold.</summary>
+    /// (1e-8). An edge on a surface or with a curve so moved has its tolerance grown by the moves, so the validity check,
+    /// which allows a curve on a face no more than the edge's tolerance from its 3D curve, passes it wherever it passed it
+    /// before.</summary>
     internal const double Move = 1e-8;
 
     /// <summary>
@@ -46,8 +54,10 @@ internal static class LoftWeights
     {
         var surfaces = new Dictionary<Surface, Surface>(ReferenceEqualityComparer.Instance);
         var curves = new Dictionary<Curve3D, Curve3D>(ReferenceEqualityComparer.Instance);
+        // How far each replacement may be from what it replaces, proved
+        var moves = new Dictionary<object, double>(ReferenceEqualityComparer.Instance);
         var faces = new List<BrepTFace>();
-        var edges = new List<BrepTEdge>();
+        var edges = new List<Edge>();
         var seen = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
         var held = new HashSet<object>(ReferenceEqualityComparer.Instance);
         for (var explorer = new Explorer(made, ShapeType.Face); explorer.More(); explorer.Next())
@@ -62,9 +72,10 @@ internal static class LoftWeights
                 continue;
             }
             faces.Add(tFace);
-            if (tFace.Surface() is BSplineSurface surface && !surfaces.ContainsKey(surface) && Polynomial(surface) is { } twin)
+            if (tFace.Surface() is BSplineSurface surface && !surfaces.ContainsKey(surface) && Polynomial(surface, out double move) is { } twin)
             {
                 surfaces.Add(surface, twin);
+                moves[twin] = move;
             }
         }
         for (var explorer = new Explorer(made, ShapeType.Edge); explorer.More(); explorer.Next())
@@ -81,13 +92,14 @@ internal static class LoftWeights
                 }
                 continue;
             }
-            edges.Add(tEdge);
+            edges.Add((Edge)explorer.Current());
             foreach (CurveRepresentation representation in tEdge.Curves())
             {
                 if (representation is Curve3DRepresentation { } c3d && c3d.Curve3D() is BSplineCurve3D curve && !curves.ContainsKey(curve)
-                    && Polynomial(curve) is { } twin)
+                    && Polynomial(curve, out double move) is { } twin)
                 {
                     curves.Add(curve, twin);
+                    moves[twin] = move;
                 }
                 else if (representation is not (Curve3DRepresentation or CurveOnSurfaceRepresentation or CurveOn2Surfaces))
                 {
@@ -138,18 +150,47 @@ internal static class LoftWeights
                 tFace.Surface(twin);
             }
         }
-        foreach (BrepTEdge tEdge in edges)
+        foreach (Edge edge in edges)
         {
+            var tEdge = (BrepTEdge)edge.TShape()!;
+            double curveMove = 0, surfaceMove = 0;
             var it = new NCollection_List<CurveRepresentation>.Iterator(tEdge.ChangeCurves());
             for (; it.More(); it.Next())
             {
                 if (Replaced(it.Value(), surfaces, curves) is { } replacement)
                 {
                     it.ChangeValue() = replacement;
+                    switch (replacement)
+                    {
+                        case Curve3DRepresentation c3d:
+                            curveMove = moves[c3d.Curve3D()!];
+                            break;
+                        case CurveOnSurfaceRepresentation cos:
+                            surfaceMove = Math.Max(surfaceMove, moves[cos.Surface()!]);
+                            break;
+                    }
                 }
+            }
+            if (curveMove + surfaceMove > 0)
+            {
+                // Each of its curves on a face is now at most curveMove + surfaceMove further from its 3D curve than it was,
+                // and its curves' ends at most that further from its vertices, which the check measures against the larger
+                // of the vertex's tolerance and the edge's: the edge's tolerance grows by that much over both (decision 7902)
+                double tolerance = tEdge.Tolerance();
+                for (var vertices = new Explorer(edge, ShapeType.Vertex); vertices.More(); vertices.Next())
+                {
+                    tolerance = Math.Max(tolerance, Tool.Tolerance((Vertex)vertices.Current()));
+                }
+                tEdge.UpdateTolerance(Grown(tolerance, curveMove + surfaceMove));
             }
         }
         return surfaces.Count + curves.Count;
+    }
+
+    // A tolerance grown by a move, rounded up: the sum's rounding is at most an ulp of it
+    private static double Grown(double tolerance, double move)
+    {
+        return Math.BitIncrement(tolerance + move);
     }
 
     private static void Hold(HashSet<object> held, object? geometry)
@@ -223,9 +264,11 @@ internal static class LoftWeights
     }
 
     /// <summary>The surface without its weights, or null if it has none, or they aren't all its mean's to
-    /// <see cref="Spread"/>, or dropping them could move it by <see cref="Move"/> or more.</summary>
-    internal static BSplineSurface? Polynomial(BSplineSurface surface)
+    /// <see cref="Spread"/>, or dropping them could move it by <see cref="Move"/> or more; <paramref name="move"/> is the
+    /// proved bound on how far it moves.</summary>
+    internal static BSplineSurface? Polynomial(BSplineSurface surface, out double move)
     {
+        move = 0;
         if (!surface.IsURational && !surface.IsVRational)
         {
             return null;
@@ -245,7 +288,8 @@ internal static class LoftWeights
                 points.Add(poles[i, j]);
             }
         }
-        if (!(2 * delta / (1 - delta) * Reach(points) < Move))
+        move = 2 * delta / (1 - delta) * Reach(points);
+        if (!(move < Move))
         {
             return null;
         }
@@ -254,9 +298,10 @@ internal static class LoftWeights
                                   surface.IsVPeriodic);
     }
 
-    /// <inheritdoc cref="Polynomial(BSplineSurface)"/>
-    internal static BSplineCurve3D? Polynomial(BSplineCurve3D curve)
+    /// <inheritdoc cref="Polynomial(BSplineSurface, out double)"/>
+    internal static BSplineCurve3D? Polynomial(BSplineCurve3D curve, out double move)
     {
+        move = 0;
         if (!curve.IsRational)
         {
             return null;
@@ -278,7 +323,8 @@ internal static class LoftWeights
         {
             points.Add(poles[i]);
         }
-        if (!(2 * delta / (1 - delta) * Reach(points) < Move))
+        move = 2 * delta / (1 - delta) * Reach(points);
+        if (!(move < Move))
         {
             return null;
         }
@@ -317,7 +363,7 @@ internal static class LoftWeights
             delta = Math.Max(delta, Math.Abs(w / mean - 1));
         }
         // the division and the mean round: a few ulps more, generously
-        return delta + 8 * double.Epsilon + 1e-15;
+        return delta + 1e-15;
     }
 
     // The furthest a point is from the middle of their box

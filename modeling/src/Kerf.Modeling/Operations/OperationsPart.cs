@@ -352,9 +352,9 @@ public static partial class Operations
         // Perform lofts: checked, but one that isn't valid is kept for the recovery below, which checks what it makes (a fold,
         // which recovery can't mend, fails at once)
         static Shape Lofted(IEnumerable<Shape> sections, bool ruled) =>
-            Failures.Doing(() => "loft", () => TopoUtil.MakeLoft(sections, true, ruled, recoverable: true));
+            Failures.Doing(() => "loft", () => TopoUtil.MakeLoft(sections, true, ruled, recoverable: true, forResult: true));
         ShapeHistory? loftHistory = null;
-        Shape newSolid = Failures.Doing(() => "loft", () => TopoUtil.MakeLoft(loftSections, true, ruled, recoverable: true, out loftHistory));
+        Shape newSolid = Failures.Doing(() => "loft", () => TopoUtil.MakeLoft(loftSections, true, ruled, recoverable: true, out loftHistory, forResult: true));
         // The loft's own record (decision 2762): what each section's edges and vertices made, and each end face as the cap
         // on its wire. Kept only for a loft of faces with no holes, made valid at once: the cut of the holes' lofts and the
         // recovery below rebuild what it names, so then it keeps none, and what it made is unrecorded
