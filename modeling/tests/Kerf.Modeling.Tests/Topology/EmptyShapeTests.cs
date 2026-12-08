@@ -36,7 +36,7 @@ file static class Zeros
         (typeof(Curve), () => new Curve(), 1),
     ];
 
-    public static Solid Box(double l, double w, double h) => Solid.MakeBox(l, w, h, new Plane(new Point3D(-l / 2, -w / 2, -h / 2)));
+    public static Solid Box(double l, double w, double h) => Solid.MakeBox(l, w, h, Frame3D.At(new Point3D(-l / 2, -w / 2, -h / 2)));
 
     public static Part BoxPart(double l, double w, double h) => new([Box(l, w, h)]);
 
@@ -130,7 +130,7 @@ public class EmptyShapePlacementTests
     [Fact]
     public void MovingKeepsTheZero()
     {
-        var loc = new Location(new Point3D(1, 2, 3), new Vector3D(10, 20, 30));
+        Placement loc = Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees((new Vector3D(10, 20, 30)).X), Angle.FromDegrees((new Vector3D(10, 20, 30)).Y), Angle.FromDegrees((new Vector3D(10, 20, 30)).Z));
         foreach (var (cls, make, _) in Zeros.Classes)
         {
             var zero = make().AsShape();
@@ -139,10 +139,10 @@ public class EmptyShapePlacementTests
                 zero.Moved(loc),
                 zero.Located(loc),
                 loc * zero,
-                Plane.XZ * zero,
-                zero.Rotated(Axis.Z, Angle.FromDegrees(30)),
+                Frame3D.XZ * zero,
+                zero.Rotated(Axis3D.ZAxis, Angle.FromDegrees(30)),
                 zero.Translated(new Vector3D(1, 2, 3)),
-                zero.Mirrored(Plane.XY),
+                zero.Mirrored(Frame3D.XY),
                 zero.Scaled(2),
             ];
             foreach (var p in placed)
@@ -157,9 +157,8 @@ public class EmptyShapePlacementTests
     {
         foreach (var (_, make, _) in Zeros.Classes)
         {
-            Assert.Contains("no location", Assert.Throws<InvalidOperationException>(() => make().Location).Message);
+            Assert.Contains("no location", Assert.Throws<InvalidOperationException>(() => make().Placement).Message);
             Assert.Contains("no position", Assert.Throws<InvalidOperationException>(() => make().Position).Message);
-            Assert.Contains("no orientation", Assert.Throws<InvalidOperationException>(() => make().OrientationAngles).Message);
             Assert.Contains("no center", Assert.Throws<InvalidOperationException>(() => make().Center()).Message);
         }
     }
@@ -203,7 +202,7 @@ public class EmptyShapeQueriesTests
         Assert.Contains("no principal axes",
                         Assert.Throws<InvalidOperationException>(() => default(Solid).PrincipalProperties).Message);
         Assert.Contains("no radius of gyration",
-                        Assert.Throws<InvalidOperationException>(() => default(Solid).RadiusOfGyration(Axis.Z)).Message);
+                        Assert.Throws<InvalidOperationException>(() => default(Solid).RadiusOfGyration(Axis3D.ZAxis)).Message);
     }
 
     [Fact]
@@ -300,7 +299,7 @@ public class EmptyShapeAlgebraTests
     public void ABooleanThatLeavesNothingReturnsATypedZero()
     {
         var box = Zeros.BoxPart(1, 1, 1);
-        var apart = new Translation(5, 0, 0) * Zeros.BoxPart(1, 1, 1);
+        var apart = Placement.Translation(5, 0, 0) * Zeros.BoxPart(1, 1, 1);
         // An object's zero keeps its class; a kernel shape's zero is the default shape, which has none
         (IShape Result, Type Class, int? Dim)[] cases =
         [
@@ -308,7 +307,7 @@ public class EmptyShapeAlgebraTests
             (box & apart, typeof(Part), 3),
             (Solid.MakeBox(1, 1, 1) - Solid.MakeBox(1, 1, 1), typeof(Shape), null),
             (Zeros.Rectangle(1, 1) - Zeros.Rectangle(1, 1), typeof(Sketch), 2),
-            (Face.MakeRect(1, 1) & new Translation(5, 0, 0) * Face.MakeRect(1, 1), typeof(Shape), null),
+            (Face.MakeRect(1, 1) & Placement.Translation(5, 0, 0) * Face.MakeRect(1, 1), typeof(Shape), null),
         ];
         foreach (var (result, cls, dim) in cases)
         {
@@ -326,7 +325,7 @@ public class EmptyShapeAlgebraTests
     public void IntersectFindsNothingAsAnEmptyList()
     {
         var box = Solid.MakeBox(1, 1, 1);
-        var apart = new Translation(5, 0, 0) * Solid.MakeBox(1, 1, 1);
+        var apart = Placement.Translation(5, 0, 0) * Solid.MakeBox(1, 1, 1);
         Assert.Empty(box.Intersect(apart));
         Assert.Empty(box.Intersect(default(Solid)));
         Assert.Empty(default(Solid).Intersect(box));
@@ -367,7 +366,7 @@ public class EmptyShapeGeometryQueriesTests
         foreach (var ask in asked)
             Assert.Contains("An empty Face has no", Assert.Throws<InvalidOperationException>(ask).Message);
         Assert.Contains("An empty Face has no center",
-                        Assert.Throws<InvalidOperationException>(() => default(Face).CenterLocation).Message);
+                        Assert.Throws<InvalidOperationException>(() => default(Face).CenterPlacement).Message);
         Assert.Empty(default(Face).InnerWires());
     }
 
@@ -402,7 +401,7 @@ public class EmptyShapeGeometryQueriesTests
         var box = default(Solid).OrientedBoxOf();
         Assert.True(box.IsEmpty);
         Assert.Equal((0.0, 0.0, 0.0), (box.Size.X, box.Size.Y, box.Size.Z));
-        Assert.Equal(Plane.XY, box.Plane);
+        Assert.Equal(Frame3D.XY, box.Frame);
         Assert.False(Solid.MakeBox(1, 1, 1).OrientedBounds().IsEmpty);
     }
 }
@@ -418,14 +417,14 @@ public class EmptyShapeOperationsTests
         (string Name, Func<IShape> Operation, Type Class)[] cases =
         [
             ("extrude", () => Ops.Extrude(new Sketch(), 1).Value, typeof(Part)),
-            ("revolve", () => Ops.Revolve(new Sketch(), Axis.X).Value, typeof(Part)),
+            ("revolve", () => Ops.Revolve(new Sketch(), Axis3D.XAxis).Value, typeof(Part)),
             ("offset part", () => Ops.Offset(new Part(), 1).Value, typeof(Part)),
             ("offset sketch", () => Ops.Offset(new Sketch(), 1).Value, typeof(Sketch)),
-            ("mirror", () => Ops.Mirror(new Part(), Plane.XY), typeof(Part)),
+            ("mirror", () => Ops.Mirror(new Part(), Frame3D.XY), typeof(Part)),
             ("scale", () => Ops.Scale(new Part(), 2), typeof(Part)),
-            ("split", () => Ops.Split(new Part(), Plane.XY).Value, typeof(Part)),
-            ("project", () => Ops.Project(default(Face), Plane.XY).Value, typeof(Assembly)),   // a null shape has no dimension
-            ("section", () => Ops.Section(new Part(), Plane.XY).Value, typeof(Sketch)),
+            ("split", () => Ops.Split(new Part(), Frame3D.XY).Value, typeof(Part)),
+            ("project", () => Ops.Project(default(Face), Frame3D.XY).Value, typeof(Assembly)),   // a null shape has no dimension
+            ("section", () => Ops.Section(new Part(), Frame3D.XY).Value, typeof(Sketch)),
             ("thicken", () => Ops.Thicken(new Sketch(), 1).Value, typeof(Part)),
             ("sweep", () => Ops.Sweep(new Sketch(), line).Value, typeof(Part)),
             ("loft", () => Ops.Loft([default(Face), default(Face)]).Value, typeof(Part)),
@@ -462,7 +461,7 @@ public class EmptyShapeOperationsTests
     public void SplitSidesThatHaveNothing()
     {
         var box = Solid.MakeBox(1, 1, 1);
-        var beyond = Plane.XY.Offset(5);
+        Frame3D beyond = Frame3D.XY.Offset(5);
         Assert.Empty(box.Split(beyond));
         var (top, bottom) = box.SplitBoth(beyond);
         Assert.Empty(top);
@@ -475,7 +474,7 @@ public class EmptyShapeOperationsTests
     public void SplitByPerimeterOutsideTheFace()
     {
         var face = Face.MakeRect(4, 4);
-        var elsewhere = new Translation(10, 0, 0) * Wire.MakeRect(1, 1);
+        var elsewhere = Placement.Translation(10, 0, 0) * Wire.MakeRect(1, 1);
         Assert.True(face.SplitByPerimeter(elsewhere, Keep.Inside).IsEmpty);
         Assert.True(default(Face).SplitByPerimeter(Wire.MakeRect(1, 1), Keep.Inside).IsEmpty);
     }

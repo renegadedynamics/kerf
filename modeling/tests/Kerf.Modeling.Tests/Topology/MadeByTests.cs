@@ -13,7 +13,7 @@ public class MadeByTests
     private static readonly Box Plate = new(60, 40, 10);
 
     private static Part Boss(double x = 0, double y = 0, double width = 20, double depth = 10) =>
-        Ops.Extrude(new Translation(x, y, 5) * new Rectangle(width, depth), 8).Value;
+        Ops.Extrude(Placement.Translation(x, y, 5) * new Rectangle(width, depth), 8).Value;
 
     private static bool Near(double a, double b) => Math.Abs(a - b) < 1e-6;
 
@@ -117,7 +117,7 @@ public class MadeByTests
             Assert.Empty(joined.FacesMadeBy(joined).Value);
         }
         // An intersection likewise keeps each face its maker's
-        var cutter = new Translation(20, 0, 0) * new Box(40, 10, 20);
+        var cutter = Placement.Translation(20, 0, 0) * new Box(40, 10, 20);
         var common = Plate & cutter;
         Assert.Empty(common.FacesMadeBy(common).Value);
         Assert.Equal(3, common.FacesMadeBy(Plate).Value.Count);    // its +X side, top and bottom
@@ -128,7 +128,7 @@ public class MadeByTests
     [Fact]
     public void ACutMakesThePocketAndTheTargetKeepsItsFaces()
     {
-        var tool = Ops.Extrude(new Translation(0, 0, 5) * new Rectangle(20, 10), -3).Value;
+        var tool = Ops.Extrude(Placement.Translation(0, 0, 5) * new Rectangle(20, 10), -3).Value;
         var pocketed = Plate - tool;
         var pocket = pocketed.FacesMadeBy(pocketed).Value;
         Assert.Equal(5, pocket.Count);   // four walls and the floor
@@ -149,7 +149,7 @@ public class MadeByTests
     public void AMirrorsCopiesAreItsOwnAndRememberWhatTheyCopy()
     {
         var boss = Boss(x: 15);
-        var mirrored = Ops.Mirror(boss, Plane.YZ);
+        var mirrored = Ops.Mirror(boss, Frame3D.YZ);
         var both = Plate + boss + mirrored;
         Assert.Equal(5, both.FacesMadeBy(boss).Value.Count);
         Assert.Equal(5, both.FacesMadeBy(mirrored).Value.Count);
@@ -163,7 +163,7 @@ public class MadeByTests
     {
         var boss = Boss(width: 10);
         // Swarf's way: the boss itself, and copies of it at the other places
-        var copies = new[] { new Location(new Vector3D(-20, 0, 0)), new Location(new Vector3D(20, 0, 0)) } * boss;
+        var copies = new[] { Placement.Translation(new Vector3D(-20, 0, 0)), Placement.Translation(new Vector3D(20, 0, 0)) } * boss;
         var patterned = Plate + boss + copies;
         Assert.Equal(5, patterned.FacesMadeBy(boss).Value.Count);
         Assert.Equal(15, patterned.FacesMadeBy(boss, MadeByIncluding.Copies).Value.Count);
@@ -171,7 +171,7 @@ public class MadeByTests
         Assert.Equal(10, patterned.FacesMadeBy(copies[0]).Value.Count);
         Assert.Equal(10, patterned.FacesMadeBy(copies[1]).Value.Count);
         // One place is a move, not a copy: what it moves stays the boss's
-        var moved = new Location(new Vector3D(0, 10, 0)) * boss;
+        var moved = Placement.Translation(new Vector3D(0, 10, 0)) * boss;
         Assert.Equal(5, (Plate + moved).FacesMadeBy(boss).Value.Count);
     }
 
@@ -227,7 +227,7 @@ public class MadeByTests
             Ops.Extrude(profile, 5, new ModelExtrudeOptions { Taper = Angle.FromDegrees(5) }).Value,
             Ops.Sweep(profile, path).Value,
             Ops.Thicken(profile, 2).Value,
-            Ops.Revolve(new Translation(20, 0, 0) * new Rectangle(4, 4), Axis.Y, Angle.FromDegrees(90)).Value,
+            Ops.Revolve(Placement.Translation(20, 0, 0) * new Rectangle(4, 4), Axis3D.YAxis, Angle.FromDegrees(90)).Value,
         ];
         foreach (var part in made)
         {
@@ -266,7 +266,7 @@ public class MadeByTests
         var offset = Ops.Offset(new Rectangle(10, 10), 1).Value;
         Assert.Equal(ModelingDiagnostics.MadeByUnknown, offset.FacesMadeBy(offset).Error!.Code);
         Assert.Equal(ModelingDiagnostics.MadeByUnknown, offset.EdgesMadeBy(offset).Error!.Code);
-        var joined = (Sketch)offset + new Translation(20, 0) * new Rectangle(4, 4);
+        var joined = (Sketch)offset + Placement.Translation(20, 0) * new Rectangle(4, 4);
         Assert.Equal(ModelingDiagnostics.MadeByUnknown, joined.FacesMadeBy(offset).Error!.Code);
         // New geometry made from an object's keeps no record it can't answer for
         var boss = Boss();
@@ -290,7 +290,7 @@ public class MadeByTests
         var boss = Boss();
         var joined = Plate + boss;
         var rounded = Ops.Fillet(joined, joined.EdgesMadeBy(boss).Value.Where(e => Near(e.Center().Z, 13)), 1).Value;
-        var tool = Ops.Extrude(new Translation(-20, 10, 5) * new Rectangle(10, 10), -4).Value;
+        var tool = Ops.Extrude(Placement.Translation(-20, 10, 5) * new Rectangle(10, 10), -4).Value;
         var cut = rounded - tool;
         var thick = Ops.Offset(cut, 0.5).Value;
         Assert.Equal(5, thick.FacesMadeBy([boss, joined]).Value.Count);
@@ -313,7 +313,7 @@ public class MadeByTests
         var bevelled = Ops.Chamfer(joined, plain, 1).Value;
         Assert.Equal(5, bevelled.FacesMadeBy(boss).Value.Count);
         IEnumerable<Face> sides = [.. Plate.Faces().Where(f => Math.Abs(f.NormalAt().Z) < 1e-9)];
-        var drafted = Ops.Draft(Plate, sides, Plane.XY, Angle.FromDegrees(5)).Value;
+        var drafted = Ops.Draft(Plate, sides, Frame3D.XY, Angle.FromDegrees(5)).Value;
         Assert.Equal(6, drafted.FacesMadeBy(Plate).Value.Count);
         // A kernel shape given brings no record: unknown, said
         Assert.Equal(ModelingDiagnostics.MadeByUnknown, Ops.Fillet(joined.Shape, plain, 1).Value.FacesMadeBy(boss).Error!.Code);
@@ -334,7 +334,7 @@ public class MadeByTests
     public void AMirrorOfKernelShapesMadeAllItsCopies()
     {
         var boss = Boss(x: 15);
-        var mirrored = Ops.Mirror([boss.Shape], Plane.YZ);
+        var mirrored = Ops.Mirror([boss.Shape], Frame3D.YZ);
         var own = mirrored.FacesMadeBy(mirrored);
         Assert.Equal(6, own.Value.Count);
         Assert.Empty(own.Diagnostics);
@@ -347,7 +347,7 @@ public class MadeByTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new Box(1, 1, 1).Faces(default(Select)));
         Assert.Throws<ArgumentOutOfRangeException>(() => new Part(Solid.MakeBox(1, 1, 1)).Faces(default(Select)));
-        var cutter = new Translation(20, 0, 0) * new Box(40, 10, 20);
+        var cutter = Placement.Translation(20, 0, 0) * new Box(40, 10, 20);
         Assert.Equal(3, (Plate & (IEnumerable<ModelShape>)[cutter]).FacesMadeBy(cutter).Value.Count);
     }
 
@@ -386,7 +386,7 @@ public class MadeByTests
             Assert.Equal(4, edited.Edges(Select.New).Value.Count);
         }
         // One of two faces edited: the other is kept as it was
-        var two = square + new Translation(20, 0, 0) * new Rectangle(4, 4);
+        var two = square + Placement.Translation(20, 0, 0) * new Rectangle(4, 4);
         var one = Ops.Fillet(square, square.Vertices(), 1).Value;
         var partly = Ops.Fillet(two, two.Vertices().Where(v => v.Point.X < 10), 1).Value;
         Assert.True(partly.FacesMadeBy(two).IsSuccess, partly.FacesMadeBy(two).Error?.Message);
@@ -405,7 +405,7 @@ public class MadeByTests
         var lowerEnd = left.Vertices().Single(v => Near(v.Point.Z, -5));
 
         // Turned half round about Z and its far edges rounded: the edge now leftmost is the other end of the bar
-        var turned = bar.Rotated(Axis.Z, Angle.FromDegrees(180));
+        var turned = bar.Rotated(Axis3D.ZAxis, Angle.FromDegrees(180));
         var far = turned.Edges().Where(e => Near(e.Center().X, -30) && Math.Abs(e.Center().Z) < 1e-6);
         var rounded = Ops.Fillet(turned, far, 1).Value;
 

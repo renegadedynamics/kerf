@@ -3,12 +3,19 @@ using System.Collections;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// A set of locations to place objects at: <c>new GridLocations(10, 10, 2, 2) * new Circle(1)</c> places four circles.
+/// A set of placements to put objects at: <c>new GridPlacements(10, 10, 2, 2) * new Circle(1)</c> places four circles.
 /// </summary>
-public class LocationList : IReadOnlyList<Location>
+public class PlacementList : IReadOnlyList<Placement>
 {
-    /// <summary>A location list of the given locations.</summary>
-    public LocationList(IEnumerable<Location> locations) => LocalLocations = [.. locations];
+    /// <summary>A placement list of the given placements.</summary>
+    public PlacementList(IEnumerable<Placement> placements) => LocalPlacements = [.. placements];
+
+    /// <summary>Placements at each of the given objects: points, vertices, placements, frames, axes or (planar) faces, or
+    /// collections of them (build123d's <c>Locations</c>).</summary>
+    /// <exception cref="ArgumentException">An object of another type.</exception>
+    public PlacementList(params IEnumerable<object> points) : this(MoveToExisting(points.SelectMany(Flatten).Select(ToPlacement)))
+    {
+    }
 
     /// <summary>
     /// The most locations a pattern can have (decision 1856): 100 bytes or so each, so a billion would take more memory than
@@ -20,67 +27,58 @@ public class LocationList : IReadOnlyList<Location>
     private protected static void CheckCount(long count)
     {
         if (count > MaxCount)
-            throw new ArgumentException($"A pattern of {count} locations is more than the {MaxCount} allowed");
+            throw new ArgumentException($"A pattern of {count} placements is more than the {MaxCount} allowed");
     }
 
-    /// <summary>The locations, in local construction coordinates.</summary>
-    public IReadOnlyList<Location> LocalLocations { get; }
+    /// <summary>The placements, in local construction coordinates.</summary>
+    public IReadOnlyList<Placement> LocalPlacements { get; }
 
-    /// <summary>The locations (the same as <see cref="LocalLocations"/>).</summary>
-    public IReadOnlyList<Location> Locations => LocalLocations;
-
-    /// <inheritdoc/>
-    public int Count => LocalLocations.Count;
+    /// <summary>The placements (the same as <see cref="LocalPlacements"/>).</summary>
+    public IReadOnlyList<Placement> Placements => LocalPlacements;
 
     /// <inheritdoc/>
-    public Location this[int index] => LocalLocations[index];
+    public int Count => LocalPlacements.Count;
 
     /// <inheritdoc/>
-    public IEnumerator<Location> GetEnumerator() => LocalLocations.GetEnumerator();
+    public Placement this[int index] => LocalPlacements[index];
+
+    /// <inheritdoc/>
+    public IEnumerator<Placement> GetEnumerator() => LocalPlacements.GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
     /// <summary>
-    /// The locations moved as a group to each of the enclosing context's locations. Without an enclosing context (algebra
+    /// The placements moved as a group to each of the enclosing context's placements. Without an enclosing context (algebra
     /// mode) they are returned as they are.
     /// </summary>
-    internal static IEnumerable<Location> MoveToExisting(IEnumerable<Location> local) => local;
-}
-
-/// <summary>Locations at the given points, vertices, locations, planes, axes or (planar) faces.</summary>
-public class Locations : LocationList
-{
-    /// <summary>Locations at each of the given objects.</summary>
-    public Locations(params IEnumerable<object> points) : base(MoveToExisting(points.SelectMany(Flatten).Select(ToLocation)))
-    {
-    }
+    internal static IEnumerable<Placement> MoveToExisting(IEnumerable<Placement> local) => local;
 
     private static IEnumerable<object> Flatten(object o) =>
         o is IEnumerable e and not IShape ? e.Cast<object>().SelectMany(Flatten) : [o];
 
-    private static Location ToLocation(object point) => (point is IShape held ? TopoUtil.Typed(held.AsShape()) : point) switch
+    private static Placement ToPlacement(object point) => (point is IShape held ? TopoUtil.Typed(held.AsShape()) : point) switch
     {
-        Location l => l,
-        Point3D q => new Location(q),
-        Vector3D v => new Location(v),
-        Vertex v => new Location(v.Point),
-        ValueTuple<double, double> t => new Location(new Point3D(t.Item1, t.Item2, 0)),
-        ValueTuple<double, double, double> t => new Location(new Point3D(t.Item1, t.Item2, t.Item3)),
-        ValueTuple<int, int> t => new Location(new Point3D(t.Item1, t.Item2, 0)),
-        ValueTuple<int, int, int> t => new Location(new Point3D(t.Item1, t.Item2, t.Item3)),
-        Plane p => new Location(p),
-        Axis a => a.Location,
-        Face f => new Location(new Plane(f)),
-        _ => throw new ArgumentException($"Locations doesn't accept type {point.GetType().Name}"),
+        Placement l => l,
+        Point3D q => Placement.At(q),
+        Vector3D v => Placement.Translation(v),
+        Vertex v => Placement.At(v.Point),
+        ValueTuple<double, double> t => Placement.At(new Point3D(t.Item1, t.Item2, 0)),
+        ValueTuple<double, double, double> t => Placement.At(new Point3D(t.Item1, t.Item2, t.Item3)),
+        ValueTuple<int, int> t => Placement.At(new Point3D(t.Item1, t.Item2, 0)),
+        ValueTuple<int, int, int> t => Placement.At(new Point3D(t.Item1, t.Item2, t.Item3)),
+        Frame3D p => Placement.FromFrame(p),
+        Axis3D a => Placement.FromFrame(Frame3D.At(a.Origin, zDirection: a.Direction)),
+        Face f => Placement.FromFrame(Frame3D.Of(f)),
+        _ => throw new ArgumentException($"A placement list doesn't accept type {point.GetType().Name}"),
     };
 }
 
 /// <summary>A rectangular grid of locations, aligned (by default centred) about the origin.</summary>
-public class GridLocations : LocationList
+public class GridPlacements : PlacementList
 {
     /// <summary>A grid of <paramref name="xCount"/> × <paramref name="yCount"/> locations.</summary>
     /// <exception cref="ArgumentException">A count is less than one.</exception>
-    public GridLocations(double xSpacing, double ySpacing, int xCount, int yCount, Alignment? align = null)
+    public GridPlacements(double xSpacing, double ySpacing, int xCount, int yCount, Alignment? align = null)
         : base(MoveToExisting(Make(xSpacing, ySpacing, xCount, yCount, Expand(align), out var size, out var min)))
     {
         (XSpacing, YSpacing, XCount, YCount, Align) = (xSpacing, ySpacing, xCount, yCount, Expand(align));
@@ -115,7 +113,7 @@ public class GridLocations : LocationList
     internal static Alignment Expand(Alignment? align) =>
         align is { } a ? (a.Count == 1 ? new Alignment(a[0]!.Value, a[0]!.Value) : a) : new Alignment(Kerf.Modeling.Align.Center, Kerf.Modeling.Align.Center);
 
-    private static List<Location> Make(double xSpacing, double ySpacing, int xCount, int yCount, Alignment align, out Vector3D size, out Point3D min)
+    private static List<Placement> Make(double xSpacing, double ySpacing, int xCount, int yCount, Alignment align, out Vector3D size, out Point3D min)
     {
         if (xCount < 1 || yCount < 1)
             throw new ArgumentException($"At least 1 elements required, requested {xCount}, {yCount}");
@@ -123,16 +121,16 @@ public class GridLocations : LocationList
         size = new Vector3D(xSpacing * (xCount - 1), ySpacing * (yCount - 1), 0);
         var offset = align.Offset(Point3D.Origin, size.ToPoint());
         min = offset.ToPoint();
-        var locations = new List<Location>();
+        var locations = new List<Placement>();
         for (int i = 0; i < xCount; i++)
             for (int j = 0; j < yCount; j++)
-                locations.Add(new Location(offset + new Vector3D(i * xSpacing, j * ySpacing, 0)));
+                locations.Add(Placement.Translation(offset + new Vector3D(i * xSpacing, j * ySpacing, 0)));
         return locations;
     }
 }
 
 /// <summary>Locations evenly round a circle, by default turned to follow it.</summary>
-public class PolarLocations : LocationList
+public class PolarPlacements : PlacementList
 {
     /// <summary>
     /// <paramref name="count"/> locations on a circle of <paramref name="radius"/>, from <paramref name="startAngle"/> over
@@ -141,28 +139,28 @@ public class PolarLocations : LocationList
     /// </summary>
     /// <exception cref="ArgumentException">The count is less than one.</exception>
     /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
-    public PolarLocations(double radius, int count, Angle startAngle = default, Angle? sweepAngle = null, bool rotate = true,
+    public PolarPlacements(double radius, int count, Angle startAngle = default, Angle? sweepAngle = null, bool rotate = true,
                           bool endpoint = false)
         : base(MoveToExisting(Make(radius, count, startAngle.Degrees, (sweepAngle?.Degrees ?? 360.0), rotate, endpoint)))
     {
     }
 
-    private static List<Location> Make(double radius, int count, double startAngle, double angularRange, bool rotate, bool endpoint)
+    private static List<Placement> Make(double radius, int count, double startAngle, double angularRange, bool rotate, bool endpoint)
     {
         if (count < 1)
             throw new ArgumentException($"At least 1 elements required, requested {count}");
         CheckCount(count);
         var step = count == 1 ? 0.0 : angularRange / (count - (endpoint ? 1 : 0));
-        var locations = new List<Location>();
+        var locations = new List<Placement>();
         for (int i = 0; i < count; i++)
-            locations.Add(new Location(new Vector3D(radius, 0, 0).Rotated(Axis.Z.ToAxis3D(), Angle.FromDegrees(startAngle + step * i)).ToPoint(), new Vector3D(0, 0, 1),
-                                       rotate ? step * i + startAngle : 0));
+            locations.Add(Placement.TurnedAt(new Vector3D(radius, 0, 0).Rotated(Axis3D.ZAxis, Angle.FromDegrees(startAngle + step * i)).ToPoint(),
+                                             new Direction3D(0, 0, 1), Angle.FromDegrees(rotate ? step * i + startAngle : 0)));
         return locations;
     }
 }
 
 /// <summary>A hexagonal array of locations (as for a honeycomb of circles), aligned (by default centred) about the origin.</summary>
-public class HexLocations : LocationList
+public class HexPlacements : PlacementList
 {
     /// <summary>
     /// A hex array of <paramref name="xCount"/> × <paramref name="yCount"/> locations. <paramref name="radius"/> is the
@@ -170,11 +168,11 @@ public class HexLocations : LocationList
     /// array of circles use the circle's radius plus half the spacing.
     /// </summary>
     /// <exception cref="ArgumentException">A spacing or count isn't positive.</exception>
-    public HexLocations(double radius, int xCount, int yCount, bool radiusToCorners = false, Alignment? align = null)
-        : base(MoveToExisting(Make(radius, xCount, yCount, radiusToCorners, GridLocations.Expand(align), out var diagonal, out var apothem)))
+    public HexPlacements(double radius, int xCount, int yCount, bool radiusToCorners = false, Alignment? align = null)
+        : base(MoveToExisting(Make(radius, xCount, yCount, radiusToCorners, GridPlacements.Expand(align), out var diagonal, out var apothem)))
     {
         (Radius, XCount, YCount, IsRadiusToCorners, Align, Diagonal, Apothem) =
-            (radius, xCount, yCount, radiusToCorners, GridLocations.Expand(align), diagonal, apothem);
+            (radius, xCount, yCount, radiusToCorners, GridPlacements.Expand(align), diagonal, apothem);
     }
 
     /// <summary>The radius as given.</summary>
@@ -198,7 +196,7 @@ public class HexLocations : LocationList
     /// <summary>The alignment of the array.</summary>
     public Alignment Align { get; }
 
-    private static List<Location> Make(double radius, int xCount, int yCount, bool majorRadius, Alignment align,
+    private static List<Placement> Make(double radius, int xCount, int yCount, bool majorRadius, Alignment align,
                                        out double diagonal, out double apothem)
     {
         if (majorRadius)
@@ -224,6 +222,6 @@ public class HexLocations : LocationList
         var size = new Point3D(byX[^1].X - byX[0].X, byY[^1].Y - byY[0].Y, 0);
         var minCorner = new Point3D(byX[0].X, byY[0].Y, 0);
         var offset = align.Offset(new Point3D(0, 0, 0), size);
-        return [.. points.Select(p => new Location(p + offset - minCorner))];
+        return [.. points.Select(p => Placement.Translation(p + offset - minCorner))];
     }
 }

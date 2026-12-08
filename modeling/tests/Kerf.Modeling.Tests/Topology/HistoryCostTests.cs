@@ -20,7 +20,7 @@ public class HistoryCostTests
         for (int i = 0; i < 3; i++)
         {
             double x = -20 + 20 * i;
-            p -= new Translation(x, 0, 0) * new Cylinder(2, 12);
+            p -= Placement.Translation(x, 0, 0) * new Cylinder(2, 12);
             var rim = p.Edges().Where(e => e.GeomType == GeometryKind.Circle && Near(e.Center().Z, 5) && Math.Abs(e.Center().X - x) < 2.5).ToList();
             p = Ops.Fillet(p, rim, 0.5).Value;
         }
@@ -93,7 +93,7 @@ public class HistoryCostTests
     private static (Part Plate, Part Rounded) Holed()
     {
         Part p = new Box(110, 110, 10);
-        var holes = new GridLocations(10, 10, 10, 10) * new Cylinder(2, 12);
+        var holes = new GridPlacements(10, 10, 10, 10) * new Cylinder(2, 12);
         Part tool = holes[0];
         for (int k = 1; k < holes.Count; k++)
             tool += holes[k];

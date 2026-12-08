@@ -13,11 +13,11 @@ public class ProjectionTests
 {
     /// <summary>A 40 × 30 × 10 plate from the origin, with a hole of radius 4 through it at (20, 15).</summary>
     internal static Shape Plate() =>
-        Solid.MakeBox(40, 30, 10).Cut(Solid.MakeCylinder(4, 10, Plane.XY.WithOrigin(new Point3D(20, 15, 0))));
+        Solid.MakeBox(40, 30, 10).Cut(Solid.MakeCylinder(4, 10, Frame3D.XY.WithOrigin(new Point3D(20, 15, 0))));
 
     /// <summary>The plate's face whose normal is <paramref name="normal"/>.</summary>
     internal static Face FaceTowards(Shape solid, Vector3D normal) =>
-        solid.Faces().Single(f => f.TryGetPlane(out _) && new Plane(f).ZDirection.Dot(normal.ToDirection()) > 0.999);
+        solid.Faces().Single(f => f.TryGetPlane(out _) && Frame3D.Of(f).ZDirection.Dot(normal.ToDirection()) > 0.999);
 
     // The plate's circular edge at height z
     private static Edge Rim(Shape solid, double z) =>
@@ -40,16 +40,16 @@ public class ProjectionTests
         var sketch = ConstrainedSketch.OnFace(top).Project("hole", Rim(plate, 0));
 
         // The top face's plane: at its centre of mass, (20, 15, 10), its normal +z
-        Assert.Equal(10, sketch.Plane.Origin.Z, 12);
-        Assert.Equal(1, sketch.Plane.ZDirection.Z, 12);
+        Assert.Equal(10, sketch.Frame.Origin.Z, 12);
+        Assert.Equal(1, sketch.Frame.ZDirection.Z, 12);
         var hole = Assert.IsType<SketchCircle>(sketch.Entity("hole"));
         Assert.True(hole.IsReference);
         Assert.Equal(4, hole.Radius);
-        var centre = sketch.Plane.FromLocalCoordinates(new Point3D(hole.Center.X, hole.Center.Y, 0));
+        var centre = sketch.Frame.FromLocalCoordinates(new Point3D(hole.Center.X, hole.Center.Y, 0));
         Assert.True(Close(centre, new Point3D(20, 15, 10)), $"the centre is at {centre}");
 
         // On a plane whose numbers are exact, so is the projection
-        var exact = new ConstrainedSketch(Plane.XY.Offset(10)).Project("hole", Rim(plate, 0));
+        var exact = new ConstrainedSketch(Frame3D.XY.Offset(10)).Project("hole", Rim(plate, 0));
         var circle = (SketchCircle)exact.Entity("hole");
         Assert.Equal((20.0, 15.0, 4.0), (circle.Center.X, circle.Center.Y, circle.Radius));
 
@@ -66,7 +66,7 @@ public class ProjectionTests
     {
         var plate = Plate();
         var front = StraightEdge(plate, new Point3D(0, 0, 0), new Point3D(40, 0, 0));
-        var sketch = new ConstrainedSketch(Plane.XY.Offset(10))
+        var sketch = new ConstrainedSketch(Frame3D.XY.Offset(10))
             .Project("front", front)
             .Project("corner", plate.Vertices().Single(v => Close(v.Point, new Point3D(40, 30, 0))))
             .Project("p", new Point3D(1.5, -2.25, 99));
@@ -78,10 +78,10 @@ public class ProjectionTests
         Assert.True(sketch.Entities.All(e => e.IsReference));
 
         // An arc from a face whose normal is opposite the sketch's still runs counter-clockwise, seen from the sketch
-        var quarter = Edge.MakeCircle(5, Plane.XY.WithOrigin(new Point3D(1, 2, -3)), Angle.FromDegrees(0), Angle.FromDegrees(90));
-        var arc = (SketchArc)new ConstrainedSketch(Plane.XY).Project("a", quarter).Entity("a");
+        var quarter = Edge.MakeCircle(5, Frame3D.XY.WithOrigin(new Point3D(1, 2, -3)), Angle.FromDegrees(0), Angle.FromDegrees(90));
+        var arc = (SketchArc)new ConstrainedSketch(Frame3D.XY).Project("a", quarter).Entity("a");
         Assert.Equal(90, arc.SweepAngle.Degrees, 12);
-        var flipped = (SketchArc)new ConstrainedSketch(Plane.Bottom).Project("a", quarter).Entity("a");
+        var flipped = (SketchArc)new ConstrainedSketch(Frame3D.Bottom).Project("a", quarter).Entity("a");
         Assert.Equal(90, flipped.SweepAngle.Degrees, 12);
         Assert.Equal(new Point2D(1, -2), flipped.Center);
     }
@@ -92,7 +92,7 @@ public class ProjectionTests
     public void A_line_coincident_with_a_projected_vertex_starts_there_and_the_vertex_stays()
     {
         var plate = Plate();
-        var sketch = new ConstrainedSketch(Plane.XY.Offset(10))
+        var sketch = new ConstrainedSketch(Frame3D.XY.Offset(10))
             .Project("corner", plate.Vertices().Single(v => Close(v.Point, new Point3D(40, 30, 10))))
             .Line("l", new(38.5, 31), new(29, 33))
             .Coincident("c", "l.start", "corner")
@@ -111,7 +111,7 @@ public class ProjectionTests
         var plate = Plate();
         var front = StraightEdge(plate, new Point3D(0, 0, 10), new Point3D(40, 0, 10));
         var left = StraightEdge(plate, new Point3D(0, 0, 10), new Point3D(0, 30, 10));
-        var sketch = new ConstrainedSketch(Plane.XY.Offset(10)).Project("front", front).Project("left", left)
+        var sketch = new ConstrainedSketch(Frame3D.XY.Offset(10)).Project("front", front).Project("left", left)
             .Point("p", new(7, 4))
             .Distance("dy", "p", "front", 6).Distance("dx", "p", "left", 9);
         var solution = Solved(sketch);
@@ -125,7 +125,7 @@ public class ProjectionTests
     {
         // A circle of radius 5 in the corner of the plate's top face, tangent to its front and left edges
         var plate = Plate();
-        var sketch = new ConstrainedSketch(Plane.XY.Offset(10))
+        var sketch = new ConstrainedSketch(Frame3D.XY.Offset(10))
             .Project("front", StraightEdge(plate, new Point3D(0, 0, 10), new Point3D(40, 0, 10)))
             .Project("left", StraightEdge(plate, new Point3D(0, 0, 10), new Point3D(0, 30, 10)))
             .Circle("c", new(6, 4), 3)
@@ -142,7 +142,7 @@ public class ProjectionTests
     {
         var plate = Plate();
         var upright = StraightEdge(plate, new Point3D(40, 30, 0), new Point3D(40, 30, 10));
-        var sketch = new ConstrainedSketch(Plane.XY).Project("post", upright)
+        var sketch = new ConstrainedSketch(Frame3D.XY).Project("post", upright)
             .Line("l", new(41, 29), new(50, 29)).Coincident("c", "l.start", "post");
         var point = Assert.IsType<SketchPoint>(sketch.Entity("post"));
         Assert.Equal(new Point2D(40, 30), point.Position);
@@ -166,7 +166,7 @@ public class ProjectionTests
         var plate = Plate();
 
         // From the front (XZ, normal -y): the hole's bottom rim is the line from x = 16 to x = 24 at z = 0
-        var sketch = new ConstrainedSketch(Plane.XZ).Project("rim", Rim(plate, 0));
+        var sketch = new ConstrainedSketch(Frame3D.XZ).Project("rim", Rim(plate, 0));
         var line = Assert.IsType<SketchLine>(sketch.Entity("rim"));
         Assert.Equal((16.0, 24.0), (Math.Min(line.Start.X, line.End.X), Math.Max(line.Start.X, line.End.X)));
         Assert.Equal((0.0, 0.0), (line.Start.Y, line.End.Y));
@@ -175,11 +175,11 @@ public class ProjectionTests
         Assert.Contains("'rim', a circle seen edge-on, is the line it covers", warning.Message);
 
         // A half circle on the far side covers the whole width; a quarter from its start only half
-        var half = Edge.MakeCircle(4, Plane.XY.WithOrigin(new Point3D(20, 15, 0)), Angle.FromDegrees(0), Angle.FromDegrees(180));
-        var cover = (SketchLine)new ConstrainedSketch(Plane.XZ).Project("h", half).Entity("h");
+        var half = Edge.MakeCircle(4, Frame3D.XY.WithOrigin(new Point3D(20, 15, 0)), Angle.FromDegrees(0), Angle.FromDegrees(180));
+        var cover = (SketchLine)new ConstrainedSketch(Frame3D.XZ).Project("h", half).Entity("h");
         Assert.Equal((16.0, 24.0), (Math.Min(cover.Start.X, cover.End.X), Math.Max(cover.Start.X, cover.End.X)), new Tolerance());
-        var quarter = Edge.MakeCircle(4, Plane.XY.WithOrigin(new Point3D(20, 15, 0)), Angle.FromDegrees(0), Angle.FromDegrees(90));
-        var part = (SketchLine)new ConstrainedSketch(Plane.XZ).Project("q", quarter).Entity("q");
+        var quarter = Edge.MakeCircle(4, Frame3D.XY.WithOrigin(new Point3D(20, 15, 0)), Angle.FromDegrees(0), Angle.FromDegrees(90));
+        var part = (SketchLine)new ConstrainedSketch(Frame3D.XZ).Project("q", quarter).Entity("q");
         Assert.Equal((20.0, 24.0), (Math.Min(part.Start.X, part.End.X), Math.Max(part.Start.X, part.End.X)), new Tolerance());
     }
 
@@ -194,22 +194,22 @@ public class ProjectionTests
     public void A_spline_is_refused_loudly_and_a_circle_tilted_by_less_than_the_tolerance_is_a_circle()
     {
         var spline = Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(5, 3, 0), new Point3D(10, 0, 0)]);
-        var e = Assert.Throws<ArgumentException>(() => new ConstrainedSketch(Plane.XY).Project("s", spline));
+        var e = Assert.Throws<ArgumentException>(() => new ConstrainedSketch(Frame3D.XY).Project("s", spline));
         Assert.StartsWith("'s' can't be projected: the edge is a B-spline, which Kerf.Sketching can't hold yet", e.Message);
 
         // A circle tilted by less than the tolerance allows is a circle
         double tiny = 1e-5;   // r·(1 − cos θ) ≈ 5·θ²/2 ≈ 2.5e-10 mm
-        var almost = Edge.MakeCircle(5, new Plane(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, -tiny, 1)));
-        Assert.IsType<SketchCircle>(new ConstrainedSketch(Plane.XY).Project("a", almost).Entity("a"));
+        var almost = Edge.MakeCircle(5, Frame3D.At(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, -tiny, 1)));
+        Assert.IsType<SketchCircle>(new ConstrainedSketch(Frame3D.XY).Project("a", almost).Entity("a"));
     }
 
     // ---- At an angle: ellipses (19D1's, met in the merge; decision 2627) ----
 
     // A plane through (1, 2, 3) whose x axis is the world's and whose normal is tilted from z by 'degrees' about x
-    private static Plane Tilted(double degrees, double flip = 1)
+    private static Frame3D Tilted(double degrees, double flip = 1)
     {
         double t = degrees * Math.PI / 180;
-        return new Plane(new Point3D(1, 2, 3), new Vector3D(1, 0, 0), new Vector3D(0, -Math.Sin(t) * flip, Math.Cos(t) * flip));
+        return Frame3D.At(new Point3D(1, 2, 3), new Vector3D(1, 0, 0), new Vector3D(0, -Math.Sin(t) * flip, Math.Cos(t) * flip));
     }
 
     // Every point of the edge, projected onto the sketch's plane, on the sketch's ellipse: X²/a² + Y²/b² = 1 along its axes
@@ -226,7 +226,7 @@ public class ProjectionTests
         var curve = edge.ToCurve();
         for (int i = 0; i <= 64; i++)
         {
-            var q = sketch.Plane.ToLocalCoordinates(curve.Evaluate(curve.Range.Minimum + (curve.Range.Maximum - curve.Range.Minimum) * i / 64));
+            var q = sketch.Frame.ToLocalCoordinates(curve.Evaluate(curve.Range.Minimum + (curve.Range.Maximum - curve.Range.Minimum) * i / 64));
             double dx = q.X - c.X, dy = q.Y - c.Y;
             double x = (dx * mx + dy * my) / a, y = (mx * dy - my * dx) / a;
             Near(1, x * x / (a * a) + y * y / (b * b), tolerance);
@@ -239,7 +239,7 @@ public class ProjectionTests
         // The circle's plane meets the sketch's along x, so its diameter along x keeps its length, 5 each side; across, it is
         // foreshortened by cos 60° to 2.5. Its face is π·5·2.5 = 39.270 mm²
         var circle = Edge.MakeCircle(5, Tilted(60));
-        var sketch = new ConstrainedSketch(Plane.XY).Project("t", circle);
+        var sketch = new ConstrainedSketch(Frame3D.XY).Project("t", circle);
         var ellipse = Assert.IsType<SketchEllipse>(sketch.Entity("t"));
         Assert.True(ellipse.IsReference);
         Assert.Equal(new Point2D(1, 2), ellipse.Center);
@@ -256,7 +256,7 @@ public class ProjectionTests
         Near(Math.PI * 5 * 2.5, face.Area, 1e-9);
 
         // At 45°, 5/√2 across
-        var at45 = (SketchEllipse)new ConstrainedSketch(Plane.XY).Project("u", Edge.MakeCircle(5, Tilted(45))).Entity("u");
+        var at45 = (SketchEllipse)new ConstrainedSketch(Frame3D.XY).Project("u", Edge.MakeCircle(5, Tilted(45))).Entity("u");
         Near(5 / Math.Sqrt(2), at45.MinorRadius, 1e-12);
         Near(5, at45.MajorRadius, 1e-12);
     }
@@ -267,7 +267,7 @@ public class ProjectionTests
         // A quarter of the tilted circle, from its x axis (1 + 5, 2, 3) to its y axis, (0, cos 60°, sin 60°)·5 from the
         // centre: seen from above, (6, 2) to (1, 4.5), a quarter of the ellipse counter-clockwise
         var quarter = Edge.MakeCircle(5, Tilted(60), Angle.FromDegrees(0), Angle.FromDegrees(90));
-        var sketch = new ConstrainedSketch(Plane.XY).Project("q", quarter);
+        var sketch = new ConstrainedSketch(Frame3D.XY).Project("q", quarter);
         var arc = Assert.IsType<SketchEllipseArc>(sketch.Entity("q"));
         Near(6, arc.Start.X, 1e-12);
         Near(2, arc.Start.Y, 1e-12);
@@ -277,7 +277,7 @@ public class ProjectionTests
         OnProjection(sketch, "q", quarter, 1e-12);
 
         // Its normal turned away from the sketch's, the same quarter runs the other way round: from (1, −0.5) to (6, 2)
-        var turned = (SketchEllipseArc)new ConstrainedSketch(Plane.XY).Project("r", Edge.MakeCircle(5, Tilted(60, flip: -1), Angle.FromDegrees(0), Angle.FromDegrees(90))).Entity("r");
+        var turned = (SketchEllipseArc)new ConstrainedSketch(Frame3D.XY).Project("r", Edge.MakeCircle(5, Tilted(60, flip: -1), Angle.FromDegrees(0), Angle.FromDegrees(90))).Entity("r");
         Near(1, turned.Start.X, 1e-12);
         Near(-0.5, turned.Start.Y, 1e-12);
         Near(6, turned.End.X, 1e-12);
@@ -293,20 +293,20 @@ public class ProjectionTests
     public void An_ellipse_edge_projects_as_itself_parallel_and_to_another_ellipse_at_an_angle()
     {
         // Parallel, above the plane: itself, to the bit
-        var flat = (SketchEllipse)new ConstrainedSketch(Plane.XY).Project("f", Edge.MakeEllipse(6, 3, Plane.XY.Offset(4))).Entity("f");
+        var flat = (SketchEllipse)new ConstrainedSketch(Frame3D.XY).Project("f", Edge.MakeEllipse(6, 3, Frame3D.XY.Offset(4))).Entity("f");
         Assert.Equal((0.0, 0.0, 6.0, 0.0, 3.0), (flat.Center.X, flat.Center.Y, flat.MajorAxisEnd.X, flat.MajorAxisEnd.Y, flat.MinorRadius));
 
         // Tilted 60° about its major axis: its minor radius foreshortened, 3·cos 60° = 1.5
         var aboutMajor = Edge.MakeEllipse(6, 3, Tilted(60));
-        var sketch = new ConstrainedSketch(Plane.XY).Project("m", aboutMajor);
+        var sketch = new ConstrainedSketch(Frame3D.XY).Project("m", aboutMajor);
         var m = (SketchEllipse)sketch.Entity("m");
         Near(6, m.MajorRadius, 1e-12);
         Near(1.5, m.MinorRadius, 1e-12);
         OnProjection(sketch, "m", aboutMajor, 1e-12);
 
         // Tilted 60° about its minor axis: its major radius foreshortened to 6·cos 60° = 3, as long as its minor, a circle
-        var aboutMinor = Edge.MakeEllipse(6, 3, new Plane(new Point3D(1, 2, 3), new Vector3D(0.5, 0, -Math.Sqrt(3) / 2), new Vector3D(Math.Sqrt(3) / 2, 0, 0.5)));
-        sketch = new ConstrainedSketch(Plane.XY).Project("n", aboutMinor);
+        var aboutMinor = Edge.MakeEllipse(6, 3, Frame3D.At(new Point3D(1, 2, 3), new Vector3D(0.5, 0, -Math.Sqrt(3) / 2), new Vector3D(Math.Sqrt(3) / 2, 0, 0.5)));
+        sketch = new ConstrainedSketch(Frame3D.XY).Project("n", aboutMinor);
         var n = (SketchEllipse)sketch.Entity("n");
         Near(3, n.MajorRadius, 1e-12);
         Near(3, n.MinorRadius, 1e-12);
@@ -315,20 +315,20 @@ public class ProjectionTests
         // Tilted about an oblique axis: whichever axes it projects to, every point of it is on them, and its area is
         // π·6·3·cos θ, θ its tilt
         var normal = new Vector3D(1, 2, 4);
-        var oblique = Edge.MakeEllipse(6, 3, new Plane(new Point3D(1, 2, 3), new Vector3D(4, 0, -1), normal));
-        sketch = new ConstrainedSketch(Plane.XY).Project("o", oblique);
+        var oblique = Edge.MakeEllipse(6, 3, Frame3D.At(new Point3D(1, 2, 3), new Vector3D(4, 0, -1), normal));
+        sketch = new ConstrainedSketch(Frame3D.XY).Project("o", oblique);
         var o = (SketchEllipse)sketch.Entity("o");
         OnProjection(sketch, "o", oblique, 1e-12);
         Near(Math.PI * 6 * 3 * 4 / Math.Sqrt(21), Math.PI * o.MajorRadius * o.MinorRadius, 1e-9);
         Assert.True(o.MinorRadius <= o.MajorRadius);
 
         // An arc of it, counter-clockwise seen from above as its normal is upward
-        var arc = Edge.MakeEllipse(6, 3, new Plane(new Point3D(1, 2, 3), new Vector3D(4, 0, -1), normal), Angle.FromDegrees(30), Angle.FromDegrees(160));
-        sketch = new ConstrainedSketch(Plane.XY).Project("oa", arc);
+        var arc = Edge.MakeEllipse(6, 3, Frame3D.At(new Point3D(1, 2, 3), new Vector3D(4, 0, -1), normal), Angle.FromDegrees(30), Angle.FromDegrees(160));
+        sketch = new ConstrainedSketch(Frame3D.XY).Project("oa", arc);
         var oa = Assert.IsType<SketchEllipseArc>(sketch.Entity("oa"));
         OnProjection(sketch, "oa", arc, 1e-12);
         var curve = arc.ToCurve();
-        var start = sketch.Plane.ToLocalCoordinates(curve.Evaluate(curve.Range.Minimum));
+        var start = sketch.Frame.ToLocalCoordinates(curve.Evaluate(curve.Range.Minimum));
         Near(start.X, oa.Start.X, 1e-12);
         Near(start.Y, oa.Start.Y, 1e-12);
         Assert.Equal(0, Solved(sketch).DegreesOfFreedom);
@@ -338,8 +338,8 @@ public class ProjectionTests
     public void An_ellipse_seen_edge_on_is_the_line_it_covers()
     {
         // In the plane y = 0, seen from above: the line from x = −6 to 6 (its major axis along x)
-        var upright = Edge.MakeEllipse(6, 3, Plane.XZ);
-        var sketch = new ConstrainedSketch(Plane.XY).Project("u", upright);
+        var upright = Edge.MakeEllipse(6, 3, Frame3D.XZ);
+        var sketch = new ConstrainedSketch(Frame3D.XY).Project("u", upright);
         var line = Assert.IsType<SketchLine>(sketch.Entity("u"));
         Assert.Equal((-6.0, 6.0), (Math.Min(line.Start.X, line.End.X), Math.Max(line.Start.X, line.End.X)), new Tolerance());
         Near(0, line.Start.Y, 1e-12);
@@ -349,21 +349,21 @@ public class ProjectionTests
 
         // Its axis along z, seen from above: x = ±√(6²·cos²φ + 3²·sin²φ) at the widest, for its major axis turned φ from x
         // in its plane; turned 90°, its minor radius, 3, each side
-        var turned = Edge.MakeEllipse(6, 3, new Plane(new Point3D(0, 0, 0), new Vector3D(0, 0, 1), new Vector3D(0, -1, 0)));
-        var across = (SketchLine)new ConstrainedSketch(Plane.XY).Project("t", turned).Entity("t");
+        var turned = Edge.MakeEllipse(6, 3, Frame3D.At(new Point3D(0, 0, 0), new Vector3D(0, 0, 1), new Vector3D(0, -1, 0)));
+        var across = (SketchLine)new ConstrainedSketch(Frame3D.XY).Project("t", turned).Entity("t");
         Assert.Equal((-3.0, 3.0), (Math.Min(across.Start.X, across.End.X), Math.Max(across.Start.X, across.End.X)), new Tolerance());
 
         // A quarter of the first, from its major axis's end (6, 0, 0) to its minor's (0, 0, 3): x from 0 to 6
-        var quarter = Edge.MakeEllipse(6, 3, Plane.XZ, Angle.FromDegrees(0), Angle.FromDegrees(90));
-        var part = (SketchLine)new ConstrainedSketch(Plane.XY).Project("q", quarter).Entity("q");
+        var quarter = Edge.MakeEllipse(6, 3, Frame3D.XZ, Angle.FromDegrees(0), Angle.FromDegrees(90));
+        var part = (SketchLine)new ConstrainedSketch(Frame3D.XY).Project("q", quarter).Entity("q");
         Assert.Equal((0.0, 6.0), (Math.Min(part.Start.X, part.End.X), Math.Max(part.Start.X, part.End.X)), new Tolerance());
-        Assert.Contains("an elliptical arc seen edge-on", Assert.Single(Solved(new ConstrainedSketch(Plane.XY).Project("q", quarter)).Diagnostics).Message);
+        Assert.Contains("an elliptical arc seen edge-on", Assert.Single(Solved(new ConstrainedSketch(Frame3D.XY).Project("q", quarter)).Diagnostics).Message);
     }
 
     [Fact]
     public void A_constraint_that_would_move_a_projected_ellipse_conflicts_and_a_point_on_it_keeps_one_freedom()
     {
-        var sketch = new ConstrainedSketch(Plane.XY).Project("t", Edge.MakeCircle(5, Tilted(60)));
+        var sketch = new ConstrainedSketch(Frame3D.XY).Project("t", Edge.MakeCircle(5, Tilted(60)));
         var free = Solved(sketch.Point("p", new(4, 4)).On("on", "p", "t"));
         Assert.Equal(1, free.DegreesOfFreedom);
         Assert.Equal("p", Assert.Single(free.FreeEntities).Id);
@@ -381,7 +381,7 @@ public class ProjectionTests
     public void A_constraint_that_would_move_projected_geometry_conflicts_with_it_as_with_a_fix()
     {
         var plate = Plate();
-        var sketch = new ConstrainedSketch(Plane.XY.Offset(10))
+        var sketch = new ConstrainedSketch(Frame3D.XY.Offset(10))
             .Project("front", StraightEdge(plate, new Point3D(0, 0, 10), new Point3D(40, 0, 10)))
             .Project("corner", plate.Vertices().Single(v => Close(v.Point, new Point3D(40, 30, 10))));
 
@@ -397,12 +397,12 @@ public class ProjectionTests
         Assert.Equal(new Point2D(40, 30), reached.Position("corner"));
 
         // As a fix would: the same with the geometry drawn and fixed names the fixes
-        var drawn = new ConstrainedSketch(Plane.XY.Offset(10)).Line("front", new(0, 0), new(40, 0)).Point("corner", new(40, 30))
+        var drawn = new ConstrainedSketch(Frame3D.XY.Offset(10)).Line("front", new(0, 0), new(40, 0)).Point("corner", new(40, 30))
             .Fix("f1", "front").Fix("f2", "corner").Distance("d", "corner", "front", 25).Solve();
         Assert.Equal(SketchingDiagnostics.Conflicting, drawn.Error!.Code);
 
         // A projected line made horizontal when it isn't
-        var slanted = new ConstrainedSketch(Plane.XY).Project("s", Edge.MakeLine(new Point3D(0, 0, 5), new Point3D(10, 3, 5)))
+        var slanted = new ConstrainedSketch(Frame3D.XY).Project("s", Edge.MakeLine(new Point3D(0, 0, 5), new Point3D(10, 3, 5)))
             .Horizontal("h", "s").Solve();
         Assert.Equal(SketchingDiagnostics.Conflicting, slanted.Error!.Code);
         Assert.True(slanted.TryGetInvalid(out var s));
@@ -412,7 +412,7 @@ public class ProjectionTests
     [Fact]
     public void Projected_geometry_can_be_fixed_redundantly_but_not_redrawn_and_a_drag_leaves_it()
     {
-        var sketch = new ConstrainedSketch(Plane.XY).Project("p", new Point3D(3, 4, 5)).Project("c", Edge.MakeCircle(2, Plane.XY))
+        var sketch = new ConstrainedSketch(Frame3D.XY).Project("p", new Point3D(3, 4, 5)).Project("c", Edge.MakeCircle(2, Frame3D.XY))
             .Line("l", new(3, 4), new(9, 5)).Coincident("k", "l.start", "p");
         Assert.Throws<ArgumentException>(() => sketch.WithPoint("p", new(1, 1)));
         Assert.Throws<ArgumentException>(() => sketch.WithRadius("c", 3));
@@ -421,7 +421,7 @@ public class ProjectionTests
         Assert.True(fixedToo.IsSuccess);
         var redundant = Assert.Single(fixedToo.Value.Diagnostics, i => i.Code == SketchingDiagnostics.Redundant);
         Assert.Equal("f", redundant.Ids[0]);
-        var level = new ConstrainedSketch(Plane.XY).Project("e", Edge.MakeLine(new Point3D(0, 1, 0), new Point3D(5, 1, 0))).Horizontal("h", "e").Solve();
+        var level = new ConstrainedSketch(Frame3D.XY).Project("e", Edge.MakeLine(new Point3D(0, 1, 0), new Point3D(5, 1, 0))).Horizontal("h", "e").Solve();
         Assert.True(level.IsSuccess);
         Assert.Equal(["h", "e"], Assert.Single(level.Value.Diagnostics).Ids.ToArray());
 
@@ -448,7 +448,7 @@ public class ProjectionTests
         Assert.Equal(5, onTop.Entities.Length);
         string hole = onTop.Entities.Single(e => e is SketchCircle).Id;
         string[] sides = [.. onTop.Entities.Where(e => e is SketchLine).Select(e => e.Id)];
-        var local = (Point3D p) => onTop.Plane.ToLocalCoordinates(p);
+        var local = (Point3D p) => onTop.Frame.ToLocalCoordinates(p);
         string Side(Point3D a, Point3D b) => sides.Single(id =>
         {
             var l = (SketchLine)onTop.Entity(id);
@@ -476,7 +476,7 @@ public class ProjectionTests
 
         // The profile leaves the projected edges out
         Assert.Equal(["outer", "inner", "a", "b", "cc", "dd"], solution.Edges().Select(e => e.Id));
-        var regions = MakeRegions(solution.Edges().Select(e => (Shape)e.Edge), solution.Plane).Value;
+        var regions = MakeRegions(solution.Edges().Select(e => (Shape)e.Edge), solution.Frame).Value;
         double[] areas = [.. regions.Faces().Select(f => f.Area).Order()];
         Near(50, areas[0], 1e-9);
         Near(16 * Math.PI, areas[1], 1e-9);

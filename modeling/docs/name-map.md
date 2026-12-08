@@ -10,9 +10,9 @@ changes are listed for Bento in [10m2-bento.md](10m2-bento.md).
 
 ## Enums
 
-Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUnit.Millimeter` (the kernel's, since 0.11; `LengthUnit.Millimeter.Symbol()` gives `"mm"`). `Intrinsic` and
-`Extrinsic` keep their axis names (`Intrinsic.XYZ`). A parameter that accepts either one is a
-`RotationOrder`, which both convert to implicitly.
+Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUnit.Millimeter` (the kernel's, since 0.11; `LengthUnit.Millimeter.Symbol()` gives `"mm"`). `Intrinsic.XYZ` and
+`Extrinsic.ZYX` are the kernel's `EulerSequence.IntrinsicXYZ` and `EulerSequence.ExtrinsicZYX` (one enum; its `default` is
+`IntrinsicXYZ`).
 
 | Python | .NET |
 |---|---|
@@ -34,21 +34,27 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | `abs(vector)` | `vector.Magnitude` |
 | `round(vector, n)` | `vector.Round(n)` |
 | `format(v, ".3f")` | `v.ToString("F3")`: .NET's numeric formats |
-| `Axis(origin, end_point=…)` | `Axis.FromPoints(origin, endPoint)` |
-| `Axis(edge)` | `new Axis(edge)` |
+| `Axis(origin, direction)` | `Axis3D.Through(origin, direction)` (the kernel's `Axis3D`) |
+| `Axis.X`, `Axis.Y`, `Axis.Z` | `Axis3D.XAxis`, `Axis3D.YAxis`, `Axis3D.ZAxis` |
+| `Axis(origin, end_point=…)` | `Axis3D.FromPoints(origin, endPoint)` |
+| `Axis(edge)` | `Axis3D.Of(edge)` |
 | `axis & shape`, `plane.intersect(shape)`, … | `axis.Intersect(shape)`, `plane.Intersect(shape)`: a `ShapeList<Shape>` |
-| `repr(vector)`, `repr(plane)`, `repr(location)` | `ToString()` |
-| `axis.position = …`, `axis.direction = …` | `axis.WithPosition(…)`, `axis.WithDirection(…)` |
+| `repr(vector)`, `repr(plane)`, `repr(location)` | `ToString()` (the kernel's text, for logs) |
+| `axis.position = …`, `axis.direction = …` | `axis.WithOrigin(…)`, `axis.WithDirection(…)` |
 | `axis & other` (returns a union of types) | `axis.Intersect(other)`: an `IGeometry?`; pattern-match with `is Vector v` |
-| `location.position = …`, `.orientation = …` | `WithPosition(…)`, `WithOrientation(…)` |
+| `Location`, `Pos(x, y, z)`, `Rot(x, y, z)` | The kernel's `Placement`: `Placement.Translation(x, y, z)`, `Placement.Rotation(x, y, z)` with `Angle`s (`Translation(…)` and `Rotation(…)` with `using static Kerf.Topology.Placement;`), `Placement.At(p, x, y, z)` |
+| `Location(plane)` | `Placement.FromFrame(frame)`; `frame * shape` places a shape on it |
+| `location.position`, `.orientation` | `placement.Origin`, `placement.ToEulerAngles()` (three `Angle`s) |
+| `location.position = …`, `.orientation = …` | `WithOrigin(…)`, `WithEulerAngles(x, y, z)`; on a shape `WithPosition(…)`, `WithEulerAngles(…)` |
+| `location == other` (rounded to five places) | `placement.IsNear(other)` (`==` is exact); `PlacementComparer.Near` for sets |
 | `location ** n` | `location.Power(n)` |
-| `tuple(location)` | `var (position, orientation) = location;` |
-| `location.wrapped` | `ToPlacement()` (the kernel's placement), `ToTransform3D()` |
-| `Rot` | `Rotation` (or `using Rot = Kerf.Modeling.Rotation;`) |
-| `RotationLike` tuples, `rotation=(x, y, z)` | `new Rotation(x, y, z)` |
-| `Plane(origin, x_dir, y_dir=…)` | `Plane.FromXAndYDirections(origin, xDir, yDir)` |
-| `Plane([p0, p1, p2])` | `Plane.ThroughPoints(p0, p1, p2)` |
-| `Plane.front`, `.isometric`, … | `Plane.Front`, `Plane.Isometric`, … (cached; planes are immutable) |
+| `location.wrapped` | the placement itself; `placement.Transform` (a `Transform3D`) |
+| `RotationLike` tuples, `rotation=(x, y, z)` | `Placement.Rotation(Angle.FromDegrees(x), …)` |
+| `Plane(origin, x_dir, z_dir)` | `Frame3D.At(origin, xDir, zDir)` (the kernel's `Frame3D`; there is no `Plane` type) |
+| `Plane(origin, x_dir, y_dir=…)` | `Frame3D.FromXAndYDirections(origin, xDir, yDir)` |
+| `Plane([p0, p1, p2])` | `Frame3D.ThroughPoints(p0, p1, p2)` |
+| `Plane.XY`, `.XZ`, `.back`, `.isometric`, … | `Frame3D.XY`, `Frame3D.XZ`, `Frame3D.Back`, `Frame3D.Isometric`, …; `Plane.top`, `.front` and `.right` are `XY`, `XZ` and `YZ` |
+| `plane == other` (rounded to five places) | `frame.IsNear(other)` (`==` is exact) |
 | `plane.origin = …`, `.x_dir = …`, `.y_dir = …` | `WithOrigin(…)`, `WithXDirection(…)`, `WithYDirection(…)` |
 | `plane.move(loc)` | `plane.Moved(loc)` |
 | `plane.wrapped`, `.to_gp_ax3()`, `.to_gp_ax2()` | `ToPlane3D()`, `ToCoordinateSystem()`, `ToFrame3D()` |
@@ -66,8 +72,8 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | `Color.categorical_set(n, starting_hue=0xff0000)` | `Color.CategoricalSet(n, new Color(0xff0000))` |
 | `GeomEncoder` (JSON) | Not yet ported |
 | `Vector(vertex)` | `vertex.Point` |
-| `Plane(face)`, `BoundBox(shape)` | `new Plane(face)`, `shape.Bounds()` |
-| `plane.to_local_coords(shape)` | `plane.ToLocalCoordinates(shape)` (keeps the shape's class) |
+| `Plane(face)`, `BoundBox(shape)` | `Frame3D.Of(face)`, `shape.Bounds()` |
+| `plane.to_local_coords(shape)` | `frame.ToLocalCoordinates(shape)` (keeps the shape's class) |
 
 ## Topology
 
@@ -84,7 +90,7 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | `shape.is_null`, `bool(shape)` | `IsEmpty` |
 | `vertices()`, `edges()`, … `solids()` | `Vertices()`, `Edges()`, … `Solids()`, a selection, on an object (taking `Select`) or a struct alike. The kernel\'s array, with degenerate edges, is `AllEdges()` and so on |
 | `vertex()`, `edge()`, `wire()`, `face()`, `shell()`, `solid()`, `compound()` | `SingleVertex()`, `SingleEdge()`, … `SingleCompound()` (a method can't share its type's name) |
-| `locate(loc)`, `move(loc)`, `shape.location = …` | `Located(loc)`, `Moved(loc)`, `WithLocation(loc)`: copies |
+| `locate(loc)`, `move(loc)`, `shape.location = …` | `Located(placement)`, `Moved(placement)`, `Located(placement)`: copies |
 | `shape.label = …`, `.color = …` | `WithLabel(…)`, `WithColor(…)` |
 | `relocate`, `clean()`, `fix()`, `mirror()`, `rotate()`, `scale()`, `translate()` | `Clean()`, `Fix()`, `Mirror()`, `Rotated()`, `Scale()`, `Translated()`: copies of the caller's class |
 | `a + b`, `a - b`, `a & b` on a Part, Sketch or Curve | The same operators, typed (`Part + Shape` is a `Part`), or the methods `Add`, `Subtract`, `Intersect`, which give a `Result<T>` |
@@ -92,18 +98,18 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | `shape + None` | Not allowed: a null operand throws `ArgumentNullException`; add nothing with an empty list |
 | `loc * shape`, `[locs] * shape` | The same operators, keeping the shape's class |
 | `shape.split(tool, keep=Keep.TOP)` | `Split(tool, Keep.Top)`, returning a `ShapeList` (empty for nothing); `Keep.BOTH` is `SplitBoth(tool)` |
-| `edge @ u`, `edge % u`, `edge ^ u` | `edge.PositionAt(u)`, `TangentAt(u)`, `LocationAt(u)` (on curves too) |
+| `edge @ u`, `edge % u`, `edge ^ u` | `edge.PositionAt(u)`, `TangentAt(u)`, `PlacementAt(u)` (on curves too) |
 | `edge.trim(a, b)` with floats or points | `Trim(a, b)`: each a `CurvePosition`, from a `double`, a `Vector` or a `Vertex` |
 | `ShapeList.first`, `.last`, `shapes[-1]` | LINQ's `First()`, `Last()`; `shapes[^1]` |
 | `filter_by(lambda)`, `sort_by(lambda)` | LINQ's `Where(e => …)`, `OrderBy(e => …)` (then `ToShapeList()` for a list) |
-| `filter_by(GeometryKind.LINE)`, `filter_by(Axis.Z)`, `filter_by(Plane.XY)`, `reverse=True` | `Where(GeometryKind.Line)`, `ParallelTo(Axis.Z)`, `ParallelTo(Plane.XY)`; `WhereNot(…)`, `NotParallelTo(…)` |
+| `filter_by(GeometryKind.LINE)`, `filter_by(Axis.Z)`, `filter_by(Plane.XY)`, `reverse=True` | `Where(GeometryKind.Line)`, `ParallelTo(Axis3D.ZAxis)`, `ParallelTo(Frame3D.XY)`; `WhereNot(…)`, `NotParallelTo(…)` |
 | `filter_by(Edge.is_closed)` (a `property`, or its name) | `Where(e => e.IsClosed)`; names aren't taken (unit 10M2) |
-| `filter_by_position(Axis.Z, min, max, inclusive=(a, b))` | `Between(Axis.Z, min, max, includeMinimum: a, includeMaximum: b)` |
-| `sort_by(Axis.Z)`, `sort_by(SortBy.AREA)`, `reverse=True` | `OrderBy(Axis.Z)`, `OrderBy(ShapeKey.Area)`; `OrderByDescending(…)` |
+| `filter_by_position(Axis.Z, min, max, inclusive=(a, b))` | `Between(Axis3D.ZAxis, min, max, includeMinimum: a, includeMaximum: b)` |
+| `sort_by(Axis.Z)`, `sort_by(SortBy.AREA)`, `reverse=True` | `OrderBy(Axis3D.ZAxis)`, `OrderBy(ShapeKey.Area)`; `OrderByDescending(…)` |
 | `sort_by_distance(other)` | `OrderByDistanceTo(other)`, `OrderByDescendingDistanceTo(other)` |
-| `group_by(Axis.Z)`, `group_by(SortBy.LENGTH)`, `group_by(lambda)` | `GroupBy(Axis.Z)`, `GroupBy(ShapeKey.Length)`, `GroupByValue(e => …)`: a `ShapeGroups<T, TKey>`; `GroupByConvexity()` for the enum |
-| `list > Axis.Z`, `list < Axis.Z`, `list | GeometryKind.LINE`, `list >> Axis.Z`, `list << Axis.Z` | `OrderBy(Axis.Z)`, `OrderByDescending(Axis.Z)`, `Where(GeometryKind.Line)`, `GroupBy(Axis.Z).Last()`, `GroupBy(Axis.Z).First()` |
-| (none: a Kerf addition) | `Selector`, a selection as a value (`Edges().GroupBy(Axis.Z).Last()`) that applies to a changed model; `Selector.For(shape, picked)` finds selectors for a picked face, edge or vertex, or a set of them (the guide's section 4) |
+| `group_by(Axis.Z)`, `group_by(SortBy.LENGTH)`, `group_by(lambda)` | `GroupBy(Axis3D.ZAxis)`, `GroupBy(ShapeKey.Length)`, `GroupByValue(e => …)`: a `ShapeGroups<T, TKey>`; `GroupByConvexity()` for the enum |
+| `list > Axis.Z`, `list < Axis.Z`, `list | GeometryKind.LINE`, `list >> Axis3D.ZAxis`, `list << Axis3D.ZAxis` | `OrderBy(Axis3D.ZAxis)`, `OrderByDescending(Axis3D.ZAxis)`, `Where(GeometryKind.Line)`, `GroupBy(Axis3D.ZAxis).Last()`, `GroupBy(Axis3D.ZAxis).First()` |
+| (none: a Kerf addition) | `Selector`, a selection as a value (`Edges().GroupBy(Axis3D.ZAxis).Last()`) that applies to a changed model; `Selector.For(shape, picked)` finds selectors for a picked face, edge or vertex, or a set of them (the guide's section 4) |
 | `list + list`, `list - list`, `list & list` | `AddRange`, `Except`, `Intersect` (a `ShapeList`) |
 | `compound.get_type(Solid)` | `ElementsOfType<Solid>()` |
 | `Compound(children=[…])` | `new Assembly([…])`; children hold no parent link |
@@ -126,14 +132,14 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 
 | Python | .NET |
 |---|---|
-| `Box(1, 2, 3, align=…, rotation=…)` | `new Box(1, 2, 3, rotation: …, align: …)`; `align: null` is the object's default, `Align.None` no alignment |
-| `rotation=(x, y, z)` | `rotation: new Rotation(x, y, z)` |
+| `Box(1, 2, 3, align=…, rotation=…)` | `new Box(1, 2, 3, placement: …, align: …)`, a placement applied after the alignment (it may move the box too); `align: null` is the object's default, `Align.None` no alignment |
+| `rotation=(x, y, z)` | `placement: Placement.Rotation(Angle.FromDegrees(x), Angle.FromDegrees(y), Angle.FromDegrees(z))` |
 | `mode=Mode.PRIVATE` | Not ported |
 | `box.box_height`, `rect.rectangle_height` | `Height`, `Height` (as Python names them) |
 | `Line(p1, p2)`, `Polyline(*pts, close=…)` | `new Line(p1, p2)`, `new Polyline(pts, close: …)` or `new Polyline(p1, p2, …)` |
 | `CenterArc(c, r, start, arc_size)` with a float or a limit (`Shape`, `Axis`, …) | Two overloads: `double arcSize`, or a `CurveExtent` (from a shape, axis, location, plane or point); the same for `TangentRadiusArc`, the conic arcs and `PolarLine`'s length |
 | `ConstrainedArcs(…, selector=lambda arcs: …)` | `new ConstrainedArcs(…, selector: arcs => …)`, the selector returning edges; `center_on` with two targets is `ConstrainedArcs.CenteredOn(…)` |
-| `GridLocations(…) * Circle(1)` | The same operator over the `LocationList` |
+| `GridLocations(…) * Circle(1)`, `Locations(…)` | `new GridPlacements(…) * new Circle(1)`, `new PlacementList(…)`: the word is Placement |
 | `Text(txt, font_size, font=, font_path=, font_style=, text_align=(h, v), align=, path=, position_on_path=, single_line_width=, rotation=)` | `new Text(txt, fontSize, font, fontPath, fontStyle, textAlign: (h, v), align, path, positionOnPath, singleLineWidth, rotation)`; `Operations.MakeText(…)` for a `Result<Text>` (unit 13E) |
 | `text.txt`, `.font_size`, `.font`, `.font_path`, `.text_path`, … | `Content`, `FontSize`, `Font`, `FontPath`, `TextPath`, …: the font and path used, as build123d resolves them (`FontPath` null for Kerf's own Liberation Sans) |
 | `Compound.make_text(…)` | `Operations.MakeText(…).Value.Shape`: the text's compound |

@@ -20,10 +20,10 @@ public static partial class SolidExtensions
         /// <summary>The solid with a draft of <paramref name="angle"/> applied to planar, cylindrical or conical faces.</summary>
         /// <exception cref="ModelingException">
         /// The draft can't be added to a face, or built, or a face isn't a plane, cylinder or cone: the shorthand's failure.
-        /// <see cref="Operations.Draft(IShape, IEnumerable{Face}, Plane, Angle)"/> returns it as a result, with the code
+        /// <see cref="Operations.Draft(IShape, IEnumerable{Face}, Frame3D, Angle)"/> returns it as a result, with the code
         /// <see cref="ModelingDiagnostics.DraftFailed"/> and the face as the error's shape.
         /// </exception>
-        public Solid Draft(IEnumerable<Face> faces, Plane neutralPlane, Angle angle)
+        public Solid Draft(IEnumerable<Face> faces, Frame3D neutralPlane, Angle angle)
         {
             var faceList = faces.ToList();
             foreach (var face in faceList)
@@ -31,7 +31,7 @@ public static partial class SolidExtensions
                     throw Failures.Expected(ModelingDiagnostics.DraftFailed,
                         $"The face to draft is a {face.GeomType}: a draft takes planes, cylinders and cones only.", shapes: face);
             var dir = neutralPlane.ZDirection.ToDirection();
-            var pln = neutralPlane.ToPlane3D();
+            var pln = new Plane3D(new CoordinateSystem(neutralPlane));
             var drafted = self.Draft(faceList.Select(f => f), dir, angle, pln);
             if (!drafted.TryGetValue(out var built))
             {
@@ -184,39 +184,39 @@ public static partial class SolidExtensions
         // ---- Primitives ----
 
         /// <summary>A box from the plane's origin (default XY), extending along each of its positive axes.</summary>
-        public static Solid MakeBox(double length, double width, double height, Plane? plane = null) =>
+        public static Solid MakeBox(double length, double width, double height, Frame3D? plane = null) =>
             Failures.Doing(() => $"box {Formatting.Number(length)} × {Formatting.Number(width)} × {Formatting.Number(height)}", () =>
             {
-                var ax2 = (plane ?? Plane.XY).ToFrame3D();
+                var ax2 = (plane ?? Frame3D.XY);
                 return Failures.Get(Solid.Box(length, width, height, ax2), () => "box").Shape;
             });
 
         /// <summary>A full or partial cone from the plane's origin (default XY).</summary>
         /// <remarks>Left null, <paramref name="angle"/> 360° (2π radians).</remarks>
-        public static Solid MakeCone(double bottomRadius, double topRadius, double height, Plane? plane = null, Angle? angle = null) =>
+        public static Solid MakeCone(double bottomRadius, double topRadius, double height, Frame3D? plane = null, Angle? angle = null) =>
             Failures.Doing(() => $"cone of radii {Formatting.Number(bottomRadius)} and {Formatting.Number(topRadius)}, height {Formatting.Number(height)}", () =>
             {
-                var ax2 = (plane ?? Plane.XY).ToFrame3D();
+                var ax2 = (plane ?? Frame3D.XY);
                 return Failures.Get(Solid.Cone(bottomRadius, topRadius, height, ax2, Angle.FromDegrees((angle?.Degrees ?? 360))),
                                               () => "cone").Shape;
             });
 
         /// <summary>A full or partial cylinder with its base centred on the plane's origin (default XY).</summary>
         /// <remarks>Left null, <paramref name="angle"/> 360° (2π radians).</remarks>
-        public static Solid MakeCylinder(double radius, double height, Plane? plane = null, Angle? angle = null) =>
+        public static Solid MakeCylinder(double radius, double height, Frame3D? plane = null, Angle? angle = null) =>
             Failures.Doing(() => $"cylinder of radius {Formatting.Number(radius)}, height {Formatting.Number(height)}", () =>
             {
-                var ax2 = (plane ?? Plane.XY).ToFrame3D();
+                var ax2 = (plane ?? Frame3D.XY);
                 return Failures.Get(Solid.Cylinder(radius, height, ax2, Angle.FromDegrees((angle?.Degrees ?? 360))),
                                               () => "cylinder").Shape;
             });
 
         /// <summary>A full or partial sphere centred on the plane's origin (default XY).</summary>
         /// <remarks>Left null, <paramref name="minLatitude"/> -90° (−π/2 radians), <paramref name="maxLatitude"/> 90° (π/2 radians), <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
-        public static Solid MakeSphere(double radius, Plane? plane = null, Angle? minLatitude = null, Angle? maxLatitude = null, Angle? sweepAngle = null) =>
+        public static Solid MakeSphere(double radius, Frame3D? plane = null, Angle? minLatitude = null, Angle? maxLatitude = null, Angle? sweepAngle = null) =>
             Failures.Doing(() => $"sphere of radius {Formatting.Number(radius)}", () =>
             {
-                var ax2 = (plane ?? Plane.XY).ToFrame3D();
+                var ax2 = (plane ?? Frame3D.XY);
                 var options = new SphereOptions
                 {
                     MinLatitude = Angle.FromDegrees((minLatitude?.Degrees ?? -90)),
@@ -228,11 +228,11 @@ public static partial class SolidExtensions
 
         /// <summary>A full or partial torus centred on the plane's origin (default XY).</summary>
         /// <remarks>Left null, <paramref name="endAngle"/> 360° (2π radians), <paramref name="majorAngle"/> 360° (2π radians).</remarks>
-        public static Solid MakeTorus(double majorRadius, double minorRadius, Plane? plane = null, Angle startAngle = default,
+        public static Solid MakeTorus(double majorRadius, double minorRadius, Frame3D? plane = null, Angle startAngle = default,
                                       Angle? endAngle = null, Angle? majorAngle = null) =>
             Failures.Doing(() => $"torus of radii {Formatting.Number(majorRadius)} and {Formatting.Number(minorRadius)}", () =>
             {
-                var ax2 = (plane ?? Plane.XY).ToFrame3D();
+                var ax2 = (plane ?? Frame3D.XY);
                 var options = new TorusOptions
                 {
                     MinorStartAngle = startAngle,
@@ -244,10 +244,10 @@ public static partial class SolidExtensions
 
         /// <summary>A wedge on the plane (default XY).</summary>
         public static Solid MakeWedge(double xSize, double ySize, double zSize, double minimumX, double minimumZ, double maximumX, double maximumZ,
-                                      Plane? plane = null) =>
+                                      Frame3D? plane = null) =>
             Failures.Doing(() => "wedge", () =>
             {
-                var ax2 = (plane ?? Plane.XY).ToFrame3D();
+                var ax2 = (plane ?? Frame3D.XY);
                 var options = new WedgeOptions { TopMinimum = (minimumX, minimumZ), TopMaximum = (maximumX, maximumZ) };
                 return Failures.Get(Solid.Wedge(xSize, ySize, zSize, options, ax2), () => "wedge").Shape;
             });
@@ -260,12 +260,12 @@ public static partial class SolidExtensions
             Failures.Doing(() => "loft", () => ((Solid)TopoUtil.MakeLoft(shapes, true, ruled)));
 
         /// <summary>A box the size of a bounding box, where it is.</summary>
-        public static Solid FromBoundingBox(BoundingBox box) => Solid.MakeBox(box.Size.X, box.Size.Y, box.Size.Z).Located(new Location(box.Minimum));
+        public static Solid FromBoundingBox(BoundingBox box) => (Solid)Solid.MakeBox(box.Size.X, box.Size.Y, box.Size.Z).Located(Placement.At(box.Minimum));
 
         /// <summary>A box the size of an oriented bounding box, where it is.</summary>
         public static Solid FromBoundingBox(OrientedBox box)
         {
-            var moved = new Plane(new Location(-box.Size / 2)).Moved(box.Location);
+            Frame3D moved = Placement.Translation(-box.Size / 2).Frame.Moved(box.Placement);
             return Solid.MakeBox(box.Size.X, box.Size.Y, box.Size.Z, moved);
         }
 
@@ -327,17 +327,17 @@ public static partial class SolidExtensions
             Failures.Doing(() => "extrude until", () => SolidExtensions.ExtrudeUntilCore(profile, target, direction, until));
 
         /// <summary>A cross section (a face, or a wire with optional holes) revolved through <paramref name="angle"/> about an axis.</summary>
-        public static Solid Revolve(Face section, Angle angle, Axis axis) =>
+        public static Solid Revolve(Face section, Angle angle, Axis3D axis) =>
             Failures.Doing(() => "revolve", () =>
             {
-                var ax1 = axis.ToAxis3D();
+                var ax1 = axis;
                 // On a copy of the profile, as build123d revolves (BRepPrimAPI_MakeRevol with copy)
                 var revolved = Failures.Get(section.Revolve(ax1, angle, copyProfile: true), () => "revolve");
                 return ((Solid)revolved.Shape).MadeFrom(revolved.History, [section]);
             });
 
-        /// <inheritdoc cref="Revolve(Face, Angle, Axis)"/>
-        public static Solid Revolve(Wire section, Angle angle, Axis axis, IEnumerable<Wire>? innerWires = null) =>
+        /// <inheritdoc cref="Revolve(Face, Angle, Axis3D)"/>
+        public static Solid Revolve(Wire section, Angle angle, Axis3D axis, IEnumerable<Wire>? innerWires = null) =>
             Solid.Revolve(Face.Make(section, innerWires), angle, axis);
 
         /// <summary>
@@ -467,7 +467,7 @@ public static partial class SolidExtensions
         // A side split in two (two edges on one line to the tolerance, or on one circle, meeting smoothly) would be drafted
         // as two faces, the shorter shrinking away on its own: it is made one first, so the draft, the check and the words
         // are the profile's (MitredOutline.Merged; each corner merged away lies within the tolerance of the new side)
-        var local = new Plane(profile);
+        Frame3D local = Frame3D.Of(profile);
         var outer = local.ToLocalCoordinates(profile.OuterWire());
         var holes = profile.InnerWires().Select(w => local.ToLocalCoordinates(w)).ToList();
         var merged = new[] { outer }.Concat(holes).Select(MitredOutline.Merged).ToList();

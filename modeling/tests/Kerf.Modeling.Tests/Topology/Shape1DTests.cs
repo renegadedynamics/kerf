@@ -153,9 +153,9 @@ public class Shape1DTests
     public void Normal()
     {
         Check.AlmostEqual(new Vector3D(1, 0, 0),
-                          Edge.MakeCircle(1, new Plane(new Point3D(0, 0, 0), zDirection: new Vector3D(1, 0, 0)), startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(60)).Normal()!.Value, 5);
+                          Edge.MakeCircle(1, Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(1, 0, 0)), startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(60)).Normal()!.Value, 5);
         Check.AlmostEqual(new Vector3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0),
-                          Edge.MakeEllipse(1, 0.5, new Plane(new Point3D(0, 0, 0), zDirection: new Vector3D(1, 1, 0)), startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90)).Normal()!.Value, 5);
+                          Edge.MakeEllipse(1, 0.5, Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(1, 1, 0)), startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90)).Normal()!.Value, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 1),
                           Edge.MakeSpline([new Point3D(1, 0, 0), new Point3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0), new Point3D(0, 1, 0)],
                                           tangents: [new Vector3D(0, 1, 0), new Vector3D(-1, 0, 0)]).Normal()!.Value, 5);
@@ -180,20 +180,20 @@ public class Shape1DTests
     [Fact]
     public void LocationAt()
     {
-        var loc = Edge.MakeCircle(1).LocationAt(0.25);
+        Placement loc = Edge.MakeCircle(1).PlacementAt(0.25);
         Check.AlmostEqual(new Point3D(0, 1, 0), loc.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, -90, -90), loc.Orientation, 5);
 
-        loc = Edge.MakeCircle(1).LocationAt(Math.PI / 2, PositionMode.Length);
+        loc = Edge.MakeCircle(1).PlacementAt(Math.PI / 2, PositionMode.Length);
         Check.AlmostEqual(new Point3D(0, 1, 0), loc.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, -90, -90), loc.Orientation, 5);
 
         var path = CurveObjects.Polyline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0));
-        loc = path.LocationAt(0.75);
+        loc = path.PlacementAt(0.75);
         Check.AlmostEqual(new Point3D(7.5, 10, 0), loc.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, -90, 180), loc.Orientation, 5);
 
-        loc = path.LocationAt(0.75 * 30, PositionMode.Length);
+        loc = path.PlacementAt(0.75 * 30, PositionMode.Length);
         Check.AlmostEqual(new Point3D(7.5, 10, 0), loc.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, -90, 180), loc.Orientation, 5);
     }
@@ -202,23 +202,23 @@ public class Shape1DTests
     public void LocationAtXDir()
     {
         var path = CurveObjects.Polyline([new Point3D(-50, -40, 0), new Point3D(50, -40, 0), new Point3D(50, 40, 0), new Point3D(-50, 40, 0)], close: true);
-        var l1 = path.LocationAt(0);
-        var l2 = path.LocationAt(0, xDirection: new Vector3D(0, 1, 0));
+        Placement l1 = path.PlacementAt(0);
+        Placement l2 = path.PlacementAt(0, xDirection: new Vector3D(0, 1, 0));
         Check.AlmostEqual(l1.Origin, l2.Origin, 5);
-        Check.AlmostEqual(l1.ZAxis.Origin, l2.ZAxis.Origin, 5);
-        Check.AlmostEqual(l1.ZAxis.Direction, l2.ZAxis.Direction, 5);
-        Assert.NotEqual(l1.XAxis, l2.XAxis);
-        var expected = new Axis(path.PositionAt(0), new Vector3D(0, 1, 0));
-        Check.AlmostEqual(expected.Origin, l2.XAxis.Origin, 5);
-        Check.AlmostEqual(expected.Direction, l2.XAxis.Direction, 5);
+        Check.AlmostEqual(Axis3D.Through(l1.Frame.Origin, l1.Frame.ZDirection).Origin, Axis3D.Through(l2.Frame.Origin, l2.Frame.ZDirection).Origin, 5);
+        Check.AlmostEqual(Axis3D.Through(l1.Frame.Origin, l1.Frame.ZDirection).Direction, Axis3D.Through(l2.Frame.Origin, l2.Frame.ZDirection).Direction, 5);
+        Assert.NotEqual(Axis3D.Through(l1.Frame.Origin, l1.Frame.XDirection), Axis3D.Through(l2.Frame.Origin, l2.Frame.XDirection));
+        Axis3D expected = Axis3D.Through(path.PositionAt(0), new Vector3D(0, 1, 0));
+        Check.AlmostEqual(expected.Origin, Axis3D.Through(l2.Frame.Origin, l2.Frame.XDirection).Origin, 5);
+        Check.AlmostEqual(expected.Direction, Axis3D.Through(l2.Frame.Origin, l2.Frame.XDirection).Direction, 5);
 
-        Assert.Throws<ArgumentException>(() => path.LocationAt(0, xDirection: new Vector3D(1, 0, 0)));
+        Assert.Throws<ArgumentException>(() => path.PlacementAt(0, xDirection: new Vector3D(1, 0, 0)));
     }
 
     [Fact]
     public void Locations()
     {
-        var locs = Edge.MakeCircle(1).Locations(Enumerable.Range(0, 4).Select(i => i / 4.0));
+        var locs = Edge.MakeCircle(1).Placements(Enumerable.Range(0, 4).Select(i => i / 4.0));
         Check.AlmostEqual(new Point3D(1, 0, 0), locs[0].Origin, 5);
         Check.AlmostEqual(new Vector3D(-90, 0, -180), locs[0].Orientation, 5);
         Check.AlmostEqual(new Point3D(0, 1, 0), locs[1].Origin, 5);
@@ -234,15 +234,15 @@ public class Shape1DTests
     {
         // Deflection locations on a circle sit on it, framed by its tangent and normal
         var circle = Edge.MakeCircle(10);
-        var locs = circle.Locations(deflection: 0.1);
+        var locs = circle.Placements(deflection: 0.1);
         var pts = circle.Positions(deflection: 0.1);
         Assert.Equal(pts.Count, locs.Count);
         foreach (var (loc, pnt) in locs.Zip(pts))
         {
             Check.AlmostEqual(pnt, loc.Origin, 5);
             // z along the tangent, so perpendicular to the radius; x along the normal, into the centre
-            Check.AlmostEqual(0, loc.ZAxis.Direction.Dot(loc.Origin.ToVector()), 5);
-            Check.AlmostEqual(-loc.Origin.ToVector().Normalized(), loc.XAxis.Direction, 5);
+            Check.AlmostEqual(0, Axis3D.Through(loc.Frame.Origin, loc.Frame.ZDirection).Direction.Dot(loc.Origin.ToVector()), 5);
+            Check.AlmostEqual(-loc.Origin.ToVector().Normalized(), Axis3D.Through(loc.Frame.Origin, loc.Frame.XDirection).Direction, 5);
         }
     }
 
@@ -254,14 +254,14 @@ public class Shape1DTests
         const int edgeCount = 64;
         var wire = Wire.Make(Enumerable.Range(0, edgeCount)
             .Select(i => CurveObjects.CenterArc(new Point3D(0, 0, 0), radius, 360.0 * i / edgeCount, 360.0 / edgeCount)));
-        var locs = wire.Locations(deflection: 0.1);
+        var locs = wire.Placements(deflection: 0.1);
         Assert.Equal(wire.Positions(deflection: 0.1).Count, locs.Count);
         Assert.True(locs.Count > edgeCount);
-        foreach (var loc in locs)
+        foreach (Placement loc in locs)
         {
             Check.AlmostEqual(radius, loc.Origin.ToVector().Magnitude, 5);
-            Check.AlmostEqual(0, loc.ZAxis.Direction.Dot(loc.Origin.ToVector()), 5);
-            Check.AlmostEqual(-loc.Origin.ToVector().Normalized(), loc.XAxis.Direction, 5);
+            Check.AlmostEqual(0, Axis3D.Through(loc.Frame.Origin, loc.Frame.ZDirection).Direction.Dot(loc.Origin.ToVector()), 5);
+            Check.AlmostEqual(-loc.Origin.ToVector().Normalized(), Axis3D.Through(loc.Frame.Origin, loc.Frame.XDirection).Direction, 5);
         }
     }
 
@@ -270,12 +270,12 @@ public class Shape1DTests
     {
         // The corrected frame keeps a constant x direction along a planar polyline
         var path = CurveObjects.Polyline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0));
-        var locs = path.Locations(deflection: 0.1, frameMode: CurveFrameMode.CorrectedFrenet);
+        var locs = path.Placements(deflection: 0.1, frameMode: CurveFrameMode.CorrectedFrenet);
         Assert.True(locs.Count >= 4);
-        foreach (var loc in locs)
+        foreach (Placement loc in locs)
         {
-            Check.AlmostEqual(locs[0].XAxis.Direction, loc.XAxis.Direction, 5);
-            Check.AlmostEqual(1, loc.ZAxis.Direction.ToVector().Magnitude, 5);
+            Check.AlmostEqual(Axis3D.Through(locs[0].Frame.Origin, locs[0].Frame.XDirection).Direction, Axis3D.Through(loc.Frame.Origin, loc.Frame.XDirection).Direction, 5);
+            Check.AlmostEqual(1, Axis3D.Through(loc.Frame.Origin, loc.Frame.ZDirection).Direction.ToVector().Magnitude, 5);
         }
     }
 
@@ -283,16 +283,16 @@ public class Shape1DTests
     public void LocationsDeflectionXDir()
     {
         var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0));
-        var locs = line.Locations(deflection: 0.1, xDirection: new Vector3D(0, 1, 0));
+        var locs = line.Placements(deflection: 0.1, xDirection: new Vector3D(0, 1, 0));
         Assert.Equal(2, locs.Count);
         Check.AlmostEqual(new Point3D(0, 0, 0), locs[0].Origin, 5);
         Check.AlmostEqual(new Point3D(10, 0, 0), locs[1].Origin, 5);
-        foreach (var loc in locs)
+        foreach (Placement loc in locs)
         {
-            Check.AlmostEqual(new Vector3D(0, 1, 0), loc.XAxis.Direction, 5);
-            Check.AlmostEqual(new Vector3D(1, 0, 0), loc.ZAxis.Direction, 5);
+            Check.AlmostEqual(new Vector3D(0, 1, 0), Axis3D.Through(loc.Frame.Origin, loc.Frame.XDirection).Direction, 5);
+            Check.AlmostEqual(new Vector3D(1, 0, 0), Axis3D.Through(loc.Frame.Origin, loc.Frame.ZDirection).Direction, 5);
         }
-        Assert.Throws<ArgumentException>(() => line.Locations(deflection: 0.1, xDirection: new Vector3D(1, 0, 0)));
+        Assert.Throws<ArgumentException>(() => line.Placements(deflection: 0.1, xDirection: new Vector3D(1, 0, 0)));
     }
 
     [Fact]
@@ -300,13 +300,13 @@ public class Shape1DTests
     {
         // A reversed edge is framed as LocationAt frames it
         var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(4, 0, 0)).Reversed();
-        var locs = line.Locations(deflection: 0.1);
+        var locs = line.Placements(deflection: 0.1);
         Assert.Equal(2, locs.Count);
         var (first, last) = (locs[0], locs[1]);
-        Check.AlmostEqual(line.LocationAt(1).Origin, first.Origin, 5);
-        Check.AlmostEqual(line.LocationAt(1).ZAxis.Direction, first.ZAxis.Direction, 5);
-        Check.AlmostEqual(line.LocationAt(0).Origin, last.Origin, 5);
-        Check.AlmostEqual(line.LocationAt(0).ZAxis.Direction, last.ZAxis.Direction, 5);
+        Check.AlmostEqual(line.PlacementAt(1).Origin, first.Origin, 5);
+        Check.AlmostEqual(Axis3D.Through(line.PlacementAt(1).Frame.Origin, line.PlacementAt(1).Frame.ZDirection).Direction, Axis3D.Through(first.Frame.Origin, first.Frame.ZDirection).Direction, 5);
+        Check.AlmostEqual(line.PlacementAt(0).Origin, last.Origin, 5);
+        Check.AlmostEqual(Axis3D.Through(line.PlacementAt(0).Frame.Origin, line.PlacementAt(0).Frame.ZDirection).Direction, Axis3D.Through(last.Frame.Origin, last.Frame.ZDirection).Direction, 5);
     }
 
     [Fact]
@@ -318,7 +318,7 @@ public class Shape1DTests
             foreach (var mode in new[] { PositionMode.Parameter, PositionMode.Length })
             {
                 var value = mode == PositionMode.Parameter ? position : position * path.Length;
-                var location = path.LocationAt(value, mode, frameMode: CurveFrameMode.CorrectedFrenet);
+                Placement location = path.PlacementAt(value, mode, frameMode: CurveFrameMode.CorrectedFrenet);
                 Check.AlmostEqual(path.PositionAt(value, mode), location.Origin, 5);
             }
     }
@@ -331,18 +331,19 @@ public class Shape1DTests
 
         // Several locations along the curve
         var locations = new[] { 0.0, 0.25, 0.5, 0.75, 1.0 }
-            .Select(t => path.LocationAt(t, frameMode: CurveFrameMode.CorrectedFrenet)).ToList();
-        // All have the same orientation
-        Assert.All(locations.Skip(1), l => Assert.Equal(locations[0].XAxis.Direction, l.XAxis.Direction));
+            .Select(t => path.PlacementAt(t, frameMode: CurveFrameMode.CorrectedFrenet)).ToList();
+        // All have the same orientation, to five places: a frame read from a placement carries the quaternion's noise
+        // (1.2e-16 here), no longer rounded away at 14 places (decision 45008)
+        Assert.All(locations.Skip(1), l => Assert.True(locations[0].Frame.XDirection.IsNear(l.Frame.XDirection), $"{l.Frame.XDirection}"));
 
         // The Z axis is orthogonal to the X axis
-        foreach (var loc in locations)
-            Assert.True(Math.Abs(loc.ZAxis.Direction.Dot(loc.XAxis.Direction)) < 1e-6);
+        foreach (Placement loc in locations)
+            Assert.True(Math.Abs(Axis3D.Through(loc.Frame.Origin, loc.Frame.ZDirection).Direction.Dot(Axis3D.Through(loc.Frame.Origin, loc.Frame.XDirection).Direction)) < 1e-6);
 
         // The rotation is continuous: the x axes don't flip by more than ~90 degrees
         for (int i = 0; i < locations.Count - 1; i++)
         {
-            var angle = locations[i].XAxis.Direction.ToVector().AngleTo(locations[i + 1].XAxis.Direction.ToVector()).Degrees;
+            var angle = Axis3D.Through(locations[i].Frame.Origin, locations[i].Frame.XDirection).Direction.ToVector().AngleTo(Axis3D.Through(locations[i + 1].Frame.Origin, locations[i + 1].Frame.XDirection).Direction.ToVector()).Degrees;
             Assert.True(Math.Abs(angle) < 90);
         }
     }
@@ -350,8 +351,8 @@ public class Shape1DTests
     [Fact]
     public void Project()
     {
-        var target = Face.MakeRect(10, 10, Plane.XY.Rotated(new Vector3D(0, 45, 0)));
-        var circle = Edge.MakeCircle(1).Located(new Location(new Point3D(0, 0, 10)));
+        var target = Face.MakeRect(10, 10, Frame3D.XY.Rotated(Angle.FromDegrees((new Vector3D(0, 45, 0)).X), Angle.FromDegrees((new Vector3D(0, 45, 0)).Y), Angle.FromDegrees((new Vector3D(0, 45, 0)).Z)));
+        var circle = (Edge)Edge.MakeCircle(1).Located(Placement.At(new Point3D(0, 0, 10)));
         var ellipse = circle.Project(target, new Vector3D(0, 0, -1))[0];
         var bbox = ellipse.BoxWithWarnings();
         Check.AlmostEqual(new Point3D(-1, -1, -1), bbox.Minimum, 5);
@@ -363,8 +364,8 @@ public class Shape1DTests
     [Fact]
     public void Project2()
     {
-        var target = Solid.MakeCylinder(1, 10, new Plane(new Point3D(0, 0, -5))).Faces().WhereNot(GeometryKind.Plane)[0];
-        var square = Wire.MakeRect(1, 1, Plane.YZ).Located(new Location(new Point3D(10, 0, 0)));
+        var target = Solid.MakeCylinder(1, 10, Frame3D.At(new Point3D(0, 0, -5))).Faces().WhereNot(GeometryKind.Plane)[0];
+        var square = (Wire)Wire.MakeRect(1, 1, Frame3D.YZ).Located(Placement.At(new Point3D(10, 0, 0)));
         var projections = square.Project(target, direction: new Vector3D(-1, 0, 0), closest: false);
         Assert.Equal(2, projections.Count);
     }
@@ -372,11 +373,11 @@ public class Shape1DTests
     [Fact]
     public void IsForward()
     {
-        var plate = Solid.MakeBox(10, 10, 1, new Plane(new Point3D(-5, -5, -0.5)))
-                    - Solid.MakeCylinder(1, 1, new Plane(new Point3D(0, 0, -0.5)));
+        var plate = Solid.MakeBox(10, 10, 1, Frame3D.At(new Point3D(-5, -5, -0.5)))
+                    - Solid.MakeCylinder(1, 1, Frame3D.At(new Point3D(0, 0, -0.5)));
         var holeEdges = plate.Edges().Where(GeometryKind.Circle);
-        Assert.True(holeEdges.OrderBy(Axis.Z).Last().IsForward);
-        Assert.False(holeEdges.OrderBy(Axis.Z)[0].IsForward);
+        Assert.True(holeEdges.OrderBy(Axis3D.ZAxis).Last().IsForward);
+        Assert.False(holeEdges.OrderBy(Axis3D.ZAxis)[0].IsForward);
         var e = default(Edge);
         Assert.Throws<InvalidOperationException>(() => e.IsForward);
     }
@@ -385,7 +386,7 @@ public class Shape1DTests
     public void Offset2D()
     {
         var baseWire = Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0)], close: false);
-        var corner = baseWire.Vertices().GroupBy(Axis.Y)[0].OrderBy(Axis.X)[^1];
+        var corner = baseWire.Vertices().GroupBy(Axis3D.YAxis)[0].OrderBy(Axis3D.XAxis)[^1];
         baseWire = baseWire.Fillet2D(0.4, [corner]);
         var offsetWire = baseWire.Offset2D(0.1, side: Side.Left);
         Assert.True(offsetWire.IsClosed);
@@ -398,12 +399,12 @@ public class Shape1DTests
     [Fact]
     public void EdgesTopoParent()
     {
-        var phoneCasePlan = Face.MakeRect(80, 150) - Face.MakeRect(25, 25, new Plane(new Point3D(-20, 55, 0)));
+        var phoneCasePlan = Face.MakeRect(80, 150) - Face.MakeRect(25, 25, Frame3D.At(new Point3D(-20, 55, 0)));
         var phoneCase = Ops.Extrude(phoneCasePlan, 2).Value;
-        var windowEdges = phoneCase.Faces().OrderBy(Axis.Z)[^1].InnerWires()[0].Edges();
+        var windowEdges = phoneCase.Faces().OrderBy(Axis3D.ZAxis)[^1].InnerWires()[0].Edges();
         var phoneCaseF = Ops.Fillet(phoneCase, windowEdges, 1).Value;
         Assert.True(phoneCaseF.Volume < phoneCase.Volume);
-        var perimeter = phoneCaseF.Faces().OrderBy(Axis.Z)[^1].OuterWire().Edges();
+        var perimeter = phoneCaseF.Faces().OrderBy(Axis3D.ZAxis)[^1].OuterWire().Edges();
         var phoneCaseFF = Ops.Fillet(phoneCaseF, perimeter, 1).Value;
         Assert.True(phoneCaseFF.Volume < phoneCaseF.Volume);
     }
@@ -413,8 +414,8 @@ public class Shape1DTests
     {
         // Left and right are those of the plane the wire was made on: the inside of a left turn is on the left
         var corner = CurveObjects.Polyline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 8, 0));
-        var tilted = Plane.XY.Rotated(new Vector3D(30, 20, 0)).Offset(5);
-        foreach (var plane in new[] { Plane.XY, Plane.XZ, Plane.YZ, tilted })
+        Frame3D tilted = Frame3D.XY.Rotated(Angle.FromDegrees((new Vector3D(30, 20, 0)).X), Angle.FromDegrees((new Vector3D(30, 20, 0)).Y), Angle.FromDegrees((new Vector3D(30, 20, 0)).Z)).Offset(5);
+        foreach (Frame3D plane in new[] { Frame3D.XY, Frame3D.XZ, Frame3D.YZ, tilted })
         {
             var placed = plane * corner;
             var left = placed.Offset2D(1, side: Side.Left, closed: false);
@@ -435,7 +436,7 @@ public class Shape1DTests
         var counterClockwise = CurveObjects.Polyline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 8, 0), new Point3D(0, 8, 0), new Point3D(0, 0, 0));
         var clockwise = CurveObjects.Polyline(new Point3D(0, 0, 0), new Point3D(0, 8, 0), new Point3D(10, 8, 0), new Point3D(10, 0, 0), new Point3D(0, 0, 0));
         double inside = 2 * (9.5 + 7.5), outside = 2 * (10 + 8) + 0.5 * Math.PI;
-        foreach (var plane in new[] { Plane.XY, Plane.XZ })
+        foreach (Frame3D plane in new[] { Frame3D.XY, Frame3D.XZ })
             foreach (var (wire, left, right) in new[] { (counterClockwise, inside, outside), (clockwise, outside, inside) })
             {
                 var placed = plane * wire;
@@ -459,17 +460,17 @@ public class Shape1DTests
     public void Offset2DStraightLine()
     {
         // Issue #604: a straight line is offset in the plane it was made on
-        var onXz = Plane.XZ * Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 10, 0));
+        var onXz = Frame3D.XZ * Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 10, 0));
         var around = onXz.Offset2D(1);
         Check.AlmostEqual(2 * Math.Sqrt(200) + 2 * Math.PI, around.Length, 5);
         Check.AlmostEqual(0, around.BoxWithWarnings().Size.Y, 5);
 
-        var left = (Plane.XZ * Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0))).Offset2D(1, side: Side.Left, closed: false);
+        var left = (Frame3D.XZ * Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0))).Offset2D(1, side: Side.Left, closed: false);
         Check.AlmostEqual(new Point3D(5, 0, 1), left.PositionAt(0.5), 5);
 
         // a line with nothing to say which plane it is in takes one
         var inSpace = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 10));
-        var given = inSpace.Offset2D(1, plane: Plane.XZ);
+        var given = inSpace.Offset2D(1, frame: Frame3D.XZ);
         Check.AlmostEqual(0, given.BoxWithWarnings().Size.Y, 5);
         // without one the kernel picks the plane, as it always has
         var eitherSide = new[] { Side.Left, Side.Right }.Select(side => inSpace.Offset2D(1, side: side, closed: false)).ToList();
@@ -484,8 +485,8 @@ public class Shape1DTests
     {
         // Straight and circular lines
         var l = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(5, 0, 0));
-        var c = Edge.MakeCircle(2, Plane.XZ, Angle.FromDegrees(-90), Angle.FromDegrees(90));
-        var common = l.CommonPlane(c)!;
+        var c = Edge.MakeCircle(2, Frame3D.XZ, Angle.FromDegrees(-90), Angle.FromDegrees(90));
+        Frame3D common = l.CommonPlane(c)!.Value;
         Check.AlmostEqual(0, common.ZDirection.X, 5);
         Check.AlmostEqual(1, Math.Abs(common.ZDirection.Y), 5);   // the direction isn't known
         Check.AlmostEqual(0, common.ZDirection.Z, 5);
@@ -493,29 +494,29 @@ public class Shape1DTests
         // Co-axial straight lines
         var l1 = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 0));
         var l2 = Edge.MakeLine(new Point3D(0.25, 0.25, 0), new Point3D(0.75, 0.75, 0));
-        common = l1.CommonPlane(l2)!;
+        common = l1.CommonPlane(l2)!.Value;
         // the z_dir isn't know
         Check.AlmostEqual(0, common.XDirection.Z, 5);
 
         // Parallel lines
         l1 = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
         l2 = Edge.MakeLine(new Point3D(0, 1, 0), new Point3D(1, 1, 0));
-        common = l1.CommonPlane(l2)!;
+        common = l1.CommonPlane(l2)!.Value;
         Check.AlmostEqual(0, common.ZDirection.X, 5);
         Check.AlmostEqual(0, common.ZDirection.Y, 5);
         Check.AlmostEqual(1, Math.Abs(common.ZDirection.Z), 5);   // the direction isn't known
 
         // Many lines
         var edges = Wire.MakeRect(10, 10).Edges();
-        common = edges[0].CommonPlane(edges[1..])!;
+        common = edges[0].CommonPlane(edges[1..])!.Value;
         Check.AlmostEqual(0, common.ZDirection.X, 5);
         Check.AlmostEqual(0, common.ZDirection.Y, 5);
         Check.AlmostEqual(1, Math.Abs(common.ZDirection.Z), 5);   // the direction isn't known
 
         // Wire and Edges
-        var circle = Wire.MakeCircle(1, Plane.YZ);
-        var lines = Wire.MakeRect(2, 2, Plane.YZ).Edges();
-        common = circle.CommonPlane(lines)!;
+        var circle = Wire.MakeCircle(1, Frame3D.YZ);
+        var lines = Wire.MakeRect(2, 2, Frame3D.YZ).Edges();
+        common = circle.CommonPlane(lines)!.Value;
         Check.AlmostEqual(1, Math.Abs(common.ZDirection.X), 5);   // the direction isn't known
         Check.AlmostEqual(0, common.ZDirection.Y, 5);
         Check.AlmostEqual(0, common.ZDirection.Z, 5);
@@ -539,7 +540,7 @@ public class Shape1DTests
     public void Edges()
     {
         var box = Solid.MakeBox(1, 1, 1);
-        var topX = box.Faces().OrderBy(Axis.Z).Last().Edges().OrderBy(Axis.X).Last();
+        var topX = box.Faces().OrderBy(Axis3D.ZAxis).Last().Edges().OrderBy(Axis3D.XAxis).Last();
         Check.Same(box, box.Edges().Origin!);
         Check.Is<Edge>(topX);
         Check.AlmostEqual(new Point3D(1, 0.5, 1), topX.Center(), 5);
@@ -551,10 +552,10 @@ public class Shape1DTests
         // An extracted shape records the whole route it was selected by, so an edge knows the face it was picked off
         // as well as the solid
         var box = Solid.MakeBox(1, 1, 1);
-        var face = box.Faces().OrderBy(Axis.X).Last();
-        var edges = face.Edges().OrderBy(Axis.Y);
+        var face = box.Faces().OrderBy(Axis3D.XAxis).Last();
+        var edges = face.Edges().OrderBy(Axis3D.YAxis);
         Check.Same(face, edges.Origin!);
-        Check.Same(box, box.Faces().OrderBy(Axis.X).Origin!);
+        Check.Same(box, box.Faces().OrderBy(Axis3D.XAxis).Origin!);
         Check.Same(edges[0], edges[0..1].SingleEdge());
 
         Check.Same(edges[0], edges[0].Vertices().Origin!);
@@ -587,10 +588,10 @@ public class Shape1DTests
     public void Split()
     {
         // nothing to split leaves nothing on either side
-        Assert.Empty(default(Edge).Split(Plane.XZ.Offset(0.5)));
-        var (top, bottom) = default(Edge).SplitBoth(Plane.XZ.Offset(0.5));
+        Assert.Empty(default(Edge).Split(Frame3D.XZ.Offset(0.5)));
+        var (top, bottom) = default(Edge).SplitBoth(Frame3D.XZ.Offset(0.5));
         Assert.True(top.Count == 0 && bottom.Count == 0);
-        Assert.Empty(default(Edge).Split(Plane.XZ.Offset(0.5), Keep.All));
+        Assert.Empty(default(Edge).Split(Frame3D.XZ.Offset(0.5), Keep.All));
         var e = Assert.Throws<ArgumentException>(() => Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Split(default(Face)));
         Assert.Contains("empty tool", e.Message);
     }

@@ -43,7 +43,7 @@ public class AngleUnitTests
             }
         }
 
-        Assert.DoesNotContain(typeof(Axis).Assembly.GetTypes().SelectMany(t => t.GetMethods()), m => m.Name.Contains("InDegrees", StringComparison.Ordinal));
+        Assert.DoesNotContain(typeof(Axis3D).Assembly.GetTypes().SelectMany(t => t.GetMethods()), m => m.Name.Contains("InDegrees", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -57,5 +57,5 @@ public class AngleUnitTests
 
     [Fact]
     public void An_axis_angle_is_an_angle()
-        => Assert.Equal(90, Axis.X.AngleTo(Axis.Y).Degrees, 9);
+        => Assert.Equal(90, Axis3D.XAxis.AngleTo(Axis3D.YAxis).Degrees, 9);
 }

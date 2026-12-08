@@ -15,7 +15,7 @@ public class BooleanClosedTests
 {
     private static (Part Cylinder, Part Tool) Inputs(double radius, double offset) =>
         (new Cylinder(radius, 2 * radius),
-         new Location(new Point3D(offset, 0, radius)) * (new Rotation(Axis.X, 90) * new Cylinder(radius, 4 * radius)));
+         Placement.At(new Point3D(offset, 0, radius)) * (Placement.Rotation(Axis3D.XAxis, Angle.FromDegrees(90)) * new Cylinder(radius, 4 * radius)));
 
     // The gaps the faces' boundaries have in their parameters inside a vertex's tolerance
     private static int Gaps(Shape shape)

@@ -122,7 +122,7 @@ public class DeterminismTests
             e.GeomType == GeometryKind.Line && Math.Abs(e.StartPoint().Z - 10) < 1e-9 && Math.Abs(e.EndPoint().Z - 10) < 1e-9
             && Math.Abs(Math.Min(e.StartPoint().X, e.EndPoint().X) - x0) < 1e-9 && Math.Abs(Math.Max(e.StartPoint().X, e.EndPoint().X) - x1) < 1e-9
             && Math.Abs(Math.Min(e.StartPoint().Y, e.EndPoint().Y) - y0) < 1e-9 && Math.Abs(Math.Max(e.StartPoint().Y, e.EndPoint().Y) - y1) < 1e-9);
-        return Profile(new ConstrainedSketch(Plane.XY.Offset(10))
+        return Profile(new ConstrainedSketch(Frame3D.XY.Offset(10))
             .Project("back", Side(0, 30, 40, 30)).Project("right", Side(40, 0, 40, 30))
             .Project("hole", plate.Edges().Single(e => e.GeomType == GeometryKind.Circle && Math.Abs(e.ArcCenter!.Value.Z) < 1e-9)));
     }
@@ -167,7 +167,7 @@ public class DeterminismTests
         var back = (SketchLine)projected.Entity("back");
         var right = (SketchLine)projected.Entity("right");
         var hole = (SketchCircle)projected.Entity("hole");
-        var rebuilt = Profile(new ConstrainedSketch(projected.Plane)
+        var rebuilt = Profile(new ConstrainedSketch(projected.Frame)
             .Line("back", back.Start, back.End).Reference("back")
             .Line("right", right.Start, right.End).Reference("right")
             .Circle("hole", hole.Center, hole.Radius).Reference("hole"));

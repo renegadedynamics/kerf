@@ -21,10 +21,10 @@ public static partial class WireExtensions
                 throw new InvalidOperationException("Can't fillet an empty wire");
             // The messages name a corner by where it is: a shape's own text ("VERTEX REVERSED") is OCCT's, and says nothing
             // a user can find in the model
-            var plane = self.CommonPlane()
+            Frame3D plane = self.CommonPlane()
                         ?? throw new ArgumentException("The wire doesn't lie in a plane, and a 2D fillet rounds corners only within one.");
 
-            // Fillet on Plane.XY
+            // Fillet on Frame3D.XY
             var filleted = plane.ToLocalCoordinates(self);
             var record = ModelHistory.FromRelocation(self, filleted);
             foreach (var vertex in vertices)
@@ -34,7 +34,7 @@ public static partial class WireExtensions
                 if ((current.Point - local.Point).Magnitude > Constants.Tolerance)
                     throw new ArgumentException($"There is no vertex of the wire at {Formatting.Point(vertex.Point)}, so there's no corner there to fillet.");
                 var beforeCorner = filleted;
-                filleted = WireFillet.FilletCorner(filleted, current, radius, vertex.Point, plane.FromLocalCoordinates);
+                filleted = WireFillet.FilletCorner(filleted, current, radius, vertex.Point, p => plane.FromLocalCoordinates(p));
                 if (!filleted.IsSameAndOriented(beforeCorner))
                     record = record.Merge(filleted.History);
             }
@@ -45,8 +45,8 @@ public static partial class WireExtensions
 
             // Back to the original location rather than the plane's
             var ownLocation = self.Placement;
-            var geometryAdjust = new Location(ownLocation).Inverted() * globalized.Location;
-            var trsf = geometryAdjust.ToPlacement().Transform;
+            Placement geometryAdjust = ownLocation.Inverted() * globalized.Placement;
+            var trsf = geometryAdjust.Transform;
             var identity = new Placement();
             var baseWire = globalized.Located(identity);
             record = record.Merge(ModelHistory.FromRelocation(globalized, baseWire));

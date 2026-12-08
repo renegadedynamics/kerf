@@ -1222,7 +1222,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
 
     /// <summary>The class name, label and location, for debugging.</summary>
     public override string ToString() =>
-        $"{GetType().Name}" + (Label.Length > 0 ? $", label({Label})" : "") + (this.IsEmpty ? "()" : $" at {this.Location}");
+        $"{GetType().Name}" + (Label.Length > 0 ? $", label({Label})" : "") + (this.IsEmpty ? "()" : $" at {this.Placement}");
 }
 
 /// <summary>A compound of 1D shapes: edges and wires. The curve objects (<see cref="Line"/>, <see cref="Polyline"/>…) hold one edge or wire.</summary>
@@ -1262,7 +1262,7 @@ public partial class Curve : ModelShape, IShape1D
     public Vector3D TangentAt(double position) => Shape.TryAs(out Edge edge) && !Shape.IsDefault ? edge.TangentAt(position) : AsWire().TangentAt(position);
 
     /// <summary>The location at a parameter along the curve, which must be continuous.</summary>
-    public Location LocationAt(double position) => Shape.TryAs(out Edge edge) && !Shape.IsDefault ? edge.LocationAt(position) : AsWire().LocationAt(position);
+    public Placement PlacementAt(double position) => Shape.TryAs(out Edge edge) && !Shape.IsDefault ? edge.PlacementAt(position) : AsWire().PlacementAt(position);
 }
 
 /// <summary>A compound of 2D shapes: faces.</summary>
@@ -1383,7 +1383,7 @@ public class Assembly : ModelShape
     {
         if (Children.Count == 0)
             return Shape.ChildShapes();
-        var location = this.Location;
+        Placement location = this.Placement;
         return [.. Children.Select(c => ((Shape)c).Moved(location))];
     }
 
@@ -1391,20 +1391,20 @@ public class Assembly : ModelShape
     internal List<(ModelShape Part, Shape Placed)> Parts()
     {
         var parts = new List<(ModelShape, Shape)>();
-        void Walk(ModelShape node, Location global)
+        void Walk(ModelShape node, Placement global)
         {
             if (node is Assembly { Children.Count: > 0 } assembly)
                 foreach (var child in assembly.Children)
                     VisitChild(child, global);
         }
-        void VisitChild(ModelShape child, Location parentGlobal)
+        void VisitChild(ModelShape child, Placement parentGlobal)
         {
-            var global = parentGlobal * child.Location;
+            Placement global = parentGlobal * child.Placement;
             if (child is not Assembly { Children.Count: > 0 })
-                parts.Add((child, child.Shape.Located(global.Wrapped)));
+                parts.Add((child, child.Shape.Located(global)));
             Walk(child, global);
         }
-        Walk(this, this.IsEmpty ? new Location() : this.Location);
+        Walk(this, this.IsEmpty ? Placement.Identity : this.Placement);
         return parts;
     }
 

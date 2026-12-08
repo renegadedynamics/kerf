@@ -146,10 +146,10 @@ public class TriangleMeshWritersTests
         Assert.Equal(box.Volume, read.Value.Volume, 1e-6); // converted to millimetres
 
         // Kept as it is moved; gone from what an operation that changes its geometry makes
-        Assert.Equal(read.Value.FileUnits, read.Value.Moved(new Location(new Point3D(5, 0, 0))).FileUnits);
+        Assert.Equal(read.Value.FileUnits, read.Value.Moved(Placement.At(new Point3D(5, 0, 0))).FileUnits);
         Assert.Empty(new Box(1, 1, 1).FileUnits);
         // A mirror builds a mirrored copy of the geometry, so its lengths are said to be no file's, as a scale's
-        Assert.Empty(read.Value.Mirrored(Plane.YZ).FileUnits);
+        Assert.Empty(read.Value.Mirrored(Frame3D.YZ).FileUnits);
         Assert.Empty(read.Value.Scaled(2).FileUnits);
 
         // In millimetres, the unit is named too

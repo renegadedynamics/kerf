@@ -32,8 +32,8 @@ public static partial class ShellExtensions
         }
 
         /// <summary>The location on the face of the shell nearest <paramref name="surfacePoint"/>.</summary>
-        public Location LocationAt(Point3D surfacePoint, Vector3D? xDirection = null) =>
-            self.Faces().OrderBy(f => f.DistanceTo(surfacePoint)).First().LocationAt(surfacePoint, xDirection);
+        public Placement PlacementAt(Point3D surfacePoint, Vector3D? xDirection = null) =>
+            self.Faces().OrderBy(f => f.DistanceTo(surfacePoint)).First().PlacementAt(surfacePoint, xDirection);
 
         // ---- Sheet metal ----
 
@@ -82,7 +82,7 @@ public static partial class ShellExtensions
                 foreach (var face in remaining)
                 {
                     var matching = planes.Where(c => face.GeomType == GeometryKind.Plane && c.GeomType == GeometryKind.Plane
-                                                     && face.IsCoplanar(new Plane(c))).ToList();
+                                                     && face.IsCoplanar(Frame3D.Of(c))).ToList();
                     used.UnionWith(matching);
                     if (matching.Count == 0)
                     {
@@ -117,10 +117,10 @@ public static partial class ShellExtensions
         public static Shell MakeLoft(IEnumerable<Shape> shapes, bool ruled = false) => (Shell)TopoUtil.MakeLoft(shapes, false, ruled);
 
         /// <summary>A 1D profile revolved through <paramref name="angle"/> about an axis.</summary>
-        public static Shell Revolve(Shape profile, Angle angle, Axis axis)
+        public static Shell Revolve(Shape profile, Angle angle, Axis3D axis)
         {
             var wire = Wire.Make(profile.Edges());
-            var ax1 = axis.ToAxis3D();
+            var ax1 = axis;
             // On a copy of the profile, as build123d revolves (BRepPrimAPI_MakeRevol with copy)
             var revolved = Failures.Get(wire.Revolve(ax1, angle, copyProfile: true), () => "revolve");
             return (Shell)revolved.Shape;
@@ -298,7 +298,7 @@ internal static class TwoD
                 {
                     var second = merged[j];
                     if (second.GeomType != GeometryKind.Plane || !(movable[i] || movable[j])
-                        || !first.IsCoplanar(new Plane(second)) || first.DistanceTo(second) > Constants.Tolerance)
+                        || !first.IsCoplanar(Frame3D.Of(second)) || first.DistanceTo(second) > Constants.Tolerance)
                         continue;
                     if (first.Fuse(second).TryAs(out Face fused))
                     {

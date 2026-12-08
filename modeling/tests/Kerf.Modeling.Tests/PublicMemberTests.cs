@@ -18,7 +18,7 @@ public class PublicMemberTests
     [Fact]
     public void Solids_keep_their_parameters()
     {
-        var cone = new Cone(3, 1, 4, Angle.FromDegrees(360), new Rotation(0, 0, 0), new Alignment(Align.Center, Align.Center, Align.Minimum));
+        var cone = new Cone(3, 1, 4, Angle.FromDegrees(360), Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(0)), new Alignment(Align.Center, Align.Center, Align.Minimum));
         Assert.Equal((3.0, 1.0, 4.0, 360.0), (cone.BottomRadius, cone.TopRadius, cone.Height, cone.SweepAngle.Degrees));
         Assert.Equal(new Alignment(Align.Center, Align.Center, Align.Minimum), cone.Align);
         Assert.Equal(Math.PI * 4 / 3 * (9 + 3 + 1), cone.Volume, 6);
@@ -36,14 +36,14 @@ public class PublicMemberTests
                      (torus.MajorRadius, torus.MinorRadius, torus.MinorStartAngle.Degrees, torus.MinorEndAngle.Degrees, torus.MajorAngle.Degrees));
         Assert.Equal(Align.Center, torus.Align[0]);
 
-        var wedge = new Wedge(10, 10, 10, 2, 2, 8, 8, new Rotation(), MinAlign);
+        var wedge = new Wedge(10, 10, 10, 2, 2, 8, 8, Placement.Rotation(), MinAlign);
         Assert.Equal((10.0, 10.0, 10.0, 2.0, 2.0, 8.0, 8.0),
                      (wedge.XSize, wedge.YSize, wedge.ZSize, wedge.XMin, wedge.ZMin, wedge.XMax, wedge.ZMax));
         Assert.Equal(MinAlign, wedge.Align);
         Assert.True(wedge.Volume > 0);
 
         Point3D[] corners = [new(0, 0, 0), new(1, 0, 0), new(0, 1, 0), new(0, 0, 1)];
-        Assert.Equal(1.0 / 6, new ConvexPolyhedron(corners, new Rotation(), MinAlign).Volume, 6);
+        Assert.Equal(1.0 / 6, new ConvexPolyhedron(corners, Placement.Rotation(), MinAlign).Volume, 6);
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public class PublicMemberTests
         Assert.Equal(2, along.Height);
         Assert.Equal(4, ((Edge)along.Curve).Length, 6);
 
-        Edge arc = Edge.MakeCircle(5, Plane.XY, Angle.FromDegrees(0), Angle.FromDegrees(90));
+        Edge arc = Edge.MakeCircle(5, Frame3D.XY, Angle.FromDegrees(0), Angle.FromDegrees(90));
         var onArc = new SlotCurve(arc, 2);
         Assert.Equal(Math.PI * 5 / 2, ((Edge)onArc.Curve).Length, 6);
 
@@ -132,23 +132,23 @@ public class PublicMemberTests
     [Fact]
     public void Locations_list_and_keep_their_parameters()
     {
-        var grid = new GridLocations(2, 3, 2, 2);
+        var grid = new GridPlacements(2, 3, 2, 2);
         Assert.Equal((2.0, 3.0, 2, 2), (grid.XSpacing, grid.YSpacing, grid.XCount, grid.YCount));
         Assert.Equal(Align.Center, grid.Align[0]);
         Check.Near(new Point3D(1, 1.5, 0), grid.Maximum);
         Assert.Equal(4, grid.Count);
-        Assert.Equal(4, grid.Locations.Count);
-        Assert.Equal(grid.Locations[0], grid[0]);
+        Assert.Equal(4, grid.Placements.Count);
+        Assert.Equal(grid.Placements[0], grid[0]);
 
-        var hex = new HexLocations(2, 2, 2, false, new Alignment(Align.Center, Align.Center, Align.Center));
+        var hex = new HexPlacements(2, 2, 2, false, new Alignment(Align.Center, Align.Center, Align.Center));
         Assert.Equal((2, 2, false), (hex.XCount, hex.YCount, hex.IsRadiusToCorners));
         Assert.Equal(2, hex.Radius);
         Assert.Equal(2, hex.Apothem, 9);
         Assert.Equal(4 / Math.Cos(Math.PI / 6), hex.Diagonal, 9);
         Assert.Equal(Align.Center, hex.Align[0]);
 
-        Check.Near(new Vector3D(0, 1, 0), new Location().YAxis.Direction);
-        Assert.Equal(new Rotation(10, 20, 30).Orientation, new Rotation(new Rotation(10, 20, 30)).Orientation);
+        Check.Near(new Vector3D(0, 1, 0), Axis3D.Through(Placement.Identity.Frame.Origin, Placement.Identity.Frame.YDirection).Direction);
+        Assert.Equal(Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30)).Orientation, Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30)).Orientation);
     }
 
     [Fact]
@@ -161,12 +161,12 @@ public class PublicMemberTests
         Assert.True(Color.Rgb(0.1, 0.2, 0.3) != Color.Rgb(0.3, 0.2, 0.1));
         Assert.Equal(Color.Rgb(0.1, 0.2, 0.3).GetHashCode(), Color.Rgb(0.1, 0.2, 0.3).GetHashCode());
 
-        Assert.True(Axis.X != Axis.Y);
-        Assert.True(Plane.XY == new Plane(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
-        Assert.True(Plane.XY != Plane.XZ);
-        Assert.True(Plane.XY.Equals((object)Plane.XY));
-        Assert.Equal(Plane.XY.Origin.Z, Plane.XY.ToCoordinateSystem().Origin.Z, 9);
-        Assert.Equal(5, Plane.XY.LocationBetween(Plane.XY.Offset(5)).Origin.ToVector().Magnitude, 9);
+        Assert.True(Axis3D.XAxis != Axis3D.YAxis);
+        Assert.True(Frame3D.XY == Frame3D.At(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
+        Assert.True(Frame3D.XY != Frame3D.XZ);
+        Assert.True(Frame3D.XY.Equals((object)Frame3D.XY));
+        Assert.Equal(Frame3D.XY.Origin.Z, new CoordinateSystem(Frame3D.XY).Origin.Z, 9);
+        Assert.Equal(5, Frame3D.XY.PlacementTo(Frame3D.XY.Offset(5)).Origin.ToVector().Magnitude, 9);
 
         var (x, y, z) = Vertex.Make(1, 2, 3);
         Assert.Equal((1.0, 2.0, 3.0), (x, y, z));
@@ -180,9 +180,9 @@ public class PublicMemberTests
         BoundingBox box = new Box(2, 2, 2).Bounds();
         Assert.Equal(1, box.Maximum.X, 9);
 
-        var selector = new Selector(ShapeKind.Face, [new Selector.ParallelTo(Axis.X)]);
-        Assert.True(selector.Equals((object)new Selector(ShapeKind.Face, [new Selector.ParallelTo(Axis.X)])));
-        Assert.False(selector.Equals((object)new Selector(ShapeKind.Edge, [new Selector.ParallelTo(Axis.X)])));
+        var selector = new Selector(ShapeKind.Face, [new Selector.ParallelTo(Axis3D.XAxis)]);
+        Assert.True(selector.Equals((object)new Selector(ShapeKind.Face, [new Selector.ParallelTo(Axis3D.XAxis)])));
+        Assert.False(selector.Equals((object)new Selector(ShapeKind.Edge, [new Selector.ParallelTo(Axis3D.XAxis)])));
 
         var faces = new Box(1, 1, 1).Faces();
         Assert.Equal(faces.GetHashCode(), faces.GetHashCode());
@@ -196,8 +196,8 @@ public class PublicMemberTests
     {
         var curve = new Curve([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0))]);
         var cutter = new Box(2, 2, 2);
-        Assert.Equal(2, Len(curve.Intersect([cutter.Moved(new Location(new Point3D(5, 0, 0)))]).Value), 6);
-        Assert.Equal(8, Len(curve.Subtract([cutter.Moved(new Location(new Point3D(5, 0, 0)))]).Value), 6);
+        Assert.Equal(2, Len(curve.Intersect([cutter.Moved(Placement.At(new Point3D(5, 0, 0)))]).Value), 6);
+        Assert.Equal(8, Len(curve.Subtract([cutter.Moved(Placement.At(new Point3D(5, 0, 0)))]).Value), 6);
         Assert.Equal(1, Len(curve & cutter), 6);
         Assert.Equal(9, Len(curve - cutter), 6);
         Assert.Equal(9, Len(curve - new Shape[] { cutter }), 6);
@@ -208,7 +208,7 @@ public class PublicMemberTests
     {
         var box = new Box(2, 2, 2);
         Part part = box;
-        Assert.Equal(4, part.Intersect([new Box(2, 2, 1).Moved(new Location(new Point3D(0, 0, 0)))]).Value.Volume, 6);
+        Assert.Equal(4, part.Intersect([new Box(2, 2, 1).Moved(Placement.At(new Point3D(0, 0, 0)))]).Value.Volume, 6);
         Assert.Equal(4, (part & new Shape[] { new Box(2, 2, 1) }).Volume, 6);
         Assert.Equal(4, ((Shape)part & new Shape[] { new Box(2, 2, 1) }).Volume, 6);
 
@@ -224,27 +224,27 @@ public class PublicMemberTests
         var box = new Box(2, 2, 2);
         Face square = new Rectangle(2, 2).Faces()[0];
 
-        var target = new Box(10, 10, 1).Moved(new Location(new Point3D(0, 0, 5)));
+        var target = new Box(10, 10, 1).Moved(Placement.At(new Point3D(0, 0, 5)));
         Assert.Equal(4 * 4.5, Extrude([square], Until.Next, target).Value.Volume, 3);
 
         var curve = new Curve([Edge.MakeLine(new Point3D(1, 0, 0), new Point3D(3, 0, 0))]);
-        Assert.Equal(-3, Mirror(curve, Plane.YZ).Bounds().Minimum.X, 6);
-        Assert.Equal(2, Len(Split(curve, Plane.XZ.Offset(10), Keep.Bottom).Value), 6);
+        Assert.Equal(-3, Mirror(curve, Frame3D.YZ).Bounds().Minimum.X, 6);
+        Assert.Equal(2, Len(Split(curve, Frame3D.XZ.Offset(10), Keep.Bottom).Value), 6);
         Assert.True(Offset(curve, 1, new ModelOffsetOptions { Closed = false }).IsSuccess);
 
         Face cutter = new Rectangle(20, 20).Faces()[0];
         Assert.Equal(4, Split((Shape)box, cutter, Keep.Top).Value.Volume, 6);
         Assert.Equal(2, Len(Split(new Curve([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 2))]), cutter, Keep.Top).Value), 6);
-        Sketch vertical = new Rotation(90, 0, 0) * (Sketch)new Rectangle(2, 2);
-        Assert.Equal(2, Split(vertical, Plane.XY, Keep.Top).Value.Area, 6);
+        Sketch vertical = Placement.Rotation(Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0)) * (Sketch)new Rectangle(2, 2);
+        Assert.Equal(2, Split(vertical, Frame3D.XY, Keep.Top).Value.Area, 6);
         Assert.Equal(2, Split(vertical, cutter, Keep.Top).Value.Area, 6);
 
         Edge path = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 4));
         Assert.Equal(4 * 4, Sweep((Shape)new Rectangle(2, 2), path, new ModelSweepOptions { IsFrenet = true }).Value.Volume, 3);
         Assert.Equal(2 * 4, Sweep(new Curve([Edge.MakeLine(new Point3D(-1, 0, 0), new Point3D(1, 0, 0))]), path).Value.Area, 3);
 
-        Check.Near(new Point3D(1, 1, 0), ProjectPoints([Vertex.Make(1, 1, 5)], Plane.XY)[0]);
-        Plane projected = ProjectWorkplane(Vertex.Make(0, 0, 0), Vertex.Make(1, 0, 0), new Vector3D(0, 0, 1), 5);
+        Check.Near(new Point3D(1, 1, 0), ProjectPoints([Vertex.Make(1, 1, 5)], Frame3D.XY)[0]);
+        Frame3D projected = ProjectWorkplane(Vertex.Make(0, 0, 0), Vertex.Make(1, 0, 0), new Vector3D(0, 0, 1), 5);
         Assert.Equal(5, projected.Origin.Z, 6);
         Assert.True(MakeHull(Edge.MakeCircle(2)).Value.Area > 12);
 
@@ -266,24 +266,24 @@ public class PublicMemberTests
         var box = new Box(2, 2, 2);
         Check.Near(new Point3D(0, 0, 0), box.Center(CenterOf.BoundingBox)!.Value);
 
-        var neighbour = box.Moved(new Location(new Point3D(2, 0, 0)));
+        var neighbour = box.Moved(Placement.At(new Point3D(2, 0, 0)));
         Assert.NotEmpty(box.Touch(neighbour));
         // a shape that isn't a compound
         Face side = box.Faces()[0];
         Assert.Equal(side.Center(), side.Center(CenterOf.Mass)!.Value);
-        Assert.Empty(side.Touch(side.Moved(new Location(new Point3D(100, 0, 0)))));
+        Assert.Empty(side.Touch(side.Moved(Placement.At(new Point3D(100, 0, 0)))));
         // what the base class answers: no choice of centre, nothing touched
         var vertex = Vertex.Make(1, 2, 3);
         Assert.Equal(vertex.Center(), vertex.Center(CenterOf.Mass));   // a vertex's centre is its point, whichever is asked
         Assert.Empty(vertex.Touch(box));
 
 
-        Assert.Equal(new Box(1, 1, 1).Volume, Enumerable.Single(new[] { Plane.XY } * new Box(1, 1, 1)).Volume, 6);
+        Assert.Equal(new Box(1, 1, 1).Volume, Enumerable.Single(new[] { Frame3D.XY } * new Box(1, 1, 1)).Volume, 6);
         Assert.True(new Box(1, 1, 1).WithForConstruction().ForConstruction);
 
         var edges = box.Edges();
-        Assert.Equal(4, edges.NotParallelTo(Plane.XY).Count);
-        Assert.True(box.Faces().OrderByDescending(Axis.Z)[0].Center().Z > 0);
+        Assert.Equal(4, edges.NotParallelTo(Frame3D.XY).Count);
+        Assert.True(box.Faces().OrderByDescending(Axis3D.ZAxis)[0].Center().Z > 0);
 
         var sheet = Shell.MakeSheet([new Rectangle(4, 4).Faces()[0]], [new Rectangle(4, 4).Faces()[0]]);
         Assert.Equal(16, sheet.Area, 6);
@@ -340,9 +340,9 @@ public class PublicMemberTests
         Check.Near(new Point3D(0, 2, 0), arc.Center);
         Assert.True((arc.End - new Point3D(2, 2, 0)).Magnitude < 1e-6);
 
-        Edge circle = Edge.MakeCircle(1, new Plane(new Point3D(3, 0, 0)));
-        var lines = new ConstrainedLines(new Tangent(circle, Tangency.Any), Axis.X, Angle.FromDegrees(45), null);
+        Edge circle = Edge.MakeCircle(1, Frame3D.At(new Point3D(3, 0, 0)));
+        var lines = new ConstrainedLines(new Tangent(circle, Tangency.Any), Axis3D.XAxis, Angle.FromDegrees(45), null);
         Assert.NotEmpty(lines.Edges());
-        Assert.Equal(Axis.X, new Tangent(Axis.X, Tangency.Any).Axis);
+        Assert.Equal(Axis3D.XAxis, new Tangent(Axis3D.XAxis, Tangency.Any).Axis);
     }
 }

@@ -5,32 +5,32 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// The base of the part objects (<see cref="Box"/>, <see cref="Cylinder"/>, …): a part made from a solid, aligned and then
-/// rotated.
+/// placed.
 /// </summary>
 public abstract class BasePartObject : Part
 {
-    /// <summary>A part object from a solid (or part), aligned by its bounding box and then rotated.</summary>
+    /// <summary>A part object from a solid (or part), aligned by its bounding box and then placed.</summary>
     /// <param name="part">The solid to make the object of.</param>
-    /// <param name="rotation">Angles to rotate it about X, Y and Z.</param>
+    /// <param name="placement">Where to put the object once aligned: a rigid placement, which may turn and move it; null for
+    /// none. The object's own shape is moved by it, so it is the object's <c>Placement</c>, and <c>new Box(…, placement: p)</c>
+    /// is <c>p * new Box(…)</c> (decision 45006).</param>
     /// <param name="align">How to align the solid's bounding box with the origin; null for no alignment.</param>
-    protected BasePartObject(Shape part, Rotation? rotation = null, Alignment? align = null)
-        : base(Prepare(part, rotation, align))
+    protected BasePartObject(Shape part, Placement? placement = null, Alignment? align = null)
+        : base(Prepare(part, placement, align))
     {
-        Rotation = rotation ?? new Rotation();
         MadeFromNothing();
     }
 
-    private static Shape Prepare(Shape part, Rotation? rotation, Alignment? align)
+    private static Shape Prepare(Shape part, Placement? placement, Alignment? align)
     {
         if (align is { } a)
-            part = part.Moved(new Location(part.BoxWithWarnings().AlignmentOffset(a)));
-        var rotated = rotation is not null && rotation != new Rotation() ? part.Moved(rotation) : part;
+            part = part.Moved(Placement.Translation(part.BoxWithWarnings().AlignmentOffset(a)));
         // Don't add extra layers of compound
-        return rotated.TryAs<Compound>(out _) ? rotated : TopoUtil.MakeCompound([rotated]);
+        Shape made = part.TryAs<Compound>(out _) ? part : TopoUtil.MakeCompound([part]);
+        // After the alignment, the object's own shape is moved, so its placement is the one given, datum and all: the
+        // object is that placement times the object made without it. The identity (no datum) moves nothing
+        return placement is { IsIdentity: false } p ? made.Moved(p) : made;
     }
-
-    /// <summary>The rotation applied to the object.</summary>
-    public Rotation Rotation { get; }
 
     /// <summary>A centred alignment on all three axes, the default of most part objects.</summary>
     internal static readonly Alignment Centered = new Alignment(Align.Center, Align.Center, Align.Center);
@@ -40,8 +40,8 @@ public abstract class BasePartObject : Part
 public class Box : BasePartObject
 {
     /// <summary>A box; <paramref name="align"/> defaults to centred.</summary>
-    public Box(double length, double width, double height, Rotation? rotation = null, Alignment? align = null)
-        : base(Failures.Building(() => "box", () => Solid.MakeBox(length, width, height)), rotation, align ?? Centered)
+    public Box(double length, double width, double height, Placement? placement = null, Alignment? align = null)
+        : base(Failures.Building(() => "box", () => Solid.MakeBox(length, width, height)), placement, align ?? Centered)
     {
         (Length, Width, Height) = (length, width, height);
     }
@@ -61,9 +61,9 @@ public class Cone : BasePartObject
 {
     /// <summary>A cone; <paramref name="sweepAngle"/> is its angular size.</summary>
     /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
-    public Cone(double bottomRadius, double topRadius, double height, Angle? sweepAngle = null, Rotation? rotation = null,
+    public Cone(double bottomRadius, double topRadius, double height, Angle? sweepAngle = null, Placement? placement = null,
                 Alignment? align = null)
-        : base(Failures.Building(() => "cone", () => Solid.MakeCone(bottomRadius, topRadius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), rotation, align ?? Centered)
+        : base(Failures.Building(() => "cone", () => Solid.MakeCone(bottomRadius, topRadius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), placement, align ?? Centered)
     {
         (BottomRadius, TopRadius, Height, SweepAngle, Align) = (bottomRadius, topRadius, height, sweepAngle ?? Angle.FromDegrees(360), align ?? Centered);
     }
@@ -89,8 +89,8 @@ public class Cylinder : BasePartObject
 {
     /// <summary>A cylinder; <paramref name="sweepAngle"/> is its angular size.</summary>
     /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
-    public Cylinder(double radius, double height, Angle? sweepAngle = null, Rotation? rotation = null, Alignment? align = null)
-        : base(Failures.Building(() => "cylinder", () => Solid.MakeCylinder(radius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), rotation, align ?? Centered)
+    public Cylinder(double radius, double height, Angle? sweepAngle = null, Placement? placement = null, Alignment? align = null)
+        : base(Failures.Building(() => "cylinder", () => Solid.MakeCylinder(radius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), placement, align ?? Centered)
     {
         (Radius, Height, SweepAngle, Align) = (radius, height, sweepAngle ?? Angle.FromDegrees(360), align ?? Centered);
     }
@@ -113,9 +113,9 @@ public class Sphere : BasePartObject
 {
     /// <summary>A sphere from latitude <paramref name="minLatitude"/> to <paramref name="maxLatitude"/>, revolved through <paramref name="sweepAngle"/>.</summary>
     /// <remarks>Left null, <paramref name="minLatitude"/> -90° (−π/2 radians), <paramref name="maxLatitude"/> 90° (π/2 radians), <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
-    public Sphere(double radius, Angle? minLatitude = null, Angle? maxLatitude = null, Angle? sweepAngle = null, Rotation? rotation = null,
+    public Sphere(double radius, Angle? minLatitude = null, Angle? maxLatitude = null, Angle? sweepAngle = null, Placement? placement = null,
                   Alignment? align = null)
-        : base(Failures.Building(() => "sphere", () => Solid.MakeSphere(radius, minLatitude: Angle.FromDegrees((minLatitude?.Degrees ?? -90)), maxLatitude: Angle.FromDegrees((maxLatitude?.Degrees ?? 90)), sweepAngle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), rotation,
+        : base(Failures.Building(() => "sphere", () => Solid.MakeSphere(radius, minLatitude: Angle.FromDegrees((minLatitude?.Degrees ?? -90)), maxLatitude: Angle.FromDegrees((maxLatitude?.Degrees ?? 90)), sweepAngle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), placement,
                align ?? Centered)
     {
         (Radius, MinLatitude, MaxLatitude, SweepAngle, Align) = (radius, minLatitude ?? Angle.FromDegrees(-90), maxLatitude ?? Angle.FromDegrees(90), sweepAngle ?? Angle.FromDegrees(360), align ?? Centered);
@@ -143,10 +143,10 @@ public class Torus : BasePartObject
     /// <summary>A torus whose minor arc runs from <paramref name="minorStartAngle"/> to <paramref name="minorEndAngle"/>, revolved through <paramref name="majorAngle"/>.</summary>
     /// <remarks>Left null, <paramref name="minorEndAngle"/> 360° (2π radians), <paramref name="majorAngle"/> 360° (2π radians).</remarks>
     public Torus(double majorRadius, double minorRadius, Angle minorStartAngle = default, Angle? minorEndAngle = null, Angle? majorAngle = null,
-                 Rotation? rotation = null, Alignment? align = null)
+                 Placement? placement = null, Alignment? align = null)
         : base(Failures.Building(() => "torus", () => Solid.MakeTorus(majorRadius, minorRadius, startAngle: minorStartAngle, endAngle: Angle.FromDegrees((minorEndAngle?.Degrees ?? 360)),
                                                                    majorAngle: Angle.FromDegrees((majorAngle?.Degrees ?? 360)))),
-               rotation, align ?? Centered)
+               placement, align ?? Centered)
     {
         (MajorRadius, MinorRadius, MinorStartAngle, MinorEndAngle, MajorAngle, Align) =
             (majorRadius, minorRadius, minorStartAngle, minorEndAngle ?? Angle.FromDegrees(360), majorAngle ?? Angle.FromDegrees(360), align ?? Centered);
@@ -179,9 +179,9 @@ public class Wedge : BasePartObject
 {
     /// <summary>A wedge; centred by default.</summary>
     /// <exception cref="ArgumentException">A size isn't positive.</exception>
-    public Wedge(double xSize, double ySize, double zSize, double minimumX, double minimumZ, double maximumX, double maximumZ, Rotation? rotation = null,
+    public Wedge(double xSize, double ySize, double zSize, double minimumX, double minimumZ, double maximumX, double maximumZ, Placement? placement = null,
                  Alignment? align = null)
-        : base(Make(xSize, ySize, zSize, minimumX, minimumZ, maximumX, maximumZ), rotation, align ?? Centered)
+        : base(Make(xSize, ySize, zSize, minimumX, minimumZ, maximumX, maximumZ), placement, align ?? Centered)
     {
         (XSize, YSize, ZSize, XMin, ZMin, XMax, ZMax, Align) = (xSize, ySize, zSize, minimumX, minimumZ, maximumX, maximumZ, align ?? Centered);
     }
@@ -225,8 +225,8 @@ public class ConvexPolyhedron : BasePartObject
     /// on one line or in one plane, to within <see cref="Constants.Tolerance"/>), or a coordinate isn't finite. The message
     /// says which. <see cref="Operations.MakeConvexPolyhedron"/> gives the same as a result.
     /// </exception>
-    public ConvexPolyhedron(IEnumerable<Point3D> points, Rotation? rotation = null, Alignment? align = null)
-        : base(Make(points ?? throw new ArgumentNullException(nameof(points))), rotation, align ?? Kerf.Modeling.Align.None)
+    public ConvexPolyhedron(IEnumerable<Point3D> points, Placement? placement = null, Alignment? align = null)
+        : base(Make(points ?? throw new ArgumentNullException(nameof(points))), placement, align ?? Kerf.Modeling.Align.None)
     {
     }
 
@@ -282,8 +282,8 @@ public class CounterBoreHole : BaseHole
     }
 
     private static Shape Make(double radius, double counterBoreRadius, double counterBoreDepth, double depth) =>
-        Solid.MakeCylinder(radius, depth, new Plane(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1)))
-            .Fuse(Solid.MakeCylinder(counterBoreRadius, counterBoreDepth + depth, new Plane(new Point3D(0, 0, -counterBoreDepth))));
+        Solid.MakeCylinder(radius, depth, Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1)))
+            .Fuse(Solid.MakeCylinder(counterBoreRadius, counterBoreDepth + depth, Frame3D.At(new Point3D(0, 0, -counterBoreDepth))));
 
 #pragma warning disable CS1591 // The constructor's parameters
     public double Radius { get; }
@@ -310,7 +310,7 @@ public class CounterSinkHole : BaseHole
     private static Shape Make(double radius, double counterSinkRadius, double depth, double angle)
     {
         var coneHeight = counterSinkRadius / Math.Tan(angle / 2.0 * Constants.DegToRad);
-        var down = new Plane(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1));
+        Frame3D down = Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1));
         return Solid.MakeCylinder(radius, depth, down)
             .Fuse(Solid.MakeCone(counterSinkRadius, 0.0, coneHeight, down), Solid.MakeCylinder(counterSinkRadius, depth));
     }
@@ -331,7 +331,7 @@ public class Hole : BaseHole
     /// curved face it starts on). For one right through a part, use <see cref="Operations.CutHole"/> with no depth.
     /// </summary>
     public Hole(double radius, double depth)
-        : base(Failures.Building(() => "hole", () => Solid.MakeCylinder(radius, 2 * depth, new Plane(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1)))),
+        : base(Failures.Building(() => "hole", () => Solid.MakeCylinder(radius, 2 * depth, Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1)))),
                Centered)
     {
         (Radius, HoleDepth) = (radius, 2 * depth);

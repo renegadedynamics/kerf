@@ -213,7 +213,7 @@ public sealed class TextTests : IDisposable
     public void Text_embossed_and_engraved()
     {
         var plate = new Box(60, 20, 4);
-        var label = new Text("KERF", 8, fontPath: Liberation).Moved(new Location(new Point3D(0, 0, 2)));
+        var label = new Text("KERF", 8, fontPath: Liberation).Moved(Placement.At(new Point3D(0, 0, 2)));
         double area = label.Faces().Sum(f => f.Area);
         Part embossed = plate + Extrude(label, 1).Value;
         Part engraved = plate - Extrude(label, -1).Value;

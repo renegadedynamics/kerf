@@ -16,21 +16,24 @@ public class FrameMergePinTests
     public void Rounded_equality_is_kept_by_its_own_name()
     {
         // Five decimal places: equal within 1e-9, unequal by 1e-3
-        Assert.True(new Translation(1, 2, 3) == new Translation(1, 2, 3 + 1e-9));
-        Assert.False(new Translation(1, 2, 3) == new Translation(1, 2, 3.001));
-        Assert.True(new Rotation(10, 20, 30) == new Rotation(10, 20, 30 + 1e-9));
-        Assert.True(Plane.XY == new Plane(new Point3D(0, 0, 1e-9)));
-        Assert.True(Axis.Z == new Axis(new Point3D(0, 0, 0), new Vector3D(1e-9, 0, 1)));
+        Assert.True(Placement.Translation(1, 2, 3).IsNear(Placement.Translation(1, 2, 3 + 1e-9)));
+        Assert.False(Placement.Translation(1, 2, 3).IsNear(Placement.Translation(1, 2, 3.001)));
+        Assert.True(Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30)).IsNear(Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30 + 1e-9))));
+        Assert.True(Frame3D.XY.IsNear(Frame3D.At(new Point3D(0, 0, 1e-9))));
+        Assert.True(Axis3D.ZAxis.IsNear(Axis3D.Through(new Point3D(0, 0, 0), new Vector3D(1e-9, 0, 1))));
+        // The kernel's own equality is exact
+        Assert.False(Placement.Translation(1, 2, 3) == Placement.Translation(1, 2, 3 + 1e-9));
+        Assert.False(Frame3D.XY == Frame3D.At(new Point3D(0, 0, 1e-9)));
     }
 
     [Fact]
     public void Shapes_moved_by_one_placement_are_the_same()
     {
         var box = new Box(10, 20, 30);
-        var shared = new Translation(1, 2, 3) * new Rotation(10, 20, 30);
+        Placement shared = Placement.Translation(1, 2, 3) * Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30));
         var a = shared * box;
         var b = shared * box;
-        var c = (new Translation(1, 2, 3) * new Rotation(10, 20, 30)) * box;
+        var c = (Placement.Translation(1, 2, 3) * Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30))) * box;
         Assert.True(a.IsSame(b));
         Assert.True(a.Faces()[2].IsSame(b.Faces()[2]));
         Assert.True(box.Located(shared).IsSame(a));
@@ -42,18 +45,18 @@ public class FrameMergePinTests
     [Fact]
     public void An_unnamed_sequence_is_intrinsic_XYZ()
     {
-        var unnamed = new Rotation(10, 20, 30);
-        var named = new Rotation(10, 20, 30, Intrinsic.XYZ);
-        Assert.Equal(named.ToTransform3D(), unnamed.ToTransform3D());
-        Assert.NotEqual(new Rotation(10, 20, 30, Intrinsic.ZXZ).ToTransform3D(), unnamed.ToTransform3D());
+        Placement unnamed = Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30));
+        Placement named = Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30), EulerSequence.IntrinsicXYZ);
+        Assert.Equal(named.Transform, unnamed.Transform);
+        Assert.NotEqual(Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30), EulerSequence.IntrinsicZXZ).Transform, unnamed.Transform);
     }
 
     [Fact]
     public void A_part_object_is_aligned_then_turned()
     {
         var align = new Alignment(Align.Minimum, Align.Center, Align.Maximum);
-        var turned = new Box(4, 5, 6, new Rotation(30, 45, 60), align);
-        var then = new Rotation(30, 45, 60) * new Box(4, 5, 6, align: align);
+        var turned = new Box(4, 5, 6, Placement.Rotation(Angle.FromDegrees(30), Angle.FromDegrees(45), Angle.FromDegrees(60)), align);
+        var then = Placement.Rotation(Angle.FromDegrees(30), Angle.FromDegrees(45), Angle.FromDegrees(60)) * new Box(4, 5, 6, align: align);
         Assert.Equal(then.Volume, turned.Volume, 9);
         var expected = then.Vertices().Select(v => v.Point).OrderBy(p => p.X).ThenBy(p => p.Y).ToArray();
         var actual = turned.Vertices().Select(v => v.Point).OrderBy(p => p.X).ThenBy(p => p.Y).ToArray();
@@ -67,10 +70,10 @@ public class FrameMergePinTests
     [Fact]
     public void A_frame_from_a_turned_face_is_near_the_turned_frame()
     {
-        var turn = new Rotation(10, 20, 30);
-        var top = (turn * new Box(10, 20, 30)).Faces().GroupBy(Axis.Z).Last()[0];
-        var frame = new Plane(top);
-        var expected = new Plane(turn * new Location(new Point3D(0, 0, 15)));
+        Placement turn = Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30));
+        var top = (turn * new Box(10, 20, 30)).Faces().GroupBy(Axis3D.ZAxis).Last()[0];
+        Frame3D frame = Frame3D.Of(top);
+        Frame3D expected = (turn * Placement.At(new Point3D(0, 0, 15))).Frame;
         Assert.True(frame.ZDirection.IsNear(expected.ZDirection));
         Assert.True(frame.Origin.IsNear(expected.Origin));
     }

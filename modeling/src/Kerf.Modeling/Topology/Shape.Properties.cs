@@ -70,12 +70,12 @@ public static partial class ShapeExtensions
 
         /// <summary>The shape's Location.</summary>
         /// <exception cref="InvalidOperationException">The shape is empty.</exception>
-        public Location Location
+        public Placement Placement
         {
             get
             {
                 self.NeedsGeometry("location");
-                return new Location(self.AsShape().Placement);
+                return self.AsShape().Placement;
             }
         }
 
@@ -85,17 +85,7 @@ public static partial class ShapeExtensions
             get
             {
                 self.NeedsGeometry("position");
-                return self.Location.Origin;
-            }
-        }
-
-        /// <summary>The orientation part of the shape's Location, as rotations in degrees.</summary>
-        public Vector3D OrientationAngles
-        {
-            get
-            {
-                self.NeedsGeometry("orientation");
-                return self.Location.Orientation;
+                return self.Placement.Origin;
             }
         }
 
@@ -143,10 +133,10 @@ public static partial class ShapeExtensions
         }
 
         /// <summary>The radius of gyration of the shape about an axis.</summary>
-        public double RadiusOfGyration(Axis axis)
+        public double RadiusOfGyration(Axis3D axis)
         {
             self.NeedsGeometry("radius of gyration");
-            var ax1 = axis.ToAxis3D();
+            var ax1 = axis;
             return TopoUtil.MassProperties(self.AsShape(), Dimension.Volume).RadiusOfGyration(ax1);
         }
 
@@ -256,11 +246,11 @@ public static partial class ShapeExtensions
         }
 
         /// <summary>The faces of this shape an axis passes through, nearest the axis's position first.</summary>
-        public ShapeList<Face> FacesIntersectedByAxis(Axis axis, double tolerance = 1e-4)
+        public ShapeList<Face> FacesIntersectedByAxis(Axis3D axis, double tolerance = 1e-4)
         {
             if (self.IsEmpty)
                 return [];
-            var ax1 = axis.ToAxis3D();
+            var ax1 = axis;
             var line = new Line3D(ax1);
             var origin = axis.Origin;
             var found = new List<(Face Face, double Distance)>();

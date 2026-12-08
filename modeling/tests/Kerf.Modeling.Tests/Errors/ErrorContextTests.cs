@@ -104,7 +104,7 @@ public class ErrorContextTests
         {
             "extrude" => () => Solid.Extrude(Face.MakeRect(1, 1), new Vector3D(0, 0, 0)),
             "loft" => () => Solid.MakeLoft([Wire.MakeRect(1, 1), Wire.MakeRect(1, 1)]),
-            "revolve" => () => Solid.Revolve(Face.MakeRect(1, 1).Moved(new Location(new Point3D(5.0, 0.0, 0.0))), Angle.FromDegrees(0), Axis.Y),
+            "revolve" => () => Solid.Revolve(((Face)Face.MakeRect(1, 1).Moved(Placement.At(new Point3D(5.0, 0.0, 0.0)))), Angle.FromDegrees(0), Axis3D.YAxis),
             _ => () => Solid.Sweep(Wire.MakeCircle(1), Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 1e-9))),
         };
         var failed = Failures.Try(make);

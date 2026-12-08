@@ -12,7 +12,7 @@ public class AssemblyTests
 {
     static Assembly CreateTestAssembly()
     {
-        var box = Solid.MakeBox(1, 1, 1).WithOrientation(new Vector3D(45, 45, 0)).WithLabel("box");
+        var box = Solid.MakeBox(1, 1, 1).WithEulerAngles(Angle.FromDegrees(45), Angle.FromDegrees(45), Angle.FromDegrees(0)).WithLabel("box");
         var sphere = Solid.MakeSphere(1).WithLabel("sphere").WithPosition(new Point3D(1, 2, 3));
         return new Assembly([box, sphere], label: "assembly");
     }
@@ -37,9 +37,9 @@ public class AssemblyTests
         var assembly = CreateTestAssembly();
         string[] expected =
         [
-            "assembly   Assembly at 0x7fced0fd1b50, Location((0, 0, 0), (0, 0, 0))",
-            "├── box    Part     at 0x7fced102d3a0, Location((0, 0, 0), (45, 45, 0))",
-            "└── sphere Part     at 0x7fced0fd1f10, Location((1, 2, 3), (0, 0, 0))",
+            "assembly   Assembly at 0x7fced0fd1b50, Placement((0, 0, 0), (0, 0, 0))",
+            "├── box    Part     at 0x7fced102d3a0, Placement((0, 0, 0), (45, 45, 0))",
+            "└── sphere Part     at 0x7fced0fd1f10, Placement((1, 2, 3), (0, 0, 0))",
         ];
         AssertTopoEqual(assembly.ShowTopology(ShapeKind.Solid), expected);
     }
@@ -97,7 +97,7 @@ public class AssemblyTests
     {
         var (overlap, _, _) = CreateTestAssembly().FindIntersectingChildren();
         Assert.False(overlap);
-        var box = Solid.MakeBox(1, 1, 1).WithOrientation(new Vector3D(45, 45, 0)).WithLabel("box");
+        var box = Solid.MakeBox(1, 1, 1).WithEulerAngles(Angle.FromDegrees(45), Angle.FromDegrees(45), Angle.FromDegrees(0)).WithLabel("box");
         var sphere = Solid.MakeSphere(1).WithLabel("sphere").WithPosition(new Point3D(0, 0, 0));
         var assembly = new Assembly([box, sphere], label: "assembly");
         (overlap, _, _) = assembly.FindIntersectingChildren();

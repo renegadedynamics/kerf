@@ -204,7 +204,7 @@ public class ChamferLimitTests
     public void A_blind_holes_rims_and_a_bosss_mix_convex_with_concave()
     {
         // The blind hole's top rim is convex and its floor concave; at 3 they share its 6 mm wall
-        Part blind = new Box(30, 30, 10) - new Location(new Vector3D(0, 0, 2)) * new Cylinder(4, 6);
+        Part blind = new Box(30, 30, 10) - Placement.Translation(new Vector3D(0, 0, 2)) * new Cylinder(4, 6);
         Edge[] rims = [.. blind.Edges().Where(e => e.GeomType == GeometryKind.Circle)];
         double holed = 9000 - 96 * Math.PI;
         Assert.Equal(holed - 2 * Math.PI * 4.5 * 5 + 2 * Math.PI * 4.5 * 3, Chamfer(blind, rims, 3).Value.Volume, 1e-6);

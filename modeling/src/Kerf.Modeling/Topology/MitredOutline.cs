@@ -87,7 +87,7 @@ internal sealed class MitredOutline
             if (!s.IsArc)
                 edges.Add(Edge.MakeLine(start, finish));
             else if (Math.Abs(Math.Abs(s.Sweep) - 2 * Math.PI) < 1e-9)
-                edges.Add(Edge.MakeCircle(s.Radius, new Plane(new Point3D(s.Cx, s.Cy, 0), zDirection: new Vector3D(0, 0, Math.Sign(s.Sweep)))));
+                edges.Add(Edge.MakeCircle(s.Radius, Frame3D.At(new Point3D(s.Cx, s.Cy, 0), zDirection: new Vector3D(0, 0, Math.Sign(s.Sweep)))));
             else
             {
                 var middle = Math.Atan2(s.Y0 - s.Cy, s.X0 - s.Cx) + s.Sweep / 2;

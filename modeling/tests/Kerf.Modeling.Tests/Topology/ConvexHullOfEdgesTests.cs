@@ -19,7 +19,7 @@ public class ConvexHullOfEdgesTests
         double r1 = 10, r2 = 7, d = 20, a = Math.PI / 2 - Math.Asin((r1 - r2) / d);
         double trapezoid = (r1 * Math.Sin(a) + r2 * Math.Sin(a)) * (d + r2 * Math.Cos(a) - r1 * Math.Cos(a));
         double segments = r1 * r1 / 2 * (2 * Math.PI - 2 * a - Math.Sin(2 * Math.PI - 2 * a)) + r2 * r2 / 2 * (2 * a - Math.Sin(2 * a));
-        Edge[] edges = [Edge.MakeCircle(r1, new Plane(new Point3D(-10, 0, 0))), Edge.MakeCircle(r2, new Plane(new Point3D(10, 0, 0)))];
+        Edge[] edges = [Edge.MakeCircle(r1, Frame3D.At(new Point3D(-10, 0, 0))), Edge.MakeCircle(r2, Frame3D.At(new Point3D(10, 0, 0)))];
         Assert.Equal(trapezoid + segments, Area(edges), 1e-9);
     }
 
@@ -96,7 +96,7 @@ public class ConvexHullOfEdgesTests
                 var p = i > 0 && random.Next(2) == 0 ? edges[^1].PositionAt(1) : R();
                 edges.Add(random.Next(4) switch
                 {
-                    0 => Edge.MakeCircle(1 + random.NextDouble() * 20, new Plane(p)),
+                    0 => Edge.MakeCircle(1 + random.NextDouble() * 20, Frame3D.At(p)),
                     1 => Edge.MakeThreePointArc(p, R(), R()),
                     2 => Edge.MakeLine(p, R()),
                     _ => Edge.MakeSpline([p, R(), R(), R()]),

@@ -29,8 +29,8 @@ public class ShellTests
     public void ShellInitTolerance()
     {
         // the lid sits 1e-5 above the box's sides: too far for the default tolerance, within reach of a larger one
-        var sorted = Solid.MakeBox(1, 1, 1).Faces().OrderBy(Axis.Z);
-        Face[] faces = [.. sorted.Take(sorted.Count - 1), sorted.Last().Moved(new Translation(0, 0, 1e-5))];
+        var sorted = Solid.MakeBox(1, 1, 1).Faces().OrderBy(Axis3D.ZAxis);
+        Face[] faces = [.. sorted.Take(sorted.Count - 1), ((Face)sorted.Last().Moved(Placement.Translation(0, 0, 1e-5)))];
         Assert.Throws<ArgumentException>(() => Shell.Make(faces));
         Assert.Throws<ArgumentException>(() => Shell.Make(faces, tolerance: 1e-6));
         var sewn = Shell.Make(faces, tolerance: 1e-4);
@@ -64,7 +64,7 @@ public class ShellTests
     [Fact]
     public void Constructor()
     {
-        var xSection = new Rotation(90) * Edge.MakeSpline([new Point3D(0, -5, 0), new Point3D(-3, -2, 0), new Point3D(-2, 0, 0), new Point3D(-3, 2, 0), new Point3D(0, 5, 0)]);
+        var xSection = Placement.Rotation(Angle.FromDegrees(90)) * Edge.MakeSpline([new Point3D(0, -5, 0), new Point3D(-3, -2, 0), new Point3D(-2, 0, 0), new Point3D(-3, 2, 0), new Point3D(0, 5, 0)]);
         var surface = Shell.Sweep(xSection, Wire.MakeCircle(5));
         var singleFace = Shell.Make(surface.SingleFace());
         Assert.True(singleFace.IsValid);
@@ -85,11 +85,11 @@ public class ShellTests
         var sectionC2 = Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0.1, 0, 0)), Edge.MakeLine(new Point3D(0.1, 0, 0), new Point3D(0.2, 0.1, 0))]);
         var sectionW = sectionC2;
 
-        var sweepEW = Shell.Sweep((pathW.LocationAt(0)) * sectionE, pathW);
-        var sweepWE = Shell.Sweep((pathE.LocationAt(0)) * sectionW, pathE);
-        var sweepWW = Shell.Sweep((pathW.LocationAt(0)) * sectionW, pathW);
-        var sweepC2C1 = Shell.Sweep((pathC1.LocationAt(0)) * sectionC2, pathC1);
-        var sweepC2C2 = Shell.Sweep((pathC2.LocationAt(0)) * sectionC2, pathC2);
+        var sweepEW = Shell.Sweep((pathW.PlacementAt(0)) * sectionE, pathW);
+        var sweepWE = Shell.Sweep((pathE.PlacementAt(0)) * sectionW, pathE);
+        var sweepWW = Shell.Sweep((pathW.PlacementAt(0)) * sectionW, pathW);
+        var sweepC2C1 = Shell.Sweep((pathC1.PlacementAt(0)) * sectionC2, pathC1);
+        var sweepC2C2 = Shell.Sweep((pathC2.PlacementAt(0)) * sectionC2, pathC2);
 
         Assert.Equal(2, sweepEW.Faces().Count);
         Assert.Equal(2, sweepWE.Faces().Count);
@@ -102,7 +102,7 @@ public class ShellTests
     public void MakeLoft()
     {
         const double r = 3, h = 2;
-        var loft = Shell.MakeLoft([Wire.MakeCircle(r, new Plane(new Point3D(0, 0, h))), Wire.MakeCircle(r)]);
+        var loft = Shell.MakeLoft([Wire.MakeCircle(r, Frame3D.At(new Point3D(0, 0, h))), Wire.MakeCircle(r)]);
         Assert.Equal(0, loft.Volume);   // A shell has no volume
         var cylinderArea = 2 * Math.PI * r * h;
         Check.AlmostEqual(cylinderArea, loft.Area);
@@ -125,10 +125,10 @@ public class ShellTests
     public void LocationAt()
     {
         var shell = Solid.MakeCylinder(1, 2).SingleShell();
-        var topCenter = shell.LocationAt(new Point3D(0, 0, 2));
+        Placement topCenter = shell.PlacementAt(new Point3D(0, 0, 2));
         Check.AlmostEqual(new Point3D(0, 0, 2), topCenter.Origin, 5);
-        Check.AlmostEqual(new Vector3D(0, 0, 1), topCenter.ZAxis.Direction, 5);
-        Check.AlmostEqual(new Vector3D(1, 0, 0), topCenter.XAxis.Direction, 5);
+        Check.AlmostEqual(new Vector3D(0, 0, 1), Axis3D.Through(topCenter.Frame.Origin, topCenter.Frame.ZDirection).Direction, 5);
+        Check.AlmostEqual(new Vector3D(1, 0, 0), Axis3D.Through(topCenter.Frame.Origin, topCenter.Frame.XDirection).Direction, 5);
     }
 
     [Fact]
@@ -165,7 +165,7 @@ public class ShellAddTests
 
     /// <summary>A Rectangle(20, 10) standing on the base's x=10 edge, as a Sketch.</summary>
     static Sketch SketchWall() =>
-        new Plane(new Point3D(10, 0, 5), xDirection: new Vector3D(0, 1, 0), zDirection: new Vector3D(1, 0, 0)) * new Sketch([Face.MakeRect(20, 10)]);
+        Frame3D.At(new Point3D(10, 0, 5), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)) * new Sketch([Face.MakeRect(20, 10)]);
 
     /// <summary>The result is one connected Shell with the expected faces.</summary>
     static void AssertSewn(Shape result, int faceCount)
@@ -216,7 +216,7 @@ public class ShellAddTests
     {
         // clean() removes the seam between coplanar faces, as BuildSheet does
         var left = Face.MakeRect(10, 10);
-        var right = new Translation(10, 0, 0) * Face.MakeRect(10, 10);
+        var right = Placement.Translation(10, 0, 0) * Face.MakeRect(10, 10);
         AssertSewn(Shell.Make([left]) + right, 1);
     }
 
@@ -225,7 +225,7 @@ public class ShellAddTests
     {
         // Silently returning a Compound would make the result type depend on the geometry, so an unsewable operand is
         // an error
-        var far = new Translation(80, 0, 0) * Face.MakeRect(5, 5);
+        var far = Placement.Translation(80, 0, 0) * Face.MakeRect(5, 5);
         Assert.Throws<ArgumentException>(() => Shell.Make([_base]) + far);
         Assert.Throws<ArgumentException>(() => _base + Shell.Make([far]));
     }
@@ -267,7 +267,7 @@ public class ShellAddTests
     {
         // Sketch algebra keeps fusing: no Shell operand means no sewing
         var left = Face.MakeRect(10, 10);
-        var overlapping = new Translation(3, 0, 0) * Face.MakeRect(10, 10);
+        var overlapping = Placement.Translation(3, 0, 0) * Face.MakeRect(10, 10);
         Check.Is<Face>(left + overlapping);
         Assert.IsNotType<Shell>(_base + _wall);
     }

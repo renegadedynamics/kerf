@@ -19,8 +19,8 @@ Console.WriteLine($"flat hull: {flatHull.IsSuccess} {flatHull.Error}");
 
 // Chamfer limits and tight corners, as in the guide
 Part block = new Box(40, 30, 30);
-Part body = Fillet(block, block.Edges().ParallelTo(Axis.Z), 1.7).Value;
-var end = body.Edges().GroupBy(Axis.Z).Last();
+Part body = Fillet(block, block.Edges().ParallelTo(Axis3D.ZAxis), 1.7).Value;
+var end = body.Edges().GroupBy(Axis3D.ZAxis).Last();
 Result<Part> refused = Chamfer(body, end, 3);
 Console.WriteLine($"refused: {refused.IsSuccess} {refused.Error}");
 Result<Part> past = Chamfer(body, end, 3, options: new ChamferOptions { TightCorners = TightCorners.Collapse });

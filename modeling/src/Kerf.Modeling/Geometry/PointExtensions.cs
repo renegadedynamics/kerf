@@ -33,16 +33,16 @@ public static class PointExtensions
         public Vector3D ToVector() => new(point.X, point.Y, point.Z);
 
         /// <summary>The unsigned distance to a plane.</summary>
-        public double DistanceTo(Plane plane) => plane.Pln.DistanceTo(point);
+        public double DistanceTo(Frame3D frame) => frame.Plane3D.DistanceTo(point);
 
         /// <summary>The distance from a plane, positive on the side its Z direction points to.</summary>
-        public double SignedDistanceTo(Plane plane) => (point - plane.Origin).Dot(plane.ZDirection);
+        public double SignedDistanceTo(Frame3D frame) => (point - frame.Origin).Dot(frame.ZDirection);
 
         /// <summary>The projection of this point onto a plane.</summary>
-        public Point3D ProjectToPlane(Plane plane)
+        public Point3D ProjectToPlane(Frame3D frame)
         {
-            Vector3D normal = plane.ZDirection;
-            return point - normal * ((point - plane.Origin).Dot(normal) / Math.Pow(normal.Magnitude, 2));
+            Vector3D normal = frame.ZDirection;
+            return point - normal * ((point - frame.Origin).Dot(normal) / Math.Pow(normal.Magnitude, 2));
         }
 
         /// <summary>This point transformed by a matrix: rotated, scaled, sheared and translated as it prescribes.</summary>
@@ -57,13 +57,13 @@ public static class PointExtensions
         public Point3D? Intersect(Point3D other) => point.IsNear(other) ? other : null;
 
         /// <summary>This point if it lies on the axis, else null.</summary>
-        public Point3D? Intersect(Axis axis) => axis.Intersect(point);
+        public Point3D? Intersect(Axis3D axis) => axis.Intersect(point);
 
         /// <summary>This point if it lies in the plane, else null.</summary>
-        public Point3D? Intersect(Plane plane) => plane.Intersect(point);
+        public Point3D? Intersect(Frame3D frame) => frame.Intersect(point);
 
         /// <summary>This point if it is the location's position, else null.</summary>
-        public Point3D? Intersect(Location location) => location.Intersect(point);
+        public Point3D? Intersect(Placement placement) => placement.Intersect(point);
 
         /// <summary>Where a shape meets this point (the shape's <c>Intersect</c>), empty if nowhere.</summary>
         public ShapeList<Shape> Intersect(Shape shape) => shape.Intersect(point);

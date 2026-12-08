@@ -1809,3 +1809,87 @@ retype	Kerf.Sketching.ConstrainedSketch.Angle(degrees)	Angle	ANG: (degrees) take
 retype	Kerf.Sketching.ConstrainedSketch.Rotated(degrees)	Angle	ANG: (degrees) takes an Angle; was a double of degrees
 retype	Kerf.Sketching.ConstrainedSketch.SweepAngle(degrees)	Angle	ANG: (degrees) takes an Angle; was a double of degrees
 retype	Kerf.Sketching.SketchArc.SweepAngle	Angle	ANG: is an Angle; was a double of degrees
+merge-type	Kerf.Modeling.Location	Kerf.Topology.Placement	[N4,V1] R2
+merge-type	Kerf.Modeling.Translation	Kerf.Topology.Placement	[N4,V1] R2
+merge-type	Kerf.Modeling.Rotation	Kerf.Topology.Placement	[N4,V1] R2
+merge-type	Kerf.Modeling.Plane	Kerf.Geometry.Frame3D	[N4,V1] R2
+merge-type	Kerf.Modeling.Axis	Kerf.Geometry.Axis3D	[N4,V1] R2
+merge-type	Kerf.Modeling.RotationOrder	Kerf.Geometry.EulerSequence	[N4,V1] R2
+merge-type	Kerf.Modeling.Intrinsic	Kerf.Geometry.EulerSequence	[N4,V1] R2
+merge-type	Kerf.Modeling.Extrinsic	Kerf.Geometry.EulerSequence	[N4,V1] R2
+enum-member	Kerf.Geometry.EulerSequence.EulerAngles	(remove)	[N4] R2
+enum-member	Kerf.Geometry.EulerSequence.YawPitchRoll	(remove)	[N4] R2
+member	Kerf.Geometry.Frame3D.World	(remove)	[N4: one name per frame; ruling 8] R2
+member	Kerf.Geometry.Frame3D.Top	(remove)	[N4: one name per frame; ruling 8] R2
+member	Kerf.Geometry.Frame3D.Front	(remove)	[N4: one name per frame; ruling 8] R2
+member	Kerf.Geometry.Frame3D.Right	(remove)	[N4: one name per frame; ruling 8] R2
+remove	Kerf.Modeling.ShapeExtensions.OrientationAngles	shape.Placement.ToEulerAngles(sequence)	[N4,V9] R2
+remove	Kerf.Modeling.ShapeOperations.WithLocation	Located	[N4: the same job] R2
+remove	Kerf.Modeling.ModelShapeOperations.WithLocation	Located	[N4: the same job] R2
+member	Kerf.Modeling.ShapeOperations.WithOrientation	WithEulerAngles	[N3: takes three Angles and a sequence] R2
+member	Kerf.Modeling.ModelShapeOperations.WithOrientation	WithEulerAngles	[N3: takes three Angles and a sequence] R2
+remove	Kerf.Modeling.ShapeOperations.Transformed	Kerf.Construction.ShapeTransforms.Transformed(in Transform3D)	[N4: Euler degrees in a Vector3D] R2
+remove	Kerf.Modeling.ModelShapeOperations.Transformed	Kerf.Construction.ShapeTransforms.Transformed(in Transform3D) on .Shape	[N4] R2
+remove	Kerf.Modeling.BasePartObject.Rotation	the object's Placement	[ruling 10: the object's own shape is moved by its placement] R2
+type	Kerf.Modeling.LocationList	Kerf.Modeling.PlacementList	[V1, ruling 9] R2
+merge-type	Kerf.Modeling.Locations	Kerf.Modeling.PlacementList	[V1,N4, ruling 9: its constructor is PlacementList's] R2
+type	Kerf.Modeling.GridLocations	Kerf.Modeling.GridPlacements	[V1, ruling 9] R2
+type	Kerf.Modeling.PolarLocations	Kerf.Modeling.PolarPlacements	[V1, ruling 9] R2
+type	Kerf.Modeling.HexLocations	Kerf.Modeling.HexPlacements	[V1, ruling 9] R2
+member	Kerf.Modeling.LocationList.Locations	Placements	[V1, ruling 9] R2
+member	Kerf.Modeling.LocationList.LocalLocations	LocalPlacements	[V1, ruling 9] R2
+member	Kerf.Modeling.FaceExtensions.LocationAt	PlacementAt	[V1, ruling 9] R2
+member	Kerf.Modeling.ShellExtensions.LocationAt	PlacementAt	[V1, ruling 9] R2
+member	Kerf.Modeling.Shape1DExtensions.LocationAt	PlacementAt	[V1, ruling 9] R2
+member	Kerf.Modeling.Curve.LocationAt	PlacementAt	[V1, ruling 9] R2
+member	Kerf.Modeling.FaceExtensions.CenterLocation	CenterPlacement	[V1, ruling 9] R2
+member	Kerf.Modeling.Shape1DExtensions.Locations	Placements	[V1, ruling 9] R2
+member	Kerf.Modeling.Shape1DExtensions.DistributeLocations	DistributePlacements	[V1, ruling 9] R2
+member	Kerf.Modeling.MeshNode.Location	Placement	[V1, ruling 9] R2
+member	Kerf.Modeling.OrientedBoxExtensions.Location	Placement	[V1, ruling 9] R2
+member	Kerf.Modeling.OrientedBoxExtensions.Plane	Frame	[V1: a Frame3D] R2
+member	Kerf.Modeling.ShapeExtensions.Location	Placement	[V1, ruling 9: the kernel shape's own Placement, for the modelling layer's objects] R2
+member	Kerf.Sketching.ConstrainedSketch.Plane	Frame	[V1: a Frame3D] R2
+member	Kerf.Sketching.SketchSolution.Plane	Frame	[V1: a Frame3D] R2
+member	Kerf.Modeling.Selector.ParallelToPlane.Plane	Frame	[V1: a Frame3D] R2
+member	Kerf.Modeling.Selector.NotParallelToPlane.Plane	Frame	[V1: a Frame3D] R2
+parameter	Kerf.Modeling.ShapeOperations.Located(location)	placement	[N8] R2
+parameter	Kerf.Modeling.ShapeOperations.Moved(location)	placement	[N8] R2
+parameter	Kerf.Modeling.ShapeOperations.Moved(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.ModelShapeOperations.Located(location)	placement	[N8] R2
+parameter	Kerf.Modeling.ModelShapeOperations.Moved(location)	placement	[N8] R2
+parameter	Kerf.Modeling.ModelShapeOperations.Moved(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.LocationList.LocationList(locations)	placements	[N8] R2
+parameter	Kerf.Modeling.Operations.MakeRegions(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.PointExtensions.ProjectToPlane(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.PointExtensions.DistanceTo(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.PointExtensions.SignedDistanceTo(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.PointExtensions.Intersect(location)	placement	[N8] R2
+parameter	Kerf.Modeling.PointExtensions.Intersect(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.Shape1DExtensions.PerpendicularLine(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.Shape1DExtensions.Offset2D(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.Shape1DExtensions.TangentAngleAt(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.ShapeSelection.ParallelTo(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.ShapeSelection.NotParallelTo(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.ShapeExtensions.ShapeOf(location)	placement	[N8] R2
+parameter	Kerf.Modeling.ShapeExtensions.ShapeOf(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.FaceExtensions.IsCoplanar(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.Selector.ParallelToPlane.ParallelToPlane(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.Selector.NotParallelToPlane.NotParallelToPlane(plane)	frame	[N8] R2
+parameter	Kerf.Sketching.ConstrainedSketch.ConstrainedSketch(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.BasePartObject.BasePartObject(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Box.Box(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Operations.MakeBox(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Cone.Cone(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Operations.MakeCone(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.ConvexPolyhedron.ConvexPolyhedron(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Operations.MakeConvexPolyhedron(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Cylinder.Cylinder(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Operations.MakeCylinder(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Sphere.Sphere(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Operations.MakeSphere(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Torus.Torus(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Operations.MakeTorus(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Wedge.Wedge(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Operations.MakeWedge(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.AxisExtensions.IsSkew(tolerance)	angularTolerance, linearTolerance	[V4: one number was degrees and a distance; split (coordinator)] R2

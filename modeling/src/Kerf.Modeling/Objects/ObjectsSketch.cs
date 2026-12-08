@@ -22,8 +22,8 @@ public abstract class BaseSketchObject : Sketch
         var bounds = obj.BoxWithWarnings();
         RefuseNoArea(obj, bounds);
         if (align is { } a)
-            obj = obj.Moved(new Location(bounds.AlignmentOffset(TwoAxes(a))));
-        return rotation != 0 ? obj.Moved(new Rotation(0, 0, rotation)).Faces() : obj.Faces();
+            obj = obj.Moved(Placement.Translation(bounds.AlignmentOffset(TwoAxes(a))));
+        return rotation != 0 ? obj.Moved(Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(rotation))).Faces() : obj.Faces();
     }
 
     // The width under which the box's faces are measured: a hundred times the confusion tolerance, as the kernel's
@@ -74,7 +74,7 @@ public class Circle : BaseSketchObject
     }
 
     private static Face Make(double radius, double arcSize) =>
-        arcSize == 360.0 ? Face.Make(Wire.MakeCircle(radius)) : Face.Revolve(Edge.MakeLine(new Point3D(radius, 0, 0), new Point3D(0, 0, 0)), Angle.FromDegrees(arcSize), Axis.Z);
+        arcSize == 360.0 ? Face.Make(Wire.MakeCircle(radius)) : Face.Revolve(Edge.MakeLine(new Point3D(radius, 0, 0), new Point3D(0, 0, 0)), Angle.FromDegrees(arcSize), Axis3D.ZAxis);
 
     /// <summary>The radius.</summary>
     public double Radius { get; }
@@ -409,8 +409,8 @@ public class Superellipse : BaseSketchObject
             points.Add(new Point3D(0.0, height / 2, 0));
             topRight = Edge.MakeSpline(points);
         }
-        var topLeft = topRight.Mirrored(Plane.YZ).Reversed();
-        return Face.Make(Wire.Make([topRight, topLeft, topLeft.Mirrored(Plane.XZ).Reversed(), topRight.Mirrored(Plane.XZ).Reversed()]));
+        var topLeft = topRight.Mirrored(Frame3D.YZ).Reversed();
+        return Face.Make(Wire.Make([topRight, topLeft, topLeft.Mirrored(Frame3D.XZ).Reversed(), topRight.Mirrored(Frame3D.XZ).Reversed()]));
     }
 
     /// <summary>The width.</summary>
@@ -539,12 +539,12 @@ public class Triangle : BaseSketchObject
 
     private static Face Make((double a, double b, double c, double angleA, double angleB, double angleC) t)
     {
-        var triangle = Face.Make(Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(t.a, 0, 0), new Vector3D(t.c, 0, 0).Rotated(Axis.Z.ToAxis3D(), Angle.FromDegrees(t.angleB * Constants.RadToDeg)).ToPoint()]));
+        var triangle = Face.Make(Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(t.a, 0, 0), new Vector3D(t.c, 0, 0).Rotated(Axis3D.ZAxis, Angle.FromDegrees(t.angleB * Constants.RadToDeg)).ToPoint()]));
         // A side under the tolerance joins its corners, and the face has two edges (decision 2029)
         if (triangle.Edges().Count != 3)
             throw Failures.Expected(ModelingDiagnostics.ConstructionFailed, $"A side is too short to make: the triangle has {triangle.Edges().Count} edges, not 3.");
         var center = triangle.Vertices().Aggregate(Vector3D.Zero, (sum, v) => sum + v.Point.ToVector()) * (1.0 / 3);
-        return triangle.Moved(new Location(-center));
+        return (Face)triangle.Moved(Placement.Translation(-center));
     }
 
 #pragma warning disable CS1591 // The triangle's sides, angles (in degrees), edges and vertices, by letter

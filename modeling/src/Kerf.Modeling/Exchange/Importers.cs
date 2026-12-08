@@ -189,7 +189,7 @@ public static class Importers
             return Leaf(node.ToShape(), label, color);
         var children = node.Children.Select(child => FromModel(child, cancellationToken)).ToList();
         var assembly = new Assembly(children, label, color);
-        return node.Placement.IsIdentity ? assembly : assembly.Located(new Location(node.Placement));
+        return node.Placement.IsIdentity ? assembly : assembly.Located(node.Placement);
     }
 
     // The object for a part of the tree: a kernel shape can't hold a label or a colour

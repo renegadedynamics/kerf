@@ -103,7 +103,7 @@ public class MeshToleranceTests
         var profile = Wire.Make([Edge.MakeSpline([new Point3D(5, 0, 0), new Point3D(8, 0, 5), new Point3D(4, 0, 12), new Point3D(6, 0, 20)]),
             Edge.MakeLine(new Point3D(6, 0, 20), new Point3D(0, 0, 20)), Edge.MakeLine(new Point3D(0, 0, 20), new Point3D(0, 0, 0)),
             Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(5, 0, 0))]);
-        return Revolve([Face.Make(profile)], Axis.Z, Angle.FromDegrees(360)).Value.Shape;
+        return Revolve([Face.Make(profile)], Axis3D.ZAxis, Angle.FromDegrees(360)).Value.Shape;
     }
 
     // The review's cases, meshed at Swarf's angle of 0.1: two over their tolerance by a little, between the seven points the
@@ -161,7 +161,7 @@ public class MeshToleranceTests
     private static Shape FilletedCylinder()
     {
         var cylinder = new Cylinder(10, 20);
-        return Fillet(cylinder, cylinder.Edges().Where(GeometryKind.Circle).GroupBy(Axis.Z).Last(), 1).Value.Shape;
+        return Fillet(cylinder, cylinder.Edges().Where(GeometryKind.Circle).GroupBy(Axis3D.ZAxis).Last(), 1).Value.Shape;
     }
 
     [Theory]
@@ -294,7 +294,7 @@ public class MeshToleranceTests
         Shape shape = extruded
             ? Extrude([Face.Make(Wire.Make([arc, Edge.MakeLine(P(10, 0), P(-10, 0))]))], 5).Value.Shape
             : Revolve([Face.Make(Wire.Make([arc, Edge.MakeLine(new Point3D(2, 0, 20), new Point3D(0, 0, 20)), Edge.MakeLine(new Point3D(0, 0, 20), new Point3D(0, 0, 0)),
-                Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(2, 0, 0))]))], Axis.Z, Angle.FromDegrees(360)).Value.Shape;
+                Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(2, 0, 0))]))], Axis3D.ZAxis, Angle.FromDegrees(360)).Value.Shape;
         var made = Fine(shape, tolerance);
         // The arc's face's distance in closed form from the arc: across the extrusion, or in the point's half-plane through
         // the axis of the revolution

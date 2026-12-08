@@ -37,7 +37,7 @@ public class MeshBooleanTests
     }
 
     // A block holding the box, 40 on a side from (−5, −5, −5)
-    private static Part Block() => new Box(40, 40, 40, align: Align.Minimum).Located(new Location(new Point3D(-5, -5, -5)));
+    private static Part Block() => new Box(40, 40, 40, align: Align.Minimum).Located(Placement.At(new Point3D(-5, -5, -5)));
 
     private static ModelShape BoxStl() => Importers.ImportStl(Stl(BoxPoints, BoxCorners)).Value;
 
@@ -50,14 +50,14 @@ public class MeshBooleanTests
         Assert.Equal(new Point3D(5, 10, 15), box.Center());
         Check.AlmostEqual(30, box.Bounds().Size.Z, 6);
 
-        Shape cut = box.Cut(Solid.MakeCylinder(2, 100, new Plane(new Point3D(5, 10, -35))));
+        Shape cut = box.Cut(Solid.MakeCylinder(2, 100, Frame3D.At(new Point3D(5, 10, -35))));
         Assert.True(cut.IsValid);
         Assert.Equal(6000 - Math.PI * 4 * 30, cut.Volume, 5);
 
         // As a part, the hole cut by the algebra
         Part solid = Operations.MeshToSolid(box).Value;
         Assert.Equal(6, solid.Faces().Count);
-        Result<Part> holed = solid.Subtract(new Cylinder(2, 100).Located(new Location(new Point3D(5, 10, 0))));
+        Result<Part> holed = solid.Subtract(new Cylinder(2, 100).Located(Placement.At(new Point3D(5, 10, 0))));
         Assert.Equal(6000 - Math.PI * 4 * 30, holed.Value.Volume, 5);
         // And the mesh as the tool: a part less the box
         Result<Part> less = Block().Subtract(box);
@@ -68,12 +68,12 @@ public class MeshBooleanTests
     public void A_mesh_face_to_face_with_a_part_joins_it()
     {
         // The B-rep box sits on the mesh's top, exactly: the join is one solid of both
-        Part lid = new Box(10, 20, 5, align: Align.Minimum).Located(new Location(new Point3D(0, 0, 30)));
+        Part lid = new Box(10, 20, 5, align: Align.Minimum).Located(Placement.At(new Point3D(0, 0, 30)));
         Result<Part> joined = lid.Add(BoxStl());
         Assert.Equal(7000, joined.Value.Volume, 5);
         Assert.Single(joined.Value.Solids());
         // And cut flush with its top: the box's top 10 taken off
-        Part top = new Box(10, 20, 10, align: Align.Minimum).Located(new Location(new Point3D(0, 0, 20)));
+        Part top = new Box(10, 20, 10, align: Align.Minimum).Located(Placement.At(new Point3D(0, 0, 20)));
         Part lower = Operations.MeshToSolid(BoxStl()).Value.Subtract(top).Value;
         Assert.Equal(4000, lower.Volume, 5);
     }
@@ -118,7 +118,7 @@ public class MeshBooleanTests
         ModelShape inches = Importers.ImportStl(Stl(BoxPoints, BoxCorners, 0.1), LengthUnit.Inch).Value;
         double side = 25.4;
         Assert.Equal(6 * side * side * side, inches.Volume, 6);
-        Shape cut = inches.Cut(Solid.MakeCylinder(2, 200, new Plane(new Point3D(25.4 / 2, 25.4, -50))));
+        Shape cut = inches.Cut(Solid.MakeCylinder(2, 200, Frame3D.At(new Point3D(25.4 / 2, 25.4, -50))));
         Assert.Equal(6 * side * side * side - Math.PI * 4 * 3 * side, cut.Volume, 4);
     }
 

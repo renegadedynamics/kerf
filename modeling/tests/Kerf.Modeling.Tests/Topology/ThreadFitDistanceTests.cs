@@ -90,8 +90,8 @@ public class ThreadFitDistanceTests
         // The screw is fitted in any frame; the block's faces, seen at an angle, have boxes over the whole thread and are set
         // aside by their planes' distance from the thread's strips
         var fit = new ThreadFit(8, 1.25);
-        var axis = new Axis(new Point3D(1, 2, 3), new Vector3D(1, 1, 0.3));
-        Shape Placed(Part p) => new Part(p.Shape.Solids().Single()).Rotated(axis, Angle.FromDegrees(37)).Moved(new Location(new Vector3D(5, -7, 11))).Shape;
+        Axis3D axis = Axis3D.Through(new Point3D(1, 2, 3), new Vector3D(1, 1, 0.3));
+        Shape Placed(Part p) => new Part(p.Shape.Solids().Single()).Rotated(axis, Angle.FromDegrees(37)).Moved(Placement.Translation(new Vector3D(5, -7, 11))).Shape;
         Result<DistanceResult> measured = MeasureOperations.Distance(Placed(fit.Bolt()), Placed(fit.Hole()), new DistanceOptions { Parallel = true });
         Assert.Empty(measured.Diagnostics);
         Assert.Equal(fit.Reference().Distance, measured.Value.Value, 8);
@@ -104,7 +104,7 @@ public class ThreadFitDistanceTests
         // The pin's cylinder is a strip of the hole's screw: 0.05 inside the crests, to the crests' own approximation
         var fit = new ThreadFit(8, 1.25);
         Shape pin = new Cylinder(fit.HoleMinor - 0.05, 6, align: new Alignment(Align.Center, Align.Center, Align.Minimum))
-            .Moved(new Location(new Vector3D(0, 0, -6))).Shape.Solids().Single();
+            .Moved(Placement.Translation(new Vector3D(0, 0, -6))).Shape.Solids().Single();
         Result<DistanceResult> measured = MeasureOperations.Distance(pin, fit.Hole().Shape.Solids().Single(), new DistanceOptions { Parallel = true });
         Assert.Empty(measured.Diagnostics);
         Assert.Equal(0.05, measured.Value.Value, 7);

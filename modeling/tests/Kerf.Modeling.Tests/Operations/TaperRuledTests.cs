@@ -291,8 +291,8 @@ public class TaperRuledTests
             "bumped sharp" => (Bumped(64, 4), 4, 5, null),
             "slanted half disc" => (TaperProfiles.HalfDisc(), 4, 5, slant),
             "slanted disc" => (Face.Make(Wire.MakeCircle(5)), 4, -5, slant),
-            "slanted two holes" => (Face.MakeRect(30, 14).MakeHoles([Wire.MakeCircle(3).Moved(new Location(new Point3D(-7, 0, 0))),
-                                                                     Wire.MakeCircle(2).Moved(new Location(new Point3D(7, 1, 0)))]), 4, 5, slant),
+            "slanted two holes" => (Face.MakeRect(30, 14).MakeHoles([((Wire)Wire.MakeCircle(3).Moved(Placement.At(new Point3D(-7, 0, 0)))),
+                                                                     ((Wire)Wire.MakeCircle(2).Moved(Placement.At(new Point3D(7, 1, 0))))]), 4, 5, slant),
             _ => (TaperProfiles.Blob(), 4, 5, slant),
         };
         var part = Tapered(face, length, taper, direction).Value;

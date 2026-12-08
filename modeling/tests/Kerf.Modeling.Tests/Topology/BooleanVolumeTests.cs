@@ -39,7 +39,7 @@ public class BooleanVolumeTests
     }
 
     private static (Shape Cylinder, Shape Tool) Crossed() =>
-        (new Cylinder(5, 10), new Location(new Point3D(0, 0, 3)) * (new Rotation(Axis.X, 90) * new Cylinder(2, 20)));
+        (new Cylinder(5, 10), Placement.At(new Point3D(0, 0, 3)) * (Placement.Rotation(Axis3D.XAxis, Angle.FromDegrees(90)) * new Cylinder(2, 20)));
 
     [Fact]
     public void A_clean_that_raises_a_wrong_results_tolerance_doesnt_make_it_pass()
@@ -143,7 +143,7 @@ public class BooleanVolumeTests
     {
         var box = Solid.MakeBox(10, 10, 10);
         var inside = Solid.MakeBox(2, 2, 2);
-        var apart = Solid.MakeBox(10, 10, 10).Moved(new Location(new Point3D(100, 0, 0)));
+        var apart = (Solid)Solid.MakeBox(10, 10, 10).Moved(Placement.At(new Point3D(100, 0, 0)));
         Assert.Equal(8, box.Intersect((Shape)inside).Sum(s => s.Volume), 6);
         Assert.Equal(1000, box.Cut(apart).Volume, 6);
         Assert.Equal(2000, box.Fuse(apart).Volume, 6);
@@ -168,7 +168,7 @@ public class BooleanVolumeTests
     public void Near_coincident_spheres_subtract_and_keep_their_common_right(double d)
     {
         var a = new Part(new Sphere(100));
-        var b = new Part(new Translation(d, 0, 0) * new Sphere(100));
+        var b = new Part(Placement.Translation(d, 0, 0) * new Sphere(100));
         double cut = Math.PI * 1e4 * d - Math.PI * d * d * d / 12, whole = 4.0 / 3 * Math.PI * 1e6;
 
         Result<Part> subtracted = a.Subtract(b);
@@ -187,7 +187,7 @@ public class BooleanVolumeTests
         {
             Assert.DoesNotContain(made.Diagnostics, w => w.Code == BooleanDiagnostics.ToleranceGrown);
         }
-        Assert.DoesNotContain(a.Subtract(new Part(new Translation(50, 0, 0) * new Sphere(10))).Diagnostics, w => w.Code == BooleanDiagnostics.RetriedWithSpheresTurned);
+        Assert.DoesNotContain(a.Subtract(new Part(Placement.Translation(50, 0, 0) * new Sphere(10))).Diagnostics, w => w.Code == BooleanDiagnostics.RetriedWithSpheresTurned);
     }
 
     // Kernel decision 7703 (the owner's perf decision 5): a subtraction whose first result's faces had gaps inside a vertex's

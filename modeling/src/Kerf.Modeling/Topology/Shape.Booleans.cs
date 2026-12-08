@@ -272,7 +272,7 @@ public static partial class ShapeExtensions
 
         /// <summary>
         /// Where this shape's body meets (overlaps or crosses) <paramref name="toIntersect"/>: shapes or geometry objects
-        /// (<see cref="Point3D"/>, <see cref="Location"/>, <see cref="Axis"/>, <see cref="Plane"/>), each of which converts to a <see cref="CurveExtent"/>.
+        /// (<see cref="Point3D"/>, <see cref="Placement"/>, <see cref="Axis3D"/>, <see cref="Frame3D"/>), each of which converts to a <see cref="CurveExtent"/>.
         /// </summary>
         /// <remarks>
         /// Several arguments are chained: <c>c.Intersect(s1, s2)</c> is c ∩ s1 ∩ s2. A compound argument distributes:
@@ -335,13 +335,13 @@ public static partial class ShapeExtensions
         }
 
         /// <summary>Splits this shape with a plane, keeping the pieces <paramref name="keep"/> says (not Both: see <c>SplitBoth</c>).</summary>
-        public ShapeList<Shape> Split(Plane tool, Keep keep = Keep.Top) => self.SplitCore(tool, keep).Kept;
+        public ShapeList<Shape> Split(Frame3D tool, Keep keep = Keep.Top) => self.SplitCore(tool, keep).Kept;
 
         /// <summary>Splits this shape with a face or shell, keeping the pieces <paramref name="keep"/> says.</summary>
         public ShapeList<Shape> Split(Shape tool, Keep keep = Keep.Top) => self.SplitCore(tool, keep).Kept;
 
         /// <summary>Splits this shape, returning the pieces on top of the tool and those beneath it.</summary>
-        public (ShapeList<Shape> Top, ShapeList<Shape> Bottom) SplitBoth(Plane tool)
+        public (ShapeList<Shape> Top, ShapeList<Shape> Bottom) SplitBoth(Frame3D tool)
         {
             var (_, top, bottom) = self.SplitCore(tool, Keep.Both);
             return (top, bottom);
@@ -369,7 +369,7 @@ public static partial class ShapeExtensions
 
             var trimTool = tool switch
             {
-                Plane p => ShapeExtensions.MakePlaneFace(p),
+                Frame3D p => ShapeExtensions.MakePlaneFace(p),
                 IShape s => s.AsShape(),
                 _ => throw new ArgumentException($"Can't split with a {tool.GetType().Name}"),
             };
@@ -392,7 +392,7 @@ public static partial class ShapeExtensions
                 return (new ShapeList<Shape>(pieces), [], []);
 
             Shape? toolSolid = null;
-            if (tool is not Plane)
+            if (tool is not Frame3D)
             {
                 // A reference point off the +ve side of the tool decides which side is up
                 Face toolFace = trimTool.IsShell()
@@ -416,7 +416,7 @@ public static partial class ShapeExtensions
             {
                 var subShape = (part);
                 bool isUp;
-                if (tool is Plane plane)
+                if (tool is Frame3D plane)
                 {
                     // A piece lies wholly on one side of the plane and so does its centre of mass. Its geometric centre
                     // need not: that of a curved face is the middle of its surface, trimmed away or not.
@@ -460,9 +460,9 @@ public static partial class ShapeExtensions
     }
 
     /// <summary>A face on the plane, unbounded as far as OCCT's defaults go.</summary>
-    internal static Face MakePlaneFace(Plane plane)
+    internal static Face MakePlaneFace(Frame3D plane)
     {
-        var pln = plane.ToPlane3D();
+        var pln = new Plane3D(new CoordinateSystem(plane));
         return Failures.Get(Face.FromPlane(pln), () => "plane face");
     }
 

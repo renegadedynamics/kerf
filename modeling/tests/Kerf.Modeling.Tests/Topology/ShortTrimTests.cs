@@ -143,7 +143,7 @@ public class ShortTrimTests
         // Within the tolerance of the end, the piece is left out and the wire ends within it of where it was asked to
         Assert.Single(wire.Trim(0, 0.5 + 5e-7 / 2e5).Edges());
         // A piece of an arc too short for the kernel fails loudly here too
-        var arcs = Wire.Make([Edge.MakeLine(new Point3D(-1, 0, 0), new Point3D(0, 0, 0)), Edge.MakeCircle(1e5, new Plane(new Point3D(1e5, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), startAngle: Angle.FromDegrees(180), endAngle: Angle.FromDegrees(270))]);
+        var arcs = Wire.Make([Edge.MakeLine(new Point3D(-1, 0, 0), new Point3D(0, 0, 0)), Edge.MakeCircle(1e5, Frame3D.At(new Point3D(1e5, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), startAngle: Angle.FromDegrees(180), endAngle: Angle.FromDegrees(270))]);
         double arcLength = Math.PI / 2 * 1e5, total = 1 + arcLength;
         var e = Assert.Throws<ModelingException>(() => arcs.Trim(0, (1 + 5e-10 * 1e5) / total));
         Assert.Contains(e.Diagnostics, d => d.Code == ConstructionDiagnostics.PieceTooShort);

@@ -121,7 +121,7 @@ public static partial class Shape2DExtensions
         }
 
         /// <summary>The points where an axis meets the surface, nearest the axis's start first, each with the surface normal there.</summary>
-        public IReadOnlyList<(Point3D Point, Vector3D Normal)> FindIntersectionPoints(Axis other, double tolerance = Constants.Tolerance) =>
+        public IReadOnlyList<(Point3D Point, Vector3D Normal)> FindIntersectionPoints(Axis3D other, double tolerance = Constants.Tolerance) =>
             SurfaceIntersection.FindPoints(self.AsShape(), other, tolerance);
 
         internal ShapeList<Shape>? IntersectCoreOfShape2D(object other, double tolerance, bool includeTouched)

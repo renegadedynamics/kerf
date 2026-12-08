@@ -10,27 +10,27 @@ public class SelectorTests
     private static readonly Part Holed = new Box(20, 10, 4) - new Cylinder(2, 10);
 
     private static readonly Shape Part =
-        Ops.Fillet(Holed, Holed.Edges().GroupBy(Axis.Z).Last().Where(GeometryKind.Line), 1).Value;
+        Ops.Fillet(Holed, Holed.Edges().GroupBy(Axis3D.ZAxis).Last().Where(GeometryKind.Line), 1).Value;
 
     [Fact]
     public void ASelectorIsTheSelectionItDescribes()
     {
-        var selector = new Selector(ShapeKind.Face, [new Selector.OfGeometryKind(GeometryKind.Plane), new Selector.GroupByAxis(Axis.Z, -1)]);
-        Assert.Equal(Part.Faces().Where(GeometryKind.Plane).GroupBy(Axis.Z).Last().Upcast().ToList(), selector.Apply(Part).Value.ToList());
-        Assert.Equal("Faces().Where(GeometryKind.Plane).GroupBy(Axis.Z).Last()", selector.ToString());
-        Assert.Equal(Part.Faces().Where(GeometryKind.Plane).GroupBy(Axis.Z)[^1].Upcast().ToList(), selector.Apply(Part).Value.ToList());
+        var selector = new Selector(ShapeKind.Face, [new Selector.OfGeometryKind(GeometryKind.Plane), new Selector.GroupByAxis(Axis3D.ZAxis, -1)]);
+        Assert.Equal(Part.Faces().Where(GeometryKind.Plane).GroupBy(Axis3D.ZAxis).Last().Upcast().ToList(), selector.Apply(Part).Value.ToList());
+        Assert.Equal("Faces().Where(GeometryKind.Plane).GroupBy(Axis3D.ZAxis).Last()", selector.ToString());
+        Assert.Equal(Part.Faces().Where(GeometryKind.Plane).GroupBy(Axis3D.ZAxis)[^1].Upcast().ToList(), selector.Apply(Part).Value.ToList());
     }
 
     [Fact]
     public void GroupsAreIndexedFromEitherEnd()
     {
-        var byX = Part.Faces().GroupBy(Axis.X);
-        Selector Group(int index) => new(ShapeKind.Face, [new Selector.GroupByAxis(Axis.X, index)]);
+        var byX = Part.Faces().GroupBy(Axis3D.XAxis);
+        Selector Group(int index) => new(ShapeKind.Face, [new Selector.GroupByAxis(Axis3D.XAxis, index)]);
         Assert.Equal(byX[2].Upcast().ToList(), Group(2).Apply(Part).Value.ToList());
         Assert.Equal(byX[byX.Count - 2].Upcast().ToList(), Group(-2).Apply(Part).Value.ToList());
-        Assert.Equal("Faces().GroupBy(Axis.X)[2]", Group(2).ToString());
-        Assert.Equal("Faces().GroupBy(Axis.X)[^2]", Group(-2).ToString());
-        Assert.Equal("Faces().GroupBy(Axis.X).First()", Group(0).ToString());
+        Assert.Equal("Faces().GroupBy(Axis3D.XAxis)[2]", Group(2).ToString());
+        Assert.Equal("Faces().GroupBy(Axis3D.XAxis)[^2]", Group(-2).ToString());
+        Assert.Equal("Faces().GroupBy(Axis3D.XAxis).First()", Group(0).ToString());
         // Past the groups of a changed model: nothing
         Assert.Empty(Group(99).Apply(Part).Value);
     }
@@ -38,34 +38,34 @@ public class SelectorTests
     [Fact]
     public void AnInnerHoleOfAGridIsPickedByItsPlace()
     {
-        var holes = Enumerable.Range(0, 16).Select(k => (Shape)new Cylinder(1, 20).Moved(new Location(new Point3D(-15.0 + 10 * (k % 4), -15.0 + 10 * (k / 4), 0.0))));
+        var holes = Enumerable.Range(0, 16).Select(k => (Shape)new Cylinder(1, 20).Moved(Placement.At(new Point3D(-15.0 + 10 * (k % 4), -15.0 + 10 * (k / 4), 0.0))));
         var plate = new Box(40, 40, 2).Cut(holes);
-        var inner = plate.Faces().Where(GeometryKind.Cylinder).GroupBy(Axis.X)[1].GroupBy(Axis.Y)[2].Single();
+        var inner = plate.Faces().Where(GeometryKind.Cylinder).GroupBy(Axis3D.XAxis)[1].GroupBy(Axis3D.YAxis)[2].Single();
         var found = Selector.For(plate, inner);
         Assert.NotEmpty(found);
         // Among all the faces, the sides and the top and bottom also group along X, ahead of the second column
-        Assert.Equal("Faces().GroupBy(Axis.X)[2].GroupBy(Axis.Y)[^2]", found[0].ToString());
+        Assert.Equal("Faces().GroupBy(Axis3D.XAxis)[2].GroupBy(Axis3D.YAxis)[^2]", found[0].ToString());
     }
 
     [Fact]
     public void NoSelectorHoldsASimplerOne()
     {
         var box = new Box(3, 2, 1);
-        var top = box.Faces().GroupBy(Axis.Z).Last().Single();
+        var top = box.Faces().GroupBy(Axis3D.ZAxis).Last().Single();
         var found = Selector.For(box, top, count: 10);
         Assert.Single(found, s => s.Steps.Count == 1 && s.Steps[0] is Selector.GroupByAxis);
-        Assert.DoesNotContain(found, s => s.Steps.Count > 1 && s.Steps[^1].Equals(new Selector.GroupByAxis(Axis.Z, -1)));
+        Assert.DoesNotContain(found, s => s.Steps.Count > 1 && s.Steps[^1].Equals(new Selector.GroupByAxis(Axis3D.ZAxis, -1)));
     }
 
     [Fact]
     public void SelectorsAreValues()
     {
-        Selector Make() => new(ShapeKind.Edge, [new Selector.ParallelTo(Axis.Z), new Selector.GroupByKey(ShapeKey.Length, 0)]);
+        Selector Make() => new(ShapeKind.Edge, [new Selector.ParallelTo(Axis3D.ZAxis), new Selector.GroupByKey(ShapeKey.Length, 0)]);
         Assert.Equal(Make(), Make());
         Assert.Equal(Make().GetHashCode(), Make().GetHashCode());
-        Assert.NotEqual(Make(), new Selector(ShapeKind.Edge, [new Selector.ParallelTo(Axis.Z)]));
-        Assert.Equal("Edges().ParallelTo(Axis.Z).GroupBy(ShapeKey.Length).First()", Make().ToString());
-        Assert.Equal(Part.Edges().ParallelTo(Axis.Z).GroupBy(ShapeKey.Length).First().Upcast().ToList(), Make().Apply(Part).Value.ToList());
+        Assert.NotEqual(Make(), new Selector(ShapeKind.Edge, [new Selector.ParallelTo(Axis3D.ZAxis)]));
+        Assert.Equal("Edges().ParallelTo(Axis3D.ZAxis).GroupBy(ShapeKey.Length).First()", Make().ToString());
+        Assert.Equal(Part.Edges().ParallelTo(Axis3D.ZAxis).GroupBy(ShapeKey.Length).First().Upcast().ToList(), Make().Apply(Part).Value.ToList());
         Assert.Throws<ArgumentException>(() => new Selector(ShapeKind.Solid, []));
     }
 
@@ -99,10 +99,10 @@ public class SelectorTests
     public void TheSimplestComesFirst()
     {
         var box = new Box(3, 2, 1);
-        var top = box.Faces().GroupBy(Axis.Z).Last().Single();
-        Assert.Equal("Faces().GroupBy(Axis.Z).Last()", Selector.For(box, top)[0].ToString());
+        var top = box.Faces().GroupBy(Axis3D.ZAxis).Last().Single();
+        Assert.Equal("Faces().GroupBy(Axis3D.ZAxis).Last()", Selector.For(box, top)[0].ToString());
         // A top edge along X: two steps, along the model's axes
-        var edge = box.Edges().GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last().Single();
+        var edge = box.Edges().GroupBy(Axis3D.ZAxis).Last().GroupBy(Axis3D.YAxis).Last().Single();
         var simplest = Selector.For(box, edge)[0];
         Assert.Equal(2, simplest.Steps.Count);
         Assert.All(simplest.Steps, s => Assert.IsType<Selector.GroupByAxis>(s));
@@ -122,10 +122,10 @@ public class SelectorTests
     public void ASelectorSurvivesAChangeToTheModel()
     {
         // Found on one model, applied to a bigger one, it picks the corresponding face
-        var top = Part.Faces().Where(GeometryKind.Plane).GroupBy(Axis.Z).Last().Single();
+        var top = Part.Faces().Where(GeometryKind.Plane).GroupBy(Axis3D.ZAxis).Last().Single();
         var selector = Selector.For(Part, top)[0];
         Part biggerHoled = new Box(30, 15, 6) - new Cylinder(3, 10);
-        var bigger = Ops.Fillet(biggerHoled, biggerHoled.Edges().GroupBy(Axis.Z).Last().Where(GeometryKind.Line), 1).Value;
+        var bigger = Ops.Fillet(biggerHoled, biggerHoled.Edges().GroupBy(Axis3D.ZAxis).Last().Where(GeometryKind.Line), 1).Value;
         var picked = Assert.Single(selector.Apply(bigger).Value);
         Assert.Equal(3, picked.Center().Z, 6);
     }
@@ -142,8 +142,8 @@ public class SelectorTests
     {
         // Two coincident boxes side by side in a compound: either top face can't be told from the other by place alone
         var box = new Box(1, 1, 1);
-        var twins = Compound.Make([box, box.Moved(new Location(new Point3D(0.0, 0.0, 0.0)))]);
-        Assert.Empty(Selector.For(twins, twins.Faces().GroupBy(Axis.Z).Last()[0]));
+        var twins = Compound.Make([box, box.Moved(Placement.At(new Point3D(0.0, 0.0, 0.0)))]);
+        Assert.Empty(Selector.For(twins, twins.Faces().GroupBy(Axis3D.ZAxis).Last()[0]));
     }
 
     // ---- Ranking by total cost ----
@@ -154,14 +154,14 @@ public class SelectorTests
     private static Shape MakeBracket()
     {
         Part plate = new Box(80, 50, 8);
-        plate = Ops.Fillet(plate, plate.Edges().ParallelTo(Axis.Z), 6).Value;
-        Part body = plate + new Translation(0, 0, 7) * new Cylinder(13, 14) - new Cylinder(7, 60);
-        body = Ops.Fillet(body, body.Edges().GroupBy(Axis.Z).Last(), 1.5).Value;
-        return (body - new Translation(0, -18, 0) * new Box(40, 6, 20)).Shape;
+        plate = Ops.Fillet(plate, plate.Edges().ParallelTo(Axis3D.ZAxis), 6).Value;
+        Part body = plate + Placement.Translation(0, 0, 7) * new Cylinder(13, 14) - new Cylinder(7, 60);
+        body = Ops.Fillet(body, body.Edges().GroupBy(Axis3D.ZAxis).Last(), 1.5).Value;
+        return (body - Placement.Translation(0, -18, 0) * new Box(40, 6, 20)).Shape;
     }
 
     // A 40 x 30 x 10 plate with a boss of diameter 10 and height 10 on top
-    private static readonly Shape BossPlate = (new Box(40, 30, 10) + new Translation(0, 0, 10) * new Cylinder(5, 10)).Shape;
+    private static readonly Shape BossPlate = (new Box(40, 30, 10) + Placement.Translation(0, 0, 10) * new Cylinder(5, 10)).Shape;
 
     private static void AllPickExactly(Shape shape, IEnumerable<Shape> picked, IReadOnlyList<Selector> found)
     {
@@ -176,11 +176,11 @@ public class SelectorTests
     [Fact]
     public void TwoEndGroupsComeBeforeAnInnerGroup()
     {
-        // The outer circle where the boss's rounded top meets its top face: 0.6.0 offered GroupBy(Axis.X)[5] first
-        var circle = Bracket.Edges().GroupBy(Axis.Z).Last().GroupBy(Axis.X).First().Single();
+        // The outer circle where the boss's rounded top meets its top face: 0.6.0 offered GroupBy(Axis3D.XAxis)[5] first
+        var circle = Bracket.Edges().GroupBy(Axis3D.ZAxis).Last().GroupBy(Axis3D.XAxis).First().Single();
         var found = Selector.For(Bracket, circle);
-        Assert.Equal("Edges().GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()", found[0].ToString());
-        Assert.DoesNotContain(found, s => s.ToString() == "Edges().GroupBy(Axis.X)[5]");
+        Assert.Equal("Edges().GroupBy(Axis3D.ZAxis).Last().GroupBy(Axis3D.XAxis).First()", found[0].ToString());
+        Assert.DoesNotContain(found, s => s.ToString() == "Edges().GroupBy(Axis3D.XAxis)[5]");
         AllPickExactly(Bracket, [circle], found);
     }
 
@@ -188,10 +188,10 @@ public class SelectorTests
     public void DistanceFromTheOriginComesAfterTheAxes()
     {
         // The circle at the boss's foot: 0.6.0 offered Edges().GroupBy(ShapeKey.Distance).First() first
-        var foot = BossPlate.Edges().Where(GeometryKind.Circle).GroupBy(Axis.Z).First().Single();
+        var foot = BossPlate.Edges().Where(GeometryKind.Circle).GroupBy(Axis3D.ZAxis).First().Single();
         var found = Selector.For(BossPlate, foot);
         Assert.Equal(
-            ["Edges().Where(GeometryKind.Circle).GroupBy(Axis.Z).First()", "Edges().GroupBy(ShapeKey.Distance).First()", "Edges().GroupBy(Axis.Z)[2].Where(GeometryKind.Circle)"],
+            ["Edges().Where(GeometryKind.Circle).GroupBy(Axis3D.ZAxis).First()", "Edges().GroupBy(ShapeKey.Distance).First()", "Edges().GroupBy(Axis3D.ZAxis)[2].Where(GeometryKind.Circle)"],
             found.Select(s => s.ToString()));
         AllPickExactly(BossPlate, [foot], found);
     }
@@ -217,9 +217,9 @@ public class SelectorTests
     public void ABoxsTopEdgesAreItsTopGroup()
     {
         var box = new Box(20, 10, 5);
-        var top = box.Edges().GroupBy(Axis.Z).Last().Upcast();
+        var top = box.Edges().GroupBy(Axis3D.ZAxis).Last().Upcast();
         var found = Selector.For(box.Shape, top);
-        Assert.Equal("Edges().GroupBy(Axis.Z).Last()", found[0].ToString());
+        Assert.Equal("Edges().GroupBy(Axis3D.ZAxis).Last()", found[0].ToString());
         AllPickExactly(box, top, found);
     }
 
@@ -227,10 +227,10 @@ public class SelectorTests
     public void ABoxsVerticalEdgesAreTheOnesParallelToZ()
     {
         var box = new Box(20, 10, 5);
-        var vertical = box.Edges().ParallelTo(Axis.Z).Upcast();
+        var vertical = box.Edges().ParallelTo(Axis3D.ZAxis).Upcast();
         Assert.Equal(4, vertical.Count);
         var found = Selector.For(box, vertical);
-        Assert.Equal("Edges().ParallelTo(Axis.Z)", found[0].ToString());
+        Assert.Equal("Edges().ParallelTo(Axis3D.ZAxis)", found[0].ToString());
         AllPickExactly(box, vertical, found);
         // Every edge, in any order and with one given twice: no steps at all
         Assert.Equal("Edges()", Selector.For(box, box.Edges().Reverse().Append(box.Edges()[0]).Select(e => (Shape)e))[0].ToString());
@@ -240,9 +240,9 @@ public class SelectorTests
     public void ASetMayNeedAFilter()
     {
         // The four holes' walls, not the boss's: cylinders, and the lower ones
-        Part plate = new Box(40, 30, 10) + new Translation(0, 0, 10) * new Cylinder(5, 10);
+        Part plate = new Box(40, 30, 10) + Placement.Translation(0, 0, 10) * new Cylinder(5, 10);
         foreach (var (x, y) in new[] { (-15.0, -10.0), (15.0, -10.0), (-15.0, 10.0), (15.0, 10.0) })
-            plate -= new Translation(x, y, 0) * new Cylinder(2, 20);
+            plate -= Placement.Translation(x, y, 0) * new Cylinder(2, 20);
         var holes = plate.Faces().Where(GeometryKind.Cylinder).WithValue(ShapeKey.Radius, 2).Upcast();
         Assert.Equal(4, holes.Count);
         var found = Selector.For(plate, holes);
@@ -256,8 +256,8 @@ public class SelectorTests
     {
         // Two opposite edges along X, top front and bottom back: whatever holds both holds the other two as well
         var box = new Box(20, 10, 5);
-        var alongX = box.Edges().ParallelTo(Axis.X);
-        Shape[] opposite = [alongX.GroupBy(Axis.Z).Last().GroupBy(Axis.Y).First().Single(), alongX.GroupBy(Axis.Z).First().GroupBy(Axis.Y).Last().Single()];
+        var alongX = box.Edges().ParallelTo(Axis3D.XAxis);
+        Shape[] opposite = [alongX.GroupBy(Axis3D.ZAxis).Last().GroupBy(Axis3D.YAxis).First().Single(), alongX.GroupBy(Axis3D.ZAxis).First().GroupBy(Axis3D.YAxis).Last().Single()];
         Assert.Empty(Selector.For(box, opposite));
         Assert.Empty(Selector.For(box, opposite, maxSteps: 5));
         // Within one step, a box's top edge along X has none either

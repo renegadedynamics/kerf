@@ -14,14 +14,14 @@ using OffsetOperations = Kerf.Offsets.OffsetOperations;
 public class OffsetFaceLeftOutTests
 {
     // A box 40 × 30 × 20 about the origin with a hole of radius 1.5 along x, its axis 4 below the middle
-    private static Part Plate() => new Box(40, 30, 20) - new Translation(0, 0, -4) * new Rotation(0, 90, 0) * new Cylinder(1.5, 60);
+    private static Part Plate() => new Box(40, 30, 20) - Placement.Translation(0, 0, -4) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90), Angle.FromDegrees(0)) * new Cylinder(1.5, 60);
 
     // A plate 100 × 20 × 5 with 50 fins on it, each 1 thick and 10 tall, 2 apart
     private static Part Fins()
     {
-        Part part = new Translation(0, 0, 2.5) * new Box(100, 20, 5);
+        Part part = Placement.Translation(0, 0, 2.5) * new Box(100, 20, 5);
         for (int i = 0; i < 50; i++)
-            part += new Translation(-49.5 + 2 * i, 0, 10) * new Box(1, 20, 10);
+            part += Placement.Translation(-49.5 + 2 * i, 0, 10) * new Box(1, 20, 10);
         return part;
     }
 
@@ -36,7 +36,7 @@ public class OffsetFaceLeftOutTests
         Part plate = Plate();
         foreach (double d in new[] { 7.0, 7.5, 7.85 })
         {
-            Part expected = new Box(40 - 2 * d, 30 - 2 * d, 20 - 2 * d) - new Translation(0, 0, -4) * new Rotation(0, 90, 0) * new Cylinder(1.5 + d, 60);
+            Part expected = new Box(40 - 2 * d, 30 - 2 * d, 20 - 2 * d) - Placement.Translation(0, 0, -4) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90), Angle.FromDegrees(0)) * new Cylinder(1.5 + d, 60);
             Assert.Equal(expected.Volume, Offset(plate, -d).Value.Volume, 1e-3 * Math.Max(expected.Volume, 1));
         }
         // Past it nothing is left. Kerf gave the box shrunk with no hole, without a word: 1344 at 8, a 22 × 12 × 2 box of 528
@@ -56,7 +56,7 @@ public class OffsetFaceLeftOutTests
         foreach (double d in new[] { 8.0, 9 })
             Assert.Equal(OffsetDiagnostics.FaceLeftOut, Offset(plate, -d, new ModelOffsetOptions { Join = JoinKind.Intersection }).Error!.Code);
         // Hollowed with its top open, the wall holds what lies within the thickness of every other face: it builds
-        var top = plate.Faces().OrderBy(Axis.Z).Last();
+        var top = plate.Faces().OrderBy(Axis3D.ZAxis).Last();
         Assert.True(Offset(plate, -8, new ModelOffsetOptions { Openings = [top] }).IsSuccess);
     }
 
@@ -83,12 +83,12 @@ public class OffsetFaceLeftOutTests
     {
         // A pocket 10 × 10, 8 deep, from the top of a box 40 × 30 × 20: by 9 the box has shrunk to 22 × 12 × 2 about z = 0, and
         // the pocket grown by 9 (28 × 28, from z = -7 up) covers it all. Kerf gave the shrunk box, 528
-        Part pocket = new Box(40, 30, 20) - new Translation(0, 0, 6) * new Box(10, 10, 8);
+        Part pocket = new Box(40, 30, 20) - Placement.Translation(0, 0, 6) * new Box(10, 10, 8);
         Assert.True(LeftOut(Offset(pocket, -9)));
         // A boss of radius 3 and height 5 on a box 40 × 30 × 10: by 5.1 the box alone has gone, and under the boss only points
         // at least 5.1 from the bottom, the boss's top and the rim it stands on are left, at most 0.876 above the bottom's
         // offset, about 1.7 in all. Kerf gave a lens of 32.86 reaching 4.9 up, inside the rim's round join
-        Part boss = new Box(40, 30, 10) + new Translation(0, 0, 7.5) * new Cylinder(3, 5);
+        Part boss = new Box(40, 30, 10) + Placement.Translation(0, 0, 7.5) * new Cylinder(3, 5);
         Assert.True(LeftOut(Offset(boss, -5.1)));
     }
 
@@ -100,7 +100,7 @@ public class OffsetFaceLeftOutTests
         // (12 - d)² > d², up to d = (74 - √1724) / 4 = 8.1199. At 8.1 each corner keeps a sliver cut off by a sphere of radius
         // 8.1 about the pocket's corner, 8.1505 from it: nearly a tetrahedron, δ³ / (6·nx·ny·nz) with δ = 0.0505 and n =
         // (6.9, 1.9, 3.9) / 8.1505, 2.27e-4, a little more for the sphere's curve: about 9.1e-4 in four solids
-        Part pocket = new Box(40, 30, 20) - new Translation(0, 0, 6) * new Box(10, 10, 8);
+        Part pocket = new Box(40, 30, 20) - Placement.Translation(0, 0, 6) * new Box(10, 10, 8);
         var under = Offset(pocket, -8.1);
         Assert.True(under.IsSuccess, under.Error?.Message);
         Assert.Equal(4, under.Value.Solids().Count);
@@ -110,7 +110,7 @@ public class OffsetFaceLeftOutTests
         // Under the boss the axis is furthest from the outside: z + 5 above the bottom and √(9 + (5 - z)²) from the rim it
         // stands on, equal at z = 0.45, so something is left up to d = 5.45. At 5.4 that is a lens from z = 0.4 to 0.51, at
         // most 0.172 across, about 0.0034; Kerf gives 39.5, the lens inside the rim's round join, so it is loud on both sides
-        Part boss = new Box(40, 30, 10) + new Translation(0, 0, 7.5) * new Cylinder(3, 5);
+        Part boss = new Box(40, 30, 10) + Placement.Translation(0, 0, 7.5) * new Cylinder(3, 5);
         Assert.True(LeftOut(Offset(boss, -5.4)));
         Assert.True(LeftOut(Offset(boss, -5.5)));
     }

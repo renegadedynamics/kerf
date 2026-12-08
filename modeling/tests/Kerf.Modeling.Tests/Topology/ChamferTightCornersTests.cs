@@ -14,7 +14,7 @@ public class ChamferTightCornersTests
     private static Part Rounded(double w, double h, double height, double r)
     {
         var box = new Box(w, h, height);
-        return Fillet(box, box.Edges().ParallelTo(Axis.Z), r).Value;
+        return Fillet(box, box.Edges().ParallelTo(Axis3D.ZAxis), r).Value;
     }
 
     // As the kernel's tests: the hull of the outline at depth b and the contact on the face, by Simpson's rule on its sections
@@ -37,7 +37,7 @@ public class ChamferTightCornersTests
     public void The_users_prism_chamfered_past_its_17_corners(double length)
     {
         Part prism = Rounded(40, 30, 30, 1.7);
-        var top = prism.Edges().GroupBy(Axis.Z).Last();
+        var top = prism.Edges().GroupBy(Axis3D.ZAxis).Last();
         Assert.Equal(8, top.Count);
         Part made = Chamfer(prism, top, length, options: Collapse).Value;
         Assert.True(made.IsValid);
@@ -50,7 +50,7 @@ public class ChamferTightCornersTests
     public void Without_the_option_it_is_refused_as_before()
     {
         Part prism = Rounded(40, 30, 30, 1.7);
-        var top = prism.Edges().GroupBy(Axis.Z).Last();
+        var top = prism.Edges().GroupBy(Axis3D.ZAxis).Last();
         Result<Part> refused = Chamfer(prism, top, 1.71);
         Assert.False(refused.IsSuccess); // invalid, as the user found; unit 12V refuses it before building
 
@@ -62,8 +62,8 @@ public class ChamferTightCornersTests
     [Fact]
     public void A_housing_with_15_corners_at_3()
     {
-        Part housing = Rounded(80, 50, 25, 1.5) - new Box(75, 45, 22.5).Moved(new Location(new Vector3D(0, 0, -1.25)));
-        var top = housing.Edges().GroupBy(Axis.Z).Last();
+        Part housing = Rounded(80, 50, 25, 1.5) - new Box(75, 45, 22.5).Moved(Placement.Translation(new Vector3D(0, 0, -1.25)));
+        var top = housing.Edges().GroupBy(Axis3D.ZAxis).Last();
         Part made = Chamfer(housing, top, 3, options: Collapse).Value;
         Assert.True(made.IsValid);
         double expected = Prism(80, 50, 25, 1.5) - 75 * 45 * 22.5 - Removed(80, 50, 1.5, 3, 3);
@@ -74,8 +74,8 @@ public class ChamferTightCornersTests
     public void Two_lengths_and_an_angle_collapse_by_the_length_on_the_face()
     {
         Part prism = Rounded(40, 30, 30, 1.7);
-        var top = prism.Edges().GroupBy(Axis.Z).Last();
-        Face face = prism.Faces().OrderBy(Axis.Z).Last();
+        var top = prism.Edges().GroupBy(Axis3D.ZAxis).Last();
+        Face face = prism.Faces().OrderBy(Axis3D.ZAxis).Last();
         double expected = Prism(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 3, 1);
         Assert.Equal(expected, Chamfer(prism, top, 3, 1, reference: face, options: Collapse).Value.Volume, 1e-6 * expected);
         Assert.Equal(expected, Chamfer(prism, top, 3, angle: Angle.FromDegrees(Math.Atan(1.0 / 3) * 180 / Math.PI), reference: face, options: Collapse).Value.Volume, 1e-6 * expected);
@@ -85,7 +85,7 @@ public class ChamferTightCornersTests
     public void Too_narrow_says_so()
     {
         Part prism = Rounded(10, 6, 10, 1.7);
-        var top = prism.Edges().GroupBy(Axis.Z).Last();
+        var top = prism.Edges().GroupBy(Axis3D.ZAxis).Last();
         Result<Part> refused = Chamfer(prism, top, 3.5, options: Collapse);
         Assert.False(refused.IsSuccess);
         Assert.Contains("too narrow", refused.Error!.Message, StringComparison.Ordinal);
@@ -95,7 +95,7 @@ public class ChamferTightCornersTests
     public void The_shape_member_takes_the_option_too()
     {
         Part prism = Rounded(40, 30, 30, 1.7);
-        var top = prism.Edges().GroupBy(Axis.Z).Last();
+        var top = prism.Edges().GroupBy(Axis3D.ZAxis).Last();
         Shape made = prism.Chamfer(2, null, top, options: Collapse);
         Assert.Equal(Prism(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 2, 2), made.Volume, 1e-3);
     }
@@ -106,7 +106,7 @@ public class ChamferTightCornersTests
         // The section of a user's housing extruded (unit 13B's report): its end's 20 lines and arcs of 1.5, chamfered 3. The Boolean
         // with its tool allocated about 160 MB for it and took 30 to 80 times a plain chamfer; counted, not timed, it's now a few MB
         Part prism = new(Importers.ImportStep(Path.Combine(AppContext.BaseDirectory, "Reference", "Chamfers", "housing-prism.step")).Value);
-        var end = prism.Edges().GroupBy(Axis.X).Last();
+        var end = prism.Edges().GroupBy(Axis3D.XAxis).Last();
         Assert.Equal(20, end.Count);
         Assert.True(Chamfer(prism, end, 3, options: Collapse).IsSuccess);
         long before = GC.GetAllocatedBytesForCurrentThread();

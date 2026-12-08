@@ -45,7 +45,7 @@ public class CheckedBoundsTests
             Assert.Equal(part.Bounds(optimal), box.Box);
         }
 
-        Assert.True(new Box(1, 1, 1).Shape.Moved(new Location(new Vector3D(5, 0, 0))).CheckedBox().IsKnown);
+        Assert.True(new Box(1, 1, 1).Shape.Moved(Placement.Translation(new Vector3D(5, 0, 0))).CheckedBox().IsKnown);
         Assert.True(Compound.Make([]).CheckedBox().Box.IsEmpty);
     }
 

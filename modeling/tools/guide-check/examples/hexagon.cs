@@ -9,7 +9,7 @@ using Kerf.Sketching;
 using static Kerf.Modeling.Operations;
 
 // Six sides drawn roughly round a circle; the circle is only a guide for the corners
-var hexagon = new ConstrainedSketch(Plane.XY)
+var hexagon = new ConstrainedSketch(Frame3D.XY)
     .Circle("pitch", new(0, 0), 19)
     .Line("s1", new(-9, -18), new(11, -17))
     .Line("s2", new(11, -17), new(21, 1))

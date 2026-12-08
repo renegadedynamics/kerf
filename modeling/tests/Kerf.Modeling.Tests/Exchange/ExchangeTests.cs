@@ -100,7 +100,7 @@ public partial class ExchangeTests
     [Fact]
     public void StepOfSeveralShapesIsACompound()
     {
-        var two = Compound.Make([new Box(1, 1, 1), new Box(1, 1, 1).Moved(new Location(new Point3D(5.0, 0.0, 0.0)))]);
+        var two = Compound.Make([new Box(1, 1, 1), new Box(1, 1, 1).Moved(Placement.At(new Point3D(5.0, 0.0, 0.0)))]);
         var stream = new MemoryStream();
         Exporters3D.ExportStep(two, stream);
         stream.Position = 0;
@@ -483,7 +483,7 @@ public partial class ExchangeTests
     public void StepKeepsLabelsColoursAndAssembliesOnOcctNetOnly()
     {
         var pair = new Assembly([new Box(1, 1, 1).WithLabel("a").WithColor(Color.Parse("red")),
-                                      new Sphere(1).Moved(new Location(new Point3D(3.0, 0.0, 0.0))).WithLabel("b")], "pair");
+                                      new Sphere(1).Moved(Placement.At(new Point3D(3.0, 0.0, 0.0))).WithLabel("b")], "pair");
         var stream = new MemoryStream();
         Exporters3D.ExportStep(pair, stream);
         stream.Position = 0;
@@ -560,7 +560,7 @@ public partial class ExchangeTests
         var assembly = new Assembly(
         [
             new Box(10, 10, 10).WithLabel("box").WithColor(Color.Parse("red")),
-            new Sphere(4).Moved(new Location(new Point3D(20.0, 0.0, 0.0))).WithLabel("ball").WithColor(Color.Rgb(0.0, 0.5, 1.0)),
+            new Sphere(4).Moved(Placement.At(new Point3D(20.0, 0.0, 0.0))).WithLabel("ball").WithColor(Color.Rgb(0.0, 0.5, 1.0)),
         ], "pair");
         foreach (var binary in new[] { true, false })
         {

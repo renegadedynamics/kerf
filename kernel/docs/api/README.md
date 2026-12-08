@@ -179,7 +179,7 @@ is a programmer's error, as reading a null `Nullable<T>`'s is: it throws `Invali
 gives the first error's code and message. `Select` and `SelectMany` let a chain of operations read as a query:
 
 ```csharp
-Result<Part> part = from rounded in Fillet(box.Edges().ParallelTo(Axis.Z), 3)
+Result<Part> part = from rounded in Fillet(box.Edges().ParallelTo(Axis3D.ZAxis), 3)
                     from cut in rounded.Subtract(hole)
                     select cut;
 string shown = part.Match(p => $"{p.Volume:F1} mm³", error => error.Message);

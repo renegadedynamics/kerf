@@ -3,7 +3,7 @@ namespace Kerf.Modeling;
 /// <summary>
 /// The selections suited to CAD, on any sequence of shapes: by geometry type, direction, position or measure, sorted
 /// along an axis, and grouped. They sit beside LINQ's own and chain with them, each returning a
-/// <see cref="ShapeList{T}"/>: <c>part.Edges().Where(e =&gt; e.IsClosed).OrderBy(Axis.Z).Last()</c>.
+/// <see cref="ShapeList{T}"/>: <c>part.Edges().Where(e =&gt; e.IsClosed).OrderBy(Axis3D.ZAxis).Last()</c>.
 /// </summary>
 /// <remarks>
 /// They are build123d's <c>filter_by</c>, <c>filter_by_position</c>, <c>filter_by_value</c>, <c>sort_by</c>,
@@ -47,38 +47,38 @@ public static class ShapeSelection
         /// The planar faces whose normal, and the linear edges whose direction, is parallel to <paramref name="axis"/>
         /// within <paramref name="tolerance"/>; null (the default) for 1e-5° (about 1.7e-7 radians).
         /// </summary>
-        public ShapeList<T> ParallelTo(Axis axis, Angle? tolerance = null) => Keep(shapes, s => IsParallelTo(s.AsShape(), axis, (tolerance?.Degrees ?? 1e-5)));
+        public ShapeList<T> ParallelTo(Axis3D axis, Angle? tolerance = null) => Keep(shapes, s => IsParallelTo(s.AsShape(), axis, (tolerance?.Degrees ?? 1e-5)));
 
         /// <summary>The shapes that <c>ParallelTo(axis)</c> leaves out.</summary>
-        public ShapeList<T> NotParallelTo(Axis axis, Angle? tolerance = null) => Keep(shapes, s => !IsParallelTo(s.AsShape(), axis, (tolerance?.Degrees ?? 1e-5)));
+        public ShapeList<T> NotParallelTo(Axis3D axis, Angle? tolerance = null) => Keep(shapes, s => !IsParallelTo(s.AsShape(), axis, (tolerance?.Degrees ?? 1e-5)));
 
         /// <summary>
-        /// The faces, wires and edges parallel to <paramref name="plane"/> within <paramref name="tolerance"/>; null (the
+        /// The faces, wires and edges parallel to <paramref name="frame"/> within <paramref name="tolerance"/>; null (the
         /// default) for 1e-5° (about 1.7e-7 radians). A face is judged by its normal, within the tolerance. An edge is judged
         /// by its curve's planarity against the plane's normal, as before 0.11 (decision 41003): for a line or a conic the
         /// tolerance is ignored (exact to 1e-7); for a spline its number of degrees is taken as a distance in millimetres,
         /// the spread of its poles along the normal.
         /// </summary>
-        public ShapeList<T> ParallelTo(Plane plane, Angle? tolerance = null)
+        public ShapeList<T> ParallelTo(Frame3D frame, Angle? tolerance = null)
         {
-            var planeAxis = new Axis(plane.Origin, plane.ZDirection);
-            return Keep(shapes, s => IsParallelTo(s.AsShape(), plane, planeAxis, (tolerance?.Degrees ?? 1e-5)));
+            Axis3D planeAxis = Axis3D.Through(frame.Origin, frame.ZDirection);
+            return Keep(shapes, s => IsParallelTo(s.AsShape(), frame, planeAxis, (tolerance?.Degrees ?? 1e-5)));
         }
 
         /// <summary>The shapes that <c>ParallelTo(plane)</c> leaves out.</summary>
-        public ShapeList<T> NotParallelTo(Plane plane, Angle? tolerance = null)
+        public ShapeList<T> NotParallelTo(Frame3D frame, Angle? tolerance = null)
         {
-            var planeAxis = new Axis(plane.Origin, plane.ZDirection);
-            return Keep(shapes, s => !IsParallelTo(s.AsShape(), plane, planeAxis, (tolerance?.Degrees ?? 1e-5)));
+            Axis3D planeAxis = Axis3D.Through(frame.Origin, frame.ZDirection);
+            return Keep(shapes, s => !IsParallelTo(s.AsShape(), frame, planeAxis, (tolerance?.Degrees ?? 1e-5)));
         }
 
         /// <summary>
         /// The shapes whose centre lies between <paramref name="minimum"/> and <paramref name="maximum"/> along
         /// <paramref name="axis"/>, sorted along it (build123d's <c>filter_by_position</c>).
         /// </summary>
-        public ShapeList<T> Between(Axis axis, double minimum, double maximum, bool includeMinimum = true, bool includeMaximum = true)
+        public ShapeList<T> Between(Axis3D axis, double minimum, double maximum, bool includeMinimum = true, bool includeMaximum = true)
         {
-            var plane = new Plane(axis);
+            Frame3D plane = Frame3D.Of(axis);
             return Keep(shapes, o =>
             {
                 var z = plane.ToLocalCoordinates(o.AsShape()).Center().Z;
@@ -112,10 +112,10 @@ public static class ShapeSelection
         // ---- Sorting ----
 
         /// <summary>The shapes sorted by the position of their centres along <paramref name="axis"/>.</summary>
-        public ShapeList<T> OrderBy(Axis axis) => Sorted(shapes, AlongAxis<T>(axis), descending: false);
+        public ShapeList<T> OrderBy(Axis3D axis) => Sorted(shapes, AlongAxis<T>(axis), descending: false);
 
         /// <summary>The shapes sorted along <paramref name="axis"/>, the furthest first.</summary>
-        public ShapeList<T> OrderByDescending(Axis axis) => Sorted(shapes, AlongAxis<T>(axis), descending: true);
+        public ShapeList<T> OrderByDescending(Axis3D axis) => Sorted(shapes, AlongAxis<T>(axis), descending: true);
 
         /// <summary>
         /// The shapes sorted by a measure, the smallest first. Shapes without it (a vertex has no radius) are left out of
@@ -149,10 +149,10 @@ public static class ShapeSelection
 
         /// <summary>
         /// The shapes grouped by the position of their centres along <paramref name="axis"/>, rounded to
-        /// <paramref name="digits"/> decimal places, the groups in order along it: <c>edges.GroupBy(Axis.Z).Last()</c> is
+        /// <paramref name="digits"/> decimal places, the groups in order along it: <c>edges.GroupBy(Axis3D.ZAxis).Last()</c> is
         /// the topmost group.
         /// </summary>
-        public ShapeGroups<T, double> GroupBy(Axis axis, int digits = 6)
+        public ShapeGroups<T, double> GroupBy(Axis3D axis, int digits = 6)
         {
             var along = AlongAxis<T>(axis);
             return new(o => Math.Round(along(o), digits), shapes);
@@ -215,10 +215,10 @@ public static class ShapeSelection
         _ => throw new ArgumentOutOfRangeException(nameof(key)),
     };
 
-    private static Func<T, double> AlongAxis<T>(Axis axis) where T : IShape
+    private static Func<T, double> AlongAxis<T>(Axis3D axis) where T : IShape
     {
-        var axisAsLocation = axis.Location.Inverted();
-        return o => (axisAsLocation * new Location(o.Center())).Origin.Z;
+        Placement axisAsLocation = Placement.FromFrame(Frame3D.At(axis.Origin, zDirection: axis.Direction)).Inverted();
+        return o => (axisAsLocation * Placement.At(o.Center())).Origin.Z;
     }
 
     private static Func<T, double> AlongPath<T>(IShape1D path, string verb) where T : IShape
@@ -251,27 +251,27 @@ public static class ShapeSelection
         _ => null,
     };
 
-    private static bool IsParallelTo(Shape shape, Axis axis, double tolerance)
+    private static bool IsParallelTo(Shape shape, Axis3D axis, double tolerance)
     {
-        Axis shapeAxis;
+        Axis3D shapeAxis;
         if (shape.IsFace() && shape.TryAs(out Face face) && face.IsPlanarSurface())
         {
             var (u0, _, v0, _) = face.UVBounds();
-            shapeAxis = new Axis(shape.Center(), face.NormalAtParameters(u0, v0));
+            shapeAxis = Axis3D.Through(shape.Center(), face.NormalAtParameters(u0, v0));
         }
         else if (shape.IsEdge() && shape.TryAs(out Edge edge) && shape.GeomType == GeometryKind.Line)
         {
             var curve = edge.AsCurve();
             var d = curve.Derivatives(curve.Range.Minimum, 1);
             var dir = new Direction3D(d.FirstDerivative);
-            shapeAxis = new Axis(d.Point, dir);
+            shapeAxis = Axis3D.Through(d.Point, dir);
         }
         else
             return false;
-        return axis.IsParallel(shapeAxis, tolerance);
+        return axis.IsParallel(shapeAxis, Angle.FromDegrees(tolerance));
     }
 
-    private static bool IsParallelTo(Shape shape, Plane plane, Axis planeAxis, double tolerance)
+    private static bool IsParallelTo(Shape shape, Frame3D plane, Axis3D planeAxis, double tolerance)
     {
         if (shape.IsDefault)
             return false;
@@ -281,14 +281,14 @@ public static class ShapeSelection
             {
                 var face = (Face)shape;
                 var (u0, _, v0, _) = face.UVBounds();
-                return planeAxis.IsParallel(new Axis(shape.Center(), face.NormalAtParameters(u0, v0)), tolerance);
+                return planeAxis.IsParallel(Axis3D.Through(shape.Center(), face.NormalAtParameters(u0, v0)), Angle.FromDegrees(tolerance));
             }
             case ShapeKind.Wire:
                 return shape.Edges().All(e => IsParallelTo(e, plane, planeAxis, tolerance));
             case ShapeKind.Edge:
             {
                 var edge = (Edge)shape;
-                var local = edge.Location.Inverted() * plane;
+                Frame3D local = edge.Placement.Inverted() * plane;
                 var normal = new Direction3D(local.ZDirection.X, local.ZDirection.Y, local.ZDirection.Z);
                 return Extras.EdgeCurve3DIsPlanar(edge, normal, tolerance) ?? false;
             }

@@ -58,7 +58,7 @@ public class OffsetCloseUpTests
     [Fact]
     public void A_dumbbell_offset_inwards_past_its_waist_is_the_two_pieces()
     {
-        Sketch dumbbell = new Circle(5).Moved(new Location(P(-10, 0))) + new Circle(5).Moved(new Location(P(10, 0))) + new Rectangle(20, 2);
+        Sketch dumbbell = new Circle(5).Moved(Placement.At(P(-10, 0))) + new Circle(5).Moved(Placement.At(P(10, 0))) + new Rectangle(20, 2);
         var made = Offset(dumbbell, -1.5);
         Assert.True(made.IsSuccess, made.Error?.Message);
         var faces = made.Value.Faces();
@@ -73,7 +73,7 @@ public class OffsetCloseUpTests
     [Fact]
     public void A_face_of_several_that_closes_up_is_left_out_with_a_warning()
     {
-        Sketch two = new Circle(5) + new Circle(0.5).Moved(new Location(P(20, 0)));
+        Sketch two = new Circle(5) + new Circle(0.5).Moved(Placement.At(P(20, 0)));
         var made = Offset(two, -1);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Single(made.Value.Faces());

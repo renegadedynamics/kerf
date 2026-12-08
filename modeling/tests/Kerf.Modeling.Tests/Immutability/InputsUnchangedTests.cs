@@ -21,7 +21,7 @@ public class InputsUnchangedTests
 
     // Inputs, built once and shared by every case (moved copies share their TShape with the original)
     private static readonly Box Box = new(10, 10, 10);
-    private static readonly Box MovedBox = Box.Moved(new Location(new Point3D(3.0, 3.0, 3.0)));
+    private static readonly Box MovedBox = Box.Moved(Placement.At(new Point3D(3.0, 3.0, 3.0)));
     private static readonly Cylinder Cylinder = new(3, 14);
     private static readonly Sphere Sphere = new(4);
     private static readonly Face Plate = Face.MakeRect(10, 6);
@@ -53,36 +53,36 @@ public class InputsUnchangedTests
             C("common", [Box, Sphere], () => Box & Sphere),
             C("cut shared", [Box, MovedBox], () => Box - MovedBox),
             C("fuse glue", [Box, MovedBox], () => Box.Fuse([MovedBox], coincidentFaces: true)),
-            C("intersect axis", [Box], () => Box.Intersect(Axis.Z)),
+            C("intersect axis", [Box], () => Box.Intersect(Axis3D.ZAxis)),
             C("intersect edge", [ArcEdge, LineEdge], () => ArcEdge.Intersect(LineEdge)),
-            C("split plane", [Box], () => Box.Split(Plane.XY)),
-            C("split both", [Sphere], () => Sphere.SplitBoth(Plane.XZ)),
-            C("split by face", [Box, Plate], () => Box.Split(Plate.Moved(new Location(new Point3D(0.0, 0.0, 0.0), new Vector3D(90.0, 0.0, 0.0))))),
+            C("split plane", [Box], () => Box.Split(Frame3D.XY)),
+            C("split both", [Sphere], () => Sphere.SplitBoth(Frame3D.XZ)),
+            C("split by face", [Box, Plate], () => Box.Split(Plate.Moved(Placement.At(new Point3D(0.0, 0.0, 0.0), Angle.FromDegrees((new Vector3D(90.0, 0.0, 0.0)).X), Angle.FromDegrees((new Vector3D(90.0, 0.0, 0.0)).Y), Angle.FromDegrees((new Vector3D(90.0, 0.0, 0.0)).Z))))),
             C("touch", [Box, MovedBox], () => ((Solid)Box.Solids()[0]).Touch(MovedBox)),
             C("section", [Box], () => Ops.Section(Box).Value),
             // Features
             C("fillet", [Box], () => Ops.Fillet(Box, Box.Edges(), 1)),
-            C("fillet top", [Fused], () => Ops.Fillet(Fused, Fused.Edges().GroupBy(Axis.Z).Last(), 1)),
-            C("chamfer", [Box], () => Ops.Chamfer(Box, Box.Edges().GroupBy(Axis.Z).Last(), 1)),
+            C("fillet top", [Fused], () => Ops.Fillet(Fused, Fused.Edges().GroupBy(Axis3D.ZAxis).Last(), 1)),
+            C("chamfer", [Box], () => Ops.Chamfer(Box, Box.Edges().GroupBy(Axis3D.ZAxis).Last(), 1)),
             C("offset", [Box], () => Ops.Offset(Box, 1)),
-            C("shell", [Box], () => Ops.Offset(Box, -1, new ModelOffsetOptions { Openings = [Box.Faces().OrderBy(Axis.Z).Last()] })),
-            C("hollow", [Box], () => ((Solid)Box.Solids()[0]).Hollow(Box.Faces().OrderBy(Axis.Z)[^1..], 1)),
-            C("draft", [Box], () => Ops.Draft(Box, Box.Faces().NotParallelTo(Axis.Z), Plane.XY.Offset(-5), Angle.FromDegrees(5))),
-            C("mirror", [Box], () => Ops.Mirror(Box, Plane.YZ.Offset(5))),
+            C("shell", [Box], () => Ops.Offset(Box, -1, new ModelOffsetOptions { Openings = [Box.Faces().OrderBy(Axis3D.ZAxis).Last()] })),
+            C("hollow", [Box], () => ((Solid)Box.Solids()[0]).Hollow(Box.Faces().OrderBy(Axis3D.ZAxis)[^1..], 1)),
+            C("draft", [Box], () => Ops.Draft(Box, Box.Faces().NotParallelTo(Axis3D.ZAxis), Frame3D.XY.Offset(-5), Angle.FromDegrees(5))),
+            C("mirror", [Box], () => Ops.Mirror(Box, Frame3D.YZ.Offset(5))),
             C("scale", [Box], () => Ops.Scale(Box, 2)),
             C("scale xyz", [Sphere], () => Ops.Scale(Sphere, new Vector3D(1.0, 2.0, 3.0))),
             // Sketch to part
             C("extrude", [Plate], () => Ops.Extrude(Plate, 5)),
             C("extrude taper", [Circle], () => Ops.Extrude(Circle, 5, new ModelExtrudeOptions { Taper = Angle.FromDegrees(10) })),
-            C("extrude until", [Plate, Sphere], () => Ops.Extrude(Plate.Moved(new Location(new Point3D(0.0, 0.0, -10.0))), Until.Next, Sphere, new ModelExtrudeOptions { Direction = new Vector3D(0, 0, 1) })),
-            C("revolve", [Plate], () => Ops.Revolve(Plate.Moved(new Location(new Point3D(10.0, 0.0, 0.0))), Axis.Y, Angle.FromDegrees(180))),
-            C("loft", [Circle, Plate], () => Ops.Loft([Circle, Plate.Moved(new Location(new Point3D(0.0, 0.0, 5.0)))])),
-            C("sweep", [Circle, Path], () => Ops.Sweep(Circle.Moved(new Location(Path.LocationAt(0))), Path)),
+            C("extrude until", [Plate, Sphere], () => Ops.Extrude(Plate.Moved(Placement.At(new Point3D(0.0, 0.0, -10.0))), Until.Next, Sphere, new ModelExtrudeOptions { Direction = new Vector3D(0, 0, 1) })),
+            C("revolve", [Plate], () => Ops.Revolve(Plate.Moved(Placement.At(new Point3D(10.0, 0.0, 0.0))), Axis3D.YAxis, Angle.FromDegrees(180))),
+            C("loft", [Circle, Plate], () => Ops.Loft([Circle, Plate.Moved(Placement.At(new Point3D(0.0, 0.0, 5.0)))])),
+            C("sweep", [Circle, Path], () => Ops.Sweep(Circle.Moved(Path.PlacementAt(0)), Path)),
             C("thicken", [Plate], () => Ops.Thicken(Plate, 1)),
             C("make face", [RectWire], () => Ops.MakeFace(RectWire.Edges()).Value),
             C("make hull", [ArcEdge, LineEdge], () => Ops.MakeHull([ArcEdge, LineEdge]).Value),
             C("trace", [Spline], () => Ops.Trace([Spline], 0.5).Value),
-            C("full round", [Slot], () => Ops.FullRound(Slot.Edges().OrderBy(Axis.X)[0], Slot).Value),
+            C("full round", [Slot], () => Ops.FullRound(Slot.Edges().OrderBy(Axis3D.XAxis)[0], Slot).Value),
             // 2D
             C("face fillet 2d", [Plate], () => Plate.Fillet2D(1, Plate.Vertices())),
             C("face chamfer 2d", [Plate], () => Plate.Chamfer2D(1, 1, Plate.Vertices())),
@@ -94,7 +94,7 @@ public class InputsUnchangedTests
             C("rounded rectangle", [], () => new RectangleRounded(6, 4, 1)),
             // Curves
             C("trim to other", [Spline, LineEdge], () => Spline.TrimToOther(LineEdge)),
-            C("project to shape", [ArcEdge, Box], () => ArcEdge.Moved(new Location(new Point3D(5.0, 5.0, 20.0))).ProjectToShape(Box, new Vector3D(0, 0, -1))),
+            C("project to shape", [ArcEdge, Box], () => ((Edge)ArcEdge.Moved(Placement.At(new Point3D(5.0, 5.0, 20.0)))).ProjectToShape(Box, new Vector3D(0, 0, -1))),
             C("find intersections", [Spline, LineEdge], () => Spline.FindIntersectionPoints(LineEdge)),
             // Measures, meshes and the rest
             C("bounding box", [Box], () => Box.Bounds()),
@@ -106,8 +106,8 @@ public class InputsUnchangedTests
             C("triangulate tree", [Box, MovedBox], () => new Assembly([Box, MovedBox]).TriangulateTree()),
             C("selectors by value", [Fused], () => Fused.Faces().OrderBy(ShapeKey.Area).GroupByValue(f => f.GeomType).Count + Fused.Edges().Count(e => e.IsClosed)),
             C("selector for a pick", [Fused], () => Selector.For(Fused, Fused.Faces()[0])),
-            C("distance", [Box, Sphere], () => Box.DistanceToWithClosestPoints(Sphere.Moved(new Location(new Point3D(20.0, 0.0, 0.0))))),
-            C("surface intersections", [Sphere], () => Sphere.FindIntersectionPoints(Axis.X)),
+            C("distance", [Box, Sphere], () => Box.DistanceToWithClosestPoints(Sphere.Moved(Placement.At(new Point3D(20.0, 0.0, 0.0))))),
+            C("surface intersections", [Sphere], () => Sphere.FindIntersectionPoints(Axis3D.XAxis)),
             C("clean", [Fused], () => Fused.Clean()),
             C("fix", [Fused], () => Fused.Fix()),
             C("is valid", [Fused], () => Fused.IsValid),

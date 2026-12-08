@@ -44,12 +44,12 @@ public static partial class VertexExtensions
                 case Point3D v:
                     other = Vertex.Make(v);
                     break;
-                case Location l:
+                case Placement l:
                     other = Vertex.Make(l.Origin);
                     break;
-                case Axis axis:
+                case Axis3D axis:
                     return axis.Intersect(self.Center()) is not null ? [self] : null;
-                case Plane plane:
+                case Frame3D plane:
                     return plane.Contains(self.Center(), tolerance) ? [self] : null;
             }
             if (other is Vertex vertex)

@@ -110,8 +110,8 @@ public class StepAssemblyTests
     {
         var bolt = new Cylinder(1, 10).WithLabel("bolt").WithColor(Color.Parse("silver"));
         var plate = new Box(20, 20, 2).WithLabel("plate").WithColor(Color.Parse("steelblue", 0.5));
-        var bolts = new Assembly([bolt.Moved(new Location(new Point3D(5.0, 5.0, 0.0))), bolt.Moved(new Location(new Point3D(-5.0, 5.0, 0.0)))], "bolts");
-        return new Assembly([plate, bolts.Moved(new Location(new Point3D(0.0, 0.0, 6.0), new Vector3D(0.0, 0.0, 90.0)))], "fixture");
+        var bolts = new Assembly([bolt.Moved(Placement.At(new Point3D(5.0, 5.0, 0.0))), bolt.Moved(Placement.At(new Point3D(-5.0, 5.0, 0.0)))], "bolts");
+        return new Assembly([plate, bolts.Moved(Placement.At(new Point3D(0.0, 0.0, 6.0), Angle.FromDegrees((new Vector3D(0.0, 0.0, 90.0)).X), Angle.FromDegrees((new Vector3D(0.0, 0.0, 90.0)).Y), Angle.FromDegrees((new Vector3D(0.0, 0.0, 90.0)).Z)))], "fixture");
     }
 
     public static TheoryData<string> Names() => StepNativeTests.Names();
@@ -182,7 +182,7 @@ public class StepAssemblyTests
     {
         // STEP's writer maps shapes to products, so the second name needs a shape of its own
         var ball = new Sphere(2);
-        var pair = new Assembly([ball.WithLabel("left"), ball.Moved(new Location(new Point3D(5.0, 0.0, 0.0))).WithLabel("right").WithColor(Color.Parse("blue"))]);
+        var pair = new Assembly([ball.WithLabel("left"), ball.Moved(Placement.At(new Point3D(5.0, 0.0, 0.0))).WithLabel("right").WithColor(Color.Parse("blue"))]);
         var read = Assert.IsType<Assembly>(Importers.ImportStep(new MemoryStream(Export(pair))).Value);
         Assert.Equal(["left", "right"], read.Children.Select(c => c.Label));
         Assert.Null(read.Children[0].Color);

@@ -307,15 +307,15 @@ public static class ModelingDiagnostics
     /// file's text is ASCII and theirs isn't: <c>modeling.dxf-text-as-outlines</c>.</summary>
     public static DiagnosticCode DxfTextAsOutlines { get; } = new("modeling.dxf-text-as-outlines");
 
-    /// <summary><see cref="Operations.MakeRegions(IEnumerable{Shape}, Plane?)"/> was given curves that don't lie in one plane,
+    /// <summary><see cref="Operations.MakeRegions(IEnumerable{Shape}, Frame3D?)"/> was given curves that don't lie in one plane,
     /// or not in the plane it was given; the message names them: <c>modeling.regions-not-planar</c>.</summary>
     public static DiagnosticCode RegionsNotPlanar { get; } = new("modeling.regions-not-planar");
 
-    /// <summary><see cref="Operations.MakeRegions(IEnumerable{Shape}, Plane?)"/>'s curves enclose no region:
+    /// <summary><see cref="Operations.MakeRegions(IEnumerable{Shape}, Frame3D?)"/>'s curves enclose no region:
     /// <c>modeling.no-regions</c>.</summary>
     public static DiagnosticCode NoRegions { get; } = new("modeling.no-regions");
 
-    /// <summary>A warning from <see cref="Operations.MakeRegions(IEnumerable{Shape}, Plane?)"/>: curves that bound no region
+    /// <summary>A warning from <see cref="Operations.MakeRegions(IEnumerable{Shape}, Frame3D?)"/>: curves that bound no region
     /// (tails, stray lines) were left out; they are the diagnostic's shapes, and the message gives their ends:
     /// <c>modeling.curves-enclose-nothing</c>.</summary>
     public static DiagnosticCode CurvesEncloseNothing { get; } = new("modeling.curves-enclose-nothing");

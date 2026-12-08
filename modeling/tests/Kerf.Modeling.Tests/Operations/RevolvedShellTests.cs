@@ -29,12 +29,12 @@ public class RevolvedShellTests(ITestOutputHelper output)
         var curve = new Bezier(side.Select(p => P(p.X, p.Y)));
         var (foot, rim) = (P(side[0].X, side[0].Y), P(side[^1].X, side[^1].Y));
         Curve outline = new Curve().Add([curve, new Polyline(rim, P(0, rim.Y), P(0, 0), foot)]).Value;
-        return Revolve(Plane.XZ * MakeFace(outline).Value, Axis.Z).Value;
+        return Revolve(Frame3D.XZ * MakeFace(outline).Value, Axis3D.ZAxis).Value;
     }
 
     private static List<Face> Ends(Part bowl, bool both)
     {
-        var planes = bowl.Faces().Where(GeometryKind.Plane).OrderBy(Axis.Z);
+        var planes = bowl.Faces().Where(GeometryKind.Plane).OrderBy(Axis3D.ZAxis);
         return both ? [.. planes] : [planes[^1]];
     }
 

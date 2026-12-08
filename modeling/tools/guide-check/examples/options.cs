@@ -6,7 +6,7 @@ using Kerf.Topology;
 using Kerf.Modeling;
 using static Kerf.Modeling.Operations;
 Face face = new Rectangle(10, 10).Faces().First();
-Part target = new Location(new Vector3D(0, 0, 30)) * new Box(40, 40, 5);
+Part target = Placement.Translation(0, 0, 30) * new Box(40, 40, 5);
 Sketch section = new Circle(1);
 Edge path = new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 20)).Edges().First();
 Extrude(face, 10, new ModelExtrudeOptions { BothDirections = true, Taper = 5 });

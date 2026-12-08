@@ -70,11 +70,11 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void FilletNonPlaneXY()
     {
-        var wireLoc = (Plane.XZ * new Translation(1, 2) * new Rectangle(2, 2)).SingleWire();
+        var wireLoc = (Placement.FromFrame(Frame3D.XZ) * Placement.Translation(1, 2) * new Rectangle(2, 2)).SingleWire();
         var filletedLoc = wireLoc.Fillet2D(0.2, wireLoc.Vertices());
         Assert.Equal(4, filletedLoc.Edges().Where(GeometryKind.Circle).Count);
 
-        var wireFace = Face.MakeRect(2, 2, Plane.XZ).SingleWire();
+        var wireFace = Face.MakeRect(2, 2, Frame3D.XZ).SingleWire();
         var filletedFace = wireFace.Fillet2D(0.2, wireFace.Vertices());
         Assert.Equal(4, filletedFace.Edges().Where(GeometryKind.Circle).Count);
     }
@@ -114,7 +114,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     public void WireFilletCornerIsNotTangentContinuousOnRoundedCutTips()
     {
         Shape sketch = new RectangleRounded(20, 10, 2);
-        sketch -= sketch.Edges().Where(GeometryKind.Circle).Select(e => (Shape)(new Location(e.ArcCenter!.Value) * new Circle(2)));
+        sketch -= sketch.Edges().Where(GeometryKind.Circle).Select(e => (Shape)(Placement.At(e.ArcCenter!.Value) * new Circle(2)));
         var wire = sketch.SingleWire();
         foreach (Point3D point in new Point3D[] { new Point3D(-10, -3, 0), new Point3D(-10, 3, 0), new Point3D(-8, 5, 0) })
         {
@@ -129,7 +129,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     public void Fillet2DMixedProfileCase()
     {
         var sketch = new Sketch() + new Rectangle(10, 20) + new Ellipse(20, 5);
-        var vertex = sketch.Vertices().GroupBy(Axis.X)[0].OrderBy(Axis.Y)[0];
+        var vertex = sketch.Vertices().GroupBy(Axis3D.XAxis)[0].OrderBy(Axis3D.YAxis)[0];
         var filleted = sketch.Faces()[0].Fillet2D(1.0, [vertex]);
         Assert.True(filleted.IsValid);
         Assert.True(filleted.Area > 0);
@@ -140,7 +140,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     public void Fillet2DMixedProfileRegression()
     {
         var sketch = new Sketch() + new Rectangle(10, 20) + new Ellipse(20, 5);
-        var vertex = sketch.Vertices().GroupBy(Axis.X)[1].OrderBy(Axis.Y)[1];
+        var vertex = sketch.Vertices().GroupBy(Axis3D.XAxis)[1].OrderBy(Axis3D.YAxis)[1];
         var filleted = sketch.Faces()[0].Fillet2D(1.0, [vertex]);
         Assert.True(filleted.IsValid);
         Assert.True(filleted.Area > 0);
@@ -151,7 +151,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     public void Fillet2DHolesRegression()
     {
         // Ellipse(x_radius=74 / 2, y_radius=54 / 2) with GridLocations(49, 32, 2, 2) of Circle(12 / 2) subtracted
-        Location[] grid = [new Translation(-24.5, -16), new Translation(-24.5, 16), new Translation(24.5, -16), new Translation(24.5, 16)];
+        Placement[] grid = [Placement.Translation(-24.5, -16), Placement.Translation(-24.5, 16), Placement.Translation(24.5, -16), Placement.Translation(24.5, 16)];
         var sketch = new Ellipse(74 / 2.0, 54 / 2.0) - grid.Select(l => (Shape)(l * new Circle(12 / 2.0)));
         var vertex = sketch.Vertices().OrderByDistanceTo(new Point3D(30, 20, 0))[0];
         var original = sketch.SingleFace();
@@ -164,7 +164,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void FilletGeom2dGccCirc2d2TanRadAlgorithm()
     {
-        var r = new Rectangle(6, 6) - new Translation(1, 1) * new Circle(2) - new Translation(3, 3) * new Rectangle(4, 4);
+        var r = new Rectangle(6, 6) - Placement.Translation(1, 1) * new Circle(2) - Placement.Translation(3, 3) * new Rectangle(4, 4);
         var filleted = r.SingleFace().Fillet2D(0.2, r.Vertices());
         Assert.Equal(6, filleted.Edges().Where(GeometryKind.Circle).Count);
     }
@@ -209,7 +209,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     public void OffsetBaseWire()
     {
         var baseWire = Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0)], close: false);
-        var corner = baseWire.Vertices().GroupBy(Axis.Y)[0].OrderBy(Axis.X)[^1];
+        var corner = baseWire.Vertices().GroupBy(Axis3D.YAxis)[0].OrderBy(Axis3D.XAxis)[^1];
         baseWire = baseWire.Fillet2D(0.4, [corner]);
         Assert.Equal(3, baseWire.Edges().Count);
         Assert.Single(baseWire.Edges().Where(GeometryKind.Circle));
@@ -252,7 +252,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         foreach (var allVerts in new[] { false, true })
         {
             var sk = LineProfile();
-            var vrts = allVerts ? sk.Vertices() : sk.Vertices().OrderBy(Axis.Y).TakeLast(2);
+            var vrts = allVerts ? sk.Vertices() : sk.Vertices().OrderBy(Axis3D.YAxis).TakeLast(2);
             Assert.Equal(4, Fillet(sk, vrts, Radius).Edges().Count);
         }
     }
@@ -263,7 +263,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         // All the edges of the sketch consumed ("Face can only be created with closed wires")
         var cr1 = new CenterArc(new Point3D(14.142135623730951, 14.999999999999996, 0.0), Radius, Angle.FromDegrees(0), Angle.FromDegrees(360));
         var cn1 = new ConstrainedLines(cr1.SingleEdge(), new Point3D(0, 20, 0), selector: lines => [lines[1]]).SingleEdge();
-        var cut = new Plane(cn1.PositionAt(0), xDirection: cn1.TangentAt(1)) * new Rectangle(20, 20, align: new Alignment(Align.Center, Align.Minimum));
+        var cut = Frame3D.At(cn1.PositionAt(0), cn1.TangentAt(1)) * new Rectangle(20, 20, align: new Alignment(Align.Center, Align.Minimum));
         var sk = LineProfile() - cut;
         Assert.Single(Fillet(sk, sk.Vertices(), Radius).Edges());
     }
@@ -277,10 +277,10 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
             var ln2 = new TangentRadiusArc(new Point3D(0, 10, 0), new Vector3D(1, 0, 0), 10, Angle.FromDegrees(90));
             var ln3 = new RadiusArc(ln1.PositionAt(1), ln2.PositionAt(1), EdgeRadius);
             var profile = MakeFace(ln1, ln2, ln3, new Line(ln1.PositionAt(0), ln2.PositionAt(0)));
-            var arc3tan = new ConstrainedArcs(ln1, ln2, ln3, sagitta: Sagitta.Both, selector: arcs => [arcs.OrderBy(Axis.Y)[0]]);
+            var arc3tan = new ConstrainedArcs(ln1, ln2, ln3, sagitta: Sagitta.Both, selector: arcs => [arcs.OrderBy(Axis3D.YAxis)[0]]);
             var circle = new ConstrainedArcs(arc3tan.SingleEdge(), center: ln1.PositionAt(0));
             var sk = profile - MakeFace(circle);
-            var vrts = allVerts ? sk.Vertices() : sk.Vertices().OrderBy(Axis.Y).TakeLast(2);
+            var vrts = allVerts ? sk.Vertices() : sk.Vertices().OrderBy(Axis3D.YAxis).TakeLast(2);
             Assert.Equal(allVerts ? 1 : 4, Fillet(sk, vrts, Radius).Edges().Count);
         }
     }
@@ -301,8 +301,8 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     public void FilletEllipseCutout()
     {
         // An ellipse cutout once left a short dangling edge and an open wire
-        var sk = LineProfile() - new Translation(15, 20) * new Ellipse(10, 5);
-        var vrts = sk.Vertices().OrderBy(Axis.Y).TakeLast(2);
+        var sk = LineProfile() - Placement.Translation(15, 20) * new Ellipse(10, 5);
+        var vrts = sk.Vertices().OrderBy(Axis3D.YAxis).TakeLast(2);
         Assert.Equal(4, Fillet(sk, vrts, Radius).Edges().Count);
     }
 
@@ -334,7 +334,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         var ln1 = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 20, Angle.FromDegrees(90));
         var ln2 = new TangentRadiusArc(new Point3D(0, 10, 0), new Vector3D(1, 0, 0), 10, Angle.FromDegrees(90));
         var w2 = Wire.Combine([ln1, ln2, new Line(ln1.PositionAt(1), ln2.PositionAt(1)), new Line(ln1.PositionAt(0), ln2.PositionAt(0))])[0];
-        Assert.Equal("100 001 001 100 100 001 100 100 new 0111001100", Record(w2, w2.Fillet2D(5, w2.Vertices().OrderBy(Axis.Y).TakeLast(2))));
+        Assert.Equal("100 001 001 100 100 001 100 100 new 0111001100", Record(w2, w2.Fillet2D(5, w2.Vertices().OrderBy(Axis3D.YAxis).TakeLast(2))));
 
         // A face's: as its wire's, the sides trimmed aren't new, now that the face's record starts from the face (it started
         // from nothing, and called them new)

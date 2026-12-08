@@ -290,7 +290,7 @@ public class TaperRoundedTests
             "arch" => TaperProfiles.Arch(),
             "blob" => TaperProfiles.Blob(),
             "half disc" => TaperProfiles.HalfDisc(),
-            "plate near hole" => Face.MakeRect(20, 12).MakeHoles([Wire.MakeCircle(1.5).Moved(new Location(new Point3D(0, 4, 0)))]),
+            "plate near hole" => Face.MakeRect(20, 12).MakeHoles([((Wire)Wire.MakeCircle(1.5).Moved(Placement.At(new Point3D(0, 4, 0))))]),
             "near-tangent" => Face.Make(Wire.Make([Edge.MakeLine(P(-10, 0), P(0, 0)), Edge.MakeBezier(P(0, 0), P(5, 5 * Math.Tan(1e-5)), P(10, 5), P(10, 10)),
                                                    Edge.MakeLine(P(10, 10), P(-10, 10)), Edge.MakeLine(P(-10, 10), P(-10, 0))])),
             "run-on square" => Face.Make(Wire.Make([Edge.MakeLine(P(-10, 10), P(-10, 0)), Edge.MakeLine(P(-10, 0), P(0, 0)),

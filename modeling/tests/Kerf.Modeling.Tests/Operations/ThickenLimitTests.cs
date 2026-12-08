@@ -144,7 +144,7 @@ public class ThickenLimitTests
     public void A_hollow_cylinder_whose_wall_passes_its_axis()
     {
         Part cylinder = new Cylinder(5, 10);
-        var top = cylinder.Faces().OrderBy(Axis.Z).Last();
+        var top = cylinder.Faces().OrderBy(Axis3D.ZAxis).Last();
         var options = new ModelOffsetOptions { Openings = [top] };
         Assert.Equal(Math.PI * (25 - 0.01) * 10 + Math.PI * 0.01 * 4.9, Offset(cylinder, -4.9, options).Value.Volume, 3);
         foreach (var past in new[] { 6, 9 })
@@ -194,7 +194,7 @@ public class ThickenLimitTests
         Assert.Equal(1168.6218053, Thicken(side, -2).Value.Volume, 6);
         // Its tip down; and one made by turning a line that meets the axis, whose normal faces the axis, so outwards is negative
         Assert.Equal(SharpTip(10, 20, 2), Thicken(Solid.MakeCone(0, 10, 20).Faces().Single(f => f.GeomType == GeometryKind.Cone), 2).Value.Volume, 6);
-        var turned = Face.Revolve(Edge.MakeLine(new Point3D(0, 0, 10), new Point3D(6, 0, 0)), Angle.FromDegrees(360), Axis.Z);
+        var turned = Face.Revolve(Edge.MakeLine(new Point3D(0, 0, 10), new Point3D(6, 0, 0)), Angle.FromDegrees(360), Axis3D.ZAxis);
         Assert.Equal(GeometryKind.Cone, turned.GeomType);
         Assert.Equal(SharpTip(6, 10, 2), Thicken(turned, -2).Value.Volume, 6);
         // The cone's shell, its faces thickened one by one and joined
@@ -227,7 +227,7 @@ public class ThickenLimitTests
         Assert.Equal(2.0 / 3 * Math.PI * (343 - 125), Thicken(dome, 2).Value.Volume, 6);
         Assert.Equal(2.0 / 3 * Math.PI * (125 - 27), Thicken(dome, -2).Value.Volume, 6);
         // A spline turned about an axis it meets: OCCT can't build its offset there, and says so
-        var bowl = Face.Revolve(Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(3, 0, 2), new Point3D(5, 0, 6), new Point3D(6, 0, 10)]), Angle.FromDegrees(360), Axis.Z);
+        var bowl = Face.Revolve(Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(3, 0, 2), new Point3D(5, 0, 6), new Point3D(6, 0, 10)]), Angle.FromDegrees(360), Axis3D.ZAxis);
         // Away from the axis it is built and found not valid; towards it, not built
         foreach (var t in new[] { 2, 0.5 })
             Assert.Equal(DiagnosticCode.InvalidResult, Thicken(bowl, t).Error!.Code);

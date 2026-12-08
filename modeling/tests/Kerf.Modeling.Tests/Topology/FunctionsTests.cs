@@ -13,7 +13,7 @@ public class FunctionsTests
     public void EdgesToWires()
     {
         var squareEdges = Face.MakeRect(1, 1).Edges();
-        var rectangleEdges = Face.MakeRect(2, 1, new Plane(new Point3D(5, 0, 0))).Edges();
+        var rectangleEdges = Face.MakeRect(2, 1, Frame3D.At(new Point3D(5, 0, 0))).Edges();
         var wires = Wire.Combine(squareEdges.AddRange(rectangleEdges), 1e-6);
         Assert.Equal(2, wires.Count);
         Check.AlmostEqual(4, wires[0].Length, 5);

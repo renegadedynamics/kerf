@@ -20,7 +20,7 @@ Console.WriteLine($"2 bar {bar.IsSuccess} {bar.Value.Volume:F3}");
 
 // 3. Fillet the top edges, selected by position
 Part box = new Box(30, 30, 10);
-var topEdges = box.Edges().GroupBy(Axis.Z).Last();
+var topEdges = box.Edges().GroupBy(Axis3D.ZAxis).Last();
 Result<Part> rounded = Fillet(box, topEdges, 2);
 Console.WriteLine($"3 rounded {rounded.IsSuccess} {(rounded.IsSuccess ? rounded.Value.Volume : 0):F3}");
 
@@ -29,28 +29,28 @@ Result<Part> tooBig = Fillet(box, topEdges, 20);
 Console.WriteLine($"4 too big: {tooBig.IsSuccess} {tooBig.Error}");
 
 // 5. Chamfer the vertical edges
-var vertical = box.Edges().ParallelTo(Axis.Z);
+var vertical = box.Edges().ParallelTo(Axis3D.ZAxis);
 Result<Part> chamfered = Chamfer(box, vertical, 1.5);
 Console.WriteLine($"5 chamfered {chamfered.IsSuccess} {chamfered.Value.Volume:F3}");
 
 // 6. Shell: hollow the box out, open at the top
-Face top = box.Faces().OrderBy(Axis.Z).Last();
+Face top = box.Faces().OrderBy(Axis3D.ZAxis).Last();
 Result<Part> cup = Offset(box, -1.5, new ModelOffsetOptions { Openings = [top] });
 Console.WriteLine($"6 cup {cup.IsSuccess} {(cup.IsSuccess ? cup.Value.Volume : 0):F3}");
 
 // 7. Revolve a profile on the XZ plane about Z
-Sketch profile = new Location(Plane.XZ) * new Rectangle(5, 10, align: new Alignment(Align.Minimum, Align.Minimum));
-Result<Part> ring = Revolve(profile.Moved(new Location(new Vector3D(10, 0, 0))), Axis.Z);
+Sketch profile = Frame3D.XZ * new Rectangle(5, 10, align: new Alignment(Align.Minimum, Align.Minimum));
+Result<Part> ring = Revolve(profile.Moved(Placement.Translation(10, 0, 0)), Axis3D.ZAxis);
 Console.WriteLine($"7 ring {ring.IsSuccess} {(ring.IsSuccess ? ring.Value.Volume : 0):F3}");
 
 // 8. Loft between a square and a circle
 Sketch bottom = new Rectangle(20, 20);
-Sketch topSection = new Location(new Vector3D(0, 0, 30)) * new Circle(6);
+Sketch topSection = Placement.Translation(0, 0, 30) * new Circle(6);
 Result<Part> loft = Loft([bottom, topSection]);
 Console.WriteLine($"8 loft {loft.IsSuccess} {(loft.IsSuccess ? loft.Value.Volume : 0):F3}");
 
 // 9. Patterns
-Part plate = new Box(100, 60, 5) - new GridLocations(40, 40, 3, 2) * new Cylinder(3, 5);
+Part plate = new Box(100, 60, 5) - new GridPlacements(40, 40, 3, 2) * new Cylinder(3, 5);
 Console.WriteLine($"9 plate {plate.Volume:F3} faces {plate.Faces().Count}");
 
 // 10. Mesh

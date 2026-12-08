@@ -72,7 +72,7 @@ public static partial class Operations
     /// code.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="part"/>, <paramref name="at"/> or one of its locations is null.</exception>
-    public static Result<Part> CutHole(Part part, IEnumerable<Location> at, double radius, double? depth = null)
+    public static Result<Part> CutHole(Part part, IEnumerable<Placement> at, double radius, double? depth = null)
     {
         var locations = Arguments(part, at);
         return Failures.TryWarned(null, () =>
@@ -99,7 +99,7 @@ public static partial class Operations
     /// no floor.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="part"/>, <paramref name="at"/> or one of its locations is null.</exception>
-    public static Result<Part> CutCounterBoreHole(Part part, IEnumerable<Location> at, double radius, double counterBoreRadius,
+    public static Result<Part> CutCounterBoreHole(Part part, IEnumerable<Placement> at, double radius, double counterBoreRadius,
                                                   double counterBoreDepth, double? depth = null)
     {
         var locations = Arguments(part, at);
@@ -139,7 +139,7 @@ public static partial class Operations
     /// countersink's cone, whose tip would poke out below its floor, or a countersink with no seat.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="part"/>, <paramref name="at"/> or one of its locations is null.</exception>
-    public static Result<Part> CutCounterSinkHole(Part part, IEnumerable<Location> at, double radius, double counterSinkRadius,
+    public static Result<Part> CutCounterSinkHole(Part part, IEnumerable<Placement> at, double radius, double counterSinkRadius,
                                                   Angle counterSinkAngle, double? depth = null)
     {
         var locations = Arguments(part, at);
@@ -158,7 +158,7 @@ public static partial class Operations
             if (depth is { } d && d < cone)
                 throw Refused($"The hole must be at least {N(cone)} deep, the depth of the countersink's cone to its tip, or the tip would poke out " +
                               $"below the hole's floor; it is {N(d)} deep. Give a deeper hole, or a smaller countersink.");
-            var down = new Plane(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1));
+            Frame3D down = Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1));
             return Cut(part, locations, "countersunk hole", counterSinkRadius, depth,
                        (length, back) => back > 0
                            ? Shaft(radius, length, back).Fuse(Solid.MakeCone(counterSinkRadius, 0.0, cone, down), Shaft(counterSinkRadius, 0, back))
@@ -168,21 +168,18 @@ public static partial class Operations
         });
     }
 
-    // The part and the locations, each checked for null: misuse, so an argument error, as for the rest of Operations
-    private static List<Location> Arguments(Part part, IEnumerable<Location> at)
+    // The part and the placements, checked for null: misuse, so an argument error, as for the rest of Operations. A
+    // placement is a value, never null
+    private static List<Placement> Arguments(Part part, IEnumerable<Placement> at)
     {
         ArgumentNullException.ThrowIfNull(part);
         ArgumentNullException.ThrowIfNull(at);
-        var locations = at.ToList();
-        for (var n = 0; n < locations.Count; n++)
-            if (locations[n] is null)
-                throw new ArgumentNullException(nameof(at), $"Location {n + 1} of {locations.Count} is null.");
-        return locations;
+        return at.ToList();
     }
 
     // A cylinder down the hole's axis (local −Z), from `back` behind the start plane to the depth ahead of it
     private static Shape Shaft(double radius, double depth, double back) =>
-        Solid.MakeCylinder(radius, depth + back, new Plane(new Point3D(0, 0, back), zDirection: new Vector3D(0, 0, -1)));
+        Solid.MakeCylinder(radius, depth + back, Frame3D.At(new Point3D(0, 0, back), zDirection: new Vector3D(0, 0, -1)));
 
     // Where a counterbore's or countersink's head must sit: a counterbore's floor, at its depth from the start plane between
     // the hole's radius and the head's, or a countersink's cone, which narrows to the hole's radius at its ring's depth
@@ -191,7 +188,7 @@ public static partial class Operations
     // One hole's start (its origin and axes) and how a message names it
     private sealed record Start(string Where, Point3D Origin, Vector3D Z, Vector3D X);
 
-    private static Part Cut(Part part, List<Location> locations, string kind, double widest, double? depth,
+    private static Part Cut(Part part, List<Placement> locations, string kind, double widest, double? depth,
                             Func<double, double, Shape> ahead, HeadSeat? head)
     {
         if (locations.Count == 0)
@@ -208,8 +205,8 @@ public static partial class Operations
         var tools = new List<Shape>(locations.Count);
         for (var n = 0; n < locations.Count; n++)
         {
-            var at = locations[n];
-            var plane = new Plane(at);
+            Placement at = locations[n];
+            Frame3D plane = at.Frame;
             var p = plane.Origin;
             var z = new Vector3D(plane.ZDirection.X, plane.ZDirection.Y, plane.ZDirection.Z);
             var minus = new Vector3D(-z.X, -z.Y, -z.Z);
@@ -393,7 +390,7 @@ public static partial class Operations
 
     // How far along d from p the line through them crosses the shape's surface, beyond p, nearest first
     private static List<double> Crossings(Shape shape, Point3D p, Vector3D d, double tolerance) =>
-        [.. SurfaceIntersection.FindPoints(shape, new Axis(p, d), tolerance).Select(h => Along(h.Point, p, d))
+        [.. SurfaceIntersection.FindPoints(shape, Axis3D.Through(p, d), tolerance).Select(h => Along(h.Point, p, d))
                                  .Where(t => t > tolerance).Order()];
 
     private static double Along(Point3D c, Point3D p, Vector3D d) => (c.X - p.X) * d.X + (c.Y - p.Y) * d.Y + (c.Z - p.Z) * d.Z;
@@ -432,8 +429,8 @@ public static partial class Operations
                             return true;
                     }
                 // The ring as a thin solid, so that the face's part within it is a common of a face and a solid
-                ring ??= Failures.Get(new Part(Solid.MakeCylinder(widest, 2 * within, new Plane(At(centre, z, within), xDirection: start.X, zDirection: -z)))
-                                     .Subtract(Solid.MakeCylinder(head.Inner, 4 * within, new Plane(At(centre, z, 2 * within), xDirection: start.X, zDirection: -z))),
+                ring ??= Failures.Get(new Part(Solid.MakeCylinder(widest, 2 * within, Frame3D.At(At(centre, z, within), start.X, -z)))
+                                     .Subtract(Solid.MakeCylinder(head.Inner, 4 * within, Frame3D.At(At(centre, z, 2 * within), start.X, -z))),
                                       () => "the counterbore's floor").Shape;
                 var area = face.AsShape().Intersect([ring.Value]).Faces().Sum(f => f.Area);
                 if (area > 1e-9 * Math.PI * widest * widest)
@@ -536,7 +533,7 @@ public static partial class Operations
 
     // The faces the hole starts on. On the part, those the start is on. In the air (in an existing hole's mouth), those whose
     // surfaces pass through the start and which the hole's outline meets there
-    private static List<StartFace> StartFaces(Shape shape, Plane plane, Point3D p, double widest, bool on, double within)
+    private static List<StartFace> StartFaces(Shape shape, Frame3D plane, Point3D p, double widest, bool on, double within)
     {
         Face? disc = null;
         var found = new List<StartFace>();
@@ -906,14 +903,14 @@ public static partial class Operations
         x /= x.Magnitude;
         var y = n.Cross(x);
         var corner = At(At(At(o, x, -size), y, -size), n, -size);
-        return Solid.MakeBox(2 * size, 2 * size, size, new Plane(corner, xDirection: x, zDirection: n));
+        return Solid.MakeBox(2 * size, 2 * size, size, Frame3D.At(corner, x, n));
     }
 
     // A start face's cylinder or sphere as a solid, reaching `size` along a cylinder's axis either side of the start
     private static Solid Round(StartFace f, double size) =>
         f.Kind == SurfaceKind.Cylinder
-            ? Solid.MakeCylinder(f.Radius, 2 * size, new Plane(At(f.Centre, f.Axis, -size), zDirection: f.Axis))
-            : Solid.MakeSphere(f.Radius, new Plane(f.Centre));
+            ? Solid.MakeCylinder(f.Radius, 2 * size, Frame3D.At(At(f.Centre, f.Axis, -size), zDirection: f.Axis))
+            : Solid.MakeSphere(f.Radius, Frame3D.At(f.Centre));
 
     // A kind of face, with its article
     private static string Kind(SurfaceKind kind) => kind switch

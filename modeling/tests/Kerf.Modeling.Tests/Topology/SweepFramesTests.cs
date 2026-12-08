@@ -63,7 +63,7 @@ public class SweepFramesTests
         var e = Assert.Throws<ModelingException>(() => Solid.Sweep(Disc(), straight, guide: direction));
         Assert.Contains("encloses no volume", e.Message);
         Assert.Contains("square to the path", e.Message);
-        Assert.Throws<ModelingException>(() => Solid.SweepMulti([Disc(), new Translation(0, 0, 10) * Disc()], straight, guide: direction));
+        Assert.Throws<ModelingException>(() => Solid.SweepMulti([Disc(), Placement.Translation(0, 0, 10) * Disc()], straight, guide: direction));
         // And as an operation's result, with the same words
         var result = Sweep((Shape)Disc(), (Shape)straight, new ModelSweepOptions { Normal = direction });
         Assert.True(result.IsFailure);
@@ -96,7 +96,7 @@ public class SweepFramesTests
         foreach (var mode in modes)
             Assert.Equal(Math.PI * 10, Solid.Sweep(Disc(), straight, guide: mode).Volume, 5);
         foreach (var mode in modes)
-            Assert.Equal(Math.PI * 10, Solid.SweepMulti([Disc(), new Translation(0, 0, 10) * Disc()], straight, guide: mode).Volume, 5);
+            Assert.Equal(Math.PI * 10, Solid.SweepMulti([Disc(), Placement.Translation(0, 0, 10) * Disc()], straight, guide: mode).Volume, 5);
     }
 
     [Fact]

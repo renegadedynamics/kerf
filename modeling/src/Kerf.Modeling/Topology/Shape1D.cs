@@ -163,12 +163,12 @@ public static partial class Shape1DExtensions
         /// <summary>The unit tangent at the middle of the curve.</summary>
         public Vector3D TangentAt() => self.TangentAt(0.5);
 
-        /// <summary>The angle of the tangent at a position, from 0° to 360°, measured in <paramref name="plane"/> (default XY); held in degrees.</summary>
-        public Angle TangentAngleAt(double parameter = 0.5, PositionMode mode = PositionMode.Parameter, Plane? plane = null)
+        /// <summary>The angle of the tangent at a position, from 0° to 360°, measured in <paramref name="frame"/> (default XY); held in degrees.</summary>
+        public Angle TangentAngleAt(double parameter = 0.5, PositionMode mode = PositionMode.Parameter, Frame3D? frame = null)
         {
-            plane ??= Plane.XY;
+            Frame3D planeFrame = frame ?? Frame3D.XY;
             var tangent = self.TangentAt(parameter, mode);
-            return Angle.FromDegrees(Numerics.FloorMod(plane.XDirection.ToVector().SignedAngleTo(tangent, plane.ZDirection.ToVector()).Degrees + 360, 360.0));
+            return Angle.FromDegrees(Numerics.FloorMod(planeFrame.XDirection.ToVector().SignedAngleTo(tangent, planeFrame.ZDirection.ToVector()).Degrees + 360, 360.0));
         }
 
         /// <summary>The start point. A circle may start and end at the same point.</summary>
@@ -212,7 +212,7 @@ public static partial class Shape1DExtensions
         /// more stable.
         /// </param>
         /// <param name="xDirection">An x direction to use instead, which must be perpendicular to the tangent.</param>
-        public Location LocationAt(double distance, PositionMode mode = PositionMode.Parameter,
+        public Placement PlacementAt(double distance, PositionMode mode = PositionMode.Parameter,
                                    CurveFrameMode frameMode = CurveFrameMode.Frenet, Vector3D? xDirection = null)
         {
             ShapeCurve curve;
@@ -242,22 +242,22 @@ public static partial class Shape1DExtensions
         }
 
         /// <summary>The local coordinate systems at several positions along the curve.</summary>
-        public IReadOnlyList<Location> Locations(IEnumerable<double> distances, PositionMode mode = PositionMode.Parameter,
+        public IReadOnlyList<Placement> Placements(IEnumerable<double> distances, PositionMode mode = PositionMode.Parameter,
                                                  CurveFrameMode frameMode = CurveFrameMode.Frenet, Vector3D? xDirection = null) =>
-            [.. distances.Select(d => self.LocationAt(d, mode, frameMode, xDirection))];
+            [.. distances.Select(d => self.PlacementAt(d, mode, frameMode, xDirection))];
 
         /// <summary>
         /// Local coordinate systems wherever the curve needs one for the polygon through them to stay within
         /// <paramref name="deflection"/> of it, found in one pass over the whole curve.
         /// </summary>
-        public IReadOnlyList<Location> Locations(double deflection, CurveFrameMode frameMode = CurveFrameMode.Frenet, Vector3D? xDirection = null)
+        public IReadOnlyList<Placement> Placements(double deflection, CurveFrameMode frameMode = CurveFrameMode.Frenet, Vector3D? xDirection = null)
         {
             var (curve, parameters) = self.DeflectionParameters(deflection);
             return [.. curve.Frames([.. parameters], Shape1DExtensions.Law(frameMode)).Select(f => self.FrameLocation(f, xDirection))];
         }
 
         /// <summary>The Location of a frame on the curve: at its point, its Z along the tangent.</summary>
-        private Location FrameLocation(CurveFrame frame, Vector3D? xDir)
+        private Placement FrameLocation(CurveFrame frame, Vector3D? xDir)
         {
             var (pnt, tangent, normal, _) = frame;
             var trsf = new Transform3D();
@@ -283,8 +283,8 @@ public static partial class Shape1DExtensions
                 var ax3 = new CoordinateSystem(pnt, zDir, nd);
                 trsf = trsf.WithChangeOfCoordinates(ax3, target);
             }
-            var loc = new Location(trsf);
-            return self.IsForward ? loc : -loc;
+            Placement loc = Placement.FromTransform(trsf);
+            return self.IsForward ? loc : Placement.FromFrame(loc.Frame.Reversed());
         }
 
         /// <summary>Locations evenly spread along the curve, from <paramref name="start"/> to <paramref name="stop"/>.</summary>
@@ -292,12 +292,12 @@ public static partial class Shape1DExtensions
         /// <param name="start">Where to start, as a parameter.</param>
         /// <param name="stop">Where to stop, as a parameter.</param>
         /// <param name="positionsOnly">Leave out the orientation.</param>
-        public IReadOnlyList<Location> DistributeLocations(int count, double start = 0.0, double stop = 1.0, bool positionsOnly = false)
+        public IReadOnlyList<Placement> DistributePlacements(int count, double start = 0.0, double stop = 1.0, bool positionsOnly = false)
         {
             if (count < 2)
                 throw new ArgumentException("count must be two or greater", nameof(count));
-            var locations = self.Locations(Enumerable.Range(0, count).Select(i => start + i * (stop - start) / (count - 1)));
-            return positionsOnly ? [.. locations.Select(l => l.WithOrientation(new Vector3D(0, 0, 0)))] : locations;
+            var locations = self.Placements(Enumerable.Range(0, count).Select(i => start + i * (stop - start) / (count - 1)));
+            return positionsOnly ? [.. locations.Select(l => l.WithEulerAngles(Angle.FromDegrees((new Vector3D(0, 0, 0)).X), Angle.FromDegrees((new Vector3D(0, 0, 0)).Y), Angle.FromDegrees((new Vector3D(0, 0, 0)).Z)))] : locations;
         }
 
         // ---- Geometry ----
@@ -306,31 +306,31 @@ public static partial class Shape1DExtensions
         /// The plane containing this and the other edges or wires, or null if there is none. Coaxial lines lie in infinitely
         /// many planes, of which one is chosen.
         /// </summary>
-        public Plane? CommonPlane<T>(IEnumerable<T> lines, double tolerance = Constants.Tolerance) where T : IShape1D =>
+        public Frame3D? CommonPlane<T>(IEnumerable<T> lines, double tolerance = Constants.Tolerance) where T : IShape1D =>
             self.CommonPlane(lines.Select(l => (IShape1D?)l), tolerance);
 
         /// <summary>
         /// The plane containing this and the other edges or wires, or null if there is none. Coaxial lines lie in infinitely
         /// many planes, of which one is chosen.
         /// </summary>
-        public Plane? CommonPlane(IEnumerable<IShape1D?> lines, double tolerance = Constants.Tolerance)
+        public Frame3D? CommonPlane(IEnumerable<IShape1D?> lines, double tolerance = Constants.Tolerance)
         {
             var allLines = lines.OfType<IShape1D>().Prepend(self).ToList();
             if (allLines.Any(l => l.IsEmpty))
                 return null;   // nothing lies in no plane
-            Plane? result = null;
+            Frame3D? result = null;
 
             // All co-axial: pick one of the infinite planes
             var allEdges = allLines.SelectMany(l => l.Edges()).ToList();
             if (allEdges.All(e => e.GeomType == GeometryKind.Line))
             {
-                var asAxis = allEdges.Select(e => new Axis(e.PositionAt(0), e.TangentAt(0))).ToList();
+                var asAxis = allEdges.Select(e => Axis3D.Through(e.PositionAt(0), e.TangentAt(0))).ToList();
                 bool coaxial = true;
                 for (int i = 0; i < asAxis.Count && coaxial; i++)
                     for (int j = i + 1; j < asAxis.Count && coaxial; j++)
-                        coaxial = asAxis[i].IsCoaxial(asAxis[j]);
+                        coaxial = asAxis[i].IsCoaxial(asAxis[j], Constants.AngularTolerance, 1e-5);
                 if (coaxial)
-                    result = new Plane(asAxis[0].Origin, zDirection: new Plane(asAxis[0]).XDirection);
+                    result = Frame3D.At(asAxis[0].Origin, zDirection: Frame3D.Of(asAxis[0]).XDirection);
             }
 
             if (result is null)
@@ -359,28 +359,29 @@ public static partial class Shape1DExtensions
                         }
                 var (e0, e1, e2) = extremes;
                 var zDir = (e2 - e0).Cross((e1 - e0).Normalized());
-                Plane? candidate;
+                Frame3D? candidate;
                 try
                 {
-                    candidate = new Plane(((e0.ToVector() + e1.ToVector() + e2.ToVector()) * (1.0 / 3)).ToPoint(), zDirection: zDir);
+                    candidate = Frame3D.At(((e0.ToVector() + e1.ToVector() + e2.ToVector()) * (1.0 / 3)).ToPoint(), zDirection: zDir);
                 }
                 catch (ArgumentException e) when (!Diagnostic.IsKernelFailure(e))
                 {
                     candidate = null;   // no valid common plane
                 }
-                result = candidate is not null && points.All(p => candidate.Contains(p, tolerance)) ? candidate : null;
+                result = candidate is { } c && points.All(p => c.Contains(p, tolerance)) ? candidate : null;
             }
             if (result is null)
                 return null;
 
             // Centre the plane on the lines
             var globalCenter = (allLines.Aggregate(Vector3D.Zero, (sum, l) => sum + l.PositionAt(0.5).ToVector()) * (1.0 / allLines.Count)).ToPoint();
-            var origin = (Point3D)result.Intersect(new Axis(globalCenter, result.ZDirection))!;
-            return result.ShiftOrigin(origin);
+            Frame3D common = result.Value;
+            var origin = (Point3D)common.Intersect(Axis3D.Through(globalCenter, common.ZDirection))!;
+            return common.ShiftOrigin(origin);
         }
 
         /// <summary>As the other forms of <c>CommonPlane</c>.</summary>
-        public Plane? CommonPlane(params IShape1D?[] lines) => self.CommonPlane((IEnumerable<IShape1D?>)lines);
+        public Frame3D? CommonPlane(params IShape1D?[] lines) => self.CommonPlane((IEnumerable<IShape1D?>)lines);
 
         /// <summary>The normal of a planar curve, or null for a curve that doesn't lie in a plane (a helix).</summary>
         /// <exception cref="InvalidOperationException">The curve is empty.</exception>
@@ -417,12 +418,12 @@ public static partial class Shape1DExtensions
             }
         }
 
-        /// <summary>A line on <paramref name="plane"/> (default XY) of a given length, perpendicular to and centred on the curve at a position.</summary>
-        public Edge PerpendicularLine(double length, double parameter, Plane? plane = null)
+        /// <summary>A line on <paramref name="frame"/> (default XY) of a given length, perpendicular to and centred on the curve at a position.</summary>
+        public Edge PerpendicularLine(double length, double parameter, Frame3D? frame = null)
         {
-            plane ??= Plane.XY;
+            Frame3D planeFrame = frame ?? Frame3D.XY;
             var start = self.PositionAt(parameter);
-            var local = new Plane(start, self.TangentAt(parameter), plane.ZDirection);
+            Frame3D local = Frame3D.At(start, self.TangentAt(parameter), planeFrame.ZDirection);
             return Edge.MakeLine(start + local.YDirection * length / 2, start - local.YDirection * length / 2);
         }
 
@@ -436,9 +437,8 @@ public static partial class Shape1DExtensions
         {
             if (self.IsEmpty)
                 throw new InvalidOperationException("An empty curve has no curvature comb.");
-            var pln = self.CommonPlane();
-            if (pln is null || !TopologyUtils.IsCloseB(Math.Abs(pln.ZDirection.Z), 1.0, absTol: Constants.Tolerance))
-                throw new InvalidOperationException("A curvature comb needs a curve on Plane.XY.");
+            if (self.CommonPlane() is not { } pln || !TopologyUtils.IsCloseB(Math.Abs(pln.ZDirection.Z), 1.0, absTol: Constants.Tolerance))
+                throw new InvalidOperationException("A curvature comb needs a curve on Frame3D.XY.");
             // A closed curve's first and last tooth would be the same, so the last is left out
             bool endpoint = !self.IsClosed;
             var uValues = Enumerable.Range(0, count)
@@ -502,8 +502,8 @@ public static partial class Shape1DExtensions
             other = other switch
             {
                 Point3D v => Vertex.Make(v),
-                Location l => Vertex.Make(l.Origin),
-                Axis a => Edge.FromAxis(a),
+                Placement l => Vertex.Make(l.Origin),
+                Axis3D a => Edge.FromAxis(a),
                 _ => other,
             };
             var results = new List<Shape>();
@@ -515,7 +515,7 @@ public static partial class Shape1DExtensions
             }
             switch (other)
             {
-                case Plane plane:
+                case Frame3D plane:
                 {
                     // 1D + plane: a section with the plane's face
                     var face = FaceExtensions.FromTopoFace(ShapeExtensions.MakePlaneFace(plane));

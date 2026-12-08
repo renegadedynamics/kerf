@@ -56,7 +56,7 @@ public class FilletLimitSweepTests
         var wide = new Box(s, 2 * s, 3 * s);
         yield return new("box along Z", wide, [At(wide, s / 2, s, 0)], s, r => PrismAnswer(2 * s * s, 6 * s, 3 * s, Corner(r, Half)));
         yield return new("box along X", wide, [At(wide, 0, s, 1.5 * s)], 2 * s, r => PrismAnswer(6 * s * s, 10 * s, s, Corner(r, Half)));
-        Part moved = (Part)(new Translation(3 * s, 4 * s, 5 * s) * new Rotation(10, 20, 30) * (Shape)cube);
+        Part moved = (Part)(Placement.Translation(3 * s, 4 * s, 5 * s) * Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30)) * (Shape)cube);
         yield return new("cube, moved and turned", moved, [moved.Edges().First()], s, r => PrismAnswer(s * s, 4 * s, s, Corner(r, Half)));
 
         // Several edges apart: sharing a face, not sharing one, and four to a cylinder

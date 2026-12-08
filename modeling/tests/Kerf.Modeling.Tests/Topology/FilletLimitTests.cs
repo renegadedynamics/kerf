@@ -96,11 +96,11 @@ public class FilletLimitTests
     public void A_box_moved_turned_or_mirrored_is_the_same()
     {
         var box = new Box(10, 10, 10);
-        Part moved = (Part)(new Translation(3, 4, 5) * new Rotation(10, 20, 30) * (Shape)box);
+        Part moved = (Part)(Placement.Translation(3, 4, 5) * Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30)) * (Shape)box);
         Edge edge = moved.Edges().First();
         Same(Fillet(moved, edge, 10).Value, Math.PI / 4 * 1000, faces: 5);
 
-        Part mirrored = (Part)Mirror([(Shape)box], Plane.YZ);
+        Part mirrored = (Part)Mirror([(Shape)box], Frame3D.YZ);
         Same(Fillet(mirrored, At(mirrored, -5, 5, 0), 10).Value, Math.PI / 4 * 1000, faces: 5);
         Same(Chamfer(mirrored, At(mirrored, -5, 5, 0), 10).Value, 500, faces: 5);
     }
@@ -109,7 +109,7 @@ public class FilletLimitTests
     public void A_concave_edge_fills_up_to_the_limit()
     {
         // An L: a ledge 20 wide and a wall 20 high
-        Part l = (Part)(new Box(30, 30, 10) + new Translation(-10, 0, 15) * new Box(10, 30, 20));
+        Part l = (Part)(new Box(30, 30, 10) + Placement.Translation(-10, 0, 15) * new Box(10, 30, 20));
         Edge inside = At(l, -5, 0, 5);
         Same(Fillet(l, inside, 20).Value, l.Volume + QuarterLoss * 400 * 30);
     }
@@ -211,7 +211,7 @@ public class FilletLimitTests
     public void A_result_that_differs_from_the_geometrys_answer_is_refused()
     {
         // A hole in the face being cut back: the cut would run into it, so the section isn't what's taken away. ChFi3d's failure stands
-        Part holed = (Part)(new Box(10, 20, 30) - new Translation(3, 0, 12) * new Rotation(90, 0, 0) * new Cylinder(1, 40));
+        Part holed = (Part)(new Box(10, 20, 30) - Placement.Translation(3, 0, 12) * Placement.Rotation(Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0)) * new Cylinder(1, 40));
         var failed = Fillet(holed, At(holed, 5, 10, 0), 10);
         Assert.True(failed.IsFailure);
     }
@@ -237,7 +237,7 @@ public class FilletLimitTests
         // A prism cut on the slant: its top is the slant for y < 2.679 and flat at z = 20 past it, so the fillet of 10 on the edge
         // at x = -5, y = 5, which uses up both its faces, ends on the flat top near the edge and on the slant further in. ChFi3d
         // fails at 10; it's built now (unit 18D), the length along the edge at each point of the section the least of the two
-        Part cut = (Part)(new Box(10, 10, 40) - new Translation(0, 0, 30) * new Rotation(30, 0, 0) * new Box(40, 40, 20));
+        Part cut = (Part)(new Box(10, 10, 40) - Placement.Translation(0, 0, 30) * Placement.Rotation(Angle.FromDegrees(30), Angle.FromDegrees(0), Angle.FromDegrees(0)) * new Box(40, 40, 20));
         Edge longest = cut.Edges().OrderByDescending(e => e.Length).First();
         double slope = Math.Tan(Math.PI / 6), low = cut.Vertices().Where(v => v.Y < -4.9).Max(v => v.Z); // the slant's z at y = -5
         double Top(double y) => Math.Min(20, low + slope * (y + 5));

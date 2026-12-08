@@ -500,7 +500,7 @@ internal static class TaperHollow
     // The corners of the taper's profile concave for the solid: where its wire turns away from the solid's side
     private static List<Concave> ConcaveCorners(Taper taper)
     {
-        var plane = new Plane(taper.Profile);
+        Frame3D plane = Frame3D.Of(taper.Profile);
         var up = plane.ZDirection;
         var wires = new List<Wire> { taper.Profile.OuterWire() };
         wires.AddRange(taper.Profile.InnerWires());
@@ -612,7 +612,7 @@ internal static class TaperHollow
                 // Not built exactly: the kernel's offset, as for any other solid
                 return null;
             }
-            region = region.Moved(new Location(s * up));
+            region = region.Moved(Placement.Translation(s * up));
         }
         // Nothing inside: the walls moved in fill the taper (an O whose stroke is thinner than the shell's two walls)
         if (!(region.Volume > TopoUtil.Measured.Tolerance * solid.Volume))
@@ -730,8 +730,8 @@ internal static class TaperHollow
             var origin = taper.Profile.Center();
             var from = cutBelow ? a : b - size;
             var to = cutAbove ? b : from + size;
-            var frame = new Plane(origin + from * up, zDirection: up);
-            var box = Solid.MakeBox(size, size, to - from, new Plane(frame.Origin - 0.5 * size * frame.XDirection - 0.5 * size * frame.YDirection, frame.XDirection, up));
+            Frame3D frame = Frame3D.At(origin + from * up, zDirection: up);
+            var box = Solid.MakeBox(size, size, to - from, Frame3D.At(frame.Origin - 0.5 * size * frame.XDirection - 0.5 * size * frame.YDirection, frame.XDirection, up));
             region = ShapeExtensions.BoolOp([region], [box], BooleanKind.Common);
         }
         return region;

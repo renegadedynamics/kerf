@@ -329,7 +329,7 @@ public class HistoryRecordsTests
     public void AThickeningThenAJoinAnswersForBoth()
     {
         var thick = Ops.Thicken(Profile, 2).Value;
-        var block = new Translation(0, 0, 3) * new Box(4, 4, 4);
+        var block = Placement.Translation(0, 0, 3) * new Box(4, 4, 4);
         var joined = thick + block;
         // The plate's six (its top with a hole where the block stands) and the block's four walls and top; the join makes none
         Assert.Equal(6, joined.FacesMadeBy(thick).Value.Count);
@@ -388,7 +388,7 @@ public class HistoryRecordsTests
     public void ASweepThenACutAnswersForBoth()
     {
         var swept = Ops.Sweep(Profile, Path).Value;
-        var drilled = swept - new Translation(0, 0, 15) * new Cylinder(2, 40);
+        var drilled = swept - Placement.Translation(0, 0, 15) * new Cylinder(2, 40);
         Assert.Equal(6, drilled.FacesMadeBy(swept).Value.Count);
         // The hole's wall is the cut's
         var own = drilled.FacesMadeBy(drilled).Value;
@@ -401,7 +401,7 @@ public class HistoryRecordsTests
     public void ASweepThatRecordsNothingSaysSo()
     {
         // Several sections, and curves, are still swept without a record: unknown, never "none"
-        var multi = Ops.Sweep([Profile, new Translation(0, 0, 30) * new Rectangle(6, 12)], Path, new ModelSweepOptions { Multisection = true }).Value;
+        var multi = Ops.Sweep([Profile, Placement.Translation(0, 0, 30) * new Rectangle(6, 12)], Path, new ModelSweepOptions { Multisection = true }).Value;
         Assert.Equal(ModelingDiagnostics.NoHistory, multi.Faces(Select.New).Error!.Code);
         var curve = Ops.Sweep(new Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)), Path).Value;
         Assert.Equal(ModelingDiagnostics.NoHistory, curve.Faces(Select.New).Error!.Code);

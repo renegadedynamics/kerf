@@ -84,10 +84,10 @@ public class OperationsGenericTests
         Check.Is<Compound>(box);
         Check.AlmostEqual(400, box.Area, 5);
         // The ears of mickey: the top corners of the box
-        var ears = box.Vertices().OrderBy(Axis.Y)[..^2];
+        var ears = box.Vertices().OrderBy(Axis3D.YAxis)[..^2];
         Shape mickey = new Circle(10);
         foreach (var ear in ears)
-            mickey = mickey + new Location(ear.Point) * new Circle(7);
+            mickey = mickey + Placement.At(ear.Point) * new Circle(7);
         Check.AlmostEqual(586.1521145312807, mickey.Area, 5);
     }
 
@@ -115,7 +115,7 @@ public class OperationsGenericTests
     public void PartChamferAsymLength()
     {
         var box = new Box(10, 10, 10);
-        var test = Chamfer(box, box.Edges().ParallelTo(Axis.Z), length: 1, secondLength: Math.Sqrt(3)).Value;
+        var test = Chamfer(box, box.Edges().ParallelTo(Axis3D.ZAxis), length: 1, secondLength: Math.Sqrt(3)).Value;
         Check.AlmostEqual(1000 - 4 * 0.5 * 10 * Math.Sqrt(3), test.Volume, 5);
     }
 
@@ -123,7 +123,7 @@ public class OperationsGenericTests
     public void PartChamferAsymAngle()
     {
         var box = new Box(10, 10, 10);
-        var test = Chamfer(box, box.Edges().ParallelTo(Axis.Z), length: 1, angle: Angle.FromDegrees(60)).Value;
+        var test = Chamfer(box, box.Edges().ParallelTo(Axis3D.ZAxis), length: 1, angle: Angle.FromDegrees(60)).Value;
         Check.AlmostEqual(1000 - 4 * 0.5 * 10 * Math.Sqrt(3), test.Volume, 5);
     }
 
@@ -131,7 +131,7 @@ public class OperationsGenericTests
     public void PartChamferAsymLengthReference()
     {
         var box = new Box(10, 10, 10);
-        var face = box.Faces().OrderBy(Axis.Z)[^1];
+        var face = box.Faces().OrderBy(Axis3D.ZAxis)[^1];
         var test = Chamfer(box, face.Edges()[0], length: 1, secondLength: Math.Sqrt(3), reference: face).Value;
         Check.AlmostEqual(1000 - 1 * 0.5 * 10 * Math.Sqrt(3), test.Volume, 5);
     }
@@ -140,7 +140,7 @@ public class OperationsGenericTests
     public void PartChamferAsymAngleReference()
     {
         var box = new Box(10, 10, 10);
-        var face = box.Faces().OrderBy(Axis.Z)[^1];
+        var face = box.Faces().OrderBy(Axis3D.ZAxis)[^1];
         var test = Chamfer(box, face.Edges()[0], length: 1, angle: Angle.FromDegrees(60), reference: face).Value;
         Check.AlmostEqual(1000 - 1 * 0.5 * 10 * Math.Sqrt(3), test.Volume, 5);
     }
@@ -161,8 +161,8 @@ public class OperationsGenericTests
         Check.Is<Compound>(test);
         Check.AlmostEqual(100 - 4 * 0.5, test.Area, 5);
 
-        var two = new Translation(-10, 0) * new Rectangle(10, 10) + new Translation(10, 0) * new Rectangle(10, 10);
-        test = Chamfer(two, two.Vertices().Between(Axis.X, minimum: 0, maximum: 20), length: 1).Value;
+        var two = Placement.Translation(-10, 0) * new Rectangle(10, 10) + Placement.Translation(10, 0) * new Rectangle(10, 10);
+        test = Chamfer(two, two.Vertices().Between(Axis3D.XAxis, minimum: 0, maximum: 20), length: 1).Value;
         Check.AlmostEqual(200 - 4 * 0.5, test.Area, 5);
     }
 
@@ -170,7 +170,7 @@ public class OperationsGenericTests
     public void SketchChamferWithHole()
     {
         var square = new Rectangle(20, 20) - new Rectangle(5, 5);
-        var test = Chamfer(square, square.Vertices().GroupBy(Axis.Y).Last(), length: 2).Value;
+        var test = Chamfer(square, square.Vertices().GroupBy(Axis3D.YAxis).Last(), length: 2).Value;
         var face = test.SingleFace();
         Assert.True(face.IsValid);
         Assert.Single(face.InnerWires());
@@ -197,7 +197,7 @@ public class OperationsGenericTests
     public void SketchChamferAsymAngleReference()
     {
         var rect = new Rectangle(10, 10);
-        var edge = rect.Edges().OrderBy(Axis.Y)[0];
+        var edge = rect.Edges().OrderBy(Axis3D.YAxis)[0];
         var vertex = edge.Vertices()[0];
         var test = Chamfer(rect, vertex, length: 1, angle: Angle.FromDegrees(60), reference: edge).Value;
         Check.AlmostEqual(100 - 0.5 * Math.Sqrt(3), test.Area, 5);
@@ -207,11 +207,11 @@ public class OperationsGenericTests
     public void SketchChamferAsymLengthReference()
     {
         var rect = new Rectangle(10, 10);
-        var edge = rect.Edges().OrderBy(Axis.Y)[0];
+        var edge = rect.Edges().OrderBy(Axis3D.YAxis)[0];
         var vertex = edge.Vertices()[0];
         var test = Chamfer(rect, vertex, length: 1, secondLength: Math.Sqrt(3), reference: edge).Value;
         Check.AlmostEqual(100 - 0.5 * Math.Sqrt(3), test.Area, 5);
-        Check.AlmostEqual(9, test.Edges().OrderBy(Axis.Y)[0].Length);
+        Check.AlmostEqual(9, test.Edges().OrderBy(Axis3D.YAxis)[0].Length);
     }
 
     private static Wire Corner() => Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0)], close: false);
@@ -237,9 +237,9 @@ public class OperationsGenericTests
     public void WireChamferLength2Edge()
     {
         var line = Corner();
-        var edge = line.Edges().OrderBy(Axis.Y)[0];
+        var edge = line.Edges().OrderBy(Axis3D.YAxis)[0];
         var test = Chamfer(line, line.Vertices(), length: 1, secondLength: 2, reference: edge).Value;
-        Check.AlmostEqual(9, test.Edges().OrderBy(Axis.Y)[0].Length);
+        Check.AlmostEqual(9, test.Edges().OrderBy(Axis3D.YAxis)[0].Length);
     }
 
     [Fact]
@@ -257,7 +257,7 @@ public class OperationsGenericTests
         Assert.Throws<ArgumentNullException>(() => Chamfer(square10, (IEnumerable<Edge>)null!, length: 1));
 
         var box10 = new Box(10, 10, 10);
-        var face = box10.Faces().OrderBy(Axis.Z)[^1];
+        var face = box10.Faces().OrderBy(Axis3D.ZAxis)[^1];
         Assert.Throws<ArgumentException>(() => Chamfer(box10, face.Edges()[0], length: 1, reference: face));
 
         Assert.Throws<ArgumentException>(() => Chamfer(Corner(), Corner().Edges()[0], length: 1));
@@ -311,8 +311,8 @@ public class OperationsGenericTests
         var test = Fillet(square, square.Vertices(), radius: 1).Value;
         Check.AlmostEqual(100 - 4 + Math.PI, test.Area, 5);
 
-        var two = new Translation(-10, 0) * new Rectangle(10, 10) + new Translation(10, 0) * new Rectangle(10, 10);
-        test = Fillet(two, two.Vertices().Between(Axis.X, minimum: 0, maximum: 20), radius: 1).Value;
+        var two = Placement.Translation(-10, 0) * new Rectangle(10, 10) + Placement.Translation(10, 0) * new Rectangle(10, 10);
+        test = Fillet(two, two.Vertices().Between(Axis3D.XAxis, minimum: 0, maximum: 20), radius: 1).Value;
         Check.AlmostEqual(200 - 4 + Math.PI, test.Area, 5);
     }
 
@@ -379,42 +379,42 @@ public class OperationsGenericTests
     public void MirrorLine()
     {
         var edge = Edge.MakeLine(new Point3D(1, 0, 0), new Point3D(2, 0, 0));
-        var wire = Wire.MakeCircle(1, new Plane(new Point3D(5, 0, 0)));
-        var test = Mirror([edge, wire], Plane.YZ);
+        var wire = Wire.MakeCircle(1, Frame3D.At(new Point3D(5, 0, 0)));
+        var test = Mirror([edge, wire], Frame3D.YZ);
         Check.Is<Compound>(test);
-        Assert.Empty(test.Edges().Between(Axis.X, minimum: 0, maximum: 10));
-        Assert.Equal(2, test.Edges().Between(Axis.X, minimum: -10, maximum: 0).Count);
+        Assert.Empty(test.Edges().Between(Axis3D.XAxis, minimum: 0, maximum: 10));
+        Assert.Equal(2, test.Edges().Between(Axis3D.XAxis, minimum: -10, maximum: 0).Count);
     }
 
     [Fact]
     public void MirrorSketch()
     {
         var edge = Edge.MakeLine(new Point3D(1, 0, 0), new Point3D(2, 0, 0));
-        var wire = Wire.MakeCircle(1, new Plane(new Point3D(5, 0, 0)));
-        var face = Face.MakeRect(2, 2, new Plane(new Point3D(8, 0, 0)));
-        var compound = Compound.Make([Face.MakeRect(2, 2, new Plane(new Point3D(8, 8, 0))), Face.MakeRect(2, 2, new Plane(new Point3D(8, -8, 0)))]);
-        var test = Mirror([edge, wire, face, compound], Plane.YZ);
+        var wire = Wire.MakeCircle(1, Frame3D.At(new Point3D(5, 0, 0)));
+        var face = Face.MakeRect(2, 2, Frame3D.At(new Point3D(8, 0, 0)));
+        var compound = Compound.Make([Face.MakeRect(2, 2, Frame3D.At(new Point3D(8, 8, 0))), Face.MakeRect(2, 2, Frame3D.At(new Point3D(8, -8, 0)))]);
+        var test = Mirror([edge, wire, face, compound], Frame3D.YZ);
         // Mixed dimensions: a plain compound, held by an assembly with no children
         Assert.Equal(typeof(Assembly), test.GetType());
         Check.Is<Compound>(test);
-        Assert.Empty(test.Edges().Between(Axis.X, minimum: 0, maximum: 10));
-        Assert.Empty(test.Faces().Between(Axis.X, minimum: 0, maximum: 10));
-        Assert.Equal(3, test.Faces().Between(Axis.X, minimum: -10, maximum: 0).Count);
+        Assert.Empty(test.Edges().Between(Axis3D.XAxis, minimum: 0, maximum: 10));
+        Assert.Empty(test.Faces().Between(Axis3D.XAxis, minimum: 0, maximum: 10));
+        Assert.Equal(3, test.Faces().Between(Axis3D.XAxis, minimum: -10, maximum: 0).Count);
     }
 
     [Fact]
     public void MirrorPart()
     {
-        var cone = Solid.MakeCone(2, 1, 2, new Plane(new Point3D(5, 4, 0)));
-        var test = Mirror(cone, Plane.YZ);
+        var cone = Solid.MakeCone(2, 1, 2, Frame3D.At(new Point3D(5, 4, 0)));
+        var test = Mirror(cone, Frame3D.YZ);
         Check.Is<Compound>(test);
-        Assert.Single(test.Solids().Between(Axis.X, minimum: -10, maximum: 0));
+        Assert.Single(test.Solids().Between(Axis3D.XAxis, minimum: -10, maximum: 0));
     }
 
     [Fact]
     public void MirrorDefaultPlane()
     {
-        var test = Mirror(new Translation(0, 5) * new Rectangle(1, 1));
+        var test = Mirror(Placement.Translation(0, 5) * new Rectangle(1, 1));
         Check.AlmostEqual(-5, test.Bounds().Center.Y, 5);
     }
 
@@ -424,11 +424,11 @@ public class OperationsGenericTests
         // Using gp_GTrsf for the mirror operation may change the nature of the object
         double ringR = 9, ringT = 2, wheelR = 10, wheelT = 6;
         var side = new Trapezoid(wheelR, wheelT / 2, Angle.FromDegrees(90), Angle.FromDegrees(45), align: new Alignment(Align.Minimum, Align.Minimum))
-                   - new Translation(ringR, ringT / 2) * new Circle(ringT / 2)
-                   - new Translation(wheelR, ringT / 2) * new Rectangle(2, 2);
-        var p = Revolve(Plane.XZ * side, Axis.Z).Value;
-        var mirrored = Mirror(p, Plane.XY);
-        Assert.Equal(GeometryKind.Plane, mirrored.Faces().OrderBy(Axis.Z)[0].GeomType);
+                   - Placement.Translation(ringR, ringT / 2) * new Circle(ringT / 2)
+                   - Placement.Translation(wheelR, ringT / 2) * new Rectangle(2, 2);
+        var p = Revolve(Frame3D.XZ * side, Axis3D.ZAxis).Value;
+        var mirrored = Mirror(p, Frame3D.XY);
+        Assert.Equal(GeometryKind.Plane, mirrored.Faces().OrderBy(Axis3D.ZAxis)[0].GeomType);
     }
 
     [Fact]
@@ -452,7 +452,7 @@ public class OperationsGenericTests
     public void SingleLineOffsetStaysInPlane()
     {
         // Issue #604
-        var around = Offset(Plane.XZ * Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 10, 0)), 1).Value;
+        var around = Offset(Frame3D.XZ * Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 10, 0)), 1).Value;
         Check.AlmostEqual(0, around.Bounds().Size.Y, 5);
     }
 
@@ -476,7 +476,7 @@ public class OperationsGenericTests
     [Fact]
     public void FaceOffsetWithHoles()
     {
-        var sk = new Rectangle(100, 100) - new GridLocations(80, 80, 2, 2) * new Circle(5);
+        var sk = new Rectangle(100, 100) - new GridPlacements(80, 80, 2, 2) * new Circle(5);
         var sk2 = Offset(sk, -5).Value;
         Assert.True(sk2.SingleFace().IsValid);
         Assert.True(sk2.Area < sk.Area);
@@ -497,10 +497,10 @@ public class OperationsGenericTests
     public void BoxOffsetWithOpening()
     {
         var box = new Box(10, 10, 10);
-        var test = Offset(box, -1, new ModelOffsetOptions { Openings = [.. box.Faces().GroupBy(Axis.Z).Last()], Join = JoinKind.Intersection }).Value;
+        var test = Offset(box, -1, new ModelOffsetOptions { Openings = [.. box.Faces().GroupBy(Axis3D.ZAxis).Last()], Join = JoinKind.Intersection }).Value;
         Check.AlmostEqual(10 * 10 * 10 - 8 * 8 * 9, test.Volume, 5);
 
-        test = Offset(box, -1, new ModelOffsetOptions { Openings = [box.Faces().OrderBy(Axis.Z)[^1]], Join = JoinKind.Intersection }).Value;
+        test = Offset(box, -1, new ModelOffsetOptions { Openings = [box.Faces().OrderBy(Axis3D.ZAxis)[^1]], Join = JoinKind.Intersection }).Value;
         Check.AlmostEqual(10 * 10 * 10 - 8 * 8 * 9, test.Volume, 5);
     }
 
@@ -580,8 +580,8 @@ public class OperationsGenericTests
     [Fact]
     public void OffsetFailure()
     {
-        var cup = Loft([new Circle(35), new Translation(0, 0, 50) * new Circle(37.62)]).Value;
-        var topf = cup.Faces().OrderBy(Axis.Z)[^1];
+        var cup = Loft([new Circle(35), Placement.Translation(0, 0, 50) * new Circle(37.62)]).Value;
+        var topf = cup.Faces().OrderBy(Axis3D.ZAxis)[^1];
         // build123d's test expects the kernel's offset to fail here. The loft of two circles is a cone's frustum, which Kerf
         // recognises as a taper and shells exactly (decision 2918): the cone moved in by 2 along its normal, its radius
         // r(z) − 2·√(1 + k²) for the frustum's r(z) = 35 + k·z, from the floor at 2 to the open top
@@ -618,13 +618,13 @@ public class OperationsGenericTests
     public void ProjectToSketch()
     {
         var outline = new Rectangle(10, 15);
-        var profile = Fillet(outline, outline.Vertices().GroupBy(Axis.Y).Last(), 2).Value;
-        var loaf = Extrude(Plane.YZ * profile, 15, new ModelExtrudeOptions { BothDirections = true }).Value;
-        var refPoints = loaf.Vertices().GroupBy(Axis.X).Last().GroupBy(Axis.Z).First();
+        var profile = Fillet(outline, outline.Vertices().GroupBy(Axis3D.YAxis).Last(), 2).Value;
+        var loaf = Extrude(Frame3D.YZ * profile, 15, new ModelExtrudeOptions { BothDirections = true }).Value;
+        var refPoints = loaf.Vertices().GroupBy(Axis3D.XAxis).Last().GroupBy(Axis3D.ZAxis).First();
         var origin = ((refPoints[0].Point.ToVector() + refPoints[1].Point.ToVector()) / 2).ToPoint();
-        var xDir = refPoints.OrderBy(Axis.Y)[^1].Point - refPoints.OrderBy(Axis.Y)[0].Point;
-        var workplane = ProjectWorkplane(origin, xDir, new Vector3D(1, 0, 1), 30);
-        var projection = Project(loaf.Faces().OrderBy(Axis.X)[^1], workplane).Value;
+        var xDir = refPoints.OrderBy(Axis3D.YAxis)[^1].Point - refPoints.OrderBy(Axis3D.YAxis)[0].Point;
+        Frame3D workplane = ProjectWorkplane(origin, xDir, new Vector3D(1, 0, 1), 30);
+        var projection = Project(loaf.Faces().OrderBy(Axis3D.XAxis)[^1], workplane).Value;
         Check.Is<Compound>(projection);
         Check.AlmostEqual(104.85204601097809, projection.Area, 5);
         Assert.Equal(6, projection.Edges().Count);
@@ -633,15 +633,15 @@ public class OperationsGenericTests
     [Fact]
     public void ProjectPoint()
     {
-        Check.AlmostEqual(new Point3D(1, 2, 0), ProjectPoints(new Point3D(1, 2, 3), Plane.XY)[0], 5);
-        Check.AlmostEqual(new Point3D(1, 3, 0), ProjectPoints(Vertex.Make(1, 2, 3), Plane.XZ)[0], 5);
-        Check.AlmostEqual(new Point3D(2, 3, 0), ProjectPoints(Vertex.Make(1, 2, 3), Plane.YZ)[0], 5);
+        Check.AlmostEqual(new Point3D(1, 2, 0), ProjectPoints(new Point3D(1, 2, 3), Frame3D.XY)[0], 5);
+        Check.AlmostEqual(new Point3D(1, 3, 0), ProjectPoints(Vertex.Make(1, 2, 3), Frame3D.XZ)[0], 5);
+        Check.AlmostEqual(new Point3D(2, 3, 0), ProjectPoints(Vertex.Make(1, 2, 3), Frame3D.YZ)[0], 5);
     }
 
     [Fact]
     public void ProjectFace()
     {
-        var projection = Project(Face.MakeRect(1, 1, Plane.XY.Offset(5)), Plane.XY).Value;
+        var projection = Project(Face.MakeRect(1, 1, Frame3D.XY.Offset(5)), Frame3D.XY).Value;
         Check.Is<Compound>(projection);
         Check.AlmostEqual(1, projection.Area, 5);
         Check.AlmostEqual(new Point3D(0, 0, 0), projection.Faces()[0].Center(), 5);
@@ -652,15 +652,15 @@ public class OperationsGenericTests
     {
         // As build123d's algebra mode, which keeps the faces of each projection: edges alone give none, which is a failure
         // saying so (decision 2840), where it was an empty Curve
-        var projection = Project([Edge.MakeLine(new Point3D(0, 1, 2), new Point3D(3, 4, 5)), Edge.MakeLine(new Point3D(-1, 2, 3), new Point3D(-4, 5, -6))], Plane.XY);
+        var projection = Project([Edge.MakeLine(new Point3D(0, 1, 2), new Point3D(3, 4, 5)), Edge.MakeLine(new Point3D(-1, 2, 3), new Point3D(-4, 5, -6))], Frame3D.XY);
         Assert.Equal(ModelingDiagnostics.NothingProjected, projection.Error!.Code);
     }
 
     [Fact]
     public void ProjectErrors()
     {
-        Assert.Throws<ArgumentException>(() => Project((IEnumerable<Shape>)null!, Plane.XY));
-        Assert.Throws<ArgumentException>(() => Project(Vertex.Make(1, 2, 3), Plane.XY));
+        Assert.Throws<ArgumentException>(() => Project((IEnumerable<Shape>)null!, Frame3D.XY));
+        Assert.Throws<ArgumentException>(() => Project(Vertex.Make(1, 2, 3), Frame3D.XY));
     }
 
     // ---- ScaleTests ----
@@ -693,7 +693,7 @@ public class OperationsGenericTests
     [Fact]
     public void ScaleAbout()
     {
-        var box = new Box(1, 1, 1).Located(new Location(new Point3D(10, 0, 0)));
+        var box = new Box(1, 1, 1).Located(Placement.At(new Point3D(10, 0, 0)));
         Check.AlmostEqual(10, Scale(box, 2).Center().X, 5);
         Check.AlmostEqual(20, Scale(box, 2, center: new Point3D(0, 0, 0)).Center().X, 5);
     }
@@ -701,7 +701,7 @@ public class OperationsGenericTests
     [Fact]
     public void ScaleWrapping()
     {
-        var skt = new Sketch().Add(new GridLocations(10, 10, 2, 2) * new Rectangle(1, 1)).Value;
+        var skt = new Sketch().Add(new GridPlacements(10, 10, 2, 2) * new Rectangle(1, 1)).Value;
         var skt2 = Scale(skt, 2);   // unwrap is called here
         Assert.Equal(4, skt2.Count);
         Check.AlmostEqual(4 * 2 * 2, skt2.Area, 5);
@@ -724,7 +724,7 @@ public class OperationsGenericTests
     [Fact]
     public void SplitReturnsASketchForFaces()
     {
-        var result = Split(new Rectangle(10, 10).SingleFace(), Plane.YZ, keep: Keep.Top).Value;
+        var result = Split(new Rectangle(10, 10).SingleFace(), Frame3D.YZ, keep: Keep.Top).Value;
         Check.Is<Compound>(result);
         Check.AlmostEqual(50, result.Area, 5);
     }
@@ -732,7 +732,7 @@ public class OperationsGenericTests
     [Fact]
     public void SplitReturnsACurveForEdges()
     {
-        var result = Split(Edge.MakeLine(new Point3D(-5, 0, 0), new Point3D(5, 0, 0)), Plane.YZ, keep: Keep.Top).Value;
+        var result = Split(Edge.MakeLine(new Point3D(-5, 0, 0), new Point3D(5, 0, 0)), Frame3D.YZ, keep: Keep.Top).Value;
         Check.Is<Compound>(result);
         Check.AlmostEqual(5, result.Edges().Sum(e => e.Length), 5);
     }
@@ -740,7 +740,7 @@ public class OperationsGenericTests
     [Fact]
     public void SplitReturnsAPartForSolids()
     {
-        var result = Split(new Box(10, 10, 10).SingleSolid(), Plane.YZ, keep: Keep.Top).Value;
+        var result = Split(new Box(10, 10, 10).SingleSolid(), Frame3D.YZ, keep: Keep.Top).Value;
         Check.Is<Compound>(result);
         Check.AlmostEqual(500, result.Volume, 5);
     }
@@ -748,7 +748,7 @@ public class OperationsGenericTests
     [Fact]
     public void SplitKeepingBothHalves()
     {
-        var result = Split(new Rectangle(10, 10).SingleFace(), Plane.YZ, keep: Keep.Both).Value;
+        var result = Split(new Rectangle(10, 10).SingleFace(), Frame3D.YZ, keep: Keep.Both).Value;
         Check.Is<Compound>(result);
         Assert.Equal(2, result.Faces().Count);
         Check.AlmostEqual(100, result.Area, 5);
@@ -778,7 +778,7 @@ public class OperationsGenericTests
     {
         // normal holds the section's orientation instead of letting it follow the path's own framing
         var path = Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(5, 3, 5), new Point3D(10, 0, 10)]);
-        var section = new Plane(new Point3D(0, 0, 0), zDirection: path.TangentAt(0)) * new Rectangle(2, 1);
+        var section = Frame3D.At(new Point3D(0, 0, 0), zDirection: path.TangentAt(0)) * new Rectangle(2, 1);
 
         var following = Sweep(section, path).Value;
         var fixedNormal = Sweep(section, path, new ModelSweepOptions { Normal = new Vector3D(0, 0, 1) }).Value;
@@ -804,7 +804,7 @@ public class OperationsGenericTests
         var sections = new List<Shape>();
         for (int i = 0; i <= segmentCount; i++)
         {
-            var plane = new Plane(handlePath.PositionAt(i / (double)segmentCount), zDirection: handlePath.TangentAt(i / (double)segmentCount));
+            Frame3D plane = Frame3D.At(handlePath.PositionAt(i / (double)segmentCount), zDirection: handlePath.TangentAt(i / (double)segmentCount));
             Shape section = i % segmentCount == 0
                 ? new Circle(1)
                 : Fillet(Plate, Plate.Vertices(), radius: 0.2).Value;
@@ -823,10 +823,10 @@ public class OperationsGenericTests
         var binormal = Edge.MakeLine(new Point3D(-5, 5, 0), new Point3D(-8, 10, 0));
         var swept = Sweep(new Rectangle(4, 6), path, new ModelSweepOptions { Binormal = binormal }).Value;
 
-        var endFace = swept.Faces().Where(GeometryKind.Plane).OrderBy(Axis.X)[0];
-        var faceBinormalAxis = new Axis(endFace.Center(), binormal.PositionAt(1) - endFace.Center());
-        var faceNormalAxis = new Axis(endFace.Center(), endFace.NormalAt());
-        Assert.True(faceNormalAxis.IsNormal(faceBinormalAxis));
+        var endFace = swept.Faces().Where(GeometryKind.Plane).OrderBy(Axis3D.XAxis)[0];
+        Axis3D faceBinormalAxis = Axis3D.Through(endFace.Center(), binormal.PositionAt(1) - endFace.Center());
+        Axis3D faceNormalAxis = Axis3D.Through(endFace.Center(), endFace.NormalAt());
+        Assert.True(faceNormalAxis.IsNormal(faceBinormalAxis, Constants.AngularTolerance));
     }
 
     [Fact]
@@ -865,10 +865,10 @@ public class OperationsGenericTests
     {
         double d = 8.5, h = 4.65, lip = 0.5;
         var slot = new Rectangle(d * 3, d);
-        var sk = Fillet(slot, slot.Vertices().GroupBy(Axis.X).First(), d / 2).Value;
+        var sk = Fillet(slot, slot.Vertices().GroupBy(Axis3D.XAxis).First(), d / 2).Value;
         var p = Extrude(sk, 4.65).Value;
-        var topEdges = p.Edges().GroupBy(Axis.Z)[2].OrderBy(Axis.X)[0..3].OrderBy(Axis.Y);
-        var sk2 = Plane.ZY.Offset(-d * 3 / 2) * (new Translation(h, -d / 2) * new Rectangle(2 * lip, 2 * lip));
+        var topEdges = p.Edges().GroupBy(Axis3D.ZAxis)[2].OrderBy(Axis3D.XAxis)[0..3].OrderBy(Axis3D.YAxis);
+        var sk2 = Frame3D.ZY.Offset(-d * 3 / 2) * (Placement.Translation(h, -d / 2) * new Rectangle(2 * lip, 2 * lip));
         var result = p - Sweep(sk2, topEdges).Value;
         Assert.True(result.IsValid);
     }

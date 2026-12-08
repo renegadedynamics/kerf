@@ -190,12 +190,12 @@ internal static class KeptMemory
     {
         var chains = new (string Name, Func<int, Part, Part> Step, Part Start)[]
         {
-            ("hole in a plate", (i, p) => p - new Translation(-90 + 12 * (i % 16), -90 + 12 * (i / 16), 0.0) * new Cylinder(3, 40), new Box(220, 220, 20)),
-            ("boss on a plate", (i, p) => p + new Translation(-90 + 12 * (i % 16), -90 + 12 * (i / 16), 12.0) * new Box(5, 5, 8), new Box(220, 220, 20)),
+            ("hole in a plate", (i, p) => p - Placement.Translation(-90 + 12 * (i % 16), -90 + 12 * (i / 16), 0.0) * new Cylinder(3, 40), new Box(220, 220, 20)),
+            ("boss on a plate", (i, p) => p + Placement.Translation(-90 + 12 * (i % 16), -90 + 12 * (i / 16), 12.0) * new Box(5, 5, 8), new Box(220, 220, 20)),
             ("fillet each new hole", (i, p) =>
             {
-                Part cut = p - new Translation(-90 + 20 * (i % 10), -90 + 20 * (i / 10), 0.0) * new Cylinder(3, 40);
-                return Fillet(cut, cut.Edges().Except(p.Edges()).GroupBy(Axis.Z)[^1], 1).Value;
+                Part cut = p - Placement.Translation(-90 + 20 * (i % 10), -90 + 20 * (i / 10), 0.0) * new Cylinder(3, 40);
+                return Fillet(cut, cut.Edges().Except(p.Edges()).GroupBy(Axis3D.ZAxis)[^1], 1).Value;
             }, new Box(220, 220, 20)),
         };
         Console.WriteLine($"{"chain",-22} {"cells",5} | {"held, MB",9} {"no mesh",8} {"alone",8} {"no hist",8} | last cell KB: {"adds",7} {"alone",7} {"history",7} | faces: {"last",5} {"sum",6} {"TFaces",6} {"share%",6}");

@@ -9,7 +9,7 @@ using Kerf.Sketching;
 using static Kerf.Modeling.Operations;
 
 // Arcs run counter-clockwise from start to end: the right one up its right side, the left one down its left
-var slot = new ConstrainedSketch(Plane.XY)
+var slot = new ConstrainedSketch(Frame3D.XY)
     .Line("bottom", new(1, -4), new(29, -5))
     .Arc("right", new(31, 1), new(29, -5), new(30, 6))
     .Line("top", new(30, 6), new(0, 4))

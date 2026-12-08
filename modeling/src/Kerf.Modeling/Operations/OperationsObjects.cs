@@ -10,8 +10,8 @@ public static partial class Operations
     /// constructor would throw as a <see cref="ModelingException"/>, with the same error.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Part> MakeBox(double length, double width, double height, Rotation? rotation = null, Alignment? align = null) =>
-        Failures.Try<Part>(() => new Box(length, width, height, rotation, align));
+    public static Result<Part> MakeBox(double length, double width, double height, Placement? placement = null, Alignment? align = null) =>
+        Failures.Try<Part>(() => new Box(length, width, height, placement, align));
 
     /// <summary>
     /// <see cref="Cone"/> as a result rather than an exception (decision 2008): the part, or the failure the
@@ -20,8 +20,8 @@ public static partial class Operations
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
     public static Result<Part> MakeCone(double bottomRadius, double topRadius, double height, Angle? sweepAngle = null,
-                                        Rotation? rotation = null, Alignment? align = null) =>
-        Failures.Try<Part>(() => new Cone(bottomRadius, topRadius, height, Angle.FromDegrees((sweepAngle?.Degrees ?? 360)), rotation, align));
+                                        Placement? placement = null, Alignment? align = null) =>
+        Failures.Try<Part>(() => new Cone(bottomRadius, topRadius, height, Angle.FromDegrees((sweepAngle?.Degrees ?? 360)), placement, align));
 
     /// <summary>
     /// <see cref="Cylinder"/> as a result rather than an exception (decision 2008): the part, or the failure the
@@ -30,8 +30,8 @@ public static partial class Operations
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
     public static Result<Part> MakeCylinder(double radius, double height, Angle? sweepAngle = null,
-                                            Rotation? rotation = null, Alignment? align = null) =>
-        Failures.Try<Part>(() => new Cylinder(radius, height, Angle.FromDegrees((sweepAngle?.Degrees ?? 360)), rotation, align));
+                                            Placement? placement = null, Alignment? align = null) =>
+        Failures.Try<Part>(() => new Cylinder(radius, height, Angle.FromDegrees((sweepAngle?.Degrees ?? 360)), placement, align));
 
     /// <summary>
     /// <see cref="Sphere"/> as a result rather than an exception (decision 2008): the part, or the failure the
@@ -40,8 +40,8 @@ public static partial class Operations
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     /// <remarks>Left null, <paramref name="minLatitude"/> -90° (−π/2 radians), <paramref name="maxLatitude"/> 90° (π/2 radians), <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
     public static Result<Part> MakeSphere(double radius, Angle? minLatitude = null, Angle? maxLatitude = null,
-                                          Angle? sweepAngle = null, Rotation? rotation = null, Alignment? align = null) =>
-        Failures.Try<Part>(() => new Sphere(radius, Angle.FromDegrees((minLatitude?.Degrees ?? -90)), Angle.FromDegrees((maxLatitude?.Degrees ?? 90)), Angle.FromDegrees((sweepAngle?.Degrees ?? 360)), rotation, align));
+                                          Angle? sweepAngle = null, Placement? placement = null, Alignment? align = null) =>
+        Failures.Try<Part>(() => new Sphere(radius, Angle.FromDegrees((minLatitude?.Degrees ?? -90)), Angle.FromDegrees((maxLatitude?.Degrees ?? 90)), Angle.FromDegrees((sweepAngle?.Degrees ?? 360)), placement, align));
 
     /// <summary>
     /// <see cref="Torus"/> as a result rather than an exception (decision 2008): the part, or the failure the
@@ -50,9 +50,9 @@ public static partial class Operations
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     /// <remarks>Left null, <paramref name="minorEndAngle"/> 360° (2π radians), <paramref name="majorAngle"/> 360° (2π radians).</remarks>
     public static Result<Part> MakeTorus(double majorRadius, double minorRadius, Angle minorStartAngle = default,
-                                         Angle? minorEndAngle = null, Angle? majorAngle = null, Rotation? rotation = null,
+                                         Angle? minorEndAngle = null, Angle? majorAngle = null, Placement? placement = null,
                                          Alignment? align = null) =>
-        Failures.Try<Part>(() => new Torus(majorRadius, minorRadius, minorStartAngle, Angle.FromDegrees((minorEndAngle?.Degrees ?? 360)), Angle.FromDegrees((majorAngle?.Degrees ?? 360)), rotation, align));
+        Failures.Try<Part>(() => new Torus(majorRadius, minorRadius, minorStartAngle, Angle.FromDegrees((minorEndAngle?.Degrees ?? 360)), Angle.FromDegrees((majorAngle?.Degrees ?? 360)), placement, align));
 
     /// <summary>
     /// <see cref="Wedge"/> as a result rather than an exception (decision 2008): the part, or the failure the
@@ -60,9 +60,9 @@ public static partial class Operations
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Part> MakeWedge(double xSize, double ySize, double zSize, double minimumX, double minimumZ,
-                                         double maximumX, double maximumZ, Rotation? rotation = null,
+                                         double maximumX, double maximumZ, Placement? placement = null,
                                          Alignment? align = null) =>
-        Failures.Try<Part>(() => new Wedge(xSize, ySize, zSize, minimumX, minimumZ, maximumX, maximumZ, rotation, align));
+        Failures.Try<Part>(() => new Wedge(xSize, ySize, zSize, minimumX, minimumZ, maximumX, maximumZ, placement, align));
 
     /// <summary>
     /// <see cref="CounterBoreHole"/> as a result rather than an exception (decision 2008): the part, or the failure the
@@ -323,7 +323,7 @@ public static partial class Operations
     /// constructor would throw as a <see cref="ModelingException"/>, with the same error.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Curve> MakeConstrainedLines(Tangent first, Axis reference, Angle angle,
+    public static Result<Curve> MakeConstrainedLines(Tangent first, Axis3D reference, Angle angle,
                                                      Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
         Failures.Try<Curve>(() => new ConstrainedLines(first, reference, angle, selector));
 
@@ -332,7 +332,7 @@ public static partial class Operations
     /// constructor would throw as a <see cref="ModelingException"/>, with the same error.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Curve> MakeConstrainedLines(Tangent first, Axis reference, Vector3D direction,
+    public static Result<Curve> MakeConstrainedLines(Tangent first, Axis3D reference, Vector3D direction,
                                                      Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
         Failures.Try<Curve>(() => new ConstrainedLines(first, reference, direction, selector));
 

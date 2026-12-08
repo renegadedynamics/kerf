@@ -9,7 +9,7 @@ using Kerf.Sketching;
 using static Kerf.Modeling.Operations;
 
 // A 40 x 20 rectangle, drawn roughly, then constrained
-var sketch = new ConstrainedSketch(Plane.XY)
+var sketch = new ConstrainedSketch(Frame3D.XY)
     .Line("bottom", new(0, 0), new(38, 1))
     .Line("right", new(38, 1), new(39, 19))
     .Line("top", new(39, 19), new(1, 21))

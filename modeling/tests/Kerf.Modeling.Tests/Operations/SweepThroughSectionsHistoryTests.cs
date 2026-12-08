@@ -34,7 +34,7 @@ public class SweepThroughSectionsHistoryTests
 
     // Rectangles of four edges each, of alternating sizes, placed square to the path at even steps along it
     private static List<Wire> Sections(Curve path, int count) =>
-        [.. Enumerable.Range(0, count).Select(i => ((Sketch)(path.LocationAt(i / (double)(count - 1)) * new Rectangle(i % 2 == 0 ? 1.6 : 2.2, 1.2))).Faces()[0].OuterWire())];
+        [.. Enumerable.Range(0, count).Select(i => ((Sketch)(path.PlacementAt(i / (double)(count - 1)) * new Rectangle(i % 2 == 0 ? 1.6 : 2.2, 1.2))).Faces()[0].OuterWire())];
 
     private static (Shape Swept, ShapeHistory History) Swept(Curve path, List<Wire> sections)
     {

@@ -12,13 +12,13 @@ public class LoftCheckedTests
     private static Point3D P(double x, double y, double z) => new(x, y, z);
 
     // A plane square to the circle of radius 30 about Z, at the given angle round it
-    private static Plane RingPlane(double degrees)
+    private static Frame3D RingPlane(double degrees)
     {
         var t = degrees * Math.PI / 180;
-        return new Plane(P(30 * Math.Cos(t), 30 * Math.Sin(t), 0), new Vector3D(0, 0, 1), new Vector3D(-Math.Sin(t), Math.Cos(t), 0));
+        return Frame3D.At(P(30 * Math.Cos(t), 30 * Math.Sin(t), 0), new Vector3D(0, 0, 1), new Vector3D(-Math.Sin(t), Math.Cos(t), 0));
     }
 
-    private static List<Shape> Ring(Func<Plane, Wire> section, params double[] angles) =>
+    private static List<Shape> Ring(Func<Frame3D, Wire> section, params double[] angles) =>
         [.. angles.Select(a => (Shape)section(RingPlane(a))), section(RingPlane(angles[0]))];
 
     private static Wire Square(double side, double z) =>
@@ -61,7 +61,7 @@ public class LoftCheckedTests
     }
 
     // Five regular hexagons of radius 5 round the ring, each in its plane square to the circle
-    private static Wire Hexagon(Plane plane) =>
+    private static Wire Hexagon(Frame3D plane) =>
         Wire.MakePolygon([.. Enumerable.Range(0, 6).Select(k => plane.FromLocalCoordinates(P(5 * Math.Cos(k * Math.PI / 3), 5 * Math.Sin(k * Math.PI / 3), 0)))]);
 
     [Theory]
@@ -77,7 +77,7 @@ public class LoftCheckedTests
     }
 
     // A regular polygon of radius 5 with the given sides, its first corner turned by the given degrees from the plane's X
-    private static Wire RegularPolygon(Plane plane, int sides, double degrees) =>
+    private static Wire RegularPolygon(Frame3D plane, int sides, double degrees) =>
         Wire.MakePolygon([.. Enumerable.Range(0, sides).Select(k => plane.FromLocalCoordinates(
             P(5 * Math.Cos(degrees * Math.PI / 180 + 2 * k * Math.PI / sides), 5 * Math.Sin(degrees * Math.PI / 180 + 2 * k * Math.PI / sides), 0)))]);
 
@@ -141,7 +141,7 @@ public class LoftCheckedTests
     {
         // Circles of radius 5 at heights 0 and 20, then moved 12 across at 20.5 and 40: a fold within half a millimetre, finer
         // than an even grid's cells, which sampling each knot span finds
-        static Wire At(double x, double z) => Wire.MakeCircle(5, new Plane(P(x, 0, z), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
+        static Wire At(double x, double z) => Wire.MakeCircle(5, Frame3D.At(P(x, 0, z), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
         Assert.Equal("construction.loft-folds", CodeOf(() => Solid.MakeLoft([At(0, 0), At(0, 20), At(12, 20.5), At(12, 40)])));
     }
 
@@ -217,7 +217,7 @@ public class LoftCheckedTests
     public void A_ruled_loft_to_a_vertex_is_built()
     {
         // The cone's apex, where the derivatives vanish, isn't a fold
-        var loft = Solid.MakeLoft([Wire.MakeCircle(10), Wire.MakeCircle(6, Plane.XY.Offset(10)), Vertex.Make(0, 0, 20)], ruled: true);
+        var loft = Solid.MakeLoft([Wire.MakeCircle(10), Wire.MakeCircle(6, Frame3D.XY.Offset(10)), Vertex.Make(0, 0, 20)], ruled: true);
         Assert.True(loft.IsValid);
         Assert.Equal(2429.50, loft.Volume, 0.01);
     }
@@ -229,17 +229,17 @@ public class LoftCheckedTests
     [InlineData("handle", 6436.37)]
     public void Ordinary_lofts_are_built_as_before(string name, double volume)
     {
-        static Plane Arch(double degrees)
+        static Frame3D Arch(double degrees)
         {
             var t = degrees * Math.PI / 180;
-            return new Plane(P(40 * Math.Cos(t), 0, 40 * Math.Sin(t)), new Vector3D(0, 1, 0), new Vector3D(Math.Sin(t), 0, -Math.Cos(t)));
+            return Frame3D.At(P(40 * Math.Cos(t), 0, 40 * Math.Sin(t)), new Vector3D(0, 1, 0), new Vector3D(Math.Sin(t), 0, -Math.Cos(t)));
         }
         List<Shape> sections = name switch
         {
             "duct" => [Wire.MakeCircle(10), Wire.MakePolygon([P(8, 8, 20), P(-8, 8, 20), P(-8, -8, 20), P(8, -8, 20)])],
             "twisted rectangles" => [Wire.MakePolygon([P(10, 5, 0), P(-10, 5, 0), P(-10, -5, 0), P(10, -5, 0)]),
                                      Wire.MakePolygon([P(-5, 10, 30), P(-5, -10, 30), P(5, -10, 30), P(5, 10, 30)])],
-            "three circles" => [Wire.MakeCircle(10), Wire.MakeCircle(1, Plane.XY.Offset(10)), Wire.MakeCircle(10, Plane.XY.Offset(20))],
+            "three circles" => [Wire.MakeCircle(10), Wire.MakeCircle(1, Frame3D.XY.Offset(10)), Wire.MakeCircle(10, Frame3D.XY.Offset(20))],
             _ => [Wire.MakeCircle(5, Arch(180)), Wire.MakeEllipse(4.5, 3, Arch(120)), Wire.MakeEllipse(4.5, 3, Arch(60)), Wire.MakeCircle(5, Arch(0))],
         };
         var loft = Solid.MakeLoft(sections);
@@ -253,10 +253,10 @@ public class LoftCheckedTests
     [Fact]
     public void A_ring_loft_of_slots_and_a_circle_ending_on_its_first_section_builds()
     {
-        Location At(double x, double y, double z) => new(new Point3D(x, y, z));
+        Placement At(double x, double y, double z) => Placement.At(new Point3D(x, y, z));
         Sketch slot = new SlotCenterToCenter(10, 10);
         Sketch circle = new Circle(3);
-        var sections = new List<IShape> { slot, At(50, 0, 15) * new Location(new Point3D(0, 0, 0), new Vector3D(0, 90, 0)) * circle, At(90, 0, 0) * slot, slot };
+        var sections = new List<IShape> { slot, At(50, 0, 15) * Placement.At(new Point3D(0, 0, 0), Angle.FromDegrees((new Vector3D(0, 90, 0)).X), Angle.FromDegrees((new Vector3D(0, 90, 0)).Y), Angle.FromDegrees((new Vector3D(0, 90, 0)).Z)) * circle, At(90, 0, 0) * slot, slot };
 
         var made = Loft(sections);
 

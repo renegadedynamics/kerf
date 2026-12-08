@@ -31,7 +31,7 @@ public class ShapeMeshTests
     public void TheOrderIsTheShapes()
     {
         var box = new Box(10, 10, 10);
-        var part = Ops.Fillet(box, box.Edges().GroupBy(Axis.Z).Last(), 2).Value - new Cylinder(2, 20);
+        var part = Ops.Fillet(box, box.Edges().GroupBy(Axis3D.ZAxis).Last(), 2).Value - new Cylinder(2, 20);
         var mesh = part.Triangulate(0.01);
         var faces = part.Faces();
         Assert.Equal(faces.Count, mesh.Faces.Count);
@@ -59,7 +59,7 @@ public class ShapeMeshTests
     [Fact]
     public void NormalsAndWindingFaceOut()
     {
-        var part = new Box(10, 10, 10) - new Sphere(4).Moved(new Location(new Point3D(5.0, 5.0, 5.0)));
+        var part = new Box(10, 10, 10) - new Sphere(4).Moved(Placement.At(new Point3D(5.0, 5.0, 5.0)));
         var center = new Point3D(0, 0, 0);
         foreach (var face in part.Triangulate(0.05).Faces)
         {
@@ -129,7 +129,7 @@ public class ShapeMeshTests
     [Fact]
     public void PositionsAreLocated()
     {
-        var box = new Box(2, 2, 2).Moved(new Location(new Point3D(10.0, 20.0, 30.0), new Vector3D(0.0, 0.0, 45.0)));
+        var box = new Box(2, 2, 2).Moved(Placement.At(new Point3D(10.0, 20.0, 30.0), Angle.FromDegrees((new Vector3D(0.0, 0.0, 45.0)).X), Angle.FromDegrees((new Vector3D(0.0, 0.0, 45.0)).Y), Angle.FromDegrees((new Vector3D(0.0, 0.0, 45.0)).Z)));
         var mesh = box.Triangulate(0.1);
         var points = mesh.Faces.SelectMany(f => Enumerable.Range(0, f.NodeCount).Select(i => Node(f.NodePositions, i))).ToList();
         var bounds = box.Bounds();
@@ -157,7 +157,7 @@ public class ShapeMeshTests
     {
         var box = new Box(10, 10, 10);
         var part = Ops.Fillet(box, box.Edges(), 1).Value;
-        var copies = Enumerable.Range(0, 16).Select(i => part.Moved(new Location(new Point3D(i * 20.0, 0.0, 0.0)))).ToList();
+        var copies = Enumerable.Range(0, 16).Select(i => part.Moved(Placement.At(new Point3D(i * 20.0, 0.0, 0.0)))).ToList();
         var expected = part.Triangulate(0.01).TriangleCount;
         var counts = new int[copies.Count];
         Parallel.For(0, copies.Count, i => counts[i] = copies[i].Triangulate(0.01).TriangleCount);
@@ -184,7 +184,7 @@ public class ShapeMeshTests
         Part filleted = Ops.Fillet(block, block.Edges(), radius: 2).Value;
         Part cylinder = new Cylinder(8, 6);
         Part disc = Ops.Fillet(cylinder, cylinder.Edges(), radius: 1).Value;
-        Shape shape = filleted + new Translation(0, 0, 7) * disc;
+        Shape shape = filleted + Placement.Translation(0, 0, 7) * disc;
         var whole = shape.Bounds();
         var faces = shape.Faces().Select(f => f.Bounds()).Aggregate((a, b) => a.Union(b));
         Assert.Equal(faces.Minimum.X, whole.Minimum.X, 1e-12);
@@ -243,7 +243,7 @@ public class ShapeMeshTests
         var bolt = new Cylinder(1, 10).WithLabel("bolt").WithColor(Color.Rgb(0.5, 0.5, 0.5, 0.8));
         var plate = new Box(20, 20, 2).WithLabel("plate");
         var assembly = new Assembly(
-            [plate, bolt.Moved(new Location(new Point3D(-5.0, 0.0, 0.0))), bolt.Moved(new Location(new Point3D(5.0, 0.0, 0.0)))], label: "joint");
+            [plate, bolt.Moved(Placement.At(new Point3D(-5.0, 0.0, 0.0))), bolt.Moved(Placement.At(new Point3D(5.0, 0.0, 0.0)))], label: "joint");
 
         var tree = assembly.TriangulateTree();
         Assert.Equal("joint", tree.Label);
@@ -253,8 +253,8 @@ public class ShapeMeshTests
         Assert.Equal(("bolt", 0.8), (first.Label, first.Color!.Value.A));
         Assert.Same(first.Mesh, second.Mesh);
         Assert.NotSame(tree.Children[0].Mesh, first.Mesh);
-        Check.AlmostEqual(new Point3D(-5, 0, 0), first.Location.Origin, 6);
-        Check.AlmostEqual(new Point3D(5, 0, 0), second.Location.Origin, 6);
+        Check.AlmostEqual(new Point3D(-5, 0, 0), first.Placement.Origin, 6);
+        Check.AlmostEqual(new Point3D(5, 0, 0), second.Placement.Origin, 6);
         // An instance's mesh is in its own coordinates
         var cylinder = first.Mesh!.Faces.Single(f => f.Kind == GeometryKind.Cylinder);
         var nodes = Enumerable.Range(0, cylinder.NodeCount).Select(i => Node(cylinder.NodePositions, i)).ToList();
@@ -264,9 +264,9 @@ public class ShapeMeshTests
     [Fact]
     public void APartIsALeaf()
     {
-        var tree = new Box(1, 1, 1).Moved(new Location(new Point3D(1.0, 2.0, 3.0))).TriangulateTree();
+        var tree = new Box(1, 1, 1).Moved(Placement.At(new Point3D(1.0, 2.0, 3.0))).TriangulateTree();
         Assert.Empty(tree.Children);
         Assert.Equal(6, tree.Mesh!.Faces.Count);
-        Check.AlmostEqual(new Point3D(1, 2, 3), tree.Location.Origin, 6);
+        Check.AlmostEqual(new Point3D(1, 2, 3), tree.Placement.Origin, 6);
     }
 }

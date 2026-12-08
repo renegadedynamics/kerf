@@ -47,13 +47,13 @@ public class NoFacesTests
     [Fact]
     public void The_other_profile_operations_refuse_it_too()
     {
-        NoFaces(Revolve(s_points, Axis.Y), "There's nothing to revolve: no faces were given, only 1 vertex.");
-        NoFaces(Revolve([s_points, new Sketch()], Axis.Y), "There's nothing to revolve: no faces were given, only 1 vertex.");
+        NoFaces(Revolve(s_points, Axis3D.YAxis), "There's nothing to revolve: no faces were given, only 1 vertex.");
+        NoFaces(Revolve([s_points, new Sketch()], Axis3D.YAxis), "There's nothing to revolve: no faces were given, only 1 vertex.");
         NoFaces(Sweep(s_points, s_path), "There's nothing to sweep: no faces or curves were given, only 1 vertex.");
         NoFaces(Thicken(s_points, 1), "There's nothing to thicken: no faces were given, only 1 vertex.");
         NoFaces(Thicken((Shape)s_curve, 1), "There's nothing to thicken: no faces were given, only 1 edge.");
         // A loft threw "More than one wire is required"
-        var up = new Location(new Point3D(0, 0, 5));
+        Placement up = Placement.At(new Point3D(0, 0, 5));
         NoFaces(Loft([new Rectangle(4, 4), s_points.Moved(up)]), "There's nothing to loft through: section 2 of 2 has no faces, only 1 vertex.");
         NoFaces(Loft([new Rectangle(4, 4), s_curve.Moved(up)]), "There's nothing to loft through: section 2 of 2 has no faces, only 1 edge.");
     }
@@ -69,7 +69,7 @@ public class NoFacesTests
         Assert.Equal(10, ((Sketch)Sweep((Shape)s_curve, s_path).Value).Area, 6);
         Assert.True(Extrude(new Sketch(), 5).Value.IsEmpty);
         Assert.True(Extrude(ShapeList<Face>.Empty, 5).Value.IsEmpty);
-        Assert.True(Revolve([new Sketch()], Axis.Y).Value.IsEmpty);
+        Assert.True(Revolve([new Sketch()], Axis3D.YAxis).Value.IsEmpty);
     }
 
     [Fact]

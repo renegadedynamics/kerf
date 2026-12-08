@@ -1,6 +1,6 @@
 #:package Kerf.Sketching@0.8.0
 #:property PublishAot=false
-// The guide's "Constrained sketches (Kerf.Sketching)": a plate with a hole, through MakeRegions, and a sketch on Plane.XZ
+// The guide's "Constrained sketches (Kerf.Sketching)": a plate with a hole, through MakeRegions, and a sketch on Frame3D.XZ
 using Kerf;
 using Kerf.Geometry;
 using Kerf.Topology;
@@ -20,7 +20,7 @@ static ConstrainedSketch Plate(Plane plane) => new ConstrainedSketch(plane)
     .HorizontalDistance("holeX", "bottom.start", "hole.center", 20)
     .VerticalDistance("holeY", "bottom.start", "hole.center", 10);
 
-SketchSolution solution = Plate(Plane.XY).Solve().Value;
+SketchSolution solution = Plate(Frame3D.XY).Solve().Value;
 Result<Sketch> regions = MakeRegions(solution.Edges().Select(e => (Shape)e.Edge));
 Console.WriteLine($"1 regions {string.Join(", ", regions.Value.Faces().Select(f => f.Area.ToString("F3")))} (guide: 721.460, 78.540)");
 Part plate = Extrude(regions.Value.Faces()[0], 5).Value;
@@ -31,8 +31,8 @@ Result<Sketch> one = MakeFace(solution.Edges().Select(e => (Shape)e.Edge));
 Console.WriteLine(one.IsSuccess ? "3 MakeFace ACCEPTED the hole" : $"3 MakeFace refused: {one.Error!.Code} (guide: modeling.curves-left-out)");
 
 // On another plane: the same numbers, in that plane's coordinates
-SketchSolution upright = Plate(Plane.XZ).Solve().Value;
+SketchSolution upright = Plate(Frame3D.XZ).Solve().Value;
 Point3D corner = upright.GlobalPoint("top.start");
 Console.WriteLine($"4 on XZ, top.start at ({corner.X:F3}, {corner.Y:F3}, {corner.Z:F3}), local ({upright.Position("top.start").X:F3}, {upright.Position("top.start").Y:F3}) (guide: 40, 0, 20)");
-Result<Sketch> uprightRegions = MakeRegions(upright.Edges().Select(e => (Shape)e.Edge), Plane.XZ);
+Result<Sketch> uprightRegions = MakeRegions(upright.Edges().Select(e => (Shape)e.Edge), Frame3D.XZ);
 Console.WriteLine($"5 on XZ, regions {string.Join(", ", uprightRegions.Value.Faces().Select(f => f.Area.ToString("F3")))} (guide: 721.460, 78.540)");

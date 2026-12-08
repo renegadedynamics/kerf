@@ -17,15 +17,15 @@ using Kerf.Modeling;
 public class ShapePlacementTests
 {
     // Where every shape under test is built, and where it is sent
-    static readonly Location Placed = new(new Point3D(10, 20, 30), new Vector3D(0, 0, 90));
-    static readonly Location Elsewhere = new(new Point3D(-5, 1, 2), new Vector3D(90, 0, 0));
+    static readonly global::Kerf.Topology.Placement Placed = global::Kerf.Topology.Placement.At(new Point3D(10, 20, 30), Angle.FromDegrees((new Vector3D(0, 0, 90)).X), Angle.FromDegrees((new Vector3D(0, 0, 90)).Y), Angle.FromDegrees((new Vector3D(0, 0, 90)).Z));
+    static readonly global::Kerf.Topology.Placement Elsewhere = global::Kerf.Topology.Placement.At(new Point3D(-5, 1, 2), Angle.FromDegrees((new Vector3D(90, 0, 0)).X), Angle.FromDegrees((new Vector3D(90, 0, 0)).Y), Angle.FromDegrees((new Vector3D(90, 0, 0)).Z));
 
-    static Assembly MakeAssembly(Location location) =>
-        new Assembly([CompoundObjects.Box(1, 1, 1), new Translation(4, 0, 0) * CompoundObjects.Box(1, 1, 1)]).WithLocation(location);
+    static Assembly MakeAssembly(global::Kerf.Topology.Placement location) =>
+        new Assembly([CompoundObjects.Box(1, 1, 1), global::Kerf.Topology.Placement.Translation(4, 0, 0) * CompoundObjects.Box(1, 1, 1)]).Located(location);
 
     // Each kind builds a fresh shape at the given location, so a shape made at one location can be compared with the
     // same shape relocated to another
-    static readonly (string Name, Func<Location, Shape> Make)[] Kinds =
+    static readonly (string Name, Func<global::Kerf.Topology.Placement, Shape> Make)[] Kinds =
     [
         ("vertex", loc => Vertex.Make(1, 2, 3).Moved(loc)),
         ("vertex of a moved wire", loc =>
@@ -38,7 +38,7 @@ public class ShapePlacementTests
         ("shell", loc => Solid.MakeBox(1, 2, 3).Shells()[0].Moved(loc)),
         ("solid", loc => Solid.MakeBox(1, 2, 3).Moved(loc)),
         ("labelled solid", loc => Solid.MakeBox(1, 2, 3).Moved(loc).WithLabel("brick")),
-        ("compound", loc => Compound.Make([Solid.MakeBox(1, 1, 1), Solid.MakeSphere(0.5).Moved(new Translation(3, 0, 0))]).Moved(loc)),
+        ("compound", loc => Compound.Make([Solid.MakeBox(1, 1, 1), Solid.MakeSphere(0.5).Moved(global::Kerf.Topology.Placement.Translation(3, 0, 0))]).Moved(loc)),
         ("assembly", loc => MakeAssembly(loc)),
         ("part", loc => loc * CompoundObjects.Box(1, 2, 3)),
         ("sketch", loc => loc * CompoundObjects.Rectangle(1, 2)),
@@ -52,7 +52,7 @@ public class ShapePlacementTests
     static IReadOnlyList<Shape> ChildrenOf(Shape shape) => shape.IsCompound() ? shape.ChildShapes() : [];
 
     /// <summary>Everything about where a shape is: location, extent, vertices, children.</summary>
-    sealed record Placement(Location Location, string Min, string Max, string Vertices, string Children);
+    sealed record Placement(global::Kerf.Topology.Placement Location, string Min, string Max, string Vertices, string Children);
 
     static Placement PlacementOf(Shape shape)
     {
@@ -159,7 +159,7 @@ public class ShapePlacementTests
             foreach (var (child, source) in relocated.Children.Zip(original.Children))
             {
                 Assert.True(child.Shape.SharesGeometryWith(source.Shape), name);
-                Assert.True(child.Location == source.Location, name);
+                Assert.True(child.Placement == source.Placement, name);
             }
             // the copy's compound was rebuilt from its children at its location
             Assert.Equal(Rounded(MakeAssembly(Check.LocationOf(relocated)).Bounds().Maximum), Rounded(relocated.Bounds().Maximum));

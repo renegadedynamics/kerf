@@ -20,7 +20,7 @@ public class TopologyDirectTests
     [Fact]
     public void Moving_by_a_plane_puts_the_shape_on_that_plane()
     {
-        Plane plane = Plane.XY.Offset(5);
+        Frame3D plane = Frame3D.XY.Offset(5);
         Solid moved = Cube().Moved(plane);
         Assert.Equal(5, moved.Bounds().Minimum.Z, 7);
         Assert.Equal(8, moved.Volume, 7);
@@ -33,8 +33,8 @@ public class TopologyDirectTests
     [Fact]
     public void Setting_a_location_replaces_the_one_it_had()
     {
-        Solid moved = Cube().Moved(new Location(new Point3D(9, 9, 9)));
-        Solid placed = moved.WithLocation(new Location(new Point3D(1, 0, 0)));
+        Solid moved = ((Solid)Cube().Moved(Placement.At(new Point3D(9, 9, 9))));
+        Solid placed = (Solid)moved.Located(Placement.At(new Point3D(1, 0, 0)));
         Check.Near(new Point3D(1, 0, 0), placed.Bounds().Minimum);
         Check.Near(new Point3D(9, 9, 9), moved.Bounds().Minimum);
     }
@@ -58,9 +58,9 @@ public class TopologyDirectTests
         Part solid = new Box(1, 1, 1);
         // the one solid in a part, where the part is
         Assert.Equal(1, ((Solid)solid).Volume, 7);
-        Assert.Equal(5, ((Solid)(Part)(new Translation(0, 0, 5) * solid)).Center().Z, 7);
+        Assert.Equal(5, ((Solid)(Part)(Placement.Translation(0, 0, 5) * solid)).Center().Z, 7);
         // two aren't one
-        Part two = new Box(1, 1, 1) + new Translation(5, 0, 0) * new Box(1, 1, 1);
+        Part two = new Box(1, 1, 1) + Placement.Translation(5, 0, 0) * new Box(1, 1, 1);
         Assert.Throws<InvalidCastException>(() => (Solid)two);
         Assert.Throws<InvalidCastException>(() => (Face)solid);
         Assert.Throws<InvalidCastException>(() => (Edge)solid);
@@ -102,19 +102,19 @@ public class TopologyDirectTests
         Assert.Equal(Convexity.Convex, cylinder.ConvexityOf(side));
 
         Face plate = Face.MakeRect(2, 2);
-        IReadOnlyList<(Point3D Point, Vector3D Normal)> hits = plate.FindIntersectionPoints(new Axis(new Point3D(0.5, 0.5, -3), new Vector3D(0, 0, 1)));
+        IReadOnlyList<(Point3D Point, Vector3D Normal)> hits = plate.FindIntersectionPoints(Axis3D.Through(new Point3D(0.5, 0.5, -3), new Vector3D(0, 0, 1)));
         Assert.Single(hits);
         Check.Near(new Point3D(0.5, 0.5, 0), hits[0].Point);
         Check.Near(new Vector3D(0, 0, 1), hits[0].Normal);
-        Assert.Empty(plate.FindIntersectionPoints(new Axis(new Point3D(5, 5, -3), new Vector3D(0, 0, 1))));
-        Assert.Empty(plate.FindIntersectionPoints(new Axis(new Point3D(0, 0, 1), new Vector3D(1, 0, 0))));
+        Assert.Empty(plate.FindIntersectionPoints(Axis3D.Through(new Point3D(5, 5, -3), new Vector3D(0, 0, 1))));
+        Assert.Empty(plate.FindIntersectionPoints(Axis3D.Through(new Point3D(0, 0, 1), new Vector3D(1, 0, 0))));
     }
 
     [Fact]
     public void Cutting_a_list_takes_each_away()
     {
         Solid cube = Cube();
-        var cutters = new List<Solid> { Solid.MakeBox(1, 2, 2), Solid.MakeBox(1, 2, 1, new Plane(new Point3D(1, 0, 0))) };
+        var cutters = new List<Solid> { Solid.MakeBox(1, 2, 2), Solid.MakeBox(1, 2, 1, Frame3D.At(new Point3D(1, 0, 0))) };
         Shape left = ShapeExtensions.Cut(cube, cutters);
         Assert.Equal(8 - 4 - 2, left.Volume, 7);
         Assert.Equal(8, cube.Volume, 7);
@@ -125,9 +125,9 @@ public class TopologyDirectTests
     {
         Edge a = Segment(0, 0, 1, 0);
         var others = new List<IShape1D> { Segment(0, 1, 1, 2), Segment(3, 3, 4, 3) };
-        Plane? plane = a.CommonPlane(others.AsEnumerable());
+        Frame3D? plane = a.CommonPlane(others.AsEnumerable());
         Assert.NotNull(plane);
-        Assert.Equal(1, Math.Abs(plane!.ZDirection.Z), 9);
+        Assert.Equal(1, Math.Abs(plane!.Value.ZDirection.Z), 9);
         Edge skew = Edge.MakeLine(new Point3D(0, 0, 5), new Point3D(0, 1, 6));
         Assert.Null(a.CommonPlane(new List<IShape1D> { skew }.AsEnumerable()));
         // nothing else: any plane through the line will do
@@ -152,7 +152,7 @@ public class TopologyDirectTests
     public void Groups_enumerate_in_order()
     {
         Solid box = Cube();
-        var groups = box.Faces().GroupBy(Axis.Z);
+        var groups = box.Faces().GroupBy(Axis3D.ZAxis);
         var heights = new List<int>();
         using IEnumerator<ShapeList<Face>> each = groups.GetEnumerator();
         while (each.MoveNext())
@@ -168,10 +168,10 @@ public class TopologyDirectTests
     {
         var geometry = new Selector.OfGeometryKind(GeometryKind.Plane);
         Assert.Equal(GeometryKind.Plane, geometry.GeometryKind);
-        var parallel = new Selector.ParallelTo(Axis.Z);
-        Assert.Equal(Axis.Z, parallel.Axis);
-        var byAxis = new Selector.GroupByAxis(Axis.X, 2);
-        Assert.Equal(Axis.X, byAxis.Axis);
+        var parallel = new Selector.ParallelTo(Axis3D.ZAxis);
+        Assert.Equal(Axis3D.ZAxis, parallel.Axis);
+        var byAxis = new Selector.GroupByAxis(Axis3D.XAxis, 2);
+        Assert.Equal(Axis3D.XAxis, byAxis.Axis);
         Assert.Equal(2, byAxis.Index);
         var byKey = new Selector.GroupByKey(ShapeKey.Area, -1);
         Assert.Equal(ShapeKey.Area, byKey.Key);
@@ -181,15 +181,15 @@ public class TopologyDirectTests
     [Fact]
     public void Axes_and_locations_compare_by_value()
     {
-        Assert.True(Axis.Z.Equals(new Axis(new Point3D(0, 0, 0), new Vector3D(0, 0, 1))));
-        Assert.False(Axis.Z.Equals(Axis.X));
-        Assert.False(Axis.Z.Equals(null));
+        Assert.True(Axis3D.ZAxis.Equals(Axis3D.Through(new Point3D(0, 0, 0), new Vector3D(0, 0, 1))));
+        Assert.False(Axis3D.ZAxis.Equals(Axis3D.XAxis));
+        Assert.False(Axis3D.ZAxis.Equals(null));
 
-        var at = new Location(new Point3D(1, 2, 3));
-        Assert.True(at.Equals(new Location(new Point3D(1, 2, 3))));
-        Assert.False(at.Equals(new Location(new Point3D(1, 2, 4))));
-        Assert.True(at != new Location(new Point3D(1, 2, 4)));
-        Assert.False(at != new Location(new Point3D(1, 2, 3)));
+        Placement at = Placement.At(new Point3D(1, 2, 3));
+        Assert.True(at.Equals(Placement.At(new Point3D(1, 2, 3))));
+        Assert.False(at.Equals(Placement.At(new Point3D(1, 2, 4))));
+        Assert.True(at != Placement.At(new Point3D(1, 2, 4)));
+        Assert.False(at != Placement.At(new Point3D(1, 2, 3)));
     }
 
     // ---- Wires, sheets and sweeps ----
@@ -219,7 +219,7 @@ public class TopologyDirectTests
     public void Faces_sew_into_a_sheet_and_loose_or_curved_faces_are_refused()
     {
         Face left = Face.MakeRect(2, 2);
-        Face right = left.Moved(new Location(new Point3D(2, 0, 0)));
+        Face right = ((Face)left.Moved(Placement.At(new Point3D(2, 0, 0))));
         Shell keeping = Shell.MakeSheet(new List<Face> { left, right });
         Assert.Equal(2, keeping.Faces().Count);
         Assert.Equal(8, keeping.Area, 7);
@@ -227,7 +227,7 @@ public class TopologyDirectTests
         Assert.Single(merged.Faces());
         Assert.Equal(8, merged.Area, 7);
 
-        Face far = left.Moved(new Location(new Point3D(50, 0, 0)));
+        Face far = ((Face)left.Moved(Placement.At(new Point3D(50, 0, 0))));
         Assert.Throws<ArgumentException>(() => Shell.MakeSheet(new List<Face> { left, far }));
         Assert.Throws<ArgumentException>(() => Shell.MakeSheet(new List<Face> { Solid.MakeSphere(1).Faces()[0] }));
     }
@@ -236,7 +236,7 @@ public class TopologyDirectTests
     public void A_sweep_through_wires_blends_between_them()
     {
         Wire low = Wire.MakeRect(2, 2);
-        Wire high = Wire.MakeRect(2, 2, Plane.XY.Offset(4));
+        Wire high = Wire.MakeRect(2, 2, Frame3D.XY.Offset(4));
         Edge path = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 4));
         Solid swept = Solid.SweepMulti(new List<Wire> { low, high }, path);
         Assert.Equal(16, swept.Volume, 2);
@@ -306,20 +306,20 @@ public class TopologyDirectTests
     [Fact]
     public void A_grid_knows_its_size_and_corners_whichever_way_it_is_aligned()
     {
-        var centred = new GridLocations(2, 3, 3, 2);
+        var centred = new GridPlacements(2, 3, 3, 2);
         Check.Near(new Vector3D(4, 3, 0), centred.Size);
         Check.Near(new Point3D(-2, -1.5, 0), centred.Minimum);
         Check.Near(new Point3D(2, 1.5, 0), centred.Maximum);
         Assert.Equal(6, centred.Count);
 
-        var corner = new GridLocations(2, 3, 3, 2, Align.Minimum);
+        var corner = new GridPlacements(2, 3, 3, 2, Align.Minimum);
         Check.Near(new Point3D(0, 0, 0), corner.Minimum);
         Check.Near(new Point3D(4, 3, 0), corner.Maximum);
 
         // a single location has no size
-        var one = new GridLocations(2, 3, 1, 1);
+        var one = new GridPlacements(2, 3, 1, 1);
         Check.Near(new Vector3D(0, 0, 0), one.Size);
-        Assert.Throws<ArgumentException>(() => new GridLocations(2, 3, 0, 1));
+        Assert.Throws<ArgumentException>(() => new GridPlacements(2, 3, 0, 1));
     }
 
     [Fact]
@@ -329,7 +329,7 @@ public class TopologyDirectTests
         Assert.Null(ModelHistory.Of(new List<Solid>()));
         using var log = HistoryLog.Open();
         Solid box = Cube();
-        Shape filleted = box.Fillet(0.1, box.Edges().GroupBy(Axis.Z).Last());
+        Shape filleted = box.Fillet(0.1, box.Edges().GroupBy(Axis3D.ZAxis).Last());
         ModelHistory? history = ModelHistory.Of(new List<Shape> { filleted });
         Assert.NotNull(history);
         Assert.Same(filleted.History, history);

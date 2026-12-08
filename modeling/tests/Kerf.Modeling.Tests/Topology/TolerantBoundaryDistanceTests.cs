@@ -206,15 +206,15 @@ public class TolerantBoundaryDistanceTests
         var shell = new Shell();
         builder.MakeShell(ref shell);
         builder.Add(shell, plate);
-        Shape box = Solid.MakeBox(1, 0.5, 1).Moved(new Location(new Point3D(1 + apart, 0.25, -0.5)));
-        Shape wall = Face.MakeRect(0.5, 1, new Plane(new Point3D(1 + apart, 0.5, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
+        Shape box = Solid.MakeBox(1, 0.5, 1).Moved(Placement.At(new Point3D(1 + apart, 0.25, -0.5)));
+        Shape wall = Face.MakeRect(0.5, 1, Frame3D.At(new Point3D(1 + apart, 0.5, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
         (Shape a, Shape b) = kind switch
         {
             "face-face" => ((Shape)plate, wall),
             "face-edge" => (plate, Edge.MakeLine(new Point3D(1 + apart, 0.5, -0.5), new Point3D(1 + apart, 0.5, 0.5))),
             "vertex-face" => (Vertex.Make(new Point3D(1 + apart, 0.5, 0)), plate),
             "shell-solid" => (shell, box),
-            "compound-solid" => (Compound.Make([(Shape)plate, Face.MakeRect(1, 1, new Plane(new Point3D(-5, 0, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)))]), box),
+            "compound-solid" => (Compound.Make([(Shape)plate, Face.MakeRect(1, 1, Frame3D.At(new Point3D(-5, 0, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)))]), box),
             // A wall at x = 1.002 standing on the plate's plane, its own lower side, on z = 0, off its pcurve upwards by
             // the gap: the nearest pair is between the two sides the pcurves bound, 0.002 apart, and the curves are further
             // by both gaps
@@ -240,7 +240,7 @@ public class TolerantBoundaryDistanceTests
         // The plate's side at x = 0 is off its pcurve by 1e-4, but 1 from the wall: the wall's distance, 0.002 from the exact
         // side at x = 1 in closed form, keeps its allowance
         Face plate = Plate(1e-4, side: 3);
-        Shape wall = Face.MakeRect(0.5, 1, new Plane(new Point3D(1.002, 0.5, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
+        Shape wall = Face.MakeRect(0.5, 1, Frame3D.At(new Point3D(1.002, 0.5, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
         Result<DistanceResult> measured = MeasureOperations.Distance((Shape)plate, wall);
         Assert.Empty(measured.Diagnostics);
         Assert.Equal(0.002, measured.Value.Value, 12);
@@ -438,7 +438,7 @@ public class TolerantBoundaryDistanceTests
         // boundary either; the wall 0.002 beyond it. Counting an edge at the model's tolerance as nothing, the allowance was
         // 1e-7 for a value 0.002 + gap
         Face plate = Plate(gap, stated: 1e-7);
-        Shape wall = Face.MakeRect(0.5, 1, new Plane(new Point3D(1.002, 0.5, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
+        Shape wall = Face.MakeRect(0.5, 1, Frame3D.At(new Point3D(1.002, 0.5, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
         foreach ((Shape x, Shape y) in new[] { ((Shape)plate, wall), (wall, (Shape)plate) })
         {
             Result<DistanceResult> measured = MeasureOperations.Distance(x, y);
@@ -469,7 +469,7 @@ public class TolerantBoundaryDistanceTests
     private static WeakReference MeasuredAndLetGo()
     {
         Face plate = Plate(1e-5);
-        Shape wall = Face.MakeRect(0.5, 1, new Plane(new Point3D(1.002, 0.5, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
+        Shape wall = Face.MakeRect(0.5, 1, Frame3D.At(new Point3D(1.002, 0.5, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
         Edge side = ((Shape)plate).Edges().Single(e => Math.Abs(e.PositionAt(0.5).X - (1 - 1e-5)) < 1e-9);
         Assert.False(EdgeGaps.Keeps(side));
         Assert.True(MeasureOperations.Distance((Shape)plate, wall).IsSuccess);
@@ -532,7 +532,7 @@ public class TolerantBoundaryDistanceTests
         // 0.001995 with 1e-7
         const double bulge = 1e-5, apart = 0.002;
         Face plate = Bulging(bulge);
-        Shape wall = Face.MakeRect(0.5, 1, new Plane(new Point3D(1 + apart, 0.5, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
+        Shape wall = Face.MakeRect(0.5, 1, Frame3D.At(new Point3D(1 + apart, 0.5, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
         Shape other = Compound.Make([wall, (Shape)Vertex.Make(new Point3D(0.5, 0.5, apart - bulge / 2))]);
         double truth = apart - bulge;
         foreach ((Shape x, Shape y) in new[] { ((Shape)plate, other), (other, (Shape)plate) })

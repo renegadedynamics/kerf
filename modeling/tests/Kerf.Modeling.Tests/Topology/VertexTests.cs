@@ -25,7 +25,7 @@ public class VertexTests
     [Fact]
     public void CoordinatesIncludeLocation()
     {
-        var vertex = Vertex.Make(1, 0, 0).Moved(new Location(new Point3D(1, 2, 3)));
+        var vertex = (Vertex)Vertex.Make(1, 0, 0).Moved(Placement.At(new Point3D(1, 2, 3)));
         Assert.Equal((2.0, 2.0, 3.0), (vertex.X, vertex.Y, vertex.Z));
     }
 
@@ -105,8 +105,8 @@ public class EdgeWireSmokeTests
             Check.AlmostEqual(edges[i].EndPoint(), edges[(i + 1) % 4].StartPoint());
         // Each edge knows the wire it was taken from
         Check.Same(rect, edges.Origin!);
-        Assert.Equal(2, edges.ParallelTo(Axis.X).Count);
-        Check.AlmostEqual(-1, edges.OrderBy(Axis.Y)[0].Center().Y);
+        Assert.Equal(2, edges.ParallelTo(Axis3D.XAxis).Count);
+        Check.AlmostEqual(-1, edges.OrderBy(Axis3D.YAxis)[0].Center().Y);
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public class EdgeWireSmokeTests
     public void MovedSharesGeometryAndKeepsClass()
     {
         var edge = new Curve((Shape)Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))).WithLabel("e");
-        var moved = new Location(new Point3D(0, 0, 5)) * edge;
+        var moved = Placement.At(new Point3D(0, 0, 5)) * edge;
         Assert.Equal("e", moved.Label);
         Check.AlmostEqual(5, moved.Center().Z);
         Check.AlmostEqual(0, edge.Center().Z);   // the original is unchanged
@@ -145,9 +145,9 @@ public class EdgeWireSmokeTests
     public void CommonPlaneOfAnArc()
     {
         var arc = Edge.MakeThreePointArc(new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0));
-        var plane = arc.CommonPlane();
+        Frame3D? plane = arc.CommonPlane();
         Assert.NotNull(plane);
-        Check.AlmostEqual(1, Math.Abs(plane!.ZDirection.Z));
+        Check.AlmostEqual(1, Math.Abs(plane.Value.ZDirection.Z));
     }
 
     [Fact]

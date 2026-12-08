@@ -15,7 +15,7 @@ public class AngledPrismLimitTests
     private static Part Prism(double height, params (double X, double Y)[] points) =>
         Extrude(new Polygon(points.Select(p => new Point3D(p.X, p.Y, 0))), height).Value;
 
-    private static ShapeList<Edge> TopLoop(Part part) => part.Edges().GroupBy(Axis.Z).Last();
+    private static ShapeList<Edge> TopLoop(Part part) => part.Edges().GroupBy(Axis3D.ZAxis).Last();
 
     private static Edge TopEdge(Part part, double x, double y) =>
         TopLoop(part).OrderBy(e => Math.Pow(e.Center().X - x, 2) + Math.Pow(e.Center().Y - y, 2)).First();

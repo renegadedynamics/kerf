@@ -18,11 +18,11 @@ using Kerf.Modeling;
 /// </summary>
 public class ClosedMeshTests
 {
-    private static readonly Location Turned = new Translation(7.3, -4.1, 4) * new Rotation(0, 0, 30);
+    private static readonly Placement Turned = Placement.Translation(7.3, -4.1, 4) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(30));
 
-    private static Part Plate(string pocket, Location at)
+    private static Part Plate(string pocket, Placement at)
     {
-        Part plate = new Translation(0, 0, 2) * new Box(40, 40, 4);
+        Part plate = Placement.Translation(0, 0, 2) * new Box(40, 40, 4);
         Part cut = pocket switch
         {
             "box" => at * new Box(10, 6, 1.2),
@@ -113,7 +113,7 @@ public class ClosedMeshTests
     [InlineData("text", true)]
     public void The_reports_plates_are_closed_in_3mf(string pocket, bool turned)
     {
-        Part plate = Plate(pocket, turned ? Turned : new Translation(0, 0, 4));
+        Part plate = Plate(pocket, turned ? Turned : Placement.Translation(0, 0, 4));
         Assert.True(plate.IsValid);
         AssertClosed3mf(plate);
     }
@@ -121,7 +121,7 @@ public class ClosedMeshTests
     [Fact]
     public void A_part_of_several_solids_is_closed_each()
     {
-        Part two = new Box(10, 10, 10) + Turned * new Translation(20, 0, 0) * new Cylinder(3, 8);
+        Part two = new Box(10, 10, 10) + Turned * Placement.Translation(20, 0, 0) * new Cylinder(3, 8);
         Assert.Equal(2, two.Solids().Count);
         AssertClosed3mf(two, euler: 4);
     }

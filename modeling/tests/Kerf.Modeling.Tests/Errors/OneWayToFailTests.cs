@@ -76,10 +76,10 @@ public class OneWayToFailTests
     public void Section_and_trace_are_results()
     {
         var sphere = new Sphere(10);
-        Result<Sketch> section = Section(sphere, Plane.XY);
+        Result<Sketch> section = Section(sphere, Frame3D.XY);
         Assert.Equal(100 * Math.PI, section.Value.Area, 5);
-        Assert.True(Section(new Part(), Plane.XY).Value.IsEmpty);
-        Assert.Throws<ArgumentNullException>(() => Section(sphere, (IEnumerable<Plane>)null!));
+        Assert.True(Section(new Part(), Frame3D.XY).Value.IsEmpty);
+        Assert.Throws<ArgumentNullException>(() => Section(sphere, (IEnumerable<Frame3D>)null!));
         Result<Sketch> traced = Trace(Edge.MakeLine(P(0, 0), P(10, 0)), 1);
         Assert.Equal(10, traced.Value.Area, 5);
     }
@@ -88,7 +88,7 @@ public class OneWayToFailTests
     public void Hollow_is_a_result_and_its_shorthand_throws_only_ModelingException()
     {
         var box = new Box(20, 20, 20);
-        var top = box.Faces().OrderBy(Axis.Z).Last();
+        var top = box.Faces().OrderBy(Axis3D.ZAxis).Last();
         var cup = Hollow(box, -2, new ModelOffsetOptions { Openings = [top] });
         Assert.Equal(8000 - 16 * 16 * 18, cup.Value.Volume, 6);
         Assert.Equal(cup.Value.Volume, box.Hollow([top], -2).Volume, 6);
@@ -100,7 +100,7 @@ public class OneWayToFailTests
         // An opening from another copy is a failure with the selection's code
         var copy = new Box(20, 20, 20);
         Assert.Equal(ModelingDiagnostics.ForeignSelection,
-                     Hollow(box, -2, new ModelOffsetOptions { Openings = [copy.Faces().OrderBy(Axis.Z).Last()] }).Error!.Code);
+                     Hollow(box, -2, new ModelOffsetOptions { Openings = [copy.Faces().OrderBy(Axis3D.ZAxis).Last()] }).Error!.Code);
         // Misuse still throws
         Assert.Throws<ArgumentNullException>(() => Hollow(null!, -2));
     }
@@ -109,7 +109,7 @@ public class OneWayToFailTests
     public void The_largest_fillet_is_a_result_and_the_geometrys_limit_is_on_the_part()
     {
         var box = new Box(20, 20, 20);
-        var top = box.Edges().GroupBy(Axis.Z).Last();
+        var top = box.Edges().GroupBy(Axis3D.ZAxis).Last();
         Result<double> largest = box.FindMaximumFilletRadius(top);
         Assert.True(largest.IsSuccess);
         Assert.Equal(10, largest.Value, 6);
@@ -166,7 +166,7 @@ public class OneWayToFailTests
     [Fact]
     public void An_extrusion_up_to_a_target_it_misses_is_a_failed_result()
     {
-        var target = new Translation(100, 0, 0) * new Box(10, 10, 10);
+        var target = Placement.Translation(100, 0, 0) * new Box(10, 10, 10);
         var made = Extrude(new Rectangle(4, 4), Until.Next, target);
         Assert.True(made.IsFailure);
         Assert.Equal(ModelingDiagnostics.ExtentNotReached, made.Error!.Code);
@@ -246,11 +246,11 @@ public class OneWayToFailTests
     public void A_split_is_a_result_and_a_splitter_that_misses_fails()
     {
         var box = new Box(10, 10, 10);
-        Result<Part> halved = Split(box, Plane.XY);
+        Result<Part> halved = Split(box, Frame3D.XY);
         Assert.Equal(500, halved.Value.Volume, 6);
         // The box wholly on one side of a finite face's surface: kept, or left out, by that side, as before, but said, where
         // it was quiet
-        var above = Face.MakeRect(5, 5, Plane.XY.Offset(100));
+        var above = Face.MakeRect(5, 5, Frame3D.XY.Offset(100));
         var missed = Split(box, above, Keep.Bottom);
         Assert.Equal(1000, missed.Value.Volume, 6);
         var warning = Assert.Single(missed.Diagnostics);
@@ -270,7 +270,7 @@ public class OneWayToFailTests
         // asked, where Top gave nothing and Bottom and All the whole box, each silently
         _ = where;
         var box = new Box(10, 10, 10);
-        var splitter = new Translation(x, y, 0) * Face.MakeRect(size, size);
+        var splitter = Placement.Translation(x, y, 0) * Face.MakeRect(size, size);
         foreach (var keep in new[] { Keep.Top, Keep.Bottom, Keep.Both, Keep.All })
         {
             var split = Split(box, splitter, keep);
@@ -283,12 +283,12 @@ public class OneWayToFailTests
     [Fact]
     public void A_projection_of_nothing_fails_saying_why()
     {
-        var projected = Project(new Box(10, 10, 10), Plane.XY);
+        var projected = Project(new Box(10, 10, 10), Frame3D.XY);
         Assert.Equal(ModelingDiagnostics.NothingProjected, projected.Error!.Code);
         Assert.Contains("only faces project", projected.Error.Message, StringComparison.Ordinal);
         // A sketch's faces, held in a compound, project
-        var sketch = Plane.XY.Offset(5) * new Rectangle(4, 2);
-        Assert.NotEmpty(Project(sketch, Plane.XY).Value.Faces());
+        var sketch = Frame3D.XY.Offset(5) * new Rectangle(4, 2);
+        Assert.NotEmpty(Project(sketch, Frame3D.XY).Value.Faces());
     }
 
     [Fact]
@@ -317,7 +317,7 @@ public class OneWayToFailTests
         Assert.Equal(1000 - 6 * 6 * 6, box.Hollow([], -2).Volume, 6);
         var sphere = new Sphere(5);
         Assert.Equal(4.0 / 3 * Math.PI * (125 - 27), Hollow(sphere, -2).Value.Volume, 3);
-        var joined = new Box(10, 10, 10) + new Translation(0, 0, 5) * new Cylinder(3, 6);
+        var joined = new Box(10, 10, 10) + Placement.Translation(0, 0, 5) * new Cylinder(3, 6);
         Assert.Single(joined.Solids());
         var hollowJoined = Hollow(joined, -1);
         Assert.True(hollowJoined.IsSuccess);
@@ -327,7 +327,7 @@ public class OneWayToFailTests
 
     // ---- round 5: each solid judged alone, curved splitters must divide, several solids hollowed ----
 
-    private static Part TwoBoxes => new Box(10, 10, 10) + new Translation(30, 0, 0) * new Box(10, 10, 10);
+    private static Part TwoBoxes => new Box(10, 10, 10) + Placement.Translation(30, 0, 0) * new Box(10, 10, 10);
 
     [Theory]
     [InlineData(0.0, 12.0)]
@@ -338,7 +338,7 @@ public class OneWayToFailTests
         // and the plane passes through it, so no side of it can be kept, where Top quietly dropped it
         var part = TwoBoxes;
         Assert.Equal(2, part.Solids().Count);
-        var face = new Translation(x, 0, 0) * Face.MakeRect(width, 12);
+        var face = Placement.Translation(x, 0, 0) * Face.MakeRect(width, 12);
         foreach (var keep in new[] { Keep.Top, Keep.Bottom, Keep.Both, Keep.All })
         {
             var asPart = Split(part, face, keep);
@@ -347,7 +347,7 @@ public class OneWayToFailTests
             Assert.Equal(ModelingDiagnostics.NotSplit, asList.Error!.Code);
         }
         // A face right across both divides both
-        Assert.Equal(1000, Split(part, new Translation(15, 0, 0) * Face.MakeRect(50, 12), Keep.Top).Value.Volume, 6);
+        Assert.Equal(1000, Split(part, Placement.Translation(15, 0, 0) * Face.MakeRect(50, 12), Keep.Top).Value.Volume, 6);
     }
 
     [Fact]
@@ -411,7 +411,7 @@ public class OneWayToFailTests
     [Fact]
     public void A_hollow_refuses_loose_shapes_and_openings_on_no_solid()
     {
-        var loose = new Translation(60, 0, 0) * Face.MakeRect(4, 4);
+        var loose = Placement.Translation(60, 0, 0) * Face.MakeRect(4, 4);
         var part = new Part([.. TwoBoxes.Solids().Select(s => (Shape)s), loose]);
         Assert.Equal(ModelingDiagnostics.MixedDimensions, Hollow(part, -2).Error!.Code);
         var single = new Part([new Box(10, 10, 10).SingleSolid(), loose]);

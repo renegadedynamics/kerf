@@ -20,7 +20,7 @@ public class HelicoidPairTests
     // An annulus square to the axis at a height, radii 0.5 to 5.9: its edges are two circles far from the flank
     private static Shape Annulus(double z)
     {
-        var plane = new Plane(new Point3D(0, 0, z), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
+        Frame3D plane = Frame3D.At(new Point3D(0, 0, z), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
         return Face.Make(Wire.Make([Edge.MakeCircle(5.9, plane)]), [Wire.Make([Edge.MakeCircle(0.5, plane)])]);
     }
 
@@ -59,7 +59,7 @@ public class HelicoidPairTests
         // the annulus is above that edge's highest point sampled (each a point of it), searched up to its ends' distance;
         // and the whole is 0.4
         Part bolt = new ThreadFit(8, 1.25).Bolt();
-        Part cutter = new Box(30, 30, 20, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Rotated(Axis.X, Angle.FromDegrees(20)).Moved(new Location(new Vector3D(0, 0, 1.2)));
+        Part cutter = new Box(30, 30, 20, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Rotated(Axis3D.XAxis, Angle.FromDegrees(20)).Moved(Placement.Translation(new Vector3D(0, 0, 1.2)));
         Shape cut = bolt.Subtract([cutter.Shape]).Value.Shape;
         double top = cut.Vertices().Max(v => v.Point.Z);
         foreach (Edge e in cut.Edges())
@@ -89,7 +89,7 @@ public class HelicoidPairTests
     {
         // Decision 2752: a plane along the axis 10 from it, its nearest point to the flank the flank's outermost (radius 4,
         // at angle 0, which it faces): 6
-        var side = new Plane(new Point3D(10, 0, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0));
+        Frame3D side = Frame3D.At(new Point3D(10, 0, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0));
         Shape wall = Face.MakeRect(20, 20, side);
         // Searched up to the flank's boundary's distance, 6 (its nearest is on its outer helix's middle): proved no nearer
         // than it to the tolerance, by the plane's distance from the flank's strip, and never further
@@ -109,7 +109,7 @@ public class HelicoidPairTests
         Edge a = Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(2, 1, 0), new Point3D(4, -1, 0)]);
         Edge b = Edge.MakeSpline([new Point3D(0, 0, 1), new Point3D(2, -1, 1), new Point3D(4, 1, 1)]);
         Shape ruled = Face.MakeSurfaceFromCurves(a, b);
-        Shape plate = Face.MakeRect(20, 20, new Plane(new Point3D(2, 0, 5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
+        Shape plate = Face.MakeRect(20, 20, Frame3D.At(new Point3D(2, 0, 5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
         foreach (double limit in new[] { 2.0, 3.0, 4.0 })
         {
             PairNearest.Outcome outcome = PairNearest.Search(ruled, plate, limit, Tolerance, 0);

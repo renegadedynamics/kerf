@@ -11,19 +11,19 @@ public class AxisTests
     [Fact]
     public void Constructors()
     {
-        var axis = new Axis(new Point3D(1, 2, 3), new Vector3D(0, 0, 1));
+        Axis3D axis = Axis3D.Through(new Point3D(1, 2, 3), new Vector3D(0, 0, 1));
         Check.AlmostEqual(new Point3D(1, 2, 3), axis.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 1), axis.Direction, 5);
 
-        axis = Axis.FromPoints(new Point3D(1, 2, 3), new Point3D(1, 2, 4));
+        axis = Axis3D.FromPoints(new Point3D(1, 2, 3), new Point3D(1, 2, 4));
         Check.AlmostEqual(new Point3D(1, 2, 3), axis.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 1), axis.Direction, 5);
 
-        axis = Axis.FromPoints(new Point3D(1, 2, 3), new Point3D(2, 3, 3));
+        axis = Axis3D.FromPoints(new Point3D(1, 2, 3), new Point3D(2, 3, 3));
         Check.AlmostEqual(new Point3D(1, 2, 3), axis.Origin, 5);
         Check.AlmostEqual(new Vector3D(1, 1, 0).Normalized(), axis.Direction, 5);
 
-        Assert.Throws<ArgumentException>(() => Axis.FromPoints(new Point3D(1, 2, 3), new Point3D(1, 2, 3)));
+        Assert.Throws<ArgumentException>(() => Axis3D.FromPoints(new Point3D(1, 2, 3), new Point3D(1, 2, 3)));
     }
 
     [Fact]
@@ -32,24 +32,15 @@ public class AxisTests
         var p = new Point3D(1, 1, 1);
         var d = new Direction3D(0, 1, 0);
         var occt = new Axis3D(p, d);
-        var axis = new Axis(occt);
+        Axis3D axis = occt;
         Check.AlmostEqual(new Point3D(1, 1, 1), axis.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 1, 0), axis.Direction, 5);
     }
 
     [Fact]
-    public void Formatting()
-    {
-        Assert.Equal("((1.00, 2.00, 3.00), (0.46, 0.57, 0.68))", new Axis(new Point3D(1, 2, 3), new Vector3D(4, 5, 6)).ToString("F2"));
-        Assert.Equal("((1, 2, 3), (0.46, 0.57, 0.68))", new Axis(new Point3D(1, 2, 3), new Vector3D(4, 5, 6)).ToString("G2"));
-        Assert.Contains("((1, 2, 3), ", new Axis(new Point3D(1, 2, 3), new Vector3D(4, 5, 6)).ToString(null));
-        Assert.Equal("Axis: (position=(0, 0, 0), direction=(0, 1, 0))", Axis.Y.ToString());
-    }
-
-    [Fact]
     public void ToLocation()
     {
-        var location = Axis.X.Location;
+        Placement location = Placement.FromFrame(Frame3D.At(Axis3D.XAxis.Origin, zDirection: Axis3D.XAxis.Direction));
         Check.AlmostEqual(new Point3D(0, 0, 0), location.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 90, 180), location.Orientation, 5);
     }
@@ -57,7 +48,7 @@ public class AxisTests
     [Fact]
     public void Located()
     {
-        var yAxis = Axis.Z.Located(new Location(new Point3D(0, 0, 1), new Vector3D(-90, 0, 0)));
+        Axis3D yAxis = Axis3D.ZAxis.Located(Placement.At(new Point3D(0, 0, 1), Angle.FromDegrees((new Vector3D(-90, 0, 0)).X), Angle.FromDegrees((new Vector3D(-90, 0, 0)).Y), Angle.FromDegrees((new Vector3D(-90, 0, 0)).Z)));
         Check.AlmostEqual(new Point3D(0, 0, 1), yAxis.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 1, 0), yAxis.Direction, 5);
     }
@@ -65,7 +56,7 @@ public class AxisTests
     [Fact]
     public void FromLocation()
     {
-        var axis = new Axis(new Location(new Point3D(1, 2, 3), new Vector3D(-90, 0, 0)));
+        Axis3D axis = Axis3D.ZAxis.Located(Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees((new Vector3D(-90, 0, 0)).X), Angle.FromDegrees((new Vector3D(-90, 0, 0)).Y), Angle.FromDegrees((new Vector3D(-90, 0, 0)).Z)));
         Check.AlmostEqual(new Point3D(1, 2, 3), axis.Origin, 6);
         Check.AlmostEqual(new Vector3D(0, 1, 0), axis.Direction, 6);
     }
@@ -73,106 +64,105 @@ public class AxisTests
     [Fact]
     public void IsCoaxial()
     {
-        Assert.True(Axis.X.IsCoaxial(new Axis(new Point3D(0, 0, 0), new Vector3D(1, 0, 0))));
-        Assert.False(Axis.X.IsCoaxial(new Axis(new Point3D(0, 0, 1), new Vector3D(1, 0, 0))));
-        Assert.False(Axis.X.IsCoaxial(new Axis(new Point3D(0, 0, 0), new Vector3D(0, 1, 0))));
+        Assert.True(Axis3D.XAxis.IsCoaxial(Axis3D.Through(new Point3D(0, 0, 0), new Vector3D(1, 0, 0)), Constants.AngularTolerance, 1e-5));
+        Assert.False(Axis3D.XAxis.IsCoaxial(Axis3D.Through(new Point3D(0, 0, 1), new Vector3D(1, 0, 0)), Constants.AngularTolerance, 1e-5));
+        Assert.False(Axis3D.XAxis.IsCoaxial(Axis3D.Through(new Point3D(0, 0, 0), new Vector3D(0, 1, 0)), Constants.AngularTolerance, 1e-5));
     }
 
     [Fact]
     public void IsNormal()
     {
-        Assert.True(Axis.X.IsNormal(Axis.Y));
-        Assert.False(Axis.X.IsNormal(Axis.X));
+        Assert.True(Axis3D.XAxis.IsNormal(Axis3D.YAxis, Constants.AngularTolerance));
+        Assert.False(Axis3D.XAxis.IsNormal(Axis3D.XAxis, Constants.AngularTolerance));
     }
 
     [Fact]
     public void IsOpposite()
     {
-        Assert.True(Axis.X.IsOpposite(new Axis(new Point3D(1, 1, 1), new Vector3D(-1, 0, 0))));
-        Assert.False(Axis.X.IsOpposite(Axis.X));
+        Assert.True(Axis3D.XAxis.IsOpposite(Axis3D.Through(new Point3D(1, 1, 1), new Vector3D(-1, 0, 0)), Constants.AngularTolerance));
+        Assert.False(Axis3D.XAxis.IsOpposite(Axis3D.XAxis, Constants.AngularTolerance));
     }
 
     [Fact]
     public void IsParallel()
     {
-        Assert.True(Axis.X.IsParallel(new Axis(new Point3D(1, 1, 1), new Vector3D(1, 0, 0))));
-        Assert.False(Axis.X.IsParallel(Axis.Y));
+        Assert.True(Axis3D.XAxis.IsParallel(Axis3D.Through(new Point3D(1, 1, 1), new Vector3D(1, 0, 0)), Constants.AngularTolerance));
+        Assert.False(Axis3D.XAxis.IsParallel(Axis3D.YAxis, Constants.AngularTolerance));
     }
 
     [Fact]
     public void IsSkew()
     {
-        Assert.True(Axis.X.IsSkew(new Axis(new Point3D(0, 1, 1), new Vector3D(0, 0, 1))));          // skew
-        Assert.False(Axis.X.IsSkew(Axis.Y));                               // perpendicular, intersecting
-        Assert.False(Axis.X.IsSkew(Axis.X));                               // coincident
-        Assert.True(Axis.X.IsSkew(new Axis(new Point3D(0, 1, 0), new Vector3D(1, 0, 0))));          // parallel but distinct
-        Assert.True(new Axis(new Point3D(0, 0, 0), new Vector3D(1, 1, 0)).IsSkew(new Axis(new Point3D(0, 1, 0), new Vector3D(1, 1, 0))));   // coplanar, not meeting
+        Assert.True(Axis3D.XAxis.IsSkew(Axis3D.Through(new Point3D(0, 1, 1), new Vector3D(0, 0, 1)), Angle.FromDegrees(1e-5), 1e-5));          // skew
+        Assert.False(Axis3D.XAxis.IsSkew(Axis3D.YAxis, Angle.FromDegrees(1e-5), 1e-5));                               // perpendicular, intersecting
+        Assert.False(Axis3D.XAxis.IsSkew(Axis3D.XAxis, Angle.FromDegrees(1e-5), 1e-5));                               // coincident
+        Assert.True(Axis3D.XAxis.IsSkew(Axis3D.Through(new Point3D(0, 1, 0), new Vector3D(1, 0, 0)), Angle.FromDegrees(1e-5), 1e-5));          // parallel but distinct
+        Assert.True(Axis3D.Through(new Point3D(0, 0, 0), new Vector3D(1, 1, 0)).IsSkew(Axis3D.Through(new Point3D(0, 1, 0), new Vector3D(1, 1, 0)), Angle.FromDegrees(1e-5), 1e-5));   // coplanar, not meeting
     }
 
     [Fact]
     public void AngleBetween()
     {
-        Check.AlmostEqual(90, Axis.X.AngleTo(Axis.Y).Degrees, 5);
-        Check.AlmostEqual(180, Axis.X.AngleTo(new Axis(new Point3D(1, 1, 1), new Vector3D(-1, 0, 0))).Degrees, 5);
+        Check.AlmostEqual(90, Axis3D.XAxis.AngleTo(Axis3D.YAxis).Degrees, 5);
+        Check.AlmostEqual(180, Axis3D.XAxis.AngleTo(Axis3D.Through(new Point3D(1, 1, 1), new Vector3D(-1, 0, 0))).Degrees, 5);
     }
 
     [Fact]
     public void Reverse()
     {
-        Check.AlmostEqual(new Vector3D(-1, 0, 0), Axis.X.Reversed().Direction, 5);
-        Check.AlmostEqual(new Vector3D(-1, 0, 0), (-Axis.X).Direction, 5);
+        Check.AlmostEqual(new Vector3D(-1, 0, 0), Axis3D.XAxis.Reversed().Direction, 5);
+        Check.AlmostEqual(new Vector3D(-1, 0, 0), (Axis3D.XAxis.Reversed()).Direction, 5);
     }
 
     [Fact]
     public void Intersect()
     {
-        Check.AlmostEqual(new Point3D(1, 0, 0), Assert.IsType<Point3D>(Axis.X.Intersect(new Axis(new Point3D(1, 0, 0), new Vector3D(0, 1, 0)))), 5);
-        Assert.Equal(Axis.X, Axis.X.Intersect(new Axis(new Point3D(1, 0, 0), new Vector3D(1, 0, 0))));
-        Assert.Null(Axis.X.Intersect(new Axis(new Point3D(0, 1, 1), new Vector3D(0, 0, 1))));   // skew
+        Check.AlmostEqual(new Point3D(1, 0, 0), Assert.IsType<Point3D>(Axis3D.XAxis.Intersect(Axis3D.Through(new Point3D(1, 0, 0), new Vector3D(0, 1, 0)))), 5);
+        Assert.Equal(Axis3D.XAxis, Axis3D.XAxis.Intersect(Axis3D.Through(new Point3D(1, 0, 0), new Vector3D(1, 0, 0))));
+        Assert.Null(Axis3D.XAxis.Intersect(Axis3D.Through(new Point3D(0, 1, 1), new Vector3D(0, 0, 1))));   // skew
 
-        Check.AlmostEqual(new Point3D(1, 2, 0), Assert.IsType<Point3D>((new Axis(new Point3D(1, 2, 3), new Vector3D(0, 0, 1))).Intersect(Plane.XY)), 5);
+        Check.AlmostEqual(new Point3D(1, 2, 0), Assert.IsType<Point3D>((Axis3D.Through(new Point3D(1, 2, 3), new Vector3D(0, 0, 1))).Intersect(Frame3D.XY)), 5);
 
-        var point = (new Axis(new Point3D(0, 0, 1), new Vector3D(1, 1, 1))).Intersect(new Point3D(0.5, 0.5, 1.5));
+        var point = (Axis3D.Through(new Point3D(0, 0, 1), new Vector3D(1, 1, 1))).Intersect(new Point3D(0.5, 0.5, 1.5));
         Check.AlmostEqual(new Point3D(0.5, 0.5, 1.5), Assert.IsType<Point3D>(point), 5);
-        Assert.Null(Axis.Y.Intersect(new Point3D(2, 0, 0)));
+        Assert.Null(Axis3D.YAxis.Intersect(new Point3D(2, 0, 0)));
     }
 
     [Fact]
     public void IntersectLocation()
     {
         // A location on the axis pointing along it, at the end of the line (0,0,1)-(0,0,2)
-        var onAxis = new Location(new Point3D(0, 0, 2));
-        var location = Assert.IsType<Location>(Axis.Z.Intersect(onAxis));
+        Placement onAxis = Placement.At(new Point3D(0, 0, 2));
+        Placement location = Assert.IsType<Placement>(Axis3D.ZAxis.Intersect(onAxis));
         Check.AlmostEqual(onAxis.Origin, location.Origin, 5);
         Check.AlmostEqual(onAxis.Orientation, location.Orientation, 5);
 
         // On the axis but pointing elsewhere: just the position
-        Assert.IsType<Point3D>(Axis.Z.Intersect(new Location(new Point3D(0, 0, 1), new Vector3D(0, 90, 0))));
-        Assert.Null(Axis.Z.Intersect(new Location(new Point3D(1, 0, 2))));
+        Assert.IsType<Point3D>(Axis3D.ZAxis.Intersect(Placement.At(new Point3D(0, 0, 1), Angle.FromDegrees((new Vector3D(0, 90, 0)).X), Angle.FromDegrees((new Vector3D(0, 90, 0)).Y), Angle.FromDegrees((new Vector3D(0, 90, 0)).Z))));
+        Assert.Null(Axis3D.ZAxis.Intersect(Placement.At(new Point3D(1, 0, 2))));
     }
 
     [Fact]
     public void Equality()
     {
-        Assert.Equal(Axis.X, Axis.X);
-        Assert.Equal(Axis.Y, Axis.Y);
-        Assert.Equal(Axis.Z, Axis.Z);
-        Assert.NotEqual(Axis.X, Axis.Y);
-        Assert.False(Axis.X.Equals(new object()));
+        Assert.Equal(Axis3D.XAxis, Axis3D.XAxis);
+        Assert.Equal(Axis3D.YAxis, Axis3D.YAxis);
+        Assert.Equal(Axis3D.ZAxis, Axis3D.ZAxis);
+        Assert.NotEqual(Axis3D.XAxis, Axis3D.YAxis);
+        Assert.False(Axis3D.XAxis.Equals(new object()));
     }
 
     [Fact]
     public void EqualAxesHashAlike()
     {
-        var a0 = new Axis(new Point3D(0, 1, 2), new Vector3D(3, 4, 5));
+        Axis3D a0 = Axis3D.Through(new Point3D(0, 1, 2), new Vector3D(3, 4, 5));
         for (int i = 1; i < 8; i++)
         {
             for (int j = 1; j < 8; j++)
             {
-                var a1 = new Axis(
-                    new Point3D(a0.Origin.X + 1.0 / Math.Pow(10, i), a0.Origin.Y, a0.Origin.Z),
-                    new Vector3D(a0.Direction.X + 1.0 / Math.Pow(10, j), a0.Direction.Y, a0.Direction.Z));
-                Assert.Equal(a0 == a1 ? 1 : 2, new HashSet<Axis> { a0, a1 }.Count);
+                Axis3D a1 = Axis3D.Through(new Point3D(a0.Origin.X + 1.0 / Math.Pow(10, i), a0.Origin.Y, a0.Origin.Z), new Vector3D(a0.Direction.X + 1.0 / Math.Pow(10, j), a0.Direction.Y, a0.Direction.Z));
+                // The layer's equality, rounded to five places (IsNear), and its key agree
+                Assert.Equal(a0.IsNear(a1) ? 1 : 2, new HashSet<object> { a0.Key, a1.Key }.Count);
             }
         }
     }
@@ -180,25 +170,25 @@ public class AxisTests
     [Fact]
     public void WithPosition()
     {
-        var axis = Axis.X.WithOrigin(new Point3D(1, 2, 3));
+        Axis3D axis = Axis3D.XAxis.WithOrigin(new Point3D(1, 2, 3));
         Check.AlmostEqual(new Point3D(1, 2, 3), axis.Origin);
         axis = axis.WithOrigin(axis.Origin + new Vector3D(1, 2, 3));
         Check.AlmostEqual(new Point3D(2, 4, 6), axis.Origin);
-        var ax1 = axis.ToAxis3D();
-        Check.AlmostEqual(new Point3D(2, 4, 6), new Axis(ax1).Origin);
-        Check.AlmostEqual(new Point3D(0, 0, 0), Axis.X.Origin);   // the original is unchanged
+        var ax1 = axis;
+        Check.AlmostEqual(new Point3D(2, 4, 6), ax1.Origin);
+        Check.AlmostEqual(new Point3D(0, 0, 0), Axis3D.XAxis.Origin);   // the original is unchanged
     }
 
     [Fact]
     public void WithDirection()
     {
-        var axis = Axis.X.WithDirection(new Vector3D(1, 2, 3));
+        Axis3D axis = Axis3D.XAxis.WithDirection(new Vector3D(1, 2, 3));
         Check.AlmostEqual(new Vector3D(1, 2, 3).Normalized(), axis.Direction);
         axis = axis.WithDirection(axis.Direction + new Vector3D(5, 3, 1));
         var expected = (new Vector3D(1, 2, 3).Normalized() + new Vector3D(5, 3, 1)).Normalized();
         Check.AlmostEqual(expected, axis.Direction);
-        var ax1 = axis.ToAxis3D();
-        Check.AlmostEqual(expected, new Axis(ax1).Direction);
+        var ax1 = axis;
+        Check.AlmostEqual(expected, ax1.Direction);
     }
 
     [Fact]
@@ -207,7 +197,7 @@ public class AxisTests
         // A cone's apex is an edge with no curve in space; the message was the edge's own text, "EDGE FORWARD" (K-39)
         var apex = Solid.MakeCone(1, 0, 2).SubShapes<Edge>().Where(edge => !edge.TryGetCurve(out _, out _)).ToList();
         Assert.NotEmpty(apex);
-        var e = Assert.Throws<ArgumentException>(() => new Axis(apex[0]));
+        var e = Assert.Throws<ArgumentException>(() => Axis3D.Of(apex[0]));
         Assert.Equal("The edge has no curve in space (it is degenerate, a point), so it gives no axis.", e.Message);
     }
 }

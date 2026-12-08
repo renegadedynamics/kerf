@@ -183,8 +183,8 @@ public sealed class ViewerEdgeMesh
 /// </summary>
 public sealed class MeshNode
 {
-    internal MeshNode(string label, Color? color, Location location, ViewerMesh? mesh, IReadOnlyList<MeshNode> children)
-        => (Label, Color, Location, Mesh, Children) = (label, color, location, mesh, children);
+    internal MeshNode(string label, Color? color, Placement location, ViewerMesh? mesh, IReadOnlyList<MeshNode> children)
+        => (Label, Color, this.Placement, Mesh, Children) = (label, color, location, mesh, children);
 
     /// <summary>The shape's label.</summary>
     public string Label { get; }
@@ -193,9 +193,9 @@ public sealed class MeshNode
     public Color? Color { get; }
 
     /// <summary>Where the node is placed in its parent.</summary>
-    public Location Location { get; }
+    public Placement Placement { get; }
 
-    /// <summary>The mesh of a part, in its own coordinates (before <see cref="Location"/>); null for an assembly.</summary>
+    /// <summary>The mesh of a part, in its own coordinates (before <see cref="Placement"/>); null for an assembly.</summary>
     public ViewerMesh? Mesh { get; }
 
     /// <summary>An assembly's children; empty for a part.</summary>
@@ -213,7 +213,7 @@ public sealed class MeshNode
 
     private static MeshNode Build(IShape shape, MeshOptions tolerances, List<(Shape Key, ViewerMesh Mesh)> cache)
     {
-        var location = shape.IsEmpty ? new Location() : shape.Location;
+        Placement location = shape.IsEmpty ? global::Kerf.Topology.Placement.Identity : shape.Placement;
         var model = shape as ModelShape;
         if (!shape.IsEmpty && model is Assembly { Children.Count: > 0 } assembly)
             return new MeshNode(assembly.Label, assembly.Color, location, null,
