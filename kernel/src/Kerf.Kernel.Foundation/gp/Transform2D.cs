@@ -82,11 +82,11 @@ public readonly partial struct Transform2D : IEquatable<Transform2D>
     public static Transform2D Scale(in Point2D point, double factor) => new Transform2D().WithScale(point, factor);
 
     /// <summary>What re-expresses coordinates in the right-handed frame of <paramref name="from"/> as coordinates in that of <paramref name="to"/>, each axis being its frame's X axis.</summary>
-    public static Transform2D Transformation(in Axis2D from, in Axis2D to)
-        => new Transform2D().WithTransformation(from, to);
+    public static Transform2D ChangeOfCoordinates(in Axis2D from, in Axis2D to)
+        => new Transform2D().WithChangeOfCoordinates(from, to);
 
     /// <summary>What re-expresses absolute coordinates as coordinates in the right-handed frame whose X axis is <paramref name="toSystem"/>.</summary>
-    public static Transform2D Transformation(in Axis2D toSystem) => new Transform2D().WithTransformation(toSystem);
+    public static Transform2D ChangeOfCoordinates(in Axis2D toSystem) => new Transform2D().WithChangeOfCoordinates(toSystem);
 
     /// <summary>The translation by <paramref name="vector"/>.</summary>
     public static Transform2D Translation(in Vector2D vector) => new Transform2D().WithTranslation(vector);
@@ -96,7 +96,7 @@ public readonly partial struct Transform2D : IEquatable<Transform2D>
 
     /// <summary>The transformation from a 2 by 3 matrix given row by row, the last column being the translation: as <see cref="WithValues"/>.</summary>
     /// <exception cref="ArgumentException">The 2 by 2 part is singular or not a similarity.</exception>
-    public static Transform2D Values(double a11, double a12, double a13, double a21, double a22, double a23)
+    public static Transform2D FromValues(double a11, double a12, double a13, double a21, double a22, double a23)
         => new Transform2D().WithValues(a11, a12, a13, a21, a22, a23);
 
     // Copies
@@ -126,7 +126,7 @@ public readonly partial struct Transform2D : IEquatable<Transform2D>
         shape = AxisMirror;
         scale = -1.0;
         Direction2D v = axis.Direction;
-        Point2D p = axis.Location;
+        Point2D p = axis.Origin;
         double vx = v.X;
         double vy = v.Y;
         double x0 = p.X;
@@ -172,7 +172,7 @@ public readonly partial struct Transform2D : IEquatable<Transform2D>
     }
 
     /// <summary>What re-expresses coordinates in the right-handed frame of <paramref name="from"/> as coordinates in that of <paramref name="to"/>. It replaces this value rather than composing with it.</summary>
-    public readonly Transform2D WithTransformation(in Axis2D from, in Axis2D to)
+    public readonly Transform2D WithChangeOfCoordinates(in Axis2D from, in Axis2D to)
     {
         double scale = _scale;
         TransformForm shape = _shape;
@@ -185,7 +185,7 @@ public readonly partial struct Transform2D : IEquatable<Transform2D>
         Xy v2 = new(-v1.Y(), v1.X());
         newMatrix.SetCol(1, v1);
         newMatrix.SetCol(2, v2);
-        loc = to.Location.XY();
+        loc = to.Origin.XY();
         newMatrix.Transpose();
         loc.Multiply(newMatrix);
         loc.Reverse();
@@ -193,7 +193,7 @@ public readonly partial struct Transform2D : IEquatable<Transform2D>
         Xy v3 = from.Direction.XY();
         Xy v4 = new(-v3.Y(), v3.X());
         Matrix2x2 ma1 = new(v3, v4);
-        Xy ma1loc = from.Location.XY();
+        Xy ma1loc = from.Origin.XY();
         // matrix * MA1 => FromA1 ToA2
         ma1loc.Multiply(newMatrix);
         loc.Add(ma1loc);
@@ -202,7 +202,7 @@ public readonly partial struct Transform2D : IEquatable<Transform2D>
     }
 
     /// <summary>What re-expresses absolute coordinates as coordinates in the right-handed frame whose X axis is <paramref name="axis"/>. It replaces this value rather than composing with it.</summary>
-    public readonly Transform2D WithTransformation(in Axis2D axis)
+    public readonly Transform2D WithChangeOfCoordinates(in Axis2D axis)
     {
         double scale = _scale;
         TransformForm shape = _shape;
@@ -214,7 +214,7 @@ public readonly partial struct Transform2D : IEquatable<Transform2D>
         Xy v2 = new(-v1.Y(), v1.X());
         matrix.SetCol(1, v1);
         matrix.SetCol(2, v2);
-        loc = axis.Location.XY();
+        loc = axis.Origin.XY();
         matrix.Transpose();
         loc.Multiply(matrix);
         loc.Reverse();
@@ -805,8 +805,8 @@ public readonly partial struct Transform2D : IEquatable<Transform2D>
         return new Transform2D(scale, shape, matrix, loc);
     }
 
-    /// <summary>This transformation composed with itself <paramref name="n"/> times: the identity for 0, and the inverse's powers for a negative <paramref name="n"/>.</summary>
-    public readonly Transform2D Powered(int n)
+    /// <summary>This transformation composed with itself <paramref name="exponent"/> times: the identity for 0, and the inverse's powers for a negative <paramref name="exponent"/>.</summary>
+    public readonly Transform2D Power(int exponent)
     {
         double newScale = _scale;
         TransformForm shape = _shape;
@@ -817,30 +817,30 @@ public readonly partial struct Transform2D : IEquatable<Transform2D>
         }
         else
         {
-            if (n == 0)
+            if (exponent == 0)
             {
                 newScale = 1.0;
                 shape = TransformForm.Identity;
                 matrix.SetIdentity();
                 loc = new Xy(0.0, 0.0);
             }
-            else if (n == 1)
+            else if (exponent == 1)
             {
             }
-            else if (n == -1)
+            else if (exponent == -1)
             {
                 (newScale, shape, matrix, loc) = new Transform2D(newScale, shape, matrix, loc).Inverted();
             }
             else
             {
-                if (n < 0)
+                if (exponent < 0)
                 {
                     (newScale, shape, matrix, loc) = new Transform2D(newScale, shape, matrix, loc).Inverted();
                 }
 
                 if (shape == global::Kerf.Geometry.TransformForm.Translation)
                 {
-                    int npower = n;
+                    int npower = exponent;
                     if (npower < 0)
                     {
                         npower = -npower;
@@ -866,7 +866,7 @@ public readonly partial struct Transform2D : IEquatable<Transform2D>
                 }
                 else if (shape == global::Kerf.Geometry.TransformForm.Scale)
                 {
-                    int npower = n;
+                    int npower = exponent;
                     if (npower < 0)
                     {
                         npower = -npower;
@@ -895,7 +895,7 @@ public readonly partial struct Transform2D : IEquatable<Transform2D>
                 }
                 else if (shape == global::Kerf.Geometry.TransformForm.Rotation)
                 {
-                    int npower = n;
+                    int npower = exponent;
                     if (npower < 0)
                     {
                         npower = -npower;
@@ -945,7 +945,7 @@ public readonly partial struct Transform2D : IEquatable<Transform2D>
                 }
                 else if (shape == PointMirror || shape == AxisMirror)
                 {
-                    if (IsEven(n))
+                    if (IsEven(exponent))
                     {
                         shape = TransformForm.Identity;
                         newScale = 1.0;
@@ -956,7 +956,7 @@ public readonly partial struct Transform2D : IEquatable<Transform2D>
                 else
                 {
                     shape = Composite;
-                    int npower = n;
+                    int npower = exponent;
                     if (npower < 0)
                     {
                         npower = -npower;

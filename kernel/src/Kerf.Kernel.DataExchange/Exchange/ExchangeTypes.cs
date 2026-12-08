@@ -81,7 +81,7 @@ public sealed record ModelNode
     /// <summary>A part of a shape (placed by its own placement).</summary>
     /// <exception cref="ArgumentException">The shape is null.</exception>
     public static ModelNode Part(Shape shape, string? name = null, Color? color = null)
-        => shape.IsNull ? throw new KernelArgumentException("The shape is null.", nameof(shape)) : new() { Shape = shape, Name = name, Color = color };
+        => shape.IsDefault ? throw new KernelArgumentException("The shape is null.", nameof(shape)) : new() { Shape = shape, Name = name, Color = color };
 
     /// <summary>A part of a mesh (a shape's: <see cref="ShapeMesh.ToTriangleMesh"/>).</summary>
     /// <exception cref="ArgumentNullException"><paramref name="mesh"/> is null.</exception>
@@ -164,7 +164,7 @@ public sealed record ModelNode
                 return shown.Error;
             }
 
-            items.Add(new SceneItem(value, color) { Transform = placement.Transformation });
+            items.Add(new SceneItem(value, color) { Transform = placement.Transform });
             return null;
         }
 
@@ -208,16 +208,16 @@ public sealed record ModelNode
 public enum LengthUnit
 {
     /// <summary>The millimetre.</summary>
-    Millimetre,
+    Millimeter,
 
     /// <summary>The micrometre.</summary>
-    Micrometre,
+    Micrometer,
 
     /// <summary>The centimetre.</summary>
-    Centimetre,
+    Centimeter,
 
     /// <summary>The metre.</summary>
-    Metre,
+    Meter,
 
     /// <summary>The inch.</summary>
     Inch,
@@ -231,12 +231,12 @@ public static class LengthUnits
 {
     /// <summary>The unit's size in millimetres.</summary>
     /// <exception cref="ArgumentOutOfRangeException">Not one of the enum's units.</exception>
-    public static double Millimetres(this LengthUnit unit) => unit switch
+    public static double MillimetersPerUnit(this LengthUnit unit) => unit switch
     {
-        LengthUnit.Millimetre => 1.0,
-        LengthUnit.Micrometre => 0.001,
-        LengthUnit.Centimetre => 10.0,
-        LengthUnit.Metre => 1000.0,
+        LengthUnit.Millimeter => 1.0,
+        LengthUnit.Micrometer => 0.001,
+        LengthUnit.Centimeter => 10.0,
+        LengthUnit.Meter => 1000.0,
         LengthUnit.Inch => 25.4,
         LengthUnit.Foot => 304.8,
         _ => throw new KernelArgumentOutOfRangeException(nameof(unit), unit, "Not a length unit."),
@@ -298,7 +298,7 @@ public sealed record ReadLimits
     /// is added to it; and the finishing of every face of version-1 data, used or not (each edge use against its edge's
     /// curves). Counted before each walk, as an upper bound of it.
     /// </summary>
-    public long MaxWalkSteps { get; init; } = 200_000_000;
+    public long MaxTraversalSteps { get; init; } = 200_000_000;
 
     /// <summary>
     /// The most sub-shapes a BREP read's table of shapes may list (decision 2687): every shape each entry of the table
@@ -326,17 +326,17 @@ public sealed record StepReadOptions
     public bool Heal { get; init; } = true;
 
     /// <summary>Name the nodes by their products (else their instances), as build123d names STEP's components.</summary>
-    public bool ProductNames { get; init; } = true;
+    public bool ReadProductNames { get; init; } = true;
 
     /// <summary>
     /// Read the other STEP files the data refers to, from the file's folder and only from inside it (with
     /// <c>Step.Read(path)</c>); otherwise data that refers to other files is refused.
     /// </summary>
-    public bool ExternalReferences { get; init; }
+    public bool ReadExternalReferences { get; init; }
 }
 
 /// <summary>The precision STEP records in its uncertainty (OCCT's <c>write.precision.mode</c>).</summary>
-public enum StepPrecision
+public enum StepUncertainty
 {
     /// <summary>The least tolerance of the shapes.</summary>
     Least = -1,
@@ -358,7 +358,7 @@ public sealed record StepWriteOptions
     public static StepWriteOptions Default { get; } = new();
 
     /// <summary>The shapes' unit: the unit their numbers are in.</summary>
-    public LengthUnit Unit { get; init; } = LengthUnit.Millimetre;
+    public LengthUnit Unit { get; init; } = LengthUnit.Millimeter;
 
     /// <summary>
     /// The unit the file is written in, its numbers converted from <see cref="Unit"/> (a 10 mm box written in inches
@@ -367,10 +367,10 @@ public sealed record StepWriteOptions
     public LengthUnit? FileUnit { get; init; }
 
     /// <summary>Write the edges' curves on their faces (OCCT's <c>write.surfacecurve.mode</c>).</summary>
-    public bool WritePcurves { get; init; } = true;
+    public bool WriteParametricCurves { get; init; } = true;
 
     /// <summary>The precision recorded.</summary>
-    public StepPrecision Precision { get; init; } = StepPrecision.Average;
+    public StepUncertainty Uncertainty { get; init; } = StepUncertainty.Average;
 
     /// <summary>The application protocol written (OCCT's <c>write.step.schema</c>).</summary>
     public StepSchema Schema { get; init; } = StepSchema.Ap214;
@@ -405,7 +405,7 @@ public sealed record StlReadOptions
     public ReadLimits Limits { get; init; } = ReadLimits.Default;
 
     /// <summary>The data's unit, scaled to millimetres.</summary>
-    public LengthUnit Unit { get; init; } = LengthUnit.Millimetre;
+    public LengthUnit Unit { get; init; } = LengthUnit.Millimeter;
 }
 
 /// <summary>
@@ -447,10 +447,10 @@ public sealed record StlWriteOptions
     /// The most a shape's mesh may stand off its surface, a distance in the model's units (decision 2705); only for parts
     /// given as shapes.
     /// </summary>
-    public double Tolerance { get; init => field = WriteTolerances.Checked(value, nameof(Tolerance)); } = WriteTolerances.Tolerance;
+    public double LinearDeflection { get; init => field = WriteTolerances.Checked(value, nameof(LinearDeflection)); } = WriteTolerances.Tolerance;
 
     /// <summary>The largest angle between neighbouring facets of a shape's mesh, in radians.</summary>
-    public double Angle { get; init => field = WriteTolerances.Checked(value, nameof(Angle)); } = WriteTolerances.Angle;
+    public double AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); } = WriteTolerances.Angle;
 
     /// <summary>
     /// The writer's mark (decision 2706): the binary header's text (padded with zeros), or the name after <c>solid</c>
@@ -476,7 +476,7 @@ public sealed record GltfReadOptions
     public ReadLimits Limits { get; init; } = ReadLimits.Default;
 
     /// <summary>The unit the model is read into (glTF is in metres, Y up; the reader turns it Z up).</summary>
-    public LengthUnit Unit { get; init; } = LengthUnit.Millimetre;
+    public LengthUnit Unit { get; init; } = LengthUnit.Millimeter;
 }
 
 /// <summary>How glTF is written.</summary>
@@ -490,14 +490,14 @@ public sealed record GltfWriteOptions
     public bool Binary { get; init; } = true;
 
     /// <summary>The shapes' unit (glTF is in metres).</summary>
-    public LengthUnit Unit { get; init; } = LengthUnit.Millimetre;
+    public LengthUnit Unit { get; init; } = LengthUnit.Millimeter;
 
     /// <summary>The most a part's mesh may stand off its surface, a distance in the shapes' unit (decision 2705); meshes
     /// are written as they are.</summary>
-    public double Tolerance { get; init => field = WriteTolerances.Checked(value, nameof(Tolerance)); } = WriteTolerances.Tolerance;
+    public double LinearDeflection { get; init => field = WriteTolerances.Checked(value, nameof(LinearDeflection)); } = WriteTolerances.Tolerance;
 
     /// <summary>The largest angle between neighbouring facets of a part's mesh, in radians.</summary>
-    public double Angle { get; init => field = WriteTolerances.Checked(value, nameof(Angle)); } = WriteTolerances.Angle;
+    public double AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); } = WriteTolerances.Angle;
 
     /// <summary>The writer's mark, the file's <c>asset.generator</c> (decision 2706); null for none. Printable ASCII, at most
     /// 80 characters; another throws as it is set.</summary>
@@ -511,7 +511,7 @@ public sealed record ThreeMfWriteOptions
     public static ThreeMfWriteOptions Default { get; } = new();
 
     /// <summary>The shapes' unit: the unit their numbers are in.</summary>
-    public LengthUnit Unit { get; init; } = LengthUnit.Millimetre;
+    public LengthUnit Unit { get; init; } = LengthUnit.Millimeter;
 
     /// <summary>
     /// The unit the file is written in (its <c>unit</c>), the numbers converted from <see cref="Unit"/>; null to write
@@ -521,10 +521,10 @@ public sealed record ThreeMfWriteOptions
 
     /// <summary>The most a part's mesh may stand off its surface, a distance in the shapes' unit (decision 2705); meshes
     /// are written as they are.</summary>
-    public double Tolerance { get; init => field = WriteTolerances.Checked(value, nameof(Tolerance)); } = WriteTolerances.Tolerance;
+    public double LinearDeflection { get; init => field = WriteTolerances.Checked(value, nameof(LinearDeflection)); } = WriteTolerances.Tolerance;
 
     /// <summary>The largest angle between neighbouring facets of a part's mesh, in radians.</summary>
-    public double Angle { get; init => field = WriteTolerances.Checked(value, nameof(Angle)); } = WriteTolerances.Angle;
+    public double AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); } = WriteTolerances.Angle;
 
     /// <summary>The writer's mark, the model's <c>Application</c> metadata (decision 2706); null for none. Printable ASCII, at
     /// most 80 characters; another throws as it is set.</summary>
@@ -548,10 +548,10 @@ public sealed record ObjWriteOptions
 
     /// <summary>The most a part's mesh may stand off its surface, a distance in the model's units (decision 2705); meshes
     /// are written as they are.</summary>
-    public double Tolerance { get; init => field = WriteTolerances.Checked(value, nameof(Tolerance)); } = WriteTolerances.Tolerance;
+    public double LinearDeflection { get; init => field = WriteTolerances.Checked(value, nameof(LinearDeflection)); } = WriteTolerances.Tolerance;
 
     /// <summary>The largest angle between neighbouring facets of a part's mesh, in radians.</summary>
-    public double Angle { get; init => field = WriteTolerances.Checked(value, nameof(Angle)); } = WriteTolerances.Angle;
+    public double AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); } = WriteTolerances.Angle;
 
     /// <summary>The writer's mark, the file's first comment (decision 2706); null for none. Printable ASCII, at most 80
     /// characters; another throws as it is set.</summary>

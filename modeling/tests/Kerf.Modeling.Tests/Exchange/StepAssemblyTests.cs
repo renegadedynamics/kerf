@@ -1,3 +1,4 @@
+using Kerf.Exchange;
 using System.Text;
 using System.Text.RegularExpressions;
 using O = global::Kerf.Engine;
@@ -8,7 +9,7 @@ using Kerf.Modeling;
 
 /// <summary>
 /// STEP's names, colours and assemblies on the Kerf backend (Kerf's STEPCAFControl over its XdeDoc tree).
-/// What <see cref="Exporters3D.ExportStep(Shape, Stream, StepExportOptions?, CancellationToken)"/>
+/// What <see cref="Exporters3D.ExportStep(Shape, Stream, StepWriteOptions?, CancellationToken)"/>
 /// writes is compared with Kerf's STEPCAFControl_Writer (compared with native XCAF by Kerf's unit 8G2) over a
 /// document built with XCAF's calls, as build123d's <c>_create_xde</c> builds its XCAF document, but for one thing: a
 /// node without assembly children is a part even when its shape is a compound (build123d's Part is one), where
@@ -33,7 +34,7 @@ public class StepAssemblyTests
     private static byte[] Export(IShape shape)
     {
         var stream = new MemoryStream();
-        Assert.True(Exporters3D.ExportStep(shape, stream, new StepExportOptions { Timestamp = Timestamp }).IsSuccess);
+        Assert.True(Exporters3D.ExportStep(shape, stream, new StepWriteOptions { Timestamp = Timestamp }).IsSuccess);
         return stream.ToArray();
     }
 
@@ -161,7 +162,7 @@ public class StepAssemblyTests
             Check.AlmostEqual(a.Y, b.Y, 6);
             Check.AlmostEqual(a.Z, b.Z, 6);
         }
-        Assert.True(bolts.Children[0].Shape.IsPartner(bolts.Children[1].Shape));
+        Assert.True(bolts.Children[0].Shape.SharesGeometryWith(bolts.Children[1].Shape));
         Assert.True(read.IsValid);
     }
 
@@ -202,7 +203,7 @@ public class StepAssemblyTests
     public void AnAssemblyIsWrittenInOtherUnits()
     {
         var stream = new MemoryStream();
-        Exporters3D.ExportStep(Fixture(), stream, new StepExportOptions { Unit = Unit.Inch });
+        Exporters3D.ExportStep(Fixture(), stream, new StepWriteOptions { Unit = LengthUnit.Inch });
         Assert.Contains("INCH", Encoding.Latin1.GetString(stream.ToArray()));
         stream.Position = 0;
         var read = Assert.IsType<Assembly>(Importers.ImportStep(stream).Value);

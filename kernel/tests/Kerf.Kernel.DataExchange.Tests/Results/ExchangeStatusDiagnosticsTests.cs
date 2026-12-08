@@ -27,6 +27,6 @@ public class ExchangeStatusDiagnosticsTests
     public void DoneIsNoError()
     {
         Assert.Null(ExchangeStatusDiagnostics.ToDiagnostic(ReturnStatus.RetDone));
-        Assert.Equal(FailureDiagnostics.Fault, ExchangeStatusDiagnostics.ToDiagnostic((ReturnStatus)99)!.Code);
+        Assert.Equal(DiagnosticCode.EngineFault, ExchangeStatusDiagnostics.ToDiagnostic((ReturnStatus)99)!.Code);
     }
 }

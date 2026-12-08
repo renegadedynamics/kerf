@@ -67,7 +67,7 @@ internal static class Inter2d
 
     private static int DefineClosedness(in Face face)
     {
-        Explorer explo = new(face, ShapeType.Edge);
+        Explorer explo = new(face, ShapeKind.Edge);
         for (; explo.More(); explo.Next())
         {
             Edge edge = ShapeCasts.Edge(explo.Current());
@@ -98,7 +98,7 @@ internal static class Inter2d
     {
         NCollection_List<Shape> edges = asDes.Descendant(face);
 
-        Explorer explo = new(shape, ShapeType.Edge);
+        Explorer explo = new(shape, ShapeKind.Edge);
         for (; explo.More(); explo.Next())
         {
             Shape edge = explo.Current();
@@ -123,7 +123,7 @@ internal static class Inter2d
             new(ShapeHasher.Instance);
         for (int ii = 1; ii <= seqEdges.Length(); ii++)
         {
-            Exploration.MapShapesAndAncestors(seqEdges[ii], ShapeType.Vertex, ShapeType.Edge, vEmap);
+            Exploration.MapShapesAndAncestors(seqEdges[ii], ShapeKind.Vertex, ShapeKind.Edge, vEmap);
         }
 
         Vertex firstVertex = new();
@@ -145,7 +145,7 @@ internal static class Inter2d
             }
         }
 
-        if (firstEdge.IsNull) // closed set of edges
+        if (firstEdge.IsDefault) // closed set of edges
         {
             // double aPeriod = 0.;
             int indCoord = DefineClosedness(face);
@@ -531,13 +531,13 @@ internal static class Inter2d
         int j;
         for (j = 0; j < 2; j++)
         {
-            if (v1v[j].IsNull)
+            if (v1v[j].IsDefault)
             {
                 continue;
             }
             for (int k = 0; k < 2; k++)
             {
-                if (v2v[k].IsNull)
+                if (v2v[k].IsDefault)
                 {
                     continue;
                 }
@@ -650,7 +650,7 @@ internal static class Inter2d
         {
             return;
         }
-        if (e1.IsNull || e2.IsNull)
+        if (e1.IsDefault || e2.IsDefault)
         {
             return;
         }
@@ -830,13 +830,13 @@ internal static class Inter2d
         int j;
         for (j = 0; j < 2; j++)
         {
-            if (v1v[j].IsNull)
+            if (v1v[j].IsDefault)
             {
                 continue;
             }
             for (int k = 0; k < 2; k++)
             {
-                if (v2v[k].IsNull)
+                if (v2v[k].IsDefault)
                 {
                     continue;
                 }
@@ -923,7 +923,7 @@ internal static class Inter2d
                 for (it1LV1.Initialize(lv1); it1LV1.More(); it1LV1.Next())
                 {
                     Point3D p = Tool.Pnt(ShapeCasts.Vertex(it1LV1.Value()));
-                    double d = p.SquareDistanceTo(pref);
+                    double d = p.DistanceSquaredTo(pref);
                     if (d < dmin)
                     {
                         dmin = d;
@@ -1017,7 +1017,7 @@ internal static class Inter2d
             if (newPCurve.GetType() == typeof(BezierCurve2D))
             {
                 BezierCurve2D bezier = (BezierCurve2D)newPCurve;
-                if (bezier.PoleCount == 2)
+                if (bezier.ControlPointCount == 2)
                 {
                     NCollection_Array1<Point2D> thePoles = bezier.InternalPoles();
                     Vector2D vec = new(thePoles[1], thePoles[2]);
@@ -1028,7 +1028,7 @@ internal static class Inter2d
             else if (newPCurve.GetType() == typeof(BSplineCurve2D))
             {
                 BSplineCurve2D bSpline = (BSplineCurve2D)newPCurve;
-                if (bSpline.KnotCount == 2 && bSpline.PoleCount == 2)
+                if (bSpline.KnotCount == 2 && bSpline.ControlPointCount == 2)
                 {
                     NCollection_Array1<Point2D> thePoles = bSpline.InternalPoles();
                     Vector2D vec = new(thePoles[1], thePoles[2]);
@@ -1112,10 +1112,10 @@ internal static class Inter2d
             return null;
         }
         // the pcurve's point at t is (a0 + sense t) along, at c across
-        double a0 = alongU ? line.Location.X : line.Location.Y;
-        double c = alongU ? line.Location.Y : line.Location.X;
+        double a0 = alongU ? line.Origin.X : line.Origin.Y;
+        double c = alongU ? line.Origin.Y : line.Origin.X;
         double sense = (alongU ? d.X : d.Y) > 0 ? 1.0 : -1.0;
-        if (basis.UIso(0) is null || (alongU ? surface.VIso(c) : surface.UIso(c)) is not global::Kerf.Geometry.BSplineCurve3D iso)
+        if (basis.UIsoCurve(0) is null || (alongU ? surface.VIsoCurve(c) : surface.UIsoCurve(c)) is not global::Kerf.Geometry.BSplineCurve3D iso)
         {
             return null;
         }
@@ -1138,9 +1138,9 @@ internal static class Inter2d
         {
             mults[i + 1] = iso.Multiplicities[i];
         }
-        var poles = new NCollection_Array1<Point3D>(1, iso.PoleCount);
-        var weights = new NCollection_Array1<double>(1, iso.PoleCount);
-        for (int i = 1; i <= iso.PoleCount; i++)
+        var poles = new NCollection_Array1<Point3D>(1, iso.ControlPointCount);
+        var weights = new NCollection_Array1<double>(1, iso.ControlPointCount);
+        for (int i = 1; i <= iso.ControlPointCount; i++)
         {
             poles[i] = iso.Pole(i);
             weights[i] = iso.IsRational ? iso.Weight(i) : 1.0;
@@ -1150,7 +1150,7 @@ internal static class Inter2d
             : new global::Kerf.Geometry.BSplineCurve3D(poles, shifted, mults, iso.Degree, iso.IsPeriodic);
         if (!placement.IsIdentity)
         {
-            result = (global::Kerf.Geometry.BSplineCurve3D)result.Transformed(placement.Transformation);
+            result = (global::Kerf.Geometry.BSplineCurve3D)result.Transformed(placement.Transform);
         }
         return result;
     }
@@ -1405,7 +1405,7 @@ internal static class Inter2d
                 {
                     f = firstParOnPC;
                     l = lastParOnPC;
-                    Transform3D minLocTrsf = minLoc.Transformation;
+                    Transform3D minLocTrsf = minLoc.Transform;
                     ProjectPointOnCurve projector = new();
                     if (!global::Kerf.Engine.Foundation.Precision.IsInfinite(firstParOnPC))
                     {
@@ -1440,7 +1440,7 @@ internal static class Inter2d
             }
             else if (!Tool.Degenerated(e)) // no 3d curve
             {
-                minSurf = (Surface)minSurf!.Transformed(minLoc.Transformation);
+                minSurf = (Surface)minSurf!.Transformed(minLoc.Transform);
                 double max_deviation = 0.0;
                 if (straightIso is not null)
                 {
@@ -1524,7 +1524,7 @@ internal static class Inter2d
                                 || Math.Abs(lastPar - lastParOnPC) > global::Kerf.Engine.Foundation.Precision.PConfusion())
                             {
                                 theLoc = e.Placement * theLoc;
-                                theSurf = (Surface)theSurf.Transformed(theLoc.Transformation);
+                                theSurf = (Surface)theSurf.Transformed(theLoc.Transform);
 
                                 if (theCurve.GetType() == typeof(LineCurve2D) && theSurf is BoundedSurface)
                                 {
@@ -1533,7 +1533,7 @@ internal static class Inter2d
                                         || theDir.IsParallel(Constants.DY2d(), global::Kerf.Engine.Foundation.Precision.Angular()))
                                     {
                                         theSurf.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
-                                        Point2D origin = ((LineCurve2D)theCurve).Location;
+                                        Point2D origin = ((LineCurve2D)theCurve).Origin;
                                         if (Math.Abs(origin.X - u1) <= global::Kerf.Engine.Foundation.Precision.Confusion()
                                             || Math.Abs(origin.X - u2) <= global::Kerf.Engine.Foundation.Precision.Confusion()
                                             || Math.Abs(origin.Y - v1) <= global::Kerf.Engine.Foundation.Precision.Confusion()
@@ -1711,7 +1711,7 @@ internal static class Inter2d
 
         // Do not intersect the edges of face
         HashSet<Shape> edgesOfFace = new(ShapeHasher.Instance);
-        Explorer explo = new(f, ShapeType.Edge);
+        Explorer explo = new(f, ShapeKind.Edge);
         for (; explo.More(); explo.Next())
         {
             edgesOfFace.Add(explo.Current());
@@ -1881,7 +1881,7 @@ internal static class Inter2d
         //
         FaceSurfaceAdaptor bAsurf = new(fio);
 
-        Explorer exp = new(fi.Oriented(Forward), ShapeType.Wire);
+        Explorer exp = new(fi.Oriented(Forward), ShapeKind.Wire);
         for (; exp.More(); exp.Next(), ps.Next())
         {
             if (!ps.More())
@@ -2046,7 +2046,7 @@ internal static class Inter2d
                 else
                 {
                     Vertex v = CommonVertex(ceo, neo);
-                    if (!v.IsNull)
+                    if (!v.IsDefault)
                     {
                         if (mes.ContainsKey(ceo))
                         {
@@ -2106,7 +2106,7 @@ internal static class Inter2d
         FaceSurfaceAdaptor bAsurf = new(fio);
         //
         using ProgressScope ps = new(range, "Intersecting edges created from vertices", 1, true);
-        Explorer exp = new(fi.Oriented(Forward), ShapeType.Wire);
+        Explorer exp = new(fi.Oriented(Forward), ShapeKind.Wire);
         for (; exp.More(); exp.Next(), ps.Next())
         {
             if (!ps.More())
@@ -2189,7 +2189,7 @@ internal static class Inter2d
                 // intersect edges generated from vertex with the edges of the face
                 Shape ne3 = build.GetValue(vref);
                 //
-                for (exp2.Init(ne3, ShapeType.Edge); exp2.More(); exp2.Next())
+                for (exp2.Init(ne3, ShapeKind.Edge); exp2.More(); exp2.Next())
                 {
                     Edge e3 = ShapeCasts.Edge(exp2.Current());
                     if (!me.Contains(e3))
@@ -2198,7 +2198,7 @@ internal static class Inter2d
                     }
                     //
                     // intersection with first edge
-                    for (exp1.Init(ne1, ShapeType.Edge); exp1.More(); exp1.Next())
+                    for (exp1.Init(ne1, ShapeKind.Edge); exp1.More(); exp1.Next())
                     {
                         Edge e1 = ShapeCasts.Edge(exp1.Current());
                         ShapeImage emptyImage = new();
@@ -2223,7 +2223,7 @@ internal static class Inter2d
                     }
                     //
                     // intersection with second edge
-                    for (exp1.Init(ne2, ShapeType.Edge); exp1.More(); exp1.Next())
+                    for (exp1.Init(ne2, ShapeKind.Edge); exp1.More(); exp1.Next())
                     {
                         Edge e2 = ShapeCasts.Edge(exp1.Current());
                         ShapeImage emptyImage = new();
@@ -2249,7 +2249,7 @@ internal static class Inter2d
                     //
                     // intersection of the edges generated from vertex
                     // among themselves
-                    for (exp1.Init(ne3, ShapeType.Edge); exp1.More(); exp1.Next())
+                    for (exp1.Init(ne3, ShapeKind.Edge); exp1.More(); exp1.Next())
                     {
                         if (e3.IsSame(exp1.Current()))
                         {

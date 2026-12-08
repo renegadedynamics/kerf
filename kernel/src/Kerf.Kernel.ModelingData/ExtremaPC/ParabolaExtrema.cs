@@ -85,7 +85,7 @@ internal sealed class ParabolaExtrema : global::Kerf.Engine.Extrema.PointCurve.E
 
     private void CacheGeometry()
     {
-        Point3D vertex = _parabola.Location;
+        Point3D vertex = _parabola.Origin;
         _vertexX = vertex.X;
         _vertexY = vertex.Y;
         _vertexZ = vertex.Z;
@@ -105,7 +105,7 @@ internal sealed class ParabolaExtrema : global::Kerf.Engine.Extrema.PointCurve.E
         _axisY = axis.Y;
         _axisZ = axis.Z;
 
-        _focal = _parabola.Focal;
+        _focal = _parabola.FocalLength;
         _my1Over4F = 1.0 / (4.0 * _focal);
         _my2F = 2.0 * _focal;
     }
@@ -153,7 +153,7 @@ internal sealed class ParabolaExtrema : global::Kerf.Engine.Extrema.PointCurve.E
             {
                 _result.Status = global::Kerf.Engine.Extrema.PointCurve.ExtremaPC.Status.InfiniteSolutions;
                 Point3D ptOnCurve = Value(0.0);
-                _result.InfiniteSquareDistance = p.SquareDistanceTo(ptOnCurve);
+                _result.InfiniteSquareDistance = p.DistanceSquaredTo(ptOnCurve);
             }
             else
             {
@@ -182,7 +182,7 @@ internal sealed class ParabolaExtrema : global::Kerf.Engine.Extrema.PointCurve.E
             bool duplicate = false;
             for (int j = 0; j < _result._extrema.Count; ++j)
             {
-                if (curvePt.SquareDistanceTo(_result._extrema[j].Point) < tol2)
+                if (curvePt.DistanceSquaredTo(_result._extrema[j].Point) < tol2)
                 {
                     duplicate = true;
                     break;
@@ -192,7 +192,7 @@ internal sealed class ParabolaExtrema : global::Kerf.Engine.Extrema.PointCurve.E
                 continue;
 
             // Determine if minimum or maximum using neighbor comparison
-            double sqDist = p.SquareDistanceTo(curvePt);
+            double sqDist = p.DistanceSquaredTo(curvePt);
             double neighborU;
             if (domain.HasValue)
             {
@@ -206,7 +206,7 @@ internal sealed class ParabolaExtrema : global::Kerf.Engine.Extrema.PointCurve.E
                 neighborU = u + 1.0;
             }
             Point3D neighborPt = Value(neighborU);
-            double neighborDist = p.SquareDistanceTo(neighborPt);
+            double neighborDist = p.DistanceSquaredTo(neighborPt);
             bool isMin = sqDist <= neighborDist;
 
             // Filter by search mode

@@ -132,7 +132,7 @@ internal class TransferWriter : Transient
         }
         Utils xu = new Utils();
         Shape sh = xu.BinderShape(obj);
-        if (!sh.IsNull)
+        if (!sh.IsDefault)
         {
             return RecognizeShape(sh);
         }
@@ -191,7 +191,7 @@ internal class TransferWriter : Transient
         {
             return false;
         }
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return false;
         }

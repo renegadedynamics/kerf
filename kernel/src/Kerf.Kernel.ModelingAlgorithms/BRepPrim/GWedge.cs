@@ -394,7 +394,7 @@ internal class GWedge
         Direction3D d = new();
         Vector3D vx = new(_axes.XDirection);
         Vector3D vy = new(_axes.YDirection);
-        Vector3D vz = new(_axes.Direction);
+        Vector3D vz = new(_axes.ZDirection);
 
         switch (i / 2)
         {
@@ -407,7 +407,7 @@ internal class GWedge
                 break;
 
             case 2:
-                d = _axes.Direction;
+                d = _axes.ZDirection;
                 break;
         }
         double x = 0.0, y = 0.0, z = 0.0;
@@ -473,10 +473,10 @@ internal class GWedge
                 break;
         }
 
-        Point3D p = _axes.Location;
+        Point3D p = _axes.Origin;
         p = p.Translated(x * new Vector3D(_axes.XDirection));
         p = p.Translated(y * new Vector3D(_axes.YDirection));
-        p = p.Translated(z * new Vector3D(_axes.Direction));
+        p = p.Translated(z * new Vector3D(_axes.ZDirection));
         Plane3D plane = new(p, d);
         return plane;
     }
@@ -537,7 +537,7 @@ internal class GWedge
             if (HasEdge(d1, dd4))
             {
                 l = Line(d1, dd4);
-                global::Kerf.Engine.Geometry.ElSLib.Parameters(p, l.Location, out u, out v);
+                global::Kerf.Engine.Geometry.ElSLib.Parameters(p, l.Origin, out u, out v);
                 du = l.Direction * dx;
                 dv = l.Direction * dy;
                 _builder.SetPCurve(_edges[BRepPrim_Wedge_NumDir2(d1, dd4)],
@@ -547,7 +547,7 @@ internal class GWedge
             if (HasEdge(d1, dd3))
             {
                 l = Line(d1, dd3);
-                global::Kerf.Engine.Geometry.ElSLib.Parameters(p, l.Location, out u, out v);
+                global::Kerf.Engine.Geometry.ElSLib.Parameters(p, l.Origin, out u, out v);
                 du = l.Direction * dx;
                 dv = l.Direction * dy;
                 _builder.SetPCurve(_edges[BRepPrim_Wedge_NumDir2(d1, dd3)],
@@ -558,7 +558,7 @@ internal class GWedge
             if (HasEdge(d1, dd2))
             {
                 l = Line(d1, dd2);
-                global::Kerf.Engine.Geometry.ElSLib.Parameters(p, l.Location, out u, out v);
+                global::Kerf.Engine.Geometry.ElSLib.Parameters(p, l.Origin, out u, out v);
                 du = l.Direction * dx;
                 dv = l.Direction * dy;
                 _builder.SetPCurve(_edges[BRepPrim_Wedge_NumDir2(d1, dd2)],
@@ -569,7 +569,7 @@ internal class GWedge
             if (HasEdge(d1, dd1))
             {
                 l = Line(d1, dd1);
-                global::Kerf.Engine.Geometry.ElSLib.Parameters(p, l.Location, out u, out v);
+                global::Kerf.Engine.Geometry.ElSLib.Parameters(p, l.Origin, out u, out v);
                 du = l.Direction * dx;
                 dv = l.Direction * dy;
                 _builder.SetPCurve(_edges[BRepPrim_Wedge_NumDir2(d1, dd1)],
@@ -722,12 +722,12 @@ internal class GWedge
         Direction3D d = new();
         Vector3D vx = new(_axes.XDirection);
         Vector3D vy = new(_axes.YDirection);
-        Vector3D vz = new(_axes.Direction);
+        Vector3D vz = new(_axes.ZDirection);
 
         switch (i / 4)
         {
             case 0:
-                d = _axes.Direction;
+                d = _axes.ZDirection;
                 break;
 
             case 1:
@@ -842,10 +842,10 @@ internal class GWedge
                 break;
         }
 
-        Point3D p = _axes.Location;
+        Point3D p = _axes.Origin;
         p = p.Translated(x * new Vector3D(_axes.XDirection));
         p = p.Translated(y * new Vector3D(_axes.YDirection));
-        p = p.Translated(z * new Vector3D(_axes.Direction));
+        p = p.Translated(z * new Vector3D(_axes.ZDirection));
         return new Line3D(new Axis3D(p, d));
     }
 
@@ -1006,10 +1006,10 @@ internal class GWedge
                 break;
         }
 
-        Point3D p = _axes.Location;
+        Point3D p = _axes.Origin;
         p = p.Translated(x * new Vector3D(_axes.XDirection));
         p = p.Translated(y * new Vector3D(_axes.YDirection));
-        p = p.Translated(z * new Vector3D(_axes.Direction));
+        p = p.Translated(z * new Vector3D(_axes.ZDirection));
         return p;
     }
 

@@ -396,7 +396,7 @@ internal class MakePeriodicAlgorithm : Options
     // Adds the shape <theWhat> to the shape <theWhere>
     private static void AddToShape(in Shape what, ref Shape theWhere)
     {
-        if (theWhere.IsNull)
+        if (theWhere.IsDefault)
         {
             Compound c = new();
             new BrepBuilder().MakeCompound(ref c);
@@ -504,7 +504,7 @@ internal class MakePeriodicAlgorithm : Options
     /// <summary>Makes the shape look the same on the opposite sides in the required periodic directions.</summary>
     protected void MakeIdentical()
     {
-        if (_shape.IsNull)
+        if (_shape.IsDefault)
         {
             _shape = _inputShape;
         }
@@ -691,7 +691,7 @@ internal class MakePeriodicAlgorithm : Options
         // Add the shape
         intersector.AddArgument(_shape);
         // Use gluing to speed-up intersections
-        intersector.SetGlue(global::Kerf.Booleans.GlueMode.Shift);
+        intersector.SetGlue(global::Kerf.Booleans.CoincidentFaces.Partial);
         // Use safe input mode, to avoid reusing geometry of the shape
         intersector.SetNonDestructive(true);
         // Set parallel processing mode
@@ -721,7 +721,7 @@ internal class MakePeriodicAlgorithm : Options
         // Set Tools
         splitter.SetTools(tools);
         // Use Gluing
-        splitter.SetGlue(global::Kerf.Booleans.GlueMode.Shift);
+        splitter.SetGlue(global::Kerf.Booleans.CoincidentFaces.Partial);
         // Set parallel processing mode
         splitter.SetRunParallel(_runParallel);
         // Perform splitting
@@ -750,7 +750,7 @@ internal class MakePeriodicAlgorithm : Options
     internal Shape InternalRepeatShape(int dir, int times)
     {
         _inputImages = new History();
-        if (_repeatedShape.IsNull)
+        if (_repeatedShape.IsDefault)
         {
             _repeatedShape = _shape;
         }
@@ -829,7 +829,7 @@ internal class MakePeriodicAlgorithm : Options
         BooleanBuilder gluer = new();
         gluer.SetArguments(shapes);
         // Avoid intersections of the sub-shapes
-        gluer.SetGlue(global::Kerf.Booleans.GlueMode.Full);
+        gluer.SetGlue(global::Kerf.Booleans.CoincidentFaces.Full);
         // Set parallel processing mode
         gluer.SetRunParallel(_runParallel);
         // Perform gluing

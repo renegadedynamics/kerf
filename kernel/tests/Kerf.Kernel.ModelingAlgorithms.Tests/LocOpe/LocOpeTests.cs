@@ -13,7 +13,7 @@ using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Features.Local.FeatureOperation;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -24,7 +24,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class LocOpeTests
 {
-    internal static int Count(in Shape theShape, ShapeType theType)
+    internal static int Count(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -73,13 +73,13 @@ public class LocOpeTests
     internal static Face Face(in Shape theShape, int theIndex)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(theShape, global::Kerf.Topology.ShapeType.Face, aMap);
+        Exploration.MapShapes(theShape, global::Kerf.Topology.ShapeKind.Face, aMap);
         return ShapeCasts.Face(aMap[theIndex - 1]);
     }
 
     internal static Face TopFace(in Shape theBox)
     {
-        for (var anExp = new Explorer(theBox, global::Kerf.Topology.ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theBox, global::Kerf.Topology.ShapeKind.Face); anExp.More(); anExp.Next())
         {
             var aProps = new Properties();
             MassPropertiesBuilder.SurfaceProperties(anExp.Current(), aProps);
@@ -100,12 +100,12 @@ public class LocOpeTests
         Face aTop = TopFace(aBox);
         Wire aWire = BrepTools.OuterWire(aTop);
         Assert.True(global::Kerf.Engine.Features.Local.LocOpe.Closed(aWire, aTop));
-        var anEdges = new Explorer(aTop, ShapeType.Edge);
+        var anEdges = new Explorer(aTop, ShapeKind.Edge);
         Assert.False(global::Kerf.Engine.Features.Local.LocOpe.Closed(ShapeCasts.Edge(anEdges.Current()), aTop));
 
         // two faces of a box meet at a right angle
         var aMap = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aBox, ShapeType.Edge, global::Kerf.Topology.ShapeType.Face, aMap);
+        Exploration.MapShapesAndAncestors(aBox, ShapeKind.Edge, global::Kerf.Topology.ShapeKind.Face, aMap);
         Assert.False(global::Kerf.Engine.Features.Local.LocOpe.TgtFaces(ShapeCasts.Edge(aMap.KeyAt(0)), ShapeCasts.Face(aMap.ValueAt(0).First()), ShapeCasts.Face(aMap.ValueAt(0).Last())));
 
         var aPoints = new NCollection_Sequence<Point3D>();
@@ -119,7 +119,7 @@ public class LocOpeTests
         Shape aBox = Box();
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aBox);
         Face aTop = TopFace(aBox);
-        Edge anEdge = ShapeCasts.Edge(new Explorer(aTop, ShapeType.Edge).Current());
+        Edge anEdge = ShapeCasts.Edge(new Explorer(aTop, ShapeKind.Edge).Current());
         Tool.Range(anEdge, out double f, out double l);
         Curve3D aC = Tool.Curve(anEdge, out _, out _)!;
         Vertex aV = new MakeVertex(aC.Value((f + l) / 2)).Vertex();
@@ -135,13 +135,13 @@ public class LocOpeTests
         aSnap.AssertUnchanged(aBox);
         aVSnap.AssertUnchanged(aV); // OCCT adds its point representations on the new edges: the port's are on a copy
         Assert.True(AllFrozen(aRes));
-        Assert.Equal(13, Count(aRes, ShapeType.Edge));
-        Assert.Equal(9, Count(aRes, ShapeType.Vertex));
+        Assert.Equal(13, Count(aRes, ShapeKind.Edge));
+        Assert.Equal(9, Count(aRes, ShapeKind.Vertex));
         Assert.True(aSplit.Shape().IsSame(aBox));
         Assert.False(aSplit.CanSplit(anEdge)); // the splitting is over
         // the faces away from the edge are the caller's own
         int aShared = 0;
-        for (var anExp = new Explorer(aBox, global::Kerf.Topology.ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, global::Kerf.Topology.ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aShared += Shares(aRes, anExp.Current()) ? 1 : 0;
         }
@@ -157,13 +157,13 @@ public class LocOpeTests
         // representations in place, and the faces away from the split are the shape's own
         Shape aBox = TestCopies.ExactCopyForWrite(Box(), out _);
         Assert.False(aBox.TShape()!.IsFrozen);
-        Edge anEdge = ShapeCasts.Edge(new Explorer(TopFace(aBox), ShapeType.Edge).Current());
+        Edge anEdge = ShapeCasts.Edge(new Explorer(TopFace(aBox), ShapeKind.Edge).Current());
         Tool.Range(anEdge, out double f, out double l);
         Vertex aV = new MakeVertex(Tool.Curve(anEdge, out _, out _)!.Value((f + l) / 2)).Vertex();
         var aSplit = new global::Kerf.Engine.Features.Local.LocalSplitShape(aBox);
         aSplit.Add(aV, (f + l) / 2, anEdge);
         Shape aRes = aSplit.DescendantShapes(aBox).First();
-        Assert.Equal(13, Count(aRes, ShapeType.Edge));
+        Assert.Equal(13, Count(aRes, ShapeKind.Edge));
         Exploration.Vertices(anEdge, out Vertex aV1, out _);
         Assert.True(Shares(aRes, aV1)); // the end vertex, written in place, is the shape's own
     }
@@ -173,7 +173,7 @@ public class LocOpeTests
     {
         Shape aBox = Box();
         Face aTop = TopFace(aBox);
-        Vertex aV = Exploration.FirstVertex(ShapeCasts.Edge(new Explorer(aTop, ShapeType.Edge).Current()));
+        Vertex aV = Exploration.FirstVertex(ShapeCasts.Edge(new Explorer(aTop, ShapeKind.Edge).Current()));
         double aTol = Tool.Tolerance(aV);
         var aWork = new global::Kerf.Engine.Features.Local.WorkingShapes();
         using (aWork.Enter())
@@ -190,7 +190,7 @@ public class LocOpeTests
         Assert.Equal(0.5, Tool.Tolerance(ShapeCasts.Vertex(aWork.Final(aV))));
         // a face away from the vertex is the caller's own in the result
         int aShared = 0;
-        for (var anExp = new Explorer(aBox, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aShared += Shares(aResult, anExp.Current()) ? 1 : 0;
         }
@@ -213,7 +213,7 @@ public class LocOpeTests
         Face aTop = TopFace(theBox);
         var aSplit = new global::Kerf.Engine.Features.Local.LocalSplitShape(theBox);
         var anEnds = new List<(Edge, double, Point3D)>();
-        for (var anExp = new Explorer(aTop, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aTop, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anEdge = ShapeCasts.Edge(anExp.Current());
             Curve3D aC = Tool.Curve(anEdge, out double f, out double l)!;
@@ -250,8 +250,8 @@ public class LocOpeTests
         aSnap.AssertUnchanged(aBox);
         aWireSnap.AssertUnchanged(aWire);
         Assert.True(AllFrozen(aRes));
-        Assert.Equal(7, Count(aRes, global::Kerf.Topology.ShapeType.Face));
-        Assert.Equal(15, Count(aRes, ShapeType.Edge));
+        Assert.Equal(7, Count(aRes, global::Kerf.Topology.ShapeKind.Face));
+        Assert.Equal(15, Count(aRes, ShapeKind.Edge));
         Assert.Equal(Area(aBox), Area(aRes), 9);
         // the bottom face is the caller's
         Assert.True(Shares(aRes, Face(aBox, 5)) || Shares(aRes, Face(aBox, 6)));
@@ -268,7 +268,7 @@ public class LocOpeTests
         Assert.True(aSplit.Add(aWire, aTop));
         Assert.Equal(2, aSplit.DescendantShapes(aTop).Extent());
         Shape aRes = aSplit.DescendantShapes(aBox).First();
-        Assert.Equal(7, Count(aRes, global::Kerf.Topology.ShapeType.Face));
+        Assert.Equal(7, Count(aRes, global::Kerf.Topology.ShapeKind.Face));
         Assert.Equal(Area(aBox), Area(aRes), 6);
     }
 
@@ -294,9 +294,9 @@ public class LocOpeTests
         aSnap.AssertUnchanged(aBox);
         anEdgeSnap.AssertUnchanged(anEdge);
         Assert.True(AllFrozen(aRes));
-        Assert.Equal(7, Count(aRes, global::Kerf.Topology.ShapeType.Face));
-        Assert.Equal(15, Count(aRes, ShapeType.Edge));
-        Assert.Equal(10, Count(aRes, ShapeType.Vertex));
+        Assert.Equal(7, Count(aRes, global::Kerf.Topology.ShapeKind.Face));
+        Assert.Equal(15, Count(aRes, ShapeKind.Edge));
+        Assert.Equal(10, Count(aRes, ShapeKind.Vertex));
         Assert.Equal(2, aSpliter.DescendantShapes(aTop).Extent());
         Assert.Equal(1, aSpliter.DirectLeft().Extent());
         Assert.True(aSpliter.Left().Extent() >= 1);
@@ -324,7 +324,7 @@ public class LocOpeTests
         var aSpliter = new global::Kerf.Engine.Features.Local.Spliter(aBox);
         aSpliter.Perform(aWOnS);
         Assert.True(aSpliter.IsDone);
-        Assert.Equal(7, Count(aSpliter.ResultingShape(), global::Kerf.Topology.ShapeType.Face));
+        Assert.Equal(7, Count(aSpliter.ResultingShape(), global::Kerf.Topology.ShapeKind.Face));
     }
 
     [Fact]
@@ -342,7 +342,7 @@ public class LocOpeTests
         var aBuild = new global::Kerf.Engine.Features.Local.BuildWires(anEdges, aWOnS);
         Assert.True(aBuild.IsDone);
         Assert.Equal(1, aBuild.Result().Extent());
-        Assert.Equal(2, Count(aBuild.Result().First(), ShapeType.Edge));
+        Assert.Equal(2, Count(aBuild.Result().First(), ShapeKind.Edge));
     }
 
     [Fact]
@@ -350,13 +350,13 @@ public class LocOpeTests
     {
         Shape aBox = Box();
         var aFaces = new NCollection_List<Shape>();
-        for (var anExp = new Explorer(aBox, global::Kerf.Topology.ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, global::Kerf.Topology.ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aFaces.Append(anExp.Current());
         }
         var aBuild = new global::Kerf.Engine.Features.Local.BuildShape(aFaces);
         Shape aRes = aBuild.Shape();
-        Assert.Equal(ShapeType.Solid, aRes.Type);
+        Assert.Equal(ShapeKind.Solid, aRes.Type);
         Assert.Equal(6000, Volume(aRes), 6);
     }
 
@@ -371,11 +371,11 @@ public class LocOpeTests
         aSnap.AssertUnchanged(aBox);
         Assert.True(AllFrozen(aRes));
         Assert.Equal(1000, Math.Abs(Volume(aRes)), 6);
-        Assert.Equal(6, Count(aRes, global::Kerf.Topology.ShapeType.Face));
+        Assert.Equal(6, Count(aRes, global::Kerf.Topology.ShapeKind.Face));
         // a planar prism stores no pcurves on its walls: the face's edges and the face are the caller's
         Assert.True(Shares(aRes, aTop));
         Assert.True(aPrism.FirstShape().IsSame(aTop));
-        for (var anExp = new Explorer(aTop, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aTop, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.Equal(1, aPrism.Shapes(anExp.Current()).Extent());
         }
@@ -386,7 +386,7 @@ public class LocOpeTests
 
         var aTrans = new global::Kerf.Engine.Features.Local.LocalPrism(aTop, new Vector3D(0, 0, 5), new Vector3D(0, 0, 1));
         Assert.Equal(1000, Math.Abs(Volume(aTrans.Shape())), 6);
-        Assert.Equal(1, aTrans.Shapes(new Explorer(aTop, ShapeType.Edge).Current()).Extent());
+        Assert.Equal(1, aTrans.Shapes(new Explorer(aTop, ShapeKind.Edge).Current()).Extent());
     }
 
     [Fact]
@@ -395,7 +395,7 @@ public class LocOpeTests
         Shape aCyl = new ApiMakeCylinder(5, 10).Shape();
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aCyl);
         Face aLateral = new();
-        for (var anExp = new Explorer(aCyl, global::Kerf.Topology.ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aCyl, global::Kerf.Topology.ShapeKind.Face); anExp.More(); anExp.Next())
         {
             if (Tool.Surface(ShapeCasts.Face(anExp.Current())) is CylindricalSurface)
             {
@@ -405,7 +405,7 @@ public class LocOpeTests
         var aPrism = new global::Kerf.Engine.Features.Local.LocalPrism(aLateral, new Vector3D(1, 0, 0));
         aSnap.AssertUnchanged(aCyl);
         Assert.True(AllFrozen(aPrism.Shape()));
-        Assert.True(Count(aPrism.Shape(), global::Kerf.Topology.ShapeType.Face) > 3);
+        Assert.True(Count(aPrism.Shape(), global::Kerf.Topology.ShapeKind.Face) > 3);
     }
 
     [Fact]
@@ -420,7 +420,7 @@ public class LocOpeTests
         Shape aRes = aRevol.Shape();
         aSnap.AssertUnchanged(aBox);
         Assert.True(AllFrozen(aRes));
-        Assert.Equal(6, Count(aRes, global::Kerf.Topology.ShapeType.Face));
+        Assert.Equal(6, Count(aRes, global::Kerf.Topology.ShapeKind.Face));
         var aCurves = new NCollection_Sequence<Curve3D>();
         aRevol.Curves(aCurves);
         Assert.Equal(4 * 9 + 4, aCurves.Length());
@@ -428,12 +428,12 @@ public class LocOpeTests
 
         var aRevol2 = new global::Kerf.Engine.Features.Local.LocalRevol();
         aRevol2.Perform(aTop, anAxis, Math.PI / 6, Math.PI / 12);
-        Assert.Equal(6, Count(aRevol2.Shape(), global::Kerf.Topology.ShapeType.Face));
-        Assert.Equal(1, aRevol2.Shapes(new Explorer(aTop, ShapeType.Edge).Current()).Extent());
+        Assert.Equal(6, Count(aRevol2.Shape(), global::Kerf.Topology.ShapeKind.Face));
+        Assert.Equal(1, aRevol2.Shapes(new Explorer(aTop, ShapeKind.Edge).Current()).Extent());
 
         var aForm = new global::Kerf.Engine.Features.Local.RevolutionForm();
         aForm.Perform(aTop, anAxis, Math.PI / 6);
-        Assert.Equal(6, Count(aForm.Shape(), global::Kerf.Topology.ShapeType.Face));
+        Assert.Equal(6, Count(aForm.Shape(), global::Kerf.Topology.ShapeKind.Face));
         aSnap.AssertUnchanged(aBox);
     }
 
@@ -461,20 +461,20 @@ public class LocOpeTests
         Shape aRes = aDPrism.Shape();
         aSnap.AssertUnchanged(aFace);
         Assert.True(AllFrozen(aRes));
-        Assert.Equal(6, Count(aRes, global::Kerf.Topology.ShapeType.Face)); // as natively (tools/locoperec, PRIM_BOX DPRISM)
+        Assert.Equal(6, Count(aRes, global::Kerf.Topology.ShapeKind.Face)); // as natively (tools/locoperec, PRIM_BOX DPRISM)
         Assert.True(Math.Abs(Volume(aRes)) < 1000 && Math.Abs(Volume(aRes)) > 800);
         var aCurves = new NCollection_Sequence<Curve3D>();
         aDPrism.Curves(aCurves);
         Assert.Equal(4 * 8, aCurves.Length());
         Assert.NotNull(aDPrism.BarycCurve());
-        for (var anExp = new Explorer(aFace, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aFace, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.Equal(1, aDPrism.Shapes(anExp.Current()).Extent());
         }
 
         var aDPrism2 = new global::Kerf.Engine.Features.Local.DPrism(aFace, 5, 2, 5 * Math.PI / 180);
         Assert.True(aDPrism2.IsDone);
-        Assert.Equal(10, Count(aDPrism2.Shape(), global::Kerf.Topology.ShapeType.Face)); // the arcs at the corners below the plane (PRIM_BOX DPRISM2)
+        Assert.Equal(10, Count(aDPrism2.Shape(), global::Kerf.Topology.ShapeKind.Face)); // the arcs at the corners below the plane (PRIM_BOX DPRISM2)
     }
 
     [Fact]
@@ -486,7 +486,7 @@ public class LocOpeTests
         ShapeSnapshot aSnapNew = ShapeSnapshot.Of(aNew);
         Face aTop = TopFace(aBase);
         Face aBottom = new();
-        for (var anExp = new Explorer(aNew, global::Kerf.Topology.ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aNew, global::Kerf.Topology.ShapeKind.Face); anExp.More(); anExp.Next())
         {
             var aProps = new Properties();
             MassPropertiesBuilder.SurfaceProperties(anExp.Current(), aProps);
@@ -506,7 +506,7 @@ public class LocOpeTests
         aSnapNew.AssertUnchanged(aNew);
         Assert.True(AllFrozen(aRes));
         Assert.Equal(6000 + 80, Math.Abs(Volume(aRes)), 6);
-        Assert.Equal(11, Count(aRes, global::Kerf.Topology.ShapeType.Face));
+        Assert.Equal(11, Count(aRes, global::Kerf.Topology.ShapeKind.Face));
         Assert.Equal(1, aGluer.DescendantFaces(aTop).Extent()); // the top face with the new box's footprint
         Assert.Equal(0, aGluer.DescendantFaces(aBottom).Extent()); // glued
         Assert.Equal(4, aGluer.Edges().Extent());
@@ -522,7 +522,7 @@ public class LocOpeTests
         // generator's own test is through the gluer; here the generated shape is glued on itself
         var aGlued = new global::Kerf.Engine.Features.Local.GluedShape(aNew);
         Face aBottom = new();
-        for (var anExp = new Explorer(aNew, global::Kerf.Topology.ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aNew, global::Kerf.Topology.ShapeKind.Face); anExp.More(); anExp.Next())
         {
             var aProps = new Properties();
             MassPropertiesBuilder.SurfaceProperties(anExp.Current(), aProps);
@@ -602,13 +602,13 @@ public class LocOpeTests
         Shape aRes = aPipe.Shape();
         aSnap.AssertUnchanged(aFace);
         Assert.True(AllFrozen(aRes));
-        Assert.Equal(6, Count(aRes, global::Kerf.Topology.ShapeType.Face));
+        Assert.Equal(6, Count(aRes, global::Kerf.Topology.ShapeKind.Face));
         Assert.Equal(40, Math.Abs(Volume(aRes)), 6);
-        for (var anExp = new Explorer(aFace, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aFace, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.Equal(1, aPipe.Shapes(anExp.Current()).Extent());
         }
-        Assert.Equal(1, aPipe.Shapes(new Explorer(aFace, ShapeType.Vertex).Current()).Extent());
+        Assert.Equal(1, aPipe.Shapes(new Explorer(aFace, ShapeKind.Vertex).Current()).Extent());
         // as in OCCT, the pipe lines of a straight spine are infinite lines, which GeomConvert can't convert
         var aPoints = new NCollection_Sequence<Point3D>();
         aPoints.Append(new Point3D(0.5, 0.5, 0));
@@ -620,7 +620,7 @@ public class LocOpeTests
     {
         Shape aBox = Box();
         Face aSide = new();
-        for (var anExp = new Explorer(aBox, global::Kerf.Topology.ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, global::Kerf.Topology.ShapeKind.Face); anExp.More(); anExp.Next())
         {
             var aProps = new Properties();
             MassPropertiesBuilder.SurfaceProperties(anExp.Current(), aProps);

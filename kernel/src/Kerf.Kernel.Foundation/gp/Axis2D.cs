@@ -43,7 +43,7 @@ public readonly partial struct Axis2D : IEquatable<Axis2D>
     // Copies
 
     /// <summary>A copy through <paramref name="point"/>, with the same direction.</summary>
-    public readonly Axis2D WithLocation(in Point2D point) => new(point, _vdir);
+    public readonly Axis2D WithOrigin(in Point2D point) => new(point, _vdir);
 
     /// <summary>A copy with this direction, through the same point.</summary>
     public readonly Axis2D WithDirection(in Direction2D direction) => new(_loc, direction);
@@ -51,7 +51,7 @@ public readonly partial struct Axis2D : IEquatable<Axis2D>
     // Queries
 
     /// <summary>The point the axis passes through.</summary>
-    public readonly Point2D Location => _loc;
+    public readonly Point2D Origin => _loc;
 
     /// <summary>The unit direction.</summary>
     public readonly Direction2D Direction => _vdir;

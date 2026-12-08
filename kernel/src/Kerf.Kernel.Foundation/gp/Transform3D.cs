@@ -72,18 +72,18 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
     /// <exception cref="ArgumentException"><paramref name="factor"/> is within the resolution of zero.</exception>
     public static Transform3D Scale(in Point3D point, double factor) => new Transform3D().WithScale(point, factor);
 
-    /// <summary>The rigid motion that carries <paramref name="from"/> on to <paramref name="to"/>: it moves geometry. <see cref="Transformation(in CoordinateSystem, in CoordinateSystem)"/> re-expresses coordinates instead.</summary>
-    public static Transform3D Displacement(in CoordinateSystem from, in CoordinateSystem to)
-        => new Transform3D().WithDisplacement(from, to);
+    /// <summary>The rigid motion that carries <paramref name="from"/> on to <paramref name="to"/>: it moves geometry. <see cref="ChangeOfCoordinates(in CoordinateSystem, in CoordinateSystem)"/> re-expresses coordinates instead.</summary>
+    public static Transform3D MoveBetween(in CoordinateSystem from, in CoordinateSystem to)
+        => new Transform3D().WithMoveBetween(from, to);
 
-    /// <summary>What re-expresses coordinates given in <paramref name="from"/> as coordinates in <paramref name="to"/>: geometry stays where it is. <see cref="Displacement"/> moves it instead.</summary>
-    public static Transform3D Transformation(in CoordinateSystem from, in CoordinateSystem to)
-        => new Transform3D().WithTransformation(from, to);
+    /// <summary>What re-expresses coordinates given in <paramref name="from"/> as coordinates in <paramref name="to"/>: geometry stays where it is. <see cref="MoveBetween"/> moves it instead.</summary>
+    public static Transform3D ChangeOfCoordinates(in CoordinateSystem from, in CoordinateSystem to)
+        => new Transform3D().WithChangeOfCoordinates(from, to);
 
     /// <summary>What re-expresses absolute coordinates as coordinates in <paramref name="toSystem"/>.</summary>
-    public static Transform3D Transformation(in CoordinateSystem toSystem) => new Transform3D().WithTransformation(toSystem);
+    public static Transform3D ChangeOfCoordinates(in CoordinateSystem toSystem) => new Transform3D().WithChangeOfCoordinates(toSystem);
 
-    internal static Transform3D Transformation(in Quaternion3 r, in Vector3D t) => new Transform3D().WithTransformation(r, t);
+    internal static Transform3D ChangeOfCoordinates(in Quaternion3 r, in Vector3D t) => new Transform3D().WithChangeOfCoordinates(r, t);
 
     /// <summary>The translation by <paramref name="vector"/>.</summary>
     public static Transform3D Translation(in Vector3D vector) => new Transform3D().WithTranslation(vector);
@@ -93,7 +93,7 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
 
     /// <summary>The transformation from a 3 by 4 matrix given row by row, the last column being the translation: as <see cref="WithValues"/>.</summary>
     /// <exception cref="ArgumentException">The 3 by 3 part is singular or not a similarity.</exception>
-    public static Transform3D Values(double a11, double a12, double a13, double a14,
+    public static Transform3D FromValues(double a11, double a12, double a13, double a14,
                                  double a21, double a22, double a23, double a24,
                                  double a31, double a32, double a33, double a34)
         => new Transform3D().WithValues(a11, a12, a13, a14, a21, a22, a23, a24, a31, a32, a33, a34);
@@ -124,12 +124,12 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
         Xyz loc = _loc;
         shape = AxisMirror;
         scale = 1;
-        loc = axis.Location.XYZ();
+        loc = axis.Origin.XYZ();
         matrix = matrix.WithDot(axis.Direction.XYZ());
         matrix = matrix.Multiplied(-2);
         matrix = matrix.WithDiagonal(matrix.Value(1, 1) + 1, matrix.Value(2, 2) + 1, matrix.Value(3, 3) + 1);
         loc.Multiply(matrix);
-        loc.Add(axis.Location.XYZ());
+        loc.Add(axis.Origin.XYZ());
         matrix = matrix.Multiplied(-1);
         return new Transform3D(scale, shape, matrix, loc);
     }
@@ -143,12 +143,12 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
         Xyz loc = _loc;
         shape = PlaneMirror;
         scale = -1;
-        loc = frame.Location.XYZ();
-        matrix = matrix.WithDot(frame.Direction.XYZ());
+        loc = frame.Origin.XYZ();
+        matrix = matrix.WithDot(frame.ZDirection.XYZ());
         matrix = matrix.Multiplied(2);
         matrix = matrix.WithDiagonal(matrix.Value(1, 1) - 1, matrix.Value(2, 2) - 1, matrix.Value(3, 3) - 1);
         loc.Multiply(matrix);
-        loc.Add(frame.Location.XYZ());
+        loc.Add(frame.Origin.XYZ());
         return new Transform3D(scale, shape, matrix, loc);
     }
 
@@ -161,11 +161,11 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
         Xyz loc = _loc;
         shape = global::Kerf.Geometry.TransformForm.Rotation;
         scale = 1.0;
-        loc = axis.Location.XYZ();
+        loc = axis.Origin.XYZ();
         matrix = matrix.WithRotation(axis.Direction.XYZ(), angle);
         loc.Reverse();
         loc.Multiply(matrix);
-        loc.Add(axis.Location.XYZ());
+        loc.Add(axis.Origin.XYZ());
         return new Transform3D(scale, shape, matrix, loc);
     }
 
@@ -247,7 +247,7 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
     }
 
     /// <summary>The rigid motion that carries <paramref name="from"/> on to <paramref name="to"/>. It replaces this value rather than composing with it.</summary>
-    public readonly Transform3D WithDisplacement(in CoordinateSystem from, in CoordinateSystem to)
+    public readonly Transform3D WithMoveBetween(in CoordinateSystem from, in CoordinateSystem to)
     {
         double scale = _scale;
         TransformForm shape = _shape;
@@ -258,17 +258,17 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
         // matrix from ToA2 to XOY
         newMatrix = newMatrix.WithCol(1, to.XDirection.XYZ());
         newMatrix = newMatrix.WithCol(2, to.YDirection.XYZ());
-        newMatrix = newMatrix.WithCol(3, to.Direction.XYZ());
-        loc = to.Location.XYZ();
+        newMatrix = newMatrix.WithCol(3, to.ZDirection.XYZ());
+        loc = to.Origin.XYZ();
 
         // matrix XOY to FromA1
         Xyz xDir = from.XDirection.XYZ();
         Xyz yDir = from.YDirection.XYZ();
-        Xyz zDir = from.Direction.XYZ();
+        Xyz zDir = from.ZDirection.XYZ();
 
         Matrix3x3 ma1 = new(xDir, yDir, zDir);
         ma1 = ma1.Transposed();
-        Xyz ma1loc = from.Location.XYZ();
+        Xyz ma1loc = from.Origin.XYZ();
         ma1loc.Multiply(ma1);
         ma1loc.Reverse();
 
@@ -280,7 +280,7 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
     }
 
     /// <summary>What re-expresses coordinates given in <paramref name="from"/> as coordinates in <paramref name="to"/>. It replaces this value rather than composing with it.</summary>
-    public readonly Transform3D WithTransformation(in CoordinateSystem from, in CoordinateSystem to)
+    public readonly Transform3D WithChangeOfCoordinates(in CoordinateSystem from, in CoordinateSystem to)
     {
         double scale = _scale;
         TransformForm shape = _shape;
@@ -289,18 +289,18 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
         shape = Composite;
         scale = 1.0;
         // matrix from XOY to ToA2
-        newMatrix = newMatrix.WithRows(to.XDirection.XYZ(), to.YDirection.XYZ(), to.Direction.XYZ());
-        loc = to.Location.XYZ();
+        newMatrix = newMatrix.WithRows(to.XDirection.XYZ(), to.YDirection.XYZ(), to.ZDirection.XYZ());
+        loc = to.Origin.XYZ();
         loc.Multiply(newMatrix);
         loc.Reverse();
 
         // matrix FromA1 to XOY
         Xyz xDir = from.XDirection.XYZ();
         Xyz yDir = from.YDirection.XYZ();
-        Xyz zDir = from.Direction.XYZ();
+        Xyz zDir = from.ZDirection.XYZ();
 
         Matrix3x3 ma1 = new(xDir, yDir, zDir);
-        Xyz ma1loc = from.Location.XYZ();
+        Xyz ma1loc = from.Origin.XYZ();
 
         // matrix * MA1 => FromA1 ToA2
         ma1loc.Multiply(newMatrix);
@@ -310,7 +310,7 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
     }
 
     /// <summary>What re-expresses absolute coordinates as coordinates in <paramref name="position"/>. It replaces this value rather than composing with it.</summary>
-    public readonly Transform3D WithTransformation(in CoordinateSystem position)
+    public readonly Transform3D WithChangeOfCoordinates(in CoordinateSystem position)
     {
         double scale = _scale;
         TransformForm shape = _shape;
@@ -318,14 +318,14 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
         Xyz loc = _loc;
         shape = Composite;
         scale = 1.0;
-        matrix = matrix.WithRows(position.XDirection.XYZ(), position.YDirection.XYZ(), position.Direction.XYZ());
-        loc = position.Location.XYZ();
+        matrix = matrix.WithRows(position.XDirection.XYZ(), position.YDirection.XYZ(), position.ZDirection.XYZ());
+        loc = position.Origin.XYZ();
         loc.Multiply(matrix);
         loc.Reverse();
         return new Transform3D(scale, shape, matrix, loc);
     }
 
-    internal readonly Transform3D WithTransformation(in Quaternion3 r, in Vector3D t)
+    internal readonly Transform3D WithChangeOfCoordinates(in Quaternion3 r, in Vector3D t)
     {
         double scale = _scale;
         TransformForm shape = _shape;
@@ -578,7 +578,7 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
     internal readonly Quaternion3 GetRotation() => new(_matrix);
 
     /// <summary>The matrix multiplied by the scale factor.</summary>
-    public readonly Matrix3x3 VectorialPart
+    public readonly Matrix3x3 LinearPart
     {
         get
         {
@@ -919,8 +919,8 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
         return new Transform3D(scale, shape, matrix, loc);
     }
 
-    /// <summary>This transformation composed with itself <paramref name="n"/> times: the identity for 0, and the inverse's powers for a negative <paramref name="n"/>.</summary>
-    public readonly Transform3D Powered(int n)
+    /// <summary>This transformation composed with itself <paramref name="exponent"/> times: the identity for 0, and the inverse's powers for a negative <paramref name="exponent"/>.</summary>
+    public readonly Transform3D Power(int exponent)
     {
         double scale = _scale;
         TransformForm shape = _shape;
@@ -931,30 +931,30 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
         }
         else
         {
-            if (n == 0)
+            if (exponent == 0)
             {
                 scale = 1.0;
                 shape = TransformForm.Identity;
                 matrix = matrix.WithIdentity();
                 loc = new Xyz(0.0, 0.0, 0.0);
             }
-            else if (n == 1)
+            else if (exponent == 1)
             {
             }
-            else if (n == -1)
+            else if (exponent == -1)
             {
                 (scale, shape, matrix, loc) = new Transform3D(scale, shape, matrix, loc).Inverted();
             }
             else
             {
-                if (n < 0)
+                if (exponent < 0)
                 {
                     (scale, shape, matrix, loc) = new Transform3D(scale, shape, matrix, loc).Inverted();
                 }
 
                 if (shape == global::Kerf.Geometry.TransformForm.Translation)
                 {
-                    int npower = Math.Abs(n) - 1;
+                    int npower = Math.Abs(exponent) - 1;
                     Xyz temploc = loc;
                     for (;;)
                     {
@@ -974,7 +974,7 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
                 }
                 else if (shape == global::Kerf.Geometry.TransformForm.Scale)
                 {
-                    int npower = Math.Abs(n) - 1;
+                    int npower = Math.Abs(exponent) - 1;
                     Xyz temploc = loc;
                     double tempscale = scale;
                     for (;;)
@@ -997,7 +997,7 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
                 }
                 else if (shape == global::Kerf.Geometry.TransformForm.Rotation)
                 {
-                    int npower = Math.Abs(n) - 1;
+                    int npower = Math.Abs(exponent) - 1;
                     Matrix3x3 tempmatrix = matrix;
                     if (loc.X() == 0.0 && loc.Y() == 0.0 && loc.Z() == 0.0)
                     {
@@ -1041,7 +1041,7 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
                 }
                 else if (shape == PointMirror || shape == AxisMirror || shape == PlaneMirror)
                 {
-                    if (IsEven(n))
+                    if (IsEven(exponent))
                     {
                         shape = TransformForm.Identity;
                         scale = 1.0;
@@ -1054,7 +1054,7 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
                 else
                 {
                     shape = Composite;
-                    int npower = Math.Abs(n) - 1;
+                    int npower = Math.Abs(exponent) - 1;
                     Xyz temploc = loc;
                     double tempscale = scale;
                     Matrix3x3 tempmatrix = matrix;

@@ -171,7 +171,7 @@ internal class SearchInside<ThePSurface, ThePSurfaceTool, TheFunction>
                 Point3D pextrm2 = ThePSurfaceTool.Value(ps, u2, v2);
                 func.Value(uVap, valf);
                 double rvalf = valf[1];
-                double distPP = pextrm1.SquareDistanceTo(pextrm2);
+                double distPP = pextrm1.DistanceSquaredTo(pextrm2);
                 if (rvalf * rvalf > 3.0 * distPP)
                 {
                     nepastester = true;

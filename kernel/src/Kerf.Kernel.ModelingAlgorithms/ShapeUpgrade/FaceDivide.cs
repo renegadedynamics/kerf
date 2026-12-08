@@ -75,7 +75,7 @@ internal class FaceDivide : UpgradeTool
     public virtual bool Perform(double area = 0.0)
     {
         _status = global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.OK);
-        if (_face.IsNull)
+        if (_face.IsDefault)
         {
             return false;
         }
@@ -102,7 +102,7 @@ internal class FaceDivide : UpgradeTool
         }
 
         // myResult should be face; else return with FAIL
-        if (_result.IsNull || _result.Type != ShapeType.Face)
+        if (_result.IsDefault || _result.Type != ShapeKind.Face)
         {
             _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL3);
             return false;
@@ -159,7 +159,7 @@ internal class FaceDivide : UpgradeTool
         // to protect original shape from increasing tolerance after SameParameter
         if (splitSurf.Status(ExtendStatus.DONE3))
         {
-            for (var exp = new Explorer(face, ShapeType.Vertex); exp.More(); exp.Next())
+            for (var exp = new Explorer(face, ShapeKind.Vertex); exp.More(); exp.Next())
             {
                 if (Context()!.IsRecorded(exp.Current()))
                 {
@@ -205,12 +205,12 @@ internal class FaceDivide : UpgradeTool
         }
 
         splitWire.SetMaxTolerance(MaxTolerance());
-        for (var explf = new Explorer(_result, ShapeType.Face); explf.More(); explf.Next())
+        for (var explf = new Explorer(_result, ShapeKind.Face); explf.More(); explf.Next())
         {
-            Shape s = Context()!.InternalApply(explf.Current(), ShapeType.Shape);
+            Shape s = Context()!.InternalApply(explf.Current(), ShapeKind.Shape);
 
             // S should be face; else return with FAIL
-            if (s.IsNull || s.Type != ShapeType.Face)
+            if (s.IsDefault || s.Type != ShapeKind.Face)
             {
                 _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL3);
                 return false;
@@ -222,7 +222,7 @@ internal class FaceDivide : UpgradeTool
             {
                 // TopoDS_Wire wire = TopoDS::Wire ( wi.Value() );
                 //  modifications already defined in context are to be applied inside SplitWire
-                if (wi.Value().Type != ShapeType.Wire)
+                if (wi.Value().Type != ShapeKind.Wire)
                 {
                     continue;
                 }

@@ -13,9 +13,9 @@ public class DerivationTests
     private static bool Near(double a, double b, double tolerance = 1e-6) => Math.Abs(a - b) < tolerance;
 
     // A 20 × 10 rectangle with a circle of radius 5 at its +X end: its outline's right end is a half-circle arc
-    private static Sketch Slot() => (Sketch)(new Rectangle(20, 10) + new Pos(10, 0) * new Circle(5));
+    private static Sketch Slot() => (Sketch)(new Rectangle(20, 10) + new Translation(10, 0) * new Circle(5));
 
-    private static Edge ArcOf(Sketch sketch) => sketch.Edges().Single(e => e.GeomType == GeomType.Circle);
+    private static Edge ArcOf(Sketch sketch) => sketch.Edges().Single(e => e.GeomType == GeometryKind.Circle);
 
     private static void Succeeds<T>(Result<T> result) => Assert.True(result.IsSuccess, result.Error?.Message);
 
@@ -25,7 +25,7 @@ public class DerivationTests
     public void AShellsInnerFrontWallIsDerivedFromTheOuterFrontWall()
     {
         var box = new Box(20, 20, 20);
-        var shell = Ops.Offset(box, -2, new Ops.OffsetOptions { Openings = [box.Faces().Single(f => Near(f.Center().Z, 10))] }).Value;
+        var shell = Ops.Offset(box, -2, new Ops.ModelOffsetOptions { Openings = [box.Faces().Single(f => Near(f.Center().Z, 10))] }).Value;
         var outerFront = box.Faces().Single(f => Near(f.Center().Y, -10));
         var derived = shell.FacesDerivedFrom([outerFront], box);
         Succeeds(derived);
@@ -37,8 +37,8 @@ public class DerivationTests
         var parents = shell.ParentsOf(innerFront, box);
         Succeeds(parents);
         Assert.True(outerFront.AsShape().IsSame(Assert.Single(parents.Value)));
-        Assert.Single(shell.ParentsOf(innerFront, box, DerivationKind.OfItsKind).Value);
-        Assert.Empty(shell.ParentsOf(innerFront, box, DerivationKind.OfAnotherKind).Value);
+        Assert.Single(shell.ParentsOf(innerFront, box, DerivationKind.FromSameKind).Value);
+        Assert.Empty(shell.ParentsOf(innerFront, box, DerivationKind.FromOtherKind).Value);
         // The kept wall wasn't derived: it has no parents
         Assert.Empty(shell.ParentsOf(shell.Faces().Single(f => Near(f.Center().Y, -10)), box).Value);
         // Edges alike: the inner front wall's bottom edge from the box's front bottom edge. Asked the other way about all the
@@ -80,8 +80,8 @@ public class DerivationTests
         var derived = part.FacesDerivedFrom([arc], sketch);
         Succeeds(derived);
         var side = Assert.Single(derived.Value);
-        Assert.Equal(GeomType.Cylinder, side.GeomType);
-        var parents = part.ParentsOf(side, sketch, DerivationKind.OfAnotherKind);
+        Assert.Equal(GeometryKind.Cylinder, side.GeomType);
+        var parents = part.ParentsOf(side, sketch, DerivationKind.FromOtherKind);
         Succeeds(parents);
         Assert.True(arc.AsShape().IsSame(Assert.Single(parents.Value)));
         // The far cap is derived from the sketch's face, of its own kind; the near cap is that face, kept, so not derived from
@@ -91,19 +91,19 @@ public class DerivationTests
         Assert.Equal(5, far.Center().Z, 6);
         var near = part.Faces().Single(f => Near(f.Center().Z, 0));
         Assert.Empty(part.ParentsOf(near, sketch).Value);
-        Assert.Contains(part.EdgesDerivedFrom([arc], sketch).Value, e => e.GeomType == GeomType.Circle && Near(e.Center().Z, 5, 1e-3));
+        Assert.Contains(part.EdgesDerivedFrom([arc], sketch).Value, e => e.GeomType == GeometryKind.Circle && Near(e.Center().Z, 5, 1e-3));
     }
 
     [Fact]
     public void ATrimmedEdgeIsTheSameEdgeSoWhatWasDerivedFromItIsFoundFromTheOriginal()
     {
         // The arc is the circle's edge trimmed by the join: the same edge, so the side is derived from the circle's edge too
-        var circle = new Pos(10, 0) * new Circle(5);
+        var circle = new Translation(10, 0) * new Circle(5);
         var sketch = (Sketch)(new Rectangle(20, 10) + circle);
         var part = Ops.Extrude(sketch, 5).Value;
         var derived = part.FacesDerivedFrom([circle.Edges().Single()], circle);
         Succeeds(derived);
-        Assert.Equal(GeomType.Cylinder, Assert.Single(derived.Value).GeomType);
+        Assert.Equal(GeometryKind.Cylinder, Assert.Single(derived.Value).GeomType);
     }
 
     [Fact]
@@ -113,25 +113,25 @@ public class DerivationTests
         var arc = ArcOf(sketch);
         Part part = Ops.Extrude(sketch, 5).Value;
         var rounded = Ops.Fillet(part, part.Edges().Where(e => Near(e.Center().Z, 5, 1e-3)).ToList(), 1).Value;
-        var cut = rounded - new Pos(-5, 0, 0) * new Cylinder(2, 20);
-        var moved = new Pos(30, 0, 0) * cut;
+        var cut = rounded - new Translation(-5, 0, 0) * new Cylinder(2, 20);
+        var moved = new Translation(30, 0, 0) * cut;
         var once = moved.FacesDerivedFrom([arc], sketch, directly: true);
         Succeeds(once);
         var side = Assert.Single(once.Value);
-        Assert.Equal(GeomType.Cylinder, side.GeomType);
+        Assert.Equal(GeometryKind.Cylinder, side.GeomType);
         Assert.True(side.Center().X > 35, $"{side.Center()}");
         // The fillet's round along the arc's top edge is derived from that edge, which was derived from the arc: so from the
         // arc too, but not in one generation
         var all = moved.FacesDerivedFrom([arc], sketch);
         Succeeds(all);
         Assert.Equal(2, all.Value.Count);
-        Assert.Contains(all.Value, f => f.GeomType == GeomType.Torus);
+        Assert.Contains(all.Value, f => f.GeomType == GeometryKind.Torus);
         // The edge that round came from is traced as its parent in the extrusion, however far the part has moved since
-        var round = moved.Faces().Where(f => f.GeomType == GeomType.Torus).ToList();
+        var round = moved.Faces().Where(f => f.GeomType == GeometryKind.Torus).ToList();
         Assert.NotEmpty(round);
         var parent = moved.ParentsOf(round[0], part);
         Succeeds(parent);
-        Assert.Equal(GeomType.Circle, ((Edge)Assert.Single(parent.Value)).GeomType);
+        Assert.Equal(GeometryKind.Circle, ((Edge)Assert.Single(parent.Value)).GeomType);
     }
 
     // ---- the stability a derivation gives: the sketch edited ----
@@ -144,19 +144,19 @@ public class DerivationTests
         Face Selected(Sketch sketch)
         {
             var part = Ops.Extrude(sketch, 5).Value;
-            var rounded = Ops.Fillet(part, part.Edges().Where(e => e.GeomType == GeomType.Line && Near(e.Center().Z, 5, 1e-3) && e.Center().X < 0).ToList(), 0.5).Value;
+            var rounded = Ops.Fillet(part, part.Edges().Where(e => e.GeomType == GeometryKind.Line && Near(e.Center().Z, 5, 1e-3) && e.Center().X < 0).ToList(), 0.5).Value;
             var derived = rounded.FacesDerivedFrom([ArcOf(sketch)], sketch, directly: true);
             Succeeds(derived);
             return Assert.Single(derived.Value);
         }
         var before = Slot();
-        var after = (Sketch)(Slot() - new Pos(-10, 0) * new Rectangle(4, 4));
+        var after = (Sketch)(Slot() - new Translation(-10, 0) * new Rectangle(4, 4));
         Assert.True(after.Edges().Count > before.Edges().Count);
         var first = Selected(before);
         var second = Selected(after);
         foreach (var face in new[] { first, second })
         {
-            Assert.Equal(GeomType.Cylinder, face.GeomType);
+            Assert.Equal(GeometryKind.Cylinder, face.GeomType);
             // The half cylinder of radius 5 and height 5 at the slot's right end
             Assert.Equal(Math.PI * 5 * 5, face.Area, 6);
             Assert.True(face.Center().X > 10, $"{face.Center()}");
@@ -173,14 +173,14 @@ public class DerivationTests
     public void ATapersFarEdgesAreDerivedFromItsProfileEdges()
     {
         var profile = new Rectangle(10, 20);
-        var taper = Ops.Extrude(profile, 5, new Ops.ExtrudeOptions { Taper = 5 }).Value;
+        var taper = Ops.Extrude(profile, 5, new Ops.ModelExtrudeOptions { Taper = 5 }).Value;
         foreach (var edge in profile.Edges())
         {
             var derived = taper.EdgesDerivedFrom([edge], profile, directly: true);
             Succeeds(derived);
             // The far edge, of its own kind (the edges up the side come from the profile's vertices)
             var far = Assert.Single(derived.Value, e => Near(e.Center().Z, 5, 1e-6));
-            var parents = taper.ParentsOf(far, profile, DerivationKind.OfItsKind);
+            var parents = taper.ParentsOf(far, profile, DerivationKind.FromSameKind);
             Succeeds(parents);
             Assert.True(edge.AsShape().IsSame(Assert.Single(parents.Value)));
             // Its side face from the edge, of another kind
@@ -201,8 +201,8 @@ public class DerivationTests
             var walls = thick.FacesDerivedFrom([edge], face, directly: true);
             Succeeds(walls);
             var wall = Assert.Single(walls.Value);
-            Assert.Equal(GeomType.Plane, wall.GeomType);
-            Assert.True(edge.AsShape().IsSame(Assert.Single(thick.ParentsOf(wall, face, DerivationKind.OfAnotherKind).Value)));
+            Assert.Equal(GeometryKind.Plane, wall.GeomType);
+            Assert.True(edge.AsShape().IsSame(Assert.Single(thick.ParentsOf(wall, face, DerivationKind.FromOtherKind).Value)));
         }
         // The far side from the face, and an edge across from each corner
         Assert.Single(thick.FacesDerivedFrom([face.Faces()[0]], face).Value);
@@ -213,14 +213,14 @@ public class DerivationTests
     public void AControlledLoftsSidesAreDerivedFromBothSectionsEdges()
     {
         // Kerf's own loft names each side from the edge of each section it joins, and each edge along it from their corners
-        static Polyline Square(double half, double z) => new Pos(0, 0, z) * new Polyline(
+        static Polyline Square(double half, double z) => new Translation(0, 0, z) * new Polyline(
             [new Point3D(-half, -half, 0), new Point3D(half, -half, 0), new Point3D(half, half, 0), new Point3D(-half, half, 0)], close: true);
         var bottom = Square(5, 0);
         var top = Square(3, 10);
         var loft = Ops.ControlledLoft([bottom, top]).Value.Part;
         var edge = bottom.Edges()[0];
         var side = Assert.Single(loft.FacesDerivedFrom([edge], bottom, directly: true).Value, f => !Near(f.Center().Z, 0));
-        var parents = loft.ParentsOf(side, top, DerivationKind.OfAnotherKind);
+        var parents = loft.ParentsOf(side, top, DerivationKind.FromOtherKind);
         Succeeds(parents);
         Assert.Single(parents.Value);
         Assert.Single(loft.ParentsOf(side, bottom).Value);
@@ -243,8 +243,8 @@ public class DerivationTests
             var derived = rounded.FacesDerivedFrom([edge], box);
             Succeeds(derived);
             var round = Assert.Single(derived.Value);
-            Assert.Equal(GeomType.Cylinder, round.GeomType);
-            var parents = rounded.ParentsOf(round, box, DerivationKind.OfAnotherKind);
+            Assert.Equal(GeometryKind.Cylinder, round.GeomType);
+            var parents = rounded.ParentsOf(round, box, DerivationKind.FromOtherKind);
             Assert.True(edge.AsShape().IsSame(Assert.Single(parents.Value)));
         }
         Assert.Equal(4, rounded.FacesDerivedFrom(top, box).Value.Count);
@@ -266,10 +266,10 @@ public class DerivationTests
         var boss = Ops.Extrude(new Circle(5), 10).Value;
         var joined = plate + boss;
         var plateTop = plate.Faces().Single(f => Near(f.Center().Z, 5));
-        var wall = boss.Faces().Single(f => f.GeomType == GeomType.Cylinder);
+        var wall = boss.Faces().Single(f => f.GeomType == GeometryKind.Cylinder);
         var fromTop = joined.EdgesDerivedFrom([plateTop], plate);
         Succeeds(fromTop);
-        var circle = Assert.Single(fromTop.Value, e => e.GeomType == GeomType.Circle);
+        var circle = Assert.Single(fromTop.Value, e => e.GeomType == GeometryKind.Circle);
         Assert.Equal(5, circle.Center().Z, 6);
         var fromWall = joined.EdgesDerivedFrom([wall], boss);
         Succeeds(fromWall);
@@ -281,7 +281,7 @@ public class DerivationTests
         Assert.True(wall.AsShape().IsSame(Assert.Single(side.Value)));
         // Whichever operand is which
         var other = boss + plate;
-        Assert.Single(other.EdgesDerivedFrom([plateTop], plate).Value, e => e.GeomType == GeomType.Circle);
+        Assert.Single(other.EdgesDerivedFrom([plateTop], plate).Value, e => e.GeomType == GeometryKind.Circle);
     }
 
     // ---- copies: a mirror and a pattern ----
@@ -293,7 +293,7 @@ public class DerivationTests
         // it, so no face of a copy is derived from the source's faces, and none has a parent there. (Until then a mirror's
         // and a pattern's copies were derived from what they copied, and a move's weren't.) The copies are still found by who
         // made them, with MadeByIncluding.Copies
-        Part box = new Pos(20, 0, 0) * new Box(10, 10, 10);
+        Part box = new Translation(20, 0, 0) * new Box(10, 10, 10);
         var outer = box.Faces().Single(f => Near(f.Center().X, 25));
         var mirrored = Ops.Mirror(box, Plane.YZ);
         var image = mirrored.Faces().Single(f => Near(f.Center().X, -25));
@@ -323,7 +323,7 @@ public class DerivationTests
         var rounded = Ops.Fillet(row, xs.Select(x => FrontOf(row, x)), 1).Value;
         for (int i = 0; i < copies.Count; i++)
         {
-            var round = rounded.Faces().Single(f => f.GeomType == GeomType.Cylinder && Near(f.Center().X, xs[i], 1));
+            var round = rounded.Faces().Single(f => f.GeomType == GeometryKind.Cylinder && Near(f.Center().X, xs[i], 1));
             Assert.True(round.AsShape().IsSame(Assert.Single(rounded.FacesDerivedFrom([FrontOf(copies[i], xs[i])], copies[i]).Value)));
             for (int j = 0; j < copies.Count; j++)
                 if (j != i)
@@ -331,7 +331,7 @@ public class DerivationTests
         }
         Assert.Equal(3, rounded.FacesDerivedFrom([FrontOf(box, 20)], box).Value.Count);
         // A move, the same
-        var moved = new Pos(0, 50, 0) * box;
+        var moved = new Translation(0, 50, 0) * box;
         Assert.Empty(moved.FacesDerivedFrom([outer], box).Value);
     }
 
@@ -341,11 +341,11 @@ public class DerivationTests
         // A round on a mirror's or a pattern's copy, asked of the source: derived from the source's edge, and its parent, one
         // step back, is the copy's edge, which asked of the source stands for the source's edge, so they agree (under the rule
         // before 28 November 2026 the copy's edge was a sub-shape derived from the source's, and ParentsOf found none)
-        Part box = new Pos(20, 0, 0) * new Box(10, 10, 10);
+        Part box = new Translation(20, 0, 0) * new Box(10, 10, 10);
         Edge Front(Part p, double x) => p.Edges().Single(e => Near(e.Center().X, x) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
         var mirrored = Ops.Mirror(box, Plane.YZ);
         var rounded = Ops.Fillet(mirrored, [Front(mirrored, -20)], 1).Value;
-        var round = rounded.Faces().Single(f => f.GeomType == GeomType.Cylinder);
+        var round = rounded.Faces().Single(f => f.GeomType == GeometryKind.Cylinder);
         var derived = rounded.FacesDerivedFrom([Front(box, 20)], box);
         Succeeds(derived);
         Assert.True(round.AsShape().IsSame(Assert.Single(derived.Value)));
@@ -358,7 +358,7 @@ public class DerivationTests
         var second = copies[1];
         double x = second.Edges().Max(e => e.Center().X) - 5;
         var onCopy = Ops.Fillet(second, [Front(second, x)], 1).Value;
-        var copyRound = onCopy.Faces().Single(f => f.GeomType == GeomType.Cylinder);
+        var copyRound = onCopy.Faces().Single(f => f.GeomType == GeometryKind.Cylinder);
         Assert.True(copyRound.AsShape().IsSame(Assert.Single(onCopy.FacesDerivedFrom([Front(box, 20)], box).Value)));
         Assert.True(Front(box, 20).AsShape().IsSame(Assert.Single(onCopy.ParentsOf(copyRound, box).Value)));
         Assert.True(Front(second, x).AsShape().IsSame(Assert.Single(onCopy.ParentsOf(copyRound, second).Value)));
@@ -375,9 +375,9 @@ public class DerivationTests
     // (20, -5, 5), is in the copy
     private static (Part Copy, double X, double Y) CopyOf(Part box, string kind) => kind switch
     {
-        "move" => (new Pos(30, 0, 0) * box, 50, -5),
-        "transform" => (box.Mirror(Plane.YZ), -20, -5),
-        "rotate" => (box.Rotate(Axis.Z, 180, transform: true), -20, 5),
+        "move" => (new Translation(30, 0, 0) * box, 50, -5),
+        "transform" => (box.Mirrored(Plane.YZ), -20, -5),
+        "rotate" => (box.Rotated(Axis.Z, 180, transformGeometry: true), -20, 5),
         "mirror" => (Ops.Mirror(box, Plane.YZ), -20, -5),
         _ => ((new Locations(new Point3D(0, 0, 0), new Point3D(30, 0, 0)) * box)[1], 50, -5),
     };
@@ -400,12 +400,12 @@ public class DerivationTests
         // The first half of the rule: asked of the object copied, a round on the copy's edge is derived from the original's
         // edge, through the copy, and its parent is the original's edge; the copy's own faces are the original's placed
         // again, never derived from them, and are found by who made them
-        Part box = new Pos(20, 0, 0) * new Box(10, 10, 10);
+        Part box = new Translation(20, 0, 0) * new Box(10, 10, 10);
         var (copy, x, y) = CopyOf(box, kind);
         var edge = FrontTop(box, 20);
         var image = TopEdge(copy, x, y);
         var rounded = Ops.Fillet(copy, [image], 1).Value;
-        var round = rounded.Faces().Single(f => f.GeomType == GeomType.Cylinder);
+        var round = rounded.Faces().Single(f => f.GeomType == GeometryKind.Cylinder);
         Assert.True(round.AsShape().IsSame(Assert.Single(rounded.FacesDerivedFrom([edge], box).Value)));
         Assert.True(round.AsShape().IsSame(Assert.Single(rounded.FacesDerivedFrom([edge], box, directly: true).Value)));
         Assert.True(edge.AsShape().IsSame(Assert.Single(rounded.ParentsOf(round, box).Value)));
@@ -436,11 +436,11 @@ public class DerivationTests
         // The second half: asked of the join that holds the box and its copy, the copy's sub-shapes are its own, so a round
         // on the copy's edge is the copy's edge's, not the box's; and asked of the box, made before the copy, it is still on
         // the box's edge placed again. Each edge of the join rounded, both rounds are told apart
-        Part box = new Pos(20, 0, 0) * new Box(10, 10, 10);
+        Part box = new Translation(20, 0, 0) * new Box(10, 10, 10);
         var (copy, x, y) = CopyOf(box, kind);
         Part joined = box + copy;
         var onCopy = Ops.Fillet(joined, [TopEdge(joined, x, y)], 1).Value;
-        var round = onCopy.Faces().Single(f => f.GeomType == GeomType.Cylinder);
+        var round = onCopy.Faces().Single(f => f.GeomType == GeometryKind.Cylinder);
         Assert.Empty(onCopy.FacesDerivedFrom([FrontTop(joined, 20)], joined).Value);
         Assert.True(round.AsShape().IsSame(Assert.Single(onCopy.FacesDerivedFrom([TopEdge(joined, x, y)], joined).Value)));
         Assert.True(TopEdge(joined, x, y).AsShape().IsSame(Assert.Single(onCopy.ParentsOf(round, joined).Value)));
@@ -452,7 +452,7 @@ public class DerivationTests
             Assert.Empty(joined.ParentsOf(e, joined).Value);
 
         var both = Ops.Fillet(joined, [FrontTop(joined, 20), TopEdge(joined, x, y)], 1).Value;
-        var rounds = both.Faces().Where(f => f.GeomType == GeomType.Cylinder).ToList();
+        var rounds = both.Faces().Where(f => f.GeomType == GeometryKind.Cylinder).ToList();
         var mine = rounds.Single(f => Near(f.Center().X, 20, 1));
         var theirs = rounds.Single(f => Near(f.Center().X, x, 1));
         Assert.True(mine.AsShape().IsSame(Assert.Single(both.FacesDerivedFrom([FrontTop(joined, 20)], joined).Value)));
@@ -482,7 +482,7 @@ public class DerivationTests
         Edge FrontAt(Part p, double x, double y) =>
             p.Edges().Single(e => Near(e.Center().X, x) && Near(e.Center().Y, y - 5) && Near(e.Center().Z, 5));
         var f = Ops.Fillet(grid, [FrontAt(grid, 30, 30)], 1).Value;
-        var round = f.Faces().Single(face => face.GeomType == GeomType.Cylinder);
+        var round = f.Faces().Single(face => face.GeomType == GeometryKind.Cylinder);
         Assert.True(round.AsShape().IsSame(Assert.Single(f.FacesDerivedFrom([FrontAt(box, 0, 0)], box).Value)));
         Assert.True(FrontAt(box, 0, 0).AsShape().IsSame(Assert.Single(f.ParentsOf(round, box).Value)));
         Assert.True(FrontAt(row[1], 30, 0).AsShape().IsSame(Assert.Single(f.ParentsOf(round, row[1]).Value)));
@@ -511,7 +511,7 @@ public class DerivationTests
         Edge FrontAt(Part p, double x) => p.Edges().Single(e => Near(e.Center().X, x) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
         Part all = copies[0] + copies[1] + mirrored;
         var f = Ops.Fillet(all, [FrontAt(all, -30)], 1).Value;
-        var round = f.Faces().Single(face => face.GeomType == GeomType.Cylinder);
+        var round = f.Faces().Single(face => face.GeomType == GeometryKind.Cylinder);
         Assert.True(FrontAt(box, 0).AsShape().IsSame(Assert.Single(f.ParentsOf(round, box).Value)));
         Assert.True(FrontAt(copies[1], 30).AsShape().IsSame(Assert.Single(f.ParentsOf(round, copies[1]).Value)));
         Assert.True(FrontAt(mirrored, -30).AsShape().IsSame(Assert.Single(f.ParentsOf(round, mirrored).Value)));
@@ -523,7 +523,7 @@ public class DerivationTests
         // And a pattern of the mirror: each copy of it an image of the box's, through the mirror and the first pattern
         var again = new Locations(new Point3D(0, 0, 0), new Point3D(0, 30, 0)) * mirrored;
         var g = Ops.Fillet(again[1], [again[1].Edges().Single(e => Near(e.Center().X, -30) && Near(e.Center().Y, 25) && Near(e.Center().Z, 5))], 1).Value;
-        var gRound = g.Faces().Single(face => face.GeomType == GeomType.Cylinder);
+        var gRound = g.Faces().Single(face => face.GeomType == GeometryKind.Cylinder);
         Assert.True(FrontAt(box, 0).AsShape().IsSame(Assert.Single(g.ParentsOf(gRound, box).Value)));
         Assert.True(FrontAt(mirrored, -30).AsShape().IsSame(Assert.Single(g.ParentsOf(gRound, mirrored).Value)));
         Assert.Empty(g.ParentsOf(gRound, again[0]).Value);
@@ -541,7 +541,7 @@ public class DerivationTests
         Part fused = box + mirrored;
         Edge TopAt(Part p, double x) => p.Edges().Single(e => Near(e.Center().X, x) && Near(e.Center().Y, 0) && Near(e.Center().Z, 5));
         var f = Ops.Fillet(fused, [TopAt(fused, 5)], 1).Value;
-        var round = f.Faces().Single(face => face.GeomType == GeomType.Cylinder);
+        var round = f.Faces().Single(face => face.GeomType == GeometryKind.Cylinder);
         var parents = f.ParentsOf(round, box);
         Succeeds(parents);
         Assert.Equal(2, parents.Value.Count);
@@ -566,11 +566,11 @@ public class DerivationTests
         // the rounded box, or of the box, made before the copy, every parent is named
         Part box = new Box(10, 10, 10);
         Edge TopAt(Part p, double x) => p.Edges().Single(e => Near(e.Center().X, x) && Near(e.Center().Y, 0) && Near(e.Center().Z, 5));
-        Face Top(Part p) => p.Faces().Single(f => f.GeomType == GeomType.Plane && Near(f.Center().Z, 5));
+        Face Top(Part p) => p.Faces().Single(f => f.GeomType == GeometryKind.Plane && Near(f.Center().Z, 5));
         var rounded = Ops.Fillet(box, [TopAt(box, 5), TopAt(box, -5)], 1).Value;
         Part copy = how == "mirror" ? Ops.Mirror(rounded, Plane.YZ) : (new Locations(new Point3D(0, 0, 0), new Point3D(0, 0, 0)) * rounded)[1];
         Part fused = rounded + copy;
-        var springs = fused.Edges().Where(e => e.GeomType == GeomType.Line && Near(e.Center().Z, 5) && Near(Math.Abs(e.Center().X), 4)).ToList();
+        var springs = fused.Edges().Where(e => e.GeomType == GeometryKind.Line && Near(e.Center().Z, 5) && Near(Math.Abs(e.Center().X), 4)).ToList();
         Assert.Equal(2, springs.Count);
 
         var ofCopy = fused.EdgesDerivedFrom([Top(copy)], copy);
@@ -603,9 +603,9 @@ public class DerivationTests
         Part box = new Box(20, 10, 10);
         Part moved = how switch
         {
-            "mirror" => box.Mirror(Plane.YZ.Offset(30)),
+            "mirror" => box.Mirrored(Plane.YZ.Offset(30)),
             "clean" => box.Clean(),
-            _ => box.Rotate(Axis.Z, 30, transform: true),
+            _ => box.Rotated(Axis.Z, 30, transformGeometry: true),
         };
         var edge = box.Edges().First(e => Near(e.Center().Z, 5));
         // Its image after the transformation, found as Trace finds it
@@ -632,7 +632,7 @@ public class DerivationTests
         var direct = both.FacesDerivedFrom([arc], sketch, directly: true);
         Succeeds(direct);
         Assert.Equal(2, direct.Value.Count);
-        Assert.All(direct.Value, f => Assert.Equal(GeomType.Cylinder, f.GeomType));
+        Assert.All(direct.Value, f => Assert.Equal(GeometryKind.Cylinder, f.GeomType));
         Assert.Equal(2, both.FacesDerivedFrom([arc], sketch).Value.Count);
         var side = part.FacesDerivedFrom([arc], sketch).Value.Single();
         Assert.Empty(both.FacesDerivedFrom([side], part).Value);
@@ -644,7 +644,7 @@ public class DerivationTests
     [Fact]
     public void ARevolvedAndASweptSketchsFacesAreDerivedFromItsEdges()
     {
-        var profile = new Pos(10, 0) * new Rectangle(4, 6);
+        var profile = new Translation(10, 0) * new Rectangle(4, 6);
         var revolved = Ops.Revolve(profile, Axis.Y, 360).Value;
         foreach (var edge in profile.Edges())
             Assert.Single(revolved.FacesDerivedFrom([edge], profile, directly: true).Value);
@@ -661,7 +661,7 @@ public class DerivationTests
         // joined on, can't be among what the fillet was given, so its edges are answered for
         Part box = new Box(40, 40, 10);
         var rounded = Ops.Fillet(box, box.Edges().Where(e => Near(e.Center().Z, 5)).ToList(), 1).Value;
-        var sketch = new Pos(0, 0, 5) * new Rectangle(10, 10);
+        var sketch = new Translation(0, 0, 5) * new Rectangle(10, 10);
         var boss = Ops.Extrude(sketch, 5).Value;
         var joined = rounded + boss;
         var fromSketch = joined.EdgesDerivedFrom(sketch.Edges(), sketch, directly: true);
@@ -676,7 +676,7 @@ public class DerivationTests
         // A move makes a copy, told apart from the original by its own mark (decision 2759, round 4): only one copy's edge
         // is rounded, and asked of the join or of either copy, the round is that one's and never the other's
         Part a = new Box(10, 10, 10);
-        var b = new Pos(30, 0, 0) * a;
+        var b = new Translation(30, 0, 0) * a;
         Part joined = a + b;
         var edgeA = joined.Edges().Single(e => Near(e.Center().X, 0) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
         var edgeB = joined.Edges().Single(e => Near(e.Center().X, 30) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
@@ -697,7 +697,7 @@ public class DerivationTests
     {
         // The reviewer's case: a slot cut across a block splits its top front edge in two; only one piece is rounded
         Part block = new Box(40, 20, 10);
-        var cut = block - new Pos(0, 0, 5) * new Box(4, 40, 4);
+        var cut = block - new Translation(0, 0, 5) * new Box(4, 40, 4);
         var pieces = cut.Edges().Where(e => Near(e.Center().Y, -10) && Near(e.Center().Z, 5)).OrderBy(e => e.Center().X).ToList();
         Assert.Equal(2, pieces.Count);
         var rounded = Ops.Fillet(cut, [pieces[0]], 1).Value;
@@ -709,7 +709,7 @@ public class DerivationTests
         Assert.True(round.AsShape().IsSame(Assert.Single(rounded.FacesDerivedFrom([whole], block).Value)));
         Assert.True(whole.AsShape().IsSame(Assert.Single(rounded.ParentsOf(round, block).Value)));
         // And through a step between (an unrelated hole), and a clean, the pieces are still told apart
-        var holed = cut - new Pos(15, 0, 0) * new Cylinder(2, 20);
+        var holed = cut - new Translation(15, 0, 0) * new Cylinder(2, 20);
         var later = Ops.Fillet(holed, [holed.Edges().Single(e => Near(e.Center().Y, -10) && Near(e.Center().Z, 5) && e.Center().X < 0)], 1).Value.Clean();
         Assert.Single(later.FacesDerivedFrom([pieces[0]], cut).Value);
         Assert.Empty(later.FacesDerivedFrom([pieces[1]], cut).Value);
@@ -723,14 +723,14 @@ public class DerivationTests
         var edge = box.Edges().First(e => Near(e.Center().Z, 10));
         var chamfered = Ops.Chamfer(box, [edge], 2).Value;
         var face = chamfered.FacesDerivedFrom([edge], box).Value.Single();
-        foreach (var e in face.Edges().Where(e => e.GeomType == GeomType.Line && Near(e.Length, edge.Length)))
+        foreach (var e in face.Edges().Where(e => e.GeomType == GeometryKind.Line && Near(e.Length, edge.Length)))
         {
-            var parents = chamfered.ParentsOf(e, chamfered, DerivationKind.Between);
+            var parents = chamfered.ParentsOf(e, chamfered, DerivationKind.BetweenShapes);
             Succeeds(parents);
             Assert.Equal(2, parents.Value.Count);
             Assert.Contains(parents.Value, p => p.IsSame(face));
         }
-        var shell = Ops.Offset(box, -2, new Ops.OffsetOptions { Openings = [box.Faces().Single(f => Near(f.Center().Z, 10))] }).Value;
+        var shell = Ops.Offset(box, -2, new Ops.ModelOffsetOptions { Openings = [box.Faces().Single(f => Near(f.Center().Z, 10))] }).Value;
         // Where the inner front wall meets the rim, the kernel names the edge as made from the box's top front edge, so the
         // rule isn't needed there: what the kernel says comes first
         var rimEdge = shell.Edges().Single(e => Near(e.Center().Z, 10) && Near(e.Center().Y, -8));
@@ -754,9 +754,9 @@ public class DerivationTests
         // its record names the taper's walls and caps it keeps, so made-by answers, the shell's new walls its own; they come
         // from a region the record has as no input, so what each was derived from isn't said, and asked, the answer is loud
         // (decision 2760)
-        var taper = Ops.Extrude(new Rectangle(20, 10), 10, new Ops.ExtrudeOptions { Taper = 5 }).Value;
+        var taper = Ops.Extrude(new Rectangle(20, 10), 10, new Ops.ModelExtrudeOptions { Taper = 5 }).Value;
         var top = taper.Faces().Single(f => Near(f.Center().Z, 10, 1e-6));
-        var shell = Ops.Offset(taper, thickness, new Ops.OffsetOptions { Openings = [top] }).Value;
+        var shell = Ops.Offset(taper, thickness, new Ops.ModelOffsetOptions { Openings = [top] }).Value;
         var own = shell.FacesMadeBy(shell);
         Succeeds(own);
         var walls = taper.Faces().Where(f => !Near(f.Center().Z, 10, 1e-6)).ToList();
@@ -851,10 +851,10 @@ public class DerivationTests
     private static ((string, WeakReference)[], (string, WeakShape)[], Part) APartWithAHistoryCopied()
     {
         Part raw = new Box(10, 10, 10) - new Cylinder(1, 20);
-        Part source = Ops.Fillet(raw, [raw.Edges().Single(e => Near(e.Center().Y, -5) && Near(e.Center().Z, 5) && e.GeomType == GeomType.Line)], 1).Value;
+        Part source = Ops.Fillet(raw, [raw.Edges().Single(e => Near(e.Center().Y, -5) && Near(e.Center().Z, 5) && e.GeomType == GeometryKind.Line)], 1).Value;
         var copies = new GridLocations(30, 1, 2, 1) * source;
         var mirrored = Ops.Mirror(copies[1], Plane.XZ);
-        var moved = new Pos(0, 40, 0) * mirrored;
+        var moved = new Translation(0, 40, 0) * mirrored;
         Part final = copies[0] + moved;
         // Asked while all are held, so whatever is read when asked has been read
         Succeeds(final.FacesDerivedFrom(source.Edges(), source));
@@ -876,11 +876,11 @@ public class DerivationTests
         // too. Each round is its own copy's, asked of the join or the copies; asked of a, made before the copy, b's round is
         // on a's edge moved, an image of it, as a pattern's copy's would be (decision 2759, round 6)
         Part a = new Box(10, 10, 10);
-        var b = new Pos(30, 0, 0) * a;
+        var b = new Translation(30, 0, 0) * a;
         Edge Front(Part p) => p.Edges().Single(e => Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
         var fb = Ops.Fillet(b, [Front(b)], 1).Value;
         Part j = a + fb;
-        var roundB = j.Faces().Single(f => f.GeomType == GeomType.Cylinder);
+        var roundB = j.Faces().Single(f => f.GeomType == GeometryKind.Cylinder);
         Assert.Empty(j.ParentsOf(roundB, j).Value);
         Assert.Empty(j.FacesDerivedFrom([j.Edges().Single(e => Near(e.Center().X, 0) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5))], j).Value);
         Assert.True(Front(b).AsShape().IsSame(Assert.Single(j.ParentsOf(roundB, b).Value)));
@@ -888,8 +888,8 @@ public class DerivationTests
         // a's own edge rounded too
         var aEdgeInJ = j.Edges().Single(e => Near(e.Center().X, 0) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
         var both = Ops.Fillet(j, [aEdgeInJ], 1).Value;
-        var roundA = both.Faces().Single(f => f.GeomType == GeomType.Cylinder && f.Center().X < 15);
-        var roundB2 = both.Faces().Single(f => f.GeomType == GeomType.Cylinder && f.Center().X > 15);
+        var roundA = both.Faces().Single(f => f.GeomType == GeometryKind.Cylinder && f.Center().X < 15);
+        var roundB2 = both.Faces().Single(f => f.GeomType == GeometryKind.Cylinder && f.Center().X > 15);
         Assert.Equal(2, both.FacesDerivedFrom([Front(a)], a).Value.Count);
         Assert.True(roundA.AsShape().IsSame(Assert.Single(both.FacesDerivedFrom([aEdgeInJ], j).Value)));
         Assert.True(roundB2.AsShape().IsSame(Assert.Single(both.FacesDerivedFrom([Front(b)], b).Value)));
@@ -905,12 +905,12 @@ public class DerivationTests
         // join, the round is the copy's, never a's, whatever is cut later; asked of a, made before the copy, it is on a's edge
         // moved
         Part a = new Box(10, 10, 10);
-        Part b = new Pos(30, 0, 0) * a;
+        Part b = new Translation(30, 0, 0) * a;
         Part j = a + b;
         Edge FrontAt(Part p, double x) => p.Edges().Single(e => Near(e.Center().X, x) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
         var f = Ops.Fillet(j, [FrontAt(j, 30)], 1).Value;
         Part j2 = f - new Box(14, 14, 14);
-        var round = j2.Faces().Single(face => face.GeomType == GeomType.Cylinder);
+        var round = j2.Faces().Single(face => face.GeomType == GeometryKind.Cylinder);
         Assert.Empty(j2.FacesDerivedFrom([FrontAt(j, 0)], j).Value);
         Assert.True(round.AsShape().IsSame(Assert.Single(j2.FacesDerivedFrom([FrontAt(j, 30)], j).Value)));
         Assert.True(FrontAt(j, 30).AsShape().IsSame(Assert.Single(j2.ParentsOf(round, j).Value)));
@@ -924,28 +924,28 @@ public class DerivationTests
         // The reviewer's R9: the boss's section circle is derived from the plate's whole top; a later slot splits the top, so
         // asked about either piece, which one it lies on isn't recorded: loud, never the circle given as the right piece's
         Part plate = new Box(60, 40, 10);
-        var boss = new Pos(-15, 0, 0) * Ops.Extrude(new Circle(4), 10).Value;
+        var boss = new Translation(-15, 0, 0) * Ops.Extrude(new Circle(4), 10).Value;
         Part joined = plate + boss;
-        Part cut = joined - new Pos(10, 0, 5) * new Box(4, 60, 4);
-        var tops = cut.Faces().Where(face => Near(face.Center().Z, 5) && face.GeomType == GeomType.Plane).OrderBy(face => face.Center().X).ToList();
+        Part cut = joined - new Translation(10, 0, 5) * new Box(4, 60, 4);
+        var tops = cut.Faces().Where(face => Near(face.Center().Z, 5) && face.GeomType == GeometryKind.Plane).OrderBy(face => face.Center().X).ToList();
         Assert.Equal(2, tops.Count);
-        var circle = cut.Edges().Single(e => e.GeomType == GeomType.Circle && Near(e.Center().Z, 5));
+        var circle = cut.Edges().Single(e => e.GeomType == GeometryKind.Circle && Near(e.Center().Z, 5));
         foreach (var top in tops)
             Assert.Equal(ModelingDiagnostics.DerivationAmbiguous, cut.EdgesDerivedFrom([top], cut).Error!.Code);
         Assert.Equal(ModelingDiagnostics.DerivationAmbiguous, cut.ParentsOf(circle, cut).Error!.Code);
         var rounded = Ops.Fillet(cut, [circle], 1).Value;
         Assert.Equal(ModelingDiagnostics.DerivationAmbiguous, rounded.FacesDerivedFrom([tops[^1]], cut).Error!.Code);
         // Asked of the object before the split, the whole: derived
-        var wholeTop = joined.Faces().Single(face => Near(face.Center().Z, 5) && face.GeomType == GeomType.Plane);
+        var wholeTop = joined.Faces().Single(face => Near(face.Center().Z, 5) && face.GeomType == GeometryKind.Plane);
         Assert.Contains(cut.EdgesDerivedFrom([wholeTop], joined).Value, e => e.AsShape().IsSame(circle));
         // And a piece's child asked of the whole it was split from is the whole's
         Part box = new Box(40, 20, 10);
-        Part slotted = box - new Pos(0, 0, 5) * new Box(4, 40, 4);
+        Part slotted = box - new Translation(0, 0, 5) * new Box(4, 40, 4);
         var piece = slotted.Edges().Where(e => Near(e.Center().Y, -10) && Near(e.Center().Z, 5)).OrderBy(e => e.Center().X).First();
         var onePiece = Ops.Fillet(slotted, [piece], 1).Value;
         var whole = box.Edges().Single(e => Near(e.Center().Y, -10) && Near(e.Center().Z, 5));
         Assert.Single(onePiece.FacesDerivedFrom([whole], box).Value);
-        Assert.True(whole.AsShape().IsSame(Assert.Single(onePiece.ParentsOf(onePiece.Faces().Single(face => face.GeomType == GeomType.Cylinder), box).Value)));
+        Assert.True(whole.AsShape().IsSame(Assert.Single(onePiece.ParentsOf(onePiece.Faces().Single(face => face.GeomType == GeometryKind.Cylinder), box).Value)));
     }
 
     [Fact]
@@ -955,9 +955,9 @@ public class DerivationTests
         // its own plate's top, the copy's moved with it, not from the original's
         Part plate = new Box(40, 40, 10);
         Part x = plate + Ops.Extrude(new Circle(4), 10).Value;
-        Part j = x + new Pos(100, 0, 0) * x;
-        var tops = j.Faces().Where(face => Near(face.Center().Z, 5) && face.GeomType == GeomType.Plane).OrderBy(face => face.Center().X).ToList();
-        var circles = j.Edges().Where(e => e.GeomType == GeomType.Circle && Near(e.Center().Z, 5)).OrderBy(e => e.Center().X).ToList();
+        Part j = x + new Translation(100, 0, 0) * x;
+        var tops = j.Faces().Where(face => Near(face.Center().Z, 5) && face.GeomType == GeometryKind.Plane).OrderBy(face => face.Center().X).ToList();
+        var circles = j.Edges().Where(e => e.GeomType == GeometryKind.Circle && Near(e.Center().Z, 5)).OrderBy(e => e.Center().X).ToList();
         Assert.True(circles[0].AsShape().IsSame(Assert.Single(j.EdgesDerivedFrom([tops[0]], j).Value)));
         Assert.True(circles[1].AsShape().IsSame(Assert.Single(j.EdgesDerivedFrom([tops[1]], j).Value)));
         Assert.Contains(j.ParentsOf(circles[1], j).Value, p => p.IsSame(tops[1]));
@@ -967,11 +967,11 @@ public class DerivationTests
         Part a = new Box(10, 10, 10);
         var edge = a.Edges().Single(e => Near(e.Center().X, 0) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
         var rounded = Ops.Fillet(a, [edge], 1).Value;
-        Part twoCopies = new Pos(30, 0, 0) * rounded + new Pos(60, 0, 0) * rounded;
+        Part twoCopies = new Translation(30, 0, 0) * rounded + new Translation(60, 0, 0) * rounded;
         Assert.Equal(2, twoCopies.FacesDerivedFrom([edge], a).Value.Count);
-        Part beside = rounded + new Pos(30, 0, 0) * rounded;
+        Part beside = rounded + new Translation(30, 0, 0) * rounded;
         Assert.Equal(2, beside.FacesDerivedFrom([edge], a).Value.Count);
-        var inJoin = beside.Faces().Where(f => f.GeomType == GeomType.Cylinder).OrderBy(f => f.Center().X).ToList();
+        var inJoin = beside.Faces().Where(f => f.GeomType == GeometryKind.Cylinder).OrderBy(f => f.Center().X).ToList();
         Assert.True(edge.AsShape().IsSame(Assert.Single(beside.ParentsOf(inJoin[1], a).Value)));
     }
 
@@ -982,12 +982,12 @@ public class DerivationTests
         // the other's, then joined. Asked of the sketch, both sides are on its edge, the copy's moved, whether the caps were
         // cut or not: nothing depends on what met in the join (decision 2759, round 6)
         var s = new Rectangle(10, 10);
-        var s2 = new Pos(30, 0, 0) * s;
+        var s2 = new Translation(30, 0, 0) * s;
         var edge = s.Edges().OrderBy(e => e.Center().Y).First();
         Part e1 = Ops.Extrude(s, 5).Value;
         Part e2 = Ops.Extrude(s2, 5).Value;
         Part kept = e1 + e2;
-        Part cut = (e1 - new Box(20, 20, 2)) + (e2 - new Pos(30, 0, 0) * new Box(20, 20, 2));
+        Part cut = (e1 - new Box(20, 20, 2)) + (e2 - new Translation(30, 0, 0) * new Box(20, 20, 2));
         Assert.Equal(2, kept.FacesDerivedFrom([edge], s).Value.Count);
         Assert.Equal(2, cut.FacesDerivedFrom([edge], s).Value.Count);
         var upper = cut.Faces().Single(f => Near(f.Center().X, 30) && Near(f.Center().Y, -5));
@@ -1004,23 +1004,23 @@ public class DerivationTests
         // The reviewer's R14: b a copy of a, c a copy of b, b and c joined, c's edge rounded. Asked of a or of b, both made
         // before c, the round is on their edge moved; asked of the join, which held b and c apart, it is c's and not b's
         Part a = new Box(10, 10, 10);
-        Part b = new Pos(30, 0, 0) * a;
-        Part c = new Pos(30, 0, 0) * b;
+        Part b = new Translation(30, 0, 0) * a;
+        Part c = new Translation(30, 0, 0) * b;
         Part j = b + c;
         Edge FrontAt(Part p, double x) => p.Edges().Single(e => Near(e.Center().X, x) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
         var f = Ops.Fillet(j, [FrontAt(j, 60)], 1).Value;
-        var round = f.Faces().Single(face => face.GeomType == GeomType.Cylinder);
+        var round = f.Faces().Single(face => face.GeomType == GeometryKind.Cylinder);
         Assert.True(round.AsShape().IsSame(Assert.Single(f.FacesDerivedFrom([FrontAt(a, 0)], a).Value)));
         Assert.True(FrontAt(a, 0).AsShape().IsSame(Assert.Single(f.ParentsOf(round, a).Value)));
         Assert.True(round.AsShape().IsSame(Assert.Single(f.FacesDerivedFrom([FrontAt(b, 30)], b).Value)));
         Assert.Empty(f.FacesDerivedFrom([FrontAt(j, 30)], j).Value);
         Assert.True(round.AsShape().IsSame(Assert.Single(f.FacesDerivedFrom([FrontAt(j, 60)], j).Value)));
         // Three deep, and moved after: the same
-        Part d = new Pos(0, 30, 0) * c;
-        Part high = new Pos(0, 0, 50) * (a + d);
+        Part d = new Translation(0, 30, 0) * c;
+        Part high = new Translation(0, 0, 50) * (a + d);
         var g = Ops.Fillet(high, [high.Edges().Single(e => Near(e.Center().X, 60) && Near(e.Center().Y, 25) && Near(e.Center().Z, 55))], 1);
         Succeeds(g);
-        var gRound = g.Value.Faces().Single(face => face.GeomType == GeomType.Cylinder);
+        var gRound = g.Value.Faces().Single(face => face.GeomType == GeometryKind.Cylinder);
         Assert.True(gRound.AsShape().IsSame(Assert.Single(g.Value.FacesDerivedFrom([FrontAt(a, 0)], a).Value)));
         Assert.True(gRound.AsShape().IsSame(Assert.Single(g.Value.FacesDerivedFrom([FrontAt(b, 30)], b).Value)));
     }
@@ -1031,10 +1031,10 @@ public class DerivationTests
         // A part moved as a whole keeps its original's lineage, so asked of the moved one about what was made from the
         // original, which of the two it was made through isn't kept: loud. Asked of the original, the answer
         Part box = new Box(40, 20, 10);
-        Part cut = box - new Pos(0, 0, 5) * new Box(4, 40, 4);
+        Part cut = box - new Translation(0, 0, 5) * new Box(4, 40, 4);
         var piece = cut.Edges().Where(e => Near(e.Center().Y, -10) && Near(e.Center().Z, 5)).OrderBy(e => e.Center().X).Last();
         var f = Ops.Fillet(cut, [piece], 1).Value;
-        Part moved = new Pos(7, 0, 0) * cut;
+        Part moved = new Translation(7, 0, 0) * cut;
         var movedPiece = moved.Edges().Where(e => Near(e.Center().Y, -10) && Near(e.Center().Z, 5)).OrderBy(e => e.Center().X).Last();
         Assert.Equal(ModelingDiagnostics.DerivationAmbiguous, f.FacesDerivedFrom([movedPiece], moved).Error!.Code);
         Assert.Single(f.FacesDerivedFrom([piece], cut).Value);
@@ -1054,15 +1054,15 @@ public class DerivationTests
         Part a = kind switch
         {
             "box" => new Box(10, 10, 10),
-            "holed" => new Box(10, 10, 10) - new Pos(0, 0, 0) * new Cylinder(1, 20),
-            _ => new Pos(0, 0, 0) * new Box(10, 10, 10),
+            "holed" => new Box(10, 10, 10) - new Translation(0, 0, 0) * new Cylinder(1, 20),
+            _ => new Translation(0, 0, 0) * new Box(10, 10, 10),
         };
         var copies = new Locations(new Point3D(0, 0, 0), new Point3D(30, 0, 0)) * a;
         Part pj = a + copies[1];
         Edge FrontAt(Part p, double x) => p.Edges().Single(e => Near(e.Center().X, x) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
         var pf = Ops.Fillet(pj, [FrontAt(pj, 30)], 1).Value;
         // The round, not the hole's wall
-        var round = pf.Faces().Single(f => f.GeomType == GeomType.Cylinder && f.Center().Y < -3);
+        var round = pf.Faces().Single(f => f.GeomType == GeometryKind.Cylinder && f.Center().Y < -3);
         Assert.Empty(pf.FacesDerivedFrom([FrontAt(pj, 0)], pj).Value);
         Assert.True(round.AsShape().IsSame(Assert.Single(pf.FacesDerivedFrom([FrontAt(pj, 30)], pj).Value)));
         Assert.True(FrontAt(pj, 30).AsShape().IsSame(Assert.Single(pf.ParentsOf(round, pj).Value)));
@@ -1078,9 +1078,9 @@ public class DerivationTests
         // The reviewer's R16: a box and its copy, flush, joined, their tops merged, then shelled: the inner top is from
         // each, asked of either, and from the merged top asked of the join
         Part a = new Box(10, 10, 10);
-        Part b = new Pos(10, 0, 0) * a;
+        Part b = new Translation(10, 0, 0) * a;
         Part j = a + b;
-        var sh = Ops.Offset(j, -1, new Ops.OffsetOptions { Openings = [.. j.Faces().Where(x => Near(x.Center().Z, -5))] }).Value;
+        var sh = Ops.Offset(j, -1, new Ops.ModelOffsetOptions { Openings = [.. j.Faces().Where(x => Near(x.Center().Z, -5))] }).Value;
         var inner = sh.Faces().Single(x => Near(x.Center().Z, 4));
         Assert.True(a.Faces().Single(x => Near(x.Center().Z, 5)).AsShape().IsSame(Assert.Single(sh.ParentsOf(inner, a).Value)));
         Assert.True(b.Faces().Single(x => Near(x.Center().Z, 5)).AsShape().IsSame(Assert.Single(sh.ParentsOf(inner, b).Value)));
@@ -1096,7 +1096,7 @@ public class DerivationTests
         Edge Front(Part p) => p.Edges().Single(e => Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
         var rounded = Ops.Fillet(copies[0], [Front(copies[0])], 1).Value;
         Part joined = rounded + copies[1];
-        var round = joined.Faces().Single(f => f.GeomType == GeomType.Cylinder);
+        var round = joined.Faces().Single(f => f.GeomType == GeometryKind.Cylinder);
         Assert.True(Front(copies[0]).AsShape().IsSame(Assert.Single(joined.ParentsOf(round, copies[0]).Value)));
         Assert.Empty(joined.ParentsOf(round, copies[1]).Value);
         Assert.Empty(joined.FacesDerivedFrom([Front(copies[1])], copies[1]).Value);
@@ -1109,12 +1109,12 @@ public class DerivationTests
     {
         // A part's own transformation (part.Mirror) makes a copy too: changed (rounded) and joined beside the original, the
         // round is the copy's, and asked of the original, made before the copy, on its edge mirrored
-        Part a = new Pos(10, 0, 0) * new Box(10, 10, 10);
-        var m = a.Mirror(Plane.YZ);
+        Part a = new Translation(10, 0, 0) * new Box(10, 10, 10);
+        var m = a.Mirrored(Plane.YZ);
         Edge Front(Part p, double x) => p.Edges().Single(e => Near(e.Center().X, x) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
         var rm = Ops.Fillet(m, [Front(m, -10)], 1).Value;
         Part j = a + rm;
-        var round = j.Faces().Single(f => f.GeomType == GeomType.Cylinder);
+        var round = j.Faces().Single(f => f.GeomType == GeometryKind.Cylinder);
         Assert.True(round.AsShape().IsSame(Assert.Single(j.FacesDerivedFrom([Front(a, 10)], a).Value)));
         Assert.Single(j.FacesDerivedFrom([Front(m, -10)], m).Value);
         Assert.Empty(j.FacesDerivedFrom([j.Edges().Single(e => Near(e.Center().X, 10) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5))], j).Value);
@@ -1130,7 +1130,7 @@ public class DerivationTests
     public void ALoftsSidesAreDerivedFromEachSectionsEdgeAndItsCapsAreTheEndFaces()
     {
         var a = new Rectangle(10, 10);
-        var b = new Pos(0, 0, 10) * new Rectangle(6, 6);
+        var b = new Translation(0, 0, 10) * new Rectangle(6, 6);
         var loft = Ops.Loft([a, b]).Value;
         Assert.NotNull(loft.History);
         foreach (var edge in a.Edges())
@@ -1139,8 +1139,8 @@ public class DerivationTests
             Succeeds(side);
             var face = Assert.Single(side.Value);
             // One parent in each section, of another kind
-            Assert.True(edge.AsShape().IsSame(Assert.Single(loft.ParentsOf(face, a, DerivationKind.OfAnotherKind).Value)));
-            Assert.Single(loft.ParentsOf(face, b, DerivationKind.OfAnotherKind).Value);
+            Assert.True(edge.AsShape().IsSame(Assert.Single(loft.ParentsOf(face, a, DerivationKind.FromOtherKind).Value)));
+            Assert.Single(loft.ParentsOf(face, b, DerivationKind.FromOtherKind).Value);
         }
         // Each section's edges and corners are kept, rebuilt, as the caps' edges: the same sub-shapes, not new
         Assert.Equal(4, loft.Faces(Select.New).Value.Count);
@@ -1160,7 +1160,7 @@ public class DerivationTests
     public void ALoftOfACircleToASquareNamesTheSplitEdgesAndIsLoudOnlyAboutTheNewCorners()
     {
         var a = new Rectangle(10, 10);
-        var b = new Pos(0, 0, 10) * new Circle(4);
+        var b = new Translation(0, 0, 10) * new Circle(4);
         var loft = Ops.Loft([a, b]).Value;
         var circle = b.Edges().Single();
         // The circle, split to match the square's corners, made all five sides, one with each piece
@@ -1221,14 +1221,14 @@ public class DerivationTests
         foreach (var curves in new[] { plain, notched, split, reordered })
         {
             var sketch = how == "regions" ? Ops.MakeRegions(curves).Value : Ops.MakeFace(curves).Value;
-            var sketchArc = sketch.Edges().Single(e => e.GeomType == GeomType.Circle);
+            var sketchArc = sketch.Edges().Single(e => e.GeomType == GeometryKind.Circle);
             var part = Ops.Extrude(sketch, 5).Value;
             foreach (var directly in new[] { true, false })
             {
                 var derived = part.FacesDerivedFrom([sketchArc], sketch, directly);
                 Succeeds(derived);
                 var side = Assert.Single(derived.Value);
-                Assert.Equal(GeomType.Cylinder, side.GeomType);
+                Assert.Equal(GeometryKind.Cylinder, side.GeomType);
             }
         }
     }
@@ -1246,7 +1246,7 @@ public class DerivationTests
         // The edge where the round meets the top: from both, an intersection
         var spring = rounded.Edges().Where(e => Near(e.Center().Z, 10) && round.Edges().Any(r => r.IsSame(e))).ToList();
         var springEdge = Assert.Single(spring);
-        var parents = rounded.ParentsOf(springEdge, rounded, DerivationKind.Between);
+        var parents = rounded.ParentsOf(springEdge, rounded, DerivationKind.BetweenShapes);
         Succeeds(parents);
         Assert.Equal(2, parents.Value.Count);
         Assert.Contains(parents.Value, p => p.IsSame(round));
@@ -1261,7 +1261,7 @@ public class DerivationTests
     public void AShapeTakenInWithNoRecordIsUnknown()
     {
         Part plate = new Box(60, 40, 10);
-        var boss = Ops.Extrude(new Pos(0, 0, 5) * new Rectangle(10, 10), 5).Value;
+        var boss = Ops.Extrude(new Translation(0, 0, 5) * new Rectangle(10, 10), 5).Value;
         var joined = plate + (Shape)boss.Shape;
         var top = plate.Faces().Single(f => Near(f.Center().Z, 5));
         // The boss's faces came from a shape with no record: they might have been derived from the plate's top

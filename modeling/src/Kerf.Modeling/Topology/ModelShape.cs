@@ -131,7 +131,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     internal Lineage? Lineage => _lineage;
 
     /// <summary>The kind of shape held: a compound for an empty object.</summary>
-    public ShapeType ShapeType => TopoUtil.IsNothing(_shape) ? ShapeType.Compound : _shape.Type;
+    public ShapeKind ShapeType => TopoUtil.IsNothing(_shape) ? ShapeKind.Compound : _shape.Type;
 
     /// <summary>The dimension of the object's contents: 3 for a part, 2 for a sketch, 1 for a curve, or null if mixed.</summary>
     internal virtual int? Dimension => TopoUtil.Dim(_shape);
@@ -299,7 +299,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
                 // A cut keeps the target's, brought first, as it was there before the tool was made from it
             }
         }
-        bool given = inputs.Count > 0 || record.Before.Count + record.Brought.Count > 0;
+        bool given = inputs.Count > 0 || record.ExistingInputs.Count + record.AddedInputs.Count > 0;
         return Lineage.Of(step, ancestors, record, made._shape, s => credits.TryGetValue(s, out var c) ? c : null, rule, gaps, given,
                           madeFromGone: madeFromGone);
     }
@@ -417,7 +417,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         if (_historyAt is not { } at || TopoUtil.IsSamePlacement(at, here))
             return History;
         var recorded = _shape.Located(at);
-        return new ModelHistory(History.Before, History.Brought)
+        return new ModelHistory(History.ExistingInputs, History.AddedInputs)
             .Merge(History)
             .Merge(ModelHistory.FromRelocation(recorded, _shape));
     }
@@ -615,13 +615,13 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     public Result<ShapeList<T>> Trace<T>(T subShape, ModelShape maker) where T : struct, IShape<T>
     {
         ArgumentNullException.ThrowIfNull(maker);
-        if (!subShape.AsShape().IsNull && subShape.AsShape().Type is not (ShapeType.Vertex or ShapeType.Edge or ShapeType.Face))
+        if (!subShape.AsShape().IsDefault && subShape.AsShape().Type is not (ShapeKind.Vertex or ShapeKind.Edge or ShapeKind.Face))
             throw new ArgumentException($"Trace follows a vertex, edge or face, not a {subShape.AsShape().Type}.", nameof(subShape));
         if (Unanswerable(_lineage, [maker], out var asked, out var before) is { } failure)
             return Result<ShapeList<T>>.Failure(failure);
         var lineage = _lineage!;
         var sub = subShape.AsShape();
-        if (sub.IsNull || !TopoUtil.Unique(_shape, sub.Type).Any(s => s.IsSame(sub)))
+        if (sub.IsDefault || !TopoUtil.Unique(_shape, sub.Type).Any(s => s.IsSame(sub)))
             return Result<ShapeList<T>>.Failure(Diagnostic.Error(ModelingDiagnostics.ForeignSelection,
                 $"The {sub.Type.ToString().ToLowerInvariant()} to trace isn't one of this {GetType().Name}'s.").WithShapes(sub));
         var credit = lineage.CreditOf(KeyOf(sub));
@@ -716,11 +716,11 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     {
         ArgumentNullException.ThrowIfNull(source);
         var sub = subShape.AsShape();
-        if (!sub.IsNull && sub.Type is not (ShapeType.Vertex or ShapeType.Edge or ShapeType.Face))
+        if (!sub.IsDefault && sub.Type is not (ShapeKind.Vertex or ShapeKind.Edge or ShapeKind.Face))
             throw new ArgumentException($"ParentsOf follows a vertex, edge or face, not a {sub.Type}.", nameof(subShape));
         if (Unanswerable(_lineage, [source], out _, out _) is { } failure)
             return Result<ShapeList<Shape>>.Failure(failure);
-        if (sub.IsNull || !TopoUtil.Unique(_shape, sub.Type).Any(s => s.IsSame(sub)))
+        if (sub.IsDefault || !TopoUtil.Unique(_shape, sub.Type).Any(s => s.IsSame(sub)))
             return Result<ShapeList<Shape>>.Failure(Diagnostic.Error(ModelingDiagnostics.ForeignSelection,
                 $"The {sub.Type.ToString().ToLowerInvariant()} to find the parents of isn't one of this {GetType().Name}'s.").WithShapes(sub));
         var credit = KeysReader()(sub);
@@ -868,7 +868,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         var byKey = new Dictionary<(HistoryStep, int), List<SourceSub>>();
         foreach (var candidate in ModelHistory.TrackedSubshapes([source._shape]))
         {
-            if (candidate.Type is not (ShapeType.Vertex or ShapeType.Edge or ShapeType.Face))
+            if (candidate.Type is not (ShapeKind.Vertex or ShapeKind.Edge or ShapeKind.Face))
                 continue;
             var born = read(candidate).Born;
             foreach (var raw in born.IsDefault ? [] : born)
@@ -901,7 +901,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         var parentList = parents.Select(p => p.AsShape()).ToList();
         if (parentList.Count == 0)
             throw new ArgumentException("No parents are given: name the sub-shapes of the source to find what was derived from.", nameof(parents));
-        if (parentList.FirstOrDefault(p => !p.IsNull && p.Type is not (ShapeType.Vertex or ShapeType.Edge or ShapeType.Face)) is { IsNull: false } bad)
+        if (parentList.FirstOrDefault(p => !p.IsDefault && p.Type is not (ShapeKind.Vertex or ShapeKind.Edge or ShapeKind.Face)) is { IsDefault: false } bad)
             throw new ArgumentException($"A parent is a vertex, edge or face, not a {bad.Type}.", nameof(parents));
         if (Unanswerable(_lineage, [source], out _, out _) is { } failure)
             return Result<ShapeList<T>>.Failure(failure);
@@ -1209,7 +1209,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     }
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj) => obj is ModelShape s && Equals(s);
+    public override bool Equals(object? shape) => shape is ModelShape s && Equals(s);
 
     /// <summary>A hash consistent with <see cref="Equals(ModelShape?)"/>.</summary>
     public override int GetHashCode() => this.IsEmpty ? GetType().GetHashCode() : ShapeComparer.Same.GetHashCode(_shape);
@@ -1248,21 +1248,21 @@ public partial class Curve : ModelShape, IShape1D
     internal override ModelShape MakeZero() => new Curve();
 
     /// <summary>The wires made from the curve's edges.</summary>
-    public override ShapeList<Wire> Wires() => Shape.Type == ShapeType.Wire ? base.Wires() : Wire.Combine(Edges());
+    public override ShapeList<Wire> Wires() => Shape.Type == ShapeKind.Wire ? base.Wires() : Wire.Combine(Edges());
 
     /// <summary>The wires made from the edges <paramref name="select"/> picks.</summary>
     public override Result<ShapeList<Wire>> Wires(Select select) => Edges(select).Map(edges => Wire.Combine(edges));
 
-    private Wire AsWire() => Shape.TryAs(out Wire wire) && !Shape.IsNull ? wire : Wire.Make(Edges());
+    private Wire AsWire() => Shape.TryAs(out Wire wire) && !Shape.IsDefault ? wire : Wire.Make(Edges());
 
     /// <summary>The point at a parameter along the curve, which must be continuous.</summary>
-    public Point3D PositionAt(double position) => Shape.TryAs(out Edge edge) && !Shape.IsNull ? edge.PositionAt(position) : AsWire().PositionAt(position);
+    public Point3D PositionAt(double position) => Shape.TryAs(out Edge edge) && !Shape.IsDefault ? edge.PositionAt(position) : AsWire().PositionAt(position);
 
     /// <summary>The tangent at a parameter along the curve, which must be continuous.</summary>
-    public Vector3D TangentAt(double position) => Shape.TryAs(out Edge edge) && !Shape.IsNull ? edge.TangentAt(position) : AsWire().TangentAt(position);
+    public Vector3D TangentAt(double position) => Shape.TryAs(out Edge edge) && !Shape.IsDefault ? edge.TangentAt(position) : AsWire().TangentAt(position);
 
     /// <summary>The location at a parameter along the curve, which must be continuous.</summary>
-    public Location LocationAt(double position) => Shape.TryAs(out Edge edge) && !Shape.IsNull ? edge.LocationAt(position) : AsWire().LocationAt(position);
+    public Location LocationAt(double position) => Shape.TryAs(out Edge edge) && !Shape.IsDefault ? edge.LocationAt(position) : AsWire().LocationAt(position);
 }
 
 /// <summary>A compound of 2D shapes: faces.</summary>
@@ -1307,15 +1307,15 @@ public partial class Part : ModelShape
     /// <summary>
     /// The most a fillet's radius on <paramref name="edges"/> can be, from their geometry, without trying (the kernel's
     /// <c>FilletSizeLimit</c>, on the part's shape): no fillet fits above it, though other things can stop one sooner. Null
-    /// if the edges say nothing. <see cref="Shape3DExtensions.MaxFillet"/> finds the largest that builds.
+    /// if the edges say nothing. <see cref="Shape3DExtensions.FindMaximumFilletRadius"/> finds the largest that builds.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
     /// <exception cref="ArgumentException">No edges are given.</exception>
     /// <exception cref="InvalidOperationException">The part is empty.</exception>
     /// <exception cref="ModelingException">An edge isn't the part's own (<see cref="ModelingDiagnostics.ForeignSelection"/>,
     /// as <c>Fillet</c> fails), carrying it.</exception>
-    public global::Kerf.Fillets.SizeLimit? FilletSizeLimit(IEnumerable<Edge> edges) =>
-        global::Kerf.Fillets.FilletOperations.FilletSizeLimit(Shape, OwnEdges(edges, "to fillet"));
+    public global::Kerf.Fillets.SizeBound? FilletRadiusBound(IEnumerable<Edge> edges) =>
+        global::Kerf.Fillets.FilletOperations.FilletRadiusBound(Shape, OwnEdges(edges, "to fillet"));
 
     // The edges, checked as Fillet checks them: another copy's are the selection's failure, not the kernel's argument error
     private List<Edge> OwnEdges(IEnumerable<Edge> edges, string purpose)
@@ -1333,15 +1333,15 @@ public partial class Part : ModelShape
     /// <summary>
     /// The most one chamfer length on both faces of <paramref name="edges"/> can be, from their geometry, without trying (the
     /// kernel's <c>ChamferSizeLimit</c>, on the part's shape). Null if the edges say nothing.
-    /// <see cref="Shape3DExtensions.MaxChamfer"/> finds the largest that builds.
+    /// <see cref="Shape3DExtensions.FindMaximumChamferDistance"/> finds the largest that builds.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
     /// <exception cref="ArgumentException">No edges are given.</exception>
     /// <exception cref="InvalidOperationException">The part is empty.</exception>
     /// <exception cref="ModelingException">An edge isn't the part's own (<see cref="ModelingDiagnostics.ForeignSelection"/>),
     /// carrying it.</exception>
-    public global::Kerf.Fillets.SizeLimit? ChamferSizeLimit(IEnumerable<Edge> edges) =>
-        global::Kerf.Fillets.FilletOperations.ChamferSizeLimit(Shape, OwnEdges(edges, "to chamfer"));
+    public global::Kerf.Fillets.SizeBound? ChamferDistanceBound(IEnumerable<Edge> edges) =>
+        global::Kerf.Fillets.FilletOperations.ChamferDistanceBound(Shape, OwnEdges(edges, "to chamfer"));
 }
 
 /// <summary>
@@ -1412,7 +1412,7 @@ public class Assembly : ModelShape
     /// Whether any parts of this assembly overlap: each pair, at their global locations, is checked for a common volume
     /// greater than <paramref name="tolerance"/>. Returns the first such pair and the volume they share.
     /// </summary>
-    public (bool Intersect, (ModelShape? A, ModelShape? B) Shapes, double Volume) DoChildrenIntersect(bool includeParent = false, double tolerance = 1e-5)
+    public (bool Intersect, (ModelShape? A, ModelShape? B) Shapes, double Volume) FindIntersectingChildren(bool includeParent = false, double tolerance = 1e-5)
     {
         var parts = Parts();
         var children = parts.Select(p => p.Part).ToList();

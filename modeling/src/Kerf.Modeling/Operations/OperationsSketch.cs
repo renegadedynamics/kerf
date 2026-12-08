@@ -1,3 +1,5 @@
+using Kerf.Construction;
+
 namespace Kerf.Modeling;
 
 public static partial class Operations
@@ -12,17 +14,17 @@ public static partial class Operations
     /// isn't valid, or <see cref="ModelingDiagnostics.TextFailed"/>; a font replaced by Liberation Sans is a success with the
     /// warning <c>font.substituted</c>. The parameters are <see cref="Text"/>'s.
     /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="txt"/> or <paramref name="font"/> is null.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="font"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="singleLineWidth"/> isn't positive, or an alignment is for the
     /// other direction.</exception>
     /// <exception cref="FileNotFoundException"><paramref name="fontPath"/> doesn't exist.</exception>
-    public static Result<Text> MakeText(string txt, double fontSize, string font = "Arial", string? fontPath = null,
+    public static Result<Text> MakeText(string text, double fontSize, string font = "Arial", string? fontPath = null,
         Kerf.Fonts.FontStyle fontStyle = Kerf.Fonts.FontStyle.Regular, (Kerf.Fonts.TextAlign Horizontal, Kerf.Fonts.TextAlign Vertical)? textAlign = null,
         Alignment? align = null, IShape1D? path = null, double positionOnPath = 0.0, double? singleLineWidth = null, double rotation = 0.0)
     {
-        ArgumentNullException.ThrowIfNull(txt);
+        ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(font);
-        return Failures.TryWarned(null, () => new Text(txt, fontSize, font, fontPath, fontStyle, textAlign, align, path, positionOnPath,
+        return Failures.TryWarned(null, () => new Text(text, fontSize, font, fontPath, fontStyle, textAlign, align, path, positionOnPath,
                                                          singleLineWidth, rotation));
     }
 
@@ -171,7 +173,7 @@ public static partial class Operations
         if (neighbour.DistanceTo(end) > Constants.Tolerance)
             return false;
         var along = neighbour.TangentAt(end);
-        double angle = arc.TangentAt(end).Crossed(along).Magnitude;
+        double angle = arc.TangentAt(end).Cross(along).Magnitude;
         if (angle > 2 * Constants.Tolerance / arc.Radius!.Value + 1e-12)
             return false;
         bool atStart = arc.PositionAt(0).DistanceTo(end) <= arc.PositionAt(1).DistanceTo(end);
@@ -189,7 +191,7 @@ public static partial class Operations
     private static string ShortPiece(FullRoundCircle.Found circle)
     {
         var shortest = circle.Kept.Where(k => k.Trimmed is not null)
-            .Select(k => (k.Trimmed!.Value.Length, Span: Math.Abs(k.Trimmed!.Value.ParamAt(1) - k.Trimmed!.Value.ParamAt(0))))
+            .Select(k => (k.Trimmed!.Value.Length, Span: Math.Abs(k.Trimmed!.Value.ParameterAt(1) - k.Trimmed!.Value.ParameterAt(0))))
             .Where(k => k.Span < 1e-7).OrderBy(k => k.Span).ToList();
         return shortest.Count == 0 ? "" : string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $": the piece of a neighbour left beyond the round, {shortest[0].Length:G3} long (spanning {shortest[0].Span:G3} of its curve's parameter), is too short for the kernel to keep in a face");
@@ -545,7 +547,7 @@ public static partial class Operations
     // Whether a hull is straight lines whose corners all lie on one line, within the tolerance or a billionth of its size
     private static bool AlongOneLine(Wire hull)
     {
-        if (hull.Edges().Any(e => e.GeomType != GeomType.Line))
+        if (hull.Edges().Any(e => e.GeomType != GeometryKind.Line))
             return false;
         var points = hull.Vertices().Select(v => v.Point).ToList();
         var a = points[0];
@@ -588,7 +590,7 @@ public static partial class Operations
         foreach (var toTrace in traceWires)
         {
             var tracePen = toTrace.PerpendicularLine(lineWidth, 0);
-            newFaces.AddRange(Shell.Sweep(tracePen, toTrace, Transition.Right).Faces());
+            newFaces.AddRange(Shell.Sweep(tracePen, toTrace, TransitionMode.RightCorner).Faces());
         }
 
         var combinedFaces = newFaces.Count > 1 ? newFaces[0].Fuse(newFaces.Skip(1)) : newFaces[0];

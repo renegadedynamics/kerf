@@ -72,7 +72,7 @@ internal class ValidationProps : ConstructTool
         }
 
         // for Compounds, search for SDR
-        else if (shape.Type == ShapeType.Compound)
+        else if (shape.Type == ShapeKind.Compound)
         {
             ProductDefinition prodDef = null;
             if (FinderProcess().FindTypedTransient(mapper, typeof(ProductDefinition), ref prodDef))

@@ -19,8 +19,8 @@ internal readonly struct BezierSurfaceHasher(double theCompTolerance, double the
         [
             HashUtils.Hash(surface.UDegree),
             HashUtils.Hash(surface.VDegree),
-            HashUtils.Hash(surface.UPoleCount),
-            HashUtils.Hash(surface.VPoleCount),
+            HashUtils.Hash(surface.UControlPointCount),
+            HashUtils.Hash(surface.VControlPointCount),
             HashUtils.Hash((surface.IsURational ? 1 : 0) | ((surface.IsVRational ? 1 : 0) << 1))
         ];
         return HashUtils.HashBytes(hashes);
@@ -45,9 +45,9 @@ internal readonly struct BezierSurfaceHasher(double theCompTolerance, double the
         var pointHasher = new PointHasher(CompTolerance, HashTolerance);
 
         // Compare poles
-        for (int i = 1; i <= surface1.UPoleCount; ++i)
+        for (int i = 1; i <= surface1.UControlPointCount; ++i)
         {
-            for (int j = 1; j <= surface1.VPoleCount; ++j)
+            for (int j = 1; j <= surface1.VControlPointCount; ++j)
             {
                 if (!pointHasher.IsEqual(surface1.Pole(i, j), surface2.Pole(i, j)))
                 {
@@ -59,9 +59,9 @@ internal readonly struct BezierSurfaceHasher(double theCompTolerance, double the
         // Compare weights if rational
         if (surface1.IsURational || surface1.IsVRational)
         {
-            for (int i = 1; i <= surface1.UPoleCount; ++i)
+            for (int i = 1; i <= surface1.UControlPointCount; ++i)
             {
-                for (int j = 1; j <= surface1.VPoleCount; ++j)
+                for (int j = 1; j <= surface1.VControlPointCount; ++j)
                 {
                     if (Math.Abs(surface1.Weight(i, j) - surface2.Weight(i, j)) > CompTolerance)
                     {

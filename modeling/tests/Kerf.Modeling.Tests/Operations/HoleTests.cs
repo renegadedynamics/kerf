@@ -27,7 +27,7 @@ public class HoleTests
     private static readonly Part Plate = new Box(40, 30, 10);
 
     private static Location At(double x, double y, double z, double zx = 0, double zy = 0, double zz = 1) =>
-        new(new Plane(new Point3D(x, y, z), zDir: new Vector3D(zx, zy, zz)));
+        new(new Plane(new Point3D(x, y, z), zDirection: new Vector3D(zx, zy, zz)));
 
     private static readonly Location Top = At(0, 0, 5);
 
@@ -52,7 +52,7 @@ public class HoleTests
     }
 
     // The volume of what a part has inside a box: to show a neighbour of a hole untouched
-    private static double Within(Part part, Part box) => part.Common(box.Shape).Value.Volume;
+    private static double Within(Part part, Part box) => part.Intersect(box.Shape).Value.Volume;
 
     // ---- Through: the volume removed is the cylinder's, exactly ----
 
@@ -77,8 +77,8 @@ public class HoleTests
     {
         // A base 40 x 30 x 10 (z 0 to 10) and a block 20 x 30 x 10 on its right half (z 10 to 20): 18000. From the lower
         // step's top at x = -10: through 10, 40 pi. From the block's top at x = 10: through 20, 80 pi
-        var stepped = new Box(40, 30, 10, align: new(Align.Center, Align.Center, Align.Min))
-                      + new Pos(10, 0, 15) * new Box(20, 30, 10);
+        var stepped = new Box(40, 30, 10, align: new(Align.Center, Align.Center, Align.Minimum))
+                      + new Translation(10, 0, 15) * new Box(20, 30, 10);
         Near(18000, stepped.Volume);
         Cut(CutHole(stepped, [At(-10, 0, 10)], 2), 18000 - 40 * Math.PI);
         Cut(CutHole(stepped, [At(10, 0, 20)], 2), 18000 - 80 * Math.PI);
@@ -90,7 +90,7 @@ public class HoleTests
     {
         // A block 40 x 30 x 30 (z 0 to 30) with a closed void 20 x 20 x 10 inside (z 10 to 20): 36000 - 4000 = 32000.
         // Through from the top: 10 of material, 10 of air, 10 of material, so 20 of hole: 80 pi. Blind to 5: 20 pi
-        var block = new Box(40, 30, 30, align: new(Align.Center, Align.Center, Align.Min)) - new Pos(0, 0, 15) * new Box(20, 20, 10);
+        var block = new Box(40, 30, 30, align: new(Align.Center, Align.Center, Align.Minimum)) - new Translation(0, 0, 15) * new Box(20, 20, 10);
         Near(32000, block.Volume);
         Cut(CutHole(block, [At(0, 0, 30)], 2), 32000 - 80 * Math.PI);
         Cut(CutHole(block, [At(0, 0, 30)], 2, depth: 5), 32000 - 20 * Math.PI);
@@ -98,8 +98,8 @@ public class HoleTests
 
     // A U channel: a base 40 x 30 x 5 (z 0 to 5) and two arms 5 thick and 15 tall at x = -20 to -15 and 15 to 20:
     // 6000 + 2 * 2250 = 10500. Its left arm's inner face is at x = -15, facing +x across a gap of 30
-    private static readonly Part Channel = new Box(40, 30, 5, align: new(Align.Center, Align.Center, Align.Min))
-                                           + new Pos(-17.5, 0, 12.5) * new Box(5, 30, 15) + new Pos(17.5, 0, 12.5) * new Box(5, 30, 15);
+    private static readonly Part Channel = new Box(40, 30, 5, align: new(Align.Center, Align.Center, Align.Minimum))
+                                           + new Translation(-17.5, 0, 12.5) * new Box(5, 30, 15) + new Translation(17.5, 0, 12.5) * new Box(5, 30, 15);
 
     private static readonly Location InnerFace = At(-15, 0, 12.5, zx: 1, zz: 0);
 
@@ -161,8 +161,8 @@ public class HoleTests
         foreach (var degrees in new[] { 60.0, 70.0 })
         {
             var location = Tilted(degrees, 0);
-            var cylinder = Solid.MakeCylinder(2, 100, new Plane(new Point3D(0, 0, 50), zDir: new Vector3D(0, 0, -1))).Moved(location);
-            var inside = Plate.Common(cylinder).Value.Volume;
+            var cylinder = Solid.MakeCylinder(2, 100, new Plane(new Point3D(0, 0, 50), zDirection: new Vector3D(0, 0, -1))).Moved(location);
+            var inside = Plate.Intersect(cylinder).Value.Volume;
             Assert.True(inside < 40 * Math.PI / Math.Cos(degrees * Math.PI / 180));
             Cut(CutHole(Plate, [location], 2), 12000 - inside, 1e-6);
         }
@@ -211,8 +211,8 @@ public class HoleTests
         // A base 40 x 30 x 5 (z 0 to 5) with two arms 10 thick and 20 tall either side of a slot 2 wide (x -11 to -1 and 1
         // to 11, z 5 to 25): 6000 + 2 * 6000 = 18000. A hole of radius 3 from the left arm's inner face, x = -1, out
         // through it along -x: 9 pi * 10 = 90 pi. A clearance of the radius behind the start would cut 1 into the far arm
-        var arm = new Pos(6, 0, 15) * new Box(10, 30, 20);
-        var slot = new Box(40, 30, 5, align: new(Align.Center, Align.Center, Align.Min)) + new Pos(-6, 0, 15) * new Box(10, 30, 20) + arm;
+        var arm = new Translation(6, 0, 15) * new Box(10, 30, 20);
+        var slot = new Box(40, 30, 5, align: new(Align.Center, Align.Center, Align.Minimum)) + new Translation(-6, 0, 15) * new Box(10, 30, 20) + arm;
         Near(18000, slot.Volume);
         var holed = Cut(CutHole(slot, [At(-1, 0, 15, zx: 1, zz: 0)], 3), 18000 - 90 * Math.PI);
         Near(6000, Within(holed, arm));
@@ -221,7 +221,7 @@ public class HoleTests
     // A plate with a boss 10 x 10 x 10 standing on its top beside the origin, its face towards the origin at x = `face`
     private static (Part Part, Part Boss) WithBoss(double face)
     {
-        var boss = new Pos(face + 5, 0, 10) * new Box(10, 10, 10);
+        var boss = new Translation(face + 5, 0, 10) * new Box(10, 10, 10);
         return (Plate + boss, boss);
     }
 
@@ -248,7 +248,7 @@ public class HoleTests
         // outer surfaces: the integral of 2 sqrt(1 - y^2) (sqrt(100 - y^2) - sqrt(25 - y^2)) over y from -1 to 1. Starting
         // on a concave face, it has to clear the sliver behind its start plane that a plane there would leave; the far
         // wall of the tube, behind it too, is left
-        var tube = new Cylinder(10, 20, align: new(Align.Center, Align.Center, Align.Min)) - new Cylinder(5, 20, align: new(Align.Center, Align.Center, Align.Min));
+        var tube = new Cylinder(10, 20, align: new(Align.Center, Align.Center, Align.Minimum)) - new Cylinder(5, 20, align: new(Align.Center, Align.Center, Align.Minimum));
         var removed = Integrate(y => 2 * Math.Sqrt(1 - y * y) * (Math.Sqrt(100 - y * y) - Math.Sqrt(25 - y * y)), -1, 1);
         Cut(CutHole(tube, [At(5, 0, 10, zx: -1, zz: 0)], 1), 1500 * Math.PI - removed, 1e-6);
     }
@@ -259,7 +259,7 @@ public class HoleTests
         // A cylinder of radius 10, 20 tall: 2000 pi. A hole of radius 1 from its side at (10, 0, 10), along -x through it:
         // over its cross-section the chord 2 sqrt(100 - y^2), so the integral of 2 sqrt(1 - y^2) 2 sqrt(100 - y^2). The
         // face curves away from the start plane, so nothing stands behind it
-        var rod = new Cylinder(10, 20, align: new(Align.Center, Align.Center, Align.Min));
+        var rod = new Cylinder(10, 20, align: new(Align.Center, Align.Center, Align.Minimum));
         var removed = Integrate(y => 4 * Math.Sqrt(1 - y * y) * Math.Sqrt(100 - y * y), -1, 1);
         Cut(CutHole(rod, [At(10, 0, 10, zx: 1, zz: 0)], 1), 2000 * Math.PI - removed, 1e-6);
     }
@@ -324,7 +324,7 @@ public class HoleTests
     {
         // A tube of radii 10 and 5, 20 tall (z 0 to 20): 1500 pi. Bored to radius 7 from its end, 5 deep: (49 - 25) pi * 5
         // = 120 pi; through: 480 pi. The start, on the axis, is in the bore's air
-        var tube = new Cylinder(10, 20, align: new(Align.Center, Align.Center, Align.Min)) - new Cylinder(5, 20, align: new(Align.Center, Align.Center, Align.Min));
+        var tube = new Cylinder(10, 20, align: new(Align.Center, Align.Center, Align.Minimum)) - new Cylinder(5, 20, align: new(Align.Center, Align.Center, Align.Minimum));
         Cut(CutHole(tube, [At(0, 0, 20)], 7, depth: 5), 1500 * Math.PI - 120 * Math.PI);
         Cut(CutHole(tube, [At(0, 0, 20)], 7), 1500 * Math.PI - 480 * Math.PI);
     }
@@ -336,7 +336,7 @@ public class HoleTests
         // tolerance would take for nothing
         var huge = new Box(10000, 10000, 10);
         var holed = CutHole(huge, [Top], 0.01).Value;
-        Assert.Contains(holed.Faces(), f => f.GeomType == GeomType.Cylinder);
+        Assert.Contains(holed.Faces(), f => f.GeomType == GeometryKind.Cylinder);
         Near(1e9 - 1e-3 * Math.PI, holed.Volume, 1e-12);
     }
 
@@ -345,7 +345,7 @@ public class HoleTests
     [InlineData(-3e7)]
     public void A_through_hole_far_from_the_origin_goes_through(double offset)
     {
-        var far = new Pos(offset, offset, offset) * Plate;
+        var far = new Translation(offset, offset, offset) * Plate;
         Cut(CutHole(far, [At(offset, offset, offset + 5)], 2), 12000 - 40 * Math.PI, 1e-6);
     }
 
@@ -371,7 +371,7 @@ public class HoleTests
             if (face.AsShape().Orientation == Kerf.Topology.Orientation.Reversed)
                 reversed++;
             var at = face.LocationAt(face.Center());
-            var z = new Plane(at).ZDir;
+            var z = new Plane(at).ZDirection;
             var across = Math.Abs(z.X) * 40 + Math.Abs(z.Y) * 30 + Math.Abs(z.Z) * 10;
             Cut(CutHole(Plate, [at], 2), 12000 - 4 * Math.PI * across);
         }
@@ -409,8 +409,8 @@ public class HoleTests
         // hole removes what the base has inside the slanted cylinder, 40 pi / cos 30 (it leaves through the bottom at
         // x - 5.8), the wedge under the lower level included, which from x = -1 runs on under the block. The block, 6000, is
         // untouched from both (from x = -1 it lost 116.8)
-        var block = new Pos(10, 0, 15) * new Box(20, 30, 10);
-        var stepped = new Box(40, 30, 10, align: new(Align.Center, Align.Center, Align.Min)) + block;
+        var block = new Translation(10, 0, 15) * new Box(20, 30, 10);
+        var stepped = new Box(40, 30, 10, align: new(Align.Center, Align.Center, Align.Minimum)) + block;
         var holed = Cut(CutHole(stepped, [At(x, 0, 10, zx: 0.5, zz: Cos30)], 2), 18000 - 40 * Math.PI / Cos30);
         Near(6000, Within(holed, block));
     }
@@ -477,7 +477,7 @@ public class HoleTests
         // to 1.5 from there, in the hole's mouth: the bore's surface passes through the start, so the bore is the face it
         // starts on. What the tube has inside the radius 1.5: over its cross-section, between the bore and the outside,
         // the integral of 2 sqrt(1.5^2 - y^2) (sqrt(100 - y^2) - sqrt(25 - y^2)), with y = 1.5 s
-        var tube = new Cylinder(10, 20, align: new(Align.Center, Align.Center, Align.Min)) - new Cylinder(5, 20, align: new(Align.Center, Align.Center, Align.Min));
+        var tube = new Cylinder(10, 20, align: new(Align.Center, Align.Center, Align.Minimum)) - new Cylinder(5, 20, align: new(Align.Center, Align.Center, Align.Minimum));
         var start = At(5, 0, 10, zx: -1, zz: 0);
         double Removed(double r) => Integrate(s => r * r * 2 * Math.Sqrt(1 - s * s) * (Math.Sqrt(100 - r * r * s * s) - Math.Sqrt(25 - r * r * s * s)), -1, 1);
         var holed = Cut(CutHole(tube, [start], 1), 1500 * Math.PI - Removed(1), 1e-6);
@@ -494,7 +494,7 @@ public class HoleTests
         // Level with the top but over a pocket 10 x 10 x 3 wider than the outline, as a hole placed from the stock's top
         // before the pocket was cut: the top's plane passes through the start, but the top is beyond the outline, 3 above
         // the floor. Started on the floor, it goes through the 7 left: 12000 - 300 - 28 pi
-        var pocketed = Plate - new Pos(0, 0, 3.5) * new Box(10, 10, 3);
+        var pocketed = Plate - new Translation(0, 0, 3.5) * new Box(10, 10, 3);
         Fails(CutHole(pocketed, [Top], 2), "starts in the air, 3 from the part, on no face of it");
         Cut(CutHole(pocketed, [At(0, 0, 2)], 2), 12000 - 300 - 28 * Math.PI);
     }
@@ -577,7 +577,7 @@ public class HoleTests
     // What the part has inside the cylinder of `radius` along the location's Z, 100 either side of it: a Boolean of its
     // own, for a hole that is to remove all of the part inside its outline, behind its start plane as well as ahead
     private static double Inside(Part part, Location at, double radius) =>
-        part.Common(Solid.MakeCylinder(radius, 200, new Plane(new Point3D(0, 0, 100), zDir: new Vector3D(0, 0, -1))).Moved(at)).Value.Volume;
+        part.Intersect(Solid.MakeCylinder(radius, 200, new Plane(new Point3D(0, 0, 100), zDirection: new Vector3D(0, 0, -1))).Moved(at)).Value.Volume;
 
     // The plate with its top edge at x = 20 filleted to radius 2: the fillet's axis is y at (18, 3), and it meets the top
     // on the line x = 18 and the side on z = 3
@@ -639,7 +639,7 @@ public class HoleTests
         // The same hole on the fillet with a boss 4 x 10 x 10 standing on the top at x 13 to 17, behind the start plane inside
         // the outline: the mouth runs off the fillet onto the top, and what lies between the plane and them can't be built
         // from the fillet's surface, which would leave the top's material standing in the mouth
-        var part = TopFilleted() + new Pos(15, 0, 10) * new Box(4, 10, 10);
+        var part = TopFilleted() + new Translation(15, 0, 10) * new Box(4, 10, 10);
         Fails(CutHole(part, [OnTheFillet(30)], 3), "starts on a cylindrical face of radius 2 (a fillet, say), and behind its start plane the hole's " +
                                                     "mouth (radius 3) runs off that face: it runs smoothly on into the faces beside it");
         // A boss standing on a rod, inside a tilted hole's mouth: the boss's side rises beyond the rod's surface there, and
@@ -650,7 +650,7 @@ public class HoleTests
         // + 50 asin(y / 10). Square to the rod the hole is cut, the boss untouched: the rod's chord 2 sqrt(100 - y^2) over the
         // disc, by Cavalieri
         double F(double y) => y * Math.Sqrt(100 - y * y) / 2 + 50 * Math.Asin(y / 10);
-        var boss = new Pos(12, 6, 0) * new Box(8, 6, 10);
+        var boss = new Translation(12, 6, 0) * new Box(8, 6, 10);
         var rod = new Cylinder(10, 40) + boss;
         var volume = 4000 * Math.PI + 480 - 10 * (F(6) - F(3) - 24);
         Near(volume, rod.Volume);
@@ -671,7 +671,7 @@ public class HoleTests
                                  Edge.MakeLine(P(15, 40), P(15, 10)), Edge.MakeLine(P(15, 10), P(-15, 10)),
                                  Edge.MakeSpline([P(-15, 10), P(-13, 25), P(-15, 40)]),
                                  Edge.MakeLine(P(-15, 40), P(-20, 40)), Edge.MakeLine(P(-20, 40), P(-20, 0))]);
-        return (new Part(Solid.Extrude(Face.Make(profile), new Vector3D(0, 0, 30))), new Pos(17.5, 25, 15) * new Box(5, 30, 30));
+        return (new Part(Solid.Extrude(Face.Make(profile), new Vector3D(0, 0, 30))), new Translation(17.5, 25, 15) * new Box(5, 30, 30));
     }
 
     [Fact]
@@ -684,7 +684,7 @@ public class HoleTests
         var (bracket, farArm) = SplineBracket();
         Assert.Contains(bracket.Faces(), f => f.ToSurface().Kind is not (SurfaceKind.Plane or SurfaceKind.Cylinder));
         var at = At(-13, 25, 15, zx: 1, zz: 0);
-        var ahead = bracket.Common(Solid.MakeCylinder(2, 50, new Plane(new Point3D(-13, 25, 15), zDir: new Vector3D(-1, 0, 0)))).Value.Volume;
+        var ahead = bracket.Intersect(Solid.MakeCylinder(2, 50, new Plane(new Point3D(-13, 25, 15), zDirection: new Vector3D(-1, 0, 0)))).Value.Volume;
         Assert.True(ahead > 4 * Math.PI * 5);
         Near(4500, Within(Cut(CutHole(bracket, [at], 2), bracket.Volume - ahead), farArm));
         // Tilted 30 degrees towards +y, the face rises behind the start plane on one side of the start: that piece of the
@@ -721,7 +721,7 @@ public class HoleTests
         // wedge between the start plane and the bottom is cut, as on the top, and the boss, behind the plane inside the
         // outline, is left. 13000 - 40 pi / cos 30 = 12854.896, the boss's 1000 untouched
         Assert.Equal(Kerf.Topology.Orientation.Reversed, Plate.Faces().Single(f => Math.Abs(f.Center().Z + 5) < 1e-9).AsShape().Orientation);
-        var boss = new Pos(7, 0, -10) * new Box(10, 10, 10);
+        var boss = new Translation(7, 0, -10) * new Box(10, 10, 10);
         var holed = Cut(CutHole(Plate + boss, [At(0, 0, -5, zx: 0.5, zz: -Cos30)], 2), 13000 - 40 * Math.PI / Cos30);
         Near(12854.896, holed.Volume);
         Near(1000, Within(holed, boss));
@@ -737,12 +737,12 @@ public class HoleTests
         // removes what the near wall (x > 0) has inside its cylinder, both behind the start plane, between it and the bore,
         // and ahead; the far wall, across the bore at x < 0, is left. Against a Boolean of its own: the tube, the cylinder
         // 100 either side of the start, and the half x > 0
-        var tube = new Cylinder(10, 20, align: new(Align.Center, Align.Center, Align.Min)) - new Cylinder(5, 20, align: new(Align.Center, Align.Center, Align.Min));
+        var tube = new Cylinder(10, 20, align: new(Align.Center, Align.Center, Align.Minimum)) - new Cylinder(5, 20, align: new(Align.Center, Align.Center, Align.Minimum));
         var tilt = 20 * Math.PI / 180;
         var at = At(5, 0, 10, zx: -Math.Cos(tilt), zy: across * Math.Sin(tilt), zz: along * Math.Sin(tilt));
-        var near = new Pos(50, 0, 10) * new Box(100, 100, 100);
-        var removed = tube.Common(Solid.MakeCylinder(1, 200, new Plane(new Point3D(0, 0, 100), zDir: new Vector3D(0, 0, -1))).Moved(at)).Value
-                          .Common(near.Shape).Value.Volume;
+        var near = new Translation(50, 0, 10) * new Box(100, 100, 100);
+        var removed = tube.Intersect(Solid.MakeCylinder(1, 200, new Plane(new Point3D(0, 0, 100), zDirection: new Vector3D(0, 0, -1))).Moved(at)).Value
+                          .Intersect(near.Shape).Value.Volume;
         Assert.True(removed > 5 * Math.PI);
         Cut(CutHole(tube, [at], 1), 1500 * Math.PI - removed);
     }
@@ -821,8 +821,8 @@ public class HoleTests
         // plate are new, two through (top and bottom) and one blind, as a hole cut by hand with the object records
         var through = CutHole(Plate, [Top], 2).Value;
         Assert.NotNull(through.History);
-        Assert.Contains(through.Faces(Select.Last).Value, f => f.GeomType == GeomType.Cylinder);
-        Assert.Equal(2, through.Edges(Select.New).Value.Where(GeomType.Circle).Count);
+        Assert.Contains(through.Faces(Select.Last).Value, f => f.GeomType == GeometryKind.Cylinder);
+        Assert.Equal(2, through.Edges(Select.New).Value.Where(GeometryKind.Circle).Count);
         var blind = CutHole(Plate, [Top], 2, depth: 4).Value;
         var byHand = Plate.Subtract(Top * new Hole(2, 4)).Value;
         Assert.Equal(byHand.Faces(Select.Last).Value.Count, blind.Faces(Select.Last).Value.Count);
@@ -838,24 +838,24 @@ public class HoleTests
         var boredByHand = Plate.Subtract(Top * new CounterBoreHole(2, 4, 3, 10)).Value;
         Assert.Equal(3, bored.Faces(Select.Last).Value.Count);
         Assert.Equal(boredByHand.Faces(Select.Last).Value.Count, bored.Faces(Select.Last).Value.Count);
-        Assert.Equal([2.0, 4.0], bored.Edges(Select.New).Value.Where(GeomType.Circle).Select(e => e.Radius).Order());
+        Assert.Equal([2.0, 4.0], bored.Edges(Select.New).Value.Where(GeometryKind.Circle).Select(e => e.Radius).Order());
         // Countersunk through at 90 degrees: the cone and the hole's wall, Last; the rim at the bottom, radius 2, new. The
         // rim at the top, radius 4, is the cone's own edge, where it is widest, so it is the tool's
         var sunk = CutCounterSinkHole(Plate, [Top], 2, 4, 90).Value;
         Assert.Equal(2, sunk.Faces(Select.Last).Value.Count);
-        Assert.Contains(sunk.Faces(Select.Last).Value, f => f.GeomType == GeomType.Cone);
-        Assert.Equal([2.0], sunk.Edges(Select.New).Value.Where(GeomType.Circle).Select(e => e.Radius));
+        Assert.Contains(sunk.Faces(Select.Last).Value, f => f.GeomType == GeometryKind.Cone);
+        Assert.Equal([2.0], sunk.Edges(Select.New).Value.Where(GeometryKind.Circle).Select(e => e.Radius));
         // From the channel's inner face, with the far arm behind the start inside the outline, the hole starts at its start
         // plane: its rim there is the tool's (Last), and only the rim on the outer face is new
         var arm = CutHole(Channel, [InnerFace], 2).Value;
-        Assert.Single(arm.Edges(Select.New).Value.Where(GeomType.Circle));
+        Assert.Single(arm.Edges(Select.New).Value.Where(GeometryKind.Circle));
         // Three holes at once: their walls Last, as for three cut by hand at once, and their six rims, top and bottom, new
         Location[] three = [At(-10, 0, 5), Top, At(10, 0, 5)];
         var holes = CutHole(Plate, three, 2).Value;
         var holesByHand = Plate.Subtract(three.Select(l => (l * new Hole(2, 10)).Shape)).Value;
         Assert.Equal(holesByHand.Faces(Select.Last).Value.Count, holes.Faces(Select.Last).Value.Count);
-        Assert.All(holes.Faces(Select.Last).Value, f => Assert.Equal(GeomType.Cylinder, f.GeomType));
-        Assert.Equal(6, holes.Edges(Select.New).Value.Where(GeomType.Circle).Count);
+        Assert.All(holes.Faces(Select.Last).Value, f => Assert.Equal(GeometryKind.Cylinder, f.GeomType));
+        Assert.Equal(6, holes.Edges(Select.New).Value.Where(GeometryKind.Circle).Count);
     }
 
     // ---- What can't be cut as asked: a coded failure, never a throw or the part unchanged ----
@@ -937,7 +937,7 @@ public class HoleTests
     {
         // The plate and a pin of radius 1 and length 5 standing clear above it (z 6 to 11): 12000 + 5 pi. A hole of radius 2
         // from the pin's top through both takes the pin away whole: 5 pi + 40 pi, with a warning
-        var pin = new Pos(0, 0, 8.5) * new Cylinder(1, 5);
+        var pin = new Translation(0, 0, 8.5) * new Cylinder(1, 5);
         var pinned = Plate + pin;
         Assert.Equal(2, pinned.Solids().Count);
         var through = CutHole(pinned, [At(0, 0, 11)], 2);

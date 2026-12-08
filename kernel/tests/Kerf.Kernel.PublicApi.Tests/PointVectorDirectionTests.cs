@@ -26,11 +26,11 @@ public class PointVectorDirectionTests
         var a = new Point3D(0, 0, 0);
         var b = new Point3D(3, 4, 0);
         Assert.Equal(5, a.DistanceTo(b));
-        Assert.Equal(25, a.SquareDistanceTo(b));
+        Assert.Equal(25, a.DistanceSquaredTo(b));
         Assert.Equal(Point3D.Origin, a);
         Assert.True(a == new Point3D(0, 0, 0));
         Assert.False(a == new Point3D(1e-9, 0, 0));
-        Assert.True(a.IsEqual(new Point3D(1e-9, 0, 0), Tolerances.Confusion));
+        Assert.True(a.IsEqual(new Point3D(1e-9, 0, 0), Tolerances.Linear));
     }
 
     [Fact]
@@ -43,7 +43,7 @@ public class PointVectorDirectionTests
         Assert.Equal(b, a + ab);
         Assert.Equal(a, b - ab);
         Assert.Equal(5, ab.Magnitude);
-        Assert.Equal(25, ab.SquareMagnitude);
+        Assert.Equal(25, ab.MagnitudeSquared);
     }
 
     [Fact]

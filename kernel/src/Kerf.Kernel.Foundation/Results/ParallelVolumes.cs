@@ -32,9 +32,9 @@ public static class ParallelVolumes
     /// <summary>Whether volumes integrate their faces on several threads here: false outside every scope.</summary>
     public static bool Current => AmbientScope<bool>.Live(Innermost.Value)?.Value ?? false;
 
-    /// <summary>Makes volumes integrate their faces on several threads, or with <paramref name="on"/> false on one, until the
+    /// <summary>Makes volumes integrate their faces on several threads, or with <paramref name="enabled"/> false on one, until the
     /// result is disposed.</summary>
-    public static Scope Use(bool on = true) => new(AmbientScope<bool>.Open(Innermost, on));
+    public static Scope Use(bool enabled = true) => new(AmbientScope<bool>.Open(Innermost, enabled));
 
     /// <summary>What <see cref="Use"/> returns: disposing it ends the scope, and the setting that was in force outside it is again.</summary>
     public readonly struct Scope : IDisposable

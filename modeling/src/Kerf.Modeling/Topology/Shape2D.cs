@@ -107,7 +107,7 @@ public static partial class Shape2DExtensions
             }
 
             var constructor = Failures.Get(FeatureOperations.SplitAlong(self.AsShape(), perimeterEdges), () => "split");
-            List<Shape> Sides(IEnumerable<Face> list) => [.. list.Where(s => !s.IsNull).Select(s => (s))];
+            List<Shape> Sides(IEnumerable<Face> list) => [.. list.Where(s => !s.IsDefault).Select(s => (s))];
             Shape left, right;
             left = ProcessSides(Sides(constructor.Left));
             right = ProcessSides(Sides(constructor.Right));
@@ -224,7 +224,7 @@ public static partial class Shape2DExtensions
                 var otherVertices = other.Vertices();
                 foreach (var solution in extrema.Solutions)
                 {
-                    var (p1, p2) = (solution.OnA, solution.OnB);
+                    var (p1, p2) = (solution.PointOnA, solution.PointOnB);
                     if (p1.DistanceTo(p2) > tolerance)
                         continue;
                     var vertex = Vertex.Make(p1.X, p1.Y, p1.Z);
@@ -262,12 +262,12 @@ public static partial class Shape2DExtensions
             var options = new OffsetOptions
             {
                 Tolerance = Constants.Tolerance,
-                Intersection = true,
+                IntersectAllFaces = true,
                 Join = JoinKind.Intersection,
                 RemoveInternalEdges = true,
             };
             var offsetResult = self.AsShape().Offset(amount, options);
-            if (!offsetResult.TryGetValue(out var built) || built.Shape.IsNull)
+            if (!offsetResult.TryGetValue(out var built) || built.Shape.IsDefault)
                 throw Failures.Expected(ModelingDiagnostics.OffsetFailed, $"The offset of the {typeof(TSelf).Name} by {Formatting.Number(amount)} failed.",
                                         offsetResult);
             var offset = built.Shape;
@@ -316,7 +316,7 @@ public static class Shape2DOperators
         {
             if (shape.IsEmpty)
                 throw new InvalidOperationException("Invalid Shape");
-            return shape.AsShape().Complemented().As<T>();
+            return shape.AsShape().WithComplementedOrientation().As<T>();
         }
     }
 }

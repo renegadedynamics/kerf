@@ -162,13 +162,13 @@ internal sealed class HyperboloidSurface : ElementarySurface
     public override bool IsVPeriodic => false;
 
     /// <summary>Not supported: throws <see cref="MethodNotImplementedException"/>.</summary>
-    public override Curve3D UIso(double u)
+    public override Curve3D UIsoCurve(double u)
     {
         throw new MethodNotImplementedException("GeomEval_HyperboloidSurface::UIso");
     }
 
     /// <summary>Not supported: throws <see cref="MethodNotImplementedException"/>.</summary>
-    public override Curve3D VIso(double v)
+    public override Curve3D VIsoCurve(double v)
     {
         throw new MethodNotImplementedException("GeomEval_HyperboloidSurface::VIso");
     }
@@ -180,10 +180,10 @@ internal sealed class HyperboloidSurface : ElementarySurface
         double cosH = Math.Cosh(v);
         double sinH = Math.Sinh(v);
 
-        Xyz o = _pos.Location.XYZ();
+        Xyz o = _pos.Origin.XYZ();
         Xyz xd = _pos.XDirection.XYZ();
         Xyz yd = _pos.YDirection.XYZ();
-        Xyz zd = _pos.Direction.XYZ();
+        Xyz zd = _pos.ZDirection.XYZ();
 
         Xyz p;
         if (_mode == SheetMode.OneSheet)
@@ -206,10 +206,10 @@ internal sealed class HyperboloidSurface : ElementarySurface
         double cosH = Math.Cosh(v);
         double sinH = Math.Sinh(v);
 
-        Xyz o = _pos.Location.XYZ();
+        Xyz o = _pos.Origin.XYZ();
         Xyz xd = _pos.XDirection.XYZ();
         Xyz yd = _pos.YDirection.XYZ();
-        Xyz zd = _pos.Direction.XYZ();
+        Xyz zd = _pos.ZDirection.XYZ();
 
         ResD1 result;
         if (_mode == SheetMode.OneSheet)
@@ -242,10 +242,10 @@ internal sealed class HyperboloidSurface : ElementarySurface
         double cosH = Math.Cosh(v);
         double sinH = Math.Sinh(v);
 
-        Xyz o = _pos.Location.XYZ();
+        Xyz o = _pos.Origin.XYZ();
         Xyz xd = _pos.XDirection.XYZ();
         Xyz yd = _pos.YDirection.XYZ();
-        Xyz zd = _pos.Direction.XYZ();
+        Xyz zd = _pos.ZDirection.XYZ();
 
         ResD2 result;
         if (_mode == SheetMode.OneSheet)
@@ -288,10 +288,10 @@ internal sealed class HyperboloidSurface : ElementarySurface
         double cosH = Math.Cosh(v);
         double sinH = Math.Sinh(v);
 
-        Xyz o = _pos.Location.XYZ();
+        Xyz o = _pos.Origin.XYZ();
         Xyz xd = _pos.XDirection.XYZ();
         Xyz yd = _pos.YDirection.XYZ();
-        Xyz zd = _pos.Direction.XYZ();
+        Xyz zd = _pos.ZDirection.XYZ();
 
         ResD3 result;
         if (_mode == SheetMode.OneSheet)
@@ -349,7 +349,7 @@ internal sealed class HyperboloidSurface : ElementarySurface
 
         Xyz xd = _pos.XDirection.XYZ();
         Xyz yd = _pos.YDirection.XYZ();
-        Xyz zd = _pos.Direction.XYZ();
+        Xyz zd = _pos.ZDirection.XYZ();
 
         // d^n/du^n[cos(u)] = cos(u + n*PI/2)
         // d^n/du^n[sin(u)] = sin(u + n*PI/2)
@@ -429,7 +429,7 @@ internal sealed class HyperboloidSurface : ElementarySurface
 
         // Local equation: aA1Loc*X'^2 + aA2Loc*Y'^2 + aA3Loc*Z'^2 + aDLoc = 0
         // where (X',Y',Z') = T * (X,Y,Z), T = SetTransformation(pos).
-        Transform3D trsf = new Transform3D().WithTransformation(_pos);
+        Transform3D trsf = new Transform3D().WithChangeOfCoordinates(_pos);
         double t11 = trsf.Value(1, 1);
         double t12 = trsf.Value(1, 2);
         double t13 = trsf.Value(1, 3);

@@ -5,4 +5,36 @@ namespace Kerf.Booleans;
 /// <summary>The codes of Booleans: <c>boolean.*</c>, one property per code (design-rules 1, N7).</summary>
 public static class BooleanDiagnostics
 {
+    /// <summary>A warning: the result is empty (a common of disjoint shapes): <c>boolean.empty-result</c>.</summary>
+    public static DiagnosticCode EmptyResult { get; } = new("boolean.empty-result");
+
+    /// <summary>The code of a failed Boolean whose report holds no error: <c>boolean.failed</c>.</summary>
+    public static DiagnosticCode Failed { get; } = new("boolean.failed");
+
+    /// <summary>A warning: the result wasn't simplified, as merging its faces would have moved its boundary; it is the result as
+    /// made, which the check judged (decision 2823): <c>boolean.not-simplified</c>.</summary>
+    public static DiagnosticCode NotSimplified { get; } = new("boolean.not-simplified");
+
+    /// <summary>A warning: the first attempt was proved wrong, and this result was made with a fuzzy value, which the message
+    /// names: <c>boolean.fuzzy-value</c>.</summary>
+    public static DiagnosticCode RetriedWithFuzzyTolerance { get; } = new("boolean.fuzzy-value");
+
+    /// <summary>A warning: the first attempt was proved wrong, and this result was made with its inputs the other way round: <c>boolean.other-way-round</c>.</summary>
+    public static DiagnosticCode RetriedWithInputsSwapped { get; } = new("boolean.other-way-round");
+
+    /// <summary>A warning: the first attempt was proved wrong, and this result was made with each crossing near a vertex given a
+    /// vertex of its own, where OCCT grows the one over them: <c>boolean.crossings-apart</c>.</summary>
+    public static DiagnosticCode RetriedWithSeparateCrossingVertices { get; } = new("boolean.crossings-apart");
+
+    /// <summary>A warning: this result was made with the inputs' spheres turned, their poles and seams away from where the inputs
+    /// cross, the same solids, as the first attempt was wrong or its tolerance grew over a pole (decision 2820). The result's
+    /// spherical faces have new seams and poles, so its edges and vertices on them differ from the inputs': an edge a caller
+    /// chose may come back split where a new seam crosses it, and the old seams and poles are gone (removed in the history):
+    /// <c>boolean.spheres-turned</c>.</summary>
+    public static DiagnosticCode RetriedWithSpheresTurned { get; } = new("boolean.spheres-turned");
+
+    /// <summary>A warning: the result's edges' tolerance grew far past its inputs' (decision 2955), so its faces meet, and its volume
+    /// and area are sure, only to within that tolerance; the message names both: <c>boolean.tolerance-grown</c>. Inputs nearly
+    /// coincident, as spheres 1e-3 apart (OCCT #1766), make such results.</summary>
+    public static DiagnosticCode ToleranceGrown { get; } = new("boolean.tolerance-grown");
 }

@@ -59,7 +59,7 @@ internal struct PConic
     public PConic(in Parabola2D p)
     {
         _axe = p.Axis;
-        _prm1 = p.Focal;
+        _prm1 = p.FocalLength;
         _prm2 = 0.0;
         _theEpsX = 0.00000001;
         _theAccuracy = 20;
@@ -68,7 +68,7 @@ internal struct PConic
 
     public PConic(in Line2D l)
     {
-        _axe = new Frame2D(l.Position);
+        _axe = new Frame2D(l.Axis);
         _prm1 = 0.0;
         _prm2 = 0.0;
         _theEpsX = 0.00000001;

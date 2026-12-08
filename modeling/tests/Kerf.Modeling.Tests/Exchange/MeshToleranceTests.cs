@@ -31,7 +31,7 @@ public class MeshToleranceTests
     }
 
     private static Result<ShapeMesh> Meshed(Shape shape, double tolerance) =>
-        shape.Mesh(new MeshOptions { LinearDeflection = tolerance, AngularDeflection = 15 * Math.PI / 180, Relative = false });
+        shape.Mesh(new MeshOptions { LinearDeflection = tolerance, AngularDeflection = 15 * Math.PI / 180, IsRelative = false });
 
     // The weights of the points measured on each triangle: its middle, between it and each corner, the sides' midpoints and
     // nearer each corner
@@ -46,8 +46,8 @@ public class MeshToleranceTests
         {
             if (face.Kind == SurfaceKind.Plane)
                 continue;
-            var nodes = face.GetNodes();
-            var triangles = face.GetTriangles();
+            var nodes = face.ToNodeArray();
+            var triangles = face.ToTriangleArray();
             for (int t = 0; t < triangles.Length; t += step)
             {
                 var (a, b, c) = (nodes[triangles[t].A], nodes[triangles[t].B], nodes[triangles[t].C]);
@@ -109,7 +109,7 @@ public class MeshToleranceTests
     // The review's cases, meshed at Swarf's angle of 0.1: two over their tolerance by a little, between the seven points the
     // first measure took, and a box's corner spheres it overstated (decision 2868)
     private static Result<ShapeMesh> Fine(Shape shape, double tolerance) =>
-        shape.Mesh(new MeshOptions { LinearDeflection = tolerance, AngularDeflection = 0.1, Relative = false });
+        shape.Mesh(new MeshOptions { LinearDeflection = tolerance, AngularDeflection = 0.1, IsRelative = false });
 
     [Theory]
     [InlineData("duct", 0.01)]
@@ -161,7 +161,7 @@ public class MeshToleranceTests
     private static Shape FilletedCylinder()
     {
         var cylinder = new Cylinder(10, 20);
-        return Fillet(cylinder, cylinder.Edges().Where(GeomType.Circle).GroupBy(Axis.Z).Last(), 1).Value.Shape;
+        return Fillet(cylinder, cylinder.Edges().Where(GeometryKind.Circle).GroupBy(Axis.Z).Last(), 1).Value.Shape;
     }
 
     [Theory]
@@ -262,8 +262,8 @@ public class MeshToleranceTests
         // of the four triangles' points from the face, a part in a hundred allowed for the spread
         Assert.Contains("is at least", warning.Message);
         double densest = 0;
-        var nodes = made.Value.Faces[0].GetNodes();
-        foreach (var triangle in made.Value.Faces[0].GetTriangles())
+        var nodes = made.Value.Faces[0].ToNodeArray();
+        foreach (var triangle in made.Value.Faces[0].ToTriangleArray())
         {
             var (a, b, c) = (nodes[triangle.A], nodes[triangle.B], nodes[triangle.C]);
             for (int i = 0; i <= 40; i++)

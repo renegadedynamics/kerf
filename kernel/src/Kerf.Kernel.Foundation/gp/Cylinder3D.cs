@@ -45,29 +45,29 @@ public readonly partial struct Cylinder3D : IEquatable<Cylinder3D>
         return new Cylinder3D(pos, _radius);
     }
 
-    /// <summary>A copy moved so that its origin is <paramref name="location"/>; its directions stay.</summary>
-    public readonly Cylinder3D WithLocation(in Point3D location)
+    /// <summary>A copy moved so that its origin is <paramref name="origin"/>; its directions stay.</summary>
+    public readonly Cylinder3D WithOrigin(in Point3D origin)
     {
         CoordinateSystem pos = _pos;
-        pos = pos.WithLocation(location);
+        pos = pos.WithOrigin(origin);
         return new Cylinder3D(pos, _radius);
     }
 
-    /// <summary>A copy positioned by <paramref name="position"/>, keeping its size.</summary>
-    public readonly Cylinder3D WithPosition(in CoordinateSystem position)
+    /// <summary>A copy positioned by <paramref name="coordinateSystem"/>, keeping its size.</summary>
+    public readonly Cylinder3D WithCoordinateSystem(in CoordinateSystem coordinateSystem)
     {
         CoordinateSystem pos = _pos;
-        pos = position;
+        pos = coordinateSystem;
         return new Cylinder3D(pos, _radius);
     }
 
     /// <summary>A copy with this radius.</summary>
-    /// <exception cref="ArgumentException"><paramref name="r"/> is negative.</exception>
-    public readonly Cylinder3D WithRadius(double r)
+    /// <exception cref="ArgumentException"><paramref name="radius"/> is negative.</exception>
+    public readonly Cylinder3D WithRadius(double radius)
     {
         double newRadius = _radius;
-        Refusal.ArgumentIf(!(r >= 0.0), FailureKind.ConstructionError, "gp_Cylinder::SetRadius() - radius should be positive number");
-        newRadius = r;
+        Refusal.ArgumentIf(!(radius >= 0.0), FailureKind.ConstructionError, "gp_Cylinder::SetRadius() - radius should be positive number");
+        newRadius = radius;
         return new Cylinder3D(_pos, newRadius);
     }
 
@@ -90,7 +90,7 @@ public readonly partial struct Cylinder3D : IEquatable<Cylinder3D>
     // Queries
 
     /// <summary>True when the coordinate system is right-handed.</summary>
-    public readonly bool IsDirect => _pos.IsDirect;
+    public readonly bool IsRightHanded => _pos.IsRightHanded;
 
     /// <summary>The symmetry axis.</summary>
     public readonly Axis3D Axis => _pos.Axis;
@@ -106,7 +106,7 @@ public readonly partial struct Cylinder3D : IEquatable<Cylinder3D>
     {
         // Dans le repere local du cylindre :
         // X**2 + Y**2 - radius = 0.0
-        Transform3D t = new Transform3D().WithTransformation(_pos);
+        Transform3D t = new Transform3D().WithChangeOfCoordinates(_pos);
         double t11 = t.Value(1, 1);
         double t12 = t.Value(1, 2);
         double t13 = t.Value(1, 3);
@@ -128,19 +128,19 @@ public readonly partial struct Cylinder3D : IEquatable<Cylinder3D>
     }
 
     /// <summary>The origin, a point on the axis.</summary>
-    public readonly Point3D Location => _pos.Location;
+    public readonly Point3D Origin => _pos.Origin;
 
     /// <summary>The coordinate system the surface is positioned by.</summary>
-    public readonly CoordinateSystem Position => _pos;
+    public readonly CoordinateSystem CoordinateSystem => _pos;
 
     /// <summary>The radius.</summary>
     public readonly double Radius => _radius;
 
     /// <summary>The axis through the origin along the X direction: where the angular parameter is 0.</summary>
-    public readonly Axis3D XAxis => new(_pos.Location, _pos.XDirection);
+    public readonly Axis3D XAxis => new(_pos.Origin, _pos.XDirection);
 
     /// <summary>The axis through the origin along the Y direction: where the angular parameter is PI/2.</summary>
-    public readonly Axis3D YAxis => new(_pos.Location, _pos.YDirection);
+    public readonly Axis3D YAxis => new(_pos.Origin, _pos.YDirection);
 
     /// <summary>The central symmetry through <paramref name="point"/>.</summary>
     public readonly Cylinder3D Mirrored(in Point3D point)

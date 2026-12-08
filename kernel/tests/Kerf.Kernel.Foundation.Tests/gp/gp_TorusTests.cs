@@ -44,7 +44,7 @@ public class gp_TorusTest
             double aVPar = 0.0;
             for (int aVind = 0; aVind <= aNbPtsMax; aVind++)
             {
-                Point3D aPt = TorusD0(aUPar, aVPar, aTorus.Position, aTorus.MajorRadius, aTorus.MinorRadius);
+                Point3D aPt = TorusD0(aUPar, aVPar, aTorus.CoordinateSystem, aTorus.MajorRadius, aTorus.MinorRadius);
                 double aX1 = aPt.X;
                 double aX2 = aX1 * aX1;
                 double aX3 = aX2 * aX1;
@@ -112,8 +112,8 @@ public class gp_TorusTest
     {
         Xyz XDir = Pos.XDirection.XYZ();
         Xyz YDir = Pos.YDirection.XYZ();
-        Xyz ZDir = Pos.Direction.XYZ();
-        Xyz PLoc = Pos.Location.XYZ();
+        Xyz ZDir = Pos.ZDirection.XYZ();
+        Xyz PLoc = Pos.Origin.XYZ();
         double R = MajorRadius + MinorRadius * Math.Cos(V);
         double A3 = MinorRadius * Math.Sin(V);
         double A1 = R * Math.Cos(U);

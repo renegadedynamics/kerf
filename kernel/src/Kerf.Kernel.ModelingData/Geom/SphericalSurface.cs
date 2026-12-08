@@ -34,7 +34,7 @@ public sealed class SphericalSurface : ElementarySurface
     public SphericalSurface(in Sphere3D sphere)
     {
         _radius = sphere.Radius;
-        _pos = sphere.Position;
+        _pos = sphere.CoordinateSystem;
     }
 
     /// <summary>A new surface with the same values, which can be changed independently of this one.</summary>
@@ -84,15 +84,15 @@ public sealed class SphericalSurface : ElementarySurface
     {
         CheckMutable();
         _radius = s.Radius;
-        _pos = s.Position;
+        _pos = s.CoordinateSystem;
     }
 
     /// <summary>A copy of radius R.</summary>
     /// <exception cref="ConstructionErrorException">R &lt; 0.</exception>
-    public SphericalSurface WithRadius(double r)
+    public SphericalSurface WithRadius(double radius)
     {
         SphericalSurface copy = (SphericalSurface)Copy();
-        copy.SetRadius(r);
+        copy.SetRadius(radius);
         return copy;
     }
 
@@ -128,7 +128,7 @@ public sealed class SphericalSurface : ElementarySurface
                              out double c3,
                              out double d)
     {
-        Transform3D t = new Transform3D().WithTransformation(_pos);
+        Transform3D t = new Transform3D().WithChangeOfCoordinates(_pos);
         double t11 = t.Value(1, 1);
         double t12 = t.Value(1, 2);
         double t13 = t.Value(1, 3);
@@ -217,7 +217,7 @@ public sealed class SphericalSurface : ElementarySurface
     public Sphere3D Sphere => new Sphere3D(_pos, _radius);
 
     /// <summary>The U iso-parametric half circle (a Geom_TrimmedCurve on a Geom_Circle, in [-PI/2, PI/2]).</summary>
-    public sealed override Curve3D UIso(double u)
+    public sealed override Curve3D UIsoCurve(double u)
     {
         CircleCurve3D gc = new CircleCurve3D(global::Kerf.Engine.Geometry.ElSLib.SphereUIso(_pos, _radius, u));
         TrimmedCurve3D iso = new TrimmedCurve3D(gc, -M_PI / 2.0, M_PI / 2);
@@ -225,7 +225,7 @@ public sealed class SphericalSurface : ElementarySurface
     }
 
     /// <summary>The V iso-parametric circle (a Geom_Circle).</summary>
-    public sealed override Curve3D VIso(double v)
+    public sealed override Curve3D VIsoCurve(double v)
     {
         CircleCurve3D gc = new CircleCurve3D(global::Kerf.Engine.Geometry.ElSLib.SphereVIso(_pos, _radius, v));
         return gc;

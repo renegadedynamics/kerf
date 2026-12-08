@@ -104,8 +104,8 @@ internal static class MeshDeviation
 
             // A triangle with two corners at one point, as at a cone's apex, has no area, and its points are those of its
             // other two sides, each a neighbour's side too: its corners' parameters, at a pole, can't be interpolated
-            if (corners[0].SquareDistanceTo(corners[1]) <= Coincident * Coincident || corners[1].SquareDistanceTo(corners[2]) <= Coincident * Coincident
-                || corners[2].SquareDistanceTo(corners[0]) <= Coincident * Coincident)
+            if (corners[0].DistanceSquaredTo(corners[1]) <= Coincident * Coincident || corners[1].DistanceSquaredTo(corners[2]) <= Coincident * Coincident
+                || corners[2].DistanceSquaredTo(corners[0]) <= Coincident * Coincident)
             {
                 continue;
             }
@@ -680,10 +680,10 @@ internal static class MeshDeviation
     // the axis is the point's, and its angle round the tube the point's about the tube's centre circle there
     private static double TorusFoot(in Torus3D torus, in Point3D q, ref double u, ref double v, out bool footed)
     {
-        CoordinateSystem frame = torus.Position;
-        double x = (q.X - frame.Location.X) * frame.XDirection.X + (q.Y - frame.Location.Y) * frame.XDirection.Y + (q.Z - frame.Location.Z) * frame.XDirection.Z;
-        double y = (q.X - frame.Location.X) * frame.YDirection.X + (q.Y - frame.Location.Y) * frame.YDirection.Y + (q.Z - frame.Location.Z) * frame.YDirection.Z;
-        double z = (q.X - frame.Location.X) * frame.Direction.X + (q.Y - frame.Location.Y) * frame.Direction.Y + (q.Z - frame.Location.Z) * frame.Direction.Z;
+        CoordinateSystem frame = torus.CoordinateSystem;
+        double x = (q.X - frame.Origin.X) * frame.XDirection.X + (q.Y - frame.Origin.Y) * frame.XDirection.Y + (q.Z - frame.Origin.Z) * frame.XDirection.Z;
+        double y = (q.X - frame.Origin.X) * frame.YDirection.X + (q.Y - frame.Origin.Y) * frame.YDirection.Y + (q.Z - frame.Origin.Z) * frame.YDirection.Z;
+        double z = (q.X - frame.Origin.X) * frame.ZDirection.X + (q.Y - frame.Origin.Y) * frame.ZDirection.Y + (q.Z - frame.Origin.Z) * frame.ZDirection.Z;
         double rho = Math.Sqrt(x * x + y * y);
         double fu = Math.Atan2(y, x), fv = Math.Atan2(z, rho - torus.MajorRadius);
         u = fu + 2 * Math.PI * Math.Round((u - fu) / (2 * Math.PI));
@@ -759,14 +759,14 @@ internal static class MeshDeviation
     // A surface whose distance from a triangle is found or bounded in closed form
     private readonly record struct Bound(BoundKind Kind, Point3D Origin, Direction3D Axis, double Radius, double Sin, double Cos)
     {
-        public static Bound Plane(in Plane3D plane) => new(BoundKind.Plane, plane.Location, plane.Axis.Direction, 0, 0, 1);
+        public static Bound Plane(in Plane3D plane) => new(BoundKind.Plane, plane.Origin, plane.Axis.Direction, 0, 0, 1);
 
-        public static Bound Cylinder(in Cylinder3D cylinder) => new(BoundKind.Cylinder, cylinder.Location, cylinder.Axis.Direction, cylinder.Radius, 0, 1);
+        public static Bound Cylinder(in Cylinder3D cylinder) => new(BoundKind.Cylinder, cylinder.Origin, cylinder.Axis.Direction, cylinder.Radius, 0, 1);
 
-        public static Bound Sphere(in Sphere3D sphere) => new(BoundKind.Sphere, sphere.Location, default, sphere.Radius, 0, 1);
+        public static Bound Sphere(in Sphere3D sphere) => new(BoundKind.Sphere, sphere.Origin, default, sphere.Radius, 0, 1);
 
         public static Bound Cone(in Cone3D cone) =>
-            new(BoundKind.Cone, cone.Location, cone.Axis.Direction, cone.RefRadius, Math.Sin(cone.SemiAngle), Math.Cos(cone.SemiAngle));
+            new(BoundKind.Cone, cone.Origin, cone.Axis.Direction, cone.ReferenceRadius, Math.Sin(cone.SemiAngle), Math.Cos(cone.SemiAngle));
 
         // The triangle's distance from the surface (a bound, for a cone), or null where the closed form doesn't hold (a
         // cone's triangle reaching past its apex, or one about its axis); in distance the furthest point of it measured, the
@@ -932,7 +932,7 @@ internal static class MeshDeviation
         {
             var ab = new Vector3D(a, b);
             var ac = new Vector3D(a, c);
-            Vector3D normal = ab.Crossed(ac);
+            Vector3D normal = ab.Cross(ac);
             double size = normal.Magnitude;
             if (size > 1e-300)
             {
@@ -945,7 +945,7 @@ internal static class MeshDeviation
                 var bp = new Vector3D(b, new Point3D(a.X + foot.X, a.Y + foot.Y, a.Z + foot.Z));
                 var cp = new Vector3D(c, new Point3D(a.X + foot.X, a.Y + foot.Y, a.Z + foot.Z));
                 var ca = new Vector3D(c, a);
-                if (ab.Crossed(foot).Dot(normal) >= 0 && bc.Crossed(bp).Dot(normal) >= 0 && ca.Crossed(cp).Dot(normal) >= 0)
+                if (ab.Cross(foot).Dot(normal) >= 0 && bc.Cross(bp).Dot(normal) >= 0 && ca.Cross(cp).Dot(normal) >= 0)
                 {
                     return Math.Abs(h);
                 }

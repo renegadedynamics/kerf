@@ -9,7 +9,7 @@ using System.Runtime.CompilerServices;
 using Kerf.Engine;
 using static Kerf.Geometry.JoinKind;
 using static Kerf.Engine.Offsets.MedialAxis.MedialSide;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.DrawLite;
 
@@ -53,9 +53,9 @@ internal static class BRepTestMatCommands
         {
             return 1;
         }
-        Shape C1 = theDI.GetShape(argv[1], ShapeType.Face);
+        Shape C1 = theDI.GetShape(argv[1], ShapeKind.Face);
 
-        if (C1.IsNull)
+        if (C1.IsDefault)
         {
             return 1;
         }
@@ -117,10 +117,10 @@ internal static class BRepTestMatCommands
         }
         State aState = Get(theDI);
 
-        Shape S = theDI.GetShape(argv[1], ShapeType.Edge);
-        if (S.IsNull)
+        Shape S = theDI.GetShape(argv[1], ShapeKind.Edge);
+        if (S.IsDefault)
         {
-            S = theDI.GetShape(argv[1], ShapeType.Vertex);
+            S = theDI.GetShape(argv[1], ShapeKind.Vertex);
         }
 
         if (!aState.LinkComputed)

@@ -13,7 +13,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.TestHarness;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -44,7 +44,7 @@ public class BRepFillTests
         Polygon(true, new Point3D(0, 0, theZ), new Point3D(theSide, 0, theZ), new Point3D(theSide, theSide, theZ),
                 new Point3D(0, theSide, theZ));
 
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -53,14 +53,14 @@ public class BRepFillTests
 
     private static bool Holds(in Shape theShape, TShape theTShape)
     {
-        for (var anExp = new Explorer(theShape, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             if (ReferenceEquals(anExp.Current().TShape(), theTShape))
             {
                 return true;
             }
         }
-        for (var anExp = new Explorer(theShape, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             if (ReferenceEquals(anExp.Current().TShape(), theTShape))
             {
@@ -89,7 +89,7 @@ public class BRepFillTests
         Assert.True(aF.TShape()!.IsFrozen);
         Assert.True(new Analyzer(aF).IsValid());
         Assert.Equal(50.0, Area(aF), 1e-9);
-        Assert.Equal(4, Count(aF, ShapeType.Edge));
+        Assert.Equal(4, Count(aF, ShapeKind.Edge));
         Surface aS = Tool.Surface(aF)!;
         for (double u = 0; u <= 1; u += 0.25)
         {
@@ -104,7 +104,7 @@ public class BRepFillTests
         Assert.Equal(aBefore1, BRepTextComparison.Write(aE1));
         Assert.Equal(aBefore2, BRepTextComparison.Write(aE2));
         Assert.False(Holds(aF, aE1.TShape()!));
-        Assert.Equal(4, Count(aF, ShapeType.Vertex));
+        Assert.Equal(4, Count(aF, ShapeKind.Vertex));
     }
 
     [Fact]
@@ -120,7 +120,7 @@ public class BRepFillTests
 
         Assert.True(new Analyzer(aF).IsValid());
         int aNbDegenerated = 0;
-        for (var anExp = new Explorer(aF, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aF, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             if (Tool.Degenerated(ShapeCasts.Edge(anExp.Current())))
             {
@@ -129,7 +129,7 @@ public class BRepFillTests
         }
         Assert.Equal(1, aNbDegenerated);
         // the shared vertex is one vertex in the face: three vertices in all
-        Assert.Equal(3, Count(aF, ShapeType.Vertex));
+        Assert.Equal(3, Count(aF, ShapeKind.Vertex));
     }
 
     [Fact]
@@ -141,9 +141,9 @@ public class BRepFillTests
         Face aF = Fill.Face(aE1, aE2);
 
         Assert.True(new Analyzer(aF).IsValid());
-        Assert.Equal(3, Count(aF, ShapeType.Edge));
+        Assert.Equal(3, Count(aF, ShapeKind.Edge));
         int aNbSeams = 0;
-        for (var anExp = new Explorer(aF, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aF, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             if (Tool.IsClosed(ShapeCasts.Edge(anExp.Current()), aF))
             {
@@ -165,9 +165,9 @@ public class BRepFillTests
 
         Assert.True(aS.TShape()!.IsFrozen);
         Assert.True(new Analyzer(aS).IsValid());
-        Assert.Equal(4, Count(aS, ShapeType.Face));
-        Assert.Equal(12, Count(aS, ShapeType.Edge));
-        Assert.Equal(8, Count(aS, ShapeType.Vertex));
+        Assert.Equal(4, Count(aS, ShapeKind.Face));
+        Assert.Equal(12, Count(aS, ShapeKind.Edge));
+        Assert.Equal(8, Count(aS, ShapeKind.Vertex));
         Assert.False(aS.ClosedFlag);
         Assert.Equal(4 * 10 * 7, Area(aS), 1e-9);
         Assert.Equal(aBefore1, BRepTextComparison.Write(aW1));
@@ -183,22 +183,22 @@ public class BRepFillTests
         Wire aProfile = Polygon(false, new Point3D(4, 0, 0), new Point3D(4, 0, 3), new Point3D(6, 0, 3));
         Fill.Axe(aSpine, aProfile, out CoordinateSystem anAx, out bool isOn, 1e-7);
         Assert.True(isOn);
-        Assert.True(anAx.Location.IsEqual(new Point3D(4, 0, 0), 1e-12));
-        Assert.Equal(1.0, Math.Abs(anAx.Direction.Z), 1e-12);
+        Assert.True(anAx.Origin.IsEqual(new Point3D(4, 0, 0), 1e-12));
+        Assert.Equal(1.0, Math.Abs(anAx.ZDirection.Z), 1e-12);
         Assert.Equal(1.0, Math.Abs(anAx.XDirection.X), 1e-12);
 
         // a profile away from the spine
         Wire aFar = Polygon(false, new Point3D(12, 5, 2), new Point3D(12, 5, 6));
         Fill.Axe(aSpine, aFar, out anAx, out isOn, 1e-7);
         Assert.False(isOn);
-        Assert.True(anAx.Location.IsEqual(new Point3D(10, 5, 0), 1e-9));
+        Assert.True(anAx.Origin.IsEqual(new Point3D(10, 5, 0), 1e-9));
         Assert.Equal(1.0, Math.Abs(anAx.XDirection.Y), 1e-12);
 
         // a profile on a spine vertex
         Wire aOnVertex = Polygon(false, new Point3D(10, 10, 0), new Point3D(10, 10, 4), new Point3D(11, 10, 4));
         Fill.Axe(aSpine, aOnVertex, out anAx, out isOn, 1e-7);
         Assert.True(isOn);
-        Assert.True(anAx.Location.IsEqual(new Point3D(10, 10, 0), 1e-12));
+        Assert.True(anAx.Origin.IsEqual(new Point3D(10, 10, 0), 1e-12));
     }
 
     [Fact]
@@ -237,7 +237,7 @@ public class BRepFillTests
         Wire aRes = Fill.InsertACR(aW, aCuts, 1e-6);
 
         Assert.True(aRes.TShape()!.IsFrozen);
-        Assert.Equal(6, Count(aRes, ShapeType.Edge));
+        Assert.Equal(6, Count(aRes, ShapeKind.Edge));
         var aACR = new NCollection_Array1<double>(0, 6);
         Fill.ComputeACR(aRes, aACR);
         Assert.Equal(12.0, aACR[0], 1e-9);
@@ -251,7 +251,7 @@ public class BRepFillTests
         // with a precision larger than the distance to the ends, nothing is cut
         var aNear = new NCollection_Array1<double>(1, 1);
         aNear[1] = 0.26;
-        Assert.Equal(3, Count(Fill.InsertACR(aW, aNear, 0.05), ShapeType.Edge));
+        Assert.Equal(3, Count(Fill.InsertACR(aW, aNear, 0.05), ShapeKind.Edge));
     }
 
     [Fact]
@@ -263,7 +263,7 @@ public class BRepFillTests
         // a point in the middle of the edge y = 0: the edge is cut there and the wire starts at the new vertex
         Wire aCut = aW;
         Fill.SearchOrigin(ref aCut, new Point3D(5, 0, 0), new Vector3D(1, 0, 0), 1e-7);
-        Assert.Equal(5, Count(aCut, ShapeType.Edge));
+        Assert.Equal(5, Count(aCut, ShapeKind.Edge));
         Assert.True(aCut.ClosedFlag);
         var anExp = new WireExplorer(aCut);
         Assert.True(Tool.Pnt(anExp.CurrentVertex()).IsEqual(new Point3D(5, 0, 0), 1e-9));
@@ -274,8 +274,8 @@ public class BRepFillTests
         // reversed wire is rebuilt from the edge starting at the vertex, so it starts at that edge's other end)
         Wire aRev = aW;
         Fill.SearchOrigin(ref aRev, new Point3D(10, 10, 0), new Vector3D(1, 0, 0), 1e-7);
-        Assert.Equal(4, Count(aRev, ShapeType.Edge));
-        Assert.Equal(4, Count(aRev, ShapeType.Vertex));
+        Assert.Equal(4, Count(aRev, ShapeKind.Edge));
+        Assert.Equal(4, Count(aRev, ShapeKind.Vertex));
         Assert.True(aRev.ClosedFlag);
 
         Assert.Equal(aBefore, BRepTextComparison.Write(aW));
@@ -305,6 +305,6 @@ public class BRepFillTests
             ShapeCasts.Wire(new LibraryMakePolygon(new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0)).InternalWire()),
             ShapeCasts.Wire(new LibraryMakePolygon(new Point3D(0, 0, 1), new Point3D(1, 0, 1), new Point3D(1, 1, 1)).InternalWire()));
         Assert.False(aS.TShape()!.IsFrozen);
-        Assert.Equal(2, Count(aS, ShapeType.Face));
+        Assert.Equal(2, Count(aS, ShapeKind.Face));
     }
 }

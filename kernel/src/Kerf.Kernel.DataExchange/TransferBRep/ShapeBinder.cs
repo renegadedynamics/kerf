@@ -25,11 +25,11 @@ internal class ShapeBinder : BinderOfShape
     }
 
     /// <summary>Returns the Type of the Shape Result (under TopAbs form).</summary>
-    public ShapeType ShapeType()
+    public ShapeKind ShapeType()
     {
         if (!HasResult)
         {
-            return global::Kerf.Topology.ShapeType.Shape;
+            return global::Kerf.Topology.ShapeKind.Shape;
         }
         return Result().Type;
     }
@@ -64,7 +64,7 @@ internal class ShapeBinder : BinderOfShape
         return ShapeCasts.Solid(Result());
     }
 
-    public CompSolid CompSolid()
+    public CompositeSolid CompSolid()
     {
         return ShapeCasts.CompSolid(Result());
     }

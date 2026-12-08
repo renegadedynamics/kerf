@@ -23,11 +23,11 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class FeatureInputsUnchangedTests
 {
-    private static List<Shape> SubShapes(in Shape shape, ShapeType type) =>
+    private static List<Shape> SubShapes(in Shape shape, ShapeKind type) =>
         BRepOffset_MakeOffsetTests.SubShapes(shape, type);
 
     // The number of the input's sub-shapes of the type whose TShapes are in the result
-    private static int Shared(in Shape result, in Shape input, ShapeType type)
+    private static int Shared(in Shape result, in Shape input, ShapeKind type)
     {
         var tShapes = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
         foreach (Shape s in SubShapes(result, type))
@@ -85,7 +85,7 @@ public class FeatureInputsUnchangedTests
             return form.Shape();
         });
         // the bottom face is the caller's own
-        Assert.True(Shared(result, box, ShapeType.Face) >= 1);
+        Assert.True(Shared(result, box, ShapeKind.Face) >= 1);
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public class FeatureInputsUnchangedTests
             Assert.True(splitter.IsDone);
             return splitter.Shape();
         });
-        Assert.Equal(5, Shared(split, box, ShapeType.Face));
+        Assert.Equal(5, Shared(split, box, ShapeKind.Face));
 
         Shape glued = new ApiMakePrism(rect, new Vector3D(0, 0, 5)).Shape();
         Shape result = Untouched([box, glued], () =>
@@ -136,7 +136,7 @@ public class FeatureInputsUnchangedTests
             }
             return gluer.Shape();
         });
-        Assert.Equal(5, Shared(result, box, ShapeType.Face));
+        Assert.Equal(5, Shared(result, box, ShapeKind.Face));
     }
 
     [Fact]
@@ -147,7 +147,7 @@ public class FeatureInputsUnchangedTests
         ShapeSnapshot snapshot = ShapeSnapshot.Of(box);
         Face top = LocOpeTests.TopFace(box);
         var split = new LocalSplitShape(box);
-        Edge edge = ShapeCasts.Edge(SubShapes(top, ShapeType.Edge)[0]);
+        Edge edge = ShapeCasts.Edge(SubShapes(top, ShapeKind.Edge)[0]);
         Tool.Range(edge, out double f, out double l);
         Vertex vertex = new MakeVertex(Tool.Curve(edge, out _, out _)!.Value((f + l) / 2)).Vertex();
         split.Add(vertex, (f + l) / 2, edge);
@@ -156,7 +156,7 @@ public class FeatureInputsUnchangedTests
         Shape result = split.DescendantShapes(box).First();
         snapshot.AssertUnchanged(box);
         Assert.True(LocOpeTests.AllFrozen(result));
-        Assert.Equal(13, LocOpeTests.Count(result, ShapeType.Edge));
+        Assert.Equal(13, LocOpeTests.Count(result, ShapeKind.Edge));
     }
 
     [Theory]
@@ -166,7 +166,7 @@ public class FeatureInputsUnchangedTests
     {
         // the cylinder's seam makes the draft correct the wires of the modifier's result in a working overlay
         Shape input = kind == "box side" ? new MakeBox(10, 10, 10).Shape() : new ApiMakeCylinder(5, 10).Shape();
-        Face face = ShapeCasts.Face(SubShapes(input, ShapeType.Face).First(f =>
+        Face face = ShapeCasts.Face(SubShapes(input, ShapeKind.Face).First(f =>
             Tool.Surface(ShapeCasts.Face(f)) is not PlaneSurface p || Math.Abs(p.Plane.Axis.Direction.Z) < 1e-9));
         Shape result = Untouched([input], () =>
         {
@@ -180,7 +180,7 @@ public class FeatureInputsUnchangedTests
         // the box's faces away from the drafted side are the input's own
         if (kind == "box side")
         {
-            Assert.True(Shared(result, input, ShapeType.Face) >= 1);
+            Assert.True(Shared(result, input, ShapeKind.Face) >= 1);
         }
     }
 }

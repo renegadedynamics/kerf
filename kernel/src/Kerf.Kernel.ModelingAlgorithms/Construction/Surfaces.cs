@@ -14,10 +14,7 @@ namespace Kerf.Construction;
 /// </summary>
 public static class Surfaces
 {
-    /// <summary>A filling the engine couldn't build: <c>construction.fill-failed</c>.</summary>
-    public static DiagnosticCode FillFailed { get; } = new("construction.fill-failed");
-
-    private static readonly Diagnostic Failure = Diagnostic.Error(FillFailed, "The filling couldn't be built.");
+    private static readonly Diagnostic Failure = Diagnostic.Error(ConstructionDiagnostics.FillFailed, "The filling couldn't be built.");
 
     /// <summary>
     /// The face filling <paramref name="boundaries"/>: the edges that bound it, in any order, each touching the face
@@ -25,18 +22,18 @@ public static class Surfaces
     /// </summary>
     /// <remarks>The history says which edge and vertex of the face each boundary edge and vertex generated.</remarks>
     /// <exception cref="ArgumentException">No bounding edge, a null edge, or a continuity other than C0, G1 and G2.</exception>
-    public static Result<Built<Face>> Fill(IReadOnlyList<FillBoundary> boundaries, FillOptions? options = null,
+    public static Result<ShapeWithHistory<Face>> Fill(IReadOnlyList<FillConstraint> boundaries, FillOptions? options = null,
                                            IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
         KernelArgumentNullException.ThrowIfNull(boundaries);
         options ??= FillOptions.Default;
-        FillBoundary[] constraints = [.. boundaries];
+        FillConstraint[] constraints = [.. boundaries];
         if (!constraints.Any(static b => b?.IsBoundary == true))
         {
             throw new KernelArgumentException("A filling needs at least one bounding edge.", nameof(boundaries));
         }
         var inputs = new List<Shape>(constraints.Length);
-        foreach (FillBoundary boundary in constraints)
+        foreach (FillConstraint boundary in constraints)
         {
             KernelArgumentNullException.ThrowIfNull(boundary, nameof(boundaries));
             MakerOutcome.NotNull(boundary.Edge, nameof(boundaries));
@@ -45,7 +42,7 @@ public static class Surfaces
                 throw new KernelArgumentException($"A filling's continuity is C0, G1 or G2, not {boundary.Continuity}.", nameof(boundaries));
             }
             inputs.Add(boundary.Edge);
-            if (boundary.Support is { IsNull: false } support)
+            if (boundary.AdjacentFace is { IsDefault: false } support)
             {
                 inputs.Add(support);
             }
@@ -53,16 +50,16 @@ public static class Surfaces
         Point3D[] points = options.Points.IsDefault ? [] : [.. options.Points];
         return EngineOperation.Run<Face>(range =>
         {
-            var filling = new MakeFilling(options.Degree, options.PointsOnCurve, options.Iterations, options.Anisotropy,
+            var filling = new MakeFilling(options.Degree, options.SamplesPerCurve, options.Iterations, options.Anisotropic,
                                           options.Tolerance2D, options.Tolerance3D, options.AngularTolerance,
                                           options.CurvatureTolerance, options.MaxDegree, options.MaxSegments);
-            if (options.InitialSurface is { IsNull: false } initial)
+            if (options.InitialSurface is { IsDefault: false } initial)
             {
                 filling.LoadInitSurface(initial);
             }
-            foreach (FillBoundary boundary in constraints)
+            foreach (FillConstraint boundary in constraints)
             {
-                if (boundary.Support is { IsNull: false } support)
+                if (boundary.AdjacentFace is { IsDefault: false } support)
                 {
                     filling.Add(boundary.Edge, support, boundary.Continuity, boundary.IsBoundary);
                 }
@@ -84,12 +81,12 @@ public static class Surfaces
 /// An edge a filling (<see cref="Surfaces.Fill"/>) bounds itself by or passes through, and how it meets it.
 /// </summary>
 /// <param name="Edge">The edge.</param>
-/// <param name="Continuity">C0 (the face passes through the edge), G1 (and is tangent to <see cref="Support"/> along it)
+/// <param name="Continuity">C0 (the face passes through the edge), G1 (and is tangent to <see cref="AdjacentFace"/> along it)
 /// or G2 (and has its curvature).</param>
-public sealed record FillBoundary(Edge Edge, Continuity Continuity = Continuity.C0)
+public sealed record FillConstraint(Edge Edge, Continuity Continuity = Continuity.C0)
 {
     /// <summary>The face the filling is tangent to along the edge (G1, G2); the edge must lie on it.</summary>
-    public Face? Support { get; init; }
+    public Face? AdjacentFace { get; init; }
 
     /// <summary>True for an edge of the filling's boundary; false for a curve inside the face that it passes through.</summary>
     public bool IsBoundary { get; init; } = true;
@@ -114,13 +111,13 @@ public sealed record FillOptions
     public int Degree { get; init; } = 3;
 
     /// <summary>The points taken on each constraint curve.</summary>
-    public int PointsOnCurve { get; init; } = 15;
+    public int SamplesPerCurve { get; init; } = 15;
 
     /// <summary>The iterations of the resolution.</summary>
     public int Iterations { get; init; } = 2;
 
     /// <summary>Allow an anisotropic resolution, for faces much longer than wide.</summary>
-    public bool Anisotropy { get; init; }
+    public bool Anisotropic { get; init; }
 
     /// <summary>The 2D tolerance of the constraints.</summary>
     public double Tolerance2D { get; init; } = 0.00001;

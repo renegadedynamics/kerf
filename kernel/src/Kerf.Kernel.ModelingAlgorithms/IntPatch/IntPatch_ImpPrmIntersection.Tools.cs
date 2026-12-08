@@ -45,7 +45,7 @@ internal partial class ImpPrmIntersection
 
         SurfaceKind type = qSurf.GetType();
 
-        if ((type == SurfaceKind.Cone) && (qSurf.Cone().Apex.SquareDistanceTo(p3d) < tol3D * tol3D))
+        if ((type == SurfaceKind.Cone) && (qSurf.Cone().Apex.DistanceSquaredTo(p3d) < tol3D * tol3D))
         {
             return SpecPntType.SPntPoleSeamU;
         }
@@ -53,13 +53,13 @@ internal partial class ImpPrmIntersection
         {
             double sqTol = tol3D * tol3D;
             Point3D p = global::Kerf.Engine.Geometry.ElSLib.Value(0.0, M_PI_2, qSurf.Sphere());
-            if (p.SquareDistanceTo(p3d) < sqTol)
+            if (p.DistanceSquaredTo(p3d) < sqTol)
             {
                 return SpecPntType.SPntPoleSeamU;
             }
 
             p = global::Kerf.Engine.Geometry.ElSLib.Value(0.0, -M_PI_2, qSurf.Sphere());
-            if (p.SquareDistanceTo(p3d) < sqTol)
+            if (p.DistanceSquaredTo(p3d) < sqTol)
             {
                 return SpecPntType.SPntPoleSeamU;
             }
@@ -193,10 +193,10 @@ internal partial class ImpPrmIntersection
 
                     pSurf.D1(x[1], x[2], out _, out d1u, out d1v);
                     thearc.D1(theparam, out p2d, out d2d);
-                    v2 = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
-                    v1 = d1u.Crossed(d1v);
+                    v2 = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
+                    v1 = d1u.Cross(d1v);
 
-                    test = vectg.Dot(v1.Crossed(v2));
+                    test = vectg.Dot(v1.Cross(v2));
                     if (pStart.IsNew())
                     {
                         if ((test < 0.0 && arcorien == Forward) || (test > 0.0 && arcorien == Reversed))
@@ -269,9 +269,9 @@ internal partial class ImpPrmIntersection
                                         if (arcorien == Forward || arcorien == Reversed)
                                         {
                                             ispassing = false;
-                                            v2 = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
+                                            v2 = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
 
-                                            test = vectg.Dot(v1.Crossed(v2));
+                                            test = vectg.Dot(v1.Cross(v2));
                                             vtxorien = domain.Orientation(pStart.Vertex());
                                             if (Math.Abs(test) <= tole)
                                             {

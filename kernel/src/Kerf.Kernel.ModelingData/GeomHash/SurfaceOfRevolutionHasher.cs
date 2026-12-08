@@ -22,7 +22,7 @@ internal readonly struct SurfaceOfRevolutionHasher(double theCompTolerance, doub
         ReadOnlySpan<ulong> hashes =
         [
             curveHasher.Hash(surface.BasisCurve),
-            pointHasher.Hash(axis.Location),
+            pointHasher.Hash(axis.Origin),
             dirHasher.Hash(axis.Direction)
         ];
         return HashUtils.HashBytes(hashes);
@@ -37,7 +37,7 @@ internal readonly struct SurfaceOfRevolutionHasher(double theCompTolerance, doub
         Axis3D axis1 = surface1.Axis;
         Axis3D axis2 = surface2.Axis;
         return curveHasher.Equals(surface1.BasisCurve, surface2.BasisCurve)
-               && pointHasher.IsEqual(axis1.Location, axis2.Location)
+               && pointHasher.IsEqual(axis1.Origin, axis2.Origin)
                && dirHasher.IsEqual(axis1.Direction, axis2.Direction);
     }
 }

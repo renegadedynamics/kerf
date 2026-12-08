@@ -135,7 +135,7 @@ internal class AlgoContainer : Transient
         // on detecte d`eventuelles cassures par la multiplicite des poles.
         // Puis on approxime chaque "partie" de BSpline
 
-        int nbPoles = bspline.PoleCount;
+        int nbPoles = bspline.ControlPointCount;
         NCollection_Array1<Point3D> poles = bspline.InternalPoles();
         NCollection_Array1<double> weigs = bspline.InternalWeightsArray();
         NCollection_Array1<double> knots = bspline.InternalKnots();
@@ -208,7 +208,7 @@ internal class AlgoContainer : Transient
         for (int itab = 1; itab <= nbcurves; itab++)
         {
             mycurve = (BSplineCurve3D)sCurve.Value(itab);
-            jpole = mycurve.PoleCount;
+            jpole = mycurve.ControlPointCount;
             if (jpole > 2)
             {
                 NCollection_Array1<Point3D> newP = mycurve.InternalPoles();
@@ -278,7 +278,7 @@ internal class AlgoContainer : Transient
         // Puis on approxime chaque "partie" de BSpline et on reconstruit
         // une BSpline = somme des BSplines traitees
 
-        int nbPoles = bspline.PoleCount;
+        int nbPoles = bspline.ControlPointCount;
         NCollection_Array1<Point2D> poles = bspline.InternalPoles();
         NCollection_Array1<double> weigs = bspline.InternalWeightsArray();
         NCollection_Array1<double> knots = bspline.InternalKnots();
@@ -351,7 +351,7 @@ internal class AlgoContainer : Transient
         for (int itab = 1; itab <= nbcurves; itab++)
         {
             mycurve = (BSplineCurve2D)sCurve.Value(itab);
-            jpole = mycurve.PoleCount;
+            jpole = mycurve.ControlPointCount;
             if (jpole > 10)
             {
                 var p = new NCollection_Array1<Point3D>(1, jpole);

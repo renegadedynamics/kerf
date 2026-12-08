@@ -21,13 +21,13 @@ public class MeasurementTests
         Solid box = Fixtures.Box();
         foreach (Face face in box.AllFaces())
         {
-            Point3D exact = face.CentreOfArea();
-            Point3D integrated = face.MassProperties(Dimension.Area).CentreOfMass;
+            Point3D exact = face.CenterOfArea();
+            Point3D integrated = face.MassProperties(Dimension.Area).CenterOfMass;
             Assert.True(new Vector3D(exact, integrated).Magnitude < 1e-9);
         }
 
         // A shape of more than one face integrates, and is the same figure
-        Assert.Equal(box.MassProperties(Dimension.Area).CentreOfMass, box.CentreOfArea());
+        Assert.Equal(box.MassProperties(Dimension.Area).CenterOfMass, box.CenterOfArea());
     }
 
     [Fact]
@@ -38,7 +38,7 @@ public class MeasurementTests
         Assert.Equal(2200, box.IntegrateArea(), Tol);
         // Each edge once per face it bounds, as OCCT counts; once with SkipShared
         Assert.Equal(480, box.IntegrateLength(), Tol);
-        Assert.Equal(240, box.IntegrateLength(new MassOptions { SkipShared = true }), Tol);
+        Assert.Equal(240, box.IntegrateLength(new MassOptions { CountSharedSubShapesOnce = true }), Tol);
         Assert.Equal(6000, MeasureOperations.IntegrateVolume(box), Tol);
         Assert.Equal(Math.PI * 25 * 10, Fixtures.Cylinder().IntegrateVolume(), 1e-6);
     }
@@ -49,7 +49,7 @@ public class MeasurementTests
         MassProperties props = Fixtures.Box().MassProperties(Dimension.Volume);
         Assert.Equal(Dimension.Volume, props.Dimension);
         Assert.Equal(6000, props.Mass, Tol);
-        Assert.True(props.CentreOfMass.IsEqual(new Point3D(5, 10, 15), Tol));
+        Assert.True(props.CenterOfMass.IsEqual(new Point3D(5, 10, 15), Tol));
         Assert.True(props.StaticMoments.IsEqual(new Vector3D(30000, 60000, 90000), Tol, Tol));
         // About the vertical axis through the centre: m (a² + b²) / 12
         var vertical = new Axis3D(new Point3D(5, 10, 15), Direction3D.UnitZ);
@@ -72,7 +72,7 @@ public class MeasurementTests
         Assert.Equal(6000, box.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }), 1e-4);
         Compound twice = Compound.Create([box, box]);
         Assert.Equal(12000, twice.IntegrateVolume(), 1e-6);
-        Assert.Equal(6000, twice.IntegrateVolume(new MassOptions { SkipShared = true }), 1e-6);
+        Assert.Equal(6000, twice.IntegrateVolume(new MassOptions { CountSharedSubShapesOnce = true }), 1e-6);
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => new MassOptions { Tolerance = -1 });
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => box.MassProperties((Dimension)7));
     }
@@ -81,26 +81,26 @@ public class MeasurementTests
     public void Bounding_boxes_are_loose_or_tight()
     {
         Solid box = Fixtures.Box();
-        BoundingBox loose = box.BoundingBox();
-        BoundingBox tight = box.BoundingBox(optimal: true);
+        BoundingBox loose = box.Bounds();
+        BoundingBox tight = box.Bounds(optimal: true);
         Assert.True(loose.Contains(new Point3D(0, 0, 0)) && loose.Contains(new Point3D(10, 20, 30)));
-        Assert.True(tight.Min.IsEqual(new Point3D(0, 0, 0), 1e-6) && tight.Max.IsEqual(new Point3D(10, 20, 30), 1e-6));
+        Assert.True(tight.Minimum.IsEqual(new Point3D(0, 0, 0), 1e-6) && tight.Maximum.IsEqual(new Point3D(10, 20, 30), 1e-6));
         Assert.True(loose.Size.X >= tight.Size.X);
     }
 
     [Fact]
     public void An_oriented_box_fits_the_shape()
     {
-        OrientedBox box = Fixtures.Box().OrientedBox(optimal: true);
+        OrientedBox box = Fixtures.Box().OrientedBounds(optimal: true);
         Assert.False(box.IsEmpty);
         Assert.Equal(6000, box.Volume, 1e-3);
         Assert.True(box.Contains(new Point3D(5, 10, 15)));
         Assert.False(box.Contains(new Point3D(50, 10, 15)));
         Assert.Equal(8, box.Corners().Length);
-        Assert.True(box.ToBoundingBox().Max.IsEqual(new Point3D(10, 20, 30), 1e-3));
+        Assert.True(box.ToBoundingBox().Maximum.IsEqual(new Point3D(10, 20, 30), 1e-3));
         Assert.True(box.Intersects(OrientedBox.FromBoundingBox(new BoundingBox(new Point3D(9, 0, 0), new Point3D(12, 1, 1)))));
         Assert.True(default(OrientedBox).IsEmpty);
-        Assert.Throws<InvalidOperationException>(() => default(OrientedBox).Centre);
+        Assert.Throws<InvalidOperationException>(() => default(OrientedBox).Center);
         KernelAssert.Throws<ArgumentException>(() => new OrientedBox(Point3D.Origin, Direction3D.UnitX, Direction3D.UnitX, Direction3D.UnitZ, Vector3D.Zero));
     }
 
@@ -112,12 +112,12 @@ public class MeasurementTests
         Result<DistanceResult> gap = box.Distance(other);
         Assert.True(gap.IsSuccess);
         Assert.Equal(10, gap.Value.Value, Tol);
-        Assert.False(gap.Value.IsInnerSolution);
+        Assert.False(gap.Value.IsInside);
         Assert.NotEmpty(gap.Value.Solutions);
         DistanceSolution first = gap.Value.Solutions[0];
-        Assert.Equal(10, first.OnA.X, Tol);
-        Assert.Equal(20, first.OnB.X, Tol);
-        Assert.False(first.SupportShapeA.IsNull);
+        Assert.Equal(10, first.PointOnA.X, Tol);
+        Assert.Equal(20, first.PointOnB.X, Tol);
+        Assert.False(first.FeatureA.IsDefault);
         Assert.Equal(0, MeasureOperations.Distance(box, box).Value.Value, Tol);
     }
 
@@ -127,16 +127,16 @@ public class MeasurementTests
         // OCCT #1123: their faces cross along one closed curve, with every edge and vertex clear of the other part, and OCCT gives 0.083
         Shape main = Brep.Read(new MemoryStream(Fixtures.Bytes("crossing-main"))).Value;
         Shape part = Brep.Read(new MemoryStream(Fixtures.Bytes("crossing-part"))).Value;
-        Assert.True(main.Common(part).Value.Shape.IntegrateVolume() > 2);
+        Assert.True(main.Intersect(part).Value.Shape.IntegrateVolume() > 2);
 
         DistanceResult distance = main.Distance(part).Value;
         // A pair on the crossing found by the analytic forms (decision 2726) is a rounding off zero, as a touch's is
         Assert.Equal(0, distance.Value, 12);
         DistanceSolution solution = Assert.Single(distance.Solutions);
-        Assert.Equal(SupportKind.Face, solution.SupportA);
-        Assert.Equal(SupportKind.Face, solution.SupportB);
-        Assert.True(main.IsOnFace(solution.OnA, 1e-5).Value);
-        Assert.True(part.IsOnFace(solution.OnB, 1e-5).Value);
+        Assert.Equal(ClosestFeatureKind.Face, solution.FeatureKindA);
+        Assert.Equal(ClosestFeatureKind.Face, solution.FeatureKindB);
+        Assert.True(main.IsOnFace(solution.PointOnA, 1e-5).Value);
+        Assert.True(part.IsOnFace(solution.PointOnB, 1e-5).Value);
     }
 
     [Fact]
@@ -174,7 +174,7 @@ public class MeasurementTests
         Assert.Equal(5, hits[0].LineParameter, Tol);
         Assert.Equal(15, hits[1].LineParameter, Tol);
         Assert.Equal(0, hits[0].Point.X, Tol);
-        Assert.Equal(Containment.In, hits[0].State);
+        Assert.Equal(Containment.In, hits[0].Containment);
         KernelAssert.Throws<ArgumentException>(() => box.Intersect(default(Line3D)));
     }
 
@@ -215,7 +215,7 @@ public class MeasurementTests
     public void A_null_shape_is_misuse()
     {
         KernelAssert.Throws<ArgumentException>(() => default(Shape).IntegrateVolume());
-        KernelAssert.Throws<ArgumentException>(() => default(Shape).BoundingBox());
+        KernelAssert.Throws<ArgumentException>(() => default(Shape).Bounds());
         KernelAssert.Throws<ArgumentException>(() => Fixtures.Box().Distance(default(Shape)));
     }
 }

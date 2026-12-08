@@ -54,7 +54,7 @@ public abstract partial class Curve3D : Geometry3D
     protected internal abstract void Reverse();
 
     /// <summary>The parameter on the reversed curve of the point of parameter U on this one.</summary>
-    public abstract double ReversedParameter(double u);
+    public abstract double ReversedParameter(double parameter);
 
     /// <summary>
     /// The parameter on the curve transformed by T of the transform of the point of parameter U: U itself here,

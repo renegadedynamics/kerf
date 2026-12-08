@@ -8,7 +8,7 @@ internal static class TestSupport
     {
         var result = sketch.Solve();
         Assert.True(result.IsSuccess, result.IsSuccess ? "" : result.Error!.ToString());
-        Assert.True(result.Value.MaxResidual <= ConstrainedSketch.Tolerance);
+        Assert.True(result.Value.MaximumResidual <= ConstrainedSketch.Tolerance);
         return result.Value;
     }
 
@@ -49,12 +49,12 @@ internal static class TestSupport
                     break;
                 case SketchEllipse el:
                     Add(el.Center);
-                    Add(el.Major);
+                    Add(el.MajorAxisEnd);
                     bits.Add(BitConverter.DoubleToInt64Bits(el.MinorRadius));
                     break;
                 case SketchEllipseArc ea:
                     Add(ea.Center);
-                    Add(ea.Major);
+                    Add(ea.MajorAxisEnd);
                     Add(ea.Start);
                     Add(ea.End);
                     bits.Add(BitConverter.DoubleToInt64Bits(ea.MinorRadius));

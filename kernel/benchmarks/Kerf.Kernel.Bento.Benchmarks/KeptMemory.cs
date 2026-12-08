@@ -77,7 +77,7 @@ internal static class KeptMemory
     private static long CountOf(HeapWalk walk, params string[] types) =>
         types.Sum(t => walk.ByType.GetValueOrDefault(t).Count);
 
-    private static (long Used, long Held) MeshSlack(ShapeMesh mesh)
+    private static (long Used, long Held) MeshSlack(ViewerMesh mesh)
     {
         long used = 0, held = 0;
         var arrays = new HashSet<object>(ReferenceEqualityComparer.Instance);
@@ -87,14 +87,14 @@ internal static class KeptMemory
             if (MemoryMarshal.TryGetArray(memory, out ArraySegment<T> whole) && whole.Array is { } array)
                 held += arrays.Add(array) ? array.Length * Marshal.SizeOf<T>() : 0;
         }
-        foreach (FaceMesh f in mesh.Faces)
+        foreach (ViewerFaceMesh f in mesh.Faces)
         {
-            Add(f.Positions);
+            Add(f.NodePositions);
             Add(f.Normals);
             Add(f.Triangles);
         }
-        foreach (EdgeMesh e in mesh.Edges)
-            Add(e.Points);
+        foreach (ViewerEdgeMesh e in mesh.Edges)
+            Add(e.Positions);
         return (used, held);
     }
 
@@ -112,7 +112,7 @@ internal static class KeptMemory
                 GC.KeepAlive(warmed.AsShape().Triangulate());
                 GC.KeepAlive(warmed.AsShape().Volume);
             }
-            var keep = new (ModelShape Model, ShapeMesh Mesh)[held];
+            var keep = new (ModelShape Model, ViewerMesh Mesh)[held];
             long live = 0;
             // The second half only: the first copies can still grow a thread's work sets
             for (int i = 0; i < held; i++)
@@ -155,7 +155,7 @@ internal static class KeptMemory
                 continue;
             ModelShape model = build();
             _ = model.AsShape().Volume;
-            ShapeMesh mesh = model.AsShape().Triangulate();
+            ViewerMesh mesh = model.AsShape().Triangulate();
             var walk = new HeapWalk();
             walk.Add(model, "model");
             walk.Add(mesh, "mesh");
@@ -190,11 +190,11 @@ internal static class KeptMemory
     {
         var chains = new (string Name, Func<int, Part, Part> Step, Part Start)[]
         {
-            ("hole in a plate", (i, p) => p - new Pos(-90 + 12 * (i % 16), -90 + 12 * (i / 16), 0.0) * new Cylinder(3, 40), new Box(220, 220, 20)),
-            ("boss on a plate", (i, p) => p + new Pos(-90 + 12 * (i % 16), -90 + 12 * (i / 16), 12.0) * new Box(5, 5, 8), new Box(220, 220, 20)),
+            ("hole in a plate", (i, p) => p - new Translation(-90 + 12 * (i % 16), -90 + 12 * (i / 16), 0.0) * new Cylinder(3, 40), new Box(220, 220, 20)),
+            ("boss on a plate", (i, p) => p + new Translation(-90 + 12 * (i % 16), -90 + 12 * (i / 16), 12.0) * new Box(5, 5, 8), new Box(220, 220, 20)),
             ("fillet each new hole", (i, p) =>
             {
-                Part cut = p - new Pos(-90 + 20 * (i % 10), -90 + 20 * (i / 10), 0.0) * new Cylinder(3, 40);
+                Part cut = p - new Translation(-90 + 20 * (i % 10), -90 + 20 * (i / 10), 0.0) * new Cylinder(3, 40);
                 return Fillet(cut, cut.Edges().Except(p.Edges()).GroupBy(Axis.Z)[^1], 1).Value;
             }, new Box(220, 220, 20)),
         };
@@ -203,7 +203,7 @@ internal static class KeptMemory
         {
             long live = Live();
             var models = new List<Part>(cells);
-            var meshes = new List<ShapeMesh>(cells);
+            var meshes = new List<ViewerMesh>(cells);
             Part current = start;
             for (int i = 0; i < cells; i++)
             {
@@ -221,7 +221,7 @@ internal static class KeptMemory
                 lastAdds = all.Add(models[i], "model");
             }
             long noMesh = all.Bytes;
-            foreach (ShapeMesh mesh in meshes)
+            foreach (ViewerMesh mesh in meshes)
                 all.Add(mesh, "mesh");
 
             var noHistory = new HeapWalk(HistoryField);
@@ -321,15 +321,15 @@ internal static class KeptMemory
             Shape shape = model.AsShape();
             string written = global::Kerf.Exchange.Brep.Write(shape, brep).IsSuccess ? "" : "not written ";
             hash.AppendData(brep.GetBuffer(), 0, (int)brep.Length);
-            ShapeMesh mesh = shape.Triangulate();
-            foreach (FaceMesh f in mesh.Faces)
+            ViewerMesh mesh = shape.Triangulate();
+            foreach (ViewerFaceMesh f in mesh.Faces)
             {
-                hash.AppendData(MemoryMarshal.AsBytes(f.Positions.Span));
+                hash.AppendData(MemoryMarshal.AsBytes(f.NodePositions.Span));
                 hash.AppendData(MemoryMarshal.AsBytes(f.Normals.Span));
                 hash.AppendData(MemoryMarshal.AsBytes(f.Triangles.Span));
             }
-            foreach (EdgeMesh e in mesh.Edges)
-                hash.AppendData(MemoryMarshal.AsBytes(e.Points.Span));
+            foreach (ViewerEdgeMesh e in mesh.Edges)
+                hash.AppendData(MemoryMarshal.AsBytes(e.Positions.Span));
             return string.Create(CultureInfo.InvariantCulture, $"{written}{shape.Faces().Count} faces, {mesh.TriangleCount} triangles, volume {shape.Volume:R}, {Convert.ToHexString(hash.GetHashAndReset())[..16]}");
         }
 
@@ -352,7 +352,7 @@ internal static class KeptMemory
     }
 
     /// <summary>`-- peak`: one import (and mesh) in a fresh process: the peak working set, what the heap held then, and the largest arrays.</summary>
-    public static void Peak(string? file, Func<ShapeMesh?>? work, bool mesh)
+    public static void Peak(string? file, Func<ViewerMesh?>? work, bool mesh)
     {
         using var large = new LargeAllocations();
         using var stop = new CancellationTokenSource();
@@ -385,7 +385,7 @@ internal static class KeptMemory
 
         long start = GC.GetTotalAllocatedBytes(true);
         object? kept = null;
-        ShapeMesh? keptMesh = null;
+        ViewerMesh? keptMesh = null;
         var clock = Stopwatch.StartNew();
         if (file is not null)
         {

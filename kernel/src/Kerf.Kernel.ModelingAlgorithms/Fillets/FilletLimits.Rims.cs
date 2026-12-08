@@ -19,9 +19,9 @@ internal static partial class FilletLimits
 {
     /// <summary>The chamfer on whole circles between a plane, cylinder or cone about their axis, each by one length on both faces or two
     /// lengths, convex or concave: a tool made by turning the triangle cut or added, checked by Pappus. Asked once ChFi3d has failed.</summary>
-    private static EngineOutcome? BuildChamferRims(Shape shape, ChamferSpec[] specs, Face[] referenceFaces)
+    private static EngineOutcome? BuildChamferRims(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces)
     {
-        if (shape.AllSolids().Length != 1 || shape.Type is not (ShapeType.Solid or ShapeType.Compound))
+        if (shape.AllSolids().Length != 1 || shape.Type is not (ShapeKind.Solid or ShapeKind.Compound))
         {
             return null;
         }
@@ -35,7 +35,7 @@ internal static partial class FilletLimits
                 return null;
             }
             bool referenceIsOne = corner.One.Face.IsSame(referenceFaces[i]);
-            double other = specs[i].Distance2 ?? specs[i].Distance;
+            double other = specs[i].SecondDistance ?? specs[i].Distance;
             double on1 = referenceIsOne ? specs[i].Distance : other, on2 = referenceIsOne ? other : specs[i].Distance;
             cuts[i] = new Cutter(corner, on1, on2, null, new EdgeCurveAdaptor(specs[i].Edge).Circle());
         }
@@ -58,19 +58,19 @@ internal static partial class FilletLimits
     /// by Pappus, then the rest on what that leaves by <paramref name="rest"/>, the whole fillet with its own checks. Each step is proved
     /// apart; together they're the fillet asked where the rims' sections don't reach what the rest takes, which the rims' check proves of
     /// the rims, as their tool would take less than its section where the rest had.</summary>
-    public static EngineOutcome? RimsFirst(Shape shape, FilletSpec[] specs, FilletOptions options, Func<Shape, FilletSpec[], Result<Built<Shape>>> rest) =>
+    public static EngineOutcome? RimsFirst(Shape shape, EdgeFillet[] specs, FilletOptions options, Func<Shape, EdgeFillet[], Result<ShapeWithHistory<Shape>>> rest) =>
         Safely(() => StagedRims(shape, specs, options, rest));
 
-    private static EngineOutcome? StagedRims(Shape shape, FilletSpec[] specs, FilletOptions options, Func<Shape, FilletSpec[], Result<Built<Shape>>> rest)
+    private static EngineOutcome? StagedRims(Shape shape, EdgeFillet[] specs, FilletOptions options, Func<Shape, EdgeFillet[], Result<ShapeWithHistory<Shape>>> rest)
     {
-        if (options.Shape != FilletShape.Rational || specs.Any(static s => s.EndRadius is not null)
-            || shape.AllSolids().Length != 1 || shape.Type is not (ShapeType.Solid or ShapeType.Compound))
+        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.EndRadius is not null)
+            || shape.AllSolids().Length != 1 || shape.Type is not (ShapeKind.Solid or ShapeKind.Compound))
         {
             return null;
         }
         var neighbours = new Neighbours(shape);
-        FilletSpec[] rims = [.. specs.Where(s => ReadRim(neighbours, s.Edge) is not null)];
-        FilletSpec[] others = [.. specs.Where(s => !rims.Contains(s) && !IsSeam(neighbours, s.Edge))]; // a seam ChFi3d passes over
+        EdgeFillet[] rims = [.. specs.Where(s => ReadRim(neighbours, s.Edge) is not null)];
+        EdgeFillet[] others = [.. specs.Where(s => !rims.Contains(s) && !IsSeam(neighbours, s.Edge))]; // a seam ChFi3d passes over
         if (rims.Length == 0 || others.Length == 0)
         {
             return null;
@@ -80,7 +80,7 @@ internal static partial class FilletLimits
 
     // What a first step built, then the rest of the edges on it, as it left them, by the whole public fillet with its own checks: null if
     // the first step took all of an edge, or left it not of what it made, or the rest fails
-    private static EngineOutcome? ThenTheRest(EngineOutcome first, FilletSpec[] others, Func<Shape, FilletSpec[], Result<Built<Shape>>> rest)
+    private static EngineOutcome? ThenTheRest(EngineOutcome first, EdgeFillet[] others, Func<Shape, EdgeFillet[], Result<ShapeWithHistory<Shape>>> rest)
     {
         Shape middle = first.Shape();
         History history = first.History is { } made ? new History(made) : new History();
@@ -89,8 +89,8 @@ internal static partial class FilletLimits
         {
             own.Add(edge);
         }
-        var next = new List<FilletSpec>();
-        foreach (FilletSpec spec in others)
+        var next = new List<EdgeFillet>();
+        foreach (EdgeFillet spec in others)
         {
             IReadOnlyList<Shape> images = history.Modified(spec.Edge);
             if (images.Count == 0 && history.IsRemoved(spec.Edge))
@@ -106,7 +106,7 @@ internal static partial class FilletLimits
                 next.Add(spec with { Edge = ShapeCasts.Edge(image) });
             }
         }
-        Result<Built<Shape>> done = rest(middle, [.. next]);
+        Result<ShapeWithHistory<Shape>> done = rest(middle, [.. next]);
         if (!done.IsSuccess)
         {
             return null;
@@ -161,14 +161,14 @@ internal static partial class FilletLimits
             {
                 case SurfaceKind.Plane:
                     Plane3D plane = surface.Plane();
-                    return Math.Abs(plane.Position.Direction.Dot(rim.Axis.Direction)) >= 1 - 1e-9 && plane.DistanceTo(p1) <= Tolerance && plane.DistanceTo(p2) <= Tolerance;
+                    return Math.Abs(plane.CoordinateSystem.ZDirection.Dot(rim.Axis.Direction)) >= 1 - 1e-9 && plane.DistanceTo(p1) <= Tolerance && plane.DistanceTo(p2) <= Tolerance;
                 case SurfaceKind.Cylinder:
                     Cylinder3D cylinder = surface.Cylinder();
-                    return Math.Abs(cylinder.Axis.Direction.Dot(rim.Axis.Direction)) >= 1 - 1e-9 && axis.DistanceTo(cylinder.Location) <= Tolerance
+                    return Math.Abs(cylinder.Axis.Direction.Dot(rim.Axis.Direction)) >= 1 - 1e-9 && axis.DistanceTo(cylinder.Origin) <= Tolerance
                            && Math.Abs(axis.DistanceTo(p1) - cylinder.Radius) <= Tolerance && Math.Abs(axis.DistanceTo(p2) - cylinder.Radius) <= Tolerance;
                 case SurfaceKind.Cone:
                     Cone3D cone = surface.Cone();
-                    return Math.Abs(cone.Axis.Direction.Dot(rim.Axis.Direction)) >= 1 - 1e-9 && axis.DistanceTo(cone.Location) <= Tolerance
+                    return Math.Abs(cone.Axis.Direction.Dot(rim.Axis.Direction)) >= 1 - 1e-9 && axis.DistanceTo(cone.Origin) <= Tolerance
                            && OffCone(cone, p1) <= Tolerance && OffCone(cone, p2) <= Tolerance;
                 default:
                     return false;
@@ -178,11 +178,11 @@ internal static partial class FilletLimits
         // How far a point is from a cone, square to its surface
         private static double OffCone(in Cone3D cone, in Point3D point)
         {
-            Vector3D from = new(cone.Location, point);
+            Vector3D from = new(cone.Origin, point);
             Vector3D axis = new(cone.Axis.Direction);
             double along = from.Dot(axis);
             double across = (from - axis * along).Magnitude;
-            return Math.Abs(across - (cone.RefRadius + along * Math.Tan(cone.SemiAngle))) * Math.Cos(cone.SemiAngle);
+            return Math.Abs(across - (cone.ReferenceRadius + along * Math.Tan(cone.SemiAngle))) * Math.Cos(cone.SemiAngle);
         }
     }
 }

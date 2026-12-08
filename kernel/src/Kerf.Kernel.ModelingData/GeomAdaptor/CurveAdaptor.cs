@@ -1301,11 +1301,11 @@ internal class CurveAdaptor : CurveAdaptorBase
         {
             if (_typeCurve == BezierCurve)
             {
-                return ((BezierCurve3D)_curve!).PoleCount;
+                return ((BezierCurve3D)_curve!).ControlPointCount;
             }
             else if (_typeCurve == BSplineCurve)
             {
-                return ((BSplineData)_curveData!).Curve.PoleCount;
+                return ((BSplineData)_curveData!).Curve.ControlPointCount;
             }
             else
             {

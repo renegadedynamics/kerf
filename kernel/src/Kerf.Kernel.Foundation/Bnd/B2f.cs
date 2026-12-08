@@ -428,7 +428,7 @@ internal partial struct B2f : IEquatable<B2f>
         Span<double> prod =
         [
             line.Direction.XY()
-                ^ (new Xy(_center[0] - line.Location.X, _center[1] - line.Location.Y)),
+                ^ (new Xy(_center[0] - line.Origin.X, _center[1] - line.Origin.Y)),
             line.Direction.X * (double)_hSize[1],
             line.Direction.Y * (double)_hSize[0],
         ];

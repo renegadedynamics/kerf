@@ -58,7 +58,7 @@ public class MeasuredBoxTests(ITestOutputHelper output)
         {
             for (int j = 0; j <= n; j++)
             {
-                box = box.Including(surface.Value(u1 + (u2 - u1) * i / n, v1 + (v2 - v1) * j / n).Transformed(placement.Transformation));
+                box = box.Including(surface.Value(u1 + (u2 - u1) * i / n, v1 + (v2 - v1) * j / n).Transformed(placement.Transform));
             }
         }
 
@@ -78,7 +78,7 @@ public class MeasuredBoxTests(ITestOutputHelper output)
         ShapeBox asked = ShapeBoxes.Asked(face, optimal: true, useTriangulation: false);
         Assert.Equal(ShapeBoxKind.Enclosure, asked.Kind);
 
-        ShapeBox box = face.CheckedBoundingBox(optimal: true);
+        ShapeBox box = face.CheckedBounds(optimal: true);
         Assert.Equal(ShapeBoxKind.Measured, box.Kind);
         Assert.False(box.IsKnown);
         Assert.True(box.TryGetBox(out BoundingBox size));
@@ -95,8 +95,8 @@ public class MeasuredBoxTests(ITestOutputHelper output)
         output.WriteLine($"{which}: measured {size} to within {box.Tolerance:G4}; sampled {sample}; enclosure {asked.Enclosure}");
         double[] past =
         [
-            sample.Min.X - size.Min.X, sample.Min.Y - size.Min.Y, sample.Min.Z - size.Min.Z,
-            size.Max.X - sample.Max.X, size.Max.Y - sample.Max.Y, size.Max.Z - sample.Max.Z,
+            sample.Minimum.X - size.Minimum.X, sample.Minimum.Y - size.Minimum.Y, sample.Minimum.Z - size.Minimum.Z,
+            size.Maximum.X - sample.Maximum.X, size.Maximum.Y - sample.Maximum.Y, size.Maximum.Z - sample.Maximum.Z,
         ];
         Assert.All(past, p => Assert.InRange(p, 0, 1.5 * box.Tolerance));
 
@@ -105,7 +105,7 @@ public class MeasuredBoxTests(ITestOutputHelper output)
 
         // The note: what was measured, to what, the bound sampled (an offset's), and why the box asked fell back
         Diagnostic note = box.Reason!;
-        Assert.Equal(MeasureOperations.BoxMeasured, note.Code);
+        Assert.Equal(MeasurementDiagnostics.BoxMeasured, note.Code);
         Assert.False(note.IsError);
         Assert.True(note.TryGetValue("tolerance", out double tolerance) && tolerance == box.Tolerance);
         Assert.True(note.TryGetValue("faces", out double faces) && faces == 1);
@@ -120,7 +120,7 @@ public class MeasuredBoxTests(ITestOutputHelper output)
     public void The_measured_box_is_the_fine_mesh_grown_by_its_tolerance()
     {
         Face face = ApexOnItsEdge();
-        ShapeBox box = face.CheckedBoundingBox(optimal: true);
+        ShapeBox box = face.CheckedBounds(optimal: true);
         ShapeMesh mesh = face.Mesh(new MeshOptions { LinearDeflection = box.Tolerance }).Value;
         BoundingBox points = mesh.PointBox();
         BoundingBox measured = box.Box;
@@ -129,8 +129,8 @@ public class MeasuredBoxTests(ITestOutputHelper output)
         double slack = 1e-7 * measured.Size.Magnitude;
         foreach (var (a, b) in new[]
                  {
-                     (points.Min.X, measured.Min.X), (points.Min.Y, measured.Min.Y), (points.Min.Z, measured.Min.Z),
-                     (measured.Max.X, points.Max.X), (measured.Max.Y, points.Max.Y), (measured.Max.Z, points.Max.Z),
+                     (points.Minimum.X, measured.Minimum.X), (points.Minimum.Y, measured.Minimum.Y), (points.Minimum.Z, measured.Minimum.Z),
+                     (measured.Maximum.X, points.Maximum.X), (measured.Maximum.Y, points.Maximum.Y), (measured.Maximum.Z, points.Maximum.Z),
                  })
         {
             Assert.InRange(a - b, 0, box.Tolerance + slack);
@@ -143,13 +143,13 @@ public class MeasuredBoxTests(ITestOutputHelper output)
     public void A_known_box_isnt_measured()
     {
         Face face = ApexOnItsEdge();
-        ShapeBox loose = face.CheckedBoundingBox();
+        ShapeBox loose = face.CheckedBounds();
         Assert.Equal(ShapeBoxKind.Known, loose.Kind);
         Assert.Equal(0.0, loose.Tolerance);
-        Assert.Equal(face.BoundingBox(), loose.Box);
-        ShapeBox sphere = Sphere().CheckedBoundingBox(optimal: true);
+        Assert.Equal(face.Bounds(), loose.Box);
+        ShapeBox sphere = Sphere().CheckedBounds(optimal: true);
         Assert.True(sphere.IsKnown);
-        Assert.Equal(Sphere().BoundingBox(optimal: true), sphere.Box);
+        Assert.Equal(Sphere().Bounds(optimal: true), sphere.Box);
     }
 
     // Where the mesh can't keep to its deflection, or fails, the box stays as it was: an enclosure or unknown, refused as a size
@@ -157,26 +157,26 @@ public class MeasuredBoxTests(ITestOutputHelper output)
     public void Where_the_mesh_fails_or_misses_its_deflection_the_box_stays_as_it_was()
     {
         // Across the apex, as the review made it: deflection-exceeded at every deflection
-        ShapeBox across = AcrossTheApexAsMade().CheckedBoundingBox(optimal: true);
+        ShapeBox across = AcrossTheApexAsMade().CheckedBounds(optimal: true);
         Assert.Equal(ShapeBoxKind.Enclosure, across.Kind);
-        Assert.Equal(MeasureOperations.BoxFallback, across.Reason!.Code);
+        Assert.Equal(MeasurementDiagnostics.BoxFallback, across.Reason!.Code);
         Assert.Equal(double.PositiveInfinity, across.Tolerance);
 
         // Across the apex, as the kernel's test makes it: its edges interpolate the jump between the sheets, tolerance 1.5,
         // so its mesh is kept to 3 at least on a face 2.9 across
-        ShapeBox made = BoxFallbackTests.AcrossTheApex().CheckedBoundingBox(optimal: true);
+        ShapeBox made = BoxFallbackTests.AcrossTheApex().CheckedBounds(optimal: true);
         Assert.Equal(ShapeBoxKind.Enclosure, made.Kind);
 
         // From the apex, part of a turn: the mesh is kept to 0.70, a fifth of the face's size
-        Assert.Equal(ShapeBoxKind.Enclosure, PartOfATurn().CheckedBoundingBox(optimal: true).Kind);
+        Assert.Equal(ShapeBoxKind.Enclosure, PartOfATurn().CheckedBounds(optimal: true).Kind);
 
         // The cusp's revolved offset and the holed surface: no triangles
-        Assert.Equal(ShapeBoxKind.Enclosure, BoxFallbackTests.OverTheCusp().CheckedBoundingBox(optimal: true).Kind);
+        Assert.Equal(ShapeBoxKind.Enclosure, BoxFallbackTests.OverTheCusp().CheckedBounds(optimal: true).Kind);
         foreach (bool optimal in new[] { true, false })
         {
-            ShapeBox holed = Holed().CheckedBoundingBox(optimal);
+            ShapeBox holed = Holed().CheckedBounds(optimal);
             Assert.Equal(ShapeBoxKind.Unknown, holed.Kind);
-            Assert.Equal(MeasureOperations.BoxFallback, holed.Reason!.Code);
+            Assert.Equal(MeasurementDiagnostics.BoxFallback, holed.Reason!.Code);
             Assert.ThrowsAny<InvalidOperationException>(() => holed.Box);
         }
     }
@@ -186,7 +186,7 @@ public class MeasuredBoxTests(ITestOutputHelper output)
     public void A_box_not_finite_with_no_face_fallen_back_isnt_measured()
     {
         Face plane = ShapeFactory.FromPlane(new Plane3D(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)))).Value;
-        ShapeBox box = plane.CheckedBoundingBox(optimal: true);
+        ShapeBox box = plane.CheckedBounds(optimal: true);
         Assert.Equal(ShapeBoxKind.Unknown, box.Kind);
         Assert.True(box.Reason!.TryGetValue("faces", out double faces) && faces == 0);
     }
@@ -197,24 +197,24 @@ public class MeasuredBoxTests(ITestOutputHelper output)
     {
         Face apex = ApexOnItsEdge(), sphere = Sphere();
         Shape both = Compound.Create([apex, sphere]).AsShape();
-        ShapeBox box = both.CheckedBoundingBox(optimal: true);
+        ShapeBox box = both.CheckedBounds(optimal: true);
         Assert.Equal(ShapeBoxKind.Measured, box.Kind);
-        ShapeBox face = apex.CheckedBoundingBox(optimal: true);
-        Assert.Equal(face.Box.Union(sphere.CheckedBoundingBox(optimal: true).Box), box.Box);
+        ShapeBox face = apex.CheckedBounds(optimal: true);
+        Assert.Equal(face.Box.Union(sphere.CheckedBounds(optimal: true).Box), box.Box);
         Assert.Equal(face.Tolerance, box.Tolerance);
         Assert.True(box.Reason!.TryGetValue("faces", out double faces) && faces == 1);
 
         // Two of it, one moved: each measured, at its place
         Shape moved = apex.Moved(new Placement(Transform3D.Translation(new Vector3D(10, 0, 0))));
-        ShapeBox two = Compound.Create([apex, moved]).AsShape().CheckedBoundingBox(optimal: true);
+        ShapeBox two = Compound.Create([apex, moved]).AsShape().CheckedBounds(optimal: true);
         Assert.Equal(ShapeBoxKind.Measured, two.Kind);
         Assert.True(two.Reason!.TryGetValue("faces", out double count) && count == 2);
-        Assert.Equal(face.Box.Max.X + 10, two.Box.Max.X, 12);
+        Assert.Equal(face.Box.Maximum.X + 10, two.Box.Maximum.X, 12);
 
         // Beside a face that can't be measured, or a line with no finite box, the shape's box stays as it was
-        Assert.Equal(ShapeBoxKind.Enclosure, Compound.Create([apex, BoxFallbackTests.OverTheCusp()]).AsShape().CheckedBoundingBox(optimal: true).Kind);
+        Assert.Equal(ShapeBoxKind.Enclosure, Compound.Create([apex, BoxFallbackTests.OverTheCusp()]).AsShape().CheckedBounds(optimal: true).Kind);
         Shape line = ShapeFactory.FromCurve(new LineCurve3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0))).Value;
-        ShapeBox withLine = Compound.Create([apex, line]).AsShape().CheckedBoundingBox(optimal: true);
+        ShapeBox withLine = Compound.Create([apex, line]).AsShape().CheckedBounds(optimal: true);
         Assert.NotEqual(ShapeBoxKind.Measured, withLine.Kind);
         Assert.NotEqual(ShapeBoxKind.Known, withLine.Kind);
     }
@@ -225,9 +225,9 @@ public class MeasuredBoxTests(ITestOutputHelper output)
     {
         Face face = ApexOnItsEdge();
         using BoxFallbacks.Scope outer = BoxFallbacks.Watch();
-        ShapeBox first = face.CheckedBoundingBox(optimal: true);
+        ShapeBox first = face.CheckedBounds(optimal: true);
         Assert.True(ShapeBoxes.IsKept(face, optimal: true, useTriangulation: false));
-        ShapeBox again = face.CheckedBoundingBox(optimal: true);
+        ShapeBox again = face.CheckedBounds(optimal: true);
         Assert.Equal(first, again);
         Assert.Equal(0, outer.Recorded.Count);
         Assert.Equal(ShapeBoxKind.Measured, again.Kind);
@@ -252,8 +252,8 @@ public class MeasuredBoxTests(ITestOutputHelper output)
             var threads = Enumerable.Range(0, got.Length).Select(i => new Thread(() =>
             {
                 start.SignalAndWait();
-                got[i] = i % 3 == 2 ? face.CheckedBoundingBox() : face.CheckedBoundingBox(optimal: true);
-                gotMoved[i] = moved.CheckedBoundingBox(optimal: true);
+                got[i] = i % 3 == 2 ? face.CheckedBounds() : face.CheckedBounds(optimal: true);
+                gotMoved[i] = moved.CheckedBounds(optimal: true);
             })).ToList();
             threads.ForEach(t => t.Start());
             threads.ForEach(t => t.Join());
@@ -264,7 +264,7 @@ public class MeasuredBoxTests(ITestOutputHelper output)
                 Assert.Equal(gotMoved[0], gotMoved[i]);
             }
 
-            Assert.Equal(alone.Box.Min.X + round, gotMoved[0].Box.Min.X, 9);
+            Assert.Equal(alone.Box.Minimum.X + round, gotMoved[0].Box.Minimum.X, 9);
         }
     }
 
@@ -273,12 +273,12 @@ public class MeasuredBoxTests(ITestOutputHelper output)
     public void The_default_deflection_of_a_measured_box_is_said()
     {
         Face face = ApexOnItsEdge();
-        ShapeBox loose = face.CheckedBoundingBox();
+        ShapeBox loose = face.CheckedBounds();
         Assert.True(loose.IsKnown);
-        ShapeBox tight = face.CheckedBoundingBox(optimal: true);
+        ShapeBox tight = face.CheckedBounds(optimal: true);
         Result<double> deflection = Mesher.EstimatedDeflection(face, tight, 1e-3);
         Diagnostic warning = Assert.Single(deflection.Diagnostics);
-        Assert.Equal(Mesher.DeflectionEstimated, warning.Code);
+        Assert.Equal(MeshDiagnostics.DeflectionEstimated, warning.Code);
         Assert.Contains("measured from a mesh", warning.Message, StringComparison.Ordinal);
         Assert.Equal(tight.Box.Size.Magnitude * 1e-3, deflection.Value, 15);
     }
@@ -288,9 +288,9 @@ public class MeasuredBoxTests(ITestOutputHelper output)
     public void Each_kind_says_its_tolerance()
     {
         Assert.Equal(0.0, default(ShapeBox).Tolerance);
-        ShapeBox measured = ApexOnItsEdge().CheckedBoundingBox(optimal: true);
-        ShapeBox enclosure = BoxFallbackTests.OverTheCusp().CheckedBoundingBox(optimal: true);
-        ShapeBox unknown = Holed().CheckedBoundingBox(optimal: true);
+        ShapeBox measured = ApexOnItsEdge().CheckedBounds(optimal: true);
+        ShapeBox enclosure = BoxFallbackTests.OverTheCusp().CheckedBounds(optimal: true);
+        ShapeBox unknown = Holed().CheckedBounds(optimal: true);
         Assert.True(measured.Tolerance is > 0 and < double.PositiveInfinity);
         Assert.Equal(double.PositiveInfinity, enclosure.Tolerance);
         Assert.Equal(double.PositiveInfinity, unknown.Tolerance);
@@ -362,7 +362,7 @@ public class MeasuredBoxTests(ITestOutputHelper output)
             string which = "known, measured";
             foreach (bool optimal in new[] { true, false })
             {
-                if (face.CheckedBoundingBox(optimal) is { Kind: ShapeBoxKind.Measured } fell)
+                if (face.CheckedBounds(optimal) is { Kind: ShapeBoxKind.Measured } fell)
                 {
                     (got, which) = (fell, optimal ? "tight box fell back" : "loose box fell back");
                 }
@@ -401,8 +401,8 @@ public class MeasuredBoxTests(ITestOutputHelper output)
             var (surface, curves, _, edgeBound, insideBound) = ValidFaceBoxSweepTests.Truth(face, ValidFaceBoxSweepTests.Region(c));
             double[] reach = [.. surface.Zip(curves, Math.Max)];
             BoundingBox m = box.Box, k = known.IsKnown ? known.Box : m;
-            double[] signed = [-m.Min.X, -m.Min.Y, -m.Min.Z, m.Max.X, m.Max.Y, m.Max.Z];
-            double[] knownSigned = [-k.Min.X, -k.Min.Y, -k.Min.Z, k.Max.X, k.Max.Y, k.Max.Z];
+            double[] signed = [-m.Minimum.X, -m.Minimum.Y, -m.Minimum.Z, m.Maximum.X, m.Maximum.Y, m.Maximum.Z];
+            double[] knownSigned = [-k.Minimum.X, -k.Minimum.Y, -k.Minimum.Z, k.Maximum.X, k.Maximum.Y, k.Maximum.Z];
             // An edge's tight box may lie past its curve by a part in ten million of the face (its own search's gap)
             double size = m.Size.Magnitude, slack = 1e-7 * Math.Max(1, size), miss = Math.Max(edgeBound, insideBound);
             double shortBy = Enumerable.Range(0, 6).Max(n => reach[n] - signed[n]);
@@ -434,7 +434,7 @@ public class MeasuredBoxTests(ITestOutputHelper output)
     private static double? CopyStrays(Face face)
     {
         Surface surface = Tool.Surface(face, out Placement placed)!;
-        var copy = (Surface)surface.Transformed(placed.Transformation);
+        var copy = (Surface)surface.Transformed(placed.Transform);
         BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
         double worst = 0, size = 0;
         for (int i = 0; i <= 16; i++)
@@ -444,9 +444,9 @@ public class MeasuredBoxTests(ITestOutputHelper output)
                 double u = u1 + (u2 - u1) * i / 16, v = v1 + (v2 - v1) * j / 16;
                 try
                 {
-                    Point3D p = surface.Value(u, v).Transformed(placed.Transformation);
+                    Point3D p = surface.Value(u, v).Transformed(placed.Transform);
                     worst = Math.Max(worst, p.DistanceTo(copy.Value(u, v)));
-                    size = Math.Max(size, p.DistanceTo(surface.Value(u1, v1).Transformed(placed.Transformation)));
+                    size = Math.Max(size, p.DistanceTo(surface.Value(u1, v1).Transformed(placed.Transform)));
                 }
                 catch (Exception e) when (e is not OutOfMemoryException)
                 {

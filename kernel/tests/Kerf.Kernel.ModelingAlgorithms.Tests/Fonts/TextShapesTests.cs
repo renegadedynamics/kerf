@@ -15,15 +15,15 @@ public class TextShapesTests
 {
     private static readonly Font Regular = FontLibrary.Default();
 
-    private static TextOptions Aligned(TextAlign horizontal, TextAlign vertical) => new() { Horizontal = horizontal, Vertical = vertical };
+    private static TextOptions Aligned(TextAlign horizontal, TextAlign vertical) => new() { HorizontalAlignment = horizontal, VerticalAlignment = vertical };
 
     private static void AssertBox(Shape shape, double xMin, double yMin, double xMax, double yMax)
     {
-        BoundingBox box = shape.BoundingBox(optimal: true);
-        Assert.Equal(xMin, box.Min.X, 1e-9);
-        Assert.Equal(yMin, box.Min.Y, 1e-9);
-        Assert.Equal(xMax, box.Max.X, 1e-9);
-        Assert.Equal(yMax, box.Max.Y, 1e-9);
+        BoundingBox box = shape.Bounds(optimal: true);
+        Assert.Equal(xMin, box.Minimum.X, 1e-9);
+        Assert.Equal(yMin, box.Minimum.Y, 1e-9);
+        Assert.Equal(xMax, box.Maximum.X, 1e-9);
+        Assert.Equal(yMax, box.Maximum.Y, 1e-9);
     }
 
     [Fact]
@@ -82,22 +82,22 @@ public class TextShapesTests
     {
         Shape kerned = TextShapes.Make(Regular, "AV", 10).Value;
         Shape plain = TextShapes.Make(Regular, "AV", 10, new TextOptions { Kerning = false }).Value;
-        double kernedWidth = kerned.BoundingBox(optimal: true).Max.X;
-        double plainWidth = plain.BoundingBox(optimal: true).Max.X;
+        double kernedWidth = kerned.Bounds(optimal: true).Maximum.X;
+        double plainWidth = plain.Bounds(optimal: true).Maximum.X;
         Assert.Equal(-152.0 / 2048 * 10, kernedWidth - plainWidth, 1e-12);
     }
 
     [Fact]
     public void A_tab_advances_to_the_next_stop()
     {
-        double Advance(char c) => Regular.AdvanceWidth(Regular.GlyphOf(c)) / 2048.0 * 10;
+        double Advance(char c) => Regular.AdvanceWidth(Regular.GlyphIndex(c)) / 2048.0 * 10;
         double space = Advance(' ');
-        double at = TextShapes.Make(Regular, "\tl", 10).Value.BoundingBox(optimal: true).Min.X;
-        double after = TextShapes.Make(Regular, "ab\tl", 10).Value.AllFaces()[^1].BoundingBox(optimal: true).Min.X;
-        double l = TextShapes.Make(Regular, "l", 10).Value.BoundingBox(optimal: true).Min.X;
+        double at = TextShapes.Make(Regular, "\tl", 10).Value.Bounds(optimal: true).Minimum.X;
+        double after = TextShapes.Make(Regular, "ab\tl", 10).Value.AllFaces()[^1].Bounds(optimal: true).Minimum.X;
+        double l = TextShapes.Make(Regular, "l", 10).Value.Bounds(optimal: true).Minimum.X;
         Assert.Equal(8 * space + l, at, 1e-9);                                   // the first stop: 8 spaces, not OCCT's 9
         Assert.Equal(Advance('a') + Advance('b') + 6 * space + l, after, 1e-9);  // stops count characters, as OCCT's do
-        Assert.Equal(4 * space + l, TextShapes.Make(Regular, "\tl", 10, new TextOptions { TabSize = 4 }).Value.BoundingBox(optimal: true).Min.X, 1e-9);
+        Assert.Equal(4 * space + l, TextShapes.Make(Regular, "\tl", 10, new TextOptions { TabSize = 4 }).Value.Bounds(optimal: true).Minimum.X, 1e-9);
     }
 
     [Fact]
@@ -105,9 +105,9 @@ public class TextShapesTests
     {
         Shape upright = TextShapes.Make(Regular, "l", 10).Value;
         Shape slanted = TextShapes.Make(Regular, "l", 10, new TextOptions { Slant = 10 }).Value;
-        BoundingBox a = upright.BoundingBox(optimal: true), b = slanted.BoundingBox(optimal: true);
-        Assert.Equal(a.Max.Y, b.Max.Y, 1e-12);                     // a shear: heights unchanged, as OCCT's isn't
-        Assert.Equal(a.Max.X + a.Max.Y * Math.Tan(Math.PI / 18), b.Max.X, 1e-9);
+        BoundingBox a = upright.Bounds(optimal: true), b = slanted.Bounds(optimal: true);
+        Assert.Equal(a.Maximum.Y, b.Maximum.Y, 1e-12);                     // a shear: heights unchanged, as OCCT's isn't
+        Assert.Equal(a.Maximum.X + a.Maximum.Y * Math.Tan(Math.PI / 18), b.Maximum.X, 1e-9);
         Assert.Equal(upright.IntegrateArea(), slanted.IntegrateArea(), 1e-9);
     }
 
@@ -121,7 +121,7 @@ public class TextShapesTests
         // I 7, L 7 + 3.5, N 7 + its curve + 4.03 + 7, at 10 to the em of 1000 units
         Assert.Equal(40.060756209619, text.IntegrateLength(), 1e-9);
         // Read as outlines, a stroke closes on itself and encloses nothing
-        Assert.Equal(TextShapes.Empty, TextShapes.Make(strokes, "I", 10).Error!.Code);
+        Assert.Equal(FontDiagnostics.TextEmpty, TextShapes.Make(strokes, "I", 10).Error!.Code);
     }
 
     [Fact]
@@ -149,15 +149,15 @@ public class TextShapesTests
     [Fact]
     public void Text_without_a_glyph_to_draw_fails()
     {
-        Assert.Equal(TextShapes.Empty, TextShapes.Make(Regular, "", 10).Error!.Code);
-        Assert.Equal(TextShapes.Empty, TextShapes.Make(Regular, " \n\t ", 10).Error!.Code);
+        Assert.Equal(FontDiagnostics.TextEmpty, TextShapes.Make(Regular, "", 10).Error!.Code);
+        Assert.Equal(FontDiagnostics.TextEmpty, TextShapes.Make(Regular, " \n\t ", 10).Error!.Code);
     }
 
     [Fact]
     public void A_character_the_font_hasnt_fails_naming_it()
     {
         Result<Shape> text = TextShapes.Make(Regular, "Rate 5 一二 5", 10);
-        Assert.Equal(TextShapes.MissingGlyph, text.Error!.Code);
+        Assert.Equal(FontDiagnostics.MissingGlyph, text.Error!.Code);
         Assert.Contains("'一' (U+4E00), '二' (U+4E8C)", text.Error.Message, StringComparison.Ordinal);
         Assert.Contains("Liberation Sans", text.Error.Message, StringComparison.Ordinal);
         Result<Shape> tab = TextShapes.Make(TestFonts.Load("KerfTestCff.otf"), "\u0001A", 10);
@@ -180,8 +180,8 @@ public class TextShapesTests
     {
         KernelAssert.Throws<ArgumentNullException>(() => TextShapes.Make(null!, "x", 1));
         KernelAssert.Throws<ArgumentNullException>(() => TextShapes.Make(Regular, null!, 1));
-        KernelAssert.Throws<ArgumentOutOfRangeException>(() => TextShapes.Make(Regular, "x", 1, new TextOptions { Horizontal = TextAlign.Top }));
-        KernelAssert.Throws<ArgumentOutOfRangeException>(() => TextShapes.Make(Regular, "x", 1, new TextOptions { Vertical = TextAlign.Left }));
+        KernelAssert.Throws<ArgumentOutOfRangeException>(() => TextShapes.Make(Regular, "x", 1, new TextOptions { HorizontalAlignment = TextAlign.Top }));
+        KernelAssert.Throws<ArgumentOutOfRangeException>(() => TextShapes.Make(Regular, "x", 1, new TextOptions { VerticalAlignment = TextAlign.Left }));
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => TextShapes.Make(Regular, "x", 1, new TextOptions { TabSize = 0 }));
         Assert.Equal(DiagnosticCode.InvalidInput, TextShapes.Make(Regular, "x", 1, new TextOptions { Slant = 90 }).Error!.Code);
         using var source = new CancellationTokenSource();
@@ -194,7 +194,7 @@ public class TextShapesTests
     {
         TextOptions options = TextOptions.Default;
         Assert.Equal((TextAlign.Left, TextAlign.Bottom, 8, true, 0.0, false),
-                     (options.Horizontal, options.Vertical, options.TabSize, options.Kerning, options.Slant, options.SingleStroke));
+                     (options.HorizontalAlignment, options.VerticalAlignment, options.TabSize, options.Kerning, options.Slant, options.SingleStroke));
     }
 
     [Fact]

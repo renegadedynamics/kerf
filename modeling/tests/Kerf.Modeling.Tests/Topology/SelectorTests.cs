@@ -10,22 +10,22 @@ public class SelectorTests
     private static readonly Part Holed = new Box(20, 10, 4) - new Cylinder(2, 10);
 
     private static readonly Shape Part =
-        Ops.Fillet(Holed, Holed.Edges().GroupBy(Axis.Z).Last().Where(GeomType.Line), 1).Value;
+        Ops.Fillet(Holed, Holed.Edges().GroupBy(Axis.Z).Last().Where(GeometryKind.Line), 1).Value;
 
     [Fact]
     public void ASelectorIsTheSelectionItDescribes()
     {
-        var selector = new Selector(ShapeType.Face, [new Selector.OfGeomType(GeomType.Plane), new Selector.GroupByAxis(Axis.Z, -1)]);
-        Assert.Equal(Part.Faces().Where(GeomType.Plane).GroupBy(Axis.Z).Last().Upcast().ToList(), selector.Apply(Part).Value.ToList());
+        var selector = new Selector(ShapeKind.Face, [new Selector.OfGeometryKind(GeometryKind.Plane), new Selector.GroupByAxis(Axis.Z, -1)]);
+        Assert.Equal(Part.Faces().Where(GeometryKind.Plane).GroupBy(Axis.Z).Last().Upcast().ToList(), selector.Apply(Part).Value.ToList());
         Assert.Equal("Faces().Where(GeomType.Plane).GroupBy(Axis.Z).Last()", selector.ToString());
-        Assert.Equal(Part.Faces().Where(GeomType.Plane).GroupBy(Axis.Z)[^1].Upcast().ToList(), selector.Apply(Part).Value.ToList());
+        Assert.Equal(Part.Faces().Where(GeometryKind.Plane).GroupBy(Axis.Z)[^1].Upcast().ToList(), selector.Apply(Part).Value.ToList());
     }
 
     [Fact]
     public void GroupsAreIndexedFromEitherEnd()
     {
         var byX = Part.Faces().GroupBy(Axis.X);
-        Selector Group(int index) => new(ShapeType.Face, [new Selector.GroupByAxis(Axis.X, index)]);
+        Selector Group(int index) => new(ShapeKind.Face, [new Selector.GroupByAxis(Axis.X, index)]);
         Assert.Equal(byX[2].Upcast().ToList(), Group(2).Apply(Part).Value.ToList());
         Assert.Equal(byX[byX.Count - 2].Upcast().ToList(), Group(-2).Apply(Part).Value.ToList());
         Assert.Equal("Faces().GroupBy(Axis.X)[2]", Group(2).ToString());
@@ -40,7 +40,7 @@ public class SelectorTests
     {
         var holes = Enumerable.Range(0, 16).Select(k => (Shape)new Cylinder(1, 20).Moved(new Location(new Point3D(-15.0 + 10 * (k % 4), -15.0 + 10 * (k / 4), 0.0))));
         var plate = new Box(40, 40, 2).Cut(holes);
-        var inner = plate.Faces().Where(GeomType.Cylinder).GroupBy(Axis.X)[1].GroupBy(Axis.Y)[2].Single();
+        var inner = plate.Faces().Where(GeometryKind.Cylinder).GroupBy(Axis.X)[1].GroupBy(Axis.Y)[2].Single();
         var found = Selector.For(plate, inner);
         Assert.NotEmpty(found);
         // Among all the faces, the sides and the top and bottom also group along X, ahead of the second column
@@ -60,13 +60,13 @@ public class SelectorTests
     [Fact]
     public void SelectorsAreValues()
     {
-        Selector Make() => new(ShapeType.Edge, [new Selector.ParallelTo(Axis.Z), new Selector.GroupByKey(ShapeKey.Length, 0)]);
+        Selector Make() => new(ShapeKind.Edge, [new Selector.ParallelTo(Axis.Z), new Selector.GroupByKey(ShapeKey.Length, 0)]);
         Assert.Equal(Make(), Make());
         Assert.Equal(Make().GetHashCode(), Make().GetHashCode());
-        Assert.NotEqual(Make(), new Selector(ShapeType.Edge, [new Selector.ParallelTo(Axis.Z)]));
+        Assert.NotEqual(Make(), new Selector(ShapeKind.Edge, [new Selector.ParallelTo(Axis.Z)]));
         Assert.Equal("Edges().ParallelTo(Axis.Z).GroupBy(ShapeKey.Length).First()", Make().ToString());
         Assert.Equal(Part.Edges().ParallelTo(Axis.Z).GroupBy(ShapeKey.Length).First().Upcast().ToList(), Make().Apply(Part).Value.ToList());
-        Assert.Throws<ArgumentException>(() => new Selector(ShapeType.Solid, []));
+        Assert.Throws<ArgumentException>(() => new Selector(ShapeKind.Solid, []));
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public class SelectorTests
     public void AHoleIsPickedByWhatSetsItApart()
     {
         // The hole spans the part in Z, among the fillets' cylinders: told apart by a measure or a place
-        var hole = Part.Faces().Where(GeomType.Cylinder).WithValue(ShapeKey.Radius, 2).Single();
+        var hole = Part.Faces().Where(GeometryKind.Cylinder).WithValue(ShapeKey.Radius, 2).Single();
         var found = Selector.For(Part, hole);
         Assert.NotEmpty(found);
         Assert.All(found, s => Assert.True(Assert.Single(s.Apply(Part).Value).IsSame(hole)));
@@ -122,10 +122,10 @@ public class SelectorTests
     public void ASelectorSurvivesAChangeToTheModel()
     {
         // Found on one model, applied to a bigger one, it picks the corresponding face
-        var top = Part.Faces().Where(GeomType.Plane).GroupBy(Axis.Z).Last().Single();
+        var top = Part.Faces().Where(GeometryKind.Plane).GroupBy(Axis.Z).Last().Single();
         var selector = Selector.For(Part, top)[0];
         Part biggerHoled = new Box(30, 15, 6) - new Cylinder(3, 10);
-        var bigger = Ops.Fillet(biggerHoled, biggerHoled.Edges().GroupBy(Axis.Z).Last().Where(GeomType.Line), 1).Value;
+        var bigger = Ops.Fillet(biggerHoled, biggerHoled.Edges().GroupBy(Axis.Z).Last().Where(GeometryKind.Line), 1).Value;
         var picked = Assert.Single(selector.Apply(bigger).Value);
         Assert.Equal(3, picked.Center().Z, 6);
     }
@@ -155,13 +155,13 @@ public class SelectorTests
     {
         Part plate = new Box(80, 50, 8);
         plate = Ops.Fillet(plate, plate.Edges().ParallelTo(Axis.Z), 6).Value;
-        Part body = plate + new Pos(0, 0, 7) * new Cylinder(13, 14) - new Cylinder(7, 60);
+        Part body = plate + new Translation(0, 0, 7) * new Cylinder(13, 14) - new Cylinder(7, 60);
         body = Ops.Fillet(body, body.Edges().GroupBy(Axis.Z).Last(), 1.5).Value;
-        return (body - new Pos(0, -18, 0) * new Box(40, 6, 20)).AsShape();
+        return (body - new Translation(0, -18, 0) * new Box(40, 6, 20)).AsShape();
     }
 
     // A 40 x 30 x 10 plate with a boss of diameter 10 and height 10 on top
-    private static readonly Shape BossPlate = (new Box(40, 30, 10) + new Pos(0, 0, 10) * new Cylinder(5, 10)).AsShape();
+    private static readonly Shape BossPlate = (new Box(40, 30, 10) + new Translation(0, 0, 10) * new Cylinder(5, 10)).AsShape();
 
     private static void AllPickExactly(Shape shape, IEnumerable<Shape> picked, IReadOnlyList<Selector> found)
     {
@@ -188,7 +188,7 @@ public class SelectorTests
     public void DistanceFromTheOriginComesAfterTheAxes()
     {
         // The circle at the boss's foot: 0.6.0 offered Edges().GroupBy(ShapeKey.Distance).First() first
-        var foot = BossPlate.Edges().Where(GeomType.Circle).GroupBy(Axis.Z).First().Single();
+        var foot = BossPlate.Edges().Where(GeometryKind.Circle).GroupBy(Axis.Z).First().Single();
         var found = Selector.For(BossPlate, foot);
         Assert.Equal(
             ["Edges().Where(GeomType.Circle).GroupBy(Axis.Z).First()", "Edges().GroupBy(ShapeKey.Distance).First()", "Edges().GroupBy(Axis.Z)[2].Where(GeomType.Circle)"],
@@ -240,14 +240,14 @@ public class SelectorTests
     public void ASetMayNeedAFilter()
     {
         // The four holes' walls, not the boss's: cylinders, and the lower ones
-        Part plate = new Box(40, 30, 10) + new Pos(0, 0, 10) * new Cylinder(5, 10);
+        Part plate = new Box(40, 30, 10) + new Translation(0, 0, 10) * new Cylinder(5, 10);
         foreach (var (x, y) in new[] { (-15.0, -10.0), (15.0, -10.0), (-15.0, 10.0), (15.0, 10.0) })
-            plate -= new Pos(x, y, 0) * new Cylinder(2, 20);
-        var holes = plate.Faces().Where(GeomType.Cylinder).WithValue(ShapeKey.Radius, 2).Upcast();
+            plate -= new Translation(x, y, 0) * new Cylinder(2, 20);
+        var holes = plate.Faces().Where(GeometryKind.Cylinder).WithValue(ShapeKey.Radius, 2).Upcast();
         Assert.Equal(4, holes.Count);
         var found = Selector.For(plate, holes);
         Assert.NotEmpty(found);
-        Assert.All(found, s => Assert.Contains(s.Steps, step => step is Selector.OfGeomType or Selector.GroupByKey));
+        Assert.All(found, s => Assert.Contains(s.Steps, step => step is Selector.OfGeometryKind or Selector.GroupByKey));
         AllPickExactly(plate, holes, found);
     }
 

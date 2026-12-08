@@ -117,7 +117,7 @@ internal static class TransferBRep
     /// </summary>
     public static void SetShapeResult(TransientProcess? tp, Transient? ent, in Shape result)
     {
-        if (result.IsNull || ent is null || tp is null)
+        if (result.IsDefault || ent is null || tp is null)
         {
             return;
         }
@@ -177,7 +177,7 @@ internal static class TransferBRep
     /// </summary>
     public static Orientation ShapeState(FinderProcess? fp, in Shape shape)
     {
-        if (fp is null || shape.IsNull)
+        if (fp is null || shape.IsDefault)
         {
             return External;
         }
@@ -205,7 +205,7 @@ internal static class TransferBRep
     public static Binder? ResultFromShape(FinderProcess? fp, in Shape shape)
     {
         Binder? res = null;
-        if (fp is null || shape.IsNull)
+        if (fp is null || shape.IsDefault)
         {
             return res;
         }
@@ -217,7 +217,7 @@ internal static class TransferBRep
     public static Transient? TransientFromShape(FinderProcess? fp, in Shape shape)
     {
         Transient? res = null;
-        if (fp is null || shape.IsNull)
+        if (fp is null || shape.IsDefault)
         {
             return res;
         }
@@ -228,7 +228,7 @@ internal static class TransferBRep
     /// <summary>Binds a Transient Result to a Shape in a FinderProcess (as first result if multiple : does not add it to existing one).</summary>
     public static void SetTransientFromShape(FinderProcess? fp, in Shape shape, Transient? result)
     {
-        if (fp is null || shape.IsNull)
+        if (fp is null || shape.IsDefault)
         {
             return;
         }
@@ -381,15 +381,15 @@ internal static class TransferBRep
             FrameworkCheck check = binder.Check();
 
             Shape s = mapper.Value();
-            ShapeType shapeType = s.Type;
+            ShapeKind shapeType = s.Type;
 
             // find appropriate element in the Sequence
             for (int index = 1; index <= seqLen; index++)
             {
                 // JR/Hp :
-                ShapeType currentType = (ShapeType)shapeTypes.Value(index);
+                ShapeKind currentType = (ShapeKind)shapeTypes.Value(index);
                 //      TopAbs_ShapeEnum CurrentType = (TopAbs_ShapeEnum)ShapeTypes->Value (index);
-                if (currentType == shapeType || currentType == ShapeType.Shape)
+                if (currentType == shapeType || currentType == ShapeKind.Shape)
                 {
                     TransferResultInfo info = infoSeq.Value(index);
                     // fill element
@@ -547,7 +547,7 @@ internal static class TransferBRep
             {
                 continue;
             }
-            if (s.IsNull)
+            if (s.IsDefault)
             {
                 if (ent == obj)
                 {

@@ -13,7 +13,7 @@ public sealed record ValidationOptions
     public static ValidationOptions Default { get; } = new();
 
     /// <summary>Check the geometry too (curves on surfaces, tolerances); false checks only the topology.</summary>
-    public bool Geometry { get; init; } = true;
+    public bool CheckGeometry { get; init; } = true;
 
     /// <summary>Check the sub-shapes on several threads.</summary>
     public bool Parallel { get; init; } = true;
@@ -35,10 +35,10 @@ public sealed record ValidationReport
     /// The error (<c>result.invalid</c>) for a result with these faults, naming the sub-shapes:
     /// <c>The fillet's result isn't valid: a shape's orientation is inconsistent (and 2 more faults).</c>
     /// </summary>
-    /// <param name="what">What to call the result, starting with a capital.</param>
-    public Diagnostic ToDiagnostic(string what)
+    /// <param name="operationName">What to call the result, starting with a capital.</param>
+    public Diagnostic ToDiagnostic(string operationName)
     {
-        KernelArgumentNullException.ThrowIfNull(what);
+        KernelArgumentNullException.ThrowIfNull(operationName);
         string[] kinds = [.. Problems.Select(static p => p.Message.TrimEnd('.')).Distinct()];
         string said = kinds.Length == 0 ? "a fault was found" : kinds[0];
         string more = (kinds.Length - 1) switch
@@ -47,8 +47,8 @@ public sealed record ValidationReport
             1 => " (and 1 more kind of fault)",
             int n => $" (and {n} more kinds of fault)",
         };
-        return Diagnostic.Error(DiagnosticCode.InvalidResult, $"{what} isn't valid: {said}{more}.")
-                         .WithShapes(Problems.Select(static p => p.Shape).Where(static s => !s.IsNull).Distinct());
+        return Diagnostic.Error(DiagnosticCode.InvalidResult, $"{operationName} isn't valid: {said}{more}.")
+                         .WithShapes(Problems.Select(static p => p.Shape).Where(static s => !s.IsDefault).Distinct());
     }
 }
 
@@ -67,13 +67,13 @@ public sealed record FixOptions
     public static FixOptions Default { get; } = new();
 
     /// <summary>The basic precision of the fixes.</summary>
-    public double Precision { get; init; } = Tolerances.Confusion;
+    public double Tolerance { get; init; } = Tolerances.Linear;
 
     /// <summary>The smallest tolerance a fix may set.</summary>
-    public double MinTolerance { get; init; } = Tolerances.Confusion;
+    public double MinTolerance { get; init; } = Tolerances.Linear;
 
     /// <summary>The largest tolerance a fix may set.</summary>
-    public double MaxTolerance { get; init; } = Tolerances.Confusion;
+    public double MaxTolerance { get; init; } = Tolerances.Linear;
 
     /// <summary>Fix solids (their shells' orientation, solids from shells).</summary>
     public bool? FixSolids { get; init; }
@@ -88,7 +88,7 @@ public sealed record FixOptions
     public bool? FixWires { get; init; }
 
     /// <summary>Make the edges' curves agree with their curves on faces (SameParameter).</summary>
-    public bool? FixSameParameter { get; init; }
+    public bool? FixEdgeCurveAgreement { get; init; }
 
     /// <summary>
     /// Whether <c>Fix</c> checks its result and fails (<c>result.invalid</c>), carrying it, if it is still invalid: true by
@@ -141,19 +141,19 @@ public sealed record SewOptions
 }
 
 /// <summary>How faces and edges on the same surface or curve are merged (OCCT's <c>ShapeUpgrade_UnifySameDomain</c>).</summary>
-public sealed record UnifyOptions
+public sealed record SimplifyOptions
 {
     /// <summary>Check the result, and fail with <c>result.invalid</c>, carrying it, if it isn't valid: true by default.</summary>
     public bool CheckResult { get; init; } = true;
 
     /// <summary>Faces and edges merged, B-splines concatenated.</summary>
-    public static UnifyOptions Default { get; } = new();
+    public static SimplifyOptions Default { get; } = new();
 
     /// <summary>Merge the edges.</summary>
-    public bool Edges { get; init; } = true;
+    public bool MergeEdges { get; init; } = true;
 
     /// <summary>Merge the faces.</summary>
-    public bool Faces { get; init; } = true;
+    public bool MergeFaces { get; init; } = true;
 
     /// <summary>Concatenate B-spline curves into one.</summary>
     public bool ConcatBSplines { get; init; } = true;
@@ -162,7 +162,7 @@ public sealed record UnifyOptions
     public bool AllowInternalEdges { get; init; }
 
     /// <summary>The linear tolerance of "the same surface or curve".</summary>
-    public double LinearTolerance { get; init; } = Tolerances.Confusion;
+    public double LinearTolerance { get; init; } = Tolerances.Linear;
 
     /// <summary>The angular tolerance, in radians.</summary>
     public double AngularTolerance { get; init; } = Tolerances.Angular;
@@ -199,7 +199,7 @@ public sealed record BSplineApproximationOptions
     public Continuity Continuity2D { get; init; } = Continuity.C2;
 
     /// <summary>Keep the degree within <see cref="MaxDegree"/> first, rather than the spans within <see cref="MaxSegments"/>.</summary>
-    public bool PreferDegree { get; init; } = true;
+    public bool LimitDegreeFirst { get; init; } = true;
 
     /// <summary>Make rational geometry polynomial.</summary>
     public bool Polynomial { get; init; }
@@ -215,14 +215,14 @@ public sealed record BSplineConversionOptions
     public static BSplineConversionOptions Default { get; } = new();
 
     /// <summary>Surfaces of linear extrusion.</summary>
-    public bool Extrusions { get; init; } = true;
+    public bool ConvertExtrusions { get; init; } = true;
 
     /// <summary>Surfaces of revolution.</summary>
-    public bool Revolutions { get; init; } = true;
+    public bool ConvertRevolutions { get; init; } = true;
 
     /// <summary>Whether offset surfaces are converted: on by default.</summary>
-    public bool Offsets { get; init; } = true;
+    public bool ConvertOffsets { get; init; } = true;
 
     /// <summary>Whether planes are converted: off by default.</summary>
-    public bool Planes { get; init; }
+    public bool ConvertPlanes { get; init; }
 }

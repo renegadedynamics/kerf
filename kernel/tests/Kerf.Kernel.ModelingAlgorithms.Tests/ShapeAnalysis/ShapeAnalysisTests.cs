@@ -9,7 +9,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -62,7 +62,7 @@ public class ShapeAnalysisTests
 
         Face aF = new MakeFace(new Plane3D()).Face();
         ShapeAnalysisAnalysis.FindBounds(aF, out aV3, out aV4);
-        Assert.True(aV3.IsNull && aV4.IsNull);
+        Assert.True(aV3.IsDefault && aV4.IsDefault);
     }
 
     [Fact]
@@ -93,14 +93,14 @@ public class ShapeAnalysisTests
         Assert.True(ShapeAnalysisAnalysis.OuterWire(aHoleFace).IsSame(aHole1));
 
         // no wire at all
-        Assert.True(ShapeAnalysisAnalysis.OuterWire(new MakeFace(new Plane3D()).Face()).IsNull);
+        Assert.True(ShapeAnalysisAnalysis.OuterWire(new MakeFace(new Plane3D()).Face()).IsDefault);
     }
 
     [Fact]
     public void OuterWire_OfPrimitiveFaces()
     {
         Shape aBox = new MakeBox(1, 2, 3).Shape();
-        for (var anExp = new Explorer(aBox, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             Face aF = ShapeCasts.Face(anExp.Current());
             Assert.True(ShapeAnalysisAnalysis.OuterWire(aF).IsSame(BrepTools.OuterWire(aF)));

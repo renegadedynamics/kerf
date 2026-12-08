@@ -52,8 +52,8 @@ public class MesherEmptyFaceTests
         Result<ShapeMesh> meshed = face.Mesh(Options);
 
         Assert.False(meshed.IsSuccess);
-        Assert.Equal(Mesher.MeshFailed, meshed.Error!.Code);
-        Assert.True(Assert.Single(meshed.Error.Shapes).IsSame(face.Explore<Face>().Single()));
+        Assert.Equal(MeshDiagnostics.Failed, meshed.Error!.Code);
+        Assert.True(Assert.Single(meshed.Error.Shapes).IsSame(face.SubShapes<Face>().Single()));
         Assert.True(meshed.TryGetInvalid(out ShapeMesh? mesh));
         Assert.Single(mesh.Faces);
     }
@@ -68,9 +68,9 @@ public class MesherEmptyFaceTests
         Result<ShapeMesh> meshed = both.Mesh(Options);
 
         Assert.True(meshed.IsSuccess);
-        Diagnostic missing = Assert.Single(meshed.Diagnostics, d => d.Code == Mesher.FacesNotMeshed);
+        Diagnostic missing = Assert.Single(meshed.Diagnostics, d => d.Code == MeshDiagnostics.FacesNotMeshed);
         Assert.False(missing.IsError);
-        Assert.True(Assert.Single(missing.Shapes).IsSame(face.Explore<Face>().Single()));
+        Assert.True(Assert.Single(missing.Shapes).IsSame(face.SubShapes<Face>().Single()));
         Assert.StartsWith("Face 0 couldn't be meshed", missing.Message, StringComparison.Ordinal);
         // The triangles are the cube's, as before: only what is said changes
         Assert.Equal(12, meshed.Value.TriangleCount);
@@ -88,10 +88,10 @@ public class MesherEmptyFaceTests
         foreach (Shape shape in new[] { both, both.Moved(turn) })
         {
             Result<ShapeMesh> meshed = shape.Mesh(Options);
-            Diagnostic missing = Assert.Single(meshed.Diagnostics, d => d.Code == Mesher.FacesNotMeshed);
+            Diagnostic missing = Assert.Single(meshed.Diagnostics, d => d.Code == MeshDiagnostics.FacesNotMeshed);
             Shape named = Assert.Single(missing.Shapes);
             Assert.True(named.IsSame(meshed.Value.Faces[0].Face));
-            Assert.Equal(meshed.Value.Faces[0].Face.Placement.Transformation.TranslationPart, named.Placement.Transformation.TranslationPart);
+            Assert.Equal(meshed.Value.Faces[0].Face.Placement.Transform.TranslationPart, named.Placement.Transform.TranslationPart);
         }
     }
 
@@ -111,10 +111,10 @@ public class MesherEmptyFaceTests
     public void Triangles_of_no_area_miss_a_face_only_where_it_is_wider_than_its_deflection()
     {
         // A box's face, 20 by 30, and the flat patch, each with three nodes on one line
-        Face wide = Cube().Explore<Face>().First();
+        Face wide = Cube().SubShapes<Face>().First();
         Engine.Meshing.Triangulation line = Of(new(0, 0, 0), new(0, 10, 0), new(0, 20, 0));
         Assert.True(IncrementalMesh.WiderThanItsDeflection(wide, line, 0.01));
-        Assert.False(IncrementalMesh.WiderThanItsDeflection(Flat().Explore<Face>().Single(), Of(new(0, 0, 0), new(1, 0, 0), new(3, 0, 0)), 0.01));
+        Assert.False(IncrementalMesh.WiderThanItsDeflection(Flat().SubShapes<Face>().Single(), Of(new(0, 0, 0), new(1, 0, 0), new(3, 0, 0)), 0.01));
         // A face no wider than the deflection along the mesh's extent is within it
         Assert.False(IncrementalMesh.WiderThanItsDeflection(wide, line, 31));
     }
@@ -143,7 +143,7 @@ public class MesherEmptyFaceTests
     [Fact]
     public void A_wire_has_no_faces_to_leave_empty_and_meshes_as_before()
     {
-        Shape edge = Cube().Explore<Edge>().First().AsShape();
+        Shape edge = Cube().SubShapes<Edge>().First().AsShape();
 
         Result<ShapeMesh> meshed = edge.Mesh(Options);
 
@@ -170,7 +170,7 @@ public class MesherEmptyFaceTests
         var (index, named, empty) = Assert.Single(unmeshed);
         Assert.Equal(0, index);
         Assert.True(empty);
-        Assert.True(named.IsSame(face.Explore<Face>().Single()));
+        Assert.True(named.IsSame(face.SubShapes<Face>().Single()));
     }
 
     [Fact]
@@ -199,22 +199,22 @@ public class MesherEmptyFaceTests
             return;
         }
 
-        Result<ShapeMesh> meshed = part.Mesh(Renderer.DefaultMeshOptions(part).Value with { LinearDeflection = relative, Relative = true });
+        Result<ShapeMesh> meshed = part.Mesh(Renderer.DefaultMeshOptions(part).Value with { LinearDeflection = relative, IsRelative = true });
 
         Assert.True(meshed.IsSuccess);
-        Diagnostic missing = Assert.Single(meshed.Diagnostics, d => d.Code == Mesher.FacesNotMeshed);
+        Diagnostic missing = Assert.Single(meshed.Diagnostics, d => d.Code == MeshDiagnostics.FacesNotMeshed);
         Assert.Equal("3 faces (faces 0, 1, 3) couldn't be meshed: they have no triangle of any area.", missing.Message);
-        Shape[] faces = [.. part.Explore<Face>()];
+        Shape[] faces = [.. part.SubShapes<Face>()];
         Assert.Equal(new[] { 0, 1, 3 }, missing.Shapes.Select(s => Array.FindIndex(faces, f => f.IsSame(s))));
     }
 
     [Fact]
     public void At_a_relative_deflection_a_face_left_empty_is_said_and_a_face_of_no_area_isnt()
     {
-        var relative = new MeshOptions { LinearDeflection = 0.1, AngularDeflection = 0.5, Relative = true };
+        var relative = new MeshOptions { LinearDeflection = 0.1, AngularDeflection = 0.5, IsRelative = true };
 
         Result<ShapeMesh> both = Beside(Cusp(), Cube()).Mesh(relative);
-        Diagnostic missing = Assert.Single(both.Diagnostics, d => d.Code == Mesher.FacesNotMeshed);
+        Diagnostic missing = Assert.Single(both.Diagnostics, d => d.Code == MeshDiagnostics.FacesNotMeshed);
         Assert.StartsWith("Face 0 couldn't be meshed: it has no triangle of any area", missing.Message, StringComparison.Ordinal);
         Assert.False(Cusp().Mesh(relative).IsSuccess);
 
@@ -254,7 +254,7 @@ public class MesherEmptyFaceTests
     [Fact]
     public void A_face_a_step_failed_that_keeps_triangles_is_named_without_a_reason()
     {
-        Shape[] faces = [.. Cube().Explore<Face>().Select(f => f.AsShape())];
+        Shape[] faces = [.. Cube().SubShapes<Face>().Select(f => f.AsShape())];
 
         Assert.Equal("Face 2 couldn't be meshed.", Mesher.NotMeshedWarning([new UnmeshedFace(2, faces[2], false)], null).Message);
         Assert.Equal("Face 2 of cube couldn't be meshed, so the file lacks it.",
@@ -298,6 +298,6 @@ public class MesherEmptyFaceTests
         Result<LineDrawing> drawing = DrawingOperations.ProjectLines([both], Camera.Isometric, new DrawingOptions { Method = HiddenLineMethod.Polygonal });
 
         Assert.True(drawing.IsSuccess);
-        Assert.Contains(drawing.Diagnostics, d => d.Code == DrawingOperations.FacesNotMeshed);
+        Assert.Contains(drawing.Diagnostics, d => d.Code == DrawingDiagnostics.FacesNotMeshed);
     }
 }

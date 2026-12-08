@@ -1,6 +1,8 @@
 // Kerf's question 49: every public member tested. The members no ported build123d test reaches (tools/public-members.cs
 // lists them): each is called here and its result checked.
+using Kerf.Exchange;
 using Kerf.Geometry;
+using Kerf.Meshing;
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests;
@@ -9,16 +11,16 @@ using Kerf.Modeling;
 
 public class PublicMemberTests
 {
-    private static readonly Alignment MinAlign = new(Align.Min, Align.Min, Align.Min);
+    private static readonly Alignment MinAlign = new(Align.Minimum, Align.Minimum, Align.Minimum);
 
     private static double Len(Curve curve) => curve.Edges().Sum(e => e.Length);
 
     [Fact]
     public void Solids_keep_their_parameters()
     {
-        var cone = new Cone(3, 1, 4, 360, new Rotation(0, 0, 0), new Alignment(Align.Center, Align.Center, Align.Min));
+        var cone = new Cone(3, 1, 4, 360, new Rotation(0, 0, 0), new Alignment(Align.Center, Align.Center, Align.Minimum));
         Assert.Equal((3.0, 1.0, 4.0, 360.0), (cone.BottomRadius, cone.TopRadius, cone.Height, cone.ArcSize));
-        Assert.Equal(new Alignment(Align.Center, Align.Center, Align.Min), cone.Align);
+        Assert.Equal(new Alignment(Align.Center, Align.Center, Align.Minimum), cone.Align);
         Assert.Equal(Math.PI * 4 / 3 * (9 + 3 + 1), cone.Volume, 6);
 
         var cylinder = new Cylinder(2, 5);
@@ -26,7 +28,7 @@ public class PublicMemberTests
         Assert.Equal(Align.Center, cylinder.Align[0]);
 
         var sphere = new Sphere(2);
-        Assert.Equal((2.0, -90.0, 90.0, 360.0), (sphere.Radius, sphere.ArcSize1, sphere.ArcSize2, sphere.ArcSize3));
+        Assert.Equal((2.0, -90.0, 90.0, 360.0), (sphere.Radius, sphere.MinLatitude, sphere.MaxLatitude, sphere.SweepAngle));
         Assert.Equal(Align.Center, sphere.Align[0]);
 
         var torus = new Torus(5, 1);
@@ -78,7 +80,7 @@ public class PublicMemberTests
         Point3D[] points = [new(0, 0, 0), new(2, 0, 0), new(2, 2, 0), new(0, 2, 0)];
         var polygon = new Polygon(points, 0, MinAlign);
         Assert.Equal(4, polygon.Points.Count);
-        Assert.Equal(Align.Min, polygon.Align[0]);
+        Assert.Equal(Align.Minimum, polygon.Align[0]);
         Assert.Equal(4, new Polygon(points).Area, 6);
 
         var trapezoid = new Trapezoid(4, 2, 80);
@@ -96,13 +98,13 @@ public class PublicMemberTests
         Assert.Equal(3, (triangle.VertexB.Center() - triangle.VertexC.Center()).Magnitude, 6);
 
         var super = new Superellipse(4, 2, 2, 32, 0, new Alignment(Align.Center, Align.Center, Align.Center));
-        Assert.Equal((4.0, 2.0, 2.0, 32), (super.Width, super.Height, super.SuperOrder, super.PointCount));
+        Assert.Equal((4.0, 2.0, 2.0, 32), (super.Width, super.Height, super.Exponent, super.PointCount));
         Assert.Equal(Align.Center, super.Align[0]);
         Assert.Equal(Math.PI * 2, super.Area, 1);
 
-        var airfoil = new Airfoil("4412", finiteTE: true);
+        var airfoil = new Airfoil("4412", finiteTrailingEdge: true);
         Assert.Equal("4412", airfoil.Code);
-        Assert.True(airfoil.FiniteTE);
+        Assert.True(airfoil.FiniteTrailingEdge);
     }
 
     [Fact]
@@ -133,13 +135,13 @@ public class PublicMemberTests
         var grid = new GridLocations(2, 3, 2, 2);
         Assert.Equal((2.0, 3.0, 2, 2), (grid.XSpacing, grid.YSpacing, grid.XCount, grid.YCount));
         Assert.Equal(Align.Center, grid.Align[0]);
-        Check.Near(new Point3D(1, 1.5, 0), grid.Max);
+        Check.Near(new Point3D(1, 1.5, 0), grid.Maximum);
         Assert.Equal(4, grid.Count);
         Assert.Equal(4, grid.Locations.Count);
         Assert.Equal(grid.Locations[0], grid[0]);
 
         var hex = new HexLocations(2, 2, 2, false, new Alignment(Align.Center, Align.Center, Align.Center));
-        Assert.Equal((2, 2, false), (hex.XCount, hex.YCount, hex.MajorRadius));
+        Assert.Equal((2, 2, false), (hex.XCount, hex.YCount, hex.IsRadiusToCorners));
         Assert.Equal(2, hex.Radius);
         Assert.Equal(2, hex.Apothem, 9);
         Assert.Equal(4 / Math.Cos(Math.PI / 6), hex.Diagonal, 9);
@@ -163,24 +165,24 @@ public class PublicMemberTests
         Assert.True(Plane.XY == new Plane(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
         Assert.True(Plane.XY != Plane.XZ);
         Assert.True(Plane.XY.Equals((object)Plane.XY));
-        Assert.Equal(Plane.XY.Origin.Z, Plane.XY.ToCoordinateSystem().Location.Z, 9);
-        Assert.Equal(5, Plane.XY.LocationBetween(Plane.XY.Offset(5)).Position.ToVector().Magnitude, 9);
+        Assert.Equal(Plane.XY.Origin.Z, Plane.XY.ToCoordinateSystem().Origin.Z, 9);
+        Assert.Equal(5, Plane.XY.LocationBetween(Plane.XY.Offset(5)).Origin.ToVector().Magnitude, 9);
 
         var (x, y, z) = Vertex.Make(1, 2, 3);
         Assert.Equal((1.0, 2.0, 3.0), (x, y, z));
 
         Assert.Equal(["µm", "mm", "cm", "m", "in", "ft", "g", "kg", "lb"],
-                     new[] { Unit.Micrometer, Unit.Millimeter, Unit.Centimeter, Unit.Meter, Unit.Inch, Unit.Foot, Unit.Gram, Unit.Kilogram, Unit.Pound }.Select(u => u.Symbol()));
-        Assert.Throws<ArgumentOutOfRangeException>(() => ((Unit)999).Symbol());
+                     new[] { LengthUnit.Micrometer, LengthUnit.Millimeter, LengthUnit.Centimeter, LengthUnit.Meter, LengthUnit.Inch, LengthUnit.Foot, LengthUnit.Gram, LengthUnit.Kilogram, LengthUnit.Pound }.Select(u => u.Symbol()));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ((LengthUnit)999).Symbol());
         Assert.Equal([1.0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], new GeneralTransform3D().TransposedList());
-        Assert.True(new MeshTolerances(0.1, 0.2) with { Relative = true, Linear = 0.3, Angular = 0.4 } is { Relative: true, Linear: 0.3, Angular: 0.4 });
+        Assert.True(new MeshOptions(0.1, 0.2) with { IsRelative = true, LinearDeflection = 0.3, AngularDeflection = 0.4 } is { IsRelative: true, LinearDeflection: 0.3, AngularDeflection: 0.4 });
 
         BoundingBox box = new Box(2, 2, 2).Bounds();
-        Assert.Equal(1, box.Max.X, 9);
+        Assert.Equal(1, box.Maximum.X, 9);
 
-        var selector = new Selector(ShapeType.Face, [new Selector.ParallelTo(Axis.X)]);
-        Assert.True(selector.Equals((object)new Selector(ShapeType.Face, [new Selector.ParallelTo(Axis.X)])));
-        Assert.False(selector.Equals((object)new Selector(ShapeType.Edge, [new Selector.ParallelTo(Axis.X)])));
+        var selector = new Selector(ShapeKind.Face, [new Selector.ParallelTo(Axis.X)]);
+        Assert.True(selector.Equals((object)new Selector(ShapeKind.Face, [new Selector.ParallelTo(Axis.X)])));
+        Assert.False(selector.Equals((object)new Selector(ShapeKind.Edge, [new Selector.ParallelTo(Axis.X)])));
 
         var faces = new Box(1, 1, 1).Faces();
         Assert.Equal(faces.GetHashCode(), faces.GetHashCode());
@@ -194,7 +196,7 @@ public class PublicMemberTests
     {
         var curve = new Curve([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0))]);
         var cutter = new Box(2, 2, 2);
-        Assert.Equal(2, Len(curve.Common([cutter.Moved(new Location(new Point3D(5, 0, 0)))]).Value), 6);
+        Assert.Equal(2, Len(curve.Intersect([cutter.Moved(new Location(new Point3D(5, 0, 0)))]).Value), 6);
         Assert.Equal(8, Len(curve.Subtract([cutter.Moved(new Location(new Point3D(5, 0, 0)))]).Value), 6);
         Assert.Equal(1, Len(curve & cutter), 6);
         Assert.Equal(9, Len(curve - cutter), 6);
@@ -206,12 +208,12 @@ public class PublicMemberTests
     {
         var box = new Box(2, 2, 2);
         Part part = box;
-        Assert.Equal(4, part.Common([new Box(2, 2, 1).Moved(new Location(new Point3D(0, 0, 0)))]).Value.Volume, 6);
+        Assert.Equal(4, part.Intersect([new Box(2, 2, 1).Moved(new Location(new Point3D(0, 0, 0)))]).Value.Volume, 6);
         Assert.Equal(4, (part & new Shape[] { new Box(2, 2, 1) }).Volume, 6);
         Assert.Equal(4, ((Shape)part & new Shape[] { new Box(2, 2, 1) }).Volume, 6);
 
         Sketch sketch = new Rectangle(4, 4);
-        Assert.Equal(4, sketch.Common([new Rectangle(2, 2)]).Value.Area, 6);
+        Assert.Equal(4, sketch.Intersect([new Rectangle(2, 2)]).Value.Area, 6);
         Assert.Equal(12, sketch.Subtract([new Rectangle(2, 2)]).Value.Area, 6);
         Assert.Equal(4, (sketch & new Shape[] { new Rectangle(2, 2) }).Area, 6);
     }
@@ -226,9 +228,9 @@ public class PublicMemberTests
         Assert.Equal(4 * 4.5, Extrude([square], Until.Next, target).Value.Volume, 3);
 
         var curve = new Curve([Edge.MakeLine(new Point3D(1, 0, 0), new Point3D(3, 0, 0))]);
-        Assert.Equal(-3, Mirror(curve, Plane.YZ).Bounds().Min.X, 6);
+        Assert.Equal(-3, Mirror(curve, Plane.YZ).Bounds().Minimum.X, 6);
         Assert.Equal(2, Len(Split(curve, Plane.XZ.Offset(10), Keep.Bottom).Value), 6);
-        Assert.True(Offset(curve, 1, new OffsetOptions { Closed = false }).IsSuccess);
+        Assert.True(Offset(curve, 1, new ModelOffsetOptions { Closed = false }).IsSuccess);
 
         Face cutter = new Rectangle(20, 20).Faces()[0];
         Assert.Equal(4, Split((Shape)box, cutter, Keep.Top).Value.Volume, 6);
@@ -238,7 +240,7 @@ public class PublicMemberTests
         Assert.Equal(2, Split(vertical, cutter, Keep.Top).Value.Area, 6);
 
         Edge path = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 4));
-        Assert.Equal(4 * 4, Sweep((Shape)new Rectangle(2, 2), path, new Kerf.Modeling.Operations.SweepOptions { IsFrenet = true }).Value.Volume, 3);
+        Assert.Equal(4 * 4, Sweep((Shape)new Rectangle(2, 2), path, new Kerf.Modeling.Operations.ModelSweepOptions { IsFrenet = true }).Value.Volume, 3);
         Assert.Equal(2 * 4, Sweep(new Curve([Edge.MakeLine(new Point3D(-1, 0, 0), new Point3D(1, 0, 0))]), path).Value.Area, 3);
 
         Check.Near(new Point3D(1, 1, 0), ProjectPoints([Vertex.Make(1, 1, 5)], Plane.XY)[0]);
@@ -252,7 +254,7 @@ public class PublicMemberTests
         Assert.Equal(4 - 0.04 + Math.PI * 0.01, Fillet(corner, corner.Vertices()[0], 0.2).Value.Area, 6);
         Assert.Equal(8, flat.Volume, 6);
 
-        var thicken = new Kerf.Modeling.Operations.ThickenOptions { Clean = true, NormalOverride = new Vector3D(0, 0, 1) };
+        var thicken = new Kerf.Modeling.Operations.ModelThickenOptions { Clean = true, NormalOverride = new Vector3D(0, 0, 1) };
         Assert.Equal(4, Thicken(square, 1, thicken).Value.Volume, 6);
 
         Assert.Equal(4, Kerf.Measurement.MeasureOperations.IntegrateArea(OneD.OffsetFace(square, 0.1)), 6);
@@ -318,11 +320,11 @@ public class PublicMemberTests
             Assert.Equal(2, Importers.ImportStl(stl).Value.Bounds().Size.X, 6);
 
             string gltf = Path.Combine(folder, "box.glb");
-            Assert.True(Exporters3D.ExportGltf(box, gltf, new GltfExportOptions { Binary = true }).IsSuccess);
+            Assert.True(Exporters3D.ExportGltf(box, gltf, new GltfWriteOptions { Binary = true }).IsSuccess);
             Assert.Equal(2, Importers.ImportGltf(gltf).Value.Bounds().Size.X, 6);
 
             string threeMf = Path.Combine(folder, "box.3mf");
-            Assert.True(Exporters3D.Export3mf(box, threeMf).IsSuccess);
+            Assert.True(Exporters3D.ExportThreeMf(box, threeMf).IsSuccess);
             Assert.True(new FileInfo(threeMf).Length > 0);
         }
         finally
@@ -334,13 +336,13 @@ public class PublicMemberTests
     [Fact]
     public void Arcs_and_constrained_lines_read_back()
     {
-        var arc = new JernArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 2, 90);
-        Check.Near(new Point3D(0, 2, 0), arc.CenterPoint);
-        Assert.True((arc.EndOfArc - new Point3D(2, 2, 0)).Magnitude < 1e-6);
+        var arc = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 2, 90);
+        Check.Near(new Point3D(0, 2, 0), arc.Center);
+        Assert.True((arc.End - new Point3D(2, 2, 0)).Magnitude < 1e-6);
 
         Edge circle = Edge.MakeCircle(1, new Plane(new Point3D(3, 0, 0)));
-        var lines = new ConstrainedLines(new Tangent(circle, Tangency.Unqualified), Axis.X, 45, null);
+        var lines = new ConstrainedLines(new Tangent(circle, Tangency.Any), Axis.X, 45, null);
         Assert.NotEmpty(lines.Edges());
-        Assert.Equal(Axis.X, new Tangent(Axis.X, Tangency.Unqualified).Axis);
+        Assert.Equal(Axis.X, new Tangent(Axis.X, Tangency.Any).Axis);
     }
 }

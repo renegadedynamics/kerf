@@ -75,7 +75,7 @@ internal static class BOPTestCheckCommands
         }
         //
         Shape aS = theDI.GetShape(a[1]);
-        if (aS.IsNull)
+        if (aS.IsDefault)
         {
             di.Append("null shapes are not allowed here!");
             return 1;
@@ -157,8 +157,8 @@ internal static class BOPTestCheckCommands
                 continue;
             }
             //
-            ShapeType aType1 = aDS.ShapeInfo(n1).ShapeType();
-            ShapeType aType2 = aDS.ShapeInfo(n2).ShapeType();
+            ShapeKind aType1 = aDS.ShapeInfo(n1).ShapeType();
+            ShapeKind aType2 = aDS.ShapeInfo(n2).ShapeType();
             //
             int iT = DataTools.TypeToInteger(aType1, aType2);
             aVec.Add(new BOPTestInterf(n1, n2, iT));
@@ -255,7 +255,7 @@ internal static class BOPTestCheckCommands
 
         Shape aS1 = theDI.GetShape(a[1]);
 
-        if (aS1.IsNull)
+        if (aS1.IsDefault)
         {
             di.Append("Error: null shape not allowed!\n");
             di.Append("Type bopargcheck without arguments for more ");
@@ -316,7 +316,7 @@ internal static class BOPTestCheckCommands
             else
             {
                 aS22 = theDI.GetShape(a[2]);
-                if (aS22.IsNull)
+                if (aS22.IsDefault)
                 {
                     di.Append("Error: second shape is null!\n");
                     di.Append("Type bopargcheck without arguments for more information\n");
@@ -343,7 +343,7 @@ internal static class BOPTestCheckCommands
         aChecker.CurveOnSurfaceMode() = true;
 
         // test & set options and operation for two shapes
-        if (!aS22.IsNull)
+        if (!aS22.IsDefault)
         {
             aS2 = new Copy(aS22).Shape();
             aChecker.SetShape2(aS2);
@@ -513,7 +513,7 @@ internal static class BOPTestCheckCommands
             void Count(ref int theS1, ref int theS1All, ref int theS2, ref int theS2All, string theBase1, string theBase2,
                        bool theCurveOnSurf = false)
             {
-                if (!aSS1.IsNull)
+                if (!aSS1.IsDefault)
                 {
                     theS1++;
                     if (isL1)
@@ -522,7 +522,7 @@ internal static class BOPTestCheckCommands
                                                aResult.GetMaxDistance1(), aResult.GetMaxParameter1());
                     }
                 }
-                if (!aSS2.IsNull)
+                if (!aSS2.IsDefault)
                 {
                     theS2++;
                     if (isL2)
@@ -537,11 +537,11 @@ internal static class BOPTestCheckCommands
             {
                 case CheckStatus.BadType:
                 {
-                    if (!aSS1.IsNull)
+                    if (!aSS1.IsDefault)
                     {
                         S1_BadType++;
                     }
-                    if (!aSS2.IsNull)
+                    if (!aSS2.IsDefault)
                     {
                         S2_BadType++;
                     }
@@ -575,11 +575,11 @@ internal static class BOPTestCheckCommands
                     break;
                 case CheckStatus.OperationAborted:
                 {
-                    if (!aSS1.IsNull)
+                    if (!aSS1.IsDefault)
                     {
                         S1_OpAb++;
                     }
-                    if (!aSS2.IsNull)
+                    if (!aSS2.IsDefault)
                     {
                         S2_OpAb++;
                     }
@@ -703,7 +703,7 @@ internal static class BOPTestCheckCommands
         bool bTestSE = true;
         bool bTestSI = true;
 
-        for (int i = aS2.IsNull ? 2 : 3; i < n; ++i)
+        for (int i = aS2.IsDefault ? 2 : 3; i < n; ++i)
         {
             if (a[i] == "-op")
             {
@@ -749,7 +749,7 @@ internal static class BOPTestCheckCommands
         Check aChecker = new(aS1, aS2, anOp, bTestSE, bTestSI);
         if (aChecker.IsValid)
         {
-            if (aS2.IsNull)
+            if (aS2.IsDefault)
             {
                 di.Append("The shape seems to be valid\n");
             }
@@ -775,11 +775,11 @@ internal static class BOPTestCheckCommands
             {
                 if (!isInv1)
                 {
-                    isInv1 = !aFaulty.InternalGetShape1().IsNull;
+                    isInv1 = !aFaulty.InternalGetShape1().IsDefault;
                 }
                 if (!isInv2)
                 {
-                    isInv2 = !aFaulty.InternalGetShape2().IsNull;
+                    isInv2 = !aFaulty.InternalGetShape2().IsDefault;
                 }
             }
 
@@ -791,7 +791,7 @@ internal static class BOPTestCheckCommands
 
         if (isInv1)
         {
-            if (aS2.IsNull)
+            if (aS2.IsDefault)
             {
                 di.Append("The shape is invalid\n");
             }
@@ -806,7 +806,7 @@ internal static class BOPTestCheckCommands
         }
         if (isBadOp)
         {
-            if (aS2.IsNull)
+            if (aS2.IsDefault)
             {
                 di.Append("The shape is empty\n");
             }
@@ -829,13 +829,13 @@ internal static class BOPTestCheckCommands
         Shape aS1 = theDI.GetShape(a[1]);
         Shape aS2 = theDI.GetShape(a[2]);
         //
-        if (aS1.IsNull || aS2.IsNull)
+        if (aS1.IsDefault || aS2.IsDefault)
         {
             di.Append("null shapes\n");
             return 1;
         }
         //
-        if (aS1.Type != ShapeType.Edge || aS2.Type != ShapeType.Face)
+        if (aS1.Type != ShapeKind.Edge || aS2.Type != ShapeKind.Face)
         {
             di.Append("type mismatch\n");
             return 1;
@@ -867,7 +867,7 @@ internal static class BOPTestCheckCommands
         }
         //
         Shape aS = theDI.GetShape(a[1]);
-        if (aS.IsNull)
+        if (aS.IsDefault)
         {
             di.Append("null shape\n");
             return 1;
@@ -882,12 +882,12 @@ internal static class BOPTestCheckCommands
         anECounter = 0;
         aFCounter = 0;
         //
-        aExpF.Init(aS, ShapeType.Face);
+        aExpF.Init(aS, ShapeKind.Face);
         for (; aExpF.More(); aExpF.Next())
         {
             Face aF = global::Kerf.Engine.Topology.ShapeCasts.Face(aExpF.Current());
             //
-            aExpE.Init(aF, ShapeType.Edge);
+            aExpE.Init(aF, ShapeKind.Edge);
             for (; aExpE.More(); aExpE.Next())
             {
                 Edge aE = global::Kerf.Engine.Topology.ShapeCasts.Edge(aExpE.Current());
@@ -958,7 +958,7 @@ internal static class BOPTestCheckCommands
             di.Append("explode ").Append(a[1]).Append(" e;\n");
             //
             HashSet<Shape> M = new(global::Kerf.Engine.Topology.ShapeHasher.Instance);
-            aExpE.Init(aS, ShapeType.Edge);
+            aExpE.Init(aS, ShapeKind.Edge);
             for (anECounter = 0; aExpE.More(); aExpE.Next())
             {
                 Shape aE = aExpE.Current();

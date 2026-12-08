@@ -432,7 +432,7 @@ internal abstract class OneAxis
 
             // make the empty face by translating the axes
             double z = MeridianValue(_vMax).Y;
-            Vector3D v = new(_axes.Direction);
+            Vector3D v = new(_axes.ZDirection);
             v = v.Multiplied(z);
             _builder.MakeFace(ref _faces[Ftop], new Plane3D(new CoordinateSystem(_axes.Translated(v))));
 
@@ -468,7 +468,7 @@ internal abstract class OneAxis
 
             // make the empty face by translating the axes
             double z = MeridianValue(_vMin).Y;
-            Vector3D v = new(_axes.Direction);
+            Vector3D v = new(_axes.ZDirection);
             v = v.Multiplied(z);
             Frame3D axes = _axes.Translated(v);
             _builder.MakeFace(ref _faces[Fbottom], new Plane3D(new CoordinateSystem(axes)));
@@ -504,7 +504,7 @@ internal abstract class OneAxis
             Standard_DomainError_Raise_if(!HasSides, "BRepPrim_OneAxes::StartFace:No side faces");
 
             // build the empty face, perpendicular to myTool.Axes()
-            Frame3D axes = new(_axes.Location, _axes.YDirection.Reversed(), _axes.XDirection);
+            Frame3D axes = new(_axes.Origin, _axes.YDirection.Reversed(), _axes.XDirection);
             _builder.MakeFace(ref _faces[Fstart], new Plane3D(new CoordinateSystem(axes)));
 
             // When heights are inverted, the wire traversal direction changes due to the AxisEdge running in the
@@ -563,7 +563,7 @@ internal abstract class OneAxis
             Standard_DomainError_Raise_if(!HasSides, "BRepPrim_OneAxes::EndFace:No side faces");
 
             // build the empty face, perpendicular to myTool.Axes()
-            Frame3D axes = new(_axes.Location, _axes.YDirection.Reversed(), _axes.XDirection);
+            Frame3D axes = new(_axes.Origin, _axes.YDirection.Reversed(), _axes.XDirection);
             axes = axes.Rotated(_axes.Axis, _angle);
             _builder.MakeFace(ref _faces[Fend], new Plane3D(new CoordinateSystem(axes)));
 
@@ -979,9 +979,9 @@ internal abstract class OneAxis
             Standard_DomainError_Raise_if(!HasTop() || !HasSides, "BRepPrim_OneAxis::StartTopEdge:no sides or no top");
 
             // build the empty Edge
-            Vector3D v = new(_axes.Direction);
+            Vector3D v = new(_axes.ZDirection);
             v = v.Multiplied(MeridianValue(_vMax).Y);
-            Point3D p = _axes.Location.Translated(v);
+            Point3D p = _axes.Origin.Translated(v);
             _builder.MakeEdge(ref _edges[Etopstart], new Line3D(p, _axes.XDirection));
 
             _builder.AddEdgeVertex(_edges[Etopstart], AxisTopVertex(), 0.0, true);
@@ -1002,9 +1002,9 @@ internal abstract class OneAxis
             Standard_DomainError_Raise_if(!HasBottom() || !HasSides, "BRepPrim_OneAxis::StartBottomEdge:no sides or no top");
 
             // build the empty Edge
-            Vector3D v = new(_axes.Direction);
+            Vector3D v = new(_axes.ZDirection);
             v = v.Multiplied(MeridianValue(_vMin).Y);
-            Point3D p = _axes.Location.Translated(v);
+            Point3D p = _axes.Origin.Translated(v);
             _builder.MakeEdge(ref _edges[Ebotstart], new Line3D(p, _axes.XDirection));
 
             _builder.AddEdgeVertex(_edges[Ebotstart], BottomStartVertex(), MeridianValue(_vMin).X, false);
@@ -1025,9 +1025,9 @@ internal abstract class OneAxis
             Standard_DomainError_Raise_if(!HasTop() || !HasSides, "BRepPrim_OneAxis::EndTopEdge:no sides or no top");
 
             // build the empty Edge
-            Vector3D v = new(_axes.Direction);
+            Vector3D v = new(_axes.ZDirection);
             v = v.Multiplied(MeridianValue(_vMax).Y);
-            Point3D p = _axes.Location.Translated(v);
+            Point3D p = _axes.Origin.Translated(v);
             Line3D l = new(p, _axes.XDirection);
             l = l.Rotated(_axes.Axis, _angle);
             _builder.MakeEdge(ref _edges[Etopend], l);
@@ -1050,9 +1050,9 @@ internal abstract class OneAxis
             Standard_DomainError_Raise_if(!HasBottom() || !HasSides, "BRepPrim_OneAxis::EndBottomEdge:no sides or no bottom");
 
             // build the empty Edge
-            Vector3D v = new(_axes.Direction);
+            Vector3D v = new(_axes.ZDirection);
             v = v.Multiplied(MeridianValue(_vMin).Y);
-            Point3D p = _axes.Location.Translated(v);
+            Point3D p = _axes.Origin.Translated(v);
             Line3D l = new(p, _axes.XDirection);
             l = l.Rotated(_axes.Axis, _angle);
             _builder.MakeEdge(ref _edges[Ebotend], l);
@@ -1083,10 +1083,10 @@ internal abstract class OneAxis
                 if (!MeridianOnAxis(_vMax))
                 {
                     Point2D mp = MeridianValue(_vMax);
-                    Vector3D v = new(_axes.Direction);
+                    Vector3D v = new(_axes.ZDirection);
                     v = v.Multiplied(mp.Y);
-                    Point3D p = _axes.Location.Translated(v);
-                    Circle3D c = new(new Frame3D(p, _axes.Direction, _axes.XDirection), mp.X);
+                    Point3D p = _axes.Origin.Translated(v);
+                    Circle3D c = new(new Frame3D(p, _axes.ZDirection, _axes.XDirection), mp.X);
                     _builder.MakeEdge(ref _edges[Etop], c);
                 }
                 else
@@ -1129,10 +1129,10 @@ internal abstract class OneAxis
                 if (!MeridianOnAxis(_vMin))
                 {
                     Point2D mp = MeridianValue(_vMin);
-                    Vector3D v = new(_axes.Direction);
+                    Vector3D v = new(_axes.ZDirection);
                     v = v.Multiplied(mp.Y);
-                    Point3D p = _axes.Location.Translated(v);
-                    Circle3D c = new(new Frame3D(p, _axes.Direction, _axes.XDirection), mp.X);
+                    Point3D p = _axes.Origin.Translated(v);
+                    Circle3D c = new(new Frame3D(p, _axes.ZDirection, _axes.XDirection), mp.X);
                     _builder.MakeEdge(ref _edges[Ebottom], c);
                 }
                 else
@@ -1183,9 +1183,9 @@ internal abstract class OneAxis
                 Standard_DomainError_Raise_if(MeridianClosed(), "BRepPrim_OneAxis::AxisTopVertex");
                 Standard_DomainError_Raise_if(VMaxInfinite(), "BRepPrim_OneAxis::AxisTopVertex");
 
-                Vector3D v = new(_axes.Direction);
+                Vector3D v = new(_axes.ZDirection);
                 v = v.Multiplied(MeridianValue(_vMax).Y);
-                Point3D p = _axes.Location.Translated(v);
+                Point3D p = _axes.Origin.Translated(v);
                 _builder.MakeVertex(ref _vertices[Vaxistop], p);
             }
 
@@ -1219,9 +1219,9 @@ internal abstract class OneAxis
                 Standard_DomainError_Raise_if(MeridianClosed(), "BRepPrim_OneAxis::AxisBottomVertex");
                 Standard_DomainError_Raise_if(VMinInfinite(), "BRepPrim_OneAxis::AxisBottomVertex");
 
-                Vector3D v = new(_axes.Direction);
+                Vector3D v = new(_axes.ZDirection);
                 v = v.Multiplied(MeridianValue(_vMin).Y);
-                Point3D p = _axes.Location.Translated(v);
+                Point3D p = _axes.Origin.Translated(v);
                 _builder.MakeVertex(ref _vertices[Vaxisbot], p);
             }
 
@@ -1256,9 +1256,9 @@ internal abstract class OneAxis
             else
             {
                 Point2D mp = MeridianValue(_vMax);
-                Vector3D v = new(_axes.Direction);
+                Vector3D v = new(_axes.ZDirection);
                 v = v.Multiplied(mp.Y);
-                Point3D p = _axes.Location.Translated(v);
+                Point3D p = _axes.Origin.Translated(v);
                 v = new Vector3D(_axes.XDirection);
                 v = v.Multiplied(mp.X);
                 p = p.Translated(v);
@@ -1296,9 +1296,9 @@ internal abstract class OneAxis
             else
             {
                 Point2D mp = MeridianValue(_vMax);
-                Vector3D v = new(_axes.Direction);
+                Vector3D v = new(_axes.ZDirection);
                 v = v.Multiplied(mp.Y);
-                Point3D p = _axes.Location.Translated(v);
+                Point3D p = _axes.Origin.Translated(v);
                 v = new Vector3D(_axes.XDirection);
                 v = v.Multiplied(mp.X);
                 p = p.Translated(v);
@@ -1337,9 +1337,9 @@ internal abstract class OneAxis
             else
             {
                 Point2D mp = MeridianValue(_vMin);
-                Vector3D v = new(_axes.Direction);
+                Vector3D v = new(_axes.ZDirection);
                 v = v.Multiplied(mp.Y);
-                Point3D p = _axes.Location.Translated(v);
+                Point3D p = _axes.Origin.Translated(v);
                 v = new Vector3D(_axes.XDirection);
                 v = v.Multiplied(mp.X);
                 p = p.Translated(v);
@@ -1377,9 +1377,9 @@ internal abstract class OneAxis
             else
             {
                 Point2D mp = MeridianValue(_vMin);
-                Vector3D v = new(_axes.Direction);
+                Vector3D v = new(_axes.ZDirection);
                 v = v.Multiplied(mp.Y);
-                Point3D p = _axes.Location.Translated(v);
+                Point3D p = _axes.Origin.Translated(v);
                 v = new Vector3D(_axes.XDirection);
                 v = v.Multiplied(mp.X);
                 p = p.Translated(v);

@@ -82,9 +82,9 @@ internal sealed class DistanceShapeShape
         mapV.Clear();
         mapE.Clear();
         mapF.Clear();
-        Exploration.MapShapes(s, ShapeType.Vertex, mapV);
-        Exploration.MapShapes(s, ShapeType.Edge, mapE);
-        Exploration.MapShapes(s, ShapeType.Face, mapF);
+        Exploration.MapShapes(s, ShapeKind.Vertex, mapV);
+        Exploration.MapShapes(s, ShapeKind.Edge, mapE);
+        Exploration.MapShapes(s, ShapeKind.Face, mapF);
     }
 
     private static void BoxCalculation(IndexedSet<Shape> map, NCollection_Array1<Box> sBox)
@@ -97,7 +97,7 @@ internal sealed class DistanceShapeShape
             // own region, bounded by its pcurves, can stand out of that by as much as an edge's gap is past its tolerance:
             // so a face's box is enlarged by Beyond more, as the edges' gaps are looked for, or a pair whose only nearer
             // points are in that margin would be set aside by its boxes, its gaps never counted
-            if (!box.IsVoid && map[i - 1].Type == ShapeType.Face)
+            if (!box.IsVoid && map[i - 1].Type == ShapeKind.Face)
             {
                 box.Enlarge(box.GetGap() + Beyond);
             }
@@ -351,7 +351,7 @@ internal sealed class DistanceShapeShape
                 }
 
                 Solution.Measured[index].Add((shape1, shape2, distTool.CoversFirst, distTool.CoversSecond));
-                if (!distTool.Whole && (shape1.Type == ShapeType.Face || shape2.Type == ShapeType.Face))
+                if (!distTool.Whole && (shape1.Type == ShapeKind.Face || shape2.Type == ShapeKind.Face))
                 {
                     Solution.Relying[index].Add((shape1, shape2));
                 }
@@ -913,14 +913,14 @@ internal sealed class DistanceShapeShape
         _solutionsShape1.Clear();
         _solutionsShape2.Clear();
 
-        if (_shape1.IsNull || _shape2.IsNull)
+        if (_shape1.IsDefault || _shape2.IsDefault)
         {
             return false;
         }
 
         // Treatment of solids
-        bool isSolid1 = (_shape1.Type == ShapeType.Solid) || (_shape1.Type == ShapeType.CompSolid);
-        bool isSolid2 = (_shape2.Type == ShapeType.Solid) || (_shape2.Type == ShapeType.CompSolid);
+        bool isSolid1 = (_shape1.Type == ShapeKind.Solid) || (_shape1.Type == ShapeKind.CompositeSolid);
+        bool isSolid2 = (_shape2.Type == ShapeKind.Solid) || (_shape2.Type == ShapeKind.CompositeSolid);
         int rootStepsNum = 9; // By num of DistanceMapMap calls
         rootStepsNum = isSolid1 ? rootStepsNum + 1 : rootStepsNum;
         rootStepsNum = isSolid2 ? rootStepsNum + 1 : rootStepsNum;
@@ -1084,7 +1084,7 @@ internal sealed class DistanceShapeShape
         foreach (var (s1, s2) in _relying)
         {
             Shape side = first ? s1 : s2, other = first ? s2 : s1;
-            if (side.Type != ShapeType.Face || BoxOf(other, !first) is not { } otherBox || otherBox.IsVoid)
+            if (side.Type != ShapeKind.Face || BoxOf(other, !first) is not { } otherBox || otherBox.IsVoid)
             {
                 continue;
             }
@@ -1092,7 +1092,7 @@ internal sealed class DistanceShapeShape
             Face face = ShapeCasts.Face(side);
             IndexedSet<Shape> edges = first ? _mapE1 : _mapE2;
             NCollection_Array1<Box> edgeBoxes = first ? _be1 : _be2;
-            for (var ex = new Explorer(face, ShapeType.Edge); ex.More(); ex.Next())
+            for (var ex = new Explorer(face, ShapeKind.Edge); ex.More(); ex.Next())
             {
                 Edge edge = ShapeCasts.Edge(ex.Current());
                 int index = edges.IndexOf(edge);
@@ -1136,8 +1136,8 @@ internal sealed class DistanceShapeShape
     {
         (IndexedSet<Shape> map, NCollection_Array1<Box> boxes) = s.Type switch
         {
-            ShapeType.Vertex => first ? (_mapV1, _bv1) : (_mapV2, _bv2),
-            ShapeType.Edge => first ? (_mapE1, _be1) : (_mapE2, _be2),
+            ShapeKind.Vertex => first ? (_mapV1, _bv1) : (_mapV2, _bv2),
+            ShapeKind.Edge => first ? (_mapE1, _be1) : (_mapE2, _be2),
             _ => first ? (_mapF1, _bf1) : (_mapF2, _bf2),
         };
         int index = map.IndexOf(s);
@@ -1264,7 +1264,7 @@ internal sealed class DistanceShapeShape
                 foreach (Shape c2 in Containing(b, up2))
                 {
                     bool sameA = ShapeHasher.Instance.Equals(c1, a), sameB = ShapeHasher.Instance.Equals(c2, b);
-                    if (sameA && sameB || c1.Type == ShapeType.Vertex || c2.Type == ShapeType.Vertex || open.Contains((c1, c2)))
+                    if (sameA && sameB || c1.Type == ShapeKind.Vertex || c2.Type == ShapeKind.Vertex || open.Contains((c1, c2)))
                     {
                         continue;
                     }
@@ -1286,7 +1286,7 @@ internal sealed class DistanceShapeShape
     private static IEnumerable<Shape> Containing(Shape s, (IndexedMap<Shape, NCollection_List<Shape>> Edges, IndexedMap<Shape, NCollection_List<Shape>> Faces, IndexedMap<Shape, NCollection_List<Shape>> EdgeFaces) up)
     {
         yield return s;
-        if (s.Type == ShapeType.Vertex)
+        if (s.Type == ShapeKind.Vertex)
         {
             foreach (var list in new[] { Lookup(up.Edges, s), Lookup(up.Faces, s) })
             {
@@ -1296,7 +1296,7 @@ internal sealed class DistanceShapeShape
                 }
             }
         }
-        else if (s.Type == ShapeType.Edge)
+        else if (s.Type == ShapeKind.Edge)
         {
             foreach (Shape c in Lookup(up.EdgeFaces, s))
             {
@@ -1313,9 +1313,9 @@ internal sealed class DistanceShapeShape
         var edges = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
         var faces = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
         var edgeFaces = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(shape, ShapeType.Vertex, ShapeType.Edge, edges);
-        Exploration.MapShapesAndAncestors(shape, ShapeType.Vertex, ShapeType.Face, faces);
-        Exploration.MapShapesAndAncestors(shape, ShapeType.Edge, ShapeType.Face, edgeFaces);
+        Exploration.MapShapesAndAncestors(shape, ShapeKind.Vertex, ShapeKind.Edge, edges);
+        Exploration.MapShapesAndAncestors(shape, ShapeKind.Vertex, ShapeKind.Face, faces);
+        Exploration.MapShapesAndAncestors(shape, ShapeKind.Edge, ShapeKind.Face, edgeFaces);
         return (edges, faces, edgeFaces);
     }
 

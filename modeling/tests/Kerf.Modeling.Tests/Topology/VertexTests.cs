@@ -53,7 +53,7 @@ public class VertexTests
 
     [Fact]
     public void NoIntersect() =>
-        Assert.True((Vertex.Make(1, 2, 3) & Vertex.Make(5, 6, 7)).IsNull);   // apart, they have nothing in common
+        Assert.True((Vertex.Make(1, 2, 3) & Vertex.Make(5, 6, 7)).IsDefault);   // apart, they have nothing in common
 
     [Fact]
     public void ALoneVertexHasNothingToClassifyAgainst()
@@ -75,9 +75,9 @@ public class EdgeWireSmokeTests
         Check.AlmostEqual(new Point3D(3, 4, 0), line.EndPoint());
         Check.AlmostEqual(new Point3D(1.5, 2, 0), line.PositionAt(0.5));
         Check.AlmostEqual(new Vector3D(3, 4, 0).Normalized(), line.TangentAt(0.2));
-        Assert.Equal(GeomType.Line, line.GeomType);
+        Assert.Equal(GeometryKind.Line, line.GeomType);
         Assert.Equal(2, line.Vertices().Count);
-        Check.AlmostEqual(0.25, line.ParamAtPoint(new Point3D(0.75, 1, 0)));
+        Check.AlmostEqual(0.25, line.ParameterAtPoint(new Point3D(0.75, 1, 0)));
     }
 
     [Fact]
@@ -128,15 +128,15 @@ public class EdgeWireSmokeTests
         Assert.Equal("e", moved.Label);
         Check.AlmostEqual(5, moved.Center().Z);
         Check.AlmostEqual(0, edge.Center().Z);   // the original is unchanged
-        Assert.True(moved.Shape.IsPartner(edge.Shape));
+        Assert.True(moved.Shape.SharesGeometryWith(edge.Shape));
     }
 
     [Fact]
     public void SplineThroughPointsAndTrim()
     {
         var spline = Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)]);
-        Assert.Equal(GeomType.BSpline, spline.GeomType);
-        Check.AlmostEqual(new Point3D(1, 1, 0), spline.PositionAt(spline.ParamAtPoint(new Point3D(1, 1, 0))), 6);
+        Assert.Equal(GeometryKind.BSpline, spline.GeomType);
+        Check.AlmostEqual(new Point3D(1, 1, 0), spline.PositionAt(spline.ParameterAtPoint(new Point3D(1, 1, 0))), 6);
         var half = spline.Trim(0, 0.5);
         Check.AlmostEqual(spline.Length / 2, half.Length, 6);
     }
@@ -147,7 +147,7 @@ public class EdgeWireSmokeTests
         var arc = Edge.MakeThreePointArc(new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0));
         var plane = arc.CommonPlane();
         Assert.NotNull(plane);
-        Check.AlmostEqual(1, Math.Abs(plane!.ZDir.Z));
+        Check.AlmostEqual(1, Math.Abs(plane!.ZDirection.Z));
     }
 
     [Fact]

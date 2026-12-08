@@ -28,7 +28,7 @@ internal static class HealedFaceCheck
     /// </summary>
     public static void Check(in Shape before, in Shape healed, ShapeContext? context, TransientProcess tp)
     {
-        if (before.IsNull || healed.IsNull)
+        if (before.IsDefault || healed.IsDefault)
         {
             return;
         }
@@ -43,7 +43,7 @@ internal static class HealedFaceCheck
         Dictionary<Shape, Shape>? map = context?.InternalMap();
         var seen = new HashSet<Shape>(ShapeHasher.Instance);
         var checkedFaces = new HashSet<Shape>(ShapeHasher.Instance);
-        for (var faces = new Explorer(before, ShapeType.Face); faces.More(); faces.Next())
+        for (var faces = new Explorer(before, ShapeKind.Face); faces.More(); faces.Next())
         {
             Shape face = faces.Current();
             if (!seen.Add(face) || !IsSuspect(face, said, off))
@@ -56,11 +56,11 @@ internal static class HealedFaceCheck
             {
                 result = mapped;
             }
-            if (result.IsNull)
+            if (result.IsDefault)
             {
                 continue;
             }
-            for (var pieces = new Explorer(result, ShapeType.Face); pieces.More(); pieces.Next())
+            for (var pieces = new Explorer(result, ShapeKind.Face); pieces.More(); pieces.Next())
             {
                 Shape piece = pieces.Current();
                 if (checkedFaces.Add(piece) && !new Analyzer(piece, true).IsValid())
@@ -80,7 +80,7 @@ internal static class HealedFaceCheck
     {
         for (int item = 1; item <= tp.MappedCount; item++)
         {
-            if (tp.MapItem(item) is ShapeBinder { HasResult: true } binder && binder.Result() is { IsNull: false } bound
+            if (tp.MapItem(item) is ShapeBinder { HasResult: true } binder && binder.Result() is { IsDefault: false } bound
                 && bound.TShape() == face.TShape())
             {
                 return tp.Mapped(item);
@@ -107,14 +107,14 @@ internal static class HealedFaceCheck
         }
         if (said is not null)
         {
-            for (var parts = new Explorer(face, ShapeType.Wire); parts.More(); parts.Next())
+            for (var parts = new Explorer(face, ShapeKind.Wire); parts.More(); parts.Next())
             {
                 if (said.ContainsKey(parts.Current()))
                 {
                     return true;
                 }
             }
-            for (var parts = new Explorer(face, ShapeType.Edge); parts.More(); parts.Next())
+            for (var parts = new Explorer(face, ShapeKind.Edge); parts.More(); parts.Next())
             {
                 if (said.ContainsKey(parts.Current()))
                 {
@@ -122,7 +122,7 @@ internal static class HealedFaceCheck
                 }
             }
         }
-        for (var parts = new Explorer(face, ShapeType.Vertex); parts.More(); parts.Next())
+        for (var parts = new Explorer(face, ShapeKind.Vertex); parts.More(); parts.Next())
         {
             if ((said is not null && said.ContainsKey(parts.Current())) || off.Contains(parts.Current()))
             {
@@ -135,7 +135,7 @@ internal static class HealedFaceCheck
     private static bool HasTwoEdgesOrFewer(in Shape face)
     {
         int count = 0;
-        for (var edges = new Explorer(face, ShapeType.Edge); edges.More(); edges.Next())
+        for (var edges = new Explorer(face, ShapeKind.Edge); edges.More(); edges.Next())
         {
             if (++count > 2)
             {

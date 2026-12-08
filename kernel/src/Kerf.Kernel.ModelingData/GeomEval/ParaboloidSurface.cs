@@ -102,23 +102,23 @@ internal sealed class ParaboloidSurface : ElementarySurface
     public override bool IsVPeriodic => false;
 
     /// <summary>Not supported: throws <see cref="MethodNotImplementedException"/>.</summary>
-    public override Curve3D UIso(double u)
+    public override Curve3D UIsoCurve(double u)
     {
         throw new MethodNotImplementedException("GeomEval_ParaboloidSurface::UIso");
     }
 
     /// <summary>Not supported: throws <see cref="MethodNotImplementedException"/>.</summary>
-    public override Curve3D VIso(double v)
+    public override Curve3D VIsoCurve(double v)
     {
         throw new MethodNotImplementedException("GeomEval_ParaboloidSurface::VIso");
     }
 
     internal override Point3D EvalD0(double u, double v)
     {
-        Point3D o = _pos.Location;
+        Point3D o = _pos.Origin;
         Direction3D xDir = _pos.XDirection;
         Direction3D yDir = _pos.YDirection;
-        Direction3D zDir = _pos.Direction;
+        Direction3D zDir = _pos.ZDirection;
 
         double cosU = Math.Cos(u);
         double sinU = Math.Sin(u);
@@ -131,10 +131,10 @@ internal sealed class ParaboloidSurface : ElementarySurface
 
     internal override ResD1 EvalD1(double u, double v)
     {
-        Point3D o = _pos.Location;
+        Point3D o = _pos.Origin;
         Direction3D xDir = _pos.XDirection;
         Direction3D yDir = _pos.YDirection;
-        Direction3D zDir = _pos.Direction;
+        Direction3D zDir = _pos.ZDirection;
 
         double cosU = Math.Cos(u);
         double sinU = Math.Sin(u);
@@ -164,10 +164,10 @@ internal sealed class ParaboloidSurface : ElementarySurface
 
     internal override ResD2 EvalD2(double u, double v)
     {
-        Point3D o = _pos.Location;
+        Point3D o = _pos.Origin;
         Direction3D xDir = _pos.XDirection;
         Direction3D yDir = _pos.YDirection;
-        Direction3D zDir = _pos.Direction;
+        Direction3D zDir = _pos.ZDirection;
 
         double cosU = Math.Cos(u);
         double sinU = Math.Sin(u);
@@ -211,10 +211,10 @@ internal sealed class ParaboloidSurface : ElementarySurface
 
     internal override ResD3 EvalD3(double u, double v)
     {
-        Point3D o = _pos.Location;
+        Point3D o = _pos.Origin;
         Direction3D xDir = _pos.XDirection;
         Direction3D yDir = _pos.YDirection;
-        Direction3D zDir = _pos.Direction;
+        Direction3D zDir = _pos.ZDirection;
 
         double cosU = Math.Cos(u);
         double sinU = Math.Sin(u);
@@ -282,7 +282,7 @@ internal sealed class ParaboloidSurface : ElementarySurface
 
         Direction3D xDir = _pos.XDirection;
         Direction3D yDir = _pos.YDirection;
-        Direction3D zDir = _pos.Direction;
+        Direction3D zDir = _pos.ZDirection;
 
         // The parametrization is:
         //   P = O + v*cos(u)*XD + v*sin(u)*YD + v^2/(4F)*ZD
@@ -359,7 +359,7 @@ internal sealed class ParaboloidSurface : ElementarySurface
         // Transform to global coordinates using:
         //   (X_L, Y_L, Z_L)^T = T * (x, y, z, 1)^T
         // where T is the transformation matrix from pos.
-        Transform3D t = new Transform3D().WithTransformation(_pos);
+        Transform3D t = new Transform3D().WithChangeOfCoordinates(_pos);
         double t11 = t.Value(1, 1);
         double t12 = t.Value(1, 2);
         double t13 = t.Value(1, 3);

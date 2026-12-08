@@ -9,7 +9,7 @@ internal static class ShapeTransforms
     internal static Transform3D Mirror(Plane? mirrorPlane)
     {
         mirrorPlane ??= Plane.XY;
-        var ax2 = new Frame3D(mirrorPlane.Origin, mirrorPlane.ZDir.ToDirection());
+        var ax2 = new Frame3D(mirrorPlane.Origin, mirrorPlane.ZDirection.ToDirection());
         return new Transform3D().WithMirror(ax2);
     }
 
@@ -74,7 +74,7 @@ internal static class ShapeTransforms
     }
 
     /// <summary>The geometry itself transformed (not just the location).</summary>
-    internal static Built<Shape> Apply(Shape shape, Transform3D transformation) =>
+    internal static ShapeWithHistory<Shape> Apply(Shape shape, Transform3D transformation) =>
         Failures.Get(shape.Transformed(transformation, copyGeometry: true), () => "transform");
 
     /// <summary>The shape with the matrix applied as its affine transform.</summary>
@@ -116,7 +116,7 @@ internal static class ShapeTransforms
             MaxSegments = 1,
             Continuity3D = Continuity.C0,
             Continuity2D = Continuity.C0,
-            PreferDegree = true,
+            LimitDegreeFirst = true,
             Polynomial = !nurbs,
         };
         return Failures.Get(shape.ApproximateBSplines(options), () => "approximate as splines").Shape;
@@ -125,7 +125,7 @@ internal static class ShapeTransforms
     /// <summary>The shape cleaned (best effort: on failure the uncleaned shape is still usable), and the kernel's record.</summary>
     internal static (Shape Shape, ModelHistory? Record) Clean(Shape shape)
     {
-        if (!shape.Unify(ShapeExtensions.CleanOptions).TryGetValue(out var built))
+        if (!shape.Simplify(ShapeExtensions.CleanOptions).TryGetValue(out var built))
         {
             Warnings.Note(Diagnostic.Warning(ModelingDiagnostics.NotCleaned, $"Unable to clean {shape.Describe()}").WithShapes(shape));
             return (shape, null);
@@ -135,7 +135,7 @@ internal static class ShapeTransforms
 
     /// <summary>The record after a transformation: the one before, then what the transformation did.</summary>
     internal static ModelHistory ThroughTransform(ModelHistory record, ModelHistory transformation) =>
-        new ModelHistory(record.Before, record.Brought)
+        new ModelHistory(record.ExistingInputs, record.AddedInputs)
             .Merge(record)
             .Merge(transformation);
 }
@@ -176,7 +176,7 @@ public static class ShapeOperations
         public T Fix() => shape.IsEmpty || shape.IsValid ? shape : shape.Narrowed(TopoUtil.Fix(shape.AsShape()));
 
         /// <summary>A copy mirrored about <paramref name="mirrorPlane"/> (default <see cref="Plane.XY"/>), without the original.</summary>
-        public T Mirror(Plane? mirrorPlane = null)
+        public T Mirrored(Plane? mirrorPlane = null)
         {
             if (shape.IsEmpty)
                 return shape;
@@ -186,39 +186,39 @@ public static class ShapeOperations
         }
 
         /// <summary>
-        /// A copy rotated about <paramref name="axis"/> by <paramref name="angle"/> degrees. With <paramref name="transform"/>
+        /// A copy rotated about <paramref name="axis"/> by <paramref name="angle"/> degrees. With <paramref name="transformGeometry"/>
         /// the geometry is regenerated instead of just changing the location.
         /// </summary>
-        public T Rotate(Axis axis, double angle, bool transform = false)
+        public T Rotated(Axis axis, double angle, bool transformGeometry = false)
         {
             if (shape.IsEmpty)
                 return shape;
             var t = ShapeTransforms.Rotation(axis, angle);
-            return transform ? shape.Narrowed(ShapeTransforms.Apply(shape.AsShape(), t).Shape) : shape.Moved(new Location(t));
+            return transformGeometry ? shape.Narrowed(ShapeTransforms.Apply(shape.AsShape(), t).Shape) : shape.Moved(new Location(t));
         }
 
         /// <summary>
-        /// A copy moved by <paramref name="vector"/>. With <paramref name="transform"/> the geometry is regenerated instead
+        /// A copy moved by <paramref name="vector"/>. With <paramref name="transformGeometry"/> the geometry is regenerated instead
         /// of just changing the location.
         /// </summary>
-        public T Translate(Vector3D vector, bool transform = false)
+        public T Translated(Vector3D vector, bool transformGeometry = false)
         {
             if (shape.IsEmpty)
                 return shape;
             var t = ShapeTransforms.Translation(vector);
-            return transform ? shape.Narrowed(ShapeTransforms.Apply(shape.AsShape(), t).Shape) : shape.Moved(new Location(t));
+            return transformGeometry ? shape.Narrowed(ShapeTransforms.Apply(shape.AsShape(), t).Shape) : shape.Moved(new Location(t));
         }
 
         /// <summary>A copy scaled uniformly about <paramref name="about"/> (default the shape's position).</summary>
-        public T Scale(double factor, Point3D? about = null) =>
-            shape.IsEmpty ? shape : shape.Narrowed(ShapeTransforms.Apply(shape.AsShape(), ShapeTransforms.ScaleAbout(about ?? shape.Location.Position, factor)).Shape);
+        public T Scaled(double factor, Point3D? about = null) =>
+            shape.IsEmpty ? shape : shape.Narrowed(ShapeTransforms.Apply(shape.AsShape(), ShapeTransforms.ScaleAbout(about ?? shape.Location.Origin, factor)).Shape);
 
         /// <summary>
         /// A copy scaled by separate factors in X, Y and Z about <paramref name="about"/> (default the shape's position).
         /// Non-uniform scaling may turn the geometry into splines.
         /// </summary>
-        public T Scale(Vector3D factors, Point3D? about = null) =>
-            shape.IsEmpty ? shape : shape.Narrowed(ShapeTransforms.TransformGeometry(shape.AsShape(), ShapeTransforms.ScaleMatrix(shape.AsShape(), factors, about ?? shape.Location.Position)));
+        public T Scaled(Vector3D factors, Point3D? about = null) =>
+            shape.IsEmpty ? shape : shape.Narrowed(ShapeTransforms.TransformGeometry(shape.AsShape(), ShapeTransforms.ScaleMatrix(shape.AsShape(), factors, about ?? shape.Location.Origin)));
 
         /// <summary>
         /// A copy with an affine transform applied to its geometry. Handles stretch and skew, at the cost of sometimes
@@ -230,8 +230,8 @@ public static class ShapeOperations
         public T TransformShape(GeneralTransform3D matrix) => shape.IsEmpty ? shape : shape.Narrowed(ShapeTransforms.TransformShape(shape.AsShape(), matrix));
 
         /// <summary>A copy rotated by the angles in degrees about X, Y then Z, and then moved by <paramref name="offset"/>.</summary>
-        public T Transformed(Vector3D? rotate = null, Vector3D? offset = null) =>
-            shape.IsEmpty ? shape : shape.Narrowed(ShapeTransforms.Apply(shape.AsShape(), ShapeTransforms.Euler(rotate ?? Vector3D.Zero, offset ?? Vector3D.Zero)).Shape);
+        public T Transformed(Vector3D? rotation = null, Vector3D? offset = null) =>
+            shape.IsEmpty ? shape : shape.Narrowed(ShapeTransforms.Apply(shape.AsShape(), ShapeTransforms.Euler(rotation ?? Vector3D.Zero, offset ?? Vector3D.Zero)).Shape);
 
         /// <summary>A copy with its free-form geometry made B-splines of at most <paramref name="degree"/>; planes and elementary surfaces stay as they are, by ShapeCustom's defaults.</summary>
         public T ToSplines(int degree = 3, double tolerance = 1e-3, bool nurbs = false) => shape.Narrowed(ShapeTransforms.ToSplines(shape.AsShape(), degree, tolerance, nurbs));
@@ -240,7 +240,7 @@ public static class ShapeOperations
         public T WithLocation(Location location) => shape.Located(location);
 
         /// <summary>A copy with its Location's position replaced (build123d's <c>position</c> setter).</summary>
-        public T WithPosition(Point3D position) => shape.IsEmpty ? shape : shape.WithLocation(shape.Location.WithPosition(position));
+        public T WithPosition(Point3D position) => shape.IsEmpty ? shape : shape.WithLocation(shape.Location.WithOrigin(position));
 
         /// <summary>A copy with its Location's orientation replaced (build123d's <c>orientation</c> setter).</summary>
         public T WithOrientation(Vector3D orientation) => shape.IsEmpty ? shape : shape.WithLocation(shape.Location.WithOrientation(orientation));
@@ -328,42 +328,42 @@ public static class ModelShapeOperations
         /// copying step, whose faces are its own. For what was derived from what, both are copies alike: what they copy placed
         /// again (<see cref="ModelShape.FacesDerivedFrom{T}(IEnumerable{T}, ModelShape, bool)"/>).
         /// </summary>
-        public T Mirror(Plane? mirrorPlane = null) => shape.Applied(ShapeTransforms.Mirror(mirrorPlane));
+        public T Mirrored(Plane? mirrorPlane = null) => shape.Applied(ShapeTransforms.Mirror(mirrorPlane));
 
         /// <summary>
-        /// A copy rotated about <paramref name="axis"/> by <paramref name="angle"/> degrees. With <paramref name="transform"/>
+        /// A copy rotated about <paramref name="axis"/> by <paramref name="angle"/> degrees. With <paramref name="transformGeometry"/>
         /// the geometry is regenerated instead of just changing the location.
         /// </summary>
-        public T Rotate(Axis axis, double angle, bool transform = false)
+        public T Rotated(Axis axis, double angle, bool transformGeometry = false)
         {
             if (shape.IsEmpty)
                 return shape;
             var t = ShapeTransforms.Rotation(axis, angle);
-            return transform ? shape.Applied(t) : shape.Moved(new Location(t));
+            return transformGeometry ? shape.Applied(t) : shape.Moved(new Location(t));
         }
 
         /// <summary>
-        /// A copy moved by <paramref name="vector"/>. With <paramref name="transform"/> the geometry is regenerated instead
+        /// A copy moved by <paramref name="vector"/>. With <paramref name="transformGeometry"/> the geometry is regenerated instead
         /// of just changing the location.
         /// </summary>
-        public T Translate(Vector3D vector, bool transform = false)
+        public T Translated(Vector3D vector, bool transformGeometry = false)
         {
             if (shape.IsEmpty)
                 return shape;
             var t = ShapeTransforms.Translation(vector);
-            return transform ? shape.Applied(t) : shape.Moved(new Location(t));
+            return transformGeometry ? shape.Applied(t) : shape.Moved(new Location(t));
         }
 
         /// <summary>A copy scaled uniformly about <paramref name="about"/> (default the object's position).</summary>
-        public T Scale(double factor, Point3D? about = null) =>
-            shape.IsEmpty ? shape : shape.Applied(ShapeTransforms.ScaleAbout(about ?? shape.Location.Position, factor));
+        public T Scaled(double factor, Point3D? about = null) =>
+            shape.IsEmpty ? shape : shape.Applied(ShapeTransforms.ScaleAbout(about ?? shape.Location.Origin, factor));
 
         /// <summary>
         /// A copy scaled by separate factors in X, Y and Z about <paramref name="about"/> (default the object's position).
         /// Non-uniform scaling may turn the geometry into splines.
         /// </summary>
-        public T Scale(Vector3D factors, Point3D? about = null) =>
-            shape.IsEmpty ? shape : shape.TransformGeometry(ShapeTransforms.ScaleMatrix(shape.Shape, factors, about ?? shape.Location.Position));
+        public T Scaled(Vector3D factors, Point3D? about = null) =>
+            shape.IsEmpty ? shape : shape.TransformGeometry(ShapeTransforms.ScaleMatrix(shape.Shape, factors, about ?? shape.Location.Origin));
 
         /// <summary>
         /// A copy with an affine transform applied to its geometry. Handles stretch and skew, at the cost of sometimes
@@ -375,8 +375,8 @@ public static class ModelShapeOperations
         public T TransformShape(GeneralTransform3D matrix) => shape.IsEmpty ? shape : (T)shape.Rewrapped(ShapeTransforms.TransformShape(shape.Shape, matrix));
 
         /// <summary>A copy rotated by the angles in degrees about X, Y then Z, and then moved by <paramref name="offset"/>.</summary>
-        public T Transformed(Vector3D? rotate = null, Vector3D? offset = null) =>
-            shape.Applied(ShapeTransforms.Euler(rotate ?? Vector3D.Zero, offset ?? Vector3D.Zero));
+        public T Transformed(Vector3D? rotation = null, Vector3D? offset = null) =>
+            shape.Applied(ShapeTransforms.Euler(rotation ?? Vector3D.Zero, offset ?? Vector3D.Zero));
 
         /// <summary>
         /// A copy with its free-form geometry made B-splines of at most <paramref name="degree"/>; planes and elementary
@@ -391,7 +391,7 @@ public static class ModelShapeOperations
         public T WithLocation(Location location) => shape.IsEmpty ? shape : shape.MovedAs(shape.Shape.Located(location.Wrapped));
 
         /// <summary>A copy with its Location's position replaced (build123d's <c>position</c> setter).</summary>
-        public T WithPosition(Point3D position) => shape.IsEmpty ? shape : shape.WithLocation(shape.Location.WithPosition(position));
+        public T WithPosition(Point3D position) => shape.IsEmpty ? shape : shape.WithLocation(shape.Location.WithOrigin(position));
 
         /// <summary>A copy with its Location's orientation replaced (build123d's <c>orientation</c> setter).</summary>
         public T WithOrientation(Vector3D orientation) => shape.IsEmpty ? shape : shape.WithLocation(shape.Location.WithOrientation(orientation));

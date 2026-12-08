@@ -37,12 +37,12 @@ internal sealed class Domain
     }
 
     /// <summary>The domain of the face.</summary>
-    public Domain(in Face f) => _explorer = new Explorer(f.Oriented(Forward), ShapeType.Edge);
+    public Domain(in Face f) => _explorer = new Explorer(f.Oriented(Forward), ShapeKind.Edge);
 
     /// <summary>Initializes the domain with the face.</summary>
     public void Init(in Face f)
     {
-        _explorer.Init(f.Oriented(Forward), ShapeType.Edge);
+        _explorer.Init(f.Oriented(Forward), ShapeKind.Edge);
         _closures = _closeGaps ? GapClosures.Of(f) : null;
         _closure = 0;
     }

@@ -139,7 +139,7 @@ internal static class Scenarios
         ["fuse"] = () => Outcome(BooleanOperations.Fuse(Nested(Limit), Solid.Box(1, 1, 1, new Frame3D(new Point3D(.5, 0, 0), Direction3D.UnitZ)).Value.Shape)),
         ["cut"] = () => Outcome(Nested(Limit).Cut(Solid.Box(1, 1, 1, new Frame3D(new Point3D(.5, 0, 0), Direction3D.UnitZ)).Value.Shape)),
         ["fix"] = () => Outcome(Nested(Limit).Fix()),
-        ["unify"] = () => Outcome(Nested(Limit).Unify()),
+        ["unify"] = () => Outcome(Nested(Limit).Simplify()),
         ["brep"] = () => Outcome(Brep.Write(Nested(Limit), new MemoryStream())),
         ["step"] = () => Outcome(Step.Write(ModelNode.Part(Nested(Limit)), new MemoryStream())),
         ["tree-over-the-limit"] = () => RefusedTree(Limit + 1),
@@ -213,8 +213,8 @@ internal static class Scenarios
         }
 
         var two = new Placement(Transform3D.Translation(new Vector3D(1, 0, 0))).Multiplied(new Placement(Transform3D.Translation(new Vector3D(0, 1, 0))));
-        Point3D far = new Point3D(0, 0, 0).Transformed(placement.Transformation);
-        Point3D powered = new Point3D(0, 0, 0).Transformed(two.Powered(100_000).Transformation);
+        Point3D far = new Point3D(0, 0, 0).Transformed(placement.Transform);
+        Point3D powered = new Point3D(0, 0, 0).Transformed(two.Power(100_000).Transform);
         return FormattableString.Invariant($"{far.X:F3} {powered.X:F3} {powered.Y:F3}");
     }
 }

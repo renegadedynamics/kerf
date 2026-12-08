@@ -106,7 +106,7 @@ internal sealed class FaceRestrictor
         TrimmedCurve3D ct = new(c, f, l);
 
         Placement ll = L.Inverted().Multiplied(le);
-        ct.Transform(ll.Transformation);
+        ct.Transform(ll.Transform);
 
         Curve2D? c2 = global::Kerf.Engine.Geometry.Projection.GeomProjLib.Curve2d(ct, s);
         bb.UpdateEdge(e, c2, s, L, global::Kerf.Engine.Foundation.Precision.Confusion());
@@ -156,7 +156,7 @@ internal sealed class FaceRestrictor
             // update the surface on edges.
             Wire w = ShapeCasts.Wire(it.Value());
 
-            for (exp.Init(w, ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(w, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Edge e = ShapeCasts.Edge(exp.Current());
                 Curve2D? c2 = Tool.CurveOnSurface(e, s, l, out _, out _);
@@ -233,7 +233,7 @@ internal sealed class FaceRestrictor
     private static bool IsInside(in Wire wir, in Face F)
     {
         Explorer exp = new();
-        exp.Init(wir, ShapeType.Edge);
+        exp.Init(wir, ShapeKind.Edge);
         if (exp.More())
         {
             Edge edg = ShapeCasts.Edge(exp.Current());

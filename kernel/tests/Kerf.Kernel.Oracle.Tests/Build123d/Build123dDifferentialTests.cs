@@ -384,8 +384,8 @@ public sealed class Build123dDifferentialTests(ITestOutputHelper output)
         {
             Shape aShape = BooleanOracleTests.ReadPort(theText);
             var aCounts = new List<int>();
-            foreach (ShapeType aType in new[] { ShapeType.Solid, ShapeType.Shell, ShapeType.Face,
-                                                       ShapeType.Wire, ShapeType.Edge, ShapeType.Vertex })
+            foreach (ShapeKind aType in new[] { ShapeKind.Solid, ShapeKind.Shell, ShapeKind.Face,
+                                                       ShapeKind.Wire, ShapeKind.Edge, ShapeKind.Vertex })
             {
                 var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
                 Exploration.MapShapes(aShape, aType, aMap);

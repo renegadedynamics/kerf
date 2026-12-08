@@ -16,7 +16,7 @@ using System.IO.Compression;
 using System.Text;
 
 using static Kerf.Engine.Offsets.MedialAxis.MedialSide;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -206,16 +206,16 @@ internal static class MatRecordings
                                     IndexedSet<Shape> theVerts)
     {
         const string anOri = "FRIE";
-        if (theS.IsNull)
+        if (theS.IsDefault)
         {
             return "null";
         }
         string aName;
-        if (theS.Type == ShapeType.Edge)
+        if (theS.Type == ShapeKind.Edge)
         {
             aName = "E" + (theEdges.IndexOf(theS) + 1).ToString(CultureInfo.InvariantCulture);
         }
-        else if (theS.Type == ShapeType.Vertex)
+        else if (theS.Type == ShapeKind.Vertex)
         {
             aName = "V" + (theVerts.IndexOf(theS) + 1).ToString(CultureInfo.InvariantCulture);
         }
@@ -299,8 +299,8 @@ internal static class MatRecordings
         }
         IndexedSet<Shape> anEdges = new(ShapeHasher.Instance);
         IndexedSet<Shape> aVerts = new(ShapeHasher.Instance);
-        Exploration.MapShapes(aFace, ShapeType.Edge, anEdges);
-        Exploration.MapShapes(aFace, ShapeType.Vertex, aVerts);
+        Exploration.MapShapes(aFace, ShapeKind.Edge, anEdges);
+        Exploration.MapShapes(aFace, ShapeKind.Vertex, aVerts);
         anOut.Add("nE:" + I(anEdges.Count));
 
         MedialAxisExplorer anExplo = new();

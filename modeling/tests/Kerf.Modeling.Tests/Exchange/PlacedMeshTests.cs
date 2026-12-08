@@ -6,7 +6,7 @@ namespace Kerf.Modeling.Tests.Exchange;
 
 using MeshOptions = Kerf.Meshing.MeshOptions;
 using ShapeMesh = Kerf.Meshing.ShapeMesh;
-using Triangle = Kerf.Meshing.Triangle;
+using Triangle = Kerf.Meshing.MeshTriangle;
 
 using Kerf.Modeling;
 
@@ -37,27 +37,27 @@ public class PlacedMeshTests
 
     private static Shape Placed(Shape part, string placement) => placement switch
     {
-        "quarter turn then move" => part.Rotate(Axis.X, 90).Translate(Up),
-        "half turn then move" => part.Rotate(Axis.X, 180).Translate(Up),
+        "quarter turn then move" => part.Rotated(Axis.X, 90).Translated(Up),
+        "half turn then move" => part.Rotated(Axis.X, 180).Translated(Up),
         "one location" => part.Moved(new Location(new Vector3D(0, 0, 10)) * new Location(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 90)),
-        "one datum" => part.Located(new Location(part.Rotate(Axis.X, 90).Translate(Up).Placement.Transformation)),
-        "mirror after" => part.Rotate(Axis.X, 90).Translate(Up).Mirror(Plane.YZ),
-        "turn, move, turn" => part.Rotate(Axis.X, 90).Translate(Up).Rotate(Axis.Z, 90),
-        "move" => part.Translate(Up),
-        "turn" => part.Rotate(Axis.X, 90),
-        "move then turn" => part.Translate(Up).Rotate(Axis.X, 90),
-        "two quarter turns" => part.Rotate(Axis.X, 90).Rotate(Axis.Y, 90),
-        "30 about Z then move" => part.Rotate(Axis.Z, 30).Translate(Up),
-        "33 about a tilted axis then move" => part.Rotate(new Axis(new Point3D(3, -2, 1), new Vector3D(1, 1, 2)), 33).Translate(Up),
-        "mirror before" => part.Mirror(Plane.YZ).Rotate(Axis.X, 90).Translate(Up),
-        _ => part.Scale(2).Rotate(Axis.X, 90).Translate(Up),
+        "one datum" => part.Located(new Location(part.Rotated(Axis.X, 90).Translated(Up).Placement.Transform)),
+        "mirror after" => part.Rotated(Axis.X, 90).Translated(Up).Mirrored(Plane.YZ),
+        "turn, move, turn" => part.Rotated(Axis.X, 90).Translated(Up).Rotated(Axis.Z, 90),
+        "move" => part.Translated(Up),
+        "turn" => part.Rotated(Axis.X, 90),
+        "move then turn" => part.Translated(Up).Rotated(Axis.X, 90),
+        "two quarter turns" => part.Rotated(Axis.X, 90).Rotated(Axis.Y, 90),
+        "30 about Z then move" => part.Rotated(Axis.Z, 30).Translated(Up),
+        "33 about a tilted axis then move" => part.Rotated(new Axis(new Point3D(3, -2, 1), new Vector3D(1, 1, 2)), 33).Translated(Up),
+        "mirror before" => part.Mirrored(Plane.YZ).Rotated(Axis.X, 90).Translated(Up),
+        _ => part.Scaled(2).Rotated(Axis.X, 90).Translated(Up),
     };
 
     // The mesh's open edges, read by its points' indices and by their values, as a slicer reads an STL
     private static void AssertClosed(ShapeMesh mesh, string what)
     {
-        var byIndex = new MeshFileReading.Mesh([.. Enumerable.Range(0, mesh.PointCount).Select(i => (mesh.Points.Span[3 * i], mesh.Points.Span[3 * i + 1], mesh.Points.Span[3 * i + 2]))],
-                                               [.. mesh.GetPointTriangles().Select(t => new[] { t.A, t.B, t.C })]);
+        var byIndex = new MeshFileReading.Mesh([.. Enumerable.Range(0, mesh.PointCount).Select(i => (mesh.PointPositions.Span[3 * i], mesh.PointPositions.Span[3 * i + 1], mesh.PointPositions.Span[3 * i + 2]))],
+                                               [.. mesh.ToPointTriangleArray().Select(t => new[] { t.A, t.B, t.C })]);
         Assert.True(byIndex.OpenEdges() == 0, $"{what}: {byIndex.OpenEdges()} open edges by the points' indices");
         Assert.True(byIndex.Joined().OpenEdges() == 0, $"{what}: {byIndex.Joined().OpenEdges()} open edges by the points' values");
         // A face's nodes at a pole or apex are one point, so their triangles there have no area, as before: left out
@@ -95,9 +95,9 @@ public class PlacedMeshTests
         "cone" => new Cone(5, 0, 12).Shape,
         "torus" => new Torus(10, 3).Shape,
         "part 47" => Part47(),
-        "hole" => (new Box(30, 30, 10) - new Pos(4, 3, 0) * new Rotation(0, 0, 20) * new Cylinder(3, 12)).Shape,
+        "hole" => (new Box(30, 30, 10) - new Translation(4, 3, 0) * new Rotation(0, 0, 20) * new Cylinder(3, 12)).Shape,
         "fillet of a join" => new Part(Part47()) is var joined ? Fillet(joined, joined.Edges().GroupBy(Axis.Z).Last(), 1).Value.Shape : default,
-        _ => Extrude((Sketch)(new Pos(12, 0, 0) * new Ellipse(8, 3)), 6).Value.Shape,
+        _ => Extrude((Sketch)(new Translation(12, 0, 0) * new Ellipse(8, 3)), 6).Value.Shape,
     };
 
     // Swarf's guard: each solid turned then moved, moved then turned, turned about an axis beside the origin, and turned,
@@ -121,10 +121,10 @@ public class PlacedMeshTests
 
     private static Shape Guarded(Shape solid, string how) => how switch
     {
-        "turn then move" => solid.Rotate(Axis.X, 90).Translate(Up),
-        "move then turn" => solid.Translate(Up).Rotate(Axis.X, 90),
-        "turn beside" => solid.Rotate(new Axis(new Point3D(25, 0, 0), new Vector3D(0, 1, 0)), 90),
-        _ => (new Part(solid.Rotate(Axis.X, 90).Translate(Up)) + new Part(solid.Rotate(Axis.X, 90).Translate(Up).Translate(new Vector3D(1, 0, 0)))).Shape,
+        "turn then move" => solid.Rotated(Axis.X, 90).Translated(Up),
+        "move then turn" => solid.Translated(Up).Rotated(Axis.X, 90),
+        "turn beside" => solid.Rotated(new Axis(new Point3D(25, 0, 0), new Vector3D(0, 1, 0)), 90),
+        _ => (new Part(solid.Rotated(Axis.X, 90).Translated(Up)) + new Part(solid.Rotated(Axis.X, 90).Translated(Up).Translated(new Vector3D(1, 0, 0)))).Shape,
     };
 
     [Theory]
@@ -150,10 +150,10 @@ public class PlacedMeshTests
             ShapeMesh mesh = Mesher.Mesh(placed, Options).Value;
 
             // The same triangles on the same points, each point the as-drawn one moved once in double precision
-            Assert.Equal(asDrawn.GetPointTriangles(), mesh.GetPointTriangles().Select(t => own.Transformation.IsNegative ? new Triangle(t.A, t.C, t.B) : t));
-            Point3D[] moved = [.. asDrawn.GetPoints().Select(p => p.Transformed(own.Transformation))];
-            Assert.Equal(moved, mesh.GetPoints());
-            Assert.Equal(moved.SelectMany(p => new[] { (float)p.X, (float)p.Y, (float)p.Z }), mesh.Points.ToArray());
+            Assert.Equal(asDrawn.ToPointTriangleArray(), mesh.ToPointTriangleArray().Select(t => own.Transform.IsNegative ? new Triangle(t.A, t.C, t.B) : t));
+            Point3D[] moved = [.. asDrawn.ToPointArray().Select(p => p.Transformed(own.Transform))];
+            Assert.Equal(moved, mesh.ToPointArray());
+            Assert.Equal(moved.SelectMany(p => new[] { (float)p.X, (float)p.Y, (float)p.Z }), mesh.PointPositions.ToArray());
         }
     }
 
@@ -168,10 +168,10 @@ public class PlacedMeshTests
         Result written = writer.Split(' ')[0] switch
         {
             "stl" when writer == "stl text" => Stl.Write(mesh.ToTriangleMesh()!, stream, new StlWriteOptions { Ascii = true }),
-            "stl" => Stl.Write(node, stream, new StlWriteOptions { Tolerance = 0.01, Angle = Options.AngularDeflection }),
-            "3mf" => ThreeMf.Write(node, stream, new ThreeMfWriteOptions { Tolerance = 0.01, Angle = Options.AngularDeflection }),
-            "obj" => Obj.Write(node, stream, options: new ObjWriteOptions { Tolerance = 0.01, Angle = Options.AngularDeflection }),
-            _ => Gltf.Write(node, stream, new GltfWriteOptions { Tolerance = 0.01, Angle = Options.AngularDeflection }),
+            "stl" => Stl.Write(node, stream, new StlWriteOptions { LinearDeflection = 0.01, AngularDeflection = Options.AngularDeflection }),
+            "3mf" => ThreeMf.Write(node, stream, new ThreeMfWriteOptions { LinearDeflection = 0.01, AngularDeflection = Options.AngularDeflection }),
+            "obj" => Obj.Write(node, stream, options: new ObjWriteOptions { LinearDeflection = 0.01, AngularDeflection = Options.AngularDeflection }),
+            _ => Gltf.Write(node, stream, new GltfWriteOptions { LinearDeflection = 0.01, AngularDeflection = Options.AngularDeflection }),
         };
         Assert.True(written.IsSuccess, string.Join("; ", written.Diagnostics));
         byte[] data = stream.ToArray();
@@ -201,7 +201,7 @@ public class PlacedMeshTests
             }
 
             Assert.Equal(0, file.Joined().OpenEdges());
-            Assert.Equal(mesh.GetPointTriangles().Length, file.Triangles.Count);
+            Assert.Equal(mesh.ToPointTriangleArray().Length, file.Triangles.Count);
         }
     }
 
@@ -209,7 +209,7 @@ public class PlacedMeshTests
     public void A_3mf_of_meshes_names_each_body_an_item_at_no_transform_marked()
     {
         ShapeMesh a = Mesher.Mesh(Placed(Part47(), "quarter turn then move"), Options).Value;
-        ShapeMesh b = Mesher.Mesh(new Cylinder(5, 12).Shape.Translate(new Vector3D(60, 0, 0)), Options).Value;
+        ShapeMesh b = Mesher.Mesh(new Cylinder(5, 12).Shape.Translated(new Vector3D(60, 0, 0)), Options).Value;
         var stream = new MemoryStream();
         Assert.True(ThreeMf.Write([ModelNode.Part(a.ToTriangleMesh()!, "bracket"), ModelNode.Part(b.ToTriangleMesh()!, "peg")], stream, new ThreeMfWriteOptions { Producer = "Written by a test" }).IsSuccess);
         var (objects, model) = MeshFileReading.ThreeMf(stream.ToArray());
@@ -225,7 +225,7 @@ public class PlacedMeshTests
         Assert.Equal("millimeter", (string?)model.Root!.Attribute("unit"));
         // The points where the meshes have them, as single precision, never with an exponent
         Assert.DoesNotContain(model.Descendants().Where(e => e.Name.LocalName == "vertex").SelectMany(v => v.Attributes()), x => x.Value.Contains('E', StringComparison.Ordinal));
-        Assert.Equal(a.Points.ToArray(), objects[0].Points.SelectMany(p => new[] { p.X, p.Y, p.Z }));
+        Assert.Equal(a.PointPositions.ToArray(), objects[0].Points.SelectMany(p => new[] { p.X, p.Y, p.Z }));
     }
 
     [Fact]
@@ -240,11 +240,11 @@ public class PlacedMeshTests
         Assert.All(unmarked.ToArray().Take(80), b => Assert.Equal(0, b));
         Assert.ThrowsAny<ArgumentException>(() => new StlWriteOptions { Producer = "solid by name" });
         Assert.ThrowsAny<ArgumentException>(() => new StlWriteOptions { Producer = new string('x', 81) });
-        Assert.ThrowsAny<ArgumentException>(() => new StlWriteOptions { Tolerance = 0 });
+        Assert.ThrowsAny<ArgumentException>(() => new StlWriteOptions { LinearDeflection = 0 });
         // The layer's options refuse the same as they are set
-        Assert.ThrowsAny<ArgumentException>(() => new StlExportOptions { Producer = "solid by name" });
-        Assert.ThrowsAny<ArgumentException>(() => new ThreeMfExportOptions { Producer = "Écrit" });
-        Assert.ThrowsAny<ArgumentException>(() => new GltfExportOptions { Producer = new string('x', 81) });
+        Assert.ThrowsAny<ArgumentException>(() => new StlWriteOptions { Producer = "solid by name" });
+        Assert.ThrowsAny<ArgumentException>(() => new ThreeMfWriteOptions { Producer = "Écrit" });
+        Assert.ThrowsAny<ArgumentException>(() => new GltfWriteOptions { Producer = new string('x', 81) });
     }
 
     [Theory]

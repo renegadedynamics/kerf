@@ -38,7 +38,7 @@ internal record struct ShapeFixParameters
     public double Tolerance3d = 1.0e-6;
     public double MaxTolerance3d = 1.0;
     public double MinTolerance3d = 1.0e-7;
-    public ShapeType DetalizationLevel = ShapeType.Vertex;
+    public ShapeKind DetalizationLevel = ShapeKind.Vertex;
     public bool NonManifold = false;
     public FixMode FixFreeShellMode = FixMode.FixOrNot;
     public FixMode FixFreeFaceMode = FixMode.FixOrNot;

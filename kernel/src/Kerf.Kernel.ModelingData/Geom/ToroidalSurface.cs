@@ -44,7 +44,7 @@ public sealed class ToroidalSurface : ElementarySurface
     {
         _majorRadius = torus.MajorRadius;
         _minorRadius = torus.MinorRadius;
-        _pos = torus.Position;
+        _pos = torus.CoordinateSystem;
     }
 
     /// <summary>A new surface with the same values, which can be changed independently of this one.</summary>
@@ -112,7 +112,7 @@ public sealed class ToroidalSurface : ElementarySurface
         CheckMutable();
         _minorRadius = t.MinorRadius;
         _majorRadius = t.MajorRadius;
-        _pos = t.Position;
+        _pos = t.CoordinateSystem;
     }
 
     /// <summary>A copy of major radius MajorRadius.</summary>
@@ -229,14 +229,14 @@ public sealed class ToroidalSurface : ElementarySurface
     public Torus3D Torus => new Torus3D(_pos, _majorRadius, _minorRadius);
 
     /// <summary>The U iso-parametric circle (a Geom_Circle).</summary>
-    public sealed override Curve3D UIso(double u)
+    public sealed override Curve3D UIsoCurve(double u)
     {
         CircleCurve3D gc = new CircleCurve3D(global::Kerf.Engine.Geometry.ElSLib.TorusUIso(_pos, _majorRadius, _minorRadius, u));
         return gc;
     }
 
     /// <summary>The V iso-parametric circle (a Geom_Circle).</summary>
-    public sealed override Curve3D VIso(double v)
+    public sealed override Curve3D VIsoCurve(double v)
     {
         CircleCurve3D gc = new CircleCurve3D(global::Kerf.Engine.Geometry.ElSLib.TorusVIso(_pos, _majorRadius, _minorRadius, v));
         return gc;

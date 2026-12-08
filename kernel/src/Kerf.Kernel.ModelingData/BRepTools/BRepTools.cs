@@ -85,7 +85,7 @@ internal static partial class BrepTools
         Face f = ff;
         f.Orient(Forward);
         Box2d box = new Box2d();
-        for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+        for (var ex = new Explorer(f, ShapeKind.Edge); ex.More(); ex.Next())
         {
             AddUVBounds(f, ShapeCasts.Edge(ex.Current()), ref box, reached: true, roundingOnKnot);
         }
@@ -130,7 +130,7 @@ internal static partial class BrepTools
         double TolV() => double.IsNaN(tolV) ? tolV = SeamTolerance(face, s, alongV: true) : tolV;
         try
         {
-            for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+            for (var ex = new Explorer(f, ShapeKind.Edge); ex.More(); ex.Next())
             {
                 Edge e = ShapeCasts.Edge(ex.Current());
                 if (Tool.CurveOnSurfaceToRead(e, f, out double t1, out double t2) is not { } pcurve)
@@ -197,7 +197,7 @@ internal static partial class BrepTools
     private static double SeamTolerance(in Face f, Surface s, bool alongV)
     {
         double edges = 0;
-        for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+        for (var ex = new Explorer(f, ShapeKind.Edge); ex.More(); ex.Next())
         {
             edges = Math.Max(edges, Tool.Tolerance(ShapeCasts.Edge(ex.Current())));
         }
@@ -256,9 +256,9 @@ internal static partial class BrepTools
         {
             return true;
         }
-        Transform3D toSurface = placed.Transformation.Inverted();
+        Transform3D toSurface = placed.Transform.Inverted();
         double[] range = [uMin, uMax, vMin, vMax];
-        for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+        for (var ex = new Explorer(f, ShapeKind.Edge); ex.More(); ex.Next())
         {
             Edge e = ShapeCasts.Edge(ex.Current());
             if (Tool.CurveOnSurfaceToRead(e, f, out _, out _) is not null || Tool.Degenerated(e) || !Tool.IsGeometric(e))
@@ -378,19 +378,19 @@ internal static partial class BrepTools
     {
         (u, v) = (0, 0);
         Exploration.Vertices(e, out Vertex first, out Vertex last);
-        Vertex vertex = first.IsNull || (!last.IsNull && Tool.Pnt(last).SquareDistanceTo(start) < Tool.Pnt(first).SquareDistanceTo(start)) ? last : first;
-        if (vertex.IsNull)
+        Vertex vertex = first.IsDefault || (!last.IsDefault && Tool.Pnt(last).DistanceSquaredTo(start) < Tool.Pnt(first).DistanceSquaredTo(start)) ? last : first;
+        if (vertex.IsDefault)
         {
             return false;
         }
-        for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+        for (var ex = new Explorer(f, ShapeKind.Edge); ex.More(); ex.Next())
         {
             Edge other = ShapeCasts.Edge(ex.Current());
             if (other.IsSame(e) || Tool.Degenerated(other) || Tool.CurveOnSurfaceToRead(other, f, out _, out _) is not { } pcurve)
             {
                 continue;
             }
-            for (var vx = new Explorer(other, ShapeType.Vertex); vx.More(); vx.Next())
+            for (var vx = new Explorer(other, ShapeKind.Vertex); vx.More(); vx.Next())
             {
                 if (vx.Current().IsSame(vertex))
                 {
@@ -418,7 +418,7 @@ internal static partial class BrepTools
             for (int j = 0; j <= 40; j++)
             {
                 double a = range[0] - du + 3 * du * i / 40, b = range[2] - dv + 3 * dv * j / 40;
-                double d = s.Value(a, b).SquareDistanceTo(p);
+                double d = s.Value(a, b).DistanceSquaredTo(p);
                 if (d < best)
                 {
                     (best, u, v) = (d, a, b);
@@ -526,7 +526,7 @@ internal static partial class BrepTools
     {
         Face f = ff;
         f.Orient(Forward);
-        var ex = new Explorer(f, ShapeType.Edge);
+        var ex = new Explorer(f, ShapeKind.Edge);
 
         // fill box for the given face
         Box2d box = new Box2d();
@@ -557,7 +557,7 @@ internal static partial class BrepTools
     public static void AddUVBounds(in Face f, in Wire w, ref Box2d b)
     {
         var ex = new Explorer();
-        for (ex.Init(w, ShapeType.Edge); ex.More(); ex.Next())
+        for (ex.Init(w, ShapeKind.Edge); ex.More(); ex.Next())
         {
             BrepTools.AddUVBounds(f, ShapeCasts.Edge(ex.Current()), ref b);
         }
@@ -648,7 +648,7 @@ internal static partial class BrepTools
                     {
                         p1 = s.Value(umin, v);
                         p2 = s.Value(umax, v);
-                        if (p1.SquareDistanceTo(p2) > tol2)
+                        if (p1.DistanceSquaredTo(p2) > tol2)
                         {
                             isUPeriodic = false;
                             break;
@@ -689,7 +689,7 @@ internal static partial class BrepTools
                     {
                         p1 = s.Value(u[ind], v);
                         p2 = s.Value(upp[ind], v);
-                        if (p1.SquareDistanceTo(p2) > tol2)
+                        if (p1.DistanceSquaredTo(p2) > tol2)
                         {
                             isUPeriodic = false;
                             break;
@@ -733,7 +733,7 @@ internal static partial class BrepTools
                     {
                         p1 = s.Value(u, vmin);
                         p2 = s.Value(u, vmax);
-                        if (p1.SquareDistanceTo(p2) > tol2)
+                        if (p1.DistanceSquaredTo(p2) > tol2)
                         {
                             isVPeriodic = false;
                             break;
@@ -774,7 +774,7 @@ internal static partial class BrepTools
                     {
                         p1 = s.Value(u, v[ind]);
                         p2 = s.Value(u, vpp[ind]);
-                        if (p1.SquareDistanceTo(p2) > tol2)
+                        if (p1.DistanceSquaredTo(p2) > tol2)
                         {
                             isVPeriodic = false;
                             break;
@@ -843,7 +843,7 @@ internal static partial class BrepTools
     /// <summary>Updates the faces of the shell.</summary>
     internal static void Update(in Shell s)
     {
-        var ex = new Explorer(s, ShapeType.Face);
+        var ex = new Explorer(s, ShapeKind.Face);
         while (ex.More())
         {
             Update(ShapeCasts.Face(ex.Current()));
@@ -854,7 +854,7 @@ internal static partial class BrepTools
     /// <summary>Updates the faces of the solid.</summary>
     internal static void Update(in Solid s)
     {
-        var ex = new Explorer(s, ShapeType.Face);
+        var ex = new Explorer(s, ShapeKind.Face);
         while (ex.More())
         {
             Update(ShapeCasts.Face(ex.Current()));
@@ -863,9 +863,9 @@ internal static partial class BrepTools
     }
 
     /// <summary>Updates the faces of the composite solid.</summary>
-    internal static void Update(in CompSolid cs)
+    internal static void Update(in CompositeSolid cs)
     {
-        var ex = new Explorer(cs, ShapeType.Face);
+        var ex = new Explorer(cs, ShapeKind.Face);
         while (ex.More())
         {
             Update(ShapeCasts.Face(ex.Current()));
@@ -876,7 +876,7 @@ internal static partial class BrepTools
     /// <summary>Updates the faces of the compound.</summary>
     internal static void Update(in Compound c)
     {
-        var ex = new Explorer(c, ShapeType.Face);
+        var ex = new Explorer(c, ShapeKind.Face);
         while (ex.More())
         {
             Update(ShapeCasts.Face(ex.Current()));
@@ -889,35 +889,35 @@ internal static partial class BrepTools
     {
         switch (s.Type)
         {
-            case ShapeType.Vertex:
+            case ShapeKind.Vertex:
                 Update(ShapeCasts.Vertex(s));
                 break;
 
-            case ShapeType.Edge:
+            case ShapeKind.Edge:
                 Update(ShapeCasts.Edge(s));
                 break;
 
-            case ShapeType.Wire:
+            case ShapeKind.Wire:
                 Update(ShapeCasts.Wire(s));
                 break;
 
-            case ShapeType.Face:
+            case ShapeKind.Face:
                 Update(ShapeCasts.Face(s));
                 break;
 
-            case ShapeType.Shell:
+            case ShapeKind.Shell:
                 Update(ShapeCasts.Shell(s));
                 break;
 
-            case ShapeType.Solid:
+            case ShapeKind.Solid:
                 Update(ShapeCasts.Solid(s));
                 break;
 
-            case ShapeType.CompSolid:
+            case ShapeKind.CompositeSolid:
                 Update(ShapeCasts.CompSolid(s));
                 break;
 
-            case ShapeType.Compound:
+            case ShapeKind.Compound:
                 Update(ShapeCasts.Compound(s));
                 break;
 
@@ -941,7 +941,7 @@ internal static partial class BrepTools
         // Get surface of the face
         Surface? surf = Tool.Surface(f, out Placement loc);
         // Iterate on edges and reset UV points
-        var expE = new Explorer(f, ShapeType.Edge, ShapeType.Shape, hearCancel);
+        var expE = new Explorer(f, ShapeKind.Edge, ShapeKind.Shape, hearCancel);
         int walked = 0;
         for (; expE.More(); expE.Next())
         {
@@ -959,7 +959,7 @@ internal static partial class BrepTools
                 Cancellation.ThrowIfRequested();
             }
 
-            Placement eLoc = loc.Predivided(e.Placement);
+            Placement eLoc = loc.LeftDivided(e.Placement);
             // Edge representations
             NCollection_List<CurveRepresentation> lcr = te.ChangeCurves();
             var itLCR = new NCollection_List<CurveRepresentation>.Iterator(lcr);
@@ -1016,7 +1016,7 @@ internal static partial class BrepTools
     public static Wire OuterWire(in Face f)
     {
         Wire wres = new Wire();
-        var expw = new Explorer(f, ShapeType.Wire);
+        var expw = new Explorer(f, ShapeKind.Wire);
 
         if (expw.More())
         {
@@ -1051,7 +1051,7 @@ internal static partial class BrepTools
     public static void Map3DEdges(in Shape s, IndexedSet<Shape> m)
     {
         var ex = new Explorer();
-        for (ex.Init(s, ShapeType.Edge); ex.More(); ex.Next())
+        for (ex.Init(s, ShapeKind.Edge); ex.More(); ex.Next())
         {
             if (!Tool.Degenerated(ShapeCasts.Edge(ex.Current())))
             {
@@ -1066,7 +1066,7 @@ internal static partial class BrepTools
     /// </summary>
     internal static void Clean(in Shape shape, bool force = false)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return;
         }
@@ -1078,7 +1078,7 @@ internal static partial class BrepTools
         var shapeMap = new HashSet<Shape>(ShapeHasher.Instance);
         Placement emptyLoc = new Placement();
 
-        var faceIt = new Explorer(shape, ShapeType.Face);
+        var faceIt = new Explorer(shape, ShapeKind.Face);
         for (; faceIt.More(); faceIt.Next())
         {
             Shape faceNoLoc = faceIt.Value();
@@ -1107,7 +1107,7 @@ internal static partial class BrepTools
             // (no curve 3d or 2d or both). Such faces should be considered as invalid and
             // are not supported by current implementation. So, both triangulation of the face
             // and polygon on triangulation of the edges are removed unconditionally.
-            var edgeIt = new Explorer(face, ShapeType.Edge);
+            var edgeIt = new Explorer(face, ShapeKind.Edge);
             for (; edgeIt.More(); edgeIt.Next())
             {
                 Edge edge = ShapeCasts.Edge(edgeIt.Current());
@@ -1119,7 +1119,7 @@ internal static partial class BrepTools
 
         // Iterate over all edges seeking for 3d polygons
         Polygon3D? nullPoly3d = null;
-        var edgeIt2 = new Explorer(shape, ShapeType.Edge);
+        var edgeIt2 = new Explorer(shape, ShapeKind.Edge);
         for (; edgeIt2.More(); edgeIt2.Next())
         {
             Edge edge = ShapeCasts.Edge(edgeIt2.Value());
@@ -1171,20 +1171,20 @@ internal static partial class BrepTools
     /// <summary>Removes the surfaces of the faces, the curves of the edges and the unused pcurves.</summary>
     internal static void CleanGeometry(in Shape shape)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return;
         }
 
         BrepBuilder builder = new BrepBuilder();
 
-        for (var faceIt = new Explorer(shape, ShapeType.Face); faceIt.More(); faceIt.Next())
+        for (var faceIt = new Explorer(shape, ShapeKind.Face); faceIt.More(); faceIt.Next())
         {
             Face face = ShapeCasts.Face(faceIt.Current());
 
             Surface? surface = Tool.Surface(face, out Placement location);
 
-            for (var edgeIt = new Explorer(face, ShapeType.Edge); edgeIt.More(); edgeIt.Next())
+            for (var edgeIt = new Explorer(face, ShapeKind.Edge); edgeIt.More(); edgeIt.Next())
             {
                 Edge edge = ShapeCasts.Edge(edgeIt.Current());
                 builder.UpdateEdge(edge, (Curve2D?)null, surface, location, Tool.Tolerance(edge));
@@ -1193,7 +1193,7 @@ internal static partial class BrepTools
             builder.UpdateFace(face, (Surface?)null, face.Placement, Tool.Tolerance(face));
         }
 
-        for (var edgeIt2 = new Explorer(shape, ShapeType.Edge); edgeIt2.More(); edgeIt2.Next())
+        for (var edgeIt2 = new Explorer(shape, ShapeKind.Edge); edgeIt2.More(); edgeIt2.Next())
         {
             Edge edge = ShapeCasts.Edge(edgeIt2.Current());
 
@@ -1208,7 +1208,7 @@ internal static partial class BrepTools
     {
         var usedSurfaces = new HashSet<object>(ReferenceEqualityComparer.Instance);
 
-        var explo = new Explorer(s, ShapeType.Face);
+        var explo = new Explorer(s, ShapeKind.Face);
         for (; explo.More(); explo.Next())
         {
             Face face = ShapeCasts.Face(explo.Current());
@@ -1226,7 +1226,7 @@ internal static partial class BrepTools
         }
 
         var emap = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(s, ShapeType.Edge, emap);
+        Exploration.MapShapes(s, ShapeKind.Edge, emap);
 
         int i;
         for (i = 1; i <= emap.Count; i++)
@@ -1279,7 +1279,7 @@ internal static partial class BrepTools
     {
         var edgeIter = new Explorer();
         Placement dummyLoc;
-        for (var faceIter = new Explorer(shape, ShapeType.Face); faceIter.More(); faceIter.Next())
+        for (var faceIter = new Explorer(shape, ShapeKind.Face); faceIter.More(); faceIter.Next())
         {
             Face face = ShapeCasts.Face(faceIter.Current());
             Triangulation? tri = Tool.Triangulation(face, out dummyLoc);
@@ -1288,7 +1288,7 @@ internal static partial class BrepTools
                 return false;
             }
 
-            for (edgeIter.Init(face, ShapeType.Edge); edgeIter.More(); edgeIter.Next())
+            for (edgeIter.Init(face, ShapeKind.Edge); edgeIter.More(); edgeIter.Next())
             {
                 Edge edge = ShapeCasts.Edge(edgeIter.Current());
                 PolygonOnTriangulation? poly = Tool.PolygonOnTriangulation(edge, tri, dummyLoc);
@@ -1305,7 +1305,7 @@ internal static partial class BrepTools
         }
 
         Triangulation? edgeTri;
-        for (edgeIter.Init(shape, ShapeType.Edge, ShapeType.Face); edgeIter.More(); edgeIter.Next())
+        for (edgeIter.Init(shape, ShapeKind.Edge, ShapeKind.Face); edgeIter.More(); edgeIter.Next())
         {
             Edge edge = ShapeCasts.Edge(edgeIter.Current());
             Polygon3D? polygon = Tool.Polygon3D(edge, out dummyLoc);
@@ -1340,7 +1340,7 @@ internal static partial class BrepTools
 
         bool wasLoaded = false;
         BrepBuilder builder = new BrepBuilder();
-        for (var faceIter = new Explorer(shape, ShapeType.Face); faceIter.More(); faceIter.Next())
+        for (var faceIter = new Explorer(shape, ShapeKind.Face); faceIter.More(); faceIter.Next())
         {
             Face face = ShapeCasts.Face(faceIter.Current());
             Triangulation? triangulation = null;
@@ -1398,7 +1398,7 @@ internal static partial class BrepTools
     internal static bool LoadAllTriangulations(in Shape shape)
     {
         bool wasLoaded = false;
-        for (var faceIter = new Explorer(shape, ShapeType.Face); faceIter.More(); faceIter.Next())
+        for (var faceIter = new Explorer(shape, ShapeKind.Face); faceIter.More(); faceIter.Next())
         {
             Face face = ShapeCasts.Face(faceIter.Current());
             for (var iter = new NCollection_List<Triangulation>.Iterator(Tool.Triangulations(face, out _));
@@ -1429,7 +1429,7 @@ internal static partial class BrepTools
         Standard_ProgramError_Raise_if(!(triangulationIdx >= -1), "Invalid negative triangulation index!");
 
         bool wasUnloaded = false;
-        for (var faceIter = new Explorer(shape, ShapeType.Face); faceIter.More(); faceIter.Next())
+        for (var faceIter = new Explorer(shape, ShapeKind.Face); faceIter.More(); faceIter.Next())
         {
             Face face = ShapeCasts.Face(faceIter.Current());
             Triangulation? triangulation = null;
@@ -1478,7 +1478,7 @@ internal static partial class BrepTools
     internal static bool UnloadAllTriangulations(in Shape shape)
     {
         bool wasUnloaded = false;
-        for (var faceIter = new Explorer(shape, ShapeType.Face); faceIter.More(); faceIter.Next())
+        for (var faceIter = new Explorer(shape, ShapeKind.Face); faceIter.More(); faceIter.Next())
         {
             Face face = ShapeCasts.Face(faceIter.Current());
             Triangulation? triangulation;
@@ -1510,7 +1510,7 @@ internal static partial class BrepTools
 
         bool wasActivated = false;
         BrepBuilder builder = new BrepBuilder();
-        for (var faceIter = new Explorer(shape, ShapeType.Face); faceIter.More(); faceIter.Next())
+        for (var faceIter = new Explorer(shape, ShapeKind.Face); faceIter.More(); faceIter.Next())
         {
             Face face = ShapeCasts.Face(faceIter.Current());
             int aTriangulationIdx = triangulationIdx;
@@ -1566,7 +1566,7 @@ internal static partial class BrepTools
 
         int nbocc = 0;
         var exp = new Explorer();
-        for (exp.Init(f, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(f, ShapeKind.Edge); exp.More(); exp.Next())
         {
             if (exp.Current().IsSame(e))
             {
@@ -1582,7 +1582,7 @@ internal static partial class BrepTools
     {
         uclosed = vclosed = false;
 
-        var explo = new Explorer(face, ShapeType.Edge);
+        var explo = new Explorer(face, ShapeKind.Edge);
         for (; explo.More(); explo.Next())
         {
             Edge edge = ShapeCasts.Edge(explo.Current());
@@ -1666,7 +1666,7 @@ internal static partial class BrepTools
                     c2d.D0(t, out p2d);
                     c3d.D0(t, out pc);
                     s.D0(p2d.X, p2d.Y, out ps);
-                    d = ps.SquareDistanceTo(pc);
+                    d = ps.DistanceSquaredTo(pc);
                     if (d > dmax)
                     {
                         dmax = d;
@@ -1678,7 +1678,7 @@ internal static partial class BrepTools
                     c2d.D0(t, out p2d);
                     c3d.D0(t, out pc);
                     s.D0(p2d.X, p2d.Y, out ps);
-                    d = ps.SquareDistanceTo(pc);
+                    d = ps.DistanceSquaredTo(pc);
                     if (d > dmax)
                     {
                         dmax = d;
@@ -1703,7 +1703,7 @@ internal static partial class BrepTools
     /// <exception cref="ConstructionErrorException">The edge isn't in the face.</exception>
     public static Orientation OriEdgeInFace(in Edge e, in Face f)
     {
-        var exp = new Explorer(f.Oriented(Forward), ShapeType.Edge);
+        var exp = new Explorer(f.Oriented(Forward), ShapeKind.Edge);
 
         for (; exp.More(); exp.Next())
         {
@@ -1831,7 +1831,7 @@ internal static partial class BrepTools
     /// </summary>
     public static void CheckLocations(in Shape s, NCollection_List<Shape> problemShapes)
     {
-        if (s.IsNull)
+        if (s.IsDefault)
         {
             return;
         }
@@ -1844,7 +1844,7 @@ internal static partial class BrepTools
         {
             Shape anS = mapS[i - 1];
             Placement loc = anS.Placement;
-            Transform3D trsf = loc.Transformation;
+            Transform3D trsf = loc.Transform;
             bool isBadTrsf = trsf.IsNegative
                              || (Math.Abs(Math.Abs(trsf.ScaleFactor) - 1.0) > Placement.ScalePrec());
 

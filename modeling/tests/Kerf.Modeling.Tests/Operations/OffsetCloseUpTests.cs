@@ -1,6 +1,7 @@
 // Unit 12S: a 2D offset inwards that closes up or splits at a waist, through Offset as Bento's CAD_SK_OFFSET calls it. It
 // threw an InvalidOperationException ("Unexpected result type") out of an operation that returns a result, a face that
 // closed up was an empty success, and a hole whose offset failed for any reason was left out as if it had closed up.
+using Kerf.Offsets;
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests;
@@ -26,9 +27,9 @@ public class OffsetCloseUpTests
     [Fact]
     public void A_rectangle_offset_inwards_past_half_its_width_is_a_failure_with_either_join()
     {
-        foreach (var kind in new[] { Kind.Arc, Kind.Intersection })
+        foreach (var kind in new[] { JoinKind.Arc, JoinKind.Intersection })
         {
-            var made = Offset(new Rectangle(20, 10), -6, new OffsetOptions { Kind = kind });
+            var made = Offset(new Rectangle(20, 10), -6, new ModelOffsetOptions { Join = kind });
             Assert.False(made.IsSuccess);
             Assert.Equal(ModelingDiagnostics.OffsetFailed, made.Error!.Code);
         }
@@ -83,10 +84,10 @@ public class OffsetCloseUpTests
     public void An_offset_kind_other_than_arc_or_intersection_is_refused()
     {
         // Kind.Tangent has gone (decision 1982): in 2D it made nothing at a triangle's corners outwards (unit 12S)
-        Assert.Equal([Kind.Arc, Kind.Intersection], Enum.GetValues<Kind>());
-        var e = Assert.Throws<ArgumentOutOfRangeException>(() => new RegularPolygon(10, 3).Faces()[0].OuterWire().Offset2D(1, (Kind)2));
+        Assert.Equal([JoinKind.Arc, JoinKind.Intersection], Enum.GetValues<JoinKind>());
+        var e = Assert.Throws<ArgumentOutOfRangeException>(() => new RegularPolygon(10, 3).Faces()[0].OuterWire().Offset2D(1, (JoinKind)2));
         Assert.Contains("Kind.Arc or Kind.Intersection", e.Message);
-        Assert.True(Offset(new RegularPolygon(10, 3), 1, new OffsetOptions { Kind = Kind.Intersection }).IsSuccess);
+        Assert.True(Offset(new RegularPolygon(10, 3), 1, new ModelOffsetOptions { Join = JoinKind.Intersection }).IsSuccess);
     }
 
     [Fact]
@@ -112,7 +113,7 @@ public class OffsetCloseUpTests
         var made = Offset(part, amount);
         Assert.False(made.IsSuccess);
         // The cylinder's top and bottom, 10 apart, meet at 5, which the kernel now says first (Swarf's request 14)
-        Assert.Equal(what == "cylinder" ? Kerf.Offsets.OffsetOperations.FacesMeet : ModelingDiagnostics.OffsetFailed, made.Error!.Code);
+        Assert.Equal(what == "cylinder" ? OffsetDiagnostics.FacesMeet : ModelingDiagnostics.OffsetFailed, made.Error!.Code);
         Assert.Contains(made.Diagnostics, d => d.Code.ToString() == "offset.failed" && d.Message.Contains("it made no shape"));
     }
 }

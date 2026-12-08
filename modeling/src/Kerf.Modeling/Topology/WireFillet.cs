@@ -25,32 +25,32 @@ public static partial class WireExtensions
                         ?? throw new ArgumentException("The wire doesn't lie in a plane, and a 2D fillet rounds corners only within one.");
 
             // Fillet on Plane.XY
-            var filleted = plane.ToLocalCoords(self);
+            var filleted = plane.ToLocalCoordinates(self);
             var record = ModelHistory.FromRelocation(self, filleted);
             foreach (var vertex in vertices)
             {
-                var local = plane.ToLocalCoords(vertex);
+                var local = plane.ToLocalCoordinates(vertex);
                 var current = filleted.Vertices().OrderByDistanceTo(local)[0];
                 if ((current.Point - local.Point).Magnitude > Constants.Tolerance)
                     throw new ArgumentException($"There is no vertex of the wire at {Formatting.Point(vertex.Point)}, so there's no corner there to fillet.");
                 var beforeCorner = filleted;
-                filleted = WireFillet.FilletCorner(filleted, current, radius, vertex.Point, plane.FromLocalCoords);
-                if (!filleted.IsEqual(beforeCorner))
+                filleted = WireFillet.FilletCorner(filleted, current, radius, vertex.Point, plane.FromLocalCoordinates);
+                if (!filleted.IsSameAndOriented(beforeCorner))
                     record = record.Merge(filleted.History);
             }
 
             // Back to the wire's plane
-            var globalized = plane.FromLocalCoords(filleted);
+            var globalized = plane.FromLocalCoordinates(filleted);
             record = record.Merge(ModelHistory.FromRelocation(filleted, globalized));
 
             // Back to the original location rather than the plane's
             var ownLocation = self.Placement;
-            var geometryAdjust = new Location(ownLocation).Inverse() * globalized.Location;
-            var trsf = geometryAdjust.ToPlacement().Transformation;
+            var geometryAdjust = new Location(ownLocation).Inverted() * globalized.Location;
+            var trsf = geometryAdjust.ToPlacement().Transform;
             var identity = new Placement();
             var baseWire = globalized.Located(identity);
             record = record.Merge(ModelHistory.FromRelocation(globalized, baseWire));
-            Built<Shape> transformer;
+            ShapeWithHistory<Shape> transformer;
             try
             {
                 transformer = Failures.Get(baseWire.Transformed(trsf, copyGeometry: true), () => "transform");
@@ -170,8 +170,6 @@ internal static class WireFillet
         }
     }
 
-    private static readonly DiagnosticCode Fault = new("engine.fault");
-
     // The one classifier for failures caught in the wire fillet's kernel steps, as the kernel's 2D fillet has (kernel
     // decision 2884, round 9): OCCT's own failure (a ModelingException carrying the engine's codes other than a fault),
     // which may be judged (a radius that didn't build), against a bug in the port (an engine.fault, or an exception of the
@@ -185,7 +183,7 @@ internal static class WireFillet
 
     /// <summary>Whether a failure is a bug in the port: a fault in the kernel, or an exception of a bug's kind.</summary>
     internal static bool IsPortBug(Exception e) => e is ModelingException m
-        ? m.Diagnostics.Any(d => d.Code == Fault)
+        ? m.Diagnostics.Any(d => d.Code == DiagnosticCode.EngineFault)
         : Diagnostic.IsKernelBug(e);
 
     /// <summary>Whether a failure is OCCT's own: the engine failing, not a bug in the port.</summary>
@@ -195,7 +193,7 @@ internal static class WireFillet
 
     // A bug's diagnostics: a kernel fault's own entries, or the fault diagnostic of an exception of a bug's kind
     private static ImmutableArray<Diagnostic> FaultsOf(Exception e) =>
-        e is ModelingException m ? [.. m.Diagnostics.Where(d => d.Code == Fault)] : [Diagnostic.FromException(e)];
+        e is ModelingException m ? [.. m.Diagnostics.Where(d => d.Code == DiagnosticCode.EngineFault)] : [Diagnostic.FromException(e)];
 
     /// <summary>
     /// The one composer of the wire fillet's failure, as the kernel's 2D fillet's (kernel decision 2884, round 9): the
@@ -274,7 +272,7 @@ internal static class WireFillet
                 if (!v.IsSame(corner.Vertex) && end.Point.DistanceTo(v.Point) < Constants.Tolerance)
                 {
                     Edge? edge = corner.ConnectedEdges.FirstOrDefault(e => e.Vertices().Any(w => w.IsSame(v)));
-                    return (end.Point, v.Point, edge is { IsNull: false } found ? found : null);
+                    return (end.Point, v.Point, edge is { IsDefault: false } found ? found : null);
                 }
         return null;
     }
@@ -300,8 +298,6 @@ internal static class WireFillet
         var indices = connected.Select(e => all.ToList().FindIndex(a => a.IsSame(e))).ToList();
         return new Corner(wire, vertex, all, connected, indices);
     }
-
-    private static readonly DiagnosticCode DisconnectedWire = new("construction.disconnected-wire");
 
     /// <summary>
     /// The failure of a radius the fillet couldn't be built with, saying why (its arc shorter than the tolerance, its pieces
@@ -361,8 +357,8 @@ internal static class WireFillet
     {
         if (!edge.TryGetCurve(out var curve, out var range))
             return false;
-        var arriving = curve.Derivatives(range.Max, 1).D1;
-        var leaving = curve.Derivatives(range.Min, 1).D1;
+        var arriving = curve.Derivatives(range.Maximum, 1).FirstDerivative;
+        var leaving = curve.Derivatives(range.Minimum, 1).FirstDerivative;
         if (arriving.Magnitude <= Constants.Tolerance || leaving.Magnitude <= Constants.Tolerance)
             return false;
         var (a, l) = (arriving / arriving.Magnitude, leaving / leaving.Magnitude);
@@ -381,7 +377,7 @@ internal static class WireFillet
     {
         // Non-destructive, as all the modelling layer's Booleans: the inputs' tolerances are left alone
         var split = Failures.Get(TopoUtil.Boolean(BooleanKind.Split, [edge], [splitVertex]), () => "split").Shape;
-        return [.. split.Explore<Edge>()];
+        return [.. split.SubShapes<Edge>()];
     }
 
     /// <summary>The vertex an edge starts at in its own sense, whatever its orientation (TopExp::FirstVertex without CumOri).</summary>
@@ -427,7 +423,7 @@ internal static class WireFillet
             var other = connected.Vertices().First(v => !v.IsSame(corner.Vertex));
             var filletVertex = arc.Vertices().OrderByDistanceTo(connected)[0];
             var pnt = filletVertex.Point;
-            var splitVertex = Vertex.At(pnt);
+            var splitVertex = Vertex.VertexAt(pnt);
             // A copy is split, as build123d splits a deepcopy, so the pieces share nothing with the wire: the identity
             // applied with its geometry copied (BRepBuilderAPI_Transform with copy) rebuilds the edge throughout
             var copied = Failures.Get(connected.Transformed(Transform3D.Identity, copyGeometry: true), () => "copy").Shape;
@@ -486,7 +482,7 @@ internal static class WireFillet
         var joined = Wire.FromEdges(edges.Select(e => e!.Value));
         // Pieces that don't join, or that MakeWire merges into fewer edges, are a fillet too near the corner for the
         // tolerance: null, for the caller to say so
-        if (joined.IsFailure && joined.Diagnostics.Any(d => d.Code == DisconnectedWire))
+        if (joined.IsFailure && joined.Diagnostics.Any(d => d.Code == ConstructionDiagnostics.WireNotConnected))
             return null;
         var made = Failures.Get(joined, () => "wire");
         // The edges as the finished wire holds them, in the order added: a later merge may have moved or enlarged an
@@ -501,7 +497,7 @@ internal static class WireFillet
             {
                 history.Add(new(cornerVertex, ShapeHistoryKind.Generated, [placed]));
                 foreach (var arcEnd in ModelHistory.TrackedSubshapes([placed]))
-                    if (arcEnd.Type == ShapeType.Vertex)
+                    if (arcEnd.Type == ShapeKind.Vertex)
                         history.Add(new(cornerVertex, ShapeHistoryKind.Generated, [arcEnd]));
             }
             else

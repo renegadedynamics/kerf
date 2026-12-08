@@ -43,10 +43,10 @@ public readonly partial record struct DiagnosticCode
     public static DiagnosticCode NotConverged { get; } = new("numerics.not-converged");
 
     /// <summary>The operation was cancelled: <c>operation.cancelled</c>.</summary>
-    public static DiagnosticCode Cancelled { get; } = new("operation.cancelled");
+    public static DiagnosticCode Canceled { get; } = new("operation.cancelled");
 
     /// <summary>A result that was never set (a default <see cref="Result{T}"/>): <c>result.default</c>.</summary>
-    public static DiagnosticCode DefaultResult { get; } = new("result.default");
+    public static DiagnosticCode UninitializedResult { get; } = new("result.default");
 
     /// <summary>
     /// What the operation made isn't valid: <c>result.invalid</c>. The failure may carry it (<see cref="Result{T}.TryGetInvalid"/>).
@@ -78,6 +78,12 @@ public readonly partial record struct DiagnosticCode
         }
         return previous is not ('.' or '-');
     }
+
+    /// <summary>The code of a fault: an exception from the engine that isn't one of OCCT's.</summary>
+    public static DiagnosticCode EngineFault { get; } = new("engine.fault");
+
+    /// <summary>An argument the kernel refused, said in context: <c>kernel.invalid-argument</c>.</summary>
+    public static DiagnosticCode InvalidArgument { get; } = new("kernel.invalid-argument");
 }
 
 /// <summary>
@@ -318,7 +324,7 @@ public sealed record Diagnostic
 
     /// <summary>The diagnostic of a default <see cref="Result{T}"/>, which was never given a value or an error.</summary>
     internal static Diagnostic DefaultResult { get; } =
-        Error(DiagnosticCode.DefaultResult, "The result was never set: it is a default value, neither a success nor a failure.");
+        Error(DiagnosticCode.UninitializedResult, "The result was never set: it is a default value, neither a success nor a failure.");
 
     /// <summary>The first error among <paramref name="diagnostics"/>, or null.</summary>
     internal static Diagnostic? FirstError(ImmutableArray<Diagnostic> diagnostics)

@@ -202,7 +202,7 @@ internal class LocationGuide : SurfaceLocationLaw
             // calculer transfo entre triedre et Oxyz
             Direction3D n2 = new Direction3D(n);
             CoordinateSystem n3 = new CoordinateSystem(p, d, n2);
-            Transform3D transfo = new Transform3D().WithTransformation(n3, rep);
+            Transform3D transfo = new Transform3D().WithChangeOfCoordinates(n3, rep);
 
             // transformer la section
             if (!isconst)

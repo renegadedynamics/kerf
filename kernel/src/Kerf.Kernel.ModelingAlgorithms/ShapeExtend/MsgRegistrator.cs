@@ -62,7 +62,7 @@ internal class MsgRegistrator : BasicMsgRegistrator
     /// </summary>
     public override void Send(in Shape shape, Msg message, Gravity gravity)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return;
         }

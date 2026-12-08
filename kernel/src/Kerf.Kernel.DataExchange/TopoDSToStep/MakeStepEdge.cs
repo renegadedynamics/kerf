@@ -100,7 +100,7 @@ internal sealed class MakeStepEdge : ExportRoot
         if (isSeam)
         {
             int count = 0;
-            var exp = new Explorer(aTool.CurrentFace(), ShapeType.Edge);
+            var exp = new Explorer(aTool.CurrentFace(), ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 if (aEdge.IsSame(exp.Current()))

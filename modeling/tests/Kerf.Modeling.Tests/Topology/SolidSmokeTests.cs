@@ -16,11 +16,11 @@ public class SolidSmokeTests
         Check.AlmostEqual(BlockVolume, block.Volume, 6);
         Check.Is<Solid>(block.SingleSolid());
         Assert.Equal(7, block.Faces().Count);
-        Assert.Single(block.Faces().Where(GeomType.Cylinder));
+        Assert.Single(block.Faces().Where(GeometryKind.Cylinder));
         // The face the cut brought in, from the tool; it isn't new, as it descends from the cylinder's face
         var last = block.Faces(Select.Last).Value;
         Assert.Single(last);
-        Assert.Equal(GeomType.Cylinder, last[0].GeomType);
+        Assert.Equal(GeometryKind.Cylinder, last[0].GeomType);
         Assert.Empty(block.Faces(Select.New).Value);
         // The top face is the last along Z
         var top = block.Faces().OrderBy(Axis.Z).Last();
@@ -56,8 +56,8 @@ public class SolidSmokeTests
     {
         var box = Solid.MakeBox(1, 2, 3);
         var bb = box.Bounds();
-        Check.AlmostEqual(new Point3D(0, 0, 0), bb.Min, 5);
-        Check.AlmostEqual(new Point3D(1, 2, 3), bb.Max, 5);
+        Check.AlmostEqual(new Point3D(0, 0, 0), bb.Minimum, 5);
+        Check.AlmostEqual(new Point3D(1, 2, 3), bb.Maximum, 5);
         Check.AlmostEqual(new Point3D(0.5, 1, 1.5), box.Center());
         Check.AlmostEqual(22, box.Area);
         Assert.True(box.IsManifold);
@@ -100,7 +100,7 @@ public class SolidSmokeTests
     {
         var face = Face.Make(Wire.MakeRect(4, 2));
         Check.AlmostEqual(8, face.Area);
-        Assert.NotNull(face.IsPlanar);
+        Assert.NotNull(face.TryGetPlane);
         Check.AlmostEqual(4, face.Length!.Value);
         Check.AlmostEqual(2, face.Width!.Value);
         Assert.Equal("RECTANGLE", face.Geometry);

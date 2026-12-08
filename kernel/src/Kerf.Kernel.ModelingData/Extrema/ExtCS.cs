@@ -364,7 +364,7 @@ internal class ExtCS
                                     continue;
                             }
 
-                            dist[i] = pOnC[i].SquareDistanceTo(pOnS[i]);
+                            dist[i] = pOnC[i].DistanceSquaredTo(pOnS[i]);
                         }
 
                         Span<bool> bAdd = [false, false];

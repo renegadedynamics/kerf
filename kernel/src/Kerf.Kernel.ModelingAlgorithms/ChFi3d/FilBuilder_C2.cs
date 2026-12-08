@@ -287,7 +287,7 @@ internal partial class FilBuilder
         BSplineCurve2D? pCurveOnPiv = null;
         ff1 = ShapeCasts.Face(dStr.Shape(sd1.Index(iFaArc1)));
         ff2 = ShapeCasts.Face(dStr.Shape(sd2.Index(iFaArc2)));
-        if (ff1.IsNull || ff2.IsNull)
+        if (ff1.IsDefault || ff2.IsDefault)
         {
             PerformMoreThreeCorner(index, 2);
             _done = true;
@@ -459,7 +459,7 @@ internal partial class FilBuilder
                         faPiv.Orient(Forward);
                         pcpivot.Initialize(pivot, faPiv);
                         Explorer expl = new();
-                        for (expl.Init(faPiv, ShapeType.Edge); expl.More(); expl.Next())
+                        for (expl.Init(faPiv, ShapeKind.Edge); expl.More(); expl.Next())
                         {
                             if (expl.Current().IsSame(pivot))
                             {
@@ -687,7 +687,7 @@ internal partial class FilBuilder
                 Edge arcopdif = cpopdif.Arc();
                 Face fopsam = ShapeCasts.Face(dStr.Shape(sdsam.Index(ifaopsam)));
                 Explorer ex = new();
-                for (ex.Init(fopsam, ShapeType.Edge); ex.More(); ex.Next())
+                for (ex.Init(fopsam, ShapeKind.Edge); ex.More(); ex.Next())
                 {
                     if (ex.Current().IsSame(arcopdif))
                     {
@@ -906,9 +906,9 @@ internal static class FilBuilder_C2
         {
             return false;
         }
-        Direction3D df = fac.Plane().Position.Direction;
-        Direction3D ds1 = s1.Plane().Position.Direction;
-        Direction3D ds2 = s2.Plane().Position.Direction;
+        Direction3D df = fac.Plane().CoordinateSystem.ZDirection;
+        Direction3D ds1 = s1.Plane().CoordinateSystem.ZDirection;
+        Direction3D ds2 = s2.Plane().CoordinateSystem.ZDirection;
         if (Math.Abs(df.Dot(ds1)) >= tolesp || Math.Abs(df.Dot(ds2)) >= tolesp)
         {
             return false;

@@ -519,8 +519,8 @@ public class GeomFill_SweepTests
     private static (BSplineCurve3D Path, BSplineCurve3D C1, BSplineCurve3D C2) EdgeCurves(double theR)
     {
         BSplineCurve3D aPath = Path3d(0.5);
-        NCollection_Array1<Point3D> aP1 = new(1, aPath.PoleCount), aP2 = new(1, aPath.PoleCount);
-        for (int i = 1; i <= aPath.PoleCount; i++)
+        NCollection_Array1<Point3D> aP1 = new(1, aPath.ControlPointCount), aP2 = new(1, aPath.ControlPointCount);
+        for (int i = 1; i <= aPath.ControlPointCount; i++)
         {
             aP1[i] = aPath.Pole(i).Translated(new Vector3D(0, theR, 0));
             aP2[i] = aPath.Pole(i).Translated(new Vector3D(0, 0, theR));
@@ -777,8 +777,8 @@ public class GeomFill_SweepTests
     public void Pipe_with_a_guide()
     {
         BSplineCurve3D aPath = Path3d(0.5);
-        NCollection_Array1<Point3D> aPoles = new(1, aPath.PoleCount);
-        for (int i = 1; i <= aPath.PoleCount; i++)
+        NCollection_Array1<Point3D> aPoles = new(1, aPath.ControlPointCount);
+        for (int i = 1; i <= aPath.ControlPointCount; i++)
         {
             aPoles[i] = aPath.Pole(i).Translated(new Vector3D(0, 3, 0));
         }

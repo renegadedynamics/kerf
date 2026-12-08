@@ -55,29 +55,29 @@ public readonly partial struct Cone3D : IEquatable<Cone3D>
         return new Cone3D(pos, _semiAngle, _radius);
     }
 
-    /// <summary>A copy moved so that its origin is <paramref name="location"/>; its directions stay.</summary>
-    public readonly Cone3D WithLocation(in Point3D location)
+    /// <summary>A copy moved so that its origin is <paramref name="origin"/>; its directions stay.</summary>
+    public readonly Cone3D WithOrigin(in Point3D origin)
     {
         CoordinateSystem pos = _pos;
-        pos = pos.WithLocation(location);
+        pos = pos.WithOrigin(origin);
         return new Cone3D(pos, _semiAngle, _radius);
     }
 
-    /// <summary>A copy positioned by <paramref name="position"/>, keeping its size.</summary>
-    public readonly Cone3D WithPosition(in CoordinateSystem position)
+    /// <summary>A copy positioned by <paramref name="coordinateSystem"/>, keeping its size.</summary>
+    public readonly Cone3D WithCoordinateSystem(in CoordinateSystem coordinateSystem)
     {
         CoordinateSystem pos = _pos;
-        pos = position;
+        pos = coordinateSystem;
         return new Cone3D(pos, _semiAngle, _radius);
     }
 
     /// <summary>A copy with this reference radius.</summary>
-    /// <exception cref="ArgumentException"><paramref name="r"/> is negative.</exception>
-    public readonly Cone3D WithRadius(double r)
+    /// <exception cref="ArgumentException"><paramref name="radius"/> is negative.</exception>
+    public readonly Cone3D WithRadius(double radius)
     {
         double newRadius = _radius;
-        Refusal.ArgumentIf(!(r >= 0.0), FailureKind.ConstructionError, "gp_Cone::SetRadius() - radius should be positive number");
-        newRadius = r;
+        Refusal.ArgumentIf(!(radius >= 0.0), FailureKind.ConstructionError, "gp_Cone::SetRadius() - radius should be positive number");
+        newRadius = radius;
         return new Cone3D(_pos, _semiAngle, newRadius);
     }
 
@@ -117,15 +117,15 @@ public readonly partial struct Cone3D : IEquatable<Cone3D>
     {
         get
         {
-            Xyz coord = _pos.Direction.XYZ();
+            Xyz coord = _pos.ZDirection.XYZ();
             coord.Multiply(-_radius / Math.Tan(_semiAngle));
-            coord.Add(_pos.Location.XYZ());
+            coord.Add(_pos.Origin.XYZ());
             return new Point3D(coord);
         }
     }
 
     /// <summary>True when the coordinate system is right-handed.</summary>
-    public readonly bool IsDirect => _pos.IsDirect;
+    public readonly bool IsRightHanded => _pos.IsRightHanded;
 
     /// <summary>The symmetry axis.</summary>
     public readonly Axis3D Axis => _pos.Axis;
@@ -141,7 +141,7 @@ public readonly partial struct Cone3D : IEquatable<Cone3D>
     {
         // Dans le repere du cone :
         // X**2 + Y**2 - (radius + Z * std::tan(semiAngle))**2 = 0.0
-        Transform3D t = new Transform3D().WithTransformation(_pos);
+        Transform3D t = new Transform3D().WithChangeOfCoordinates(_pos);
         double kAng = Math.Tan(_semiAngle);
         double t11 = t.Value(1, 1);
         double t12 = t.Value(1, 2);
@@ -168,22 +168,22 @@ public readonly partial struct Cone3D : IEquatable<Cone3D>
     }
 
     /// <summary>The origin, the centre of the circle of reference radius.</summary>
-    public readonly Point3D Location => _pos.Location;
+    public readonly Point3D Origin => _pos.Origin;
 
     /// <summary>The coordinate system the surface is positioned by.</summary>
-    public readonly CoordinateSystem Position => _pos;
+    public readonly CoordinateSystem CoordinateSystem => _pos;
 
     /// <summary>The radius of the cone in the plane of its coordinate system.</summary>
-    public readonly double RefRadius => _radius;
+    public readonly double ReferenceRadius => _radius;
 
     /// <summary>The half-angle at the apex, in (-PI/2, PI/2), never 0.</summary>
     public readonly double SemiAngle => _semiAngle;
 
     /// <summary>The axis through the origin along the X direction: where the angular parameter is 0.</summary>
-    public readonly Axis3D XAxis => new(_pos.Location, _pos.XDirection);
+    public readonly Axis3D XAxis => new(_pos.Origin, _pos.XDirection);
 
     /// <summary>The axis through the origin along the Y direction: where the angular parameter is PI/2.</summary>
-    public readonly Axis3D YAxis => new(_pos.Location, _pos.YDirection);
+    public readonly Axis3D YAxis => new(_pos.Origin, _pos.YDirection);
 
     /// <summary>The central symmetry through <paramref name="point"/>.</summary>
     public readonly Cone3D Mirrored(in Point3D point)

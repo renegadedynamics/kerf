@@ -109,8 +109,8 @@ internal sealed class ProximityValueTool
     private double _step2; //!< Step for getting vertices on the 2nd shape.
     private readonly CellFilter<DistanceVertexInspector, int, Xyz> _cells = new();
     private DistanceVertexInspector _inspector = new();
-    private ShapeType _shapeType1; //!< 1st shape type.
-    private ShapeType _shapeType2; //!< 2nd shape type.
+    private ShapeKind _shapeType1; //!< 1st shape type.
+    private ShapeKind _shapeType2; //!< 2nd shape type.
     private double _distance; //!< Distance
     private bool _isDone; //!< State of the algorithm
     private int _nbSamples1; //!< Number of samples points on the first shape
@@ -218,13 +218,13 @@ internal sealed class ProximityValueTool
     // purpose  : Gets shape data for further refinement
     //=======================================================================
     private static bool GetInfoForRefinement(in Shape shape,
-                                             ref ShapeType shapeType,
+                                             ref ShapeKind shapeType,
                                              ref int nbNodes,
                                              ref double step)
     {
-        if (shape.Type == ShapeType.Face)
+        if (shape.Type == ShapeKind.Face)
         {
-            shapeType = ShapeType.Face;
+            shapeType = ShapeKind.Face;
             Face f = ShapeCasts.Face(shape);
 
             Triangulation? triangulation = Tool.Triangulation(f, out _);
@@ -238,9 +238,9 @@ internal sealed class ProximityValueTool
             int nbTrg = triangulation.TriangleCount;
             step = CalcFaceRefinementStep(f, nbTrg);
         }
-        else if (shape.Type == ShapeType.Edge)
+        else if (shape.Type == ShapeKind.Edge)
         {
-            shapeType = ShapeType.Edge;
+            shapeType = ShapeKind.Edge;
             Edge e = ShapeCasts.Edge(shape);
 
             Polygon3D? polygon = Tool.Polygon3D(e, out _);
@@ -392,7 +392,7 @@ internal sealed class ProximityValueTool
 
         int bisectedEdgeIdx = d[0] > d[1] ? (d[0] > d[2] ? 0 : 2) : (d[1] > d[2] ? 1 : 2);
         var centerOfMaxSide = new Point3D(trg[bisectedEdgeIdx].Coord());
-        centerOfMaxSide = centerOfMaxSide.BaryCentered(0.5, trg[(bisectedEdgeIdx + 1) % 3], 0.5);
+        centerOfMaxSide = centerOfMaxSide.WeightedAverage(0.5, trg[(bisectedEdgeIdx + 1) % 3], 0.5);
 
         var box = new Box();
         box.Add(centerOfMaxSide);
@@ -436,7 +436,7 @@ internal sealed class ProximityValueTool
     private static double GetModelRange(in Placement location, Triangulation tr)
     {
         var box = new Box();
-        tr.MinMax(ref box, location.Transformation);
+        tr.MinMax(ref box, location.Transform);
         double aXm = 0.0, aYm = 0.0, aZm = 0.0, xm = 0.0, ym = 0.0, zm = 0.0;
         box.Get(out aXm, out aYm, out aZm, out xm, out ym, out zm);
         double range = xm - aXm;
@@ -451,15 +451,15 @@ internal sealed class ProximityValueTool
         tr.Triangle(triIdx).Get(out int vtxIdx1, out int vtxIdx2, out int vtxIdx3);
 
         Point3D vtx1 = tr.Node(vtxIdx1);
-        vtx1 = vtx1.Transformed(location.Transformation);
+        vtx1 = vtx1.Transformed(location.Transform);
         trg[0] = vtx1;
 
         Point3D vtx2 = tr.Node(vtxIdx2);
-        vtx2 = vtx2.Transformed(location.Transformation);
+        vtx2 = vtx2.Transformed(location.Transform);
         trg[1] = vtx2;
 
         Point3D vtx3 = tr.Node(vtxIdx3);
-        vtx3 = vtx3.Transformed(location.Transformation);
+        vtx3 = vtx3.Transformed(location.Transform);
         trg[2] = vtx3;
     }
 
@@ -525,7 +525,7 @@ internal sealed class ProximityValueTool
         double step1 = _step1;
         double step2 = _step2;
 
-        if ((_shapeType1 == ShapeType.Edge) && (_shapeType2 == ShapeType.Edge))
+        if ((_shapeType1 == ShapeKind.Edge) && (_shapeType2 == ShapeKind.Edge))
         {
             if (_nbSamples1 > _nbNodes1) // 1st edge needs refinement
             {
@@ -566,7 +566,7 @@ internal sealed class ProximityValueTool
                 }
             }
         }
-        else if ((_shapeType1 == ShapeType.Face) && (_shapeType2 == ShapeType.Face))
+        else if ((_shapeType1 == ShapeKind.Face) && (_shapeType2 == ShapeKind.Face))
         {
             if (step1 / step2 > 2) // 1st face needs refinement
             {

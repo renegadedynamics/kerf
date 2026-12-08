@@ -74,13 +74,13 @@ public class SolidTests
         var size = Math.Max(1, b) / 2;
         if (direction.Z > 0)
         {
-            Check.AlmostEqual(new Point3D(-size, -size, 0), bbox.Min, 1);
-            Check.AlmostEqual(new Point3D(size, size, h), bbox.Max, 1);
+            Check.AlmostEqual(new Point3D(-size, -size, 0), bbox.Minimum, 1);
+            Check.AlmostEqual(new Point3D(size, size, h), bbox.Maximum, 1);
         }
         else
         {
-            Check.AlmostEqual(new Point3D(-size, -size, -h), bbox.Min, 1);
-            Check.AlmostEqual(new Point3D(size, size, 0), bbox.Max, 1);
+            Check.AlmostEqual(new Point3D(-size, -size, -h), bbox.Minimum, 1);
+            Check.AlmostEqual(new Point3D(size, size, 0), bbox.Maximum, 1);
         }
     }
 
@@ -94,7 +94,7 @@ public class SolidTests
         var recess = cross.Fillet2D(5.3 / 3, inner);
         var tapered = Solid.ExtrudeTaper(recess, new Vector3D(0, 0, -1.2), 20);
         Assert.True(tapered.IsValid);
-        Check.AlmostEqual(-1.2, tapered.Bounds().Min.Z, 5);
+        Check.AlmostEqual(-1.2, tapered.Bounds().Minimum.Z, 5);
         var e = Assert.Throws<ModelingException>(() => Solid.ExtrudeTaper(recess, new Vector3D(0, 0, -3.27), 20));
         Assert.Equal(ModelingDiagnostics.TaperChangesShape, e.Error.Code);
         Assert.True(e.Error.TryGetValue(DiagnosticValue.Bound, out var bound));
@@ -109,7 +109,7 @@ public class SolidTests
         const double taper = 10;
         var taperSolid = Solid.ExtrudeTaper(rectHole, direction, taper);
         var offsetAmt = -direction.Magnitude * Math.Tan(taper * Math.PI / 180);
-        var hole = taperSolid.Edges().Where(GeomType.Circle).OrderBy(Axis.Z)[^1];
+        var hole = taperSolid.Edges().Where(GeometryKind.Circle).OrderBy(Axis.Z)[^1];
         Check.AlmostEqual(0.25 - offsetAmt, hole.Radius!.Value, 5);
     }
 
@@ -121,8 +121,8 @@ public class SolidTests
         const double taper = 10;
         var taperSolidT = Solid.ExtrudeTaper(rectHole, direction, taper, true);
         var taperSolidF = Solid.ExtrudeTaper(rectHole, direction, taper, false);
-        var holeT = taperSolidT.Edges().Where(GeomType.Circle).OrderBy(Axis.Z)[^1];
-        var holeF = taperSolidF.Edges().Where(GeomType.Circle).OrderBy(Axis.Z)[^1];
+        var holeT = taperSolidT.Edges().Where(GeometryKind.Circle).OrderBy(Axis.Z)[^1];
+        var holeF = taperSolidF.Edges().Where(GeometryKind.Circle).OrderBy(Axis.Z)[^1];
         Assert.True(holeT.Radius > holeF.Radius);
     }
 
@@ -189,7 +189,7 @@ public class SolidTests
             foreach (var direction in new Vector3D[] { new Vector3D(0, 0, 5), new Vector3D(0, 0, -5) })
             {
                 var box = Solid.ExtrudeTaper(profile, direction, 1).Bounds();
-                Check.AlmostEqual(5, box.Max.Z - box.Min.Z, 5);
+                Check.AlmostEqual(5, box.Maximum.Z - box.Minimum.Z, 5);
                 Check.AlmostEqual(direction.Z / 2, box.Center().Z, 5);
             }
         }
@@ -199,7 +199,7 @@ public class SolidTests
     public void ExtrudeTaperKeepsPlanarSides()
     {
         var tapered = Solid.ExtrudeTaper(Face.MakeRect(10, 10), new Vector3D(0, 0, 5), -10);
-        Assert.All(tapered.Faces(), f => Assert.Equal(GeomType.Plane, f.GeomType));
+        Assert.All(tapered.Faces(), f => Assert.Equal(GeometryKind.Plane, f.GeomType));
     }
 
     [Fact]
@@ -207,7 +207,7 @@ public class SolidTests
     {
         // Issue #568: three thin bars crossing at the origin, widening taper
         var bar = Face.MakeRect(100, 1);
-        var star = (bar + bar.Rotate(Axis.Z, 60) + bar.Rotate(Axis.Z, 120)).SingleFace();
+        var star = (bar + bar.Rotated(Axis.Z, 60) + bar.Rotated(Axis.Z, 120)).SingleFace();
         var tapered = Solid.ExtrudeTaper(star, new Vector3D(0, 0, -2), -15);
         Assert.True(tapered.IsValid);
         Assert.True(tapered.Volume > star.Area * 2);
@@ -221,7 +221,7 @@ public class SolidTests
         var tapered = Solid.ExtrudeTaper(ellipse, new Vector3D(0, 0, 5), 10);
         Assert.True(tapered.IsValid);
         Assert.True(tapered.Volume < ellipse.Area * 5);
-        Check.AlmostEqual(5, tapered.Bounds().Max.Z, 5);
+        Check.AlmostEqual(5, tapered.Bounds().Maximum.Z, 5);
 
         var holed = ellipse.MakeHoles([Wire.MakeCircle(1)]);
         var taperedHoled = Solid.ExtrudeTaper(holed, new Vector3D(0, 0, 5), 10);
@@ -245,9 +245,9 @@ public class SolidTests
         static void CheckTwist(Solid twist)
         {
             Check.AlmostEqual(1, twist.Volume, 5);
-            var top = twist.Faces().OrderBy(Axis.Z)[^1].Rotate(Axis.Z, 45);
+            var top = twist.Faces().OrderBy(Axis.Z)[^1].Rotated(Axis.Z, 45);
             var bottom = twist.Faces().OrderBy(Axis.Z)[0];
-            var intersect = top.Translate(new Vector3D(0, 0, -1)).Intersect(bottom);
+            var intersect = top.Translated(new Vector3D(0, 0, -1)).Intersect(bottom);
             var area = intersect.SelectMany(s => s.Faces()).Sum(f => f.Area);
             Check.AlmostEqual(1, area, 5);
         }
@@ -300,7 +300,7 @@ public class SolidTests
     public void Sweep()
     {
         var path = Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(3, 5, 0), new Point3D(7, -2, 0)]);
-        var section = Wire.MakeCircle(1, new Plane(path.PositionAt(0), zDir: path.TangentAt(0)));
+        var section = Wire.MakeCircle(1, new Plane(path.PositionAt(0), zDirection: path.TangentAt(0)));
         var area = Face.Make(section).Area;
         var swept = Solid.Sweep(section, path);
         Check.AlmostEqual(path.Length * area, swept.Volume, 0);
@@ -323,15 +323,15 @@ public class SolidTests
     public void SweepMulti()
     {
         var f0 = Face.MakeRect(1, 1);
-        var f1 = new Pos(x: 10) * Face.Make(Wire.MakeCircle(1));
+        var f1 = new Translation(x: 10) * Face.Make(Wire.MakeCircle(1));
         var path = Spline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(0, 0, 1), new Point3D(0, 0, -1));
         var binormal = Edge.MakeLine(new Point3D(0, 1, 0), new Point3D(10, 1, 0));
-        var swept = Solid.SweepMulti([f0, f1], path, isFrenet: true, binormal: binormal);
+        var swept = Solid.SweepMulti([f0, f1], path, isFrenet: true, guide: binormal);
         // 23.782 before kernel decision 2917's third round, when a guided sweep blended its sections by the parameter
         Check.AlmostEqual(23.862, swept.Volume, 2);
 
         path = Spline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(0, 0, 1), new Point3D(1, 0, 0));
-        swept = Solid.SweepMulti([f0, f1], path, isFrenet: true, binormal: new Vector3D(5, 0, 1));
+        swept = Solid.SweepMulti([f0, f1], path, isFrenet: true, guide: new Vector3D(5, 0, 1));
         // 20.75 before kernel decision 2917, which blends the sections by length along the path, not by its parameter
         Check.AlmostEqual(19.830, swept.Volume, 2);
     }
@@ -341,7 +341,7 @@ public class SolidTests
     {
         // A sweep that folds over itself isn't a success, but the shape can still be looked at (decision 1742)
         var path = Wire.MakePolygon([new Point3D(0, 20, 0), new Point3D(20, 20, 0), new Point3D(20, 0, 0)], close: false);
-        var section = new Plane(new Point3D(0, 20, 0), zDir: new Vector3D(1, 0, 0)) * Face.MakeRect(10, 10);
+        var section = new Plane(new Point3D(0, 20, 0), zDirection: new Vector3D(1, 0, 0)) * Face.MakeRect(10, 10);
         var failed = Failures.Try(() => Solid.Sweep(section, path));
         Assert.Equal(DiagnosticCode.InvalidResult, failed.Error!.Code);
         Assert.Contains("A path with a sharp corner needs", failed.Error.Message, StringComparison.Ordinal);
@@ -350,7 +350,7 @@ public class SolidTests
         Assert.Throws<InvalidOperationException>(() => failed.Value);
 
         var arc = Edge.MakeCircle(5, startAngle: 0, endAngle: 180);
-        var profiles = new[] { 0.0, 1.0 }.Select(u => new Plane(arc.PositionAt(u), zDir: arc.TangentAt(u)) * Face.MakeRect(30, 30));
+        var profiles = new[] { 0.0, 1.0 }.Select(u => new Plane(arc.PositionAt(u), zDirection: arc.TangentAt(u)) * Face.MakeRect(30, 30));
         var multi = Failures.Try(() => Solid.SweepMulti(profiles, arc));
         Assert.Equal(DiagnosticCode.InvalidResult, multi.Error!.Code);
         Assert.Contains("too large for the curvature", multi.Error.Message, StringComparison.Ordinal);
@@ -358,7 +358,7 @@ public class SolidTests
 
     [Fact]
     public void Offset3D() =>
-        Assert.Throws<ArgumentOutOfRangeException>(() => Solid.MakeBox(1, 1, 1).Offset3D(null, 0.1, kind: (Kind)2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Solid.MakeBox(1, 1, 1).Offset3D(null, 0.1, kind: (JoinKind)2));
 
     [Fact]
     public void Revolve()
@@ -374,8 +374,8 @@ public class SolidTests
         var cyl2 = Solid.MakeCylinder(1, 10).Located(new Location(Plane.Isometric));
 
         var rbb = Solid.FromBoundingBox(cyl.Bounds());
-        var obb = Solid.FromBoundingBox(cyl.OrientedBoundingBox());
-        var obb2 = Solid.FromBoundingBox(cyl2.OrientedBoundingBox());
+        var obb = Solid.FromBoundingBox(cyl.OrientedBounds());
+        var obb2 = Solid.FromBoundingBox(cyl2.OrientedBounds());
 
         Check.AlmostEqual(Math.Pow(10, 3) * Math.Sqrt(3) / 9, rbb.Volume, 0);
         Assert.True(rbb.Volume > obb.Volume);
@@ -394,10 +394,10 @@ public class OffsetOrientationTests
     public void OffsetCupCanBeFilleted()
     {
         var cone = Solid.MakeCone(22.5, 33.75, 40);
-        var cup = TopoUtil.As3D(cone.Offset3D(cone.Faces().OrderBy(Axis.Z)[^1..], 3, kind: Kind.Intersection));
+        var cup = TopoUtil.As3D(cone.Offset3D(cone.Faces().OrderBy(Axis.Z)[^1..], 3, kind: JoinKind.Intersection));
         Assert.Equal(Orientation.Forward, cup.AsShape().Orientation);
         Assert.True(cup.Volume > 0);
-        var rim = cup.Edges().Where(GeomType.Circle).OrderBy(Axis.Z)[0];
+        var rim = cup.Edges().Where(GeometryKind.Circle).OrderBy(Axis.Z)[0];
         var rounded = cup.Fillet(1, [rim]);
         Assert.True(rounded.IsValid);
         Assert.InRange(rounded.Volume, cup.Volume - cup.Volume / 100, cup.Volume + cup.Volume / 100);
@@ -405,11 +405,11 @@ public class OffsetOrientationTests
     }
 
     [Theory]
-    [InlineData(2, Kind.Arc)]
-    [InlineData(2, Kind.Intersection)]
-    [InlineData(-2, Kind.Arc)]
-    [InlineData(-2, Kind.Intersection)]
-    public void OffsetBoxBothWaysAndKinds(double amount, Kind kind)
+    [InlineData(2, JoinKind.Arc)]
+    [InlineData(2, JoinKind.Intersection)]
+    [InlineData(-2, JoinKind.Arc)]
+    [InlineData(-2, JoinKind.Intersection)]
+    public void OffsetBoxBothWaysAndKinds(double amount, JoinKind kind)
     {
         var box = Solid.MakeBox(30, 20, 10);
         var top = box.Faces().OrderBy(Axis.Z)[^1..];
@@ -417,7 +417,7 @@ public class OffsetOrientationTests
         Assert.Equal(Orientation.Forward, shelled.AsShape().Orientation);
         Assert.True(shelled.Volume > 0);
         // The sharp edges around the opening fillet on every variant
-        var rim = shelled.Edges().Where(GeomType.Line).GroupBy(Axis.Z)[^1];
+        var rim = shelled.Edges().Where(GeometryKind.Line).GroupBy(Axis.Z)[^1];
         var rounded = shelled.Fillet(0.5, rim);
         Assert.True(rounded.IsValid);
         Assert.True(rounded.Volume < shelled.Volume);
@@ -469,6 +469,6 @@ public class SolidDraftTests
         Assert.Equal("msg", err.Message);
         var error = Failures.DiagnosticsOf(err)[0];
         Assert.True(error.Shapes[0].IsSame(face));
-        Assert.True(error.Shapes[1].IsEqual(shape));
+        Assert.True(error.Shapes[1].IsSameAndOriented(shape));
     }
 }

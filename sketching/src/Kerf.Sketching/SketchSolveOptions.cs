@@ -23,7 +23,7 @@ public sealed record SketchSolveOptions
     /// allow (if two pulls can't both be met, the sum of their squared distances is least), then everything else moves as
     /// little as it can from where it was. Empty: no drag.
     /// </summary>
-    public ImmutableArray<SketchDrag> Drag { get; init; } = [];
+    public ImmutableArray<SketchDrag> Drags { get; init; } = [];
 
     /// <summary>
     /// Whether the solved sketch is analysed (sketching/docs/diagnostics.md): its degrees of freedom and free entities,
@@ -47,5 +47,5 @@ public sealed record SketchSolveOptions
     /// nothing: nothing is then said of other answers but <c>sketching.ambiguous</c>, at the tolerance. Ignored where
     /// <see cref="Diagnose"/> is false and on a failure.
     /// </summary>
-    public double OtherAnswerWithin { get; init; }
+    public double AlternativeSolutionDistance { get; init; }
 }

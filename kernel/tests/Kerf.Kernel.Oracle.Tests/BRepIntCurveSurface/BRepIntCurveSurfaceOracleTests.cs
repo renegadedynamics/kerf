@@ -6,7 +6,7 @@ using Kerf.Engine.Intersection.CurveSurface;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -34,7 +34,7 @@ public class BRepIntCurveSurfaceOracleTests(ITestOutputHelper output)
             }
 
             Twin<N.TopoDS_Shape, Shape> aShape = ClassificationScenes.Scene(anOracle, aScene);
-            List<Twin<N.TopoDS_Shape, Shape>> aFaces = ClassificationScenes.Explore(aShape, ShapeType.Face);
+            List<Twin<N.TopoDS_Shape, Shape>> aFaces = ClassificationScenes.Explore(aShape, ShapeKind.Face);
             List<Point3D> aPoints = ClassificationScenes.SamplePoints(anOracle, aShape.P, 6, 2);
             string aWhat = $"scene {aScene} ({ClassificationScenes.Name(aScene)})";
             double aTol = anOracle.Bool() ? 1e-7 : 1e-3;

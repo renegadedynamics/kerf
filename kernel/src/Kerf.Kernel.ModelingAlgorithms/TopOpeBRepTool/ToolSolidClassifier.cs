@@ -79,7 +79,7 @@ internal sealed class ToolSolidClassifier
         _pClassifier.Perform(p, tol);
         _state = _pClassifier.State();
         Shape fres = _pClassifier.Face();
-        if (fres.IsNull)
+        if (fres.IsDefault)
         {
             // NYI: in case of elimination of EXTERNAL and INTERNAL faces by the
             // BRepClass3d_SolidClassifier classifier, still handle these faces

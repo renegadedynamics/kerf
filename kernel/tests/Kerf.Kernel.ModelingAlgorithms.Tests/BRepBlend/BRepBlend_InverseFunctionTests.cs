@@ -356,7 +356,7 @@ public class BRepBlend_InverseFunctionTests
         Point3D aP1 = aF.PointOnRst1(), aP2 = aF.PointOnRst2();
         var aCircle = new Circle3D();
         aF.Section(4, aSol[1], aSol[2], out _, out _, ref aCircle);
-        Point3D aC = aCircle.Location;
+        Point3D aC = aCircle.Origin;
         Assert.Equal(R, aCircle.Radius, 12);
         Assert.Equal(R, aC.DistanceTo(aP1), 9);
         Assert.Equal(R, aC.DistanceTo(aP2), 9);
@@ -442,15 +442,15 @@ public class BRepBlend_InverseFunctionTests
         var aCircle = new Circle3D();
         aF.Section(4, aSol[1], aSol[2], out _, out _, ref aCircle);
         Assert.InRange(aCircle.Radius, 1.8, 1.9 - 1e-6);
-        Assert.Equal(aCircle.Radius, aCircle.Location.DistanceTo(aP1), 9);
-        Assert.Equal(aCircle.Radius, aCircle.Location.DistanceTo(aP2), 9);
-        Assert.Equal(0, new Vector3D(aCircle.Location, aP1).Dot(new Vector3D(aCircle.Axis.Direction)), 9);
-        Assert.Equal(0, new Vector3D(aCircle.Location, aP2).Dot(new Vector3D(aCircle.Axis.Direction)), 9);
+        Assert.Equal(aCircle.Radius, aCircle.Origin.DistanceTo(aP1), 9);
+        Assert.Equal(aCircle.Radius, aCircle.Origin.DistanceTo(aP2), 9);
+        Assert.Equal(0, new Vector3D(aCircle.Origin, aP1).Dot(new Vector3D(aCircle.Axis.Direction)), 9);
+        Assert.Equal(0, new Vector3D(aCircle.Origin, aP2).Dot(new Vector3D(aCircle.Axis.Direction)), 9);
         // The ball's centre, on the circle's axis on one side or the other
         double aOff = Math.Sqrt(1.9 * 1.9 - aCircle.Radius * aCircle.Radius);
         Assert.Contains(new[] { 1.0, -1.0 }, s =>
         {
-            Point3D aC = aCircle.Location.Translated(s * aOff * new Vector3D(aCircle.Axis.Direction));
+            Point3D aC = aCircle.Origin.Translated(s * aOff * new Vector3D(aCircle.Axis.Direction));
             return Math.Abs(new Vector3D(aP1, aC).Dot(new Vector3D(1, 0.3, 0).Normalized())) < 1e-9
                    && Math.Abs(new Vector3D(aP2, aC).Dot(new Vector3D(1, 0, 0.2).Normalized())) < 1e-9;
         });
@@ -553,10 +553,10 @@ public class BRepBlend_InverseFunctionTests
             {
                 var aCircle = new Circle3D();
                 aF.Section(theParam, aSol[1], aSol[2], aSol[3], out _, out _, ref aCircle);
-                Assert.Equal(aCircle.Radius, aCircle.Location.DistanceTo(aOnS), 9);
-                Assert.Equal(aCircle.Radius, aCircle.Location.DistanceTo(aOnRst), 9);
-                Assert.Equal(0, new Vector3D(aCircle.Location, aOnS).Dot(new Vector3D(aCircle.Axis.Direction)), 9);
-                Assert.Equal(0, new Vector3D(aCircle.Location, aOnRst).Dot(new Vector3D(aCircle.Axis.Direction)), 9);
+                Assert.Equal(aCircle.Radius, aCircle.Origin.DistanceTo(aOnS), 9);
+                Assert.Equal(aCircle.Radius, aCircle.Origin.DistanceTo(aOnRst), 9);
+                Assert.Equal(0, new Vector3D(aCircle.Origin, aOnS).Dot(new Vector3D(aCircle.Axis.Direction)), 9);
+                Assert.Equal(0, new Vector3D(aCircle.Origin, aOnRst).Dot(new Vector3D(aCircle.Axis.Direction)), 9);
             }
             return ([.. Enumerable.Range(1, aNbPoles).Select(k => aPoles[k])], [.. Enumerable.Range(1, aNbPoles).Select(k => aWeights[k])],
                     [.. Enumerable.Range(1, aNbPoles).Select(k => aDPoles[k])], [.. Enumerable.Range(1, aNbPoles).Select(k => aDWeights[k])]);

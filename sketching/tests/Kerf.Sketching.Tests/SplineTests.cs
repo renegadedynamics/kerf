@@ -100,7 +100,7 @@ public class SplineTests
         At(s, "s.start", 0, 0, 1e-12);
         At(s, "s.p1", 5, 0, 1e-12);
         Assert.Equal(0, s.DegreesOfFreedom);
-        Assert.Empty(s.Issues);
+        Assert.Empty(s.Diagnostics);
     }
 
     [Fact]
@@ -115,7 +115,7 @@ public class SplineTests
         At(s, "s.start", 0, 10, 1e-12);
         At(s, "s.p1", -5, 10, 1e-12);
         Assert.Equal(0, s.DegreesOfFreedom);
-        Assert.Empty(s.Issues);
+        Assert.Empty(s.Diagnostics);
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public class SplineTests
             .Point("p", new(14, 3)).On("on", "p", "s").Vertical("v", "p", "q"));
         At(s, "p", 15, 2, 1e-12);
         Assert.Equal(0, s.DegreesOfFreedom);
-        Assert.Empty(s.Issues);
+        Assert.Empty(s.Diagnostics);
     }
 
     [Fact]
@@ -168,7 +168,7 @@ public class SplineTests
         var result = new ConstrainedSketch().Spline("s", Greville).Fix("f", "s").Point("q", new(35, 50)).Fix("fq", "q")
             .Point("p", new(29, 1)).On("on", "p", "s").Vertical("v", "p", "q").Solve();
         Assert.False(result.IsSuccess);
-        Assert.Equal(SketchCodes.Unsatisfied, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Unsatisfied, result.Error!.Code);
         Assert.Contains("'on' has its point beyond the spline's ends", result.Error.Message);
     }
 
@@ -192,7 +192,7 @@ public class SplineTests
     public void A_dragged_control_point_reaches_its_target_and_the_rest_stays()
     {
         var sketch = new ConstrainedSketch().Spline("s", Greville).Fix("f0", "s.start").Fix("f4", "s.end");
-        var s = sketch.Solve(new SketchSolveOptions { Drag = [new SketchDrag("s.p2", new(17, 3))] });
+        var s = sketch.Solve(new SketchSolveOptions { Drags = [new SketchDrag("s.p2", new(17, 3))] });
         Assert.True(s.IsSuccess);
         At(s.Value, "s.p2", 17, 3, 1e-12);
         At(s.Value, "s.p1", 5, 10, 1e-12);
@@ -206,7 +206,7 @@ public class SplineTests
         // The spline straight along the x axis, x(t) = 15t, fixed; the point dragged to (12, 7) lands at (12, 0)
         Point2D[] straight = [new(0, 0), new(5, 0), new(15, 0), new(25, 0), new(30, 0)];
         var sketch = new ConstrainedSketch().Spline("s", straight).Fix("f", "s").Point("p", new(20, 0)).On("on", "p", "s");
-        var s = sketch.Solve(new SketchSolveOptions { Drag = [new SketchDrag("p", new(12, 7))] });
+        var s = sketch.Solve(new SketchSolveOptions { Drags = [new SketchDrag("p", new(12, 7))] });
         Assert.True(s.IsSuccess);
         At(s.Value, "p", 12, 0, 1e-12);
     }
@@ -222,8 +222,8 @@ public class SplineTests
             .Spline("s", [new(0, 0), new(5, 0.5), new(10, 6), new(15, 5)])
             .Coincident("c", "s.start", "l.end").Horizontal("h", "s.start", "s.p1").Tangent("t", "s.start", "l.end").Solve();
         Assert.True(result.IsSuccess);
-        var issue = Assert.Single(result.Value.Issues);
-        Assert.Equal(SketchCodes.Redundant, issue.Code);
+        var issue = Assert.Single(result.Value.Diagnostics);
+        Assert.Equal(SketchingDiagnostics.Redundant, issue.Code);
         Assert.Equal("t", issue.Ids[0]);
         Assert.Contains("h", issue.Ids);
     }
@@ -237,9 +237,9 @@ public class SplineTests
             .Coincident("c", "s.start", "l.end").Vertical("v", "s.start", "s.p1").Tangent("t", "s.start", "l.end")
             .Distance("d", "s.start", "s.p1", 5).Solve();
         Assert.False(result.IsSuccess);
-        Assert.Equal(SketchCodes.Conflicting, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Conflicting, result.Error!.Code);
         Assert.True(result.TryGetInvalid(out var last));
-        var issue = last.Issues[^1];
+        var issue = last.Diagnostics[^1];
         Assert.Contains("t", issue.Ids);
         Assert.Contains("v", issue.Ids);
     }
@@ -249,7 +249,7 @@ public class SplineTests
     {
         var result = new ConstrainedSketch().Spline("s", Greville).Coincident("c", "s.start", "s.p1").Solve();
         Assert.False(result.IsSuccess);
-        Assert.Equal(SketchCodes.Degenerate, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Degenerate, result.Error!.Code);
         Assert.Contains("'s' is a spline whose first leg has no length", result.Error.Message);
     }
 
@@ -261,7 +261,7 @@ public class SplineTests
             .Spline("s", [new(0, 0), new(5, 0.5), new(10, 6), new(15, 5)])
             .Coincident("c", "s.start", "l.end").Tangent("t", "s.start", "l.end").Fix("f1", "s.p1", new(-5, 0)).Solve();
         Assert.True(result.IsSuccess);
-        var flip = Assert.Single(result.Value.Issues, i => i.Code == SketchCodes.Flipped);
+        var flip = Assert.Single(result.Value.Diagnostics, i => i.Code == SketchingDiagnostics.Flipped);
         Assert.Contains("'t' joins 's' and 'l' on the other side", flip.Message);
     }
 

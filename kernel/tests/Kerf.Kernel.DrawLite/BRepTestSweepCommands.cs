@@ -81,17 +81,17 @@ internal static class BRepTestSweepCommands
             {
                 case 's':
                     {
-                        Base = theDI.GetShape(a[++i], ShapeType.Wire, false);
-                        if (Base.IsNull)
+                        Base = theDI.GetShape(a[++i], ShapeKind.Wire, false);
+                        if (Base.IsDefault)
                         {
-                            Base = theDI.GetShape(a[i], ShapeType.Face, false);
+                            Base = theDI.GetShape(a[i], ShapeKind.Face, false);
                         }
                     }
                     break;
 
                 case 'p':
                     {
-                        Prof = ShapeCasts.Wire(theDI.GetShape(a[++i], ShapeType.Wire, false));
+                        Prof = ShapeCasts.Wire(theDI.GetShape(a[++i], ShapeKind.Wire, false));
                     }
                     break;
 
@@ -119,7 +119,7 @@ internal static class BRepTestSweepCommands
             }
         }
 
-        if (Base.IsNull || Prof.IsNull)
+        if (Base.IsDefault || Prof.IsDefault)
         {
             di.Append("spine (face or wire) and profile (wire) are expected\n");
             return 1;
@@ -152,7 +152,7 @@ internal static class BRepTestSweepCommands
         }
 
         Shape @base = theDI.GetShape(a[2]);
-        if (@base.IsNull)
+        if (@base.IsDefault)
         {
             return 1;
         }
@@ -203,7 +203,7 @@ internal static class BRepTestSweepCommands
         }
 
         Shape @base = theDI.GetShape(a[2]);
-        if (@base.IsNull)
+        if (@base.IsDefault)
         {
             return 1;
         }
@@ -255,14 +255,14 @@ internal static class BRepTestSweepCommands
             return 1;
         }
 
-        Shape Spine = theDI.GetShape(a[2], ShapeType.Wire);
-        if (Spine.IsNull)
+        Shape Spine = theDI.GetShape(a[2], ShapeKind.Wire);
+        if (Spine.IsDefault)
         {
             return 1;
         }
 
         Shape Profile = theDI.GetShape(a[3]);
-        if (Profile.IsNull)
+        if (Profile.IsDefault)
         {
             return 1;
         }

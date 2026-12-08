@@ -105,7 +105,7 @@ public class ThreadGrooveClassificationTests(ThreadPairs pairs) : IClassFixture<
     public void A_bolt_through_its_tapped_hole_has_no_common_and_a_gap_between()
     {
         Part plate = pairs.Plate, bolt = pairs.Bolt;
-        Result<Part> common = plate.Common([bolt.Shape]);
+        Result<Part> common = plate.Intersect([bolt.Shape]);
         Assert.True(common.IsSuccess, string.Join(" ", common.Diagnostics.Select(d => d.Message)));
         Assert.Equal(0, common.Value.Volume, 9);
         Result<Part> cut = plate.Subtract([bolt.Shape]);
@@ -122,7 +122,7 @@ public class ThreadGrooveClassificationTests(ThreadPairs pairs) : IClassFixture<
     public void A_chamfered_bolt_through_its_tapped_hole_with_a_lead_in_has_no_common_and_cuts_nothing()
     {
         Part plate = pairs.ChamferedPlate, bolt = pairs.ChamferedBolt;
-        Result<Part> common = plate.Common([bolt.Shape]);
+        Result<Part> common = plate.Intersect([bolt.Shape]);
         Assert.True(common.IsSuccess, string.Join(" ", common.Diagnostics.Select(d => d.Message)));
         Assert.Equal(0, common.Value.Volume, 9);
         Result<Part> cut = plate.Subtract([bolt.Shape]);

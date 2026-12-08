@@ -81,18 +81,18 @@ public class LineCircleKeepAwayTests(ITestOutputHelper output)
         Shape part = Part();
         var random = new Random(15);
         int kept = 0, near = 0;
-        foreach (Edge edge in part.Explore<Edge>())
+        foreach (Edge edge in part.SubShapes<Edge>())
         {
             double tolerance = Engine.Topology.Brep.Tool.Tolerance(edge);
-            BoundingBox box = edge.BoundingBox();
+            BoundingBox box = edge.Bounds();
             for (int n = 0; n < 40; n++)
             {
                 // Points about the edge's box, some within a few tolerances of the edge
-                Point3D centre = box.Min + ((box.Max - box.Min) * random.NextDouble());
+                Point3D centre = box.Minimum + ((box.Maximum - box.Minimum) * random.NextDouble());
                 double spread = n % 2 == 0 ? 3 * tolerance : 1;
                 var point = new Point3D(centre.X + (spread * (random.NextDouble() - 0.5)), centre.Y + (spread * (random.NextDouble() - 0.5)),
                                         centre.Z + (spread * (random.NextDouble() - 0.5)));
-                double distance = edge.Distance(Vertex.At(point)).Value.Value;
+                double distance = edge.Distance(Vertex.VertexAt(point)).Value.Value;
                 if (SplineHull.KeepsAway(edge, tolerance, point, null))
                 {
                     Assert.True(distance > tolerance, $"{distance} from an edge of tolerance {tolerance}");

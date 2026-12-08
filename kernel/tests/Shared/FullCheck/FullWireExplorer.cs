@@ -88,13 +88,13 @@ internal sealed class WireExplorer
         _map.Clear();
         _doubles.Clear();
 
-        if (w.IsNull)
+        if (w.IsDefault)
         {
             return;
         }
 
         double uMin = 0.0, uMax = 0.0, vMin = 0.0, vMax = 0.0;
-        if (!f.IsNull)
+        if (!f.IsDefault)
         {
             // For the faces based on Cone, BSpline and Bezier compute the
             // UV bounds to precise the UV tolerance values
@@ -120,7 +120,7 @@ internal sealed class WireExplorer
         _map.Clear();
         _doubles.Clear();
 
-        if (w.IsNull)
+        if (w.IsDefault)
         {
             return;
         }
@@ -128,11 +128,11 @@ internal sealed class WireExplorer
         _face = f;
         double dfVertToler = 0.0;
 
-        if (!_face.IsNull)
+        if (!_face.IsDefault)
         {
             Surface? surf = Tool.Surface(_face, out Placement aL);
             SurfaceAdaptor gas = new SurfaceAdaptor(surf!);
-            var exp = new Explorer(w, ShapeType.Vertex);
+            var exp = new Explorer(w, ShapeKind.Vertex);
             for (; exp.More(); exp.Next())
             {
                 Vertex v = ShapeCasts.Vertex(exp.Current());
@@ -223,7 +223,7 @@ internal sealed class WireExplorer
             }
             Exploration.Vertices(e, out v1, out v2, true);
 
-            if (!v1.IsNull)
+            if (!v1.IsDefault)
             {
                 if (!_map.ContainsKey(v1))
                 {
@@ -241,7 +241,7 @@ internal sealed class WireExplorer
                 }
             }
 
-            if (!v2.IsNull)
+            if (!v2.IsDefault)
             {
                 v2.Orient(Reversed);
                 int currsize = vmap.Count, ind = vmap.Add(v2) + 1;
@@ -251,7 +251,7 @@ internal sealed class WireExplorer
                 }
             }
 
-            if (v1.IsNull || v2.IsNull)
+            if (v1.IsDefault || v2.IsDefault)
             {
                 Tool.Range(e, out double aF, out double aL);
 
@@ -338,7 +338,7 @@ internal sealed class WireExplorer
             }
         }
 
-        if (v1.IsNull)
+        if (v1.IsDefault)
         {
             return;
         }
@@ -354,14 +354,14 @@ internal sealed class WireExplorer
     }
 
     /// <summary>True if there is a current edge.</summary>
-    public bool More() => !_edge.IsNull;
+    public bool More() => !_edge.IsDefault;
 
     /// <summary>Moves to the next edge.</summary>
     public void Next()
     {
         _vertex = Exploration.LastVertex(_edge, true);
 
-        if (_vertex.IsNull)
+        if (_vertex.IsDefault)
         {
             _edge = new Edge();
             return;
@@ -390,7 +390,7 @@ internal sealed class WireExplorer
                 _edge = new Edge();
                 return;
             }
-            if (!_face.IsNull && v1.IsSame(v2))
+            if (!_face.IsDefault && v1.IsSame(v2))
             {
                 Curve2D? prevPC = Tool.CurveOnSurface(_edge, _face, out double par11, out double par12);
                 Curve2D? nextPC = Tool.CurveOnSurface(nextEdge, _face, out double par21, out double par22);
@@ -428,7 +428,7 @@ internal sealed class WireExplorer
                 Point2D pNextF = nextPC.Value(nextFPar);
                 Point2D pNextL = nextPC.Value(nextLPar);
 
-                if (pPrev.SquareDistanceTo(pNextF) > pPrev.SquareDistanceTo(pNextL))
+                if (pPrev.DistanceSquaredTo(pNextF) > pPrev.DistanceSquaredTo(pNextL))
                 {
                     _edge = new Edge();
                     return;
@@ -440,7 +440,7 @@ internal sealed class WireExplorer
         }
         else
         {
-            if (_face.IsNull)
+            if (_face.IsDefault)
             {
                 // Without Face - try to return edges
                 // as logically as possible
@@ -513,7 +513,7 @@ internal sealed class WireExplorer
                 pCurve.D0(dfMPar, out Point2D pRefm);
                 // Get vector from PRef to PRefm
                 Vector2D eRefDir = new Vector2D(pRef, pRefm);
-                if (eRefDir.SquareMagnitude < Constants.Resolution())
+                if (eRefDir.MagnitudeSquared < Constants.Resolution())
                 {
                     _edge = new Edge();
                     return;
@@ -543,7 +543,7 @@ internal sealed class WireExplorer
                         }
 
                         Exploration.Vertices(e, out Vertex vert1, out Vertex vert2, true);
-                        if (vert1.IsNull || vert2.IsNull)
+                        if (vert1.IsDefault || vert2.IsDefault)
                         {
                             it.Next();
                             k++;
@@ -578,7 +578,7 @@ internal sealed class WireExplorer
                                     GetNextParamOnPC(pCurve, pEb, dfFPar, dfLPar, _tolU, _tolV, isrevese);
 
                                 pCurve.D0(ePm, out pEe);
-                                if (pEb.SquareDistanceTo(pEe) <= Constants.Resolution())
+                                if (pEb.DistanceSquaredTo(pEe) <= Constants.Resolution())
                                 {
                                     // seems to be very short curve
                                     pCurve.D1(ePm, out pEe, out Vector2D aD);
@@ -591,7 +591,7 @@ internal sealed class WireExplorer
                                         pEe = pEe.WithXY(pEb.XY() + aD.XY());
                                     }
 
-                                    if (pEb.SquareDistanceTo(pEe) <= Constants.Resolution())
+                                    if (pEb.DistanceSquaredTo(pEe) <= Constants.Resolution())
                                     {
                                         it.Next();
                                         k++;
@@ -604,7 +604,7 @@ internal sealed class WireExplorer
 
                             if (dfCurAngle <= dfMinAngle)
                             {
-                                double d = pRef.SquareDistanceTo(pEb);
+                                double d = pRef.DistanceSquaredTo(pEb);
                                 if (d <= global::Kerf.Engine.Foundation.Precision.PConfusion())
                                 {
                                     d = 0.0;
@@ -668,7 +668,7 @@ internal sealed class WireExplorer
     /// <exception cref="NoSuchObjectException">The vertex isn't in the current edge.</exception>
     public Orientation Orientation()
     {
-        if (_vertex.IsNull && !_edge.IsNull)
+        if (_vertex.IsDefault && !_edge.IsDefault)
         {
             // infinite edge
             return Forward;

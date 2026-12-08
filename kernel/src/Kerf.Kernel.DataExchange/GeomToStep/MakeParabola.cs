@@ -35,7 +35,7 @@ internal sealed class MakeParabola : GeometryRoot
 
         MakeAxis2Placement2d mkAxis2 = new MakeAxis2Placement2d(gpPar.Axis, localFactors);
         ax2Step = mkAxis2.Value();
-        focal = gpPar.Focal;
+        focal = gpPar.FocalLength;
         ax2.SetValue(ax2Step);
         TCollection_HAsciiString name = new TCollection_HAsciiString("");
         pStep.Init(name, ax2, focal);
@@ -64,9 +64,9 @@ internal sealed class MakeParabola : GeometryRoot
         StepAxis2Placement3d ax2Step;
         double focal;
 
-        Axis2Placement3dMaker mkAxis2 = new Axis2Placement3dMaker(gpPar.Position, localFactors);
+        Axis2Placement3dMaker mkAxis2 = new Axis2Placement3dMaker(gpPar.Frame, localFactors);
         ax2Step = mkAxis2.Value();
-        focal = gpPar.Focal;
+        focal = gpPar.FocalLength;
         ax2.SetValue(ax2Step);
         TCollection_HAsciiString name = new TCollection_HAsciiString("");
         pStep.Init(name, ax2, focal / localFactors.LengthFactor());

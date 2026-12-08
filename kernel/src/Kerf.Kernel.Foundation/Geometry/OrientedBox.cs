@@ -17,21 +17,21 @@ public readonly struct OrientedBox : IEquatable<OrientedBox>
     private readonly Vector3D _halfSize;
     private readonly bool _isSet;
 
-    /// <summary>The box centred at <paramref name="centre"/>, with half-lengths <paramref name="halfSize"/> along
-    /// <paramref name="xAxis"/>, <paramref name="yAxis"/> and <paramref name="zAxis"/>.</summary>
+    /// <summary>The box centred at <paramref name="center"/>, with half-lengths <paramref name="halfSize"/> along
+    /// <paramref name="xDirection"/>, <paramref name="yDirection"/> and <paramref name="zDirection"/>.</summary>
     /// <exception cref="ArgumentException">An axis is a default (zero) direction, the axes aren't perpendicular, or a
     /// half-length is negative or NaN.</exception>
-    public OrientedBox(Point3D centre, Direction3D xAxis, Direction3D yAxis, Direction3D zAxis, Vector3D halfSize)
+    public OrientedBox(Point3D center, Direction3D xDirection, Direction3D yDirection, Direction3D zDirection, Vector3D halfSize)
     {
-        if (IsZero(xAxis) || IsZero(yAxis) || IsZero(zAxis))
+        if (IsZero(xDirection) || IsZero(yDirection) || IsZero(zDirection))
         {
-            throw new KernelArgumentException("The box's axes must be valid directions, not default ones.", nameof(xAxis));
+            throw new KernelArgumentException("The box's axes must be valid directions, not default ones.", nameof(xDirection));
         }
 
-        if (Math.Abs(xAxis.Dot(yAxis)) > Tolerances.Angular * 1e6 || Math.Abs(yAxis.Dot(zAxis)) > Tolerances.Angular * 1e6
-            || Math.Abs(zAxis.Dot(xAxis)) > Tolerances.Angular * 1e6)
+        if (Math.Abs(xDirection.Dot(yDirection)) > Tolerances.Angular * 1e6 || Math.Abs(yDirection.Dot(zDirection)) > Tolerances.Angular * 1e6
+            || Math.Abs(zDirection.Dot(xDirection)) > Tolerances.Angular * 1e6)
         {
-            throw new KernelArgumentException("The box's axes must be perpendicular.", nameof(yAxis));
+            throw new KernelArgumentException("The box's axes must be perpendicular.", nameof(yDirection));
         }
 
         if (!(halfSize.X >= 0 && halfSize.Y >= 0 && halfSize.Z >= 0))
@@ -39,10 +39,10 @@ public readonly struct OrientedBox : IEquatable<OrientedBox>
             throw new KernelArgumentException($"The box's half-lengths {halfSize} must be zero or more.", nameof(halfSize));
         }
 
-        _centre = centre;
-        _xAxis = xAxis;
-        _yAxis = yAxis;
-        _zAxis = zAxis;
+        _centre = center;
+        _xAxis = xDirection;
+        _yAxis = yDirection;
+        _zAxis = zDirection;
         _halfSize = halfSize;
         _isSet = true;
     }
@@ -51,7 +51,7 @@ public readonly struct OrientedBox : IEquatable<OrientedBox>
     public static OrientedBox FromBoundingBox(in BoundingBox box)
         => box.IsEmpty
             ? Empty
-            : new OrientedBox(box.Centre, Direction3D.UnitX, Direction3D.UnitY, Direction3D.UnitZ, 0.5 * box.Size);
+            : new OrientedBox(box.Center, Direction3D.UnitX, Direction3D.UnitY, Direction3D.UnitZ, 0.5 * box.Size);
 
     /// <summary>The empty box, which contains nothing.</summary>
     public static OrientedBox Empty => default;
@@ -61,21 +61,21 @@ public readonly struct OrientedBox : IEquatable<OrientedBox>
 
     /// <summary>The centre.</summary>
     /// <exception cref="InvalidOperationException">The box is empty.</exception>
-    public Point3D Centre => _isSet ? _centre : throw EmptyBox();
+    public Point3D Center => _isSet ? _centre : throw EmptyBox();
 
     /// <summary>The box's first axis.</summary>
     /// <exception cref="InvalidOperationException">The box is empty.</exception>
-    public Direction3D XAxis => _isSet ? _xAxis : throw EmptyBox();
+    public Direction3D XDirection => _isSet ? _xAxis : throw EmptyBox();
 
     /// <summary>The box's second axis.</summary>
     /// <exception cref="InvalidOperationException">The box is empty.</exception>
-    public Direction3D YAxis => _isSet ? _yAxis : throw EmptyBox();
+    public Direction3D YDirection => _isSet ? _yAxis : throw EmptyBox();
 
     /// <summary>The box's third axis.</summary>
     /// <exception cref="InvalidOperationException">The box is empty.</exception>
-    public Direction3D ZAxis => _isSet ? _zAxis : throw EmptyBox();
+    public Direction3D ZDirection => _isSet ? _zAxis : throw EmptyBox();
 
-    /// <summary>The half-lengths along <see cref="XAxis"/>, <see cref="YAxis"/> and <see cref="ZAxis"/>; zero if
+    /// <summary>The half-lengths along <see cref="XDirection"/>, <see cref="YDirection"/> and <see cref="ZDirection"/>; zero if
     /// the box is empty.</summary>
     public Vector3D HalfSize => _isSet ? _halfSize : Vector3D.Zero;
 

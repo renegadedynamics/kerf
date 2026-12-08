@@ -85,13 +85,13 @@ public class FaceDistanceSearchTests
 
     private static void AssertNearest(Face face, Curve3D profile, Point3D point)
     {
-        Result<DistanceResult> result = face.Distance(Vertex.At(point));
+        Result<DistanceResult> result = face.Distance(Vertex.VertexAt(point));
         DistanceResult distance = result.Value;
         double expected = Meridian(profile, point);
         Assert.Empty(result.Diagnostics);
         Assert.True(Math.Abs(distance.Value - expected) < 1e-7, $"{distance.Value} isn't {expected}");
         // The closest points are real: the one on the face is that far from the point
-        Assert.Equal(distance.Value, distance.Solutions[0].OnA.DistanceTo(point), 9);
+        Assert.Equal(distance.Value, distance.Solutions[0].PointOnA.DistanceTo(point), 9);
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public class FaceDistanceSearchTests
         Face face = Revolved(profile);
         var point = new Point3D(-1.45837, -1.53059, 5.5763);
         AssertNearest(face, profile, point);
-        Assert.True(face.Distance(Vertex.At(point)).Value.Value < 0.001);
+        Assert.True(face.Distance(Vertex.VertexAt(point)).Value.Value < 0.001);
     }
 
     [Theory]
@@ -129,7 +129,7 @@ public class FaceDistanceSearchTests
         var profile = new BSplineCurve3D(poles, [0, 0.5, 1], [4, 1, 4], 3, false, [1, 20, 1, 20, 1]);
         Face face = Revolved(profile);
         var point = new Point3D(-1.45837, -1.53059, 5.5763);
-        Result<DistanceResult> result = face.Distance(Vertex.At(point));
+        Result<DistanceResult> result = face.Distance(Vertex.VertexAt(point));
         // The turn of a curve out of the plane: each of its points is a circle about Z at its own height and radius
         double rho = Math.Sqrt(point.X * point.X + point.Y * point.Y), best = double.PositiveInfinity;
         for (int i = 0; i <= 200000; i++)
@@ -141,7 +141,7 @@ public class FaceDistanceSearchTests
 
         Assert.True(result.Value.Value <= best + 1e-9, $"{result.Value.Value} is further than {best}");
         Assert.True(result.Value.Value < 0.001);
-        Assert.Equal(result.Value.Value, result.Value.Solutions[0].OnA.DistanceTo(point), 9);
+        Assert.Equal(result.Value.Value, result.Value.Solutions[0].PointOnA.DistanceTo(point), 9);
     }
 
     [Fact]
@@ -155,23 +155,23 @@ public class FaceDistanceSearchTests
         var plane = new PlaneSurface(new CoordinateSystem(new Point3D(0, 0, 0), normal, new Direction3D(1, 0, 0)));
         Face face = ShapeFactory.FromSurface(new OffsetSurface(plane, 2), (new Interval(0, 10), new Interval(0, 10)), boundary: null).Value;
         // The middle (u = v = 5) is 2n + 5x + 5(n × x) = (5, 5.2, -1.4); 5 along n from it
-        Result<DistanceResult> result = face.Distance(Vertex.At(new Point3D(5, 8.2, 2.6)));
+        Result<DistanceResult> result = face.Distance(Vertex.VertexAt(new Point3D(5, 8.2, 2.6)));
         Assert.True(result.IsSuccess);
         double expected = 5;
         Assert.Equal(expected, result.Value.Value, 6);
-        Assert.Equal(SupportKind.Face, result.Value.Solutions[0].SupportA);
+        Assert.Equal(ClosestFeatureKind.Face, result.Value.Solutions[0].FeatureKindA);
         Diagnostic warning = Assert.Single(result.Diagnostics);
-        Assert.Equal(MeasureOperations.DistanceUnproven, warning.Code);
+        Assert.Equal(MeasurementDiagnostics.DistanceUnproven, warning.Code);
         Assert.False(warning.IsError);
         Assert.True(warning.TryGetValue("found", out double found) && Math.Abs(found - result.Value.Value) < 1e-9);
-        Assert.True(warning.TryGetValue("lower", out double lower) && lower >= 0 && lower < expected - result.Value.Allowance);
+        Assert.True(warning.TryGetValue("lower", out double lower) && lower >= 0 && lower < expected - result.Value.Uncertainty);
     }
 
     [Fact]
     public void Analytic_faces_need_no_search_and_say_nothing()
     {
         Solid box = Primitives.Box(10, 10, 10).Value.Shape;
-        Result<DistanceResult> result = box.Distance(Vertex.At(new Point3D(5, 5, 13)));
+        Result<DistanceResult> result = box.Distance(Vertex.VertexAt(new Point3D(5, 5, 13)));
         Assert.Empty(result.Diagnostics);
         Assert.Equal(3, result.Value.Value, 12);
     }

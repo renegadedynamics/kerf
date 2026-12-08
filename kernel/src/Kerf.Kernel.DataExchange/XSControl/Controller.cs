@@ -340,7 +340,7 @@ internal abstract class Controller : Transient
     /// </summary>
     public virtual ReturnStatus TransferWriteShape(Shape shape, FinderProcess? fp, InterfaceModel? model, int modetrans = 0, ProgressRange progress = default)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return ReturnStatus.RetVoid;
         }

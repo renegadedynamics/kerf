@@ -54,7 +54,7 @@ public class ProjLib_ComputeApproxOnPolarSurfacePropertyTests
     public void Sphere_Parallel()
     {
         var aSphere = new SphericalSurface(Std, 3.0);
-        Curve3D aC = aSphere.VIso(0.7);
+        Curve3D aC = aSphere.VIsoCurve(0.7);
         Project(aC, aSphere);
     }
 
@@ -82,7 +82,7 @@ public class ProjLib_ComputeApproxOnPolarSurfacePropertyTests
     {
         // A meridian arc from the equator up to the north pole.
         var aSphere = new SphericalSurface(Std, 2.0);
-        var aC = new TrimmedCurve3D(aSphere.UIso(0.4), 0.0, M_PI / 2.0);
+        var aC = new TrimmedCurve3D(aSphere.UIsoCurve(0.4), 0.0, M_PI / 2.0);
         BSplineCurve2D aRes = Project(aC, aSphere);
         Point2D aEnd = aRes.Value(aRes.LastParameter);
         Assert.Equal(M_PI / 2.0, aEnd.Y, 1.0e-6);
@@ -92,7 +92,7 @@ public class ProjLib_ComputeApproxOnPolarSurfacePropertyTests
     public void Cone_Parallel()
     {
         var aCone = new ConicalSurface(Std, M_PI / 6.0, 2.0);
-        Project(aCone.VIso(1.5), aCone);
+        Project(aCone.VIsoCurve(1.5), aCone);
     }
 
     [Fact]
@@ -110,8 +110,8 @@ public class ProjLib_ComputeApproxOnPolarSurfacePropertyTests
     public void Torus_MeridianAndParallel()
     {
         var aTorus = new ToroidalSurface(Std, 5.0, 1.5);
-        Project(aTorus.UIso(1.0), aTorus);
-        Project(aTorus.VIso(2.0), aTorus);
+        Project(aTorus.UIsoCurve(1.0), aTorus);
+        Project(aTorus.VIsoCurve(2.0), aTorus);
     }
 
     [Fact]
@@ -131,9 +131,9 @@ public class ProjLib_ComputeApproxOnPolarSurfacePropertyTests
         // A sphere converted to a B-spline surface: its pole rows are collapsed (polar points).
         var aSphere = new SphericalSurface(Std, 2.0);
         BSplineSurface aBS = global::Kerf.Engine.Geometry.Conversion.GeomConvert.SurfaceToBSplineSurface(aSphere);
-        Project(aBS.VIso(0.5), aBS, 1.0e-5);
-        Project(aBS.VIso(1.4), aBS, 1.0e-5);
-        Project(new TrimmedCurve3D(aBS.UIso(1.0), 0.0, 1.5), aBS, 1.0e-5);
+        Project(aBS.VIsoCurve(0.5), aBS, 1.0e-5);
+        Project(aBS.VIsoCurve(1.4), aBS, 1.0e-5);
+        Project(new TrimmedCurve3D(aBS.UIsoCurve(1.0), 0.0, 1.5), aBS, 1.0e-5);
     }
 
     [Fact]
@@ -148,8 +148,8 @@ public class ProjLib_ComputeApproxOnPolarSurfacePropertyTests
             }
         }
         var aBez = new BezierSurface(aPoles);
-        Project(aBez.UIso(0.3), aBez, 1.0e-6);
-        Project(aBez.VIso(0.7), aBez, 1.0e-6);
+        Project(aBez.UIsoCurve(0.3), aBez, 1.0e-6);
+        Project(aBez.VIsoCurve(0.7), aBez, 1.0e-6);
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public class ProjLib_ComputeApproxOnPolarSurfacePropertyTests
             }
         }
         var anOffset = new OffsetSurface(new BezierSurface(aPoles), 0.5);
-        Project(anOffset.UIso(0.4), anOffset, 1.0e-6);
+        Project(anOffset.UIsoCurve(0.4), anOffset, 1.0e-6);
     }
 
     private static (BSplineSurface, BSplineCurve3D) PlanarSurfaceAndC0Curve()
@@ -219,8 +219,8 @@ public class ProjLib_ComputeApproxOnPolarSurfacePropertyTests
     {
         (BSplineSurface aSurf, BSplineCurve3D aCurve) = PlanarSurfaceAndC0Curve();
         // The exact pcurve (the surface maps (u, v) to (10 u, 10 v)), with the same C0 knot.
-        NCollection_Array1<Point2D> aP2d = new(1, aCurve.PoleCount);
-        for (int i = 1; i <= aCurve.PoleCount; i++)
+        NCollection_Array1<Point2D> aP2d = new(1, aCurve.ControlPointCount);
+        for (int i = 1; i <= aCurve.ControlPointCount; i++)
         {
             Point3D aP = aCurve.Pole(i);
             aP2d[i] = new Point2D(aP.X / 10.0, aP.Y / 10.0);
@@ -237,7 +237,7 @@ public class ProjLib_ComputeApproxOnPolarSurfacePropertyTests
     public void Perform_WithInitialCurve_ReturnsNewUnfrozenCurve()
     {
         var aSphere = new SphericalSurface(Std, 3.0);
-        var aC = new CurveAdaptor(aSphere.VIso(0.3));
+        var aC = new CurveAdaptor(aSphere.VIsoCurve(0.3));
         var aS = new SurfaceAdaptor(aSphere);
         var aProj = new ComputeApproxOnPolarSurface();
         aProj.SetTolerance(1.0e-6);
@@ -259,7 +259,7 @@ public class ProjLib_ComputeApproxOnPolarSurfacePropertyTests
     public void BSpline_FrozenWhenHandedOut()
     {
         var aSphere = new SphericalSurface(Std, 3.0);
-        var aProj = new ComputeApproxOnPolarSurface(new CurveAdaptor(aSphere.VIso(0.3)),
+        var aProj = new ComputeApproxOnPolarSurface(new CurveAdaptor(aSphere.VIsoCurve(0.3)),
                                                             new SurfaceAdaptor(aSphere));
         BSplineCurve2D? anInternal = aProj.InternalBSpline();
         Assert.NotNull(anInternal);
@@ -275,7 +275,7 @@ public class ProjLib_ComputeApproxOnPolarSurfacePropertyTests
     public void SeamConstructor_GivesBothPCurves()
     {
         var aCyl = new CylindricalSurface(Std, 2.0);
-        var aSeam = new TrimmedCurve3D(aCyl.UIso(0.0), 0.0, 3.0);
+        var aSeam = new TrimmedCurve3D(aCyl.UIsoCurve(0.0), 0.0, 3.0);
         var aInit = new CurveAdaptor2D(new LineCurve2D(new Point2D(0.0, 0.0), new Direction2D(0.0, 1.0)), 0.0, 3.0);
         var aInitBis =
             new CurveAdaptor2D(new LineCurve2D(new Point2D(2.0 * M_PI, 0.0), new Direction2D(0.0, 1.0)), 0.0, 3.0);
@@ -327,7 +327,7 @@ public class ProjLib_ComputeApproxOnPolarSurfacePropertyTests
         }
         var aBez = new BezierSurface(aPoles);
         // An iso-curve lifted by 1 along Z.
-        Curve3D aLifted = aBez.UIso(0.5).Translated(new Vector3D(0.0, 0.0, 1.0)) as Curve3D ?? throw new InvalidOperationException();
+        Curve3D aLifted = aBez.UIsoCurve(0.5).Translated(new Vector3D(0.0, 0.0, 1.0)) as Curve3D ?? throw new InvalidOperationException();
         var aC = new CurveAdaptor(aLifted);
         var aS = new SurfaceAdaptor(aBez);
 

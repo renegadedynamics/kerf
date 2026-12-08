@@ -42,7 +42,7 @@ public class Geom2dEval_LogarithmicSpiralCurveTest
         // C(t+k) should be a scaled version of C(t) by factor e^(b*k)
         double aK = 2.0;
         double aScaleFactor = Math.Exp(aB * aK);
-        Point2D anO = anAx2d.Location;
+        Point2D anO = anAx2d.Origin;
 
         double[] aParams = [0.0, 1.0, 2.0, M_PI];
         foreach (double aT in aParams)
@@ -69,7 +69,7 @@ public class Geom2dEval_LogarithmicSpiralCurveTest
 
         // Angle between tangent and radial direction = atan(1/b)
         double aExpAngle = Math.Atan(1.0 / aB);
-        Point2D anO = anAx2d.Location;
+        Point2D anO = anAx2d.Origin;
 
         double[] aParams = [1.0, 2.0, M_PI, 5.0];
         foreach (double aT in aParams)
@@ -77,7 +77,7 @@ public class Geom2dEval_LogarithmicSpiralCurveTest
             Curve2D.ResD1 aD1 = aCurve.EvalD1(aT);
             Vector2D aRadial = new(anO, aD1.Point);
             double aDot = aD1.D1.Dot(aRadial);
-            double aCross = aD1.D1.Crossed(aRadial);
+            double aCross = aD1.D1.Cross(aRadial);
             double anAngle = Math.Abs(Math.Atan2(Math.Abs(aCross), aDot));
             Assert.Equal(aExpAngle, anAngle, 1e-10);
         }

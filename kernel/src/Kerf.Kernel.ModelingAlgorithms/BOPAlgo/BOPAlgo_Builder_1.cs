@@ -52,7 +52,7 @@ internal partial class BooleanBuilder
         for (i = 0; i < nbS; ++i, ps.Next())
         {
             ShapeInfo si = _ds.ShapeInfo(i);
-            if (si.ShapeType() != ShapeType.Edge)
+            if (si.ShapeType() != ShapeKind.Edge)
             {
                 continue;
             }
@@ -102,7 +102,7 @@ internal partial class BooleanBuilder
     }
 
     /// <summary>Adds the images of the arguments of the given type (or the arguments themselves) into the result.</summary>
-    protected virtual void BuildResult(ShapeType type)
+    protected virtual void BuildResult(ShapeKind type)
     {
         // Fence map
         HashSet<Shape> mFence = new(ShapeHasher.Instance);
@@ -142,7 +142,7 @@ internal partial class BooleanBuilder
     }
 
     /// <summary>Fills the images of the containers (wires, shells, compsolids) of the given type.</summary>
-    protected void FillImagesContainers(ShapeType type, ProgressRange range)
+    protected void FillImagesContainers(ShapeKind type, ProgressRange range)
     {
         int i, nbS;
         //
@@ -174,7 +174,7 @@ internal partial class BooleanBuilder
         for (i = 0; i < nbS; ++i, ps.Next())
         {
             ShapeInfo si = _ds.ShapeInfo(i);
-            if (si.ShapeType() == ShapeType.Compound)
+            if (si.ShapeType() == ShapeKind.Compound)
             {
                 Shape c = si.Shape();
                 FillImagesCompound(c, mfp);
@@ -187,7 +187,7 @@ internal partial class BooleanBuilder
     }
 
     /// <summary>Makes the image of the container from the splits of its sub-shapes, if any of them is split.</summary>
-    protected void FillImagesContainer(in Shape s, ShapeType type)
+    protected void FillImagesContainer(in Shape s, ShapeKind type)
     {
         // Check if any of the sub-shapes of the container have been modified
         Iterator it = new(s);
@@ -230,7 +230,7 @@ internal partial class BooleanBuilder
             for (; itIm.More(); itIm.Next())
             {
                 Shape ssIm = itIm.Value();
-                if (!ssIm.IsEqual(ss)
+                if (!ssIm.IsSameAndOriented(ss)
                     && AlgoTools.IsSplitToReverseWithWarn(ssIm, ss, _context, _report))
                 {
                     ssIm.Reverse();
@@ -262,7 +262,7 @@ internal partial class BooleanBuilder
         for (; it.More(); it.Next())
         {
             Shape aSx = it.Value();
-            if (aSx.Type == ShapeType.Compound)
+            if (aSx.Type == ShapeKind.Compound)
             {
                 FillImagesCompound(aSx, mfp);
             }
@@ -277,7 +277,7 @@ internal partial class BooleanBuilder
         }
         //
         Shape cIm = new();
-        AlgoTools.MakeContainer(ShapeType.Compound, ref cIm);
+        AlgoTools.MakeContainer(ShapeKind.Compound, ref cIm);
         //
         it.Initialize(s);
         for (; it.More(); it.Next())
@@ -294,7 +294,7 @@ internal partial class BooleanBuilder
                     // A split of a solid is built from its faces as they lie, so it is already the right way out. OCCT
                     // gives it the input's orientation too, which turns the splits of a reversed solid inside out, and
                     // a fuse then drops them (#1613; decision 1832)
-                    if (sxIm.Type != ShapeType.Solid)
+                    if (sxIm.Type != ShapeKind.Solid)
                     {
                         sxIm.Orient(orX);
                     }

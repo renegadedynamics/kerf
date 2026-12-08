@@ -434,7 +434,7 @@ public class ExtremaPC_LineTest
 
         // Verify distance matches point distance for minimum
         int aMinIdx = aResult.MinIndex();
-        double aComputedDist = aPoint.SquareDistanceTo(aResult[aMinIdx].Point);
+        double aComputedDist = aPoint.DistanceSquaredTo(aResult[aMinIdx].Point);
         Assert.Equal(aComputedDist, aResult[aMinIdx].SquareDistance, THE_TOL);
         Assert.Equal(100.0, aResult.MinSquareDistance(), THE_TOL); // 6^2 + 8^2 = 100
     }

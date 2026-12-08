@@ -33,7 +33,7 @@ internal static class BRepTestProjectionCommands
         //
         Shape anInputWire = theDI.GetShape(a[2]);
         Shape anInputShape = theDI.GetShape(a[3]);
-        if (anInputWire.IsNull || anInputShape.IsNull)
+        if (anInputWire.IsDefault || anInputShape.IsDefault)
         {
             di.Append("Null input shapes\n");
             return 1;

@@ -41,7 +41,7 @@ public readonly partial struct Frame2D : IEquatable<Frame2D>
         _point = point;
         _vydir = yDirection;
         _vxdir = xDirection;
-        double value = xDirection.Crossed(yDirection);
+        double value = xDirection.Cross(yDirection);
         if (value >= 0.0)
         {
             _vydir = _vydir.WithCoord(-_vxdir.Y, _vxdir.X);
@@ -52,13 +52,13 @@ public readonly partial struct Frame2D : IEquatable<Frame2D>
         }
     }
 
-    /// <summary>A system at <paramref name="point"/> with X direction <paramref name="direction"/>, right-handed when <paramref name="sense"/> is true.</summary>
-    public Frame2D(in Point2D point, in Direction2D direction, bool sense = true)
+    /// <summary>A system at <paramref name="point"/> with X direction <paramref name="direction"/>, right-handed when <paramref name="counterclockwise"/> is true.</summary>
+    public Frame2D(in Point2D point, in Direction2D direction, bool counterclockwise = true)
     {
         _point = point;
         _vydir = new Direction2D();
         _vxdir = direction;
-        if (sense)
+        if (counterclockwise)
         {
             _vydir = _vydir.WithCoord(-direction.Y, direction.X);
         }
@@ -68,13 +68,13 @@ public readonly partial struct Frame2D : IEquatable<Frame2D>
         }
     }
 
-    /// <summary>A system on the axis <paramref name="axis"/> (its X axis), right-handed when <paramref name="sense"/> is true.</summary>
-    public Frame2D(in Axis2D axis, bool sense = true)
+    /// <summary>A system on the axis <paramref name="axis"/> (its X axis), right-handed when <paramref name="counterclockwise"/> is true.</summary>
+    public Frame2D(in Axis2D axis, bool counterclockwise = true)
     {
-        _point = axis.Location;
+        _point = axis.Origin;
         _vydir = new Direction2D();
         _vxdir = axis.Direction;
-        if (sense)
+        if (counterclockwise)
         {
             _vydir = _vydir.WithCoord(-_vxdir.Y, _vxdir.X);
         }
@@ -87,12 +87,12 @@ public readonly partial struct Frame2D : IEquatable<Frame2D>
     // Copies
 
     /// <summary>A value equal to <paramref name="frame"/>.</summary>
-    public readonly Frame2D WithAxis(in Frame2D frame)
+    public readonly Frame2D WithFrame(in Frame2D frame)
     {
         Point2D point = _point;
         Direction2D vydir = _vydir;
         Direction2D vxdir = _vxdir;
-        point = frame.Location;
+        point = frame.Origin;
         vxdir = frame.XDirection;
         vydir = frame.YDirection;
         return new Frame2D(vydir, vxdir, point);
@@ -104,8 +104,8 @@ public readonly partial struct Frame2D : IEquatable<Frame2D>
         Point2D point = _point;
         Direction2D vydir = _vydir;
         Direction2D vxdir = _vxdir;
-        bool isSign = (vxdir.Crossed(vydir)) >= 0.0;
-        point = axis.Location;
+        bool isSign = (vxdir.Cross(vydir)) >= 0.0;
+        point = axis.Origin;
         vxdir = axis.Direction;
         if (isSign)
         {
@@ -124,8 +124,8 @@ public readonly partial struct Frame2D : IEquatable<Frame2D>
         Point2D point = _point;
         Direction2D vydir = _vydir;
         Direction2D vxdir = _vxdir;
-        bool isSign = (vxdir.Crossed(vydir)) >= 0.0;
-        point = axis.Location;
+        bool isSign = (vxdir.Cross(vydir)) >= 0.0;
+        point = axis.Origin;
         vydir = axis.Direction;
         if (isSign)
         {
@@ -139,7 +139,7 @@ public readonly partial struct Frame2D : IEquatable<Frame2D>
     }
 
     /// <summary>A copy moved so that its origin is <paramref name="point"/>; its directions stay.</summary>
-    public readonly Frame2D WithLocation(in Point2D point)
+    public readonly Frame2D WithOrigin(in Point2D point)
     {
         Point2D newPoint = _point;
         newPoint = point;
@@ -151,7 +151,7 @@ public readonly partial struct Frame2D : IEquatable<Frame2D>
     {
         Direction2D vydir = _vydir;
         Direction2D vxdir = _vxdir;
-        bool isSign = (vxdir.Crossed(vydir)) >= 0.0;
+        bool isSign = (vxdir.Cross(vydir)) >= 0.0;
         vxdir = xDirection;
         if (isSign)
         {
@@ -169,7 +169,7 @@ public readonly partial struct Frame2D : IEquatable<Frame2D>
     {
         Direction2D vydir = _vydir;
         Direction2D vxdir = _vxdir;
-        bool isSign = (vxdir.Crossed(vydir)) >= 0.0;
+        bool isSign = (vxdir.Cross(vydir)) >= 0.0;
         vydir = yDirection;
         if (isSign)
         {
@@ -191,7 +191,7 @@ public readonly partial struct Frame2D : IEquatable<Frame2D>
     public readonly Axis2D YAxis => new(_point, _vydir);
 
     /// <summary>The origin.</summary>
-    public readonly Point2D Location => _point;
+    public readonly Point2D Origin => _point;
 
     /// <summary>The X direction, a unit vector.</summary>
     public readonly Direction2D XDirection => _vxdir;

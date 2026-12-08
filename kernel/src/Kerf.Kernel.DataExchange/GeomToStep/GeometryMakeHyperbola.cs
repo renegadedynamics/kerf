@@ -65,7 +65,7 @@ internal sealed class GeometryMakeHyperbola : GeometryRoot
         StepAxis2Placement3d ax2Step;
         double majorR, minorR;
 
-        Axis2Placement3dMaker mkAxis2 = new Axis2Placement3dMaker(gpHyp.Position, localFactors);
+        Axis2Placement3dMaker mkAxis2 = new Axis2Placement3dMaker(gpHyp.Frame, localFactors);
         ax2Step = mkAxis2.Value();
         majorR = gpHyp.MajorRadius;
         minorR = gpHyp.MinorRadius;

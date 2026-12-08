@@ -59,7 +59,7 @@ internal sealed class Circ2d2TanOnGeo
         }
         for (int i = 1; i <= _nbrSol; i++)
         {
-            if (_cirsol[i].Location.DistanceTo(sol.Location) <= tolerance && Math.Abs(_cirsol[i].Radius - sol.Radius) <= tolerance)
+            if (_cirsol[i].Origin.DistanceTo(sol.Origin) <= tolerance && Math.Abs(_cirsol[i].Radius - sol.Radius) <= tolerance)
             {
                 return;
             }
@@ -74,7 +74,7 @@ internal sealed class Circ2d2TanOnGeo
         _qualifier2[n] = q2;
         _theSame1[n] = a1.Touch(n, sol, q1, tolerance, _pnttg1sol, _par1sol, _pararg1);
         _theSame2[n] = a2.Touch(n, sol, q2, tolerance, _pnttg2sol, _par2sol, _pararg2);
-        _pntcen[n] = sol.Location;
+        _pntcen[n] = sol.Origin;
         _parcen3[n] = parcen;
         _wellDone = true;
     }
@@ -101,8 +101,8 @@ internal sealed class Circ2d2TanOnGeo
         double             r1 = c1.Radius;
         double             r2 = c2.Radius;
         Direction2D           dirx = new(Direction2D.D.X);
-        Point2D           center1 = c1.Location;
-        Point2D           center2 = c2.Location;
+        Point2D           center1 = c1.Origin;
+        Point2D           center2 = c2.Origin;
         CircleContact a1 = new(qualified1);
         CircleContact a2 = new(qualified2);
         Span<double> radii = stackalloc double[4];
@@ -237,8 +237,8 @@ internal sealed class Circ2d2TanOnGeo
         Circle2D c1 = qualified1.Qualified();
         Line2D  l2 = qualified2.Qualified();
         double    r1 = c1.Radius;
-        Point2D  center1 = c1.Location;
-        Point2D  origin2 = l2.Location;
+        Point2D  center1 = c1.Origin;
+        Point2D  origin2 = l2.Origin;
         Direction2D  dir2 = l2.Direction;
         Direction2D  normL2 = new(-dir2.Y, dir2.X);
 
@@ -435,8 +435,8 @@ internal sealed class Circ2d2TanOnGeo
         Direction2D          dir2 = l2.Direction;
         Direction2D          dnor1 = new(-dir1.Y, dir1.X);
         Direction2D          dnor2 = new(-dir2.Y, dir2.X);
-        Point2D          origin1 = l1.Location;
-        Point2D          origin2 = l2.Location;
+        Point2D          origin1 = l1.Origin;
+        Point2D          origin2 = l2.Origin;
         Lin2dBisec bis = new(l1, l2);
         if (bis.IsDone)
         {
@@ -596,7 +596,7 @@ internal sealed class Circ2d2TanOnGeo
         Direction2D              dirx = new(Direction2D.D.X);
         Circle2D             c1 = qualified1.Qualified();
         double                r1 = c1.Radius;
-        Point2D              center1 = c1.Location;
+        Point2D              center1 = c1.Origin;
         CircPnt2dBisec bis = new(c1, point2);
         if (bis.IsDone)
         {
@@ -776,7 +776,7 @@ internal sealed class Circ2d2TanOnGeo
         }
         Direction2D             dirx = new(Direction2D.D.X);
         Line2D             l1 = qualified1.Qualified();
-        Point2D             origin1 = l1.Location;
+        Point2D             origin1 = l1.Origin;
         Direction2D             dir1 = l1.Direction;
         Direction2D             normal = new(-dir1.Y, dir1.X);
         LinPnt2dBisec bis = new(l1, point2);

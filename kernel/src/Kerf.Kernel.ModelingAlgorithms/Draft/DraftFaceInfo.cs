@@ -42,11 +42,11 @@ internal sealed class DraftFaceInfo
 
     public void Add(in Face f)
     {
-        if (_f1.IsNull)
+        if (_f1.IsDefault)
         {
             _f1 = f;
         }
-        else if (_f2.IsNull)
+        else if (_f2.IsDefault)
         {
             _f2 = f;
         }

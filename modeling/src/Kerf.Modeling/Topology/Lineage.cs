@@ -345,7 +345,7 @@ internal sealed class Credit
     /// only the ones something still holds: none other could be a sub-shape of a maker asked about.
     /// </summary>
     public ImmutableArray<Shape> Origins => Held is { } held ? held.Alive()
-        : _origin.IsNull ? _moreOrigins : _moreOrigins.IsDefaultOrEmpty ? [_origin] : [_origin, .. _moreOrigins];
+        : _origin.IsDefault ? _moreOrigins : _moreOrigins.IsDefaultOrEmpty ? [_origin] : [_origin, .. _moreOrigins];
 
     /// <summary>Whether nothing of who made it is unknown.</summary>
     public bool IsKnown => Set.IsKnown;
@@ -792,7 +792,7 @@ internal sealed class Lineage
         var read = new Index?[ModelHistory.TrackedTypes.Length];
         return key =>
         {
-            int kind = key.IsNull ? -1 : Array.IndexOf(ModelHistory.TrackedTypes, key.Type);
+            int kind = key.IsDefault ? -1 : Array.IndexOf(ModelHistory.TrackedTypes, key.Type);
             if (kind < 0)
                 return Credit.Own(step, key);
             var index = read[kind] ??= IndexOf(kind, keepIndex);
@@ -825,7 +825,7 @@ internal sealed class Lineage
         var read = new Index?[ModelHistory.TrackedTypes.Length];
         return key =>
         {
-            int kind = key.IsNull ? -1 : Array.IndexOf(ModelHistory.TrackedTypes, key.Type);
+            int kind = key.IsDefault ? -1 : Array.IndexOf(ModelHistory.TrackedTypes, key.Type);
             if (kind < 0)
                 return -1;
             var index = read[kind] ??= IndexOf(kind, keep);
@@ -853,7 +853,7 @@ internal sealed class Lineage
         var indexes = new Index?[ModelHistory.TrackedTypes.Length];
         return key =>
         {
-            int kind = key.IsNull ? -1 : Array.IndexOf(ModelHistory.TrackedTypes, key.Type);
+            int kind = key.IsDefault ? -1 : Array.IndexOf(ModelHistory.TrackedTypes, key.Type);
             if (kind < 0)
                 return own;
             var index = indexes[kind] ??= IndexOf(kind);
@@ -898,8 +898,8 @@ internal sealed class Lineage
         HashSet<Shape>? consumed = null;
         if (rule == CreditRule.ConsumeBrought)
         {
-            consumed = new HashSet<Shape>(ModelHistory.TrackedSubshapes(record.Brought), ShapeComparer.Same);
-            consumed.ExceptWith(ModelHistory.TrackedSubshapes(record.Before));
+            consumed = new HashSet<Shape>(ModelHistory.TrackedSubshapes(record.AddedInputs), ShapeComparer.Same);
+            consumed.ExceptWith(ModelHistory.TrackedSubshapes(record.ExistingInputs));
         }
         bool consumeAll = rule == CreditRule.ConsumeAll;
         var present = new HashSet<Shape>(ShapeComparer.Same);
@@ -919,7 +919,7 @@ internal sealed class Lineage
         var unknownHere = Credit.Unknown(step, unknownDerivation);
         int operand = 0;
         var seen = new HashSet<Shape>(ShapeComparer.Same);
-        foreach (var input in record.Before.Concat(record.Brought))
+        foreach (var input in record.ExistingInputs.Concat(record.AddedInputs))
         {
             foreach (var sub in ModelHistory.TrackedSubshapes([input]))
             {
@@ -1024,7 +1024,7 @@ internal sealed class Lineage
             }
             // A solid no record names (the kernel's seldom do) is unknown, never the step's: a solid holds what came from
             // every step, and calling it the step's own would read as "made by none of the others"
-            if (credit is null && sub.Type == ShapeType.Solid && !consumeAll)
+            if (credit is null && sub.Type == ShapeKind.Solid && !consumeAll)
                 credit = Credit.Unrecorded(step);
 
             Named? named = sources.TryGetValue(sub, out var namedHere) ? namedHere : null;
@@ -1047,16 +1047,16 @@ internal sealed class Lineage
             // The edges in question, and then the faces each bounds, read once for all of them
             Dictionary<Shape, int>? targets = null;
             for (int i = 0; i < resultSubs.Length; i++)
-                if (resultSubs[i].Type == ShapeType.Edge && ReferenceEquals(derivs[i], unrecorded) && !((Edge)resultSubs[i]).IsDegenerated)
+                if (resultSubs[i].Type == ShapeKind.Edge && ReferenceEquals(derivs[i], unrecorded) && !((Edge)resultSubs[i]).IsDegenerate)
                     (targets ??= new Dictionary<Shape, int>(ShapeComparer.Same))[resultSubs[i]] = i;
             if (targets is not null)
             {
                 var facesOf = new Dictionary<int, List<int>>();
                 for (int f = 0; f < resultSubs.Length; f++)
                 {
-                    if (resultSubs[f].Type != ShapeType.Face)
+                    if (resultSubs[f].Type != ShapeKind.Face)
                         continue;
-                    foreach (var e in resultSubs[f].Explore<Edge>())
+                    foreach (var e in resultSubs[f].SubShapes<Edge>())
                         if (targets.TryGetValue(e, out int at))
                         {
                             if (!facesOf.TryGetValue(at, out var list))
@@ -1086,7 +1086,7 @@ internal sealed class Lineage
                         }
                         bool shared = keysF.Any(k => keyCount[k] > 1);
                         foreach (var key in keysF)
-                            links.Add(new ParentLink(key, DerivationKind.Between, derivs[f], shared));
+                            links.Add(new ParentLink(key, DerivationKind.BetweenShapes, derivs[f], shared));
                     }
                     derivs[at] = Derivation.From(links);
                 }
@@ -1161,7 +1161,7 @@ internal sealed class Lineage
             if (named is { AnySame: true } list)
             {
                 // Nearly always one, kept or rebuilt as one: its keys as they are
-                if (list.Count == 1 && !(list.First.Sub.Type != ShapeType.Solid && images is not null && images.TryGetValue(list.First.Sub, out int one) && one > 1))
+                if (list.Count == 1 && !(list.First.Sub.Type != ShapeKind.Solid && images is not null && images.TryGetValue(list.First.Sub, out int one) && one > 1))
                     return Keys(list.First.Credit);
                 CopyPath? piece = null;
                 var all = new List<SubKey>();
@@ -1175,7 +1175,7 @@ internal sealed class Lineage
                     sameCount++;
                     onlySame = s.Credit;
                     // A solid's pieces aren't told apart: what is derived from, and asked about, is vertices, edges and faces
-                    bool split = s.Sub.Type != ShapeType.Solid && images is not null && images.TryGetValue(s.Sub, out int count) && count > 1;
+                    bool split = s.Sub.Type != ShapeKind.Solid && images is not null && images.TryGetValue(s.Sub, out int count) && count > 1;
                     if (split)
                         piece ??= CopyPath.Then(null, Mark.PieceOf(bornAs, at));
                     foreach (var key in Keys(s.Credit))
@@ -1223,12 +1223,12 @@ internal sealed class Lineage
             bool twoInputs = false;
             for (int n = 1; n < named.Count; n++)
                 twoInputs |= named[n].Operand != named.First.Operand;
-            bool meet = rule is CreditRule.Carry or CreditRule.ConsumeBrought && sub.Type is ShapeType.Edge or ShapeType.Vertex && twoInputs;
+            bool meet = rule is CreditRule.Carry or CreditRule.ConsumeBrought && sub.Type is ShapeKind.Edge or ShapeKind.Vertex && twoInputs;
             var links = ImmutableArray.CreateBuilder<ParentLink>(named.Count);
             for (int n = 0; n < named.Count; n++)
             {
                 var s = named[n];
-                var kind = s.Sub.Type == sub.Type ? DerivationKind.OfItsKind : meet ? DerivationKind.Intersection : DerivationKind.OfAnotherKind;
+                var kind = s.Sub.Type == sub.Type ? DerivationKind.FromSameKind : meet ? DerivationKind.Intersection : DerivationKind.FromOtherKind;
                 if (s.Credit.Born.IsDefault)
                     throw new InvalidOperationException("A lineage was worked out from credits read without their keys.");
                 if (s.Credit.Born.IsEmpty)
@@ -1490,7 +1490,7 @@ internal sealed class Lineage
         else
         {
             var list = credit.Origins;
-            origins = list.Length == 1 && list[0].IsEqual(sub) ? null : HeldOrigins.Of(list);
+            origins = list.Length == 1 && list[0].IsSameAndOriented(sub) ? null : HeldOrigins.Of(list);
         }
         if (credit.Tail is { } tail && ReferenceEquals(Split(tail).Origins, origins) && ReferenceEquals(Split(tail).Derived, derived))
             return tail;

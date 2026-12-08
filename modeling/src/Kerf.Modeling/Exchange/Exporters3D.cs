@@ -7,19 +7,19 @@ namespace Kerf.Modeling;
 public sealed record StepExportOptions
 {
     /// <summary>The options by default: millimetres, with pcurves, at the average precision, stamped with the time of writing.</summary>
-    public static StepExportOptions Default { get; } = new();
+    public static StepWriteOptions Default { get; } = new();
 
     /// <summary>
     /// The length unit the file is written in, the model's millimetres converted to it (a 10 mm box written in inches
     /// holds 0.3937…; decision 2707); a unit that isn't a length throws <see cref="ArgumentException"/> when used.
     /// </summary>
-    public Unit Unit { get; init; } = Unit.Millimeter;
+    public LengthUnit Unit { get; init; } = LengthUnit.Millimeter;
 
     /// <summary>Whether edges keep their curves on surfaces.</summary>
-    public bool WritePcurves { get; init; } = true;
+    public bool WriteParametricCurves { get; init; } = true;
 
     /// <summary>The precision the file declares.</summary>
-    public PrecisionMode PrecisionMode { get; init; } = PrecisionMode.Average;
+    public StepUncertainty PrecisionMode { get; init; } = StepUncertainty.Average;
 
     /// <summary>An ISO 8601 time stamp in place of the time of writing in the header, for repeatable output.</summary>
     public string? Timestamp { get; init; }
@@ -64,13 +64,13 @@ internal static class ExportTolerances
 public sealed record StlExportOptions
 {
     /// <summary>The options by default: binary, to 0.01 mm and 0.1 radians, marked "Kerf.Modeling".</summary>
-    public static StlExportOptions Default { get; } = new();
+    public static StlWriteOptions Default { get; } = new();
 
     /// <summary>The most a facet may stand off the true surface, in millimetres (decision 2705).</summary>
-    public double Tolerance { get; init => field = ExportTolerances.Checked(value, nameof(Tolerance)); } = ExportTolerances.Tolerance;
+    public double LinearDeflection { get; init => field = ExportTolerances.Checked(value, nameof(LinearDeflection)); } = ExportTolerances.Tolerance;
 
     /// <summary>The most two neighbouring facets may turn, in radians.</summary>
-    public double Angle { get; init => field = ExportTolerances.Checked(value, nameof(Angle)); } = ExportTolerances.Angle;
+    public double AngularDeflection { get; init => field = ExportTolerances.Checked(value, nameof(AngularDeflection)); } = ExportTolerances.Angle;
 
     /// <summary>Whether to write ASCII rather than binary.</summary>
     public bool Ascii { get; init; }
@@ -86,19 +86,19 @@ public sealed record StlExportOptions
 public sealed record GltfExportOptions
 {
     /// <summary>The options by default: JSON, from millimetres, to 0.01 mm and 0.1 radians, marked "Kerf.Modeling".</summary>
-    public static GltfExportOptions Default { get; } = new();
+    public static GltfWriteOptions Default { get; } = new();
 
     /// <summary>The shape's length unit, turned into metres as glTF wants; a unit that isn't a length throws <see cref="ArgumentException"/> when used.</summary>
-    public Unit Unit { get; init; } = Unit.Millimeter;
+    public LengthUnit Unit { get; init; } = LengthUnit.Millimeter;
 
     /// <summary>Whether to write binary (<c>.glb</c>) rather than JSON (<c>.gltf</c>).</summary>
     public bool Binary { get; init; }
 
     /// <summary>The most a facet may stand off the true surface, in the model's units (decision 2705).</summary>
-    public double Tolerance { get; init => field = ExportTolerances.Checked(value, nameof(Tolerance)); } = ExportTolerances.Tolerance;
+    public double LinearDeflection { get; init => field = ExportTolerances.Checked(value, nameof(LinearDeflection)); } = ExportTolerances.Tolerance;
 
     /// <summary>The most two neighbouring facets may turn, in radians.</summary>
-    public double Angle { get; init => field = ExportTolerances.Checked(value, nameof(Angle)); } = ExportTolerances.Angle;
+    public double AngularDeflection { get; init => field = ExportTolerances.Checked(value, nameof(AngularDeflection)); } = ExportTolerances.Angle;
 
     /// <summary>The writer's mark, the file's <c>asset.generator</c> (decision 2706); null for none. Printable ASCII, at most
     /// 80 characters; another throws as it is set.</summary>
@@ -109,19 +109,19 @@ public sealed record GltfExportOptions
 public sealed record ThreeMfExportOptions
 {
     /// <summary>The options by default: millimetres, to 0.01 mm and 0.1 radians, marked "Kerf.Modeling".</summary>
-    public static ThreeMfExportOptions Default { get; } = new();
+    public static ThreeMfWriteOptions Default { get; } = new();
 
     /// <summary>
     /// The length unit the file is written in, the model's millimetres converted to it (decision 2707); a unit that isn't a
     /// length throws <see cref="ArgumentException"/> when used.
     /// </summary>
-    public Unit Unit { get; init; } = Unit.Millimeter;
+    public LengthUnit Unit { get; init; } = LengthUnit.Millimeter;
 
     /// <summary>The most a facet may stand off the true surface, in millimetres (decision 2705).</summary>
-    public double Tolerance { get; init => field = ExportTolerances.Checked(value, nameof(Tolerance)); } = ExportTolerances.Tolerance;
+    public double LinearDeflection { get; init => field = ExportTolerances.Checked(value, nameof(LinearDeflection)); } = ExportTolerances.Tolerance;
 
     /// <summary>The most two neighbouring facets may turn, in radians.</summary>
-    public double Angle { get; init => field = ExportTolerances.Checked(value, nameof(Angle)); } = ExportTolerances.Angle;
+    public double AngularDeflection { get; init => field = ExportTolerances.Checked(value, nameof(AngularDeflection)); } = ExportTolerances.Angle;
 
     /// <summary>The writer's mark, the model's <c>Application</c> metadata (decision 2706); null for none. Printable ASCII, at
     /// most 80 characters; another throws as it is set.</summary>
@@ -153,22 +153,19 @@ public sealed record ThreeMfExportOptions
 /// </remarks>
 public static class Exporters3D
 {
-    private static readonly DiagnosticCode NothingDone = new("exchange.nothing-done");
-    internal static readonly DiagnosticCode WriteFailed =new("exchange.write-failed");
-
     /// <summary>Writes a shape as BREP (OCCT's text format, with any triangulations).</summary>
-    public static Result ExportBrep(IShape toExport, Stream stream)
+    public static Result ExportBrep(IShape shape, Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        return Export(toExport, () =>
+        return Export(shape, () =>
         {
-            stream.Write(Extras.WriteBRep(toExport.AsShape(), withTriangles: true));
+            stream.Write(Extras.WriteBRep(shape.AsShape(), withTriangles: true));
             return Result.Success();
         });
     }
 
     /// <summary>Writes a shape to a BREP file.</summary>
-    public static Result ExportBrep(IShape toExport, string filePath) => ToFile(filePath, s => ExportBrep(toExport, s));
+    public static Result ExportBrep(IShape shape, string path) => ToFile(path, s => ExportBrep(shape, s));
 
     /// <summary>
     /// Writes a shape or assembly as STEP (AP214, as OCCT writes by default). As build123d's <c>export_step</c>: an
@@ -176,77 +173,77 @@ public static class Exporters3D
     /// its location, children of one shape, label and colour written once; labels name the products and colours colour
     /// them.
     /// </summary>
-    public static Result ExportStep(IShape toExport, Stream stream, StepExportOptions? options = null, CancellationToken cancellationToken = default)
+    public static Result ExportStep(IShape shape, Stream stream, StepWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        options ??= StepExportOptions.Default;
+        options ??= StepWriteOptions.Default;
         var writeOptions = new StepWriteOptions
         {
             // The model is in millimetres, converted to the unit asked for (decision 2707)
-            Unit = LengthUnit.Millimetre,
+            Unit = LengthUnit.Millimeter,
             FileUnit = ExchangeUnits.LengthUnit(options.Unit, "unit"),
-            WritePcurves = options.WritePcurves,
-            Precision = (StepPrecision)(int)options.PrecisionMode,
+            WriteParametricCurves = options.WriteParametricCurves,
+            Uncertainty = (StepUncertainty)(int)options.PrecisionMode,
             CleanDuplicates = options.CleanDuplicates,
         };
-        return Export(toExport, () =>
+        return Export(shape, () =>
         {
             using var text = new MemoryStream();
-            var written = Step.Write(StepTree(toExport), text, writeOptions, cancellationToken: cancellationToken);
+            var written = Step.Write(StepTree(shape), text, writeOptions, cancellationToken: cancellationToken);
             if (written.IsFailure)
                 return written;
-            StepHeader.Write(stream, text.GetBuffer().AsSpan(0, (int)text.Length), toExport is ModelShape { Label.Length: > 0 } labelled ? labelled.Label : null, options.Timestamp, "Kerf.Modeling");
+            StepHeader.Write(stream, text.GetBuffer().AsSpan(0, (int)text.Length), shape is ModelShape { Label.Length: > 0 } labelled ? labelled.Label : null, options.Timestamp, "Kerf.Modeling");
             return written;
         });
     }
 
     /// <summary>Writes a shape to a STEP file.</summary>
-    public static Result ExportStep(IShape toExport, string filePath, StepExportOptions? options = null, CancellationToken cancellationToken = default)
-        => ToFile(filePath, s => ExportStep(toExport, s, options, cancellationToken));
+    public static Result ExportStep(IShape shape, string path, StepWriteOptions? options = null, CancellationToken cancellationToken = default)
+        => ToFile(path, s => ExportStep(shape, s, options, cancellationToken));
 
     /// <summary>
     /// Writes a shape's or assembly's mesh as STL, binary or ASCII: every part meshed as drawn and placed last, its points
     /// shared by topology, so a closed solid's file is closed (decision 2704). A mesh already made is written with
     /// <see cref="Stl.Write(global::Kerf.Meshing.TriangleMesh, Stream, StlWriteOptions?, CancellationToken)"/>.
     /// </summary>
-    public static Result ExportStl(IShape toExport, Stream stream, StlExportOptions? options = null, CancellationToken cancellationToken = default)
+    public static Result ExportStl(IShape shape, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        options ??= StlExportOptions.Default;
-        var writeOptions = new StlWriteOptions { Ascii = options.Ascii, Tolerance = options.Tolerance, Angle = options.Angle, Producer = options.Producer };
-        return Export(toExport, () => Stl.Write(MeshTree(toExport), stream, writeOptions, cancellationToken));
+        options ??= StlWriteOptions.Default;
+        var writeOptions = new StlWriteOptions { Ascii = options.Ascii, LinearDeflection = options.LinearDeflection, AngularDeflection = options.AngularDeflection, Producer = options.Producer };
+        return Export(shape, () => Stl.Write(MeshTree(shape), stream, writeOptions, cancellationToken));
     }
 
     /// <summary>Writes a shape's mesh to an STL file, whose folder must exist.</summary>
-    public static Result ExportStl(IShape toExport, string filePath, StlExportOptions? options = null, CancellationToken cancellationToken = default)
-        => ToFile(filePath, s => ExportStl(toExport, s, options, cancellationToken));
+    public static Result ExportStl(IShape shape, string path, StlWriteOptions? options = null, CancellationToken cancellationToken = default)
+        => ToFile(path, s => ExportStl(shape, s, options, cancellationToken));
 
     /// <summary>
     /// Writes a shape or assembly as glTF 2.0: binary (<c>.glb</c>), or JSON (<c>.gltf</c>) with its buffer embedded
     /// as a <c>data:</c> URI, since one stream can't carry the <c>.bin</c> file beside it. Z-up turned Y-up, and the
     /// unit into metres, as glTF wants; a material per colour; a node per assembly child, named by its label.
     /// </summary>
-    public static Result ExportGltf(IShape toExport, Stream stream, GltfExportOptions? options = null, CancellationToken cancellationToken = default)
+    public static Result ExportGltf(IShape shape, Stream stream, GltfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        var writeOptions = GltfOptions(options ?? GltfExportOptions.Default);
-        return Export(toExport, () => Gltf.Write(MeshTree(toExport), stream, writeOptions, cancellationToken));
+        var writeOptions = GltfOptions(options ?? GltfWriteOptions.Default);
+        return Export(shape, () => Gltf.Write(MeshTree(shape), stream, writeOptions, cancellationToken));
     }
 
     /// <summary>
     /// Writes a shape or assembly to a glTF 2.0 file: binary, or JSON with its buffer in a <c>.bin</c> file of the
     /// same name beside it, as build123d's.
     /// </summary>
-    public static Result ExportGltf(IShape toExport, string filePath, GltfExportOptions? options = null, CancellationToken cancellationToken = default)
+    public static Result ExportGltf(IShape shape, string path, GltfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(filePath);
-        options ??= GltfExportOptions.Default;
+        ArgumentNullException.ThrowIfNull(path);
+        options ??= GltfWriteOptions.Default;
         if (options.Binary)
-            return ToFile(filePath, s => ExportGltf(toExport, s, options, cancellationToken));
+            return ToFile(path, s => ExportGltf(shape, s, options, cancellationToken));
         var writeOptions = GltfOptions(options);
-        var binPath = Path.ChangeExtension(filePath, ".bin");
+        var binPath = Path.ChangeExtension(path, ".bin");
         using var bin = new MemoryStream();
-        var done = ToFile(filePath, s => Export(toExport, () => Gltf.Write(MeshTree(toExport), s, bin, Path.GetFileName(binPath), writeOptions, cancellationToken)));
+        var done = ToFile(path, s => Export(shape, () => Gltf.Write(MeshTree(shape), s, bin, Path.GetFileName(binPath), writeOptions, cancellationToken)));
         if (done.IsFailure || bin.Length == 0)
             return done;
         try
@@ -255,7 +252,7 @@ public static class Exporters3D
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return Result.Failure(Diagnostic.Error(WriteFailed, $"{binPath} couldn't be written: {e.Message}"));
+            return Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, $"{binPath} couldn't be written: {e.Message}"));
         }
         return done;
     }
@@ -265,101 +262,101 @@ public static class Exporters3D
     /// material per colour). build123d writes 3MF through its <c>Mesher</c> (lib3mf); this is its <c>add_shape</c> and
     /// <c>write</c> in one, with <c>add_shape</c>'s deflections.
     /// </summary>
-    public static Result Export3mf(IShape toExport, Stream stream, ThreeMfExportOptions? options = null, CancellationToken cancellationToken = default)
+    public static Result ExportThreeMf(IShape shape, Stream stream, ThreeMfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        options ??= ThreeMfExportOptions.Default;
+        options ??= ThreeMfWriteOptions.Default;
         var writeOptions = new ThreeMfWriteOptions
         {
             // The model is in millimetres, converted to the unit asked for (decision 2707)
-            Unit = LengthUnit.Millimetre,
+            Unit = LengthUnit.Millimeter,
             FileUnit = ExchangeUnits.LengthUnit(options.Unit, "unit"),
-            Tolerance = options.Tolerance,
-            Angle = options.Angle,
+            LinearDeflection = options.LinearDeflection,
+            AngularDeflection = options.AngularDeflection,
             Producer = options.Producer,
         };
-        return Export(toExport, () => ThreeMf.Write(MeshTree(toExport), stream, writeOptions, cancellationToken));
+        return Export(shape, () => ThreeMf.Write(MeshTree(shape), stream, writeOptions, cancellationToken));
     }
 
     /// <summary>Writes a shape or assembly to a 3MF file.</summary>
-    public static Result Export3mf(IShape toExport, string filePath, ThreeMfExportOptions? options = null, CancellationToken cancellationToken = default)
-        => ToFile(filePath, s => Export3mf(toExport, s, options, cancellationToken));
+    public static Result ExportThreeMf(IShape shape, string path, ThreeMfWriteOptions? options = null, CancellationToken cancellationToken = default)
+        => ToFile(path, s => ExportThreeMf(shape, s, options, cancellationToken));
 
     /// <summary>
     /// <see cref="ExportBrep(IShape, Stream)"/> with the data written asynchronously: the BREP is made in memory,
     /// synchronously, then written to the stream without blocking a thread, and the stream flushed. The same bytes;
     /// nothing is written on a failure.
     /// </summary>
-    public static Task<Result> ExportBrepAsync(IShape toExport, Stream stream, CancellationToken cancellationToken = default)
+    public static Task<Result> ExportBrepAsync(IShape shape, Stream stream, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        return AsyncIo.ToStreamAsync(stream, s => ExportBrep(toExport, s), cancellationToken);
+        return AsyncIo.ToStreamAsync(stream, s => ExportBrep(shape, s), cancellationToken);
     }
 
     /// <summary>Writes a shape to a BREP file asynchronously (see the stream form). A missing folder throws at once.</summary>
-    public static Task<Result> ExportBrepAsync(IShape toExport, string filePath, CancellationToken cancellationToken = default)
-        => AsyncIo.ToFileAsync(filePath, s => ExportBrep(toExport, s), cancellationToken);
+    public static Task<Result> ExportBrepAsync(IShape shape, string path, CancellationToken cancellationToken = default)
+        => AsyncIo.ToFileAsync(path, s => ExportBrep(shape, s), cancellationToken);
 
     /// <summary>
-    /// <see cref="ExportStep(IShape, Stream, StepExportOptions?, CancellationToken)"/> with the data written
+    /// <see cref="ExportStep(IShape, Stream, StepWriteOptions?, CancellationToken)"/> with the data written
     /// asynchronously: the STEP is made in memory, synchronously, then written to the stream without blocking a thread,
-    /// and the stream flushed. The same bytes (given a <see cref="StepExportOptions.Timestamp"/>; the time of writing
+    /// and the stream flushed. The same bytes (given a <see cref="StepWriteOptions.Timestamp"/>; the time of writing
     /// otherwise); nothing is written on a failure.
     /// </summary>
-    public static Task<Result> ExportStepAsync(IShape toExport, Stream stream, StepExportOptions? options = null, CancellationToken cancellationToken = default)
+    public static Task<Result> ExportStepAsync(IShape shape, Stream stream, StepWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        ExchangeUnits.LengthUnit((options ?? StepExportOptions.Default).Unit, "unit");
-        return AsyncIo.ToStreamAsync(stream, s => ExportStep(toExport, s, options, cancellationToken), cancellationToken);
+        ExchangeUnits.LengthUnit((options ?? StepWriteOptions.Default).Unit, "unit");
+        return AsyncIo.ToStreamAsync(stream, s => ExportStep(shape, s, options, cancellationToken), cancellationToken);
     }
 
     /// <summary>Writes a shape to a STEP file asynchronously (see the stream form). A missing folder throws at once.</summary>
-    public static Task<Result> ExportStepAsync(IShape toExport, string filePath, StepExportOptions? options = null, CancellationToken cancellationToken = default)
+    public static Task<Result> ExportStepAsync(IShape shape, string path, StepWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ExchangeUnits.LengthUnit((options ?? StepExportOptions.Default).Unit, "unit");
-        return AsyncIo.ToFileAsync(filePath, s => ExportStep(toExport, s, options, cancellationToken), cancellationToken);
+        ExchangeUnits.LengthUnit((options ?? StepWriteOptions.Default).Unit, "unit");
+        return AsyncIo.ToFileAsync(path, s => ExportStep(shape, s, options, cancellationToken), cancellationToken);
     }
 
     /// <summary>
-    /// <see cref="ExportStl(IShape, Stream, StlExportOptions?, CancellationToken)"/> with the data written
+    /// <see cref="ExportStl(IShape, Stream, StlWriteOptions?, CancellationToken)"/> with the data written
     /// asynchronously: the shape is meshed and the STL made in memory, synchronously, then written to the stream without
     /// blocking a thread, and the stream flushed. The same bytes; nothing is written on a failure.
     /// </summary>
-    public static Task<Result> ExportStlAsync(IShape toExport, Stream stream, StlExportOptions? options = null, CancellationToken cancellationToken = default)
+    public static Task<Result> ExportStlAsync(IShape shape, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        return AsyncIo.ToStreamAsync(stream, s => ExportStl(toExport, s, options, cancellationToken), cancellationToken);
+        return AsyncIo.ToStreamAsync(stream, s => ExportStl(shape, s, options, cancellationToken), cancellationToken);
     }
 
     /// <summary>Writes a shape's mesh to an STL file asynchronously (see the stream form). A missing folder throws at once.</summary>
-    public static Task<Result> ExportStlAsync(IShape toExport, string filePath, StlExportOptions? options = null, CancellationToken cancellationToken = default)
-        => AsyncIo.ToFileAsync(filePath, s => ExportStl(toExport, s, options, cancellationToken), cancellationToken);
+    public static Task<Result> ExportStlAsync(IShape shape, string path, StlWriteOptions? options = null, CancellationToken cancellationToken = default)
+        => AsyncIo.ToFileAsync(path, s => ExportStl(shape, s, options, cancellationToken), cancellationToken);
 
     /// <summary>
-    /// <see cref="ExportGltf(IShape, Stream, GltfExportOptions?, CancellationToken)"/> with the data written
+    /// <see cref="ExportGltf(IShape, Stream, GltfWriteOptions?, CancellationToken)"/> with the data written
     /// asynchronously: the shape is meshed and the glTF made in memory, synchronously, then written to the stream
     /// without blocking a thread, and the stream flushed. The same bytes; nothing is written on a failure.
     /// </summary>
-    public static Task<Result> ExportGltfAsync(IShape toExport, Stream stream, GltfExportOptions? options = null, CancellationToken cancellationToken = default)
+    public static Task<Result> ExportGltfAsync(IShape shape, Stream stream, GltfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        ExchangeUnits.LengthUnit((options ?? GltfExportOptions.Default).Unit, "unit");
-        return AsyncIo.ToStreamAsync(stream, s => ExportGltf(toExport, s, options, cancellationToken), cancellationToken);
+        ExchangeUnits.LengthUnit((options ?? GltfWriteOptions.Default).Unit, "unit");
+        return AsyncIo.ToStreamAsync(stream, s => ExportGltf(shape, s, options, cancellationToken), cancellationToken);
     }
 
     /// <summary>
     /// Writes a shape or assembly to a glTF 2.0 file asynchronously (see the stream form): binary, or JSON with its
     /// buffer in a <c>.bin</c> file of the same name beside it, written after it. A missing folder throws at once.
     /// </summary>
-    public static Task<Result> ExportGltfAsync(IShape toExport, string filePath, GltfExportOptions? options = null, CancellationToken cancellationToken = default)
+    public static Task<Result> ExportGltfAsync(IShape shape, string path, GltfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(filePath);
-        options ??= GltfExportOptions.Default;
+        ArgumentNullException.ThrowIfNull(path);
+        options ??= GltfWriteOptions.Default;
         var writeOptions = GltfOptions(options);
         if (options.Binary)
-            return AsyncIo.ToFileAsync(filePath, s => ExportGltf(toExport, s, options, cancellationToken), cancellationToken);
-        AsyncIo.CheckFolder(filePath);
-        var binPath = Path.ChangeExtension(filePath, ".bin");
+            return AsyncIo.ToFileAsync(path, s => ExportGltf(shape, s, options, cancellationToken), cancellationToken);
+        AsyncIo.CheckFolder(path);
+        var binPath = Path.ChangeExtension(path, ".bin");
         return WriteFiles();
 
         async Task<Result> WriteFiles()
@@ -368,10 +365,10 @@ public static class Exporters3D
             token.ThrowIfCancellationRequested();
             using var json = new MemoryStream();
             using var bin = new MemoryStream();
-            var done = Export(toExport, () => Gltf.Write(MeshTree(toExport), json, bin, Path.GetFileName(binPath), writeOptions, cancellationToken));
+            var done = Export(shape, () => Gltf.Write(MeshTree(shape), json, bin, Path.GetFileName(binPath), writeOptions, cancellationToken));
             if (done.IsFailure)
                 return done;
-            if (await AsyncIo.WriteFileAsync(filePath, json, token).ConfigureAwait(false) is { } jsonFailed)
+            if (await AsyncIo.WriteFileAsync(path, json, token).ConfigureAwait(false) is { } jsonFailed)
                 return jsonFailed;
             if (bin.Length == 0)
                 return done;
@@ -380,22 +377,22 @@ public static class Exporters3D
     }
 
     /// <summary>
-    /// <see cref="Export3mf(IShape, Stream, ThreeMfExportOptions?, CancellationToken)"/> with the data written
+    /// <see cref="ExportThreeMf(IShape, Stream, ThreeMfWriteOptions?, CancellationToken)"/> with the data written
     /// asynchronously: the shape is meshed and the 3MF made in memory, synchronously, then written to the stream without
     /// blocking a thread, and the stream flushed. The same bytes; nothing is written on a failure.
     /// </summary>
-    public static Task<Result> Export3mfAsync(IShape toExport, Stream stream, ThreeMfExportOptions? options = null, CancellationToken cancellationToken = default)
+    public static Task<Result> ExportThreeMfAsync(IShape shape, Stream stream, ThreeMfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        ExchangeUnits.LengthUnit((options ?? ThreeMfExportOptions.Default).Unit, "unit");
-        return AsyncIo.ToStreamAsync(stream, s => Export3mf(toExport, s, options, cancellationToken), cancellationToken);
+        ExchangeUnits.LengthUnit((options ?? ThreeMfWriteOptions.Default).Unit, "unit");
+        return AsyncIo.ToStreamAsync(stream, s => ExportThreeMf(shape, s, options, cancellationToken), cancellationToken);
     }
 
     /// <summary>Writes a shape or assembly to a 3MF file asynchronously (see the stream form). A missing folder throws at once.</summary>
-    public static Task<Result> Export3mfAsync(IShape toExport, string filePath, ThreeMfExportOptions? options = null, CancellationToken cancellationToken = default)
+    public static Task<Result> ExportThreeMfAsync(IShape shape, string path, ThreeMfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ExchangeUnits.LengthUnit((options ?? ThreeMfExportOptions.Default).Unit, "unit");
-        return AsyncIo.ToFileAsync(filePath, s => Export3mf(toExport, s, options, cancellationToken), cancellationToken);
+        ExchangeUnits.LengthUnit((options ?? ThreeMfWriteOptions.Default).Unit, "unit");
+        return AsyncIo.ToFileAsync(path, s => ExportThreeMf(shape, s, options, cancellationToken), cancellationToken);
     }
 
     // An export's failures as its result: nothing to write, a failure carried up from the kernel, or a stream or
@@ -403,7 +400,7 @@ public static class Exporters3D
     private static Result Export(IShape shape, Func<Result> write)
     {
         if (shape.IsEmpty)
-            return Result.Failure(Diagnostic.Error(NothingDone, $"There is nothing to export: the {shape.GetType().Name} is empty"));
+            return Result.Failure(Diagnostic.Error(ModelingDiagnostics.NothingExported, $"There is nothing to export: the {shape.GetType().Name} is empty"));
         Result<Result> done;
         try
         {
@@ -411,7 +408,7 @@ public static class Exporters3D
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return Result.Failure(Diagnostic.Error(WriteFailed, $"The data couldn't be written: {e.Message}"));
+            return Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, $"The data couldn't be written: {e.Message}"));
         }
         return done.TryGetValue(out var result) ? result : Result.Failure(done.Diagnostics);
     }
@@ -436,7 +433,7 @@ public static class Exporters3D
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return Result.Failure(Diagnostic.Error(WriteFailed, $"{filePath} couldn't be written: {e.Message}"));
+            return Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, $"{filePath} couldn't be written: {e.Message}"));
         }
         return written;
     }
@@ -460,13 +457,13 @@ public static class Exporters3D
         return ModelNode.Part(shape.AsShape(), name, color);
     }
 
-    private static GltfWriteOptions GltfOptions(GltfExportOptions options) =>
+    private static GltfWriteOptions GltfOptions(GltfWriteOptions options) =>
         new()
         {
             Binary = options.Binary,
             Unit = ExchangeUnits.LengthUnit(options.Unit, "unit"),
-            Tolerance = options.Tolerance,
-            Angle = options.Angle,
+            LinearDeflection = options.LinearDeflection,
+            AngularDeflection = options.AngularDeflection,
             Producer = options.Producer,
         };
 

@@ -619,7 +619,7 @@ internal partial struct Box2d : IEquatable<Box2d>, ISpatialTreeBox<Box2d>
 
         Span<double> prod =
         [
-            l.Direction.XY() ^ (center - l.Location.XY()),
+            l.Direction.XY() ^ (center - l.Origin.XY()),
             l.Direction.X * heigh.Y(),
             l.Direction.Y * heigh.X(),
         ];

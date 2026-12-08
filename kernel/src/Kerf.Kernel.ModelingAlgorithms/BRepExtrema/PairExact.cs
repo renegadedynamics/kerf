@@ -42,8 +42,8 @@ internal static partial class PairNearest
                 {
                     Line3D l = c.Line();
                     var d = new Vector3D(l.Direction);
-                    double t = new Vector3D(l.Location, p).Dot(d);
-                    Point3D f = l.Location.Translated(d * t);
+                    double t = new Vector3D(l.Origin, p).Dot(d);
+                    Point3D f = l.Origin.Translated(d * t);
                     return new Near(f.DistanceTo(p), f, t, 0);
                 }
                 case CurveKind.Circle:
@@ -51,7 +51,7 @@ internal static partial class PairNearest
                     Circle3D circle = c.Circle();
                     var (z, radial, rho) = Cylindrical(circle.Axis, p);
                     Vector3D dir = rho > 1e-300 ? radial / rho : new Vector3D(circle.XAxis.Direction);
-                    Point3D f = circle.Location.Translated(dir * circle.Radius);
+                    Point3D f = circle.Origin.Translated(dir * circle.Radius);
                     return new Near(Math.Sqrt((rho - circle.Radius) * (rho - circle.Radius) + z * z), f,
                                     global::Kerf.Engine.Geometry.ElCLib.Parameter(circle, f), 0);
                 }
@@ -68,7 +68,7 @@ internal static partial class PairNearest
             {
                 Plane3D pl = s.Plane();
                 var n = new Vector3D(pl.Axis.Direction);
-                double h = new Vector3D(pl.Axis.Location, p).Dot(n);
+                double h = new Vector3D(pl.Axis.Origin, p).Dot(n);
                 Point3D f = p.Translated(n * -h);
                 global::Kerf.Engine.Geometry.ElSLib.Parameters(pl, f, out u, out v);
                 return new Near(Math.Abs(h), f, u, v);
@@ -78,17 +78,17 @@ internal static partial class PairNearest
                 Cylinder3D cy = s.Cylinder();
                 var (z, radial, rho) = Cylindrical(cy.Axis, p);
                 Vector3D dir = rho > 1e-300 ? radial / rho : new Vector3D(cy.XAxis.Direction);
-                Point3D f = cy.Axis.Location.Translated(new Vector3D(cy.Axis.Direction) * z).Translated(dir * cy.Radius);
+                Point3D f = cy.Axis.Origin.Translated(new Vector3D(cy.Axis.Direction) * z).Translated(dir * cy.Radius);
                 global::Kerf.Engine.Geometry.ElSLib.Parameters(cy, f, out u, out v);
                 return new Near(Math.Abs(rho - cy.Radius), f, u, v);
             }
             case SurfaceKind.Sphere:
             {
                 Sphere3D sp = s.Sphere();
-                var r = new Vector3D(sp.Location, p);
+                var r = new Vector3D(sp.Origin, p);
                 double m = r.Magnitude;
-                Vector3D dir = m > 1e-300 ? r / m : new Vector3D(sp.Position.Direction);
-                Point3D f = sp.Location.Translated(dir * sp.Radius);
+                Vector3D dir = m > 1e-300 ? r / m : new Vector3D(sp.CoordinateSystem.ZDirection);
+                Point3D f = sp.Origin.Translated(dir * sp.Radius);
                 global::Kerf.Engine.Geometry.ElSLib.Parameters(sp, f, out u, out v);
                 return new Near(Math.Abs(m - sp.Radius), f, u, v);
             }
@@ -102,7 +102,7 @@ internal static partial class PairNearest
 
                 var (z, radial, rho) = Cylindrical(to.Axis, p);
                 Vector3D dir = rho > 1e-300 ? radial / rho : new Vector3D(to.XAxis.Direction);
-                Point3D core = to.Axis.Location.Translated(dir * to.MajorRadius);
+                Point3D core = to.Axis.Origin.Translated(dir * to.MajorRadius);
                 var w = new Vector3D(core, p);
                 double m = w.Magnitude;
                 Vector3D out1 = m > 1e-300 ? w / m : dir;
@@ -115,9 +115,9 @@ internal static partial class PairNearest
                 // In the meridian, the generator through (R, 0) along (sin a, cos a); the whole cone is it turned, both
                 // sides of the axis, so the point's distance is the least from (rho, z) and (−rho, z) to that line
                 Cone3D co = s.Cone();
-                var axis = new Axis3D(co.Location, co.Axis.Direction);
+                var axis = new Axis3D(co.Origin, co.Axis.Direction);
                 var (z, radial, rho) = Cylindrical(axis, p);
-                double sa = Math.Sin(co.SemiAngle), ca = Math.Cos(co.SemiAngle), r0 = co.RefRadius;
+                double sa = Math.Sin(co.SemiAngle), ca = Math.Cos(co.SemiAngle), r0 = co.ReferenceRadius;
                 Vector3D dir = rho > 1e-300 ? radial / rho : new Vector3D(co.XAxis.Direction);
                 Near? best = null;
                 foreach (double side in new[] { 1.0, -1.0 })
@@ -126,7 +126,7 @@ internal static partial class PairNearest
                     double t = (x0 - r0) * sa + z * ca;
                     double fx = r0 + t * sa, fz = t * ca;
                     double d = Math.Sqrt((x0 - fx) * (x0 - fx) + (z - fz) * (z - fz));
-                    Point3D f = co.Location.Translated(new Vector3D(co.Axis.Direction) * fz).Translated(dir * (side * fx));
+                    Point3D f = co.Origin.Translated(new Vector3D(co.Axis.Direction) * fz).Translated(dir * (side * fx));
                     if (best is not { } b || d < b.Distance)
                     {
                         global::Kerf.Engine.Geometry.ElSLib.Parameters(co, f, out u, out v);
@@ -183,7 +183,7 @@ internal static partial class PairNearest
             case SurfaceKind.Sphere:
             {
                 Sphere3D sp = s.Sphere();
-                curvature = k.DistanceTo(sp.Location) > sp.Radius ? 0 : 1 / sp.Radius;
+                curvature = k.DistanceTo(sp.Origin) > sp.Radius ? 0 : 1 / sp.Radius;
                 break;
             }
             case SurfaceKind.Torus:
@@ -210,7 +210,7 @@ internal static partial class PairNearest
     private static (double Z, Vector3D Radial, double Rho) Cylindrical(in Axis3D axis, in Point3D p)
     {
         var a = new Vector3D(axis.Direction);
-        var q = new Vector3D(axis.Location, p);
+        var q = new Vector3D(axis.Origin, p);
         double z = q.Dot(a);
         Vector3D radial = q - a * z;
         return (z, radial, radial.Magnitude);
@@ -397,7 +397,7 @@ internal static partial class PairNearest
     {
         Plane3D pl = face.Analytic!.Plane();
         var n = new Vector3D(pl.Axis.Direction);
-        Point3D o = pl.Location;
+        Point3D o = pl.Origin;
         CurveAdaptorBase curve = edge.OwnCurve!;
         double Height(in Point3D p) => new Vector3D(o, p).Dot(n);
 
@@ -509,7 +509,7 @@ internal static partial class PairNearest
         var points = new List<Point3D>();
         var circles = new List<(Point3D, double)>();
         var cut = new List<Point3D>();
-        foreach (Edge e in ShapeCasts.Face(faceShape).Explore<Edge>())
+        foreach (Edge e in ShapeCasts.Face(faceShape).SubShapes<Edge>())
         {
             if (Tool.Degenerated(e))
             {
@@ -524,7 +524,7 @@ internal static partial class PairNearest
                     points.Add(a.Value(a.LastParameter()));
                     break;
                 case CurveKind.Circle:
-                    circles.Add((a.Circle().Location, a.Circle().Radius));
+                    circles.Add((a.Circle().Origin, a.Circle().Radius));
                     break;
                 default:
                     if (PoleBounds.OfCurve(e) is not { } bounds)
@@ -719,7 +719,7 @@ internal static partial class PairNearest
             return null;
         }
 
-        global::Kerf.Engine.Geometry.ElSLib.Parameters(cy, cy.Axis.Location.Translated(across / across.Magnitude * cy.Radius), out double facing, out _);
+        global::Kerf.Engine.Geometry.ElSLib.Parameters(cy, cy.Axis.Origin.Translated(across / across.Magnitude * cy.Radius), out double facing, out _);
         Outcome result = new(null, null, limit, true, limit);
         // The pairs inside both are on the two lines: the lesser of their floors (decision 2853)
         double least = double.PositiveInfinity;
@@ -772,7 +772,7 @@ internal static partial class PairNearest
     private static Outcome Sphere(Element sphere, in Shape otherShape, Element other, double limit, double tolerance, bool sphereFirst)
     {
         Sphere3D ball = sphere.Analytic!.Sphere();
-        Point3D c = ball.Location;
+        Point3D c = ball.Origin;
         double r = ball.Radius;
         Vertex centre = new MakeVertex(c).InternalVertex();
         var feet = new List<(Point3D Foot, double U, double V)>();
@@ -852,7 +852,7 @@ internal static partial class PairNearest
         // ball would hold an extremum of the centre's distance inside the other, which the closed forms give; so it is
         // inside only if such an extremum is, or a vertex of its boundary is (the boundary then all inside)
         bool inside = feet.Any(f => f.Foot.DistanceTo(c) < r - tolerance)
-                      || otherShape.Explore<Vertex>().Any(v => Tool.Pnt(v).DistanceTo(c) < r - tolerance);
+                      || otherShape.SubShapes<Vertex>().Any(v => Tool.Pnt(v).DistanceTo(c) < r - tolerance);
         // Nothing is proved where the closed forms weren't worked out
         bool proven = done && !inside;
         lower = Math.Max(0, Math.Min(best, lower));
@@ -895,7 +895,7 @@ internal static partial class PairNearest
                 {
                     Cylinder3D cy = e.Analytic.Cylinder();
                     var a = new Vector3D(cy.Axis.Direction);
-                    Point3D o = cy.Axis.Location;
+                    Point3D o = cy.Axis.Origin;
                     return new Core { Point = t => o.Translated(a * t), T0 = e.V0, T1 = e.V1, Radius = cy.Radius, Speed = (_, _) => 1, Owner = e,
                                       Line = new Line3D(o, cy.Axis.Direction), Tangent = _ => a, Bend = 0 };
                 }
@@ -907,7 +907,7 @@ internal static partial class PairNearest
                         return null;
                     }
 
-                    var circle = new Circle3D(new Frame3D(to.Axis.Location, to.Axis.Direction, to.XAxis.Direction), to.MajorRadius);
+                    var circle = new Circle3D(new Frame3D(to.Axis.Origin, to.Axis.Direction, to.XAxis.Direction), to.MajorRadius);
                     return new Core { Point = t => global::Kerf.Engine.Geometry.ElCLib.Value(t, circle), T0 = e.U0, T1 = e.U1, Radius = to.MinorRadius,
                                       Speed = (_, _) => to.MajorRadius, Owner = e, Circle = circle, Tangent = Turning(circle),
                                       Bend = to.MajorRadius };
@@ -1041,7 +1041,7 @@ internal static partial class PairNearest
         {
             double zc = Math.Clamp(z, x.V0, x.V1);
             Vector3D dir = rho > 1e-300 ? radial / rho : new Vector3D(cy.XAxis.Direction);
-            Point3D f = cy.Axis.Location.Translated(new Vector3D(cy.Axis.Direction) * zc).Translated(dir * cy.Radius);
+            Point3D f = cy.Axis.Origin.Translated(new Vector3D(cy.Axis.Direction) * zc).Translated(dir * cy.Radius);
             double u = rho > 1e-300 ? pu : x.U0;
             return new Near(Math.Sqrt((rho - cy.Radius) * (rho - cy.Radius) + (z - zc) * (z - zc)), f, u, zc);
         }
@@ -1051,7 +1051,7 @@ internal static partial class PairNearest
         {
             Point3D a = global::Kerf.Engine.Geometry.ElSLib.Value(side, x.V0, cy), b = global::Kerf.Engine.Geometry.ElSLib.Value(side, x.V1, cy);
             var ab = new Vector3D(a, b);
-            double length = ab.SquareMagnitude, t = length > 0 ? Math.Clamp(new Vector3D(a, p).Dot(ab) / length, 0, 1) : 0;
+            double length = ab.MagnitudeSquared, t = length > 0 ? Math.Clamp(new Vector3D(a, p).Dot(ab) / length, 0, 1) : 0;
             Point3D f = a.Translated(ab * t);
             double d = f.DistanceTo(p);
             if (best is not { } nb || d < nb.Distance)
@@ -1069,7 +1069,7 @@ internal static partial class PairNearest
     private static Near Frustum(Element x, in Point3D p)
     {
         Cone3D co = x.Analytic!.Cone();
-        var axis = new Axis3D(co.Location, co.Axis.Direction);
+        var axis = new Axis3D(co.Origin, co.Axis.Direction);
         var (z, radial, rho) = Cylindrical(axis, p);
         Vector3D dir = rho > 1e-300 ? radial / rho : new Vector3D(co.XAxis.Direction);
         (double R, double Z) Meridian(double v)
@@ -1082,7 +1082,7 @@ internal static partial class PairNearest
         double dr = b.R - a.R, dz = b.Z - a.Z, length = dr * dr + dz * dz;
         double t = length > 0 ? Math.Clamp(((rho - a.R) * dr + (z - a.Z) * dz) / length, 0, 1) : 0;
         double fr = a.R + t * dr, fz = a.Z + t * dz;
-        Point3D f = co.Location.Translated(new Vector3D(co.Axis.Direction) * fz).Translated(dir * fr);
+        Point3D f = co.Origin.Translated(new Vector3D(co.Axis.Direction) * fz).Translated(dir * fr);
         global::Kerf.Engine.Geometry.ElSLib.Parameters(co, f, out double u, out _);
         return new Near(Math.Sqrt((rho - fr) * (rho - fr) + (z - fz) * (z - fz)), f, rho > 1e-300 ? Period(u, x.U0) : x.U0, x.V0 + t * (x.V1 - x.V0));
     }
@@ -1098,7 +1098,7 @@ internal static partial class PairNearest
         public PlaneFace(Element face, in Shape shape)
         {
             _face = face;
-            foreach (Edge e in ShapeCasts.Face(shape).Explore<Edge>())
+            foreach (Edge e in ShapeCasts.Face(shape).SubShapes<Edge>())
             {
                 if (Tool.Degenerated(e))
                 {
@@ -1387,7 +1387,7 @@ internal static partial class PairNearest
                 SurfaceKind.Cylinder => s.Cylinder().Axis,
                 SurfaceKind.Cone => s.Cone().Axis,
                 SurfaceKind.Torus => s.Torus().Axis,
-                SurfaceKind.Sphere => new Axis3D(s.Sphere().Location, circle.Axis.Direction),
+                SurfaceKind.Sphere => new Axis3D(s.Sphere().Origin, circle.Axis.Direction),
                 _ => null,
             };
             if (axis is not { } ax || Math.Abs(Math.Abs(n.Dot(new Vector3D(ax.Direction))) - 1) > parallel)
@@ -1396,7 +1396,7 @@ internal static partial class PairNearest
             }
 
             // A plane parallel to the circle, or a surface turned about the circle's own axis
-            return s.GetType() == SurfaceKind.Plane || Cylindrical(ax, circle.Location).Rho < 1e-12 * (1 + circle.Radius);
+            return s.GetType() == SurfaceKind.Plane || Cylindrical(ax, circle.Origin).Rho < 1e-12 * (1 + circle.Radius);
         }
 
         return false;
@@ -1410,8 +1410,8 @@ internal static partial class PairNearest
         Cone3D co = cone.Analytic!.Cone();
         var a = new Vector3D(co.Axis.Direction);
         var d = new Vector3D(line.Direction);
-        var offAxis = new Vector3D(co.Location, line.Location);
-        if (Math.Abs(d.Crossed(a).Dot(offAxis)) > 1e-12 * (1 + offAxis.Magnitude)
+        var offAxis = new Vector3D(co.Origin, line.Origin);
+        if (Math.Abs(d.Cross(a).Dot(offAxis)) > 1e-12 * (1 + offAxis.Magnitude)
             || Math.Abs(Math.Abs(d.Dot(a)) - Math.Cos(co.SemiAngle)) > 1e-12)
         {
             return false;
@@ -1433,7 +1433,7 @@ internal static partial class PairNearest
         Cylinder3D ca = a.Analytic!.Cylinder(), cb = b.Analytic!.Cylinder();
         var da = new Vector3D(ca.Axis.Direction);
         var db = new Vector3D(cb.Axis.Direction);
-        Point3D oa = ca.Axis.Location, ob = cb.Axis.Location;
+        Point3D oa = ca.Axis.Origin, ob = cb.Axis.Origin;
         bool parallel = Math.Abs(Math.Abs(da.Dot(db)) - 1) < 1e-12;
         double best = limit;
         Foot? fa = null, fb = null;
@@ -1521,13 +1521,13 @@ internal static partial class PairNearest
         }
 
         var da = new Vector3D(axisA.Direction);
-        if (Math.Abs(Math.Abs(da.Dot(new Vector3D(axisB.Direction))) - 1) > 1e-12 || Cylindrical(axisA, axisB.Location).Rho > 1e-12 * (1 + pa0.R))
+        if (Math.Abs(Math.Abs(da.Dot(new Vector3D(axisB.Direction))) - 1) > 1e-12 || Cylindrical(axisA, axisB.Origin).Rho > 1e-12 * (1 + pa0.R))
         {
             return null;
         }
 
         // B's profile in A's meridian frame (heights along A's axis from its location)
-        double shift = new Vector3D(axisA.Location, axisB.Location).Dot(da);
+        double shift = new Vector3D(axisA.Origin, axisB.Origin).Dot(da);
         double sign = da.Dot(new Vector3D(axisB.Direction)) > 0 ? 1 : -1;
         (double R, double Z) qb0 = (pb0.R, shift + sign * pb0.Z), qb1 = (pb1.R, shift + sign * pb1.Z);
         return (limit, tolerance) =>
@@ -1567,8 +1567,8 @@ internal static partial class PairNearest
             {
                 Cone3D co = s.Cone();
                 double sa = Math.Sin(co.SemiAngle), ca = Math.Cos(co.SemiAngle);
-                var axis = new Axis3D(co.Location, co.Axis.Direction);
-                return (axis, (co.RefRadius + e.V0 * sa, e.V0 * ca), (co.RefRadius + e.V1 * sa, e.V1 * ca));
+                var axis = new Axis3D(co.Origin, co.Axis.Direction);
+                return (axis, (co.ReferenceRadius + e.V0 * sa, e.V0 * ca), (co.ReferenceRadius + e.V1 * sa, e.V1 * ca));
             }
             default:
                 return null;
@@ -1581,9 +1581,9 @@ internal static partial class PairNearest
         SurfaceAdaptorBase s = a.Analytic!;
         (Axis3D axis, Direction3D x, Direction3D y) = s.GetType() == SurfaceKind.Cylinder
             ? (s.Cylinder().Axis, s.Cylinder().XAxis.Direction, s.Cylinder().YAxis.Direction)
-            : (new Axis3D(s.Cone().Location, s.Cone().Axis.Direction), s.Cone().XAxis.Direction, s.Cone().YAxis.Direction);
+            : (new Axis3D(s.Cone().Origin, s.Cone().Axis.Direction), s.Cone().XAxis.Direction, s.Cone().YAxis.Direction);
         Vector3D radial = new Vector3D(x) * Math.Cos(angle) + new Vector3D(y) * Math.Sin(angle);
-        return axis.Location.Translated(new Vector3D(axis.Direction) * q.Z).Translated(radial * q.R);
+        return axis.Origin.Translated(new Vector3D(axis.Direction) * q.Z).Translated(radial * q.R);
     }
 
     private static (double U, double V)? Param(Element e, in Point3D p)

@@ -146,7 +146,7 @@ public sealed partial class DrawLiteConstructionOracleTests(ITestOutputHelper ou
     private static bool HasVertexAtSeveralLocations(in Shape theShape)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(theShape, ShapeType.Vertex, aMap);
+        Exploration.MapShapes(theShape, ShapeKind.Vertex, aMap);
         var aTShapes = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
         for (int i = 0; i < aMap.Count; i++)
         {
@@ -319,7 +319,7 @@ public sealed partial class DrawLiteConstructionOracleTests(ITestOutputHelper ou
                                    ? new N.BRepBuilderAPI_MakeVertex(aP1).Vertex()
                                    : new N.BRepBuilderAPI_MakeEdge(aP1, aP2).Edge();
             Compare(theTally, $"{theWhat} solution {i}", aNative, aPort);
-            if (aPort.Type == ShapeType.Vertex)
+            if (aPort.Type == ShapeKind.Vertex)
             {
                 Same(theTally, aP1, Tool.Pnt(ShapeCasts.Vertex(aPort)), $"{theWhat} {aNames[i]}");
             }
@@ -343,7 +343,7 @@ public sealed partial class DrawLiteConstructionOracleTests(ITestOutputHelper ou
     // coordinates at 0 (and the vertex's text). The native calls are made as recorded; only the verdict changes.
     private static bool IsOriginForAShortEdge(List<string> theDifferences, string theCoordinates, in Shape thePort)
     {
-        if (theDifferences.Count == 0 || thePort.Type != ShapeType.Vertex)
+        if (theDifferences.Count == 0 || thePort.Type != ShapeKind.Vertex)
         {
             return false;
         }
@@ -919,7 +919,7 @@ public sealed partial class DrawLiteConstructionOracleTests(ITestOutputHelper ou
             using var anExp = new N.TopExp_Explorer(aShape, N.TopAbs_ShapeEnum.TopAbs_SOLID);
             if (anExp.More())
             {
-                Run(aDI, aDI.GetShape("s").Type == ShapeType.Solid ? "copy s so" : "explode s so; copy s_1 so");
+                Run(aDI, aDI.GetShape("s").Type == ShapeKind.Solid ? "copy s so" : "explode s so; copy s_1 so");
                 N.TopoDS_Solid aSolid = N.TopoDS.Solid(anExp.Current());
                 N.BRepLib.OrientClosedSolid(aSolid);
                 Run(aDI, "solidorientation so");

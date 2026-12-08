@@ -177,11 +177,11 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         {
             var (from, to, alongU, outward) = sides[k];
             Point2D a = corners[from], b = corners[to];
-            Curve3D curve = alongU ? surface.VIso(a.Y) : surface.UIso(a.X);
+            Curve3D curve = alongU ? surface.VIsoCurve(a.Y) : surface.UIsoCurve(a.X);
             double t1 = alongU ? a.X : a.Y, t2 = alongU ? b.X : b.Y;
             if ((int)bulged == k && shape == Shape.Lifted)
             {
-                double d = share * Math.Sqrt(outward.SquareMagnitude) / Math.Sqrt(3);
+                double d = share * Math.Sqrt(outward.MagnitudeSquared) / Math.Sqrt(3);
                 curve = (Curve3D)curve.Translated(new Vector3D(d, d, d));
             }
             Curve2D pcurve = (int)bulged == k && share != 0 && shape != Shape.Lifted
@@ -307,8 +307,8 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
     internal static double Short(BoundingBox box, BoundingBox points) =>
         new[]
         {
-            box.Min.X - points.Min.X, box.Min.Y - points.Min.Y, box.Min.Z - points.Min.Z,
-            points.Max.X - box.Max.X, points.Max.Y - box.Max.Y, points.Max.Z - box.Max.Z,
+            box.Minimum.X - points.Minimum.X, box.Minimum.Y - points.Minimum.Y, box.Minimum.Z - points.Minimum.Z,
+            points.Maximum.X - box.Maximum.X, points.Maximum.Y - box.Maximum.Y, points.Maximum.Z - box.Maximum.Z,
         }.Max();
 
     // The boxes' own rounding and their curves' numerical search (OCCT's, decision 2851), at coordinates of about 20. A
@@ -336,11 +336,11 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         Kerf.Topology.Shape whole = Compound.Create([face, TestShapes.Vertex(new Point3D(100, 100, 100))]);
         Box cutBox = new();
         Kerf.Engine.Measurement.Bounds.AddOptimal(face, ref cutBox, false, false, out int cuts);
-        BoundingBox optimal = face.BoundingBox(optimal: true);
+        BoundingBox optimal = face.Bounds(optimal: true);
         foreach (var (name, box) in new[]
                  {
-                     ("optimal", optimal), ("whole shape's optimal", whole.BoundingBox(optimal: true)),
-                     ("loose", face.BoundingBox()), ("whole shape's loose", whole.BoundingBox()),
+                     ("optimal", optimal), ("whole shape's optimal", whole.Bounds(optimal: true)),
+                     ("loose", face.Bounds()), ("whole shape's loose", whole.Bounds()),
                  })
         {
             double trimShort = Short(box, trim), curvesShort = Short(box, curves);
@@ -357,12 +357,12 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         // from the surface over the rectangle of parameters its pcurves reach rather than from the face (no side cut
         // back), within rounding of that surface sampled here, which is OCCT's own looseness where the rectangle's corners
         // lie outside the face. Planes and cylinders, bounded by their edges, have no such side
-        BoundingBox boundary = BoundingBox.Of([trim.Min, trim.Max, curves.Min, curves.Max]);
+        BoundingBox boundary = BoundingBox.Of([trim.Minimum, trim.Maximum, curves.Minimum, curves.Maximum]);
         BoundingBox? rectangle = kind is Kind.Plane or Kind.Cylinder ? null
             : BoundingBox.Of([.. Sampled(surface, range.U1, range.U2, range.V1, range.V2, _ => true)]);
-        double[] sides = [-optimal.Min.X, -optimal.Min.Y, -optimal.Min.Z, optimal.Max.X, optimal.Max.Y, optimal.Max.Z];
-        double[] near = [-boundary.Min.X, -boundary.Min.Y, -boundary.Min.Z, boundary.Max.X, boundary.Max.Y, boundary.Max.Z];
-        double[] far = rectangle is BoundingBox r ? [-r.Min.X, -r.Min.Y, -r.Min.Z, r.Max.X, r.Max.Y, r.Max.Z] : near;
+        double[] sides = [-optimal.Minimum.X, -optimal.Minimum.Y, -optimal.Minimum.Z, optimal.Maximum.X, optimal.Maximum.Y, optimal.Maximum.Z];
+        double[] near = [-boundary.Minimum.X, -boundary.Minimum.Y, -boundary.Minimum.Z, boundary.Maximum.X, boundary.Maximum.Y, boundary.Maximum.Z];
+        double[] far = rectangle is BoundingBox r ? [-r.Minimum.X, -r.Minimum.Y, -r.Minimum.Z, r.Maximum.X, r.Maximum.Y, r.Maximum.Z] : near;
         double over = double.NegativeInfinity, allowed = 2.5 * gap + 1e-9;
         for (int k = 0; k < 6; k++)
         {
@@ -471,7 +471,7 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         foreach (var (name, face) in faces)
         {
             var (trim, _, _) = Reference(face);
-            foreach (var (which, box) in new[] { ("optimal", face.BoundingBox(optimal: true)), ("loose", face.BoundingBox()) })
+            foreach (var (which, box) in new[] { ("optimal", face.Bounds(optimal: true)), ("loose", face.Bounds()) })
             {
                 double shortBy = Short(box, trim);
                 output.WriteLine($"{name}: {which} box short of the face by {shortBy:G3}");
@@ -495,9 +495,9 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         var lowerHalf = (a1, a2, b1, (b1 + b2) / 2);
         Face flagged = BulgedFace(spline, lowerHalf, Side.VLow, Shape.Arch, 0, out _, natural: true, withoutPcurve: Side.VHigh);
         Face plain = BulgedFace(spline, lowerHalf, Side.VLow, Shape.Arch, 0, out _, natural: false, withoutPcurve: Side.VHigh);
-        BoundingBox flaggedBox = flagged.BoundingBox(optimal: true), plainBox = plain.BoundingBox(optimal: true);
-        output.WriteLine($"no pcurve: flagged {flaggedBox.Min} .. {flaggedBox.Max}, unflagged {plainBox.Min} .. {plainBox.Max}");
-        Assert.True(flaggedBox.Min.DistanceTo(plainBox.Min) <= 1e-12 && flaggedBox.Max.DistanceTo(plainBox.Max) <= 1e-12,
+        BoundingBox flaggedBox = flagged.Bounds(optimal: true), plainBox = plain.Bounds(optimal: true);
+        output.WriteLine($"no pcurve: flagged {flaggedBox.Minimum} .. {flaggedBox.Maximum}, unflagged {plainBox.Minimum} .. {plainBox.Maximum}");
+        Assert.True(flaggedBox.Minimum.DistanceTo(plainBox.Minimum) <= 1e-12 && flaggedBox.Maximum.DistanceTo(plainBox.Maximum) <= 1e-12,
                     "a face flagged natural with an edge lacking its pcurve was taken for its surface's whole range");
 
         // An offset of the arch, its box sampled (and widened by the sampling, 6e-5 here), on a surface periodic in u, the
@@ -514,7 +514,7 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
                      "an offset pcurve's sampled box was taken as proof that it lies within the bounds");
         Face outside = BulgedFace(spline, (a1, a2, b1, b2), Side.UHigh, Shape.Arch, 1e-2, out _, natural: true, recast: Offset);
         var (trim, _, _) = Reference(outside);
-        double shortBy = Short(outside.BoundingBox(optimal: true), trim);
+        double shortBy = Short(outside.Bounds(optimal: true), trim);
         output.WriteLine($"offset pcurve past the bounds, flagged: optimal box short of the face by {shortBy:G3}");
         Assert.True(shortBy <= Rounding, $"the flagged face with an offset pcurve past the bounds is short by {shortBy:G4}");
 

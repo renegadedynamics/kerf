@@ -28,7 +28,7 @@ public static class ShapeTraversal
             get
             {
                 Shape shape = self.AsShape();
-                return shape.IsNull ? throw new InvalidOperationException("Can't determine if an empty shape is closed") : ClosedInFact(shape);
+                return shape.IsDefault ? throw new InvalidOperationException("Can't determine if an empty shape is closed") : ClosedInFact(shape);
             }
         }
     }
@@ -37,13 +37,13 @@ public static class ShapeTraversal
     {
         switch (shape.Type)
         {
-            case ShapeType.Vertex:
+            case ShapeKind.Vertex:
                 return false;
-            case ShapeType.Edge:
-            case ShapeType.Wire:
-            case ShapeType.Shell:
+            case ShapeKind.Edge:
+            case ShapeKind.Wire:
+            case ShapeKind.Shell:
                 return Kerf.Engine.Topology.Brep.Tool.IsClosed(shape);
-            case ShapeType.Face:
+            case ShapeKind.Face:
                 // A one-face shell: a sphere's seam meets itself, a rectangle's edges are free
                 return Kerf.Engine.Topology.Brep.Tool.IsClosedAsFace(shape);
             default:
@@ -65,7 +65,7 @@ public static class ShapeTraversal
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {
         /// <summary>The direct sub-shapes, with the shape's placement and orientation composed into theirs.</summary>
-        public SubShapes<Shape> Children => new(shape.AsShape(), ShapeType.Shape, ShapeType.Shape, children: true);
+        public SubShapes<Shape> Children => new(shape.AsShape(), ShapeKind.Shape, ShapeKind.Shape, children: true);
 
         /// <summary>The distinct vertices (<see cref="Shape.IsSame"/>), in the order they are first explored.</summary>
         public ImmutableArray<Vertex> AllVertices() => Unique<Vertex>(shape.AsShape());
@@ -122,7 +122,7 @@ public static class ShapeTraversal
 
         /// <summary>
         /// A new shape like this one without the direct sub-shape <paramref name="child"/> (as <c>Children</c> gives
-        /// it, compared with <see cref="Shape.IsEqual"/>). Raw assembly: nothing is checked.
+        /// it, compared with <see cref="Shape.IsSameAndOriented"/>). Raw assembly: nothing is checked.
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null, or <paramref name="child"/> isn't one of its children.</exception>
         public Shape WithoutChild(Shape child)
@@ -133,7 +133,7 @@ public static class ShapeTraversal
             bool found = false;
             foreach (Shape existing in self.Children)
             {
-                if (!found && existing.IsEqual(child))
+                if (!found && existing.IsSameAndOriented(child))
                 {
                     found = true;
                 }
@@ -149,19 +149,19 @@ public static class ShapeTraversal
 
     // Shape's and the typed shapes' Explore<T>: an instance method of each, since a generic extension method would need
     // the receiver's type spelt out beside T (shape.Explore<Solid, Face>())
-    internal static SubShapes<T> Explore<T>(in Shape shape, ShapeType? avoid) where T : struct, IShape<T>
+    internal static SubShapes<T> Explore<T>(in Shape shape, ShapeKind? avoid) where T : struct, IShape<T>
     {
-        if (T.Type == ShapeType.Shape)
+        if (T.Type == ShapeKind.Shape)
         {
             throw new KernelArgumentException("Explore needs a shape type: Vertex, Edge, Wire, Face, Shell, Solid, CompSolid or Compound.");
         }
 
-        return new(shape, T.Type, avoid ?? ShapeType.Shape, children: false);
+        return new(shape, T.Type, avoid ?? ShapeKind.Shape, children: false);
     }
 
     private static ImmutableArray<T> Unique<T>(in Shape shape) where T : struct, IShape<T>
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return [];
         }
@@ -179,18 +179,18 @@ public static class ShapeTraversal
 
     private static void AddLeaves(in Shape shape, ImmutableArray<Shape>.Builder leaves)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return;
         }
 
-        if (shape.Type != ShapeType.Compound)
+        if (shape.Type != ShapeKind.Compound)
         {
             leaves.Add(shape);
             return;
         }
 
-        foreach (Shape child in new SubShapes<Shape>(shape, ShapeType.Shape, ShapeType.Shape, children: true))
+        foreach (Shape child in new SubShapes<Shape>(shape, ShapeKind.Shape, ShapeKind.Shape, children: true))
         {
             AddLeaves(child, leaves);
         }
@@ -198,7 +198,7 @@ public static class ShapeTraversal
 
     private static void NotNull(in Shape shape)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             throw new KernelArgumentException("The shape is null.", nameof(shape));
         }
@@ -213,7 +213,7 @@ public static class ShapeTraversal
         {
             foreach (Shape child in children)
             {
-                if (child.IsNull)
+                if (child.IsDefault)
                 {
                     throw new KernelArgumentException("A child is null.", nameof(children));
                 }

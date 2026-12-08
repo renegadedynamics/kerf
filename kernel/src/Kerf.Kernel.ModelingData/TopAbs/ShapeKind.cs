@@ -5,12 +5,12 @@
 namespace Kerf.Topology;
 
 /// <summary>The type of a shape, from the most complex (COMPOUND) to the simplest (VERTEX); SHAPE means any type.</summary>
-public enum ShapeType
+public enum ShapeKind
 {
     /// <summary>A group of any shapes.</summary>
     Compound,
     /// <summary>Solids that share faces.</summary>
-    CompSolid,
+    CompositeSolid,
     /// <summary>A region of space bounded by shells.</summary>
     Solid,
     /// <summary>Faces joined along their edges.</summary>

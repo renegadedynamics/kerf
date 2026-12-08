@@ -771,7 +771,7 @@ internal static class Hermit
         Point2D p = new();
         int i;
 
-        for (i = 3; i <= (bs.PoleCount - 2); i++)
+        for (i = 3; i <= (bs.ControlPointCount - 2); i++)
         {
             p = p.WithCoord(1, (bs.Pole(i).Coord(1))); // raising of the no constrained poles to
             p = p.WithCoord(2, (bs.Pole(1).Coord(2))); // the first pole level
@@ -831,8 +831,8 @@ internal static class Hermit
 
         herm[0] = bs2.Pole(1).Y;                         // computation of the Hermite coefficient on the
         herm[1] = 3 * (bs2.Pole(2).Y - bs2.Pole(1).Y); // positive BSpline
-        herm[2] = 3 * (bs2.Pole(bs2.PoleCount).Y - bs2.Pole(bs2.PoleCount - 1).Y);
-        herm[3] = bs2.Pole(bs2.PoleCount).Y;
+        herm[2] = 3 * (bs2.Pole(bs2.ControlPointCount).Y - bs2.Pole(bs2.ControlPointCount - 1).Y);
+        herm[3] = bs2.Pole(bs2.ControlPointCount).Y;
 
         PolyTest(herm, bs, out utol1, out utol2, ref boucle, tolPoles, tolKnots, ux, uy); // computation of the tolerance knots
         InsertKnots(bs2, utol1, utol2); // and insertion
@@ -841,8 +841,8 @@ internal static class Hermit
         { // insertion of two knots
             herm[0] = bs2.Pole(1).Y;
             herm[1] = 3 * (bs2.Pole(2).Y - bs2.Pole(1).Y);
-            herm[2] = 3 * (bs2.Pole(bs2.PoleCount).Y - bs2.Pole(bs2.PoleCount - 1).Y);
-            herm[3] = bs2.Pole(bs2.PoleCount).Y;
+            herm[2] = 3 * (bs2.Pole(bs2.ControlPointCount).Y - bs2.Pole(bs2.ControlPointCount - 1).Y);
+            herm[3] = bs2.Pole(bs2.ControlPointCount).Y;
             if (utol1 == 0.0)
             {
                 uint2 = utol2;
@@ -933,8 +933,8 @@ internal static class Hermit
 
         herm[0] = bs2.Pole(1).Y;                         // computation of the Hermite coefficient on the
         herm[1] = 3 * (bs2.Pole(2).Y - bs2.Pole(1).Y); // positive BSpline
-        herm[2] = 3 * (bs2.Pole(bs2.PoleCount).Y - bs2.Pole(bs2.PoleCount - 1).Y);
-        herm[3] = bs2.Pole(bs2.PoleCount).Y;
+        herm[2] = 3 * (bs2.Pole(bs2.ControlPointCount).Y - bs2.Pole(bs2.ControlPointCount - 1).Y);
+        herm[3] = bs2.Pole(bs2.ControlPointCount).Y;
 
         PolyTest(herm, bs, out utol1, out utol2, ref boucle, tolPoles, tolKnots, ux, uy); // computation of the tolerance knots
         InsertKnots(bs2, utol1, utol2); // and insertion
@@ -943,8 +943,8 @@ internal static class Hermit
         { // insertion of two knots
             herm[0] = bs2.Pole(1).Y;
             herm[1] = 3 * (bs2.Pole(2).Y - bs2.Pole(1).Y);
-            herm[2] = 3 * (bs2.Pole(bs2.PoleCount).Y - bs2.Pole(bs2.PoleCount - 1).Y);
-            herm[3] = bs2.Pole(bs2.PoleCount).Y;
+            herm[2] = 3 * (bs2.Pole(bs2.ControlPointCount).Y - bs2.Pole(bs2.ControlPointCount - 1).Y);
+            herm[3] = bs2.Pole(bs2.ControlPointCount).Y;
             if (utol1 == 0.0)
             {
                 uint2 = utol2;
@@ -1042,8 +1042,8 @@ internal static class Hermit
 
         herm[0] = bs2.Pole(1).Y;                         // computation of the Hermite coefficient on the
         herm[1] = 3 * (bs2.Pole(2).Y - bs2.Pole(1).Y); // positive BSpline
-        herm[2] = 3 * (bs2.Pole(bs2.PoleCount).Y - bs2.Pole(bs2.PoleCount - 1).Y);
-        herm[3] = bs2.Pole(bs2.PoleCount).Y;
+        herm[2] = 3 * (bs2.Pole(bs2.ControlPointCount).Y - bs2.Pole(bs2.ControlPointCount - 1).Y);
+        herm[3] = bs2.Pole(bs2.ControlPointCount).Y;
 
         PolyTest(herm, bs, out utol1, out utol2, ref boucle, tolPoles, tolKnots, ux, uy); // computation of the tolerance knots
         InsertKnots(bs2, utol1, utol2); // and insertion
@@ -1052,8 +1052,8 @@ internal static class Hermit
         { // insertion of two knots
             herm[0] = bs2.Pole(1).Y;
             herm[1] = 3 * (bs2.Pole(2).Y - bs2.Pole(1).Y);
-            herm[2] = 3 * (bs2.Pole(bs2.PoleCount).Y - bs2.Pole(bs2.PoleCount - 1).Y);
-            herm[3] = bs2.Pole(bs2.PoleCount).Y;
+            herm[2] = 3 * (bs2.Pole(bs2.ControlPointCount).Y - bs2.Pole(bs2.ControlPointCount - 1).Y);
+            herm[3] = bs2.Pole(bs2.ControlPointCount).Y;
             if (utol1 == 0.0)
             {
                 uint2 = utol2;

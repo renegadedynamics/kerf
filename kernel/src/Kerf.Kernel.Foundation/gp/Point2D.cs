@@ -66,7 +66,7 @@ public readonly partial struct Point2D : IEquatable<Point2D>
     }
 
     /// <summary>The square of the distance, without the square root: the cheaper one to compare.</summary>
-    public readonly double SquareDistanceTo(in Point2D other)
+    public readonly double DistanceSquaredTo(in Point2D other)
     {
         Xy xy = other._coord;
         double x = _coord.X() - xy.X();

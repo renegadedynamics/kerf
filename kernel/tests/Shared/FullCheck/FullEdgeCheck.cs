@@ -143,7 +143,7 @@ internal class EdgeCheck : ResultCheck
                         // better transform C3d instead of transforming Surf upto C3d initial location,
                         // on transformed BSpline surface 'same parameter' may seem wrong
                         Placement L = _shape.Placement * _cref.Location();
-                        var c3d = (Curve3D)_cref.Curve3D()!.Transformed(L.Transformation);
+                        var c3d = (Curve3D)_cref.Curve3D()!.Transformed(L.Transform);
                         bool isPeriodic = c3d.IsPeriodic;
                         double period = RealLast();
                         if (isPeriodic)
@@ -177,8 +177,8 @@ internal class EdgeCheck : ResultCheck
                         else
                         {
                             var gac3d = new CurveAdaptor(c3d,
-                                                              c3d.TransformedParameter(first, L.Transformation),
-                                                              c3d.TransformedParameter(last, L.Transformation));
+                                                              c3d.TransformedParameter(first, L.Transform),
+                                                              c3d.TransformedParameter(last, L.Transform));
                             _hCurve = gac3d;
                         }
                     }
@@ -186,7 +186,7 @@ internal class EdgeCheck : ResultCheck
                     {
                         // curve on surface
                         Surface sref = _cref.Surface()!;
-                        sref = (Surface)sref.Transformed(_cref.Location().Transformation);
+                        sref = (Surface)sref.Transformed(_cref.Location().Transform);
                         Curve2D pCref = _cref.PCurve()!;
                         bool isPeriodic = pCref.IsPeriodic;
                         double period = RealLast();
@@ -276,8 +276,8 @@ internal class EdgeCheck : ResultCheck
         var te = (BrepTEdge)_shape.TShape()!;
         double tol = Tool.Tolerance(ShapeCasts.Edge(_shape));
 
-        ShapeType styp = s.Type;
-        var exp = new Explorer(s, ShapeType.Edge);
+        ShapeKind styp = s.Type;
+        var exp = new Explorer(s, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             if (exp.Current().IsSame(_shape))
@@ -294,13 +294,13 @@ internal class EdgeCheck : ResultCheck
 
         switch (styp)
         {
-            case ShapeType.Wire:
+            case ShapeKind.Wire:
             {
             }
 
                 break;
 
-            case ShapeType.Face:
+            case ShapeKind.Face:
                 if (_cref is not null)
                 {
                     bool sameParameter = te.SameParameter();
@@ -334,9 +334,9 @@ internal class EdgeCheck : ResultCheck
                     Placement floc = s.Placement;
                     Placement tFloc = tf.Location();
                     Surface? su = tf.Surface();
-                    Placement L = (floc * tFloc).Predivided(_shape.Placement);
+                    Placement L = (floc * tFloc).LeftDivided(_shape.Placement);
                     Placement le = _shape.Placement * _cref.Location();
-                    Transform3D etrsf = le.Transformation;
+                    Transform3D etrsf = le.Transform;
                     bool pcurvefound = false;
 
                     var itcr = new NCollection_List<CurveRepresentation>.Iterator(te.Curves());
@@ -401,7 +401,7 @@ internal class EdgeCheck : ResultCheck
 
                             if (_gctrl)
                             {
-                                var sb = (Surface)su!.Transformed((floc * tFloc).Transformation);
+                                var sb = (Surface)su!.Transformed((floc * tFloc).Transform);
                                 Curve2D PC = cr.PCurve()!;
                                 var gahs = new SurfaceAdaptor(sb);
                                 var ghpc = new CurveAdaptor2D(PC, f, l);
@@ -480,7 +480,7 @@ internal class EdgeCheck : ResultCheck
                             // plan en position
                             if (_gctrl)
                             {
-                                p = (PlaneSurface)p.Transformed((floc * tFloc).Transformation); // eap occ332
+                                p = (PlaneSurface)p.Transformed((floc * tFloc).Transform); // eap occ332
                                 // on projette Cref sur ce plan
                                 var gahs = new SurfaceAdaptor(p);
 
@@ -493,7 +493,7 @@ internal class EdgeCheck : ResultCheck
                                 Curve3D projOnPlane =
                                     global::Kerf.Engine.Geometry.Projection.GeomProjLib.ProjectOnPlane(new TrimmedCurve3D(c3d, first, last),
                                                                p,
-                                                               p.Position.Direction,
+                                                               p.CoordinateSystem.ZDirection,
                                                                true)!;
                                 var projCurve = new CurveAdaptor(projOnPlane);
 
@@ -518,15 +518,15 @@ internal class EdgeCheck : ResultCheck
                 }
 
                 break;
-            case ShapeType.Solid:
+            case ShapeKind.Solid:
             {
                 // on verifie que l`edge est bien connectee 2 fois (pas de bord libre)
                 int nbconnection = 0;
-                for (exp.Init(s, ShapeType.Face); exp.More(); exp.Next())
+                for (exp.Init(s, ShapeKind.Face); exp.More(); exp.Next())
                 {
                     Face fac = ShapeCasts.Face(exp.Current());
                     var exp2 = new Explorer();
-                    for (exp2.Init(fac, ShapeType.Edge); exp2.More(); exp2.Next())
+                    for (exp2.Init(fac, ShapeKind.Edge); exp2.More(); exp2.Next())
                     {
                         if (exp2.Current().IsSame(_shape))
                         {
@@ -641,7 +641,7 @@ internal class EdgeCheck : ResultCheck
             {
                 //// modified by jgv, 20.03.03 ////
                 Placement loc = _shape.Placement * cr.Location();
-                var c3d = (Curve3D)cr.Curve3D()!.Transformed(loc.Transformation);
+                var c3d = (Curve3D)cr.Curve3D()!.Transformed(loc.Transform);
                 ///////////////////////////////////
                 var gac3d = new CurveAdaptor(c3d, first, last);
                 it = iRep;
@@ -660,7 +660,7 @@ internal class EdgeCheck : ResultCheck
                     Surface sref = cr.Surface()!;
                     //// modified by jgv, 20.03.03 ////
                     Placement loc = _shape.Placement * cr.Location();
-                    sref = (Surface)sref.Transformed(loc.Transformation);
+                    sref = (Surface)sref.Transformed(loc.Transform);
                     ///////////////////////////////////
                     Curve2D pCref = cr.PCurve()!;
                     var gahSref = new SurfaceAdaptor(sref);
@@ -673,7 +673,7 @@ internal class EdgeCheck : ResultCheck
                 {
                     Surface sref = cr.Surface()!;
                     // OCCT: the second pcurve's surface is placed without the edge's location, unlike the first
-                    sref = (Surface)sref.Transformed(cr.Location().Transformation);
+                    sref = (Surface)sref.Transformed(cr.Location().Transform);
                     Curve2D pCref = cr.PCurve2()!;
                     var gahSref = new SurfaceAdaptor(sref);
                     var ghpCref = new CurveAdaptor2D(pCref, first, last);
@@ -711,7 +711,7 @@ internal class EdgeCheck : ResultCheck
                     return global::Kerf.Engine.Foundation.Precision.Infinite();
                 }
 
-                dist2 = center.SquareDistanceTo(othP);
+                dist2 = center.DistanceSquaredTo(othP);
                 if (dist2 > tolCal)
                 {
                     tolCal = dist2;
@@ -786,7 +786,7 @@ internal class EdgeCheck : ResultCheck
             var pt = (PolygonOnTriangulationRepresentation)cr;
 
             Placement ll = edge.Placement * pt.Location();
-            Transform3D trsf = ll.Transformation;
+            Transform3D trsf = ll.Transform;
 
             Triangulation triang = cr.Triangulation()!;
             PolygonOnTriangulation pOnTriag = cr.IsPolygonOnClosedTriangulation
@@ -806,7 +806,7 @@ internal class EdgeCheck : ResultCheck
                     Point3D pe = bc.Value(param);
                     Point3D pnt = triang.Node(indices[i]).Transformed(trsf);
 
-                    double sqDist = pe.SquareDistanceTo(pnt);
+                    double sqDist = pe.DistanceSquaredTo(pnt);
                     if (sqDist > tol * tol)
                     {
                         return StatusCheck.InvalidPolygonOnTriangulation;

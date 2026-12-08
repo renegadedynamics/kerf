@@ -28,12 +28,12 @@ public readonly partial struct Parabola3D : IEquatable<Parabola3D>
         _focalLength = RealLast();
     }
 
-    /// <exception cref="ArgumentException"><paramref name="focal"/> is negative.</exception>
-    public Parabola3D(in Frame3D frame, double focal)
+    /// <exception cref="ArgumentException"><paramref name="focalLength"/> is negative.</exception>
+    public Parabola3D(in Frame3D frame, double focalLength)
     {
         _pos = frame;
-        _focalLength = focal;
-        Refusal.ArgumentIf(!(focal >= 0.0), FailureKind.ConstructionError, "gp_Parab() - focal length should be >= 0");
+        _focalLength = focalLength;
+        Refusal.ArgumentIf(!(focalLength >= 0.0), FailureKind.ConstructionError, "gp_Parab() - focal length should be >= 0");
     }
 
     /// <summary>The parabola with directrix <paramref name="directrix"/> and focus <paramref name="focus"/>.</summary>
@@ -42,13 +42,13 @@ public readonly partial struct Parabola3D : IEquatable<Parabola3D>
     {
         Line3D droite = new(directrix);
         _focalLength = droite.DistanceTo(focus) / 2.0;
-        Axis3D ax = droite.Normal(focus).Position;
-        Axis3D ay = droite.Position;
+        Axis3D ax = droite.PerpendicularThrough(focus).Axis;
+        Axis3D ay = droite.Axis;
         Direction3D dd = ax.Direction;
         _pos = new Frame3D(new Point3D(focus.X - _focalLength * dd.X,
                                     focus.Y - _focalLength * dd.Y,
                                     focus.Z - _focalLength * dd.Z),
-                         ax.Direction.Crossed(ay.Direction),
+                         ax.Direction.Cross(ay.Direction),
                          ax.Direction);
     }
 
@@ -64,7 +64,7 @@ public readonly partial struct Parabola3D : IEquatable<Parabola3D>
 
     /// <summary>A copy with this focal length.</summary>
     /// <exception cref="ArgumentException"><paramref name="focal"/> is negative.</exception>
-    public readonly Parabola3D WithFocal(double focal)
+    public readonly Parabola3D WithFocalLength(double focal)
     {
         double focalLength = _focalLength;
         Refusal.ArgumentIf(!(focal >= 0.0), FailureKind.ConstructionError, "gp_Parab::SetFocal() - focal length should be >= 0");
@@ -73,15 +73,15 @@ public readonly partial struct Parabola3D : IEquatable<Parabola3D>
     }
 
     /// <summary>A copy moved so that its apex is <paramref name="point"/>; its directions stay.</summary>
-    public readonly Parabola3D WithLocation(in Point3D point)
+    public readonly Parabola3D WithOrigin(in Point3D point)
     {
         Frame3D pos = _pos;
-        pos = pos.WithLocation(point);
+        pos = pos.WithOrigin(point);
         return new Parabola3D(pos, _focalLength);
     }
 
     /// <summary>A copy positioned by <paramref name="frame"/>, keeping its size.</summary>
-    public readonly Parabola3D WithPosition(in Frame3D frame)
+    public readonly Parabola3D WithFrame(in Frame3D frame)
     {
         Frame3D pos = _pos;
         pos = frame;
@@ -98,7 +98,7 @@ public readonly partial struct Parabola3D : IEquatable<Parabola3D>
     {
         get
         {
-            Point3D pp = _pos.Location;
+            Point3D pp = _pos.Origin;
             Direction3D dd = _pos.XDirection;
             Point3D p = new(pp.X - _focalLength * dd.X,
                             pp.Y - _focalLength * dd.Y,
@@ -108,14 +108,14 @@ public readonly partial struct Parabola3D : IEquatable<Parabola3D>
     }
 
     /// <summary>The distance between the apex and the focus.</summary>
-    public readonly double Focal => _focalLength;
+    public readonly double FocalLength => _focalLength;
 
     /// <summary>The focus, at the focal length from the apex along the X axis.</summary>
     public readonly Point3D Focus
     {
         get
         {
-            Point3D pp = _pos.Location;
+            Point3D pp = _pos.Origin;
             Direction3D dd = _pos.XDirection;
             return new Point3D(pp.X + _focalLength * dd.X,
                               pp.Y + _focalLength * dd.Y,
@@ -124,19 +124,19 @@ public readonly partial struct Parabola3D : IEquatable<Parabola3D>
     }
 
     /// <summary>The apex.</summary>
-    public readonly Point3D Location => _pos.Location;
+    public readonly Point3D Origin => _pos.Origin;
 
     /// <summary>The distance between the focus and the directrix: twice the focal length.</summary>
-    public readonly double Parameter => 2.0 * _focalLength;
+    public readonly double SemiLatusRectum => 2.0 * _focalLength;
 
     /// <summary>The frame the curve lies in: its main direction is the plane's normal, and its X direction is parameter 0's.</summary>
-    public readonly Frame3D Position => _pos;
+    public readonly Frame3D Frame => _pos;
 
     /// <summary>The axis of symmetry.</summary>
-    public readonly Axis3D XAxis => new(_pos.Location, _pos.XDirection);
+    public readonly Axis3D XAxis => new(_pos.Origin, _pos.XDirection);
 
     /// <summary>The axis through the apex parallel to the directrix.</summary>
-    public readonly Axis3D YAxis => new(_pos.Location, _pos.YDirection);
+    public readonly Axis3D YAxis => new(_pos.Origin, _pos.YDirection);
 
     /// <summary>The central symmetry through <paramref name="point"/>.</summary>
     public readonly Parabola3D Mirrored(in Point3D point)

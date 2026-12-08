@@ -5,7 +5,7 @@ using Kerf.Topology;
 
 namespace Kerf.Sketching;
 
-public static partial class SketchCodes
+public static partial class SketchingDiagnostics
 {
     /// <summary>
     /// Reference geometry whose projection degenerated (a warning, said by every solve of the sketch):
@@ -19,15 +19,15 @@ public sealed partial class ConstrainedSketch
 {
     /// <summary>
     /// An empty sketch in the plane of a planar face, <c>new Plane(face, xDir)</c>: its origin at the face's centre of mass,
-    /// its normal the face's (outwards from a solid), its x axis the face's surface's own (or <paramref name="xDir"/>).
+    /// its normal the face's (outwards from a solid), its x axis the face's surface's own (or <paramref name="xDirection"/>).
     /// Project the face's edges, or any others, with <see cref="Project(string, Edge)"/> or <see cref="ProjectEdges"/>.
     /// </summary>
     /// <exception cref="ArgumentException">The face isn't planar.</exception>
-    public static ConstrainedSketch OnFace(Face face, Vector3D? xDir = null)
+    public static ConstrainedSketch OnFace(Face face, Vector3D? xDirection = null)
     {
         if (face.IsEmpty)
             throw new ArgumentException("The face is empty.", nameof(face));
-        return new ConstrainedSketch(new Plane(face, xDir));
+        return new ConstrainedSketch(new Plane(face, xDirection));
     }
 
     /// <summary>
@@ -59,7 +59,7 @@ public sealed partial class ConstrainedSketch
     /// (counter-clockwise, as every arc); a circular edge at an angle to the plane an ellipse or an elliptical arc, its major
     /// axis the circle's diameter along the line the two planes share, its minor radius r·|cos θ|; an elliptical edge the
     /// ellipse or elliptical arc it projects to. What degenerates is kept and said, by a
-    /// <see cref="SketchCodes.ProjectionDegenerate"/> warning from each solve: a straight edge seen end-on becomes a point,
+    /// <see cref="SketchingDiagnostics.ProjectionDegenerate"/> warning from each solve: a straight edge seen end-on becomes a point,
     /// a circular or elliptical one seen edge-on the line it covers.
     /// </summary>
     /// <remarks>
@@ -131,8 +131,8 @@ public sealed partial class ConstrainedSketch
         public static Point2D Local(Plane plane, Point3D p)
         {
             double dx = p.X - plane.Origin.X, dy = p.Y - plane.Origin.Y, dz = p.Z - plane.Origin.Z;
-            var x = plane.XDir;
-            var y = plane.YDir;
+            var x = plane.XDirection;
+            var y = plane.YDirection;
             return new Point2D(dx * x.X + dy * x.Y + dz * x.Z, dx * y.X + dy * y.Y + dz * y.Z);
         }
 
@@ -143,8 +143,8 @@ public sealed partial class ConstrainedSketch
             if (curve.TryGetLine(out _))
             {
                 bool forward = edge.IsForward;
-                var start = Local(plane, curve.Evaluate(forward ? range.Min : range.Max));
-                var end = Local(plane, curve.Evaluate(forward ? range.Max : range.Min));
+                var start = Local(plane, curve.Evaluate(forward ? range.Minimum : range.Maximum));
+                var end = Local(plane, curve.Evaluate(forward ? range.Maximum : range.Minimum));
                 if (SketchEntity.Distance(start, end) <= Tolerance)
                     return (new SketchPoint(id, start), $"'{id}', a straight edge seen end-on, is a point");
                 return (new SketchLine(id, start, end), null);
@@ -167,16 +167,16 @@ public sealed partial class ConstrainedSketch
 
         private static (SketchEntity, string?) Circle(Plane plane, string id, Edge edge, EdgeCurve curve, Circle3D circle)
         {
-            var z = plane.ZDir;
+            var z = plane.ZDirection;
             var n = circle.Axis.Direction;
             double r = circle.Radius;
             double cos = n.X * z.X + n.Y * z.Y + n.Z * z.Z;
             double absCos = Math.Abs(cos);
-            var center = circle.Location;
+            var center = circle.Origin;
             bool whole = edge.IsClosed;
             var range = curve.Range;
-            var first = curve.Evaluate(range.Min);
-            var last = curve.Evaluate(range.Max);
+            var first = curve.Evaluate(range.Minimum);
+            var last = curve.Evaluate(range.Maximum);
 
             if (r * (1 - absCos) <= Tolerance)
             {
@@ -207,18 +207,18 @@ public sealed partial class ConstrainedSketch
         // covers (decision 2627)
         private static (SketchEntity, string?) Ellipse(Plane plane, string id, Edge edge, EdgeCurve curve, Ellipse3D ellipse)
         {
-            var z = plane.ZDir;
+            var z = plane.ZDirection;
             var n = ellipse.Axis.Direction;
-            var xd = ellipse.Position.XDirection;
-            var yd = ellipse.Position.YDirection;
+            var xd = ellipse.Frame.XDirection;
+            var yd = ellipse.Frame.YDirection;
             double big = ellipse.MajorRadius, small = ellipse.MinorRadius;
             double cos = n.X * z.X + n.Y * z.Y + n.Z * z.Z;
             double absCos = Math.Abs(cos);
-            var center = ellipse.Location;
+            var center = ellipse.Origin;
             bool whole = edge.IsClosed;
             var range = curve.Range;
-            var first = curve.Evaluate(range.Min);
-            var last = curve.Evaluate(range.Max);
+            var first = curve.Evaluate(range.Minimum);
+            var last = curve.Evaluate(range.Maximum);
             var c = Local(plane, center);
 
             if (big * (1 - absCos) <= Tolerance)
@@ -230,8 +230,8 @@ public sealed partial class ConstrainedSketch
 
             // Its conjugate semi-diameters projected, p = A·x and q = B·y in the plane's coordinates: the projection is the
             // ellipse c + cos t·p + sin t·q, whose semi-axes are the square roots of the eigenvalues of S = p·pᵀ + q·qᵀ
-            var x = plane.XDir;
-            var y = plane.YDir;
+            var x = plane.XDirection;
+            var y = plane.YDirection;
             double px = big * (xd.X * x.X + xd.Y * x.Y + xd.Z * x.Z), py = big * (xd.X * y.X + xd.Y * y.Y + xd.Z * y.Z);
             double qx = small * (yd.X * x.X + yd.Y * x.Y + yd.Z * x.Z), qy = small * (yd.X * y.X + yd.Y * y.Y + yd.Z * y.Z);
             double s11 = px * px + qx * qx, s12 = px * py + qx * qy, s22 = py * py + qy * qy;

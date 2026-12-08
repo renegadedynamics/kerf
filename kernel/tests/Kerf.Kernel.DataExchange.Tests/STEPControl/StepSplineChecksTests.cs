@@ -357,7 +357,7 @@ public class StepSplineChecksTests
             // The damaged curve is the set's only element: nothing is left, so the read fails, with the warning (decision
             // 3001)
             Assert.False(read.IsSuccess);
-            Assert.Equal(Kerf.Exchange.Step.NothingDone, read.Error!.Code);
+            Assert.Equal(ExchangeDiagnostics.NothingDone, read.Error!.Code);
         }
         else
         {
@@ -404,7 +404,7 @@ public class StepSplineChecksTests
             Assert.Contains("DESCRIPTIVE_REPRESENTATION_ITEM('data format','STEP AP214')", text, StringComparison.Ordinal);
             File.WriteAllText(main, change(text));
             files?.Invoke(folder);
-            return Step.Read(main, new StepReadOptions { ExternalReferences = true });
+            return Step.Read(main, new StepReadOptions { ReadExternalReferences = true });
         }
         finally
         {

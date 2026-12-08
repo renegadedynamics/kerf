@@ -20,7 +20,7 @@ public class InvalidResultTests
     private static Shape Box20() => Solid.Box(20, 20, 20).Value.Shape;
 
     // Radius 11 on a 20 mm box: the engine's done, with an invalid shape (decision 1740)
-    private static Result<Built<Shape>> OverFilleted(FilletOptions? options = null)
+    private static Result<ShapeWithHistory<Shape>> OverFilleted(FilletOptions? options = null)
     {
         Shape box = Box20();
         return box.Fillet(box.AllEdges(), 11, options);
@@ -45,7 +45,7 @@ public class InvalidResultTests
         Assert.False(shape(invalid).Validate().IsValid);
     }
 
-    private static void Carries(Result<Built<Shape>> result, string says) => Carries(result, static b => b.Shape, says);
+    private static void Carries(Result<ShapeWithHistory<Shape>> result, string says) => Carries(result, static b => b.Shape, says);
 
     [Fact]
     public void A_fillet_says_what_is_wrong_and_names_the_shapes()
@@ -57,10 +57,10 @@ public class InvalidResultTests
         Wire section = Wire.Polygon([new Point3D(0, 0, 0), new Point3D(0, -10, 0), new Point3D(25, -10, 0), new Point3D(25, -fall, 0), new Point3D(5, 0, 0)], closed: true).Value;
         Shape prism = Face.FromWire(section).Value.Extrude(new Vector3D(0, 0, 30)).Value.Shape;
         Edge side = prism.AllEdges().First(e => e.AllVertices().All(v => Math.Abs(v.Point.X) < 1e-9 && Math.Abs(v.Point.Y) < 1e-9));
-        Result<Built<Shape>> result = prism.Fillet([side], 5 - 1e-8, new FilletOptions { Shape = FilletShape.Polynomial });
+        Result<ShapeWithHistory<Shape>> result = prism.Fillet([side], 5 - 1e-8, new FilletOptions { SurfaceForm = FilletSurfaceForm.Polynomial });
         Carries(result, "The fillet's result isn't valid: ");
         Assert.NotEmpty(result.Error!.Shapes);
-        Assert.True(result.TryGetInvalid(out Built<Shape>? invalid));
+        Assert.True(result.TryGetInvalid(out ShapeWithHistory<Shape>? invalid));
         Assert.NotNull(invalid.History);
     }
 
@@ -83,7 +83,7 @@ public class InvalidResultTests
         Edge[] edges = [.. plate.AllEdges().Where(IsArcOrStraightOnTop)];
         Assert.Equal(2, edges.Length);
 
-        Result<Built<Shape>> result = plate.Fillet(edges, 2);
+        Result<ShapeWithHistory<Shape>> result = plate.Fillet(edges, 2);
 
         if (result.IsSuccess)
         {
@@ -109,7 +109,7 @@ public class InvalidResultTests
     public void A_good_fillet_is_a_success_with_nothing_carried()
     {
         Shape box = Box20();
-        Result<Built<Shape>> result = box.Fillet(box.AllEdges(), 2);
+        Result<ShapeWithHistory<Shape>> result = box.Fillet(box.AllEdges(), 2);
         Assert.True(result.IsSuccess);
         Assert.False(result.TryGetInvalid(out _));
     }
@@ -122,7 +122,7 @@ public class InvalidResultTests
     public void A_failure_of_the_algorithm_carries_nothing()
     {
         Shape box = Box20();
-        Result<Built<Shape>> result = box.Chamfer(box.AllEdges(), 11);
+        Result<ShapeWithHistory<Shape>> result = box.Chamfer(box.AllEdges(), 11);
         Assert.True(result.IsFailure);
         Assert.NotEqual(DiagnosticCode.InvalidResult, result.Error!.Code);
         Assert.False(result.TryGetInvalid(out _));
@@ -141,15 +141,15 @@ public class InvalidResultTests
     {
         // Through the middle of the box
         Shape cylinder = Solid.Cylinder(5, 40).Value.Shape.Transformed(Transform3D.Translation(new Vector3D(10, 10, -10))).Value.Shape;
-        Result<Built<Shape>> checkedCut = Invalid().Cut(cylinder), uncheckedCut = Invalid().Cut(cylinder, new BooleanOptions { CheckResult = false });
+        Result<ShapeWithHistory<Shape>> checkedCut = Invalid().Cut(cylinder), uncheckedCut = Invalid().Cut(cylinder, new BooleanOptions { CheckResult = false });
         Assert.True(checkedCut.IsFailure);
         Assert.False(checkedCut.TryGetValue(out _));
-        if (checkedCut.Error!.Code == MeasureOperations.ClassificationUnknown)
+        if (checkedCut.Error!.Code == MeasurementDiagnostics.ClassificationUnknown)
         {
-            foreach (Result<Built<Shape>> result in new[] { checkedCut, uncheckedCut })
+            foreach (Result<ShapeWithHistory<Shape>> result in new[] { checkedCut, uncheckedCut })
             {
                 Assert.True(result.IsFailure);
-                Assert.Equal(MeasureOperations.ClassificationUnknown, result.Error!.Code);
+                Assert.Equal(MeasurementDiagnostics.ClassificationUnknown, result.Error!.Code);
                 Assert.Contains("couldn't be decided", result.Error.Message, StringComparison.Ordinal);
                 Assert.False(result.TryGetValue(out _));
                 // The invalid object is named after it, validated only now that the Boolean has failed so
@@ -160,7 +160,7 @@ public class InvalidResultTests
         {
             // The point decided: the Boolean's result is checked, found invalid and carried; unchecked, it is what was asked for
             Carries(checkedCut, "The Boolean's result isn't valid: ");
-            Assert.True(uncheckedCut.IsSuccess || uncheckedCut.Error!.Code == MeasureOperations.ClassificationUnknown);
+            Assert.True(uncheckedCut.IsSuccess || uncheckedCut.Error!.Code == MeasurementDiagnostics.ClassificationUnknown);
         }
 
         Assert.True(Box20().Cut(cylinder).IsSuccess);
@@ -169,8 +169,8 @@ public class InvalidResultTests
     [Fact]
     public void Unifying_an_invalid_shape_fails()
     {
-        Carries(Invalid().Unify(), "The unified shape isn't valid: ");
-        Assert.True(Invalid().Unify(new UnifyOptions { CheckResult = false }).IsSuccess);
+        Carries(Invalid().Simplify(), "The unified shape isn't valid: ");
+        Assert.True(Invalid().Simplify(new SimplifyOptions { CheckResult = false }).IsSuccess);
     }
 
     [Fact]
@@ -205,8 +205,8 @@ public class InvalidResultTests
         Wire top = Wire.Polygon([new Point3D(0, 0, 10), new Point3D(0, 10, 10), new Point3D(10, 10, 10), new Point3D(10, 0, 10)], closed: true).Value;
         var options = new LoftOptions { MakeSolid = true, Ruled = true };
         // Found crossing itself before its validity is checked (decision 2866), and carried as the invalid one was
-        Result<Built<Shape>> loft = Sweeps.Loft([Bowtie(), top], options);
-        Assert.Equal(Sweeps.LoftFolds, loft.Error!.Code);
+        Result<ShapeWithHistory<Shape>> loft = Sweeps.Loft([Bowtie(), top], options);
+        Assert.Equal(ConstructionDiagnostics.LoftFolds, loft.Error!.Code);
         Assert.True(loft.TryGetInvalid(out _));
         Assert.True(Sweeps.Loft([Bowtie(), top], options with { CheckResult = false }).IsSuccess);
     }
@@ -217,8 +217,8 @@ public class InvalidResultTests
         Face square = Face.FromPlane(new Plane3D(Point3D.Origin, new Direction3D(0, 0, 1)), Wire.Polygon([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0)], closed: true).Value).Value;
         // Chamfers of 6 at both ends of each side 10 long overlap: refused before they're built, checked or not, as their
         // result can't be right (decision 2867), where it was built and found invalid
-        Assert.Equal(FilletOperations.TooLarge, square.Chamfer2D(square.AllVertices(), 6).Error!.Code);
-        Assert.Equal(FilletOperations.TooLarge, square.Chamfer2D(square.AllVertices(), 6, checkResult: false).Error!.Code);
+        Assert.Equal(FilletDiagnostics.TooLarge, square.Chamfer2D(square.AllVertices(), 6).Error!.Code);
+        Assert.Equal(FilletDiagnostics.TooLarge, square.Chamfer2D(square.AllVertices(), 6, checkResult: false).Error!.Code);
         Assert.True(square.Chamfer2D(square.AllVertices(), 2).IsSuccess);
     }
 
@@ -227,12 +227,12 @@ public class InvalidResultTests
     {
         // OCCT #1567 (decision 1818): a sphere of the minor radius, centred on the centre circle where a torus sector ends,
         // touches it along that end's circle. Native reports success with an empty fuse, and a cut that removes nothing.
-        Solid torus = Solid.Torus(5, 1, new TorusOptions { Angle = Math.PI / 2 }).Value.Shape;
+        Solid torus = Solid.Torus(5, 1, new TorusOptions { MajorAngle = Math.PI / 2 }).Value.Shape;
         Solid sphere = Solid.Sphere(1, new Frame3D(new Point3D(5, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0))).Value.Shape;
         double sector = Math.PI * 5 * (Math.PI / 2), half = 2.0 / 3.0 * Math.PI;
         Assert.Equal(sector + half, torus.Fuse(sphere).Value.Shape.IntegrateVolume(), 1e-6);
         Assert.Equal(sector - half, torus.Cut(sphere).Value.Shape.IntegrateVolume(), 1e-6);
-        Assert.Equal(half, torus.Common(sphere).Value.Shape.IntegrateVolume(), 1e-6);
+        Assert.Equal(half, torus.Intersect(sphere).Value.Shape.IntegrateVolume(), 1e-6);
     }
 
     [Theory]
@@ -242,9 +242,9 @@ public class InvalidResultTests
     public void A_fuse_is_never_empty_and_a_success(double theRadius)
     {
         // Just off that tangency the intersection is still walked, and a fuse holds all of what it was given
-        Solid torus = Solid.Torus(5, 1, new TorusOptions { Angle = Math.PI / 2 }).Value.Shape;
+        Solid torus = Solid.Torus(5, 1, new TorusOptions { MajorAngle = Math.PI / 2 }).Value.Shape;
         Solid sphere = Solid.Sphere(theRadius, new Frame3D(new Point3D(5, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0))).Value.Shape;
-        Result<Built<Shape>> result = torus.Fuse(sphere, new BooleanOptions { CheckResult = false });
+        Result<ShapeWithHistory<Shape>> result = torus.Fuse(sphere, new BooleanOptions { CheckResult = false });
         if (result.IsSuccess)
         {
             Assert.NotEmpty(result.Value.Shape.Children);
@@ -260,7 +260,7 @@ public class InvalidResultTests
     {
         // Decision 1817: native's are invalid, as its edges keep their tolerance when their faces move
         Solid cylinder = Fixtures.Cylinder();
-        Result<Built<Shape>> result = cylinder.ApproximateBSplines();
+        Result<ShapeWithHistory<Shape>> result = cylinder.ApproximateBSplines();
         Assert.True(result.IsSuccess);
         Assert.Equal(cylinder.IntegrateVolume(), result.Value.Shape.IntegrateVolume(), 1e-3 * cylinder.IntegrateVolume());
         Assert.All(result.Value.Shape.AllEdges(), e => Assert.True(e.Tolerance < 0.02));
@@ -274,12 +274,12 @@ public class InvalidResultTests
         Carries(Solid.Cylinder(1, 1, 1e-9), static b => b.Shape, "The cylinder");
         Carries(Solid.Sphere(1e-8), static b => b.Shape, "The sphere");
         Carries(Solid.Torus(1, 1e-8), static b => b.Shape, "The torus");
-        Carries(Solid.Wedge(1, 1, 1, new WedgeOptions { TopMin = (0.5, 0.5), TopMax = (0.5 + 1e-9, 0.5 + 1e-9) }), static b => b.Shape, "The wedge");
+        Carries(Solid.Wedge(1, 1, 1, new WedgeOptions { TopMinimum = (0.5, 0.5), TopMaximum = (0.5 + 1e-9, 0.5 + 1e-9) }), static b => b.Shape, "The wedge");
         Carries(Face.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.World))), (new Interval(0, 1e-9), new Interval(0, 1))),
                 static f => f, "The face");
         // Small and valid: built as before
         Assert.True(Solid.Cylinder(2e-7, 1).Value.Shape.Validate().IsValid);
         Assert.True(Solid.Sphere(2e-7).IsSuccess);
-        Assert.True(Solid.Wedge(1, 1, 1, new WedgeOptions { TopLength = 0 }).IsSuccess);
+        Assert.True(Solid.Wedge(1, 1, 1, new WedgeOptions { TopLengthX = 0 }).IsSuccess);
     }
 }

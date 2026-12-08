@@ -22,10 +22,10 @@ public static class ShapeSelection
         // ---- Filtering ----
 
         /// <summary>The shapes of a geometry type: <c>faces.Where(GeomType.Plane)</c>.</summary>
-        public ShapeList<T> Where(GeomType geomType) => Keep(shapes, s => s.AsShape().GeomType == geomType);
+        public ShapeList<T> Where(GeometryKind geometryKind) => Keep(shapes, s => s.AsShape().GeomType == geometryKind);
 
         /// <summary>The shapes not of a geometry type.</summary>
-        public ShapeList<T> WhereNot(GeomType geomType) => Keep(shapes, s => s.AsShape().GeomType != geomType);
+        public ShapeList<T> WhereNot(GeometryKind geometryKind) => Keep(shapes, s => s.AsShape().GeomType != geometryKind);
 
         /// <summary>The shapes of a convexity relative to the shape the list was selected from (its <see cref="ShapeList{T}.Origin"/>).</summary>
         /// <exception cref="InvalidOperationException">The list wasn't selected from a shape.</exception>
@@ -55,14 +55,14 @@ public static class ShapeSelection
         /// <summary>The faces, wires and edges parallel to <paramref name="plane"/> within <paramref name="tolerance"/>.</summary>
         public ShapeList<T> ParallelTo(Plane plane, double tolerance = 1e-5)
         {
-            var planeAxis = new Axis(plane.Origin, plane.ZDir);
+            var planeAxis = new Axis(plane.Origin, plane.ZDirection);
             return Keep(shapes, s => IsParallelTo(s.AsShape(), plane, planeAxis, tolerance));
         }
 
         /// <summary>The shapes that <c>ParallelTo(plane)</c> leaves out.</summary>
         public ShapeList<T> NotParallelTo(Plane plane, double tolerance = 1e-5)
         {
-            var planeAxis = new Axis(plane.Origin, plane.ZDir);
+            var planeAxis = new Axis(plane.Origin, plane.ZDirection);
             return Keep(shapes, s => !IsParallelTo(s.AsShape(), plane, planeAxis, tolerance));
         }
 
@@ -75,7 +75,7 @@ public static class ShapeSelection
             var plane = new Plane(axis);
             return Keep(shapes, o =>
             {
-                var z = plane.ToLocalCoords(o.AsShape()).Center().Z;
+                var z = plane.ToLocalCoordinates(o.AsShape()).Center().Z;
                 return (includeMinimum ? minimum <= z : minimum < z) && (includeMaximum ? z <= maximum : z < maximum);
             }).OrderBy(axis);
         }
@@ -211,8 +211,8 @@ public static class ShapeSelection
 
     private static Func<T, double> AlongAxis<T>(Axis axis) where T : IShape
     {
-        var axisAsLocation = axis.Location.Inverse();
-        return o => (axisAsLocation * new Location(o.Center())).Position.Z;
+        var axisAsLocation = axis.Location.Inverted();
+        return o => (axisAsLocation * new Location(o.Center())).Origin.Z;
     }
 
     private static Func<T, double> AlongPath<T>(IShape1D path, string verb) where T : IShape
@@ -221,7 +221,7 @@ public static class ShapeSelection
             throw new ArgumentNullException(nameof(path));
         if (path.IsEmpty)
             throw new ArgumentException($"Can't {verb} along an empty path.", nameof(path));
-        return o => path.ParamAtPoint(path.ClosestPoints(o.Center()).OnThis);
+        return o => path.ParameterAtPoint(path.ClosestPoints(o.Center()).OnThis);
     }
 
     // A radius only some shapes have; any other measure of a shape that lacks it throws, as build123d's does
@@ -253,11 +253,11 @@ public static class ShapeSelection
             var (u0, _, v0, _) = face.UVBounds();
             shapeAxis = new Axis(shape.Center(), face.NormalAtParameters(u0, v0));
         }
-        else if (shape.IsEdge() && shape.TryAs(out Edge edge) && shape.GeomType == GeomType.Line)
+        else if (shape.IsEdge() && shape.TryAs(out Edge edge) && shape.GeomType == GeometryKind.Line)
         {
             var curve = edge.AsCurve();
-            var d = curve.Derivatives(curve.Range.Min, 1);
-            var dir = new Direction3D(d.D1);
+            var d = curve.Derivatives(curve.Range.Minimum, 1);
+            var dir = new Direction3D(d.FirstDerivative);
             shapeAxis = new Axis(d.Point, dir);
         }
         else
@@ -267,23 +267,23 @@ public static class ShapeSelection
 
     private static bool IsParallelTo(Shape shape, Plane plane, Axis planeAxis, double tolerance)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
             return false;
         switch (shape.Type)
         {
-            case ShapeType.Face when ((Face)shape).IsPlanarSurface():
+            case ShapeKind.Face when ((Face)shape).IsPlanarSurface():
             {
                 var face = (Face)shape;
                 var (u0, _, v0, _) = face.UVBounds();
                 return planeAxis.IsParallel(new Axis(shape.Center(), face.NormalAtParameters(u0, v0)), tolerance);
             }
-            case ShapeType.Wire:
+            case ShapeKind.Wire:
                 return shape.Edges().All(e => IsParallelTo(e, plane, planeAxis, tolerance));
-            case ShapeType.Edge:
+            case ShapeKind.Edge:
             {
                 var edge = (Edge)shape;
-                var local = edge.Location.Inverse() * plane;
-                var normal = new Direction3D(local.ZDir.X, local.ZDir.Y, local.ZDir.Z);
+                var local = edge.Location.Inverted() * plane;
+                var normal = new Direction3D(local.ZDirection.X, local.ZDirection.Y, local.ZDirection.Z);
                 return Extras.EdgeCurve3DIsPlanar(edge, normal, tolerance) ?? false;
             }
             default:

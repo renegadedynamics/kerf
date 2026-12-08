@@ -41,8 +41,8 @@ internal static class ComputeDataChAsymPlnCon
                                               double first, Orientation ofpl, bool plandab, bool disOnP)
     {
         // Compute the chamfer surface(cone)
-        CoordinateSystem posPl = pln.Position;
-        Direction3D dpl = posPl.XDirection.Crossed(posPl.YDirection);
+        CoordinateSystem posPl = pln.CoordinateSystem;
+        Direction3D dpl = posPl.XDirection.Cross(posPl.YDirection);
         Direction3D norf = dpl;
         if (ofpl == Reversed)
         {
@@ -53,7 +53,7 @@ internal static class ComputeDataChAsymPlnCon
             dpl = dpl.Reversed();
         }
         // compute the origin of the conical chamfer PtPl
-        Point3D or = con.Location;
+        Point3D or = con.Origin;
         double u, v;
         global::Kerf.Engine.Geometry.ElSLib.PlaneParameters(posPl, or, out u, out v);
         Point2D pt2dPln = new(u, v);
@@ -65,7 +65,7 @@ internal static class ComputeDataChAsymPlnCon
         Vector3D deru, derv;
         global::Kerf.Engine.Geometry.ElSLib.Parameters(con, ptSp, out u, out v);
         global::Kerf.Engine.Geometry.ElSLib.D1(u, v, con, out Point3D ptCon, out deru, out derv);
-        Direction3D dcon = new(deru.Crossed(derv));
+        Direction3D dcon = new(deru.Cross(derv));
         if (or2 == Reversed)
         {
             dcon = dcon.Reversed();
@@ -204,7 +204,7 @@ internal static class ComputeDataChAsymPlnCon
             if (!plandab)
             {
                 gcyl.VReverse(); // be careful : the SemiAngle was changed
-                chamfAx3 = gcyl.Position;
+                chamfAx3 = gcyl.CoordinateSystem;
             }
             // changes due to the fact we have reversed the V direction of
             // parametrization
@@ -214,7 +214,7 @@ internal static class ComputeDataChAsymPlnCon
                 gcyl.SetPosition(chamfAx3);
             }
             data.ChangeSurf(ChFiKPart_IndexSurfaceInDS(gcyl, dStr));
-            bool torevcha = !chamfAx3.IsDirect;
+            bool torevcha = !chamfAx3.IsRightHanded;
             Direction3D cylaxe = (chamfAx3.Axis).Direction;
             torevcha = ((torevcha && !plandab) || (!torevcha && plandab));
             if (torevcha)
@@ -239,7 +239,7 @@ internal static class ComputeDataChAsymPlnCon
             CircleCurve3D gCirPln;
             CircleCurve2D gCir2dPln;
             Frame3D cirAx2 = chamfAx3.Frame;
-            cirAx2 = cirAx2.WithLocation(ptPl);
+            cirAx2 = cirAx2.WithOrigin(ptPl);
             pt = pt.WithCoord(ptPl.X + chamfRad * dx.X, ptPl.Y + chamfRad * dx.Y, ptPl.Z + chamfRad * dx.Z);
             Circle3D cirPln = new(cirAx2, chamfRad);
             gCirPln = new CircleCurve3D(cirPln);
@@ -257,7 +257,7 @@ internal static class ComputeDataChAsymPlnCon
             LineCurve2D gLin2dCh1 = new(lin2dch);
             // orientation
             Orientation trans;
-            Direction3D norpl = posPl.XDirection.Crossed(posPl.YDirection);
+            Direction3D norpl = posPl.XDirection.Cross(posPl.YDirection);
             toreverse = (norpl.Dot(cylaxe) < 0.0);
             toreverse = (toreverse && plandab) || (!toreverse && !plandab);
             if ((toreverse && dedans) || (!toreverse && !dedans))
@@ -289,7 +289,7 @@ internal static class ComputeDataChAsymPlnCon
             {
                 rad = chamfRad - dis;
             }
-            cirAx2 = cirAx2.WithLocation(or);
+            cirAx2 = cirAx2.WithOrigin(or);
             Circle3D cirCon = new(cirAx2, rad);
             CircleCurve3D gCirCon = new(cirCon);
             // pcurve on chamfer
@@ -303,7 +303,7 @@ internal static class ComputeDataChAsymPlnCon
             }
             p2dch = p2dch.WithCoord(0.0, v);
             global::Kerf.Engine.Geometry.ElSLib.CylinderD1(0.0, v, chamfAx3, chamfRad, out pt, out deru, out derv);
-            lin2dch = lin2dch.WithLocation(p2dch);
+            lin2dch = lin2dch.WithOrigin(p2dch);
             LineCurve2D gLin2dCh2 = new(lin2dch);
             // pcurve on cone
             pt = pt.WithCoord(or.X + rad * dx.X, or.Y + rad * dx.Y, or.Z + rad * dx.Z);
@@ -339,7 +339,7 @@ internal static class ComputeDataChAsymPlnCon
             Line2D lin2dCon = new(p2dCon, d2dCon);
             LineCurve2D gLin2dCon = new(lin2dCon);
             // orientation
-            Direction3D norcon = new(deru.Crossed(derv));
+            Direction3D norcon = new(deru.Cross(derv));
             Direction3D dirCon = (con.Axis).Direction;
             if (angCon > global::Kerf.Engine.Foundation.Precision.Confusion())
             {
@@ -373,7 +373,7 @@ internal static class ComputeDataChAsymPlnCon
             if (!plandab)
             {
                 gcon.VReverse(); // be careful : the SemiAngle was changed
-                chamfAx3 = gcon.Position;
+                chamfAx3 = gcon.CoordinateSystem;
                 semiAngl = gcon.SemiAngle;
             }
             // changes due to the fact we have reversed the V direction of
@@ -397,7 +397,7 @@ internal static class ComputeDataChAsymPlnCon
                 v = -Math.Sqrt(dis * dis + move * move);
             }
             global::Kerf.Engine.Geometry.ElSLib.ConeD1(u, v, chamfAx3, chamfRad, semiAngl, out Point3D p, out deru, out derv);
-            Direction3D norchamf = new(deru.Crossed(derv));
+            Direction3D norchamf = new(deru.Cross(derv));
             bool toreverse = (norf.Dot(norchamf) < 0.0);
             if (isConPar)
             {
@@ -420,7 +420,7 @@ internal static class ComputeDataChAsymPlnCon
             CircleCurve3D? gCirPln = null;
             CircleCurve2D? gCir2dPln = null;
             Frame3D cirAx2 = chamfAx3.Frame;
-            cirAx2 = cirAx2.WithLocation(ptPl);
+            cirAx2 = cirAx2.WithOrigin(ptPl);
             if (!pointu)
             {
                 pt = pt.WithCoord(ptPl.X + chamfRad * dx.X, ptPl.Y + chamfRad * dx.Y,
@@ -443,10 +443,10 @@ internal static class ComputeDataChAsymPlnCon
             LineCurve2D gLin2dCh1 = new(lin2dch);
             // orientation
             Orientation trans;
-            Direction3D norpl = posPl.XDirection.Crossed(posPl.YDirection);
+            Direction3D norpl = posPl.XDirection.Cross(posPl.YDirection);
             if (!pointu)
             {
-                norchamf = norchamf.WithXYZ(deru.Crossed(derv).XYZ());
+                norchamf = norchamf.WithXYZ(deru.Cross(derv).XYZ());
             }
             toreverse = (norchamf.Dot(norpl) <= 0.0);
             if (isConPar)
@@ -482,7 +482,7 @@ internal static class ComputeDataChAsymPlnCon
             {
                 rad = chamfRad - dis;
             }
-            cirAx2 = cirAx2.WithLocation(or);
+            cirAx2 = cirAx2.WithOrigin(or);
             Circle3D cirCon = new(cirAx2, rad);
             CircleCurve3D gCirCon = new(cirCon);
             // pcurve on chamfer
@@ -496,10 +496,10 @@ internal static class ComputeDataChAsymPlnCon
             }
             p2dch = p2dch.WithCoord(0.0, v);
             global::Kerf.Engine.Geometry.ElSLib.ConeD1(0.0, v, chamfAx3, chamfRad, semiAngl, out pt, out deru, out derv);
-            lin2dch = lin2dch.WithLocation(p2dch);
+            lin2dch = lin2dch.WithOrigin(p2dch);
             LineCurve2D gLin2dCh2 = new(lin2dch);
             // pcurve on cone
-            norchamf = norchamf.WithXYZ(deru.Crossed(derv).XYZ());
+            norchamf = norchamf.WithXYZ(deru.Cross(derv).XYZ());
             pt = pt.WithCoord(or.X + rad * dx.X, or.Y + rad * dx.Y, or.Z + rad * dx.Z);
             global::Kerf.Engine.Geometry.ElSLib.Parameters(con, pt, out u, out v);
             double tol = global::Kerf.Engine.Foundation.Precision.PConfusion();
@@ -533,7 +533,7 @@ internal static class ComputeDataChAsymPlnCon
             Line2D lin2dCon = new(p2dCon, d2dCon);
             LineCurve2D gLin2dCon = new(lin2dCon);
             // orientation
-            Direction3D norcon = new(deru.Crossed(derv));
+            Direction3D norcon = new(deru.Cross(derv));
             Direction3D dirCon = (con.Axis).Direction;
             Direction3D dirChamf = (gcon.Axis).Direction;
             if (angCon > global::Kerf.Engine.Foundation.Precision.Confusion())

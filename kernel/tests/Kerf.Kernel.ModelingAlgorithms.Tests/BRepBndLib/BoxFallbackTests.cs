@@ -28,17 +28,17 @@ public class BoxFallbackTests
     public void A_face_that_cant_be_evaluated_is_held_by_its_loose_box_and_said()
     {
         Face face = AcrossTheApex();
-        ShapeBox optimal = face.CheckedBoundingBox(optimal: true);
+        ShapeBox optimal = face.CheckedBounds(optimal: true);
         Assert.Equal(ShapeBoxKind.Enclosure, optimal.Kind);
         Diagnostic warning = optimal.Reason!;
-        Assert.Equal(MeasureOperations.BoxFallback, warning.Code);
+        Assert.Equal(MeasurementDiagnostics.BoxFallback, warning.Code);
         Assert.False(warning.IsError);
         // The optimal box is the face's loose box (its offset's basis grown by the distance): finite, and it holds the face
-        BoundingBox loose = face.BoundingBox();
+        BoundingBox loose = face.Bounds();
         Assert.Equal(loose, optimal.Enclosure);
         Assert.False(optimal.Enclosure.IsInfinite);
         // The plain box gives the same, without a word, as every box read in the kernel does
-        Assert.Equal(optimal.Enclosure, face.BoundingBox(optimal: true));
+        Assert.Equal(optimal.Enclosure, face.Bounds(optimal: true));
     }
 
     [Fact]
@@ -46,15 +46,15 @@ public class BoxFallbackTests
     {
         Face across = AcrossTheApex(), off = OffTheApex();
         var both = Compound.Create([across, off]);
-        ShapeBox optimal = both.CheckedBoundingBox(optimal: true);
+        ShapeBox optimal = both.CheckedBounds(optimal: true);
         Diagnostic warning = optimal.Reason!;
-        Assert.Equal(MeasureOperations.BoxFallback, warning.Code);
+        Assert.Equal(MeasurementDiagnostics.BoxFallback, warning.Code);
         Assert.True(warning.TryGetValue("faces", out double count) && count == 1, warning.Message);
         // The face off the apex is evaluable, so not said, and bounded by its edges: alone it gives no warning
-        ShapeBox alone = off.CheckedBoundingBox(optimal: true);
+        ShapeBox alone = off.CheckedBounds(optimal: true);
         Assert.True(alone.IsKnown);
         Assert.Null(alone.Reason);
-        BoundingBox expected = across.BoundingBox().Union(alone.Box);
+        BoundingBox expected = across.Bounds().Union(alone.Box);
         Assert.Equal(expected, optimal.Enclosure);
     }
 
@@ -63,8 +63,8 @@ public class BoxFallbackTests
     {
         Face face = ValidFaceBoxSweepTests.Make(new SphericalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 5),
                                                 (0.3, 1.5, -0.5, 0.5), 2, 0.3);
-        Assert.True(face.CheckedBoundingBox(optimal: true).IsKnown);
-        Assert.True(face.CheckedBoundingBox().IsKnown);
+        Assert.True(face.CheckedBounds(optimal: true).IsKnown);
+        Assert.True(face.CheckedBounds().IsKnown);
     }
 
     // A face whose surface's grid of points can't be evaluated: a revolution of an offset of a curve with a cusp, whose
@@ -80,12 +80,12 @@ public class BoxFallbackTests
     public void A_grid_that_cant_be_evaluated_falls_back_to_the_loose_box_and_is_said()
     {
         Face face = OverTheCusp();
-        ShapeBox optimal = face.CheckedBoundingBox(optimal: true);
+        ShapeBox optimal = face.CheckedBounds(optimal: true);
         Assert.Equal(ShapeBoxKind.Enclosure, optimal.Kind);
         Diagnostic warning = optimal.Reason!;
-        Assert.Equal(MeasureOperations.BoxFallback, warning.Code);
+        Assert.Equal(MeasurementDiagnostics.BoxFallback, warning.Code);
         Assert.Contains("may be larger than the shape", warning.Message, StringComparison.Ordinal);
-        Assert.Equal(face.BoundingBox(), optimal.Enclosure);
+        Assert.Equal(face.Bounds(), optimal.Enclosure);
     }
 
     // A surface the loose box can only sample (a kind the bounds don't know), which can't be evaluated over a disc in the
@@ -116,9 +116,9 @@ public class BoxFallbackTests
 
         public override bool IsVPeriodic => false;
 
-        public override Curve3D UIso(double U) => throw new NotSupportedException();
+        public override Curve3D UIsoCurve(double U) => throw new NotSupportedException();
 
-        public override Curve3D VIso(double V) => throw new NotSupportedException();
+        public override Curve3D VIsoCurve(double V) => throw new NotSupportedException();
 
         public override Continuity Continuity => Continuity.CN;
 
@@ -171,11 +171,11 @@ public class BoxFallbackTests
         var hundred = Compound.Create(faces);
         foreach (bool optimal in new[] { false, true })
         {
-            Assert.True(hundred.BoundingBox(optimal).IsInfinite, $"optimal {optimal}: the shape's box is finite, short of the face it can't bound");
-            ShapeBox box = hundred.CheckedBoundingBox(optimal);
+            Assert.True(hundred.Bounds(optimal).IsInfinite, $"optimal {optimal}: the shape's box is finite, short of the face it can't bound");
+            ShapeBox box = hundred.CheckedBounds(optimal);
             Assert.Equal(ShapeBoxKind.Unknown, box.Kind);
             Diagnostic warning = box.Reason!;
-            Assert.Equal(MeasureOperations.BoxFallback, warning.Code);
+            Assert.Equal(MeasurementDiagnostics.BoxFallback, warning.Code);
             Assert.StartsWith("The box may be larger than the shape: a face held by a coarser enclosure", warning.Message, StringComparison.Ordinal);
             Assert.True(warning.TryGetValue("faces", out double count) && count == 1, $"optimal {optimal}: {warning.Message}");
         }
@@ -227,16 +227,16 @@ public class BoxFallbackTests
         var shape = Compound.Create(faces);
         foreach (bool optimal in new[] { false, true })
         {
-            BoundingBox box = shape.BoundingBox(optimal);
-            Assert.True(box.IsInfinite, $"optimal {optimal}: a face falls back to the whole space, and the shape's box is finite, {box.Min} to {box.Max}");
-            ShapeBox said = shape.CheckedBoundingBox(optimal);
+            BoundingBox box = shape.Bounds(optimal);
+            Assert.True(box.IsInfinite, $"optimal {optimal}: a face falls back to the whole space, and the shape's box is finite, {box.Minimum} to {box.Maximum}");
+            ShapeBox said = shape.CheckedBounds(optimal);
             Assert.Equal(ShapeBoxKind.Unknown, said.Kind);
-            Assert.Equal(MeasureOperations.BoxFallback, said.Reason!.Code);
+            Assert.Equal(MeasurementDiagnostics.BoxFallback, said.Reason!.Code);
             foreach (Point3D p in points)
             {
-                Assert.True(p.X >= box.Min.X - 1e-7 && p.Y >= box.Min.Y - 1e-7 && p.Z >= box.Min.Z - 1e-7
-                            && p.X <= box.Max.X + 1e-7 && p.Y <= box.Max.Y + 1e-7 && p.Z <= box.Max.Z + 1e-7,
-                            $"optimal {optimal}: the shape's box {box.Min} to {box.Max} doesn't hold the face's point {p}");
+                Assert.True(p.X >= box.Minimum.X - 1e-7 && p.Y >= box.Minimum.Y - 1e-7 && p.Z >= box.Minimum.Z - 1e-7
+                            && p.X <= box.Maximum.X + 1e-7 && p.Y <= box.Maximum.Y + 1e-7 && p.Z <= box.Maximum.Z + 1e-7,
+                            $"optimal {optimal}: the shape's box {box.Minimum} to {box.Maximum} doesn't hold the face's point {p}");
             }
         }
     }

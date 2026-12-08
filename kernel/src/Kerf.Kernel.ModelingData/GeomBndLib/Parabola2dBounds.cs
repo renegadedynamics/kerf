@@ -86,7 +86,7 @@ internal sealed class Parabola2dBounds : Curve2dBounds.ICurve2dEvaluator
     /// </summary>
     internal static void AddCoordinateExtrema(in Parabola2D parab, double u1, double u2, ref Box2d box)
     {
-        double focal = parab.Focal;
+        double focal = parab.FocalLength;
         if (Math.Abs(focal) <= Constants.Resolution())
         {
             return; // a line: its ends bound it

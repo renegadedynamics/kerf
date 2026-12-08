@@ -24,12 +24,12 @@ public class SilentResultTests
     [InlineData(5, 0, -2, 20.1062)]
     public void A_cone_with_its_apex_offset_inwards_is_made_with_mitres_and_says_so(double radius1, double radius2, double distance, double volume)
     {
-        Result<Built<Shape>> offset = Solid.Cone(radius1, radius2, 12).Value.Shape.Offset(distance);
+        Result<ShapeWithHistory<Shape>> offset = Solid.Cone(radius1, radius2, 12).Value.Shape.Offset(distance);
 
         Assert.True(offset.IsSuccess, offset.Error?.Message);
         Assert.Equal(volume, offset.Value.Shape.IntegrateVolume(Measured), 0.001);
         Assert.Equal(volume, 100 * Math.PI * Math.Pow(1 + 0.3 * distance, 3), 0.001);
-        Assert.Contains(offset.Diagnostics, d => d.Code == OffsetOperations.JoinChanged && d.Severity == Severity.Warning);
+        Assert.Contains(offset.Diagnostics, d => d.Code == OffsetDiagnostics.JoinChanged && d.Severity == Severity.Warning);
     }
 
     // Outwards, round joins are right as they are, by Steiner's formula: V + S d + M d^2 + 4/3 pi d^3, where S = 90 pi and
@@ -44,12 +44,12 @@ public class SilentResultTests
         double steiner = 100 * Math.PI + 90 * Math.PI * distance + m * distance * distance + 4.0 / 3 * Math.PI * Math.Pow(distance, 3);
         foreach (Shape cone in new[] { Solid.Cone(5, 0, 12).Value.Shape, Solid.Cone(0, 5, 12).Value.Shape })
         {
-            Result<Built<Shape>> offset = cone.Offset(distance);
+            Result<ShapeWithHistory<Shape>> offset = cone.Offset(distance);
 
             Assert.True(offset.IsSuccess, offset.Error?.Message);
             Assert.Equal(steiner, offset.Value.Shape.IntegrateVolume(Measured), 0.01);
             Assert.Equal(volume, steiner, 0.01);
-            Assert.DoesNotContain(offset.Diagnostics, d => d.Code == OffsetOperations.JoinChanged);
+            Assert.DoesNotContain(offset.Diagnostics, d => d.Code == OffsetDiagnostics.JoinChanged);
         }
     }
 
@@ -64,7 +64,7 @@ public class SilentResultTests
     [InlineData(1, JoinKind.Intersection)]
     public void An_inverted_cone_is_offset_exactly(double distance, JoinKind join)
     {
-        Result<Built<Shape>> offset = Solid.Cone(0, 5, 12).Value.Shape.Offset(distance, new OffsetOptions { Join = join });
+        Result<ShapeWithHistory<Shape>> offset = Solid.Cone(0, 5, 12).Value.Shape.Offset(distance, new OffsetOptions { Join = join });
 
         Assert.True(offset.IsSuccess, offset.Error?.Message);
         double h = 12 + 3.6 * distance, r = 5 * h / 12;
@@ -81,13 +81,13 @@ public class SilentResultTests
         Solid cone = Solid.Cone(5, 0, 12).Value.Shape;
         Face bottom = cone.AllFaces().First(f => f.TryGetSurface(out Surface? s) && s is PlaneSurface);
 
-        Result<Built<Solid>> hollow = cone.Hollow([bottom], thickness);
+        Result<ShapeWithHistory<Solid>> hollow = cone.Hollow([bottom], thickness);
 
         double h = 12 + 13 * thickness / 5;
         Assert.True(hollow.IsSuccess, hollow.Error?.Message);
         Assert.Equal(volume, 100 * Math.PI - Math.PI * 25.0 / 144 * h * h * h / 3, 0.001);
         Assert.Equal(volume, hollow.Value.Shape.AsShape().IntegrateVolume(Measured), 0.001);
-        Assert.Contains(hollow.Diagnostics, d => d.Code == OffsetOperations.JoinChanged);
+        Assert.Contains(hollow.Diagnostics, d => d.Code == OffsetDiagnostics.JoinChanged);
     }
 
     // The inverted cone (its reference radius at its apex) hollowed inwards with mitres gave a "valid" solid holding all of its
@@ -99,7 +99,7 @@ public class SilentResultTests
         Solid cone = Solid.Cone(0, 5, 12).Value.Shape;
         Face top = cone.AllFaces().First(f => f.TryGetSurface(out Surface? s) && s is PlaneSurface);
 
-        Result<Built<Solid>> hollow = cone.Hollow([top], -1, new OffsetOptions { Join = JoinKind.Intersection });
+        Result<ShapeWithHistory<Solid>> hollow = cone.Hollow([top], -1, new OffsetOptions { Join = JoinKind.Intersection });
 
         Assert.True(hollow.IsSuccess, hollow.Error?.Message);
         Assert.Equal(100 * Math.PI - Math.PI * 25.0 / 144 * 9.4 * 9.4 * 9.4 / 3, hollow.Value.Shape.AsShape().IntegrateVolume(Measured), 1e-6);
@@ -112,22 +112,22 @@ public class SilentResultTests
     [InlineData(-1, 107.7566)]
     public void A_thick_solid_of_a_cone_inwards_is_made_with_mitres_and_says_so(double thickness, double volume)
     {
-        Result<Built<Shape>> thick = Solid.Cone(5, 0, 12).Value.Shape.ThickSolid([], thickness);
+        Result<ShapeWithHistory<Shape>> thick = Solid.Cone(5, 0, 12).Value.Shape.ThickSolid([], thickness);
 
         Assert.True(thick.IsSuccess, thick.Error?.Message);
         Assert.Equal(volume, thick.Value.Shape.IntegrateVolume(Measured), 0.001);
-        Assert.Contains(thick.Diagnostics, d => d.Code == OffsetOperations.JoinChanged);
+        Assert.Contains(thick.Diagnostics, d => d.Code == OffsetDiagnostics.JoinChanged);
     }
 
     // Outwards with no openings OCCT's thick solid is the offset turned inside out, so its volume is negative, and right
     [Fact]
     public void A_thick_solid_outwards_is_checked_the_right_way_out()
     {
-        Result<Built<Shape>> thick = Solid.Cone(5, 0, 12).Value.Shape.ThickSolid([], 1);
+        Result<ShapeWithHistory<Shape>> thick = Solid.Cone(5, 0, 12).Value.Shape.ThickSolid([], 1);
 
         Assert.True(thick.IsSuccess, thick.Error?.Message);
         Assert.Equal(-669.666, thick.Value.Shape.IntegrateVolume(Measured), 0.01);
-        Assert.DoesNotContain(thick.Diagnostics, d => d.Code == OffsetOperations.JoinChanged);
+        Assert.DoesNotContain(thick.Diagnostics, d => d.Code == OffsetDiagnostics.JoinChanged);
     }
 
     // The inverted cone's thick solids inwards failed (result.invalid); they are now made as the upright cone's (decision 2897):
@@ -138,7 +138,7 @@ public class SilentResultTests
         Solid cone = Solid.Cone(0, 5, 12).Value.Shape;
         Face top = cone.AllFaces().First(f => f.TryGetSurface(out Surface? s) && s is PlaneSurface);
 
-        Result<Built<Shape>> closed = cone.ThickSolid([], -1), open = cone.ThickSolid([top], -1);
+        Result<ShapeWithHistory<Shape>> closed = cone.ThickSolid([], -1), open = cone.ThickSolid([top], -1);
         Assert.True(closed.IsSuccess, closed.Error?.Message);
         Assert.True(open.IsSuccess, open.Error?.Message);
         Assert.Equal(Math.PI * 3.5 * 3.5 * 8.4 / 3, closed.Value.Shape.IntegrateVolume(Measured), 1e-6);
@@ -185,7 +185,7 @@ public class SilentResultTests
         ];
         foreach (Shape shape in shapes)
         {
-            Result<Built<Shape>> offset = shape.Offset(distance);
+            Result<ShapeWithHistory<Shape>> offset = shape.Offset(distance);
             Assert.True(offset.IsSuccess, offset.Error?.Message);
             double before = shape.IntegrateVolume(Measured), after = offset.Value.Shape.IntegrateVolume(Measured);
             Assert.True(distance < 0 ? after < before : after > before);

@@ -71,18 +71,18 @@ public readonly partial struct GeneralTransform3D : IEquatable<GeneralTransform3
     // Static factories: a new transformation with one of OCCT's Set methods applied
 
     /// <summary>The affinity of ratio <paramref name="ratio"/> about an axis.</summary>
-    public static GeneralTransform3D Affinity(in Axis3D axis, double ratio) => new GeneralTransform3D().WithAffinity(axis, ratio);
+    public static GeneralTransform3D ScaleAlong(in Axis3D axis, double ratio) => new GeneralTransform3D().WithScaleAlong(axis, ratio);
 
     /// <summary>The affinity of ratio <paramref name="ratio"/> about a plane.</summary>
-    public static GeneralTransform3D Affinity(in Frame3D frame, double ratio) => new GeneralTransform3D().WithAffinity(frame, ratio);
+    public static GeneralTransform3D ScaleAlong(in Frame3D frame, double ratio) => new GeneralTransform3D().WithScaleAlong(frame, ratio);
 
     /// <summary>The transformation from a 4x4 matrix given row by row (16 values; the last row is ignored).</summary>
-    public static GeneralTransform3D Mat4(ReadOnlySpan<double> matrix) => new GeneralTransform3D().WithMat4(matrix);
+    public static GeneralTransform3D FromMatrix4x4(ReadOnlySpan<double> matrix) => new GeneralTransform3D().WithMatrix4x4(matrix);
 
     // Copies
 
     /// <summary>The affinity that multiplies distances from <paramref name="axis"/> by <paramref name="ratio"/>, not a uniform scale. It replaces this value rather than composing with it.</summary>
-    public readonly GeneralTransform3D WithAffinity(in Axis3D axis, double ratio)
+    public readonly GeneralTransform3D WithScaleAlong(in Axis3D axis, double ratio)
     {
         Matrix3x3 matrix = _matrix;
         Xyz loc = _loc;
@@ -95,15 +95,15 @@ public readonly partial struct GeneralTransform3D : IEquatable<GeneralTransform3
         matrix = matrix.WithDiagonal(matrix.Value(1, 1) + ratio,
                            matrix.Value(2, 2) + ratio,
                            matrix.Value(3, 3) + ratio);
-        loc = axis.Location.XYZ();
+        loc = axis.Origin.XYZ();
         loc.Reverse();
         loc.Multiply(matrix);
-        loc.Add(axis.Location.XYZ());
+        loc.Add(axis.Origin.XYZ());
         return new GeneralTransform3D(matrix, loc, shape, scale);
     }
 
     /// <summary>The affinity that multiplies distances from the XY plane of <paramref name="frame"/> by <paramref name="ratio"/>, not a uniform scale. It replaces this value rather than composing with it.</summary>
-    public readonly GeneralTransform3D WithAffinity(in Frame3D frame, double ratio)
+    public readonly GeneralTransform3D WithScaleAlong(in Frame3D frame, double ratio)
     {
         Matrix3x3 matrix = _matrix;
         Xyz loc = _loc;
@@ -111,9 +111,9 @@ public readonly partial struct GeneralTransform3D : IEquatable<GeneralTransform3
         double scale = _scale;
         shape = Other;
         scale = 0.0;
-        matrix = matrix.WithDot(frame.Direction.XYZ());
+        matrix = matrix.WithDot(frame.ZDirection.XYZ());
         matrix = matrix.Multiplied(ratio - 1.0);
-        loc = frame.Location.XYZ();
+        loc = frame.Origin.XYZ();
         loc.Reverse();
         loc.Multiply(matrix);
         matrix = matrix.WithDiagonal(matrix.Value(1, 1) + 1.0, matrix.Value(2, 2) + 1.0, matrix.Value(3, 3) + 1.0);
@@ -153,7 +153,7 @@ public readonly partial struct GeneralTransform3D : IEquatable<GeneralTransform3
     }
 
     /// <summary>A copy with this 3 by 3 part, keeping the translation. <see cref="Form"/> becomes <see cref="TransformForm.Other"/>.</summary>
-    public readonly GeneralTransform3D WithVectorialPart(in Matrix3x3 matrix)
+    public readonly GeneralTransform3D WithLinearPart(in Matrix3x3 matrix)
     {
         Matrix3x3 newMatrix = _matrix;
         TransformForm shape = _shape;
@@ -241,7 +241,7 @@ public readonly partial struct GeneralTransform3D : IEquatable<GeneralTransform3
 
     /// <summary>The transformation from a 4 by 4 matrix given row by row: the last row is ignored. It replaces this value rather than composing with it.</summary>
     /// <exception cref="ArgumentException"><paramref name="matrix"/> has fewer than 16 values.</exception>
-    public readonly GeneralTransform3D WithMat4(ReadOnlySpan<double> matrix)
+    public readonly GeneralTransform3D WithMatrix4x4(ReadOnlySpan<double> matrix)
     {
         Matrix3x3 newMatrix = _matrix;
         Xyz loc = _loc;
@@ -281,7 +281,7 @@ public readonly partial struct GeneralTransform3D : IEquatable<GeneralTransform3
     internal readonly Xyz TranslationXyz() => _loc;
 
     /// <summary>The 3x3 vectorial part, without the scale factor of a non-<see cref="TransformForm.Other"/> form.</summary>
-    public readonly Matrix3x3 VectorialPart => _matrix;
+    public readonly Matrix3x3 LinearPart => _matrix;
 
     /// <summary>The coefficient at a row (1 to 3) and column (1 to 4) of the 3x4 matrix, scale included.</summary>
     internal readonly double Value(int row, int col)
@@ -301,8 +301,8 @@ public readonly partial struct GeneralTransform3D : IEquatable<GeneralTransform3
     }
 
     /// <summary>An element of the 3 by 4 matrix, scale included: rows run from 1 to 3 and columns from 1 to 4, the fourth being the translation.</summary>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="row"/> or <paramref name="col"/> is out of range.</exception>
-    public readonly double this[int row, int col] => Value(row, col);
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="row"/> or <paramref name="column"/> is out of range.</exception>
+    public readonly double this[int row, int column] => Value(row, column);
 
     /// <summary>The transformation that undoes this one.</summary>
     /// <exception cref="InvalidOperationException">The 3 by 3 part is singular.</exception>
@@ -380,24 +380,24 @@ public readonly partial struct GeneralTransform3D : IEquatable<GeneralTransform3
         return new GeneralTransform3D(matrix, loc, shape, scale);
     }
 
-    /// <summary>This transformation composed with itself <paramref name="n"/> times: the identity for 0, and the inverse's powers for a negative <paramref name="n"/>.</summary>
-    public readonly GeneralTransform3D Powered(int n)
+    /// <summary>This transformation composed with itself <paramref name="exponent"/> times: the identity for 0, and the inverse's powers for a negative <paramref name="exponent"/>.</summary>
+    public readonly GeneralTransform3D Power(int exponent)
     {
         Matrix3x3 matrix = _matrix;
         Xyz loc = _loc;
         TransformForm shape = _shape;
         double scale = _scale;
-        if (n == 0)
+        if (exponent == 0)
         {
             scale = 1.0;
             shape = Identity;
             matrix = matrix.WithIdentity();
             loc = new Xyz(0.0, 0.0, 0.0);
         }
-        else if (n == 1)
+        else if (exponent == 1)
         {
         }
-        else if (n == -1)
+        else if (exponent == -1)
         {
             (matrix, loc, shape, scale) = new GeneralTransform3D(matrix, loc, shape, scale).Inverted();
         }
@@ -405,12 +405,12 @@ public readonly partial struct GeneralTransform3D : IEquatable<GeneralTransform3
         {
             if (shape == Other)
             {
-                if (n < 0)
+                if (exponent < 0)
                 {
                     (matrix, loc, shape, scale) = new GeneralTransform3D(matrix, loc, shape, scale).Inverted();
                 }
 
-                int npower = Math.Abs(n) - 1;
+                int npower = Math.Abs(exponent) - 1;
                 Xyz temploc = loc;
                 Matrix3x3 tempmatrix = matrix;
                 for (;;)
@@ -434,7 +434,7 @@ public readonly partial struct GeneralTransform3D : IEquatable<GeneralTransform3
             else
             {
                 Transform3D t = ToTransform();
-                t = t.Powered(n);
+                t = t.Power(exponent);
                 (matrix, loc, shape, scale) = new GeneralTransform3D(matrix, loc, shape, scale).WithTransform(t);
             }
         }
@@ -509,7 +509,7 @@ public readonly partial struct GeneralTransform3D : IEquatable<GeneralTransform3
     }
 
     /// <summary>The 4x4 matrix, row by row, as OCCT's <c>GetMat4</c>.</summary>
-    public readonly void GetMat4(Span<double> matrix)
+    public readonly void CopyMatrix4x4To(Span<double> matrix)
     {
         if (matrix.Length < 16)
         {

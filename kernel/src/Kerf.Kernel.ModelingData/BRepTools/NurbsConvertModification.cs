@@ -67,7 +67,7 @@ internal class NurbsConvertModification : CopyModification
         if (curve is not null && map.ContainsKey(curve))
         {
             newCurve = (Curve3D)map.GetValue(curve);
-            newCurve = (Curve3D)newCurve.Transformed(loc.Transformation);
+            newCurve = (Curve3D)newCurve.Transformed(loc.Transform);
         }
         return newCurve;
     }
@@ -94,7 +94,7 @@ internal class NurbsConvertModification : CopyModification
         if (surf is not null && map.ContainsKey(surf))
         {
             newSurf = (Surface)map.GetValue(surf);
-            newSurf = (Surface)newSurf.Transformed(loc.Transformation);
+            newSurf = (Surface)newSurf.Transformed(loc.Transform);
         }
         return newSurf;
     }
@@ -545,7 +545,7 @@ internal class NurbsConvertModification : CopyModification
             CurveAdaptor2D g2dAC = new CurveAdaptor2D(c2d, f2d, l2d);
             CurveAdaptor2D g2dAHC = (CurveAdaptor2D)g2dAC.ShallowCopy();
 
-            if (!newE.IsNull)
+            if (!newE.IsDefault)
             {
                 c3d = Tool.Curve(newE, out f3d, out l3d);
             }
@@ -565,7 +565,7 @@ internal class NurbsConvertModification : CopyModification
             Type myT = S.GetType();
             if (myT != typeof(PlaneSurface))
             {
-                if (newF.IsNull)
+                if (newF.IsDefault)
                 {
                     Type st = c2d.GetType();
                     if ((st == typeof(BSplineCurve2D)) || (st == typeof(BezierCurve2D)))
@@ -687,7 +687,7 @@ internal class NurbsConvertModification : CopyModification
                         // New domain
                         Point2D newPf = curve2d.Value(f2d);
                         Vector2D t = new Vector2D(newPf, pf);
-                        if (t.SquareMagnitude > minDist)
+                        if (t.MagnitudeSquared > minDist)
                         {
                             curve2d = (Curve2D)curve2d.Translated(t);
                         }
@@ -748,7 +748,7 @@ internal class NurbsConvertModification : CopyModification
 
                         // Kerf: OCCT's S, renamed: C# can't shadow the S declared below
                         Surface? aS;
-                        if (newF.IsNull)
+                        if (newF.IsDefault)
                         {
                             aS = Tool.Surface(f);
                         }
@@ -769,14 +769,14 @@ internal class NurbsConvertModification : CopyModification
                     }
                     return false;
                 }
-                if (!newE.IsNull)
+                if (!newE.IsDefault)
                 {
                     c3d = Tool.Curve(newE, out f3d, out l3d);
                 }
                 CurveAdaptor g3dAHC = new CurveAdaptor(c3d!, f3d, l3d);
 
                 Surface s = Tool.Surface(f)!;
-                if (newF.IsNull)
+                if (newF.IsDefault)
                 {
                     _mylcu.Append(c2dBis);
                     Type st = c2d.GetType();

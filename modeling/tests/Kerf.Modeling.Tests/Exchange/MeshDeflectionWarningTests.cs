@@ -1,3 +1,4 @@
+using Kerf.Exchange;
 using Ops = Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests.Exchange;
@@ -16,7 +17,7 @@ public class MeshDeflectionWarningTests
     private static Part FilletedCylinder()
     {
         var cylinder = new Cylinder(10, 40);
-        return (Part)Ops.Fillet(cylinder, cylinder.Edges().Where(GeomType.Circle).GroupBy(Axis.Z).Last(), 0.3).Value;
+        return (Part)Ops.Fillet(cylinder, cylinder.Edges().Where(GeometryKind.Circle).GroupBy(Axis.Z).Last(), 0.3).Value;
     }
 
     private const string Code = "meshing.deflection-exceeded";
@@ -25,10 +26,10 @@ public class MeshDeflectionWarningTests
 
     private static Result Export(string format, IShape shape, double tolerance, Stream stream) => format switch
     {
-        "stl" => Exporters3D.ExportStl(shape, stream, new StlExportOptions { Tolerance = tolerance, Angle = 0.5 }),
-        "glb" => Exporters3D.ExportGltf(shape, stream, new GltfExportOptions { Tolerance = tolerance, Angle = 0.5 }),
-        "gltf" => Exporters3D.ExportGltf(shape, stream, new GltfExportOptions { Tolerance = tolerance, Angle = 0.5, Binary = false }),
-        _ => Exporters3D.Export3mf(shape, stream, new ThreeMfExportOptions { Tolerance = tolerance, Angle = 0.5 }),
+        "stl" => Exporters3D.ExportStl(shape, stream, new StlWriteOptions { LinearDeflection = tolerance, AngularDeflection = 0.5 }),
+        "glb" => Exporters3D.ExportGltf(shape, stream, new GltfWriteOptions { LinearDeflection = tolerance, AngularDeflection = 0.5 }),
+        "gltf" => Exporters3D.ExportGltf(shape, stream, new GltfWriteOptions { LinearDeflection = tolerance, AngularDeflection = 0.5, Binary = false }),
+        _ => Exporters3D.ExportThreeMf(shape, stream, new ThreeMfWriteOptions { LinearDeflection = tolerance, AngularDeflection = 0.5 }),
     };
 
     [Theory]
@@ -58,7 +59,7 @@ public class MeshDeflectionWarningTests
     {
         var part = FilletedCylinder();
         using var warnings = Warnings.Capture();
-        part.Triangulate(0.005, 0.5, relative: true);
+        part.Triangulate(0.005, 0.5, isRelative: true);
         Assert.Equal(Code, Assert.Single(warnings.Raised).Code?.Value);
     }
 
@@ -68,7 +69,7 @@ public class MeshDeflectionWarningTests
         var part = FilletedCylinder();
         using var warnings = Warnings.Capture();
         part.Tessellate(0.01, 0.5);
-        part.Triangulate(0.01, 0.5, relative: true);
+        part.Triangulate(0.01, 0.5, isRelative: true);
         part.Triangulate(0.05, 0.5);
         Assert.Empty(warnings.Messages);
     }

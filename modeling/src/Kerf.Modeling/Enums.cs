@@ -1,21 +1,23 @@
 // Ported from build123d/build_enums.py
+using Kerf.Exchange;
+
 namespace Kerf.Modeling;
 
 /// <summary>Align an object about an axis.</summary>
 public enum Align
 {
     /// <summary>Align the minimum extent with the axis.</summary>
-    Min,
+    Minimum,
     /// <summary>Centre the object on the axis.</summary>
     Center,
     /// <summary>Align the maximum extent with the axis.</summary>
-    Max,
+    Maximum,
     /// <summary>Leave the object where it is.</summary>
     None,
 }
 
 /// <summary>DXF export spline approximation strategy.</summary>
-public enum ApproxOption
+public enum ApproximationKind
 {
     /// <summary>Approximate splines with arcs.</summary>
     Arc,
@@ -31,7 +33,7 @@ public enum AngularDirection
     /// <summary>Clockwise.</summary>
     Clockwise,
     /// <summary>Counter-clockwise.</summary>
-    CounterClockwise,
+    Counterclockwise,
 }
 
 /// <summary>
@@ -113,11 +115,11 @@ public enum FrameMethod
     /// <summary>The Frenet frame.</summary>
     Frenet,
     /// <summary>The corrected Frenet frame, which avoids flips.</summary>
-    Corrected,
+    CorrectedFrenet,
 }
 
 /// <summary>CAD geometry object type.</summary>
-public enum GeomType
+public enum GeometryKind
 {
 #pragma warning disable CS1591 // Self-describing geometry kinds
     Plane, Cylinder, Cone, Sphere, Torus, Bezier, BSpline, Revolution, Extrusion, Offset,
@@ -126,7 +128,7 @@ public enum GeomType
 }
 
 /// <summary>Arrow head types.</summary>
-public enum HeadType
+public enum HeadKind
 {
 #pragma warning disable CS1591
     Straight, Curved, Filleted,
@@ -134,7 +136,7 @@ public enum HeadType
 }
 
 /// <summary>Sheet metal hem styles.</summary>
-public enum HemType
+public enum HemKind
 {
     /// <summary>180° fold flat onto the sheet.</summary>
     Flat,
@@ -150,7 +152,7 @@ public enum HemType
 public enum SheetSurface
 {
 #pragma warning disable CS1591
-    Inside, Outside, Mid, Neutral,
+    Inside, Outside, Middle, Neutral,
 #pragma warning restore CS1591
 }
 
@@ -208,7 +210,7 @@ public enum LengthMode
 }
 
 /// <summary>3MF mesh types, typically for 3D printing.</summary>
-public enum MeshType
+public enum MeshKind
 {
 #pragma warning disable CS1591
     Other, Model, Support, SolidSupport,
@@ -241,7 +243,7 @@ public enum PrecisionMode
 }
 
 /// <summary>Sheet metal relief shapes. Each names a shape, not a placement.</summary>
-public enum ReliefType
+public enum ReliefKind
 {
     /// <summary>A circular cut.</summary>
     Round,
@@ -331,7 +333,7 @@ public enum TaperCorners
     /// <summary>Sharp, the default: the sides moved by the taper meet, each carried on past its end where the corner opens
     /// (a line along itself, an arc round its circle, a free-form curve round its end's circle of curvature: rule C). Where
     /// two sides carried on curve away and stop meeting, the taper fails with
-    /// <see cref="ModelingDiagnostics.TaperCornerUnmet"/>.</summary>
+    /// <see cref="ModelingDiagnostics.TaperCornerGap"/>.</summary>
     Sharp,
 
     /// <summary>Rounded: the true offset of the outline. A corner the taper opens out (a convex corner widening, or a concave
@@ -345,7 +347,7 @@ public enum TaperCorners
 public enum Transition
 {
 #pragma warning disable CS1591
-    Right, Round, Transformed,
+    RightCorner, RoundCorner, Transformed,
 #pragma warning restore CS1591
 }
 
@@ -372,21 +374,21 @@ public enum Unit
     Pound,
 }
 
-/// <summary>Helpers for <see cref="Unit"/>.</summary>
+/// <summary>Helpers for <see cref="LengthUnit"/>.</summary>
 public static class UnitExtensions
 {
     /// <summary>The unit's symbol, e.g. "mm".</summary>
-    public static string Symbol(this Unit unit) => unit switch
+    public static string Symbol(this LengthUnit unit) => unit switch
     {
-        Unit.Micrometer => "µm",
-        Unit.Millimeter => "mm",
-        Unit.Centimeter => "cm",
-        Unit.Meter => "m",
-        Unit.Inch => "in",
-        Unit.Foot => "ft",
-        Unit.Gram => "g",
-        Unit.Kilogram => "kg",
-        Unit.Pound => "lb",
+        LengthUnit.Micrometer => "µm",
+        LengthUnit.Millimeter => "mm",
+        LengthUnit.Centimeter => "cm",
+        LengthUnit.Meter => "m",
+        LengthUnit.Inch => "in",
+        LengthUnit.Foot => "ft",
+        LengthUnit.Gram => "g",
+        LengthUnit.Kilogram => "kg",
+        LengthUnit.Pound => "lb",
         _ => throw new ArgumentOutOfRangeException(nameof(unit)),
     };
 }

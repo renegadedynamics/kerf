@@ -48,7 +48,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
 
     internal static double PrismVolume(double w, double h, double height, double r, int rounded = 4) => (w * h - rounded * (1 - Math.PI / 4) * r * r) * height;
 
-    private string Say(Result<Built<Shape>> made) =>
+    private string Say(Result<ShapeWithHistory<Shape>> made) =>
         made.IsSuccess ? $"ok {made.Value.Shape.IntegrateVolume():R} faces {made.Value.Shape.AllFaces().Length}"
         : $"fail {made.Error!.Code}: {made.Error.Message}";
 
@@ -61,7 +61,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
     {
         Shape prism = Prism(40, 30, 30, 1.7);
         Edge[] loop = [.. Top(prism, 30).AllEdges()];
-        Result<Built<Shape>> made = prism.Chamfer(loop, length, Collapse);
+        Result<ShapeWithHistory<Shape>> made = prism.Chamfer(loop, length, Collapse);
         output.WriteLine(Say(made));
         Assert.True(made.IsSuccess, made.Error?.Message);
         Shape shape = made.Value.Shape;
@@ -71,7 +71,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Assert.Equal(18, shape.AllFaces().Length);
     }
 
-    private static void Right(Result<Built<Shape>> made, double expected, int? faces = null)
+    private static void Right(Result<ShapeWithHistory<Shape>> made, double expected, int? faces = null)
     {
         Assert.True(made.IsSuccess, made.Error?.Message);
         Shape shape = made.Value.Shape;
@@ -89,7 +89,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         // The user's 35734.872 at 1.69, by ChFi3d with the option on or off, and by the closed form
         Shape prism = Prism(40, 30, 30, 1.7);
         Edge[] loop = [.. Top(prism, 30).AllEdges()];
-        Result<Built<Shape>> on = prism.Chamfer(loop, 1.69, Collapse), off = prism.Chamfer(loop, 1.69);
+        Result<ShapeWithHistory<Shape>> on = prism.Chamfer(loop, 1.69, Collapse), off = prism.Chamfer(loop, 1.69);
         double expected = PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 1.69, 1.69);
         Assert.Equal(35734.872, expected, 1e-3);
         Right(on, expected, 18);
@@ -102,11 +102,11 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
     public void Without_the_option_past_the_corners_radius_nothing_is_built()
     {
         Shape prism = Prism(40, 30, 30, 1.7);
-        Result<Built<Shape>> refused = prism.Chamfer([.. Top(prism, 30).AllEdges()], 2);
+        Result<ShapeWithHistory<Shape>> refused = prism.Chamfer([.. Top(prism, 30).AllEdges()], 2);
         Assert.False(refused.IsSuccess);
 
         // Unit 12V's refusal before building, as it was; with the option, the collapse runs before it
-        Assert.Equal(FilletOperations.TooLarge, refused.Error!.Code);
+        Assert.Equal(FilletDiagnostics.TooLarge, refused.Error!.Code);
         Assert.Contains("the most that fits is 1.7", refused.Error.Message, StringComparison.Ordinal);
         Assert.True(prism.Chamfer([.. Top(prism, 30).AllEdges()], 2, Collapse).IsSuccess);
 
@@ -119,7 +119,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
     {
         Shape prism = Prism(40, 30, 30, 1.7);
         Edge[] loop = [.. Top(prism, 30).AllEdges()];
-        Built<Shape> made = prism.Chamfer(loop, 3, Collapse).Value;
+        ShapeWithHistory<Shape> made = prism.Chamfer(loop, 3, Collapse).Value;
         foreach (Edge edge in loop)
         {
             IReadOnlyList<Shape> faces = made.History.Generated(edge);
@@ -152,11 +152,11 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Face top = Top(prism, 30);
         Edge[] loop = [.. top.AllEdges()];
         double expected = PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, onTop, down);
-        Right(prism.Chamfer(loop.Select(e => new ChamferSpec(e, onTop, down, ReferenceFace: top)), Collapse), expected, 18);
+        Right(prism.Chamfer(loop.Select(e => new EdgeChamfer(e, onTop, down, ReferenceFace: top)), Collapse), expected, 18);
 
         // Measured from each side face instead, the same chamfer
         Face Side(Edge e) => prism.AllFaces().First(f => !f.IsSame(top) && f.AllEdges().Any(x => x.IsSame(e)));
-        Right(prism.Chamfer(loop.Select(e => new ChamferSpec(e, down, onTop, ReferenceFace: Side(e))), Collapse), expected, 18);
+        Right(prism.Chamfer(loop.Select(e => new EdgeChamfer(e, down, onTop, ReferenceFace: Side(e))), Collapse), expected, 18);
     }
 
     [Fact]
@@ -164,8 +164,8 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
     {
         Shape prism = Prism(40, 30, 30, 1.7);
         Face top = Top(prism, 30);
-        ChamferSpec[] specs = [.. top.AllEdges().Select(e => new ChamferSpec(e, 1, 3, ReferenceFace: top))];
-        Result<Built<Shape>> on = prism.Chamfer(specs, Collapse), off = prism.Chamfer(specs);
+        EdgeChamfer[] specs = [.. top.AllEdges().Select(e => new EdgeChamfer(e, 1, 3, ReferenceFace: top))];
+        Result<ShapeWithHistory<Shape>> on = prism.Chamfer(specs, Collapse), off = prism.Chamfer(specs);
         Right(on, PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 1, 3), 18);
         Assert.Equal(off.Value.Shape.IntegrateVolume(), on.Value.Shape.IntegrateVolume());
     }
@@ -178,12 +178,12 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Face boxTop = Top(box, 10);
         Edge edge = boxTop.AllEdges().First();
         double angle = Math.Atan(0.5);
-        Assert.Equal(1000 - 0.5 * 2 * 1 * 10, box.Chamfer([new ChamferSpec(edge, 2, Angle: angle, ReferenceFace: boxTop)]).Value.Shape.IntegrateVolume(), 1e-6);
+        Assert.Equal(1000 - 0.5 * 2 * 1 * 10, box.Chamfer([new EdgeChamfer(edge, 2, Angle: angle, ReferenceFace: boxTop)]).Value.Shape.IntegrateVolume(), 1e-6);
 
         // So past the corner too
         Shape prism = Prism(40, 30, 30, 1.7);
         Face top = Top(prism, 30);
-        Right(prism.Chamfer(top.AllEdges().Select(e => new ChamferSpec(e, 3, Angle: angle, ReferenceFace: top)), Collapse),
+        Right(prism.Chamfer(top.AllEdges().Select(e => new EdgeChamfer(e, 3, Angle: angle, ReferenceFace: top)), Collapse),
               PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 3, 1.5), 18);
     }
 
@@ -228,9 +228,9 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
     public void Too_narrow_for_the_insets_is_refused(double length)
     {
         Shape prism = Prism(10, 6, 10, 1.7);
-        Result<Built<Shape>> made = prism.Chamfer([.. Top(prism, 10).AllEdges()], length, Collapse);
+        Result<ShapeWithHistory<Shape>> made = prism.Chamfer([.. Top(prism, 10).AllEdges()], length, Collapse);
         Assert.False(made.IsSuccess);
-        Assert.Equal(FilletOperations.TooLarge, made.Error!.Code);
+        Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
         Assert.Contains("too narrow", made.Error.Message, StringComparison.Ordinal);
     }
 
@@ -239,9 +239,9 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
     {
         Shape prism = Prism(40, 30, 30, 1.7);
         Edge[] arcs = [.. Top(prism, 30).AllEdges().Where(e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle)];
-        Result<Built<Shape>> made = prism.Chamfer(arcs, 2, Collapse);
+        Result<ShapeWithHistory<Shape>> made = prism.Chamfer(arcs, 2, Collapse);
         Assert.False(made.IsSuccess);
-        Assert.Equal(FilletOperations.TooLarge, made.Error!.Code);
+        Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
         Assert.Contains("only whole loops are built", made.Error.Message, StringComparison.Ordinal);
         output.WriteLine(made.Error.Message);
     }
@@ -251,7 +251,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
     {
         Shape disc = Solid.Cylinder(5, 10).Value.Shape;
         Edge rim = Top(disc, 10).AllEdges().First(e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle);
-        Result<Built<Shape>> made = disc.Chamfer([rim], 5.5, Collapse);
+        Result<ShapeWithHistory<Shape>> made = disc.Chamfer([rim], 5.5, Collapse);
         Assert.False(made.IsSuccess);
         Assert.Contains("isn't closed by two edges or more", made.Error!.Message, StringComparison.Ordinal);
     }
@@ -262,7 +262,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         // A drafted side is read now (unit 13I), but a whole circle has no straight neighbours to collapse onto
         Shape frustum = Solid.Cone(10, 5, 10).Value.Shape;
         Edge rim = Top(frustum, 10).AllEdges().First(e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle);
-        Result<Built<Shape>> made = frustum.Chamfer([rim], 6, Collapse);
+        Result<ShapeWithHistory<Shape>> made = frustum.Chamfer([rim], 6, Collapse);
         Assert.False(made.IsSuccess);
         Assert.Contains("isn't closed by two edges or more", made.Error!.Message, StringComparison.Ordinal);
     }
@@ -271,7 +271,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
     public void A_chamfer_as_deep_as_the_sides_is_refused()
     {
         Shape prism = Prism(40, 30, 2, 1.7);
-        Result<Built<Shape>> made = prism.Chamfer([.. Top(prism, 2).AllEdges()], 2, Collapse);
+        Result<ShapeWithHistory<Shape>> made = prism.Chamfer([.. Top(prism, 2).AllEdges()], 2, Collapse);
         Assert.False(made.IsSuccess);
         Assert.Contains("uses up a face beside the loop", made.Error!.Message, StringComparison.Ordinal);
     }
@@ -298,7 +298,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
     // A profile of lines and arcs in z = 0, extruded 10 up
     private static Shape Extruded(params Edge[] edges)
     {
-        Face face = Face.FromWire(Wire.FromEdges(edges).Value, onlyPlane: true).Value;
+        Face face = Face.FromWire(Wire.FromEdges(edges).Value, planarOnly: true).Value;
         return face.Extrude(new Vector3D(0, 0, 10)).Value.Shape;
     }
 
@@ -306,9 +306,9 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
 
     private static void RefusedFor(Shape shape, double length, string why)
     {
-        Result<Built<Shape>> made = shape.Chamfer([.. Top(shape, 10).AllEdges()], length, Collapse);
+        Result<ShapeWithHistory<Shape>> made = shape.Chamfer([.. Top(shape, 10).AllEdges()], length, Collapse);
         Assert.False(made.IsSuccess);
-        Assert.Equal(FilletOperations.TooLarge, made.Error!.Code);
+        Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
         Assert.Contains(why, made.Error.Message, StringComparison.Ordinal);
     }
 
@@ -317,13 +317,13 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
     {
         double a = Math.Asin(0.75);
         Point3D right = new(20 * Math.Cos(a), -15, 0), left = new(-20 * Math.Cos(a), -15, 0);
-        Face d = Face.FromWire(Wire.FromEdges([Edge.Arc(CircleAt(0, 0, 20), -a, Math.PI + a).Value, Edge.Line(left, right).Value]).Value, onlyPlane: true).Value;
+        Face d = Face.FromWire(Wire.FromEdges([Edge.Arc(CircleAt(0, 0, 20), -a, Math.PI + a).Value, Edge.Line(left, right).Value]).Value, planarOnly: true).Value;
         return d.Fillet2D([.. d.AllVertices()], 1.5).Value.Shape.Extrude(new Vector3D(0, 0, 10)).Value.Shape;
     }
 
     /// <summary>A convex outline's collapse against the hull, worked out apart from the build (<see cref="ChamferHull"/>): what it removes,
     /// and what's left above half the chamfer's depth, cut off by a slab, against the hull's sections there.</summary>
-    private void LikeTheHull(Shape shape, double z, double a, double b, Result<Built<Shape>> made, double grown = 0)
+    private void LikeTheHull(Shape shape, double z, double a, double b, Result<ShapeWithHistory<Shape>> made, double grown = 0)
     {
         Assert.True(made.IsSuccess, made.Error?.Message);
         Shape result = made.Value.Shape;
@@ -333,7 +333,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         output.WriteLine($"removed {before - result.IntegrateVolume():R}, the hull's {removed:R}");
         Assert.Equal(before - removed, result.IntegrateVolume(), 1e-8 * before);
         Shape slab = Solid.Box(new Point3D(-1000, -1000, z - b / 2), new Point3D(1000, 1000, z + 1)).Value.Shape;
-        double above = result.Common(slab).Value.Shape.IntegrateVolume();
+        double above = result.Intersect(slab).Value.Shape.IntegrateVolume();
         double sections = b / 12 * (ChamferHull.SectionArea(outline, a, b, 0, grown) + 4 * ChamferHull.SectionArea(outline, a, b, b / 4, grown)
                                     + ChamferHull.SectionArea(outline, a, b, b / 2, grown));
         Assert.Equal(sections, above, 1e-8 * before);
@@ -349,7 +349,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         // The small arcs' corners collapse to where the flat's inset meets the big arc's: the big arc's end next to each, from its foot
         // under that point, runs to it too, a second cone, and the rest of it is stepped in as ever: 12 faces, from 10
         Shape shape = DShape();
-        Result<Built<Shape>> made = shape.Chamfer([.. Top(shape, 10).AllEdges()], length, Collapse);
+        Result<ShapeWithHistory<Shape>> made = shape.Chamfer([.. Top(shape, 10).AllEdges()], length, Collapse);
         LikeTheHull(shape, 10, length, length, made);
         Assert.Equal(12, made.Value.Shape.AllFaces().Length);
     }
@@ -384,9 +384,9 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
             Edge.Arc(CircleAt(v[0].X, v[0].Y, 20), 0, Math.PI / 3).Value,
             Edge.Arc(CircleAt(v[1].X, v[1].Y, 20), 2 * Math.PI / 3, Math.PI).Value,
         ];
-        Face face = Face.FromWire(Wire.FromEdges(arcs).Value, onlyPlane: true).Value;
+        Face face = Face.FromWire(Wire.FromEdges(arcs).Value, planarOnly: true).Value;
         Shape shape = face.Fillet2D([.. face.AllVertices()], 1.5).Value.Shape.Extrude(new Vector3D(0, 0, 10)).Value.Shape;
-        Result<Built<Shape>> made = shape.Chamfer([.. Top(shape, 10).AllEdges()], 2.5, Collapse);
+        Result<ShapeWithHistory<Shape>> made = shape.Chamfer([.. Top(shape, 10).AllEdges()], 2.5, Collapse);
         LikeTheHull(shape, 10, 2.5, 2.5, made);
         Assert.Equal(20, made.Value.Shape.AllFaces().Length);
     }
@@ -408,11 +408,11 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
             edges.Add(Edge.Line(At(x + R * Math.Cos(from + Math.PI / 2), y + R * Math.Sin(from + Math.PI / 2)),
                                 At(nx + R * Math.Cos(nextFrom), ny + R * Math.Sin(nextFrom))).Value);
         }
-        Face face = Face.FromWire(Wire.FromEdges(edges).Value, onlyPlane: true).Value;
+        Face face = Face.FromWire(Wire.FromEdges(edges).Value, planarOnly: true).Value;
         Shape prism = face.Extrude(new Vector3D(0, 0, 30)).Value.Shape;
         foreach (double length in new[] { 2.0, 3 })
         {
-            Result<Built<Shape>> made = prism.Chamfer([.. Top(prism, 30).AllEdges()], length, Collapse);
+            Result<ShapeWithHistory<Shape>> made = prism.Chamfer([.. Top(prism, 30).AllEdges()], length, Collapse);
             Right(made, PrismVolume(40, 30, 30, R) - Removed(40, 30, R, length, length), 26);
             LikeTheHull(prism, 30, length, length, made);
         }
@@ -439,7 +439,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
     {
         // The chamfer's length down a side is along its slope: its contact is the outline grown by b sin 5° at a depth of b cos 5°
         Shape shape = DraftedPrism(5, aboutTop: true);
-        Result<Built<Shape>> made = shape.Chamfer([.. Top(shape, 30).AllEdges()], length, Collapse);
+        Result<ShapeWithHistory<Shape>> made = shape.Chamfer([.. Top(shape, 30).AllEdges()], length, Collapse);
         LikeTheHull(shape, 30, length, length * Math.Sqrt(1 - Sine5 * Sine5), made, length * Sine5);
         Assert.Equal(18, made.Value.Shape.AllFaces().Length);
     }
@@ -453,7 +453,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         // Sloping in under F: the contact on a side is the outline shrunk, and the tool's walls are carried down to clear the overhang
         Shape shape = DraftedPrism(-5, aboutTop: false);
         double length = 1.7 + 30 * Math.Tan(5 * Math.PI / 180) + past;
-        Result<Built<Shape>> made = shape.Chamfer([.. Top(shape, 30).AllEdges()], length, Collapse);
+        Result<ShapeWithHistory<Shape>> made = shape.Chamfer([.. Top(shape, 30).AllEdges()], length, Collapse);
         LikeTheHull(shape, 30, length, length * Math.Sqrt(1 - Sine5 * Sine5), made, -length * Sine5);
     }
 
@@ -494,9 +494,9 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Shape prism = box.Fillet(vertical, 1.7).Value.Shape;
         Face end = prism.AllFaces().First(f => f.AllVertices().All(v => Math.Abs(v.Point.X - 40) < 1e-9));
         Shape drafted = prism.Draft([end], new Direction3D(0, 0, 1), 5 * Math.PI / 180, new Plane3D(new Point3D(0, 0, 30), new Direction3D(0, 0, 1))).Value.Shape;
-        Result<Built<Shape>> made = drafted.Chamfer([.. Top(drafted, 30).AllEdges()], 2, Collapse);
+        Result<ShapeWithHistory<Shape>> made = drafted.Chamfer([.. Top(drafted, 30).AllEdges()], 2, Collapse);
         Assert.False(made.IsSuccess);
-        Assert.Equal(FilletOperations.TooLarge, made.Error!.Code);
+        Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
         Assert.Contains("drafted by different angles", made.Error.Message, StringComparison.Ordinal);
     }
 
@@ -513,7 +513,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
             edges.Add(Edge.Line(p[2 * i], p[2 * i + 1]).Value);
             edges.Add(corner(i, p[2 * i + 1], p[(2 * i + 2) % 8], centres[i]));
         }
-        return Face.FromWire(Wire.FromEdges(edges).Value, onlyPlane: true).Value.Extrude(new Vector3D(0, 0, 10)).Value.Shape;
+        return Face.FromWire(Wire.FromEdges(edges).Value, planarOnly: true).Value.Extrude(new Vector3D(0, 0, 10)).Value.Shape;
     }
 
     // The sharp corner a curve from a to b rounds, where the sides' lines meet
@@ -549,7 +549,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         // The cone from P over each corner is the curve's own poles and weights in one row and P in the other: exact
         Shape prism = CurvedPrism(40, 30, 1.7, 1.7, RationalQuarter);
         Assert.All(Top(prism, 10).AllEdges(), e => Assert.Contains(new EdgeCurveAdaptor(e).GetType(), new[] { CurveKind.Line, CurveKind.BSplineCurve }));
-        Result<Built<Shape>> made = prism.Chamfer([.. Top(prism, 10).AllEdges()], length, Collapse);
+        Result<ShapeWithHistory<Shape>> made = prism.Chamfer([.. Top(prism, 10).AllEdges()], length, Collapse);
         Right(made, PrismVolume(40, 30, 10, 1.7) - Removed(40, 30, 1.7, length, length), 18);
         if (length > 1.7)
         {
@@ -565,7 +565,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
     public void Cubic_spline_corners_swallowed_whole(double length)
     {
         Shape prism = CurvedPrism(40, 30, 1.7, 1.7, Cubic);
-        Result<Built<Shape>> made = prism.Chamfer([.. Top(prism, 10).AllEdges()], length, Collapse);
+        Result<ShapeWithHistory<Shape>> made = prism.Chamfer([.. Top(prism, 10).AllEdges()], length, Collapse);
         LikeTheHull(prism, 10, length, length, made);
         Assert.Equal(18, made.Value.Shape.AllFaces().Length);
     }
@@ -577,7 +577,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
     public void Elliptical_corners_swallowed_whole(double length)
     {
         Shape prism = CurvedPrism(40, 30, 2, 1, QuarterEllipse);
-        Result<Built<Shape>> made = prism.Chamfer([.. Top(prism, 10).AllEdges()], length, Collapse);
+        Result<ShapeWithHistory<Shape>> made = prism.Chamfer([.. Top(prism, 10).AllEdges()], length, Collapse);
         LikeTheHull(prism, 10, length, length, made);
         Assert.Equal(18, made.Value.Shape.AllFaces().Length);
     }
@@ -590,9 +590,9 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
     {
         // Somewhere tighter than the length, so collapsing, but somewhere not, so not swallowed whole: the rest of it would need its inset
         Shape prism = kind == "cubic" ? CurvedPrism(40, 30, 1.7, 1.7, Cubic) : CurvedPrism(40, 30, 2, 1, QuarterEllipse);
-        Result<Built<Shape>> made = prism.Chamfer([.. Top(prism, 10).AllEdges()], length, Collapse);
+        Result<ShapeWithHistory<Shape>> made = prism.Chamfer([.. Top(prism, 10).AllEdges()], length, Collapse);
         Assert.False(made.IsSuccess);
-        Assert.Equal(FilletOperations.TooLarge, made.Error!.Code);
+        Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
         Assert.Contains("tightest radius of curvature", made.Error.Message, StringComparison.Ordinal);
         Assert.Contains("isn't swallowed whole", made.Error.Message, StringComparison.Ordinal);
     }
@@ -631,7 +631,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
             Edge.Line(new Point3D(20, 20, 0), new Point3D(0, 20, 0)).Value,
             Edge.Line(new Point3D(0, 20, 0), new Point3D(0, 0, 0)).Value,
         ];
-        Face face = Face.FromWire(Wire.FromEdges(edges).Value, onlyPlane: true).Value;
+        Face face = Face.FromWire(Wire.FromEdges(edges).Value, planarOnly: true).Value;
         Vertex[] bite = [.. face.AllVertices().Where(v => Math.Abs(v.Point.X - 20) < 1e-9 && (Math.Abs(v.Point.Y - 5) < 1e-9 || Math.Abs(v.Point.Y - 15) < 1e-9))];
         Shape shape = face.Fillet2D(bite, 1).Value.Shape.Extrude(new Vector3D(0, 0, 10)).Value.Shape;
         RefusedFor(shape, 2, "a tight arc is beside a concave arc");
@@ -674,9 +674,9 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Shape drilled = prism.Cut(Solid.Cylinder(0.5, 30, new Frame3D(new Point3D(1.5, 15, 0), Direction3D.D.Z)).Value.Shape).Value.Shape;
         Edge[] loop = [.. Top(drilled, 30).OuterWire.AllEdges()];
         Assert.Equal(8, loop.Length);
-        Result<Built<Shape>> made = drilled.Chamfer(loop, 3, Collapse);
+        Result<ShapeWithHistory<Shape>> made = drilled.Chamfer(loop, 3, Collapse);
         Assert.False(made.IsSuccess);
-        Assert.Equal(FilletOperations.Failed, made.Error!.Code);
+        Assert.Equal(FilletDiagnostics.Failed, made.Error!.Code);
         Assert.Contains("couldn't be built", made.Error.Message, StringComparison.Ordinal);
     }
 
@@ -689,7 +689,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Shape holed = plate.Cut(hole).Value.Shape;
         Edge[] rim = [.. Top(holed, 10).AllEdges().Where(e => e.AllVertices().All(v => v.Point.X > 5 && v.Point.X < 35 && v.Point.Y > 5 && v.Point.Y < 35))];
         Assert.Equal(8, rim.Length);
-        Result<Built<Shape>> on = holed.Chamfer(rim, 3, Collapse), off = holed.Chamfer(rim, 3);
+        Result<ShapeWithHistory<Shape>> on = holed.Chamfer(rim, 3, Collapse), off = holed.Chamfer(rim, 3);
         Assert.True(on.IsSuccess, on.Error?.Message);
         Assert.Equal(off.Value.Shape.IntegrateVolume(), on.Value.Shape.IntegrateVolume());
     }
@@ -700,14 +700,14 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Shape prism = Prism(40, 30, 30, 1.7);
         Edge[] loop = [.. Top(prism, 30).AllEdges()];
         ChamferOptions throat = Collapse with { Mode = ChamferMode.ConstantThroat };
-        Result<Built<Shape>> on = prism.Chamfer(loop, 1, throat), off = prism.Chamfer(loop, 1, new ChamferOptions { Mode = ChamferMode.ConstantThroat });
+        Result<ShapeWithHistory<Shape>> on = prism.Chamfer(loop, 1, throat), off = prism.Chamfer(loop, 1, new ChamferOptions { Mode = ChamferMode.ConstantThroat });
         Assert.Equal(off.IsSuccess, on.IsSuccess);
     }
 
     // An outline of lines with its corners rounded, extruded 10 up: radii by corner, in the order of the points
     private static Shape RoundedOutline(Point3D[] points, double[] radii)
     {
-        Face face = Face.FromWire(Wire.Polygon(points, closed: true).Value, onlyPlane: true).Value;
+        Face face = Face.FromWire(Wire.Polygon(points, closed: true).Value, planarOnly: true).Value;
         foreach (double radius in radii.Distinct())
         {
             Vertex[] these = [.. face.AllVertices().Where(v => Enumerable.Range(0, points.Length).Any(i => radii[i] == radius && points[i].DistanceTo(v.Point) < 1e-9))];
@@ -718,7 +718,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
 
     public static TheoryData<string> BothWaysCases => ["prism 1.7", "prism 1.71", "prism 2", "prism 3", "two sharp 3", "two lengths", "angle", "hole", "an L", "mixed radii", "turned"];
 
-    private static (Shape Shape, ChamferSpec[] Specs, double Expected) Case(string name)
+    private static (Shape Shape, EdgeChamfer[] Specs, double Expected) Case(string name)
     {
         Shape prism = Prism(40, 30, 30, 1.7);
         Face top = Top(prism, 30);
@@ -729,24 +729,24 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
                 Solid box = Solid.Box(40, 30, 30).Value;
                 Edge[] vertical = [.. box.AllEdges().Where(e => Math.Abs(e.AllVertices()[0].Point.Z - e.AllVertices()[1].Point.Z) > 1e-9 && e.AllVertices()[0].Point.X < 1e-9)];
                 Shape two = box.Fillet(vertical, 1.7).Value.Shape;
-                return (two, [.. Top(two, 30).AllEdges().Select(e => new ChamferSpec(e, 3))], PrismVolume(40, 30, 30, 1.7, 2) - Removed(40, 30, 1.7, 3, 3, 2));
+                return (two, [.. Top(two, 30).AllEdges().Select(e => new EdgeChamfer(e, 3))], PrismVolume(40, 30, 30, 1.7, 2) - Removed(40, 30, 1.7, 3, 3, 2));
             }
             case "two lengths":
-                return (prism, [.. top.AllEdges().Select(e => new ChamferSpec(e, 3, 1, ReferenceFace: top))], PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 3, 1));
+                return (prism, [.. top.AllEdges().Select(e => new EdgeChamfer(e, 3, 1, ReferenceFace: top))], PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 3, 1));
             case "angle":
-                return (prism, [.. top.AllEdges().Select(e => new ChamferSpec(e, 3, Angle: Math.Atan(0.5), ReferenceFace: top))], PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 3, 1.5));
+                return (prism, [.. top.AllEdges().Select(e => new EdgeChamfer(e, 3, Angle: Math.Atan(0.5), ReferenceFace: top))], PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 3, 1.5));
             case "hole":
             {
                 Shape outer = Prism(60, 50, 20, 1.7);
                 Shape holed = outer.Cut(Prism(20, 20, 20, 1.7).Moved(Transform3D.Translation(new Vector3D(20, 15, 0)))).Value.Shape;
                 double volume = PrismVolume(60, 50, 20, 1.7) - PrismVolume(20, 20, 20, 1.7) - Removed(60, 50, 1.7, 3, 3) - RemovedFromHole(20, 20, 1.7, 3, 3);
-                return (holed, [.. Top(holed, 20).AllEdges().Select(e => new ChamferSpec(e, 3))], volume);
+                return (holed, [.. Top(holed, 20).AllEdges().Select(e => new EdgeChamfer(e, 3))], volume);
             }
             case "an L":
             {
                 // Its re-entrant corner's arc is concave: a right cone beside the collapsed ones
                 Shape l = RoundedOutline([new(0, 0, 0), new(30, 0, 0), new(30, 12, 0), new(12, 12, 0), new(12, 25, 0), new(0, 25, 0)], [1.5, 1.5, 1.5, 1.5, 1.5, 1.5]);
-                return (l, [.. Top(l, 10).AllEdges().Select(e => new ChamferSpec(e, 2))], double.NaN);
+                return (l, [.. Top(l, 10).AllEdges().Select(e => new EdgeChamfer(e, 2))], double.NaN);
             }
             case "turned":
             {
@@ -756,37 +756,37 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
                 Point3D origin = new Point3D(0, 0, 0).Transformed(turn), above = new Point3D(0, 0, 1).Transformed(turn);
                 Face moved = turned.AllFaces().First(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane
                                                           && f.AllVertices().All(v => Math.Abs(new Vector3D(origin, v.Point).Dot(new Vector3D(origin, above)) - 30) < 1e-9));
-                return (turned, [.. moved.AllEdges().Select(e => new ChamferSpec(e, 3))], PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 3, 3));
+                return (turned, [.. moved.AllEdges().Select(e => new EdgeChamfer(e, 3))], PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 3, 3));
             }
             case "mixed radii":
             {
                 // Two corners collapse at 2, two of 4 don't: right cones of a convex arc beside the collapsed ones
                 Shape mixed = RoundedOutline([new(0, 0, 0), new(30, 0, 0), new(30, 20, 0), new(0, 20, 0)], [1, 4, 1, 4]);
-                return (mixed, [.. Top(mixed, 10).AllEdges().Select(e => new ChamferSpec(e, 2))], double.NaN);
+                return (mixed, [.. Top(mixed, 10).AllEdges().Select(e => new EdgeChamfer(e, 2))], double.NaN);
             }
             default:
             {
                 double length = double.Parse(name[6..], System.Globalization.CultureInfo.InvariantCulture);
-                return (prism, [.. top.AllEdges().Select(e => new ChamferSpec(e, length))], PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, length, length));
+                return (prism, [.. top.AllEdges().Select(e => new EdgeChamfer(e, length))], PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, length, length));
             }
         }
     }
 
     // The collapse built one way: from its faces (unit 13B), or by the Boolean with its tool, as before
-    private static Built<Shape> Built(Shape shape, ChamferSpec[] specs, bool assemble)
+    private static ShapeWithHistory<Shape> Built(Shape shape, EdgeChamfer[] specs, bool assemble)
     {
         Face[] references = [.. specs.Select(s => s.ReferenceFace ?? shape.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(s.Edge))))];
         Kerf.Engine.Foundation.EngineOutcome outcome = FilletLimits.CollapseTightCorners(shape, specs, references, Collapse, assemble)!.Value;
         Assert.True(outcome.IsDone, outcome.Failure?.Message);
-        return new Built<Shape>(outcome.Shape(), ShapeHistory.FromEngine(outcome.History));
+        return new ShapeWithHistory<Shape>(outcome.Shape(), ShapeHistory.FromEngine(outcome.History));
     }
 
     [Theory]
     [MemberData(nameof(BothWaysCases))]
     public void Built_from_its_faces_it_is_what_the_Boolean_makes(string name)
     {
-        (Shape shape, ChamferSpec[] specs, double expected) = Case(name);
-        Built<Shape> faces = Built(shape, specs, assemble: true), boolean = Built(shape, specs, assemble: false);
+        (Shape shape, EdgeChamfer[] specs, double expected) = Case(name);
+        ShapeWithHistory<Shape> faces = Built(shape, specs, assemble: true), boolean = Built(shape, specs, assemble: false);
         double volume = faces.Shape.IntegrateVolume(), area = faces.Shape.IntegrateArea();
         output.WriteLine($"{name}: {volume:R} against {boolean.Shape.IntegrateVolume():R}, closed form {expected:R}");
         Assert.Null(Kerf.Engine.Foundation.Validity.Problem(faces.Shape, "It"));
@@ -824,7 +824,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Edge[] loop = [.. Top(prism, 30).AllEdges()];
         Assert.True(prism.Chamfer(loop, 3, Collapse).IsSuccess);
         long before = GC.GetAllocatedBytesForCurrentThread();
-        Result<Built<Shape>> made = prism.Chamfer(loop, 3, Collapse);
+        Result<ShapeWithHistory<Shape>> made = prism.Chamfer(loop, 3, Collapse);
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         output.WriteLine($"{allocated / 1024} KB");
         Right(made, PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 3, 3), 18);
@@ -838,8 +838,8 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         // and its check decide, and the answer is as before
         Shape outer = Prism(80, 50, 25, 1.5);
         Shape housing = outer.Cut(Solid.Box(75, 45, 22.5, new Frame3D(new Point3D(2.5, 2.5, 0), Direction3D.D.Z)).Value.Shape).Value.Shape;
-        ChamferSpec[] specs = [.. Top(housing, 25).AllEdges().Select(e => new ChamferSpec(e, 3))];
-        Built<Shape> made = Built(housing, specs, assemble: true);
+        EdgeChamfer[] specs = [.. Top(housing, 25).AllEdges().Select(e => new EdgeChamfer(e, 3))];
+        ShapeWithHistory<Shape> made = Built(housing, specs, assemble: true);
         Assert.Contains(made.Shape.AllEdges(), e => new EdgeCurveAdaptor(e).GetType() == CurveKind.BSplineCurve);
         Assert.Equal(Built(housing, specs, assemble: false).Shape.IntegrateVolume(), made.Shape.IntegrateVolume());
     }

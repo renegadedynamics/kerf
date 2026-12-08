@@ -11,7 +11,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -233,7 +233,7 @@ public class ShapeAnalysisOracleTests(ITestOutputHelper output) : IDisposable
                 aP = aP.Translated(new Vector3D(anOracle.Real(-1, 1), anOracle.Real(-1, 1), anOracle.Real(-1, 1)) * anOff);
                 if (k == 7 && aWhat == "circle")
                 {
-                    aP = ((CircleCurve3D)(aPC is TrimmedCurve3D aT ? aT.BasisCurve : aPC)).Location; // on the axis
+                    aP = ((CircleCurve3D)(aPC is TrimmedCurve3D aT ? aT.BasisCurve : aPC)).Origin; // on the axis
                 }
 
                 using N.gp_Pnt aNP = Oracle.ToNative(aP);
@@ -789,7 +789,7 @@ public class ShapeAnalysisOracleTests(ITestOutputHelper output) : IDisposable
             using var aNMap = new N.TopTools_IndexedMapOfShape();
             N.TopExp.MapShapes(aN, N.TopAbs_ShapeEnum.TopAbs_FACE, aNMap);
             var aPMap = new IndexedSet<Shape>(ShapeHasher.Instance);
-            Exploration.MapShapes(aP, ShapeType.Face, aPMap);
+            Exploration.MapShapes(aP, ShapeKind.Face, aPMap);
             Assert.Equal(aNMap.Extent(), aPMap.Count);
             for (int f = 1; f <= aPMap.Count; f++)
             {

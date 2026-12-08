@@ -31,32 +31,32 @@ public sealed class ParabolaCurve2D : ConicCurve2D
     /// <summary>The parabola equal to Prb.</summary>
     public ParabolaCurve2D(in Parabola2D parabola)
     {
-        _focalLength = parabola.Focal;
+        _focalLength = parabola.FocalLength;
         _pos = parabola.Axis;
     }
 
     /// <summary>The parabola whose axis of symmetry is MirrorAxis; Sense gives the orientation.</summary>
     /// <exception cref="ConstructionErrorException">Focal &lt; 0.</exception>
-    public ParabolaCurve2D(in Axis2D mirrorAxis, double focal, bool sense = true)
+    public ParabolaCurve2D(in Axis2D mirrorAxis, double focalLength, bool counterclockwise = true)
     {
-        _focalLength = focal;
-        if (!(focal >= 0.0))
+        _focalLength = focalLength;
+        if (!(focalLength >= 0.0))
         {
             throw Refusal.Argument(new ConstructionErrorException());
         }
-        _pos = new Frame2D(mirrorAxis, sense);
+        _pos = new Frame2D(mirrorAxis, counterclockwise);
     }
 
     /// <summary>The parabola of focal length Focal in the coordinate system Axis.</summary>
     /// <exception cref="ConstructionErrorException">Focal &lt; 0.</exception>
-    public ParabolaCurve2D(in Frame2D axis, double focal)
+    public ParabolaCurve2D(in Frame2D frame, double focalLength)
     {
-        _focalLength = focal;
-        if (!(focal >= 0.0))
+        _focalLength = focalLength;
+        if (!(focalLength >= 0.0))
         {
             throw Refusal.Argument(new ConstructionErrorException());
         }
-        _pos = axis;
+        _pos = frame;
     }
 
     /// <summary>The parabola of directrix D and focus F.</summary>
@@ -64,7 +64,7 @@ public sealed class ParabolaCurve2D : ConicCurve2D
     {
         Parabola2D prb = new Parabola2D(directrix, focus);
         _pos = prb.Axis;
-        _focalLength = prb.Focal;
+        _focalLength = prb.FocalLength;
     }
 
     internal void SetFocal(double focal)
@@ -80,7 +80,7 @@ public sealed class ParabolaCurve2D : ConicCurve2D
     internal void SetParab2d(in Parabola2D prb)
     {
         CheckMutable();
-        _focalLength = prb.Focal;
+        _focalLength = prb.FocalLength;
         _pos = prb.Axis;
     }
 
@@ -88,7 +88,7 @@ public sealed class ParabolaCurve2D : ConicCurve2D
     public Parabola2D Parabola => new Parabola2D(_pos, _focalLength);
 
     /// <summary>-U.</summary>
-    public sealed override double ReversedParameter(double u) => (-u);
+    public sealed override double ReversedParameter(double parameter) => (-parameter);
 
     /// <summary>Effectively minus infinity: -2e100, the curve having no start.</summary>
     public sealed override double FirstParameter => -global::Kerf.Engine.Foundation.Precision.Infinite();
@@ -122,16 +122,16 @@ public sealed class ParabolaCurve2D : ConicCurve2D
         {
             Xy pxy = _pos.XDirection.XY();
             pxy.Multiply(_focalLength);
-            pxy.Add(_pos.Location.XY());
+            pxy.Add(_pos.Origin.XY());
             return new Point2D(pxy);
         }
     }
 
     /// <summary>The focal length: the distance from the apex to the focus.</summary>
-    public double Focal => _focalLength;
+    public double FocalLength => _focalLength;
 
     /// <summary>The parameter: the distance from the focus to the directrix, 2 * Focal().</summary>
-    public double Parameter => 2.0 * _focalLength;
+    public double SemiLatusRectum => 2.0 * _focalLength;
 
     internal sealed override Point2D EvalD0(double u) => global::Kerf.Engine.Geometry.ElCLib.ParabolaValue(u, _pos, _focalLength);
 
@@ -192,10 +192,10 @@ public sealed class ParabolaCurve2D : ConicCurve2D
 
     /// <summary>A copy of focal length Focal.</summary>
     /// <exception cref="ConstructionErrorException">Focal &lt; 0.</exception>
-    public ParabolaCurve2D WithFocal(double focal)
+    public ParabolaCurve2D WithFocalLength(double focalLength)
     {
         ParabolaCurve2D copy = (ParabolaCurve2D)Copy();
-        copy.SetFocal(focal);
+        copy.SetFocal(focalLength);
         return copy;
     }
 

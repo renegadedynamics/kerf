@@ -19,7 +19,7 @@ internal static class ExchangeStatusDiagnostics
         ReturnStatus.RetError => Error("exchange.invalid-data", "The data isn't correct."),
         ReturnStatus.RetFail => Error("exchange.failed", "Reading or writing failed."),
         ReturnStatus.RetStop => Error("exchange.stopped", "Reading or writing was stopped."),
-        _ => Diagnostic.Error(FailureDiagnostics.Fault, $"An unknown {nameof(ReturnStatus)} status ({status})."),
+        _ => Diagnostic.Error(DiagnosticCode.EngineFault, $"An unknown {nameof(ReturnStatus)} status ({status})."),
     };
 
     private static Diagnostic Error(string code, string message) => Diagnostic.Error(new DiagnosticCode(code), message);

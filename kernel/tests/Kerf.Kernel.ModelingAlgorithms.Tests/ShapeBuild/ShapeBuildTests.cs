@@ -12,7 +12,7 @@ using Kerf.Topology;
 using System.Text.RegularExpressions;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -49,9 +49,9 @@ public class ShapeBuildTests
     private static (Edge E, Face F) BoxEdge()
     {
         Shape aBox = new MakeBox(10, 20, 30).Shape();
-        var aFExp = new Explorer(aBox, ShapeType.Face);
+        var aFExp = new Explorer(aBox, ShapeKind.Face);
         Face aF = ShapeCasts.Face(aFExp.Current());
-        Edge anE = ShapeCasts.Edge(new Explorer(aF, ShapeType.Edge).Current());
+        Edge anE = ShapeCasts.Edge(new Explorer(aF, ShapeKind.Edge).Current());
         return (anE, aF);
     }
 
@@ -98,7 +98,7 @@ public class ShapeBuildTests
         Assert.Same(aP, ShapeBuildBuilder.PlaneXOY());
         Assert.True(aP.IsFrozen);
         Assert.True(aP.Axis.Direction.IsEqual(new Direction3D(0, 0, 1), 0));
-        Assert.Equal(0.0, aP.Location.Z);
+        Assert.Equal(0.0, aP.Origin.Z);
     }
 
     [Fact]
@@ -183,7 +183,7 @@ public class ShapeBuildTests
         Assert.Same(aV0.TShape(), aV1.TShape());
         // nothing changed: the input itself
         Edge aSame = sbe.WithRange3d(anE, Tool.Curve(anE, out double f, out double l) is not null ? f : 0, l);
-        Assert.True(aSame.IsEqual(anE));
+        Assert.True(aSame.IsSameAndOriented(anE));
 
         (Edge aShifted, Face aShiftedF) = ShiftedEdge();
         Edge aFrom = TestShapes.Frozen(aShifted);
@@ -230,11 +230,11 @@ public class ShapeBuildTests
         Assert.NotSame(aPC, Tool.CurveOnSurface(aResult, aF, out _, out _));
 
         // no pcurve on old (not a plane, so none is computed): false, and the input comes back unchanged
-        Face aCyl = ShapeCasts.Face(new Explorer(new ApiMakeCylinder(1, 1).Shape(), ShapeType.Face).Current());
+        Face aCyl = ShapeCasts.Face(new Explorer(new ApiMakeCylinder(1, 1).Shape(), ShapeKind.Face).Current());
         Edge anOther = TestShapes.Frozen(TestShapes.Edge(new Point3D(0, 0, 5), new Point3D(1, 0, 5)));
         Edge aSame = sbe.PCurveReassigned(anOther, aCyl, aFrozenSub, out isDone);
         Assert.False(isDone);
-        Assert.True(aSame.IsEqual(anOther));
+        Assert.True(aSame.IsSameAndOriented(anOther));
     }
 
     [Fact]
@@ -384,7 +384,7 @@ public class ShapeBuildTests
         // an empty range fails: the edge is unchanged
         Edge aKept = anE;
         sbe.MakeEdge(ref aKept, aLine, new Placement(), 1, 1);
-        Assert.True(aKept.IsEqual(anE));
+        Assert.True(aKept.IsSameAndOriented(anE));
 
         // on a face
         var aB = new BrepBuilder();

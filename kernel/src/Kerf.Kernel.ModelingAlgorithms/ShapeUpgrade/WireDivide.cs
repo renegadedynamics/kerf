@@ -267,7 +267,7 @@ internal class WireDivide : UpgradeTool
         b.MakeWire(ref newWire);
         Placement loc = new();
         Surface? surf = null;
-        if (!_face.IsNull)
+        if (!_face.IsDefault)
         {
             surf = Tool.Surface(_face, out loc);
         }
@@ -276,13 +276,13 @@ internal class WireDivide : UpgradeTool
         switch (_edgeMode)
         {
             case 0:
-                if (!_face.IsNull)
+                if (!_face.IsDefault)
                 {
                     isSplit3d = false;
                 }
                 break;
             case 1:
-                if (_face.IsNull)
+                if (_face.IsDefault)
                 {
                     isSplit3d = false;
                 }
@@ -299,8 +299,8 @@ internal class WireDivide : UpgradeTool
         for (var itW = new Iterator(_wire, false); itW.More(); itW.Next())
         {
             // for each Edge:
-            Shape sh = Context()!.InternalApply(itW.Value(), ShapeType.Shape);
-            for (var exp = new Explorer(sh, ShapeType.Edge); exp.More(); exp.Next())
+            Shape sh = Context()!.InternalApply(itW.Value(), ShapeKind.Shape);
+            for (var exp = new Explorer(sh, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Edge e = ShapeCasts.Edge(exp.Current());
                 // skip degenerated edges (and also INTERNAL/EXTERNAL, to avoid failures)
@@ -373,7 +373,7 @@ internal class WireDivide : UpgradeTool
                 }
 
                 bool isSeam = false;
-                if (!_face.IsNull)
+                if (!_face.IsDefault)
                 {
                     isSeam = Tool.IsClosed(e, _face);
                 }
@@ -592,13 +592,13 @@ internal class WireDivide : UpgradeTool
                             p = surf!.Value(p2d.X, p2d.Y);
                             p1 = surf.Value(p2df.X, p2df.Y);
                             pm = surf.Value(p2dM.X, p2dM.Y);
-                            p = p.Transformed(loc.Transformation);
-                            p1 = p1.Transformed(loc.Transformation);
-                            pm = pm.Transformed(loc.Transformation);
+                            p = p.Transformed(loc.Transform);
+                            p1 = p1.Transformed(loc.Transform);
+                            pm = pm.Transformed(loc.Transform);
                         }
 
                         if (p.DistanceTo(pntV1) < MinTolerance() && p.DistanceTo(pm) < MinTolerance()
-                            && !_face.IsNull)
+                            && !_face.IsDefault)
                         {
                             if (small == 0)
                             {
@@ -740,7 +740,7 @@ internal class WireDivide : UpgradeTool
                     }
                     // (OCCT's commented-out CopyRanges left out)
                     savnum = 0;
-                    if (!_face.IsNull && sae.PCurve(newEdge, _face, out _, out double setF, out double setL, false))
+                    if (!_face.IsDefault && sae.PCurve(newEdge, _face, out _, out double setF, out double setL, false))
                     {
                         srNew &= ((setF == f2d) && (setL == l2d));
                     }
@@ -756,7 +756,7 @@ internal class WireDivide : UpgradeTool
                             b.UpdateEdge(newEdge, revPCurve, theNewPCurve1, _face, 0.0);
                         }
                     }
-                    else if (!_face.IsNull)
+                    else if (!_face.IsDefault)
                     {
                         b.UpdateEdge(newEdge, theNewPCurve1, _face, 0.0);
                     }

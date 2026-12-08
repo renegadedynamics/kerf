@@ -6,7 +6,7 @@ using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingData.Tests;
 
@@ -37,8 +37,8 @@ public class TopoDS_BuilderTests
         Wire aWire = new();
         aBuilder.MakeWire(ref aWire);
 
-        Assert.False(aWire.IsNull);
-        Assert.Equal(ShapeType.Wire, aWire.Type);
+        Assert.False(aWire.IsDefault);
+        Assert.Equal(ShapeKind.Wire, aWire.Type);
         Assert.True(aWire.Free());
     }
 
@@ -49,8 +49,8 @@ public class TopoDS_BuilderTests
         Shell aShell = new();
         aBuilder.MakeShell(ref aShell);
 
-        Assert.False(aShell.IsNull);
-        Assert.Equal(ShapeType.Shell, aShell.Type);
+        Assert.False(aShell.IsDefault);
+        Assert.Equal(ShapeKind.Shell, aShell.Type);
     }
 
     [Fact]
@@ -60,19 +60,19 @@ public class TopoDS_BuilderTests
         Solid aSolid = new();
         aBuilder.MakeSolid(ref aSolid);
 
-        Assert.False(aSolid.IsNull);
-        Assert.Equal(ShapeType.Solid, aSolid.Type);
+        Assert.False(aSolid.IsDefault);
+        Assert.Equal(ShapeKind.Solid, aSolid.Type);
     }
 
     [Fact]
     public void MakeCompSolid()
     {
         var aBuilder = new Builder();
-        CompSolid aCompSolid = new();
+        CompositeSolid aCompSolid = new();
         aBuilder.MakeCompSolid(ref aCompSolid);
 
-        Assert.False(aCompSolid.IsNull);
-        Assert.Equal(ShapeType.CompSolid, aCompSolid.Type);
+        Assert.False(aCompSolid.IsDefault);
+        Assert.Equal(ShapeKind.CompositeSolid, aCompSolid.Type);
     }
 
     [Fact]
@@ -82,8 +82,8 @@ public class TopoDS_BuilderTests
         Compound aCompound = new();
         aBuilder.MakeCompound(ref aCompound);
 
-        Assert.False(aCompound.IsNull);
-        Assert.Equal(ShapeType.Compound, aCompound.Type);
+        Assert.False(aCompound.IsDefault);
+        Assert.Equal(ShapeKind.Compound, aCompound.Type);
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public class TopoDS_BuilderTests
         int aCount = 0;
         for (var anIt = new Iterator(aWire); anIt.More(); anIt.Next())
         {
-            Assert.Equal(ShapeType.Edge, anIt.Value().Type);
+            Assert.Equal(ShapeKind.Edge, anIt.Value().Type);
             ++aCount;
         }
 
@@ -299,7 +299,7 @@ public class TopoDS_BuilderTests
         int aOuterCount = 0;
         for (var anIt = new Iterator(aOuter); anIt.More(); anIt.Next())
         {
-            Assert.Equal(ShapeType.Compound, anIt.Value().Type);
+            Assert.Equal(ShapeKind.Compound, anIt.Value().Type);
             ++aOuterCount;
         }
 
@@ -352,36 +352,36 @@ public class TopoDS_BuilderTests
         // Wire
         Wire aWire = new();
         aBuilder.MakeWire(ref aWire);
-        Assert.False(aWire.IsNull);
-        Assert.Equal(ShapeType.Wire, aWire.Type);
+        Assert.False(aWire.IsDefault);
+        Assert.Equal(ShapeKind.Wire, aWire.Type);
         Assert.True(aWire.Free());
 
         // Shell
         Shell aShell = new();
         aBuilder.MakeShell(ref aShell);
-        Assert.False(aShell.IsNull);
-        Assert.Equal(ShapeType.Shell, aShell.Type);
+        Assert.False(aShell.IsDefault);
+        Assert.Equal(ShapeKind.Shell, aShell.Type);
         Assert.True(aShell.Free());
 
         // Solid
         Solid aSolid = new();
         aBuilder.MakeSolid(ref aSolid);
-        Assert.False(aSolid.IsNull);
-        Assert.Equal(ShapeType.Solid, aSolid.Type);
+        Assert.False(aSolid.IsDefault);
+        Assert.Equal(ShapeKind.Solid, aSolid.Type);
         Assert.True(aSolid.Free());
 
         // CompSolid
-        CompSolid aCompSolid = new();
+        CompositeSolid aCompSolid = new();
         aBuilder.MakeCompSolid(ref aCompSolid);
-        Assert.False(aCompSolid.IsNull);
-        Assert.Equal(ShapeType.CompSolid, aCompSolid.Type);
+        Assert.False(aCompSolid.IsDefault);
+        Assert.Equal(ShapeKind.CompositeSolid, aCompSolid.Type);
         Assert.True(aCompSolid.Free());
 
         // Compound
         Compound aCompound = new();
         aBuilder.MakeCompound(ref aCompound);
-        Assert.False(aCompound.IsNull);
-        Assert.Equal(ShapeType.Compound, aCompound.Type);
+        Assert.False(aCompound.IsDefault);
+        Assert.Equal(ShapeKind.Compound, aCompound.Type);
         Assert.True(aCompound.Free());
     }
 
@@ -416,19 +416,19 @@ public class TopoDS_BuilderTests
         {
             switch (anIt.Value().Type)
             {
-                case ShapeType.Vertex:
+                case ShapeKind.Vertex:
                     ++aVertexCount;
                     break;
-                case ShapeType.Edge:
+                case ShapeKind.Edge:
                     ++aEdgeCount;
                     break;
-                case ShapeType.Wire:
+                case ShapeKind.Wire:
                     ++aWireCount;
                     break;
-                case ShapeType.Shell:
+                case ShapeKind.Shell:
                     ++aShellCount;
                     break;
-                case ShapeType.Compound:
+                case ShapeKind.Compound:
                     ++aCompoundCount;
                     break;
                 default:
@@ -486,7 +486,7 @@ public class TopoDS_BuilderTests
         Assert.Equal(Orientation.Reversed, aStored.Orientation);
         Assert.Equal(aLoc.Inverted(), aStored.Placement);
         // seen through the parent, it is the shape added
-        Assert.True(new Iterator(aCompound).Value().IsEqual(aV));
+        Assert.True(new Iterator(aCompound).Value().IsSameAndOriented(aV));
         aBuilder.Remove(aCompound, aV);
         Assert.Equal(0, aCompound.ChildCount);
     }

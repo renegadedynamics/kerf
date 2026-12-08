@@ -165,7 +165,7 @@ internal sealed class BuildOffsetFaces
     private static bool ProcessMicroEdge(in Edge edge, IntersectionContext ctx)
     {
         Exploration.Vertices(edge, out Vertex v1, out Vertex v2);
-        if (v1.IsNull || v2.IsNull)
+        if (v1.IsDefault || v2.IsDefault)
         {
             return false;
         }
@@ -273,7 +273,7 @@ internal sealed class BuildOffsetFaces
     // purpose  : Looking for the parts of type <theType> contained in both lists
     //=======================================================================
     private static void FindCommonParts(NCollection_List<Shape> ls1, NCollection_List<Shape> ls2,
-                                        NCollection_List<Shape> lsc, ShapeType type = ShapeType.Edge)
+                                        NCollection_List<Shape> lsc, ShapeKind type = ShapeKind.Edge)
     {
         // map shapes in the first list
         IndexedSet<Shape> ms1 = new(ShapeHasher.Instance);
@@ -329,7 +329,7 @@ internal sealed class BuildOffsetFaces
                                   ref Shape res)
     {
         bool bFound = false;
-        ShapeType type = sWhat.Type;
+        ShapeKind type = sWhat.Type;
         Explorer exp = new(sWhere, type);
         for (; exp.More(); exp.Next())
         {
@@ -383,7 +383,7 @@ internal sealed class BuildOffsetFaces
         }
         //
         // splits of the offset shape
-        for (Explorer exp = new(splitter.InternalShape(), ShapeType.Face); exp.More(); exp.Next())
+        for (Explorer exp = new(splitter.InternalShape(), ShapeKind.Face); exp.More(); exp.Next())
         {
             lfImages.Append(exp.Current());
         }
@@ -401,7 +401,7 @@ internal sealed class BuildOffsetFaces
         //
         // take edges to split the face
         NCollection_List<Shape> le = new();
-        Explorer exp = new(edges, ShapeType.Edge);
+        Explorer exp = new(edges, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             Edge e = ShapeCasts.Edge(exp.Current());
@@ -447,7 +447,7 @@ internal sealed class BuildOffsetFaces
     private static Vector3D GetAverageTangent(in Shape s, int nbP)
     {
         Vector3D va = new();
-        Explorer exp = new(s, ShapeType.Edge);
+        Explorer exp = new(s, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             Edge e = ShapeCasts.Edge(exp.Current());
@@ -842,11 +842,11 @@ internal sealed class BuildOffsetFaces
             {
                 continue;
             }
-            Exploration.MapShapes(shape, ShapeType.Vertex, shapeVert);
+            Exploration.MapShapes(shape, ShapeKind.Vertex, shapeVert);
         }
         int nbConnections = 0;
         IndexedSet<Shape> faceVertices = new(ShapeHasher.Instance);
-        Exploration.MapShapes(face, ShapeType.Vertex, faceVertices);
+        Exploration.MapShapes(face, ShapeKind.Vertex, faceVertices);
         for (int iV = 0; iV < faceVertices.Count; ++iV)
         {
             Shape vert = faceVertices[iV];
@@ -950,7 +950,7 @@ internal sealed class BuildOffsetFaces
                     // then recheck current face for the further processing
                     bool toReCheckFace = bArtificialCase;
                     Shape fIm = aItLFIm.Value();
-                    Explorer expE = new(fIm, ShapeType.Edge);
+                    Explorer expE = new(fIm, ShapeKind.Edge);
                     for (; expE.More(); expE.Next())
                     {
                         Shape e = expE.Current();
@@ -1009,7 +1009,7 @@ internal sealed class BuildOffsetFaces
                     for (; aItLFIm.More(); aItLFIm.Next())
                     {
                         Shape fIm = aItLFIm.Value();
-                        Explorer expE = new(fIm, ShapeType.Edge);
+                        Explorer expE = new(fIm, ShapeKind.Edge);
                         for (; expE.More(); expE.Next())
                         {
                             Shape e = expE.Current();
@@ -1076,7 +1076,7 @@ internal sealed class BuildOffsetFaces
             NCollection_List<Shape>.Iterator itLFIm = new(_ofImages.ValueAt(i - 1));
             for (; itLFIm.More(); itLFIm.Next())
             {
-                Exploration.MapShapesAndAncestors(itLFIm.Value(), ShapeType.Edge, ShapeType.Face, efMap);
+                Exploration.MapShapesAndAncestors(itLFIm.Value(), ShapeKind.Edge, ShapeKind.Face, efMap);
             }
         }
 
@@ -1189,7 +1189,7 @@ internal sealed class BuildOffsetFaces
         }
         //
         IndexedMap<Shape, NCollection_List<Shape>> dmef = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(cfIm, ShapeType.Edge, ShapeType.Face, dmef);
+        Exploration.MapShapesAndAncestors(cfIm, ShapeKind.Edge, ShapeKind.Face, dmef);
         //
         // filter maps of images and origins
         FilterEdgesImages(cfIm);
@@ -1250,7 +1250,7 @@ internal sealed class BuildOffsetFaces
     {
         // get boundary edges
         HashSet<Shape> mfBounds = new(ShapeHasher.Instance);
-        Explorer exp = new(face, ShapeType.Edge);
+        Explorer exp = new(face, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             Shape e = exp.Current();
@@ -1366,18 +1366,18 @@ internal sealed class BuildOffsetFaces
         for (; itLFIm.More(); itLFIm.Next())
         {
             Shape fIm = itLFIm.Value();
-            Exploration.MapShapes(fIm, ShapeType.Edge, meUsed);
-            Exploration.MapShapes(fIm, ShapeType.Vertex, meUsed);
+            Exploration.MapShapes(fIm, ShapeKind.Edge, meUsed);
+            Exploration.MapShapes(fIm, ShapeKind.Vertex, meUsed);
         }
         //
         IndexedMap<Shape, NCollection_List<Shape>> mve = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(ce, ShapeType.Vertex, ShapeType.Edge, mve);
+        Exploration.MapShapesAndAncestors(ce, ShapeKind.Vertex, ShapeKind.Edge, mve);
         //
         int i, nb = mapEInv.Count;
         for (i = 1; i <= nb; ++i)
         {
             Shape eInv = mapEInv[i - 1];
-            Explorer expV = new(eInv, ShapeType.Vertex);
+            Explorer expV = new(eInv, ShapeKind.Vertex);
             for (; expV.More(); expV.Next())
             {
                 Shape veInv = expV.Current();
@@ -1402,7 +1402,7 @@ internal sealed class BuildOffsetFaces
         }
         //
         IndexedSet<Shape> meFound = new(ShapeHasher.Instance);
-        Exploration.MapShapes(ce, ShapeType.Edge, meFound);
+        Exploration.MapShapes(ce, ShapeKind.Edge, meFound);
         //
         NCollection_List<Shape> le = _asDes!.Descendant(f);
         NCollection_List<Shape>.Iterator itLE = new(le);
@@ -1493,7 +1493,7 @@ internal sealed class BuildOffsetFaces
             }
             Face fIm = ShapeCasts.Face(itLF.Value());
             //
-            Explorer exp = new(fIm, ShapeType.Edge);
+            Explorer exp = new(fIm, ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 Shape e = exp.Current();
@@ -1561,7 +1561,7 @@ internal sealed class BuildOffsetFaces
             // invalid edges for this split
             IndexedSet<Shape> mie = new(ShapeHasher.Instance);
             //
-            Explorer exp = new(fIm, ShapeType.Edge);
+            Explorer exp = new(fIm, ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 Edge eIm = ShapeCasts.Edge(exp.Current());
@@ -1581,7 +1581,7 @@ internal sealed class BuildOffsetFaces
                 NCollection_List<Shape>.Iterator itLEO = new(pLEOr);
                 for (; itLEO.More(); itLEO.Next())
                 {
-                    if (itLEO.Value().Type == ShapeType.Vertex)
+                    if (itLEO.Value().Type == ShapeKind.Vertex)
                     {
                         ++nbVOr;
                     }
@@ -1603,7 +1603,7 @@ internal sealed class BuildOffsetFaces
                 for (; itLEO.More(); itLEO.Next())
                 {
                     Shape sOr = itLEO.Value();
-                    bool bVertex = (sOr.Type == ShapeType.Vertex);
+                    bool bVertex = (sOr.Type == ShapeKind.Vertex);
                     //
                     Shape eOrF = new();
                     if (bVertex)
@@ -1617,7 +1617,7 @@ internal sealed class BuildOffsetFaces
                         if (dmvefOr.Count == 0)
                         {
                             // fill the map
-                            Exploration.MapShapesAndAncestors(fOr, ShapeType.Vertex, ShapeType.Edge, dmvefOr);
+                            Exploration.MapShapesAndAncestors(fOr, ShapeKind.Vertex, ShapeKind.Edge, dmvefOr);
                         }
                         //
                         if (dmvefOr.TryGetValue(sOr, out NCollection_List<Shape> pLEFOr))
@@ -1658,7 +1658,7 @@ internal sealed class BuildOffsetFaces
                         AppendToList(pLEIm, eIm);
                     }
                     //
-                    if (eOrF.IsNull)
+                    if (eOrF.IsDefault)
                     {
                         // the edge has not been found
                         continue;
@@ -1680,7 +1680,7 @@ internal sealed class BuildOffsetFaces
                             IndexedMap<Shape, NCollection_List<Shape>> mvLoc = new(ShapeHasher.Instance);
                             for (NCollection_List<Shape>.Iterator itLIM = new(lIm); itLIM.More(); itLIM.Next())
                             {
-                                Exploration.MapShapesAndAncestors(itLIM.Value(), ShapeType.Vertex, ShapeType.Edge, mvLoc);
+                                Exploration.MapShapesAndAncestors(itLIM.Value(), ShapeKind.Vertex, ShapeKind.Edge, mvLoc);
                             }
                             for (int i0 = 0; i0 < mvLoc.Count; ++i0)
                             {
@@ -1728,7 +1728,7 @@ internal sealed class BuildOffsetFaces
                         }
                         //
                         me.Add(eOrF);
-                        Explorer expE = new(eOrF, ShapeType.Vertex);
+                        Explorer expE = new(eOrF, ShapeKind.Vertex);
                         for (; expE.More(); expE.Next())
                         {
                             Shape v = expE.Current();
@@ -1974,12 +1974,12 @@ internal sealed class BuildOffsetFaces
             {
                 Shape fIm = itLF.Value();
 
-                Exploration.MapShapesAndAncestors(fIm, ShapeType.Edge, ShapeType.Face, efMap);
+                Exploration.MapShapesAndAncestors(fIm, ShapeKind.Edge, ShapeKind.Face, efMap);
 
                 locInvEdges.TryGetValue(fIm, out IndexedSet<Shape>? pMEInvalid);
                 locValidEdges.TryGetValue(fIm, out HashSet<Shape>? pMEValid);
 
-                for (Explorer expE = new(fIm, ShapeType.Edge); expE.More(); expE.Next())
+                for (Explorer expE = new(fIm, ShapeKind.Edge); expE.More(); expE.Next())
                 {
                     Shape e = expE.Current();
                     if (_invalidEdges.Contains(e) != _validEdges.Contains(e))
@@ -2025,7 +2025,7 @@ internal sealed class BuildOffsetFaces
                 }
 
                 ToolSet edgeSetClass = new();
-                edgeSetClass.Add(fClassified, ShapeType.Edge);
+                edgeSetClass.Add(fClassified, ShapeKind.Edge);
 
                 Shape eClassified = new();
                 FindShape(e, fClassified, null, ref eClassified);
@@ -2041,7 +2041,7 @@ internal sealed class BuildOffsetFaces
                 foreach (Shape fUnclassified in mfUnclassified)
                 {
                     ToolSet edgeSetUnclass = new();
-                    edgeSetUnclass.Add(fUnclassified, ShapeType.Edge);
+                    edgeSetUnclass.Add(fUnclassified, ShapeKind.Edge);
 
                     if (edgeSetClass.IsEqual(edgeSetUnclass))
                     {
@@ -2124,7 +2124,7 @@ internal sealed class BuildOffsetFaces
 
         // Make loops of invalid edges
         NCollection_List<Shape> lcb = new();
-        AlgoTools.MakeConnexityBlocks(cbeInv, ShapeType.Vertex, ShapeType.Edge, lcb);
+        AlgoTools.MakeConnexityBlocks(cbeInv, ShapeKind.Vertex, ShapeKind.Edge, lcb);
 
         // Analyze each loop on closeness and use only closed ones
         Dictionary<Shape, Shape> dmvcb = new(ShapeHasher.Instance);
@@ -2134,7 +2134,7 @@ internal sealed class BuildOffsetFaces
             Shape cb = itLCB.Value();
 
             IndexedMap<Shape, NCollection_List<Shape>> dmve = new(ShapeHasher.Instance);
-            Exploration.MapShapesAndAncestors(cb, ShapeType.Vertex, ShapeType.Edge, dmve);
+            Exploration.MapShapesAndAncestors(cb, ShapeKind.Vertex, ShapeKind.Edge, dmve);
             bool isClosed = true;
             for (int iV = 0; iV < dmve.Count; ++iV)
             {
@@ -2163,7 +2163,7 @@ internal sealed class BuildOffsetFaces
             NCollection_List<Shape> lfIm = _ofImages.GetValue(itLF.Value());
             for (NCollection_List<Shape>.Iterator itLFIm = new(lfIm); itLFIm.More(); itLFIm.Next())
             {
-                for (Explorer expE = new(itLFIm.Value(), ShapeType.Edge); expE.More(); expE.Next())
+                for (Explorer expE = new(itLFIm.Value(), ShapeKind.Edge); expE.More(); expE.Next())
                 {
                     Edge e = ShapeCasts.Edge(expE.Current());
                     if (!_invalidEdges.Contains(e) && _invertedEdges.Contains(e))
@@ -2223,7 +2223,7 @@ internal sealed class BuildOffsetFaces
         for (; itLF.More(); itLF.Next())
         {
             Face fIm = ShapeCasts.Face(itLF.Value());
-            Exploration.MapShapesAndAncestors(fIm, ShapeType.Edge, ShapeType.Face, dmef);
+            Exploration.MapShapesAndAncestors(fIm, ShapeKind.Edge, ShapeKind.Face, dmef);
         }
 
         itLF.Initialize(lfImages);
@@ -2246,7 +2246,7 @@ internal sealed class BuildOffsetFaces
             nbChecked = 0;
             //
             Wire wIm = BrepTools.OuterWire(fIm);
-            Explorer exp = new(wIm, ShapeType.Edge);
+            Explorer exp = new(wIm, ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 Shape eIm = exp.Current();
@@ -2312,7 +2312,7 @@ internal sealed class BuildOffsetFaces
                     continue;
                 }
                 // remove edges from neutral
-                Exploration.MapShapes(fIm, ShapeType.Edge, menRem);
+                Exploration.MapShapes(fIm, ShapeKind.Edge, menRem);
                 // remove face
                 lfImages.Remove(itLF);
                 continue;
@@ -2332,7 +2332,7 @@ internal sealed class BuildOffsetFaces
             if (mfHoles.Contains(fIm))
             {
                 // remove edges from neutral
-                Exploration.MapShapes(fIm, ShapeType.Edge, menRem);
+                Exploration.MapShapes(fIm, ShapeKind.Edge, menRem);
                 // remove face
                 lfImages.Remove(itLF);
                 continue;
@@ -2351,7 +2351,7 @@ internal sealed class BuildOffsetFaces
             else
             {
                 // remove edges from neutral
-                Exploration.MapShapes(fIm, ShapeType.Edge, menRem);
+                Exploration.MapShapes(fIm, ShapeKind.Edge, menRem);
             }
             itLF.Next();
         }
@@ -2375,7 +2375,7 @@ internal sealed class BuildOffsetFaces
             bAllInvalid = true;
             //
             Wire wIm = BrepTools.OuterWire(fIm);
-            Explorer exp = new(wIm, ShapeType.Edge);
+            Explorer exp = new(wIm, ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 Shape eIm = exp.Current();
@@ -2424,7 +2424,7 @@ internal sealed class BuildOffsetFaces
         // find all hole wires in the original face
         NCollection_List<Shape> lHoleWires = new();
         Wire outerWire = BrepTools.OuterWire(fOrigin);
-        Explorer expW = new(fOrigin, ShapeType.Wire);
+        Explorer expW = new(fOrigin, ShapeKind.Wire);
         for (; expW.More(); expW.Next())
         {
             Wire holeWire = ShapeCasts.Wire(expW.Current());
@@ -2457,7 +2457,7 @@ internal sealed class BuildOffsetFaces
             NCollection_List<Shape>.Iterator itLF0 = new(lfImages);
             for (; itLF0.More(); itLF0.Next())
             {
-                Exploration.MapShapes(itLF0.Value(), ShapeType.Edge, meSplits);
+                Exploration.MapShapes(itLF0.Value(), ShapeKind.Edge, meSplits);
             }
             //
             NCollection_List<Shape>.Iterator itLW = new(lHoleWires);
@@ -2517,7 +2517,7 @@ internal sealed class BuildOffsetFaces
                 NCollection_List<Shape>.Iterator itLFNew = new(lfNew);
                 for (; itLFNew.More(); itLFNew.Next())
                 {
-                    Exploration.MapShapesAndAncestors(itLFNew.Value(), ShapeType.Edge, ShapeType.Face, dmefNew);
+                    Exploration.MapShapesAndAncestors(itLFNew.Value(), ShapeKind.Edge, ShapeKind.Face, dmefNew);
                 }
                 //
                 nbE0 = dmefNew.Count;
@@ -2557,7 +2557,7 @@ internal sealed class BuildOffsetFaces
         for (; itLF.More(); itLF.Next())
         {
             Face fIm = ShapeCasts.Face(itLF.Value());
-            Exploration.MapShapesAndAncestors(fIm, ShapeType.Edge, ShapeType.Face, efSplitsMap);
+            Exploration.MapShapesAndAncestors(fIm, ShapeKind.Edge, ShapeKind.Face, efSplitsMap);
             // get the point inside the face and classify it relatively hole faces
             Point3D p3D = new();
             Point2D p2D = new();
@@ -2577,7 +2577,7 @@ internal sealed class BuildOffsetFaces
                 {
                     // the face is classified as IN
                     mfHoles.Add(fIm);
-                    Exploration.MapShapesAndAncestors(fIm, ShapeType.Edge, ShapeType.Face, efHolesMap);
+                    Exploration.MapShapesAndAncestors(fIm, ShapeKind.Edge, ShapeKind.Face, efHolesMap);
                     break;
                 }
             }
@@ -2670,7 +2670,7 @@ internal sealed class BuildOffsetFaces
             // find alone vertices
             Vertex vw1, vw2;
             IndexedMap<Shape, NCollection_List<Shape>> dmImVE = new(ShapeHasher.Instance);
-            Exploration.MapShapesAndAncestors(images, ShapeType.Vertex, ShapeType.Edge, dmImVE);
+            Exploration.MapShapesAndAncestors(images, ShapeKind.Vertex, ShapeKind.Edge, dmImVE);
             //
             NCollection_List<Shape> lvAlone = new();
             int nb = dmImVE.Count;
@@ -2693,8 +2693,8 @@ internal sealed class BuildOffsetFaces
                 Point3D pw1 = Tool.Pnt(vw1);
                 Point3D pw2 = Tool.Pnt(vw2);
                 //
-                double dist1 = pi1_.SquareDistanceTo(pw1);
-                double dist2 = pi1_.SquareDistanceTo(pw2);
+                double dist1 = pi1_.DistanceSquaredTo(pw1);
+                double dist2 = pi1_.DistanceSquaredTo(pw2);
                 //
                 if (dist1 < dist2)
                 {
@@ -2740,7 +2740,7 @@ internal sealed class BuildOffsetFaces
                     for (; aItLOE.More(); aItLOE.Next())
                     {
                         Shape eo = aItLOE.Value();
-                        if (eo.Type == ShapeType.Edge && mFence.Add(eo))
+                        if (eo.Type == ShapeKind.Edge && mFence.Add(eo))
                         {
                             Shape eOin = new();
                             if (FindShape(eo, fOr, null, ref eOin))
@@ -2767,7 +2767,7 @@ internal sealed class BuildOffsetFaces
             IndexedMap<Shape, NCollection_List<Shape>> dmveLoc = new(ShapeHasher.Instance);
             for (NCollection_List<Shape>.Iterator itLOE = new(loe); itLOE.More(); itLOE.Next())
             {
-                Exploration.MapShapesAndAncestors(itLOE.Value(), ShapeType.Vertex, ShapeType.Edge, dmveLoc);
+                Exploration.MapShapesAndAncestors(itLOE.Value(), ShapeKind.Vertex, ShapeKind.Edge, dmveLoc);
             }
 
             int nbEMax = 0;
@@ -2780,7 +2780,7 @@ internal sealed class BuildOffsetFaces
                     nbEMax = nbE;
                 }
             }
-            if (vo.IsNull)
+            if (vo.IsDefault)
             {
                 return false;
             }
@@ -2822,7 +2822,7 @@ internal sealed class BuildOffsetFaces
                                            HashSet<Shape> verticesOnEdges,
                                            HashSet<Shape> allVertices)
     {
-        Explorer exp = new(cb, ShapeType.Edge);
+        Explorer exp = new(cb, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             Shape e = exp.Current();
@@ -2859,7 +2859,7 @@ internal sealed class BuildOffsetFaces
         Compound cecbInv = new();
         new BrepBuilder().MakeCompound(ref cecbInv);
         //
-        Explorer exp = new(cb, ShapeType.Edge);
+        Explorer exp = new(cb, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             Shape e = exp.Current();
@@ -2879,7 +2879,7 @@ internal sealed class BuildOffsetFaces
         //
         // check that the edges are connected and different
         NCollection_List<Shape> lcbe = new();
-        AlgoTools.MakeConnexityBlocks(cecbInv, ShapeType.Vertex, ShapeType.Edge, lcbe);
+        AlgoTools.MakeConnexityBlocks(cecbInv, ShapeKind.Vertex, ShapeKind.Edge, lcbe);
         //
         NCollection_List<Shape>.Iterator itLCBE = new(lcbe);
         for (; itLCBE.More(); itLCBE.Next())
@@ -3003,7 +3003,7 @@ internal sealed class BuildOffsetFaces
                 bb.Add(cfIm, f);
                 //
                 // make a map to use only outer edges
-                Explorer exp = new(f, ShapeType.Edge);
+                Explorer exp = new(f, ShapeKind.Edge);
                 for (; exp.More(); exp.Next())
                 {
                     Shape e = exp.Current();
@@ -3022,7 +3022,7 @@ internal sealed class BuildOffsetFaces
                 }
                 //
                 // fill connection map of the vertices of inverted edges to faces
-                exp.Init(f, ShapeType.Vertex);
+                exp.Init(f, ShapeKind.Vertex);
                 for (; exp.More(); exp.Next())
                 {
                     Shape v = exp.Current();
@@ -3038,7 +3038,7 @@ internal sealed class BuildOffsetFaces
             //
             // for the splits to be regular they should form only one block
             NCollection_List<Shape> lcbf = new();
-            AlgoTools.MakeConnexityBlocks(cfIm, ShapeType.Edge, ShapeType.Face, lcbf);
+            AlgoTools.MakeConnexityBlocks(cfIm, ShapeKind.Edge, ShapeKind.Face, lcbf);
             if (lcbf.Extent() == 1)
             {
                 continue;
@@ -3057,7 +3057,7 @@ internal sealed class BuildOffsetFaces
                 if (!CheckInvertedBlock(cb, lcbf, dmcbvInverted, dmcbvAll))
                 {
                     // non of the edges in this block should be removed
-                    Exploration.MapShapes(cb, ShapeType.Edge, meAvoid);
+                    Exploration.MapShapes(cb, ShapeKind.Edge, meAvoid);
                     continue;
                 }
             }
@@ -3107,7 +3107,7 @@ internal sealed class BuildOffsetFaces
                 // inverted edges
                 Compound ceInv = new();
                 bb.MakeCompound(ref ceInv);
-                Explorer exp = new(fIm, ShapeType.Edge);
+                Explorer exp = new(fIm, ShapeKind.Edge);
                 for (; exp.More(); exp.Next())
                 {
                     Shape e = exp.Current();
@@ -3119,7 +3119,7 @@ internal sealed class BuildOffsetFaces
                 //
                 // check connectivity
                 NCollection_List<Shape> lcbe = new();
-                AlgoTools.MakeConnexityBlocks(ceInv, ShapeType.Vertex, ShapeType.Edge, lcbe);
+                AlgoTools.MakeConnexityBlocks(ceInv, ShapeKind.Vertex, ShapeKind.Edge, lcbe);
                 //
                 if (lcbe.Extent() >= 2)
                 {
@@ -3158,7 +3158,7 @@ internal sealed class BuildOffsetFaces
                 Shape fIm = it.Value();
                 if (mfRem.Contains(fIm))
                 {
-                    Exploration.MapShapes(fIm, ShapeType.Edge, meRemoved);
+                    Exploration.MapShapes(fIm, ShapeKind.Edge, meRemoved);
                     lfIm.Remove(it);
                 }
                 else
@@ -3213,7 +3213,7 @@ internal sealed class BuildOffsetFaces
         //
         // make connexity blocks
         NCollection_List<Shape> lcbInv = new();
-        AlgoTools.MakeConnexityBlocks(cfInv, ShapeType.Edge, ShapeType.Face, lcbInv);
+        AlgoTools.MakeConnexityBlocks(cfInv, ShapeKind.Edge, ShapeKind.Face, lcbInv);
         //
         // analyze each block
         itLF.Initialize(lcbInv);
@@ -3222,12 +3222,12 @@ internal sealed class BuildOffsetFaces
             Shape cb = itLF.Value();
             //
             // if connexity block contains only one face - it should be removed;
-            Explorer exp = new(cb, ShapeType.Face);
+            Explorer exp = new(cb, ShapeKind.Face);
             exp.Next();
             if (exp.More())
             {
                 // check if there are valid images left
-                exp.Init(cb, ShapeType.Face);
+                exp.Init(cb, ShapeKind.Face);
                 for (; exp.More(); exp.Next())
                 {
                     Shape fIm = exp.Current();
@@ -3245,7 +3245,7 @@ internal sealed class BuildOffsetFaces
             //
             if (!exp.More())
             {
-                exp.Init(cb, ShapeType.Face);
+                exp.Init(cb, ShapeKind.Face);
                 for (; exp.More(); exp.Next())
                 {
                     Shape f = exp.Current();
@@ -3256,10 +3256,10 @@ internal sealed class BuildOffsetFaces
             //
             // remove faces connected by inverted edges
             IndexedMap<Shape, NCollection_List<Shape>> dmef = new(ShapeHasher.Instance);
-            Exploration.MapShapesAndAncestors(cb, ShapeType.Edge, ShapeType.Face, dmef);
+            Exploration.MapShapesAndAncestors(cb, ShapeKind.Edge, ShapeKind.Face, dmef);
             //
             Dictionary<Shape, NCollection_List<Shape>> dmff = new(ShapeHasher.Instance);
-            exp.Init(cb, ShapeType.Face);
+            exp.Init(cb, ShapeKind.Face);
             for (; exp.More(); exp.Next())
             {
                 Shape fcb = exp.Current();
@@ -3284,7 +3284,7 @@ internal sealed class BuildOffsetFaces
                 for (; itL.More(); itL.Next())
                 {
                     Shape fcb = itL.Value();
-                    Explorer expE = new(fcb, ShapeType.Edge);
+                    Explorer expE = new(fcb, ShapeKind.Edge);
                     for (; expE.More(); expE.Next())
                     {
                         Shape ecb = expE.Current();
@@ -3381,10 +3381,10 @@ internal sealed class BuildOffsetFaces
         HashSet<Shape> mfRemoved, Dictionary<Shape, Shape> fOrigins,
         Dictionary<Shape, Dictionary<Shape, HashSet<Shape>>> intPairs)
     {
-        ShapeType cType = ShapeType.Vertex;
+        ShapeKind cType = ShapeKind.Vertex;
         // Build connection map from vertices to faces
         IndexedMap<Shape, NCollection_List<Shape>> dmvf = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(builder.InternalShape(), cType, ShapeType.Face, dmvf);
+        Exploration.MapShapesAndAncestors(builder.InternalShape(), cType, ShapeKind.Face, dmvf);
 
         Dictionary<Shape, NCollection_List<Shape>> images = builder.Images();
         Dictionary<Shape, NCollection_List<Shape>> origins = builder.Origins();
@@ -3426,7 +3426,7 @@ internal sealed class BuildOffsetFaces
             }
 
             NCollection_List<Shape> lcb = new();
-            AlgoTools.MakeConnexityBlocks(cf, ShapeType.Edge, ShapeType.Face, lcb);
+            AlgoTools.MakeConnexityBlocks(cf, ShapeKind.Edge, ShapeKind.Face, lcb);
 
             if (lcb.IsEmpty())
             {
@@ -3471,7 +3471,7 @@ internal sealed class BuildOffsetFaces
             }
 
             lcb.Clear();
-            AlgoTools.MakeConnexityBlocks(cfRem, ShapeType.Edge, ShapeType.Face, lcb);
+            AlgoTools.MakeConnexityBlocks(cfRem, ShapeKind.Edge, ShapeKind.Face, lcb);
 
             if (lcb.IsEmpty())
             {
@@ -3494,7 +3494,7 @@ internal sealed class BuildOffsetFaces
                     for (NCollection_List<Shape>.Iterator itFV = new(pLFV); itFV.More(); itFV.Next())
                     {
                         Shape fConnected = itFV.Value();
-                        Exploration.MapShapesAndAncestors(fConnected, ShapeType.Edge, ShapeType.Face, dmef);
+                        Exploration.MapShapesAndAncestors(fConnected, ShapeKind.Edge, ShapeKind.Face, dmef);
                     }
                 }
 
@@ -3618,7 +3618,7 @@ internal sealed class BuildOffsetFaces
         Shape sols = mv.InternalShape();
         //
         IndexedMap<Shape, NCollection_List<Shape>> dmfs = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(sols, ShapeType.Face, ShapeType.Solid, dmfs);
+        Exploration.MapShapesAndAncestors(sols, ShapeKind.Face, ShapeKind.Solid, dmfs);
         //
         nb = dmfs.Count;
         if (nb == 0)
@@ -3635,12 +3635,12 @@ internal sealed class BuildOffsetFaces
         if (mv.HasDeleted)
         {
             IndexedSet<Shape> meHoles = new(ShapeHasher.Instance);
-            Exploration.MapShapes(fHoles, ShapeType.Edge, meHoles);
+            Exploration.MapShapes(fHoles, ShapeKind.Edge, meHoles);
 
             // Map edges of the solids to check the connectivity
             // of the removed invalid splits
             IndexedSet<Shape> meSols = new(ShapeHasher.Instance);
-            Exploration.MapShapes(sols, ShapeType.Edge, meSols);
+            Exploration.MapShapes(sols, ShapeKind.Edge, meSols);
 
             // perform additional check on faces
             nb = _ofImages.Count;
@@ -3673,7 +3673,7 @@ internal sealed class BuildOffsetFaces
                         continue;
                     }
                     //
-                    Explorer expE = new(fIm, ShapeType.Edge);
+                    Explorer expE = new(fIm, ShapeKind.Edge);
                     for (; expE.More(); expE.Next())
                     {
                         if (meHoles.Contains(expE.Current()))
@@ -3708,7 +3708,7 @@ internal sealed class BuildOffsetFaces
             }
             else if (fIm.Orientation != Internal)
             {
-                Exploration.MapShapes(fIm, ShapeType.Edge, meBoundary);
+                Exploration.MapShapes(fIm, ShapeKind.Edge, meBoundary);
             }
         }
 
@@ -3779,7 +3779,7 @@ internal sealed class BuildOffsetFaces
         new BrepBuilder().MakeCompound(ref solids);
         HashSet<Shape> mfKeep = new(ShapeHasher.Instance);
         //
-        Explorer expS = new(sols, ShapeType.Solid);
+        Explorer expS = new(sols, ShapeKind.Solid);
         for (; expS.More(); expS.Next())
         {
             if (!ps.More())
@@ -3790,7 +3790,7 @@ internal sealed class BuildOffsetFaces
             //
             bool bAllInv = true, bAllRemoved = true;
 
-            for (Explorer expF = new(sol, ShapeType.Face); expF.More(); expF.Next())
+            for (Explorer expF = new(sol, ShapeKind.Face); expF.More(); expF.Next())
             {
                 Shape fs = expF.Current();
                 //
@@ -3812,7 +3812,7 @@ internal sealed class BuildOffsetFaces
             if (bAllInv && !bAllRemoved)
             {
                 // remove invalid faces but keep those that have already been marked for removal
-                Explorer expF = new(sol, ShapeType.Face);
+                Explorer expF = new(sol, ShapeKind.Face);
                 for (; expF.More(); expF.Next())
                 {
                     Shape fs = expF.Current();
@@ -3886,7 +3886,7 @@ internal sealed class BuildOffsetFaces
         }
 
         NCollection_List<Shape> lcb = new();
-        AlgoTools.MakeConnexityBlocks(ceInv, ShapeType.Vertex, ShapeType.Edge, lcb);
+        AlgoTools.MakeConnexityBlocks(ceInv, ShapeKind.Vertex, ShapeKind.Edge, lcb);
 
         // Binding from the edge to the block
         Dictionary<Shape, Shape> ecbMap = new(ShapeHasher.Instance);
@@ -4006,7 +4006,7 @@ internal sealed class BuildOffsetFaces
                     Shape fImIm = aItLFIm.Value();
                     //
                     bool bInv = false, bInt = false;
-                    Explorer aExpE = new(fImIm, ShapeType.Edge);
+                    Explorer aExpE = new(fImIm, ShapeKind.Edge);
                     for (; aExpE.More(); aExpE.Next())
                     {
                         Shape e = aExpE.Current();
@@ -4032,7 +4032,7 @@ internal sealed class BuildOffsetFaces
                     bFound = true;
                     //
                     // append opposite face to all invalid edges in the split
-                    aExpE.Init(fImIm, ShapeType.Edge);
+                    aExpE.Init(fImIm, ShapeKind.Edge);
                     for (; aExpE.More(); aExpE.Next())
                     {
                         Shape e = aExpE.Current();
@@ -4091,7 +4091,7 @@ internal sealed class BuildOffsetFaces
                     {
                         if (ecbMap.TryGetValue(pFEInv[iE], out Shape pCB))
                         {
-                            Exploration.MapShapes(pCB, ShapeType.Edge, meAvoid);
+                            Exploration.MapShapes(pCB, ShapeKind.Edge, meAvoid);
                         }
                     }
                 }
@@ -4099,11 +4099,11 @@ internal sealed class BuildOffsetFaces
                 {
                     for (NCollection_List<Shape>.Iterator itLFIm = new(pLFIm); itLFIm.More(); itLFIm.Next())
                     {
-                        for (Explorer expE = new(itLFIm.Value(), ShapeType.Edge); expE.More(); expE.Next())
+                        for (Explorer expE = new(itLFIm.Value(), ShapeKind.Edge); expE.More(); expE.Next())
                         {
                             if (ecbMap.TryGetValue(expE.Current(), out Shape pCB))
                             {
-                                Exploration.MapShapes(pCB, ShapeType.Edge, meAvoid);
+                                Exploration.MapShapes(pCB, ShapeKind.Edge, meAvoid);
                             }
                         }
                     }
@@ -4116,7 +4116,7 @@ internal sealed class BuildOffsetFaces
                 // invalid face and opposite face
                 int nFOp = pDS.Index(fOppositeIm);
 
-                for (Explorer expE = new(fArtIm, ShapeType.Edge); expE.More(); expE.Next())
+                for (Explorer expE = new(fArtIm, ShapeKind.Edge); expE.More(); expE.Next())
                 {
                     Shape e = expE.Current();
                     if (!_invalidEdges.Contains(e) || _invertedEdges.Contains(e) || meAvoid.Contains(e))
@@ -4141,7 +4141,7 @@ internal sealed class BuildOffsetFaces
                         InterfEF ef = eFs[iEF];
                         if (ef.Contains(nE) && ef.Contains(nFOp))
                         {
-                            if (ef.CommonPart().Type() == ShapeType.Vertex)
+                            if (ef.CommonPart().Type() == ShapeKind.Vertex)
                             {
                                 lv.Append(pDS.Shape(ef.IndexNew()));
                             }
@@ -4156,7 +4156,7 @@ internal sealed class BuildOffsetFaces
                     // Make sure that there is an opposite intersection exists, i.e. some of the edges
                     // of the opposite face intersect the artificially invalid face.
                     int nFArt = pDS.Index(fArtIm);
-                    Explorer expEOp = new(fOppositeIm, ShapeType.Edge);
+                    Explorer expEOp = new(fOppositeIm, ShapeKind.Edge);
                     for (; expEOp.More(); expEOp.Next())
                     {
                         Shape eOp = expEOp.Current();
@@ -4198,7 +4198,7 @@ internal sealed class BuildOffsetFaces
     {
         // Map the faces of the result solids to filter them from avoided faces
         IndexedSet<Shape> mfs = new(ShapeHasher.Instance);
-        Exploration.MapShapes(mv.InternalShape(), ShapeType.Face, mfs);
+        Exploration.MapShapes(mv.InternalShape(), ShapeKind.Face, mfs);
 
         BrepBuilder bb = new();
         // Build compound of all faces not included into solids
@@ -4211,7 +4211,7 @@ internal sealed class BuildOffsetFaces
         NCollection_List<Shape>.Iterator itLArgs = new(mv.Arguments());
         for (; itLArgs.More(); itLArgs.Next())
         {
-            Explorer expF0 = new(itLArgs.Value(), ShapeType.Face);
+            Explorer expF0 = new(itLArgs.Value(), ShapeKind.Face);
             for (; expF0.More(); expF0.Next())
             {
                 Shape f = expF0.Current();
@@ -4221,7 +4221,7 @@ internal sealed class BuildOffsetFaces
 
         // Make connexity blocks of all hanging parts and check that they are isolated
         NCollection_List<Shape> lcbHangs = new();
-        AlgoTools.MakeConnexityBlocks(cfHangs, ShapeType.Edge, ShapeType.Face, lcbHangs);
+        AlgoTools.MakeConnexityBlocks(cfHangs, ShapeKind.Edge, ShapeKind.Face, lcbHangs);
         if (lcbHangs.IsEmpty())
         {
             return;
@@ -4238,8 +4238,8 @@ internal sealed class BuildOffsetFaces
         // of the hanging blocks to invalid parts contained in solids
         IndexedMap<Shape, NCollection_List<Shape>> dmef = new(ShapeHasher.Instance),
                                                                                  dmve = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(mv.InternalShape(), ShapeType.Edge, ShapeType.Face, dmef);
-        Exploration.MapShapesAndAncestors(mv.InternalShape(), ShapeType.Vertex, ShapeType.Edge, dmve);
+        Exploration.MapShapesAndAncestors(mv.InternalShape(), ShapeKind.Edge, ShapeKind.Face, dmef);
+        Exploration.MapShapesAndAncestors(mv.InternalShape(), ShapeKind.Vertex, ShapeKind.Edge, dmve);
 
         // Update invalid edges with intersection results
         HashSet<Shape> meInv = new(ShapeHasher.Instance);
@@ -4269,7 +4269,7 @@ internal sealed class BuildOffsetFaces
 
             // Remove the block containing the inverted edges
             bool bHasInverted = false;
-            Explorer expE = new(cbh, ShapeType.Edge);
+            Explorer expE = new(cbh, ShapeKind.Edge);
             for (; expE.More() && !bHasInverted; expE.Next())
             {
                 Shape e = expE.Current();
@@ -4287,11 +4287,11 @@ internal sealed class BuildOffsetFaces
             // Check connectivity to invalid parts
             bool bIsConnected = false;
             IndexedSet<Shape> blockME = new(ShapeHasher.Instance);
-            Exploration.MapShapes(cbh, ShapeType.Edge, blockME);
+            Exploration.MapShapes(cbh, ShapeKind.Edge, blockME);
             // Map to collect all original faces
             HashSet<Shape> mOffsetF = new(ShapeHasher.Instance);
 
-            Explorer expF = new(cbh, ShapeType.Face);
+            Explorer expF = new(cbh, ShapeKind.Face);
             for (; expF.More(); expF.Next())
             {
                 Shape f = expF.Current();
@@ -4305,7 +4305,7 @@ internal sealed class BuildOffsetFaces
                 if (!bIsConnected)
                 {
                     // check edges
-                    expE.Init(f, ShapeType.Edge);
+                    expE.Init(f, ShapeKind.Edge);
                     for (; expE.More() && !bIsConnected; expE.Next())
                     {
                         Shape e = expE.Current();
@@ -4321,7 +4321,7 @@ internal sealed class BuildOffsetFaces
                     // check vertices
                     if (!bIsConnected)
                     {
-                        Explorer expV = new(f, ShapeType.Vertex);
+                        Explorer expV = new(f, ShapeKind.Vertex);
                         for (; expV.More() && !bIsConnected; expV.Next())
                         {
                             Shape v = expV.Current();
@@ -4371,7 +4371,7 @@ internal sealed class BuildOffsetFaces
         for (; itLCBH.More(); itLCBH.Next())
         {
             Shape cbh = itLCBH.Value();
-            Explorer expF = new(cbh, ShapeType.Face);
+            Explorer expF = new(cbh, ShapeKind.Face);
             for (; expF.More(); expF.Next())
             {
                 mfToRem.Add(expF.Current());
@@ -4401,7 +4401,7 @@ internal sealed class BuildOffsetFaces
                 Shape sIm = it.Value();
                 if (spRem.Contains(sIm))
                 {
-                    Exploration.MapShapes(sIm, ShapeType.Edge, meRemoved);
+                    Exploration.MapShapes(sIm, ShapeKind.Edge, meRemoved);
                     lsIm.Remove(it);
                     continue;
                 }
@@ -4417,7 +4417,7 @@ internal sealed class BuildOffsetFaces
                         Shape sImIm = it1.Value();
                         if (spRem.Contains(sImIm))
                         {
-                            Exploration.MapShapes(sImIm, ShapeType.Edge, meRemoved);
+                            Exploration.MapShapes(sImIm, ShapeKind.Edge, meRemoved);
                         }
                         else
                         {
@@ -4427,7 +4427,7 @@ internal sealed class BuildOffsetFaces
                     //
                     if (bAllRem)
                     {
-                        Exploration.MapShapes(sIm, ShapeType.Edge, meRemoved);
+                        Exploration.MapShapes(sIm, ShapeKind.Edge, meRemoved);
                         lsIm.Remove(it);
                         continue;
                     }
@@ -4462,7 +4462,7 @@ internal sealed class BuildOffsetFaces
                 Shape sIm = it.Value();
                 if (spRem.Contains(sIm))
                 {
-                    Exploration.MapShapes(sIm, ShapeType.Edge, meRemoved);
+                    Exploration.MapShapes(sIm, ShapeKind.Edge, meRemoved);
                     lsIm.Remove(it);
                     continue;
                 }
@@ -4483,7 +4483,7 @@ internal sealed class BuildOffsetFaces
                     Shape sImIm = it1.Value();
                     if (spRem.Contains(sImIm))
                     {
-                        Exploration.MapShapes(sImIm, ShapeType.Edge, aMERemoved);
+                        Exploration.MapShapes(sImIm, ShapeKind.Edge, aMERemoved);
                     }
                     else
                     {
@@ -4505,7 +4505,7 @@ internal sealed class BuildOffsetFaces
                 //
                 // remove the face from invalid if all invalid edges of this face
                 // have been marked for removal
-                Explorer expE = new(sIm, ShapeType.Edge);
+                Explorer expE = new(sIm, ShapeKind.Edge);
                 for (; expE.More(); expE.Next())
                 {
                     Shape eInv = expE.Current();
@@ -4516,7 +4516,7 @@ internal sealed class BuildOffsetFaces
                 }
                 if (!expE.More())
                 {
-                    Exploration.MapShapes(sIm, ShapeType.Edge, meRemoved);
+                    Exploration.MapShapes(sIm, ShapeKind.Edge, meRemoved);
                     lsIm.Remove(it);
                 }
                 else
@@ -4535,7 +4535,7 @@ internal sealed class BuildOffsetFaces
     {
         // map edges
         IndexedSet<Shape> me = new(ShapeHasher.Instance);
-        Exploration.MapShapes(s, ShapeType.Edge, me);
+        Exploration.MapShapes(s, ShapeKind.Edge, me);
         //
         _oeOrigins.Clear();
         // Kerf: OCCT iterates the map by its edges' addresses; the port in insertion order (decision 1032).
@@ -4670,7 +4670,7 @@ internal sealed class BuildOffsetFaces
                     {
                         Shape fIm = aItLF.Value();
                         //
-                        Explorer exp = new(fIm, ShapeType.Edge);
+                        Explorer exp = new(fIm, ShapeKind.Edge);
                         for (; exp.More(); exp.Next())
                         {
                             Shape e = exp.Current();
@@ -4700,7 +4700,7 @@ internal sealed class BuildOffsetFaces
                     {
                         for (NCollection_List<Shape>.Iterator itLFInv = new(_invalidFaces.ValueAt(iF)); itLFInv.More(); itLFInv.Next())
                         {
-                            Exploration.MapShapesAndAncestors(itLFInv.Value(), ShapeType.Edge, ShapeType.Face, dmefAll);
+                            Exploration.MapShapesAndAncestors(itLFInv.Value(), ShapeKind.Edge, ShapeKind.Face, dmefAll);
                         }
                     }
                 }
@@ -4720,7 +4720,7 @@ internal sealed class BuildOffsetFaces
                 for (; aItLF.More(); aItLF.Next())
                 {
                     Shape fIm = aItLF.Value();
-                    Explorer exp = new(fIm, ShapeType.Edge);
+                    Explorer exp = new(fIm, ShapeKind.Edge);
                     for (; exp.More(); exp.Next())
                     {
                         Shape e = exp.Current();
@@ -4786,7 +4786,7 @@ internal sealed class BuildOffsetFaces
             for (NCollection_List<Shape>.Iterator it = new(lfIm); it.More(); it.Next())
             {
                 Shape fIm = it.Value();
-                for (Explorer expE = new(fIm, ShapeType.Edge); expE.More(); expE.Next())
+                for (Explorer expE = new(fIm, ShapeKind.Edge); expE.More(); expE.Next())
                 {
                     Shape e = expE.Current();
                     if (_invalidEdges.Contains(e) || _validEdges.Contains(e))
@@ -4802,7 +4802,7 @@ internal sealed class BuildOffsetFaces
                     NCollection_List<Shape>.Iterator itLEO = new(pLEOr);
                     for (; itLEO.More(); itLEO.Next())
                     {
-                        if (itLEO.Value().Type != ShapeType.Vertex)
+                        if (itLEO.Value().Type != ShapeKind.Vertex)
                         {
                             break;
                         }
@@ -4839,9 +4839,9 @@ internal sealed class BuildOffsetFaces
             for (; itLF.More(); itLF.Next())
             {
                 Shape fIm = itLF.Value();
-                Exploration.MapShapes(fIm, ShapeType.Edge, meInv);
+                Exploration.MapShapes(fIm, ShapeKind.Edge, meInv);
                 //
-                Explorer expE = new(fIm, ShapeType.Edge);
+                Explorer expE = new(fIm, ShapeKind.Edge);
                 for (; expE.More(); expE.Next())
                 {
                     Shape e = expE.Current();
@@ -4856,13 +4856,13 @@ internal sealed class BuildOffsetFaces
         // remove edges which have been marked for removal
         IndexedSet<Shape> meInvToAvoid = new(ShapeHasher.Instance);
         NCollection_List<Shape> lcbe = new();
-        AlgoTools.MakeConnexityBlocks(ceInv, ShapeType.Vertex, ShapeType.Edge, lcbe);
+        AlgoTools.MakeConnexityBlocks(ceInv, ShapeKind.Vertex, ShapeKind.Edge, lcbe);
         //
         NCollection_List<Shape>.Iterator itLCBE = new(lcbe);
         for (; itLCBE.More(); itLCBE.Next())
         {
             Shape cbe = itLCBE.Value();
-            Explorer expCB = new(cbe, ShapeType.Edge);
+            Explorer expCB = new(cbe, ShapeKind.Edge);
             for (; expCB.More(); expCB.Next())
             {
                 Shape e = expCB.Current();
@@ -4874,7 +4874,7 @@ internal sealed class BuildOffsetFaces
             //
             if (!expCB.More())
             {
-                Exploration.MapShapes(cbe, ShapeType.Edge, meInvToAvoid);
+                Exploration.MapShapes(cbe, ShapeKind.Edge, meInvToAvoid);
             }
         }
         //
@@ -4906,7 +4906,7 @@ internal sealed class BuildOffsetFaces
                 for (; itLF.More(); itLF.Next())
                 {
                     Shape fIm = itLF.Value();
-                    Explorer expE = new(fIm, ShapeType.Edge);
+                    Explorer expE = new(fIm, ShapeKind.Edge);
                     for (; expE.More(); expE.Next())
                     {
                         Shape e = expE.Current();
@@ -4992,14 +4992,14 @@ internal sealed class BuildOffsetFaces
             for (; itLF.More(); itLF.Next())
             {
                 Shape fIm = itLF.Value();
-                exp.Init(fIm, ShapeType.Edge);
+                exp.Init(fIm, ShapeKind.Edge);
                 for (; exp.More(); exp.Next())
                 {
                     Shape e = exp.Current();
                     meReb.Add(e);
                     if (_invalidEdges.Contains(e))
                     {
-                        Explorer expV = new(e, ShapeType.Vertex);
+                        Explorer expV = new(e, ShapeKind.Vertex);
                         for (; expV.More(); expV.Next())
                         {
                             Shape v = expV.Current();
@@ -5064,7 +5064,7 @@ internal sealed class BuildOffsetFaces
             for (; itLF.More(); itLF.Next())
             {
                 Shape fIm = itLF.Value();
-                exp.Init(fIm, ShapeType.Edge);
+                exp.Init(fIm, ShapeKind.Edge);
                 for (; exp.More(); exp.Next())
                 {
                     Edge eIm = ShapeCasts.Edge(exp.Current());
@@ -5084,7 +5084,7 @@ internal sealed class BuildOffsetFaces
                     if (!bRebuild)
                     {
                         // check vertices
-                        Explorer expV = new(eIm, ShapeType.Vertex);
+                        Explorer expV = new(eIm, ShapeKind.Vertex);
                         for (; expV.More() && !bRebuild; expV.Next())
                         {
                             Shape v = expV.Current();
@@ -5117,7 +5117,7 @@ internal sealed class BuildOffsetFaces
     // function : mapShapes
     // purpose  : Collect theVecShapes into theMap with theType set
     //=======================================================================
-    private static void MapShapes(NCollection_List<Shape> vecShapes, ShapeType type,
+    private static void MapShapes(NCollection_List<Shape> vecShapes, ShapeKind type,
                                   HashSet<Shape> map)
     {
         foreach (Shape shape in vecShapes)
@@ -5153,7 +5153,7 @@ internal sealed class BuildOffsetFaces
         {
             Shape eInv = _invalidEdges[i - 1];
             bool bValid = _validEdges.Contains(eInv);
-            for (Explorer exp = new(eInv, ShapeType.Vertex); exp.More(); exp.Next())
+            for (Explorer exp = new(eInv, ShapeKind.Vertex); exp.More(); exp.Next())
             {
                 Shape v = exp.Current();
                 mvInvAll.Add(v);
@@ -5219,7 +5219,7 @@ internal sealed class BuildOffsetFaces
         //
         // make connexity blocks
         NCollection_List<Shape> lcbArt = new();
-        AlgoTools.MakeConnexityBlocks(cfArt, ShapeType.Vertex, ShapeType.Face, lcbArt);
+        AlgoTools.MakeConnexityBlocks(cfArt, ShapeKind.Vertex, ShapeKind.Face, lcbArt);
         //
         // alone edges
         HashSet<Shape> meAlone = new(ShapeHasher.Instance), meInvOnArt = new(ShapeHasher.Instance);
@@ -5236,7 +5236,7 @@ internal sealed class BuildOffsetFaces
             //
             // check if aCB contains splits of only one offset face
             HashSet<Shape> mfArt = new(ShapeHasher.Instance);
-            Explorer expF = new(cb, ShapeType.Face);
+            Explorer expF = new(cb, ShapeKind.Face);
             for (; expF.More(); expF.Next())
             {
                 mfArt.Add(dmfImF.GetValue(expF.Current()));
@@ -5252,7 +5252,7 @@ internal sealed class BuildOffsetFaces
             // map to find alone edges by looking for free vertices
             IndexedMap<Shape, NCollection_List<Shape>> dmveVal = new(ShapeHasher.Instance);
             //
-            Explorer aExpE = new(cb, ShapeType.Edge);
+            Explorer aExpE = new(cb, ShapeKind.Edge);
             for (; aExpE.More(); aExpE.Next())
             {
                 Shape e = aExpE.Current();
@@ -5284,7 +5284,7 @@ internal sealed class BuildOffsetFaces
                 //
                 if (mFence.Add(e))
                 {
-                    Exploration.MapShapesAndAncestors(e, ShapeType.Vertex, ShapeType.Edge, dmveVal);
+                    Exploration.MapShapesAndAncestors(e, ShapeKind.Vertex, ShapeKind.Edge, dmveVal);
                 }
             }
             //
@@ -5371,7 +5371,7 @@ internal sealed class BuildOffsetFaces
             NCollection_List<Shape>.Iterator aIt = new(_invalidFaces.ValueAt(k - 1));
             for (; aIt.More(); aIt.Next())
             {
-                Explorer exp = new(aIt.Value(), ShapeType.Edge);
+                Explorer exp = new(aIt.Value(), ShapeKind.Edge);
                 for (; exp.More(); exp.Next())
                 {
                     Shape e = exp.Current();
@@ -5429,7 +5429,7 @@ internal sealed class BuildOffsetFaces
                 }
                 //
                 // make connexity blocks
-                AlgoTools.MakeConnexityBlocks(cfInv, ShapeType.Edge, ShapeType.Face, lcb);
+                AlgoTools.MakeConnexityBlocks(cfInv, ShapeKind.Edge, ShapeKind.Face, lcb);
             }
             else
             {
@@ -5455,7 +5455,7 @@ internal sealed class BuildOffsetFaces
                 // remember inside edges and vertices to further check
                 HashSet<Shape> insideEdges = new(ShapeHasher.Instance);
                 HashSet<Shape> insideVertices = new(ShapeHasher.Instance);
-                Explorer exp = new(cbInv, ShapeType.Edge);
+                Explorer exp = new(cbInv, ShapeKind.Edge);
                 for (; exp.More(); exp.Next())
                 {
                     Shape e = exp.Current();
@@ -5479,7 +5479,7 @@ internal sealed class BuildOffsetFaces
                 //
                 // make connexity blocks of edges
                 NCollection_List<Shape> lcbe = new();
-                AlgoTools.MakeConnexityBlocks(cbe, ShapeType.Vertex, ShapeType.Edge, lcbe);
+                AlgoTools.MakeConnexityBlocks(cbe, ShapeKind.Vertex, ShapeKind.Edge, lcbe);
                 //
                 using ProgressScope pscbe = new(pscb.Next(), null, lcbe.Extent());
                 NCollection_List<Shape>.Iterator itLCBE = new(lcbe);
@@ -5494,9 +5494,9 @@ internal sealed class BuildOffsetFaces
                     // map of edges and vertices of processing invalidity
                     IndexedSet<Shape> me = new(ShapeHasher.Instance);
                     // map of vertices to trim the new edges
-                    Exploration.MapShapes(cbeLoc, ShapeType.Edge, me);
+                    Exploration.MapShapes(cbeLoc, ShapeKind.Edge, me);
                     IndexedSet<Shape> mecv = new(me);
-                    Exploration.MapShapes(cbeLoc, ShapeType.Vertex, me);
+                    Exploration.MapShapes(cbeLoc, ShapeKind.Vertex, me);
                     IndexedSet<Shape> mfInt = new(ShapeHasher.Instance);
                     // additional faces for intersection
                     IndexedSet<Shape> mfIntExt = new(ShapeHasher.Instance);
@@ -5555,8 +5555,8 @@ internal sealed class BuildOffsetFaces
 
                         // create map of edges and vertices for aLFImi
                         HashSet<Shape> mevIm = new(ShapeHasher.Instance);
-                        MapShapes(lfImi, ShapeType.Edge, mevIm);
-                        MapShapes(lfImi, ShapeType.Vertex, mevIm);
+                        MapShapes(lfImi, ShapeKind.Edge, mevIm);
+                        MapShapes(lfImi, ShapeKind.Vertex, mevIm);
 
                         bool isIContainsE = NCollection_MapAlgo.HasIntersection(mevIm, insideEdges);
                         bool isIContainsV = NCollection_MapAlgo.HasIntersection(mevIm, insideVertices);
@@ -5586,8 +5586,8 @@ internal sealed class BuildOffsetFaces
 
                             // create map of edges and vertices for aLFImi
                             mevIm.Clear();
-                            MapShapes(lfImj, ShapeType.Edge, mevIm);
-                            MapShapes(lfImj, ShapeType.Vertex, mevIm);
+                            MapShapes(lfImj, ShapeKind.Edge, mevIm);
+                            MapShapes(lfImj, ShapeKind.Vertex, mevIm);
                             // check images of both faces contain anInsideEdges and anInsideVertices
                             // not process if false and true
                             bool isJContainsE = NCollection_MapAlgo.HasIntersection(mevIm, insideEdges);
@@ -5600,7 +5600,7 @@ internal sealed class BuildOffsetFaces
                                 NCollection_List<Shape> lvc = new();
                                 // it is necessary to process the images if they already have
                                 // common vertices
-                                FindCommonParts(lfImi, lfImj, lvc, ShapeType.Vertex);
+                                FindCommonParts(lfImi, lfImj, lvc, ShapeKind.Vertex);
 
                                 if (lvc.IsEmpty())
                                 {
@@ -5625,11 +5625,11 @@ internal sealed class BuildOffsetFaces
                                 IndexedSet<Shape> mvOnCE = new(ShapeHasher.Instance);
                                 for (NCollection_List<Shape>.Iterator itE = new(lec); itE.More(); itE.Next())
                                 {
-                                    Exploration.MapShapes(itE.Value(), ShapeType.Vertex, mvOnCE);
+                                    Exploration.MapShapes(itE.Value(), ShapeKind.Vertex, mvOnCE);
                                 }
 
                                 NCollection_List<Shape> lev = new();
-                                FindCommonParts(lfImi, lfImj, lev, ShapeType.Vertex);
+                                FindCommonParts(lfImi, lfImj, lev, ShapeKind.Vertex);
                                 for (NCollection_List<Shape>.Iterator itV = new(lev); itV.More(); itV.Next())
                                 {
                                     if (!mvOnCE.Contains(itV.Value()))
@@ -5686,7 +5686,7 @@ internal sealed class BuildOffsetFaces
                     for (iE = 1; iE <= nbEToInt; ++iE)
                     {
                         Shape eInt = meToInt[iE - 1];
-                        Explorer expE = new(cbeLoc, ShapeType.Edge);
+                        Explorer expE = new(cbeLoc, ShapeKind.Edge);
                         for (; expE.More(); expE.Next())
                         {
                             Shape e = expE.Current();
@@ -5732,7 +5732,7 @@ internal sealed class BuildOffsetFaces
             for (; itLF.More(); itLF.Next())
             {
                 Shape fIm = itLF.Value();
-                Explorer exp = new(fIm, ShapeType.Edge);
+                Explorer exp = new(fIm, ShapeKind.Edge);
                 for (; exp.More(); exp.Next())
                 {
                     Shape e = exp.Current();
@@ -5753,7 +5753,7 @@ internal sealed class BuildOffsetFaces
                     }
                     AppendToList(pLETrim, e);
                     //
-                    Explorer expV = new(e, ShapeType.Vertex);
+                    Explorer expV = new(e, ShapeKind.Vertex);
                     for (; expV.More(); expV.Next())
                     {
                         Shape v = expV.Current();
@@ -5791,7 +5791,7 @@ internal sealed class BuildOffsetFaces
                 for (; itLF.More(); itLF.Next())
                 {
                     Shape fInv = itLF.Value();
-                    Explorer exp = new(fInv, ShapeType.Edge);
+                    Explorer exp = new(fInv, ShapeKind.Edge);
                     for (; exp.More(); exp.Next())
                     {
                         Shape e = exp.Current();
@@ -5847,13 +5847,13 @@ internal sealed class BuildOffsetFaces
                     for (; itLEIm.More(); itLEIm.Next())
                     {
                         mFence.Add(itLEIm.Value());
-                        Exploration.MapShapesAndAncestors(itLEIm.Value(), ShapeType.Vertex, ShapeType.Edge, mveEdges);
+                        Exploration.MapShapesAndAncestors(itLEIm.Value(), ShapeKind.Vertex, ShapeKind.Edge, mveEdges);
                     }
                 }
             }
             else
             {
-                Exploration.MapShapesAndAncestors(e, ShapeType.Vertex, ShapeType.Edge, mveEdges);
+                Exploration.MapShapesAndAncestors(e, ShapeKind.Vertex, ShapeKind.Edge, mveEdges);
             }
 
             int j, nbV = mveEdges.Count;
@@ -5930,7 +5930,7 @@ internal sealed class BuildOffsetFaces
             }
             //
             // in artificial case we intersect the faces which are close to invalidity
-            bool bAvoid = artCase ? ((s.Type == ShapeType.Vertex) && !mvInvAll.Contains(s)) : false;
+            bool bAvoid = artCase ? ((s.Type == ShapeKind.Vertex) && !mvInvAll.Contains(s)) : false;
             //
             NCollection_List<Shape> lf0 = dmsf.GetValue(s);
             NCollection_List<Shape>.Iterator itLF0 = new(lf0);
@@ -5959,7 +5959,7 @@ internal sealed class BuildOffsetFaces
                     lfImInt.Append(fIm);
                     if (bUse)
                     {
-                        Exploration.MapShapes(fIm, ShapeType.Edge, mShapes);
+                        Exploration.MapShapes(fIm, ShapeKind.Edge, mShapes);
                     }
                 }
             }
@@ -6011,7 +6011,7 @@ internal sealed class BuildOffsetFaces
                     for (; itLFIm0.More(); itLFIm0.Next())
                     {
                         Shape fIm = itLFIm0.Value();
-                        Explorer exp = new(fIm, ShapeType.Edge);
+                        Explorer exp = new(fIm, ShapeKind.Edge);
                         for (; exp.More(); exp.Next())
                         {
                             if (mShapes.Contains(exp.Current()))
@@ -6047,7 +6047,7 @@ internal sealed class BuildOffsetFaces
         }
         //
         NCollection_List<Shape> lcb = new();
-        AlgoTools.MakeConnexityBlocks(cf, ShapeType.Edge, ShapeType.Face, lcb);
+        AlgoTools.MakeConnexityBlocks(cf, ShapeKind.Edge, ShapeKind.Face, lcb);
         //
         if ((lcb.Extent() == 1) && (mfToAdd.Count > 1))
         {
@@ -6059,7 +6059,7 @@ internal sealed class BuildOffsetFaces
         {
             Shape cb = itLCB.Value();
             mfToAdd.Clear();
-            Explorer expF = new(cb, ShapeType.Face);
+            Explorer expF = new(cb, ShapeKind.Face);
             for (; expF.More(); expF.Next())
             {
                 Shape fIm = expF.Current();
@@ -6190,7 +6190,7 @@ internal sealed class BuildOffsetFaces
                     //
                     if (!_oeOrigins.TryGetValue(eCx, out NCollection_List<Shape>? pLEOr) || (pLEOr.Extent() == 1))
                     {
-                        Exploration.MapShapes(eCx, ShapeType.Vertex, mecv);
+                        Exploration.MapShapes(eCx, ShapeKind.Vertex, mecv);
                     }
                 }
                 //
@@ -6230,7 +6230,7 @@ internal sealed class BuildOffsetFaces
             {
                 Shape f = it.Value();
                 //
-                Explorer exp = new(f, ShapeType.Edge);
+                Explorer exp = new(f, ShapeKind.Edge);
                 for (; exp.More(); exp.Next())
                 {
                     Shape e = exp.Current();
@@ -6243,7 +6243,7 @@ internal sealed class BuildOffsetFaces
                         {
                             Shape eOr = itLE.Value();
                             //
-                            if (mFence.Add(eOr) && (eOr.Type == ShapeType.Edge))
+                            if (mFence.Add(eOr) && (eOr.Type == ShapeKind.Edge))
                             {
                                 leOr.Append(eOr);
                             }
@@ -6348,7 +6348,7 @@ internal sealed class BuildOffsetFaces
         // find common vertices for trimming edges
         NCollection_List<Shape> lcv = new();
         NCollection_List<Shape>.Iterator itLE = new();
-        FindCommonParts(lfImi, lfImj, lcv, ShapeType.Vertex);
+        FindCommonParts(lfImi, lfImj, lcv, ShapeKind.Vertex);
         if (lcv.Extent() > 1)
         {
             itLE.Initialize(lcv);
@@ -6435,9 +6435,9 @@ internal sealed class BuildOffsetFaces
             for (; it.More(); it.Next())
             {
                 Shape e = it.Value();
-                Exploration.MapShapesAndAncestors(e, ShapeType.Vertex, ShapeType.Edge, dmve);
+                Exploration.MapShapesAndAncestors(e, ShapeKind.Vertex, ShapeKind.Edge, dmve);
                 //
-                exp.Init(e, ShapeType.Vertex);
+                exp.Init(e, ShapeKind.Vertex);
                 for (; exp.More(); exp.Next())
                 {
                     Shape v1 = exp.Current();
@@ -6461,7 +6461,7 @@ internal sealed class BuildOffsetFaces
                     // Add vertices from intersection info to trim section edges of artificial faces
                     for (NCollection_List<Shape>.Iterator itLV = new(pLV); itLV.More(); itLV.Next())
                     {
-                        if (itLV.Value().Type == ShapeType.Vertex)
+                        if (itLV.Value().Type == ShapeKind.Vertex)
                         {
                             lArgs.Append(itLV.Value());
                         }
@@ -6477,7 +6477,7 @@ internal sealed class BuildOffsetFaces
                 {
                     Shape e = it.Value();
                     //
-                    exp.Init(e, ShapeType.Vertex);
+                    exp.Init(e, ShapeKind.Vertex);
                     for (; exp.More(); exp.Next())
                     {
                         Shape v1 = exp.Current();
@@ -6518,7 +6518,7 @@ internal sealed class BuildOffsetFaces
             leInt.Append(e);
             lArgs.Append(e);
             //
-            exp.Init(e, ShapeType.Vertex);
+            exp.Init(e, ShapeKind.Vertex);
             for (; exp.More(); exp.Next())
             {
                 Shape v = exp.Current();
@@ -6691,7 +6691,7 @@ internal sealed class BuildOffsetFaces
         // get vertices created with intersection edges
         Shape res = gf.InternalShape();
         IndexedMap<Shape, NCollection_List<Shape>> dmve = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(res, ShapeType.Vertex, ShapeType.Edge, dmve);
+        Exploration.MapShapesAndAncestors(res, ShapeKind.Vertex, ShapeKind.Edge, dmve);
         //
         DS pDS = gf.PDS()!;
         //
@@ -6841,7 +6841,7 @@ internal sealed class BuildOffsetFaces
 
         // Separate the edges into blocks
         NCollection_List<Shape> lBlocks = new();
-        AlgoTools.MakeConnexityBlocks(ceAll, ShapeType.Vertex, ShapeType.Edge, lBlocks);
+        AlgoTools.MakeConnexityBlocks(ceAll, ShapeKind.Vertex, ShapeKind.Edge, lBlocks);
 
         // Perform intersection of the new splits for each block
 
@@ -6863,7 +6863,7 @@ internal sealed class BuildOffsetFaces
             {
                 // Fence map
                 HashSet<Shape> meFence = new(ShapeHasher.Instance);
-                Explorer expE = new(block, ShapeType.Edge);
+                Explorer expE = new(block, ShapeKind.Edge);
                 for (; expE.More(); expE.Next())
                 {
                     Shape e = expE.Current();
@@ -6979,7 +6979,7 @@ internal sealed class BuildOffsetFaces
 
             bool bKept = false;
 
-            Explorer expE = new(ce, ShapeType.Edge);
+            Explorer expE = new(ce, ShapeKind.Edge);
             for (; expE.More(); expE.Next())
             {
                 Shape eSp = expE.Current();
@@ -7021,7 +7021,7 @@ internal sealed class BuildOffsetFaces
         for (i = 1; i <= nbB; ++i)
         {
             Shape ce = mBlocksSp.KeyAt(i - 1);
-            for (Explorer exp = new(ce, ShapeType.Edge); exp.More(); exp.Next())
+            for (Explorer exp = new(ce, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Shape eIm = exp.Current();
                 if (meNew.Contains(eIm) && !meVal.Contains(eIm))
@@ -7080,7 +7080,7 @@ internal sealed class BuildOffsetFaces
         NCollection_List<Shape> lf = new();
         // prepare the vertices from new splits of edges
         IndexedSet<Shape> mvSp = new(ShapeHasher.Instance);
-        Exploration.MapShapes(splits, ShapeType.Vertex, mvSp);
+        Exploration.MapShapes(splits, ShapeKind.Vertex, mvSp);
         //
         int nbF = _ofImages.Count;
         for (i = 1; i <= nbF; ++i)
@@ -7099,7 +7099,7 @@ internal sealed class BuildOffsetFaces
             {
                 Shape fIm = itLFIm.Value();
                 //
-                Explorer expV = new(fIm, ShapeType.Vertex);
+                Explorer expV = new(fIm, ShapeKind.Vertex);
                 for (; expV.More(); expV.Next())
                 {
                     Shape v = expV.Current();
@@ -7151,7 +7151,7 @@ internal sealed class BuildOffsetFaces
             NCollection_List<Shape>.Iterator itSpIm = new(pSplitsIm);
             for (; itSpIm.More(); itSpIm.Next())
             {
-                Exploration.MapShapes(itSpIm.Value(), ShapeType.Edge, newEdges);
+                Exploration.MapShapes(itSpIm.Value(), ShapeKind.Edge, newEdges);
             }
         }
 
@@ -7245,7 +7245,7 @@ internal sealed class BuildOffsetFaces
 
         if (!isCut)
         {
-            Exploration.MapShapes(ceAvoid, ShapeType.Edge, meAvoid);
+            Exploration.MapShapes(ceAvoid, ShapeKind.Edge, meAvoid);
         }
 
         _edgesToAvoid = meAvoid;
@@ -7280,7 +7280,7 @@ internal sealed class BuildOffsetFaces
                 {
                     Shape et = it1.Value();
                     meb.Add(et);
-                    Explorer expV = new(et, ShapeType.Vertex);
+                    Explorer expV = new(et, ShapeKind.Vertex);
                     for (; expV.More(); expV.Next())
                     {
                         Shape v = expV.Current();
@@ -7314,7 +7314,7 @@ internal sealed class BuildOffsetFaces
                 {
                     Shape eIm = itLEIm0.Value();
                     gfe.AddArgument(eIm);
-                    Exploration.MapShapes(eIm, ShapeType.Vertex, mv);
+                    Exploration.MapShapes(eIm, ShapeKind.Vertex, mv);
                 }
                 //
                 // add two bounding vertices of this edge to the operation
@@ -7352,7 +7352,7 @@ internal sealed class BuildOffsetFaces
             //
             leIm.Clear();
             //
-            Explorer exp = new(ceIm, ShapeType.Edge);
+            Explorer exp = new(ceIm, ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 Shape eIm = exp.Current();
@@ -7456,7 +7456,7 @@ internal sealed class BuildOffsetFaces
         NCollection_List<Shape> leInput = new();
         for (it.Initialize(la); it.More(); it.Next())
         {
-            Explorer expE = new(it.Value(), ShapeType.Edge);
+            Explorer expE = new(it.Value(), ShapeKind.Edge);
             for (; expE.More(); expE.Next())
             {
                 leInput.Append(expE.Current());
@@ -7534,7 +7534,7 @@ internal sealed class BuildOffsetFaces
             Compound sp = new();
             BrepBuilder bb = new();
             bb.MakeCompound(ref sp);
-            Explorer exp = new(splits, ShapeType.Edge);
+            Explorer exp = new(splits, ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 Shape e = exp.Current();
@@ -7576,7 +7576,7 @@ internal sealed class BuildOffsetFaces
             {
                 Shape fIm = it.Value();
                 //
-                Explorer expE = new(fIm, ShapeType.Edge);
+                Explorer expE = new(fIm, ShapeKind.Edge);
                 for (; expE.More(); expE.Next())
                 {
                     Shape eIm = expE.Current();
@@ -7680,7 +7680,7 @@ internal sealed class BuildOffsetFaces
     {
         // map splits to check the vertices of edges
         IndexedMap<Shape, NCollection_List<Shape>> dmve = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(splits, ShapeType.Vertex, ShapeType.Edge, dmve);
+        Exploration.MapShapesAndAncestors(splits, ShapeKind.Vertex, ShapeKind.Edge, dmve);
         //
         Section sec = new();
         sec.AddArgument(splits);
@@ -7707,7 +7707,7 @@ internal sealed class BuildOffsetFaces
             //
             if (!ee.HasIndexNew())
             {
-                if (meCheckExt.Contains(e1) && (ee.CommonPart().Type() == ShapeType.Edge))
+                if (meCheckExt.Contains(e1) && (ee.CommonPart().Type() == ShapeKind.Edge))
                 {
                     meInv.Add(e1);
                 }
@@ -7773,7 +7773,7 @@ internal sealed class BuildOffsetFaces
         Exploration.MapShapes(secR, msSec);
         //
         Dictionary<Shape, NCollection_List<Shape>> im = sec.Images();
-        for (Explorer exp = new(splits, ShapeType.Edge); exp.More(); exp.Next())
+        for (Explorer exp = new(splits, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Shape e = exp.Current();
             if (sec.IsDeleted(e))
@@ -7915,7 +7915,7 @@ internal sealed class BuildOffsetFaces
                 for (; itLF.More() && bInvalid; itLF.Next())
                 {
                     Face fIm = ShapeCasts.Face(itLF.Value());
-                    Explorer exp = new(fIm, ShapeType.Vertex);
+                    Explorer exp = new(fIm, ShapeKind.Vertex);
                     for (; exp.More() && bInvalid; exp.Next())
                     {
                         Shape vf = exp.Current();
@@ -7948,7 +7948,7 @@ internal sealed class BuildOffsetFaces
                 Point3D p = Tool.Pnt(aV);
                 double tolV = Tool.Tolerance(aV);
                 //
-                Explorer expS = new(_solids, ShapeType.Solid);
+                Explorer expS = new(_solids, ShapeKind.Solid);
                 for (; expS.More() && bInvalid; expS.Next())
                 {
                     Solid sol = ShapeCasts.Solid(expS.Current());
@@ -8288,7 +8288,7 @@ internal sealed class BuildOffsetFaces
             NCollection_List<Shape>.Iterator itLF = new(_ofImages.ValueAt(i - 1));
             for (; itLF.More(); itLF.Next())
             {
-                Exploration.MapShapesAndAncestors(itLF.Value(), ShapeType.Edge, ShapeType.Face, efMap);
+                Exploration.MapShapesAndAncestors(itLF.Value(), ShapeKind.Edge, ShapeKind.Face, efMap);
             }
         }
 
@@ -8318,7 +8318,7 @@ internal sealed class BuildOffsetFaces
             for (; itLF.More(); itLF.Next())
             {
                 Shape fIm = itLF.Value();
-                Explorer expE = new(fIm, ShapeType.Edge);
+                Explorer expE = new(fIm, ShapeKind.Edge);
                 for (; expE.More(); expE.Next())
                 {
                     Shape e = expE.Current();
@@ -8360,7 +8360,7 @@ internal sealed class BuildOffsetFaces
             for (; itLF.More(); itLF.Next())
             {
                 Shape fNew = itLF.Value();
-                Explorer expE = new(fNew, ShapeType.Edge);
+                Explorer expE = new(fNew, ShapeKind.Edge);
                 for (; expE.More(); expE.Next())
                 {
                     Shape e = expE.Current();
@@ -8417,7 +8417,7 @@ internal sealed class BuildOffsetFaces
             for (; itLF.More(); itLF.Next())
             {
                 Shape fIm = itLF.Value();
-                Exploration.MapShapes(fIm, ShapeType.Edge, edgesMap);
+                Exploration.MapShapes(fIm, ShapeKind.Edge, edgesMap);
             }
         }
 

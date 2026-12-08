@@ -45,7 +45,7 @@ public class FilletSphereTests
     // What this stage makes, asked directly as after ChFi3d's failure
     private static Shape Staged(Shape shape, Edge edge, double radius)
     {
-        EngineOutcome? outcome = FilletLimits.AfterAlgorithm(shape, [new FilletSpec(edge, radius)], FilletOptions.Default);
+        EngineOutcome? outcome = FilletLimits.AfterAlgorithm(shape, [new EdgeFillet(edge, radius)], FilletOptions.Default);
         Assert.NotNull(outcome);
         return outcome.Value.Shape();
     }
@@ -73,7 +73,7 @@ public class FilletSphereTests
                 foreach (double b in (ReadOnlySpan<double>)[0.25, 0.5, 0.75])
                 {
                     surface.D1(u0 + (u1 - u0) * a, v0 + (v1 - v0) * b, out Point3D p, out Vector3D du, out Vector3D dv);
-                    Vector3D n = du.Crossed(dv);
+                    Vector3D n = du.Cross(dv);
                     n *= (face.Orientation == Orientation.Reversed ? -1 : 1) / n.Magnitude;
                     var vertex = new Vertex();
                     builder.MakeVertex(ref vertex, new Point3D(p.X + side * n.X * radius, p.Y + side * n.Y * radius, p.Z + side * n.Z * radius), 1e-7);
@@ -204,7 +204,7 @@ public class FilletSphereTests
         chfi3d.Add(r, foot);
         chfi3d.Build();
         Assert.False(chfi3d.IsDone);
-        Built<Shape> made = tilted.Fillet([foot], r).Value;
+        ShapeWithHistory<Shape> made = tilted.Fillet([foot], r).Value;
         Sound(tilted, made.Shape);
         Assert.True(made.History.IsRemoved(foot));
         Assert.NotEmpty(made.History.Generated(foot));
@@ -262,7 +262,7 @@ public class FilletSphereTests
                         Vector3D du = (Direction(azimuth + h, w) - Direction(azimuth - h, w)) / (2 * h);
                         Vector3D dw = (Direction(azimuth, w + h) - Direction(azimuth, w - h)) / (2 * h);
                         double rho = Rho(u);
-                        sum += weights[a] * weights[b] * 0.25 / (panels * panels) * (to - from) * du.Crossed(dw).Magnitude * (rho * rho * rho - r * r * r) / 3;
+                        sum += weights[a] * weights[b] * 0.25 / (panels * panels) * (to - from) * du.Cross(dw).Magnitude * (rho * rho * rho - r * r * r) / 3;
                     }
                 }
             }
@@ -277,7 +277,7 @@ public class FilletSphereTests
         Shape block = Solid.Box(40, 30, 20).Value.Shape;
         Shape rounded = Rounded(block, block.AllEdges().Where(Upright), 3);
         Edge foot = rounded.AllEdges().First(e => !Upright(e) && At(e, p => Math.Abs(p.Z) < 1e-9) && Straight(e));
-        Assert.Null(FilletLimits.AfterAlgorithm(rounded, [new FilletSpec(foot, 3.001)], FilletOptions.Default));
-        Assert.Null(FilletLimits.AfterAlgorithm(rounded, [new FilletSpec(foot, 2.999)], FilletOptions.Default));
+        Assert.Null(FilletLimits.AfterAlgorithm(rounded, [new EdgeFillet(foot, 3.001)], FilletOptions.Default));
+        Assert.Null(FilletLimits.AfterAlgorithm(rounded, [new EdgeFillet(foot, 2.999)], FilletOptions.Default));
     }
 }

@@ -10,9 +10,9 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using System.Runtime.CompilerServices;
 using Kerf.Engine;
-using static Kerf.Fillets.FilletShape;
+using static Kerf.Fillets.FilletSurfaceForm;
 using static Kerf.Geometry.Continuity;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.DrawLite;
 
@@ -156,20 +156,20 @@ internal static partial class BRepTestFilletCommands
             return 1;
         }
         Shape V = theDI.GetShape(a[2]);
-        if (V.IsNull)
+        if (V.IsDefault)
         {
             return 1;
         }
-        global::Kerf.Fillets.FilletShape FSh = global::Kerf.Fillets.FilletShape.Rational;
+        global::Kerf.Fillets.FilletSurfaceForm FSh = global::Kerf.Fillets.FilletSurfaceForm.Rational;
         if (narg % 2 == 0)
         {
             if (EqualsNoCase(a[narg - 1], "Q"))
             {
-                FSh = global::Kerf.Fillets.FilletShape.QuasiAngular;
+                FSh = global::Kerf.Fillets.FilletSurfaceForm.QuasiAngular;
             }
             else if (EqualsNoCase(a[narg - 1], "P"))
             {
-                FSh = global::Kerf.Fillets.FilletShape.Polynomial;
+                FSh = global::Kerf.Fillets.FilletSurfaceForm.Polynomial;
             }
         }
         MakeFillet Rakk = new(V, FSh);
@@ -180,9 +180,9 @@ internal static partial class BRepTestFilletCommands
         for (int ii = 1; ii < (narg - 1) / 2; ii++)
         {
             double Rad = theDI.Atof(a[2 * ii + 1]);
-            Shape aLocalEdge = theDI.GetShape(a[2 * ii + 2], ShapeType.Edge);
+            Shape aLocalEdge = theDI.GetShape(a[2 * ii + 2], ShapeKind.Edge);
             Edge E = ShapeCasts.Edge(aLocalEdge);
-            if (!E.IsNull)
+            if (!E.IsDefault)
             {
                 Rakk.Add(Rad, E);
                 nbedge++;
@@ -286,14 +286,14 @@ internal static partial class BRepTestFilletCommands
         Rake.SetContinuity(s.blend_cont, s.tapp_angle);
         if (narg == 4)
         {
-            global::Kerf.Fillets.FilletShape FSh = global::Kerf.Fillets.FilletShape.Rational;
+            global::Kerf.Fillets.FilletSurfaceForm FSh = global::Kerf.Fillets.FilletSurfaceForm.Rational;
             if (EqualsNoCase(a[3], "Q"))
             {
-                FSh = global::Kerf.Fillets.FilletShape.QuasiAngular;
+                FSh = global::Kerf.Fillets.FilletSurfaceForm.QuasiAngular;
             }
             else if (EqualsNoCase(a[3], "P"))
             {
-                FSh = global::Kerf.Fillets.FilletShape.Polynomial;
+                FSh = global::Kerf.Fillets.FilletSurfaceForm.Polynomial;
             }
             Rake.SetFilletShape(FSh);
         }
@@ -315,7 +315,7 @@ internal static partial class BRepTestFilletCommands
             return 1;
         }
         NCollection_Array1<Point2D> uandr = new(1, (narg / 2) - 1);
-        Shape aLocalEdge = theDI.GetShape(a[1], ShapeType.Edge);
+        Shape aLocalEdge = theDI.GetShape(a[1], ShapeKind.Edge);
         Edge E = ShapeCasts.Edge(aLocalEdge);
         for (int ii = 1; ii <= (narg / 2) - 1; ii++)
         {
@@ -367,7 +367,7 @@ internal static partial class BRepTestFilletCommands
         bool fuse = a[0] == "bfuseblend";
         Shape S1 = theDI.GetShape(a[2]);
         Shape S2 = theDI.GetShape(a[3]);
-        if (S1.IsNull || S2.IsNull)
+        if (S1.IsDefault || S2.IsDefault)
         {
             theDI.Output.WriteLine(" Null shapes are not allowed");
             return 1;
@@ -421,7 +421,7 @@ internal static partial class BRepTestFilletCommands
         BrepBuilder BB = new();
         BB.MakeCompound(ref result);
 
-        Explorer Explo = new(ResultOfBop, ShapeType.Solid);
+        Explorer Explo = new(ResultOfBop, ShapeKind.Solid);
         for (; Explo.More(); Explo.Next())
         {
             Shape aSolid = Explo.Current();
@@ -430,7 +430,7 @@ internal static partial class BRepTestFilletCommands
             Blender.SetParams(s.ta, s.tesp, s.t2d, s.t3d, s.t2d, s.fl);
             Blender.SetContinuity(s.blend_cont, s.tapp_angle);
 
-            Explorer expsec = new(theSection, ShapeType.Edge);
+            Explorer expsec = new(theSection, ShapeKind.Edge);
             for (; expsec.More(); expsec.Next())
             {
                 Edge anEdge = ShapeCasts.Edge(expsec.Current());

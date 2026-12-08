@@ -776,7 +776,7 @@ internal class Ecc
             for (int k = 0; k <= nbSamples; k++)
             {
                 c.D1(t0 + k * dt, out _, out Vector3D d1);
-                max = Max(max, d1.SquareMagnitude);
+                max = Max(max, d1.MagnitudeSquared);
             }
         }
         return max;
@@ -823,7 +823,7 @@ internal class Ecc
         }
 
         return CurveTool.Value(_c[0]!, _points1[n])
-            .SquareDistanceTo(CurveTool.Value(_c[1]!, _points2[n]));
+            .DistanceSquaredTo(CurveTool.Value(_c[1]!, _points2[n]));
     }
 
     /// <summary>The points of the Nth extremum, on the first and on the second curve.</summary>

@@ -28,7 +28,7 @@ internal class ConstantBiNormal : TrihedronLaw
     {
         double norma = f.Magnitude;
         Vector3D result = (d2F - 2 * df * (f * df) / (norma * norma)) / norma
-                        - f * ((df.SquareMagnitude + f * d2F - 3 * (f * df) * (f * df) / (norma * norma))
+                        - f * ((df.MagnitudeSquared + f * d2F - 3 * (f * df) * (f * df) / (norma * norma))
                                / (norma * norma * norma));
         return result;
     }
@@ -66,15 +66,15 @@ internal class ConstantBiNormal : TrihedronLaw
         // else T = (N^BN).Normalized ; N = BN^T
         _frenet.D0(param, ref tangent, ref normal, ref biNormal);
         biNormal = _bn;
-        if (biNormal.Crossed(tangent).Magnitude > global::Kerf.Engine.Foundation.Precision.Confusion())
+        if (biNormal.Cross(tangent).Magnitude > global::Kerf.Engine.Foundation.Precision.Confusion())
         {
-            normal = biNormal.Crossed(tangent).Normalized();
-            tangent = normal.Crossed(biNormal);
+            normal = biNormal.Cross(tangent).Normalized();
+            tangent = normal.Cross(biNormal);
         }
         else
         {
-            tangent = normal.Crossed(biNormal).Normalized();
-            normal = biNormal.Crossed(tangent);
+            tangent = normal.Cross(biNormal).Normalized();
+            normal = biNormal.Cross(tangent);
         }
         return true;
     }
@@ -86,25 +86,25 @@ internal class ConstantBiNormal : TrihedronLaw
         _frenet.D1(param, ref tangent, ref dTangent, ref normal, ref dNormal, ref biNormal, ref dBiNormal);
         biNormal = _bn;
         dBiNormal = new Vector3D(0, 0, 0);
-        if (biNormal.Crossed(tangent).Magnitude > global::Kerf.Engine.Foundation.Precision.Confusion())
+        if (biNormal.Cross(tangent).Magnitude > global::Kerf.Engine.Foundation.Precision.Confusion())
         {
-            f = biNormal.Crossed(tangent);
-            df = biNormal.Crossed(dTangent);
+            f = biNormal.Cross(tangent);
+            df = biNormal.Cross(dTangent);
             normal = f.Normalized();
             dNormal = FDeriv(f, df);
 
-            tangent = normal.Crossed(biNormal);
-            dTangent = dNormal.Crossed(biNormal);
+            tangent = normal.Cross(biNormal);
+            dTangent = dNormal.Cross(biNormal);
         }
         else
         {
-            f = normal.Crossed(biNormal);
-            df = dNormal.Crossed(biNormal);
+            f = normal.Cross(biNormal);
+            df = dNormal.Cross(biNormal);
             tangent = f.Normalized();
             dTangent = FDeriv(f, df);
 
-            normal = biNormal.Crossed(tangent);
-            dNormal = biNormal.Crossed(dTangent);
+            normal = biNormal.Cross(tangent);
+            dNormal = biNormal.Cross(dTangent);
         }
         return true;
     }
@@ -119,31 +119,31 @@ internal class ConstantBiNormal : TrihedronLaw
         biNormal = _bn;
         dBiNormal = new Vector3D(0, 0, 0);
         d2BiNormal = new Vector3D(0, 0, 0);
-        if (biNormal.Crossed(tangent).Magnitude > global::Kerf.Engine.Foundation.Precision.Confusion())
+        if (biNormal.Cross(tangent).Magnitude > global::Kerf.Engine.Foundation.Precision.Confusion())
         {
-            f = biNormal.Crossed(tangent);
-            df = biNormal.Crossed(dTangent);
-            d2F = biNormal.Crossed(d2Tangent);
+            f = biNormal.Cross(tangent);
+            df = biNormal.Cross(dTangent);
+            d2F = biNormal.Cross(d2Tangent);
             normal = f.Normalized();
             dNormal = FDeriv(f, df);
             d2Normal = DDeriv(f, df, d2F);
 
-            tangent = normal.Crossed(biNormal);
-            dTangent = dNormal.Crossed(biNormal);
-            d2Tangent = d2Normal.Crossed(biNormal);
+            tangent = normal.Cross(biNormal);
+            dTangent = dNormal.Cross(biNormal);
+            d2Tangent = d2Normal.Cross(biNormal);
         }
         else
         {
-            f = normal.Crossed(biNormal);
-            df = dNormal.Crossed(biNormal);
-            d2F = d2Normal.Crossed(biNormal);
+            f = normal.Cross(biNormal);
+            df = dNormal.Cross(biNormal);
+            d2F = d2Normal.Cross(biNormal);
             tangent = f.Normalized();
             dTangent = FDeriv(f, df);
             d2Tangent = DDeriv(f, df, d2F);
 
-            normal = biNormal.Crossed(tangent);
-            dNormal = biNormal.Crossed(dTangent);
-            d2Normal = biNormal.Crossed(d2Tangent);
+            normal = biNormal.Cross(tangent);
+            dNormal = biNormal.Cross(dTangent);
+            d2Normal = biNormal.Cross(d2Tangent);
         }
         return true;
     }
@@ -159,15 +159,15 @@ internal class ConstantBiNormal : TrihedronLaw
     {
         _frenet.GetAverageLaw(ref aTangent, ref aNormal, ref aBiNormal);
         aBiNormal = _bn;
-        if (aBiNormal.Crossed(aTangent).Magnitude > global::Kerf.Engine.Foundation.Precision.Confusion())
+        if (aBiNormal.Cross(aTangent).Magnitude > global::Kerf.Engine.Foundation.Precision.Confusion())
         {
-            aNormal = aBiNormal.Crossed(aTangent).Normalized();
-            aTangent = aNormal.Crossed(aBiNormal);
+            aNormal = aBiNormal.Cross(aTangent).Normalized();
+            aTangent = aNormal.Cross(aBiNormal);
         }
         else
         {
-            aTangent = aNormal.Crossed(aBiNormal).Normalized();
-            aNormal = aBiNormal.Crossed(aTangent);
+            aTangent = aNormal.Cross(aBiNormal).Normalized();
+            aNormal = aBiNormal.Cross(aTangent);
         }
     }
 

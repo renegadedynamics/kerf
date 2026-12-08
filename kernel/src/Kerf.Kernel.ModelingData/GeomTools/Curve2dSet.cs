@@ -119,7 +119,7 @@ internal class Curve2dSet
             os.Write("\n  Origin :");
         }
 
-        Print(c2d.Location, os, compact);
+        Print(c2d.Origin, os, compact);
         if (!compact)
         {
             os.Write("\n  Axis   :");
@@ -152,7 +152,7 @@ internal class Curve2dSet
             os.Write("\n  Center :");
         }
 
-        Print(c2d.Location, os, compact);
+        Print(c2d.Origin, os, compact);
         if (!compact)
         {
             os.Write("\n  XAxis  :");
@@ -197,7 +197,7 @@ internal class Curve2dSet
             os.Write("\n  Center :");
         }
 
-        Print(c2d.Location, os, compact);
+        Print(c2d.Origin, os, compact);
         if (!compact)
         {
             os.Write("\n  XAxis  :");
@@ -249,7 +249,7 @@ internal class Curve2dSet
             os.Write("\n  Center :");
         }
 
-        Print(c2d.Location, os, compact);
+        Print(c2d.Origin, os, compact);
         if (!compact)
         {
             os.Write("\n  XAxis  :");
@@ -267,7 +267,7 @@ internal class Curve2dSet
             os.Write("\n  Focal  :");
         }
 
-        Out(os, c2d.Focal);
+        Out(os, c2d.FocalLength);
         if (!compact)
         {
             os.Write("\n");
@@ -294,7 +294,7 @@ internal class Curve2dSet
             os.Write("\n  Center :");
         }
 
-        Print(c2d.Location, os, compact);
+        Print(c2d.Origin, os, compact);
         if (!compact)
         {
             os.Write("\n  XAxis  :");
@@ -437,7 +437,7 @@ internal class Curve2dSet
         // poles and weights
         int i, degree, nbpoles, nbknots;
         degree = b.Degree;
-        nbpoles = b.PoleCount;
+        nbpoles = b.ControlPointCount;
         nbknots = b.KnotCount;
         if (!compact)
         {

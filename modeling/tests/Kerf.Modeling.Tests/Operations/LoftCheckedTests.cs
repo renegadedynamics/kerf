@@ -62,7 +62,7 @@ public class LoftCheckedTests
 
     // Five regular hexagons of radius 5 round the ring, each in its plane square to the circle
     private static Wire Hexagon(Plane plane) =>
-        Wire.MakePolygon([.. Enumerable.Range(0, 6).Select(k => plane.FromLocalCoords(P(5 * Math.Cos(k * Math.PI / 3), 5 * Math.Sin(k * Math.PI / 3), 0)))]);
+        Wire.MakePolygon([.. Enumerable.Range(0, 6).Select(k => plane.FromLocalCoordinates(P(5 * Math.Cos(k * Math.PI / 3), 5 * Math.Sin(k * Math.PI / 3), 0)))]);
 
     [Theory]
     [InlineData(false)]
@@ -78,7 +78,7 @@ public class LoftCheckedTests
 
     // A regular polygon of radius 5 with the given sides, its first corner turned by the given degrees from the plane's X
     private static Wire RegularPolygon(Plane plane, int sides, double degrees) =>
-        Wire.MakePolygon([.. Enumerable.Range(0, sides).Select(k => plane.FromLocalCoords(
+        Wire.MakePolygon([.. Enumerable.Range(0, sides).Select(k => plane.FromLocalCoordinates(
             P(5 * Math.Cos(degrees * Math.PI / 180 + 2 * k * Math.PI / sides), 5 * Math.Sin(degrees * Math.PI / 180 + 2 * k * Math.PI / sides), 0)))]);
 
     [Theory]

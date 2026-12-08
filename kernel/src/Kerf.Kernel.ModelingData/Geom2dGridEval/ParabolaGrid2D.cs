@@ -40,10 +40,10 @@ internal sealed class ParabolaGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
         NCollection_Array1<Point2D> result = new(1, nb);
 
         Parabola2D parab = _geom.Parabola;
-        Point2D center = parab.Location;
+        Point2D center = parab.Origin;
         Direction2D xDir = parab.MirrorAxis.Direction;
         Direction2D yDir = parab.Axis.YDirection; // the frame's, with its sense (OCCT turned X by +90 degrees; Kerf decision 1495)
-        double focal = parab.Focal; // OCCT: no case for a zero focal length (ElCLib: a line)
+        double focal = parab.FocalLength; // OCCT: no case for a zero focal length (ElCLib: a line)
 
         double cx = center.X;
         double cy = center.Y;
@@ -77,10 +77,10 @@ internal sealed class ParabolaGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
         NCollection_Array1<Curve2D.ResD1> result = new(1, nb);
 
         Parabola2D parab = _geom.Parabola;
-        Point2D center = parab.Location;
+        Point2D center = parab.Origin;
         Direction2D xDir = parab.MirrorAxis.Direction;
         Direction2D yDir = parab.Axis.YDirection; // the frame's, with its sense (OCCT turned X by +90 degrees; Kerf decision 1495)
-        double focal = parab.Focal; // OCCT: no case for a zero focal length (ElCLib: a line)
+        double focal = parab.FocalLength; // OCCT: no case for a zero focal length (ElCLib: a line)
 
         double cx = center.X;
         double cy = center.Y;
@@ -120,10 +120,10 @@ internal sealed class ParabolaGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
         NCollection_Array1<Curve2D.ResD2> result = new(1, nb);
 
         Parabola2D parab = _geom.Parabola;
-        Point2D center = parab.Location;
+        Point2D center = parab.Origin;
         Direction2D xDir = parab.MirrorAxis.Direction;
         Direction2D yDir = parab.Axis.YDirection; // the frame's, with its sense (OCCT turned X by +90 degrees; Kerf decision 1495)
-        double focal = parab.Focal; // OCCT: no case for a zero focal length (ElCLib: a line)
+        double focal = parab.FocalLength; // OCCT: no case for a zero focal length (ElCLib: a line)
 
         double cx = center.X;
         double cy = center.Y;
@@ -165,10 +165,10 @@ internal sealed class ParabolaGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
         NCollection_Array1<Curve2D.ResD3> result = new(1, nb);
 
         Parabola2D parab = _geom.Parabola;
-        Point2D center = parab.Location;
+        Point2D center = parab.Origin;
         Direction2D xDir = parab.MirrorAxis.Direction;
         Direction2D yDir = parab.Axis.YDirection; // the frame's, with its sense (OCCT turned X by +90 degrees; Kerf decision 1495)
-        double focal = parab.Focal; // OCCT: no case for a zero focal length (ElCLib: a line)
+        double focal = parab.FocalLength; // OCCT: no case for a zero focal length (ElCLib: a line)
 
         double cx = center.X;
         double cy = center.Y;
@@ -213,7 +213,7 @@ internal sealed class ParabolaGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
         Parabola2D parab = _geom.Parabola;
         Direction2D xDir = parab.MirrorAxis.Direction;
         Direction2D yDir = parab.Axis.YDirection; // the frame's, with its sense (OCCT turned X by +90 degrees; Kerf decision 1495)
-        double focal = parab.Focal; // OCCT: no case for a zero focal length (ElCLib: a line)
+        double focal = parab.FocalLength; // OCCT: no case for a zero focal length (ElCLib: a line)
 
         double xx = xDir.X;
         double xy = xDir.Y;

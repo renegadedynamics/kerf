@@ -43,7 +43,7 @@ public class KeptInTheRecordTests
     {
         Solid box = Solid.Box(20, 20, 20).Value;
         Face top = box.AllFaces().MaxBy(f => f.AllVertices().Min(v => v.Point.Z));
-        Built<Solid> hollow = box.Hollow([top], thickness).Value;
+        ShapeWithHistory<Solid> hollow = box.Hollow([top], thickness).Value;
         Shape input = box, result = hollow.Shape;
         foreach (var of in new Func<Shape, Shape[]>[] { Faces, Edges, Vertices })
             Assert.Equal(0, Unsaid(hollow.History, input, result, of));
@@ -64,7 +64,7 @@ public class KeptInTheRecordTests
         Solid box = Solid.Box(20, 20, 20).Value;
         Face top = box.AllFaces().MaxBy(f => f.AllVertices().Min(v => v.Point.Z));
         Face side = box.AllFaces().MaxBy(f => f.AllVertices().Min(v => v.Point.X));
-        Built<Solid> hollow = box.Hollow([top, side], -2).Value;
+        ShapeWithHistory<Solid> hollow = box.Hollow([top, side], -2).Value;
         Shape input = box, result = hollow.Shape;
         foreach (var of in new Func<Shape, Shape[]>[] { Faces, Edges, Vertices })
             Assert.Equal(0, Unsaid(hollow.History, input, result, of));
@@ -86,7 +86,7 @@ public class KeptInTheRecordTests
     public void A_thickened_face_names_the_side_it_keeps()
     {
         Face square = Face.FromWire(ConstructionTests.Square(10)).Value;
-        Built<Solid> slab = square.Thicken(2).Value;
+        ShapeWithHistory<Solid> slab = square.Thicken(2).Value;
         Shape input = square, result = slab.Shape;
         foreach (var of in new Func<Shape, Shape[]>[] { Faces, Edges, Vertices })
             Assert.Equal(0, Unsaid(slab.History, input, result, of));
@@ -101,7 +101,7 @@ public class KeptInTheRecordTests
     {
         Wire square = ConstructionTests.Square(10);
         Wire path = Wire.FromEdges([Edge.Line(Point3D.Origin, new Point3D(0, 0, 30)).Value]).Value;
-        Built<Shape> swept = Sweeps.Sweep(square, path, new SweepOptions { MakeSolid = true }).Value;
+        ShapeWithHistory<Shape> swept = Sweeps.Sweep(square, path, new SweepOptions { MakeSolid = true }).Value;
         Shape input = square, result = swept.Shape;
         foreach (var of in new Func<Shape, Shape[]>[] { Edges, Vertices })
             Assert.Equal(0, Unsaid(swept.History, input, result, of));
@@ -111,8 +111,8 @@ public class KeptInTheRecordTests
         {
             var start = Assert.Single(swept.History.Modified(edge));
             Assert.All(start.AllVertices(), v => Assert.Equal(0, v.Point.Z, 9));
-            Assert.Single(swept.History.Generated(edge), g => g.Type == ShapeType.Face);
-            Assert.Single(swept.History.Generated(edge), g => g.Type == ShapeType.Edge && g.AllVertices().All(v => Math.Abs(v.Point.Z - 30) < 1e-9));
+            Assert.Single(swept.History.Generated(edge), g => g.Type == ShapeKind.Face);
+            Assert.Single(swept.History.Generated(edge), g => g.Type == ShapeKind.Edge && g.AllVertices().All(v => Math.Abs(v.Point.Z - 30) < 1e-9));
         }
         Assert.Equal(8, New(swept.History, input, result, Edges));
         Assert.Equal(4, New(swept.History, input, result, Vertices));

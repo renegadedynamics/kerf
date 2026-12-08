@@ -125,8 +125,8 @@ internal static class OffsetSurfaceUtils
         // Normalize derivatives before normal calculation for stability
         Vector3D aD1U = d1U;
         Vector3D aD1V = d1V;
-        double d1UNorm2 = aD1U.SquareMagnitude;
-        double d1VNorm2 = aD1V.SquareMagnitude;
+        double d1UNorm2 = aD1U.MagnitudeSquared;
+        double d1VNorm2 = aD1V.MagnitudeSquared;
         if (d1UNorm2 > 1.0)
         {
             aD1U /= Math.Sqrt(d1UNorm2);
@@ -136,8 +136,8 @@ internal static class OffsetSurfaceUtils
             aD1V /= Math.Sqrt(d1VNorm2);
         }
 
-        Vector3D norm = aD1U.Crossed(aD1V);
-        return norm.SquareMagnitude <= tol * tol;
+        Vector3D norm = aD1U.Cross(aD1V);
+        return norm.MagnitudeSquared <= tol * tol;
     }
 
     /// <summary>The normalized normal in the non-singular case; false if singular.</summary>
@@ -147,8 +147,8 @@ internal static class OffsetSurfaceUtils
         // Normalize derivatives before normal calculation for stability
         Vector3D aD1U = d1U;
         Vector3D aD1V = d1V;
-        double d1UNorm2 = aD1U.SquareMagnitude;
-        double d1VNorm2 = aD1V.SquareMagnitude;
+        double d1UNorm2 = aD1U.MagnitudeSquared;
+        double d1VNorm2 = aD1V.MagnitudeSquared;
         if (d1UNorm2 > 1.0)
         {
             aD1U /= Math.Sqrt(d1UNorm2);
@@ -158,8 +158,8 @@ internal static class OffsetSurfaceUtils
             aD1V /= Math.Sqrt(d1VNorm2);
         }
 
-        normal = aD1U.Crossed(aD1V);
-        if (normal.SquareMagnitude <= tol * tol)
+        normal = aD1U.Cross(aD1V);
+        if (normal.MagnitudeSquared <= tol * tol)
         {
             return false;
         }
@@ -411,8 +411,8 @@ internal static class OffsetSurfaceUtils
                                                    in TBasis basisSurf)
         where TBasis : struct, IBasisSurface
     {
-        bool isReplaceDU = du.SquareMagnitude < squareTol;
-        bool isReplaceDV = dv.SquareMagnitude < squareTol;
+        bool isReplaceDU = du.MagnitudeSquared < squareTol;
+        bool isReplaceDV = dv.MagnitudeSquared < squareTol;
         bool isReplaced = false;
 
         // Only handle case where exactly one derivative is zero
@@ -463,12 +463,12 @@ internal static class OffsetSurfaceUtils
 
                 Surface.ResD1 d1Result = basisSurf.EvalD1(aU, aV);
 
-                if (isReplaceDU && d1Result.D1U.SquareMagnitude > squareTol)
+                if (isReplaceDU && d1Result.D1U.MagnitudeSquared > squareTol)
                 {
                     du = d1Result.D1U;
                     isReplaced = true;
                 }
-                if (isReplaceDV && d1Result.D1V.SquareMagnitude > squareTol)
+                if (isReplaceDV && d1Result.D1V.MagnitudeSquared > squareTol)
                 {
                     dv = d1Result.D1V;
                     isReplaced = true;
@@ -496,8 +496,8 @@ internal static class OffsetSurfaceUtils
                                     in Vector3D d1V)
     {
         // Check if either U or V is singular (normally one of them is)
-        bool isUSingular = (d1U.SquareMagnitude < THE_D1_MAGNITUDE_TOL * THE_D1_MAGNITUDE_TOL);
-        bool isVSingular = (d1V.SquareMagnitude < THE_D1_MAGNITUDE_TOL * THE_D1_MAGNITUDE_TOL);
+        bool isUSingular = (d1U.MagnitudeSquared < THE_D1_MAGNITUDE_TOL * THE_D1_MAGNITUDE_TOL);
+        bool isVSingular = (d1V.MagnitudeSquared < THE_D1_MAGNITUDE_TOL * THE_D1_MAGNITUDE_TOL);
 
         // Compute vector to shift from start point to center of the surface;
         // if surface is periodic or singular in some direction, take shift in that direction zero
@@ -733,8 +733,8 @@ internal static class OffsetSurfaceUtils
             // Check if singular by normalizing derivatives and computing cross product
             Vector3D aD1U = d1U;
             Vector3D aD1V = d1V;
-            double d1UNorm2 = aD1U.SquareMagnitude;
-            double d1VNorm2 = aD1V.SquareMagnitude;
+            double d1UNorm2 = aD1U.MagnitudeSquared;
+            double d1VNorm2 = aD1V.MagnitudeSquared;
             if (d1UNorm2 > 1.0)
             {
                 aD1U /= Math.Sqrt(d1UNorm2);
@@ -746,12 +746,12 @@ internal static class OffsetSurfaceUtils
 
             bool isSingular = false;
             const int maxOrder = 3;
-            Vector3D norm = aD1U.Crossed(aD1V);
+            Vector3D norm = aD1U.Cross(aD1V);
 
             // Query osculating surface only if singular
             OsculatingInfo oscInfo = default;
             BSplineSurface? oscSurf = null;
-            if (norm.SquareMagnitude <= THE_D1_MAGNITUDE_TOL * THE_D1_MAGNITUDE_TOL)
+            if (norm.MagnitudeSquared <= THE_D1_MAGNITUDE_TOL * THE_D1_MAGNITUDE_TOL)
             {
                 QueryOsculating(oscQuery, u, v, ref oscInfo, ref oscSurf);
                 isSingular = true;

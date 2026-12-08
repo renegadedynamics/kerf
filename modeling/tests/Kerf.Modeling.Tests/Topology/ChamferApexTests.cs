@@ -19,7 +19,7 @@ public class ChamferApexTests
     {
         Point3D[] points = [new(-5, -5, 0), new(5, -5, 0), new(5, 5, 0), new(-5, 5, 0), new(0, 0, 6)];
         int[][] faces = [[0, 3, 2, 1], [0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]];
-        var polygons = faces.Select(f => (new Plane3D(points[f[0]], new Direction3D(new Vector3D(points[f[0]], points[f[1]]).Crossed(new Vector3D(points[f[0]], points[f[2]])))), f));
+        var polygons = faces.Select(f => (new Plane3D(points[f[0]], new Direction3D(new Vector3D(points[f[0]], points[f[1]]).Cross(new Vector3D(points[f[0]], points[f[2]])))), f));
         Kerf.Topology.Shape solid = Kerf.Topology.Solid.FromShells([Kerf.Topology.Shell.FromPolygons(points, polygons).Value]).Value;
         return new Part(solid);
     }
@@ -37,7 +37,7 @@ public class ChamferApexTests
             Assert.Equal(volume, made.Value.Volume, 1e-6);
             Assert.Equal(faces, made.Value.Faces().Count);
         }
-        Assert.Equal(limit, part.MaxChamfer(own).Value, 1e-9);
+        Assert.Equal(limit, part.FindMaximumChamferDistance(own).Value, 1e-9);
         Result<Part> past = Chamfer(part, own, limit + 0.01);
         Assert.True(past.IsFailure);
         Assert.False(past.TryGetInvalid(out _));
@@ -156,7 +156,7 @@ public class ChamferApexTests
         // its two top edges tie as the pivot, and either way the fill is the triangle of the points where the contacts meet
         Part pyramid = Pyramid();
         CarriesOn(pyramid, pyramid.Edges().Where(e => e.Vertices().Any(v => Math.Abs(v.X - 5) < 1e-9 && Math.Abs(v.Y - 5) < 1e-9 && Math.Abs(v.Z) < 1e-9)), 4.05230065, 7);
-        Part tapered = Extrude(new Rectangle(12, 10), 6, new Kerf.Modeling.Operations.ExtrudeOptions { Taper = Math.Atan(2.0 / 6) * 180 / Math.PI }).Value;
+        Part tapered = Extrude(new Rectangle(12, 10), 6, new Kerf.Modeling.Operations.ModelExtrudeOptions { Taper = Math.Atan(2.0 / 6) * 180 / Math.PI }).Value;
         CarriesOn(tapered, AtCorner(tapered), 6, 9);
         CarriesOn(tapered, tapered.Edges(), 3, 25);
     }

@@ -1,3 +1,4 @@
+using Kerf.Offsets;
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests.Operations;
@@ -43,14 +44,14 @@ public class LimitAndBoundTests
     {
         Part cube = new Box(10 * s, 10 * s, 10 * s);
         Edge edge = cube.Edges()[0];
-        IsTheLimit(r => Fillet(cube, [edge], r), 10 * s, FilletOperations.TooLarge);
-        IsTheLimit(r => Chamfer(cube, edge, r), 10 * s, FilletOperations.TooLarge);
+        IsTheLimit(r => Fillet(cube, [edge], r), 10 * s, FilletDiagnostics.TooLarge);
+        IsTheLimit(r => Chamfer(cube, edge, r), 10 * s, FilletDiagnostics.TooLarge);
         // Two lengths: the one on the reference face against that face's width
         Face reference = cube.Faces().First(f => f.Edges().Any(e => e.IsSame(edge)));
-        IsTheLimit(r => Chamfer(cube, edge, r, 2 * s, reference: reference), 10 * s, FilletOperations.TooLarge);
+        IsTheLimit(r => Chamfer(cube, edge, r, 2 * s, reference: reference), 10 * s, FilletDiagnostics.TooLarge);
         // Every edge of a box 40 × 30 × 20: the 20-high sides, both edges of each
         Part box = new Box(40 * s, 30 * s, 20 * s);
-        IsTheLimit(r => Fillet(box, box.Edges(), r), 10 * s, FilletOperations.TooLarge);
+        IsTheLimit(r => Fillet(box, box.Edges(), r), 10 * s, FilletDiagnostics.TooLarge);
     }
 
     [Theory]
@@ -60,23 +61,23 @@ public class LimitAndBoundTests
         // A hexagonal prism's top loop closes to its centre at its apothem
         Part hex = Extrude(new RegularPolygon(5 * s, 6), 8 * s).Value;
         var top = hex.Edges().GroupBy(Axis.Z).Last();
-        IsTheLimit(r => Chamfer(hex, top, r), 5 * s * Math.Cos(Math.PI / 6), FilletOperations.TooLarge);
+        IsTheLimit(r => Chamfer(hex, top, r), 5 * s * Math.Cos(Math.PI / 6), FilletDiagnostics.TooLarge);
         // A box with upright edges rounded to 1.7: the top's arcs close to a point at their radius
         Part box = new Box(40 * s, 30 * s, 30 * s);
         Part rounded = Fillet(box, box.Edges().ParallelTo(Axis.Z), 1.7 * s).Value;
         var loop = rounded.Edges().GroupBy(Axis.Z).Last();
-        IsTheLimit(r => Chamfer(rounded, loop, r), 1.7 * s, FilletOperations.TooLarge);
+        IsTheLimit(r => Chamfer(rounded, loop, r), 1.7 * s, FilletDiagnostics.TooLarge);
     }
 
     [Theory]
     [MemberData(nameof(Scales))]
     public void A_face_thickened_towards_its_centre(double s)
     {
-        var round = new Cylinder(5 * s, 10 * s).Faces().Where(f => f.GeomType == GeomType.Cylinder).ToList();
-        IsTheLimit(t => Thicken(round, -t), 5 * s, OffsetOperations.TooLarge);
-        IsTheLimit(t => Thicken(new Sphere(5 * s).Faces(), -t), 5 * s, OffsetOperations.TooLarge);
-        var cone = new Cone(5 * s, 2 * s, 10 * s).Faces().Where(f => f.GeomType == GeomType.Cone).ToList();
-        IsTheLimit(t => Thicken(cone, -t), 2 * s / Math.Cos(Math.Atan(0.3)), OffsetOperations.TooLarge);
+        var round = new Cylinder(5 * s, 10 * s).Faces().Where(f => f.GeomType == GeometryKind.Cylinder).ToList();
+        IsTheLimit(t => Thicken(round, -t), 5 * s, OffsetDiagnostics.TooLarge);
+        IsTheLimit(t => Thicken(new Sphere(5 * s).Faces(), -t), 5 * s, OffsetDiagnostics.TooLarge);
+        var cone = new Cone(5 * s, 2 * s, 10 * s).Faces().Where(f => f.GeomType == GeometryKind.Cone).ToList();
+        IsTheLimit(t => Thicken(cone, -t), 2 * s / Math.Cos(Math.Atan(0.3)), OffsetDiagnostics.TooLarge);
     }
 
     [Theory]
@@ -86,11 +87,11 @@ public class LimitAndBoundTests
         // Every face flat, the box convex and holding a ball of radius 10 halfway between its top and bottom: every smaller
         // distance leaves a solid, so a limit
         Part box = new Box(40 * s, 30 * s, 20 * s);
-        IsTheLimit(d => Offset(box, -d), 10 * s, OffsetOperations.FacesMeet);
+        IsTheLimit(d => Offset(box, -d), 10 * s, OffsetDiagnostics.FacesMeet);
         foreach (double d in new[] { 9.9, 9.99, 9.999 })
             Assert.True(Offset(box, -d * s).IsSuccess);
         foreach (double d in new[] { 10, 10.01, 11 })
-            Assert.Equal(10 * s, Carried(Offset(box, -d * s), OffsetOperations.FacesMeet, DiagnosticValue.Limit), 6);
+            Assert.Equal(10 * s, Carried(Offset(box, -d * s), OffsetDiagnostics.FacesMeet, DiagnosticValue.Limit), 6);
     }
 
     [Fact]
@@ -101,8 +102,8 @@ public class LimitAndBoundTests
         Part prism = Extrude(new Polygon(new Point3D(0, 0, 0), new Point3D(40, 0, 0), new Point3D(0, 30, 0)), 30).Value;
         Assert.True(Offset(prism, -9).IsSuccess);
         var r = Offset(prism, -15.5);
-        Assert.Equal(OffsetOperations.FacesMeet, r.Error!.Code);
-        Assert.Equal(15, Carried(r, OffsetOperations.FacesMeet, DiagnosticValue.Bound), 9);
+        Assert.Equal(OffsetDiagnostics.FacesMeet, r.Error!.Code);
+        Assert.Equal(15, Carried(r, OffsetDiagnostics.FacesMeet, DiagnosticValue.Bound), 9);
         Assert.False(r.Error.TryGetValue(DiagnosticValue.Limit, out _));
     }
 
@@ -113,13 +114,13 @@ public class LimitAndBoundTests
         // Open at the top, the sides 30 apart meet at 15, but the check of a wall can't see a cavity of less than a ten-thousandth
         // of the volume: 14.99 fails, and 15 isn't a limit. It was result.invalid, "its volume is 23999 from 24000", naming nothing
         Part box = new Box(40 * s, 30 * s, 20 * s);
-        var open = new OffsetOptions { Openings = [box.Faces().OrderBy(Axis.Z).Last()] };
+        var open = new ModelOffsetOptions { Openings = [box.Faces().OrderBy(Axis.Z).Last()] };
         Assert.True(Offset(box, -14.9 * s, open).IsSuccess);
         foreach (double d in new[] { 14.99, 15, 15.01, 16 })
         {
             var r = Offset(box, -d * s, open);
-            Assert.Equal(OffsetOperations.FacesMeet, r.Error!.Code);
-            Assert.Equal(15 * s, Carried(r, OffsetOperations.FacesMeet, DiagnosticValue.Bound), 6);
+            Assert.Equal(OffsetDiagnostics.FacesMeet, r.Error!.Code);
+            Assert.Equal(15 * s, Carried(r, OffsetDiagnostics.FacesMeet, DiagnosticValue.Bound), 6);
             Assert.False(r.Error.TryGetValue(DiagnosticValue.Limit, out _));
             Assert.Equal(2, r.Error.Shapes.Length);
         }
@@ -132,10 +133,10 @@ public class LimitAndBoundTests
         // The reviewer's plate: its top and bottom meet at 10, and the whole plate lies between them, so nothing past 10 is left;
         // but with a curved face nothing confirms 9.99 builds right (it doesn't: from 8 Kerf gives the box without its hole, a
         // fault older than this, reported apart), so a bound, not a limit
-        Part plate = new Box(40, 30, 20) - new Pos(0, 0, -4) * new Rotation(0, 90, 0) * new Cylinder(1.5, 60);
+        Part plate = new Box(40, 30, 20) - new Translation(0, 0, -4) * new Rotation(0, 90, 0) * new Cylinder(1.5, 60);
         var r = Offset(plate, -11);
-        Assert.Equal(OffsetOperations.FacesMeet, r.Error!.Code);
-        Assert.Equal(10, Carried(r, OffsetOperations.FacesMeet, DiagnosticValue.Bound), 9);
+        Assert.Equal(OffsetDiagnostics.FacesMeet, r.Error!.Code);
+        Assert.Equal(10, Carried(r, OffsetDiagnostics.FacesMeet, DiagnosticValue.Bound), 9);
         Assert.False(r.Error.TryGetValue(DiagnosticValue.Limit, out _));
     }
 
@@ -144,9 +145,9 @@ public class LimitAndBoundTests
     {
         // An L: its thin arm's faces, 2 apart, meet at 1, but the block 20 high goes on past that, so 1 is neither a limit nor a
         // bound of the offset; the failure, if any, says only where those faces meet
-        Part l = new Box(40, 20, 2, align: Align.Min) + new Box(20, 20, 20, align: Align.Min);
+        Part l = new Box(40, 20, 2, align: Align.Minimum) + new Box(20, 20, 20, align: Align.Minimum);
         var r = Offset(l, -1);
-        Assert.Equal(OffsetOperations.FacesMeet, r.Error!.Code);
+        Assert.Equal(OffsetDiagnostics.FacesMeet, r.Error!.Code);
         Assert.Empty(r.Error.Values);
         Assert.EndsWith("two faces facing each other 2 apart meet at 1.", r.Error.Message, StringComparison.Ordinal);
         // As it should not: past 1 the arm has gone and the block is left, 18 then 10 on a side
@@ -163,9 +164,9 @@ public class LimitAndBoundTests
         var centre = face.Center();
         double inwards = face.NormalAt(centre).Dot(new Vector3D(-centre.X, -centre.Y, 0)) > 0 ? 1 : -1;
         var r = Thicken(face, 6 * inwards);
-        double bound = Carried(r, OffsetOperations.TooLarge, DiagnosticValue.Bound);
+        double bound = Carried(r, OffsetDiagnostics.TooLarge, DiagnosticValue.Bound);
         Assert.InRange(bound, 4, 6);
-        Assert.False(r.Diagnostics.First(d => d.Code == OffsetOperations.TooLarge).TryGetValue(DiagnosticValue.Limit, out _));
+        Assert.False(r.Diagnostics.First(d => d.Code == OffsetDiagnostics.TooLarge).TryGetValue(DiagnosticValue.Limit, out _));
     }
 
     [Fact]
@@ -174,8 +175,8 @@ public class LimitAndBoundTests
         // A face that closes up can rightly go, as a rounded box's edges do offset past their radius (ThickenLimitTests), so its
         // radius is neither a limit nor a bound of the operation: only where that face turns inside out
         Part cylinder = new Cylinder(5, 10);
-        var r = Offset(cylinder, -6, new OffsetOptions { Openings = [cylinder.Faces().OrderBy(Axis.Z).Last()] });
-        Diagnostic d = r.Diagnostics.First(d => d.Code == OffsetOperations.TooLarge);
+        var r = Offset(cylinder, -6, new ModelOffsetOptions { Openings = [cylinder.Faces().OrderBy(Axis.Z).Last()] });
+        Diagnostic d = r.Diagnostics.First(d => d.Code == OffsetDiagnostics.TooLarge);
         Assert.Empty(d.Values);
     }
 }

@@ -107,7 +107,7 @@ internal sealed class MakeLinearForm : RibSlot
         _tol = global::Kerf.Engine.Foundation.Precision.Confusion();
 
         Explorer exx = new();
-        exx.Init(_wire, ShapeType.Vertex);
+        exx.Init(_wire, ShapeKind.Vertex);
         for (; exx.More(); exx.Next())
         {
             double tol = Tool.Tolerance(ShapeCasts.Vertex(exx.Current()));
@@ -117,7 +117,7 @@ internal sealed class MakeLinearForm : RibSlot
             }
         }
 
-        exx.Init(sbase, ShapeType.Vertex);
+        exx.Init(sbase, ShapeKind.Vertex);
         for (; exx.More(); exx.Next())
         {
             double tol = Tool.Tolerance(ShapeCasts.Vertex(exx.Current()));
@@ -179,7 +179,7 @@ internal sealed class MakeLinearForm : RibSlot
         Common planeS = new(bndBox, planeFace);
         Explorer EXP = new();
         Shape planeSect = planeS.InternalShape();
-        EXP.Init(planeSect, ShapeType.Wire);
+        EXP.Init(planeSect, ShapeKind.Wire);
         Wire www = ShapeCasts.Wire(EXP.Current());
         LibraryMakeFace bndface = new(_pln.Plane, www, true);
         Face bndFace = ShapeCasts.Face(bndface.InternalShape());
@@ -360,7 +360,7 @@ internal sealed class MakeLinearForm : RibSlot
                         }
                     }
                     Edge ee1;
-                    if (thePreviousEdge.IsNull)
+                    if (thePreviousEdge.IsDefault)
                     {
                         LibraryMakeVertex v1 = new(_firstPnt);
                         LibraryMakeVertex v2 = new(pt);
@@ -405,7 +405,7 @@ internal sealed class MakeLinearForm : RibSlot
                     {
                         Curve3D ccc = Tool.Curve(E, out double f, out double l)!;
                         Vertex v1, v2;
-                        if (!thePreviousEdge.IsNull)
+                        if (!thePreviousEdge.IsDefault)
                         {
                             v1 = Exploration.LastVertex(thePreviousEdge, true);
                             v2 = Exploration.LastVertex(E, true);
@@ -434,7 +434,7 @@ internal sealed class MakeLinearForm : RibSlot
                         Point3D pf = Tool.Pnt(Exploration.FirstVertex(E, true));
                         Point3D pl = _lastPnt;
                         Edge ee;
-                        if (thePreviousEdge.IsNull)
+                        if (thePreviousEdge.IsDefault)
                         {
                             LibraryMakeEdge e = new(cc, pf, pl);
                             ee = ShapeCasts.Edge(e.InternalShape());
@@ -518,7 +518,7 @@ internal sealed class MakeLinearForm : RibSlot
                     double lpar = cc.LastParameter;
                     if (!firstOK)
                     {
-                        if (thePreviousEdge.IsNull)
+                        if (thePreviousEdge.IsDefault)
                         {
                             LibraryMakeEdge e = new(cc, fpar, lpar);
                             eeee = ShapeCasts.Edge(e.InternalShape());
@@ -535,7 +535,7 @@ internal sealed class MakeLinearForm : RibSlot
                     }
                     else
                     {
-                        if (thePreviousEdge.IsNull)
+                        if (thePreviousEdge.IsDefault)
                         {
                             LibraryMakeVertex v1 = new(cc.Value(fpar));
                             LibraryMakeEdge e = new(cc, v1.InternalVertex(), theFV);
@@ -597,7 +597,7 @@ internal sealed class MakeLinearForm : RibSlot
 
             if (sliding && counter1 > counter)
             {
-                Explorer ex2 = new(w, ShapeType.Edge);
+                Explorer ex2 = new(w, ShapeKind.Edge);
                 int ii = 0;
                 for (; ex2.More(); ex2.Next())
                 {
@@ -705,7 +705,7 @@ internal sealed class MakeLinearForm : RibSlot
         _sliding = sliding;
 
         Explorer exp = new();
-        for (exp.Init(_sbase, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(_sbase, ShapeKind.Face); exp.More(); exp.Next())
         {
             NCollection_List<Shape> thelist3 = new();
             _map[exp.Current()] = thelist3;
@@ -720,7 +720,7 @@ internal sealed class MakeLinearForm : RibSlot
         if (_slface.Count == 0)
         {
             Explorer exp = new();
-            for (exp.Init(_sbase, ShapeType.Face); exp.More(); exp.Next())
+            for (exp.Init(_sbase, ShapeKind.Face); exp.More(); exp.Next())
             {
                 if (exp.Current().IsSame(f))
                 {
@@ -755,7 +755,7 @@ internal sealed class MakeLinearForm : RibSlot
     /// <summary>Builds the rib or groove.</summary>
     public void Perform()
     {
-        if (_sbase.IsNull || _skface.IsNull || _pbase.IsNull)
+        if (_sbase.IsDefault || _skface.IsDefault || _pbase.IsDefault)
         {
             _statusError = StatusError.NotInitialized;
             NotDone();
@@ -769,7 +769,7 @@ internal sealed class MakeLinearForm : RibSlot
 
         _gluedF.Clear();
 
-        if (!_sUntil.IsNull)
+        if (!_sUntil.IsDefault)
         {
             _perfSelection = PerfSelection.SelectionU;
         }
@@ -798,7 +798,7 @@ internal sealed class MakeLinearForm : RibSlot
         _facesForDraft.Append(theForm.InternalLastShape());
         MajMap(_pbase, theForm, _map, ref _fShape, ref _lShape); // management of descendants
 
-        Explorer exx = new(_pbase, ShapeType.Edge);
+        Explorer exx = new(_pbase, ShapeKind.Edge);
         for (; exx.More(); exx.Next())
         {
             Edge e = ShapeCasts.Edge(exx.Current());
@@ -813,7 +813,7 @@ internal sealed class MakeLinearForm : RibSlot
         _gShape = vraiForm;
         SetGluedFaces(_slface, theForm, _gluedF); // management of sliding faces
 
-        if (_gluedF.Count != 0 && !_sUntil.IsNull)
+        if (_gluedF.Count != 0 && !_sUntil.IsDefault)
         {
             _statusError = StatusError.InvShape;
             NotDone();
@@ -895,7 +895,7 @@ internal sealed class MakeLinearForm : RibSlot
         double t1 = 0.0, t2 = 0.0;
         bool c1f, c2f, c1l, c2l;
 
-        for (Ex.Init(sect.InternalShape(), ShapeType.Edge); Ex.More(); Ex.Next())
+        for (Ex.Init(sect.InternalShape(), ShapeKind.Edge); Ex.More(); Ex.Next())
         {
             ec = ShapeCasts.Edge(Ex.Current());
             v1 = Exploration.FirstVertex(ec, true);
@@ -931,7 +931,7 @@ internal sealed class MakeLinearForm : RibSlot
             }
         }
 
-        if (eb.IsNull)
+        if (eb.IsDefault)
         {
             falseside = false;
             return false;
@@ -950,7 +950,7 @@ internal sealed class MakeLinearForm : RibSlot
         }
 
         IndexedMap<Shape, NCollection_List<Shape>> mapedges = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(_sbase, ShapeType.Edge, ShapeType.Face, mapedges);
+        Exploration.MapShapesAndAncestors(_sbase, ShapeKind.Edge, ShapeKind.Face, mapedges);
         Explorer ex = new();
         Edge firstEdge = new();
         BrepBuilder bb = new();
@@ -973,7 +973,7 @@ internal sealed class MakeLinearForm : RibSlot
             }
 
             // find edge connected to v1 or v2:
-            for (ex.Init(currentFace, ShapeType.Edge); ex.More(); ex.Next())
+            for (ex.Init(currentFace, ShapeKind.Edge); ex.More(); ex.Next())
             {
                 Edge rfe = ShapeCasts.Edge(ex.Current());
 
@@ -1042,7 +1042,7 @@ internal sealed class MakeLinearForm : RibSlot
             sectf.Build();
 
             Edge edg1 = new();
-            for (Ex.Init(sectf.InternalShape(), ShapeType.Edge); Ex.More(); Ex.Next())
+            for (Ex.Init(sectf.InternalShape(), ShapeKind.Edge); Ex.More(); Ex.Next())
             {
                 edg1 = ShapeCasts.Edge(Ex.Current());
                 v1 = Exploration.FirstVertex(edg1, true);
@@ -1119,31 +1119,31 @@ internal sealed class MakeLinearForm : RibSlot
                                Dictionary<Shape, NCollection_List<Shape>> map,
                                ref Shape fShape, ref Shape lShape)
     {
-        Explorer exp = new(p.InternalFirstShape(), ShapeType.Wire);
+        Explorer exp = new(p.InternalFirstShape(), ShapeKind.Wire);
         if (exp.More())
         {
             fShape = exp.Current();
             NCollection_List<Shape> thelist = new();
             map[fShape] = thelist;
-            for (exp.Init(p.InternalFirstShape(), ShapeType.Face); exp.More(); exp.Next())
+            for (exp.Init(p.InternalFirstShape(), ShapeKind.Face); exp.More(); exp.Next())
             {
                 map.GetValue(fShape).Append(exp.Current());
             }
         }
 
-        exp.Init(p.InternalLastShape(), ShapeType.Wire);
+        exp.Init(p.InternalLastShape(), ShapeKind.Wire);
         if (exp.More())
         {
             lShape = exp.Current();
             NCollection_List<Shape> thelist1 = new();
             map[lShape] = thelist1;
-            for (exp.Init(p.InternalLastShape(), ShapeType.Face); exp.More(); exp.Next())
+            for (exp.Init(p.InternalLastShape(), ShapeKind.Face); exp.More(); exp.Next())
             {
                 map.GetValue(lShape).Append(exp.Current());
             }
         }
 
-        for (exp.Init(b, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(b, ShapeKind.Edge); exp.More(); exp.Next())
         {
             if (!map.ContainsKey(exp.Current()))
             {

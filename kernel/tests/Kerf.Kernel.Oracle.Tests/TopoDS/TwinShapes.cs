@@ -25,7 +25,7 @@ internal sealed class TwinShapes
 
     public static N.TopAbs_Orientation ToNative(Orientation theO) => (N.TopAbs_Orientation)(int)theO;
 
-    public static N.TopAbs_ShapeEnum ToNative(ShapeType theT) => (N.TopAbs_ShapeEnum)(int)theT;
+    public static N.TopAbs_ShapeEnum ToNative(ShapeKind theT) => (N.TopAbs_ShapeEnum)(int)theT;
 
     public Twin<N.TopoDS_Vertex, Vertex> Vertex(in Point3D theP, double theTol = Tol)
     {
@@ -307,7 +307,7 @@ internal sealed class TwinShapes
     public Twin<N.TopoDS_Face, Face> CylinderFace(double r, double h, in Placement theL, N.TopLoc_Location theNL)
     {
         double aTwoPi = 2.0 * Math.PI;
-        Transform3D aT = theL.Transformation;
+        Transform3D aT = theL.Transform;
         Point3D aP0 = new Point3D(r, 0, 0).Transformed(aT), aP1 = new Point3D(r, 0, h).Transformed(aT);
         // the vertices are where the located curves put them; both sides use the port's coordinates
         Twin<N.TopoDS_Vertex, Vertex> aV0 = Vertex(aP0, 1e-6), aV1 = Vertex(aP1, 1e-6);
@@ -434,7 +434,7 @@ internal sealed class TwinShapes
         Face s => s,
         Shell s => s,
         Solid s => s,
-        CompSolid s => s,
+        CompositeSolid s => s,
         Compound s => s,
         _ => throw new ArgumentException("not a shape"),
     };

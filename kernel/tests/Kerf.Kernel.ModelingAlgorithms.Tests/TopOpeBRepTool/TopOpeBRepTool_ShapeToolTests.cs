@@ -8,14 +8,14 @@ using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>TopOpeBRepTool_ShapeTool (unit 7L) against OCCT's semantics on primitives.</summary>
 public class TopOpeBRepTool_ShapeToolTests
 {
-    private static Shape Sub(in Shape S, ShapeType T, int k)
+    private static Shape Sub(in Shape S, ShapeKind T, int k)
     {
         IndexedSet<Shape> M = new(ShapeHasher.Instance);
         Exploration.MapShapes(S, T, M);
@@ -27,24 +27,24 @@ public class TopOpeBRepTool_ShapeToolTests
     {
         Shape B = new MakeBox(1.0, 2.0, 3.0).Shape();
         Assert.Equal(0.0, ToolShapeTool.Tolerance(new Shape()));
-        Assert.Equal(Tool.Tolerance(ShapeCasts.Face(Sub(B, ShapeType.Face, 1))), ToolShapeTool.Tolerance(Sub(B, ShapeType.Face, 1)));
+        Assert.Equal(Tool.Tolerance(ShapeCasts.Face(Sub(B, ShapeKind.Face, 1))), ToolShapeTool.Tolerance(Sub(B, ShapeKind.Face, 1)));
         EngineAssert.Throws<global::Kerf.Engine.Foundation.ProgramErrorException>(() => ToolShapeTool.Tolerance(B));
-        EngineAssert.Throws<global::Kerf.Engine.Foundation.ProgramErrorException>(() => ToolShapeTool.Pnt(Sub(B, ShapeType.Edge, 1)));
-        Assert.True(ToolShapeTool.Pnt(Sub(B, ShapeType.Vertex, 1)).IsEqual(Tool.Pnt(ShapeCasts.Vertex(Sub(B, ShapeType.Vertex, 1))), 0.0));
+        EngineAssert.Throws<global::Kerf.Engine.Foundation.ProgramErrorException>(() => ToolShapeTool.Pnt(Sub(B, ShapeKind.Edge, 1)));
+        Assert.True(ToolShapeTool.Pnt(Sub(B, ShapeKind.Vertex, 1)).IsEqual(Tool.Pnt(ShapeCasts.Vertex(Sub(B, ShapeKind.Vertex, 1))), 0.0));
     }
 
     [Fact]
     public void SameOrientation()
     {
         Shape B = new MakeBox(1.0, 2.0, 3.0).Shape();
-        Shape E = Sub(B, ShapeType.Edge, 1), F = Sub(B, ShapeType.Face, 1);
+        Shape E = Sub(B, ShapeKind.Edge, 1), F = Sub(B, ShapeKind.Face, 1);
         Assert.True(ToolShapeTool.ShapesSameOriented(E, E));
         Assert.False(ToolShapeTool.ShapesSameOriented(E, E.Reversed()));
         Assert.False(ToolShapeTool.ShapesSameOriented(F, F.Reversed()));
         Assert.True(ToolShapeTool.ShapesSameOriented(B, B));
 
         // opposite faces of a box: parallel planes whose outward normals are opposite
-        Shape F1 = Sub(B, ShapeType.Face, 1), F2 = Sub(B, ShapeType.Face, 2);
+        Shape F1 = Sub(B, ShapeKind.Face, 1), F2 = Sub(B, ShapeKind.Face, 2);
         Assert.False(ToolShapeTool.FacesSameOriented(F1, F2));
         Assert.True(ToolShapeTool.FacesSameOriented(F1, F2.Reversed()));
         // OCCT only compares lines; any other pair is "same oriented"
@@ -57,7 +57,7 @@ public class TopOpeBRepTool_ShapeToolTests
 
     private static Shape TopExp_EdgeOfType(in Shape S, CurveKind T)
     {
-        for (Explorer ex = new(S, ShapeType.Edge); ex.More(); ex.Next())
+        for (Explorer ex = new(S, ShapeKind.Edge); ex.More(); ex.Next())
         {
             if (new EdgeCurveAdaptor(ShapeCasts.Edge(ex.Current())).GetType() == T)
             {
@@ -100,7 +100,7 @@ public class TopOpeBRepTool_ShapeToolTests
 
     private static Shape TopoDS_FaceOfType(in Shape S, SurfaceKind T)
     {
-        for (Explorer ex = new(S, ShapeType.Face); ex.More(); ex.Next())
+        for (Explorer ex = new(S, ShapeKind.Face); ex.More(); ex.Next())
         {
             if (new FaceSurfaceAdaptor(ShapeCasts.Face(ex.Current())).GetType() == T)
             {

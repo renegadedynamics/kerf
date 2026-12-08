@@ -26,9 +26,6 @@ namespace Kerf.Engine.Foundation;
 /// </remarks>
 internal static partial class FailureDiagnostics
 {
-    /// <summary>The code of a fault: an exception from the engine that isn't one of OCCT's.</summary>
-    public static DiagnosticCode Fault { get; } = new("engine.fault");
-
     private static readonly ConcurrentDictionary<Type, DiagnosticCode> Codes = new();
 
     // The exceptions whose code the rule would make misleading: the Booleans' failure isn't Standard_Failure
@@ -42,7 +39,7 @@ internal static partial class FailureDiagnostics
     {
         KernelArgumentNullException.ThrowIfNull(exceptionType);
         if (!typeof(FailureException).IsAssignableFrom(exceptionType))
-            return Fault;
+            return DiagnosticCode.EngineFault;
         return Codes.GetOrAdd(exceptionType, static type =>
             Overrides.TryGetValue(OcctTypeNames.Of(type), out var code) ? new(code) : new("engine." + Kebab(OcctName(type))));
     }

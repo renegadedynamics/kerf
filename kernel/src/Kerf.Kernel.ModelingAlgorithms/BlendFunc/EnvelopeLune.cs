@@ -40,18 +40,18 @@ internal static class EnvelopeLune
             (c1, c2) = (c2, c1);
         }
 
-        Vector3D u1 = new(c, c1), u2 = new(c, c2), t = u1.Crossed(u2);
+        Vector3D u1 = new(c, c1), u2 = new(c, c2), t = u1.Cross(u2);
         double norm = t.Magnitude;
         Point3D middle = new(0.5 * (c1.X + c2.X), 0.5 * (c1.Y + c2.Y), 0.5 * (c1.Z + c2.Z));
         Vector3D m = new(c, middle);
         double d = c1.DistanceTo(middle);
-        if (r <= 0.0 || norm < 1.0e-6 * r * r || m.SquareMagnitude < 1.0e-12 * r * r || a.N1.Dot(a.N2) < -0.85 || b.N1.Dot(b.N2) < -0.85)
+        if (r <= 0.0 || norm < 1.0e-6 * r * r || m.MagnitudeSquared < 1.0e-12 * r * r || a.N1.Dot(a.N2) < -0.85 || b.N1.Dot(b.N2) < -0.85)
         {
             return null;
         }
 
         t /= norm;
-        Point3D q0 = c.Translated(r * r / m.SquareMagnitude * m);
+        Point3D q0 = c.Translated(r * r / m.MagnitudeSquared * m);
         double e = c1.DistanceTo(q0);
         double first = Math.Atan(new Vector3D(q0, Pole(a)).Dot(t) / e), second = Math.Atan(new Vector3D(q0, Pole(b)).Dot(t) / e);
         double half = 0.5 * (second - first);

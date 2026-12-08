@@ -35,8 +35,8 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
         _axis = new Axis3D(point, normal);
         _vydir = normal;
         _vxdir = normal;
-        _vxdir = _vxdir.CrossCrossed(xDirection, normal);
-        _vydir = _vydir.Crossed(_vxdir);
+        _vxdir = _vxdir.CrossOfCross(xDirection, normal);
+        _vydir = _vydir.Cross(_vxdir);
     }
 
     internal Frame3D(in Point3D p, Direction3D.D n, Direction3D.D vx)
@@ -133,8 +133,8 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
         else
         {
             newAxis = axis;
-            vxdir = newAxis.Direction.CrossCrossed(vxdir, newAxis.Direction);
-            vydir = newAxis.Direction.Crossed(vxdir);
+            vxdir = newAxis.Direction.CrossOfCross(vxdir, newAxis.Direction);
+            vydir = newAxis.Direction.Cross(vxdir);
         }
         return new Frame3D(newAxis, vydir, vxdir);
     }
@@ -163,17 +163,17 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
         else
         {
             axis = axis.WithDirection(direction);
-            vxdir = direction.CrossCrossed(vxdir, direction);
-            vydir = direction.Crossed(vxdir);
+            vxdir = direction.CrossOfCross(vxdir, direction);
+            vydir = direction.Cross(vxdir);
         }
         return new Frame3D(axis, vydir, vxdir);
     }
 
     /// <summary>A copy moved so that its origin is <paramref name="point"/>; its directions stay.</summary>
-    public readonly Frame3D WithLocation(in Point3D point)
+    public readonly Frame3D WithOrigin(in Point3D point)
     {
         Axis3D axis = _axis;
-        axis = axis.WithLocation(point);
+        axis = axis.WithOrigin(point);
         return new Frame3D(axis, _vydir, _vxdir);
     }
 
@@ -183,8 +183,8 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
     {
         Direction3D vydir = _vydir;
         Direction3D vxdir = _vxdir;
-        vxdir = _axis.Direction.CrossCrossed(xDirection, _axis.Direction);
-        vydir = _axis.Direction.Crossed(vxdir);
+        vxdir = _axis.Direction.CrossOfCross(xDirection, _axis.Direction);
+        vydir = _axis.Direction.Cross(vxdir);
         return new Frame3D(_axis, vydir, vxdir);
     }
 
@@ -194,8 +194,8 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
     {
         Direction3D vydir = _vydir;
         Direction3D vxdir = _vxdir;
-        vxdir = yDirection.Crossed(_axis.Direction);
-        vydir = _axis.Direction.Crossed(vxdir);
+        vxdir = yDirection.Cross(_axis.Direction);
+        vydir = _axis.Direction.Cross(vxdir);
         return new Frame3D(_axis, vydir, vxdir);
     }
 
@@ -208,10 +208,10 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
     public readonly Axis3D Axis => _axis;
 
     /// <summary>The main direction, normal to the XY plane.</summary>
-    public readonly Direction3D Direction => _axis.Direction;
+    public readonly Direction3D ZDirection => _axis.Direction;
 
     /// <summary>The origin.</summary>
-    public readonly Point3D Location => _axis.Location;
+    public readonly Point3D Origin => _axis.Origin;
 
     /// <summary>The X direction, a unit vector.</summary>
     public readonly Direction3D XDirection => _vxdir;
@@ -223,8 +223,8 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
     public readonly bool IsCoplanar(in Frame3D other, double linearTolerance, double angularTolerance)
     {
         Direction3D dd = _axis.Direction;
-        Point3D pp = _axis.Location;
-        Point3D op = other._axis.Location;
+        Point3D pp = _axis.Origin;
+        Point3D op = other._axis.Origin;
         double d1 = dd.X * (op.X - pp.X) + dd.Y * (op.Y - pp.Y) + dd.Z * (op.Z - pp.Z);
         if (d1 < 0)
         {
@@ -238,8 +238,8 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
     public readonly bool IsCoplanar(in Axis3D axis, double linearTolerance, double angularTolerance)
     {
         Direction3D dd = _axis.Direction;
-        Point3D pp = _axis.Location;
-        Point3D ap = axis.Location;
+        Point3D pp = _axis.Origin;
+        Point3D ap = axis.Origin;
         double d1 = dd.X * (ap.X - pp.X) + dd.Y * (ap.Y - pp.Y) + dd.Z * (ap.Z - pp.Z);
         if (d1 < 0)
         {
@@ -255,9 +255,9 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
         Axis3D axis = _axis;
         Direction3D vydir = _vydir;
         Direction3D vxdir = _vxdir;
-        Point3D temp = axis.Location;
+        Point3D temp = axis.Origin;
         temp = temp.Mirrored(point);
-        axis = axis.WithLocation(temp);
+        axis = axis.WithOrigin(temp);
         vxdir = vxdir.Reversed();
         vydir = vydir.Reversed();
         return new Frame3D(axis, vydir, vxdir);
@@ -271,10 +271,10 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
         Direction3D vxdir = _vxdir;
         vydir = vydir.Mirrored(axis);
         vxdir = vxdir.Mirrored(axis);
-        Point3D temp = newAxis.Location;
+        Point3D temp = newAxis.Origin;
         temp = temp.Mirrored(axis);
-        newAxis = newAxis.WithLocation(temp);
-        newAxis = newAxis.WithDirection(vxdir.Crossed(vydir));
+        newAxis = newAxis.WithOrigin(temp);
+        newAxis = newAxis.WithDirection(vxdir.Cross(vydir));
         return new Frame3D(newAxis, vydir, vxdir);
     }
 
@@ -286,10 +286,10 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
         Direction3D vxdir = _vxdir;
         vydir = vydir.Mirrored(frame);
         vxdir = vxdir.Mirrored(frame);
-        Point3D temp = axis.Location;
+        Point3D temp = axis.Origin;
         temp = temp.Mirrored(frame);
-        axis = axis.WithLocation(temp);
-        axis = axis.WithDirection(vxdir.Crossed(vydir));
+        axis = axis.WithOrigin(temp);
+        axis = axis.WithDirection(vxdir.Cross(vydir));
         return new Frame3D(axis, vydir, vxdir);
     }
 
@@ -299,12 +299,12 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
         Axis3D newAxis = _axis;
         Direction3D vydir = _vydir;
         Direction3D vxdir = _vxdir;
-        Point3D temp = newAxis.Location;
+        Point3D temp = newAxis.Origin;
         temp = temp.Rotated(axis, angle);
-        newAxis = newAxis.WithLocation(temp);
+        newAxis = newAxis.WithOrigin(temp);
         vxdir = vxdir.Rotated(axis, angle);
         vydir = vydir.Rotated(axis, angle);
-        newAxis = newAxis.WithDirection(vxdir.Crossed(vydir));
+        newAxis = newAxis.WithDirection(vxdir.Cross(vydir));
         return new Frame3D(newAxis, vydir, vxdir);
     }
 
@@ -314,9 +314,9 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
         Axis3D axis = _axis;
         Direction3D vydir = _vydir;
         Direction3D vxdir = _vxdir;
-        Point3D temp = axis.Location;
+        Point3D temp = axis.Origin;
         temp = temp.Scaled(point, factor);
-        axis = axis.WithLocation(temp);
+        axis = axis.WithOrigin(temp);
         if (factor < 0.0)
         {
             vxdir = vxdir.Reversed();
@@ -331,12 +331,12 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
         Axis3D axis = _axis;
         Direction3D vydir = _vydir;
         Direction3D vxdir = _vxdir;
-        Point3D temp = axis.Location;
+        Point3D temp = axis.Origin;
         temp = temp.Transformed(transform);
-        axis = axis.WithLocation(temp);
+        axis = axis.WithOrigin(temp);
         vxdir = vxdir.Transformed(transform);
         vydir = vydir.Transformed(transform);
-        axis = axis.WithDirection(vxdir.Crossed(vydir));
+        axis = axis.WithDirection(vxdir.Cross(vydir));
         return new Frame3D(axis, vydir, vxdir);
     }
 
@@ -449,5 +449,5 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
     public static bool operator !=(in Frame3D left, in Frame3D right) => !left.Equals(right);
 
     /// <summary>A readable form for logs and the debugger, not a format to parse.</summary>
-    public override readonly string ToString() => $"Frame3D({_axis.Location}, {_axis.Direction}, {_vxdir})";
+    public override readonly string ToString() => $"Frame3D({_axis.Origin}, {_axis.Direction}, {_vxdir})";
 }

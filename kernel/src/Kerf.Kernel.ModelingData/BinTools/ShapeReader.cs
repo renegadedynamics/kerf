@@ -86,7 +86,7 @@ internal class ShapeReader : ShapeSetBase
         }
 
         // design 4.2: a shape read is frozen
-        if (!shape.IsNull)
+        if (!shape.IsDefault)
         {
             shape.TShape()!.FreezeGraph();
         }
@@ -159,7 +159,7 @@ internal class ShapeReader : ShapeSetBase
         }
 
         // read the shape
-        ShapeType shapeType = stream.ShapeType();
+        ShapeKind shapeType = stream.ShapeType();
         Orientation shapeOrientation = stream.ShapeOrientation();
         Placement shapeLocation = ReadLocation(stream);
         _shapesInProgress.Add(position);
@@ -176,7 +176,7 @@ internal class ShapeReader : ShapeSetBase
                             out bool conv);
 
         // sub-shapes
-        for (Shape sub = ReadShape(stream); !sub.IsNull; sub = ReadShape(stream))
+        for (Shape sub = ReadShape(stream); !sub.IsDefault; sub = ReadShape(stream))
         {
             ABuilder.Add(result, sub);
         }
@@ -196,7 +196,7 @@ internal class ShapeReader : ShapeSetBase
     }
 
     // The geometry of a shape, apart from ReadShapeAt so that its recursion keeps a small stack frame
-    private Shape ReadShapeGeometry(IStream stream, ShapeType aShapeType)
+    private Shape ReadShapeGeometry(IStream stream, ShapeKind aShapeType)
     {
         Shape result = new();
         double tol;
@@ -204,7 +204,7 @@ internal class ShapeReader : ShapeSetBase
         {
             switch (aShapeType)
             {
-                case ShapeType.Vertex:
+                case ShapeKind.Vertex:
                 {
                     Vertex v = new();
                     // Read the point geometry
@@ -281,7 +281,7 @@ internal class ShapeReader : ShapeSetBase
                 }
                     break;
 
-                case ShapeType.Edge:
+                case ShapeKind.Edge:
                 {
                     Edge e = new();
                     ABuilder.MakeEdge(ref e);
@@ -409,7 +409,7 @@ internal class ShapeReader : ShapeSetBase
                 }
                     break;
 
-                case ShapeType.Wire:
+                case ShapeKind.Wire:
                 {
                     Wire w = new();
                     ABuilder.MakeWire(ref w);
@@ -417,7 +417,7 @@ internal class ShapeReader : ShapeSetBase
                 }
                     break;
 
-                case ShapeType.Face:
+                case ShapeKind.Face:
                 {
                     Face f = new();
                     ABuilder.MakeFace(ref f);
@@ -436,7 +436,7 @@ internal class ShapeReader : ShapeSetBase
                 }
                     break;
 
-                case ShapeType.Shell:
+                case ShapeKind.Shell:
                 {
                     Shell sh = new();
                     ABuilder.MakeShell(ref sh);
@@ -444,7 +444,7 @@ internal class ShapeReader : ShapeSetBase
                 }
                     break;
 
-                case ShapeType.Solid:
+                case ShapeKind.Solid:
                 {
                     Solid so = new();
                     ABuilder.MakeSolid(ref so);
@@ -452,15 +452,15 @@ internal class ShapeReader : ShapeSetBase
                 }
                     break;
 
-                case ShapeType.CompSolid:
+                case ShapeKind.CompositeSolid:
                 {
-                    CompSolid cs = new();
+                    CompositeSolid cs = new();
                     ABuilder.MakeCompSolid(ref cs);
                     result = cs;
                 }
                     break;
 
-                case ShapeType.Compound:
+                case ShapeKind.Compound:
                 {
                     Compound c = new();
                     ABuilder.MakeCompound(ref c);

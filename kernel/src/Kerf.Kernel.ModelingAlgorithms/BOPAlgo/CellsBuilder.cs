@@ -114,7 +114,7 @@ internal class CellsBuilder : BooleanBuilder
                 Shape ss = itSub.Value();
                 int iDim = AlgoTools.Dimension(ss);
                 mDims.Add(iDim);
-                ShapeType type = TypeToExplore(iDim);
+                ShapeKind type = TypeToExplore(iDim);
                 Explorer exp = new(ss, type);
                 for (; exp.More(); exp.Next())
                 {
@@ -386,8 +386,8 @@ internal class CellsBuilder : BooleanBuilder
         for (; it.More(); it.Next())
         {
             Shape s = it.Value();
-            ShapeType type = s.Type;
-            if (type != ShapeType.Wire && type != ShapeType.Shell && type != ShapeType.CompSolid)
+            ShapeKind type = s.Type;
+            if (type != ShapeKind.Wire && type != ShapeKind.Shell && type != ShapeKind.CompositeSolid)
             {
                 // basic element
                 if (partsToRemove.Contains(s))
@@ -479,8 +479,8 @@ internal class CellsBuilder : BooleanBuilder
             //
             if (ls.Extent() == 1)
             {
-                ShapeType type1 = ls.First().Type;
-                if (type1 != ShapeType.Wire && type1 != ShapeType.Shell && type1 != ShapeType.CompSolid)
+                ShapeKind type1 = ls.First().Type;
+                if (type1 != ShapeKind.Wire && type1 != ShapeKind.Shell && type1 != ShapeKind.CompositeSolid)
                 {
                     bb.Add(result, ls.First());
                     continue;
@@ -489,7 +489,7 @@ internal class CellsBuilder : BooleanBuilder
             //
             // check the shapes of the same material to be of the same type
             NCollection_List<Shape>.Iterator itLS = new(ls);
-            ShapeType type = itLS.Value().Type;
+            ShapeKind type = itLS.Value().Type;
             for (itLS.Next(); itLS.More(); itLS.Next())
             {
                 if (type != itLS.Value().Type)
@@ -509,11 +509,11 @@ internal class CellsBuilder : BooleanBuilder
             }
             else
             {
-                if (type == ShapeType.Edge || type == ShapeType.Face)
+                if (type == ShapeKind.Edge || type == ShapeKind.Face)
                 {
                     // for edges and faces, just collect shapes to unify them later after exiting the loop;
                     // collect boundaries of shapes of current material in the keep map
-                    int iType = (type == ShapeType.Edge ? 0 : 1);
+                    int iType = (type == ShapeKind.Edge ? 0 : 1);
                     CollectMaterialBoundaries(ls, keepMap[iType]);
                     // save shapes to unify later
                     NCollection_List<Shape> copy = new(ls);
@@ -580,8 +580,8 @@ internal class CellsBuilder : BooleanBuilder
                 }
                 //
                 // check if it is not a collection
-                ShapeType type = s.Type;
-                if (type != ShapeType.Wire && type != ShapeType.Shell && type != ShapeType.CompSolid)
+                ShapeKind type = s.Type;
+                if (type != ShapeKind.Wire && type != ShapeKind.Shell && type != ShapeKind.CompositeSolid)
                 {
                     bb.Add(result, s);
                 }
@@ -678,7 +678,7 @@ internal class CellsBuilder : BooleanBuilder
         //
         // among the split parts of the shape of minimal dimension
         // look for the parts to be taken into result
-        ShapeType type = TypeToExplore(iDimMin);
+        ShapeKind type = TypeToExplore(iDimMin);
         Explorer exp = new(sMin, type);
         for (; exp.More(); exp.Next())
         {
@@ -808,16 +808,16 @@ internal class CellsBuilder : BooleanBuilder
             return bRemoved;
         }
         //
-        ShapeType type = ls.First().Type;
+        ShapeKind type = ls.First().Type;
         //
-        if (type == ShapeType.Edge || type == ShapeType.Face)
+        if (type == ShapeKind.Edge || type == ShapeKind.Face)
         {
             //
             // make container
             BrepBuilder bb = new();
             Shape shape = new();
             //
-            AlgoTools.MakeContainer((type == ShapeType.Face) ? ShapeType.Shell : ShapeType.Wire, ref shape);
+            AlgoTools.MakeContainer((type == ShapeKind.Face) ? ShapeKind.Shell : ShapeKind.Wire, ref shape);
             //
             for (NCollection_List<Shape>.Iterator it = new(ls); it.More(); it.Next())
             {
@@ -828,8 +828,8 @@ internal class CellsBuilder : BooleanBuilder
             // Unify same domain
             bool bFaces, bEdges;
             //
-            bFaces = (type == ShapeType.Face);
-            bEdges = (type == ShapeType.Edge);
+            bFaces = (type == ShapeKind.Face);
+            bEdges = (type == ShapeKind.Edge);
             UnifySameDomain unify = new(shape, bEdges, bFaces);
             unify.KeepShapes(mapKeepBnd ?? new HashSet<Shape>(ShapeHasher.Instance));
             unify.Build();
@@ -862,9 +862,9 @@ internal class CellsBuilder : BooleanBuilder
             IndexedSet<Shape> mg = new(ShapeHasher.Instance);
             int i, nb;
             //
-            Exploration.MapShapes(shape, ShapeType.Vertex, mg);
-            Exploration.MapShapes(shape, ShapeType.Edge, mg);
-            Exploration.MapShapes(shape, ShapeType.Face, mg);
+            Exploration.MapShapes(shape, ShapeKind.Vertex, mg);
+            Exploration.MapShapes(shape, ShapeKind.Edge, mg);
+            Exploration.MapShapes(shape, ShapeKind.Face, mg);
             //
             History history = unify.InternalHistory()!;
             nb = mg.Count;
@@ -883,7 +883,7 @@ internal class CellsBuilder : BooleanBuilder
                 }
             }
         }
-        else if (type == ShapeType.Solid)
+        else if (type == ShapeKind.Solid)
         {
             BrepBuilder bb = new();
             Compound solids = new();
@@ -899,7 +899,7 @@ internal class CellsBuilder : BooleanBuilder
             // Make connexity blocks of solids to create from each isolated block one solid.
             // It will allow attaching internal entities of the solids to new solid.
             NCollection_List<Shape> lcb = new();
-            AlgoTools.MakeConnexityBlocks(solids, ShapeType.Face, ShapeType.Solid, lcb);
+            AlgoTools.MakeConnexityBlocks(solids, ShapeKind.Face, ShapeKind.Solid, lcb);
             //
             // for each block remove internal faces
             NCollection_List<Shape>.Iterator itLCB = new(lcb);
@@ -1069,27 +1069,27 @@ internal class CellsBuilder : BooleanBuilder
     // theResult (OCCT's file-static MakeTypedContainers).
     private static void MakeTypedContainers(in Shape sc, ref Shape result)
     {
-        ShapeType containerType, connexityType, partType;
+        ShapeKind containerType, connexityType, partType;
         //
         partType = TypeToExplore(AlgoTools.Dimension(sc));
         switch (partType)
         {
-            case ShapeType.Edge:
+            case ShapeKind.Edge:
             {
-                containerType = ShapeType.Wire;
-                connexityType = ShapeType.Vertex;
+                containerType = ShapeKind.Wire;
+                connexityType = ShapeKind.Vertex;
                 break;
             }
-            case ShapeType.Face:
+            case ShapeKind.Face:
             {
-                containerType = ShapeType.Shell;
-                connexityType = ShapeType.Edge;
+                containerType = ShapeKind.Shell;
+                connexityType = ShapeKind.Edge;
                 break;
             }
-            case ShapeType.Solid:
+            case ShapeKind.Solid:
             {
-                containerType = ShapeType.CompSolid;
-                connexityType = ShapeType.Face;
+                containerType = ShapeKind.CompositeSolid;
+                connexityType = ShapeKind.Face;
                 break;
             }
             default:
@@ -1121,7 +1121,7 @@ internal class CellsBuilder : BooleanBuilder
                 bb.Add(rcb, cbs);
             }
             //
-            if (containerType == ShapeType.Shell)
+            if (containerType == ShapeKind.Shell)
             {
                 AlgoTools.OrientFacesOnShell(ref rcb);
             }
@@ -1133,8 +1133,8 @@ internal class CellsBuilder : BooleanBuilder
     // Adds to theMapKeepBnd the boundary shapes of the area defined by shapes from the list.
     private static void CollectMaterialBoundaries(NCollection_List<Shape> ls, HashSet<Shape> mapKeepBnd)
     {
-        ShapeType type = ls.First().Type;
-        ShapeType typeSubsh = (type == ShapeType.Face ? ShapeType.Edge : ShapeType.Vertex);
+        ShapeKind type = ls.First().Type;
+        ShapeKind typeSubsh = (type == ShapeKind.Face ? ShapeKind.Edge : ShapeKind.Vertex);
         IndexedMap<Shape, NCollection_List<Shape>> mapSubSh = new(ShapeHasher.Instance);
         NCollection_List<Shape>.Iterator it = new(ls);
         for (; it.More(); it.Next())
@@ -1153,26 +1153,26 @@ internal class CellsBuilder : BooleanBuilder
         }
     }
 
-    private static ShapeType TypeToExplore(int dim)
+    private static ShapeKind TypeToExplore(int dim)
     {
-        ShapeType ret;
+        ShapeKind ret;
         //
         switch (dim)
         {
             case 0:
-                ret = ShapeType.Vertex;
+                ret = ShapeKind.Vertex;
                 break;
             case 1:
-                ret = ShapeType.Edge;
+                ret = ShapeKind.Edge;
                 break;
             case 2:
-                ret = ShapeType.Face;
+                ret = ShapeKind.Face;
                 break;
             case 3:
-                ret = ShapeType.Solid;
+                ret = ShapeKind.Solid;
                 break;
             default:
-                ret = global::Kerf.Topology.ShapeType.Shape;
+                ret = global::Kerf.Topology.ShapeKind.Shape;
                 break;
         }
         return ret;

@@ -25,7 +25,7 @@ public class MesherNoFaceMeshedTests
 
         Result<ShapeMesh> meshed = Mesher.Mesh(face, new MeshOptions { LinearDeflection = 0.01 });
         Assert.False(meshed.IsSuccess);
-        Assert.Equal(Mesher.MeshFailed, meshed.Error!.Code);
+        Assert.Equal(MeshDiagnostics.Failed, meshed.Error!.Code);
         Assert.True(meshed.TryGetInvalid(out ShapeMesh? mesh));
         Assert.Equal(0, mesh.TriangleCount);
         Assert.Equal(4, mesh.Edges.Count);
@@ -43,7 +43,7 @@ public class MesherNoFaceMeshedTests
 
         Result<ShapeMesh> meshed = Mesher.Mesh((Shape)Engine.Topology.Builder.MakeCompound(face, square), new MeshOptions { LinearDeflection = 0.01 });
         Assert.True(meshed.IsSuccess);
-        Assert.Equal(Mesher.FacesNotMeshed, Assert.Single(meshed.Diagnostics).Code);
+        Assert.Equal(MeshDiagnostics.FacesNotMeshed, Assert.Single(meshed.Diagnostics).Code);
         Assert.Equal(2, meshed.Value.TriangleCount);
     }
 }

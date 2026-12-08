@@ -356,7 +356,7 @@ internal static partial class Builder_0
             pcurv.Value(t).Coord(out u, out v);
             Point3D pS = s.Value(u, v);
             Point3D pC = c3d.Value(t);
-            double d2 = pS.SquareDistanceTo(pC);
+            double d2 = pS.DistanceSquaredTo(pC);
             tolreached = Math.Max(tolreached, d2);
         }
         tolreached = Math.Sqrt(tolreached);
@@ -667,7 +667,7 @@ internal static partial class Builder_0
         Direction2D d1 = new(vv1), d2 = new(vv2);
         Curve2D g2dc = ChFi3d_BuildPCurve(pp1, ref d1, pp2, ref d2, redresse);
         BezierCurve2D pc = (BezierCurve2D)g2dc;
-        int nbp = pc.PoleCount;
+        int nbp = pc.ControlPointCount;
         for (int ip = 1; ip <= nbp; ip++)
         {
             Point2D pol = pc.Pole(ip);

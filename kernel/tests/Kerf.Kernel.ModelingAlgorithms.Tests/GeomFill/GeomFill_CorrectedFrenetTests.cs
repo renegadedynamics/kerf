@@ -161,7 +161,7 @@ public class GeomFill_CorrectedFrenetTests
         Vector3D aT = new(), aN = new(), aB = new();
         aLaw.GetAverageLaw(ref aT, ref aN, ref aB);
         Assert.True(aT.Magnitude > 0.1);
-        AssertNear(aT.Crossed(aN), aB, 1.0e-12, "B = T ^ N");
+        AssertNear(aT.Cross(aN), aB, 1.0e-12, "B = T ^ N");
     }
 
     [Fact]

@@ -21,7 +21,7 @@ public class ParallelVolumesTests
     private static Part Plate() => new Box(100, 40, 6);
 
     private static IReadOnlyList<Part> Holes() =>
-        [.. Enumerable.Range(0, 20).Select(i => (Part)(new Pos(-45 + 9 * (i % 10), -10 + 20 * (i / 10), 0) * new Cylinder(1.5 + 0.05 * i, 10)))];
+        [.. Enumerable.Range(0, 20).Select(i => (Part)(new Translation(-45 + 9 * (i % 10), -10 + 20 * (i / 10), 0) * new Cylinder(1.5 + 0.05 * i, 10)))];
 
     private static byte[] BrepOf(Shape shape)
     {
@@ -66,7 +66,7 @@ public class ParallelVolumesTests
     public void A_fuse_and_an_intersect_are_the_same_on_and_off()
     {
         Part plate = Plate();
-        IReadOnlyList<Part> pins = [.. Holes().Select(h => (Part)(new Pos(0, 0, 4) * h))];
+        IReadOnlyList<Part> pins = [.. Holes().Select(h => (Part)(new Translation(0, 0, 4) * h))];
 
         Shape fused = plate.Fuse(pins, parallelVolumes: false);
         int before = Integrations;

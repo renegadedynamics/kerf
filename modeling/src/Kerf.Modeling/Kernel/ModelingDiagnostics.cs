@@ -33,7 +33,7 @@ public static class ModelingDiagnostics
     public static DiagnosticCode ChamferFailed { get; } = new("modeling.chamfer-failed");
 
     /// <summary>A warning from a sweep, such as which frame it fell back on: <c>modeling.sweep-warning</c>.</summary>
-    public static DiagnosticCode SweepWarning { get; } = new("modeling.sweep-warning");
+    public static DiagnosticCode SweepFrameChanged { get; } = new("modeling.sweep-warning");
 
     /// <summary>
     /// A shape's box isn't finite, so no box can be built of it (<c>Operations.BoundingBox</c>): a face's box fell back to
@@ -97,7 +97,7 @@ public static class ModelingDiagnostics
     /// A controlled loft's section lies edge on to the loft's way there, so which way round it runs can't be told:
     /// <c>modeling.loft-section-side-on</c>, its value <c>section</c>, the section its shape.
     /// </summary>
-    public static DiagnosticCode LoftSectionSideOn { get; } = new("modeling.loft-section-side-on");
+    public static DiagnosticCode LoftSectionEdgeOn { get; } = new("modeling.loft-section-side-on");
 
     /// <summary>
     /// A controlled loft's end section isn't on the faces it should be tangent to: <c>modeling.loft-face-off-section</c>,
@@ -187,14 +187,14 @@ public static class ModelingDiagnostics
     /// An arc or line meant to end at a limit, or at another curve, never meets it; or an extrusion up to a target doesn't
     /// reach it, or the surface it reaches doesn't cut it: <c>modeling.limit-not-reached</c>.
     /// </summary>
-    public static DiagnosticCode LimitNotReached { get; } = new("modeling.limit-not-reached");
+    public static DiagnosticCode ExtentNotReached { get; } = new("modeling.limit-not-reached");
 
     /// <summary>
     /// An object couldn't be built from the values it was given, for a reason found while building it (two points of a
     /// polyline the same, a slot too short to have a side): <c>modeling.object-failed</c>. A failure of the kernel's keeps
     /// the kernel's code.
     /// </summary>
-    public static DiagnosticCode ObjectFailed { get; } = new("modeling.object-failed");
+    public static DiagnosticCode ConstructionFailed { get; } = new("modeling.object-failed");
 
     /// <summary>
     /// A hole couldn't be cut into a part as asked (<see cref="Operations.CutHole"/>, <see cref="Operations.CutCounterBoreHole"/>,
@@ -299,9 +299,6 @@ public static class ModelingDiagnostics
     /// </summary>
     public static DiagnosticCode NothingProjected { get; } = new("modeling.nothing-projected");
 
-    /// <summary>An argument the kernel refused, said in context: <c>kernel.invalid-argument</c>.</summary>
-    public static DiagnosticCode KernelInvalidArgument { get; } = new("kernel.invalid-argument");
-
     /// <summary>A warning from <see cref="ExportDxf"/>: edges off the XY plane were projected onto it:
     /// <c>modeling.dxf-not-planar</c>.</summary>
     public static DiagnosticCode DxfNotPlanar { get; } = new("modeling.dxf-not-planar");
@@ -388,10 +385,10 @@ public static class ModelingDiagnostics
     /// longer meet: the taper's sharp corner isn't defined there: <c>modeling.taper-corner-unmet</c>. The message names the
     /// corner (its point on the profile) and the face; the error's <see cref="DiagnosticValue.Bound"/> is how far along the
     /// extrusion they part, so a taper shorter than that may be built. Kerf doesn't round the corner instead unless asked:
-    /// with <see cref="TaperCorners.Rounded"/> (<see cref="Operations.ExtrudeOptions.TaperCorners"/>) such a corner is
+    /// with <see cref="TaperCorners.Rounded"/> (<see cref="Operations.ModelExtrudeOptions.TaperCorners"/>) such a corner is
     /// rounded about its vertex, the true offset, and this isn't said.
     /// </summary>
-    public static DiagnosticCode TaperCornerUnmet { get; } = new("modeling.taper-corner-unmet");
+    public static DiagnosticCode TaperCornerGap { get; } = new("modeling.taper-corner-unmet");
 
     /// <summary>
     /// A tapered extrusion can't be built because the kernel couldn't offset the profile's outline in its plane by as much
@@ -407,7 +404,7 @@ public static class ModelingDiagnostics
     /// <summary>
     /// A tapered extrusion couldn't be confirmed as the taper: <c>modeling.taper-inexact</c>. Kerf measures a lofted taper
     /// (free-form sides, or lines and arcs whose draft failed) on its sides against the taper's (decision 2934), and
-    /// refuses it where they stray further than <see cref="Operations.ExtrudeOptions.TaperDeviationLimit"/>, where its volume
+    /// refuses it where they stray further than <see cref="Operations.ModelExtrudeOptions.MaxTaperDeviation"/>, where its volume
     /// is more than 0.1% from the taper's, where they couldn't be measured (the kernel couldn't offset the outline where
     /// they're measured), or where its volume is further off than the distances measured allow. The message gives the
     /// volumes, and the largest distance in millimetres and against the tolerance, and the error carries the volumes as its
@@ -417,7 +414,7 @@ public static class ModelingDiagnostics
     /// than the whole solid's (a hole reaching through the outer wall, or the whole solid not made, when the loft is
     /// carried alone), the error carries <c>wire</c> too, the loft's wire (0 the outer outline, then the holes), and the
     /// message says so; why the whole couldn't be made follows, with its own code (decision 2935). From
-    /// <see cref="Operations.Extrude(IShape, double, Operations.ExtrudeOptions?)"/>, it carries <c>face</c> too: the 0-based
+    /// <see cref="Operations.Extrude(IShape, double, Operations.ModelExtrudeOptions?)"/>, it carries <c>face</c> too: the 0-based
     /// index of the face it concerns among those extruded, in the order given (decision 2933), so a caller extruding several
     /// faces knows whose it is without extruding each alone.
     /// </summary>
@@ -425,25 +422,19 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A warning: a tapered extrusion was built, but its sides stray from the taper's by more than Kerf.Modeling's
-    /// tolerance, within <see cref="Operations.ExtrudeOptions.TaperDeviationLimit"/>: <c>modeling.taper-approximate</c>
+    /// tolerance, within <see cref="Operations.ModelExtrudeOptions.MaxTaperDeviation"/>: <c>modeling.taper-approximate</c>
     /// (decision 2934, for the owner to confirm). Kerf lofts a profile with free-form sides (and lines and arcs whose draft
     /// failed) to its outline offset at the far end, and measures the loft's sides against the taper's; how far a maker
     /// accepts within the limit is theirs to decide, so the solid is built and this says how far. Its values:
     /// <c>largest</c>, the largest distance found, in millimetres; <c>mean</c>, that loft's mean; <c>tolerance</c>, the
     /// tolerance it's judged by; <c>limit</c>, the limit it was built within; <c>volume-error</c>, that loft's volume's
     /// relative error against its taper's; <c>wire</c>, the wire whose loft strays furthest (0 the outer outline, then the
-    /// holes); and, from <see cref="Operations.Extrude(IShape, double, Operations.ExtrudeOptions?)"/>, <c>face</c>, the
+    /// holes); and, from <see cref="Operations.Extrude(IShape, double, Operations.ModelExtrudeOptions?)"/>, <c>face</c>, the
     /// 0-based index of the face it concerns among those extruded, in the order given (decision 2933), within which
     /// <c>wire</c> names the loop. The words give the figures too.
     /// </summary>
     public static DiagnosticCode TaperApproximate { get; } = new("modeling.taper-approximate");
 
-    /// <summary>
-    /// Whether a point is inside a solid couldn't be decided: <c>modeling.classification-unknown</c> (kernel decision 2941).
-    /// The kernel's classifier proves its ray's crossings with each B-spline or Bézier face, and where every line it tries
-    /// touches such a face so that they can't be proved, it says the point's containment is unknown rather than guess. Said
-    /// by <see cref="Shape3DExtensions.IsInside"/>, a face's <c>IsInside</c> and the hole operations, which throw it. The
-    /// shape may be invalid (a face reaching far beyond the rest), or the point too near a curved surface.
-    /// </summary>
-    public static DiagnosticCode ClassificationUnknown { get; } = new("modeling.classification-unknown");
+
+    public static DiagnosticCode NothingExported { get; } = new("exchange.nothing-done");
 }

@@ -18,10 +18,10 @@ namespace Kerf.Topology;
 /// <para>
 /// A value, as in OCCT: copying a shape copies its three fields, and the copies share the TShape. The forms that
 /// return a changed shape (<see cref="Located"/>, <see cref="Oriented"/>, <see cref="Moved"/>, <see cref="Reversed"/>,
-/// <see cref="Complemented"/>, <see cref="Composed"/>) are public; the in-place forms are internal to Kerf.
+/// <see cref="WithComplementedOrientation"/>, <see cref="WithComposedOrientation"/>) are public; the in-place forms are internal to Kerf.
 /// </para>
 /// <para>
-/// Equality is OCCT's <see cref="IsEqual"/>: the same TShape (by reference), the same location (by the identity of
+/// Equality is OCCT's <see cref="IsSameAndOriented"/>: the same TShape (by reference), the same location (by the identity of
 /// its datums) and the same orientation. <see cref="GetHashCode"/> ignores the orientation, so it agrees with both
 /// IsEqual and <see cref="IsSame"/>; <see cref="ShapeHasher"/> compares with IsSame.
 /// </para>
@@ -68,7 +68,7 @@ public partial struct Shape : IEquatable<Shape>
     // <generated-members> Copied into the eight subtypes by tools/gen-topods-subtypes.cs: edit here, then regenerate.
 
     /// <summary>True if this shape is null: it references no underlying shape.</summary>
-    public readonly bool IsNull => _tShape is null;
+    public readonly bool IsDefault => _tShape is null;
 
     /// <summary>Makes this shape null.</summary>
     internal void Nullify()
@@ -86,7 +86,7 @@ public partial struct Shape : IEquatable<Shape>
     /// <param name="raiseExc">Throw if the transformation has a scale or is negative.</param>
     internal void Location(in Placement loc, bool raiseExc = false)
     {
-        Transform3D trsf = loc.Transformation;
+        Transform3D trsf = loc.Transform;
         if (raiseExc)
         {
             ValidateTransformation(trsf);
@@ -101,7 +101,7 @@ public partial struct Shape : IEquatable<Shape>
     /// <exception cref="ArgumentException">The placement has a scale (decision 2452).</exception>
     public readonly Shape Located(in Placement placement, bool throwOnInvalid = false)
     {
-        RefuseScale(placement.Transformation);
+        RefuseScale(placement.Transform);
         Shape shape = this;
         shape.Location(placement, throwOnInvalid);
         return shape;
@@ -126,7 +126,7 @@ public partial struct Shape : IEquatable<Shape>
 
     /// <summary>The type of the shape: VERTEX, EDGE, and so on.</summary>
     /// <exception cref="NullObjectException">The shape is null.</exception>
-    public readonly ShapeType Type => NonNullTShape().ShapeType();
+    public readonly ShapeKind Type => NonNullTShape().ShapeType();
 
     /// <summary>The free flag of the underlying shape.</summary>
     internal readonly bool Free() => NonNullTShape().Free();
@@ -181,7 +181,7 @@ public partial struct Shape : IEquatable<Shape>
     /// <param name="raiseExc">Throw if the transformation has a scale or is negative.</param>
     internal void Move(in Placement position, bool raiseExc = false)
     {
-        Transform3D trsf = position.Transformation;
+        Transform3D trsf = position.Transform;
         if (raiseExc)
         {
             ValidateTransformation(trsf);
@@ -190,15 +190,15 @@ public partial struct Shape : IEquatable<Shape>
         _location = position * _location;
     }
 
-    /// <summary>This shape with its location multiplied by <paramref name="position"/>.</summary>
-    /// <param name="position">The transformation to apply.</param>
+    /// <summary>This shape with its location multiplied by <paramref name="placement"/>.</summary>
+    /// <param name="placement">The transformation to apply.</param>
     /// <param name="throwOnInvalid">Throw if the transformation is negative; one with a scale is always refused.</param>
     /// <exception cref="ArgumentException">The placement has a scale (decision 2452).</exception>
-    public readonly Shape Moved(in Placement position, bool throwOnInvalid = false)
+    public readonly Shape Moved(in Placement placement, bool throwOnInvalid = false)
     {
-        RefuseScale(position.Transformation);
+        RefuseScale(placement.Transform);
         Shape shape = this;
-        shape.Move(position, throwOnInvalid);
+        shape.Move(placement, throwOnInvalid);
         return shape;
     }
 
@@ -217,7 +217,7 @@ public partial struct Shape : IEquatable<Shape>
     internal void Complement() => _orient = global::Kerf.Engine.Topology.TopAbs.Complement(_orient);
 
     /// <summary>This shape with the orientation complemented (TopAbs::Complement).</summary>
-    public readonly Shape Complemented()
+    public readonly Shape WithComplementedOrientation()
     {
         Shape shape = this;
         shape.Complement();
@@ -228,7 +228,7 @@ public partial struct Shape : IEquatable<Shape>
     internal void Compose(Orientation orient) => _orient = global::Kerf.Engine.Topology.TopAbs.Compose(_orient, orient);
 
     /// <summary>This shape with the orientation composed with <paramref name="orientation"/> (TopAbs::Compose).</summary>
-    public readonly Shape Composed(Orientation orientation)
+    public readonly Shape WithComposedOrientation(Orientation orientation)
     {
         Shape shape = this;
         shape.Compose(orientation);
@@ -239,19 +239,19 @@ public partial struct Shape : IEquatable<Shape>
     public readonly int ChildCount => _tShape is null ? 0 : _tShape.ChildCount;
 
     /// <summary>True if the two shapes share the same TShape. Locations and orientations may differ.</summary>
-    public readonly bool IsPartner(in Shape other) => ReferenceEquals(_tShape, other.TShape());
+    public readonly bool SharesGeometryWith(in Shape other) => ReferenceEquals(_tShape, other.TShape());
 
     /// <summary>True if the two shapes share the same TShape and location. Orientations may differ.</summary>
     public readonly bool IsSame(in Shape other)
         => ReferenceEquals(_tShape, other.TShape()) && _location.IsEqual(other.Placement);
 
     /// <summary>True if the two shapes share the same TShape, location and orientation.</summary>
-    public readonly bool IsEqual(in Shape other)
+    public readonly bool IsSameAndOriented(in Shape other)
         => ReferenceEquals(_tShape, other.TShape()) && _location.IsEqual(other.Placement)
            && _orient == other.Orientation;
 
-    /// <summary>The negation of <see cref="IsEqual"/>.</summary>
-    internal readonly bool IsNotEqual(in Shape other) => !IsEqual(other);
+    /// <summary>The negation of <see cref="IsSameAndOriented"/>.</summary>
+    internal readonly bool IsNotEqual(in Shape other) => !IsSameAndOriented(other);
 
     /// <summary>
     /// Replaces the TShape by a new one with the same geometry and no sub-shapes, keeping the orientation and location.
@@ -299,42 +299,42 @@ public partial struct Shape : IEquatable<Shape>
 
     // </generated-members>
 
-    /// <summary>OCCT's <c>operator==</c>: <see cref="IsEqual"/>.</summary>
-    public readonly bool Equals(Shape other) => IsEqual(other);
+    /// <summary>OCCT's <c>operator==</c>: <see cref="IsSameAndOriented"/>.</summary>
+    public readonly bool Equals(Shape other) => IsSameAndOriented(other);
 
     /// <summary>
-    /// <see cref="IsEqual"/> with any of the nine shape types, so a boxed TopoDS_Edge equals the boxed TopoDS_Shape that
+    /// <see cref="IsSameAndOriented"/> with any of the nine shape types, so a boxed TopoDS_Edge equals the boxed TopoDS_Shape that
     /// IsEqual matches.
     /// </summary>
     public override readonly bool Equals(object? obj) => EqualsObject(this, obj);
 
     /// <summary>
     /// The TShape's identity hash combined with the location's hash, without the orientation, as OCCT's
-    /// <c>std::hash&lt;TopoDS_Shape&gt;</c>: consistent with both <see cref="IsSame"/> and <see cref="IsEqual"/>.
+    /// <c>std::hash&lt;TopoDS_Shape&gt;</c>: consistent with both <see cref="IsSame"/> and <see cref="IsSameAndOriented"/>.
     /// Process-specific, as OCCT's (an address there).
     /// </summary>
     public override readonly int GetHashCode() => HashCodeOf(_tShape, _location);
 
-    /// <summary>The same underlying shape, with the same location and orientation: <see cref="IsEqual"/>, not geometric equality.</summary>
-    public static bool operator ==(in Shape left, in Shape right) => left.IsEqual(right);
+    /// <summary>The same underlying shape, with the same location and orientation: <see cref="IsSameAndOriented"/>, not geometric equality.</summary>
+    public static bool operator ==(in Shape left, in Shape right) => left.IsSameAndOriented(right);
 
-    /// <summary>The negation of <see cref="IsEqual"/>.</summary>
-    public static bool operator !=(in Shape left, in Shape right) => !left.IsEqual(right);
+    /// <summary>The negation of <see cref="IsSameAndOriented"/>.</summary>
+    public static bool operator !=(in Shape left, in Shape right) => !left.IsSameAndOriented(right);
 
     /// <summary>The type and orientation, or "NULL".</summary>
     public override readonly string ToString() => ToStringOf(this);
 
     internal static bool EqualsObject(in Shape shape, object? obj) => obj switch
     {
-        Shape s => shape.IsEqual(s),
-        Vertex s => shape.IsEqual(s),
-        Edge s => shape.IsEqual(s),
-        Wire s => shape.IsEqual(s),
-        Face s => shape.IsEqual(s),
-        Shell s => shape.IsEqual(s),
-        Solid s => shape.IsEqual(s),
-        CompSolid s => shape.IsEqual(s),
-        Compound s => shape.IsEqual(s),
+        Shape s => shape.IsSameAndOriented(s),
+        Vertex s => shape.IsSameAndOriented(s),
+        Edge s => shape.IsSameAndOriented(s),
+        Wire s => shape.IsSameAndOriented(s),
+        Face s => shape.IsSameAndOriented(s),
+        Shell s => shape.IsSameAndOriented(s),
+        Solid s => shape.IsSameAndOriented(s),
+        CompositeSolid s => shape.IsSameAndOriented(s),
+        Compound s => shape.IsSameAndOriented(s),
         _ => false,
     };
 
@@ -345,7 +345,7 @@ public partial struct Shape : IEquatable<Shape>
         return hl == 0 ? ht : HashCode.Combine(ht, hl);
     }
 
-    internal static string ToStringOf(in Shape shape) => shape.IsNull
+    internal static string ToStringOf(in Shape shape) => shape.IsDefault
         ? "NULL"
         : global::Kerf.Engine.Topology.TopAbs.ShapeTypeToString(shape.Type) + " " + global::Kerf.Engine.Topology.TopAbs.ShapeOrientationToString(shape.Orientation);
 }

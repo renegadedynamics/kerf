@@ -183,8 +183,8 @@ public class Adaptor2d_Line2dTest
         Line2D aLin = myLine.Line();
         Assert.Equal(1.0, aLin.Direction.X, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(0.0, aLin.Direction.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(0.0, aLin.Location.X, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(0.0, aLin.Location.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(0.0, aLin.Origin.X, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(0.0, aLin.Origin.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]

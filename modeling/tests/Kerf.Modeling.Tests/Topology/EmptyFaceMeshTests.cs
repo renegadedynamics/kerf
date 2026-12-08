@@ -22,7 +22,7 @@ public class EmptyFaceMeshTests
 
     private static IEnumerable<Func<Stream, Result>> Exports(Shape shape) =>
     [
-        s => Exporters3D.ExportStl(shape, s), s => Exporters3D.Export3mf(shape, s), s => Exporters3D.ExportGltf(shape, s),
+        s => Exporters3D.ExportStl(shape, s), s => Exporters3D.ExportThreeMf(shape, s), s => Exporters3D.ExportGltf(shape, s),
     ];
 
     [Fact]

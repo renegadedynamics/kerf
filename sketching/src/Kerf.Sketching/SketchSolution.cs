@@ -8,7 +8,7 @@ namespace Kerf.Sketching;
 /// The codes of what a solve reports, the <c>sketching.*</c> family (sketching/docs/model.md lists them;
 /// sketching/docs/diagnostics.md gives 17B's: <c>sketching.conflicting</c>, <c>sketching.redundant</c>, <c>sketching.flipped</c>).
 /// </summary>
-public static partial class SketchCodes
+public static partial class SketchingDiagnostics
 {
     /// <summary>
     /// The solve didn't reach positions where every constraint holds within <see cref="ConstrainedSketch.Tolerance"/>
@@ -50,7 +50,7 @@ public sealed record SketchEdge(string Id, Edge Edge);
 /// as Kerf geometry (<see cref="Edges()"/>, <see cref="GlobalPoint"/>), and each driven dimension's value. A failed solve
 /// may carry one too (<see cref="Result{T}.TryGetInvalid"/>), holding the last positions reached, to look at. What the
 /// solve reports is the result's <see cref="Result{T}.Diagnostics"/>, which the solution holds too, as
-/// <see cref="Issues"/>.
+/// <see cref="Diagnostics"/>.
 /// </summary>
 public sealed partial class SketchSolution
 {
@@ -61,7 +61,7 @@ public sealed partial class SketchSolution
         DrivenValues = drivenValues;
         Residuals = residuals;
         Iterations = iterations;
-        Issues = issues;
+        this.Diagnostics = issues;
         double max = 0;
         foreach (var r in residuals)
         {
@@ -69,7 +69,7 @@ public sealed partial class SketchSolution
                 max = r.Residual;
         }
 
-        MaxResidual = max;
+        MaximumResidual = max;
     }
 
     /// <summary>
@@ -94,7 +94,7 @@ public sealed partial class SketchSolution
     public ImmutableArray<SketchResidual> Residuals { get; }
 
     /// <summary>The largest of <see cref="Residuals"/>, in millimetres: no more than <see cref="ConstrainedSketch.Tolerance"/> in a success.</summary>
-    public double MaxResidual { get; }
+    public double MaximumResidual { get; }
 
     /// <summary>How many steps the solve took, accepted or not, in all its phases (sketching/docs/solver.md, dragging.md).</summary>
     public int Iterations { get; }
@@ -105,7 +105,7 @@ public sealed partial class SketchSolution
     /// the constraints and entities it concerns in <see cref="Diagnostic.Ids"/>, the most concerned first, and carries the
     /// numbers a program needs in <see cref="Diagnostic.Values"/> (<see cref="SketchValues"/>; sketching/docs/diagnostics.md).
     /// </summary>
-    public ImmutableArray<Diagnostic> Issues { get; }
+    public ImmutableArray<Diagnostic> Diagnostics { get; }
 
     /// <summary>An entity, solved.</summary>
     /// <exception cref="ArgumentException">No entity has the id <paramref name="id"/>.</exception>
@@ -208,10 +208,10 @@ public sealed partial class SketchSolution
     // the parameter of P being the angle of (X/a, Y/b), X and Y its coordinates along the axes
     private Edge MakeEllipse(IEllipse ellipse, SketchEllipseArc? arc)
     {
-        double mx = ellipse.Major.X - ellipse.Center.X, my = ellipse.Major.Y - ellipse.Center.Y;
+        double mx = ellipse.MajorAxisEnd.X - ellipse.Center.X, my = ellipse.MajorAxisEnd.Y - ellipse.Center.Y;
         double a = Math.Sqrt(mx * mx + my * my), b = ellipse.MinorRadius;
-        var xDir = Plane.XDir * (mx / a) + Plane.YDir * (my / a);
-        var plane = new Plane(Global(Plane, ellipse.Center), xDir, Plane.ZDir);
+        var xDir = Plane.XDirection * (mx / a) + Plane.YDirection * (my / a);
+        var plane = new Plane(Global(Plane, ellipse.Center), xDir, Plane.ZDirection);
         if (arc is null)
             return Kerf.Topology.Edge.MakeEllipse(a, b, plane);
         return Kerf.Topology.Edge.MakeEllipse(a, b, plane, Parameter(arc.Start), Parameter(arc.End));
@@ -224,5 +224,5 @@ public sealed partial class SketchSolution
         }
     }
 
-    private static Point3D Global(Plane plane, Point2D p) => plane.FromLocalCoords(new Point3D(p.X, p.Y, 0));
+    private static Point3D Global(Plane plane, Point2D p) => plane.FromLocalCoordinates(new Point3D(p.X, p.Y, 0));
 }

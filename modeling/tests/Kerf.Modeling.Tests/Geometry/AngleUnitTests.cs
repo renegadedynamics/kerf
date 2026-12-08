@@ -17,29 +17,29 @@ public class AngleUnitTests
     [Fact]
     public void The_modelling_layers_signed_angle_of_vectors_is_in_degrees_and_the_kernels_in_radians()
     {
-        Assert.Equal(90, X.GetSignedAngle(Y, Up), 9);
-        Assert.Equal(-90, X.GetSignedAngle(Y), 9);
-        Assert.Equal(Math.PI / 2, X.AngleWithRef(Y, Up), 12);
+        Assert.Equal(90, X.SignedAngleInDegreesTo(Y, Up), 9);
+        Assert.Equal(-90, X.SignedAngleInDegreesTo(Y), 9);
+        Assert.Equal(Math.PI / 2, X.SignedAngleTo(Y, Up), 12);
     }
 
     [Fact]
     public void The_modelling_layers_signed_angle_of_directions_is_in_degrees_and_the_kernels_in_radians()
     {
         Direction3D x = Direction3D.UnitX, y = Direction3D.UnitY, up = Direction3D.UnitZ;
-        Assert.Equal(90, x.GetSignedAngle(y, up), 9);
-        Assert.Equal(Math.PI / 2, x.AngleWithRef(y, up), 12);
+        Assert.Equal(90, x.SignedAngleInDegreesTo(y, up), 9);
+        Assert.Equal(Math.PI / 2, x.SignedAngleTo(y, up), 12);
     }
 
     [Fact]
     public void The_modelling_layers_angle_is_in_degrees_and_the_kernels_in_radians()
     {
-        Assert.Equal(90, X.GetAngle(Y), 9);
-        Assert.Equal(90, Direction3D.UnitX.GetAngle(Y), 9);
+        Assert.Equal(90, X.AngleInDegreesTo(Y), 9);
+        Assert.Equal(90, Direction3D.UnitX.AngleInDegreesTo(Y), 9);
         Assert.Equal(Math.PI / 2, X.AngleTo(Y), 12);
         Assert.Equal(Math.PI / 2, Direction3D.UnitX.AngleTo(Direction3D.UnitY), 12);
     }
 
     [Fact]
     public void An_axis_angle_is_in_degrees()
-        => Assert.Equal(90, Axis.X.AngleBetween(Axis.Y), 9);
+        => Assert.Equal(90, Axis.X.AngleInDegreesTo(Axis.Y), 9);
 }

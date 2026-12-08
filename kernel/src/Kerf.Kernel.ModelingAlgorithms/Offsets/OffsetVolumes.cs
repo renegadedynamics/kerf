@@ -42,9 +42,9 @@ public static class OffsetVolumes
     /// <param name="distance">How far: outwards when positive.</param>
     /// <param name="join">The join, which says how far a corner can go.</param>
     /// <param name="result">What came of it.</param>
-    /// <param name="what">What to call it.</param>
+    /// <param name="operationName">What to call it.</param>
     /// <param name="isWall">A hollow solid: it holds less than a whole offset, so outwards there is no lower limit; inwards it must hold less than its input.</param>
-    public static Diagnostic? Check(Shape input, double distance, JoinKind join, Shape result, string what, bool isWall = false)
+    public static Diagnostic? Check(Shape input, double distance, JoinKind join, Shape result, string operationName, bool isWall = false)
     {
         if (OffsetOperations.Refused(join, nameof(join)) is { } refused)
         {
@@ -52,7 +52,7 @@ public static class OffsetVolumes
         }
         try
         {
-            return Checked(input, distance, join, result, what, isWall);
+            return Checked(input, distance, join, result, operationName, isWall);
         }
         catch (Kerf.Engine.Foundation.UnconfirmedMeasureException e)
         {
@@ -69,8 +69,8 @@ public static class OffsetVolumes
     /// Whether <paramref name="result"/>, an offset of the solid <paramref name="input"/> by <paramref name="distance"/> with
     /// <paramref name="join"/> joins and <paramref name="openings"/> (its own faces) left open, left out the offset of a face or
     /// edge of it, or lost material an offset keeps: the error <c>offset.face-left-out</c> naming them
-    /// (<see cref="OffsetOperations.FaceLeftOut"/>); null if nothing was found; or, where nothing could be tried, the warning
-    /// <c>offset.unverified</c> (<see cref="OffsetOperations.Unverified"/>) saying why, never null.
+    /// (<see cref="OffsetDiagnostics.FaceLeftOut"/>); null if nothing was found; or, where nothing could be tried, the warning
+    /// <c>offset.unverified</c> (<see cref="OffsetDiagnostics.Unverified"/>) saying why, never null.
     /// </summary>
     /// <remarks>
     /// <para><b>What is tried.</b> Each face of the input but the openings, at the points of a 3 × 3 grid of its parameters that
@@ -106,10 +106,10 @@ public static class OffsetVolumes
     /// (<see cref="JoinKind.Tangent"/>) gives <c>offset.join-refused</c>.</param>
     /// <param name="result">What came of it, the right way out.</param>
     /// <param name="openings">The faces left open: none for an offset, some for a wall.</param>
-    /// <param name="what">What to call it.</param>
+    /// <param name="operationName">What to call it.</param>
     /// <param name="cancellationToken">Stops the check.</param>
     /// <exception cref="ArgumentNullException"><paramref name="openings"/> is null.</exception>
-    public static Diagnostic? CheckFaces(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, string what,
+    public static Diagnostic? CheckFaces(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, string operationName,
                                          CancellationToken cancellationToken = default)
     {
         KernelArgumentNullException.ThrowIfNull(openings);
@@ -117,13 +117,13 @@ public static class OffsetVolumes
         {
             return refused;
         }
-        return OffsetReach.Check(input, distance, join, result, openings, openings.Count > 0 ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset, what,
+        return OffsetReach.Check(input, distance, join, result, openings, openings.Count > 0 ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset, operationName,
                                  cancellationToken);
     }
 
     private static Diagnostic? Checked(Shape input, double distance, JoinKind join, Shape result, string what, bool isWall)
     {
-        if (input.Type != ShapeType.Solid && input.AllSolids().Length == 0)
+        if (input.Type != ShapeKind.Solid && input.AllSolids().Length == 0)
         {
             return null;
         }
@@ -133,7 +133,7 @@ public static class OffsetVolumes
             return Wrong(what, FormattableString.Invariant($"from a solid it made a {result.Type}, with no solid in it"));
         }
 
-        BoundingBox inputBox = input.BoundingBox(), resultBox = result.BoundingBox();
+        BoundingBox inputBox = input.Bounds(), resultBox = result.Bounds();
         if (inputBox.IsEmpty || resultBox.IsEmpty)
         {
             return null;
@@ -182,7 +182,7 @@ public static class OffsetVolumes
     /// having no volume to compare, gets alone, its reach worked out from its geometry (decision 2709).</summary>
     internal static Diagnostic? ThickeningReaches(Shape input, double reach, Shape result, string what)
     {
-        BoundingBox inputBox = input.BoundingBox(), resultBox = result.BoundingBox();
+        BoundingBox inputBox = input.Bounds(), resultBox = result.Bounds();
         if (inputBox.IsEmpty || resultBox.IsEmpty)
         {
             return null;
@@ -193,7 +193,7 @@ public static class OffsetVolumes
     // The error if the result's box passes the input's grown by the distance's reach, refined where the loose boxes can't tell
     private static Diagnostic? Reaches(Shape input, in BoundingBox inputBox, Shape result, in BoundingBox resultBox, double growth, string what)
     {
-        double reach = LooseBox * inputBox.Min.DistanceTo(inputBox.Max) + growth;
+        double reach = LooseBox * inputBox.Minimum.DistanceTo(inputBox.Maximum) + growth;
         if (Past(inputBox, resultBox, reach))
         {
             // A loose box bounds a face by its surface's poles, which for a turned free-form face made a B-spline (its circles
@@ -203,12 +203,12 @@ public static class OffsetVolumes
             // encloses the result; the input's tight box is sampled, so may fall short of the input, which can only refuse a
             // result that is right, loudly, never pass one that is wrong. With no tight box of the input, the loose refusal
             // stands
-            BoundingBox tightIn = input.BoundingBox(optimal: true);
+            BoundingBox tightIn = input.Bounds(optimal: true);
             if (tightIn.IsEmpty)
             {
                 return Wrong(what, string.Create(CultureInfo.InvariantCulture, $"it reaches past its input's box grown by {reach:G4}"));
             }
-            double allowed = TightBox * tightIn.Min.DistanceTo(tightIn.Max) + growth;
+            double allowed = TightBox * tightIn.Minimum.DistanceTo(tightIn.Maximum) + growth;
             BoundingBox limit = tightIn.Enlarged(allowed);
             if (!ProvedBoxes.Within(ProvedBoxes.Enclosing(result, limit), limit))
             {
@@ -223,14 +223,14 @@ public static class OffsetVolumes
     private const double TightBox = 0.01;
 
     private static bool Past(in BoundingBox input, in BoundingBox result, double reach) =>
-        result.Min.X < input.Min.X - reach || result.Min.Y < input.Min.Y - reach || result.Min.Z < input.Min.Z - reach
-        || result.Max.X > input.Max.X + reach || result.Max.Y > input.Max.Y + reach || result.Max.Z > input.Max.Z + reach;
+        result.Minimum.X < input.Minimum.X - reach || result.Minimum.Y < input.Minimum.Y - reach || result.Minimum.Z < input.Minimum.Z - reach
+        || result.Maximum.X > input.Maximum.X + reach || result.Maximum.Y > input.Maximum.Y + reach || result.Maximum.Z > input.Maximum.Z + reach;
 
     // The input's centre of mass, if it's inside the input by more than half the distance, inside the wall too: a proof the wall is
     // wrong. A centre that isn't well inside (a ring's) proves nothing.
     private static bool FillsItsCavity(Shape input, double distance, Shape wall)
     {
-        Point3D centre = input.MassProperties(Dimension.Volume, Measured).CentreOfMass;
+        Point3D centre = input.MassProperties(Dimension.Volume, Measured).CenterOfMass;
         double depth = distance / 2;
         // A point that can't be decided fails the offset with its code (decision 2941), never reads as no proof
         return global::Kerf.Engine.Classification.KeptClassifiers.Decided(input, centre, depth) == Containment.In && global::Kerf.Engine.Classification.KeptClassifiers.Decided(wall, centre, depth) == Containment.In;

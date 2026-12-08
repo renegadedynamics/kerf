@@ -1,3 +1,4 @@
+using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Ops = Kerf.Modeling.Operations;
@@ -51,7 +52,7 @@ public class ReliabilityTests
     public void A_lofts_chamfer_is_built_by_ChFi3d_on_every_platform()
     {
         Kerf.Topology.Shape shape = Loft();
-        var made = Ops.Chamfer(shape, shape.Edges(), 0.05, options: new Ops.ChamferOptions { TimeLimit = TimeSpan.FromMinutes(10) });
+        var made = Ops.Chamfer(shape, shape.Edges(), 0.05, options: new Kerf.Fillets.ChamferOptions { Timeout = TimeSpan.FromMinutes(10) });
         Assert.True(made.IsSuccess, made.Error?.ToString());
         Kerf.Topology.Shape chamfered = (Kerf.Topology.Shape)made.Value!;
         Assert.True(Kerf.Healing.HealingOperations.Validate(chamfered).IsValid);
@@ -72,13 +73,13 @@ public class ReliabilityTests
         Result<Part> made;
         using (Kerf.Fillets.ChamferMeet.ClockScope(clock))
         {
-            made = Ops.Chamfer(shape, shape.Edges(), 0.0105, options: new Ops.ChamferOptions { TimeLimit = TimeSpan.FromSeconds(1) });
+            made = Ops.Chamfer(shape, shape.Edges(), 0.0105, options: new Kerf.Fillets.ChamferOptions { Timeout = TimeSpan.FromSeconds(1) });
         }
         Assert.Equal(2, clock.Readings); // as the construction started, and at its first look, where it stopped
         Assert.False(made.IsSuccess);
         Assert.Equal(ModelingDiagnostics.ChamferFailed, made.Error!.Code);
         Assert.Contains("time limit of 1 s; try another length, or a longer limit (ChamferOptions.TimeLimit", made.Error.Message, StringComparison.Ordinal);
-        Assert.Contains(made.Diagnostics, d => d.Code == Kerf.Fillets.FilletOperations.TimeLimit && d.Message.Contains("limit of 1 s", StringComparison.Ordinal));
+        Assert.Contains(made.Diagnostics, d => d.Code == FilletDiagnostics.TimedOut && d.Message.Contains("limit of 1 s", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -89,7 +90,7 @@ public class ReliabilityTests
     {
         Part box = new Box(10, 10, 10);
         Kerf.Topology.Shape shape = box;
-        Assert.Throws<ArgumentOutOfRangeException>(() => Ops.Chamfer(shape, shape.Edges(), 1, options: new Ops.ChamferOptions { TimeLimit = TimeSpan.FromSeconds(seconds) }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Ops.Chamfer(shape, shape.Edges(), 1, options: new Kerf.Fillets.ChamferOptions { Timeout = TimeSpan.FromSeconds(seconds) }));
     }
 
     private static Kerf.Topology.Shape Loft() =>

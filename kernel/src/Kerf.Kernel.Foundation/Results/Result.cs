@@ -13,7 +13,7 @@ namespace Kerf;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <c>default(Result&lt;T&gt;)</c> is a failure whose error has the code <see cref="DiagnosticCode.DefaultResult"/>.
+/// <c>default(Result&lt;T&gt;)</c> is a failure whose error has the code <see cref="DiagnosticCode.UninitializedResult"/>.
 /// </para>
 /// <para>
 /// A failure is read, not caught: check <see cref="IsSuccess"/>, or use <see cref="TryGetValue"/>, <see cref="Match{TOut}"/>,

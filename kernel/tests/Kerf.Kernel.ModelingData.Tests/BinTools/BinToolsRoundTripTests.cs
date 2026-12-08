@@ -8,7 +8,7 @@ using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingData.Tests;
 
@@ -66,7 +66,7 @@ public class BinToolsRoundTripTests
         return aShapes;
     }
 
-    private static int CountSubShapes(in Shape theShape, ShapeType theType)
+    private static int CountSubShapes(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -75,17 +75,17 @@ public class BinToolsRoundTripTests
 
     private static void AssertSameStructure(in Shape theExpected, in Shape theActual)
     {
-        Assert.False(theActual.IsNull);
+        Assert.False(theActual.IsDefault);
         Assert.Equal(theExpected.Type, theActual.Type);
         Assert.Equal(theExpected.Orientation, theActual.Orientation);
-        foreach (ShapeType aType in new[] { ShapeType.Vertex, ShapeType.Edge, ShapeType.Wire, ShapeType.Face, ShapeType.Shell, ShapeType.Solid, ShapeType.CompSolid })
+        foreach (ShapeKind aType in new[] { ShapeKind.Vertex, ShapeKind.Edge, ShapeKind.Wire, ShapeKind.Face, ShapeKind.Shell, ShapeKind.Solid, ShapeKind.CompositeSolid })
         {
             Assert.Equal(CountSubShapes(theExpected, aType), CountSubShapes(theActual, aType));
         }
 
         // vertex positions, in exploration order
-        var anE = new Explorer(theExpected, ShapeType.Vertex);
-        var anA = new Explorer(theActual, ShapeType.Vertex);
+        var anE = new Explorer(theExpected, ShapeKind.Vertex);
+        var anA = new Explorer(theActual, ShapeKind.Vertex);
         for (; anE.More(); anE.Next(), anA.Next())
         {
             Assert.True(anA.More());
@@ -98,17 +98,17 @@ public class BinToolsRoundTripTests
     private static void AssertFrozen(in Shape theShape)
     {
         Assert.True(theShape.TShape()!.IsFrozen);
-        for (var anIt = new Explorer(theShape, ShapeType.Vertex); anIt.More(); anIt.Next())
+        for (var anIt = new Explorer(theShape, ShapeKind.Vertex); anIt.More(); anIt.Next())
         {
             Assert.True(anIt.Current().TShape()!.IsFrozen);
         }
 
-        for (var anIt = new Explorer(theShape, ShapeType.Edge); anIt.More(); anIt.Next())
+        for (var anIt = new Explorer(theShape, ShapeKind.Edge); anIt.More(); anIt.Next())
         {
             Assert.True(anIt.Current().TShape()!.IsFrozen);
         }
 
-        for (var anIt = new Explorer(theShape, ShapeType.Face); anIt.More(); anIt.Next())
+        for (var anIt = new Explorer(theShape, ShapeKind.Face); anIt.More(); anIt.Next())
         {
             Assert.True(anIt.Current().TShape()!.IsFrozen);
             Triangulation? aTri = Tool.Triangulation(ShapeCasts.Face(anIt.Current()), out _);
@@ -197,7 +197,7 @@ public class BinToolsRoundTripTests
     public void Shape_writer_shares_objects_between_shapes()
     {
         Shape aBox = BinTestShapes.MeshedBox(true, true);
-        Shape aFace = new Explorer(aBox, ShapeType.Face).Current();
+        Shape aFace = new Explorer(aBox, ShapeKind.Face).Current();
         var aT = new Transform3D();
         aT = aT.WithTranslation(new Vector3D(0, 0, 7));
         Shape aMoved = aFace.Moved(new Placement(aT));
@@ -207,11 +207,11 @@ public class BinToolsRoundTripTests
         Assert.True(aBytes.Length < aBoxOnly.Length + 120, $"{aBytes.Length} {aBoxOnly.Length}");
 
         Shape[] aRead = ReadShapes(aBytes, 3);
-        Shape aReadFace = new Explorer(aRead[0], ShapeType.Face).Current();
-        Assert.True(aRead[1].IsPartner(aReadFace));
-        Assert.Equal(aMoved.Placement.Transformation.TranslationXyz().Z(), aRead[1].Placement.Transformation.TranslationXyz().Z());
+        Shape aReadFace = new Explorer(aRead[0], ShapeKind.Face).Current();
+        Assert.True(aRead[1].SharesGeometryWith(aReadFace));
+        Assert.Equal(aMoved.Placement.Transform.TranslationXyz().Z(), aRead[1].Placement.Transform.TranslationXyz().Z());
         Assert.True(aRead[2].IsSame(aRead[0]));
-        Assert.True(aRead[2].IsEqual(aRead[0]));
+        Assert.True(aRead[2].IsSameAndOriented(aRead[0]));
 
         // the same bytes again from the shapes read
         Assert.True(aBytes.AsSpan().SequenceEqual(WriteShapes(true, true, aRead[0], aRead[1], aRead[2])));
@@ -252,7 +252,7 @@ public class BinToolsRoundTripTests
         foreach ((bool aWithNormals, bool anExpectNormals) in new[] { (true, true), (false, false) })
         {
             Shape aRead = ReadSet(WriteSet(aShape, 4, true, aWithNormals));
-            Face aFace = ShapeCasts.Face(new Explorer(aRead, ShapeType.Face).Current());
+            Face aFace = ShapeCasts.Face(new Explorer(aRead, ShapeKind.Face).Current());
             Triangulation? aTri = Tool.Triangulation(aFace, out _);
             Assert.NotNull(aTri);
             Assert.Equal(4, aTri.NodeCount);
@@ -263,7 +263,7 @@ public class BinToolsRoundTripTests
 
             // version 3 writes no normals
             Shape aV3 = ReadSet(WriteSet(aShape, 3, true, aWithNormals));
-            Assert.False(Tool.Triangulation(ShapeCasts.Face(new Explorer(aV3, ShapeType.Face).Current()), out _)!.HasNormals);
+            Assert.False(Tool.Triangulation(ShapeCasts.Face(new Explorer(aV3, ShapeKind.Face).Current()), out _)!.HasNormals);
         }
 
         // a face with only a triangulation keeps it, with its normals, even when triangles aren't asked for
@@ -277,7 +277,7 @@ public class BinToolsRoundTripTests
         // polygons on triangulations, closed (the seam) and not
         Shape aCylinder = ReadSet(WriteSet(BinTestShapes.MeshedCylinder(), 4));
         int aNbClosed = 0;
-        for (var anE = new Explorer(aCylinder, ShapeType.Edge); anE.More(); anE.Next())
+        for (var anE = new Explorer(aCylinder, ShapeKind.Edge); anE.More(); anE.Next())
         {
             BrepTEdge aTE = (BrepTEdge)anE.Current().TShape()!;
             foreach (CurveRepresentation aCR in aTE.CurveRepresentations())
@@ -300,13 +300,13 @@ public class BinToolsRoundTripTests
         Solid aBox = TestShapes.Box(1, 1, 1);
         Shape aRead = ReadSet(WriteSet(aBox, 4));
         Assert.True(aRead.Free());
-        for (var anIt = new Explorer(aRead, ShapeType.Face); anIt.More(); anIt.Next())
+        for (var anIt = new Explorer(aRead, ShapeKind.Face); anIt.More(); anIt.Next())
         {
             Assert.False(anIt.Current().Free());
         }
 
         aRead = ReadShapes(WriteShapes(true, false, aBox), 1)[0];
-        for (var anIt = new Explorer(aRead, ShapeType.Face); anIt.More(); anIt.Next())
+        for (var anIt = new Explorer(aRead, ShapeKind.Face); anIt.More(); anIt.Next())
         {
             Assert.False(anIt.Current().Free());
         }
@@ -320,7 +320,7 @@ public class BinToolsRoundTripTests
         byte[] aB1 = WriteSet(aShape, 1);
         Shape aS1 = ReadSet(aB1);
         AssertSameStructure(aShape, aS1);
-        for (var anIt = new Explorer(aS1, ShapeType.Face); anIt.More(); anIt.Next())
+        for (var anIt = new Explorer(aS1, ShapeKind.Face); anIt.More(); anIt.Next())
         {
             Assert.True(anIt.Current().Checked());
         }
@@ -379,7 +379,7 @@ public class BinToolsRoundTripTests
     {
         for (var anIt = new Iterator(theCompound); anIt.More(); anIt.Next())
         {
-            if (anIt.Value().Type == ShapeType.Vertex
+            if (anIt.Value().Type == ShapeKind.Vertex
                 && Tool.Pnt(ShapeCasts.Vertex(anIt.Value())).DistanceTo(new Point3D(0.25, 0.5, 0.75)) < 1e-12)
             {
                 return ShapeCasts.Vertex(anIt.Value());
@@ -396,7 +396,7 @@ public class BinToolsRoundTripTests
         var aExpected = new List<Transform3D>();
         for (var anIt = new Iterator(aShape); anIt.More(); anIt.Next())
         {
-            aExpected.Add(anIt.Value().Placement.Transformation);
+            aExpected.Add(anIt.Value().Placement.Transform);
         }
 
         foreach (Shape aRead in new[] { ReadSet(WriteSet(aShape, 4)), ReadShapes(WriteShapes(true, false, aShape), 1)[0] })
@@ -404,7 +404,7 @@ public class BinToolsRoundTripTests
             int i = 0;
             for (var anIt = new Iterator(aRead); anIt.More(); anIt.Next(), i++)
             {
-                Transform3D aT = anIt.Value().Placement.Transformation;
+                Transform3D aT = anIt.Value().Placement.Transform;
                 for (int r = 1; r <= 3; r++)
                 {
                     for (int c = 1; c <= 4; c++)
@@ -425,7 +425,7 @@ public class BinToolsRoundTripTests
         aT2 = aT2.WithRotation(new Axis3D(new Point3D(), new Direction3D(1, 0, 0)), 1.0);
         var aL1 = new Placement(aT1);
         var aL2 = new Placement(aT2);
-        Placement aComplex = aL2.Powered(3) * aL1.Powered(-2);
+        Placement aComplex = aL2.Power(3) * aL1.Power(-2);
         Assert.Equal(0, aSet.Add(new Placement()));
         int anIndex = aSet.Add(aComplex);
         Assert.Equal(3, anIndex);
@@ -668,7 +668,7 @@ public class BinToolsRoundTripTests
             Assert.True(global::Kerf.Engine.Exchange.Brep.Binary.BinTools.Read(out Shape aRead, aFile));
             AssertSameStructure(aShape, aRead);
             Assert.False(global::Kerf.Engine.Exchange.Brep.Binary.BinTools.Read(out Shape aMissing, Path.Combine(aDir, "missing.bin")));
-            Assert.True(aMissing.IsNull);
+            Assert.True(aMissing.IsDefault);
             Assert.False(global::Kerf.Engine.Exchange.Brep.Binary.BinTools.Write(aShape, Path.Combine(aDir, "no", "such", "dir.bin")));
 
             // a stream that can't seek is buffered

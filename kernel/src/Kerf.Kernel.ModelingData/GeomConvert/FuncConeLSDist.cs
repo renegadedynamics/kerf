@@ -55,7 +55,7 @@ internal sealed class FuncConeLSDist : MultipleVarFunction
             global::Kerf.Engine.Geometry.ElSLib.ConeParameters(pos, r, semiAngle, pi, out u, out v);
             Point3D pp;
             global::Kerf.Engine.Geometry.ElSLib.ConeD0(u, v, pos, r, semiAngle, out pp);
-            f += pi.SquareDistanceTo(pp);
+            f += pi.DistanceSquaredTo(pp);
         }
 
         return true;

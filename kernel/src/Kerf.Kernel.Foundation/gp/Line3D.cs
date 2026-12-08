@@ -33,15 +33,15 @@ public readonly partial struct Line3D : IEquatable<Line3D>
     }
 
     /// <summary>A copy through <paramref name="point"/>, with the same direction.</summary>
-    public readonly Line3D WithLocation(in Point3D point)
+    public readonly Line3D WithOrigin(in Point3D point)
     {
         Axis3D pos = _pos;
-        pos = pos.WithLocation(point);
+        pos = pos.WithOrigin(point);
         return new Line3D(pos);
     }
 
     /// <summary>A copy positioned by <paramref name="axis"/>.</summary>
-    public readonly Line3D WithPosition(in Axis3D axis) => new(axis);
+    public readonly Line3D WithAxis(in Axis3D axis) => new(axis);
 
     // Queries
 
@@ -57,10 +57,10 @@ public readonly partial struct Line3D : IEquatable<Line3D>
     public readonly Direction3D Direction => _pos.Direction;
 
     /// <summary>The point the line is positioned by, where its parameter is 0.</summary>
-    public readonly Point3D Location => _pos.Location;
+    public readonly Point3D Origin => _pos.Origin;
 
     /// <summary>The axis the line is positioned by, which gives its location and sense.</summary>
-    public readonly Axis3D Position => _pos;
+    public readonly Axis3D Axis => _pos;
 
     /// <summary>The angle between the directions of the two lines, in [0, PI].</summary>
     public readonly double AngleTo(in Line3D other) => _pos.Direction.AngleTo(other._pos.Direction);
@@ -72,7 +72,7 @@ public readonly partial struct Line3D : IEquatable<Line3D>
     public readonly double DistanceTo(in Point3D point)
     {
         Xyz coord = point.XYZ();
-        coord.Subtract((_pos.Location).XYZ());
+        coord.Subtract((_pos.Origin).XYZ());
         coord.Cross((_pos.Direction).XYZ());
         return coord.Modulus();
     }
@@ -82,26 +82,26 @@ public readonly partial struct Line3D : IEquatable<Line3D>
     {
         if (_pos.IsParallel(other._pos, Constants.Resolution()))
         {
-            return other.DistanceTo(_pos.Location);
+            return other.DistanceTo(_pos.Origin);
         }
         else
         {
-            Direction3D dir = _pos.Direction.Crossed(other._pos.Direction);
-            return Math.Abs(new Vector3D(_pos.Location, other._pos.Location).Dot(new Vector3D(dir)));
+            Direction3D dir = _pos.Direction.Cross(other._pos.Direction);
+            return Math.Abs(new Vector3D(_pos.Origin, other._pos.Origin).Dot(new Vector3D(dir)));
         }
     }
 
     /// <summary>The square of the distance, without the square root where it can be avoided.</summary>
-    public readonly double SquareDistanceTo(in Point3D point)
+    public readonly double DistanceSquaredTo(in Point3D point)
     {
-        Point3D loc = _pos.Location;
+        Point3D loc = _pos.Origin;
         Vector3D v = new(point.X - loc.X, point.Y - loc.Y, point.Z - loc.Z);
-        v = v.Crossed(new Vector3D(_pos.Direction));
-        return v.SquareMagnitude;
+        v = v.Cross(new Vector3D(_pos.Direction));
+        return v.MagnitudeSquared;
     }
 
     /// <summary>The square of the minimum distance between the lines.</summary>
-    public readonly double SquareDistanceTo(in Line3D other)
+    public readonly double DistanceSquaredTo(in Line3D other)
     {
         double d = DistanceTo(other);
         return d * d;
@@ -109,11 +109,11 @@ public readonly partial struct Line3D : IEquatable<Line3D>
 
     /// <summary>The line through <paramref name="point"/> normal to this line and intersecting it.</summary>
     /// <exception cref="ArgumentException"><paramref name="point"/> is on this line.</exception>
-    public readonly Line3D Normal(in Point3D point)
+    public readonly Line3D PerpendicularThrough(in Point3D point)
     {
-        Point3D loc = _pos.Location;
+        Point3D loc = _pos.Origin;
         Direction3D v = new(point.X - loc.X, point.Y - loc.Y, point.Z - loc.Z);
-        v = _pos.Direction.CrossCrossed(v, _pos.Direction);
+        v = _pos.Direction.CrossOfCross(v, _pos.Direction);
         return new Line3D(point, v);
     }
 
@@ -197,5 +197,5 @@ public readonly partial struct Line3D : IEquatable<Line3D>
     public static bool operator !=(in Line3D left, in Line3D right) => !left.Equals(right);
 
     /// <summary>A readable form for logs and the debugger, not a format to parse.</summary>
-    public override readonly string ToString() => $"Line3D({_pos.Location}, {_pos.Direction})";
+    public override readonly string ToString() => $"Line3D({_pos.Origin}, {_pos.Direction})";
 }

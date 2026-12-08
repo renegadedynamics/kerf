@@ -249,7 +249,7 @@ internal sealed class QuasiAngularConvertor
         d = d.WithCross(dir.XYZ());
         dPrim = dPrim.WithCross(dDir.XYZ());
 
-        rotPrim = (d.Powered(2)).Multiplied(sina);
+        rotPrim = (d.Power(2)).Multiplied(sina);
         rotPrim += d.Multiplied(cosa);
         rotPrim *= dAngle / 2;
         rotPrim += dPrim.Multiplied(sina);
@@ -263,7 +263,7 @@ internal sealed class QuasiAngularConvertor
         v1 = v1.WithXYZ(aux);
         v2 = dir ^ v1;
         Matrix3x3 m = new Matrix3x3(v1.X, v2.X, 0, v1.Y, v2.Y, 0, v1.Z, v2.Z, 0);
-        v2 = (dDir.Crossed(v1)).Added(dir.Crossed(v1Prim));
+        v2 = (dDir.Cross(v1)).Added(dir.Cross(v1Prim));
         Matrix3x3 mPrim = new Matrix3x3(v1Prim.X, v2.X, 0, v1Prim.Y, v2.Y, 0, v1Prim.Z, v2.Z, 0);
 
         // Calcul des constante  -----------
@@ -396,16 +396,16 @@ internal sealed class QuasiAngularConvertor
         dSecn = dSecn.WithCross(d2Dir.XYZ());
 
         ddp = (dPrim.Multiplied(d)).Added(d.Multiplied(dPrim));
-        rotPrim = (d.Powered(2)).Multiplied(sina);
+        rotPrim = (d.Power(2)).Multiplied(sina);
         rotPrim += d.Multiplied(cosa);
         rotPrim *= dAngle / 2;
         rotPrim += dPrim.Multiplied(sina);
         rotPrim += ddp.Multiplied(1 - cosa);
 
-        rotSecn = (d.Powered(2)).Multiplied(sina);
+        rotSecn = (d.Power(2)).Multiplied(sina);
         rotSecn += d.Multiplied(cosa);
         rotSecn *= d2Angle / 2;
-        maux = (d.Powered(2)).Multiplied(cosa);
+        maux = (d.Power(2)).Multiplied(cosa);
         maux -= d.Multiplied(sina);
         maux *= dAngle / 2;
         maux += ddp.Multiplied(2 * sina);
@@ -413,7 +413,7 @@ internal sealed class QuasiAngularConvertor
         maux *= dAngle / 2;
         rotSecn += maux;
         maux = (dSecn.Multiplied(d)).Added(d.Multiplied(dSecn));
-        maux += (dPrim.Powered(2)).Multiplied(2);
+        maux += (dPrim.Power(2)).Multiplied(2);
         maux *= 1 - cosa;
         maux += dSecn.Multiplied(sina);
         rotSecn += maux;
@@ -432,12 +432,12 @@ internal sealed class QuasiAngularConvertor
         v2 = dir ^ v1;
 
         Matrix3x3 m = new Matrix3x3(v1.X, v2.X, 0, v1.Y, v2.Y, 0, v1.Z, v2.Z, 0);
-        v2 = (dDir.Crossed(v1)).Added(dir.Crossed(v1Prim));
+        v2 = (dDir.Cross(v1)).Added(dir.Cross(v1Prim));
         Matrix3x3 mPrim = new Matrix3x3(v1Prim.X, v2.X, 0, v1Prim.Y, v2.Y, 0, v1Prim.Z, v2.Z, 0);
 
         v2 = dDir ^ v1Prim;
         v2 *= 2;
-        v2 += (d2Dir.Crossed(v1)).Added(dir.Crossed(v1Secn));
+        v2 += (d2Dir.Cross(v1)).Added(dir.Cross(v1Secn));
         Matrix3x3 mSecn = new Matrix3x3(v1Secn.X, v2.X, 0, v1Secn.Y, v2.Y, 0, v1Secn.Z, v2.Z, 0);
 
         // Calcul des coeff  -----------

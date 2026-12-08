@@ -21,7 +21,7 @@ using System.Reflection;
 using System.Text;
 using Kerf.Kernel.ModelingData.Tests;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Topology.Containment;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
@@ -121,12 +121,12 @@ public class LocOpeNativeTests(ITestOutputHelper output)
         return ShapeUpgradeNativeTests.Hash(aS.ToString());
     }
 
-    private static int Count(in Shape theShape, ShapeType theType) =>
-        theShape.IsNull ? 0 : LocOpeTests.Count(theShape, theType);
+    private static int Count(in Shape theShape, ShapeKind theType) =>
+        theShape.IsDefault ? 0 : LocOpeTests.Count(theShape, theType);
 
     private static string Rec(in Shape theShape)
     {
-        if (theShape.IsNull)
+        if (theShape.IsDefault)
         {
             return "NULL";
         }
@@ -135,7 +135,7 @@ public class LocOpeNativeTests(ITestOutputHelper output)
             throw new InvalidOperationException("a result isn't frozen");
         }
         return string.Create(CultureInfo.InvariantCulture,
-                             $"{Hex(ShapeHash(theShape))} {Count(theShape, ShapeType.Face)} {Count(theShape, ShapeType.Edge)} {Count(theShape, ShapeType.Vertex)}");
+                             $"{Hex(ShapeHash(theShape))} {Count(theShape, ShapeKind.Face)} {Count(theShape, ShapeKind.Edge)} {Count(theShape, ShapeKind.Vertex)}");
     }
 
     private static string SetHash(NCollection_List<Shape> theList)
@@ -207,9 +207,9 @@ public class LocOpeNativeTests(ITestOutputHelper output)
             return new Shape();
         }
         aShape.TShape()?.FreezeGraph(); // a caller's shape
-        if (!aShape.IsNull && Count(aShape, ShapeType.Face) == 0)
+        if (!aShape.IsDefault && Count(aShape, ShapeKind.Face) == 0)
         {
-            var anExp = new Explorer(aShape, ShapeType.Wire);
+            var anExp = new Explorer(aShape, ShapeKind.Wire);
             if (anExp.More())
             {
                 var aMF = new MakeFace(ShapeCasts.Wire(anExp.Current()), true);
@@ -220,7 +220,7 @@ public class LocOpeNativeTests(ITestOutputHelper output)
         return aShape;
     }
 
-    private static IndexedSet<Shape> Map(in Shape theShape, ShapeType theType)
+    private static IndexedSet<Shape> Map(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -263,7 +263,7 @@ public class LocOpeNativeTests(ITestOutputHelper output)
     {
         Surface aS = Tool.Surface(theFace)!;
         BrepTools.UVBounds(theFace, out double u1, out double u2, out double v1, out double v2);
-        Curve3D anIso = aS.UIso((u1 + u2) / 2);
+        Curve3D anIso = aS.UIsoCurve((u1 + u2) / 2);
         var aME = new MakeEdge(anIso, v1, v2);
         return aME.IsDone ? aME.Edge() : new Edge();
     }
@@ -276,7 +276,7 @@ public class LocOpeNativeTests(ITestOutputHelper output)
         {
             return "NOTDONE";
         }
-        IndexedSet<Shape> aFaces = Map(theShape, ShapeType.Face);
+        IndexedSet<Shape> aFaces = Map(theShape, ShapeKind.Face);
         var aDesc = new StringBuilder();
         for (int i = 1; i <= Math.Min(30, aFaces.Count); i++)
         {
@@ -293,7 +293,7 @@ public class LocOpeNativeTests(ITestOutputHelper output)
     // The recorder's canonical record of a shape whose BRep text natively varies run to run (DPrism's)
     private static string Canonical(in Shape theShape)
     {
-        if (theShape.IsNull)
+        if (theShape.IsDefault)
         {
             return "NULL";
         }
@@ -302,14 +302,14 @@ public class LocOpeNativeTests(ITestOutputHelper output)
             throw new InvalidOperationException("a result isn't frozen");
         }
         var aLines = new List<string>();
-        IndexedSet<Shape> aMap = Map(theShape, ShapeType.Face);
+        IndexedSet<Shape> aMap = Map(theShape, ShapeKind.Face);
         for (int i = 0; i < aMap.Count; i++)
         {
             var aProps = new Properties();
             MassPropertiesBuilder.SurfaceProperties(aMap[i], aProps);
-            aLines.Add($"F {Q(aProps.Mass())} {Count(aMap[i], ShapeType.Edge).ToString(CultureInfo.InvariantCulture)}");
+            aLines.Add($"F {Q(aProps.Mass())} {Count(aMap[i], ShapeKind.Edge).ToString(CultureInfo.InvariantCulture)}");
         }
-        aMap = Map(theShape, ShapeType.Edge);
+        aMap = Map(theShape, ShapeKind.Edge);
         for (int i = 0; i < aMap.Count; i++)
         {
             Edge anE = ShapeCasts.Edge(aMap[i]);
@@ -318,7 +318,7 @@ public class LocOpeNativeTests(ITestOutputHelper output)
             for (int k = 0; k < 2; k++)
             {
                 Vertex aV = k == 0 ? aV1 : aV2;
-                if (!aV.IsNull)
+                if (!aV.IsDefault)
                 {
                     Point3D aP = Tool.Pnt(aV);
                     anEnds[k] = Q(aP.X) + Q(aP.Y) + Q(aP.Z);
@@ -330,7 +330,7 @@ public class LocOpeNativeTests(ITestOutputHelper output)
             }
             aLines.Add($"E {Q(Tool.Tolerance(anE))} {anEnds[0]} {anEnds[1]}");
         }
-        aMap = Map(theShape, ShapeType.Vertex);
+        aMap = Map(theShape, ShapeKind.Vertex);
         for (int i = 0; i < aMap.Count; i++)
         {
             Vertex aV = ShapeCasts.Vertex(aMap[i]);
@@ -340,7 +340,7 @@ public class LocOpeNativeTests(ITestOutputHelper output)
         aLines.Sort(StringComparer.Ordinal);
         string aJoined = string.Concat(aLines.Select(l => l + "\n"));
         return string.Create(CultureInfo.InvariantCulture,
-                             $"C{Hex(Fnv(aJoined))} {Count(theShape, ShapeType.Face)} {Count(theShape, ShapeType.Edge)} {Count(theShape, ShapeType.Vertex)}");
+                             $"C{Hex(Fnv(aJoined))} {Count(theShape, ShapeKind.Face)} {Count(theShape, ShapeKind.Edge)} {Count(theShape, ShapeKind.Vertex)}");
     }
 
     private static string Swept(Shape theShape, Shape theFirst, Shape theLast,
@@ -350,7 +350,7 @@ public class LocOpeNativeTests(ITestOutputHelper output)
         var aRes = new StringBuilder(theCanonical ? $"{Canonical(theShape)} {Canonical(theFirst)} {Canonical(theLast)} "
                                                   : $"{Rec(theShape)} {Rec(theFirst)} {Rec(theLast)} ");
         int i = 0;
-        for (var anExp = new Explorer(theFace, ShapeType.Edge); anExp.More() && i < 16; anExp.Next(), i++)
+        for (var anExp = new Explorer(theFace, ShapeKind.Edge); anExp.More() && i < 16; anExp.Next(), i++)
         {
             aRes.Append(i > 0 ? "," : "").Append(theShapes(anExp.Current()).Extent().ToString(CultureInfo.InvariantCulture));
         }
@@ -362,7 +362,7 @@ public class LocOpeNativeTests(ITestOutputHelper output)
         string aRes = " " + theCurves.Length().ToString(CultureInfo.InvariantCulture);
         if (theBary is LineCurve3D aLine)
         {
-            Point3D aP = aLine.Line.Location;
+            Point3D aP = aLine.Line.Origin;
             aRes += $" {D(aP.X)} {D(aP.Y)} {D(aP.Z)}";
         }
         return aRes;
@@ -383,7 +383,7 @@ public class LocOpeNativeTests(ITestOutputHelper output)
             }
         }
 
-        IndexedSet<Shape> aFMap = Map(S, ShapeType.Face), anEMap = Map(S, ShapeType.Edge);
+        IndexedSet<Shape> aFMap = Map(S, ShapeKind.Face), anEMap = Map(S, ShapeKind.Edge);
         int aNbF = Math.Min(8, aFMap.Count);
         int aNbE = Math.Min(12, anEMap.Count);
 
@@ -420,7 +420,7 @@ public class LocOpeNativeTests(ITestOutputHelper output)
             add(Run("SPLITW", f, () =>
             {
                 var anEdges = new List<Edge>();
-                for (var anExp = new Explorer(BrepTools.OuterWire(aF), ShapeType.Edge); anExp.More(); anExp.Next())
+                for (var anExp = new Explorer(BrepTools.OuterWire(aF), ShapeKind.Edge); anExp.More(); anExp.Next())
                 {
                     Edge anE = ShapeCasts.Edge(anExp.Current());
                     bool isNew = true;
@@ -489,7 +489,7 @@ public class LocOpeNativeTests(ITestOutputHelper output)
             add(Run("SPLITTER", f, () =>
             {
                 Edge anE = IsoEdge(aF);
-                if (anE.IsNull)
+                if (anE.IsDefault)
                 {
                     return null;
                 }
@@ -505,7 +505,7 @@ public class LocOpeNativeTests(ITestOutputHelper output)
             for (int f = 1; f <= Math.Min(4, aNbF); f++)
             {
                 Edge anE = IsoEdge(ShapeCasts.Face(aFMap[f - 1]));
-                if (!anE.IsNull)
+                if (!anE.IsDefault)
                 {
                     anEdges.Append(anE);
                 }
@@ -541,7 +541,7 @@ public class LocOpeNativeTests(ITestOutputHelper output)
                 add(Run(aDec1 == 1 ? "REVOLD" : "REVOL", f, () =>
                 {
                     double[] aMin = [1e100, 1e100, 1e100];
-                    for (var anExp = new Explorer(aF, ShapeType.Vertex); anExp.More(); anExp.Next())
+                    for (var anExp = new Explorer(aF, ShapeKind.Vertex); anExp.More(); anExp.Next())
                     {
                         Point3D aP = Tool.Pnt(ShapeCasts.Vertex(anExp.Current()));
                         aMin[0] = Min(aMin[0], aP.X);
@@ -575,7 +575,7 @@ public class LocOpeNativeTests(ITestOutputHelper output)
         for (int f = 1; f <= aNbF; f++)
         {
             Face aF = ShapeCasts.Face(aFMap[f - 1]);
-            if (!IsPlanar(aF) || Count(aF, ShapeType.Edge) > 16)
+            if (!IsPlanar(aF) || Count(aF, ShapeKind.Edge) > 16)
             {
                 continue;
             }
@@ -608,12 +608,12 @@ public class LocOpeNativeTests(ITestOutputHelper output)
             add(Run("DRAFT", f, () =>
             {
                 Edge anE = IsoEdge(aF);
-                if (anE.IsNull)
+                if (anE.IsDefault)
                 {
                     return null;
                 }
                 double aZMin = 1e100;
-                for (var anExp = new Explorer(aF, ShapeType.Vertex); anExp.More(); anExp.Next())
+                for (var anExp = new Explorer(aF, ShapeKind.Vertex); anExp.More(); anExp.Next())
                 {
                     aZMin = Min(aZMin, Tool.Pnt(ShapeCasts.Vertex(anExp.Current())).Z);
                 }
@@ -688,7 +688,7 @@ public class LocOpeNativeTests(ITestOutputHelper output)
                 File.AppendAllText(aTrace, aSections[i].Name + "\n");
             }
             Shape aShape = Make(aSections[i].Name, aByName);
-            if (aShape.IsNull)
+            if (aShape.IsDefault)
             {
                 Interlocked.Increment(ref aMissing);
                 return;

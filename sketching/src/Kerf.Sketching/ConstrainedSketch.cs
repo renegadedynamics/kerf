@@ -160,14 +160,14 @@ public sealed partial class ConstrainedSketch
 
     /// <summary>
     /// A sketch with an ellipse added, of centre <paramref name="center"/>, its major axis running from the centre to
-    /// <paramref name="major"/>, and of minor radius <paramref name="minorRadius"/> (its points <c>id.center</c>,
+    /// <paramref name="majorAxisEnd"/>, and of minor radius <paramref name="minorRadius"/> (its points <c>id.center</c>,
     /// <c>id.major</c>; the minor radius is a variable of its own, as a circle's radius is).
     /// </summary>
-    /// <exception cref="ArgumentException"><paramref name="major"/> is <paramref name="center"/>, or <paramref name="minorRadius"/> isn't finite and more than zero.</exception>
-    public ConstrainedSketch Ellipse(string id, Point2D center, Point2D major, double minorRadius)
+    /// <exception cref="ArgumentException"><paramref name="majorAxisEnd"/> is <paramref name="center"/>, or <paramref name="minorRadius"/> isn't finite and more than zero.</exception>
+    public ConstrainedSketch Ellipse(string id, Point2D center, Point2D majorAxisEnd, double minorRadius)
     {
-        CheckEllipse(center, major, minorRadius);
-        return WithEntity(new SketchEllipse(CheckNewId(id), center, major, minorRadius));
+        CheckEllipse(center, majorAxisEnd, minorRadius);
+        return WithEntity(new SketchEllipse(CheckNewId(id), center, majorAxisEnd, minorRadius));
     }
 
     /// <summary>
@@ -175,13 +175,13 @@ public sealed partial class ConstrainedSketch
     /// <paramref name="start"/> to <paramref name="end"/> (its points <c>id.center</c>, <c>id.major</c>, <c>id.start</c>,
     /// <c>id.end</c>). The solve puts the start and end on the ellipse; drawn, they may be off it.
     /// </summary>
-    /// <exception cref="ArgumentException"><paramref name="major"/> is <paramref name="center"/>, or <paramref name="minorRadius"/> isn't finite and more than zero.</exception>
-    public ConstrainedSketch EllipseArc(string id, Point2D center, Point2D major, double minorRadius, Point2D start, Point2D end)
+    /// <exception cref="ArgumentException"><paramref name="majorAxisEnd"/> is <paramref name="center"/>, or <paramref name="minorRadius"/> isn't finite and more than zero.</exception>
+    public ConstrainedSketch EllipseArc(string id, Point2D center, Point2D majorAxisEnd, double minorRadius, Point2D start, Point2D end)
     {
-        CheckEllipse(center, major, minorRadius);
+        CheckEllipse(center, majorAxisEnd, minorRadius);
         CheckFinite(start, nameof(start));
         CheckFinite(end, nameof(end));
-        return WithEntity(new SketchEllipseArc(CheckNewId(id), center, major, minorRadius, start, end));
+        return WithEntity(new SketchEllipseArc(CheckNewId(id), center, majorAxisEnd, minorRadius, start, end));
     }
 
     /// <summary>
@@ -224,7 +224,7 @@ public sealed partial class ConstrainedSketch
     /// A sketch where a point must lie on a line's infinite line, a circle, an arc's circle, an ellipse or an elliptical
     /// arc's ellipse; with <paramref name="withinEnds"/>, also between the line's or arc's ends, which the solve checks once
     /// it has converged (it isn't an equation): if the point ends outside, the solve fails with
-    /// <see cref="SketchCodes.Unsatisfied"/>. On a spline, the point is always between its ends, whatever
+    /// <see cref="SketchingDiagnostics.Unsatisfied"/>. On a spline, the point is always between its ends, whatever
     /// <paramref name="withinEnds"/> says (a spline has no extension to lie on), and the solve finds where along it: the
     /// point's parameter on the spline is one more unknown.
     /// </summary>
@@ -279,7 +279,7 @@ public sealed partial class ConstrainedSketch
     /// the other spline's end leg. Join the end points with <see cref="Coincident"/> too.
     /// An ellipse or elliptical arc is tangent to a line as a circle is; to a circle, an arc or another ellipse only at a
     /// point the two have in common by the constraints (ends joined, or a point <see cref="On"/> both): with none, the
-    /// solve fails with <see cref="SketchCodes.Unsatisfied"/>, as no equation of + − × ÷ and √ says where they touch.
+    /// solve fails with <see cref="SketchingDiagnostics.Unsatisfied"/>, as no equation of + − × ÷ and √ says where they touch.
     /// </summary>
     public ConstrainedSketch Tangent(string id, string first, string second)
     {
@@ -399,7 +399,7 @@ public sealed partial class ConstrainedSketch
     // ---- Copies: an entity held as an image of another (Swarf's request 36) ----
 
     /// <summary>
-    /// A sketch where <paramref name="copy"/> is held as <paramref name="original"/> moved <paramref name="k"/> times the
+    /// A sketch where <paramref name="copy"/> is held as <paramref name="original"/> moved <paramref name="multiplier"/> times the
     /// vector of the line <paramref name="step"/>, from its start to its end: every point of the copy is the same point of
     /// the original so moved, a radius (or an ellipse's minor radius) the same. The copy's own equations (an arc's equal
     /// radii, an elliptical arc's ends on its ellipse) follow from the original's, so its coordinates are held exactly and
@@ -408,16 +408,16 @@ public sealed partial class ConstrainedSketch
     /// </summary>
     /// <exception cref="ArgumentException">The copy and original are the same entity or of different kinds (a spline of
     /// another degree or count of control points), the copy is reference geometry or already another constraint's copy,
-    /// the original is (through copies) a copy of the copy, <paramref name="step"/> isn't a line, or <paramref name="k"/> is 0.</exception>
-    public ConstrainedSketch Translated(string id, string copy, string original, string step, int k)
+    /// the original is (through copies) a copy of the copy, <paramref name="step"/> isn't a line, or <paramref name="multiplier"/> is 0.</exception>
+    public ConstrainedSketch Translated(string id, string copy, string original, string step, int multiplier)
     {
-        CheckCopy(copy, original, k);
+        CheckCopy(copy, original, multiplier);
         ResolveEntity<SketchLine>(step, nameof(step), "a line");
-        return WithConstraint(id, SketchConstraintKind.Translated, [copy, original, step], multiplier: k);
+        return WithConstraint(id, SketchConstraintKind.Translated, [copy, original, step], multiplier: multiplier);
     }
 
     /// <summary>
-    /// A sketch where <paramref name="copy"/> is held as <paramref name="original"/> turned <paramref name="k"/> times
+    /// A sketch where <paramref name="copy"/> is held as <paramref name="original"/> turned <paramref name="multiplier"/> times
     /// <paramref name="degrees"/> (counter-clockwise) about the point <paramref name="center"/>, as <see cref="Translated"/>
     /// holds a moved copy. The angle is a fixed value, which the solve never changes (<see cref="WithValue"/> changes it): a
     /// dimension on a copy that would need it to change is a conflict or a redundancy naming this constraint, as any
@@ -425,12 +425,12 @@ public sealed partial class ConstrainedSketch
     /// </summary>
     /// <exception cref="ArgumentException">As for <see cref="Translated"/>; or <paramref name="center"/> isn't a point.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="degrees"/> isn't finite, or k times it is a whole number of turns (the copy would lie on its original).</exception>
-    public ConstrainedSketch Rotated(string id, string copy, string original, string center, double degrees, int k)
+    public ConstrainedSketch Rotated(string id, string copy, string original, string center, double degrees, int multiplier)
     {
-        CheckCopy(copy, original, k);
+        CheckCopy(copy, original, multiplier);
         ResolvePoint(center, nameof(center));
-        CheckTurn(degrees, k, nameof(degrees));
-        return WithConstraint(id, SketchConstraintKind.Rotated, [copy, original, center], degrees, multiplier: k);
+        CheckTurn(degrees, multiplier, nameof(degrees));
+        return WithConstraint(id, SketchConstraintKind.Rotated, [copy, original, center], degrees, multiplier: multiplier);
     }
 
     /// <summary>
@@ -442,7 +442,7 @@ public sealed partial class ConstrainedSketch
     /// the copy adds no freedom, and the copies of curves meeting smoothly meet with no constraint. An end that
     /// <c>Meets</c> is held only on the offset curve, with one freedom along it, for a <see cref="Coincident"/> with a
     /// neighbour's copy at a corner. The distance is a fixed value, as <see cref="Rotated"/>'s angle is. An offset of an
-    /// arc or circle by its radius or more fails the solve, <see cref="SketchCodes.Degenerate"/>, naming this constraint
+    /// arc or circle by its radius or more fails the solve, <see cref="SketchingDiagnostics.Degenerate"/>, naming this constraint
     /// and the copy.
     /// </summary>
     /// <exception cref="ArgumentException">As for <see cref="Translated"/>; or the entities aren't lines, circles or arcs
@@ -505,7 +505,7 @@ public sealed partial class ConstrainedSketch
     {
         foreach (var constraint in Constraints)
         {
-            if (constraint.IsImage && constraint.References[0] == entity)
+            if (constraint.IsCopy && constraint.References[0] == entity)
                 return constraint;
         }
 
@@ -589,7 +589,7 @@ public sealed partial class ConstrainedSketch
     public ConstrainedSketch Angle(string id, string first, string second) => AngleCore(id, first, second, null);
 
     /// <summary>A sketch where an arc must sweep <paramref name="degrees"/> counter-clockwise from its start to its end, more than 0° and less than 360°.</summary>
-    public ConstrainedSketch Sweep(string id, string arc, double degrees)
+    public ConstrainedSketch SweepAngle(string id, string arc, double degrees)
     {
         if (!double.IsFinite(degrees) || degrees <= 0 || degrees >= 360)
             throw new ArgumentOutOfRangeException(nameof(degrees), degrees, "An arc's sweep must be more than 0° and less than 360°.");
@@ -597,7 +597,7 @@ public sealed partial class ConstrainedSketch
     }
 
     /// <summary>A sketch with a driven sweep of an arc, in [0°, 360°).</summary>
-    public ConstrainedSketch Sweep(string id, string arc) => SweepCore(id, arc, null);
+    public ConstrainedSketch SweepAngle(string id, string arc) => SweepCore(id, arc, null);
 
     // ---- Changes ----
 
@@ -665,7 +665,7 @@ public sealed partial class ConstrainedSketch
                 if (!double.IsFinite(value))
                     throw new ArgumentOutOfRangeException(nameof(value), value, "An angle must be finite.");
                 break;
-            case SketchConstraintKind.Sweep:
+            case SketchConstraintKind.SweepAngle:
                 if (!double.IsFinite(value) || value <= 0 || value >= 360)
                     throw new ArgumentOutOfRangeException(nameof(value), value, "An arc's sweep must be more than 0° and less than 360°.");
                 break;
@@ -678,7 +678,7 @@ public sealed partial class ConstrainedSketch
     }
 
     /// <summary>A sketch where the dimension <paramref name="id"/> is driven: it measures, and no longer constrains.</summary>
-    public ConstrainedSketch WithDriven(string id)
+    public ConstrainedSketch AsDriven(string id)
     {
         var constraint = Constraint(id);
         if (!constraint.IsDimension)
@@ -706,7 +706,7 @@ public sealed partial class ConstrainedSketch
     /// Solves the sketch from where it is drawn: Newton's method with Levenberg–Marquardt damping, to the nearest
     /// positions where every constraint holds within <see cref="Tolerance"/>, deterministically (the same numbers, bit for
     /// bit, on every platform and runtime Kerf runs on; decision 2482). A success carries the solved geometry and the
-    /// driven dimensions; a failure says why (<see cref="SketchCodes"/>) and carries the last positions reached
+    /// driven dimensions; a failure says why (<see cref="SketchingDiagnostics"/>) and carries the last positions reached
     /// (<see cref="Result{T}.TryGetInvalid"/>). What the solve reports is the result's diagnostics, each naming the
     /// constraints and entities it concerns (<see cref="Diagnostic.Ids"/>). It obeys the cancellation in force
     /// (<see cref="Cancellation.Current"/>), at every step of the solve and of the search for a conflict.
@@ -715,7 +715,7 @@ public sealed partial class ConstrainedSketch
     public Result<SketchSolution> Solve() => Solving.SketchSolver.Solve(this);
 
     /// <summary>
-    /// Solves the sketch as <see cref="Solve()"/> does, with points pulled towards targets (<see cref="SketchSolveOptions.Drag"/>):
+    /// Solves the sketch as <see cref="Solve()"/> does, with points pulled towards targets (<see cref="SketchSolveOptions.Drags"/>):
     /// each dragged point goes as near its target as the constraints allow, and everything else then moves as little as it
     /// can from where it is now. A point the constraints hold doesn't move, and the solve still succeeds. A drag isn't a
     /// constraint: it never makes a sketch fail, and isn't in the residuals. Solving the last frame's
@@ -990,6 +990,6 @@ public sealed partial class ConstrainedSketch
     private ConstrainedSketch SweepCore(string id, string arc, double? degrees)
     {
         ResolveEntity<SketchArc>(arc, nameof(arc), "an arc");
-        return WithConstraint(id, SketchConstraintKind.Sweep, [arc], degrees, degrees is null);
+        return WithConstraint(id, SketchConstraintKind.SweepAngle, [arc], degrees, degrees is null);
     }
 }

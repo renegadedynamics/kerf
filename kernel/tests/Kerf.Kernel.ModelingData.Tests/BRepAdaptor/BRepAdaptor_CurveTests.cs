@@ -9,7 +9,7 @@ using Kerf.Topology;
 using static Kerf.Geometry.CurveKind;
 using static Kerf.Geometry.Continuity;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingData.Tests;
 
@@ -41,7 +41,7 @@ public class BRepAdaptor_CurveTests
         aB.Add(aW, anE);
         aB.Add(aF, aW);
         aF = TestShapes.Frozen(aF);
-        return (ShapeCasts.Edge(new Explorer(aF, ShapeType.Edge).Current()), aF);
+        return (ShapeCasts.Edge(new Explorer(aF, ShapeKind.Edge).Current()), aF);
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public class BRepAdaptor_CurveTests
         Assert.Equal(2.5, aC.LastParameter());
         Assert.Equal(Circle, aC.GetType());
         Assert.Same(aCircle, aC.GeomCurve());
-        Assert.True(aC.Edge().IsEqual(anE));
+        Assert.True(aC.Edge().IsSameAndOriented(anE));
         Assert.Equal(global::Kerf.Engine.Foundation.Precision.Confusion(), aC.Tolerance());
         for (double u = 0.5; u <= 2.5; u += 0.25)
         {
@@ -78,14 +78,14 @@ public class BRepAdaptor_CurveTests
         Placement aL = SomeLocation();
         Edge aMoved = ShapeCasts.Edge(anE.Moved(aL));
         var aC = new EdgeCurveAdaptor(aMoved);
-        Assert.Equal(aL.Transformation.TranslationXyz(), aC.Trsf().TranslationXyz());
+        Assert.Equal(aL.Transform.TranslationXyz(), aC.Trsf().TranslationXyz());
         for (double u = -1.0; u <= 4.0; u += 0.5)
         {
-            Assert.True(aC.Value(u).DistanceTo(aLine.Value(u).Transformed(aL.Transformation)) < 1e-13);
+            Assert.True(aC.Value(u).DistanceTo(aLine.Value(u).Transformed(aL.Transform)) < 1e-13);
         }
 
         Line3D aLin = aC.Line();
-        Assert.True(aLin.Direction.IsEqual(new Direction3D(1, 2, 2).Transformed(aL.Transformation), 1e-14));
+        Assert.True(aLin.Direction.IsEqual(new Direction3D(1, 2, 2).Transformed(aL.Transform), 1e-14));
 
         // the orientation doesn't change the parametrisation
         var aR = new EdgeCurveAdaptor(ShapeCasts.Edge(aMoved.Reversed()));
@@ -110,7 +110,7 @@ public class BRepAdaptor_CurveTests
         Assert.Equal(aC.Value(2.0), aCF.Value(2.0));
         Placement aL = SomeLocation();
         var aCL = new EdgeCurveAdaptor(ShapeCasts.Edge(anE.Moved(aL)));
-        Assert.True(aCL.Value(2.0).DistanceTo(aC.Value(2.0).Transformed(aL.Transformation)) < 1e-13);
+        Assert.True(aCL.Value(2.0).DistanceTo(aC.Value(2.0).Transformed(aL.Transform)) < 1e-13);
 
         var aT = (EdgeCurveAdaptor)aC.Trim(1.0, 2.0, 1e-9);
         Assert.True(aT.IsCurveOnSurface);
@@ -135,7 +135,7 @@ public class BRepAdaptor_CurveTests
         Assert.Equal(2.0, aT.FirstParameter());
         Assert.Equal(3.0, aT.LastParameter());
         Assert.Equal(aC.Value(2.5), aT.Value(2.5));
-        Assert.True(aT.Edge().IsEqual(aC.Edge()));
+        Assert.True(aT.Edge().IsSameAndOriented(aC.Edge()));
         // the original is unchanged
         Assert.Equal(0.0, aC.FirstParameter());
         Assert.Equal(10.0, aC.LastParameter());
@@ -152,7 +152,7 @@ public class BRepAdaptor_CurveTests
         Edge aLine = TestShapes.Frozen(TestShapes.Edge(new Point3D(0, 0, 0), new Point3D(1, 0, 0)));
         var aC = new EdgeCurveAdaptor(aLine);
         aC.Reset();
-        Assert.True(aC.Edge().IsNull);
+        Assert.True(aC.Edge().IsDefault);
         Assert.Null(aC.GeomCurve());
     }
 
@@ -161,7 +161,7 @@ public class BRepAdaptor_CurveTests
     {
         Face aFace = TestShapes.Frozen(TestShapes.CylinderFace(2.0, 3.0));
         int aCount = 0;
-        for (var anExp = new Explorer(aFace, ShapeType.Edge); anExp.More(); anExp.Next(), aCount++)
+        for (var anExp = new Explorer(aFace, ShapeKind.Edge); anExp.More(); anExp.Next(), aCount++)
         {
             Edge anE = ShapeCasts.Edge(anExp.Current());
             var aC2 = new EdgeCurve2DAdaptor(anE, aFace);
@@ -169,11 +169,11 @@ public class BRepAdaptor_CurveTests
             Assert.Equal(f, aC2.FirstParameter());
             Assert.Equal(l, aC2.LastParameter());
             Assert.Equal(aPC!.Value(f), aC2.Value(f));
-            Assert.True(aC2.Edge().IsEqual(anE));
-            Assert.True(aC2.Face().IsEqual(aFace));
+            Assert.True(aC2.Edge().IsSameAndOriented(anE));
+            Assert.True(aC2.Face().IsSameAndOriented(aFace));
             var aCopy = (EdgeCurve2DAdaptor)aC2.ShallowCopy();
             Assert.Equal(aC2.Value(l), aCopy.Value(l));
-            Assert.True(aCopy.Edge().IsEqual(anE));
+            Assert.True(aCopy.Edge().IsSameAndOriented(anE));
 
             // the 3D adaptor through the face agrees with the 3D curve on the surface
             var aC3 = new EdgeCurveAdaptor(anE, aFace);
@@ -199,7 +199,7 @@ public class BRepAdaptor_CurveTests
 
     private static Shape TopExp_Explorer_At(in Shape theS, int theIndex)
     {
-        var anExp = new Explorer(theS, ShapeType.Edge);
+        var anExp = new Explorer(theS, ShapeKind.Edge);
         for (int i = 0; i < theIndex; i++)
         {
             anExp.Next();

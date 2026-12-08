@@ -12,7 +12,7 @@ public class ProjectionTests
         var sphere = Solid.MakeSphere(50);
         var projectionDirection = new Vector3D(0, -1, 0);
         var planarTextFaces = Operations.MakeText("Flat", 30, align: new Alignment(Align.Center, Align.Center)).Value
-            .Rotate(Axis.X, 90).Faces();
+            .Rotated(Axis.X, 90).Faces();
         var projectedTextFaces = planarTextFaces.Select(f => f.ProjectToShape(sphere, projectionDirection)[0]).ToList();
         Assert.Equal(4, projectedTextFaces.Count);
     }
@@ -21,7 +21,7 @@ public class ProjectionTests
     public void TextProjection()
     {
         var sphere = Solid.MakeSphere(50);
-        var archPath = sphere.Cut(Solid.MakeCylinder(80, 100, new Plane(new Point3D(-50, 0, -70), zDir: new Vector3D(1, 0, 0))))
+        var archPath = sphere.Cut(Solid.MakeCylinder(80, 100, new Plane(new Point3D(-50, 0, -70), zDirection: new Vector3D(1, 0, 0))))
             .Edges().OrderBy(Axis.Z)[0];
         var projectedText = sphere.ProjectFaces(Operations.MakeText("dog", 14).Value.Faces(), archPath, start: 0.01);
         Assert.Empty(projectedText.SelectMany(f => f.Solids()));
@@ -31,15 +31,15 @@ public class ProjectionTests
     [Fact]
     public void MultipleOutputWires()
     {
-        var target = CompoundObjects.Box(10, 10, 4) - new Pos(0, 0, 2) * CompoundObjects.Box(5, 5, 2);
+        var target = CompoundObjects.Box(10, 10, 4) - new Translation(0, 0, 2) * CompoundObjects.Box(5, 5, 2);
         var circle = Wire.MakeCircle(3, Plane.XY.Offset(10));
         var projection = circle.ProjectToShape(target, new Vector3D(0, 0, -1));
         var bbox = projection[0].Bounds();
-        Check.AlmostEqual(new Point3D(-3, -3, 1), bbox.Min, 2);
-        Check.AlmostEqual(new Point3D(3, 3, 2), bbox.Max, 2);
+        Check.AlmostEqual(new Point3D(-3, -3, 1), bbox.Minimum, 2);
+        Check.AlmostEqual(new Point3D(3, 3, 2), bbox.Maximum, 2);
         bbox = projection[1].Bounds();
-        Check.AlmostEqual(new Point3D(-3, -3, -2), bbox.Min, 2);
-        Check.AlmostEqual(new Point3D(3, 3, -2), bbox.Max, 2);
+        Check.AlmostEqual(new Point3D(-3, -3, -2), bbox.Minimum, 2);
+        Check.AlmostEqual(new Point3D(3, 3, -2), bbox.Maximum, 2);
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public class ProjectionTests
         double radiusX = 45, radiusY = 30, width = 25, openingAngle = 80;
         var centerArc = Edge.MakeEllipse(radiusX, radiusY, startAngle: 270 + openingAngle / 2, endAngle: 270 - openingAngle / 2);
         var centerSurface = (Face)(-Face.Extrude(centerArc, new Vector3D(0, 0, 2 * width)).Moved(new Location(new Point3D(0, 0, -width), new Vector3D(0, 0, 180))));
-        var tipCenterLoc = centerSurface.LocationAt(centerArc.PositionAt(1), xDir: new Vector3D(1, 0, 0));
+        var tipCenterLoc = centerSurface.LocationAt(centerArc.PositionAt(1), xDirection: new Vector3D(1, 0, 0));
         var normalAtTipCenter = tipCenterLoc.ZAxis.Direction;
 
         var planarTipArc = Edge.MakeCircle(width / 2, startAngle: 270, endAngle: 450).Located(tipCenterLoc);

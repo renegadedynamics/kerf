@@ -99,7 +99,7 @@ internal class ShapeSet
     /// <exception cref="InsufficientExecutionStackException">The shape is nested too deeply for the stack.</exception>
     public int Add(in Shape s)
     {
-        if (s.IsNull)
+        if (s.IsDefault)
         {
             return 0;
         }
@@ -140,43 +140,43 @@ internal class ShapeSet
 
     private static void Out(TextWriter os, int value) => StreamUtilities.Write(os, value);
 
-    private static void PrintShapeEnum(ShapeType t, TextWriter s, bool c)
+    private static void PrintShapeEnum(ShapeKind t, TextWriter s, bool c)
     {
         switch (t)
         {
-            case ShapeType.Vertex:
+            case ShapeKind.Vertex:
                 s.Write(c ? "Ve" : "VERTEX   ");
                 break;
 
-            case ShapeType.Edge:
+            case ShapeKind.Edge:
                 s.Write(c ? "Ed" : "EDGE     ");
                 break;
 
-            case ShapeType.Wire:
+            case ShapeKind.Wire:
                 s.Write(c ? "Wi" : "WIRE     ");
                 break;
 
-            case ShapeType.Face:
+            case ShapeKind.Face:
                 s.Write(c ? "Fa" : "FACE     ");
                 break;
 
-            case ShapeType.Shell:
+            case ShapeKind.Shell:
                 s.Write(c ? "Sh" : "SHELL    ");
                 break;
 
-            case ShapeType.Solid:
+            case ShapeKind.Solid:
                 s.Write(c ? "So" : "SOLID    ");
                 break;
 
-            case ShapeType.CompSolid:
+            case ShapeKind.CompositeSolid:
                 s.Write(c ? "CS" : "COMPSOLID");
                 break;
 
-            case ShapeType.Compound:
+            case ShapeKind.Compound:
                 s.Write(c ? "Co" : "COMPOUND ");
                 break;
 
-            case global::Kerf.Topology.ShapeType.Shape:
+            case global::Kerf.Topology.ShapeKind.Shape:
                 s.Write(c ? "Sp" : "SHAPE");
                 break;
         }
@@ -211,10 +211,10 @@ internal class ShapeSet
         int nbSHAPE = _shapes.Count;
         for (int i = 0; i < nbSHAPE; i++)
         {
-            ShapeType type = _shapes[i].Type;
-            if (type != global::Kerf.Topology.ShapeType.Shape)
+            ShapeKind type = _shapes[i].Type;
+            if (type != global::Kerf.Topology.ShapeKind.Shape)
             {
-                counts[ShapeType.Vertex - type]++;
+                counts[ShapeKind.Vertex - type]++;
             }
         }
 
@@ -445,7 +445,7 @@ internal class ShapeSet
         }
     }
 
-    private static ShapeType ReadShapeEnum(TextReader IS)
+    private static ShapeKind ReadShapeEnum(TextReader IS)
     {
         char[] buffer = new char[255];
         StreamUtilities.ReadWord(IS, buffer);
@@ -453,39 +453,39 @@ internal class ShapeSet
         switch (buffer[0])
         {
             case 'V':
-                return ShapeType.Vertex;
+                return ShapeKind.Vertex;
 
             case 'E':
-                return ShapeType.Edge;
+                return ShapeKind.Edge;
 
             case 'W':
-                return ShapeType.Wire;
+                return ShapeKind.Wire;
 
             case 'F':
-                return ShapeType.Face;
+                return ShapeKind.Face;
 
             case 'S':
                 if (buffer[1] == 'h')
                 {
-                    return ShapeType.Shell;
+                    return ShapeKind.Shell;
                 }
                 else
                 {
-                    return ShapeType.Solid;
+                    return ShapeKind.Solid;
                 }
 
             case 'C':
                 if (buffer[1] == 'S')
                 {
-                    return ShapeType.CompSolid;
+                    return ShapeKind.CompositeSolid;
                 }
                 else
                 {
-                    return ShapeType.Compound;
+                    return ShapeKind.Compound;
                 }
         }
 
-        return ShapeType.Compound;
+        return ShapeKind.Compound;
     }
 
     /// <summary>
@@ -639,7 +639,7 @@ internal class ShapeSet
 
             // Read type and create empty shape.
 
-            ShapeType t = ReadShapeEnum(IS);
+            ShapeKind t = ReadShapeEnum(IS);
             ReadGeometry(t, IS, ref s);
 
             // Set the flags
@@ -653,14 +653,14 @@ internal class ShapeSet
                 Read(out ss, IS, nbShapes);
                 // Kerf: untrusted input: OCCT loops for ever on a stream that has failed
                 StreamUtilities.CheckNotFailed(IS, "TopTools_ShapeSet::Read");
-                if (!ss.IsNull)
+                if (!ss.IsDefault)
                 {
                     budget?.ChargeSubShape();
                     AddShapes(ref s, ss);
                     // Kerf: untrusted input
                     depth = Math.Max(depth, depths[_shapes.IndexOf(ss.Located(new Placement())) + 1] + 1);
                 }
-            } while (!ss.IsNull);
+            } while (!ss.IsDefault);
 
             if (depth > MaxShapeNesting)
             {
@@ -702,7 +702,7 @@ internal class ShapeSet
     /// </summary>
     public void Dump(in Shape s, TextWriter os)
     {
-        if (s.IsNull)
+        if (s.IsDefault)
         {
             os.Write("Null shape\n");
         }
@@ -726,7 +726,7 @@ internal class ShapeSet
     /// </summary>
     public void Write(in Shape s, TextWriter os)
     {
-        if (s.IsNull)
+        if (s.IsDefault)
         {
             os.Write("*");
         }
@@ -847,7 +847,7 @@ internal class ShapeSet
     /// Reads the geometry of a shape of type T and creates the shape in S (unfrozen: internal). The base class
     /// creates none.
     /// </summary>
-    internal virtual void ReadGeometry(ShapeType t, TextReader IS, ref Shape s)
+    internal virtual void ReadGeometry(ShapeKind t, TextReader IS, ref Shape s)
     {
     }
 
@@ -860,7 +860,7 @@ internal class ShapeSet
     /// Completes a shape of type T read from a version 1 file, which doesn't store everything later versions do. The
     /// base class does nothing.
     /// </summary>
-    internal virtual void Check(ShapeType t, ref Shape s)
+    internal virtual void Check(ShapeKind t, ref Shape s)
     {
     }
 

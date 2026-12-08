@@ -51,7 +51,7 @@ public static partial class Operations
         var inputs = new List<(Shape Curve, Edge[] Edges)>();
         foreach (var item in curves)
         {
-            if (item.IsNull)
+            if (item.IsDefault)
                 throw new ArgumentNullException(nameof(curves), "A curve is null.");
             if (item.IsEdge())
                 inputs.Add((item, [(Edge)item]));
@@ -79,10 +79,10 @@ public static partial class Operations
         if (!first.TryGetValue(out var split))
             return Result<Sketch>.Failure(first.Diagnostics);
 
-        var graph = ShapeGraph.Build(split.Shape);
+        var graph = ShapeGraph.Of(split.Shape);
         var dividing = new HashSet<Shape>(ShapeComparer.Same);
-        foreach (var edge in graph.All(ShapeType.Edge))
-            if (graph.Ancestors(edge, ShapeType.Face).Distinct(ShapeComparer.Same).Count() == 2)
+        foreach (var edge in graph.OfType(ShapeKind.Edge))
+            if (graph.Ancestors(edge, ShapeKind.Face).Distinct(ShapeComparer.Same).Count() == 2)
                 dividing.Add(edge);
         var regions = Regions(split.Shape, border);
 
@@ -118,7 +118,7 @@ public static partial class Operations
 
         // Edges on one line, circle or spline that meet where no other edge does are joined: a tail's end on a frame's side,
         // the pieces a free-form curve was cut into
-        var joined = Compound.Create(regions.Select(f => (Shape)f)).Unify(RegionEdgesJoined);
+        var joined = Compound.Create(regions.Select(f => (Shape)f)).Simplify(RegionEdgesJoined);
         if (!joined.TryGetValue(out var unified))
             return Result<Sketch>.Failure(joined.Diagnostics);
 
@@ -137,12 +137,12 @@ public static partial class Operations
     /// <inheritdoc cref="MakeRegions(IEnumerable{Shape}, Plane?)"/>
     public static Result<Sketch> MakeRegions<T>(IEnumerable<T> curves, Plane? plane = null) where T : IShape => MakeRegions(Shapes(curves), plane);
 
-    private static readonly UnifyOptions RegionEdgesJoined = new() { Edges = true, Faces = false, ConcatBSplines = true, CheckResult = false };
+    private static readonly SimplifyOptions RegionEdgesJoined = new() { MergeEdges = true, MergeFaces = false, ConcatBSplines = true, CheckResult = false };
 
     // The split keeps every piece apart (no unifying, which would join them again) and is checked at the end, once
     private static readonly BooleanOptions RegionSplit = new() { Simplify = false, CheckResult = false };
 
-    private static Result<Built<Shape>> SplitSheet(Face sheet, IReadOnlyList<Shape> edges) =>
+    private static Result<ShapeWithHistory<Shape>> SplitSheet(Face sheet, IReadOnlyList<Shape> edges) =>
         BooleanOperations.Split([sheet], edges, RegionSplit);
 
     // The faces of a split that don't reach the sheet's border
@@ -162,7 +162,7 @@ public static partial class Operations
             plane = given.ToPlane3D();
             whose = "the plane given";
         }
-        else if (Compound.Create(inputs.SelectMany(i => i.Edges).Select(e => (Shape)e)).TryFindSurface(-1, out var surface, onlyPlane: true)
+        else if (Compound.Create(inputs.SelectMany(i => i.Edges).Select(e => (Shape)e)).TryFindSurface(-1, out var surface, planarOnly: true)
                  && surface is PlaneSurface found)
         {
             plane = Upward(found.Plane);
@@ -192,7 +192,7 @@ public static partial class Operations
         var n = plane.Axis.Direction;
         double t = Constants.Tolerance;
         bool flip = Math.Abs(n.Z) > t ? n.Z < 0 : Math.Abs(n.Y) > t ? n.Y < 0 : n.X < 0;
-        return flip ? new Plane3D(plane.Location, -n) : plane;
+        return flip ? new Plane3D(plane.Origin, -n) : plane;
     }
 
     // The plane of the first curve that has one of its own, or of the first two lines that aren't on one line, facing up
@@ -201,7 +201,7 @@ public static partial class Operations
         var edges = inputs.SelectMany(i => i.Edges).ToList();
         for (int n = 1; n <= edges.Count; n++)
         {
-            if (Compound.Create(edges.Take(n).Select(e => (Shape)e)).TryFindSurface(-1, out var surface, onlyPlane: true)
+            if (Compound.Create(edges.Take(n).Select(e => (Shape)e)).TryFindSurface(-1, out var surface, planarOnly: true)
                 && surface is PlaneSurface found)
                 return Upward(found.Plane);
         }
@@ -211,12 +211,12 @@ public static partial class Operations
     // Whether an edge lies in the plane within its tolerance and a face's, at points along it
     private static bool InPlane(Edge edge, Plane3D plane)
     {
-        double tolerance = Math.Max(edge.Tolerance, Tolerances.Confusion) + Tolerances.Confusion;
+        double tolerance = Math.Max(edge.Tolerance, Tolerances.Linear) + Tolerances.Linear;
         if (!edge.TryGetCurve(out var curve, out var range) || curve is null)
             return false;
         const int samples = 32;
         for (int k = 0; k <= samples; k++)
-            if (plane.DistanceTo(curve.Evaluate(range.Min + (range.Max - range.Min) * k / samples)) > tolerance)
+            if (plane.DistanceTo(curve.Evaluate(range.Minimum + (range.Maximum - range.Minimum) * k / samples)) > tolerance)
                 return false;
         return true;
     }
@@ -226,11 +226,11 @@ public static partial class Operations
     // A rectangle on the plane, wider than the curves by their size on every side, and its edges
     private static (Face Sheet, HashSet<Shape> Border) RegionSheet(Plane3D plane, IEnumerable<Edge> edges)
     {
-        var box = Compound.Create(edges.Select(e => (Shape)e)).BoundingBox();
-        var origin = plane.Location;
+        var box = Compound.Create(edges.Select(e => (Shape)e)).Bounds();
+        var origin = plane.Origin;
         Direction3D x = plane.XAxis.Direction, y = plane.YAxis.Direction;
         double uMin = double.MaxValue, uMax = double.MinValue, vMin = double.MaxValue, vMax = double.MinValue;
-        foreach (var corner in Corners(box.Min, box.Max))
+        foreach (var corner in Corners(box.Minimum, box.Maximum))
         {
             var d = corner - origin;
             double u = d.Dot(x), v = d.Dot(y);
@@ -269,9 +269,9 @@ public static partial class Operations
         Vector3D? before = null;
         for (int k = 0; k <= samples; k++)
         {
-            double t = range.Min + (range.Max - range.Min) * k / samples;
-            var tangent = curve.DerivativeN(t, 1);
-            if (tangent.Magnitude < Tolerances.Confusion)
+            double t = range.Minimum + (range.Maximum - range.Minimum) * k / samples;
+            var tangent = curve.Derivative(t, 1);
+            if (tangent.Magnitude < Tolerances.Linear)
                 continue;
             if (before is { } b)
             {
@@ -287,7 +287,7 @@ public static partial class Operations
         if (cuts.Count == 0)
             return [edge];
 
-        double[] ends = [range.Min, .. cuts, range.Max];
+        double[] ends = [range.Minimum, .. cuts, range.Maximum];
         var pieces = new List<Edge>(ends.Length - 1);
         for (int k = 0; k + 1 < ends.Length; k++)
             if (Edge.FromCurve(curve, new Interval(ends[k], ends[k + 1])).TryGetValue(out var piece))
@@ -305,7 +305,7 @@ public static partial class Operations
     {
         var measured = faces.Select(f => (Face: f, Area: f.Area, Centre: f.Center())).ToList();
         double step = Math.Max(measured.Max(m => m.Area), double.Epsilon) * 1e-9;
-        var origin = plane.Location;
+        var origin = plane.Origin;
         Direction3D x = plane.XAxis.Direction, y = plane.YAxis.Direction;
         return [.. measured
             .OrderByDescending(m => Math.Round(m.Area / step))

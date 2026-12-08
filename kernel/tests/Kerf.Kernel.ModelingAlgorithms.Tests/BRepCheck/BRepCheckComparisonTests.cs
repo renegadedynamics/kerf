@@ -375,7 +375,7 @@ public class BRepCheckComparisonTests(ITestOutputHelper output)
         Spec aSpec = Simple() with { PCurves = PCurves.Exact };
         Face aF = Polygon(aSpec);
         Same(aF);
-        var anExp = new Explorer(aF, ShapeType.Edge);
+        var anExp = new Explorer(aF, ShapeKind.Edge);
         Edge anE = ShapeCasts.Edge(anExp.Current());
         Tool.Range(anE, out double aFirst, out double aLast);
         aB.Range(anE, aF, aFirst + 0.5, aLast);

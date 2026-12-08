@@ -29,7 +29,7 @@ public class ClassifierIssueTests
     {
         Solid cheek = Read("1700-cheek").AllSolids().Single();
         Point3D p = new(142.98277910146606, -1.303540193564, 8.904633106342246);
-        Assert.True(cheek.BoundingBox().Min.Y > p.Y + 6);
+        Assert.True(cheek.Bounds().Minimum.Y > p.Y + 6);
 
         Assert.Equal(Containment.Out, cheek.Classify(p, 1e-7));
         Assert.Equal(Containment.Out, cheek.Classify(p, 1e-3));
@@ -38,7 +38,7 @@ public class ClassifierIssueTests
         foreach (bool parallel in new[] { false, true })
         {
             DistanceResult distance = cube.Distance(cheek, new DistanceOptions { Parallel = parallel }).Value;
-            Assert.False(distance.IsInnerSolution);
+            Assert.False(distance.IsInside);
             Assert.Equal(6.480287, distance.Value, 6);
         }
     }
@@ -96,6 +96,6 @@ public class ClassifierIssueTests
         Point3D p = new(106.667, 6.60084, 0.465566);
         Assert.Equal(Containment.Out, sleeve.Classify(p, 1e-6));
         Assert.Equal(Containment.Out, sleeve.Classify(p, 1e-7));
-        Assert.True(Vertex.At(p).Distance(sleeve).Value.Value > 0.5);
+        Assert.True(Vertex.VertexAt(p).Distance(sleeve).Value.Value > 0.5);
     }
 }

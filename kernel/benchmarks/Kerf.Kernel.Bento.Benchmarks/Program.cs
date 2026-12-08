@@ -34,7 +34,7 @@ var examples = new (string Name, Func<ModelShape> Build)[]
     ("3 prismatic solid", () => Extrude(new Circle(Width) - new Rectangle(Length / 2, Width / 2), 2 * Thickness).Value),
     // A1 =CAD_CUT(CAD_SK_CIRCLE(90), CAD_MOVE(CAD_SK_RECT(15, 15), CAD_LOC_POS(45, 0)), CAD_MOVE(CAD_SK_CIRCLE(7.5), CAD_LOC_POS(0, 45)))
     // A2 =CAD_PT_EXTRUDE(A1, 15)
-    ("5 working point", () => Extrude(new Circle(90) - new Pos(45, 0.0) * new Rectangle(15, 15) - new Pos(0.0, 45) * new Circle(7.5), 15).Value),
+    ("5 working point", () => Extrude(new Circle(90) - new Translation(45, 0.0) * new Rectangle(15, 15) - new Translation(0.0, 45) * new Circle(7.5), 15).Value),
     // A1 =CAD_CUT(CAD_SK_CIRCLE(80), CAD_MOVE(CAD_SK_CIRCLE(10), CAD_LOC_LIST({60, 0; 0, 60; -60, 0; 0, -60}))); A2 =CAD_PT_EXTRUDE(A1, 10)
     ("6 point lists", () => Extrude(new Circle(80) - new Locations(new Point3D(60, 0, 0), new Point3D(0, 60, 0), new Point3D(-60, 0, 0), new Point3D(0, -60, 0))
         .Select(loc => (Shape)(loc * new Circle(10))), 10).Value),
@@ -64,7 +64,7 @@ var examples = new (string Name, Func<ModelShape> Build)[]
         Part body = Extrude(MakeFace(profile).Value, -(h + b)).Value;
         body = Fillet(body, body.Edges(), radius: w / 6).Value;
         body += Extrude(new Plane(body.Faces().OrderBy(Axis.Z).Last()) * new Circle(t), n).Value;
-        return Offset(body, -b, new OffsetOptions { Openings = [body.Faces().OrderBy(Axis.Z).Last()] }).Value;
+        return Offset(body, -b, new ModelOffsetOptions { Openings = [body.Faces().OrderBy(Axis.Z).Last()] }).Value;
     }),
     // Nested locations: CAD_LOC_COMBINE of a polar and a grid placement, fused and extruded (164 faces)
     ("31 nesting locations", () =>
@@ -89,7 +89,7 @@ var examples = new (string Name, Func<ModelShape> Build)[]
     // A2 =CAD_FUSE(A1, CAD_PT_EXTRUDE(CAD_SK_RECT(6, 50), , {until: "next", target: A1}))
     ("36 extrude until", () =>
     {
-        Shape a1 = Revolve(new Pos(0, 50) * new Circle(6), Axis.X, revolutionArc: 180).Value;
+        Shape a1 = Revolve(new Translation(0, 50) * new Circle(6), Axis.X, revolutionArc: 180).Value;
         return a1 + Extrude(new Rectangle(6, 50), Until.Next, a1).Value;
     }),
 };
@@ -208,7 +208,7 @@ if (args.Length > 0 && args[0] == "retained")
         {
             GC.KeepAlive(build().Triangulate());
         }
-        var keep = new (Shape Shape, ShapeMesh Mesh, double Volume)[held];
+        var keep = new (Shape Shape, ViewerMesh Mesh, double Volume)[held];
         long live = GC.GetTotalMemory(true);
         long start = GC.GetTotalAllocatedBytes(true);
         for (int i = 0; i < held; i++)
@@ -273,8 +273,8 @@ if (args.Length > 0 && args[0] == "measures")
     }
 
     // Besides the examples, faces the default is known to get wrong (OCCT #1675) and parts of other sizes
-    Shape Swept(double size) => Sweep(new Plane(new Point3D(size, 0, 0), zDir: new Vector3D(0, 1, 0)) * new Circle(size / 10),
-                                      new Helix(size / 2, size * 2, size), new SweepOptions { IsFrenet = true }).Value;
+    Shape Swept(double size) => Sweep(new Plane(new Point3D(size, 0, 0), zDirection: new Vector3D(0, 1, 0)) * new Circle(size / 10),
+                                      new Helix(size / 2, size * 2, size), new ModelSweepOptions { IsFrenet = true }).Value;
     Shape Lofted() => Loft(new Shape[]
     {
         new Plane(new Point3D(0, 0, 0)) * new Rectangle(20, 10),
@@ -342,7 +342,7 @@ for (int pass = 0; pass < passes; pass++)
         Marks.Log?.Mark(pass == 0 ? examples[i].Name : $"pass {pass + 1}: {examples[i].Name}");
         var clock = Stopwatch.StartNew();
         Shape shape = examples[i].Build();
-        ShapeMesh mesh = shape.Triangulate();
+        ViewerMesh mesh = shape.Triangulate();
         results[i] = string.Create(CultureInfo.InvariantCulture,
             $"volume {shape.Volume:F3}, {shape.Faces().Count} faces, {mesh.TriangleCount} triangles");
         times[i][pass] = clock.Elapsed.TotalMilliseconds;
@@ -434,7 +434,7 @@ if (copies > 0)
             int i = k % examples.Length;
             long started = Stopwatch.GetTimestamp();
             Shape shape = examples[i].Build();
-            ShapeMesh mesh = shape.Triangulate();
+            ViewerMesh mesh = shape.Triangulate();
             string result = string.Create(CultureInfo.InvariantCulture,
                 $"volume {shape.Volume:F3}, {shape.Faces().Count} faces, {mesh.TriangleCount} triangles");
             if (result != results[i])

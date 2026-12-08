@@ -62,7 +62,7 @@ public class gp_Pnt2dTests
         Point2D aP1 = new(1.0, 2.0);
         Point2D aP2 = new(4.0, 6.0);
         // (4-1)^2 + (6-2)^2 = 9 + 16 = 25
-        Assert.Equal(25.0, aP1.SquareDistanceTo(aP2), global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(25.0, aP1.DistanceSquaredTo(aP2), global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]

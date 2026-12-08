@@ -45,7 +45,7 @@ internal class ExtPElC2d
         _nbExt = 0;
 
         Vector2D v1 = new(l.Direction);
-        or = l.Location;
+        or = l.Origin;
         Vector2D v = new(or, p);
         double mydist = v1.Dot(v);
         if ((mydist >= uinf - tol) && (mydist <= usup + tol))
@@ -53,7 +53,7 @@ internal class ExtPElC2d
             _nbExt = 1;
             myP = or.Translated(mydist * v1);
             POnCurv2d myPOnCurve = new(mydist, myP);
-            _sqDist[0] = p.SquareDistanceTo(myP);
+            _sqDist[0] = p.DistanceSquaredTo(myP);
             _point[0] = myPOnCurve;
             _isMin[0] = true;
         }
@@ -63,7 +63,7 @@ internal class ExtPElC2d
 
     public void Perform(in Point2D p, in Circle2D c, double tol, double uinf, double usup)
     {
-        Point2D oc = c.Location;
+        Point2D oc = c.Origin;
         _nbExt = 0;
 
         if (oc.IsEqual(p, global::Kerf.Engine.Foundation.Precision.Confusion()))
@@ -102,7 +102,7 @@ internal class ExtPElC2d
             if (((uinf - u1) < tol) && ((u1 - usup) < tol))
             {
                 POnCurv2d myPOnCurve = new(u1, p1);
-                _sqDist[0] = p.SquareDistanceTo(p1);
+                _sqDist[0] = p.DistanceSquaredTo(p1);
                 _point[0] = myPOnCurve;
                 _isMin[0] = true;
                 _nbExt++;
@@ -111,7 +111,7 @@ internal class ExtPElC2d
             if (((uinf - u2) < tol) && ((u2 - usup) < tol))
             {
                 POnCurv2d myPOnCurve = new(u2, p2);
-                _sqDist[_nbExt] = p.SquareDistanceTo(p2);
+                _sqDist[_nbExt] = p.DistanceSquaredTo(p2);
                 _point[_nbExt] = myPOnCurve;
                 _isMin[_nbExt] = true; // OCCT: the opposite point is a maximum
                 _nbExt++;
@@ -126,7 +126,7 @@ internal class ExtPElC2d
         _done = false;
         _nbExt = 0;
         Point2D or;
-        or = e.Location;
+        or = e.Origin;
 
         int noSol, nbSol;
         double a = e.MajorRadius;
@@ -156,7 +156,7 @@ internal class ExtPElC2d
             {
                 us = sol.Value(noSol);
                 cu = global::Kerf.Engine.Geometry.ElCLib.Value(us, e);
-                _sqDist[_nbExt] = cu.SquareDistanceTo(p);
+                _sqDist[_nbExt] = cu.DistanceSquaredTo(p);
                 _isMin[_nbExt] = (noSol == 0); // OCCT: always false (NoSol starts at 1)
                 _point[_nbExt] = new POnCurv2d(us, cu);
                 _nbExt++;
@@ -169,7 +169,7 @@ internal class ExtPElC2d
 
     public void Perform(in Point2D p, in Hyperbola2D h, double tol, double uinf, double usup)
     {
-        Point2D o = h.Location;
+        Point2D o = h.Origin;
         _done = false;
         _nbExt = 0;
 
@@ -203,7 +203,7 @@ internal class ExtPElC2d
                     dejaEnr = false;
                     for (noExt = 0; noExt < _nbExt; noExt++)
                     {
-                        if (tbExt[noExt].SquareDistanceTo(cu) < tol2)
+                        if (tbExt[noExt].DistanceSquaredTo(cu) < tol2)
                         {
                             dejaEnr = true;
                             break;
@@ -212,7 +212,7 @@ internal class ExtPElC2d
                     if (!dejaEnr)
                     {
                         tbExt[_nbExt] = cu;
-                        _sqDist[_nbExt] = cu.SquareDistanceTo(p);
+                        _sqDist[_nbExt] = cu.DistanceSquaredTo(p);
                         _isMin[_nbExt] = (noSol == 0); // OCCT: always false (NoSol starts at 1)
                         _point[_nbExt] = new POnCurv2d(us, cu);
                         _nbExt++;
@@ -229,10 +229,10 @@ internal class ExtPElC2d
     {
         _done = false;
         _nbExt = 0;
-        Point2D o = c.Location;
+        Point2D o = c.Origin;
 
         double tol2 = tol * tol;
-        double f = c.Focal;
+        double f = c.FocalLength;
         Vector2D oPp = new(o, p);
         double x = oPp.Dot(new Vector2D(c.MirrorAxis.Direction));
         double y = oPp.Dot(new Vector2D(c.Axis.YAxis.Direction));
@@ -258,7 +258,7 @@ internal class ExtPElC2d
                 dejaEnr = false;
                 for (noExt = 0; noExt < _nbExt; noExt++)
                 {
-                    if (tbExt[noExt].SquareDistanceTo(cu) < tol2)
+                    if (tbExt[noExt].DistanceSquaredTo(cu) < tol2)
                     {
                         dejaEnr = true;
                         break;
@@ -267,7 +267,7 @@ internal class ExtPElC2d
                 if (!dejaEnr)
                 {
                     tbExt[_nbExt] = cu;
-                    _sqDist[_nbExt] = cu.SquareDistanceTo(p);
+                    _sqDist[_nbExt] = cu.DistanceSquaredTo(p);
                     _isMin[_nbExt] = (noSol == 0); // OCCT: always false (NoSol starts at 1)
                     _point[_nbExt] = new POnCurv2d(us, cu);
                     _nbExt++;

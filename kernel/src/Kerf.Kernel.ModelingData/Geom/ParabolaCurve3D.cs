@@ -21,16 +21,16 @@ public sealed class ParabolaCurve3D : ConicCurve3D
     /// <summary>A parabola equal to Prb.</summary>
     public ParabolaCurve3D(in Parabola3D parabola)
     {
-        _focalLength = parabola.Focal;
-        _pos = parabola.Position;
+        _focalLength = parabola.FocalLength;
+        _pos = parabola.Frame;
     }
 
     /// <summary>A parabola placed by A2 with focal length Focal.</summary>
     /// <exception cref="ConstructionErrorException">Focal &lt; 0.</exception>
-    public ParabolaCurve3D(in Frame3D frame, double focal)
+    public ParabolaCurve3D(in Frame3D frame, double focalLength)
     {
-        _focalLength = focal;
-        if (!(focal >= 0.0))
+        _focalLength = focalLength;
+        if (!(focalLength >= 0.0))
         {
             throw Refusal.Argument(new ConstructionErrorException());
         }
@@ -41,8 +41,8 @@ public sealed class ParabolaCurve3D : ConicCurve3D
     public ParabolaCurve3D(in Axis3D directrix, in Point3D focus)
     {
         Parabola3D prb = new Parabola3D(directrix, focus);
-        _pos = prb.Position;
-        _focalLength = prb.Focal;
+        _pos = prb.Frame;
+        _focalLength = prb.FocalLength;
     }
 
     /// <summary>A new, unfrozen parabola equal to this one.</summary>
@@ -54,7 +54,7 @@ public sealed class ParabolaCurve3D : ConicCurve3D
     }
 
     /// <summary>-U.</summary>
-    public sealed override double ReversedParameter(double u) => (-u);
+    public sealed override double ReversedParameter(double parameter) => (-parameter);
 
     /// <summary>Always false.</summary>
     public sealed override bool IsClosed => false;
@@ -69,13 +69,13 @@ public sealed class ParabolaCurve3D : ConicCurve3D
     public sealed override double FirstParameter => -global::Kerf.Engine.Foundation.Precision.Infinite();
 
     /// <summary>The focal distance: from the apex to the focus.</summary>
-    public double Focal => _focalLength;
+    public double FocalLength => _focalLength;
 
     /// <summary>Effectively infinity: 2e100, since the curve has no end.</summary>
     public sealed override double LastParameter => global::Kerf.Engine.Foundation.Precision.Infinite();
 
     /// <summary>The parameter of the parabola: twice the focal length.</summary>
-    public double Parameter => 2.0 * _focalLength;
+    public double SemiLatusRectum => 2.0 * _focalLength;
 
     /// <exception cref="ConstructionErrorException">Focal &lt; 0.</exception>
     internal void SetFocal(double focal)
@@ -91,8 +91,8 @@ public sealed class ParabolaCurve3D : ConicCurve3D
     internal void SetParab(in Parabola3D prb)
     {
         CheckMutable();
-        _focalLength = prb.Focal;
-        _pos = prb.Position;
+        _focalLength = prb.FocalLength;
+        _pos = prb.Frame;
     }
 
     /// <summary>The directrix: parallel to the Y axis, at the focal distance on the negative X side.</summary>
@@ -145,7 +145,7 @@ public sealed class ParabolaCurve3D : ConicCurve3D
         get
         {
             double xp, yp, zp, xd, yd, zd;
-            _pos.Location.Coord(out xp, out yp, out zp);
+            _pos.Origin.Coord(out xp, out yp, out zp);
             _pos.XDirection.Coord(out xd, out yd, out zd);
             return new Point3D(xp + _focalLength * xd, yp + _focalLength * yd, zp + _focalLength * zd);
         }
@@ -178,11 +178,11 @@ public sealed class ParabolaCurve3D : ConicCurve3D
     // Non-mutating twins of the Set methods (Kerf)
 
     /// <summary>A copy with this focal length; this curve is unchanged.</summary>
-    /// <exception cref="ArgumentException"><paramref name="focal"/> is negative.</exception>
-    public ParabolaCurve3D WithFocal(double focal)
+    /// <exception cref="ArgumentException"><paramref name="focalLength"/> is negative.</exception>
+    public ParabolaCurve3D WithFocalLength(double focalLength)
     {
         ParabolaCurve3D copy = (ParabolaCurve3D)Copy();
-        copy.SetFocal(focal);
+        copy.SetFocal(focalLength);
         return copy;
     }
 

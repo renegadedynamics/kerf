@@ -102,7 +102,7 @@ internal sealed class ArchimedeanSpiralCurve2D : Curve2D
 
     internal override Point2D EvalD0(double u)
     {
-        Xy o = _position.Location.XY();
+        Xy o = _position.Origin.XY();
         Xy xd = _position.Direction.XY();
         Xy yd = new(-xd.Y(), xd.X());
         double r = _initialRadius + _growthRate * u;
@@ -113,7 +113,7 @@ internal sealed class ArchimedeanSpiralCurve2D : Curve2D
 
     internal override ResD1 EvalD1(double u)
     {
-        Xy o = _position.Location.XY();
+        Xy o = _position.Origin.XY();
         Xy xd = _position.Direction.XY();
         Xy yd = new(-xd.Y(), xd.X());
         double r = _initialRadius + _growthRate * u;
@@ -130,7 +130,7 @@ internal sealed class ArchimedeanSpiralCurve2D : Curve2D
 
     internal override ResD2 EvalD2(double u)
     {
-        Xy o = _position.Location.XY();
+        Xy o = _position.Origin.XY();
         Xy xd = _position.Direction.XY();
         Xy yd = new(-xd.Y(), xd.X());
         double r = _initialRadius + _growthRate * u;
@@ -149,7 +149,7 @@ internal sealed class ArchimedeanSpiralCurve2D : Curve2D
 
     internal override ResD3 EvalD3(double u)
     {
-        Xy o = _position.Location.XY();
+        Xy o = _position.Origin.XY();
         Xy xd = _position.Direction.XY();
         Xy yd = new(-xd.Y(), xd.X());
         double r = _initialRadius + _growthRate * u;

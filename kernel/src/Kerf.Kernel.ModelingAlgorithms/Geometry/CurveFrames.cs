@@ -11,7 +11,7 @@ using Kerf.Topology;
 namespace Kerf.Geometry;
 
 /// <summary>How a moving frame along a curve turns (OCCT's GeomFill trihedron laws).</summary>
-public enum FrameLaw
+public enum CurveFrameMode
 {
     /// <summary>The Frenet frame: the normal points to the centre of curvature, so it can flip where the curve straightens.</summary>
     Frenet,
@@ -37,7 +37,7 @@ public static partial class GeometryOperations
         /// </summary>
         /// <exception cref="ArgumentNullException">The curve is null.</exception>
         /// <exception cref="InvalidOperationException">The law can't be set up on the curve.</exception>
-        public ImmutableArray<CurveFrame> Frames(ReadOnlySpan<double> parameters, FrameLaw law = FrameLaw.Frenet)
+        public ImmutableArray<CurveFrame> Frames(ReadOnlySpan<double> parameters, CurveFrameMode law = CurveFrameMode.Frenet)
         {
             KernelArgumentNullException.ThrowIfNull(curve);
             return FramesOf(curve.Adaptor, parameters, law);
@@ -49,19 +49,19 @@ public static partial class GeometryOperations
         /// <summary>The frames of a law at <paramref name="parameters"/> of the wire's curve, as an edge's.</summary>
         /// <exception cref="ArgumentNullException">The curve is null.</exception>
         /// <exception cref="InvalidOperationException">The law can't be set up on the curve.</exception>
-        public ImmutableArray<CurveFrame> Frames(ReadOnlySpan<double> parameters, FrameLaw law = FrameLaw.Frenet)
+        public ImmutableArray<CurveFrame> Frames(ReadOnlySpan<double> parameters, CurveFrameMode law = CurveFrameMode.Frenet)
         {
             KernelArgumentNullException.ThrowIfNull(curve);
             return FramesOf(curve.Adaptor, parameters, law);
         }
     }
 
-    private static ImmutableArray<CurveFrame> FramesOf(CurveAdaptorBase adaptor, ReadOnlySpan<double> parameters, FrameLaw law)
+    private static ImmutableArray<CurveFrame> FramesOf(CurveAdaptorBase adaptor, ReadOnlySpan<double> parameters, CurveFrameMode law)
     {
         TrihedronLaw trihedron = law switch
         {
-            FrameLaw.Frenet => new Frenet(),
-            FrameLaw.CorrectedFrenet => new CorrectedFrenet(),
+            CurveFrameMode.Frenet => new Frenet(),
+            CurveFrameMode.CorrectedFrenet => new CorrectedFrenet(),
             _ => throw new KernelArgumentOutOfRangeException(nameof(law), law, "An unknown frame law."),
         };
         trihedron.SetCurve(adaptor);

@@ -578,8 +578,8 @@ internal class MultiLine<TheLine> where TheLine : class, IWLine<TheLine>
             if (!isNewPointInvalid && _ptrOnmySvSurfaces.SeekPoint(umid1, vmid1, umid2, vmid2, ref midPoint))
             {
                 Point3D newPnt = midPoint.Value();
-                double sqDistNewPrev = newPnt.SquareDistanceTo(prevPnt);
-                double sqDistNewCur = newPnt.SquareDistanceTo(curPnt);
+                double sqDistNewPrev = newPnt.DistanceSquaredTo(prevPnt);
+                double sqDistNewCur = newPnt.DistanceSquaredTo(curPnt);
                 isNewPointInvalid = (sqDistNewPrev <= sqTol3d || sqDistNewCur <= sqTol3d);
                 if (!isNewPointInvalid)
                 {

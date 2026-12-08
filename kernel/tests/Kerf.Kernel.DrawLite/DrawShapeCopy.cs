@@ -26,7 +26,7 @@ internal static class DrawShapeCopy
 
     private static Shape Copy(in Shape theShape, Dictionary<TShape, TShape> theMap)
     {
-        if (theShape.IsNull)
+        if (theShape.IsDefault)
         {
             return theShape;
         }

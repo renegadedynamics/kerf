@@ -85,12 +85,12 @@ internal class GlobOptFuncCQuadric : MultipleVarFunction
         if (u >= _uf && u <= _ul && v >= _vf && v <= _vl)
         {
             Point3D ps = _s!.Value(u, v);
-            f = Min(f, cp.SquareDistanceTo(ps));
+            f = Min(f, cp.DistanceSquaredTo(ps));
         }
         int i;
         for (i = 0; i < 4; ++i)
         {
-            f = Min(f, cp.SquareDistanceTo(_pTrim[i]));
+            f = Min(f, cp.DistanceSquaredTo(_pTrim[i]));
         }
     }
 
@@ -248,12 +248,12 @@ internal class GlobOptFuncCQuadric : MultipleVarFunction
         if (u >= _uf && u <= _ul && v >= _vf && v <= _vl)
         {
             Point3D ps = _s!.Value(u, v);
-            f = cp.SquareDistanceTo(ps);
+            f = cp.DistanceSquaredTo(ps);
         }
         int i;
         for (i = 0; i < 4; ++i)
         {
-            double fi = cp.SquareDistanceTo(_pTrim[i]);
+            double fi = cp.DistanceSquaredTo(_pTrim[i]);
             if (fi < f)
             {
                 f = fi;

@@ -1,21 +1,23 @@
+using Kerf.Meshing;
+
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The tolerances to triangulate with: the distance between the mesh and the surface to aim for (<see cref="Linear"/>,
-/// in the model's units, or relative to each edge's size with <see cref="Relative"/>) and the largest angle between
-/// neighbouring facets (<see cref="Angular"/>, in radians).
+/// The tolerances to triangulate with: the distance between the mesh and the surface to aim for (<see cref="LinearDeflection"/>,
+/// in the model's units, or relative to each edge's size with <see cref="IsRelative"/>) and the largest angle between
+/// neighbouring facets (<see cref="AngularDeflection"/>, in radians).
 /// </summary>
 /// <remarks>
-/// At an absolute deflection the mesh keeps within <see cref="Linear"/> of every kind of surface, measured from the
+/// At an absolute deflection the mesh keeps within <see cref="LinearDeflection"/> of every kind of surface, measured from the
 /// surface over <c>data/occ</c>, spheres, tori, cylinders, cones and Bento's examples (the kernel's decision 1954). It is
 /// measured, not proved: a face the survey didn't meet could stray. Relative to each edge's size, a sphere and a torus
 /// keep within the deflection worked out for each face, but for some small fillet tori, up to 1.14 times out beside a long
 /// boundary edge (the kernel's decisions 2056 and 2057); other kinds keep OCCT's meshes.
 /// </remarks>
-public readonly record struct MeshTolerances(double Linear, double Angular, bool Relative = false)
+public readonly record struct MeshTolerances(double LinearDeflection, double AngularDeflection, bool IsRelative = false)
 {
     /// <summary>
-    /// Tolerances in proportion to a shape: a linear deflection of <paramref name="deviation"/> percent of the
+    /// Tolerances in proportion to a shape: a linear deflection of <paramref name="linearDeflection"/> percent of the
     /// bounding box's diagonal, so a shape of any size gets the same apparent quality. Where the shape's size isn't known
     /// (<see cref="ShapeExtensions.CheckedBounds"/>: its box was measured from a mesh, is only an enclosure, or no finite
     /// box is known to hold it), the same percentage of the measured box or the enclosure, or of its edges' extent, with the
@@ -24,11 +26,11 @@ public readonly record struct MeshTolerances(double Linear, double Angular, bool
     /// size, it throws (<c>meshing.deflection-unknown</c>): give tolerances (the kernel's decision 2680).
     /// </summary>
     /// <param name="shape">The shape to be triangulated.</param>
-    /// <param name="deviation">The deflection, as a percentage of the diagonal.</param>
+    /// <param name="linearDeflection">The deflection, as a percentage of the diagonal.</param>
     /// <param name="angular">The angular deflection, in radians.</param>
     /// <exception cref="InvalidOperationException">The shape's size isn't known and its edges give none
     /// (<c>meshing.deflection-unknown</c>).</exception>
-    public static MeshTolerances For(Shape shape, double deviation = 0.1, double angular = 0.2)
+    public static MeshOptions For(Shape shape, double linearDeflection = 0.1, double angular = 0.2)
     {
         var box = shape.CheckedBounds();
         // Known: today's figure, to the bit. A measured box (the kernel's decision 2798) is taken by the kernel's estimate,
@@ -37,12 +39,12 @@ public readonly record struct MeshTolerances(double Linear, double Angular, bool
         {
             var diagonal = known.Diagonal;
             // A point or an empty shape has no size: any small value does
-            return new MeshTolerances(diagonal > Constants.Tolerance ? diagonal * deviation / 100 : 1e-3, angular);
+            return new MeshOptions(diagonal > Constants.Tolerance ? diagonal * linearDeflection / 100 : 1e-3, angular);
         }
 
         // Never a figure of the whole space, nor one of a box larger than the shape unsaid
-        var estimated = Failures.GetWarnedWithCodes(global::Kerf.Meshing.Mesher.EstimatedDeflection(shape, box, deviation / 100), () => "mesh tolerances");
-        return new MeshTolerances(estimated, angular);
+        var estimated = Failures.GetWarnedWithCodes(global::Kerf.Meshing.Mesher.EstimatedDeflection(shape, box, linearDeflection / 100), () => "mesh tolerances");
+        return new MeshOptions(estimated, angular);
     }
 }
 
@@ -52,25 +54,25 @@ public readonly record struct MeshTolerances(double Linear, double Angular, bool
 /// an index picked in a viewer is the index of the face, edge or vertex. Coordinates are global (locations applied).
 /// </summary>
 /// <remarks>The buffers are shared, read-only slices of a few large arrays; the mesh never changes.</remarks>
-public sealed class ShapeMesh
+public sealed class ViewerMesh
 {
-    internal ShapeMesh(IReadOnlyList<FaceMesh> faces, IReadOnlyList<EdgeMesh> edges, IReadOnlyList<Point3D> vertices, MeshTolerances tolerances)
-        => (Faces, Edges, Vertices, Tolerances) = (faces, edges, vertices, tolerances);
+    internal ViewerMesh(IReadOnlyList<ViewerFaceMesh> faces, IReadOnlyList<ViewerEdgeMesh> edges, IReadOnlyList<Point3D> vertices, MeshOptions tolerances)
+        => (Faces, Edges, VertexPositions, Options) = (faces, edges, vertices, tolerances);
 
     /// <summary>The mesh of an empty shape: no faces, edges or vertices.</summary>
-    public static ShapeMesh Empty { get; } = new([], [], [], default);
+    public static ViewerMesh Empty { get; } = new([], [], [], default);
 
     /// <summary>The faces' meshes, in the order of <c>Faces</c>.</summary>
-    public IReadOnlyList<FaceMesh> Faces { get; }
+    public IReadOnlyList<ViewerFaceMesh> Faces { get; }
 
     /// <summary>The edges' polylines, in the order of <c>Edges</c>: each topological edge once.</summary>
-    public IReadOnlyList<EdgeMesh> Edges { get; }
+    public IReadOnlyList<ViewerEdgeMesh> Edges { get; }
 
     /// <summary>The vertices' positions, in the order of <c>Vertices</c>.</summary>
-    public IReadOnlyList<Point3D> Vertices { get; }
+    public IReadOnlyList<Point3D> VertexPositions { get; }
 
     /// <summary>The tolerances the mesh was made with.</summary>
-    public MeshTolerances Tolerances { get; }
+    public MeshOptions Options { get; }
 
     /// <summary>The number of triangles in all the faces.</summary>
     public int TriangleCount => Faces.Sum(f => f.TriangleCount);
@@ -82,43 +84,43 @@ public sealed class ShapeMesh
     /// Triangulates a shape. The shape isn't changed: the kernel's mesher meshes in a working overlay and reads the
     /// meshes out, so meshing is safe from any thread, on shapes that share geometry too.
     /// </summary>
-    internal static ShapeMesh Of(Shape shape, MeshTolerances tolerances) =>
+    internal static ViewerMesh Of(Shape shape, MeshOptions tolerances) =>
         shape.IsEmpty ? Empty : Failures.Doing(() => "triangulate", () => Mesh(shape, tolerances));
 
-    private static ShapeMesh Mesh(Shape shape, MeshTolerances tolerances)
+    private static ViewerMesh Mesh(Shape shape, MeshOptions tolerances)
     {
         // The kernel's mesher meshes in a working overlay and reads the meshes out (unit 10L3): the shape is never
         // written, and its faces, edges and vertices come in the order of Faces(), Edges() and Vertices()
         var options = new global::Kerf.Meshing.MeshOptions
         {
-            LinearDeflection = tolerances.Linear,
-            AngularDeflection = tolerances.Angular,
-            Relative = tolerances.Relative,
+            LinearDeflection = tolerances.LinearDeflection,
+            AngularDeflection = tolerances.AngularDeflection,
+            IsRelative = tolerances.IsRelative,
             Parallel = true,
-            EdgeDeflection = tolerances.Relative ? MeshTolerances.For(shape).Linear : null,
+            EdgeDeflection = tolerances.IsRelative ? MeshOptions.For(shape).LinearDeflection : null,
         };
         var mesh = Failures.GetWarnedWithCodes(global::Kerf.Meshing.Mesher.Mesh(shape, options), () => "mesh");
-        var faceMeshes = mesh.Faces.Select(f => new FaceMesh(f.Positions, f.Normals, f.Triangles, GeomTypeOf(f.Kind))).ToArray();
-        var edgeMeshes = mesh.Edges.Select(e => new EdgeMesh(e.Points, GeomTypeOf(e.Kind))).ToArray();
-        return new ShapeMesh(faceMeshes, edgeMeshes, [.. shape.Vertices().Select(v => v.Point)], tolerances);
+        var faceMeshes = mesh.Faces.Select(f => new ViewerFaceMesh(f.NodePositions, f.Normals, f.Triangles, GeomTypeOf(f.Kind))).ToArray();
+        var edgeMeshes = mesh.Edges.Select(e => new ViewerEdgeMesh(e.Positions, GeomTypeOf(e.Kind))).ToArray();
+        return new ViewerMesh(faceMeshes, edgeMeshes, [.. shape.Vertices().Select(v => v.Point)], tolerances);
     }
 
-    private static GeomType GeomTypeOf(SurfaceKind type) => ShapeExtensions.GeomTypeOf(type);
+    private static GeometryKind GeomTypeOf(SurfaceKind type) => ShapeExtensions.GeomTypeOf(type);
 
-    private static GeomType GeomTypeOf(CurveKind type) => ShapeExtensions.GeomTypeOf(type);
+    private static GeometryKind GeomTypeOf(CurveKind type) => ShapeExtensions.GeomTypeOf(type);
 }
 
 /// <summary>
 /// A face's mesh: its nodes, with the surface's normal at each (so shading is smooth), and triangles wound to face
 /// out of the shape (a reversed face's are flipped).
 /// </summary>
-public sealed class FaceMesh
+public sealed class ViewerFaceMesh
 {
-    internal FaceMesh(ReadOnlyMemory<float> positions, ReadOnlyMemory<float> normals, ReadOnlyMemory<int> triangles, GeomType type)
-        => (Positions, Normals, Triangles, Type) = (positions, normals, triangles, type);
+    internal ViewerFaceMesh(ReadOnlyMemory<float> positions, ReadOnlyMemory<float> normals, ReadOnlyMemory<int> triangles, GeometryKind type)
+        => (NodePositions, Normals, Triangles, this.Kind) = (positions, normals, triangles, type);
 
     /// <summary>The nodes: x, y, z each.</summary>
-    public ReadOnlyMemory<float> Positions { get; }
+    public ReadOnlyMemory<float> NodePositions { get; }
 
     /// <summary>The unit normal at each node, facing out: x, y, z each.</summary>
     public ReadOnlyMemory<float> Normals { get; }
@@ -127,10 +129,10 @@ public sealed class FaceMesh
     public ReadOnlyMemory<int> Triangles { get; }
 
     /// <summary>The kind of surface: plane, cylinder, B-spline and so on.</summary>
-    public GeomType Type { get; }
+    public GeometryKind Kind { get; }
 
     /// <summary>The number of nodes.</summary>
-    public int NodeCount => Positions.Length / 3;
+    public int NodeCount => NodePositions.Length / 3;
 
     /// <summary>The number of triangles.</summary>
     public int TriangleCount => Triangles.Length / 3;
@@ -140,28 +142,28 @@ public sealed class FaceMesh
 /// An edge's polyline, running the way the edge does. Where the edge bounds a face it is the face mesh's own boundary,
 /// so it lies exactly on the shaded surface.
 /// </summary>
-public sealed class EdgeMesh
+public sealed class ViewerEdgeMesh
 {
-    internal EdgeMesh(ReadOnlyMemory<float> points, GeomType type) => (Points, Type) = (points, type);
+    internal ViewerEdgeMesh(ReadOnlyMemory<float> points, GeometryKind type) => (Positions, this.Kind) = (points, type);
 
     /// <summary>The points: x, y, z each.</summary>
-    public ReadOnlyMemory<float> Points { get; }
+    public ReadOnlyMemory<float> Positions { get; }
 
     /// <summary>The kind of curve: line, circle, B-spline and so on.</summary>
-    public GeomType Type { get; }
+    public GeometryKind Kind { get; }
 
     /// <summary>The number of points.</summary>
-    public int PointCount => Points.Length / 3;
+    public int PointCount => Positions.Length / 3;
 }
 
 /// <summary>
 /// A node of a shape's assembly tree, triangulated: a part with its mesh, or an assembly with its children. Locations
 /// are relative to the parent. Instances of one geometry at different locations share the same
-/// <see cref="ShapeMesh"/> object, made once.
+/// <see cref="ViewerMesh"/> object, made once.
 /// </summary>
 public sealed class MeshNode
 {
-    internal MeshNode(string label, Color? color, Location location, ShapeMesh? mesh, IReadOnlyList<MeshNode> children)
+    internal MeshNode(string label, Color? color, Location location, ViewerMesh? mesh, IReadOnlyList<MeshNode> children)
         => (Label, Color, Location, Mesh, Children) = (label, color, location, mesh, children);
 
     /// <summary>The shape's label.</summary>
@@ -174,7 +176,7 @@ public sealed class MeshNode
     public Location Location { get; }
 
     /// <summary>The mesh of a part, in its own coordinates (before <see cref="Location"/>); null for an assembly.</summary>
-    public ShapeMesh? Mesh { get; }
+    public ViewerMesh? Mesh { get; }
 
     /// <summary>An assembly's children; empty for a part.</summary>
     public IReadOnlyList<MeshNode> Children { get; }
@@ -183,13 +185,13 @@ public sealed class MeshNode
     /// The tree of a shape: an assembly (a compound with <see cref="Assembly.Children"/>) gives a node per
     /// child, any other shape a part.
     /// </summary>
-    internal static MeshNode Of(IShape shape, MeshTolerances tolerances)
+    internal static MeshNode Of(IShape shape, MeshOptions tolerances)
     {
-        var cache = new List<(Shape Key, ShapeMesh Mesh)>();
+        var cache = new List<(Shape Key, ViewerMesh Mesh)>();
         return Build(shape, tolerances, cache);
     }
 
-    private static MeshNode Build(IShape shape, MeshTolerances tolerances, List<(Shape Key, ShapeMesh Mesh)> cache)
+    private static MeshNode Build(IShape shape, MeshOptions tolerances, List<(Shape Key, ViewerMesh Mesh)> cache)
     {
         var location = shape.IsEmpty ? new Location() : shape.Location;
         var model = shape as ModelShape;
@@ -200,15 +202,15 @@ public sealed class MeshNode
     }
 
     /// <summary>The mesh of a part in its own coordinates, shared with any earlier part of the same geometry.</summary>
-    private static ShapeMesh Instance(Shape shape, MeshTolerances tolerances, List<(Shape Key, ShapeMesh Mesh)> cache)
+    private static ViewerMesh Instance(Shape shape, MeshOptions tolerances, List<(Shape Key, ViewerMesh Mesh)> cache)
     {
         if (shape.IsEmpty)
-            return ShapeMesh.Empty;
+            return ViewerMesh.Empty;
         foreach (var (key, mesh) in cache)
-            if (key.IsPartner(shape) && key.Orientation == shape.Orientation)
+            if (key.SharesGeometryWith(shape) && key.Orientation == shape.Orientation)
                 return mesh;
         var unplaced = shape.Located(new Placement());
-        var made = ShapeMesh.Of(unplaced, tolerances);
+        var made = ViewerMesh.Of(unplaced, tolerances);
         cache.Add((shape, made));
         return made;
     }
@@ -219,23 +221,23 @@ public static partial class ShapeExtensions
     extension<TSelf>(TSelf self) where TSelf : IShape
     {
         /// <summary>
-        /// The shape's triangulation for display and picking (see <see cref="ShapeMesh"/>), with a linear deflection of
-        /// <paramref name="linearDeflection"/> (relative to each edge's size if <paramref name="relative"/>) and an angular
+        /// The shape's triangulation for display and picking (see <see cref="ViewerMesh"/>), with a linear deflection of
+        /// <paramref name="linearDeflection"/> (relative to each edge's size if <paramref name="isRelative"/>) and an angular
         /// one of <paramref name="angularDeflection"/> radians. An empty shape gives an empty mesh. The shape isn't
         /// changed, and the same shape and tolerances always give the same mesh.
         /// </summary>
-        public ShapeMesh Triangulate(double linearDeflection, double angularDeflection = 0.2, bool relative = false) =>
-            ShapeMesh.Of(self.AsShape(), new MeshTolerances(linearDeflection, angularDeflection, relative));
+        public ViewerMesh Triangulate(double linearDeflection, double angularDeflection = 0.2, bool isRelative = false) =>
+            ViewerMesh.Of(self.AsShape(), new MeshOptions(linearDeflection, angularDeflection, isRelative));
 
-        /// <summary>The shape's triangulation with the given tolerances, by default <see cref="MeshTolerances.For"/> it.</summary>
-        public ShapeMesh Triangulate(MeshTolerances? tolerances = null) => ShapeMesh.Of(self.AsShape(), tolerances ?? MeshTolerances.For(self.AsShape()));
+        /// <summary>The shape's triangulation with the given tolerances, by default <see cref="MeshOptions.For"/> it.</summary>
+        public ViewerMesh Triangulate(MeshOptions? tolerances = null) => ViewerMesh.Of(self.AsShape(), tolerances ?? MeshOptions.For(self.AsShape()));
 
         /// <summary>
         /// The shape's assembly tree, triangulated (see <see cref="MeshNode"/>): labels, colours and locations, with each
         /// geometry meshed once however many instances there are. By default the tolerances are
-        /// <see cref="MeshTolerances.For"/> the whole shape, so every part is meshed to the same quality.
+        /// <see cref="MeshOptions.For"/> the whole shape, so every part is meshed to the same quality.
         /// </summary>
-        public MeshNode TriangulateTree(MeshTolerances? tolerances = null) => MeshNode.Of(self, tolerances ?? MeshTolerances.For(self.AsShape()));
+        public MeshNode TriangulateTree(MeshOptions? tolerances = null) => MeshNode.Of(self, tolerances ?? MeshOptions.For(self.AsShape()));
     }
 
 }

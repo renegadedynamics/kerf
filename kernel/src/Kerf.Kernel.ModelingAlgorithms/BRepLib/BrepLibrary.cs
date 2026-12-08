@@ -290,7 +290,7 @@ internal static partial class BrepLibrary
         if (p is not null)
         {
             // compute the 3d curve
-            Frame3D axes = p.Position.Frame;
+            Frame3D axes = p.CoordinateSystem.Frame;
             Curve3D? c3d = global::Kerf.Engine.Geometry.Library.GeomLib.To3d(axes, pc!);
             if (c3d is null)
             {
@@ -402,7 +402,7 @@ internal static partial class BrepLibrary
     {
         bool boolean_value, ok = true;
         var a_counter = new HashSet<Shape>(ShapeHasher.Instance);
-        var ex = new Explorer(s, ShapeType.Edge);
+        var ex = new Explorer(s, ShapeKind.Edge);
 
         while (ex.More())
         {
@@ -464,7 +464,7 @@ internal static partial class BrepLibrary
         {
             if (!local_location.IsIdentity)
             {
-                c = (Curve3D)c.Transformed(local_location.Transformation);
+                c = (Curve3D)c.Transformed(local_location.Transform);
             }
             geom_reference_curve.Load(c);
             geom_reference_curve_flag = 1;
@@ -496,7 +496,7 @@ internal static partial class BrepLibrary
                     //
                     if (!local_location.IsIdentity)
                     {
-                        surface_ptr = (Surface)geometric_representation_ptr.Surface()!.Transformed(local_location.Transformation);
+                        surface_ptr = (Surface)geometric_representation_ptr.Surface()!.Transformed(local_location.Transform);
                     }
                     else
                     {
@@ -564,7 +564,7 @@ internal static partial class BrepLibrary
                 {
                     if (!local_location.IsIdentity)
                     {
-                        surface_ptr = (Surface)geometric_representation_ptr.Surface()!.Transformed(local_location.Transformation);
+                        surface_ptr = (Surface)geometric_representation_ptr.Surface()!.Transformed(local_location.Transform);
                     }
                     else
                     {
@@ -624,7 +624,7 @@ internal static partial class BrepLibrary
                                              double minToleranceRequested,
                                              double maxToleranceToCheck)
     {
-        var ex = new Explorer(s, ShapeType.Edge);
+        var ex = new Explorer(s, ShapeKind.Edge);
         var a_counter = new HashSet<Shape>(ShapeHasher.Instance);
 
         bool return_status = false, local_flag;
@@ -651,7 +651,7 @@ internal static partial class BrepLibrary
     private static void GetEdgeTol(in Edge edge, in Face face, ref double edTol)
     {
         Surface? s = Tool.Surface(face, out Placement L);
-        Placement l = L.Predivided(edge.Placement);
+        Placement l = L.LeftDivided(edge.Placement);
 
         BrepTEdge te = (BrepTEdge)edge.TShape()!;
         var itcr = new NCollection_List<CurveRepresentation>.Iterator(te.Curves());
@@ -684,11 +684,11 @@ internal static partial class BrepLibrary
         Placement lc;
         double first, last;
         hc.Load(Tool.Curve(edge, out lc, out first, out last)!);
-        lc = L.Predivided(lc);
+        lc = L.LeftDivided(lc);
 
         if (!lc.IsIdentity)
         {
-            gp = (PlaneSurface)gp!.Transformed(lc.Transformation);
+            gp = (PlaneSurface)gp!.Transformed(lc.Transform);
         }
         SurfaceAdaptor gas = hs;
         gas.Load(gp!);
@@ -709,7 +709,7 @@ internal static partial class BrepLibrary
             Point3D pcons = global::Kerf.Engine.Geometry.ElSLib.Value(p2d.X, p2d.Y, pln);
             double eps = Max(pc3d.XYZ().SquareModulus(), pcons.XYZ().SquareModulus());
             eps = Epsilon(eps);
-            double temp = pc3d.SquareDistanceTo(pcons);
+            double temp = pc3d.DistanceSquaredTo(pcons);
             if (temp <= eps)
             {
                 temp = 0.0;
@@ -731,13 +731,13 @@ internal static partial class BrepLibrary
                                   double newTol,
                                   Dictionary<Shape, double> shToTol)
     {
-        ShapeType st = sh.Type;
+        ShapeKind st = sh.Type;
         double shTol;
-        if (st == ShapeType.Vertex)
+        if (st == ShapeKind.Vertex)
         {
             shTol = Tool.Tolerance(ShapeCasts.Vertex(sh));
         }
-        else if (st == ShapeType.Edge)
+        else if (st == ShapeKind.Edge)
         {
             shTol = Tool.Tolerance(ShapeCasts.Edge(sh));
         }
@@ -803,17 +803,17 @@ internal static partial class BrepLibrary
             //
             switch (sh.Type)
             {
-                case ShapeType.Face:
+                case ShapeKind.Face:
                     {
                         b.UpdateFace(ShapeCasts.Face(nsh), tol);
                         break;
                     }
-                case ShapeType.Edge:
+                case ShapeKind.Edge:
                     {
                         b.UpdateEdge(ShapeCasts.Edge(nsh), tol);
                         break;
                     }
-                case ShapeType.Vertex:
+                case ShapeKind.Vertex:
                     {
                         BrepTVertex tv = (BrepTVertex)nsh.TShape()!;
                         if (vForceUpdate)
@@ -846,7 +846,7 @@ internal static partial class BrepLibrary
                                               bool isForced,
                                               bool isMutableInput)
     {
-        var ex = new Explorer(sh, ShapeType.Edge);
+        var ex = new Explorer(sh, ShapeKind.Edge);
         var done = new HashSet<Shape>(ShapeHasher.Instance);
         var b = new BrepBuilder();
         var shToTol = new Dictionary<Shape, double>(ShapeHasher.Instance);
@@ -876,7 +876,7 @@ internal static partial class BrepLibrary
                 }
                 double newTol = -1;
                 Edge resEdge = SameParameter(aNE, tol, ref newTol, useOldEdge);
-                if (!useOldEdge && !resEdge.IsNull)
+                if (!useOldEdge && !resEdge.IsDefault)
                 {
                     // NE have been empty-copied
                     reshaper.Replace(aNE, resEdge);
@@ -884,11 +884,11 @@ internal static partial class BrepLibrary
                 if (newTol > 0)
                 {
                     Exploration.Vertices(ce, out Vertex v1, out Vertex v2);
-                    if (!v1.IsNull)
+                    if (!v1.IsDefault)
                     {
                         UpdTolMap(v1, newTol, shToTol);
                     }
-                    if (!v2.IsNull)
+                    if (!v2.IsDefault)
                     {
                         UpdTolMap(v2, newTol, shToTol);
                     }
@@ -899,7 +899,7 @@ internal static partial class BrepLibrary
 
         done.Clear();
         var bs = new FaceSurfaceAdaptor();
-        for (ex.Init(sh, ShapeType.Face); ex.More(); ex.Next())
+        for (ex.Init(sh, ShapeKind.Face); ex.More(); ex.Next())
         {
             Face curface = ShapeCasts.Face(ex.Current());
             if (!done.Add(curface))
@@ -912,7 +912,7 @@ internal static partial class BrepLibrary
                 continue;
             }
             var ex2 = new Explorer();
-            for (ex2.Init(curface, ShapeType.Edge); ex2.More(); ex2.Next())
+            for (ex2.Init(curface, ShapeKind.Edge); ex2.More(); ex2.Next())
             {
                 Edge e = ShapeCasts.Edge(ex2.Current());
                 if (Tool.Degenerated(e))
@@ -1066,7 +1066,7 @@ internal static partial class BrepLibrary
                 d2 = Kerf.Engine.Foundation.Precision.Infinite();
                 break;
             }
-            double temp = pc3d.SquareDistanceTo(pcons);
+            double temp = pc3d.DistanceSquaredTo(pcons);
 
             dist[i + 1] = temp;
 
@@ -1165,11 +1165,11 @@ internal static partial class BrepLibrary
     private static void UpdateVTol(in Vertex v1, in Vertex v2, double tol)
     {
         var b = new BrepBuilder();
-        if (!v1.IsNull && !IsUnchangedFrozen(v1, tol))
+        if (!v1.IsDefault && !IsUnchangedFrozen(v1, tol))
         {
             b.UpdateVertex(v1, tol);
         }
-        if (!v2.IsNull && !IsUnchangedFrozen(v2, tol))
+        if (!v2.IsDefault && !IsUnchangedFrozen(v2, tol))
         {
             b.UpdateVertex(v2, tol);
         }
@@ -1294,7 +1294,7 @@ internal static partial class BrepLibrary
         }
         if (!L3d.IsIdentity)
         {
-            c3d = (Curve3D)c3d.Transformed(L3d.Transformation);
+            c3d = (Curve3D)c3d.Transformed(L3d.Transform);
         }
         gac.Load(c3d, f3d, l3d);
 
@@ -1327,7 +1327,7 @@ internal static partial class BrepLibrary
                 s = gCurve.Surface();
                 if (!pcLoc.IsIdentity)
                 {
-                    s = (Surface)s!.Transformed(pcLoc.Transformation);
+                    s = (Surface)s!.Transformed(pcLoc.Transform);
                 }
 
                 gas.Load(s!);
@@ -1412,13 +1412,13 @@ internal static partial class BrepLibrary
                                 double tol2dbail = Min(uResbail, vResbail);
                                 bs2d.D0(bs2d.FirstParameter, out originPoint);
 
-                                int nbp = bs2d.PoleCount;
+                                int nbp = bs2d.ControlPointCount;
                                 Point2D p = bs2d.Pole(1), p1;
                                 double d = Kerf.Engine.Foundation.Precision.Infinite();
                                 for (int ip = 2; ip <= nbp; ip++)
                                 {
                                     p1 = bs2d.Pole(ip);
-                                    d = Min(d, p.SquareDistanceTo(p1));
+                                    d = Min(d, p.DistanceSquaredTo(p1));
                                     p = p1;
                                 }
                                 d = Math.Sqrt(d) * 0.1;
@@ -1715,7 +1715,7 @@ internal static partial class BrepLibrary
             var ex = new Explorer();
             var b = new Box();
             double xmin, ymin, zmin, xmax, ymax, zmax, dMax;
-            for (ex.Init(oldShape, ShapeType.Face); ex.More(); ex.Next())
+            for (ex.Init(oldShape, ShapeKind.Face); ex.More(); ex.Next())
             {
                 Face curf = ShapeCasts.Face(ex.Current());
                 s = Tool.Surface(curf, out _);
@@ -1785,7 +1785,7 @@ internal static partial class BrepLibrary
 
         // Process edges
         var parents = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(oldShape, ShapeType.Edge, ShapeType.Face, parents);
+        Exploration.MapShapesAndAncestors(oldShape, ShapeKind.Edge, ShapeKind.Face, parents);
         var lConx = new NCollection_List<Shape>.Iterator();
         int iCur;
         for (iCur = 1; iCur <= parents.Count; iCur++)
@@ -1818,7 +1818,7 @@ internal static partial class BrepLibrary
         const double bigTol = 1.0e10;
         parents.Clear();
 
-        Exploration.MapShapesAndUniqueAncestors(oldShape, ShapeType.Vertex, ShapeType.Edge, parents);
+        Exploration.MapShapesAndUniqueAncestors(oldShape, ShapeKind.Vertex, ShapeKind.Edge, parents);
         // OCCT's map of handles: the vertex TShapes by reference.
         var initialized = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
         int nbV = parents.Count;
@@ -1857,8 +1857,8 @@ internal static partial class BrepLibrary
                         if (c is not null)
                         { // edge non degenerated
                             p3d = c.Value(par);
-                            p3d = p3d.Transformed(l.Transformation);
-                            double dist = p3d.SquareDistanceTo(pv);
+                            p3d = p3d.Transformed(l.Transform);
+                            double dist = p3d.DistanceSquaredTo(pv);
                             if (dist > maxDist)
                             {
                                 maxDist = dist;
@@ -1876,8 +1876,8 @@ internal static partial class BrepLibrary
                         }
                         Point2D p2d = pc.Value(par);
                         p3d = su.Value(p2d.X, p2d.Y);
-                        p3d = p3d.Transformed(l.Transformation);
-                        double dist = p3d.SquareDistanceTo(pv);
+                        p3d = p3d.Transformed(l.Transform);
+                        double dist = p3d.DistanceSquaredTo(pv);
                         if (dist > maxDist)
                         {
                             maxDist = dist;
@@ -1886,8 +1886,8 @@ internal static partial class BrepLibrary
                         {
                             p2d = pc2.Value(par);
                             p3d = su.Value(p2d.X, p2d.Y);
-                            p3d = p3d.Transformed(l.Transformation);
-                            dist = p3d.SquareDistanceTo(pv);
+                            p3d = p3d.Transformed(l.Transform);
+                            dist = p3d.DistanceSquaredTo(pv);
                             if (dist > maxDist)
                             {
                                 maxDist = dist;
@@ -1957,7 +1957,7 @@ internal static partial class BrepLibrary
     internal static void UpdateInnerTolerances(in Shape aShape)
     {
         var eFmap = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aShape, ShapeType.Edge, ShapeType.Face, eFmap);
+        Exploration.MapShapesAndAncestors(aShape, ShapeKind.Edge, ShapeKind.Face, eFmap);
         var bb = new BrepBuilder();
         for (int i = 0; i < eFmap.Count; i++)
         {
@@ -1974,11 +1974,11 @@ internal static partial class BrepLibrary
             Point3D pnt1 = new(), pnt2 = new();
             var hCurve = new EdgeCurveAdaptor();
             hCurve.Initialize(edge);
-            if (!v1.IsNull)
+            if (!v1.IsDefault)
             {
                 pnt1 = Tool.Pnt(v1);
             }
-            if (!v2.IsNull)
+            if (!v2.IsDefault)
             {
                 pnt2 = Tool.Pnt(v2);
             }
@@ -2019,13 +2019,13 @@ internal static partial class BrepLibrary
                         }
 
                         // Update tolerances of vertices
-                        if (k == 0 && !v1.IsNull)
+                        if (k == 0 && !v1.IsDefault)
                         {
                             double aDist1 = pnt1.DistanceTo(point);
                             aDist1 += 2.0 * Epsilon(aDist1);
                             bb.UpdateVertex(v1, aDist1);
                         }
-                        if (k == nbSamples && !v2.IsNull)
+                        if (k == nbSamples && !v2.IsDefault)
                         {
                             double aDist2 = pnt2.DistanceTo(point);
                             aDist2 += 2.0 * Epsilon(aDist2);
@@ -2036,14 +2036,14 @@ internal static partial class BrepLibrary
                 bb.UpdateEdge(edge, maxDist);
             }
             tolEdge = Tool.Tolerance(edge);
-            if (!v1.IsNull)
+            if (!v1.IsDefault)
             {
                 Point3D end1 = hCurve.Value(fpar);
                 double dist1 = pnt1.DistanceTo(end1);
                 dist1 += 2.0 * Epsilon(dist1);
                 bb.UpdateVertex(v1, Max(dist1, tolEdge));
             }
-            if (!v2.IsNull)
+            if (!v2.IsDefault)
             {
                 Point3D end2 = hCurve.Value(lpar);
                 double dist2 = pnt2.DistanceTo(end2);
@@ -2122,7 +2122,7 @@ internal static partial class BrepLibrary
                 ortho = ortho.Reversed();
             }
 
-            deriv = Vector3D.LinearForm(ortho.X, _surfaceProps.D1U(), ortho.Y, _surfaceProps.D1V());
+            deriv = Vector3D.LinearCombination(ortho.X, _surfaceProps.D1U(), ortho.Y, _surfaceProps.D1V());
             return deriv.Transformed(_surfaceTrsf);
         }
 
@@ -2164,7 +2164,7 @@ internal static partial class BrepLibrary
                                                   in Face face2,
                                                   double angleTol)
     {
-        bool isSeam = face1.IsEqual(face2);
+        bool isSeam = face1.IsSameAndOriented(face2);
 
         Edge edgeInFace1 = new(), edgeInFace2 = new();
         Curve2D? curve1, curve2;
@@ -2177,7 +2177,7 @@ internal static partial class BrepLibrary
             // Find the edge in the face 1: this edge will have correct orientation
             Face aFace1 = face1;
             aFace1.Orient(Forward);
-            var explo = new Explorer(aFace1, ShapeType.Edge);
+            var explo = new Explorer(aFace1, ShapeKind.Edge);
             for (; explo.More(); explo.Next())
             {
                 Edge anEdge = ShapeCasts.Edge(explo.Current());
@@ -2187,7 +2187,7 @@ internal static partial class BrepLibrary
                     break;
                 }
             }
-            if (edgeInFace1.IsNull)
+            if (edgeInFace1.IsDefault)
             {
                 return C0;
             }
@@ -2218,9 +2218,9 @@ internal static partial class BrepLibrary
         }
 
         Surface surface1 = Tool.Surface(face1, out Placement loc1)!;
-        Transform3D surf1Trsf = loc1.Transformation;
+        Transform3D surf1Trsf = loc1.Transform;
         Surface surface2 = Tool.Surface(face2, out Placement loc2)!;
-        Transform3D surf2Trsf = loc2.Transformation;
+        Transform3D surf2Trsf = loc2.Transform;
 
         if (surface1 is TrimmedSurface ts1)
         {
@@ -2278,10 +2278,10 @@ internal static partial class BrepLibrary
             sp2.Calculate(u);
 
             der1 = sp1.Derivative();
-            sqLen1 = der1.SquareMagnitude;
+            sqLen1 = der1.MagnitudeSquared;
             der2 = sp2.Derivative();
-            sqLen2 = der2.SquareMagnitude;
-            bool isSmoothSuspect = (der1.CrossSquareMagnitude(der2) <= angleTol2 * sqLen1 * sqLen2);
+            sqLen2 = der2.MagnitudeSquared;
+            bool isSmoothSuspect = (der1.CrossMagnitudeSquared(der2) <= angleTol2 * sqLen1 * sqLen2);
             if (isSmoothSuspect)
             {
                 Direction3D normal1 = sp1.Normal();
@@ -2316,9 +2316,9 @@ internal static partial class BrepLibrary
                     POnCurv poc = ext.Point();
                     sp2.Calculate(poc.Parameter());
                     der2 = sp2.Derivative();
-                    sqLen2 = der2.SquareMagnitude;
+                    sqLen2 = der2.MagnitudeSquared;
                 }
-                isSmoothSuspect = (der1.CrossSquareMagnitude(der2) <= angleTol2 * sqLen1 * sqLen2);
+                isSmoothSuspect = (der1.CrossMagnitudeSquared(der2) <= angleTol2 * sqLen1 * sqLen2);
             }
             if (isSmoothSuspect)
             {
@@ -2401,7 +2401,7 @@ internal static partial class BrepLibrary
             return; // do not need to process shape twice
         }
 
-        if (aShape.Type == ShapeType.Compound || aShape.Type == ShapeType.CompSolid)
+        if (aShape.Type == ShapeKind.Compound || aShape.Type == ShapeKind.CompositeSolid)
         {
             for (var it = new Iterator(aShape); it.More(); it.Next())
             {
@@ -2413,7 +2413,7 @@ internal static partial class BrepLibrary
         try
         {
             var m = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-            Exploration.MapShapesAndAncestors(aShape, ShapeType.Edge, ShapeType.Face, m);
+            Exploration.MapShapesAndAncestors(aShape, ShapeKind.Edge, ShapeKind.Face, m);
             var It = new NCollection_List<Shape>.Iterator();
             var ex = new Explorer();
             Face f1 = new(), f2 = new();
@@ -2435,7 +2435,7 @@ internal static partial class BrepLibrary
                 f1.Nullify();
                 for (It.Initialize(m.ValueAt(i)); It.More() && !found; It.Next())
                 {
-                    if (f1.IsNull)
+                    if (f1.IsDefault)
                     {
                         f1 = ShapeCasts.Face(It.Value());
                     }
@@ -2449,11 +2449,11 @@ internal static partial class BrepLibrary
                         }
                     }
                 }
-                if (!found && !f1.IsNull)
+                if (!found && !f1.IsDefault)
                 { // is it a sewing edge?
                     Orientation orE = e.Orientation;
                     Edge curE;
-                    for (ex.Init(f1, ShapeType.Edge); ex.More() && !found; ex.Next())
+                    for (ex.Init(f1, ShapeKind.Edge); ex.More() && !found; ex.Next())
                     {
                         curE = ShapeCasts.Edge(ex.Current());
                         if (e.IsSame(curE) && orE != curE.Orientation)
@@ -2570,7 +2570,7 @@ internal static partial class BrepLibrary
             }
             var b = new BrepBuilder();
             var done = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
-            for (var expFace = new Explorer(shape, ShapeType.Face); expFace.More(); expFace.Next())
+            for (var expFace = new Explorer(shape, ShapeKind.Face); expFace.More(); expFace.Next())
             {
                 Face face = ShapeCasts.Face(expFace.Current());
                 if (!done.Add(face.TShape()!))
@@ -2584,7 +2584,7 @@ internal static partial class BrepLibrary
                     continue;
                 }
                 b.UpdateFace(face, aNew, false);
-                for (var expEdge = new Explorer(face, ShapeType.Edge); expEdge.More(); expEdge.Next())
+                for (var expEdge = new Explorer(face, ShapeKind.Edge); expEdge.More(); expEdge.Next())
                 {
                     var te = (BrepTEdge)expEdge.Current().TShape()!;
                     if (!done.Add(te))
@@ -2621,7 +2621,7 @@ internal static partial class BrepLibrary
         var writable = new WritableTriangulations(); // Kerf: frozen
 
         // compute normals if they are absent
-        var expFace = new Explorer(shape, ShapeType.Face);
+        var expFace = new Explorer(shape, ShapeKind.Face);
         for (; expFace.More(); expFace.Next())
         {
             Face face = ShapeCasts.Face(expFace.Current());
@@ -2677,7 +2677,7 @@ internal static partial class BrepLibrary
 
         // loop by edges
         var mapEF = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(shape, ShapeType.Edge, ShapeType.Face, mapEF);
+        Exploration.MapShapesAndAncestors(shape, ShapeKind.Edge, ShapeKind.Face, mapEF);
         for (int ind = 0; ind < mapEF.Count; ind++)
         {
             Edge edg = ShapeCasts.Edge(mapEF.KeyAt(ind));
@@ -2791,7 +2791,7 @@ internal static partial class BrepLibrary
     internal static void UpdateDeflection(in Shape shape)
     {
         var writable = new WritableTriangulations(); // Kerf: frozen
-        var expFace = new Explorer(shape, ShapeType.Face);
+        var expFace = new Explorer(shape, ShapeKind.Face);
         for (; expFace.More(); expFace.Next())
         {
             Face face = ShapeCasts.Face(expFace.Current());
@@ -2816,7 +2816,7 @@ internal static partial class BrepLibrary
             // build upon them due to huge distortions introduced by passage
             // from UV space to 3D.
             var degNodes = new HashSet<int>();
-            var expEdge = new Explorer(face, ShapeType.Edge);
+            var expEdge = new Explorer(face, ShapeKind.Edge);
             for (; expEdge.More(); expEdge.Next())
             {
                 Edge edge = ShapeCasts.Edge(expEdge.Current());
@@ -2855,7 +2855,7 @@ internal static partial class BrepLibrary
         var tool = new EvalDeflection(face);
         var links = new HashSet<Link>(2 * pt.TriangleCount); // Each inner link is met twice, so about 1.5 for a triangle
         double sqDeflection = 0.0;
-        Transform3D trsf = loc.Transformation;
+        Transform3D trsf = loc.Transform;
         var p3d = new Point3D[3];
         var p2d = new Point2D[3];
         for (int triIt = 1; triIt <= pt.TriangleCount; ++triIt)
@@ -2913,7 +2913,7 @@ internal static partial class BrepLibrary
     {
         lf.Clear();
         NCollection_List<Shape> lTri = new(), lPlan = new(), lCyl = new(), lCon = new(), lSphere = new(), lTor = new(), lOther = new();
-        var exp = new Explorer(sh, ShapeType.Face);
+        var exp = new Explorer(sh, ShapeKind.Face);
         Surface? s;
 
         for (; exp.More(); exp.Next())
@@ -2979,7 +2979,7 @@ internal static partial class BrepLibrary
     {
         lf.Clear();
         NCollection_List<Shape> lTri = new(), lPlan = new(), lCyl = new(), lCon = new(), lSphere = new(), lTor = new(), lOther = new();
-        var exp = new Explorer(sh, ShapeType.Face);
+        var exp = new Explorer(sh, ShapeKind.Face);
 
         for (; exp.More(); exp.Next())
         {
@@ -3143,7 +3143,7 @@ internal static partial class BrepLibrary
                 Vertex vi = ShapeCasts.Vertex(it.Value());
                 Point3D pi = Tool.Pnt(vi);
                 ti = Tool.Tolerance(vi);
-                di = p.SquareDistanceTo(pi);
+                di = p.DistanceSquaredTo(pi);
                 di = Math.Sqrt(di);
                 di = di + ti;
                 if (di > dmax)

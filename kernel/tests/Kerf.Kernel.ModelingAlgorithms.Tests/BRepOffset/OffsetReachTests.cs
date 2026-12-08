@@ -30,16 +30,16 @@ public class OffsetReachTests
     {
         // Edges and vertices at 0.1, the faces at their own 1e-7: 120 times 0.1 is 12, more than the 9 asked, so nothing was
         // tried. The points tried are inside the faces, so the faces' tolerances say how near a segment may start
-        Shape loose = new ShapeToleranceFixer().WithTolerance(Plate(), 0.1, ShapeType.Wire);
+        Shape loose = new ShapeToleranceFixer().WithTolerance(Plate(), 0.1, ShapeKind.Wire);
         Assert.Equal(0.1, loose.AllEdges().Max(e => Kerf.Engine.Topology.Brep.Tool.Tolerance(e)), 12);
         Diagnostic? wrong = OffsetVolumes.CheckFaces(loose, -9, JoinKind.Arc, Bare(), [], "The offset");
         Assert.NotNull(wrong);
         Assert.True(wrong.IsError);
-        Assert.Equal(OffsetOperations.FaceLeftOut, wrong.Code);
-        Assert.Equal(ShapeType.Face, wrong.Shapes.Single().Type);
+        Assert.Equal(OffsetDiagnostics.FaceLeftOut, wrong.Code);
+        Assert.Equal(ShapeKind.Face, wrong.Shapes.Single().Type);
         // A right result still passes: each edge is tried from ten times its own tolerance behind it, or not at all where that
         // leaves no segment
-        Shape right = Plate().ThickSolid([], -7.5, new OffsetOptions { Intersection = true, RemoveInternalEdges = true }).Value.Shape;
+        Shape right = Plate().ThickSolid([], -7.5, new OffsetOptions { IntersectAllFaces = true, RemoveInternalEdges = true }).Value.Shape;
         Assert.Null(OffsetVolumes.CheckFaces(loose, -7.5, JoinKind.Arc, right, [], "The offset"));
     }
 
@@ -51,7 +51,7 @@ public class OffsetReachTests
         Diagnostic? unverified = OffsetVolumes.CheckFaces(loose, -9, JoinKind.Arc, Bare(), [], "The offset");
         Assert.NotNull(unverified);
         Assert.False(unverified.IsError);
-        Assert.Equal(OffsetOperations.Unverified, unverified.Code);
+        Assert.Equal(OffsetDiagnostics.Unverified, unverified.Code);
         Assert.Equal("The offset wasn't checked for a face whose offset was left out: the distance of 9 is too small beside the faces' "
                      + "tolerance of 0.1.", unverified.Message);
     }

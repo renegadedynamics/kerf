@@ -57,7 +57,7 @@ public class GapClosuresTests
     private static int Gaps(Shape shape)
     {
         int gaps = 0;
-        for (var faces = new Explorer(shape, ShapeType.Face); faces.More(); faces.Next())
+        for (var faces = new Explorer(shape, ShapeKind.Face); faces.More(); faces.Next())
         {
             gaps += GapClosures.Of(ShapeCasts.Face(faces.Current()))?.Count ?? 0;
         }
@@ -79,7 +79,7 @@ public class GapClosuresTests
         foreach ((Shape made, double expected) in new[]
                  {
                      (cylinder.Cut(tool).Value.Shape, one - common),
-                     (cylinder.Common(tool).Value.Shape, common),
+                     (cylinder.Intersect(tool).Value.Shape, common),
                      (cylinder.Fuse(tool).Value.Shape, 3 * one - common),
                  })
         {
@@ -88,7 +88,7 @@ public class GapClosuresTests
             var asOcct = new Properties();
             MassPropertiesBuilder.VolumeProperties(made, asOcct, 1e-9, massOnly: true);
             Assert.Equal(expected, asOcct.Mass(), 1e-9 * expected);
-            for (var vertices = new Explorer(made, ShapeType.Vertex); vertices.More(); vertices.Next())
+            for (var vertices = new Explorer(made, ShapeKind.Vertex); vertices.More(); vertices.Next())
             {
                 Assert.True(Tool.Tolerance(ShapeCasts.Vertex(vertices.Current())) < 0.1 * Math.Sqrt(2 * Radius * -offset));
             }
@@ -116,7 +116,7 @@ public class GapClosuresTests
     {
         foreach (Shape shape in new[] { TestShapes.Box(3, 5, 7), Solid.Cylinder(2, 5).Value.Shape, Solid.Sphere(3).Value.Shape })
         {
-            for (var faces = new Explorer(shape, ShapeType.Face); faces.More(); faces.Next())
+            for (var faces = new Explorer(shape, ShapeKind.Face); faces.More(); faces.Next())
             {
                 Assert.Null(GapClosures.Of(ShapeCasts.Face(faces.Current())));
             }
@@ -129,14 +129,14 @@ public class GapClosuresTests
         Shape cut = Cut();
         int arcs = 0;
         double widest = 0;
-        for (var vertices = new Explorer(cut, ShapeType.Vertex); vertices.More(); vertices.Next())
+        for (var vertices = new Explorer(cut, ShapeKind.Vertex); vertices.More(); vertices.Next())
         {
             widest = Math.Max(widest, Tool.Tolerance(ShapeCasts.Vertex(vertices.Current())));
         }
 
         // sqrt(2 R d), where the end circle crosses the tool
         Assert.Equal(Math.Sqrt(2 * Radius * -Offset), widest, 1e-4);
-        for (var faces = new Explorer(cut, ShapeType.Face); faces.More(); faces.Next())
+        for (var faces = new Explorer(cut, ShapeKind.Face); faces.More(); faces.Next())
         {
             Face face = ShapeCasts.Face(faces.Current());
             Surface surface = Tool.Surface(face, out Placement placement)!;
@@ -185,7 +185,7 @@ public class GapClosuresTests
         Assert.Equal(MassPropertiesBuilder.VolumeAbout(cut, low, 1e-9), MassPropertiesBuilder.VolumeAbout(cut, high, 1e-9), 1e-8 * Expected);
 
         var open = new List<Shape>();
-        for (var faces = new Explorer(TestShapes.Box(3, 5, 7), ShapeType.Face); faces.More(); faces.Next())
+        for (var faces = new Explorer(TestShapes.Box(3, 5, 7), ShapeKind.Face); faces.More(); faces.Next())
         {
             open.Add(faces.Current());
         }

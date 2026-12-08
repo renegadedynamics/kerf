@@ -151,13 +151,13 @@ internal sealed class EllipsoidSurface : ElementarySurface
     public override bool IsVPeriodic => false;
 
     /// <summary>Not supported (not a standard curve type): throws <see cref="MethodNotImplementedException"/>.</summary>
-    public override Curve3D UIso(double u)
+    public override Curve3D UIsoCurve(double u)
     {
         throw new MethodNotImplementedException("GeomEval_EllipsoidSurface::UIso");
     }
 
     /// <summary>Not supported (an ellipse only when A == B): throws <see cref="MethodNotImplementedException"/>.</summary>
-    public override Curve3D VIso(double v)
+    public override Curve3D VIsoCurve(double v)
     {
         throw new MethodNotImplementedException("GeomEval_EllipsoidSurface::VIso");
     }
@@ -169,10 +169,10 @@ internal sealed class EllipsoidSurface : ElementarySurface
         double cosV = Math.Cos(v);
         double sinV = Math.Sin(v);
 
-        Xyz o = _pos.Location.XYZ();
+        Xyz o = _pos.Origin.XYZ();
         Xyz xd = _pos.XDirection.XYZ();
         Xyz yd = _pos.YDirection.XYZ();
-        Xyz zd = _pos.Direction.XYZ();
+        Xyz zd = _pos.ZDirection.XYZ();
 
         return new Point3D(o + _a * cosV * cosU * xd + _b * cosV * sinU * yd + _c * sinV * zd);
     }
@@ -184,10 +184,10 @@ internal sealed class EllipsoidSurface : ElementarySurface
         double cosV = Math.Cos(v);
         double sinV = Math.Sin(v);
 
-        Xyz o = _pos.Location.XYZ();
+        Xyz o = _pos.Origin.XYZ();
         Xyz xd = _pos.XDirection.XYZ();
         Xyz yd = _pos.YDirection.XYZ();
-        Xyz zd = _pos.Direction.XYZ();
+        Xyz zd = _pos.ZDirection.XYZ();
 
         ResD1 result;
         result.Point =
@@ -210,10 +210,10 @@ internal sealed class EllipsoidSurface : ElementarySurface
         double cosV = Math.Cos(v);
         double sinV = Math.Sin(v);
 
-        Xyz o = _pos.Location.XYZ();
+        Xyz o = _pos.Origin.XYZ();
         Xyz xd = _pos.XDirection.XYZ();
         Xyz yd = _pos.YDirection.XYZ();
-        Xyz zd = _pos.Direction.XYZ();
+        Xyz zd = _pos.ZDirection.XYZ();
 
         ResD2 result;
         result.Point =
@@ -246,10 +246,10 @@ internal sealed class EllipsoidSurface : ElementarySurface
         double cosV = Math.Cos(v);
         double sinV = Math.Sin(v);
 
-        Xyz o = _pos.Location.XYZ();
+        Xyz o = _pos.Origin.XYZ();
         Xyz xd = _pos.XDirection.XYZ();
         Xyz yd = _pos.YDirection.XYZ();
-        Xyz zd = _pos.Direction.XYZ();
+        Xyz zd = _pos.ZDirection.XYZ();
 
         ResD3 result;
 
@@ -300,7 +300,7 @@ internal sealed class EllipsoidSurface : ElementarySurface
 
         Xyz xd = _pos.XDirection.XYZ();
         Xyz yd = _pos.YDirection.XYZ();
-        Xyz zd = _pos.Direction.XYZ();
+        Xyz zd = _pos.ZDirection.XYZ();
 
         // Using phase-shift identities:
         // d^n/du^n[cos(u)] = cos(u + n*Pi/2)
@@ -351,7 +351,7 @@ internal sealed class EllipsoidSurface : ElementarySurface
         double invB2 = 1.0 / (_b * _b);
         double invC2 = 1.0 / (_c * _c);
 
-        Transform3D t = new Transform3D().WithTransformation(_pos);
+        Transform3D t = new Transform3D().WithChangeOfCoordinates(_pos);
         double t11 = t.Value(1, 1);
         double t12 = t.Value(1, 2);
         double t13 = t.Value(1, 3);

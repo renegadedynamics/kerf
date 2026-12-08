@@ -8,7 +8,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using System.Reflection;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingData.Tests;
 
@@ -74,7 +74,7 @@ public class PublicBuilderTests
         new BrepBuilder().MakeFace(ref aFace, aTri);
         aFace.TShape()!.FreezeGraph();
 
-        Assert.Equal(ShapeType.Face, aFace.Type);
+        Assert.Equal(ShapeKind.Face, aFace.Type);
         Assert.False(Tool.IsGeometric(aFace));
         Assert.Same(aTri, Tool.Triangulation(aFace, out _));
         Assert.True(aFace.TShape()!.IsFrozen);

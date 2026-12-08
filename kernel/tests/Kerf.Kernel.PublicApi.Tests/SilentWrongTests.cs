@@ -30,10 +30,10 @@ public class SilentWrongTests
         Wire first = RingSquare(0);
         Shape[] sections = [first, RingSquare(120), RingSquare(240), first];
 
-        Result<Built<Shape>> loft = Sweeps.Loft(sections, new LoftOptions { MakeSolid = true });
+        Result<ShapeWithHistory<Shape>> loft = Sweeps.Loft(sections, new LoftOptions { MakeSolid = true });
 
-        Assert.Equal(Sweeps.LoftFolds, loft.Error!.Code);
-        Assert.True(loft.TryGetInvalid(out Built<Shape>? folded));
+        Assert.Equal(ConstructionDiagnostics.LoftFolds, loft.Error!.Code);
+        Assert.True(loft.TryGetInvalid(out ShapeWithHistory<Shape>? folded));
         // The validity check passes it, holding a third of the volume its sections do, or less: straight segments between
         // them alone hold 81 times the triangle's perimeter
         Assert.True(folded.Shape.Validate().IsValid);
@@ -54,7 +54,7 @@ public class SilentWrongTests
         }
         Wire first = Circle(0);
 
-        Result<Built<Shape>> loft = Sweeps.Loft([first, Circle(120), Circle(240), first], new LoftOptions { MakeSolid = true });
+        Result<ShapeWithHistory<Shape>> loft = Sweeps.Loft([first, Circle(120), Circle(240), first], new LoftOptions { MakeSolid = true });
 
         Assert.True(loft.IsSuccess, loft.Error?.Message);
         Assert.Equal(12396.19, loft.Value.Shape.IntegrateVolume(), 0.01);
@@ -72,10 +72,10 @@ public class SilentWrongTests
     public void An_offset_with_a_polyline_for_a_tight_bend_warns()
     {
         // Its tightest radius, at the ends, is 0.2: drawn in by 0.705, a polyline stands in there, 0.1% of the distance off
-        Result<Built<Shape>> offset = Ellipse().Offset2D(-0.705);
+        Result<ShapeWithHistory<Shape>> offset = Ellipse().Offset2D(-0.705);
 
         Assert.True(offset.IsSuccess, offset.Error?.Message);
-        Diagnostic warning = Assert.Single(offset.Diagnostics, d => d.Code == OffsetOperations.Approximate);
+        Diagnostic warning = Assert.Single(offset.Diagnostics, d => d.Code == OffsetDiagnostics.Approximated);
         Assert.Equal(Severity.Warning, warning.Severity);
         double largest = warning.Values.Single(v => v.Name == "largest").Value;
         Assert.InRange(largest, 1e-4, 1.2e-3 * 0.705);

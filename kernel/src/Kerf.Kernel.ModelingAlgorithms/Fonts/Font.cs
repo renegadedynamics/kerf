@@ -15,7 +15,7 @@ namespace Kerf.Fonts;
 /// <remarks>
 /// Immutable and safe to share between threads: a font holds its file's bytes and reads them for each request. Its tables
 /// are checked when it is read, and every offset and count in them is checked against its table, so a damaged or hostile
-/// file fails with a diagnostic (<see cref="Malformed"/>, <see cref="LimitExceeded"/> or <see cref="Unsupported"/>), never
+/// file fails with a diagnostic (<see cref="FontDiagnostics.Malformed"/>, <see cref="FontDiagnostics.LimitExceeded"/> or <see cref="FontDiagnostics.Unsupported"/>), never
 /// an exception, a hang or a read past its data.
 /// </remarks>
 public sealed class Font
@@ -27,15 +27,6 @@ public sealed class Font
     private readonly int _metricCount;
     private readonly TrueTypeGlyphs? _trueType;
     private readonly CffGlyphs? _cff;
-
-    /// <summary>Data that isn't a font, or a font damaged past reading: <c>font.malformed</c>.</summary>
-    public static DiagnosticCode Malformed { get; } = new("font.malformed");
-
-    /// <summary>A font past a <see cref="FontReadLimits"/> limit: <c>font.limit-exceeded</c>.</summary>
-    public static DiagnosticCode LimitExceeded { get; } = new("font.limit-exceeded");
-
-    /// <summary>A font in a form the reader doesn't read (WOFF, CFF2, Type 1, bitmaps only): <c>font.unsupported</c>.</summary>
-    public static DiagnosticCode Unsupported { get; } = new("font.unsupported");
 
     private Font(FontData file, int faceIndex, SfntFile sfnt, FontReadLimits limits)
     {
@@ -229,7 +220,7 @@ public sealed class Font
     /// The font in <paramref name="stream"/>: a TrueType or OpenType file, or the font at <paramref name="faceIndex"/> of a
     /// collection, read within <paramref name="limits"/>.
     /// </summary>
-    /// <returns>The font, or a failure: <see cref="Malformed"/>, <see cref="LimitExceeded"/>, <see cref="Unsupported"/>, or
+    /// <returns>The font, or a failure: <see cref="FontDiagnostics.Malformed"/>, <see cref="FontDiagnostics.LimitExceeded"/>, <see cref="FontDiagnostics.Unsupported"/>, or
     /// <c>input.invalid</c> for a face past the collection's.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="faceIndex"/> is negative.</exception>
@@ -318,21 +309,21 @@ public sealed class Font
     });
 
     /// <summary>The glyph <paramref name="codePoint"/> maps to, or 0 (the missing glyph) where the font has none.</summary>
-    public int GlyphOf(int codePoint)
+    public int GlyphIndex(int codePoint)
     {
         int glyph = Guarded(() => _map.GlyphOf(codePoint), 0);
         return glyph < GlyphCount ? glyph : 0;
     }
 
     /// <summary>Whether the font has a glyph for <paramref name="codePoint"/>.</summary>
-    public bool HasGlyph(int codePoint) => GlyphOf(codePoint) != 0;
+    public bool HasGlyph(int codePoint) => GlyphIndex(codePoint) != 0;
 
     /// <summary>The glyph's advance width, in font units (from <c>hmtx</c>).</summary>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="glyph"/> isn't one of the font's.</exception>
-    public int AdvanceWidth(int glyph)
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="glyphIndex"/> isn't one of the font's.</exception>
+    public int AdvanceWidth(int glyphIndex)
     {
-        CheckGlyph(glyph);
-        int at = Math.Min(glyph, _metricCount - 1);
+        CheckGlyph(glyphIndex);
+        int at = Math.Min(glyphIndex, _metricCount - 1);
         return _hmtx.U16(4 * at);
     }
 
@@ -343,24 +334,24 @@ public sealed class Font
         return at <= _hmtx.Length - 2 ? _hmtx.I16(at) : null;
     }
 
-    /// <summary>The kerning between two glyphs, in font units: the adjustment to <paramref name="left"/>'s advance when
-    /// <paramref name="right"/> follows it, usually negative; 0 where the font has none.</summary>
+    /// <summary>The kerning between two glyphs, in font units: the adjustment to <paramref name="leftGlyphIndex"/>'s advance when
+    /// <paramref name="rightGlyphIndex"/> follows it, usually negative; 0 where the font has none.</summary>
     /// <exception cref="ArgumentOutOfRangeException">A glyph isn't one of the font's.</exception>
-    public int Kerning(int left, int right)
+    public int Kerning(int leftGlyphIndex, int rightGlyphIndex)
     {
-        CheckGlyph(left);
-        CheckGlyph(right);
-        return Guarded(() => _kerning.Value(left, right), 0);
+        CheckGlyph(leftGlyphIndex);
+        CheckGlyph(rightGlyphIndex);
+        return Guarded(() => _kerning.Value(leftGlyphIndex, rightGlyphIndex), 0);
     }
 
     /// <summary>The glyph's outline, in font units: none for a blank glyph.</summary>
-    /// <returns>The outline, or a failure for a glyph whose data is damaged: <see cref="Malformed"/>,
-    /// <see cref="LimitExceeded"/> or <see cref="Unsupported"/>.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="glyph"/> isn't one of the font's.</exception>
-    public Result<GlyphOutline> Outline(int glyph)
+    /// <returns>The outline, or a failure for a glyph whose data is damaged: <see cref="FontDiagnostics.Malformed"/>,
+    /// <see cref="FontDiagnostics.LimitExceeded"/> or <see cref="FontDiagnostics.Unsupported"/>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="glyphIndex"/> isn't one of the font's.</exception>
+    public Result<GlyphOutline> Outline(int glyphIndex)
     {
-        CheckGlyph(glyph);
-        return Guard<GlyphOutline>(() => new GlyphOutline(glyph, _trueType is { } tt ? tt.Outline(glyph) : _cff!.Outline(glyph)));
+        CheckGlyph(glyphIndex);
+        return Guard<GlyphOutline>(() => new GlyphOutline(glyphIndex, _trueType is { } tt ? tt.Outline(glyphIndex) : _cff!.Outline(glyphIndex)));
     }
 
     /// <inheritdoc/>
@@ -396,19 +387,19 @@ public sealed class Font
         }
         catch (FontMalformedException e)
         {
-            return Result<T>.Failure(Diagnostic.Error(Malformed, $"The font couldn't be read: {e.Message}."));
+            return Result<T>.Failure(Diagnostic.Error(FontDiagnostics.Malformed, $"The font couldn't be read: {e.Message}."));
         }
         catch (FontLimitException e)
         {
-            return Result<T>.Failure(Diagnostic.Error(LimitExceeded, $"The font is past the reader's limits: {e.Message}."));
+            return Result<T>.Failure(Diagnostic.Error(FontDiagnostics.LimitExceeded, $"The font is past the reader's limits: {e.Message}."));
         }
         catch (FontUnsupportedException e)
         {
-            return Result<T>.Failure(Diagnostic.Error(Unsupported, $"The font can't be read: {e.Message}."));
+            return Result<T>.Failure(Diagnostic.Error(FontDiagnostics.Unsupported, $"The font can't be read: {e.Message}."));
         }
         catch (InsufficientExecutionStackException)
         {
-            return Result<T>.Failure(Diagnostic.Error(LimitExceeded, "The font is past the reader's limits: its glyphs nest too deep."));
+            return Result<T>.Failure(Diagnostic.Error(FontDiagnostics.LimitExceeded, "The font is past the reader's limits: its glyphs nest too deep."));
         }
     }
 
@@ -437,6 +428,6 @@ public sealed class Font
     }
 
     private static Result<ReadOnlyMemory<byte>> TooLarge(long maxBytes) =>
-        Result<ReadOnlyMemory<byte>>.Failure(Diagnostic.Error(LimitExceeded,
+        Result<ReadOnlyMemory<byte>>.Failure(Diagnostic.Error(FontDiagnostics.LimitExceeded,
             $"The font is past the reader's limits: it is larger than {nameof(FontReadLimits.MaxBytes)} ({maxBytes} bytes)."));
 }

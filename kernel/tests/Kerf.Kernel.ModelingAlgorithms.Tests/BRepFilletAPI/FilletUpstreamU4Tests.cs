@@ -67,7 +67,7 @@ public class FilletUpstreamU4Tests
     [InlineData(9.999999)]
     public void The_trefoils_top_loop_below_its_tightest_lobe_is_right_by_pappus(double r)
     {
-        Result<Built<Shape>> made = Trefoil.Fillet([TopArc], r);
+        Result<ShapeWithHistory<Shape>> made = Trefoil.Fillet([TopArc], r);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(Pappus(r), made.Value.Shape.IntegrateVolume(), 1e-4);
     }
@@ -83,10 +83,10 @@ public class FilletUpstreamU4Tests
     public void The_trefoils_top_loop_at_or_past_its_tightest_lobe_is_refused(double r)
     {
         // OCCT built each of these, valid and 68 to 1,360 mm³ low (decision 2974)
-        Result<Built<Shape>> made = Trefoil.Fillet([TopArc], r);
+        Result<ShapeWithHistory<Shape>> made = Trefoil.Fillet([TopArc], r);
         Assert.True(made.IsFailure);
         Assert.False(made.TryGetInvalid(out _));
-        Assert.Equal(FilletOperations.TooLarge, made.Error!.Code);
+        Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
         Assert.True(made.Error.TryGetValue(DiagnosticValue.Limit, out double limit));
         Assert.Equal(Tightest, limit, 1e-9);
         Assert.Contains("convex arc of radius 9.999999646", made.Error.Message, StringComparison.Ordinal);
@@ -96,10 +96,10 @@ public class FilletUpstreamU4Tests
     public void The_trefoils_limit_is_its_tightest_lobe_and_just_below_it_is_right()
     {
         // MaxFillet's upper bound: OCCT's search found 17.75, built wrong
-        SizeLimit limit = Trefoil.FilletSizeLimit([TopArc])!.Value;
+        SizeBound limit = Trefoil.FilletRadiusBound([TopArc])!.Value;
         Assert.Equal(Tightest, limit.Value, 1e-9);
-        double below = limit.JustBelow;
-        Result<Built<Shape>> made = Trefoil.Fillet([TopArc], below);
+        double below = limit.SafeMaximum;
+        Result<ShapeWithHistory<Shape>> made = Trefoil.Fillet([TopArc], below);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(Pappus(below), made.Value.Shape.IntegrateVolume(), 1e-4);
     }
@@ -112,8 +112,8 @@ public class FilletUpstreamU4Tests
         Edge[] upright = [.. box.AllEdges().Where(e => Math.Abs(e.AllVertices()[0].Point.Z - e.AllVertices()[1].Point.Z) > 1e-9)];
         Shape prism = box.Fillet(upright, 1.7).Value.Shape;
         Edge[] top = [.. prism.AllEdges().Where(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - 30) < 1e-9))];
-        Result<Built<Shape>> made = prism.Fillet(top, 2);
-        Assert.Equal(FilletOperations.TooLarge, made.Error!.Code);
+        Result<ShapeWithHistory<Shape>> made = prism.Fillet(top, 2);
+        Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
         Assert.True(made.Error.TryGetValue(DiagnosticValue.Limit, out double most));
         Assert.Equal(1.7, most, 1e-9);
         Assert.Equal(1.7, prism.FilletLimit(top)!.Value, 1e-9);
@@ -150,7 +150,7 @@ public class FilletUpstreamU4Tests
         // Review 1's finding 1: at 5 + 1e-7, the band's edge, ChFi3d built a valid solid 2.145 mm³ low; within the band the radius
         // is now the limit, where ChFi3d is right
         (Shape prism, Edge[] top, Func<double, double> expected) = RoundedBox(5);
-        Result<Built<Shape>> made = prism.Fillet([top.First(e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle)], r);
+        Result<ShapeWithHistory<Shape>> made = prism.Fillet([top.First(e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle)], r);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(expected(Math.Min(r, 5)), made.Value.Shape.IntegrateVolume(), 1e-5);
     }
@@ -159,8 +159,8 @@ public class FilletUpstreamU4Tests
     public void Past_the_band_of_a_bend_is_refused()
     {
         (Shape prism, Edge[] top, _) = RoundedBox(5);
-        Result<Built<Shape>> made = prism.Fillet([top.First(e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle)], 5 + 1.01e-7);
-        Assert.Equal(FilletOperations.TooLarge, made.Error!.Code);
+        Result<ShapeWithHistory<Shape>> made = prism.Fillet([top.First(e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle)], 5 + 1.01e-7);
+        Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
     }
 
     [Fact]
@@ -171,19 +171,19 @@ public class FilletUpstreamU4Tests
         (Shape prism, Edge[] top, Func<double, double> expected) = RoundedBox(5);
         Edge arc = top.First(e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle);
         Edge bottom = prism.AllEdges().First(e => e.AllVertices().All(v => Math.Abs(v.Point.Z) < 1e-9) && new EdgeCurveAdaptor(e).GetType() == CurveKind.Line);
-        Result<Built<Shape>> past = prism.Fillet([new FilletSpec(arc, 5.5), new FilletSpec(bottom, 1)]);
-        Assert.Equal(FilletOperations.TooLarge, past.Error!.Code);
+        Result<ShapeWithHistory<Shape>> past = prism.Fillet([new EdgeFillet(arc, 5.5), new EdgeFillet(bottom, 1)]);
+        Assert.Equal(FilletDiagnostics.TooLarge, past.Error!.Code);
         Assert.True(past.Error.TryGetValue(DiagnosticValue.Limit, out double most));
         Assert.Equal(5, most, 1e-12);
 
         // Below, both contours built: the top loop as alone, and the bottom loop's own (its arcs' path the same, its d of 1)
-        Result<Built<Shape>> below = prism.Fillet([new FilletSpec(arc, 4.5), new FilletSpec(bottom, 1)]);
+        Result<ShapeWithHistory<Shape>> below = prism.Fillet([new EdgeFillet(arc, 4.5), new EdgeFillet(bottom, 1)]);
         double bottomLoop = expected(1) - prism.IntegrateVolume();
         Assert.Equal(expected(4.5) + bottomLoop, below.Value.Shape.IntegrateVolume(), 1e-5);
 
         // The trefoil's top loop past its lobes with a bottom edge at 1
         Edge trefoilBottom = Trefoil.AllEdges().First(e => e.AllVertices().All(v => Math.Abs(v.Point.Z) < 1e-9) && new EdgeCurveAdaptor(e).GetType() == CurveKind.Line);
-        Assert.Equal(FilletOperations.TooLarge, Trefoil.Fillet([new FilletSpec(TopArc, 10.5), new FilletSpec(trefoilBottom, 1)]).Error!.Code);
+        Assert.Equal(FilletDiagnostics.TooLarge, Trefoil.Fillet([new EdgeFillet(TopArc, 10.5), new EdgeFillet(trefoilBottom, 1)]).Error!.Code);
     }
 
     [Fact]
@@ -191,8 +191,8 @@ public class FilletUpstreamU4Tests
     {
         (Shape prism, Edge[] top, _) = RoundedBox(5);
         Edge line = top.First(e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Line);
-        Result<Built<Shape>> made = prism.Fillet([new FilletSpec(line, 2, 6)]);
-        Assert.Equal(FilletOperations.TooLarge, made.Error!.Code);
+        Result<ShapeWithHistory<Shape>> made = prism.Fillet([new EdgeFillet(line, 2, 6)]);
+        Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
         Assert.Contains("reaching a radius of 6", made.Error.Message, StringComparison.Ordinal);
     }
 
@@ -206,7 +206,7 @@ public class FilletUpstreamU4Tests
         // Review 1's finding 4: every edge filleted 1 failed from 2e-6 to 1e-4, where the base left the corner, within r·θ²/8 of its
         // fillet; it's left again, so the rest builds
         Shape prism = ShallowPrism(angle);
-        Result<Built<Shape>> made = prism.Fillet(prism.AllEdges(), 1);
+        Result<ShapeWithHistory<Shape>> made = prism.Fillet(prism.AllEdges(), 1);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(made.Value.Shape.Validate().IsValid);
     }
@@ -219,7 +219,7 @@ public class FilletUpstreamU4Tests
             new(-10, 0, 0), new(0, 0, 0), new(10 * Math.Cos(angle), 10 * Math.Sin(angle), 0),
             new(10 * Math.Cos(angle) - 10 * Math.Sin(angle), 10 * Math.Sin(angle) + 10 * Math.Cos(angle), 0), new(-10, 10, 0),
         ];
-        Face face = Face.FromWire(Wire.Polygon(points, closed: true).Value, onlyPlane: true).Value;
+        Face face = Face.FromWire(Wire.Polygon(points, closed: true).Value, planarOnly: true).Value;
         return face.Extrude(new Vector3D(0, 0, 20)).Value.Shape;
     }
 
@@ -248,7 +248,7 @@ public class FilletUpstreamU4Tests
 
         // Alone: rounded where its fillet differs from the corner by more than the tolerance; under √(8e-7/r) radians there's nothing
         // to round, as for any smooth edge asked alone
-        Result<Built<Shape>> alone = prism.Fillet([shallow], r);
+        Result<ShapeWithHistory<Shape>> alone = prism.Fillet([shallow], r);
         if (angle > Math.Sqrt(8e-7 / r))
         {
             Assert.Equal(volume - r * r * (Math.Tan(angle / 2) - angle / 2) * h, alone.Value.Shape.IntegrateVolume(), 1e-6);
@@ -282,7 +282,7 @@ public class FilletUpstreamU4Tests
         Solid box = Solid.Box(20, 20, 20).Value;
         Edge upright = box.AllEdges().First(e => Math.Abs(e.AllVertices()[0].Point.Z - e.AllVertices()[1].Point.Z) > 1e-9);
         Shape rounded = box.Fillet([upright], 3).Value.Shape;
-        Result<Built<Shape>> all = rounded.Fillet(rounded.AllEdges(), 1);
+        Result<ShapeWithHistory<Shape>> all = rounded.Fillet(rounded.AllEdges(), 1);
         Assert.True(all.IsSuccess, all.Error?.Message);
     }
 
@@ -301,9 +301,9 @@ public class FilletUpstreamU4Tests
         }
         Edge rim = open.AllEdges().First(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - 20) < 1e-9));
         Edge upright = open.AllEdges().First(e => Math.Abs(e.AllVertices()[0].Point.Z - e.AllVertices()[1].Point.Z) > 1e-9);
-        Result<Built<Shape>> made = open.Fillet([upright, rim], 1);
+        Result<ShapeWithHistory<Shape>> made = open.Fillet([upright, rim], 1);
         Assert.True(made.IsFailure);
-        Assert.Equal(FilletOperations.NotRounded, made.Error!.Code);
+        Assert.Equal(FilletDiagnostics.NotRounded, made.Error!.Code);
         Assert.Single(made.Error.Shapes);
         Assert.True(made.Error.Shapes[0].IsSame(rim));
     }

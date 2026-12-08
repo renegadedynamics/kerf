@@ -12,7 +12,7 @@ public sealed class OrientedBoundBox
     OrientedBoundBox(OrientedBox box) => Wrapped = box;
 
     /// <summary>An oriented bounding box from the kernel's.</summary>
-    public static OrientedBoundBox FromOrientedBox(OrientedBox box) => new(box);
+    public static OrientedBox FromOrientedBox(OrientedBox box) => new(box);
 
     /// <summary>True for the box of nothing, which has no size or axes.</summary>
     public bool IsEmpty => Wrapped.IsEmpty;
@@ -45,7 +45,7 @@ public sealed class OrientedBoundBox
                 _ => [(1, 1, 1)],
             };
             var plane = Plane;
-            return order.Select(o => plane.FromLocalCoords(new Point3D(o.Item1 * hs.X, o.Item2 * hs.Y, o.Item3 * hs.Z))).ToArray();
+            return order.Select(o => plane.FromLocalCoordinates(new Point3D(o.Item1 * hs.X, o.Item2 * hs.Y, o.Item3 * hs.Z))).ToArray();
         }
     }
 
@@ -64,19 +64,19 @@ public sealed class OrientedBoundBox
         : Wrapped.HalfSize * 2.0;
 
     /// <summary>The primary (X) direction, a unit vector.</summary>
-    public Direction3D XDirection => IsEmpty ? new Direction3D(1, 0, 0) : Wrapped.XAxis;
+    public Direction3D XDirection => IsEmpty ? new Direction3D(1, 0, 0) : Wrapped.XDirection;
 
     /// <summary>The secondary (Y) direction, a unit vector.</summary>
-    public Direction3D YDirection => IsEmpty ? new Direction3D(0, 1, 0) : Wrapped.YAxis;
+    public Direction3D YDirection => IsEmpty ? new Direction3D(0, 1, 0) : Wrapped.YDirection;
 
     /// <summary>The tertiary (Z) direction, a unit vector.</summary>
-    public Direction3D ZDirection => IsEmpty ? new Direction3D(0, 0, 1) : Wrapped.ZAxis;
+    public Direction3D ZDirection => IsEmpty ? new Direction3D(0, 0, 1) : Wrapped.ZDirection;
 
     /// <summary>The centre point.</summary>
-    public Point3D Center() => IsEmpty ? new Point3D(0, 0, 0) : Wrapped.Centre;
+    public Point3D Center() => IsEmpty ? new Point3D(0, 0, 0) : Wrapped.Center;
 
     /// <summary>True if <paramref name="other"/> lies entirely within this box, by OCCT's criteria.</summary>
-    public bool IsCompletelyInside(OrientedBoundBox other) => Wrapped.Contains(other.Wrapped);
+    public bool IsCompletelyInside(OrientedBox other) => Wrapped.Contains(other.Wrapped);
 
     /// <summary>True if the point is neither inside the box nor on its surface.</summary>
     public bool IsOutside(Point3D point) => !Wrapped.Contains(point);

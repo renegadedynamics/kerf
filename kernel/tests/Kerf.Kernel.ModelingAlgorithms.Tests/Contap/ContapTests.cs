@@ -61,7 +61,7 @@ public class ContapTests
         ProjectPointOnSurface aProj = new(P, aS);
         aProj.LowerDistanceParameters(out double u, out double v);
         aS.D1(u, v, out _, out Vector3D du, out Vector3D dv);
-        return du.Crossed(dv).Normalized();
+        return du.Cross(dv).Normalized();
     }
 
     public static TheoryData<string> FaceNames() => ["sphere", "cylinder", "cone", "torus", "bspline"];
@@ -117,7 +117,7 @@ public class ContapTests
             ContourLine L = C.Line(l);
             Assert.Equal(ContourLineType.Circle, L.TypeContour());
             Assert.Equal(10.0, L.Circle().Radius, 1e-12);
-            Assert.True(L.Circle().Location.IsEqual(new Point3D(1, 2, 3), 1e-12));
+            Assert.True(L.Circle().Origin.IsEqual(new Point3D(1, 2, 3), 1e-12));
             Assert.True(L.Circle().Axis.Direction.IsParallel(new Direction3D(0, 0, 1), 1e-12));
         }
     }
@@ -162,7 +162,7 @@ public class ContapTests
         C.Perform(aCyl, new Direction3D(1, 0, 0));
         Assert.Equal(2, C.ContourCount);
         Assert.Equal(CurveKind.Line, C.TypeContour());
-        Assert.True(C.Line(1).Location.IsEqual(new Point3D(0, 3, 0), 1e-12) || C.Line(1).Location.IsEqual(new Point3D(0, -3, 0), 1e-12));
+        Assert.True(C.Line(1).Origin.IsEqual(new Point3D(0, 3, 0), 1e-12) || C.Line(1).Origin.IsEqual(new Point3D(0, -3, 0), 1e-12));
         C.Perform(aCyl, new Direction3D(0, 0, 1));
         Assert.Equal(0, C.ContourCount);
         EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.DomainErrorException>(() => C.TypeContour());

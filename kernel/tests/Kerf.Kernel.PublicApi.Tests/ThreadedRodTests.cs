@@ -110,7 +110,7 @@ public class ThreadedRodTests
         (double rodVolume, double inFlats) = Worked(phase);
         Assert.Equal(rodVolume, rod.IntegrateVolume(Measured), 0.001);
 
-        Result<Built<Shape>> cut = rod.Cut(flats), common = rod.Common(flats);
+        Result<ShapeWithHistory<Shape>> cut = rod.Cut(flats), common = rod.Intersect(flats);
 
         Assert.True(cut.IsSuccess, cut.Error?.Message);
         Assert.True(common.IsSuccess, common.Error?.Message);

@@ -39,7 +39,7 @@ public sealed class HyperbolaCurve2D : ConicCurve2D
 
     /// <summary>The hyperbola whose major axis is MajorAxis; Sense gives the orientation (true: counterclockwise).</summary>
     /// <exception cref="ConstructionErrorException">A radius is negative.</exception>
-    public HyperbolaCurve2D(in Axis2D majorAxis, double majorRadius, double minorRadius, bool sense = true)
+    public HyperbolaCurve2D(in Axis2D majorAxis, double majorRadius, double minorRadius, bool counterclockwise = true)
     {
         _majorRadius = majorRadius;
         _minorRadius = minorRadius;
@@ -47,12 +47,12 @@ public sealed class HyperbolaCurve2D : ConicCurve2D
         {
             throw Refusal.Argument(new ConstructionErrorException());
         }
-        _pos = new Frame2D(majorAxis, sense);
+        _pos = new Frame2D(majorAxis, counterclockwise);
     }
 
     /// <summary>The hyperbola in the coordinate system Axis, whose X axis is the major axis.</summary>
     /// <exception cref="ConstructionErrorException">A radius is negative.</exception>
-    public HyperbolaCurve2D(in Frame2D axis, double majorRadius, double minorRadius)
+    public HyperbolaCurve2D(in Frame2D frame, double majorRadius, double minorRadius)
     {
         _majorRadius = majorRadius;
         _minorRadius = minorRadius;
@@ -60,7 +60,7 @@ public sealed class HyperbolaCurve2D : ConicCurve2D
         {
             throw Refusal.Argument(new ConstructionErrorException());
         }
-        _pos = axis;
+        _pos = frame;
     }
 
     internal void SetHypr2d(in Hyperbola2D h)
@@ -101,7 +101,7 @@ public sealed class HyperbolaCurve2D : ConicCurve2D
     public Hyperbola2D Hyperbola => new Hyperbola2D(_pos, _majorRadius, _minorRadius);
 
     /// <summary>-U.</summary>
-    public sealed override double ReversedParameter(double u) => (-u);
+    public sealed override double ReversedParameter(double parameter) => (-parameter);
 
     /// <summary>Effectively minus infinity: -2e100, the curve having no start.</summary>
     public sealed override double FirstParameter => -global::Kerf.Engine.Foundation.Precision.Infinite();
@@ -183,7 +183,7 @@ public sealed class HyperbolaCurve2D : ConicCurve2D
     }
 
     /// <summary>The distance between the foci.</summary>
-    public double Focal => 2.0 * Math.Sqrt(_majorRadius * _majorRadius + _minorRadius * _minorRadius);
+    public double FocalDistance => 2.0 * Math.Sqrt(_majorRadius * _majorRadius + _minorRadius * _minorRadius);
 
     /// <summary>The focus on the positive side of the major axis.</summary>
     public Point2D Focus1
@@ -193,7 +193,7 @@ public sealed class HyperbolaCurve2D : ConicCurve2D
             double c = Math.Sqrt(_majorRadius * _majorRadius + _minorRadius * _minorRadius);
             Xy pxy = _pos.XDirection.XY();
             pxy.Multiply(c);
-            pxy.Add(_pos.Location.XY());
+            pxy.Add(_pos.Origin.XY());
             return new Point2D(pxy);
         }
     }
@@ -206,7 +206,7 @@ public sealed class HyperbolaCurve2D : ConicCurve2D
             double c = Math.Sqrt(_majorRadius * _majorRadius + _minorRadius * _minorRadius);
             Xy pxy = _pos.XDirection.XY();
             pxy.Multiply(-c);
-            pxy.Add(_pos.Location.XY());
+            pxy.Add(_pos.Origin.XY());
             return new Point2D(pxy);
         }
     }
@@ -226,7 +226,7 @@ public sealed class HyperbolaCurve2D : ConicCurve2D
 
     /// <summary>MinorRadius^2 / MajorRadius.</summary>
     /// <exception cref="DomainErrorException">MajorRadius is 0.</exception>
-    public double Parameter
+    public double SemiLatusRectum
     {
         get
         {

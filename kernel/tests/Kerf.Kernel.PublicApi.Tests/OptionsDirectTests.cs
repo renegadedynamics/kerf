@@ -61,11 +61,11 @@ public class OptionsDirectTests
     {
         StepReadOptions d = StepReadOptions.Default;
         Assert.True(d.Heal);
-        Assert.True(d.ProductNames);
-        Assert.False(d.ExternalReferences);
+        Assert.True(d.ReadProductNames);
+        Assert.False(d.ReadExternalReferences);
         Assert.Equal(ReadLimits.Default, d.Limits);
-        var aSet = new StepReadOptions { ExternalReferences = true, Limits = new ReadLimits { MaxDepth = 7 } };
-        Assert.True(aSet.ExternalReferences);
+        var aSet = new StepReadOptions { ReadExternalReferences = true, Limits = new ReadLimits { MaxDepth = 7 } };
+        Assert.True(aSet.ReadExternalReferences);
         Assert.Equal(7, aSet.Limits.MaxDepth);
     }
 
@@ -79,7 +79,7 @@ public class OptionsDirectTests
             foreach (bool aReferences in new[] { false, true })
             {
                 var aRecorder = new Recorder();
-                Result<ModelNode> aRead = Step.Read(aPath, new StepReadOptions { ExternalReferences = aReferences }, aRecorder, CancellationToken.None);
+                Result<ModelNode> aRead = Step.Read(aPath, new StepReadOptions { ReadExternalReferences = aReferences }, aRecorder, CancellationToken.None);
                 Assert.True(aRead.IsSuccess, aRead.Error?.Message);
                 // a file with no references reads the same either way
                 Assert.Equal(6000, aRead.Value.Shape!.Value.IntegrateVolume(), 1e-6);
@@ -101,14 +101,14 @@ public class OptionsDirectTests
     public void Step_write_options_default_as_documented_and_pcurves_can_be_left_out()
     {
         StepWriteOptions d = StepWriteOptions.Default;
-        Assert.Equal(LengthUnit.Millimetre, d.Unit);
-        Assert.True(d.WritePcurves);
-        Assert.Equal(StepPrecision.Average, d.Precision);
+        Assert.Equal(LengthUnit.Millimeter, d.Unit);
+        Assert.True(d.WriteParametricCurves);
+        Assert.Equal(StepUncertainty.Average, d.Uncertainty);
         Assert.Equal(StepSchema.Ap214, d.Schema);
 
         // a box's edges have their curves on both faces, which are written unless asked not to be
-        string aWith = StepText(Fixtures.Box()), aWithout = StepText(Fixtures.Box(), new StepWriteOptions { WritePcurves = false });
-        Assert.False(new StepWriteOptions { WritePcurves = false }.WritePcurves);
+        string aWith = StepText(Fixtures.Box()), aWithout = StepText(Fixtures.Box(), new StepWriteOptions { WriteParametricCurves = false });
+        Assert.False(new StepWriteOptions { WriteParametricCurves = false }.WriteParametricCurves);
         Assert.Contains("PCURVE", aWith);
         Assert.DoesNotContain("PCURVE", aWithout);
         Assert.True(aWithout.Length < aWith.Length);
@@ -145,7 +145,7 @@ public class OptionsDirectTests
         Assert.True(BoundingBox.Empty != a);
         // a solid's box, asked twice, is the same box
         Solid aBox = Fixtures.Box();
-        Assert.True(aBox.BoundingBox() == aBox.BoundingBox());
+        Assert.True(aBox.Bounds() == aBox.Bounds());
     }
 
     [Fact]
@@ -157,23 +157,23 @@ public class OptionsDirectTests
         foreach (OffsetOptions anOptions in new[]
         {
             new OffsetOptions { Tolerance = 1e-5 },
-            new OffsetOptions { Intersection = true },
+            new OffsetOptions { IntersectAllFaces = true },
             new OffsetOptions { RemoveInternalEdges = true },
         })
         {
-            Result<Built<Shape>> aGrown = aBox.Offset(1, anOptions);
+            Result<ShapeWithHistory<Shape>> aGrown = aBox.Offset(1, anOptions);
             Assert.True(aGrown.IsSuccess, aGrown.Error?.Message);
             Assert.Equal(aRounded, aGrown.Value.Shape.IntegrateVolume(), 5);
         }
         Assert.Equal(1e-5, new OffsetOptions { Tolerance = 1e-5 }.Tolerance);
-        Assert.True(new OffsetOptions { Intersection = true, RemoveInternalEdges = true } is { Intersection: true, RemoveInternalEdges: true });
+        Assert.True(new OffsetOptions { IntersectAllFaces = true, RemoveInternalEdges = true } is { IntersectAllFaces: true, RemoveInternalEdges: true });
     }
 
     [Theory]
-    [InlineData(LengthUnit.Millimetre, ".MILLI.")]
-    [InlineData(LengthUnit.Micrometre, ".MICRO.")]
-    [InlineData(LengthUnit.Centimetre, ".CENTI.")]
-    [InlineData(LengthUnit.Metre, "SI_UNIT($,.METRE.)")]
+    [InlineData(LengthUnit.Millimeter, ".MILLI.")]
+    [InlineData(LengthUnit.Micrometer, ".MICRO.")]
+    [InlineData(LengthUnit.Centimeter, ".CENTI.")]
+    [InlineData(LengthUnit.Meter, "SI_UNIT($,.METRE.)")]
     [InlineData(LengthUnit.Inch, "INCH")]
     [InlineData(LengthUnit.Foot, "FOOT")]
     public void A_shape_written_in_a_unit_reads_back_in_millimetres_by_its_factor(LengthUnit theUnit, string theMarker)
@@ -185,7 +185,7 @@ public class OptionsDirectTests
         Assert.Contains(theMarker, aText);
         Result<ModelNode> aRead = Step.Read(Stream(aText));
         Assert.True(aRead.IsSuccess, aRead.Error?.Message);
-        double k = theUnit.Millimetres(), aVolume = 6000 * k * k * k;
+        double k = theUnit.MillimetersPerUnit(), aVolume = 6000 * k * k * k;
         Assert.Equal(aVolume, aRead.Value.Shape!.Value.IntegrateVolume(), aVolume * 1e-9);
     }
 
@@ -264,7 +264,7 @@ public class OptionsDirectTests
         Shape aAll = aRead.ToShape();
         Assert.Equal(6000 + Fixtures.Cylinder().IntegrateVolume(), aAll.IntegrateVolume(), 1e-3);
         // the cylinder of radius 5 about the origin, moved 100 along X, is the leftmost
-        Assert.Equal(95, aAll.BoundingBox(optimal: true).Min.X, 1e-6);
+        Assert.Equal(95, aAll.Bounds(optimal: true).Minimum.X, 1e-6);
         // a node changed by `with` is another node
         ModelNode aRenamed = aBody with { Name = "Frame" };
         Assert.Equal("Frame", aRenamed.Name);
@@ -291,7 +291,7 @@ public class OptionsDirectTests
             case "varying fillet":
             {
                 Solid aBox = Solid.Box(10, 10, 10).Value;
-                return FilletOperations.Fillet(aBox, [new FilletSpec(aBox.AllEdges()[0], 1, EndRadius: 2)]).Value.Shape;
+                return FilletOperations.Fillet(aBox, [new EdgeFillet(aBox.AllEdges()[0], 1, EndRadius: 2)]).Value.Shape;
             }
             default:
             {

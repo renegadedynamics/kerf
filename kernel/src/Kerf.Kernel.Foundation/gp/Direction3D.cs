@@ -158,7 +158,7 @@ public readonly partial struct Direction3D : IEquatable<Direction3D>
     }
 
     /// <summary>The angle to <paramref name="other"/>, in [-PI, PI] radians: positive when this cross <paramref name="other"/> points to the same side as <paramref name="reference"/>.</summary>
-    public readonly double AngleWithRef(in Direction3D other, in Direction3D reference)
+    public readonly double SignedAngleTo(in Direction3D other, in Direction3D reference)
     {
         double ang;
         Xyz xyz = _coord.Crossed(other._coord);
@@ -192,7 +192,7 @@ public readonly partial struct Direction3D : IEquatable<Direction3D>
 
     /// <summary>The unit vector along this cross <paramref name="right"/>.</summary>
     /// <exception cref="ArgumentException">The two are parallel, so the cross product has no length.</exception>
-    public readonly Direction3D Crossed(in Direction3D right)
+    public readonly Direction3D Cross(in Direction3D right)
     {
         Xyz coord = _coord;
         coord.Cross(right._coord);
@@ -207,12 +207,12 @@ public readonly partial struct Direction3D : IEquatable<Direction3D>
         return new Direction3D(coord, isUnit: true);
     }
 
-    /// <summary>The unit vector along this cross (<paramref name="v1"/> cross <paramref name="v2"/>).</summary>
+    /// <summary>The unit vector along this cross (<paramref name="first"/> cross <paramref name="second"/>).</summary>
     /// <exception cref="ArgumentException">The triple product has no length.</exception>
-    public readonly Direction3D CrossCrossed(in Direction3D v1, in Direction3D v2)
+    public readonly Direction3D CrossOfCross(in Direction3D first, in Direction3D second)
     {
         Xyz coord = _coord;
-        coord.CrossCross(v1._coord, v2._coord);
+        coord.CrossCross(first._coord, second._coord);
         double sqMod = coord.SquareModulus();
         if (sqMod >= (1.0 - Constants.Resolution()) && sqMod <= (1.0 + Constants.Resolution()))
         {
@@ -227,8 +227,8 @@ public readonly partial struct Direction3D : IEquatable<Direction3D>
     /// <summary>The dot product.</summary>
     public readonly double Dot(in Direction3D other) => _coord.Dot(other._coord);
 
-    /// <summary>The scalar triple product: this dot (<paramref name="v1"/> cross <paramref name="v2"/>).</summary>
-    public readonly double DotCross(in Direction3D v1, in Direction3D v2) => _coord.Dot(v1._coord.Crossed(v2._coord));
+    /// <summary>The scalar triple product: this dot (<paramref name="first"/> cross <paramref name="second"/>).</summary>
+    public readonly double ScalarTripleProduct(in Direction3D first, in Direction3D second) => _coord.Dot(first._coord.Crossed(second._coord));
 
     /// <summary>The opposite direction.</summary>
     public readonly Direction3D Reversed()
@@ -283,7 +283,7 @@ public readonly partial struct Direction3D : IEquatable<Direction3D>
     /// <summary>The reflection in a plane normal to the main direction of <paramref name="frame"/>; a direction has no position, so the frame's location doesn't matter.</summary>
     public readonly Direction3D Mirrored(in Frame3D frame)
     {
-        Direction3D vz = frame.Direction;
+        Direction3D vz = frame.ZDirection;
         return Mirrored(vz).Reversed();
     }
 
@@ -334,7 +334,7 @@ public readonly partial struct Direction3D : IEquatable<Direction3D>
     public static double operator *(in Direction3D left, in Direction3D right) => left.Dot(right);
 
     /// <summary>The cross product, as OCCT's <c>operator^</c>.</summary>
-    public static Direction3D operator ^(in Direction3D left, in Direction3D right) => left.Crossed(right);
+    public static Direction3D operator ^(in Direction3D left, in Direction3D right) => left.Cross(right);
 
     /// <summary>True when every component is exactly equal: no tolerance is applied.</summary>
     public readonly bool Equals(Direction3D other) => _coord.Equals(other._coord);

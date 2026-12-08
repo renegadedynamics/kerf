@@ -39,7 +39,7 @@ internal sealed class GluedShape : GeneratedShape
 
     public void GlueOnFace(in Face f)
     {
-        Explorer exp = new(_shape, ShapeType.Face);
+        Explorer exp = new(_shape, ShapeKind.Face);
         for (; exp.More(); exp.Next())
         {
             if (exp.Current().IsSame(f))
@@ -64,7 +64,7 @@ internal sealed class GluedShape : GeneratedShape
         // Edges et faces generes
 
         IndexedMap<Shape, NCollection_List<Shape>> theMapEF = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(_shape, ShapeType.Edge, ShapeType.Face, theMapEF);
+        Exploration.MapShapesAndAncestors(_shape, ShapeKind.Edge, ShapeKind.Face, theMapEF);
 
         HashSet<Shape> mapdone = new(ShapeHasher.Instance);
         NCollection_List<Shape>.Iterator itl = new();
@@ -73,7 +73,7 @@ internal sealed class GluedShape : GeneratedShape
         for (int itm = 0; itm < _map.Count; itm++)
         {
             Face fac = ShapeCasts.Face(_map[itm]);
-            for (exp.Init(fac, ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(fac, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Edge edg = ShapeCasts.Edge(exp.Current());
                 if (mapdone.Contains(edg))
@@ -108,20 +108,20 @@ internal sealed class GluedShape : GeneratedShape
         for (itl.Initialize(_gEdges); itl.More(); itl.Next())
         {
             Edge edg = ShapeCasts.Edge(itl.Value());
-            for (exp.Init(edg, ShapeType.Vertex); exp.More(); exp.Next())
+            for (exp.Init(edg, ShapeKind.Vertex); exp.More(); exp.Next())
             {
                 Vertex vtx = ShapeCasts.Vertex(exp.Current());
                 if (_gShape.ContainsKey(vtx))
                 {
                     continue;
                 }
-                for (exp2.Init(_gShape.GetValue(edg), ShapeType.Edge); exp2.More(); exp2.Next())
+                for (exp2.Init(_gShape.GetValue(edg), ShapeKind.Edge); exp2.More(); exp2.Next())
                 {
                     if (exp2.Current().IsSame(edg))
                     {
                         continue;
                     }
-                    for (exp3.Init(exp2.Current(), ShapeType.Vertex); exp3.More(); exp3.Next())
+                    for (exp3.Init(exp2.Current(), ShapeKind.Vertex); exp3.More(); exp3.Next())
                     {
                         if (exp3.Current().IsSame(vtx))
                         {
@@ -146,7 +146,7 @@ internal sealed class GluedShape : GeneratedShape
 
         // liste de faces
 
-        for (exp.Init(_shape, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(_shape, ShapeKind.Face); exp.More(); exp.Next())
         {
             if (!_map.Contains(exp.Current()))
             {

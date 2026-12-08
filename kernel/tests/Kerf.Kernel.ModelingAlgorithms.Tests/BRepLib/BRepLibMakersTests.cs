@@ -15,7 +15,7 @@ using static Kerf.Engine.Construction.Library.LibraryShapeModification;
 using static Kerf.Engine.Construction.Library.LibraryShellError;
 using static Kerf.Engine.Construction.Library.LibraryWireError;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Topology.Containment;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
@@ -35,14 +35,14 @@ public class BRepLibMakersTests
     private static Edge E(double x1, double y1, double z1, double x2, double y2, double z2)
         => new LibraryMakeEdge(new Point3D(x1, y1, z1), new Point3D(x2, y2, z2)).Edge();
 
-    private static int Count(in Shape S, ShapeType T)
+    private static int Count(in Shape S, ShapeKind T)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(S, T, aMap);
         return aMap.Count;
     }
 
-    private static int CountOccurrences(in Shape S, ShapeType T)
+    private static int CountOccurrences(in Shape S, ShapeKind T)
     {
         int n = 0;
         for (var anExp = new Explorer(S, T); anExp.More(); anExp.Next())
@@ -148,9 +148,9 @@ public class BRepLibMakersTests
         var aME = new LibraryMakeEdge(new Line3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0)));
         Assert.True(aME.IsDone);
         Edge anE = aME.Edge();
-        Assert.True(aME.Vertex1().IsNull);
-        Assert.True(aME.Vertex2().IsNull);
-        Assert.Equal(0, Count(anE, ShapeType.Vertex));
+        Assert.True(aME.Vertex1().IsDefault);
+        Assert.True(aME.Vertex2().IsDefault);
+        Assert.Equal(0, Count(anE, ShapeKind.Vertex));
         Tool.Range(anE, out double f, out double l);
         Assert.True(global::Kerf.Engine.Foundation.Precision.IsNegativeInfinite(f));
         Assert.True(global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(l));
@@ -164,7 +164,7 @@ public class BRepLibMakersTests
         Edge anE = aME.Edge();
         Assert.True(anE.ClosedFlag);
         Assert.False(Tool.Degenerated(anE));
-        Assert.Equal(1, Count(anE, ShapeType.Vertex));
+        Assert.Equal(1, Count(anE, ShapeKind.Vertex));
         Assert.True(aME.Vertex1().IsSame(aME.Vertex2()));
         Tool.Range(anE, out double f, out double l);
         Assert.Equal(0.0, f);
@@ -386,9 +386,9 @@ public class BRepLibMakersTests
         aMW.Add(e3);
         Wire aClosed = aMW.Wire();
         Assert.True(aClosed.ClosedFlag);
-        Assert.Equal(3, Count(aClosed, ShapeType.Edge));
+        Assert.Equal(3, Count(aClosed, ShapeKind.Edge));
         Assert.False(aW.ClosedFlag); // the published wire didn't change
-        Assert.Equal(2, Count(aW, ShapeType.Edge));
+        Assert.Equal(2, Count(aW, ShapeKind.Edge));
         s1.AssertUnchanged(e1);
         s2.AssertUnchanged(e2);
         Assert.Null(aMW.InternalHistory());
@@ -421,9 +421,9 @@ public class BRepLibMakersTests
         Assert.Equal(LibraryWireError.WireDone, aMW.Error());
         Wire aW = aMW.Wire();
         Assert.True(aW.ClosedFlag);
-        Assert.Equal(3, Count(aW, ShapeType.Edge));
-        Assert.Equal(3, Count(aW, ShapeType.Vertex));
-        var anExp = new Explorer(aW, ShapeType.Edge);
+        Assert.Equal(3, Count(aW, ShapeKind.Edge));
+        Assert.Equal(3, Count(aW, ShapeKind.Vertex));
+        var anExp = new Explorer(aW, ShapeKind.Edge);
         Assert.True(anExp.Current().IsSame(e1)); // the first edge is the caller's
         anExp.Next();
         Assert.False(anExp.Current().IsSame(e2)); // the others are copies on the wire's vertices
@@ -442,14 +442,14 @@ public class BRepLibMakersTests
         var aMW = new LibraryMakeWire(e1, e2);
         Assert.Equal(LibraryWireError.WireDone, aMW.Error());
         Wire aW = aMW.Wire();
-        Assert.Equal(2, Count(aW, ShapeType.Edge));
-        Assert.Equal(3, Count(aW, ShapeType.Vertex));
+        Assert.Equal(2, Count(aW, ShapeKind.Edge));
+        Assert.Equal(3, Count(aW, ShapeKind.Vertex));
         s1.AssertUnchanged(e1);
         s2.AssertUnchanged(e2);
         History? aH = aMW.InternalHistory();
         Assert.NotNull(aH);
         Shape aE1Copy = aH!.Modified(e1)[0];
-        var anExp = new Explorer(aW, ShapeType.Edge);
+        var anExp = new Explorer(aW, ShapeKind.Edge);
         Assert.True(anExp.Current().IsSame(aE1Copy));
 
         // the shared vertex moved half way and grew to cover both
@@ -466,7 +466,7 @@ public class BRepLibMakersTests
         aMW.Add(E(b, d));
         Assert.True(aMW.IsDone);
         Wire aW = aMW.Wire();
-        Assert.Equal(3, Count(aW, ShapeType.Edge));
+        Assert.Equal(3, Count(aW, ShapeKind.Edge));
         Assert.False(aW.ClosedFlag);
     }
 
@@ -485,8 +485,8 @@ public class BRepLibMakersTests
         aMW.Add(aL);
         Assert.True(aMW.IsDone);
         Wire aW = aMW.Wire();
-        Assert.Equal(4, Count(aW, ShapeType.Edge));
-        Assert.Equal(4, Count(aW, ShapeType.Vertex));
+        Assert.Equal(4, Count(aW, ShapeKind.Edge));
+        Assert.Equal(4, Count(aW, ShapeKind.Vertex));
         Assert.True(aW.ClosedFlag);
         s1.AssertUnchanged(e1);
 
@@ -512,8 +512,8 @@ public class BRepLibMakersTests
         aMW.Add(aL);
         Assert.True(aMW.IsDone);
         Wire aW = aMW.Wire();
-        Assert.Equal(2, Count(aW, ShapeType.Edge));
-        Assert.Equal(3, Count(aW, ShapeType.Vertex));
+        Assert.Equal(2, Count(aW, ShapeKind.Edge));
+        Assert.Equal(3, Count(aW, ShapeKind.Vertex));
         Assert.NotNull(aMW.InternalHistory());
         aSnap.AssertUnchanged(aW0);
     }
@@ -538,15 +538,15 @@ public class BRepLibMakersTests
         Assert.True(aMP.IsDone);
         Wire aOpen = aMP.Wire();
         Assert.False(aOpen.ClosedFlag);
-        Assert.Equal(2, Count(aOpen, ShapeType.Edge));
+        Assert.Equal(2, Count(aOpen, ShapeKind.Edge));
         Assert.Equal(new Point3D(0, 0, 0), Tool.Pnt(aMP.FirstVertex()));
         Assert.Equal(new Point3D(2, 2, 0), Tool.Pnt(aMP.LastVertex()));
         aMP.Close();
         Wire aClosed = aMP.Wire();
         Assert.True(aClosed.ClosedFlag);
-        Assert.Equal(3, Count(aClosed, ShapeType.Edge));
+        Assert.Equal(3, Count(aClosed, ShapeKind.Edge));
         Assert.False(aOpen.ClosedFlag); // published before: unchanged
-        Assert.Equal(2, Count(aOpen, ShapeType.Edge));
+        Assert.Equal(2, Count(aOpen, ShapeKind.Edge));
         Assert.True(aMP.Edge().TShape()!.IsFrozen);
     }
 
@@ -556,9 +556,9 @@ public class BRepLibMakersTests
         Wire aW = new LibraryMakePolygon(new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0),
                                                  new Point3D(0, 1, 0), true).Wire();
         Assert.True(aW.ClosedFlag);
-        Assert.Equal(4, Count(aW, ShapeType.Edge));
-        Assert.Equal(4, Count(aW, ShapeType.Vertex));
-        Assert.Equal(global::Kerf.Engine.Foundation.Precision.Confusion(), Tool.Tolerance(ShapeCasts.Edge(new Explorer(aW, ShapeType.Edge).Current())));
+        Assert.Equal(4, Count(aW, ShapeKind.Edge));
+        Assert.Equal(4, Count(aW, ShapeKind.Vertex));
+        Assert.Equal(global::Kerf.Engine.Foundation.Precision.Confusion(), Tool.Tolerance(ShapeCasts.Edge(new Explorer(aW, ShapeKind.Edge).Current())));
     }
 
     [Fact]
@@ -575,7 +575,7 @@ public class BRepLibMakersTests
         Assert.True(aMP.Added());
         Wire aW = aMP.Wire();
         Assert.True(aW.ClosedFlag);
-        Assert.Equal(3, Count(aW, ShapeType.Edge));
+        Assert.Equal(3, Count(aW, ShapeKind.Edge));
         Assert.True(aMP.LastVertex().IsSame(aMP.FirstVertex()));
     }
 
@@ -586,9 +586,9 @@ public class BRepLibMakersTests
         ShapeSnapshot aSa = ShapeSnapshot.Of(a);
         Wire aW = new LibraryMakePolygon(a, b, c, true).Wire();
         Assert.True(aW.ClosedFlag);
-        Assert.Equal(3, Count(aW, ShapeType.Vertex));
+        Assert.Equal(3, Count(aW, ShapeKind.Vertex));
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aW, ShapeType.Vertex, aMap);
+        Exploration.MapShapes(aW, ShapeKind.Vertex, aMap);
         Assert.True(aMap.Contains(a));
         aSa.AssertUnchanged(a);
     }
@@ -603,7 +603,7 @@ public class BRepLibMakersTests
         Assert.Equal(LibraryFaceError.FaceDone, aMF.Error());
         Face aF = aMF.Face();
         Assert.True(aF.TShape()!.IsFrozen);
-        Assert.Equal(0, Count(aF, ShapeType.Wire));
+        Assert.Equal(0, Count(aF, ShapeKind.Wire));
         Assert.True(Tool.NaturalRestriction(aF));
         Assert.IsType<PlaneSurface>(Tool.Surface(aF));
     }
@@ -613,11 +613,11 @@ public class BRepLibMakersTests
     {
         var aPln = new Plane3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1));
         Face aF = new LibraryMakeFace(aPln, 0, 2, 0, 3).Face();
-        Assert.Equal(1, Count(aF, ShapeType.Wire));
-        Assert.Equal(4, Count(aF, ShapeType.Edge));
-        Assert.Equal(4, Count(aF, ShapeType.Vertex));
+        Assert.Equal(1, Count(aF, ShapeKind.Wire));
+        Assert.Equal(4, Count(aF, ShapeKind.Edge));
+        Assert.Equal(4, Count(aF, ShapeKind.Vertex));
         Assert.False(Tool.NaturalRestriction(aF)); // OCCT: only Init(S, Bound, ...) sets it
-        for (var anExp = new Explorer(aF, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aF, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anE = ShapeCasts.Edge(anExp.Current());
             Assert.NotNull(Tool.CurveOnSurface(anE, aF, out _, out _));
@@ -632,10 +632,10 @@ public class BRepLibMakersTests
     {
         var aCyl = new Cylinder3D(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 2.0);
         Face aF = new LibraryMakeFace(aCyl, 0, 2 * Math.PI, 0, 5).Face();
-        Assert.Equal(3, Count(aF, ShapeType.Edge));
-        Assert.Equal(4, CountOccurrences(aF, ShapeType.Edge));
+        Assert.Equal(3, Count(aF, ShapeKind.Edge));
+        Assert.Equal(4, CountOccurrences(aF, ShapeKind.Edge));
         int aSeams = 0;
-        for (var anExp = new Explorer(aF, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aF, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             if (Tool.IsClosed(ShapeCasts.Edge(anExp.Current()), aF))
             {
@@ -650,7 +650,7 @@ public class BRepLibMakersTests
     {
         Face aF = new LibraryMakeFace(new Sphere3D(new CoordinateSystem(new Point3D(1, 1, 1), new Direction3D(0, 0, 1)), 3.0)).Face();
         int aDegenerated = 0;
-        for (var anExp = new Explorer(aF, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aF, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             if (Tool.Degenerated(ShapeCasts.Edge(anExp.Current())))
             {
@@ -659,7 +659,7 @@ public class BRepLibMakersTests
             }
         }
         Assert.Equal(2, aDegenerated);
-        Assert.Equal(2, Count(aF, ShapeType.Vertex));
+        Assert.Equal(2, Count(aF, ShapeKind.Vertex));
         Assert.True(Tool.NaturalRestriction(aF));
     }
 
@@ -671,7 +671,7 @@ public class BRepLibMakersTests
         double vApex = -1.0 / Math.Sin(aSemi);
         Face aF = new LibraryMakeFace(aCone, 0, 2 * Math.PI, vApex, 1.0).Face();
         int aDegenerated = 0;
-        for (var anExp = new Explorer(aF, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aF, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             if (Tool.Degenerated(ShapeCasts.Edge(anExp.Current())))
             {
@@ -695,7 +695,7 @@ public class BRepLibMakersTests
         Assert.False(aBad.IsDone);
         var aGood = new LibraryMakeFace(aS, 0.25, 0.75, 0, 1, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.True(aGood.IsDone);
-        Assert.Equal(4, Count(aGood.Face(), ShapeType.Edge));
+        Assert.Equal(4, Count(aGood.Face(), ShapeKind.Edge));
     }
 
     private static Wire Square(double x0, double y0, double s, bool theCcw)
@@ -740,10 +740,10 @@ public class BRepLibMakersTests
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aOuterOnly);
         aMF.Add(Square(1, 1, 1, false));
         Face aF = aMF.Face();
-        Assert.Equal(2, Count(aF, ShapeType.Wire));
+        Assert.Equal(2, Count(aF, ShapeKind.Wire));
         Assert.False(Tool.NaturalRestriction(aF));
         aSnap.AssertUnchanged(aOuterOnly);
-        Assert.Equal(1, Count(aOuterOnly, ShapeType.Wire));
+        Assert.Equal(1, Count(aOuterOnly, ShapeKind.Wire));
 
         var aFC = new FaceClassifier(aF, new Point2D(1.5, 1.5), 1e-7);
         Assert.Equal(Out, aFC.State());
@@ -760,7 +760,7 @@ public class BRepLibMakersTests
         Face aF = new LibraryMakeFace(aF0, aHole).Face();
         Assert.False(aF.IsSame(aF0));
         Assert.Same(Tool.Surface(aF0), Tool.Surface(aF));
-        Assert.Equal(2, Count(aF, ShapeType.Wire));
+        Assert.Equal(2, Count(aF, ShapeKind.Wire));
         aSnap.AssertUnchanged(aF0);
     }
 
@@ -792,15 +792,15 @@ public class BRepLibMakersTests
         Assert.NotNull(aH);
         Shape aFaceWire = new Iterator(aF).Value();
         Assert.True(aFaceWire.IsSame(aW));
-        for (var anExp = new Explorer(aW, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aW, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.Empty(aH!.Modified(anExp.Current()));
         }
-        Assert.Equal(4, Count(aF, ShapeType.Edge));
+        Assert.Equal(4, Count(aF, ShapeKind.Edge));
         var aPlane = Assert.IsType<PlaneSurface>(Tool.Surface(aF));
-        Assert.Equal(1.0, Math.Abs(aPlane.Position.Direction.Z), 1e-12);
+        Assert.Equal(1.0, Math.Abs(aPlane.CoordinateSystem.ZDirection.Z), 1e-12);
         Assert.Equal(Out, new FClass2d(aF, 0).PerformInfinitePoint());
-        for (var anExp = new Explorer(aF, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aF, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.True(Tool.SameParameter(ShapeCasts.Edge(anExp.Current())));
         }
@@ -825,8 +825,8 @@ public class BRepLibMakersTests
         var aShell = Builder.MakeCompound(aF1, aF2);
         var anEdges = new IndexedSet<Shape>(ShapeHasher.Instance);
         var aVertices = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aShell, ShapeType.Edge, anEdges);
-        Exploration.MapShapes(aShell, ShapeType.Vertex, aVertices);
+        Exploration.MapShapes(aShell, ShapeKind.Edge, anEdges);
+        Exploration.MapShapes(aShell, ShapeKind.Vertex, aVertices);
         Assert.Equal(7, anEdges.Count);
         Assert.Equal(6, aVertices.Count);
         Assert.True(anEdges.Contains(aShared));
@@ -862,7 +862,7 @@ public class BRepLibMakersTests
 
         History aH = aMF.InternalHistory()!;
         var aFaceEdges = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aF, ShapeType.Edge, aFaceEdges);
+        Exploration.MapShapes(aF, ShapeKind.Edge, aFaceEdges);
         Assert.True(aFaceEdges.Contains(anEdges[0]));
         Assert.True(aFaceEdges.Contains(anEdges[1]));
         Assert.False(aFaceEdges.Contains(anEdges[2]));
@@ -893,8 +893,8 @@ public class BRepLibMakersTests
         var aMF = new LibraryMakeFace(anOffset, 0, Math.PI, 0, 3, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.True(aMF.IsDone);
         Face aF = aMF.Face();
-        Assert.Equal(4, Count(aF, ShapeType.Edge));
-        for (var anExp = new Explorer(aF, ShapeType.Edge); anExp.More(); anExp.Next())
+        Assert.Equal(4, Count(aF, ShapeKind.Edge));
+        for (var anExp = new Explorer(aF, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anE = ShapeCasts.Edge(anExp.Current());
             Assert.True(Tool.SameParameter(anE));
@@ -941,16 +941,16 @@ public class BRepLibMakersTests
         Assert.Equal(LibraryShellError.ShellDone, aMS.Error());
         Shell aSh = aMS.Shell();
         Assert.True(aSh.TShape()!.IsFrozen);
-        Assert.Equal(2, Count(aSh, ShapeType.Face));
-        Assert.Equal(7, Count(aSh, ShapeType.Edge)); // the shared edge once
-        Assert.Equal(6, Count(aSh, ShapeType.Vertex));
+        Assert.Equal(2, Count(aSh, ShapeKind.Face));
+        Assert.Equal(7, Count(aSh, ShapeKind.Edge)); // the shared edge once
+        Assert.Equal(6, Count(aSh, ShapeKind.Vertex));
         Assert.False(aSh.ClosedFlag);
-        for (var anExp = new Explorer(aSh, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aSh, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.NotNull(Tool.Curve(ShapeCasts.Edge(anExp.Current()), out _, out _)); // BuildCurves3d
         }
         // every face is on a copy of the whole surface
-        for (var anExp = new Explorer(aSh, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aSh, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             var aFS = Assert.IsType<BSplineSurface>(Tool.Surface(ShapeCasts.Face(anExp.Current())));
             Assert.NotSame(aS, aFS);
@@ -959,7 +959,7 @@ public class BRepLibMakersTests
 
         // with Segment, each face has its own segment
         Shell aSeg = new LibraryMakeShell(aS, true).Shell();
-        for (var anExp = new Explorer(aSeg, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aSeg, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             var aFS = Assert.IsType<BSplineSurface>(Tool.Surface(ShapeCasts.Face(anExp.Current())));
             Assert.Equal(2, aFS.UKnotCount);
@@ -972,7 +972,7 @@ public class BRepLibMakersTests
     {
         var aMS = new LibraryMakeShell(SurfaceWithAC1Knot(), 0.5, 1.5, 0.2, 0.8);
         Assert.True(aMS.IsDone);
-        Assert.Equal(2, Count(aMS.Shell(), ShapeType.Face));
+        Assert.Equal(2, Count(aMS.Shell(), ShapeKind.Face));
         Assert.Equal(LibraryShellError.EmptyShell, new LibraryMakeShell().Error());
     }
 
@@ -988,14 +988,14 @@ public class BRepLibMakersTests
         Assert.True(aMS.IsDone);
         Solid aS1 = aMS.Solid();
         Assert.True(aS1.TShape()!.IsFrozen);
-        Assert.Equal(1, Count(aS1, ShapeType.Shell));
+        Assert.Equal(1, Count(aS1, ShapeKind.Shell));
         Shell aShell2 = ShapeCasts.Shell(new Iterator(TestShapes.Frozen(TestShapes.Box(0.5, 0.5, 0.5))).Value());
         aMS.Add(aShell2);
         Solid aS2 = aMS.Solid();
-        Assert.Equal(2, Count(aS2, ShapeType.Shell));
-        Assert.Equal(1, Count(aS1, ShapeType.Shell));
+        Assert.Equal(2, Count(aS2, ShapeKind.Shell));
+        Assert.Equal(1, Count(aS1, ShapeKind.Shell));
         aSnap.AssertUnchanged(aShell);
-        Assert.Equal(LibraryShapeModification.Preserved, aMS.FaceStatus(ShapeCasts.Face(new Explorer(aS2, ShapeType.Face).Current())));
+        Assert.Equal(LibraryShapeModification.Preserved, aMS.FaceStatus(ShapeCasts.Face(new Explorer(aS2, ShapeKind.Face).Current())));
     }
 
     [Fact]
@@ -1003,11 +1003,11 @@ public class BRepLibMakersTests
     {
         Solid aBox = TestShapes.Frozen(TestShapes.Box(1, 1, 1));
         Shell aSh = ShapeCasts.Shell(new Iterator(aBox).Value());
-        Assert.Equal(2, CountOccurrences(new LibraryMakeSolid(aSh, ShapeCasts.Shell(aSh.Reversed())).Solid(), ShapeType.Shell));
-        Assert.Equal(1, Count(new LibraryMakeSolid(aBox).Solid(), ShapeType.Shell));
+        Assert.Equal(2, CountOccurrences(new LibraryMakeSolid(aSh, ShapeCasts.Shell(aSh.Reversed())).Solid(), ShapeKind.Shell));
+        Assert.Equal(1, Count(new LibraryMakeSolid(aBox).Solid(), ShapeKind.Shell));
         Solid aTwo = new LibraryMakeSolid(aBox, ShapeCasts.Shell(new Iterator(TestShapes.Frozen(TestShapes.Box(2, 2, 2))).Value())).Solid();
-        Assert.Equal(2, Count(aTwo, ShapeType.Shell));
-        Assert.Equal(0, Count(new LibraryMakeSolid().Solid(), ShapeType.Shell));
+        Assert.Equal(2, Count(aTwo, ShapeKind.Shell));
+        Assert.Equal(0, Count(new LibraryMakeSolid().Solid(), ShapeKind.Shell));
     }
 
     [Fact]
@@ -1024,7 +1024,7 @@ public class BRepLibMakersTests
         Solid aSolid2 = new();
         aB.MakeSolid(ref aSolid2);
         aB.Add(aSolid2, aOther);
-        CompSolid aCS = new();
+        CompositeSolid aCS = new();
         aB.MakeCompSolid(ref aCS);
         aB.Add(aCS, aBox);
         aB.Add(aCS, aSolid2);
@@ -1032,8 +1032,8 @@ public class BRepLibMakersTests
 
         var aMS = new LibraryMakeSolid(aCS);
         Solid aS = aMS.Solid();
-        Assert.Equal(1, Count(aS, ShapeType.Shell));
-        Assert.Equal(5, Count(aS, ShapeType.Face));
+        Assert.Equal(1, Count(aS, ShapeKind.Shell));
+        Assert.Equal(5, Count(aS, ShapeKind.Face));
         Assert.Equal(LibraryShapeModification.Deleted, aMS.FaceStatus(aShared));
         Assert.True(ShapeCasts.Shell(new Iterator(aS).Value()).ClosedFlag == false);
     }
@@ -1055,9 +1055,9 @@ public class BRepLibMakersTests
             Assert.True(aFS.ToleranceReached() < 1e-15);
             var aPlane = Assert.IsType<PlaneSurface>(aFS.Surface());
             Assert.True(aPlane.IsFrozen);
-            Direction3D aN = aPlane.Position.Direction;
+            Direction3D aN = aPlane.CoordinateSystem.ZDirection;
             Assert.Equal(aCcw ? 1.0 : -1.0, aN.Z, 1e-12);
-            AssertPoint(new Point3D(1, 1, 0), aPlane.Position.Location, 1e-12);
+            AssertPoint(new Point3D(1, 1, 0), aPlane.CoordinateSystem.Origin, 1e-12);
             aSnap.AssertUnchanged(aW);
         }
     }
@@ -1079,7 +1079,7 @@ public class BRepLibMakersTests
     public void FindSurface_finds_the_existing_surface_of_the_pcurves()
     {
         Solid aBox = TestShapes.Frozen(TestShapes.Box(1, 1, 1));
-        Face aF = ShapeCasts.Face(new Explorer(aBox, ShapeType.Face).Current());
+        Face aF = ShapeCasts.Face(new Explorer(aBox, ShapeKind.Face).Current());
         Wire aW = ShapeCasts.Wire(new Iterator(aF).Value());
         var aFS = new FindSurface(aW, -1, true);
         Assert.True(aFS.Found());

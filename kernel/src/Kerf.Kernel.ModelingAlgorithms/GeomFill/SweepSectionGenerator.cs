@@ -288,7 +288,7 @@ internal sealed class SweepSectionGenerator : ISectionGenerator<int>
                 if (!d1Ref.IsParallel(d1, global::Kerf.Engine.Foundation.Precision.Angular()))
                 {
                     // Eval the Rotation between (i-1) section and the i-th.
-                    rot = rot.WithRotation(new Axis3D(p, new Direction3D(d1Ref ^ d1)), d1Ref.AngleWithRef(d1, d1Ref ^ d1));
+                    rot = rot.WithRotation(new Axis3D(p, new Direction3D(d1Ref ^ d1)), d1Ref.SignedAngleTo(d1, d1Ref ^ d1));
                 }
                 // (opposite tangents: no rotation is defined)
                 // TR is the transformation between (i-1) section and the i-th, at each section (OCCT set it only for
@@ -320,7 +320,7 @@ internal sealed class SweepSectionGenerator : ISectionGenerator<int>
     {
         if (_type != 0)
         {
-            nbPoles = _firstSect!.PoleCount;
+            nbPoles = _firstSect!.ControlPointCount;
             nbKnots = _firstSect.KnotCount;
             degree = _firstSect.Degree;
         }
@@ -424,7 +424,7 @@ internal sealed class SweepSectionGenerator : ISectionGenerator<int>
         if (c < Epsilon(1.0))
         {
             // null curvature : equivalent to a translation of the section
-            for (int i = 1; i <= _firstSect!.PoleCount; i++)
+            for (int i = 1; i <= _firstSect!.ControlPointCount; i++)
             {
                 dPoles[i] = d1;
             }
@@ -435,7 +435,7 @@ internal sealed class SweepSectionGenerator : ISectionGenerator<int>
             Point3D q = pt.Translated((1.0 / c) * new Vector3D(n));
             double x, y;
             Vector3D v;
-            for (int i = 1; i <= _firstSect!.PoleCount; i++)
+            for (int i = 1; i <= _firstSect!.ControlPointCount; i++)
             {
                 v = new Vector3D(q, poles[i]);
                 x = v * new Vector3D(t);
@@ -449,7 +449,7 @@ internal sealed class SweepSectionGenerator : ISectionGenerator<int>
             }
         }
 
-        for (int i = 1; i <= _firstSect.PoleCount; i++)
+        for (int i = 1; i <= _firstSect.ControlPointCount; i++)
         {
             dWeigths[i] = 0.0;
         }
@@ -476,7 +476,7 @@ internal sealed class SweepSectionGenerator : ISectionGenerator<int>
 
                 if ((_type == 3) || (_type == 6))
                 {
-                    for (int i = 1; i <= _firstSect.PoleCount; i++)
+                    for (int i = 1; i <= _firstSect.ControlPointCount; i++)
                     {
                         poles[i] = poles[i].WithXYZ((_nbSections - p) * _firstSect.Pole(i).XYZ()
                                         + (p - 1) * _lastSect!.Pole(i).XYZ());

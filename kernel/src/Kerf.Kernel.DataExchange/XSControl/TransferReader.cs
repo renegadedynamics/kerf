@@ -622,7 +622,7 @@ internal class TransferReader : Transient
         // results sharing it keep sharing it; a shape holding frozen shapes is encoded into a copy (BRepLib's
         // functional twin, decision 1224)
         double tolang = (_statics is null ? 0.01 : _statics.RVal("read.encoderegularity.angle"));
-        if (tolang <= 0 || sh.IsNull)
+        if (tolang <= 0 || sh.IsDefault)
         {
             return sh;
         }
@@ -729,7 +729,7 @@ internal class TransferReader : Transient
         //  case of the shape
         Utils xu = new Utils();
         Shape sh = xu.BinderShape(res);
-        if (!sh.IsNull)
+        if (!sh.IsDefault)
         {
             return EntityFromShapeResult(sh, mode);
         }
@@ -819,7 +819,7 @@ internal class TransferReader : Transient
     public Transient? EntityFromShapeResult(Shape res, int mode = 0)
     {
         Transient nulh = null, samesh = null, partner = null;
-        if (res.IsNull)
+        if (res.IsDefault)
         {
             return nulh;
         }
@@ -841,7 +841,7 @@ internal class TransferReader : Transient
                     }
                     Transient ent = _tp.Mapped(i);
                     Shape sh = global::Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(_tp, ent);
-                    if (!sh.IsNull)
+                    if (!sh.IsDefault)
                     {
                         if (sh == res)
                         {
@@ -852,7 +852,7 @@ internal class TransferReader : Transient
                         {
                             samesh = ent;
                         }
-                        if (mode == -1 && sh.IsPartner(res))
+                        if (mode == -1 && sh.SharesGeometryWith(res))
                         {
                             partner = ent;
                         }
@@ -895,7 +895,7 @@ internal class TransferReader : Transient
                         continue;
                     }
                     Shape sh = xu.BinderShape(rft.Binder());
-                    if (!sh.IsNull && sh == res)
+                    if (!sh.IsDefault && sh == res)
                     {
                         return rft.Start();
                     }
@@ -948,7 +948,7 @@ internal class TransferReader : Transient
                         continue;
                     }
                     Shape sh = xu.BinderShape(_tp.MapItem(i));
-                    if (!sh.IsNull && shapes.Contains(sh))
+                    if (!sh.IsDefault && shapes.Contains(sh))
                     {
                         lt.Append(_tp.Mapped(i));
                         j = nb; // skl (for looking for entities in checkbrep)
@@ -981,7 +981,7 @@ internal class TransferReader : Transient
                         continue;
                     }
                     Shape sh = xu.BinderShape(rft.Binder());
-                    if (!sh.IsNull && shapes.Contains(sh))
+                    if (!sh.IsDefault && shapes.Contains(sh))
                     {
                         lt.Append(rft.Start());
                     }
@@ -1629,7 +1629,7 @@ internal class TransferReader : Transient
             for (i = 1; i <= nb; i++)
             {
                 sh = ShapeResult(_model.Value(i));
-                if (!sh.IsNull)
+                if (!sh.IsDefault)
                 {
                     _shapeResult.Append(sh);
                 }

@@ -12,7 +12,7 @@ using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Geometry.Continuity;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -28,7 +28,7 @@ public class BRepLibRegularityTests
     private static List<Edge> Edges(in Shape S)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(S, ShapeType.Edge, aMap);
+        Exploration.MapShapes(S, ShapeKind.Edge, aMap);
         var aList = new List<Edge>();
         for (int i = 0; i < aMap.Count; i++)
         {
@@ -40,7 +40,7 @@ public class BRepLibRegularityTests
     private static IndexedMap<Shape, NCollection_List<Shape>> EdgeFaces(in Shape S)
     {
         var aMap = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(S, ShapeType.Edge, ShapeType.Face, aMap);
+        Exploration.MapShapesAndAncestors(S, ShapeKind.Edge, ShapeKind.Face, aMap);
         return aMap;
     }
 
@@ -185,7 +185,7 @@ public class BRepLibRegularityTests
 
         IReadOnlyList<Shape> aSorted = BrepLibrary.SortFaces(aC);
         Shape[] anIn = [aTrimmedPlane, aPlane, aCylinder, aSphere, aBSpline, aMesh];
-        Assert.Equal("0 1 2 3 4 5", string.Join(" ", aSorted.Select(s => Array.FindIndex(anIn, f => f.IsEqual(s)))));
+        Assert.Equal("0 1 2 3 4 5", string.Join(" ", aSorted.Select(s => Array.FindIndex(anIn, f => f.IsSameAndOriented(s)))));
         Assert.Equal(new Shape[] { aTrimmedPlane, aPlane, aCylinder, aSphere, aBSpline, aMesh }, aSorted.ToList(),
                      EqualityComparer<Shape>.Default);
 
@@ -198,7 +198,7 @@ public class BRepLibRegularityTests
         aList.Append(aMesh);
         BrepLibrary.SortFaces(aC, aList);
         Assert.Equal(6, aList.Extent());
-        Assert.True(aList.First().IsEqual(aTrimmedPlane));
+        Assert.True(aList.First().IsSameAndOriented(aTrimmedPlane));
     }
 
     private static BezierSurface Bezier()
@@ -390,7 +390,7 @@ public class BRepLibRegularityTests
         // a face on a surface that isn't bounded is returned as it is
         Face anOffset = TestShapes.Frozen(BRepGPropTestShapes.NaturalFace(new OffsetSurface(Bezier(), 0.1)));
         BrepLibrary.ExtendFace(anOffset, 1.0, true, true, true, true, out anExt);
-        Assert.True(anExt.IsEqual(anOffset));
+        Assert.True(anExt.IsSameAndOriented(anOffset));
     }
 
     [Fact]

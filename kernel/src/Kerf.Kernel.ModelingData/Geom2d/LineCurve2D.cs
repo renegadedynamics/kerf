@@ -30,7 +30,7 @@ public sealed class LineCurve2D : Curve2D
     public LineCurve2D(in Axis2D axis) => _pos = axis;
 
     /// <summary>The line equal to L.</summary>
-    public LineCurve2D(in Line2D line) => _pos = line.Position;
+    public LineCurve2D(in Line2D line) => _pos = line.Axis;
 
     /// <summary>The line through P with the direction V.</summary>
     public LineCurve2D(in Point2D point, in Direction2D direction) => _pos = new Axis2D(point, direction);
@@ -47,17 +47,17 @@ public sealed class LineCurve2D : Curve2D
     internal void SetLin2d(in Line2D l)
     {
         CheckMutable();
-        _pos = l.Position;
+        _pos = l.Axis;
     }
 
     internal void SetLocation(in Point2D p)
     {
         CheckMutable();
-        _pos = _pos.WithLocation(p);
+        _pos = _pos.WithOrigin(p);
     }
 
     /// <summary>The origin of the line.</summary>
-    public Point2D Location => _pos.Location;
+    public Point2D Origin => _pos.Origin;
 
     internal void SetPosition(in Axis2D a)
     {
@@ -66,7 +66,7 @@ public sealed class LineCurve2D : Curve2D
     }
 
     /// <summary>The axis of the line.</summary>
-    public Axis2D Position => _pos;
+    public Axis2D Axis => _pos;
 
     /// <summary>The line as a gp_Lin2d.</summary>
     public Line2D Line => new Line2D(_pos);
@@ -79,7 +79,7 @@ public sealed class LineCurve2D : Curve2D
     }
 
     /// <summary>-U.</summary>
-    public sealed override double ReversedParameter(double u) => (-u);
+    public sealed override double ReversedParameter(double parameter) => (-parameter);
 
     /// <summary>Effectively minus infinity: -2e100, the curve having no start.</summary>
     public sealed override double FirstParameter => -global::Kerf.Engine.Foundation.Precision.Infinite();
@@ -189,7 +189,7 @@ public sealed class LineCurve2D : Curve2D
     }
 
     /// <summary>A copy with the origin P.</summary>
-    public LineCurve2D WithLocation(in Point2D point)
+    public LineCurve2D WithOrigin(in Point2D point)
     {
         LineCurve2D copy = (LineCurve2D)Copy();
         copy.SetLocation(point);
@@ -197,7 +197,7 @@ public sealed class LineCurve2D : Curve2D
     }
 
     /// <summary>A copy on the axis A.</summary>
-    public LineCurve2D WithPosition(in Axis2D axis)
+    public LineCurve2D WithAxis(in Axis2D axis)
     {
         LineCurve2D copy = (LineCurve2D)Copy();
         copy.SetPosition(axis);

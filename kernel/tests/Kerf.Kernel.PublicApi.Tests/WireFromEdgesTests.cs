@@ -112,13 +112,13 @@ public class WireFromEdgesTests
     public void Connect_takes_the_edges_in_any_order()
     {
         Edge[] edges = SquareEdges();
-        Wire connected = Wire.Connect([edges[0], edges[2], edges[1], edges[3]]).Value;
+        Wire connected = Wire.FromEdgesInAnyOrder([edges[0], edges[2], edges[1], edges[3]]).Value;
 
         Assert.Equal(4, connected.AllEdges().Length);
         Assert.Equal(100, Math.Abs(Face.FromWire(connected).Value.IntegrateArea()), 9);
         // An edge meeting none of the others fails it, never left out
         Edge away = Edge.Line(new(20, 0, 0), new(30, 0, 0)).Value;
-        Assert.Equal("construction.disconnected-wire", Wire.Connect([edges[0], edges[2], away, edges[1], edges[3]]).Error!.Code.Value);
+        Assert.Equal("construction.disconnected-wire", Wire.FromEdgesInAnyOrder([edges[0], edges[2], away, edges[1], edges[3]]).Error!.Code.Value);
     }
 
     [Fact]

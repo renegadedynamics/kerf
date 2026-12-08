@@ -111,13 +111,13 @@ internal class WireAnalysis : Transient
     public void SetFace(in Face face)
     {
         _face = face;
-        if (_face.IsNull)
+        if (_face.IsDefault)
         {
             return;
         }
 
         Surface? surface = Tool.Surface(_face);
-        if (!face.IsNull && surface is not null)
+        if (!face.IsDefault && surface is not null)
         {
             _surf = new SurfaceAnalysis(surface);
         }
@@ -183,7 +183,7 @@ internal class WireAnalysis : Transient
     {
         get
         {
-            return IsLoaded && !_face.IsNull;
+            return IsLoaded && !_face.IsDefault;
         }
     }
 
@@ -669,7 +669,7 @@ internal class WireAnalysis : Transient
     /// </remarks>
     public bool CheckOrder(WireOrderAnalysis sawo, bool isClosed = true, bool mode3D = true, bool modeBoth = false)
     {
-        if ((!mode3D || modeBoth) && _face.IsNull)
+        if ((!mode3D || modeBoth) && _face.IsDefault)
         {
             _status = global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL2);
             return false;
@@ -689,7 +689,7 @@ internal class WireAnalysis : Transient
             {
                 Vertex v1 = ea.FirstVertex(e);
                 Vertex v2 = ea.LastVertex(e);
-                if (v1.IsNull || v2.IsNull)
+                if (v1.IsDefault || v2.IsDefault)
                 {
                     _status = global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL2);
                     return false;
@@ -800,7 +800,7 @@ internal class WireAnalysis : Transient
         EdgeAnalysis sae = new EdgeAnalysis();
         Vertex      v1  = sae.LastVertex(e1);
         Vertex      v2  = sae.FirstVertex(e2);
-        if (v1.IsNull || v2.IsNull)
+        if (v1.IsDefault || v2.IsDefault)
         {
             _status = global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL2);
             return false;
@@ -874,7 +874,7 @@ internal class WireAnalysis : Transient
         {
             //: n2 abv 22 Jan 99: ma-test5.igs -> IGES (brep) -> read (pref3d):
             // degen edge with no pcurve should be removed
-            if (!_face.IsNull && sae.HasPCurve(e, Face()))
+            if (!_face.IsDefault && sae.HasPCurve(e, Face()))
             {
                 return false;
             }
@@ -884,7 +884,7 @@ internal class WireAnalysis : Transient
 
         Vertex v1 = sae.FirstVertex(e);
         Vertex v2 = sae.LastVertex(e);
-        if (v1.IsNull || v2.IsNull)
+        if (v1.IsDefault || v2.IsDefault)
         {
             _status = global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL2);
             return false;
@@ -910,7 +910,7 @@ internal class WireAnalysis : Transient
         else
         {
             Curve2D? c2d = null;
-            if (!_face.IsNull && _surf is not null && sae.PCurve(e, _face, out c2d, out cf, out cl, false))
+            if (!_face.IsDefault && _surf is not null && sae.PCurve(e, _face, out c2d, out cf, out cl, false))
             {
                 Point2D p2m = c2d!.Value((cf + cl) / 2.0);
                 midpoint    = _surf.Value(p2m);
@@ -1058,7 +1058,7 @@ internal class WireAnalysis : Transient
         Vertex v1 = sae.FirstVertex(e2);
         Vertex v2 = sae.LastVertex(e2);
 
-        if (vp.IsNull || v0.IsNull || v1.IsNull || v2.IsNull)
+        if (vp.IsDefault || v0.IsDefault || v1.IsDefault || v2.IsDefault)
         {
             return false;
         }
@@ -1087,7 +1087,7 @@ internal class WireAnalysis : Transient
                 if (c3d is not null)
                 {
                     Point3D p = c3d.Value(0.5 * (a + b));
-                    if (p.SquareDistanceTo(p1) > precVtx * precVtx)
+                    if (p.DistanceSquaredTo(p1) > precVtx * precVtx)
                     {
                         dgnr = false;
                     }
@@ -1120,7 +1120,7 @@ internal class WireAnalysis : Transient
                 for (int i = 1; i <= _surf!.NbSingularities(precVtx); i++)
                 {
                     _surf.Singularity(i, ref tmpPreci, ref tmpP3d, ref p2d1, ref p2d2, ref par1, ref par2, ref tmpUIsoDeg);
-                    double gap2 = p1.SquareDistanceTo(tmpP3d);
+                    double gap2 = p1.DistanceSquaredTo(tmpP3d);
                     if (gap2 <= precVtx * precVtx)
                     {
                         if (gapMin2 > gap2)
@@ -1263,7 +1263,7 @@ internal class WireAnalysis : Transient
     /// </summary>
     public bool CheckGap2d(int num = 0)
     {
-        if (_face.IsNull || _surf is null)
+        if (_face.IsDefault || _surf is null)
         {
             _status = global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL1);
             return false;
@@ -1338,7 +1338,7 @@ internal class WireAnalysis : Transient
         {
             cpnt  = c!.Value(cuf + i * (cul - cuf) / (nbp - 1));
             pcpnt = acs.Value(pcuf + i * (pcul - pcuf) / (nbp - 1));
-            dist  = cpnt.SquareDistanceTo(pcpnt);
+            dist  = cpnt.DistanceSquaredTo(pcpnt);
             if (maxdist < dist)
             {
                 maxdist = dist;
@@ -1364,7 +1364,7 @@ internal class WireAnalysis : Transient
             Curve3D? conS = Tool.Curve(edge, out Placement l, out _, out _);
             if (conS is not null)
             {
-                return conS.Value(param).Transformed(l.Transformation);
+                return conS.Value(param).Transformed(l.Transform);
             }
         }
 
@@ -1413,7 +1413,7 @@ internal class WireAnalysis : Transient
 
         Vertex v1 = sae.FirstVertex(edge);
         Vertex v2 = sae.LastVertex(edge);
-        if (v1.IsNull || v2.IsNull)
+        if (v1.IsDefault || v2.IsDefault)
         {
             _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL2);
             return false;
@@ -1434,8 +1434,8 @@ internal class WireAnalysis : Transient
             }
 
             Point3D pint   = GetPointOnEdge(edge, _surf!, ac, ip.ParamOnFirst());
-            double dist21 = pnt1.SquareDistanceTo(pint);
-            double dist22 = pnt2.SquareDistanceTo(pint);
+            double dist21 = pnt1.DistanceSquaredTo(pint);
+            double dist22 = pnt2.DistanceSquaredTo(pint);
             if (dist21 > tol1 * tol1 && dist22 > tol2 * tol2)
             {
                 points2d.Append(ip);
@@ -1482,7 +1482,7 @@ internal class WireAnalysis : Transient
         EdgeAnalysis sae = new EdgeAnalysis();
         Vertex      v1  = sae.LastVertex(edge1);
         Vertex      v2  = sae.FirstVertex(edge2);
-        if (v1.IsNull || v2.IsNull)
+        if (v1.IsDefault || v2.IsDefault)
         {
             _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL1);
             return false;
@@ -1606,8 +1606,8 @@ internal class WireAnalysis : Transient
             Point3D pi1   = GetPointOnEdge(edge1, _surf!, c1, param1); //:h0: thesurf.Value ( Crv1->Value ( param1 ) );
             Point3D pi2   = GetPointOnEdge(edge2, _surf!, c2, param2); //:h0: thesurf.Value ( Crv2->Value ( param2 ) );
             Point3D pint  = new Point3D(0.5 * (pi1.XYZ() + pi2.XYZ()));
-            double di1   = pi1.SquareDistanceTo(pnt);
-            double di2   = pi2.SquareDistanceTo(pnt);
+            double di1   = pi1.DistanceSquaredTo(pnt);
+            double di2   = pi2.DistanceSquaredTo(pnt);
             double dist2 = Max(di1, di2);
 
             // rln 03/02/98: CSR#BUC50004 entity 56 (to avoid later inserting lacking edge)
@@ -1618,14 +1618,14 @@ internal class WireAnalysis : Transient
                 //: l0 test like in BRepCheck
                 SurfaceAdaptor ads   = _surf!.Adaptor3d()!;
                 double              tol2d = 2 * Max(ads.UResolution(tol), ads.VResolution(tol));
-                isLacking                 = (end1.SquareDistanceTo(end2) >= tol2d * tol2d) ? 1 : 0;
+                isLacking                 = (end1.DistanceSquaredTo(end2) >= tol2d * tol2d) ? 1 : 0;
             }
 
             if ((dist2 > tolt * tolt || //: 86: tol -> tolt
                  isLacking != 0)
                 && //: l0
                 (!BrepTools.Compare(vp, vn) || //: 63
-                 dist2 < pint.SquareDistanceTo(Tool.Pnt(vp))))
+                 dist2 < pint.DistanceSquaredTo(Tool.Pnt(vp))))
             { //: 63
                 points2d.Append(ip);
                 points3d.Append(pint);
@@ -1755,7 +1755,7 @@ internal class WireAnalysis : Transient
 
             for (int j = 1; (j <= 2) && !ok1; j++)
             {
-                double di1 = pi1.SquareDistanceTo(vertexPoints[j]);
+                double di1 = pi1.DistanceSquaredTo(vertexPoints[j]);
                 if (di1 < vertexTolers[j] * vertexTolers[j])
                 {
                     ok1 = true;
@@ -1764,7 +1764,7 @@ internal class WireAnalysis : Transient
 
             for (int j = 3; (j <= 4) && !ok2; j++)
             {
-                double di2 = pi2.SquareDistanceTo(vertexPoints[j]);
+                double di2 = pi2.DistanceSquaredTo(vertexPoints[j]);
                 if (di2 < vertexTolers[j] * vertexTolers[j])
                 {
                     ok2 = true;
@@ -1821,7 +1821,7 @@ internal class WireAnalysis : Transient
         Vertex      V2  = sae.FirstVertex(e2);
 
         // CKY 4 MAR 1998 : protection against null vertex
-        if (V1.IsNull || V2.IsNull)
+        if (V1.IsDefault || V2.IsDefault)
         {
             _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL1);
             return false;
@@ -1862,7 +1862,7 @@ internal class WireAnalysis : Transient
         }
 
         v12     = new Vector2D(p2d2.XY() - p2d1.XY());
-        _max2d = v12.SquareMagnitude;
+        _max2d = v12.MagnitudeSquared;
 
         // test like in BRepCheck
         double tol = Max(Tool.Tolerance(V1), Tool.Tolerance(V2));
@@ -1879,8 +1879,8 @@ internal class WireAnalysis : Transient
         _max3d = tol * _max2d / Max(tol2d, Constants.Resolution());
         _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE1);
         if (_max2d < Kerf.Engine.Foundation.Precision.PConfusion() || //: abv 03.06.02 CTS21866.stp
-            (v1.SquareMagnitude > Constants.Resolution() && Math.Abs(v12.AngleTo(v1)) > 0.9 * M_PI)
-            || (v2.SquareMagnitude > Constants.Resolution() && Math.Abs(v12.AngleTo(v2)) > 0.9 * M_PI))
+            (v1.MagnitudeSquared > Constants.Resolution() && Math.Abs(v12.AngleTo(v1)) > 0.9 * M_PI)
+            || (v2.MagnitudeSquared > Constants.Resolution() && Math.Abs(v12.AngleTo(v2)) > 0.9 * M_PI))
         {
             _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE2);
         }
@@ -1987,7 +1987,7 @@ internal class WireAnalysis : Transient
         Vertex      V1  = sae.LastVertex(e1);
         Vertex      V2  = sae.FirstVertex(e2);
 
-        if (V1.IsNull || V2.IsNull)
+        if (V1.IsDefault || V2.IsDefault)
         {
             _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL1);
             return false;
@@ -2225,7 +2225,7 @@ internal class WireAnalysis : Transient
         // Kerf: OCCT leaves the distances unchanged when it returns FAIL1; they are out here, set to 0
         tailhead = tailtail = headtail = headhead = 0.0;
         _status = global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL1);
-        if (!IsLoaded || shape.IsNull)
+        if (!IsLoaded || shape.IsDefault)
         {
             return false;
         }
@@ -2234,13 +2234,13 @@ internal class WireAnalysis : Transient
         Edge        e;
         Wire        w;
         EdgeAnalysis sae = new EdgeAnalysis();
-        if (shape.Type == ShapeType.Edge)
+        if (shape.Type == ShapeKind.Edge)
         {
             e  = ShapeCasts.Edge(shape);
             v1 = sae.FirstVertex(e);
             v2 = sae.LastVertex(e);
         }
-        else if (shape.Type == ShapeType.Wire)
+        else if (shape.Type == ShapeKind.Wire)
         {
             w = ShapeCasts.Wire(shape);
             ShapeAnalysisAnalysis.FindBounds(w, out v1, out v2);
@@ -2362,7 +2362,7 @@ internal class WireAnalysis : Transient
         {
             Edge aedge = _wire.Edge(i);
             Exploration.Vertices(aedge, out Vertex v1, out Vertex v2);
-            if (v1.IsNull || v2.IsNull)
+            if (v1.IsDefault || v2.IsDefault)
             {
                 // OCCT: the precision set to Infinite above isn't restored on this return
                 _status = global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL2);
@@ -2511,7 +2511,7 @@ internal class WireAnalysis : Transient
                 vPs[ei] = cs[ei]!.Value(ls[ei, vIs[ei]]);
             }
 
-            if (vPs[0].SquareDistanceTo(vPs[1]) > sqTol2)
+            if (vPs[0].DistanceSquaredTo(vPs[1]) > sqTol2)
             {
                 return false;
             }
@@ -2647,7 +2647,7 @@ internal class WireAnalysis : Transient
         }
 
         // Check whether both edges must be removed.
-        if (isWholes[0] && isWholes[1] && ps2[0].SquareDistanceTo(ps2[1]) <= sqTol3)
+        if (isWholes[0] && isWholes[1] && ps2[0].DistanceSquaredTo(ps2[1]) <= sqTol3)
         {
             edge11 = edge1;
             edge21 = edge2;

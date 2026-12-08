@@ -158,7 +158,7 @@ public static partial class Operations
             if (depth is { } d && d < cone)
                 throw Refused($"The hole must be at least {N(cone)} deep, the depth of the countersink's cone to its tip, or the tip would poke out " +
                               $"below the hole's floor; it is {N(d)} deep. Give a deeper hole, or a smaller countersink.");
-            var down = new Plane(new Point3D(0, 0, 0), zDir: new Vector3D(0, 0, -1));
+            var down = new Plane(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1));
             return Cut(part, locations, "countersunk hole", counterSinkRadius, depth,
                        (length, back) => back > 0
                            ? Shaft(radius, length, back).Fuse(Solid.MakeCone(counterSinkRadius, 0.0, cone, down), Shaft(counterSinkRadius, 0, back))
@@ -182,7 +182,7 @@ public static partial class Operations
 
     // A cylinder down the hole's axis (local −Z), from `back` behind the start plane to the depth ahead of it
     private static Shape Shaft(double radius, double depth, double back) =>
-        Solid.MakeCylinder(radius, depth + back, new Plane(new Point3D(0, 0, back), zDir: new Vector3D(0, 0, -1)));
+        Solid.MakeCylinder(radius, depth + back, new Plane(new Point3D(0, 0, back), zDirection: new Vector3D(0, 0, -1)));
 
     // Where a counterbore's or countersink's head must sit: a counterbore's floor, at its depth from the start plane between
     // the hole's radius and the head's, or a countersink's cone, which narrows to the hole's radius at its ring's depth
@@ -200,8 +200,8 @@ public static partial class Operations
             throw Refused($"The part has no volume, so there is nothing to cut a {kind} into.");
         var shape = part.Shape;
         var bounds = shape.Bounds();
-        Point3D[] corners = [.. from x in new[] { bounds.Min.X, bounds.Max.X } from y in new[] { bounds.Min.Y, bounds.Max.Y }
-                                from z in new[] { bounds.Min.Z, bounds.Max.Z } select new Point3D(x, y, z)];
+        Point3D[] corners = [.. from x in new[] { bounds.Minimum.X, bounds.Maximum.X } from y in new[] { bounds.Minimum.Y, bounds.Maximum.Y }
+                                from z in new[] { bounds.Minimum.Z, bounds.Maximum.Z } select new Point3D(x, y, z)];
         var diagonal = bounds.Diagonal;
         var tolerance = Constants.Tolerance;
         var starts = new List<Start>(locations.Count);
@@ -211,11 +211,11 @@ public static partial class Operations
             var at = locations[n];
             var plane = new Plane(at);
             var p = plane.Origin;
-            var z = new Vector3D(plane.ZDir.X, plane.ZDir.Y, plane.ZDir.Z);
+            var z = new Vector3D(plane.ZDirection.X, plane.ZDirection.Y, plane.ZDirection.Z);
             var minus = new Vector3D(-z.X, -z.Y, -z.Z);
             var which = locations.Count > 1 ? $"{kind} {n + 1}" : kind;
             var where = $"The {which}, at ({N(p.X)}, {N(p.Y)}, {N(p.Z)}) and cutting towards ({N(-z.X)}, {N(-z.Y)}, {N(-z.Z)}),";
-            starts.Add(new Start(where, p, z, new Vector3D(plane.XDir.X, plane.XDir.Y, plane.XDir.Z)));
+            starts.Add(new Start(where, p, z, new Vector3D(plane.XDirection.X, plane.XDirection.Y, plane.XDirection.Z)));
 
             // How far the part reaches ahead of the start plane and behind it, from its bounding box, measured from the
             // start (so a part far from the origin loses nothing to rounding)
@@ -284,7 +284,7 @@ public static partial class Operations
             if (reachBehind > tolerance)
             {
                 var back = Solid.MakeCylinder(widest, reachBehind + margin, plane);
-                var behind = Failures.Get(part.Common(back), () => $"the part behind the {which}'s start").Solids();
+                var behind = Failures.Get(part.Intersect(back), () => $"the part behind the {which}'s start").Solids();
                 pieces = behind.Count;
                 if (pieces > 0)
                 {
@@ -361,8 +361,8 @@ public static partial class Operations
             // removes some; else the cut of the tool (and the wedge) with the part is asked for, which a tiny hole in a huge
             // part still has
             if (!(whole && pieces > 0) && !(onPart == Containment.On && Beside(shape, p, minus, diagonal, tolerance) == Containment.In)
-                && Failures.Get(part.Common(tool), () => $"the part the {which} would remove").Solids().Count == 0
-                && (wedge is null || Failures.Get(part.Common(wedge.Value), () => $"the part the {which} would remove").Solids().Count == 0))
+                && Failures.Get(part.Intersect(tool), () => $"the part the {which} would remove").Solids().Count == 0
+                && (wedge is null || Failures.Get(part.Intersect(wedge.Value), () => $"the part the {which} would remove").Solids().Count == 0))
                 throw Refused($"{where} would remove nothing: inside its outline{(depth is { } d ? $", to its depth of {N(d)}," : "")} ahead " +
                               "of its start there is none of the part. Move it onto the face to drill, its Z pointing out of the part.");
         }
@@ -416,13 +416,13 @@ public static partial class Operations
             foreach (var face in faces)
             {
                 var surface = face.ToSurface();
-                if (surface.Kind != SurfaceKind.Plane || !surface.TryGetPlane(out var flat) || Math.Abs(flat.SignedDistance(centre)) > within)
+                if (surface.Kind != SurfaceKind.Plane || !surface.TryGetPlane(out var flat) || Math.Abs(flat.SignedDistanceTo(centre)) > within)
                     continue;
                 if (face.NormalAt().Dot(z) < 1 - 1e-9)
                     continue;
                 // Points across the ring, all round it, nearly always find the floor; only where none is on the face is the
                 // face's part within the ring measured, so that a sliver of floor between the points still counts
-                var y = z.Crossed(start.X);
+                var y = z.Cross(start.X);
                 for (var i = 0; i < 4; i++)
                     for (var k = 0; k < 32; k++)
                     {
@@ -432,8 +432,8 @@ public static partial class Operations
                             return true;
                     }
                 // The ring as a thin solid, so that the face's part within it is a common of a face and a solid
-                ring ??= Failures.Get(new Part(Solid.MakeCylinder(widest, 2 * within, new Plane(At(centre, z, within), xDir: start.X, zDir: -z)))
-                                     .Subtract(Solid.MakeCylinder(head.Inner, 4 * within, new Plane(At(centre, z, 2 * within), xDir: start.X, zDir: -z))),
+                ring ??= Failures.Get(new Part(Solid.MakeCylinder(widest, 2 * within, new Plane(At(centre, z, within), xDirection: start.X, zDirection: -z)))
+                                     .Subtract(Solid.MakeCylinder(head.Inner, 4 * within, new Plane(At(centre, z, 2 * within), xDirection: start.X, zDirection: -z))),
                                       () => "the counterbore's floor").Shape;
                 var area = face.AsShape().Intersect([ring.Value]).Faces().Sum(f => f.Area);
                 if (area > 1e-9 * Math.PI * widest * widest)
@@ -460,7 +460,7 @@ public static partial class Operations
             else
                 return false;
             var a = new Vector3D(axis.Direction.X, axis.Direction.Y, axis.Direction.Z);
-            return Math.Abs(a.Dot(z)) >= 1 - 1e-9 && Distance(axis.Location, p, z) <= 1e3 * within;
+            return Math.Abs(a.Dot(z)) >= 1 - 1e-9 && Distance(axis.Origin, p, z) <= 1e3 * within;
         }
         foreach (var cone in faces)
         {
@@ -468,7 +468,7 @@ public static partial class Operations
                 continue;
             foreach (var edge in cone.Edges())
             {
-                if (edge.GeomType != GeomType.Circle || edge.Radius >= widest - 1e3 * within)
+                if (edge.GeomType != GeometryKind.Circle || edge.Radius >= widest - 1e3 * within)
                     continue;
                 foreach (var other in faces)
                     if (!other.IsSame(cone) && other.Edges().Any(e => e.IsSame(edge)) && Coaxial(other))
@@ -485,7 +485,7 @@ public static partial class Operations
     {
         var (p, z, x) = (start.Origin, start.Z, start.X);
         var minus = -z;
-        var y = z.Crossed(x);
+        var y = z.Cross(x);
         var depth = head.Depth;
         var slack = Math.Max(tolerance, 1e-9 * depth);
         if (Beside(shape, p, minus, diagonal, tolerance) == Containment.In && Crossings(shape, p, minus, tolerance) is { Count: > 0 } along
@@ -543,7 +543,7 @@ public static partial class Operations
         foreach (var face in shape.Faces())
         {
             var box = face.Bounds();
-            var gap = Math.Sqrt(Sq(Outside(p.X, box.Min.X, box.Max.X)) + Sq(Outside(p.Y, box.Min.Y, box.Max.Y)) + Sq(Outside(p.Z, box.Min.Z, box.Max.Z)));
+            var gap = Math.Sqrt(Sq(Outside(p.X, box.Minimum.X, box.Maximum.X)) + Sq(Outside(p.Y, box.Minimum.Y, box.Maximum.Y)) + Sq(Outside(p.Z, box.Minimum.Z, box.Maximum.Z)));
             if (gap > (on ? within : widest + within))
                 continue;
             if (Through(face, p, within) is not { } start)
@@ -564,7 +564,7 @@ public static partial class Operations
             case SurfaceKind.Plane:
             {
                 surface.TryGetPlane(out var flat);
-                return Math.Abs(flat.SignedDistance(p)) > within ? null : new StartFace(face, SurfaceKind.Plane, face.NormalAt(), p, default, 0, true);
+                return Math.Abs(flat.SignedDistanceTo(p)) > within ? null : new StartFace(face, SurfaceKind.Plane, face.NormalAt(), p, default, 0, true);
             }
             case SurfaceKind.Cylinder:
             case SurfaceKind.Sphere:
@@ -576,14 +576,14 @@ public static partial class Operations
                 if (cylinder)
                 {
                     surface.TryGetCylinder(out var c);
-                    origin = c.Axis.Location;
+                    origin = c.Axis.Origin;
                     axis = new Vector3D(c.Axis.Direction.X, c.Axis.Direction.Y, c.Axis.Direction.Z);
                     radius = c.Radius;
                 }
                 else
                 {
                     surface.TryGetSphere(out var s);
-                    origin = s.Location;
+                    origin = s.Origin;
                     radius = s.Radius;
                 }
                 Vector3D Radial(Point3D q) => cylinder ? Perpendicular(Between(origin, q), axis) : Between(origin, q);
@@ -614,7 +614,7 @@ public static partial class Operations
                 if (surface.TryGetCone(out var cone))
                 {
                     var axis = new Vector3D(cone.Axis.Direction.X, cone.Axis.Direction.Y, cone.Axis.Direction.Z);
-                    convex = normal.Dot(Perpendicular(Between(cone.Axis.Location, nearest.Point), axis)) > 0;
+                    convex = normal.Dot(Perpendicular(Between(cone.Axis.Origin, nearest.Point), axis)) > 0;
                 }
                 return new StartFace(face, surface.Kind, normal, nearest.Point, default, 0, convex);
             }
@@ -627,9 +627,9 @@ public static partial class Operations
     private static bool Bounding(Face face, IReadOnlyList<Face> known, Point3D p, Vector3D z, double widest, double within)
     {
         var surface = face.ToSurface();
-        if (surface.TryGetPlane(out var flat) && Parallel(Unit(flat.Axis.Direction), z) && Math.Abs(flat.SignedDistance(p)) <= within)
+        if (surface.TryGetPlane(out var flat) && Parallel(Unit(flat.Axis.Direction), z) && Math.Abs(flat.SignedDistanceTo(p)) <= within)
             return true;
-        if (surface.TryGetCylinder(out var wall) && Parallel(Unit(wall.Axis.Direction), z) && Distance(wall.Axis.Location, p, z) <= within
+        if (surface.TryGetCylinder(out var wall) && Parallel(Unit(wall.Axis.Direction), z) && Distance(wall.Axis.Origin, p, z) <= within
             && Math.Abs(wall.Radius - widest) <= within)
             return true;
         return known.Any(k => SameSurface(face, k, within));
@@ -642,12 +642,12 @@ public static partial class Operations
     {
         var (s, t) = (a.ToSurface(), b.ToSurface());
         if (s.TryGetPlane(out var m))
-            return t.TryGetPlane(out var n) && Parallel(Unit(m.Axis.Direction), Unit(n.Axis.Direction)) && Math.Abs(n.SignedDistance(m.Location)) <= within;
+            return t.TryGetPlane(out var n) && Parallel(Unit(m.Axis.Direction), Unit(n.Axis.Direction)) && Math.Abs(n.SignedDistanceTo(m.Origin)) <= within;
         if (s.TryGetCylinder(out var c))
             return t.TryGetCylinder(out var d) && Parallel(Unit(c.Axis.Direction), Unit(d.Axis.Direction))
-                   && Distance(c.Axis.Location, d.Axis.Location, Unit(d.Axis.Direction)) <= within && Math.Abs(c.Radius - d.Radius) <= within;
+                   && Distance(c.Axis.Origin, d.Axis.Origin, Unit(d.Axis.Direction)) <= within && Math.Abs(c.Radius - d.Radius) <= within;
         if (s.TryGetSphere(out var e))
-            return t.TryGetSphere(out var f) && Between(e.Location, f.Location).Magnitude <= within && Math.Abs(e.Radius - f.Radius) <= within;
+            return t.TryGetSphere(out var f) && Between(e.Origin, f.Origin).Magnitude <= within && Math.Abs(e.Radius - f.Radius) <= within;
         if (s.TryGetCone(out var g))
             return t.TryGetCone(out var h) && Parallel(Unit(g.Axis.Direction), Unit(h.Axis.Direction)) && Between(g.Apex, h.Apex).Magnitude <= within
                    && Math.Abs(Math.Abs(g.SemiAngle) - Math.Abs(h.SemiAngle)) <= 1e-9;
@@ -685,7 +685,7 @@ public static partial class Operations
         {
             var edges = f.Face.Edges();
             var size = 2 * (reach + f.Radius);
-            var air = Failures.Get(f.Convex ? new Part(back).Subtract(Round(f, size)) : new Part(back).Common(Round(f, size)),
+            var air = Failures.Get(f.Convex ? new Part(back).Subtract(Round(f, size)) : new Part(back).Intersect(Round(f, size)),
                                    () => "what lies behind the hole's start, beyond its face's surface");
             if (air.IsEmpty)
                 continue;
@@ -717,20 +717,20 @@ public static partial class Operations
         var s = g.ToSurface();
         var cylinder = f.Kind == SurfaceKind.Cylinder;
         if (s.TryGetPlane(out var m))
-            return (!cylinder || Math.Abs(Unit(m.Axis.Direction).Dot(f.Axis)) <= 1e-9) && Math.Abs(Math.Abs(m.SignedDistance(f.Centre)) - f.Radius) <= within;
+            return (!cylinder || Math.Abs(Unit(m.Axis.Direction).Dot(f.Axis)) <= 1e-9) && Math.Abs(Math.Abs(m.SignedDistanceTo(f.Centre)) - f.Radius) <= within;
         if (s.TryGetCylinder(out var c))
         {
             var axis = Unit(c.Axis.Direction);
             if (!cylinder)
-                return Distance(f.Centre, c.Axis.Location, axis) <= within && Math.Abs(c.Radius - f.Radius) <= within;
+                return Distance(f.Centre, c.Axis.Origin, axis) <= within && Math.Abs(c.Radius - f.Radius) <= within;
             if (!Parallel(axis, f.Axis))
                 return false;
-            var apart = Distance(c.Axis.Location, f.Centre, f.Axis);
+            var apart = Distance(c.Axis.Origin, f.Centre, f.Axis);
             return Math.Abs(apart - (c.Radius + f.Radius)) <= within || Math.Abs(apart - Math.Abs(c.Radius - f.Radius)) <= within;
         }
         if (s.TryGetSphere(out var b))
-            return cylinder ? Distance(b.Location, f.Centre, f.Axis) <= within && Math.Abs(b.Radius - f.Radius) <= within
-                            : Between(b.Location, f.Centre).Magnitude <= within && Math.Abs(b.Radius - f.Radius) <= within;
+            return cylinder ? Distance(b.Origin, f.Centre, f.Axis) <= within && Math.Abs(b.Radius - f.Radius) <= within
+                            : Between(b.Origin, f.Centre).Magnitude <= within && Math.Abs(b.Radius - f.Radius) <= within;
         return false;
     }
 
@@ -806,7 +806,7 @@ public static partial class Operations
         var n = i.Normal;
         var e1 = Perpendicular(Math.Abs(n.X) < 0.9 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0), n);
         e1 /= e1.Magnitude;
-        var e2 = n.Crossed(e1);
+        var e2 = n.Cross(e1);
         var found = false;
         foreach (var fraction in new[] { 1.0 / 64, 1.0 / 16, 0.25, 0.5, 1.0 })
         {
@@ -861,10 +861,10 @@ public static partial class Operations
             switch (f.Kind)
             {
                 case SurfaceKind.Plane:
-                    next = running.Common(HalfSpace(f.Centre, f.Normal, 2 * reach));
+                    next = running.Intersect(HalfSpace(f.Centre, f.Normal, 2 * reach));
                     break;
                 case SurfaceKind.Cylinder or SurfaceKind.Sphere when f.Convex:
-                    next = running.Common(Round(f, 2 * (reach + f.Radius)));
+                    next = running.Intersect(Round(f, 2 * (reach + f.Radius)));
                     break;
                 default:
                 {
@@ -877,11 +877,11 @@ public static partial class Operations
                     if (slant.Magnitude < 1e-9)
                         throw TooWide(where, f, widest);
                     var e = slant / slant.Magnitude;
-                    var offset = cylinder ? Math.Abs(Between(f.Centre, p).Dot(f.Axis.Crossed(e))) : Perpendicular(Between(f.Centre, p), z).Magnitude;
+                    var offset = cylinder ? Math.Abs(Between(f.Centre, p).Dot(f.Axis.Cross(e))) : Perpendicular(Between(f.Centre, p), z).Magnitude;
                     if (offset + widest >= f.Radius * (1 - 1e-9))
                         throw TooWide(where, f, widest);
                     var size = 2 * (reach + f.Radius);
-                    next = running.Common(HalfSpace(f.Centre, e, size));
+                    next = running.Intersect(HalfSpace(f.Centre, e, size));
                     if (next.IsSuccess && !next.Value.IsEmpty)
                         next = next.Value.Subtract(Round(f, size));
                     break;
@@ -904,15 +904,15 @@ public static partial class Operations
     {
         var x = Perpendicular(Math.Abs(n.X) < 0.9 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0), n);
         x /= x.Magnitude;
-        var y = n.Crossed(x);
+        var y = n.Cross(x);
         var corner = At(At(At(o, x, -size), y, -size), n, -size);
-        return Solid.MakeBox(2 * size, 2 * size, size, new Plane(corner, xDir: x, zDir: n));
+        return Solid.MakeBox(2 * size, 2 * size, size, new Plane(corner, xDirection: x, zDirection: n));
     }
 
     // A start face's cylinder or sphere as a solid, reaching `size` along a cylinder's axis either side of the start
     private static Solid Round(StartFace f, double size) =>
         f.Kind == SurfaceKind.Cylinder
-            ? Solid.MakeCylinder(f.Radius, 2 * size, new Plane(At(f.Centre, f.Axis, -size), zDir: f.Axis))
+            ? Solid.MakeCylinder(f.Radius, 2 * size, new Plane(At(f.Centre, f.Axis, -size), zDirection: f.Axis))
             : Solid.MakeSphere(f.Radius, new Plane(f.Centre));
 
     // A kind of face, with its article
@@ -944,7 +944,7 @@ public static partial class Operations
     private static Vector3D Unit(Direction3D d) => new(d.X, d.Y, d.Z);
 
     // Two unit vectors along one line, either way
-    private static bool Parallel(Vector3D a, Vector3D b) => a.Crossed(b).Magnitude <= 1e-9;
+    private static bool Parallel(Vector3D a, Vector3D b) => a.Cross(b).Magnitude <= 1e-9;
 
     // The part of v square to the unit vector a
     private static Vector3D Perpendicular(Vector3D v, Vector3D a) => v - a * v.Dot(a);

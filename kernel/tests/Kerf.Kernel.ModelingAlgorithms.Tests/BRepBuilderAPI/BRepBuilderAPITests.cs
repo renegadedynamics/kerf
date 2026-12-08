@@ -18,7 +18,7 @@ using static Kerf.Engine.Construction.Api.ShellError;
 using static Kerf.Engine.Construction.Api.WireError;
 using static Kerf.Geometry.CurveKind;
 using static Kerf.Geometry.SurfaceKind;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -31,7 +31,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class BRepBuilderAPITests
 {
-    private static int Count(in Shape theS, ShapeType theType)
+    private static int Count(in Shape theS, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theS, theType, aMap);
@@ -42,7 +42,7 @@ public class BRepBuilderAPITests
 
     private static bool AllFrozen(in Shape theS)
     {
-        for (var anExp = new Explorer(theS, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theS, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             if (!anExp.Current().TShape()!.IsFrozen)
             {
@@ -136,8 +136,8 @@ public class BRepBuilderAPITests
         aMP.Close();
         Wire aW = aMP.Wire();
         Assert.True(aW.ClosedFlag);
-        Assert.Equal(3, Count(aW, ShapeType.Edge));
-        Assert.Equal(3, Count(aW, ShapeType.Vertex));
+        Assert.Equal(3, Count(aW, ShapeKind.Edge));
+        Assert.Equal(3, Count(aW, ShapeKind.Vertex));
         Assert.True(AllFrozen(aW));
         Assert.True(aMP.FirstVertex().IsSame(aMP.LastVertex()) || Tool.Pnt(aMP.FirstVertex()).DistanceTo(new Point3D(0, 0, 0)) == 0);
         Assert.True(aMP.Shape().IsSame(aW));
@@ -151,13 +151,13 @@ public class BRepBuilderAPITests
         Edge e3 = new MakeEdge(new Point3D(5, 5, 5), new Point3D(6, 6, 6)).Edge();
         var aMW = new MakeWire(e1);
         Wire aFirst = aMW.Wire();
-        Assert.Equal(1, Count(aFirst, ShapeType.Edge));
+        Assert.Equal(1, Count(aFirst, ShapeKind.Edge));
         aMW.Add(e2);
         Assert.True(aMW.IsDone);
         Assert.Equal(WireError.WireDone, aMW.Error());
         Wire aSecond = aMW.Wire();
-        Assert.Equal(1, Count(aFirst, ShapeType.Edge));
-        Assert.Equal(2, Count(aSecond, ShapeType.Edge));
+        Assert.Equal(1, Count(aFirst, ShapeKind.Edge));
+        Assert.Equal(2, Count(aSecond, ShapeKind.Edge));
         aMW.Add(e3);
         Assert.Equal(WireError.DisconnectedWire, aMW.Error());
         Assert.False(aMW.IsDone);
@@ -177,7 +177,7 @@ public class BRepBuilderAPITests
         IReadOnlyList<Shape> aModified = aMW.Modified(e1);
         Shape aCopy = Assert.Single(aModified);
         Assert.True(aCopy.TShape()!.IsFrozen);
-        Assert.True(new Explorer(aW, ShapeType.Edge).Current().IsSame(aCopy));
+        Assert.True(new Explorer(aW, ShapeKind.Edge).Current().IsSame(aCopy));
         Assert.False(aMW.IsDeleted(e1));
 
         // a wire of edges that meet exactly copies nothing, and Modified is empty as in OCCT
@@ -243,8 +243,8 @@ public class BRepBuilderAPITests
         aSquare.Add(aHole);
         Assert.True(aSquare.IsDone);
         Face anAfter = aSquare.Face();
-        Assert.Equal(1, Count(aBefore, ShapeType.Wire));
-        Assert.Equal(2, Count(anAfter, ShapeType.Wire));
+        Assert.Equal(1, Count(aBefore, ShapeKind.Wire));
+        Assert.Equal(2, Count(anAfter, ShapeKind.Wire));
         var aProps = new Properties();
         MassPropertiesBuilder.SurfaceProperties(anAfter, aProps);
         Assert.Equal(12.0, aProps.Mass(), 1e-9);
@@ -259,20 +259,20 @@ public class BRepBuilderAPITests
         Assert.Equal(ShellError.ShellDone, aMS.Error());
         Shell aShell = aMS.Shell();
         Assert.True(AllFrozen(aShell));
-        Assert.Equal(1, Count(aShell, ShapeType.Face));
+        Assert.Equal(1, Count(aShell, ShapeKind.Face));
 
         Shape aBox = Box10();
-        Shell aBoxShell = ShapeCasts.Shell(new Explorer(aBox, ShapeType.Shell).Current());
+        Shell aBoxShell = ShapeCasts.Shell(new Explorer(aBox, ShapeKind.Shell).Current());
         var aSolid = new MakeSolid(aBoxShell);
         Assert.True(aSolid.IsDone);
         Solid aS = aSolid.Solid();
         Assert.True(aS.TShape()!.IsFrozen);
         Assert.True(new Iterator(aS).Value().IsSame(aBoxShell));
-        Assert.False(aSolid.IsDeleted(new Explorer(aBox, ShapeType.Face).Current()));
+        Assert.False(aSolid.IsDeleted(new Explorer(aBox, ShapeKind.Face).Current()));
         // Add after the public read: the published solid keeps one shell
         aSolid.Add(ShapeCasts.Shell(aShell));
-        Assert.Equal(1, Count(aS, ShapeType.Shell));
-        Assert.Equal(2, Count(aSolid.Solid(), ShapeType.Shell));
+        Assert.Equal(1, Count(aS, ShapeKind.Shell));
+        Assert.Equal(2, Count(aSolid.Solid(), ShapeKind.Shell));
     }
 
     // ------------------------------------------------------------ modifications
@@ -287,21 +287,21 @@ public class BRepBuilderAPITests
         var aT = new Transform(aBox, aTrsf);
         Assert.True(aT.IsDone);
         Shape aR = aT.Shape();
-        Assert.True(aR.IsPartner(aBox));
-        Assert.Equal(aTrsf, aR.Placement.Transformation);
-        Shape aFace = new Explorer(aBox, ShapeType.Face).Current();
+        Assert.True(aR.SharesGeometryWith(aBox));
+        Assert.Equal(aTrsf, aR.Placement.Transform);
+        Shape aFace = new Explorer(aBox, ShapeKind.Face).Current();
         Shape aImage = aT.ModifiedShape(aFace);
-        Assert.True(aImage.IsPartner(aFace));
-        Assert.True(Assert.Single(aT.Modified(aFace)).IsEqual(aImage));
+        Assert.True(aImage.SharesGeometryWith(aFace));
+        Assert.True(Assert.Single(aT.Modified(aFace)).IsSameAndOriented(aImage));
         aSnap.AssertUnchanged(aBox);
 
         // with copyGeom the modifier builds new shapes
         var aCopied = new Transform(aBox, aTrsf, true);
         Shape aR2 = aCopied.Shape();
-        Assert.False(aR2.IsPartner(aBox));
+        Assert.False(aR2.SharesGeometryWith(aBox));
         Assert.True(AllFrozen(aR2));
-        Assert.Equal(Count(aBox, ShapeType.Edge), Count(aR2, ShapeType.Edge));
-        Assert.Equal(Count(aBox, ShapeType.Vertex), Count(aR2, ShapeType.Vertex));
+        Assert.Equal(Count(aBox, ShapeKind.Edge), Count(aR2, ShapeKind.Edge));
+        Assert.Equal(Count(aBox, ShapeKind.Vertex), Count(aR2, ShapeKind.Vertex));
         aSnap.AssertUnchanged(aBox);
     }
 
@@ -321,7 +321,7 @@ public class BRepBuilderAPITests
         var aProps = new Properties();
         MassPropertiesBuilder.VolumeProperties(aR, aProps);
         Assert.Equal(125.0, aProps.Mass(), 1e-9);
-        for (var anExp = new Explorer(aBox, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             Vertex aV = ShapeCasts.Vertex(aT.ModifiedShape(anExp.Current()));
             Point3D anOld = Tool.Pnt(ShapeCasts.Vertex(anExp.Current()));
@@ -346,25 +346,25 @@ public class BRepBuilderAPITests
         Assert.False(aC.IsDone);
         aC.Perform(aBox, false);
         Shape aFirst = aC.Shape();
-        Assert.False(aFirst.IsPartner(aBox));
+        Assert.False(aFirst.SharesGeometryWith(aBox));
         Assert.True(AllFrozen(aFirst));
-        Shape aFirstVertex = aC.ModifiedShape(new Explorer(aBox, ShapeType.Vertex).Current());
+        Shape aFirstVertex = aC.ModifiedShape(new Explorer(aBox, ShapeKind.Vertex).Current());
 
         // OCCT: copying the same shape again ("on force la copie") gives the same result, since the modifier keeps the
         // images of the shapes it already rebuilt; only the vertices are made again, so ModifiedShape of a vertex is
         // then not in the result (occt-issues.md)
         aC.Perform(aBox, false);
         Shape aSecond = aC.Shape();
-        Assert.True(aSecond.IsPartner(aFirst));
-        Shape aSecondVertex = aC.ModifiedShape(new Explorer(aBox, ShapeType.Vertex).Current());
+        Assert.True(aSecond.SharesGeometryWith(aFirst));
+        Shape aSecondVertex = aC.ModifiedShape(new Explorer(aBox, ShapeKind.Vertex).Current());
         Assert.False(aSecondVertex.IsSame(aFirstVertex));
         var aResultVertices = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aSecond, ShapeType.Vertex, aResultVertices);
+        Exploration.MapShapes(aSecond, ShapeKind.Vertex, aResultVertices);
         Assert.True(aResultVertices.Contains(aFirstVertex));
         Assert.False(aResultVertices.Contains(aSecondVertex));
-        Assert.True(new Copy(aBox, false).Shape().IsPartner(aFirst) == false);
+        Assert.True(new Copy(aBox, false).Shape().SharesGeometryWith(aFirst) == false);
         // copyGeom false shares the surfaces
-        Face aF = ShapeCasts.Face(new Explorer(aBox, ShapeType.Face).Current());
+        Face aF = ShapeCasts.Face(new Explorer(aBox, ShapeKind.Face).Current());
         Face aFc = ShapeCasts.Face(aC.ModifiedShape(aF));
         Assert.Same(Tool.Surface(aF), Tool.Surface(aFc));
         var aDeep = new Copy(aBox);
@@ -387,7 +387,7 @@ public class BRepBuilderAPITests
         // and a second Perform on the same shape sets it again on the first result's edge, published (frozen) since
         Shape aBox = TestShapes.Box(10.0, 10.0, 10.0);
         var aMEF = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aBox, ShapeType.Edge, ShapeType.Face, aMEF);
+        Exploration.MapShapesAndAncestors(aBox, ShapeKind.Edge, ShapeKind.Face, aMEF);
         Edge anE = ShapeCasts.Edge(aMEF.KeyAt(0));
         Face aF1 = ShapeCasts.Face(aMEF.ValueAt(0).First()), aF2 = ShapeCasts.Face(aMEF.ValueAt(0).Last());
         new BrepBuilder().Continuity(anE, aF1, aF2, Continuity.G1);
@@ -399,7 +399,7 @@ public class BRepBuilderAPITests
         Assert.Equal(Continuity.G1,
                      Tool.Continuity(aCopiedE, ShapeCasts.Face(aC.ModifiedShape(aF1)), ShapeCasts.Face(aC.ModifiedShape(aF2))));
         aC.Perform(aBox);
-        Assert.True(aC.Shape().IsPartner(aFirst));
+        Assert.True(aC.Shape().SharesGeometryWith(aFirst));
     }
 
     [Fact]
@@ -411,18 +411,18 @@ public class BRepBuilderAPITests
         Assert.True(aNC.IsDone);
         Shape aR = aNC.Shape();
         Assert.True(AllFrozen(aR));
-        Face aRF = ShapeCasts.Face(new Explorer(aR, ShapeType.Face).Current());
+        Face aRF = ShapeCasts.Face(new Explorer(aR, ShapeKind.Face).Current());
         Assert.Equal(SurfaceKind.BSplineSurface, new FaceSurfaceAdaptor(aRF).GetType());
-        for (var anExp = new Explorer(aCyl, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aCyl, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anE = ShapeCasts.Edge(aNC.ModifiedShape(anExp.Current()));
             if (!Tool.Degenerated(anE))
             {
                 Assert.Equal(BSplineCurve, new EdgeCurveAdaptor(anE).GetType());
             }
-            Assert.True(Assert.Single(aNC.Modified(anExp.Current())).IsEqual(anE));
+            Assert.True(Assert.Single(aNC.Modified(anExp.Current())).IsSameAndOriented(anE));
         }
-        for (var anExp = new Explorer(aCyl, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aCyl, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             Vertex aV = ShapeCasts.Vertex(aNC.ModifiedShape(anExp.Current()));
             Assert.True(Tool.Tolerance(aV) >= Tool.Tolerance(ShapeCasts.Vertex(anExp.Current())));
@@ -511,7 +511,7 @@ public class BRepBuilderAPITests
         var aT = new Transform(aBox, Transform3D.Translation(new Vector3D(1, 0, 0)), true);
         var aCollect = new Collect();
         aCollect.Add(aBox, aT);
-        Shape aF = new Explorer(aBox, ShapeType.Face).Current();
+        Shape aF = new Explorer(aBox, ShapeKind.Face).Current();
         Assert.True(aCollect.Modification().ContainsKey(aF));
         Shape aImage = aCollect.Modification().GetValue(aF).First();
         Assert.True(aImage.IsSame(aT.ModifiedShape(aF)));
@@ -527,7 +527,7 @@ public class BRepBuilderAPITests
         // Filter keeps only images in the shape: the vertex isn't one of the transformed box's
         aCollect.Filter(aT.Shape());
         Assert.Equal(0, aCollect.Modification().GetValue(aF).Extent());
-        Shape anE = new Explorer(aBox, ShapeType.Edge).Current();
+        Shape anE = new Explorer(aBox, ShapeKind.Edge).Current();
         Assert.Equal(1, aCollect.Modification().GetValue(anE).Extent());
     }
 

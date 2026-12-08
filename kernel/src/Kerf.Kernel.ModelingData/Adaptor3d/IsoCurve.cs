@@ -558,8 +558,8 @@ internal class IsoCurve : CurveAdaptorBase
 
     private static void ComputeHR(in CoordinateSystem axes, in Point3D p, out double h, out double radius)
     {
-        Vector3D v = new Vector3D(axes.Location, p);
-        h = v * new Vector3D(axes.Direction);
+        Vector3D v = new Vector3D(axes.Origin, p);
+        h = v * new Vector3D(axes.ZDirection);
         radius = v * new Vector3D(axes.XDirection);
     }
 
@@ -583,7 +583,7 @@ internal class IsoCurve : CurveAdaptorBase
                             }
                         case IsoV:
                             {
-                                return global::Kerf.Engine.Geometry.ElSLib.CylinderVIso(cyl.Position, cyl.Radius, _parameter);
+                                return global::Kerf.Engine.Geometry.ElSLib.CylinderVIso(cyl.CoordinateSystem, cyl.Radius, _parameter);
                             }
                         case NoneIso:
                             {
@@ -606,7 +606,7 @@ internal class IsoCurve : CurveAdaptorBase
                             }
                         case IsoV:
                             {
-                                return global::Kerf.Engine.Geometry.ElSLib.ConeVIso(cone.Position, cone.RefRadius, cone.SemiAngle, _parameter);
+                                return global::Kerf.Engine.Geometry.ElSLib.ConeVIso(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle, _parameter);
                             }
                         case NoneIso:
                             {
@@ -625,12 +625,12 @@ internal class IsoCurve : CurveAdaptorBase
 
                         case IsoU:
                             {
-                                return global::Kerf.Engine.Geometry.ElSLib.SphereUIso(sph.Position, sph.Radius, _parameter);
+                                return global::Kerf.Engine.Geometry.ElSLib.SphereUIso(sph.CoordinateSystem, sph.Radius, _parameter);
                             }
 
                         case IsoV:
                             {
-                                return global::Kerf.Engine.Geometry.ElSLib.SphereVIso(sph.Position, sph.Radius, _parameter);
+                                return global::Kerf.Engine.Geometry.ElSLib.SphereVIso(sph.CoordinateSystem, sph.Radius, _parameter);
                             }
 
                         case NoneIso:
@@ -650,12 +650,12 @@ internal class IsoCurve : CurveAdaptorBase
 
                         case IsoU:
                             {
-                                return global::Kerf.Engine.Geometry.ElSLib.TorusUIso(tor.Position, tor.MajorRadius, tor.MinorRadius, _parameter);
+                                return global::Kerf.Engine.Geometry.ElSLib.TorusUIso(tor.CoordinateSystem, tor.MajorRadius, tor.MinorRadius, _parameter);
                             }
 
                         case IsoV:
                             {
-                                return global::Kerf.Engine.Geometry.ElSLib.TorusVIso(tor.Position, tor.MajorRadius, tor.MinorRadius, _parameter);
+                                return global::Kerf.Engine.Geometry.ElSLib.TorusVIso(tor.CoordinateSystem, tor.MajorRadius, tor.MinorRadius, _parameter);
                             }
 
                         case NoneIso:
@@ -678,10 +678,10 @@ internal class IsoCurve : CurveAdaptorBase
                         }
                         else
                         {
-                            Vector3D dx = new Vector3D(ax1.Location, val0);
-                            axes = new CoordinateSystem(ax1.Location, ax1.Direction, new Direction3D(dx));
+                            Vector3D dx = new Vector3D(ax1.Origin, val0);
+                            axes = new CoordinateSystem(ax1.Origin, ax1.Direction, new Direction3D(dx));
                             ComputeHR(axes, val0, out h, out radius);
-                            Vector3D vt = new Vector3D(axes.Direction);
+                            Vector3D vt = new Vector3D(axes.ZDirection);
                             axes = axes.Translated(vt * h);
                             return new Circle3D(axes.Frame, radius);
                         }
@@ -972,11 +972,11 @@ internal class IsoCurve : CurveAdaptorBase
         }
         else if (_iso == IsoU)
         {
-            c = (BezierCurve3D)_surface.Bezier().UIso(_parameter);
+            c = (BezierCurve3D)_surface.Bezier().UIsoCurve(_parameter);
         }
         else
         {
-            c = (BezierCurve3D)_surface.Bezier().VIso(_parameter);
+            c = (BezierCurve3D)_surface.Bezier().VIsoCurve(_parameter);
         }
         //  C->Segment(myFirst,myLast);
         return c;
@@ -1003,11 +1003,11 @@ internal class IsoCurve : CurveAdaptorBase
         }
         else if (_iso == IsoU)
         {
-            c = (BSplineCurve3D)_surface.BSpline().UIso(_parameter);
+            c = (BSplineCurve3D)_surface.BSpline().UIsoCurve(_parameter);
         }
         else
         {
-            c = (BSplineCurve3D)_surface.BSpline().VIso(_parameter);
+            c = (BSplineCurve3D)_surface.BSpline().VIsoCurve(_parameter);
         }
         //  C->Segment(myFirst,myLast);
         return c;

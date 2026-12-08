@@ -72,14 +72,14 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
         Assert.True(curved.TryGetCurve(out var curve, out var range));
         double Distance(double u) => curve.Evaluate(u).DistanceTo(end);
         // The parameter nearest the end: a fine scan, then golden sections about the best
-        double best = range.Min, bestD = double.MaxValue;
+        double best = range.Minimum, bestD = double.MaxValue;
         for (int i = 0; i <= 2000; i++)
         {
-            double u = range.Min + (range.Max - range.Min) * i / 2000;
+            double u = range.Minimum + (range.Maximum - range.Minimum) * i / 2000;
             if (Distance(u) < bestD)
                 (best, bestD) = (u, Distance(u));
         }
-        double step = (range.Max - range.Min) / 2000, lo = Math.Max(range.Min, best - step), hi = Math.Min(range.Max, best + step);
+        double step = (range.Maximum - range.Minimum) / 2000, lo = Math.Max(range.Minimum, best - step), hi = Math.Min(range.Maximum, best + step);
         for (int i = 0; i < 200; i++)
         {
             double m1 = hi - (hi - lo) * 0.618033988749895, m2 = lo + (hi - lo) * 0.618033988749895;
@@ -89,7 +89,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
                 lo = m1;
         }
         double uEnd = (lo + hi) / 2;
-        double uCorner = curve.Evaluate(range.Min).DistanceTo(at) < curve.Evaluate(range.Max).DistanceTo(at) ? range.Min : range.Max;
+        double uCorner = curve.Evaluate(range.Minimum).DistanceTo(at) < curve.Evaluate(range.Maximum).DistanceTo(at) ? range.Minimum : range.Maximum;
         return Simpson(curve, Math.Min(uCorner, uEnd), Math.Max(uCorner, uEnd));
     };
 
@@ -100,7 +100,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
         for (int i = 0; i <= n; i++)
         {
             double w = i == 0 || i == n ? 1 : i % 2 == 1 ? 4 : 2;
-            sum += w * curve.Derivatives(a + i * h, 1).D1.Magnitude;
+            sum += w * curve.Derivatives(a + i * h, 1).FirstDerivative.Magnitude;
         }
         return sum * h / 3;
     }

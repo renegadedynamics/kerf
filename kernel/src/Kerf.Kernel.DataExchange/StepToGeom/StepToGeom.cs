@@ -1614,7 +1614,7 @@ internal static class StepToGeom
                 //: o9 abv 19 Feb 99
                 else
                 {
-                    a = a.WithXDirection(a.XDirection ^ a.Direction);
+                    a = a.WithXDirection(a.XDirection ^ a.ZDirection);
                     return new EllipseCurve3D(a, minorR, majorR);
                 }
             }
@@ -1720,7 +1720,7 @@ internal static class StepToGeom
             VectorWithMagnitude? d = MakeVectorWithMagnitude(sc.Dir(), localFactors);
             if (d is not null)
             {
-                if (d.Vec().SquareMagnitude < global::Kerf.Engine.Foundation.Precision.Confusion() * global::Kerf.Engine.Foundation.Precision.Confusion())
+                if (d.Vec().MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.Confusion() * global::Kerf.Engine.Foundation.Precision.Confusion())
                 {
                     return null;
                 }
@@ -2048,7 +2048,7 @@ internal static class StepToGeom
                         {
                             // OCCT: the process-wide container (null before ShapeAlgo.Init, as in OCCT)
                             Shape result = global::Kerf.Engine.Healing.ShapeAlgo.AlgoContainer().C0ShapeToC1Shape(bFace.Face(), Math.Abs(offset));
-                            if (result.Type == ShapeType.Face)
+                            if (result.Type == ShapeKind.Face)
                             {
                                 basisSurface = Tool.Surface(ShapeCasts.Face(result));
                             }
@@ -2143,7 +2143,7 @@ internal static class StepToGeom
                 if (c is CircleCurve3D || c is EllipseCurve3D)
                 {
                     ConicCurve3D conic = c as ConicCurve3D;
-                    Point3D pc = conic.Location;
+                    Point3D pc = conic.Origin;
                     Line3D rl = new Line3D(a);
                     if (rl.DistanceTo(pc) < global::Kerf.Engine.Foundation.Precision.Confusion())
                     { // pc lies on A2
@@ -2238,7 +2238,7 @@ internal static class StepToGeom
                 }
             }
             Axis2D result = new Axis2D(cp.Pnt2d(), d1);
-            ct = ct.WithTransformation(result);
+            ct = ct.WithChangeOfCoordinates(result);
             ct = ct.Inverted();
             return true;
         }
@@ -2300,11 +2300,11 @@ internal static class StepToGeom
             }
             if (isDefaultDirectionUsed)
             {
-                d3 = d1.Crossed(d2);
+                d3 = d1.Cross(d2);
             }
 
             CoordinateSystem result = new CoordinateSystem(pgp, d3, d1);
-            ct = ct.WithTransformation(result);
+            ct = ct.WithChangeOfCoordinates(result);
             if (scto.HasScale)
             {
                 ct = ct.WithScaleFactor(scto.Scale());

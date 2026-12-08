@@ -1,3 +1,4 @@
+using Kerf.Exchange;
 using System.Collections.Concurrent;
 using System.Reflection;
 using Ops = Kerf.Modeling.Operations;
@@ -51,7 +52,7 @@ public class InputsUnchangedTests
             C("fuse", [Box, Cylinder], () => Box + Cylinder),
             C("common", [Box, Sphere], () => Box & Sphere),
             C("cut shared", [Box, MovedBox], () => Box - MovedBox),
-            C("fuse glue", [Box, MovedBox], () => Box.Fuse([MovedBox], glue: true)),
+            C("fuse glue", [Box, MovedBox], () => Box.Fuse([MovedBox], coincidentFaces: true)),
             C("intersect axis", [Box], () => Box.Intersect(Axis.Z)),
             C("intersect edge", [ArcEdge, LineEdge], () => ArcEdge.Intersect(LineEdge)),
             C("split plane", [Box], () => Box.Split(Plane.XY)),
@@ -64,7 +65,7 @@ public class InputsUnchangedTests
             C("fillet top", [Fused], () => Ops.Fillet(Fused, Fused.Edges().GroupBy(Axis.Z).Last(), 1)),
             C("chamfer", [Box], () => Ops.Chamfer(Box, Box.Edges().GroupBy(Axis.Z).Last(), 1)),
             C("offset", [Box], () => Ops.Offset(Box, 1)),
-            C("shell", [Box], () => Ops.Offset(Box, -1, new Ops.OffsetOptions { Openings = [Box.Faces().OrderBy(Axis.Z).Last()] })),
+            C("shell", [Box], () => Ops.Offset(Box, -1, new Ops.ModelOffsetOptions { Openings = [Box.Faces().OrderBy(Axis.Z).Last()] })),
             C("hollow", [Box], () => ((Solid)Box.Solids()[0]).Hollow(Box.Faces().OrderBy(Axis.Z)[^1..], 1)),
             C("draft", [Box], () => Ops.Draft(Box, Box.Faces().NotParallelTo(Axis.Z), Plane.XY.Offset(-5), 5)),
             C("mirror", [Box], () => Ops.Mirror(Box, Plane.YZ.Offset(5))),
@@ -72,8 +73,8 @@ public class InputsUnchangedTests
             C("scale xyz", [Sphere], () => Ops.Scale(Sphere, new Vector3D(1.0, 2.0, 3.0))),
             // Sketch to part
             C("extrude", [Plate], () => Ops.Extrude(Plate, 5)),
-            C("extrude taper", [Circle], () => Ops.Extrude(Circle, 5, new Ops.ExtrudeOptions { Taper = 10 })),
-            C("extrude until", [Plate, Sphere], () => Ops.Extrude(Plate.Moved(new Location(new Point3D(0.0, 0.0, -10.0))), Until.Next, Sphere, new Ops.ExtrudeOptions { Direction = new Vector3D(0, 0, 1) })),
+            C("extrude taper", [Circle], () => Ops.Extrude(Circle, 5, new Ops.ModelExtrudeOptions { Taper = 10 })),
+            C("extrude until", [Plate, Sphere], () => Ops.Extrude(Plate.Moved(new Location(new Point3D(0.0, 0.0, -10.0))), Until.Next, Sphere, new Ops.ModelExtrudeOptions { Direction = new Vector3D(0, 0, 1) })),
             C("revolve", [Plate], () => Ops.Revolve(Plate.Moved(new Location(new Point3D(10.0, 0.0, 0.0))), Axis.Y, 180)),
             C("loft", [Circle, Plate], () => Ops.Loft([Circle, Plate.Moved(new Location(new Point3D(0.0, 0.0, 5.0)))])),
             C("sweep", [Circle, Path], () => Ops.Sweep(Circle.Moved(new Location(Path.LocationAt(0))), Path)),
@@ -120,8 +121,8 @@ public class InputsUnchangedTests
         cases.AddRange(
         [
             C("export stl", [Fused], () => Exporters3D.ExportStl(Fused, new MemoryStream())),
-            C("export gltf", [Fused, MovedBox], () => Exporters3D.ExportGltf(new Assembly([Fused, MovedBox.WithColor(Color.Parse("red"))]), new MemoryStream(), new GltfExportOptions { Binary = true })),
-            C("export 3mf", [Fused, Sphere], () => Exporters3D.Export3mf(new Assembly([Fused, Sphere]), new MemoryStream())),
+            C("export gltf", [Fused, MovedBox], () => Exporters3D.ExportGltf(new Assembly([Fused, MovedBox.WithColor(Color.Parse("red"))]), new MemoryStream(), new GltfWriteOptions { Binary = true })),
+            C("export 3mf", [Fused, Sphere], () => Exporters3D.ExportThreeMf(new Assembly([Fused, Sphere]), new MemoryStream())),
         ]);
         return cases;
     }

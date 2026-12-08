@@ -137,7 +137,7 @@ public class Geom_PointVectorTests
         Assert.Equal(1.0, V.Normalized().Magnitude(), Tol);
         Assert.Equal(new Vector3D(4, -2, 0), V.Crossed(W).Vec());
         Assert.Equal(4.0, V.Dot(W));
-        Assert.Equal(V.Vec().CrossCrossed(W.Vec(), new Vector3D(1, 0, 0)), V.CrossCrossed(W, new VectorWithMagnitude(1, 0, 0)).Vec());
+        Assert.Equal(V.Vec().CrossOfCross(W.Vec(), new Vector3D(1, 0, 0)), V.CrossCrossed(W, new VectorWithMagnitude(1, 0, 0)).Vec());
         Assert.Equal(new Vector3D(1, 2, 2), V.Vec());
 
         // A vector with magnitude is scaled by a transformation, unlike a direction

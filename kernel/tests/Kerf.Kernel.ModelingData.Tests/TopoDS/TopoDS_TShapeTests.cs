@@ -6,7 +6,7 @@ using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingData.Tests;
 
@@ -27,30 +27,30 @@ public class TopoDS_TShapeTests
 
         // Create various shapes and verify ShapeType
         Vertex aVertex = MakeVertex(new Point3D(0, 0, 0));
-        Assert.Equal(ShapeType.Vertex, aVertex.TShape()!.ShapeType());
+        Assert.Equal(ShapeKind.Vertex, aVertex.TShape()!.ShapeType());
 
         Edge anEdge = MakeEdge(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
-        Assert.Equal(ShapeType.Edge, anEdge.TShape()!.ShapeType());
+        Assert.Equal(ShapeKind.Edge, anEdge.TShape()!.ShapeType());
 
         Wire aWire = new();
         aBuilder.MakeWire(ref aWire);
-        Assert.Equal(ShapeType.Wire, aWire.TShape()!.ShapeType());
+        Assert.Equal(ShapeKind.Wire, aWire.TShape()!.ShapeType());
 
         Shell aShell = new();
         aBuilder.MakeShell(ref aShell);
-        Assert.Equal(ShapeType.Shell, aShell.TShape()!.ShapeType());
+        Assert.Equal(ShapeKind.Shell, aShell.TShape()!.ShapeType());
 
         Solid aSolid = new();
         aBuilder.MakeSolid(ref aSolid);
-        Assert.Equal(ShapeType.Solid, aSolid.TShape()!.ShapeType());
+        Assert.Equal(ShapeKind.Solid, aSolid.TShape()!.ShapeType());
 
-        CompSolid aCompSolid = new();
+        CompositeSolid aCompSolid = new();
         aBuilder.MakeCompSolid(ref aCompSolid);
-        Assert.Equal(ShapeType.CompSolid, aCompSolid.TShape()!.ShapeType());
+        Assert.Equal(ShapeKind.CompositeSolid, aCompSolid.TShape()!.ShapeType());
 
         Compound aCompound = new();
         aBuilder.MakeCompound(ref aCompound);
-        Assert.Equal(ShapeType.Compound, aCompound.TShape()!.ShapeType());
+        Assert.Equal(ShapeKind.Compound, aCompound.TShape()!.ShapeType());
     }
 
     [Fact]
@@ -154,7 +154,7 @@ public class TopoDS_TShapeTests
 
         // EmptyCopy should create same type with no children
         TShape aCopy = aCompound.TShape()!.EmptyCopy();
-        Assert.Equal(ShapeType.Compound, aCopy.ShapeType());
+        Assert.Equal(ShapeKind.Compound, aCopy.ShapeType());
         Assert.Equal(0, aCopy.ChildCount);
     }
 
@@ -167,7 +167,7 @@ public class TopoDS_TShapeTests
         {
             Edge anEdge = MakeEdge(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
             TShape aCopy = anEdge.TShape()!.EmptyCopy();
-            Assert.Equal(ShapeType.Edge, aCopy.ShapeType());
+            Assert.Equal(ShapeKind.Edge, aCopy.ShapeType());
             Assert.Equal(0, aCopy.ChildCount);
         }
 
@@ -175,28 +175,28 @@ public class TopoDS_TShapeTests
         {
             Wire aWire = new();
             aBuilder.MakeWire(ref aWire);
-            Assert.Equal(ShapeType.Wire, aWire.TShape()!.EmptyCopy().ShapeType());
+            Assert.Equal(ShapeKind.Wire, aWire.TShape()!.EmptyCopy().ShapeType());
         }
 
         // Test Shell EmptyCopy
         {
             Shell aShell = new();
             aBuilder.MakeShell(ref aShell);
-            Assert.Equal(ShapeType.Shell, aShell.TShape()!.EmptyCopy().ShapeType());
+            Assert.Equal(ShapeKind.Shell, aShell.TShape()!.EmptyCopy().ShapeType());
         }
 
         // Test Solid EmptyCopy
         {
             Solid aSolid = new();
             aBuilder.MakeSolid(ref aSolid);
-            Assert.Equal(ShapeType.Solid, aSolid.TShape()!.EmptyCopy().ShapeType());
+            Assert.Equal(ShapeKind.Solid, aSolid.TShape()!.EmptyCopy().ShapeType());
         }
 
         // Test CompSolid EmptyCopy
         {
-            CompSolid aCompSolid = new();
+            CompositeSolid aCompSolid = new();
             aBuilder.MakeCompSolid(ref aCompSolid);
-            Assert.Equal(ShapeType.CompSolid, aCompSolid.TShape()!.EmptyCopy().ShapeType());
+            Assert.Equal(ShapeKind.CompositeSolid, aCompSolid.TShape()!.EmptyCopy().ShapeType());
         }
     }
 

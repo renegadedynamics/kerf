@@ -235,7 +235,7 @@ internal static class KnotContinuation
             Add2dCurve.Add(curve, Math.Max(t1, first), Math.Min(t2, last), 0.0, ref box);
         }
         var ends = basis is BSplineCurve2D s
-            ? CurvePoles(s.Degree, s.KnotSequence, s.PoleCount, i => (s.Pole(i + 1), s.IsRational ? s.Weight(i + 1) : 1), t1, t2)
+            ? CurvePoles(s.Degree, s.KnotSequence, s.ControlPointCount, i => (s.Pole(i + 1), s.IsRational ? s.Weight(i + 1) : 1), t1, t2)
             : CurvePoles(((BezierCurve2D)basis).Degree, BezierKnots(((BezierCurve2D)basis).Degree), ((BezierCurve2D)basis).Degree + 1,
                          i => (((BezierCurve2D)basis).Pole(i + 1), ((BezierCurve2D)basis).IsRational ? ((BezierCurve2D)basis).Weight(i + 1) : 1), t1, t2);
         if (ends is null)

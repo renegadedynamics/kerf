@@ -34,7 +34,7 @@ public class UnconfirmedMeasureTests
         {
             ModelingException e = null!;
             Unconfirmable(() => e = Assert.Throws<ModelingException>(read));
-            Assert.Equal(MeasureOperations.Unconfirmed, e.Error.Code);
+            Assert.Equal(MeasurementDiagnostics.AccuracyUnconfirmed, e.Error.Code);
             Assert.Contains("couldn't be confirmed to", e.Message, StringComparison.Ordinal);
         }
     }
@@ -52,7 +52,7 @@ public class UnconfirmedMeasureTests
         Result<MassProperties> failed = default;
         Unconfirmable(() => failed = box.Measure());
         Assert.True(failed.IsFailure);
-        Assert.Equal(MeasureOperations.Unconfirmed, failed.Error!.Code);
+        Assert.Equal(MeasurementDiagnostics.AccuracyUnconfirmed, failed.Error!.Code);
         // Nothing to measure is misuse
         Assert.Throws<InvalidOperationException>(() => new Part().Measure());
     }
@@ -64,6 +64,6 @@ public class UnconfirmedMeasureTests
         var cylinder = new Cylinder(3, 20);
         ModelingException e = null!;
         Unconfirmable(() => e = Assert.Throws<ModelingException>(() => box - cylinder));
-        Assert.Equal(MeasureOperations.Unconfirmed, e.Error.Code);
+        Assert.Equal(MeasurementDiagnostics.AccuracyUnconfirmed, e.Error.Code);
     }
 }

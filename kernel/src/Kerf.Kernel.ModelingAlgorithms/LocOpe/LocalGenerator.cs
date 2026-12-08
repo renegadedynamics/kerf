@@ -108,7 +108,7 @@ internal sealed class LocalGenerator
     /// </summary>
     public void Perform(GeneratedShape g)
     {
-        if (_shape.IsNull)
+        if (_shape.IsDefault)
         {
             throw new NullObjectException();
         }
@@ -141,7 +141,7 @@ internal sealed class LocalGenerator
     // Perform on the working shapes
     internal void InternalPerform(GeneratedShape g)
     {
-        if (_shape.IsNull)
+        if (_shape.IsDefault)
         {
             throw new NullObjectException();
         }
@@ -169,7 +169,7 @@ internal sealed class LocalGenerator
             Edge edg = ShapeCasts.Edge(itl.Value());
 
             gEdg.Add(edg);
-            for (exp2.Init(edg, ShapeType.Vertex); exp2.More(); exp2.Next())
+            for (exp2.Init(edg, ShapeKind.Vertex); exp2.More(); exp2.Next())
             {
                 Vertex vtx = ShapeCasts.Vertex(exp2.Current());
                 if (!gVtx.Contains(vtx))
@@ -177,10 +177,10 @@ internal sealed class LocalGenerator
                     gVtx.Add(vtx);
                 }
             }
-            for (exp2.Init(_shape, ShapeType.Face); exp2.More(); exp2.Next())
+            for (exp2.Init(_shape, ShapeKind.Face); exp2.More(); exp2.Next())
             {
                 Face fac = ShapeCasts.Face(exp2.Current());
-                for (exp3.Init(fac, ShapeType.Edge); exp3.More(); exp3.Next())
+                for (exp3.Init(fac, ShapeKind.Edge); exp3.More(); exp3.Next())
                 {
                     if (exp3.Current().IsSame(edg) && exp3.Current().Orientation == edg.Orientation)
                     {
@@ -201,7 +201,7 @@ internal sealed class LocalGenerator
         }
 
         IndexedMap<Shape, NCollection_List<Shape>> theEFMap = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(_shape, ShapeType.Edge, ShapeType.Face, theEFMap);
+        Exploration.MapShapesAndAncestors(_shape, ShapeKind.Edge, ShapeKind.Face, theEFMap);
 
         // OCCT iterates these maps keyed by the shapes' addresses; the port in insertion order
         Dictionary<Shape, NCollection_List<Shape>> theEEMap = new(ShapeHasher.Instance);
@@ -293,7 +293,7 @@ internal sealed class LocalGenerator
         {
             for (itl.Initialize(itf.Value); itl.More(); itl.Next())
             {
-                for (exp.Init(itl.Value(), ShapeType.Edge); exp.More(); exp.Next())
+                for (exp.Init(itl.Value(), ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     Edge ed = ShapeCasts.Edge(exp.Current());
                     if (toRemove.Contains(ed))
@@ -304,7 +304,7 @@ internal sealed class LocalGenerator
                     {
                         if (!itl2.Value().IsSame(itl.Value()))
                         {
-                            for (exp2.Init(itl2.Value(), ShapeType.Edge); exp2.More(); exp2.Next())
+                            for (exp2.Init(itl2.Value(), ShapeKind.Edge); exp2.More(); exp2.Next())
                             {
                                 if (ed.IsSame(exp2.Current()))
                                 {
@@ -330,7 +330,7 @@ internal sealed class LocalGenerator
         foreach (KeyValuePair<Shape, NCollection_List<Shape>> itf in theFFMap)
         {
             Face fac = ShapeCasts.Face(itf.Key);
-            for (exp.Init(fac, ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(fac, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Edge edg = ShapeCasts.Edge(exp.Current());
                 if (mapTreated.Contains(edg))
@@ -339,14 +339,14 @@ internal sealed class LocalGenerator
                 }
 
                 mapTreated.Add(edg);
-                for (exp2.Init(edg, ShapeType.Vertex); exp2.More(); exp2.Next())
+                for (exp2.Init(edg, ShapeKind.Vertex); exp2.More(); exp2.Next())
                 {
                     Vertex vtx = ShapeCasts.Vertex(exp2.Current());
                     if (gVtx.Contains(vtx))
                     {
                         Edge edgbis = Generated(g, vtx);
 
-                        if ((edgbis.IsNull || Tool.Degenerated(edgbis)) ||
+                        if ((edgbis.IsDefault || Tool.Degenerated(edgbis)) ||
                             //	      toRemove.Contains(edgbis) ||
                             !ToFuse(edg, edgbis))
                         {
@@ -364,7 +364,7 @@ internal sealed class LocalGenerator
                                 bool fuseEdge = true;
                                 Exploration.Vertices(edg, out Vertex Vf, out Vertex Vl);
                                 bool connectLast = (Vl.IsSame(vtx));
-                                for (exp3.Init(fac.Oriented(Forward), ShapeType.Edge); exp3.More(); exp3.Next())
+                                for (exp3.Init(fac.Oriented(Forward), ShapeKind.Edge); exp3.More(); exp3.Next())
                                 {
                                     Edge eee = ShapeCasts.Edge(exp3.Current());
                                     orient = eee.Orientation;
@@ -513,7 +513,7 @@ internal sealed class LocalGenerator
             Shape localEdge = edg.EmptyCopied();
             newedg = ShapeCasts.Edge(localEdge);
             newedg.Orient(Forward);
-            for (exp.Init(edg.Oriented(Forward), ShapeType.Vertex); exp.More(); exp.Next())
+            for (exp.Init(edg.Oriented(Forward), ShapeKind.Vertex); exp.More(); exp.Next())
             {
                 Vertex vtx = ShapeCasts.Vertex(exp.Current());
                 prm = Tool.Parameter(vtx, edg);
@@ -522,7 +522,7 @@ internal sealed class LocalGenerator
                 for (itl.Initialize(theEEMap.GetValue(edg)); itl.More(); itl.Next())
                 {
                     Edge edgbis = ShapeCasts.Edge(itl.Value());
-                    for (exp2.Init(edgbis, ShapeType.Vertex); exp2.More(); exp2.Next())
+                    for (exp2.Init(edgbis, ShapeKind.Vertex); exp2.More(); exp2.Next())
                     {
                         if (exp2.Current().IsSame(vtx))
                         {
@@ -582,7 +582,7 @@ internal sealed class LocalGenerator
 
             edgAdded.Clear();
 
-            for (exp.Init(_shape, ShapeType.Face); exp.More(); exp.Next())
+            for (exp.Init(_shape, ShapeKind.Face); exp.More(); exp.Next())
             {
                 if (exp.Current().IsSame(fac))
                 {
@@ -600,10 +600,10 @@ internal sealed class LocalGenerator
             }
             p = s as PlaneSurface;
             Wire wir;
-            for (exp.Init(fac.Oriented(Forward), ShapeType.Wire); exp.More(); exp.Next())
+            for (exp.Init(fac.Oriented(Forward), ShapeKind.Wire); exp.More(); exp.Next())
             {
                 wir = ShapeCasts.Wire(exp.Current());
-                for (exp2.Init(wir, ShapeType.Edge); exp2.More(); exp2.Next())
+                for (exp2.Init(wir, ShapeKind.Edge); exp2.More(); exp2.Next())
                 {
                     Edge edg = ShapeCasts.Edge(exp2.Current());
                     if (toRemove.Contains(edg) || _modShapes.ContainsKey(edg))
@@ -613,7 +613,7 @@ internal sealed class LocalGenerator
                 }
                 if (!exp2.More())
                 { // wire non modifie
-                    for (exp2.Init(wir, ShapeType.Edge); exp2.More(); exp2.Next())
+                    for (exp2.Init(wir, ShapeKind.Edge); exp2.More(); exp2.Next())
                     {
                         listofedg.Append(exp2.Current());
                     }
@@ -649,7 +649,7 @@ internal sealed class LocalGenerator
                             }
                             else
                             { // on fusionne avec une autre face du shape...
-                                for (exp2.Init(_shape, ShapeType.Face); exp2.More(); exp2.Next())
+                                for (exp2.Init(_shape, ShapeKind.Face); exp2.More(); exp2.Next())
                                 {
                                     if (exp2.Current().IsSame(facbis))
                                     {
@@ -659,9 +659,9 @@ internal sealed class LocalGenerator
                                 }
                             }
 
-                            for (exp3.Init(facbis, ShapeType.Wire); exp3.More(); exp3.Next())
+                            for (exp3.Init(facbis, ShapeKind.Wire); exp3.More(); exp3.Next())
                             {
-                                for (exp2.Init(exp3.Current(), ShapeType.Edge); exp2.More(); exp2.Next())
+                                for (exp2.Init(exp3.Current(), ShapeKind.Edge); exp2.More(); exp2.Next())
                                 {
                                     if (toRemove.Contains(exp2.Current()))
                                     {
@@ -687,7 +687,7 @@ internal sealed class LocalGenerator
                                             c = Tool.Curve(edg, out loc, out f, out l)!;
                                             if (!loc.IsIdentity)
                                             {
-                                                Geometry3D gg = c.Transformed(loc.Transformation);
+                                                Geometry3D gg = c.Transformed(loc.Transform);
                                                 c = (Curve3D)gg;
                                             }
                                             if (c.GetType() == typeof(TrimmedCurve3D))
@@ -731,7 +731,7 @@ internal sealed class LocalGenerator
 
                     Curve2D? c2d, c2d1 = null;
 
-                    for (exp2.Init(wir, ShapeType.Edge); exp2.More(); exp2.Next())
+                    for (exp2.Init(wir, ShapeKind.Edge); exp2.More(); exp2.Next())
                     {
                         Edge edg = ShapeCasts.Edge(exp2.Current());
                         orient = edg.Orientation;
@@ -753,7 +753,7 @@ internal sealed class LocalGenerator
                             c = Tool.Curve(newedg, out loc, out f, out l)!;
                             if (!loc.IsIdentity)
                             {
-                                Geometry3D gg = c.Transformed(loc.Transformation);
+                                Geometry3D gg = c.Transformed(loc.Transform);
                                 c = (Curve3D)gg;
                             }
                             if (c.GetType() == typeof(TrimmedCurve3D))
@@ -859,7 +859,7 @@ internal sealed class LocalGenerator
                                         c = Tool.Curve(edgbis, out loc, out f, out l)!;
                                         if (!loc.IsIdentity)
                                         {
-                                            Geometry3D gg = c.Transformed(loc.Transformation);
+                                            Geometry3D gg = c.Transformed(loc.Transform);
                                             c = (Curve3D)gg;
                                         }
                                         if (c.GetType() == typeof(TrimmedCurve3D))
@@ -954,7 +954,7 @@ internal sealed class LocalGenerator
                         else
                         { // on fusionne avec une autre face du shape...
                             genface = false;
-                            for (exp2.Init(_shape, ShapeType.Face); exp2.More(); exp2.Next())
+                            for (exp2.Init(_shape, ShapeKind.Face); exp2.More(); exp2.Next())
                             {
                                 if (exp2.Current().IsSame(facbis))
                                 {
@@ -964,9 +964,9 @@ internal sealed class LocalGenerator
                             }
                         }
 
-                        for (exp3.Init(facbis, ShapeType.Wire); exp3.More(); exp3.Next())
+                        for (exp3.Init(facbis, ShapeKind.Wire); exp3.More(); exp3.Next())
                         {
-                            for (exp2.Init(exp3.Current(), ShapeType.Edge); exp2.More(); exp2.Next())
+                            for (exp2.Init(exp3.Current(), ShapeKind.Edge); exp2.More(); exp2.Next())
                             {
                                 if (toRemove.Contains(exp2.Current()))
                                 {
@@ -990,7 +990,7 @@ internal sealed class LocalGenerator
                                         }
                                         Exploration.Vertices(ShapeCasts.Edge(exp2.Current()), out Vertex vf, out Vertex vl);
                                         Explorer exp4 = new();
-                                        for (exp4.Init(wir, ShapeType.Vertex); exp4.More(); exp4.Next())
+                                        for (exp4.Init(wir, ShapeKind.Vertex); exp4.More(); exp4.Next())
                                         {
                                             if (exp4.Current().IsSame(vf) || exp4.Current().IsSame(vl))
                                             {
@@ -1028,7 +1028,7 @@ internal sealed class LocalGenerator
                                         c = Tool.Curve(edg, out loc, out f, out l)!;
                                         if (!loc.IsIdentity)
                                         {
-                                            Geometry3D gg = c.Transformed(loc.Transformation);
+                                            Geometry3D gg = c.Transformed(loc.Transform);
                                             c = (Curve3D)gg;
                                         }
                                         if (c.GetType() == typeof(TrimmedCurve3D))
@@ -1093,7 +1093,7 @@ internal sealed class LocalGenerator
         Face faceRefOri = new();
 
         NCollection_List<Shape> lfres = new();
-        for (exp.Init(_shape, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(_shape, ShapeKind.Face); exp.More(); exp.Next())
         {
             Face fac = ShapeCasts.Face(exp.Current());
             if (!theLeft.Contains(fac))
@@ -1107,7 +1107,7 @@ internal sealed class LocalGenerator
                         _modShapes[fac] = emptylist;
                     }
                     _modShapes.GetValue(fac).Append(fac);
-                    if (faceRefOri.IsNull)
+                    if (faceRefOri.IsDefault)
                     {
                         faceRefOri = fac;
                     }
@@ -1147,9 +1147,9 @@ internal sealed class LocalGenerator
         BuildShape bs = new(lfres);
         _res = bs.InternalShape();
         // Suite debug du 06.11.96
-        if (_res.Type == ShapeType.Solid)
+        if (_res.Type == ShapeKind.Solid)
         {
-            for (exp.Init(_res, ShapeType.Face); exp.More(); exp.Next())
+            for (exp.Init(_res, ShapeKind.Face); exp.More(); exp.Next())
             {
                 if (exp.Current().IsSame(faceRefOri))
                 {
@@ -1161,7 +1161,7 @@ internal sealed class LocalGenerator
                 // Si un seul Shell, on change son orientation
                 Solid newSol = new();
                 b.MakeSolid(ref newSol);
-                exp.Init(_res, ShapeType.Shell);
+                exp.Init(_res, ShapeKind.Shell);
                 b.Add(newSol, exp.Current().Reversed());
                 _res.Nullify();
                 _res = newSol;
@@ -1198,7 +1198,7 @@ internal sealed class LocalGenerator
 
     private static bool ToFuse(in Face f1, in Face f2)
     {
-        if (f1.IsNull || f2.IsNull)
+        if (f1.IsDefault || f2.IsDefault)
         {
             return false;
         }
@@ -1230,10 +1230,10 @@ internal sealed class LocalGenerator
             Plane3D pl1 = ((PlaneSurface)s1).Plane;
             Plane3D pl2 = ((PlaneSurface)s2).Plane;
 
-            pl1 = pl1.Transformed(loc1.Transformation);
-            pl2 = pl2.Transformed(loc2.Transformation);
+            pl1 = pl1.Transformed(loc1.Transform);
+            pl2 = pl2.Transformed(loc2.Transform);
 
-            if (pl1.Position.IsCoplanar(pl2.Position, tollin, tolang))
+            if (pl1.CoordinateSystem.IsCoplanar(pl2.CoordinateSystem, tollin, tolang))
             {
                 valRet = true;
             }
@@ -1244,7 +1244,7 @@ internal sealed class LocalGenerator
 
     private static bool ToFuse(in Edge e1, in Edge e2)
     {
-        if (e1.IsNull || e2.IsNull)
+        if (e1.IsDefault || e2.IsDefault)
         {
             return false;
         }
@@ -1255,14 +1255,14 @@ internal sealed class LocalGenerator
         Curve3D c1 = Tool.Curve(e1, out Placement loc1, out _, out _)!;
         if (!loc1.IsIdentity)
         {
-            Geometry3D cc1 = c1.Transformed(loc1.Transformation);
+            Geometry3D cc1 = c1.Transformed(loc1.Transform);
             c1 = (Curve3D)cc1;
         }
 
         Curve3D c2 = Tool.Curve(e2, out Placement loc2, out _, out _)!;
         if (!loc2.IsIdentity)
         {
-            Geometry3D cc2 = c2.Transformed(loc2.Transformation);
+            Geometry3D cc2 = c2.Transformed(loc2.Transform);
             c2 = (Curve3D)cc2;
         }
 
@@ -1286,7 +1286,7 @@ internal sealed class LocalGenerator
             Line3D li1 = ((LineCurve3D)c1).Line;
             Line3D li2 = ((LineCurve3D)c2).Line;
 
-            if (li1.Position.IsCoaxial(li2.Position, tolang, tollin))
+            if (li1.Axis.IsCoaxial(li2.Axis, tolang, tollin))
             {
                 valRet = true;
             }
@@ -1298,7 +1298,7 @@ internal sealed class LocalGenerator
     private static bool ToFuse(in Edge e, in Face f, in Vertex v, HashSet<Shape> toRemove)
     {
         Explorer exp = new();
-        for (exp.Init(f, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(f, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge eee = ShapeCasts.Edge(exp.Current());
             if (!eee.IsSame(e))
@@ -1320,7 +1320,7 @@ internal sealed class LocalGenerator
         Curve3D c = Tool.Curve(edg, out Placement loc, out _, out _)!;
         if (!loc.IsIdentity)
         {
-            Geometry3D gg = c.Transformed(loc.Transformation);
+            Geometry3D gg = c.Transformed(loc.Transform);
             c = (Curve3D)gg;
         }
         if (c.GetType() == typeof(TrimmedCurve3D))
@@ -1340,7 +1340,7 @@ internal sealed class LocalGenerator
             Orientation orient = global::Kerf.Engine.Topology.TopAbs.Reverse(vtx.Orientation);
             if (orient == Forward || orient == Reversed)
             {
-                Explorer exp = new(newEdg.Oriented(Forward), ShapeType.Vertex);
+                Explorer exp = new(newEdg.Oriented(Forward), ShapeKind.Vertex);
                 for (; exp.More(); exp.Next())
                 {
                     if (exp.Current().Orientation == orient)

@@ -7,7 +7,7 @@ using Kerf.Engine.Foundation;
 using Kerf.Engine.Healing.Upgrade;
 using Kerf.Engine.Topology;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -22,7 +22,7 @@ public class ShapeUpgrade_FaceDivideTest
         {
             double aSize = 10.0 + i * 0.5;
             Shape aBox = new MakeBox(aSize, aSize + 5, aSize + 10).Shape();
-            var anExp = new Explorer(aBox, ShapeType.Face);
+            var anExp = new Explorer(aBox, ShapeKind.Face);
             Assert.True(anExp.More(), "No faces found in box");
 
             var aDivider = new FaceDivide(ShapeCasts.Face(anExp.Current()));
@@ -40,7 +40,7 @@ public class ShapeUpgrade_FaceDivideTest
         {
             double aSize = 10.0 + theIndex * 0.1;
             Shape aBox = new MakeBox(aSize, aSize + 5, aSize + 10).Shape();
-            var anExp = new Explorer(aBox, ShapeType.Face);
+            var anExp = new Explorer(aBox, ShapeKind.Face);
             if (!anExp.More())
             {
                 Volatile.Write(ref anError, true);

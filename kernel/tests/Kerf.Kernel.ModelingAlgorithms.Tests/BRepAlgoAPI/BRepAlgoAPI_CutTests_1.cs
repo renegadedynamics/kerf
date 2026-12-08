@@ -1222,7 +1222,7 @@ public static class BRepAlgoAPI_CutTests_1
 
             // The original test expects empty result: "checkprops result -s empty"
             // For empty result, we expect very small or zero surface area
-            Assert.True(aResult.IsNull || BOPTest_Utilities.GetSurfaceArea(aResult) < 0.1,
+            Assert.True(aResult.IsDefault || BOPTest_Utilities.GetSurfaceArea(aResult) < 0.1,
                         "Expected empty or very small result");
         }
     }

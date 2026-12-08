@@ -71,7 +71,7 @@ internal sealed class MakeCylindricalHole : FeatureBuilder
     public void Perform(double radius)
     {
         Shape aObject = _arguments.First();
-        if (aObject.IsNull || !_axDef)
+        if (aObject.IsDefault || !_axDef)
         {
             throw new ConstructionErrorException();
         }
@@ -89,7 +89,7 @@ internal sealed class MakeCylindricalHole : FeatureBuilder
         // It is not possible to use infinite cylinder for topological operations.
         BoxParameters(aObject, _axis, out double pMin, out double pMax);
         double heigth = 2.0 * (pMax - pMin);
-        Xyz theOrig = _axis.Location.XYZ();
+        Xyz theOrig = _axis.Origin.XYZ();
         theOrig += ((3.0 * pMin - pMax) / 2.0) * _axis.Direction.XYZ();
         Point3D p1_ao1 = new(theOrig);
         Frame3D a1_ao1 = new(p1_ao1, _axis.Direction);
@@ -119,7 +119,7 @@ internal sealed class MakeCylindricalHole : FeatureBuilder
     {
         //
         Shape aObject = _arguments.First();
-        if (aObject.IsNull || !_axDef)
+        if (aObject.IsDefault || !_axDef)
         {
             throw new ConstructionErrorException();
         }
@@ -224,7 +224,7 @@ internal sealed class MakeCylindricalHole : FeatureBuilder
                 }
             }
 
-            if (tokeep.IsNull)
+            if (tokeep.IsDefault)
             { // preserve the closest interval
 
                 double dmin = RealLast();
@@ -267,7 +267,7 @@ internal sealed class MakeCylindricalHole : FeatureBuilder
     {
         //
         Shape aObject = _arguments.First();
-        if (aObject.IsNull || !_axDef)
+        if (aObject.IsDefault || !_axDef)
         {
             throw new ConstructionErrorException();
         }
@@ -368,7 +368,7 @@ internal sealed class MakeCylindricalHole : FeatureBuilder
     {
         //
         Shape aObject = _arguments.First();
-        if (aObject.IsNull || !_axDef)
+        if (aObject.IsDefault || !_axDef)
         {
             throw new ConstructionErrorException();
         }
@@ -478,7 +478,7 @@ internal sealed class MakeCylindricalHole : FeatureBuilder
     {
         //
         Shape aObject = _arguments.First();
-        if (aObject.IsNull || !_axDef || length <= 0.0)
+        if (aObject.IsDefault || !_axDef || length <= 0.0)
         {
             throw new ConstructionErrorException();
         }
@@ -546,7 +546,7 @@ internal sealed class MakeCylindricalHole : FeatureBuilder
         }
 
         double heigth = 3.0 * (length - pMin) / 2.0;
-        Xyz theOrig = _axis.Location.XYZ();
+        Xyz theOrig = _axis.Origin.XYZ();
         theOrig += ((3.0 * pMin - length) / 2.0) * _axis.Direction.XYZ();
         Point3D p5_ao1 = new(theOrig);
         Frame3D a5_ao1 = new(p5_ao1, _axis.Direction);
@@ -594,7 +594,7 @@ internal sealed class MakeCylindricalHole : FeatureBuilder
                 }
             }
 
-            if (tokeep.IsNull)
+            if (tokeep.IsDefault)
             { // preserve the closest interval
 
                 double dmin = RealLast();
@@ -647,7 +647,7 @@ internal sealed class MakeCylindricalHole : FeatureBuilder
     private FeatureStatus Validate()
     {
         FeatureStatus thestat = FeatureStatus.NoError;
-        Explorer ex = new(InternalShape(), ShapeType.Face);
+        Explorer ex = new(InternalShape(), ShapeKind.Face);
         if (_isBlind)
         { // limit of the hole
             for (; ex.More(); ex.Next())
@@ -684,7 +684,7 @@ internal sealed class MakeCylindricalHole : FeatureBuilder
 
     private static void Baryc(in Shape s, out Point3D b)
     {
-        Explorer exp = new(s, ShapeType.Edge);
+        Explorer exp = new(s, ShapeKind.Edge);
         Xyz bar = new(0.0, 0.0, 0.0);
         Curve3D c;
         double prm;
@@ -697,7 +697,7 @@ internal sealed class MakeCylindricalHole : FeatureBuilder
             if (!Tool.Degenerated(e))
             {
                 c = Tool.Curve(e, out Placement l, out double first, out double last)!;
-                c = (Curve3D)c.Transformed(l.Transformation);
+                c = (Curve3D)c.Transformed(l.Transform);
 
                 for (i = 1; i <= 11; i++)
                 {

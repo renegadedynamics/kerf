@@ -20,7 +20,7 @@ public class ChamferConvexTests
     {
         Point3D[] points = [.. corners.Select(static c => new Point3D(c.X, c.Y, 0))];
         Wire wire = Wire.Polygon(points, closed: true).Value;
-        Face face = Face.FromWire(wire, onlyPlane: true).Value;
+        Face face = Face.FromWire(wire, planarOnly: true).Value;
         return face.Extrude(new Vector3D(0, 0, height)).Value.Shape;
     }
 
@@ -57,7 +57,7 @@ public class ChamferConvexTests
     {
         var polygons = faces.Select(f =>
         {
-            Vector3D normal = new Vector3D(points[f[0]], points[f[1]]).Crossed(new Vector3D(points[f[0]], points[f[2]]));
+            Vector3D normal = new Vector3D(points[f[0]], points[f[1]]).Cross(new Vector3D(points[f[0]], points[f[2]]));
             return (new Plane3D(points[f[0]], new Direction3D(normal)), f);
         });
         Shell shell = Shell.FromPolygons(points, polygons).Value;
@@ -157,17 +157,17 @@ public class ChamferConvexTests
         Assert.Equal(limit, shape.ChamferLimit(edges)!.Value, 1e-9);
         foreach (double length in new[] { limit, limit - 1e-9, limit + 1e-9 })
         {
-            Result<Built<Shape>> made = shape.Chamfer(edges, length);
+            Result<ShapeWithHistory<Shape>> made = shape.Chamfer(edges, length);
             Assert.True(made.IsSuccess, made.Error?.Message);
             Assert.True(new Kerf.Engine.Healing.Checks.Analyzer(made.Value.Shape).IsValid());
             Assert.Equal(volume, made.Value.Shape.IntegrateVolume(), 1e-6);
         }
 
         // Past it, refused, saying what fits
-        Result<Built<Shape>> past = shape.Chamfer(edges, limit + 0.01);
+        Result<ShapeWithHistory<Shape>> past = shape.Chamfer(edges, limit + 0.01);
         Assert.True(past.IsFailure);
         Assert.False(past.TryGetInvalid(out _));
-        Assert.Equal(FilletOperations.TooLarge, past.Error!.Code);
+        Assert.Equal(FilletDiagnostics.TooLarge, past.Error!.Code);
         Assert.Contains($"the most that fits is {Math.Round(limit, 9)}, ", past.Error.Message, StringComparison.Ordinal);
     }
 
@@ -177,9 +177,9 @@ public class ChamferConvexTests
         // The hexagonal prism's top: its side faces are 8 high, but the top closes to its centre at its apothem, and past that the
         // chamfers' lines don't meet the top; a triangle's at its inradius
         (Shape hex, Edge[] top) = Case("hex top");
-        SizeLimit limit = hex.ChamferSizeLimit(top)!.Value;
+        SizeBound limit = hex.ChamferDistanceBound(top)!.Value;
         Assert.Equal(4.330127019, limit.Value);
-        Result<Built<Shape>> refused = hex.Chamfer(top, 6);
+        Result<ShapeWithHistory<Shape>> refused = hex.Chamfer(top, 6);
         Assert.Equal("The chamfer with a length of 6 is too large for these 6 edges: the most that fits is 4.330127019, where its edge on a face beside "
                      + "them closes to a point.", refused.Error!.Message);
     }
@@ -189,7 +189,7 @@ public class ChamferConvexTests
     {
         // The cube's top at 5: four triangles from the four edges, which meet at the top's centre, and no top
         (Shape cube, Edge[] top) = Case("cube top");
-        Built<Shape> made = cube.Chamfer(top, 5).Value;
+        ShapeWithHistory<Shape> made = cube.Chamfer(top, 5).Value;
         Assert.Equal(9, made.Shape.AllFaces().Length);
         foreach (Edge edge in top)
         {
@@ -200,7 +200,7 @@ public class ChamferConvexTests
 
         // Every edge at 5: the chamfers close to lines, and the eight corners' triangles are the octahedron's faces
         (Shape whole, Edge[] all) = Case("cube all");
-        Built<Shape> octahedron = whole.Chamfer(all, 5).Value;
+        ShapeWithHistory<Shape> octahedron = whole.Chamfer(all, 5).Value;
         Assert.Equal(8, octahedron.Shape.AllFaces().Length);
         Assert.All(all, e => Assert.Empty(octahedron.History.Generated(e)));
         Assert.All(whole.AllVertices(), v => Assert.Single(octahedron.History.Generated(v)));
@@ -222,14 +222,14 @@ public class ChamferConvexTests
         double? at = null;
         foreach (double length in new[] { limit, limit - 1e-9, limit + 1e-9 })
         {
-            Result<Built<Shape>> made = shape.Chamfer(edges, length);
+            Result<ShapeWithHistory<Shape>> made = shape.Chamfer(edges, length);
             Assert.True(made.IsSuccess, made.Error?.Message);
             Assert.True(new Kerf.Engine.Healing.Checks.Analyzer(made.Value.Shape).IsValid());
             double volume = made.Value.Shape.IntegrateVolume();
             Assert.Equal(carried, volume, 1e-5);
             Assert.Equal(at ??= volume, volume, 1e-9);
         }
-        Assert.Equal(FilletOperations.TooLarge, shape.Chamfer(edges, limit + 0.01).Error!.Code);
+        Assert.Equal(FilletDiagnostics.TooLarge, shape.Chamfer(edges, limit + 0.01).Error!.Code);
     }
 
     [Fact]
@@ -240,7 +240,7 @@ public class ChamferConvexTests
         Shape tri = AcuteTriangle;
         Edge[] corner = AtCorner(tri, new Point3D(10, 0, 6), 3);
         double limit = tri.ChamferLimit(corner)!.Value;
-        Result<Built<Shape>> made = tri.Chamfer(corner, limit);
+        Result<ShapeWithHistory<Shape>> made = tri.Chamfer(corner, limit);
         Assert.True(made.IsFailure);
         Assert.Contains("and this case can't be built yet", made.Error!.Message, StringComparison.Ordinal);
         Assert.Null(FilletLimits.ConvexChamfer(tri, corner, limit, meeting: true));

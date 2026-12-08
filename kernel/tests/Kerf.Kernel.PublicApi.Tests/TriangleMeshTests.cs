@@ -28,20 +28,20 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
         var mesh = new TriangleMesh(TetrahedronPoints, TetrahedronCorners);
         Assert.Equal(4, mesh.PointCount);
         Assert.Equal(4, mesh.TriangleCount);
-        Assert.Equal(TetrahedronPoints, mesh.Positions.ToArray());
-        Assert.Equal(TetrahedronCorners, mesh.Corners.ToArray());
+        Assert.Equal(TetrahedronPoints, mesh.PointPositions.ToArray());
+        Assert.Equal(TetrahedronCorners, mesh.Triangles.ToArray());
 
         Face face = mesh.ToFace();
         ShapeMesh meshed = Mesher.Mesh(face).Value;
         Assert.Equal(4, meshed.TriangleCount);
         Assert.Equal(4, meshed.NodeCount);
         FaceMesh only = Assert.Single(meshed.Faces);
-        Assert.Equal(Enumerable.Range(0, 4).Select(mesh.GetPoint), only.GetNodes());
+        Assert.Equal(Enumerable.Range(0, 4).Select(mesh.PointAt), only.ToNodeArray());
         Assert.Equal(TetrahedronCorners, only.Triangles.ToArray());
         // and back: the same points and triangles
         TriangleMesh again = meshed.ToTriangleMesh()!;
-        Assert.Equal(TetrahedronPoints, again.Positions.ToArray());
-        Assert.Equal(TetrahedronCorners, again.Corners.ToArray());
+        Assert.Equal(TetrahedronPoints, again.PointPositions.ToArray());
+        Assert.Equal(TetrahedronCorners, again.Triangles.ToArray());
     }
 
     [Fact]
@@ -52,9 +52,9 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
         double[] points = [third, 0, 0, 10, 0, 0, 0, 10, 0, third, 0, 0, 5, 5, 5];
         var mesh = new TriangleMesh(points, [0, 1, 2, 3, 2, 1]);
         Assert.Equal(5, mesh.PointCount);
-        Assert.Equal(third, mesh.GetPoint(3).X);
-        Assert.Equal(new Point3D(5, 5, 5), mesh.GetPoint(4));
-        Assert.Equal(points, mesh.Positions.ToArray());
+        Assert.Equal(third, mesh.PointAt(3).X);
+        Assert.Equal(new Point3D(5, 5, 5), mesh.PointAt(4));
+        Assert.Equal(points, mesh.PointPositions.ToArray());
     }
 
     [Fact]
@@ -65,8 +65,8 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
         var mesh = new TriangleMesh(points, corners);
         points[0] = 99;
         corners[0] = 3;
-        Assert.Equal(0, mesh.Positions.Span[0]);
-        Assert.Equal(0, mesh.Corners.Span[0]);
+        Assert.Equal(0, mesh.PointPositions.Span[0]);
+        Assert.Equal(0, mesh.Triangles.Span[0]);
     }
 
     [Theory]
@@ -96,9 +96,9 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
         ShapeMesh shape = Fixtures.Box().Mesh().Value;
         TriangleMesh mesh = shape.ToTriangleMesh()!;
         Assert.Equal(shape.PointCount, mesh.PointCount);
-        Assert.Equal(shape.GetPoints(), Enumerable.Range(0, mesh.PointCount).Select(mesh.GetPoint));
-        Assert.Equal(shape.GetPointTriangles().SelectMany(t => new[] { t.A, t.B, t.C }), mesh.Corners.ToArray());
-        Assert.Equal(0, OpenEdges(mesh.Corners.ToArray()));
+        Assert.Equal(shape.ToPointArray(), Enumerable.Range(0, mesh.PointCount).Select(mesh.PointAt));
+        Assert.Equal(shape.ToPointTriangleArray().SelectMany(t => new[] { t.A, t.B, t.C }), mesh.Triangles.ToArray());
+        Assert.Equal(0, OpenEdges(mesh.Triangles.ToArray()));
     }
 
     [Fact]
@@ -164,9 +164,9 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
         // 480,000 triangles on 240,002 points: what an imported scan of a part might hold
         TriangleMesh cube = GridCube(200);
         Assert.Equal(480_000, cube.TriangleCount);
-        Assert.Equal(0, OpenEdges(cube.Corners.ToArray()));
-        double[] positions = cube.Positions.ToArray();
-        int[] corners = cube.Corners.ToArray();
+        Assert.Equal(0, OpenEdges(cube.Triangles.ToArray()));
+        double[] positions = cube.PointPositions.ToArray();
+        int[] corners = cube.Triangles.ToArray();
         long buffers = 8L * positions.Length + 4L * corners.Length;
 
         long Allocated(Action action)
@@ -325,7 +325,7 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Equal(12, read.Value.TriangleCount);
         Diagnostic warned = Assert.Single(read.Diagnostics);
-        Assert.Equal(Stl.Unterminated, warned.Code);
+        Assert.Equal(ExchangeDiagnostics.Unterminated, warned.Code);
         Assert.True(warned.TryGetValue("line", out double line));
         Assert.Equal(lines.Count, line);
     }
@@ -358,13 +358,13 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Equal(12, read.Value.TriangleCount);
         Diagnostic warned = Assert.Single(read.Diagnostics);
-        Assert.Equal(Stl.TrianglesDropped, warned.Code);
+        Assert.Equal(ExchangeDiagnostics.TrianglesDropped, warned.Code);
         Assert.True(warned.TryGetValue("triangle", out double triangle));
         Assert.Equal(6, triangle);
         Assert.True(warned.TryGetValue("count", out double count));
         Assert.Equal(1, count);
         Assert.Contains("triangle 6", warned.Message, StringComparison.Ordinal);
-        Assert.Equal(0, OpenEdges(read.Value.Corners.ToArray())); // the box is closed without it
+        Assert.Equal(0, OpenEdges(read.Value.Triangles.ToArray())); // the box is closed without it
     }
 
     [Fact]
@@ -409,8 +409,8 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Equal(Fixtures.Box().IntegrateVolume(), read.Value.ToShape().IntegrateVolume(), 1e-6); // converted, rightly
         Assert.Equal(new[] { "" }, read.Value.FileUnits.ToArray());
-        Assert.DoesNotContain(read.Diagnostics, d => d.Code == Step.UnitMissing);
-        Diagnostic warned = Assert.Single(read.Diagnostics, d => d.Code == Step.UnitUnnamed);
+        Assert.DoesNotContain(read.Diagnostics, d => d.Code == ExchangeDiagnostics.UnitMissing);
+        Diagnostic warned = Assert.Single(read.Diagnostics, d => d.Code == ExchangeDiagnostics.UnitUnnamed);
         Assert.True(warned.TryGetValue("millimetres", out double size));
         Assert.Equal(25.4, size, 1e-12);
         Assert.Contains("no name", warned.Message, StringComparison.Ordinal);
@@ -439,8 +439,8 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
         "stl of a model" => Stl.Write(ModelNode.Part(mesh), stream),
         "3mf" => ThreeMf.Write(ModelNode.Part(mesh), stream),
         "obj" => Obj.Write(ModelNode.Part(mesh), stream),
-        "glb" => Gltf.Write(ModelNode.Part(mesh), stream, new GltfWriteOptions { Binary = true, Unit = LengthUnit.Metre }),
-        _ => Gltf.Write(ModelNode.Part(mesh), stream, new GltfWriteOptions { Unit = LengthUnit.Metre }),
+        "glb" => Gltf.Write(ModelNode.Part(mesh), stream, new GltfWriteOptions { Binary = true, Unit = LengthUnit.Meter }),
+        _ => Gltf.Write(ModelNode.Part(mesh), stream, new GltfWriteOptions { Unit = LengthUnit.Meter }),
     };
 
     [Theory]
@@ -453,7 +453,7 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
         var stream = new MemoryStream();
         Result written = Write(writer, mesh, stream);
         Assert.False(written.IsSuccess);
-        Assert.Equal(Stl.OutOfRange, written.Error!.Code);
+        Assert.Equal(ExchangeDiagnostics.OutOfRange, written.Error!.Code);
         Assert.True(written.Error.TryGetValue("point", out double point), written.Error.Message);
         Assert.Equal(1, point);
         Assert.True(written.Error.TryGetValue(DiagnosticValue.Limit, out double limit));
@@ -471,18 +471,18 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
         // The limit is in the file's unit: a 3MF in micrometres holds a thousand times the millimetres
         var far = new TriangleMesh([0, 0, 0, 2e6, 0, 0, 0, 1, 0], [0, 1, 2]);
         Assert.True(ThreeMf.Write(ModelNode.Part(far), new MemoryStream()).IsSuccess);
-        Result micrometres = ThreeMf.Write(ModelNode.Part(far), new MemoryStream(), new ThreeMfWriteOptions { FileUnit = LengthUnit.Micrometre });
-        Assert.Equal(Stl.OutOfRange, micrometres.Error!.Code);
+        Result micrometres = ThreeMf.Write(ModelNode.Part(far), new MemoryStream(), new ThreeMfWriteOptions { FileUnit = LengthUnit.Micrometer });
+        Assert.Equal(ExchangeDiagnostics.OutOfRange, micrometres.Error!.Code);
         // A shape far out is refused too, by its bounds
         Shape box = Fixtures.Box().Located(new Placement(Transform3D.Translation(new Vector3D(3e9, 0, 0))));
-        Assert.Equal(Stl.OutOfRange, ThreeMf.Write(ModelNode.Part(box), new MemoryStream()).Error!.Code);
+        Assert.Equal(ExchangeDiagnostics.OutOfRange, ThreeMf.Write(ModelNode.Part(box), new MemoryStream()).Error!.Code);
     }
 
     [Fact]
     public void The_largest_coordinate_is_one_number()
     {
-        Assert.Equal(Stl.MaxCoordinate, TriangleMesh.Make([0, 0, 0, 1e9, 0, 0, 0, 1, 0], [0, 1, 2]).Value.GetPoint(1).X);
-        Assert.Equal(Stl.OutOfRange, TriangleMesh.Make([0, 0, 0, 1.0000001e9, 0, 0, 0, 1, 0], [0, 1, 2]).Error!.Code);
+        Assert.Equal(Stl.MaxCoordinate, TriangleMesh.Make([0, 0, 0, 1e9, 0, 0, 0, 1, 0], [0, 1, 2]).Value.PointAt(1).X);
+        Assert.Equal(ExchangeDiagnostics.OutOfRange, TriangleMesh.Make([0, 0, 0, 1.0000001e9, 0, 0, 0, 1, 0], [0, 1, 2]).Error!.Code);
     }
 
     [Fact]
@@ -491,10 +491,10 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
         // Triangle 2 (from 1) repeats an index; triangle 3 has two corners of equal numbers, -0 and 0 alike
         Result<TriangleMesh> made = TriangleMesh.Make([0, 0, 0, 10, 0, 0, 0, 10, 0, -0.0, 0, 0], [0, 1, 2, 1, 1, 2, 3, 0, 2, 0, 2, 1]);
         Assert.True(made.IsSuccess, made.Error?.Message);
-        Assert.Equal(new[] { 0, 1, 2, 0, 2, 1 }, made.Value.Corners.ToArray());
+        Assert.Equal(new[] { 0, 1, 2, 0, 2, 1 }, made.Value.Triangles.ToArray());
         Assert.Equal(4, made.Value.PointCount); // points kept as given
         Diagnostic warned = Assert.Single(made.Diagnostics);
-        Assert.Equal(Stl.TrianglesDropped, warned.Code);
+        Assert.Equal(ExchangeDiagnostics.TrianglesDropped, warned.Code);
         Assert.True(warned.TryGetValue("triangle", out double first));
         Assert.Equal(2, first);
         Assert.True(warned.TryGetValue("count", out double count));
@@ -506,7 +506,7 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
     public void Make_fails_with_a_code_where_the_data_is_wrong()
     {
         Result<TriangleMesh> nan = TriangleMesh.Make([0, 0, 0, 1, double.NaN, 0, 0, 1, 0], [0, 1, 2]);
-        Assert.Equal(Stl.NotFinite, nan.Error!.Code);
+        Assert.Equal(ExchangeDiagnostics.NotFinite, nan.Error!.Code);
         Assert.True(nan.Error.TryGetValue("point", out double point));
         Assert.Equal(1, point);
         Result<TriangleMesh> index = TriangleMesh.Make([0, 0, 0, 1, 0, 0, 0, 1, 0], [0, 1, 2, 0, 1, 7]);
@@ -541,7 +541,7 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Equal(11, read.Value.TriangleCount);
         Diagnostic warned = Assert.Single(read.Diagnostics);
-        Assert.Equal(Stl.TrailingData, warned.Code);
+        Assert.Equal(ExchangeDiagnostics.TrailingData, warned.Code);
         Assert.True(warned.TryGetValue("bytes", out double bytes));
         Assert.Equal(50, bytes);
         Assert.Contains("1 triangle's worth", warned.Message, StringComparison.Ordinal);
@@ -564,7 +564,7 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Equal(12, read.Value.TriangleCount);
         Diagnostic warned = Assert.Single(read.Diagnostics);
-        Assert.Equal(Stl.TrailingData, warned.Code);
+        Assert.Equal(ExchangeDiagnostics.TrailingData, warned.Code);
         Assert.Contains("100 bytes after the 12 triangles", warned.Message, StringComparison.Ordinal);
         // A second binary file after the first, whole, is read as before
         Result<TriangleMesh> two = Stl.Read(new MemoryStream([.. whole, .. whole]));
@@ -602,7 +602,7 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(8, read.Value.PointCount);
         Assert.Equal(12, read.Value.TriangleCount);
         Assert.Empty(read.Diagnostics);
-        Assert.Equal(0, OpenEdges(read.Value.Corners.ToArray()));
+        Assert.Equal(0, OpenEdges(read.Value.Triangles.ToArray()));
     }
 
     [Fact]
@@ -632,7 +632,7 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
 
         Result<ModelNode> read = Step.Read(new MemoryStream(Encoding.ASCII.GetBytes(text)));
         Assert.True(read.IsSuccess, read.Error?.Message);
-        List<Diagnostic> unnamed = [.. read.Diagnostics.Where(d => d.Code == Step.UnitUnnamed)];
+        List<Diagnostic> unnamed = [.. read.Diagnostics.Where(d => d.Code == ExchangeDiagnostics.UnitUnnamed)];
         Assert.Equal(2, unnamed.Count);
         var sizes = unnamed.Select(d => d.TryGetValue("millimetres", out double mm) ? mm : double.NaN).Order().ToList();
         Assert.Equal(25.4, sizes[0], 1e-9);
@@ -659,7 +659,7 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
                       + $"\"buffers\":[{{\"byteLength\":36,\"uri\":\"data:application/octet-stream;base64,{Convert.ToBase64String(buffer)}\"}}]}}";
         Result<ModelNode> read = Gltf.Read(new MemoryStream(Encoding.UTF8.GetBytes(json)));
         Assert.True(read.IsSuccess, read.Error?.Message);
-        Diagnostic warned = Assert.Single(read.Diagnostics, d => d.Code == Gltf.PrimitiveSkipped);
+        Diagnostic warned = Assert.Single(read.Diagnostics, d => d.Code == ExchangeDiagnostics.PrimitiveSkipped);
         Assert.True(warned.TryGetValue("primitive", out double primitive));
         Assert.Equal(1, primitive);
         Assert.Contains("points", warned.Message, StringComparison.Ordinal);

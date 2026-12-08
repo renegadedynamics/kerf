@@ -63,7 +63,7 @@ internal static class ShellReferee
             // The rim an opening leaves lies on its surface (within the opening inwards, carried on past it outwards)
             if (openingSurfaces.Any(o => points.All(p => o.TryProjectNearest(p, out var on) && on.Point.DistanceTo(p) <= onInput)))
                 continue;
-            var measured = new List<(Point3D At, double D, double Allowance, SupportKind Support)>();
+            var measured = new List<(Point3D At, double D, double Allowance, ClosestFeatureKind Support)>();
             foreach (var p in points)
                 if (Nearest(faces, rims, p) is { } found)
                     measured.Add((p, found.D, found.Allowance, found.Support));
@@ -81,7 +81,7 @@ internal static class ShellReferee
         var unconfirmed = 0;
         foreach (var (_, at) in suspects.OrderByDescending(s => s.Off))
         {
-            (double D, double Allowance, SupportKind Support)? confirmed = null;
+            (double D, double Allowance, ClosestFeatureKind Support)? confirmed = null;
             foreach (var f in faces)
                 if (Proved(f.Face, at, rims) is { } m && (confirmed is not { } c || m.D < c.D))
                     confirmed = m;
@@ -111,17 +111,17 @@ internal static class ShellReferee
     // inside a face, either way; by an edge or a vertex with the intersection join, only nearer than the thickness counts,
     // as the faces' offsets carried on to meet at a corner lie further than it from the input, inwards (at a concave edge)
     // and outwards (at a convex one) alike (the review of e7b02401d: an L prism shelled inwards was refused)
-    private static double Off(double d, SupportKind support, double depth, JoinKind join) =>
-        join == JoinKind.Arc || support == SupportKind.Face ? Math.Abs(d - depth) : Math.Max(0, depth - d);
+    private static double Off(double d, ClosestFeatureKind support, double depth, JoinKind join) =>
+        join == JoinKind.Arc || support == ClosestFeatureKind.Face ? Math.Abs(d - depth) : Math.Max(0, depth - d);
 
     // A point's distance to the input's surface (less its openings): the faces whose boxes come within reach, nearest first,
     // each by its surface's foot where that lies on the face, else by Kerf's proved distance
-    private static (double D, double Allowance, SupportKind Support)? Nearest(List<(Face Face, BoundingBox Box)> faces, List<Shape> rims, Point3D p)
+    private static (double D, double Allowance, ClosestFeatureKind Support)? Nearest(List<(Face Face, BoundingBox Box)> faces, List<Shape> rims, Point3D p)
     {
         // The least of the boxes' far corners bounds the distance, and only a box nearer than that can hold a nearer point
         var gaps = faces.Select(f => (f.Face, Near: Gap(f.Box, p), Far: Reach(f.Box, p))).ToList();
         var bound = gaps.Min(g => g.Far);
-        (double D, double Allowance, SupportKind Support)? best = null;
+        (double D, double Allowance, ClosestFeatureKind Support)? best = null;
         foreach (var (candidate, near, _) in gaps.Where(g => g.Near <= bound).OrderBy(g => g.Near))
         {
             if (best is { } b && near > b.D + b.Allowance)
@@ -130,7 +130,7 @@ internal static class ShellReferee
             if (inside)
             {
                 if (best is not { } kept0 || surface < kept0.D)
-                    best = (surface, 0, SupportKind.Face);
+                    best = (surface, 0, ClosestFeatureKind.Face);
                 continue;
             }
             // Off the face, the point is no nearer to it than to its surface
@@ -173,7 +173,7 @@ internal static class ShellReferee
 
     internal static readonly AsyncLocal<TestSeams?> Seams = new();
 
-    private static (double D, double Allowance, SupportKind Support)? Proved(Face face, Point3D p, IReadOnlyCollection<Shape>? openingRims = null)
+    private static (double D, double Allowance, ClosestFeatureKind Support)? Proved(Face face, Point3D p, IReadOnlyCollection<Shape>? openingRims = null)
     {
         if (Seams.Value?.Unprovable?.Invoke(p) == true)
             return null;
@@ -183,25 +183,25 @@ internal static class ShellReferee
         var nearest = distance.Solutions[0];
         // Nearest an opening's edge: the shell carries its walls on to the opening's surface, past where the solid's own
         // offset would reach, so the point says nothing of the thickness (a slanted taper's walls meeting its open top)
-        if (nearest.SupportB != SupportKind.Face && openingRims is not null && openingRims.Any(r => r.IsSame(nearest.SupportShapeB)))
-            return (distance.Value, distance.Allowance, OpeningEdge);
-        return (distance.Value, distance.Allowance, nearest.SupportB);
+        if (nearest.FeatureKindB != ClosestFeatureKind.Face && openingRims is not null && openingRims.Any(r => r.IsSame(nearest.FeatureB)))
+            return (distance.Value, distance.Uncertainty, OpeningEdge);
+        return (distance.Value, distance.Uncertainty, nearest.FeatureKindB);
     }
 
     // What a point nearest an opening's edge or vertex is marked with: not measured
-    private const SupportKind OpeningEdge = (SupportKind)(-1);
+    private const ClosestFeatureKind OpeningEdge = (ClosestFeatureKind)(-1);
 
     // How far a point is from a box, at least and at most
     private static double Gap(BoundingBox box, Point3D p)
     {
-        var (min, max) = (box.Min, box.Max);
+        var (min, max) = (box.Minimum, box.Maximum);
         double dx = Math.Max(0, Math.Max(min.X - p.X, p.X - max.X)), dy = Math.Max(0, Math.Max(min.Y - p.Y, p.Y - max.Y)), dz = Math.Max(0, Math.Max(min.Z - p.Z, p.Z - max.Z));
         return Math.Sqrt(dx * dx + dy * dy + dz * dz);
     }
 
     private static double Reach(BoundingBox box, Point3D p)
     {
-        var (min, max) = (box.Min, box.Max);
+        var (min, max) = (box.Minimum, box.Maximum);
         double dx = Math.Max(Math.Abs(p.X - min.X), Math.Abs(p.X - max.X)), dy = Math.Max(Math.Abs(p.Y - min.Y), Math.Abs(p.Y - max.Y)), dz = Math.Max(Math.Abs(p.Z - min.Z), Math.Abs(p.Z - max.Z));
         return Math.Sqrt(dx * dx + dy * dy + dz * dz);
     }
@@ -224,8 +224,8 @@ internal static class ShellReferee
         var candidates = new List<(Point2D UV, bool ByBoundary)>();
         foreach (var faceMesh in mesh.Faces)
         {
-            var uv = faceMesh.GetSurfaceParameters();
-            var triangles = faceMesh.GetTriangles();
+            var uv = faceMesh.ToSurfaceParameterArray();
+            var triangles = faceMesh.ToTriangleArray();
             if (uv.Length == 0)
                 continue;
             // A boundary edge of the mesh is one only a single triangle has

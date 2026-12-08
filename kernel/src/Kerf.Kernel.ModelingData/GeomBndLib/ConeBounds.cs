@@ -39,8 +39,8 @@ internal sealed class ConeBounds : SurfaceBounds.ISurfaceEvaluator
                                     double vMax,
                                     ref Box box)
     {
-        CoordinateSystem pos = cone.Position;
-        double r = cone.RefRadius;
+        CoordinateSystem pos = cone.CoordinateSystem;
+        double r = cone.ReferenceRadius;
         double sAng = cone.SemiAngle;
 
         // Kerf (decision 2950): an end circle of any radius is boxed as its arc; OCCT took a circle within Confusion of
@@ -53,7 +53,7 @@ internal sealed class ConeBounds : SurfaceBounds.ISurfaceEvaluator
         }
         else
         {
-            box.Add(c.Location);
+            box.Add(c.Origin);
         }
 
         // Add circle at VMax.
@@ -64,7 +64,7 @@ internal sealed class ConeBounds : SurfaceBounds.ISurfaceEvaluator
         }
         else
         {
-            box.Add(c.Location);
+            box.Add(c.Origin);
         }
     }
 
@@ -94,14 +94,14 @@ internal sealed class ConeBounds : SurfaceBounds.ISurfaceEvaluator
             else if (global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(vMax))
             {
                 // Fully infinite V: add the circle at V=0 to give the box finite radial extent.
-                Circle3D c = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(cone.Position, cone.RefRadius, cone.SemiAngle, 0.0);
+                Circle3D c = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle, 0.0);
                 if (c.Radius > global::Kerf.Engine.Foundation.Precision.Confusion())
                 {
                     box.Add(CircleBounds.Box(c, uMin, uMax, 0.0));
                 }
                 else
                 {
-                    box.Add(c.Location);
+                    box.Add(c.Origin);
                 }
                 InfiniteHelpers.OpenMinMax(dir, ref box);
             }
@@ -116,14 +116,14 @@ internal sealed class ConeBounds : SurfaceBounds.ISurfaceEvaluator
             if (global::Kerf.Engine.Foundation.Precision.IsNegativeInfinite(vMax))
             {
                 // Reversed infinite V: add the circle at V=0 to give the box finite radial extent.
-                Circle3D c = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(cone.Position, cone.RefRadius, cone.SemiAngle, 0.0);
+                Circle3D c = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle, 0.0);
                 if (c.Radius > global::Kerf.Engine.Foundation.Precision.Confusion())
                 {
                     box.Add(CircleBounds.Box(c, uMin, uMax, 0.0));
                 }
                 else
                 {
-                    box.Add(c.Location);
+                    box.Add(c.Origin);
                 }
                 InfiniteHelpers.OpenMinMax(dir, ref box);
             }

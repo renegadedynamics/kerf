@@ -97,7 +97,7 @@ public class Geom2dConvertTests
         LineCurve2D aLine = new(new Point2D(1, 1), new Direction2D(1, 2));
         BSplineCurve2D aBS = Geom2dConvert2D.CurveToBSplineCurve(new TrimmedCurve2D(aLine, -2.0, 3.0));
         Assert.Equal(1, aBS.Degree);
-        Assert.Equal(2, aBS.PoleCount);
+        Assert.Equal(2, aBS.ControlPointCount);
         AssertSamePoints(aLine, -2.0, 3.0, aBS, -2.0, 3.0, Tol);
 
         HyperbolaCurve2D aHyp = new(new Axis2D(new Point2D(0, 0), new Direction2D(1, 0)), 3.0, 2.0);
@@ -257,7 +257,7 @@ public class Geom2dConvertTests
         aComp.Clear();
         Assert.Null(aComp.BSplineCurve());
         Assert.True(aComp.Add(aLast, 1e-7));
-        Assert.Equal(aLast.PoleCount, aComp.BSplineCurve()!.PoleCount);
+        Assert.Equal(aLast.ControlPointCount, aComp.BSplineCurve()!.ControlPointCount);
     }
 
     [Fact]

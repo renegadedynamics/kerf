@@ -42,8 +42,8 @@ public class ModelingLayerApiTests
     [Fact]
     public void An_oriented_box_contains_a_box_inside_it()
     {
-        OrientedBox big = Box().OrientedBox();
-        OrientedBox small = Solid.Box(new Point3D(2, 2, 2), new Point3D(3, 3, 3)).Value.Shape.OrientedBox();
+        OrientedBox big = Box().OrientedBounds();
+        OrientedBox small = Solid.Box(new Point3D(2, 2, 2), new Point3D(3, 3, 3)).Value.Shape.OrientedBounds();
         Assert.True(big.Contains(small));
         Assert.False(small.Contains(big));
         Assert.Equal(Math.Sqrt(300), big.Diagonal, 6);
@@ -64,13 +64,13 @@ public class ModelingLayerApiTests
     public void Transforms_give_their_quaternion_and_their_rotation()
     {
         Transform3D turn = Transform3D.Rotation(Axis3D.ZAxis, Math.PI / 2);
-        (double x, double y, double z, double w) = turn.GetQuaternion();
+        (double x, double y, double z, double w) = turn.ToQuaternion();
         Assert.Equal((0.0, 0.0, Math.Round(Math.Sqrt(0.5), 12), Math.Round(Math.Sqrt(0.5), 12)), (Math.Round(x, 12), Math.Round(y, 12), Math.Round(z, 12), Math.Round(w, 12)));
         Transform3D moved = Transform3D.Translation(new Vector3D(1, 2, 3)) * turn;
         Transform3D rotation = moved.ToRotation();
         Assert.Equal(0, rotation.TranslationPart.Magnitude, 12);
         Assert.True((rotation * new Point3D(1, 0, 0)).DistanceTo(new Point3D(0, 1, 0)) < Tol);
-        var stretch = GeneralTransform3D.Affinity(Axis3D.ZAxis, 2);
+        var stretch = GeneralTransform3D.ScaleAlong(Axis3D.ZAxis, 2);
         Assert.True((stretch * new Point3D(1, 0, 5)).DistanceTo(new Point3D(2, 0, 5)) < Tol);
     }
 
@@ -93,19 +93,19 @@ public class ModelingLayerApiTests
 
         Edge edge = Edge.Line(new(0, 0, 0), new(4, 0, 0)).Value;
         Assert.True(edge.TryGetCurveOnPlane(new Plane3D(), out Curve2D? flat, out Interval range));
-        Assert.True(flat.Evaluate(range.Max).DistanceTo(new Point2D(4, 0)) < Tol);
+        Assert.True(flat.Evaluate(range.Maximum).DistanceTo(new Point2D(4, 0)) < Tol);
         Edge moved = (Edge)edge.Moved(new Placement(Transform3D.Translation(new Vector3D(0, 0, 5))));
         Assert.True(moved.TryGetLocalCurve(out Curve3D? local, out Interval localRange, out Placement placement));
-        Assert.True(local.Evaluate(localRange.Max).DistanceTo(new Point3D(4, 0, 0)) < Tol);
-        Assert.Equal(5, placement.Transformation.TranslationPart.Z, 12);
+        Assert.True(local.Evaluate(localRange.Maximum).DistanceTo(new Point3D(4, 0, 0)) < Tol);
+        Assert.Equal(5, placement.Transform.TranslationPart.Z, 12);
 
         WireCurve wire = Square().ToCurve();
         Assert.True(wire.IsClosed);
         Assert.Equal(40, wire.Length, 9);
-        Assert.Equal(10, wire.LengthBetween(wire.Range.Min, wire.Range.Min + 1), 9);
+        Assert.Equal(10, wire.LengthBetween(wire.Range.Minimum, wire.Range.Minimum + 1), 9);
         CurvePoint nearest = wire.Project(new Point3D(5, -3, 0))[0];
         Assert.Equal(3, nearest.Distance, 9);
-        Assert.True(wire.Evaluate(wire.ParameterAtLength(15, wire.Range.Min)).DistanceTo(new Point3D(10, 5, 0)) < 1e-6);
+        Assert.True(wire.Evaluate(wire.ParameterAtLength(15, wire.Range.Minimum)).DistanceTo(new Point3D(10, 5, 0)) < 1e-6);
         Assert.Equal(5, wire.Discretize(0.1).Length);   // the corners, the first again at the end
     }
 
@@ -117,7 +117,7 @@ public class ModelingLayerApiTests
         Assert.Equal(2 * Math.PI, curve.Length, 9);
         Assert.Equal(Math.PI, curve.LengthBetween(0, Math.PI / 2), 9);
         Assert.Equal(Math.PI / 4, curve.ParameterAtLength(Math.PI / 2, 0), 9);
-        Assert.Equal(curve.Derivatives(1, 2).D2.X, curve.DerivativeN(1, 2).X, 12);
+        Assert.Equal(curve.Derivatives(1, 2).SecondDerivative.X, curve.Derivative(1, 2).X, 12);
         ImmutableArray<double> points = curve.Discretize(0.01);
         Assert.True(points.Length > 10);
         Assert.False(curve.TryGetOffsetCurve(out _));
@@ -134,7 +134,7 @@ public class ModelingLayerApiTests
         Assert.True(surface.TryGetCurvature(0.3, 0.2, 1e-9, out SurfaceCurvature curvature));
         Assert.Equal(0.25, curvature.Gaussian, 9);
         Assert.Equal(0.5, Math.Abs(curvature.Mean), 9);
-        Assert.Equal(surface.Derivatives(0.3, 0.2, 1).DU.X, surface.DerivativeN(0.3, 0.2, 1, 0).X, 12);
+        Assert.Equal(surface.Derivatives(0.3, 0.2, 1).DerivativeU.X, surface.Derivative(0.3, 0.2, 1, 0).X, 12);
     }
 
     // ---------------------------------------------------------------------------------------------- geometry
@@ -191,7 +191,7 @@ public class ModelingLayerApiTests
         Assert.NotEmpty(eight.SelfIntersections().Value);
 
         EdgeCurve helixLike = Edge.Arc(new Circle3D(Frame3D.World, 1), 0, Math.PI).Value.ToCurve();
-        ImmutableArray<CurveFrame> frames = helixLike.Frames([0.1, 1.0, 2.0], FrameLaw.CorrectedFrenet);
+        ImmutableArray<CurveFrame> frames = helixLike.Frames([0.1, 1.0, 2.0], CurveFrameMode.CorrectedFrenet);
         Assert.Equal(3, frames.Length);
         foreach (CurveFrame frame in frames)
         {
@@ -208,15 +208,15 @@ public class ModelingLayerApiTests
         var circle = new CircleCurve2D(new Axis2D(new Point2D(0, 0), Direction2D.UnitX), 1);
         var axis = new LineCurve2D(new Point2D(0, 0), Direction2D.UnitX);
         // Tangent to the unit circle, through (3, 0)... centred on the x axis: the circles touching it on the axis
-        ImmutableArray<TangentCircle2D> onAxis = Tangents2D.CirclesCentredOn(circle, new Point2D(3, 0), axis).Value;
+        ImmutableArray<TangentCircle2D> onAxis = Tangents2D.CirclesCenteredOn(circle, new Point2D(3, 0), axis).Value;
         Assert.NotEmpty(onAxis);
-        Assert.All(onAxis, c => Assert.Equal(0, c.Circle.Location.Y, 9));
+        Assert.All(onAxis, c => Assert.Equal(0, c.Circle.Origin.Y, 9));
 
         // A line is solved whole, whatever its range: the circles of radius 0.5 touching the circle, centred on the axis
-        ImmutableArray<TangentCircle2D> ofRadius = Tangents2D.CirclesCentredOn(circle, axis, 0.5, new Interval(0, 10)).Value;
+        ImmutableArray<TangentCircle2D> ofRadius = Tangents2D.CirclesCenteredOn(circle, axis, 0.5, new Interval(0, 10)).Value;
         Assert.Equal(4, ofRadius.Length);
         Assert.All(ofRadius, c => Assert.Equal(0.5, c.Circle.Radius, 12));
-        Assert.All(ofRadius, c => Assert.Equal(0, c.Circle.Location.Y, 9));
+        Assert.All(ofRadius, c => Assert.Equal(0, c.Circle.Origin.Y, 9));
 
         ImmutableArray<TangentLine2D> sloped = Tangents2D.LinesAtAngle(circle, new Line2D(new Point2D(0, -5), Direction2D.UnitX), Math.PI / 4).Value;
         Assert.Equal(2, sloped.Length);
@@ -233,7 +233,7 @@ public class ModelingLayerApiTests
     public void Wires_and_faces_are_built_from_parts()
     {
         Edge[] edges = [.. Square().AllEdges()];
-        Wire connected = Wire.Connect(edges).Value;
+        Wire connected = Wire.FromEdgesInAnyOrder(edges).Value;
         Assert.Equal(4, connected.AllEdges().Length);
 
         Wire hole = Wire.Polygon([new(4, 4, 0), new(6, 4, 0), new(6, 6, 0), new(4, 6, 0)], closed: true).Value;
@@ -260,7 +260,7 @@ public class ModelingLayerApiTests
         Assert.True(inGivenOrder.Error!.TryGetValue("edge", out double edge));
         Assert.Equal(1, edge);
 
-        Wire connected = Wire.Connect(shuffled).Value;
+        Wire connected = Wire.FromEdgesInAnyOrder(shuffled).Value;
         Assert.Equal(4, connected.AllEdges().Length);
         Assert.Equal(100, Math.Abs(Face.FromWire(connected).Value.IntegrateArea()), 9);
     }
@@ -283,11 +283,11 @@ public class ModelingLayerApiTests
         Solid box = Box();
         Shape copy = box.Transformed(Transform3D.Translation(new Vector3D(1, 0, 0)), copyGeometry: true).Value.Shape;
         Assert.Equal(1000, copy.IntegrateVolume(), 9);
-        Shape stretched = box.Transformed(GeneralTransform3D.Affinity(Axis3D.ZAxis, 2), copyGeometry: true).Value.Shape;
+        Shape stretched = box.Transformed(GeneralTransform3D.ScaleAlong(Axis3D.ZAxis, 2), copyGeometry: true).Value.Shape;
         Assert.Equal(4000, stretched.IntegrateVolume(), 6);
 
         Face profile = (Face)SquareFace(1).Moved(new Placement(Transform3D.Translation(new Vector3D(5, 0, 0))));
-        Built<Shape> revolved = profile.Revolve(Axis3D.YAxis, Math.PI, copyProfile: true).Value;
+        ShapeWithHistory<Shape> revolved = profile.Revolve(Axis3D.YAxis, Math.PI, copyProfile: true).Value;
         Assert.Equal(Math.PI * 5.5, revolved.Shape.IntegrateVolume(), 6);
         Assert.DoesNotContain(revolved.Shape.AllFaces(), f => f.IsSame(profile));
     }
@@ -341,8 +341,8 @@ public class ModelingLayerApiTests
     {
         Face left = SquareFace(4);
         Face right = (Face)SquareFace(4).Moved(new Placement(Transform3D.Translation(new Vector3D(4, 0, 0))));
-        Built<Shape> sewn = HealingOperations.Sew([left, right]).Value;
-        Edge leftEdge = left.AllEdges().First(e => e.ToCurve().Evaluate(e.ToCurve().Range.Min).X == 4 && e.ToCurve().Evaluate(e.ToCurve().Range.Max).X == 4);
+        ShapeWithHistory<Shape> sewn = HealingOperations.Sew([left, right]).Value;
+        Edge leftEdge = left.AllEdges().First(e => e.ToCurve().Evaluate(e.ToCurve().Range.Minimum).X == 4 && e.ToCurve().Evaluate(e.ToCurve().Range.Maximum).X == 4);
         Assert.NotEmpty(sewn.History.Modified(leftEdge));
     }
 
@@ -401,7 +401,7 @@ public class ModelingLayerApiTests
     {
         Assert.True(new ExtrudeUntilOptions().ModifySketchFace);
         Assert.False((new ExtrudeUntilOptions() with { ModifySketchFace = false }).ModifySketchFace);
-        Assert.False(new SweepOptions().CurvilinearEquivalence);
+        Assert.False(new SweepOptions().MatchAuxiliaryPathByLength);
     }
 
     // ---------------------------------------------------------------------------------------------- meshing
@@ -413,7 +413,7 @@ public class ModelingLayerApiTests
         Assert.True(Kerf.Exchange.Stl.Write(Kerf.Meshing.Mesher.Mesh(Box()).Value.ToTriangleMesh()!, stl).IsSuccess);
         stl.Position = 0;
         Kerf.Meshing.TriangleMesh read = Kerf.Exchange.Stl.Read(stl).Value;
-        Assert.Equal(ShapeType.Face, read.ToFace().Type);
+        Assert.Equal(ShapeKind.Face, read.ToFace().Type);
         Assert.Equal(12, Kerf.Meshing.Mesher.Mesh(read.ToFace()).Value.TriangleCount);
     }
 }

@@ -13,7 +13,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Topology.Containment;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
@@ -29,7 +29,7 @@ public class BRepOffset_ToolTests
     private static Face Face(in Shape theS, int theIndex)
     {
         IndexedSet<Shape> aMap = new(global::Kerf.Engine.Topology.ShapeHasher.Instance);
-        global::Kerf.Engine.Topology.Exploration.MapShapes(theS, global::Kerf.Topology.ShapeType.Face, aMap);
+        global::Kerf.Engine.Topology.Exploration.MapShapes(theS, global::Kerf.Topology.ShapeKind.Face, aMap);
         return global::Kerf.Engine.Topology.ShapeCasts.Face(aMap[theIndex - 1]);
     }
 
@@ -45,7 +45,7 @@ public class BRepOffset_ToolTests
             Face aF = Face(theS, i);
             if (OffsetTool.FindCommonShapes(F1, aF, aLE, aLV))
             {
-                if (F2.IsNull)
+                if (F2.IsDefault)
                 {
                     F2 = aF;
                 }
@@ -92,7 +92,7 @@ public class BRepOffset_ToolTests
         Shape aBox = Box();
         AdjacentFaces(aBox, out Face F1, out Face F2, out _);
         NCollection_List<Shape> aLE = new();
-        OffsetTool.FindCommonShapes(F1, F2, ShapeType.Edge, aLE);
+        OffsetTool.FindCommonShapes(F1, F2, ShapeKind.Edge, aLE);
         Edge E = global::Kerf.Engine.Topology.ShapeCasts.Edge(aLE.First());
 
         OffsetTool.OrientSection(E, F1, F2, out Orientation O1, out Orientation O2);
@@ -128,11 +128,11 @@ public class BRepOffset_ToolTests
             Assert.Equal(2, aP.Value.Extent());
         }
 
-        Wire W = global::Kerf.Engine.Topology.ShapeCasts.Wire(new global::Kerf.Engine.Topology.Explorer(F, ShapeType.Wire).Current());
+        Wire W = global::Kerf.Engine.Topology.ShapeCasts.Wire(new global::Kerf.Engine.Topology.Explorer(F, ShapeKind.Wire).Current());
         Dictionary<Shape, Shape> NOnV1 = new(global::Kerf.Engine.Topology.ShapeHasher.Instance);
         Dictionary<Shape, Shape> NOnV2 = new(global::Kerf.Engine.Topology.ShapeHasher.Instance);
         OffsetTool.BuildNeighbour(W, F, NOnV1, NOnV2);
-        for (global::Kerf.Engine.Topology.Explorer anExp = new(W, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (global::Kerf.Engine.Topology.Explorer anExp = new(W, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge E = global::Kerf.Engine.Topology.ShapeCasts.Edge(anExp.Current());
             Assert.True(NOnV1.ContainsKey(E));
@@ -149,7 +149,7 @@ public class BRepOffset_ToolTests
     public void Deboucle3D_KeepsClosedShellsOnly()
     {
         Shape aBox = Box();
-        Shell aShell = global::Kerf.Engine.Topology.ShapeCasts.Shell(new global::Kerf.Engine.Topology.Explorer(aBox, ShapeType.Shell).Current());
+        Shell aShell = global::Kerf.Engine.Topology.ShapeCasts.Shell(new global::Kerf.Engine.Topology.Explorer(aBox, ShapeKind.Shell).Current());
         HashSet<Shape> aBoundary = new(global::Kerf.Engine.Topology.ShapeHasher.Instance);
         Assert.True(OffsetTool.Deboucle3D(aShell, aBoundary).IsSame(aShell));
 
@@ -161,15 +161,15 @@ public class BRepOffset_ToolTests
         Compound aC = new();
         B.MakeCompound(ref aC);
         B.Add(aC, anOpen);
-        Assert.True(OffsetTool.Deboucle3D(anOpen, aBoundary).IsNull);
-        Assert.True(OffsetTool.Deboucle3D(aC, aBoundary).IsNull);
+        Assert.True(OffsetTool.Deboucle3D(anOpen, aBoundary).IsDefault);
+        Assert.True(OffsetTool.Deboucle3D(aC, aBoundary).IsDefault);
 
         // With its edges as boundary, it is kept.
-        for (global::Kerf.Engine.Topology.Explorer anExp = new(anOpen, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (global::Kerf.Engine.Topology.Explorer anExp = new(anOpen, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             aBoundary.Add(anExp.Current());
         }
-        Assert.False(OffsetTool.Deboucle3D(aC, aBoundary).IsNull);
+        Assert.False(OffsetTool.Deboucle3D(aC, aBoundary).IsDefault);
     }
 
     [Fact]
@@ -202,14 +202,14 @@ public class BRepOffset_ToolTests
     {
         Shape aCyl = TestCopies.ExactCopyForWrite(new ApiMakeCylinder(5.0, 10.0).Shape(), out _);
         Face F = new();
-        for (global::Kerf.Engine.Topology.Explorer anExp = new(aCyl, global::Kerf.Topology.ShapeType.Face); anExp.More(); anExp.Next())
+        for (global::Kerf.Engine.Topology.Explorer anExp = new(aCyl, global::Kerf.Topology.ShapeKind.Face); anExp.More(); anExp.Next())
         {
             if (Tool.Surface(global::Kerf.Engine.Topology.ShapeCasts.Face(anExp.Current())) is CylindricalSurface)
             {
                 F = global::Kerf.Engine.Topology.ShapeCasts.Face(anExp.Current());
             }
         }
-        Assert.False(F.IsNull);
+        Assert.False(F.IsDefault);
         Face NF = new();
         OffsetTool.EnLargeFace(F, ref NF, true, true);
         BrepTools.UVBounds(NF, out _, out _, out double V1, out double V2);
@@ -222,7 +222,7 @@ public class BRepOffset_ToolTests
         // A skew segment revolved about OZ: a surface of revolution, which EnlargeGeometry extends in V.
         Edge E = new MakeEdge(new Point3D(5, 0, 0), new Point3D(5, 3, 10)).Edge();
         Shape aRevol = TestCopies.ExactCopyForWrite(new ApiMakeRevol(E, Constants.OZ()).Shape(), out _);
-        Face F = global::Kerf.Engine.Topology.ShapeCasts.Face(new global::Kerf.Engine.Topology.Explorer(aRevol, global::Kerf.Topology.ShapeType.Face).Current());
+        Face F = global::Kerf.Engine.Topology.ShapeCasts.Face(new global::Kerf.Engine.Topology.Explorer(aRevol, global::Kerf.Topology.ShapeKind.Face).Current());
         Assert.IsType<RevolutionSurface>(Tool.Surface(F));
         BrepTools.UVBounds(F, out _, out _, out double FV1, out double FV2);
 
@@ -233,7 +233,7 @@ public class BRepOffset_ToolTests
 
         // F now lies on the enlarged surface, and its edges have their pcurves on it.
         Assert.Same(Tool.Surface(NF), Tool.Surface(F));
-        for (global::Kerf.Engine.Topology.Explorer anExp = new(F, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (global::Kerf.Engine.Topology.Explorer anExp = new(F, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.NotNull(Tool.CurveOnSurface(global::Kerf.Engine.Topology.ShapeCasts.Edge(anExp.Current()), NF, out _, out _));
         }
@@ -244,7 +244,7 @@ public class BRepOffset_ToolTests
     {
         Edge E = new MakeEdge(new Point3D(5, 0, 0), new Point3D(5, 3, 10)).Edge();
         Shape aRevol = new ApiMakeRevol(E, Constants.OZ()).Shape();
-        Face F = global::Kerf.Engine.Topology.ShapeCasts.Face(new global::Kerf.Engine.Topology.Explorer(aRevol, global::Kerf.Topology.ShapeType.Face).Current());
+        Face F = global::Kerf.Engine.Topology.ShapeCasts.Face(new global::Kerf.Engine.Topology.Explorer(aRevol, global::Kerf.Topology.ShapeKind.Face).Current());
         Surface? aS = Tool.Surface(F);
         Face NF = new();
         Assert.True(OffsetTool.EnLargeFace(F, ref NF, true));
@@ -301,11 +301,11 @@ public class BRepOffset_ToolTests
     {
         // Inter2d writes into the edges (BRep_Builder.UpdateVertex on them): the offset's own, so unfrozen.
         Face F = Face(WritableBox(), 1);
-        Wire W = global::Kerf.Engine.Topology.ShapeCasts.Wire(new global::Kerf.Engine.Topology.Explorer(F, ShapeType.Wire).Current());
+        Wire W = global::Kerf.Engine.Topology.ShapeCasts.Wire(new global::Kerf.Engine.Topology.Explorer(F, ShapeKind.Wire).Current());
         Dictionary<Shape, Shape> NOnV1 = new(global::Kerf.Engine.Topology.ShapeHasher.Instance);
         Dictionary<Shape, Shape> NOnV2 = new(global::Kerf.Engine.Topology.ShapeHasher.Instance);
         OffsetTool.BuildNeighbour(W, F, NOnV1, NOnV2);
-        Edge E1 = global::Kerf.Engine.Topology.ShapeCasts.Edge(new global::Kerf.Engine.Topology.Explorer(W, ShapeType.Edge).Current());
+        Edge E1 = global::Kerf.Engine.Topology.ShapeCasts.Edge(new global::Kerf.Engine.Topology.Explorer(W, ShapeKind.Edge).Current());
         Edge E2 = global::Kerf.Engine.Topology.ShapeCasts.Edge(NOnV2.GetValue(E1));
         global::Kerf.Engine.Topology.Exploration.Vertices(E1, out _, out Vertex aV2);
 
@@ -321,7 +321,7 @@ public class BRepOffset_ToolTests
         Shape aBox = WritableBox();
         AdjacentFaces(aBox, out Face F1, out Face F2, out Face FOpp);
         NCollection_List<Shape> aEdges = new();
-        for (global::Kerf.Engine.Topology.Explorer anExp = new(F1, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (global::Kerf.Engine.Topology.Explorer anExp = new(F1, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             aEdges.Append(anExp.Current());
         }
@@ -357,7 +357,7 @@ public class BRepOffset_ToolTests
         anAfter.ParameterBounds(out _, out _, out double w1, out double w2);
         Assert.True(w1 < v1 && w2 > v2);
         // the face's edges keep their pcurves, now on the enlarged surface
-        for (global::Kerf.Engine.Topology.Explorer anExp = new(anOF, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (global::Kerf.Engine.Topology.Explorer anExp = new(anOF, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.NotNull(Tool.CurveOnSurface(global::Kerf.Engine.Topology.ShapeCasts.Edge(anExp.Current()), anOF, out _, out _));
         }

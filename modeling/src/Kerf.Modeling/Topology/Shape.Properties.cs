@@ -28,8 +28,8 @@ public static partial class ShapeExtensions
         // each time the box is asked; a box that isn't finite though no face fell back is the geometry's, and not warned of
         if (box.Reason is { } reason && reason.TryGetValue("faces", out var faces) && faces > 0)
             Warnings.Note(reason);
-        var figure = shape.BoundingBox(optimal);
-        return figure.IsEmpty ? shape.BoundingBox(optimal: false, useTriangulation: true) : figure;
+        var figure = shape.Bounds(optimal);
+        return figure.IsEmpty ? shape.Bounds(optimal: false, useTriangulation: true) : figure;
     }
 
     // The box as far as it is known (the kernel's decision 2679), kept with the shape's geometry; by a mesh's triangles where
@@ -38,17 +38,17 @@ public static partial class ShapeExtensions
     {
         if (shape.IsEmpty)
             return default;
-        var box = shape.CheckedBoundingBox(optimal);
-        return box.TryGetBox(out var known) && known.IsEmpty ? shape.CheckedBoundingBox(optimal: false, useTriangulation: true) : box;
+        var box = shape.CheckedBounds(optimal);
+        return box.TryGetBox(out var known) && known.IsEmpty ? shape.CheckedBounds(optimal: false, useTriangulation: true) : box;
     }
 
     extension<TSelf>(TSelf self) where TSelf : IShape
     {
         // ---- Kind ----
 
-        /// <summary>The type of the underlying curve (of an edge) or surface (of a face); <see cref="GeomType.Other"/> for other shapes.</summary>
+        /// <summary>The type of the underlying curve (of an edge) or surface (of a face); <see cref="GeometryKind.Other"/> for other shapes.</summary>
         /// <exception cref="InvalidOperationException">The shape is empty.</exception>
-        public GeomType GeomType
+        public GeometryKind GeomType
         {
             get
             {
@@ -56,12 +56,12 @@ public static partial class ShapeExtensions
                     throw new InvalidOperationException("Cannot determine geometry type of an empty shape");
                 switch (self.AsShape().Type)
                 {
-                    case ShapeType.Edge:
+                    case ShapeKind.Edge:
                         return ShapeExtensions.GeomTypeOf(((Edge)self.AsShape()).ToCurve().Kind);
-                    case ShapeType.Face:
+                    case ShapeKind.Face:
                         return ShapeExtensions.GeomTypeOf(((Face)self.AsShape()).ToSurface().Kind);
                     default:
-                        return GeomType.Other;
+                        return GeometryKind.Other;
                 }
             }
         }
@@ -85,7 +85,7 @@ public static partial class ShapeExtensions
             get
             {
                 self.NeedsGeometry("position");
-                return self.Location.Position;
+                return self.Location.Origin;
             }
         }
 
@@ -114,8 +114,8 @@ public static partial class ShapeExtensions
                 return 0.0;
             return TopoUtil.Measuring("volume", () => TopoUtil.ShapeTypeOf(self.AsShape()) switch
             {
-                ShapeType.Edge or ShapeType.Wire => self.AsShape().IntegrateLength(),
-                ShapeType.Face or ShapeType.Shell => self.AsShape().IntegrateArea(TopoUtil.Measured),
+                ShapeKind.Edge or ShapeKind.Wire => self.AsShape().IntegrateLength(),
+                ShapeKind.Face or ShapeKind.Shell => self.AsShape().IntegrateArea(TopoUtil.Measured),
                 _ => self.AsShape().IntegrateVolume(TopoUtil.Measured),
             });
         }
@@ -193,13 +193,13 @@ public static partial class ShapeExtensions
                 {
                     // The faces each edge is used by, once per use (TopExp::MapShapesAndAncestors): a seam counts its face twice
                     var uses = new Dictionary<Shape, int>(ShapeComparer.Same);
-                    foreach (var face in shape.Explore<Face>())
-                        foreach (var e in face.Explore<Edge>())
+                    foreach (var face in shape.SubShapes<Face>())
+                        foreach (var e in face.SubShapes<Edge>())
                             uses[e] = uses.GetValueOrDefault(e) + 1;
                     foreach (var (e, count) in uses)
                     {
                         // A degenerate edge (a sphere's pole, a cone's apex) belongs to one face only
-                        if (((Edge)e).IsDegenerated)
+                        if (((Edge)e).IsDegenerate)
                             continue;
                         if (count != 2)
                             return false;
@@ -248,9 +248,9 @@ public static partial class ShapeExtensions
         public ShapeBox CheckedBounds(bool optimal = true) => CheckedBoxOf(self.AsShape(), optimal);
 
         /// <summary>The smallest box in any orientation containing this shape.</summary>
-        public OrientedBoundBox OrientedBoundingBox()
+        public OrientedBox OrientedBounds()
         {
-            return Kerf.Modeling.OrientedBoundBox.FromOrientedBox(self.IsEmpty ? Kerf.Geometry.OrientedBox.Empty : self.AsShape().OrientedBox());
+            return Kerf.Geometry.OrientedBox.FromOrientedBox(self.IsEmpty ? Kerf.Geometry.OrientedBox.Empty : self.AsShape().OrientedBounds());
         }
 
         // ---- Distances ----
@@ -306,14 +306,14 @@ public static partial class ShapeExtensions
             if (self.IsEmpty)
                 throw new InvalidOperationException("Cannot calculate distance to or from an empty shape");
             var pnt = point;
-            return self.DistanceToTopo(Vertex.At(pnt));
+            return self.DistanceToTopo(Vertex.VertexAt(pnt));
         }
 
         private (double, Point3D, Point3D) DistanceToTopo(Shape other)
         {
             var distance = Failures.GetWarned(MeasureOperations.Distance(self.AsShape(), other), () => "distance");
             var nearest = distance.Solutions[0];
-            return (distance.Value, nearest.OnA, nearest.OnB);
+            return (distance.Value, nearest.PointOnA, nearest.PointOnB);
         }
 
         /// <summary>The minimal distances from this shape to each of <paramref name="others"/>.</summary>
@@ -336,22 +336,22 @@ public static partial class ShapeExtensions
                 return [];
             var ax1 = axis.ToAxis3D();
             var line = new Line3D(ax1);
-            var origin = axis.Position;
+            var origin = axis.Origin;
             var found = new List<(Face Face, double Distance)>();
             foreach (var hit in MeasureOperations.Intersect(self.AsShape(), in line, tolerance))
-                found.Add((hit.Face, Math.Abs(origin.SquareDistanceTo(hit.Point))));
+                found.Add((hit.Face, Math.Abs(origin.DistanceSquaredTo(hit.Point))));
             return new ShapeList<Face>(found.OrderBy(f => f.Distance).Select(f => (Face)(f.Face)));
         }
 
         // ---- Meshing ----
 
         /// <summary>A triangulated approximation: the vertices and the triangles as index triples into them.</summary>
-        public (IReadOnlyList<Point3D> Vertices, IReadOnlyList<(int, int, int)> Triangles) Tessellate(double tolerance, double angularTolerance = 0.1)
+        public (IReadOnlyList<Point3D> Vertices, IReadOnlyList<(int, int, int)> Triangles) Tessellate(double linearDeflection, double angularDeflection = 0.1)
         {
             if (self.IsEmpty)
                 throw new InvalidOperationException("Cannot tessellate an empty shape");
             // The kernel's mesher leaves the shape alone and hands the meshes back (unit 10L3)
-            var options = new MeshOptions { LinearDeflection = tolerance, AngularDeflection = angularTolerance, Relative = true, Parallel = true };
+            var options = new MeshOptions { LinearDeflection = linearDeflection, AngularDeflection = angularDeflection, IsRelative = true, Parallel = true };
             var mesh = Failures.GetWarnedWithCodes(self.AsShape().Mesh(options), () => "tessellate");
             var meshes = new Dictionary<Shape, global::Kerf.Meshing.FaceMesh>(ShapeComparer.Same);
             foreach (var faceMesh in mesh.Faces)
@@ -365,11 +365,11 @@ public static partial class ShapeExtensions
                     continue;
                 bool reverse = face.Orientation == Orientation.Reversed;
                 // The mesh's triangles follow the surface's normal, flipped again by a mirroring placement: this follows the face
-                bool mirrored = faceMesh.Face.Placement.Transformation.IsNegative;
-                var nodes = faceMesh.GetNodes();
+                bool mirrored = faceMesh.Face.Placement.Transform.IsNegative;
+                var nodes = faceMesh.ToNodeArray();
                 foreach (var node in nodes)
                     vertices.Add(new Point3D(node.X, node.Y, node.Z));
-                foreach (var t in faceMesh.GetTriangles())
+                foreach (var t in faceMesh.ToTriangleArray())
                 {
                     int a = t.A + offset, b = t.B + offset, c = t.C + offset;
                     triangles.Add(mirrored ? (a, c, b) : (a, b, c));
@@ -385,9 +385,9 @@ public static partial class ShapeExtensions
 
         /// <summary>The centre of several shapes, weighted by their volume (mass) or by their bounding boxes.</summary>
         /// <exception cref="ArgumentException"><see cref="CenterOf.Geometry"/> isn't implemented.</exception>
-        public static Point3D CombinedCenter<T>(IEnumerable<T> objects, CenterOf centerOf = CenterOf.Mass) where T : IShape
+        public static Point3D CombinedCenter<T>(IEnumerable<T> shapes, CenterOf centerOf = CenterOf.Mass) where T : IShape
         {
-            var list = objects.ToList();
+            var list = shapes.ToList();
             switch (centerOf)
             {
                 case CenterOf.Mass:
@@ -410,41 +410,41 @@ public static partial class ShapeExtensions
 
 
     /// <summary>The geometry type of a kind of curve.</summary>
-    internal static GeomType GeomTypeOf(CurveKind type) => type switch
+    internal static GeometryKind GeomTypeOf(CurveKind type) => type switch
     {
-        CurveKind.Line => GeomType.Line,
-        CurveKind.Circle => GeomType.Circle,
-        CurveKind.Ellipse => GeomType.Ellipse,
-        CurveKind.Hyperbola => GeomType.Hyperbola,
-        CurveKind.Parabola => GeomType.Parabola,
-        CurveKind.BezierCurve => GeomType.Bezier,
-        CurveKind.BSplineCurve => GeomType.BSpline,
-        CurveKind.OffsetCurve => GeomType.Offset,
-        _ => GeomType.Other,
+        CurveKind.Line => GeometryKind.Line,
+        CurveKind.Circle => GeometryKind.Circle,
+        CurveKind.Ellipse => GeometryKind.Ellipse,
+        CurveKind.Hyperbola => GeometryKind.Hyperbola,
+        CurveKind.Parabola => GeometryKind.Parabola,
+        CurveKind.BezierCurve => GeometryKind.Bezier,
+        CurveKind.BSplineCurve => GeometryKind.BSpline,
+        CurveKind.OffsetCurve => GeometryKind.Offset,
+        _ => GeometryKind.Other,
     };
 
     /// <summary>The geometry type of a kind of surface.</summary>
-    internal static GeomType GeomTypeOf(SurfaceKind type) => type switch
+    internal static GeometryKind GeomTypeOf(SurfaceKind type) => type switch
     {
-        SurfaceKind.Plane => GeomType.Plane,
-        SurfaceKind.Cylinder => GeomType.Cylinder,
-        SurfaceKind.Cone => GeomType.Cone,
-        SurfaceKind.Sphere => GeomType.Sphere,
-        SurfaceKind.Torus => GeomType.Torus,
-        SurfaceKind.BezierSurface => GeomType.Bezier,
-        SurfaceKind.BSplineSurface => GeomType.BSpline,
-        SurfaceKind.SurfaceOfRevolution => GeomType.Revolution,
-        SurfaceKind.SurfaceOfExtrusion => GeomType.Extrusion,
-        SurfaceKind.OffsetSurface => GeomType.Offset,
-        _ => GeomType.Other,
+        SurfaceKind.Plane => GeometryKind.Plane,
+        SurfaceKind.Cylinder => GeometryKind.Cylinder,
+        SurfaceKind.Cone => GeometryKind.Cone,
+        SurfaceKind.Sphere => GeometryKind.Sphere,
+        SurfaceKind.Torus => GeometryKind.Torus,
+        SurfaceKind.BezierSurface => GeometryKind.Bezier,
+        SurfaceKind.BSplineSurface => GeometryKind.BSpline,
+        SurfaceKind.SurfaceOfRevolution => GeometryKind.Revolution,
+        SurfaceKind.SurfaceOfExtrusion => GeometryKind.Extrusion,
+        SurfaceKind.OffsetSurface => GeometryKind.Offset,
+        _ => GeometryKind.Other,
     };
 
     /// <summary>The mass properties for the shape's kind (length, area or volume); null for a vertex, which has none.</summary>
     internal static MassProperties? MassPropertiesOf(Shape shape) => TopoUtil.ShapeTypeOf(shape) switch
     {
-        ShapeType.Vertex => null,
-        ShapeType.Edge or ShapeType.Wire => shape.MassProperties(Dimension.Length),
-        ShapeType.Face or ShapeType.Shell => TopoUtil.MassProperties(shape, Dimension.Area),
+        ShapeKind.Vertex => null,
+        ShapeKind.Edge or ShapeKind.Wire => shape.MassProperties(Dimension.Length),
+        ShapeKind.Face or ShapeKind.Shell => TopoUtil.MassProperties(shape, Dimension.Area),
         _ => TopoUtil.MassProperties(shape, Dimension.Volume),
     };
 }

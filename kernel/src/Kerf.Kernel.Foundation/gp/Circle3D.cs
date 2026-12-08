@@ -47,15 +47,15 @@ public readonly partial struct Circle3D : IEquatable<Circle3D>
     }
 
     /// <summary>A copy moved so that its centre is <paramref name="point"/>; its directions stay.</summary>
-    public readonly Circle3D WithLocation(in Point3D point)
+    public readonly Circle3D WithOrigin(in Point3D point)
     {
         Frame3D pos = _pos;
-        pos = pos.WithLocation(point);
+        pos = pos.WithOrigin(point);
         return new Circle3D(pos, _radius);
     }
 
     /// <summary>A copy positioned by <paramref name="frame"/>, keeping its size.</summary>
-    public readonly Circle3D WithPosition(in Frame3D frame)
+    public readonly Circle3D WithFrame(in Frame3D frame)
     {
         Frame3D pos = _pos;
         pos = frame;
@@ -84,30 +84,30 @@ public readonly partial struct Circle3D : IEquatable<Circle3D>
     public readonly double Length => 2.0 * M_PI * _radius;
 
     /// <summary>The centre of the circle.</summary>
-    public readonly Point3D Location => _pos.Location;
+    public readonly Point3D Origin => _pos.Origin;
 
     /// <summary>The frame the curve lies in: its main direction is the plane's normal, and its X direction is parameter 0's.</summary>
-    public readonly Frame3D Position => _pos;
+    public readonly Frame3D Frame => _pos;
 
     /// <summary>The radius.</summary>
     public readonly double Radius => _radius;
 
     /// <summary>The axis through the centre along the X direction: where the angular parameter is 0.</summary>
-    public readonly Axis3D XAxis => new(_pos.Location, _pos.XDirection);
+    public readonly Axis3D XAxis => new(_pos.Origin, _pos.XDirection);
 
     /// <summary>The axis through the centre along the Y direction: where the angular parameter is PI/2.</summary>
-    public readonly Axis3D YAxis => new(_pos.Location, _pos.YDirection);
+    public readonly Axis3D YAxis => new(_pos.Origin, _pos.YDirection);
 
     /// <summary>The distance from <paramref name="point"/> to the circle itself: 0 on the circle, and the radius at its centre.</summary>
-    public readonly double DistanceTo(in Point3D point) => Math.Sqrt(SquareDistanceTo(point));
+    public readonly double DistanceTo(in Point3D point) => Math.Sqrt(DistanceSquaredTo(point));
 
     /// <summary>The square of the distance, without the square root where it can be avoided.</summary>
-    public readonly double SquareDistanceTo(in Point3D point)
+    public readonly double DistanceSquaredTo(in Point3D point)
     {
-        Vector3D v = new(Location, point);
+        Vector3D v = new(Origin, point);
         double x = v.Dot(new Vector3D(_pos.XDirection));
         double y = v.Dot(new Vector3D(_pos.YDirection));
-        double z = v.Dot(new Vector3D(_pos.Direction));
+        double z = v.Dot(new Vector3D(_pos.ZDirection));
         double t = Math.Sqrt(x * x + y * y) - _radius;
         return (t * t + z * z);
     }

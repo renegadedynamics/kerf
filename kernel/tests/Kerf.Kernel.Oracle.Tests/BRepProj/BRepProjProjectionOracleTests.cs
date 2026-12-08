@@ -13,7 +13,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.TestHarness;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -365,7 +365,7 @@ public sealed class BRepProjProjectionOracleTests(ITestOutputHelper output) : ID
     }
 
     private static Point3D OnPlane(in Frame3D theAx, double theU, double theV) =>
-        theAx.Location.Translated(new Vector3D(theAx.XDirection) * theU + new Vector3D(theAx.YDirection) * theV);
+        theAx.Origin.Translated(new Vector3D(theAx.XDirection) * theU + new Vector3D(theAx.YDirection) * theV);
 
     // A wire (or an edge) to project, in the plane theAx
     private static (Shape Shape, string Kind) Projected(Oracle theOracle, in Frame3D theAx, double theSize)
@@ -440,7 +440,7 @@ public sealed class BRepProjProjectionOracleTests(ITestOutputHelper output) : ID
             {
                 // a cylindrical face alone (build123d.NET projects onto faces)
                 Shape aCyl = new ApiMakeCylinder(new Frame3D(new Point3D(0, -6, 0), new Direction3D(0, 1, 0)), 4, 12).Shape();
-                Explorer anExp = new(aCyl, ShapeType.Face);
+                Explorer anExp = new(aCyl, ShapeKind.Face);
                 return (anExp.Current(), "cylindrical face");
             }
             case 7:
@@ -460,7 +460,7 @@ public sealed class BRepProjProjectionOracleTests(ITestOutputHelper output) : ID
                 aB.MakeCompound(ref aC);
                 Shape aBox = new MakeBox(new Point3D(-4, -4, -1), 8, 8, 2).Shape();
                 int i = 0;
-                for (Explorer anExp = new(aBox, ShapeType.Face); anExp.More(); anExp.Next(), i++)
+                for (Explorer anExp = new(aBox, ShapeKind.Face); anExp.More(); anExp.Next(), i++)
                 {
                     if (i % 2 == 0)
                     {
@@ -535,7 +535,7 @@ public sealed class BRepProjProjectionOracleTests(ITestOutputHelper output) : ID
         (aNIn, aPIn) = Both(aCircle, aCircle);
         Run("onto a wire", aNIn, aPIn, new Direction3D(0, 0, -1), null);
         (aNIn, aPIn) = Both(aCircle, aTarget);
-        Explorer anExp = new(aCircle, ShapeType.Vertex);
+        Explorer anExp = new(aCircle, ShapeKind.Vertex);
         Run("from the first vertex", aNIn, aPIn, null, Tool.Pnt(ShapeCasts.Vertex(anExp.Current())));
         Report("build123d.NET cases");
         Assert.Empty(myDifferences);

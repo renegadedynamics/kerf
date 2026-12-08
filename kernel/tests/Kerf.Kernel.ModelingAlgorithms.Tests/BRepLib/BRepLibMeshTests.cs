@@ -11,7 +11,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -35,7 +35,7 @@ public class BRepLibMeshTests
             Face aFwd = ShapeCasts.Face(aF.Oriented(Forward));
             Plane3D aPln = ((PlaneSurface)Tool.Surface(aFwd)!).Plane;
             var aVertices = new List<Vertex>();
-            for (var anExp = new Explorer(aFwd, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (var anExp = new Explorer(aFwd, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 Exploration.Vertices(ShapeCasts.Edge(anExp.Current()), out Vertex aFirst, out _, true);
                 aVertices.Add(aFirst);
@@ -57,7 +57,7 @@ public class BRepLibMeshTests
             aTri.Deflection(theDeflection);
             aB.UpdateFace(aF, aTri);
 
-            for (var anExp = new Explorer(aFwd, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (var anExp = new Explorer(aFwd, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 Edge anE = ShapeCasts.Edge(anExp.Current());
                 Exploration.Vertices(anE, out Vertex aV1, out Vertex aV2);
@@ -117,7 +117,7 @@ public class BRepLibMeshTests
             Assert.True(aNew.IsFrozen);
             Assert.Equal(1, ((BrepTFace)aNewF.TShape()!).TriangulationCount);
             // the edges' polygons now refer to the copy
-            for (var anExp = new Explorer(aNewF, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (var anExp = new Explorer(aNewF, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 Edge anE = ShapeCasts.Edge(anExp.Current());
                 Assert.NotNull(Tool.PolygonOnTriangulation(anE, aNew, new Placement()));
@@ -141,8 +141,8 @@ public class BRepLibMeshTests
         }
         // the vertices are the box's own; every edge changed (its polygons refer to the copies)
         var aVertices = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aResult, ShapeType.Vertex, aVertices);
-        for (var anExp = new Explorer(aBox, ShapeType.Vertex); anExp.More(); anExp.Next())
+        Exploration.MapShapes(aResult, ShapeKind.Vertex, aVertices);
+        for (var anExp = new Explorer(aBox, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             Assert.True(aVertices.Contains(anExp.Current()));
         }
@@ -154,7 +154,7 @@ public class BRepLibMeshTests
             Assert.True(Triangulation(aF).HasNormals);
         }
         // normals present: nothing to do, and the result is the input itself
-        Assert.True(BrepLibrary.NormalConsistencyEnsured(aNormals, out isCorrected).IsEqual(aNormals));
+        Assert.True(BrepLibrary.NormalConsistencyEnsured(aNormals, out isCorrected).IsSameAndOriented(aNormals));
         Assert.False(isCorrected);
         aBefore.AssertUnchanged(aBox);
     }

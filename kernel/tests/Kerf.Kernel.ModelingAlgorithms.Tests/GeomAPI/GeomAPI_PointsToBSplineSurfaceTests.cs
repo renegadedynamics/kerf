@@ -79,9 +79,9 @@ public class GeomAPI_PointsToBSplineSurfaceTests
     public void Approximate_EveryMethodIsClose()
     {
         NCollection_Array2<Point3D> aPoints = Grid(9, 8);
-        foreach (global::Kerf.Geometry.ParametrizationType aParType in new[] { global::Kerf.Geometry.ParametrizationType.ChordLength,
-                                                                  global::Kerf.Geometry.ParametrizationType.Centripetal,
-                                                                  global::Kerf.Geometry.ParametrizationType.IsoParametric })
+        foreach (global::Kerf.Geometry.ParametrizationKind aParType in new[] { global::Kerf.Geometry.ParametrizationKind.ChordLength,
+                                                                  global::Kerf.Geometry.ParametrizationKind.Centripetal,
+                                                                  global::Kerf.Geometry.ParametrizationKind.IsoParametric })
         {
             PointsToBSplineSurface anApprox = new(aPoints, aParType, 3, 8, Continuity.C2, 1.0e-3);
             Assert.True(anApprox.IsDone);
@@ -92,7 +92,7 @@ public class GeomAPI_PointsToBSplineSurfaceTests
 
         PointsToBSplineSurface aVariational = new(aPoints, 1.0, 0.0, 0.0, 8, Continuity.C2, 1.0e-3);
         Assert.True(aVariational.IsDone);
-        Assert.True(aVariational.Surface().UPoleCount >= 4);
+        Assert.True(aVariational.Surface().UControlPointCount >= 4);
     }
 
     [Fact]
@@ -113,7 +113,7 @@ public class GeomAPI_PointsToBSplineSurfaceTests
         Assert.True(anApprox.IsDone);
         Assert.True(anApprox.Surface().IsUPeriodic);
 
-        anApprox.Init(aPoints, global::Kerf.Geometry.ParametrizationType.ChordLength, 3, 8, Continuity.C2, 1.0e-3, true);
+        anApprox.Init(aPoints, global::Kerf.Geometry.ParametrizationKind.ChordLength, 3, 8, Continuity.C2, 1.0e-3, true);
         Assert.True(anApprox.IsDone);
         Assert.True(anApprox.Surface().IsUPeriodic);
     }

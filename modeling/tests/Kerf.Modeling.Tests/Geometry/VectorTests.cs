@@ -27,9 +27,9 @@ public class VectorTests
     [Fact]
     public void Rotate()
     {
-        var x = new Vector3D(1, 0, 1).Rotate(Axis.X, 45);
-        var y = new Vector3D(1, 2, 1).Rotate(Axis.Y, 45);
-        var z = new Vector3D(-1, -1, 3).Rotate(Axis.Z, 45);
+        var x = new Vector3D(1, 0, 1).Rotated(Axis.X, 45);
+        var y = new Vector3D(1, 2, 1).Rotated(Axis.Y, 45);
+        var z = new Vector3D(-1, -1, 3).Rotated(Axis.Z, 45);
         Check.AlmostEqual(new Vector3D(1, -Math.Sqrt(2) / 2, Math.Sqrt(2) / 2), x, 7);
         Check.AlmostEqual(new Vector3D(Math.Sqrt(2), 2, 0), y, 7);
         Check.AlmostEqual(new Vector3D(0, -Math.Sqrt(2), 3), z, 7);
@@ -41,8 +41,8 @@ public class VectorTests
         double a = Math.PI / 3;
         var v1 = new Vector3D(1, 0, 0);
         var v2 = new Vector3D(Math.Cos(a), -Math.Sin(a), 0);
-        Check.AlmostEqual(a * 180 / Math.PI, v1.GetSignedAngle(v2));
-        Check.AlmostEqual(-a * 180 / Math.PI, v1.GetSignedAngle(v2, new Vector3D(0, 0, 1)));
+        Check.AlmostEqual(a * 180 / Math.PI, v1.SignedAngleInDegreesTo(v2));
+        Check.AlmostEqual(-a * 180 / Math.PI, v1.SignedAngleInDegreesTo(v2, new Vector3D(0, 0, 1)));
     }
 
     [Fact]
@@ -102,19 +102,19 @@ public class VectorTests
     public void DistanceToPlanes()
     {
         var v = new Point3D(1, 2, 3);
-        Check.AlmostEqual(1, v.SignedDistanceFromPlane(Plane.YZ));
-        Check.AlmostEqual(2, v.SignedDistanceFromPlane(Plane.ZX));
-        Check.AlmostEqual(3, v.SignedDistanceFromPlane(Plane.XY));
-        Check.AlmostEqual(-1, v.SignedDistanceFromPlane(Plane.ZY));
-        Check.AlmostEqual(-2, v.SignedDistanceFromPlane(Plane.XZ));
-        Check.AlmostEqual(-3, v.SignedDistanceFromPlane(Plane.YX));
+        Check.AlmostEqual(1, v.SignedDistanceTo(Plane.YZ));
+        Check.AlmostEqual(2, v.SignedDistanceTo(Plane.ZX));
+        Check.AlmostEqual(3, v.SignedDistanceTo(Plane.XY));
+        Check.AlmostEqual(-1, v.SignedDistanceTo(Plane.ZY));
+        Check.AlmostEqual(-2, v.SignedDistanceTo(Plane.XZ));
+        Check.AlmostEqual(-3, v.SignedDistanceTo(Plane.YX));
 
-        Check.AlmostEqual(1, v.DistanceToPlane(Plane.YZ));
-        Check.AlmostEqual(2, v.DistanceToPlane(Plane.ZX));
-        Check.AlmostEqual(3, v.DistanceToPlane(Plane.XY));
-        Check.AlmostEqual(1, v.DistanceToPlane(Plane.ZY));
-        Check.AlmostEqual(2, v.DistanceToPlane(Plane.XZ));
-        Check.AlmostEqual(3, v.DistanceToPlane(Plane.YX));
+        Check.AlmostEqual(1, v.DistanceTo(Plane.YZ));
+        Check.AlmostEqual(2, v.DistanceTo(Plane.ZX));
+        Check.AlmostEqual(3, v.DistanceTo(Plane.XY));
+        Check.AlmostEqual(1, v.DistanceTo(Plane.ZY));
+        Check.AlmostEqual(2, v.DistanceTo(Plane.XZ));
+        Check.AlmostEqual(3, v.DistanceTo(Plane.YX));
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public class VectorTests
 
         var vec = new Vector3D(10, 10, 10);
         var line = new Vector3D(3, 4, 5);
-        double angle = vec.GetAngle(line) * Math.PI / 180;
+        double angle = vec.AngleInDegreesTo(line) * Math.PI / 180;
         var projection = vec.ProjectToLine(line);
         Check.AlmostEqual(line.Normalized(), projection.Normalized(), places);
         Check.AlmostEqual(vec.Magnitude * Math.Cos(angle), projection.Magnitude, places);
@@ -173,17 +173,17 @@ public class VectorTests
         var a = new Vector3D(1, 2, 3);
         var pxy = Plane.XY;
         var pxyO1 = Plane.XY.Offset(1);
-        Check.Near(a, a.Transform(pxy.ForwardTransform));
-        Check.Near(a.Normalized(), a.Transform(pxy.ForwardTransform, isDirection: true));
-        Check.Near(new Vector3D(1, 2, 2), a.Transform(pxyO1.ForwardTransform));
-        Check.Near(a.Normalized(), a.Transform(pxyO1.ForwardTransform, isDirection: true));
+        Check.Near(a, a.Transformed(pxy.ForwardTransform));
+        Check.Near(a.Normalized(), a.Transformed(pxy.ForwardTransform, isDirection: true));
+        Check.Near(new Vector3D(1, 2, 2), a.Transformed(pxyO1.ForwardTransform));
+        Check.Near(a.Normalized(), a.Transformed(pxyO1.ForwardTransform, isDirection: true));
 
         // Matrices that aren't similarities apply too
         var stretch = GeneralTransform3D.FromValues(new double[,] { { 2, 0, 0, 1 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } });
-        Check.AlmostEqual(new Vector3D(3, 2, 3), a.Transform(stretch), 7);
-        Check.AlmostEqual(new Vector3D(2, 2, 3).Normalized(), a.Transform(stretch, isDirection: true), 7);
-        Check.Near(new Vector3D(1, 2, 4), a.Transform(pxyO1.ReverseTransform));
-        Check.Near(a.Normalized(), a.Transform(pxyO1.ReverseTransform, isDirection: true));
+        Check.AlmostEqual(new Vector3D(3, 2, 3), a.Transformed(stretch), 7);
+        Check.AlmostEqual(new Vector3D(2, 2, 3).Normalized(), a.Transformed(stretch, isDirection: true), 7);
+        Check.Near(new Vector3D(1, 2, 4), a.Transformed(pxyO1.ReverseTransform));
+        Check.Near(a.Normalized(), a.Transformed(pxyO1.ReverseTransform, isDirection: true));
     }
 
     [Fact]

@@ -180,8 +180,8 @@ internal sealed class Inter3d
             return;
         }
 
-        bool interPipes = (initF2.Type == ShapeType.Edge && initF1.Type == ShapeType.Edge);
-        bool interFaces = (initF1.Type == ShapeType.Face && initF2.Type == ShapeType.Face);
+        bool interPipes = (initF2.Type == ShapeKind.Edge && initF1.Type == ShapeKind.Edge);
+        bool interFaces = (initF1.Type == ShapeKind.Face && initF2.Type == ShapeKind.Face);
         NCollection_List<Shape> le = new(), lv = new();
         lInt1.Clear();
         lInt2.Clear();
@@ -269,7 +269,7 @@ internal sealed class Inter3d
         {
             ot = TypeOfConcavity.Convex;
         }
-        Explorer exp = new(shapeInit, ShapeType.Edge);
+        Explorer exp = new(shapeInit, ShapeKind.Edge);
         NCollection_List<Shape> lInt1 = new(), lInt2 = new();
         Face f1 = new(), f2 = new();
         Edge nullEdge = new();
@@ -317,7 +317,7 @@ internal sealed class Inter3d
         Vertex[] v = [new(), new()];
         NCollection_List<Shape>.Iterator it = new();
         using ProgressScope psIntT = new(psOuter.Next(), "Intersecting tubes", 1, true);
-        for (exp.Init(shapeInit, ShapeType.Edge); exp.More(); exp.Next(), psIntT.Next())
+        for (exp.Init(shapeInit, ShapeKind.Edge); exp.More(); exp.Next(), psIntT.Next())
         {
             if (!psIntT.More())
             {
@@ -464,7 +464,7 @@ internal sealed class Inter3d
         int i, nb = 0;
         NCollection_List<Shape>.Iterator it = new(), it1 = new(), itF1 = new(), itF2 = new();
         //
-        Exploration.MapShapes(si, ShapeType.Edge, vEmap);
+        Exploration.MapShapes(si, ShapeKind.Edge, vEmap);
         // Take the vertices for treatment
         using ProgressScope psOuter = new(range, null, 10);
         if (bIsPlanar)
@@ -474,18 +474,18 @@ internal sealed class Inter3d
             {
                 Edge aE = ShapeCasts.Edge(vEmap[i - 1]);
                 Shape fGen = analyse.Generated(aE);
-                if (!fGen.IsNull)
+                if (!fGen.IsDefault)
                 {
-                    Exploration.MapShapes(fGen, ShapeType.Edge, vEmap);
+                    Exploration.MapShapes(fGen, ShapeKind.Edge, vEmap);
                 }
             }
 
             // Add vertices for treatment
-            Exploration.MapShapes(si, ShapeType.Vertex, vEmap);
+            Exploration.MapShapes(si, ShapeKind.Vertex, vEmap);
 
             for (NCollection_List<Shape>.Iterator itNF = new(analyse.NewFaces()); itNF.More(); itNF.Next())
             {
-                Exploration.MapShapes(itNF.Value(), ShapeType.Vertex, vEmap);
+                Exploration.MapShapes(itNF.Value(), ShapeKind.Vertex, vEmap);
             }
         }
         //
@@ -500,12 +500,12 @@ internal sealed class Inter3d
             // for intersection through vertices
             Dictionary<Shape, HashSet<Shape>> dmfei = new(ShapeHasher.Instance);
             {
-                for (Explorer expF = new(si, ShapeType.Face); expF.More(); expF.Next())
+                for (Explorer expF = new(si, ShapeKind.Face); expF.More(); expF.Next())
                 {
                     Shape fx = expF.Current();
 
                     HashSet<Shape> mei = new(ShapeHasher.Instance);
-                    for (Explorer expE = new(fx, ShapeType.Edge); expE.More(); expE.Next())
+                    for (Explorer expE = new(fx, ShapeKind.Edge); expE.More(); expE.Next())
                     {
                         Shape ex = expE.Current();
                         if (ex.Orientation != Forward && ex.Orientation != Reversed)
@@ -528,7 +528,7 @@ internal sealed class Inter3d
                     return;
                 }
                 Shape s = vEmap[i - 1];
-                if (s.Type != ShapeType.Vertex)
+                if (s.Type != ShapeKind.Vertex)
                 {
                     continue;
                 }
@@ -661,7 +661,7 @@ internal sealed class Inter3d
             Edge E = new();
             NCollection_List<Shape> lf1 = new(), lf2 = new();
             //
-            bEdge = (s.Type == ShapeType.Edge);
+            bEdge = (s.Type == ShapeKind.Edge);
             if (bEdge)
             {
                 // faces connected by the edge
@@ -765,7 +765,7 @@ internal sealed class Inter3d
                         if (build.ContainsKey(s))
                         {
                             Shape se = build.GetValue(s);
-                            Explorer exp = new(se, ShapeType.Edge);
+                            Explorer exp = new(se, ShapeKind.Edge);
                             for (; exp.More(); exp.Next())
                             {
                                 Shape ne = exp.Current();
@@ -809,7 +809,7 @@ internal sealed class Inter3d
                         if (build.ContainsKey(s))
                         {
                             Shape se = build.GetValue(s);
-                            Explorer exp = new(se, ShapeType.Edge);
+                            Explorer exp = new(se, ShapeKind.Edge);
                             for (; exp.More(); exp.Next())
                             {
                                 Shape ne = exp.Current();
@@ -888,7 +888,7 @@ internal sealed class Inter3d
             {
                 Shape s = itLS.Value();
                 ms.Add(s);
-                if (s.Type == ShapeType.Edge)
+                if (s.Type == ShapeKind.Edge)
                 {
                     b.Add(ce, s);
                 }
@@ -904,7 +904,7 @@ internal sealed class Inter3d
             {
                 Shape f = j == 0 ? f1 : f2;
                 //
-                Explorer exp = new(f, ShapeType.Edge);
+                Explorer exp = new(f, ShapeKind.Edge);
                 for (; exp.More(); exp.Next())
                 {
                     Shape ef = exp.Current();
@@ -922,7 +922,7 @@ internal sealed class Inter3d
                     {
                         Shape s = itLS.Value();
                         // iterator is not suitable here, because aS may be a vertex
-                        Explorer expV = new(s, ShapeType.Vertex);
+                        Explorer expV = new(s, ShapeKind.Vertex);
                         for (; expV.More(); expV.Next())
                         {
                             Shape v = expV.Current();
@@ -943,7 +943,7 @@ internal sealed class Inter3d
             }
             //
             NCollection_List<Shape> lcbe = new();
-            AlgoTools.MakeConnexityBlocks(ce, ShapeType.Vertex, ShapeType.Edge, lcbe);
+            AlgoTools.MakeConnexityBlocks(ce, ShapeKind.Vertex, ShapeKind.Edge, lcbe);
             //
             // create connexity blocks for alone vertices
             NCollection_List<Shape> lcbv = new();
@@ -956,7 +956,7 @@ internal sealed class Inter3d
                 for (; itLCB1.More(); itLCB1.Next())
                 {
                     ref Shape cb = ref itLCB1.ChangeValue();
-                    Explorer expV = new(cb, ShapeType.Vertex);
+                    Explorer expV = new(cb, ShapeKind.Vertex);
                     for (; expV.More(); expV.Next())
                     {
                         if (v.IsSame(expV.Current()))
@@ -1019,7 +1019,7 @@ internal sealed class Inter3d
                     //
                     Compound newCI = new();
                     b.MakeCompound(ref newCI);
-                    Explorer exp = new(ci, ShapeType.Edge);
+                    Explorer exp = new(ci, ShapeKind.Edge);
                     for (; exp.More(); exp.Next())
                     {
                         Shape sx = exp.Current();
@@ -1086,11 +1086,11 @@ internal sealed class Inter3d
             }
 
             IndexedSet<Shape> vEmap = new(ShapeHasher.Instance);
-            Exploration.MapShapes(cf.Oriented(Forward), ShapeType.Edge, vEmap);
+            Exploration.MapShapes(cf.Oriented(Forward), ShapeKind.Edge, vEmap);
             //
             if (bIsPlanar)
             {
-                Exploration.MapShapes(cf.Oriented(Forward), ShapeType.Vertex, vEmap);
+                Exploration.MapShapes(cf.Oriented(Forward), ShapeKind.Vertex, vEmap);
             }
             //
             nbVE = vEmap.Count;
@@ -1098,7 +1098,7 @@ internal sealed class Inter3d
             {
                 Shape s = vEmap[j - 1];
                 //
-                bEdge = (s.Type == ShapeType.Edge);
+                bEdge = (s.Type == ShapeKind.Edge);
                 //
                 Edge E = new();
                 NCollection_List<Shape> anc = new();
@@ -1185,7 +1185,7 @@ internal sealed class Inter3d
                         {
                             Shape aF = itF.Value();
                             bool bAdd = true;
-                            exp.Init(aF, ShapeType.Edge);
+                            exp.Init(aF, ShapeKind.Edge);
                             for (; exp.More() && bAdd; exp.Next())
                             {
                                 Shape ef = exp.Current();
@@ -1236,7 +1236,7 @@ internal sealed class Inter3d
                                 if (build.ContainsKey(s))
                                 {
                                     Shape se = build.GetValue(s);
-                                    exp.Init(se, ShapeType.Edge);
+                                    exp.Init(se, ShapeKind.Edge);
                                     for (; exp.More(); exp.Next())
                                     {
                                         Shape ne = exp.Current();
@@ -1292,7 +1292,7 @@ internal sealed class Inter3d
                 return;
             }
             Face cf = ShapeCasts.Face(contextFaces[j - 1]);
-            for (exp.Init(cf.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(cf.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Edge e = ShapeCasts.Edge(exp.Current());
                 if (!analyse.HasAncestor(e))
@@ -1433,7 +1433,7 @@ internal sealed class Inter3d
                 }
             }
 
-            for (exp.Init(cf.Oriented(Forward), ShapeType.Vertex); exp.More(); exp.Next())
+            for (exp.Init(cf.Oriented(Forward), ShapeKind.Vertex); exp.More(); exp.Next())
             {
                 Vertex v = ShapeCasts.Vertex(exp.Current());
                 if (!analyse.HasAncestor(v))
@@ -1460,7 +1460,7 @@ internal sealed class Inter3d
                             // Find if one of edges of OF1 has no trace in CF.
                             //-------------------------------------------------------
                             NCollection_List<Shape> loe = new();
-                            Explorer exp2 = new(of1.Oriented(Forward), ShapeType.Edge);
+                            Explorer exp2 = new(of1.Oriented(Forward), ShapeKind.Edge);
                             for (; exp2.More(); exp2.Next())
                             {
                                 loe.Append(exp2.Current());

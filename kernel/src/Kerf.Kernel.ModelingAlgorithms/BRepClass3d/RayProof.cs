@@ -68,7 +68,7 @@ internal sealed class SplinePatches
         }
 
         (u0, u1, v0, v1) = (Math.Max(u0, su0), Math.Min(u1, su1), Math.Max(v0, sv0), Math.Min(v1, sv1));
-        Transform3D trsf = location.Transformation;
+        Transform3D trsf = location.Transform;
         var patches = new List<Patch>();
         try
         {
@@ -256,7 +256,7 @@ internal static class RayProof
         }
 
         var frame = new Frame(line, from, to);
-        Transform3D trsf = location.Transformation;
+        Transform3D trsf = location.Transform;
         bool moved = !location.IsIdentity;
         double aMin = double.MaxValue, aMax = double.MinValue, bMin = double.MaxValue, bMax = double.MinValue;
         double cMin = double.MaxValue, cMax = double.MinValue;
@@ -336,10 +336,10 @@ internal static class RayProof
 
         public Frame(in Line3D line, double from, double to)
         {
-            O = line.Location;
+            O = line.Origin;
             D = new Vector3D(line.Direction);
-            E1 = D.Crossed(Math.Abs(D.X) < 0.6 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0)).Normalized();
-            E2 = D.Crossed(E1);
+            E1 = D.Cross(Math.Abs(D.X) < 0.6 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0)).Normalized();
+            E2 = D.Cross(E1);
             From = from;
             To = to;
         }
@@ -587,7 +587,7 @@ internal static class RayProof
                     return false;
                 }
 
-                Vector3D normal = su.Crossed(sv);
+                Vector3D normal = su.Cross(sv);
                 double along = normal.Dot(frame.D);
                 // Leaving the material: along the outward normal, the surface's for a face forward, against it for one reversed
                 crossing = new Crossing(r.Dot(frame.D), u, v, surface.Reversed ? along < 0 : along > 0);

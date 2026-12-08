@@ -16,8 +16,8 @@ public class TaperExactTests
     private static Point3D P(double x, double y) => new(x, y, 0);
 
     private static Result<Part> Tapered(Face face, double length, double taper, Vector3D? slant = null) => slant is { } s
-        ? Extrude([face], s.Magnitude, new ExtrudeOptions { Taper = taper, Direction = s })
-        : Extrude([face], length, new ExtrudeOptions { Taper = taper });
+        ? Extrude([face], s.Magnitude, new ModelExtrudeOptions { Taper = taper, Direction = s })
+        : Extrude([face], length, new ModelExtrudeOptions { Taper = taper });
 
     private static Face Letter(string letter, double size = 10) => TaperProfiles.Letters(letter, size)[0];
 
@@ -128,11 +128,11 @@ public class TaperExactTests
         double Curvature(double t)
         {
             var c = curve!.Derivatives(t, 2);
-            var speed = Math.Sqrt(c.D1.X * c.D1.X + c.D1.Y * c.D1.Y);
-            return (c.D1.X * c.D2.Y - c.D1.Y * c.D2.X) / (speed * speed * speed);
+            var speed = Math.Sqrt(c.FirstDerivative.X * c.FirstDerivative.X + c.FirstDerivative.Y * c.FirstDerivative.Y);
+            return (c.FirstDerivative.X * c.SecondDerivative.Y - c.FirstDerivative.Y * c.SecondDerivative.X) / (speed * speed * speed);
         }
         // The blob runs anticlockwise, so its convex stretches turn left: the most positive curvature
-        var (lo, hi) = (range.Min, range.Max);
+        var (lo, hi) = (range.Minimum, range.Maximum);
         var best = Enumerable.Range(0, 20001).Select(k => lo + (hi - lo) * k / 20000).MaxBy(Curvature);
         double a = Math.Max(lo, best - (hi - lo) / 20000), b = Math.Min(hi, best + (hi - lo) / 20000);
         for (int k = 0; k < 200; k++)

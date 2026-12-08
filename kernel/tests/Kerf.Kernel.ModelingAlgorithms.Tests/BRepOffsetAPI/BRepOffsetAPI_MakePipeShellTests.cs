@@ -10,7 +10,7 @@ using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -49,11 +49,11 @@ public class BRepOffsetAPI_MakePipeShellTests
 
         Frame3D anOrigin = new(new Point3D(5000.0, -300.0, 1000.0), new Direction3D(0.0, -1.0, -1.0));
 
-        Plane3D aCirc1Plane = new(anOrigin.Location, anOrigin.Direction);
+        Plane3D aCirc1Plane = new(anOrigin.Origin, anOrigin.ZDirection);
         Circle3D aFaceCircle = new(anOrigin, aRadiusL);
         Circle3D anOutFaceCircle = new(anOrigin, aRadiusL + theWallThickness);
 
-        Point3D aCircCenter = anOrigin.Location.Translated(theMajorRadius * new Vector3D(anOrigin.XDirection));
+        Point3D aCircCenter = anOrigin.Origin.Translated(theMajorRadius * new Vector3D(anOrigin.XDirection));
         Axis3D aCircAxis = new(aCircCenter, anOrigin.YDirection);
         Plane3D aCirc2Plane = aCirc1Plane.Rotated(aCircAxis, aBendAngle);
 
@@ -126,7 +126,7 @@ public class BRepOffsetAPI_MakePipeShellTests
         BrepBuilder aBuilder = new();
         aBuilder.MakeShell(ref aTubeShell);
 
-        Explorer aFaceExp = new(aMkPipe1.Shape(), ShapeType.Face);
+        Explorer aFaceExp = new(aMkPipe1.Shape(), ShapeKind.Face);
         if (aFaceExp.More())
         {
             aBuilder.Add(aTubeShell, aFaceExp.Current().Reversed());
@@ -136,7 +136,7 @@ public class BRepOffsetAPI_MakePipeShellTests
         aMkPipe1.MakeSolid();
         theGasSolid = aMkPipe1.Shape();
 
-        aFaceExp.Init(aMkPipe2.Shape(), ShapeType.Face);
+        aFaceExp.Init(aMkPipe2.Shape(), ShapeKind.Face);
         if (aFaceExp.More())
         {
             aBuilder.Add(aTubeShell, aFaceExp.Current());
@@ -173,7 +173,7 @@ public class BRepOffsetAPI_MakePipeShellTests
 
         // Collect all wire lengths in wallSolid
         List<double> aWireLengths = [];
-        for (Explorer anExp = new(aWallSolid, ShapeType.Wire); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aWallSolid, ShapeKind.Wire); anExp.More(); anExp.Next())
         {
             double aLen = wireLength(ShapeCasts.Wire(anExp.Current()));
             if (aLen > global::Kerf.Engine.Foundation.Precision.Confusion())

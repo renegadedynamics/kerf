@@ -41,7 +41,7 @@ internal static class OcctBoxes
     public static void Add(in Shape theShape, ref Box theBox, bool useTriangulation)
     {
         var aFree = new List<Shape>();
-        for (var aFaces = new Explorer(theShape, ShapeType.Face); aFaces.More(); aFaces.Next())
+        for (var aFaces = new Explorer(theShape, ShapeKind.Face); aFaces.More(); aFaces.Next())
         {
             Face aFace = ShapeCasts.Face(aFaces.Current());
             bool aMeshed = useTriangulation && Tool.Triangulation(aFace, out _) is not null;
@@ -60,11 +60,11 @@ internal static class OcctBoxes
             Bounds.Add(aFace, ref theBox, useTriangulation);
         }
         // Edges outside the faces and vertices outside the edges, as Bounds.Add takes them
-        for (var anEdges = new Explorer(theShape, ShapeType.Edge, ShapeType.Face); anEdges.More(); anEdges.Next())
+        for (var anEdges = new Explorer(theShape, ShapeKind.Edge, ShapeKind.Face); anEdges.More(); anEdges.Next())
         {
             aFree.Add(anEdges.Current());
         }
-        for (var aVertices = new Explorer(theShape, ShapeType.Vertex, ShapeType.Edge); aVertices.More(); aVertices.Next())
+        for (var aVertices = new Explorer(theShape, ShapeKind.Vertex, ShapeKind.Edge); aVertices.More(); aVertices.Next())
         {
             aFree.Add(aVertices.Current());
         }
@@ -103,7 +103,7 @@ internal static class OcctBoxes
             fi2 = fi1 + 7;
         }
         Xyz zDir = s.Axis.Direction.XYZ();
-        Xyz locXYZ = s.Location.XYZ();
+        Xyz locXYZ = s.Origin.XYZ();
         Point3D xd = new(s.XAxis.Direction.XYZ());
         Point3D yd = new(s.YAxis.Direction.XYZ());
         for (int i = fi1; i <= fi2; ++i)
@@ -120,10 +120,10 @@ internal static class OcctBoxes
     // argument to native is OCCT's
     private static void HoldsItsFace(in Face theFace)
     {
-        BoundingBox aLoose = theFace.BoundingBox(), anOptimal = theFace.BoundingBox(optimal: true);
-        double aSlack = 1e-9 * Math.Max(1.0, Math.Max(aLoose.Min.DistanceTo(new Point3D(0, 0, 0)), aLoose.Max.DistanceTo(new Point3D(0, 0, 0))));
-        Assert.True(aLoose.Min.X <= anOptimal.Min.X + aSlack && aLoose.Min.Y <= anOptimal.Min.Y + aSlack && aLoose.Min.Z <= anOptimal.Min.Z + aSlack
-                    && aLoose.Max.X >= anOptimal.Max.X - aSlack && aLoose.Max.Y >= anOptimal.Max.Y - aSlack && aLoose.Max.Z >= anOptimal.Max.Z - aSlack,
-                    $"Kerf's loose box of a torus face {aLoose.Min} .. {aLoose.Max} doesn't hold its optimal box {anOptimal.Min} .. {anOptimal.Max}");
+        BoundingBox aLoose = theFace.Bounds(), anOptimal = theFace.Bounds(optimal: true);
+        double aSlack = 1e-9 * Math.Max(1.0, Math.Max(aLoose.Minimum.DistanceTo(new Point3D(0, 0, 0)), aLoose.Maximum.DistanceTo(new Point3D(0, 0, 0))));
+        Assert.True(aLoose.Minimum.X <= anOptimal.Minimum.X + aSlack && aLoose.Minimum.Y <= anOptimal.Minimum.Y + aSlack && aLoose.Minimum.Z <= anOptimal.Minimum.Z + aSlack
+                    && aLoose.Maximum.X >= anOptimal.Maximum.X - aSlack && aLoose.Maximum.Y >= anOptimal.Maximum.Y - aSlack && aLoose.Maximum.Z >= anOptimal.Maximum.Z - aSlack,
+                    $"Kerf's loose box of a torus face {aLoose.Minimum} .. {aLoose.Maximum} doesn't hold its optimal box {anOptimal.Minimum} .. {anOptimal.Maximum}");
     }
 }

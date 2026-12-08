@@ -73,7 +73,7 @@ internal class BinaryCurve2dSet
     {
         os = os << Line;
         Line2D c2d = l.Line;
-        os = os << c2d.Location;  // Pnt2d
+        os = os << c2d.Origin;  // Pnt2d
         os = os << c2d.Direction; // Dir2d
     }
 
@@ -81,7 +81,7 @@ internal class BinaryCurve2dSet
     {
         os = os << Circle;
         Circle2D c2d = c.Circle;
-        os = os << c2d.Location;
+        os = os << c2d.Origin;
         os = os << c2d.XAxis.Direction;
         os = os << c2d.YAxis.Direction;
         os = os << c2d.Radius;
@@ -91,7 +91,7 @@ internal class BinaryCurve2dSet
     {
         os = os << Ellipse;
         Ellipse2D c2d = e.Ellipse;
-        os = os << c2d.Location;
+        os = os << c2d.Origin;
         os = os << c2d.XAxis.Direction;
         os = os << c2d.YAxis.Direction;
         os = os << c2d.MajorRadius;
@@ -102,17 +102,17 @@ internal class BinaryCurve2dSet
     {
         os = os << Parabola;
         Parabola2D c2d = p.Parabola;
-        os = os << c2d.Location;                 // Loc
+        os = os << c2d.Origin;                 // Loc
         os = os << c2d.Axis.XAxis.Direction; // XDir
         os = os << c2d.Axis.YAxis.Direction; // YDir
-        os = os << c2d.Focal;                    // Focal
+        os = os << c2d.FocalLength;                    // Focal
     }
 
     private static void Write(OStream os, HyperbolaCurve2D h)
     {
         os = os << Hyperbola;
         Hyperbola2D c2d = h.Hyperbola;
-        os = os << c2d.Location;          // Loc
+        os = os << c2d.Origin;          // Loc
         os = os << c2d.XAxis.Direction; // XDir
         os = os << c2d.YAxis.Direction; // YDir
         os = os << c2d.MajorRadius;       // MajR
@@ -147,7 +147,7 @@ internal class BinaryCurve2dSet
         // poles and weights
         int i, degree, nbPoles, nbKnots;
         degree = b.Degree;
-        nbPoles = b.PoleCount;
+        nbPoles = b.ControlPointCount;
         nbKnots = b.KnotCount;
         os = os << (char)degree;
         os = os << nbPoles;

@@ -23,21 +23,6 @@ namespace Kerf.Healing;
 /// </summary>
 public static class HealingOperations
 {
-    /// <summary>A fix that failed: <c>healing.fix-failed</c>.</summary>
-    public static DiagnosticCode FixFailed { get; } = new("healing.fix-failed");
-
-    /// <summary>Sewing that failed: <c>healing.sewing-failed</c>.</summary>
-    public static DiagnosticCode SewingFailed { get; } = new("healing.sewing-failed");
-
-    /// <summary>Unifying that failed: <c>healing.unify-failed</c>.</summary>
-    public static DiagnosticCode UnifyFailed { get; } = new("healing.unify-failed");
-
-    /// <summary>A shell that doesn't make a solid: <c>healing.not-a-closed-shell</c>.</summary>
-    public static DiagnosticCode NotAClosedShell { get; } = new("healing.not-a-closed-shell");
-
-    /// <summary>A conversion to B-splines that failed: <c>healing.conversion-failed</c>.</summary>
-    public static DiagnosticCode ConversionFailed { get; } = new("healing.conversion-failed");
-
     // The sub-shapes BRepCheck still finds invalid in a fixed shape, or null if it is valid
     private static Diagnostic? NotFixedError(Shape result)
     {
@@ -83,7 +68,7 @@ public static class HealingOperations
             // A check that finds nothing wrong anywhere has nothing to report, so it may skip the faces a whole check found so
             // before; one that finds something and skipped faces is made again in full for its report (unit 13K)
             Analyzer? remembering = null;
-            if (options.Geometry && !options.Exact)
+            if (options.CheckGeometry && !options.Exact)
             {
                 remembering = Analyzer.Remembering(NotNull(shape.AsShape()), options.Parallel);
                 if (remembering.IsClean)
@@ -92,7 +77,7 @@ public static class HealingOperations
                 }
             }
 
-            Analyzer analyzer = remembering is { SkippedFaces: 0 } ? remembering : new Analyzer(NotNull(shape.AsShape()), options.Geometry, options.Parallel, options.Exact);
+            Analyzer analyzer = remembering is { SkippedFaces: 0 } ? remembering : new Analyzer(NotNull(shape.AsShape()), options.CheckGeometry, options.Parallel, options.Exact);
             var problems = ImmutableArray.CreateBuilder<ShapeProblem>();
             var seen = new HashSet<ShapeProblem>();
             foreach ((Shape sub, ResultCheck? check) in analyzer.Results())
@@ -120,16 +105,16 @@ public static class HealingOperations
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
-        public Result<Built<Shape>> Fix(FixOptions? options = null, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+        public Result<ShapeWithHistory<Shape>> Fix(FixOptions? options = null, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
         {
             Shape input = NotNull(shape.AsShape());
             options ??= FixOptions.Default;
-            Result<Built<Shape>> result = EngineOperation.Run<Shape>(range =>
+            Result<ShapeWithHistory<Shape>> result = EngineOperation.Run<Shape>(range =>
             {
                 var fixer = new ShapeFixer(input);
-                if (options.Precision != FixOptions.Default.Precision)
+                if (options.Tolerance != FixOptions.Default.Tolerance)
                 {
-                    fixer.SetPrecision(options.Precision);
+                    fixer.SetPrecision(options.Tolerance);
                 }
 
                 if (options.MinTolerance != FixOptions.Default.MinTolerance)
@@ -146,12 +131,12 @@ public static class HealingOperations
                 fixer.FixFreeShellMode() = Mode(options.FixShells);
                 fixer.FixFreeFaceMode() = Mode(options.FixFaces);
                 fixer.FixFreeWireMode() = Mode(options.FixWires);
-                fixer.FixSameParameterMode() = Mode(options.FixSameParameter);
+                fixer.FixSameParameterMode() = Mode(options.FixEdgeCurveAgreement);
                 fixer.Perform(range);
                 return new EngineOutcome(true, () => fixer.Shape(), fixer.Context()?.History());
-            }, Diagnostic.Error(FixFailed, "The shape couldn't be fixed."), progress, cancellationToken);
-            return options.CheckResult && result.TryGetValue(out Built<Shape>? built) && NotFixedError(built.Shape) is { } error
-                ? Result<Built<Shape>>.Invalid(built, error, result.Diagnostics)
+            }, Diagnostic.Error(HealingDiagnostics.FixFailed, "The shape couldn't be fixed."), progress, cancellationToken);
+            return options.CheckResult && result.TryGetValue(out ShapeWithHistory<Shape>? built) && NotFixedError(built.Shape) is { } error
+                ? Result<ShapeWithHistory<Shape>>.Invalid(built, error, result.Diagnostics)
                 : result;
         }
 
@@ -160,21 +145,21 @@ public static class HealingOperations
         /// the history from the shape's sub-shapes to the merged ones.
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null.</exception>
-        public Result<Built<Shape>> Unify(UnifyOptions? options = null)
+        public Result<ShapeWithHistory<Shape>> Simplify(SimplifyOptions? options = null)
         {
             Shape input = NotNull(shape.AsShape());
-            options ??= UnifyOptions.Default;
+            options ??= SimplifyOptions.Default;
             Shape? moved = null;
-            Result<Built<Shape>> unified = EngineOperation.Run<Shape>(_ =>
+            Result<ShapeWithHistory<Shape>> unified = EngineOperation.Run<Shape>(_ =>
             {
-                var unify = new UnifySameDomain(input, options.Edges, options.Faces, options.ConcatBSplines);
+                var unify = new UnifySameDomain(input, options.MergeEdges, options.MergeFaces, options.ConcatBSplines);
                 unify.AllowInternalEdges(options.AllowInternalEdges);
-                if (options.LinearTolerance != UnifyOptions.Default.LinearTolerance)
+                if (options.LinearTolerance != SimplifyOptions.Default.LinearTolerance)
                 {
                     unify.SetLinearTolerance(options.LinearTolerance);
                 }
 
-                if (options.AngularTolerance != UnifyOptions.Default.AngularTolerance)
+                if (options.AngularTolerance != SimplifyOptions.Default.AngularTolerance)
                 {
                     unify.SetAngularTolerance(options.AngularTolerance);
                 }
@@ -187,9 +172,9 @@ public static class HealingOperations
                     moved = unify.Shape();
                 }
                 return new EngineOutcome(true, () => unify.Shape(), unify.History());
-            }, Diagnostic.Error(UnifyFailed, "The shape's faces and edges couldn't be unified."), checkedAs: options.CheckResult ? "The unified shape" : null);
-            return moved is not null && unified.TryGetValue(out Built<Shape>? built)
-                ? Result<Built<Shape>>.Invalid(built, Diagnostic.Error(UnifyFailed, "Unifying the shape's faces would have moved its boundary: its volume or area changed."), unified.Diagnostics)
+            }, Diagnostic.Error(HealingDiagnostics.SimplifyFailed, "The shape's faces and edges couldn't be unified."), checkedAs: options.CheckResult ? "The unified shape" : null);
+            return moved is not null && unified.TryGetValue(out ShapeWithHistory<Shape>? built)
+                ? Result<ShapeWithHistory<Shape>>.Invalid(built, Diagnostic.Error(HealingDiagnostics.SimplifyFailed, "Unifying the shape's faces would have moved its boundary: its volume or area changed."), unified.Diagnostics)
                 : unified;
         }
 
@@ -199,7 +184,7 @@ public static class HealingOperations
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> isn't more than zero.</exception>
-        public Result<Built<Shape>> FixWireframe(double tolerance) => shape.FixWireframe(tolerance, WireframeFixOptions.Default);
+        public Result<ShapeWithHistory<Shape>> FixWireframe(double tolerance) => shape.FixWireframe(tolerance, WireframeFixOptions.Default);
 
         /// <summary>
         /// The shape's wire gaps closed and its small edges merged or removed, within <paramref name="tolerance"/>, as
@@ -207,7 +192,7 @@ public static class HealingOperations
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> isn't more than zero.</exception>
-        public Result<Built<Shape>> FixWireframe(double tolerance, WireframeFixOptions? options)
+        public Result<ShapeWithHistory<Shape>> FixWireframe(double tolerance, WireframeFixOptions? options)
         {
             Shape input = NotNull(shape.AsShape());
             KernelArgumentOutOfRangeException.ThrowIfNegativeOrZero(tolerance);
@@ -232,7 +217,7 @@ public static class HealingOperations
                     fixer.FixSmallEdges();
                 }
                 return new EngineOutcome(true, () => fixer.Shape(), fixer.Context()?.History());
-            }, Diagnostic.Error(FixFailed, "The shape's wireframe couldn't be fixed."), checkedAs: options.CheckResult ? "The fixed shape" : null);
+            }, Diagnostic.Error(HealingDiagnostics.FixFailed, "The shape's wireframe couldn't be fixed."), checkedAs: options.CheckResult ? "The fixed shape" : null);
         }
 
         /// <summary>
@@ -240,15 +225,15 @@ public static class HealingOperations
         /// surfaces of the same parametrisation (OCCT's <c>ShapeCustom::ConvertToBSpline</c>).
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null.</exception>
-        public Result<Built<Shape>> ConvertToBSpline(BSplineConversionOptions? options = null)
+        public Result<ShapeWithHistory<Shape>> ConvertToBSpline(BSplineConversionOptions? options = null)
         {
             Shape input = NotNull(shape.AsShape());
             options ??= BSplineConversionOptions.Default;
             return EngineOperation.Run<Shape>(_ =>
             {
-                Shape converted = Customize.ConvertToBSpline(input, options.Extrusions, options.Revolutions, options.Offsets, options.Planes);
-                return new EngineOutcome(!converted.IsNull, () => converted);
-            }, Diagnostic.Error(ConversionFailed, "The shape's surfaces couldn't be converted to B-splines."), checkedAs: options.CheckResult ? "The converted shape" : null);
+                Shape converted = Customize.ConvertToBSpline(input, options.ConvertExtrusions, options.ConvertRevolutions, options.ConvertOffsets, options.ConvertPlanes);
+                return new EngineOutcome(!converted.IsDefault, () => converted);
+            }, Diagnostic.Error(HealingDiagnostics.ConversionFailed, "The shape's surfaces couldn't be converted to B-splines."), checkedAs: options.CheckResult ? "The converted shape" : null);
         }
 
         /// <summary>
@@ -272,7 +257,7 @@ public static class HealingOperations
         /// The shape isn't changed.
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null.</exception>
-        public Result<Built<Shape>> ApproximateBSplines(BSplineApproximationOptions? options = null)
+        public Result<ShapeWithHistory<Shape>> ApproximateBSplines(BSplineApproximationOptions? options = null)
         {
             Shape input = NotNull(shape.AsShape());
             options ??= BSplineApproximationOptions.Default;
@@ -280,8 +265,8 @@ public static class HealingOperations
             {
                 Shape approximated = Customize.BSplineRestriction(input, options.Tolerance3D, options.Tolerance2D, options.MaxDegree,
                                                                   options.MaxSegments, options.Continuity3D, options.Continuity2D,
-                                                                  options.PreferDegree, options.Polynomial, new RestrictionParameters());
-                if (!approximated.IsNull)
+                                                                  options.LimitDegreeFirst, options.Polynomial, new RestrictionParameters());
+                if (!approximated.IsDefault)
                 {
                     // The surfaces and curves have moved by up to the tolerance, while OCCT 8.0.1's edges keep the tolerance
                     // they had, and claim to be on their faces: native's result is invalid too (decision 1817)
@@ -290,8 +275,8 @@ public static class HealingOperations
                     approximated = reshaper.Apply(approximated);
                 }
 
-                return new EngineOutcome(!approximated.IsNull, () => approximated);
-            }, Diagnostic.Error(ConversionFailed, "The shape's B-splines couldn't be approximated."), checkedAs: options.CheckResult ? "The approximated shape" : null);
+                return new EngineOutcome(!approximated.IsDefault, () => approximated);
+            }, Diagnostic.Error(HealingDiagnostics.ConversionFailed, "The shape's B-splines couldn't be approximated."), checkedAs: options.CheckResult ? "The approximated shape" : null);
         }
 
         /// <summary>
@@ -300,7 +285,7 @@ public static class HealingOperations
         /// within it would leave (OCCT's <c>ShapeAnalysis_FreeBounds</c>). Closed wires first, then open ones.
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null.</exception>
-        public ImmutableArray<Wire> FreeBoundaries(double tolerance = 0)
+        public ImmutableArray<Wire> OpenBoundaries(double tolerance = 0)
         {
             Shape input = NotNull(shape.AsShape());
             FreeBounds bounds = tolerance > 0 ? new FreeBounds(input, tolerance) : new FreeBounds(input);
@@ -317,7 +302,7 @@ public static class HealingOperations
         /// </summary>
         /// <exception cref="ArgumentException">The face is null.</exception>
         /// <param name="checkResult">Check the result, and fail with <c>result.invalid</c>, carrying it, if it isn't valid.</param>
-        public Result<Built<Shape>> FixFace(bool checkResult = true)
+        public Result<ShapeWithHistory<Shape>> FixFace(bool checkResult = true)
         {
             Face input = face;
             NotNull(input.AsShape());
@@ -327,26 +312,26 @@ public static class HealingOperations
                 fixer.FixOrientation();
                 fixer.Perform(range);
                 return new EngineOutcome(true, () => fixer.Result(), fixer.Context()?.History());
-            }, Diagnostic.Error(FixFailed, "The face couldn't be fixed."), checkedAs: checkResult ? "The fixed face" : null);
+            }, Diagnostic.Error(HealingDiagnostics.FixFailed, "The face couldn't be fixed."), checkedAs: checkResult ? "The fixed face" : null);
         }
     }
 
     extension(Shell shell)
     {
         /// <summary>A solid bounded by the shell, oriented outwards (OCCT's <c>ShapeFix_Solid::SolidFromShell</c>).</summary>
-        /// <returns>The solid, or a failure (<see cref="NotAClosedShell"/>) for a shell that isn't closed.</returns>
+        /// <returns>The solid, or a failure (<see cref="HealingDiagnostics.ShellNotClosed"/>) for a shell that isn't closed.</returns>
         /// <exception cref="ArgumentException">The shell is null.</exception>
-        public Result<Built<Solid>> MakeSolid()
+        public Result<ShapeWithHistory<Solid>> MakeSolid()
         {
             Shell input = shell;
             NotNull(input.AsShape());
             if (!input.ClosedFlag && !Engine.Topology.Brep.Tool.IsClosed(input))
             {
-                return Result<Built<Solid>>.Failure(Diagnostic.Error(NotAClosedShell, "The shell isn't closed, so it bounds no solid."));
+                return Result<ShapeWithHistory<Solid>>.Failure(Diagnostic.Error(HealingDiagnostics.ShellNotClosed, "The shell isn't closed, so it bounds no solid."));
             }
 
             return EngineOperation.Run<Solid>(_ => new EngineOutcome(true, () => new SolidFixer().SolidFromShell(input)),
-                                              Diagnostic.Error(NotAClosedShell, "The shell couldn't be made into a solid."), checkedAs: "The solid");
+                                              Diagnostic.Error(HealingDiagnostics.ShellNotClosed, "The shell couldn't be made into a solid."), checkedAs: "The solid");
         }
     }
 
@@ -357,7 +342,7 @@ public static class HealingOperations
     /// <exception cref="ArgumentNullException"><paramref name="shapes"/> is null.</exception>
     /// <exception cref="ArgumentException">A shape is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
-    public static Result<Built<Shape>> Sew(IEnumerable<Shape> shapes, SewOptions? options = null, IProgress<double>? progress = null,
+    public static Result<ShapeWithHistory<Shape>> Sew(IEnumerable<Shape> shapes, SewOptions? options = null, IProgress<double>? progress = null,
                                            CancellationToken cancellationToken = default)
     {
         KernelArgumentNullException.ThrowIfNull(shapes);
@@ -388,18 +373,18 @@ public static class HealingOperations
 
             sewing.Perform(range);
             Shape sewn = sewing.SewedShape();
-            return new EngineOutcome(!sewn.IsNull, () => sewn, sewn.IsNull ? null : SewingHistory(sewing, sewn, inputs));
-        }, Diagnostic.Error(SewingFailed, "The shapes couldn't be sewn."), progress, cancellationToken, options.CheckResult ? "The sewn shape" : null);
+            return new EngineOutcome(!sewn.IsDefault, () => sewn, sewn.IsDefault ? null : SewingHistory(sewing, sewn, inputs));
+        }, Diagnostic.Error(HealingDiagnostics.SewingFailed, "The shapes couldn't be sewn."), progress, cancellationToken, options.CheckResult ? "The sewn shape" : null);
     }
 
     /// <summary>
     /// The edges connected end to end into wires (OCCT's <c>ShapeAnalysis_FreeBounds::ConnectEdgesToWires</c>): where
-    /// they share a vertex with <paramref name="shared"/>, else where their ends are closer than
+    /// they share a vertex with <paramref name="edgesShareVertices"/>, else where their ends are closer than
     /// <paramref name="tolerance"/>. Each wire grows until no edge connects at either end.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
     /// <exception cref="ArgumentException">An edge is null.</exception>
-    public static ImmutableArray<Wire> ConnectEdges(IEnumerable<Edge> edges, double tolerance, bool shared = false)
+    public static ImmutableArray<Wire> ConnectEdges(IEnumerable<Edge> edges, double tolerance, bool edgesShareVertices = false)
     {
         KernelArgumentNullException.ThrowIfNull(edges);
         var sequence = new NCollection_HSequence<Shape>();
@@ -408,7 +393,7 @@ public static class HealingOperations
             sequence.Append(NotNull(edge.AsShape(), nameof(edges)));
         }
 
-        NCollection_HSequence<Shape>? wires = FreeBounds.ConnectEdgesToWires(sequence, tolerance, shared);
+        NCollection_HSequence<Shape>? wires = FreeBounds.ConnectEdgesToWires(sequence, tolerance, edgesShareVertices);
         return wires is null ? [] : [.. wires.Select(w => w.As<Wire>())];
     }
 
@@ -420,14 +405,14 @@ public static class HealingOperations
         var history = new History();
         var present = new IndexedSet<Shape>(ShapeHasher.Instance);
         var seen = new HashSet<Shape>(ShapeComparer.Same);
-        foreach (ShapeType type in (ReadOnlySpan<ShapeType>)[ShapeType.Vertex, ShapeType.Edge, ShapeType.Face, ShapeType.Solid])
+        foreach (ShapeKind type in (ReadOnlySpan<ShapeKind>)[ShapeKind.Vertex, ShapeKind.Edge, ShapeKind.Face, ShapeKind.Solid])
         {
             Exploration.MapShapes(sewn, type, present);
         }
 
         foreach (Shape input in inputs)
         {
-            foreach (ShapeType type in (ReadOnlySpan<ShapeType>)[ShapeType.Vertex, ShapeType.Edge, ShapeType.Face, ShapeType.Solid])
+            foreach (ShapeKind type in (ReadOnlySpan<ShapeKind>)[ShapeKind.Vertex, ShapeKind.Edge, ShapeKind.Face, ShapeKind.Solid])
             {
                 var subs = new IndexedSet<Shape>(ShapeHasher.Instance);
                 Exploration.MapShapes(input, type, subs);
@@ -438,9 +423,9 @@ public static class HealingOperations
                         continue;
                     }
 
-                    if (type == ShapeType.Face ? sewing.IsModified(sub) : sewing.IsModifiedSubShape(sub))
+                    if (type == ShapeKind.Face ? sewing.IsModified(sub) : sewing.IsModifiedSubShape(sub))
                     {
-                        history.AddModified(sub, type == ShapeType.Face ? sewing.Modified(sub) : sewing.ModifiedSubShape(sub));
+                        history.AddModified(sub, type == ShapeKind.Face ? sewing.Modified(sub) : sewing.ModifiedSubShape(sub));
                     }
                     else if (!present.Contains(sub))
                     {
@@ -500,5 +485,5 @@ public static class HealingOperations
     private static int Mode(bool? mode) => mode switch { null => -1, true => 1, false => 0 };
 
     private static Shape NotNull(Shape shape, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(shape))] string? name = null)
-        => shape.IsNull ? throw new KernelArgumentException("The shape is null.", name) : shape;
+        => shape.IsDefault ? throw new KernelArgumentException("The shape is null.", name) : shape;
 }

@@ -107,9 +107,9 @@ internal partial class PaveFiller
     /// <summary>The vertex/edge interferences.</summary>
     protected virtual void PerformVE(ProgressRange range)
     {
-        FillShrunkData(ShapeType.Vertex, ShapeType.Edge);
+        FillShrunkData(ShapeKind.Vertex, ShapeKind.Edge);
         //
-        _iterator!.Initialize(ShapeType.Vertex, ShapeType.Edge);
+        _iterator!.Initialize(ShapeKind.Vertex, ShapeKind.Edge);
         using var ps = new ProgressScope(range, null, 1);
 
         int iSize = _iterator.ExpectedLength();
@@ -534,7 +534,7 @@ internal partial class PaveFiller
                         {
                             lpbcb.Append(pb);
                             Edge eFirst = ShapeCasts.Edge(_ds!.Shape(pb.OriginalEdge()));
-                            tolEFirst = Tool.MaxTolerance(eFirst, ShapeType.Vertex);
+                            tolEFirst = Tool.MaxTolerance(eFirst, ShapeKind.Vertex);
                             //
                             double tmFirst = (pb.Pave1().Parameter() + pb.Pave2().Parameter()) / 2.0;
                             AlgoTools.PointOnEdge(eFirst, tmFirst, out pmFirst);
@@ -545,7 +545,7 @@ internal partial class PaveFiller
                         //
                         // Check pave blocks for coincidence
                         Edge e = ShapeCasts.Edge(_ds!.Shape(pb.OriginalEdge()));
-                        double tolE = Tool.MaxTolerance(e, ShapeType.Vertex);
+                        double tolE = Tool.MaxTolerance(e, ShapeKind.Vertex);
                         //
                         double tOut = 0.0, dist = 0.0; // OCCT: uninitialised, read only on success
                         int iErr = _context!.ComputePE(pmFirst, tolEFirst + tolE + _fuzzyValue, e, ref tOut, ref dist);

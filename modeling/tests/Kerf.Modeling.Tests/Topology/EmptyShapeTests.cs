@@ -61,10 +61,10 @@ public class EmptyShapeDefinitionTests
     [Fact]
     public void ShapeTypeIsTheClass()
     {
-        Assert.Equal(ShapeType.Solid, default(Solid).ShapeType);
-        Assert.Equal(ShapeType.Face, default(Face).ShapeType);
-        Assert.Equal(ShapeType.Vertex, default(Vertex).ShapeType);
-        Assert.Equal(ShapeType.Compound, new Part().ShapeType);
+        Assert.Equal(ShapeKind.Solid, default(Solid).ShapeType);
+        Assert.Equal(ShapeKind.Face, default(Face).ShapeType);
+        Assert.Equal(ShapeKind.Vertex, default(Vertex).ShapeType);
+        Assert.Equal(ShapeKind.Compound, new Part().ShapeType);
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public class EmptyShapeEqualityTests
     {
         foreach (var (_, make, _) in Zeros.Classes)
         {
-            Assert.True(make().SameAs(make()));
+            Assert.True(make().IsSame(make()));
             Assert.Equal(make().GetHashCode(), make().GetHashCode());
         }
     }
@@ -139,10 +139,10 @@ public class EmptyShapePlacementTests
                 zero.Located(loc),
                 loc * zero,
                 Plane.XZ * zero,
-                zero.Rotate(Axis.Z, 30),
-                zero.Translate(new Vector3D(1, 2, 3)),
-                zero.Mirror(Plane.XY),
-                zero.Scale(2),
+                zero.Rotated(Axis.Z, 30),
+                zero.Translated(new Vector3D(1, 2, 3)),
+                zero.Mirrored(Plane.XY),
+                zero.Scaled(2),
             ];
             foreach (var p in placed)
             {
@@ -178,7 +178,7 @@ public class EmptyShapeQueriesTests
             Assert.Empty(zero.Faces());
             Assert.Empty(zero.Shells());
             Assert.Empty(zero.Solids());
-            Assert.Empty(zero.GetTopLevelShapes());
+            Assert.Empty(zero.TopLevelShapes());
         }
     }
 
@@ -299,7 +299,7 @@ public class EmptyShapeAlgebraTests
     public void ABooleanThatLeavesNothingReturnsATypedZero()
     {
         var box = Zeros.BoxPart(1, 1, 1);
-        var apart = new Pos(5, 0, 0) * Zeros.BoxPart(1, 1, 1);
+        var apart = new Translation(5, 0, 0) * Zeros.BoxPart(1, 1, 1);
         // An object's zero keeps its class; a kernel shape's zero is the default shape, which has none
         (IShape Result, Type Class, int? Dim)[] cases =
         [
@@ -307,7 +307,7 @@ public class EmptyShapeAlgebraTests
             (box & apart, typeof(Part), 3),
             (Solid.MakeBox(1, 1, 1) - Solid.MakeBox(1, 1, 1), typeof(Shape), null),
             (Zeros.Rectangle(1, 1) - Zeros.Rectangle(1, 1), typeof(Sketch), 2),
-            (Face.MakeRect(1, 1) & new Pos(5, 0, 0) * Face.MakeRect(1, 1), typeof(Shape), null),
+            (Face.MakeRect(1, 1) & new Translation(5, 0, 0) * Face.MakeRect(1, 1), typeof(Shape), null),
         ];
         foreach (var (result, cls, dim) in cases)
         {
@@ -325,7 +325,7 @@ public class EmptyShapeAlgebraTests
     public void IntersectFindsNothingAsAnEmptyList()
     {
         var box = Solid.MakeBox(1, 1, 1);
-        var apart = new Pos(5, 0, 0) * Solid.MakeBox(1, 1, 1);
+        var apart = new Translation(5, 0, 0) * Solid.MakeBox(1, 1, 1);
         Assert.Empty(box.Intersect(apart));
         Assert.Empty(box.Intersect(default(Solid)));
         Assert.Empty(default(Solid).Intersect(box));
@@ -375,7 +375,7 @@ public class EmptyShapeGeometryQueriesTests
     {
         var empty = default(Face);
         Assert.Null(empty.Geometry);
-        Assert.Null(empty.IsPlanar);
+        Assert.Null(empty.TryGetPlane);
         Assert.Null(empty.Length);
         Assert.Null(empty.Width);
         Assert.Null(empty.Radius);
@@ -398,11 +398,11 @@ public class EmptyShapeGeometryQueriesTests
     [Fact]
     public void OrientedBoundingBoxOfNothing()
     {
-        var box = default(Solid).OrientedBoundingBox();
+        var box = default(Solid).OrientedBounds();
         Assert.True(box.IsEmpty);
         Assert.Equal((0.0, 0.0, 0.0), (box.Size.X, box.Size.Y, box.Size.Z));
         Assert.Equal(Plane.XY, box.Plane);
-        Assert.False(Solid.MakeBox(1, 1, 1).OrientedBoundingBox().IsEmpty);
+        Assert.False(Solid.MakeBox(1, 1, 1).OrientedBounds().IsEmpty);
     }
 }
 
@@ -474,7 +474,7 @@ public class EmptyShapeOperationsTests
     public void SplitByPerimeterOutsideTheFace()
     {
         var face = Face.MakeRect(4, 4);
-        var elsewhere = new Pos(10, 0, 0) * Wire.MakeRect(1, 1);
+        var elsewhere = new Translation(10, 0, 0) * Wire.MakeRect(1, 1);
         Assert.True(face.SplitByPerimeter(elsewhere, Keep.Inside).IsEmpty);
         Assert.True(default(Face).SplitByPerimeter(Wire.MakeRect(1, 1), Keep.Inside).IsEmpty);
     }

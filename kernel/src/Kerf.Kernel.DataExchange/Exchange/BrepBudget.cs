@@ -8,7 +8,7 @@ namespace Kerf.Exchange;
 /// <summary>
 /// What several BREP reads (<see cref="Brep.Read(Stream, ReadLimits?, BrepBudget?, CancellationToken)"/>) may still make
 /// and walk together, and what they have used: the placement items their tables of placements make
-/// (<see cref="ReadLimits.MaxPlacementItems"/>), the steps of their walks (<see cref="ReadLimits.MaxWalkSteps"/>) and the
+/// (<see cref="ReadLimits.MaxPlacementItems"/>), the steps of their walks (<see cref="ReadLimits.MaxTraversalSteps"/>) and the
 /// sub-shapes their tables of shapes list (<see cref="ReadLimits.MaxSubShapes"/>). A caller reading many shapes into one
 /// document passes the same budget to each read: each read is bounded by what is left of it as well as by its own
 /// limits, and charges it what it counted, so the document is bounded as a whole, by Kerf's own counts, in one read of
@@ -38,17 +38,17 @@ public sealed class BrepBudget
     private int _charging;
     private long _placementItems, _walkSteps, _subShapes;
     private long _placementItemsUsed, _walkStepsUsed, _subShapesUsed;
-    private BrepCount? _exceeded;
+    private BrepCountKind? _exceeded;
 
     /// <summary>A budget of these allowances, none used.</summary>
     /// <param name="placementItems">The placement items the reads may make together.</param>
-    /// <param name="walkSteps">The steps the reads' walks may take together.</param>
+    /// <param name="traversalSteps">The steps the reads' walks may take together.</param>
     /// <param name="subShapes">The sub-shapes the reads' tables of shapes may list together.</param>
     /// <exception cref="ArgumentOutOfRangeException">An allowance is negative.</exception>
-    public BrepBudget(long placementItems, long walkSteps, long subShapes)
+    public BrepBudget(long placementItems, long traversalSteps, long subShapes)
     {
         _placementItems = NonNegative(placementItems, nameof(placementItems));
-        _walkSteps = NonNegative(walkSteps, nameof(walkSteps));
+        _walkSteps = NonNegative(traversalSteps, nameof(traversalSteps));
         _subShapes = NonNegative(subShapes, nameof(subShapes));
     }
 
@@ -59,7 +59,7 @@ public sealed class BrepBudget
     }
 
     /// <summary>The steps the reads' walks may still take.</summary>
-    public long WalkSteps
+    public long TraversalSteps
     {
         get { lock (_gate) { return _walkSteps; } }
     }
@@ -77,7 +77,7 @@ public sealed class BrepBudget
     }
 
     /// <summary>The walk steps the reads charged to it have counted.</summary>
-    public long WalkStepsUsed
+    public long TraversalStepsUsed
     {
         get { lock (_gate) { return _walkStepsUsed; } }
     }
@@ -93,14 +93,14 @@ public sealed class BrepBudget
     /// own limit; null where that read wasn't refused by the budget (it was read, or refused by its own limits or for
     /// anything else).
     /// </summary>
-    public BrepCount? Exceeded
+    public BrepCountKind? Exceeded
     {
         get { lock (_gate) { return _exceeded; } }
     }
 
     /// <summary>The budget's state, for debugging.</summary>
     public override string ToString() => string.Create(CultureInfo.InvariantCulture,
-        $"BrepBudget: placement items {PlacementItems} left ({PlacementItemsUsed} used), walk steps {WalkSteps} left ({WalkStepsUsed} used), sub-shapes {SubShapes} left ({SubShapesUsed} used)");
+        $"BrepBudget: placement items {PlacementItems} left ({PlacementItemsUsed} used), walk steps {TraversalSteps} left ({TraversalStepsUsed} used), sub-shapes {SubShapes} left ({SubShapesUsed} used)");
 
     // A read starts charging it: what is left of each allowance, the budget marked as charged
     internal (long PlacementItems, long WalkSteps, long SubShapes) Begin()
@@ -118,7 +118,7 @@ public sealed class BrepBudget
     }
 
     // A read ends: what it counted charged, and the allowance that refused it, if any
-    internal void End(long placementItems, long walkSteps, long subShapes, BrepCount? exceeded)
+    internal void End(long placementItems, long walkSteps, long subShapes, BrepCountKind? exceeded)
     {
         lock (_gate)
         {
@@ -142,13 +142,13 @@ public sealed class BrepBudget
 }
 
 /// <summary>The counts a BREP read keeps and a <see cref="BrepBudget"/> shares between reads.</summary>
-public enum BrepCount
+public enum BrepCountKind
 {
     /// <summary>The placement items a table of placements makes (<see cref="ReadLimits.MaxPlacementItems"/>).</summary>
     PlacementItems,
 
-    /// <summary>The steps of a read's walks (<see cref="ReadLimits.MaxWalkSteps"/>).</summary>
-    WalkSteps,
+    /// <summary>The steps of a read's walks (<see cref="ReadLimits.MaxTraversalSteps"/>).</summary>
+    TraversalSteps,
 
     /// <summary>The sub-shapes a table of shapes lists (<see cref="ReadLimits.MaxSubShapes"/>).</summary>
     SubShapes,

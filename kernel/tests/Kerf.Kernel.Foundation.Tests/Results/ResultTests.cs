@@ -52,8 +52,8 @@ public class DiagnosticCodeTests
     {
         Assert.Equal("input.invalid", DiagnosticCode.InvalidInput.Value);
         Assert.Equal("numerics.not-converged", DiagnosticCode.NotConverged.Value);
-        Assert.Equal("operation.cancelled", DiagnosticCode.Cancelled.Value);
-        Assert.Equal("result.default", DiagnosticCode.DefaultResult.Value);
+        Assert.Equal("operation.cancelled", DiagnosticCode.Canceled.Value);
+        Assert.Equal("result.default", DiagnosticCode.UninitializedResult.Value);
     }
 
     [Fact]
@@ -298,7 +298,7 @@ public class ResultTests
     {
         var result = default(Result<int>);
         Assert.False(result.IsSuccess);
-        Assert.Equal(DiagnosticCode.DefaultResult, result.Error!.Code);
+        Assert.Equal(DiagnosticCode.UninitializedResult, result.Error!.Code);
         Assert.Single(result.Diagnostics);
         Assert.Contains("result.default", Assert.Throws<InvalidOperationException>(() => result.Value).Message);
     }
@@ -393,8 +393,8 @@ public class ResultWithoutValueTests
     [Fact]
     public void ADefaultResultIsAFailure()
     {
-        Assert.Equal(DiagnosticCode.DefaultResult, default(Result).Error!.Code);
-        Assert.Equal(DiagnosticCode.DefaultResult, default(Result).Match(() => default, error => error.Code));
+        Assert.Equal(DiagnosticCode.UninitializedResult, default(Result).Error!.Code);
+        Assert.Equal(DiagnosticCode.UninitializedResult, default(Result).Match(() => default, error => error.Code));
     }
 
     [Fact]

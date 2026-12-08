@@ -146,8 +146,8 @@ public class BRepFill_CompatibleWiresNativeTests(ITestOutputHelper output)
             }
             aOut.Append(Block("OUT", Text(anOut)));
             IndexedSet<Shape> anInEdges = new(ShapeHasher.Instance), anOutEdges = new(ShapeHasher.Instance);
-            Exploration.MapShapes(anIn, ShapeType.Edge, anInEdges);
-            Exploration.MapShapes(anOut, ShapeType.Edge, anOutEdges);
+            Exploration.MapShapes(anIn, ShapeKind.Edge, anInEdges);
+            Exploration.MapShapes(anOut, ShapeKind.Edge, anOutEdges);
             aOut.Append("GEN ");
             for (int i = 0; i < anInEdges.Count; i++)
             {

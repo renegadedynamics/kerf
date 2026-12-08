@@ -73,7 +73,7 @@ public class FilletConvexFirstTests
         Assert.False(chfi3d.IsDone && chfi3d.Shape().Validate().IsValid);
 
         long before = FilletLimits.s_convexFirstBuilt;
-        Built<Shape> made = input.Fillet(edges, Ball).Value;
+        ShapeWithHistory<Shape> made = input.Fillet(edges, Ball).Value;
         Assert.True(FilletLimits.s_convexFirstBuilt > before);
         Shape shape = made.Shape;
         Assert.True(shape.Validate().IsValid);
@@ -96,7 +96,7 @@ public class FilletConvexFirstTests
         // Each of the top rim's arcs gave the rim's torus, and is gone
         foreach (Edge arc in edges.Where(e => IsTopArc(e)))
         {
-            Assert.Contains(made.History.Generated(arc), s => s.Type == ShapeType.Face && new FaceSurfaceAdaptor((Face)s).GetType() == SurfaceKind.Torus);
+            Assert.Contains(made.History.Generated(arc), s => s.Type == ShapeKind.Face && new FaceSurfaceAdaptor((Face)s).GetType() == SurfaceKind.Torus);
             Assert.True(made.History.IsRemoved(arc));
         }
     }
@@ -106,7 +106,7 @@ public class FilletConvexFirstTests
     {
         // Rounding the rim alone asks for something else: what the rim's blend does under the branch isn't the convention's
         Shape input = Crossing(1);
-        FilletSpec[] arcs = [.. input.AllEdges().Where(e => IsTopArc(e)).Select(e => new FilletSpec(e, Ball))];
+        EdgeFillet[] arcs = [.. input.AllEdges().Where(e => IsTopArc(e)).Select(e => new EdgeFillet(e, Ball))];
         Assert.NotEmpty(arcs);
         long refused = FilletLimits.s_convexFirstRefused;
         Assert.Null(FilletLimits.AfterAlgorithm(input, arcs, FilletOptions.Default));
@@ -128,7 +128,7 @@ public class FilletConvexFirstTests
     private static bool IsTopArc(Edge edge)
     {
         var curve = new EdgeCurveAdaptor(edge);
-        return curve.GetType() == CurveKind.Circle && Math.Abs(curve.Circle().Location.Z - Half) < 1e-9 && Math.Abs(curve.Circle().Radius - Main) < 1e-9
+        return curve.GetType() == CurveKind.Circle && Math.Abs(curve.Circle().Origin.Z - Half) < 1e-9 && Math.Abs(curve.Circle().Radius - Main) < 1e-9
                && edge.AllVertices().Length == 2;
     }
 
@@ -164,7 +164,7 @@ public class FilletConvexFirstTests
                         continue;
                     }
                     surface.D1(u, v, out Point3D p, out Vector3D du, out Vector3D dv);
-                    Vector3D n = du.Crossed(dv);
+                    Vector3D n = du.Cross(dv);
                     n = n.Divided(n.Magnitude).Multiplied(Ball);
                     double best = double.MaxValue;
                     foreach (double sign in (ReadOnlySpan<double>)[1, -1])
@@ -224,7 +224,7 @@ public class FilletConvexFirstTests
     {
         Point2D uv = Tool.CurveOnSurface(edge, face, out _, out _)!.Value(t);
         new FaceSurfaceAdaptor(face).D1(uv.X, uv.Y, out _, out Vector3D du, out Vector3D dv);
-        Vector3D n = du.Crossed(dv);
+        Vector3D n = du.Cross(dv);
         return face.Orientation == Orientation.Reversed ? n.Reversed() : n;
     }
 

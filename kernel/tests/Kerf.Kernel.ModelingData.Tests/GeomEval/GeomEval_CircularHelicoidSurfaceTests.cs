@@ -95,7 +95,7 @@ public class GeomEval_CircularHelicoidSurfaceTest
     public void ComparisonWithHelix_ConstantV()
     {
         CoordinateSystem anAx3 = new();
-        Frame3D anAx2 = new(anAx3.Location, anAx3.Direction, anAx3.XDirection);
+        Frame3D anAx2 = new(anAx3.Origin, anAx3.ZDirection, anAx3.XDirection);
         const double aP = 10.0, aR = 3.0;
         CircularHelicoidSurface aSurf = new(anAx3, aP);
         CircularHelixCurve aHelix = new(anAx2, aR, aP);
@@ -151,8 +151,8 @@ public class GeomEval_CircularHelicoidSurfaceTest
         Assert.False(aSurf.IsVClosed);
         Assert.False(aSurf.IsUPeriodic);
         Assert.False(aSurf.IsVPeriodic);
-        EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.MethodNotImplementedException>(() => aSurf.UIso(0.0));
-        EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.MethodNotImplementedException>(() => aSurf.VIso(0.0));
+        EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.MethodNotImplementedException>(() => aSurf.UIsoCurve(0.0));
+        EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.MethodNotImplementedException>(() => aSurf.VIsoCurve(0.0));
     }
 
     [Fact]

@@ -322,7 +322,7 @@ public sealed class STEPControlNativeTests(ITestOutputHelper output)
                     }
                     // ... and refuses what has no solid (3), as for its faceted modes
                     else if (aMode == ModelType.BrepWithVoids && aNativeLines.Count == 1 && aNativeLines[0] == aHead + "2"
-                             && aLines.Count == 1 && aLines[0] == aHead + "3" && !new Explorer(aShape, ShapeType.Solid).More())
+                             && aLines.Count == 1 && aLines[0] == aHead + "3" && !new Explorer(aShape, ShapeKind.Solid).More())
                     {
                         aVoids++;
                     }
@@ -367,7 +367,7 @@ public sealed class STEPControlNativeTests(ITestOutputHelper output)
 
     private static bool AllPlanes(in Shape theShape)
     {
-        for (var anExp = new Explorer(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             if (Tool.Surface(ShapeCasts.Face(anExp.Current())) is not PlaneSurface)
             {

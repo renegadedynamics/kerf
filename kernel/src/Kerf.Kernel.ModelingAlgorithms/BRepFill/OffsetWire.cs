@@ -80,10 +80,10 @@ internal sealed class OffsetWire
                                                ref bool isDone)
     {
         var circles = new List<(Edge Edge, Circle2D Circle, double First, double Last)>();
-        for (Explorer wires = new(spine, ShapeType.Wire); wires.More(); wires.Next())
+        for (Explorer wires = new(spine, ShapeKind.Wire); wires.More(); wires.Next())
         {
             int count = 0;
-            for (Explorer edges = new(wires.Current(), ShapeType.Edge); edges.More(); edges.Next())
+            for (Explorer edges = new(wires.Current(), ShapeKind.Edge); edges.More(); edges.Next())
             {
                 Edge e = ShapeCasts.Edge(edges.Current());
                 if (++count > 1 || !Tool.IsClosed(e) || Tool.CurveOnSurface(e, spine, out double f, out double l) is not { } pCurve)
@@ -102,7 +102,7 @@ internal sealed class OffsetWire
         }
 
         if (circles.Count != 2 || Tool.Surface(spine) is not PlaneSurface plane
-            || !circles[0].Circle.Location.IsEqual(circles[1].Circle.Location, global::Kerf.Engine.Foundation.Precision.Confusion()))
+            || !circles[0].Circle.Origin.IsEqual(circles[1].Circle.Origin, global::Kerf.Engine.Foundation.Precision.Confusion()))
         {
             return false;
         }
@@ -122,7 +122,7 @@ internal sealed class OffsetWire
         foreach (int i in new[] { outer, 1 - outer })
         {
             double radius = i == outer ? newOuter : newHole;
-            Edge edge = new LibraryMakeEdge(new CircleCurve2D(circles[i].Circle.Position, radius), plane, circles[i].First, circles[i].Last).InternalEdge();
+            Edge edge = new LibraryMakeEdge(new CircleCurve2D(circles[i].Circle.Frame, radius), plane, circles[i].First, circles[i].Last).InternalEdge();
             BrepLibrary.BuildCurve3d(edge);
             edge.Orient(circles[i].Edge.Orientation);
             edge.Location(circles[i].Edge.Placement);
@@ -150,15 +150,15 @@ internal sealed class OffsetWire
                                     ref bool myIsDone)
     {
         Edge e = new();
-        for (Explorer edgeIter = new(mySpine, ShapeType.Edge); edgeIter.More(); edgeIter.Next())
+        for (Explorer edgeIter = new(mySpine, ShapeKind.Edge); edgeIter.More(); edgeIter.Next())
         {
-            if (!e.IsNull)
+            if (!e.IsDefault)
             {
                 return false;
             }
             e = ShapeCasts.Edge(edgeIter.Current());
         }
-        if (e.IsNull)
+        if (e.IsDefault)
         {
             return false;
         }
@@ -195,10 +195,10 @@ internal sealed class OffsetWire
             {
                 Circle2D circle = ahc.Circle();
                 // A positive curve offset increases the radius only for a direct circle.
-                double radius = circle.Radius + (circle.IsDirect ? offset : -offset);
+                double radius = circle.Radius + (circle.IsCounterclockwise ? offset : -offset);
                 if (radius > 0.0)
                 {
-                    oc = new CircleCurve2D(circle.Position, radius);
+                    oc = new CircleCurve2D(circle.Frame, radius);
                 }
                 else
                 {
@@ -487,7 +487,7 @@ internal sealed class OffsetWire
 
         if (!_isOpenResult)
         {
-            Explorer exp = new(_shape, ShapeType.Wire);
+            Explorer exp = new(_shape, ShapeKind.Wire);
 
             for (; exp.More(); exp.Next())
             {
@@ -504,7 +504,7 @@ internal sealed class OffsetWire
 
         // Kerf: a parallel is at its distance from the spine, every point of it, or it is wrong, whatever the medial axis
         // did to give it, and is no success (decisions 1742, 2279, 2281)
-        if (!keptItsDistance && !_shape.IsNull && !KeepsItsDistance(_spine, _shape, offset, alt, _joinType, _isOpenResult))
+        if (!keptItsDistance && !_shape.IsDefault && !KeepsItsDistance(_spine, _shape, offset, alt, _joinType, _isOpenResult))
         {
             _shape.Nullify();
             _isDone = false;
@@ -514,7 +514,7 @@ internal sealed class OffsetWire
 
         // Kerf: nor does a parallel cross itself, or one of its wires another, which a parallel at its distance can
         // (decisions 1742, 2422)
-        if (!keptItsDistance && !_shape.IsNull && Crossing(_spine, _shape) is { } where)
+        if (!keptItsDistance && !_shape.IsDefault && Crossing(_spine, _shape) is { } where)
         {
             _shape.Nullify();
             _isDone = false;
@@ -524,7 +524,7 @@ internal sealed class OffsetWire
 
         // Kerf: a polyline stood in for edges bending tighter than the offset, so the parallel there is only near its distance:
         // measured, for the warning a caller gets until the exact offset replaces it (decision 1980 and this branch's)
-        if (standIn > 0 && !_shape.IsNull)
+        if (standIn > 0 && !_shape.IsDefault)
         {
             StoodIn = (StandInDeviation(_spine, _shape, alt, offset), standIn * Math.Abs(offset));
         }
@@ -561,13 +561,13 @@ internal sealed class OffsetWire
     /// </summary>
     internal static Point3D? Crossing(in Face spine, in Shape parallel)
     {
-        if (parallel.IsNull)
+        if (parallel.IsDefault)
         {
             return null;
         }
         var apart = new ProvedApart(spine);
         List<Wire> wires = [];
-        for (Explorer exp = new(parallel, ShapeType.Wire); exp.More(); exp.Next())
+        for (Explorer exp = new(parallel, ShapeKind.Wire); exp.More(); exp.Next())
         {
             wires.Add(ShapeCasts.Wire(exp.Current()));
         }
@@ -588,9 +588,9 @@ internal sealed class OffsetWire
                 if (global::Kerf.Engine.Healing.Checks.FaceCheck.Intersect(wires[i], wires[j], spine, boxes))
                 {
                     // Where: looked for only once the crossing is known
-                    for (Explorer exp1 = new(wires[i], ShapeType.Edge); exp1.More(); exp1.Next())
+                    for (Explorer exp1 = new(wires[i], ShapeKind.Edge); exp1.More(); exp1.Next())
                     {
-                        for (Explorer exp2 = new(wires[j], ShapeType.Edge); exp2.More(); exp2.Next())
+                        for (Explorer exp2 = new(wires[j], ShapeKind.Edge); exp2.More(); exp2.Next())
                         {
                             if (CrossingOf(spine, ShapeCasts.Edge(exp1.Current()), ShapeCasts.Edge(exp2.Current())) is { } at)
                             {
@@ -598,7 +598,7 @@ internal sealed class OffsetWire
                             }
                         }
                     }
-                    return Middle(ShapeCasts.Edge(new Explorer(wires[i], ShapeType.Edge).Current()));
+                    return Middle(ShapeCasts.Edge(new Explorer(wires[i], ShapeKind.Edge).Current()));
                 }
             }
         }
@@ -627,7 +627,7 @@ internal sealed class OffsetWire
             {
                 return false;
             }
-            if (e2.IsNull)
+            if (e2.IsDefault)
             {
                 return Bisector(a.Angles, out _, out _);
             }
@@ -638,7 +638,7 @@ internal sealed class OffsetWire
             }
             Exploration.Vertices(e1, out Vertex f1, out Vertex l1, true);
             Exploration.Vertices(e2, out Vertex f2, out Vertex l2, true);
-            if (l1.IsNull || f1.IsNull || l2.IsNull || f2.IsNull)
+            if (l1.IsDefault || f1.IsDefault || l2.IsDefault || f2.IsDefault)
             {
                 return false;
             }
@@ -833,8 +833,8 @@ internal sealed class OffsetWire
     {
         Curve2D? c1 = Tool.CurveOnSurface(e1, spine, out double f1, out double l1);
         double f2 = 0.0, l2 = 0.0;
-        Curve2D? c2 = e2.IsNull ? null : Tool.CurveOnSurface(e2, spine, out f2, out l2);
-        if (c1 is null || (!e2.IsNull && c2 is null) || !(l1 > f1) || (c2 is not null && !(l2 > f2)))
+        Curve2D? c2 = e2.IsDefault ? null : Tool.CurveOnSurface(e2, spine, out f2, out l2);
+        if (c1 is null || (!e2.IsDefault && c2 is null) || !(l1 > f1) || (c2 is not null && !(l2 > f2)))
         {
             return null;
         }
@@ -850,7 +850,7 @@ internal sealed class OffsetWire
         for (int p = 1; p <= inter.PointCount; p++)
         {
             Point3D at = first.Value(inter.Point(p).ParamOnFirst());
-            if (!NearAVertex(at, e1) && (e2.IsNull || !NearAVertex(at, e2)))
+            if (!NearAVertex(at, e1) && (e2.IsDefault || !NearAVertex(at, e2)))
             {
                 return at;
             }
@@ -859,11 +859,11 @@ internal sealed class OffsetWire
 
         static bool NearAVertex(Point3D at, in Edge edge)
         {
-            for (Explorer exp = new(edge, ShapeType.Vertex); exp.More(); exp.Next())
+            for (Explorer exp = new(edge, ShapeKind.Vertex); exp.More(); exp.Next())
             {
                 Vertex v = ShapeCasts.Vertex(exp.Current());
                 double tolerance = Tool.Tolerance(v);
-                if (Tool.Pnt(v).SquareDistanceTo(at) <= tolerance * tolerance)
+                if (Tool.Pnt(v).DistanceSquaredTo(at) <= tolerance * tolerance)
                 {
                     return true;
                 }
@@ -892,7 +892,7 @@ internal sealed class OffsetWire
         global::Kerf.Geometry.JoinKind join, bool isOpenResult)
     {
         double distance = Math.Abs(offset);
-        if (parallel.IsNull || !(distance > global::Kerf.Engine.Foundation.Precision.Confusion()))
+        if (parallel.IsDefault || !(distance > global::Kerf.Engine.Foundation.Precision.Confusion()))
         {
             return true;
         }
@@ -928,7 +928,7 @@ internal sealed class OffsetWire
         least = double.MaxValue;
         most = 0.0;
         List<(Kerf.Engine.Extrema.CurvePointExtrema Extrema, Kerf.Engine.Geometry.Bounds.Box Box)> spineEdges = [];
-        for (Explorer exp = new(spine, ShapeType.Edge); exp.More(); exp.Next())
+        for (Explorer exp = new(spine, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge edge = ShapeCasts.Edge(exp.Current());
             if (!Tool.IsGeometric(edge))
@@ -953,7 +953,7 @@ internal sealed class OffsetWire
         }
 
         (double Square, int Index)[] byBox = new (double, int)[spineEdges.Count];
-        for (Explorer exp = new(parallel, ShapeType.Edge); exp.More(); exp.Next())
+        for (Explorer exp = new(parallel, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge edge = ShapeCasts.Edge(exp.Current());
             if (!Tool.IsGeometric(edge))
@@ -1144,7 +1144,7 @@ internal sealed class OffsetWire
     // can give, where an offset closes up, an open piece flagged closed (decisions 1980 and 1981)
     private static bool AllWiresClosed(in Shape shape)
     {
-        for (Explorer exp = new(shape, ShapeType.Wire); exp.More(); exp.Next())
+        for (Explorer exp = new(shape, ShapeKind.Wire); exp.More(); exp.Next())
         {
             if (!exp.Current().ClosedFlag || !Tool.IsClosed(exp.Current()) || !Chained(exp.Current()))
             {
@@ -1162,12 +1162,12 @@ internal sealed class OffsetWire
         Dictionary<Shape, int> balance = new(ShapeHasher.Instance);
         for (Iterator it = new(wire); it.More(); it.Next())
         {
-            if (it.Value().Type != ShapeType.Edge)
+            if (it.Value().Type != ShapeKind.Edge)
             {
                 continue;
             }
             EdgeVertices(ShapeCasts.Edge(it.Value()), out Vertex first, out Vertex last);
-            if (first.IsNull || last.IsNull)
+            if (first.IsDefault || last.IsDefault)
             {
                 return false;
             }
@@ -1196,7 +1196,7 @@ internal sealed class OffsetWire
         Transform3D t = new Transform3D().WithTranslation(new Vector3D(0.0, 0.0, ALT));
         Placement l = new(t);
 
-        for (Explorer exp = new(spine, ShapeType.Wire); exp.More(); exp.Next())
+        for (Explorer exp = new(spine, ShapeKind.Wire); exp.More(); exp.Next())
         {
             Wire curW = ShapeCasts.Wire(exp.Current());
             Shape localShape = curW.Moved(l);
@@ -1232,7 +1232,7 @@ internal sealed class OffsetWire
         _offset = offset;
         _shape.Nullify();
 
-        if (_spine.IsNull)
+        if (_spine.IsDefault)
         {
             Shape localShape = spine.Oriented(Forward);
             _spine = ShapeCasts.Face(localShape);
@@ -1308,7 +1308,7 @@ internal sealed class OffsetWire
             for (int ie = 1; ie <= locus.NumberOfElts(ic); ie++)
             {
                 Shape se = link.GeneratingShape(locus.BasicElt(ic, ie));
-                if (se.Type == ShapeType.Vertex)
+                if (se.Type == ShapeKind.Vertex)
                 {
                     if (!se.IsSame(ends[0]) && !se.IsSame(ends[1]))
                     {
@@ -1333,11 +1333,11 @@ internal sealed class OffsetWire
         // Remove possible hanging arcs on vertices
         if (_isOpenResult && _joinType == Arc)
         {
-            if (_map.Count != 0 && _map.KeyAt(0).Type == ShapeType.Vertex)
+            if (_map.Count != 0 && _map.KeyAt(0).Type == ShapeKind.Vertex)
             {
                 _map.RemoveAtSwap(0);
             }
-            if (_map.Count != 0 && _map.KeyAt(_map.Count - 1).Type == ShapeType.Vertex)
+            if (_map.Count != 0 && _map.KeyAt(_map.Count - 1).Type == ShapeKind.Vertex)
             {
                 _map.RemoveLast();
             }
@@ -1632,7 +1632,7 @@ internal sealed class OffsetWire
 
         // Update vertices ( Constructed in the plane Z = 0) !!!
         HashSet<Shape> mapVertex = new(ShapeHasher.Instance);
-        for (Explorer exp = new(_shape, ShapeType.Vertex); exp.More(); exp.Next())
+        for (Explorer exp = new(_shape, ShapeKind.Vertex); exp.More(); exp.Next())
         {
             Vertex v = ShapeCasts.Vertex(exp.Current());
             if (mapVertex.Add(v))
@@ -1646,7 +1646,7 @@ internal sealed class OffsetWire
         // Construction of curves 3d.
         BrepLibrary.BuildCurves3d(_shape);
         mapVertex.Clear();
-        Explorer explo = new(_shape, ShapeType.Edge);
+        Explorer explo = new(_shape, ShapeKind.Edge);
         for (; explo.More(); explo.Next())
         {
             Edge edge = ShapeCasts.Edge(explo.Current());
@@ -1656,7 +1656,7 @@ internal sealed class OffsetWire
 
             Curve3D theCurve = Tool.Curve(edge, out Placement loc, out double f, out double l)!;
             theCurve = (Curve3D)theCurve.Copy();
-            theCurve.Transform(loc.Transformation);
+            theCurve.Transform(loc.Transform);
             Point3D f3d = theCurve.Value(f);
             Point3D l3d = theCurve.Value(l);
 
@@ -1720,7 +1720,7 @@ internal sealed class OffsetWire
             int nbResEdges = -1;
             IndexedSet<Shape> edgeMap = new(ShapeHasher.Instance);
 
-            Exploration.MapShapes(iteF.Value(), ShapeType.Edge, edgeMap);
+            Exploration.MapShapes(iteF.Value(), ShapeKind.Edge, edgeMap);
             int nbEdges = edgeMap.Count;
 
             if (nbEdges == 1 && !_isOpenResult)
@@ -1834,7 +1834,7 @@ internal sealed class OffsetWire
                 Point2D p = bis.Value((u2 + u1) * 0.5);
                 if (!trim.IsInside(p) || forceAdd)
                 {
-                    if (!v1.IsNull)
+                    if (!v1.IsDefault)
                     {
                         detromp.GetValue(shape1).Append(v1);
                         detromp.GetValue(shape2).Append(v1);
@@ -1856,7 +1856,7 @@ internal sealed class OffsetWire
                     Point2D p = bis.Value((u2 + u1) * 0.5);
                     if (!trim.IsInside(p) || forceAdd)
                     {
-                        if (!v1.IsNull)
+                        if (!v1.IsDefault)
                         {
                             detromp.GetValue(shape1).Append(v1);
                             detromp.GetValue(shape2).Append(v1);
@@ -1865,7 +1865,7 @@ internal sealed class OffsetWire
                 }
                 else
                 {
-                    if (!v1.IsNull)
+                    if (!v1.IsDefault)
                     {
                         detromp.GetValue(shape1).Append(v1);
                         detromp.GetValue(shape2).Append(v1);
@@ -2038,7 +2038,7 @@ internal sealed class OffsetWire
         double maxTol = 0.0;
         BrepBuilder bb = new();
 
-        Explorer explo = new(_spine, ShapeType.Vertex);
+        Explorer explo = new(_spine, ShapeKind.Vertex);
         for (; explo.More(); explo.Next())
         {
             Vertex vertex = ShapeCasts.Vertex(explo.Current());
@@ -2050,7 +2050,7 @@ internal sealed class OffsetWire
         }
         maxTol *= 100.0;
 
-        explo.Init(_shape, ShapeType.Wire);
+        explo.Init(_shape, ShapeKind.Wire);
         for (; explo.More(); explo.Next())
         {
             Shape wire = explo.Current();
@@ -2095,7 +2095,7 @@ internal sealed class OffsetWire
         {
             Wire Base = ShapeCasts.Wire(unclosedWires[1]);
             Exploration.Vertices(Base, out Vertex vf, out Vertex vl);
-            if (vf.IsNull || vl.IsNull)
+            if (vf.IsDefault || vl.IsDefault)
             {
                 throw new FailureException("BRepFill_OffsetWire::FixHoles(): Wrong wire.");
             }
@@ -2110,7 +2110,7 @@ internal sealed class OffsetWire
                 Wire wire = ShapeCasts.Wire(unclosedWires[i]);
                 Exploration.Vertices(wire, out Vertex v1, out Vertex v2);
 
-                if (v1.IsNull || v2.IsNull)
+                if (v1.IsDefault || v2.IsDefault)
                 {
                     throw new FailureException("BRepFill_OffsetWire::FixHoles(): Wrong wire.");
                 }
@@ -2179,7 +2179,7 @@ internal sealed class OffsetWire
                 theWire = ShapeCasts.Wire(unclosedWires[indexF]);
                 Exploration.Vertices(theWire, out Vertex v1, out Vertex v2);
                 IndexedMap<Shape, NCollection_List<Shape>> vEmap = new(ShapeHasher.Instance);
-                Exploration.MapShapesAndAncestors(theWire, ShapeType.Vertex, ShapeType.Edge, vEmap);
+                Exploration.MapShapesAndAncestors(theWire, ShapeKind.Vertex, ShapeKind.Edge, vEmap);
                 theEdge = isFirstF ? ShapeCasts.Edge(vEmap.GetValue(v1).First())
                                    : ShapeCasts.Edge(vEmap.GetValue(v2).First());
                 Iterator it = new(theWire);
@@ -2227,7 +2227,7 @@ internal sealed class OffsetWire
                 theWire = ShapeCasts.Wire(unclosedWires[indexL]);
                 Exploration.Vertices(theWire, out Vertex v1, out Vertex v2);
                 IndexedMap<Shape, NCollection_List<Shape>> vEmap = new(ShapeHasher.Instance);
-                Exploration.MapShapesAndAncestors(theWire, ShapeType.Vertex, ShapeType.Edge, vEmap);
+                Exploration.MapShapesAndAncestors(theWire, ShapeKind.Vertex, ShapeKind.Edge, vEmap);
                 theEdge = isFirstL ? ShapeCasts.Edge(vEmap.GetValue(v1).First())
                                    : ShapeCasts.Edge(vEmap.GetValue(v2).First());
                 Iterator it = new(theWire);
@@ -2276,7 +2276,7 @@ internal sealed class OffsetWire
                 Exploration.Vertices(Base, out vf, out vl);
                 commonTol = Max(Tool.Tolerance(vf), Tool.Tolerance(vl));
                 IndexedMap<Shape, NCollection_List<Shape>> vEmap = new(ShapeHasher.Instance);
-                Exploration.MapShapesAndAncestors(Base, ShapeType.Vertex, ShapeType.Edge, vEmap);
+                Exploration.MapShapesAndAncestors(Base, ShapeKind.Vertex, ShapeKind.Edge, vEmap);
                 Edge efirst, elast;
                 efirst = ShapeCasts.Edge(vEmap.GetValue(vf).First());
                 elast = ShapeCasts.Edge(vEmap.GetValue(vl).First());
@@ -2942,7 +2942,7 @@ internal sealed class OffsetWire
     private static bool IsInnerEdge(in Shape proE, in Face allSpine, out double trPar1, out double trPar2)
     {
         trPar1 = trPar2 = 0.0;
-        if (proE.Type != ShapeType.Edge)
+        if (proE.Type != ShapeKind.Edge)
         {
             return false;
         }
@@ -2950,7 +2950,7 @@ internal sealed class OffsetWire
         Edge edge = ShapeCasts.Edge(proE);
 
         IndexedMap<Shape, NCollection_List<Shape>> vEmap = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(allSpine, ShapeType.Vertex, ShapeType.Edge, vEmap);
+        Exploration.MapShapesAndAncestors(allSpine, ShapeKind.Vertex, ShapeKind.Edge, vEmap);
         for (int i = 0; i < vEmap.Count; i++)
         {
             NCollection_List<Shape> le = vEmap.ValueAt(i);
@@ -3031,7 +3031,7 @@ internal sealed class OffsetWire
             for (int ie = 1; ie <= locus.NumberOfElts(ic); ie++)
             {
                 Shape se = link.GeneratingShape(locus.BasicElt(ic, ie));
-                if (se.Type == ShapeType.Edge)
+                if (se.Type == ShapeKind.Edge)
                 {
                     if (map.Contains(se))
                     {
@@ -3186,14 +3186,14 @@ internal sealed class OffsetWire
             vdelta = vfin;
         }
 
-        double norme = new Vector3D(pdeb, pdelta).SquareMagnitude;
+        double norme = new Vector3D(pdeb, pdelta).MagnitudeSquared;
         double theFleche = 0;
         bool flecheok = false;
         if (norme > eps)
         {
             // Evaluation of the arrow by interpolation. See IntWalk_IWalking::TestDeflection
-            double n1 = vdeb.SquareMagnitude;
-            double n2 = vdelta.SquareMagnitude;
+            double n1 = vdeb.MagnitudeSquared;
+            double n2 = vdelta.MagnitudeSquared;
             if (n1 > eps && n2 > eps)
             {
                 double normediff = (vdeb.Normalized().XYZ() - vdelta.Normalized().XYZ()).SquareModulus();
@@ -3208,7 +3208,7 @@ internal sealed class OffsetWire
         {
             Point3D pmid = new((pdeb.XYZ() + pdelta.XYZ()) / 2.0);
             Point3D pverif = c.Value(udeb + udelta / 2.0);
-            theFleche = pmid.SquareDistanceTo(pverif);
+            theFleche = pmid.DistanceSquaredTo(pverif);
         }
 
         if (theFleche < deflection2)

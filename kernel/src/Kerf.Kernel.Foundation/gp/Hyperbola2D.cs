@@ -31,11 +31,11 @@ public readonly partial struct Hyperbola2D : IEquatable<Hyperbola2D>
         _minorRadius = RealLast();
     }
 
-    /// <summary>A hyperbola whose major axis is <paramref name="majorAxis"/>, direct when <paramref name="sense"/> is true.</summary>
+    /// <summary>A hyperbola whose major axis is <paramref name="majorAxis"/>, direct when <paramref name="counterclockwise"/> is true.</summary>
     /// <exception cref="ArgumentException">A radius is negative.</exception>
-    public Hyperbola2D(in Axis2D majorAxis, double majorRadius, double minorRadius, bool sense = true)
+    public Hyperbola2D(in Axis2D majorAxis, double majorRadius, double minorRadius, bool counterclockwise = true)
     {
-        _pos = new Frame2D(majorAxis, sense);
+        _pos = new Frame2D(majorAxis, counterclockwise);
         _majorRadius = majorRadius;
         _minorRadius = minorRadius;
         Refusal.ArgumentIf(!(minorRadius >= 0.0) || !(majorRadius >= 0.0), FailureKind.ConstructionError, "gp_Hypr2d() - invalid construction parameters");
@@ -53,10 +53,10 @@ public readonly partial struct Hyperbola2D : IEquatable<Hyperbola2D>
     // Copies
 
     /// <summary>A copy moved so that its centre is <paramref name="point"/>; its directions stay.</summary>
-    public readonly Hyperbola2D WithLocation(in Point2D point)
+    public readonly Hyperbola2D WithOrigin(in Point2D point)
     {
         Frame2D pos = _pos;
-        pos = pos.WithLocation(point);
+        pos = pos.WithOrigin(point);
         return new Hyperbola2D(pos, _majorRadius, _minorRadius);
     }
 
@@ -81,10 +81,10 @@ public readonly partial struct Hyperbola2D : IEquatable<Hyperbola2D>
     }
 
     /// <summary>A copy positioned by <paramref name="frame"/>, which replaces the whole frame.</summary>
-    public readonly Hyperbola2D WithAxis(in Frame2D frame)
+    public readonly Hyperbola2D WithFrame(in Frame2D frame)
     {
         Frame2D pos = _pos;
-        pos = pos.WithAxis(frame);
+        pos = pos.WithFrame(frame);
         return new Hyperbola2D(pos, _majorRadius, _minorRadius);
     }
 
@@ -118,7 +118,7 @@ public readonly partial struct Hyperbola2D : IEquatable<Hyperbola2D>
             Xy coord2 = _pos.YDirection.XY().Multiplied(_minorRadius / _majorRadius);
             coord1.Add(coord2);
             vdir = vdir.WithXY(coord1);
-            return new Axis2D(_pos.Location, vdir);
+            return new Axis2D(_pos.Origin, vdir);
         }
     }
 
@@ -134,7 +134,7 @@ public readonly partial struct Hyperbola2D : IEquatable<Hyperbola2D>
             Xy coord2 = _pos.YDirection.XY().Multiplied(-_minorRadius / _majorRadius);
             coord1.Add(coord2);
             vdir = vdir.WithXY(coord1);
-            return new Axis2D(_pos.Location, new Direction2D(vdir));
+            return new Axis2D(_pos.Origin, new Direction2D(vdir));
         }
     }
 
@@ -152,7 +152,7 @@ public readonly partial struct Hyperbola2D : IEquatable<Hyperbola2D>
         }
         else
         {
-            Transform2D t = new Transform2D().WithTransformation(_pos.XAxis);
+            Transform2D t = new Transform2D().WithChangeOfCoordinates(_pos.XAxis);
             double t11 = t.Value(1, 1);
             double t12 = t.Value(1, 2);
             double t13 = t.Value(1, 3);
@@ -184,16 +184,16 @@ public readonly partial struct Hyperbola2D : IEquatable<Hyperbola2D>
     public readonly Hyperbola2D ConjugateBranch1()
     {
         Direction2D v = _pos.YDirection;
-        bool isSign = (_pos.XDirection.Crossed(_pos.YDirection)) >= 0.0;
-        return new Hyperbola2D(new Axis2D(_pos.Location, v), _minorRadius, _majorRadius, isSign);
+        bool isSign = (_pos.XDirection.Cross(_pos.YDirection)) >= 0.0;
+        return new Hyperbola2D(new Axis2D(_pos.Origin, v), _minorRadius, _majorRadius, isSign);
     }
 
     /// <summary>The conjugate branch on the negative side of the Y axis.</summary>
     public readonly Hyperbola2D ConjugateBranch2()
     {
         Direction2D v = _pos.YDirection.Reversed();
-        bool isSign = (_pos.XDirection.Crossed(_pos.YDirection)) >= 0.0;
-        return new Hyperbola2D(new Axis2D(_pos.Location, v), _minorRadius, _majorRadius, isSign);
+        bool isSign = (_pos.XDirection.Cross(_pos.YDirection)) >= 0.0;
+        return new Hyperbola2D(new Axis2D(_pos.Origin, v), _minorRadius, _majorRadius, isSign);
     }
 
     /// <summary>The directrix on the positive side of the major axis, at distance MajorRadius / e from the centre.</summary>
@@ -205,7 +205,7 @@ public readonly partial struct Hyperbola2D : IEquatable<Hyperbola2D>
             double e = Eccentricity;
             Xy orig = _pos.XDirection.XY();
             orig.Multiply(_majorRadius / e);
-            orig.Add(_pos.Location.XY());
+            orig.Add(_pos.Origin.XY());
             return new Axis2D(new Point2D(orig), _pos.YDirection);
         }
     }
@@ -219,7 +219,7 @@ public readonly partial struct Hyperbola2D : IEquatable<Hyperbola2D>
             double e = Eccentricity;
             Xy orig = _pos.XDirection.XY();
             orig.Multiply(-_majorRadius / e);
-            orig.Add(_pos.Location.XY());
+            orig.Add(_pos.Origin.XY());
             return new Axis2D(new Point2D(orig), _pos.YDirection);
         }
     }
@@ -235,7 +235,7 @@ public readonly partial struct Hyperbola2D : IEquatable<Hyperbola2D>
     }
 
     /// <summary>The distance between the foci.</summary>
-    public readonly double Focal => 2.0 * Math.Sqrt(_majorRadius * _majorRadius + _minorRadius * _minorRadius);
+    public readonly double FocalDistance => 2.0 * Math.Sqrt(_majorRadius * _majorRadius + _minorRadius * _minorRadius);
 
     /// <summary>The focus on the positive side of the X axis.</summary>
     public readonly Point2D Focus1
@@ -243,8 +243,8 @@ public readonly partial struct Hyperbola2D : IEquatable<Hyperbola2D>
         get
         {
             double c = Math.Sqrt(_majorRadius * _majorRadius + _minorRadius * _minorRadius);
-            return new Point2D(_pos.Location.X + c * _pos.XDirection.X,
-                                _pos.Location.Y + c * _pos.XDirection.Y);
+            return new Point2D(_pos.Origin.X + c * _pos.XDirection.X,
+                                _pos.Origin.Y + c * _pos.XDirection.Y);
         }
     }
 
@@ -254,13 +254,13 @@ public readonly partial struct Hyperbola2D : IEquatable<Hyperbola2D>
         get
         {
             double c = Math.Sqrt(_majorRadius * _majorRadius + _minorRadius * _minorRadius);
-            return new Point2D(_pos.Location.X - c * _pos.XDirection.X,
-                                _pos.Location.Y - c * _pos.XDirection.Y);
+            return new Point2D(_pos.Origin.X - c * _pos.XDirection.X,
+                                _pos.Origin.Y - c * _pos.XDirection.Y);
         }
     }
 
     /// <summary>The centre.</summary>
-    public readonly Point2D Location => _pos.Location;
+    public readonly Point2D Origin => _pos.Origin;
 
     /// <summary>The distance from the centre to the apex of the branch, along the X axis.</summary>
     public readonly double MajorRadius => _majorRadius;
@@ -271,13 +271,13 @@ public readonly partial struct Hyperbola2D : IEquatable<Hyperbola2D>
     /// <summary>The branch on the negative side of the X axis.</summary>
     public readonly Hyperbola2D OtherBranch()
     {
-        bool isSign = (_pos.XDirection.Crossed(_pos.YDirection)) >= 0.0;
-        return new Hyperbola2D(new Axis2D(_pos.Location, _pos.XDirection.Reversed()), _majorRadius, _minorRadius, isSign);
+        bool isSign = (_pos.XDirection.Cross(_pos.YDirection)) >= 0.0;
+        return new Hyperbola2D(new Axis2D(_pos.Origin, _pos.XDirection.Reversed()), _majorRadius, _minorRadius, isSign);
     }
 
     /// <summary>The parameter (semi-latus rectum) of the hyperbola: MinorRadius^2 / MajorRadius.</summary>
     /// <exception cref="InvalidOperationException">The major radius is at most the resolution.</exception>
-    public readonly double Parameter
+    public readonly double SemiLatusRectum
     {
         get
         {
@@ -296,7 +296,7 @@ public readonly partial struct Hyperbola2D : IEquatable<Hyperbola2D>
     public readonly Axis2D YAxis => _pos.YAxis;
 
     /// <summary>True when the hyperbola's system is direct (counterclockwise).</summary>
-    public readonly bool IsDirect => (_pos.XDirection.Crossed(_pos.YDirection)) >= 0.0;
+    public readonly bool IsCounterclockwise => (_pos.XDirection.Cross(_pos.YDirection)) >= 0.0;
 
     /// <summary>The same curve, running the other way: the Y direction reverses, which flips the frame's handedness.</summary>
     public readonly Hyperbola2D Reversed()
@@ -304,7 +304,7 @@ public readonly partial struct Hyperbola2D : IEquatable<Hyperbola2D>
         Frame2D pos = _pos;
         Direction2D temp = _pos.YDirection;
         temp = temp.Reversed();
-        pos = pos.WithAxis(new Frame2D(_pos.Location, _pos.XDirection, temp));
+        pos = pos.WithFrame(new Frame2D(_pos.Origin, _pos.XDirection, temp));
         return new Hyperbola2D(pos, _majorRadius, _minorRadius);
     }
 

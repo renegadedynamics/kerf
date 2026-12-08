@@ -43,7 +43,7 @@ public class MeshDeflectionWarningTests
     }
 
     internal static MeshOptions Relative(double coefficient, double angle) =>
-        new() { LinearDeflection = coefficient, AngularDeflection = angle, Relative = true };
+        new() { LinearDeflection = coefficient, AngularDeflection = angle, IsRelative = true };
 
     [Fact]
     public void A_fillet_torus_of_Bottom_over_its_deflection_gives_the_warning_with_its_figures()
@@ -60,7 +60,7 @@ public class MeshDeflectionWarningTests
 
         Assert.True(meshed.IsSuccess);
         Diagnostic warning = Assert.Single(meshed.Diagnostics);
-        Assert.Equal(Mesher.DeflectionExceeded, warning.Code);
+        Assert.Equal(MeshDiagnostics.DeflectionExceeded, warning.Code);
         Assert.Equal(Severity.Warning, warning.Severity);
         Assert.StartsWith("14 faces (faces 31, 33, 34, 49, 71, 123, 150, 152, 187, 197 and 4 more) are, or may be, further from their surfaces than the "
                           + "deflection: the furthest, face 275: a point of it is 0.1021 from it, 1.458 times the deflection of 0.07 (relative mode's for that face)",
@@ -91,11 +91,11 @@ public class MeshDeflectionWarningTests
     // and its centroid
     private static double Furthest(Cylinder3D cylinder, FaceMesh face)
     {
-        Point3D o = cylinder.Location;
+        Point3D o = cylinder.Origin;
         Direction3D z = cylinder.Axis.Direction;
         double worst = 0;
-        Point3D[] nodes = face.GetNodes();
-        foreach (Kerf.Meshing.Triangle t in face.GetTriangles())
+        Point3D[] nodes = face.ToNodeArray();
+        foreach (Kerf.Meshing.MeshTriangle t in face.ToTriangleArray())
         {
             Point3D a = nodes[t.A], b = nodes[t.B], c = nodes[t.C];
             foreach ((double i, double j, double k) in Quarters)
@@ -180,13 +180,13 @@ public class MeshDeflectionWarningTests
         Result<ShapeMesh> parallel = Mesher.Mesh(FilletedCylinder(), Relative(0.005, 0.5));
         Result<ShapeMesh> serial = Mesher.Mesh(FilletedCylinder(), Relative(0.005, 0.5) with { Parallel = false });
         Diagnostic warning = Assert.Single(parallel.Diagnostics);
-        Assert.Equal(Mesher.DeflectionExceeded, warning.Code);
+        Assert.Equal(MeshDiagnostics.DeflectionExceeded, warning.Code);
         // The torus's guard reads 1.005 times at its medians' midpoints; the bound on every face's mesh once made (decisions
         // 2860, 2868) finds a point 1.032 times out, and bounds the mesh at 1.039
         Assert.StartsWith("Face 2 is further from its surface than the deflection: a point of it is 0.05586 from it, 1.032 times the deflection of 0.05412", warning.Message);
         Assert.Equal(warning.Message, Assert.Single(serial.Diagnostics).Message);
         Assert.Equal(parallel.Value.Triangles.ToArray(), serial.Value.Triangles.ToArray());
-        Assert.Equal(parallel.Value.Positions.ToArray(), serial.Value.Positions.ToArray());
+        Assert.Equal(parallel.Value.NodePositions.ToArray(), serial.Value.NodePositions.ToArray());
     }
 
     // A figure the warning states as fact is true (decision 2869): a point's distance is said exactly from a closed form,
@@ -238,14 +238,14 @@ public class MeshDeflectionWarningTests
         Result<RgbaImage> picture = FilletedCylinder().Render(Camera.Isometric, new RenderOptions { Width = 40, Height = 30 },
                                                               meshOptions: Relative(0.005, 0.5));
         Assert.True(picture.IsSuccess);
-        Assert.Equal(Mesher.DeflectionExceeded, Assert.Single(picture.Diagnostics).Code);
+        Assert.Equal(MeshDiagnostics.DeflectionExceeded, Assert.Single(picture.Diagnostics).Code);
     }
 
     // The furthest distance from the torus over each triangle's 12 points on a grid of quarters (its corners left out)
     // and its centroid
     private static double Furthest(Torus3D torus, FaceMesh face)
     {
-        Point3D o = torus.Location;
+        Point3D o = torus.Origin;
         Direction3D z = torus.Axis.Direction;
         double Distance(double x, double y, double w)
         {
@@ -256,10 +256,10 @@ public class MeshDeflectionWarningTests
             return Math.Abs(Math.Sqrt(rho * rho + h * h) - torus.MinorRadius);
         }
 
-        Point3D[] nodes = face.GetNodes();
+        Point3D[] nodes = face.ToNodeArray();
         double worst = 0;
         const int n = 4;
-        foreach (Kerf.Meshing.Triangle t in face.GetTriangles())
+        foreach (Kerf.Meshing.MeshTriangle t in face.ToTriangleArray())
         {
             Point3D a = nodes[t.A], b = nodes[t.B], c = nodes[t.C];
             for (int i = 0; i <= n; i++)

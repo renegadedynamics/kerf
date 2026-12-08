@@ -82,7 +82,7 @@ internal abstract class PointCloudShape
         }
 
         int nbPoints = 0;
-        for (var expF = new Explorer(_shape, ShapeType.Face); expF.More(); expF.Next())
+        for (var expF = new Explorer(_shape, ShapeKind.Face); expF.More(); expF.Next())
         {
             double area = FaceArea(expF.Current());
 
@@ -100,7 +100,7 @@ internal abstract class PointCloudShape
     {
         // at first step find the face with smallest area
         int nbPoints = 0;
-        for (var expF = new Explorer(_shape, ShapeType.Face); expF.More(); expF.Next())
+        for (var expF = new Explorer(_shape, ShapeKind.Face); expF.More(); expF.Next())
         {
             Triangulation? triangulation = Tool.Triangulation(ShapeCasts.Face(expF.Current()), out _);
             if (triangulation is null)
@@ -125,7 +125,7 @@ internal abstract class PointCloudShape
         }
 
         int nbAdded = 0;
-        for (var expF = new Explorer(_shape, ShapeType.Face); expF.More(); expF.Next())
+        for (var expF = new Explorer(_shape, ShapeKind.Face); expF.More(); expF.Next())
         {
             if (AddDensityPoints(expF.Current()))
             {
@@ -141,7 +141,7 @@ internal abstract class PointCloudShape
         Clear();
 
         int nbAdded = 0;
-        for (var expF = new Explorer(_shape, ShapeType.Face); expF.More(); expF.Next())
+        for (var expF = new Explorer(_shape, ShapeKind.Face); expF.More(); expF.Next())
         {
             if (AddTriangulationPoints(expF.Current()))
             {
@@ -171,7 +171,7 @@ internal abstract class PointCloudShape
     {
         // at first step find the face with smallest area
         double areaMin = global::Kerf.Engine.Foundation.Precision.Infinite();
-        for (var expF = new Explorer(_shape, ShapeType.Face); expF.More(); expF.Next())
+        for (var expF = new Explorer(_shape, ShapeKind.Face); expF.More(); expF.Next())
         {
             double area = FaceArea(expF.Current());
             if (area < _tol * _tol)
@@ -202,7 +202,7 @@ internal abstract class PointCloudShape
         var classifier = new FClass2d(aFace, global::Kerf.Engine.Foundation.Precision.Confusion());
 
         Placement loc = face.Placement;
-        Transform3D trsf = loc.Transformation;
+        Transform3D trsf = loc.Transform;
         Surface? surf = Tool.Surface(aFace, out _);
         if (surf is null)
         {
@@ -260,7 +260,7 @@ internal abstract class PointCloudShape
             return false;
         }
 
-        Transform3D trsf = loc.Transformation;
+        Transform3D trsf = loc.Transform;
 
         // Kerf: frozen. OCCT computes missing normals into the face's triangulation; the port on a copy.
         triangulation = ToolTriangulatedShape.NormalsComputed(aFace, triangulation)!;

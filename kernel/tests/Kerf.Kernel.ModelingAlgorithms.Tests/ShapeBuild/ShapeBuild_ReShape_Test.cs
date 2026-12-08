@@ -10,14 +10,14 @@ using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>OCCT's GTests of ShapeBuild_ReShape (and the ShapeFix_Shape stability test of the same file).</summary>
 public class ShapeBuild_ReShapeTest
 {
-    private static int CountSubShapes(in Shape theShape, ShapeType theType)
+    private static int CountSubShapes(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -43,7 +43,7 @@ public class ShapeBuild_ReShapeTest
         aReShape.Replace(aV2, aV2Repl);
 
         Shape aResult = aReShape.Apply(aParent);
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
 
         bool aFoundReplacement = false;
         for (var anIt = new Iterator(aResult); anIt.More(); anIt.Next())
@@ -78,7 +78,7 @@ public class ShapeBuild_ReShapeTest
         aReShape.Replace(anE, aContainer);
 
         Shape aResult = aReShape.Apply(anE);
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
     }
 
     // Regression test for the originally reported symptom: running shape healing
@@ -94,9 +94,9 @@ public class ShapeBuild_ReShapeTest
         Shape aBox = aMakeBox.Shape();
         Assert.True(aMakeBox.IsDone);
 
-        int aNbEdgesInitial = CountSubShapes(aBox, ShapeType.Edge);
-        int aNbVerticesInitial = CountSubShapes(aBox, ShapeType.Vertex);
-        int aNbFacesInitial = CountSubShapes(aBox, ShapeType.Face);
+        int aNbEdgesInitial = CountSubShapes(aBox, ShapeKind.Edge);
+        int aNbVerticesInitial = CountSubShapes(aBox, ShapeKind.Vertex);
+        int aNbFacesInitial = CountSubShapes(aBox, ShapeKind.Face);
         Assert.Equal(12, aNbEdgesInitial);
 
         Shape aCurrent = aBox;
@@ -105,13 +105,13 @@ public class ShapeBuild_ReShapeTest
             var aFixer = new ShapeFixer(aCurrent);
             aFixer.Perform();
             aCurrent = aFixer.Shape();
-            Assert.False(aCurrent.IsNull, $"iteration {anIter}");
+            Assert.False(aCurrent.IsDefault, $"iteration {anIter}");
 
             // Counts must remain identical across every iteration - no multiplication,
             // no loss of shapes on a valid input.
-            Assert.Equal(aNbFacesInitial, CountSubShapes(aCurrent, ShapeType.Face));
-            Assert.Equal(aNbEdgesInitial, CountSubShapes(aCurrent, ShapeType.Edge));
-            Assert.Equal(aNbVerticesInitial, CountSubShapes(aCurrent, ShapeType.Vertex));
+            Assert.Equal(aNbFacesInitial, CountSubShapes(aCurrent, ShapeKind.Face));
+            Assert.Equal(aNbEdgesInitial, CountSubShapes(aCurrent, ShapeKind.Edge));
+            Assert.Equal(aNbVerticesInitial, CountSubShapes(aCurrent, ShapeKind.Vertex));
         }
     }
 
@@ -142,11 +142,11 @@ public class ShapeBuild_ReShapeTest
         aReShape.Replace(aShared, aSharedNew);
 
         Shape aResult = aReShape.Apply(aGrand);
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
 
         int aNbReplVerts = 0;
         int aNbOriginals = 0;
-        for (var anExp = new Explorer(aResult, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aResult, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             if (ReferenceEquals(anExp.Current().TShape(), aSharedNew.TShape()))
             {

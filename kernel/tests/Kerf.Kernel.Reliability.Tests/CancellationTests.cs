@@ -109,7 +109,7 @@ public class CancellationTests
             using var source = new CancellationTokenSource(delay);
             try
             {
-                Result<Built<Shape>> done;
+                Result<ShapeWithHistory<Shape>> done;
                 if (byScope)
                 {
                     using (Cancellation.Use(source.Token))
@@ -178,7 +178,7 @@ public class CancellationTests
         ShapeMesh mesh = sphere.Mesh(new MeshOptions { LinearDeflection = 0.01 }).Value;
         int triangles = mesh.Faces.Sum(f => f.Triangles.Length);
         Result<ShapeMesh> refused = sphere.Mesh(new MeshOptions { LinearDeflection = 0.01, MaxTriangles = triangles / 4 });
-        Assert.Equal(Mesher.TooLarge, refused.Error!.Code);
+        Assert.Equal(MeshDiagnostics.TooLarge, refused.Error!.Code);
         ShapeMesh allowed = sphere.Mesh(new MeshOptions { LinearDeflection = 0.01, MaxTriangles = triangles * 4L }).Value;
         Assert.Equal(triangles, allowed.Faces.Sum(f => f.Triangles.Length));
     }

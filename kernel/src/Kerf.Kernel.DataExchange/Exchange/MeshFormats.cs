@@ -14,7 +14,7 @@ using Kerf.Meshing;
 using Kerf.Topology;
 using EngineReadOptions = Kerf.Engine.Exchange.Gltf.ReadOptions;
 using EngineTreeReader = Kerf.Engine.Exchange.Gltf.TreeReader;
-using Triangle = Kerf.Meshing.Triangle;
+using Triangle = Kerf.Meshing.MeshTriangle;
 
 namespace Kerf.Exchange;
 
@@ -24,41 +24,6 @@ namespace Kerf.Exchange;
 /// </summary>
 public static class Stl
 {
-    /// <summary>
-    /// STL data with a corner that isn't a finite number: <c>exchange.not-finite</c> (decision 2708), its
-    /// <c>triangle</c> value the first such triangle, from 1, as its message counts.
-    /// </summary>
-    public static DiagnosticCode NotFinite { get; } = new("exchange.not-finite");
-
-    /// <summary>
-    /// STL data with a corner further from the origin than <see cref="MaxCoordinate"/>: <c>exchange.out-of-range</c>
-    /// (decision 2708), its <c>triangle</c> value the first such triangle, from 1, and its <c>limit</c> the largest
-    /// coordinate read.
-    /// </summary>
-    public static DiagnosticCode OutOfRange { get; } = new("exchange.out-of-range");
-
-    /// <summary>
-    /// The warning of STL data some of whose triangles have two corners at one point, which are left out:
-    /// <c>exchange.triangles-dropped</c> (decision 2814), its <c>triangle</c> value the first such triangle, from 1 in the
-    /// data's order, and its <c>count</c> how many; the message names the first ten. Such a triangle has no area, so the
-    /// surface is the same without it, and no mesh can hold it (3MF forbids it). Three corners in a line are kept.
-    /// </summary>
-    public static DiagnosticCode TrianglesDropped { get; } = new("exchange.triangles-dropped");
-
-    /// <summary>
-    /// The warning of STL text that ends where a facet or <c>endsolid</c> is due: <c>exchange.unterminated</c> (decision
-    /// 2813), its <c>line</c> value the last line, from 1. Its facets are read, but the file may have been cut short at a
-    /// facet's end, its last triangles missing.
-    /// </summary>
-    public static DiagnosticCode Unterminated { get; } = new("exchange.unterminated");
-
-    /// <summary>
-    /// The warning of binary STL data with bytes after the triangles its header counts that aren't another binary file:
-    /// <c>exchange.trailing-data</c> (decision 2813), its <c>bytes</c> value how many, which aren't read. A count one short
-    /// leaves a triangle's worth, 50 bytes, its last triangle not read.
-    /// </summary>
-    public static DiagnosticCode TrailingData { get; } = new("exchange.trailing-data");
-
     /// <summary>The largest coordinate an STL may hold, in its own unit: 1e9, a thousand kilometres in millimetres (decision 2708).</summary>
     public const double MaxCoordinate = Kerf.Engine.Exchange.Stl.Reader.MaxCoordinate;
 
@@ -76,11 +41,11 @@ public static class Stl
     /// or a line cut short fails, where OCCT kept the triangles before it and reported success. Blank lines between facets
     /// are passed over.
     /// </remarks>
-    /// <returns>The mesh, with <see cref="TrianglesDropped"/> for triangles with two corners at one point and
-    /// <see cref="Unterminated"/> for text without its <c>endsolid</c>; or a failure: <c>exchange.malformed</c> for data
+    /// <returns>The mesh, with <see cref="ExchangeDiagnostics.TrianglesDropped"/> for triangles with two corners at one point and
+    /// <see cref="ExchangeDiagnostics.Unterminated"/> for text without its <c>endsolid</c>; or a failure: <c>exchange.malformed</c> for data
     /// holding no triangles or past the limits, for a line of text that can't be read (its <c>line</c> value, from 1) and
     /// for binary data that ends before the triangles its header counts (its <c>triangle</c> value, the first missing);
-    /// <see cref="NotFinite"/> for a corner that isn't a finite number, and <see cref="OutOfRange"/> for one past
+    /// <see cref="ExchangeDiagnostics.NotFinite"/> for a corner that isn't a finite number, and <see cref="ExchangeDiagnostics.OutOfRange"/> for one past
     /// <see cref="MaxCoordinate"/>, each with its <c>triangle</c> value, the first such triangle (from 1).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
@@ -111,13 +76,13 @@ public static class Stl
         cancellationToken.ThrowIfCancellationRequested();
         if (reader.NotFinite() is >= 0 and long notFinite)
         {
-            return Result<TriangleMesh>.Failure(Diagnostic.Error(NotFinite, FormattableString.Invariant(
+            return Result<TriangleMesh>.Failure(Diagnostic.Error(ExchangeDiagnostics.NotFinite, FormattableString.Invariant(
                 $"The STL data's triangle {notFinite} has a corner that isn't a finite number, so it can't be read.")).WithValue("triangle", notFinite));
         }
 
         if (reader.OutOfRange() is >= 0 and long outOfRange)
         {
-            return Result<TriangleMesh>.Failure(Diagnostic.Error(OutOfRange, FormattableString.Invariant(
+            return Result<TriangleMesh>.Failure(Diagnostic.Error(ExchangeDiagnostics.OutOfRange, FormattableString.Invariant(
                 $"The STL data's triangle {outOfRange} has a corner further than {MaxCoordinate:G} from the origin, which no model is: the data is damaged, or isn't the STL it looks like."))
                 .WithValue("triangle", outOfRange).WithValue(DiagnosticValue.Limit, MaxCoordinate));
         }
@@ -126,15 +91,15 @@ public static class Stl
         {
             // Kerf (decision 2813): none of the data is given, as the triangles before the fault are not the file's
             Diagnostic error = reader.FaultLine() is > 0 and long line
-                ? Diagnostic.Error(ExchangeTree.Malformed, FormattableString.Invariant($"The STL text can't be read at line {line}: {fault}.")).WithValue("line", line)
-                : Diagnostic.Error(ExchangeTree.Malformed, FormattableString.Invariant($"The STL data can't be read: {fault}.")).WithValue("triangle", reader.FaultTriangle());
+                ? Diagnostic.Error(ExchangeDiagnostics.Malformed, FormattableString.Invariant($"The STL text can't be read at line {line}: {fault}.")).WithValue("line", line)
+                : Diagnostic.Error(ExchangeDiagnostics.Malformed, FormattableString.Invariant($"The STL data can't be read: {fault}.")).WithValue("triangle", reader.FaultTriangle());
             return Result<TriangleMesh>.Failure(error);
         }
 
         if (reader.FirstCount() == 0 && reader.TrailingBytes() >= 50)
         {
             // A header counting none over data that holds triangles: the count is wrong, and the data can't be trusted
-            return Result<TriangleMesh>.Failure(Diagnostic.Error(ExchangeTree.Malformed, FormattableString.Invariant(
+            return Result<TriangleMesh>.Failure(Diagnostic.Error(ExchangeDiagnostics.Malformed, FormattableString.Invariant(
                 $"The binary STL's header counts no triangles, but {reader.TrailingBytes()} bytes follow it ({reader.TrailingBytes() / 50} triangles' worth): its count is wrong, so it can't be read."))
                 .WithValue("bytes", reader.TrailingBytes()));
         }
@@ -142,12 +107,12 @@ public static class Stl
         if (mesh is null || mesh.TriangleCount == 0)
         {
             return Result<TriangleMesh>.Failure(reader.DroppedCount() > 0
-                ? Diagnostic.Error(ExchangeTree.Malformed, reader.DroppedCount() == 1
+                ? Diagnostic.Error(ExchangeDiagnostics.Malformed, reader.DroppedCount() == 1
                         ? "The STL data's one triangle has two corners at one point, so it has no area and there is no triangle to read."
                         : FormattableString.Invariant($"Every one of the STL data's {reader.DroppedCount()} triangles has two corners at one point, so none has an area and there is no triangle to read.")).WithValue("count", reader.DroppedCount())
                 : reader.LimitExceeded()
-                    ? Diagnostic.Error(ExchangeTree.LimitExceeded, "The STL data is larger than the limits (bytes or triangles).")
-                    : Diagnostic.Error(ExchangeTree.Malformed, "The STL data holds no triangles."));
+                    ? Diagnostic.Error(ExchangeDiagnostics.LimitExceeded, "The STL data is larger than the limits (bytes or triangles).")
+                    : Diagnostic.Error(ExchangeDiagnostics.Malformed, "The STL data holds no triangles."));
         }
 
         var warnings = new List<Diagnostic>();
@@ -159,18 +124,18 @@ public static class Stl
         if (reader.TrailingBytes() is > 0 and long trailing)
         {
             string worth = trailing % 50 == 0 ? FormattableString.Invariant($" ({trailing / 50} {(trailing == 50 ? "triangle's" : "triangles'")} worth: its header's count may be short)") : "";
-            warnings.Add(Diagnostic.Warning(TrailingData, FormattableString.Invariant(
+            warnings.Add(Diagnostic.Warning(ExchangeDiagnostics.TrailingData, FormattableString.Invariant(
                 $"The binary STL data has {trailing} bytes after the {reader.FirstCount()} triangles its header counts{worth}; they aren't read.")).WithValue("bytes", trailing));
         }
 
         if (reader.UnterminatedLine() is > 0 and long last)
         {
-            warnings.Add(Diagnostic.Warning(Unterminated, FormattableString.Invariant(
+            warnings.Add(Diagnostic.Warning(ExchangeDiagnostics.Unterminated, FormattableString.Invariant(
                 $"The STL text ends at line {last} without \"endsolid\": its facets are read, but it may have been cut short, its last triangles missing.")).WithValue("line", last));
         }
 
         // The reader's nodes, from 1, scaled to millimetres; its triangles, from 1, as indices from 0
-        double scale = options.Unit.Millimetres();
+        double scale = options.Unit.MillimetersPerUnit();
         var positions = new double[3 * mesh.NodeCount];
         for (int i = 0; i < mesh.NodeCount; i++)
         {
@@ -252,7 +217,7 @@ public static class Stl
 
     /// <summary>
     /// Writes a model as STL: every part's triangles in one list, as STL has no parts or names, each placed where the model
-    /// has it. A part's shape is meshed to <see cref="StlWriteOptions.Tolerance"/> and <see cref="StlWriteOptions.Angle"/>
+    /// has it. A part's shape is meshed to <see cref="StlWriteOptions.LinearDeflection"/> and <see cref="StlWriteOptions.AngularDeflection"/>
     /// (as drawn, its own placement applied last: decision 2704); a part's mesh is written as it is, placed by its
     /// assemblies once, in double precision. Colours aren't written (STL's are not standard).
     /// </summary>
@@ -269,7 +234,7 @@ public static class Stl
         cancellationToken.ThrowIfCancellationRequested();
         var bodies = new List<TriangleMesh>();
         var warnings = new List<Diagnostic>();
-        Diagnostic? failure = Collect(model, new Placement(), WriteTolerances.Mesh(options.Tolerance, options.Angle), bodies, warnings, cancellationToken);
+        Diagnostic? failure = Collect(model, new Placement(), WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection), bodies, warnings, cancellationToken);
         return failure is not null ? Result.Failure(failure, [.. warnings]) : WriteBodies(bodies, stream, options, warnings, cancellationToken);
     }
 
@@ -304,7 +269,7 @@ public static class Stl
 
         if (node.Mesh is { } part)
         {
-            bodies.Add(placement.IsIdentity ? part : part.Placed(placement.Transformation));
+            bodies.Add(placement.IsIdentity ? part : part.Placed(placement.Transform));
             return null;
         }
 
@@ -323,7 +288,7 @@ public static class Stl
     // A face not meshed, or none, said of the part it is in, as the other mesh writers say it (decision 2742): STL has no
     // parts, so the message is the only place a part's name reaches
     private static Diagnostic Named(Diagnostic d, string? name) =>
-        name is not null && (d.Code == Mesher.FacesNotMeshed || d.Code == Mesher.MeshFailed) ? d with { Message = $"In {name}: {d.Message}" } : d;
+        name is not null && (d.Code == MeshDiagnostics.FacesNotMeshed || d.Code == MeshDiagnostics.Failed) ? d with { Message = $"In {name}: {d.Message}" } : d;
 
     // The STL of the meshes, all in one list of facets
     private static Result WriteBodies(IReadOnlyList<TriangleMesh> bodies, Stream stream, StlWriteOptions options,
@@ -345,12 +310,12 @@ public static class Stl
 
         if (count == 0)
         {
-            return Result.Failure(Diagnostic.Error(ExchangeTree.WriteFailed, "The mesh has no triangles to write as STL."), [.. warnings]);
+            return Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, "The mesh has no triangles to write as STL."), [.. warnings]);
         }
 
         if (count > uint.MaxValue)
         {
-            return Result.Failure(Diagnostic.Error(ExchangeTree.WriteFailed, $"The mesh has {count} triangles, more than an STL can count."), [.. warnings]);
+            return Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, $"The mesh has {count} triangles, more than an STL can count."), [.. warnings]);
         }
 
         byte[] data = options.Ascii ? StlText(facets, options.Producer, cancellationToken) : StlBinary(facets, (uint)count, options.Producer, cancellationToken);
@@ -361,7 +326,7 @@ public static class Stl
     // A mesh's points in single precision, as STL holds them
     private static float[] Single(TriangleMesh mesh)
     {
-        ReadOnlySpan<double> positions = mesh.Positions.Span;
+        ReadOnlySpan<double> positions = mesh.PointPositions.Span;
         var single = new float[positions.Length];
         for (int i = 0; i < single.Length; i++)
         {
@@ -373,7 +338,7 @@ public static class Stl
 
     private static Triangle[] Triangles(TriangleMesh mesh)
     {
-        ReadOnlySpan<int> corners = mesh.Corners.Span;
+        ReadOnlySpan<int> corners = mesh.Triangles.Span;
         var triangles = new Triangle[corners.Length / 3];
         for (int i = 0; i < triangles.Length; i++)
         {
@@ -465,18 +430,6 @@ public static class Stl
 /// <summary>glTF 2.0: models read (as meshes) and written (Kerf's RWGltf tree reader and writer).</summary>
 public static class Gltf
 {
-    /// <summary>
-    /// The warning of glTF data with a primitive that isn't triangles (points, lines) or has no positions, which isn't
-    /// read: <c>exchange.primitive-skipped</c> (decision 2816), its <c>mesh</c> and <c>primitive</c>, from 0.
-    /// </summary>
-    public static DiagnosticCode PrimitiveSkipped { get; } = new("exchange.primitive-skipped");
-
-    /// <summary>
-    /// The warning of glTF data requiring an extension of its materials or textures, read without it:
-    /// <c>exchange.extension-ignored</c> (decision 2816).
-    /// </summary>
-    public static DiagnosticCode ExtensionIgnored { get; } = new("exchange.extension-ignored");
-
     // The placeholder URI of a buffer embedded afterwards, in a glTF written to one stream
     private const string EmbeddedBuffer = "kerf-embedded-buffer.bin";
 
@@ -486,9 +439,9 @@ public static class Gltf
     /// primitives' triangles in one <see cref="TriangleMesh"/>, placed), with its name and colour; a scene of several parts
     /// or a node hierarchy an assembly. A mesh with no triangles (points or lines) is an assembly of nothing.
     /// </summary>
-    /// <returns>The model, with warnings: <see cref="PrimitiveSkipped"/> for a primitive of points or lines, or without
-    /// positions, which isn't read; <see cref="ExtensionIgnored"/> for a required extension of the looks only;
-    /// <see cref="Stl.TrianglesDropped"/> where a mesh has triangles with two corners at one point, which are left out. Or
+    /// <returns>The model, with warnings: <see cref="ExchangeDiagnostics.PrimitiveSkipped"/> for a primitive of points or lines, or without
+    /// positions, which isn't read; <see cref="ExchangeDiagnostics.ExtensionIgnored"/> for a required extension of the looks only;
+    /// <see cref="ExchangeDiagnostics.TrianglesDropped"/> where a mesh has triangles with two corners at one point, which are left out. Or
     /// a failure (<c>exchange.malformed</c>).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
@@ -501,7 +454,7 @@ public static class Gltf
         cancellationToken.ThrowIfCancellationRequested();
         var engineOptions = new EngineReadOptions
         {
-            OutputLengthUnit = options.Unit.Millimetres() / 1000.0,
+            OutputLengthUnit = options.Unit.MillimetersPerUnit() / 1000.0,
             Limits = GltfReadLimits.Default with
             {
                 MaxBytes = options.Limits.MaxBytes,
@@ -525,7 +478,7 @@ public static class Gltf
         cancellationToken.ThrowIfCancellationRequested();
         if (tree is null)
         {
-            return Result<ModelNode>.Failure(Diagnostic.Error(ExchangeTree.Malformed, $"The glTF data couldn't be read: {reader.Error}"));
+            return Result<ModelNode>.Failure(Diagnostic.Error(ExchangeDiagnostics.Malformed, $"The glTF data couldn't be read: {reader.Error}"));
         }
 
         try
@@ -539,7 +492,7 @@ public static class Gltf
 
             return ExchangeTree.FromTree(tree, productNames: false, meshes: true, warnings) is { } model
                 ? Result<ModelNode>.Success(model, [.. warnings])
-                : Result<ModelNode>.Failure(Diagnostic.Error(ExchangeTree.Malformed, "The glTF data holds no mesh."));
+                : Result<ModelNode>.Failure(Diagnostic.Error(ExchangeDiagnostics.Malformed, "The glTF data holds no mesh."));
         }
         catch (InvalidDataException e)
         {
@@ -550,7 +503,7 @@ public static class Gltf
     /// <summary>
     /// Writes a model as glTF 2.0: binary (<c>.glb</c>) or JSON with its buffer embedded; Z up turned Y up, and the unit
     /// into metres, as glTF wants; a material per colour; a node per assembly child, named by its name. The parts'
-    /// shapes are meshed to <see cref="GltfWriteOptions.Tolerance"/> and <see cref="GltfWriteOptions.Angle"/>, as drawn
+    /// shapes are meshed to <see cref="GltfWriteOptions.LinearDeflection"/> and <see cref="GltfWriteOptions.AngularDeflection"/>, as drawn
     /// (decision 2704); meshes are written as they are.
     /// </summary>
     /// <returns>Success, with a warning (<c>meshing.deflection-exceeded</c>) for each part meshed further from its surfaces than
@@ -654,9 +607,9 @@ public static class Gltf
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        var writer = new GltfTreeWriter(new GltfWriterOptions { InputLengthUnit = options.Unit.Millimetres() / 1000.0, Generator = options.Producer });
+        var writer = new GltfTreeWriter(new GltfWriterOptions { InputLengthUnit = options.Unit.MillimetersPerUnit() / 1000.0, Generator = options.Producer });
         var warnings = new List<Diagnostic>();
-        if (ExchangeTree.OutOfRange([model], options.Unit.Millimetres() / 1000.0, "glTF", WriteTolerances.Mesh(options.Tolerance, options.Angle), warnings) is { } outOfRange)
+        if (ExchangeTree.OutOfRange([model], options.Unit.MillimetersPerUnit() / 1000.0, "glTF", WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection), warnings) is { } outOfRange)
         {
             return Result.Failure(outOfRange, [.. warnings]);
         }
@@ -664,7 +617,7 @@ public static class Gltf
         Engine.Exchange.Documents.Tree tree;
         try
         {
-            tree = ExchangeTree.ToTree(model, WriteTolerances.Mesh(options.Tolerance, options.Angle), warnings);
+            tree = ExchangeTree.ToTree(model, WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection), warnings);
         }
         catch (Exception e) when (ExchangeTree.IsMeshRefused(e))
         {
@@ -700,7 +653,7 @@ public static class Gltf
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        return done ? Result.Success([.. warnings]) : Result.Failure(Diagnostic.Error(ExchangeTree.WriteFailed, "The model couldn't be written as glTF."), [.. warnings]);
+        return done ? Result.Success([.. warnings]) : Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, "The model couldn't be written as glTF."), [.. warnings]);
     }
 }
 
@@ -710,8 +663,8 @@ public static class ThreeMf
     /// <summary>
     /// Writes a model as 3MF: a mesh object per part, a components object per assembly, a base material per colour, in
     /// <see cref="ThreeMfWriteOptions.FileUnit"/> (or the shapes' <see cref="ThreeMfWriteOptions.Unit"/>), the model one
-    /// build item. A part's shape is meshed to <see cref="ThreeMfWriteOptions.Tolerance"/> and
-    /// <see cref="ThreeMfWriteOptions.Angle"/> as drawn, its own placement its item's or component's transform; a part's
+    /// build item. A part's shape is meshed to <see cref="ThreeMfWriteOptions.LinearDeflection"/> and
+    /// <see cref="ThreeMfWriteOptions.AngularDeflection"/> as drawn, its own placement its item's or component's transform; a part's
     /// mesh is written as it is, at no transform. Every object's triangles share its vertices, so a closed solid's
     /// object is closed (decision 2704). Vertices are written in single precision, without exponents; the objects are
     /// named by their nodes' names; the <c>Application</c> metadata is <see cref="ThreeMfWriteOptions.Producer"/>.
@@ -752,12 +705,12 @@ public static class ThreeMf
         cancellationToken.ThrowIfCancellationRequested();
         var writer = new TreeWriter(new WriteOptions
         {
-            InputLengthUnit = options.Unit.Millimetres() / 1000.0,
-            OutputLengthUnit = options.FileUnit is { } file ? file.Millimetres() / 1000.0 : null,
+            InputLengthUnit = options.Unit.MillimetersPerUnit() / 1000.0,
+            OutputLengthUnit = options.FileUnit is { } file ? file.MillimetersPerUnit() / 1000.0 : null,
             Producer = options.Producer,
         });
         var warnings = new List<Diagnostic>();
-        if (ExchangeTree.OutOfRange(items, options.Unit.Millimetres() / (options.FileUnit ?? options.Unit).Millimetres(), "3MF", WriteTolerances.Mesh(options.Tolerance, options.Angle), warnings) is { } outOfRange)
+        if (ExchangeTree.OutOfRange(items, options.Unit.MillimetersPerUnit() / (options.FileUnit ?? options.Unit).MillimetersPerUnit(), "3MF", WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection), warnings) is { } outOfRange)
         {
             return Result.Failure(outOfRange, [.. warnings]);
         }
@@ -765,7 +718,7 @@ public static class ThreeMf
         Engine.Exchange.Documents.Tree tree;
         try
         {
-            tree = ExchangeTree.ToTree(items, WriteTolerances.Mesh(options.Tolerance, options.Angle), warnings);
+            tree = ExchangeTree.ToTree(items, WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection), warnings);
         }
         catch (Exception e) when (ExchangeTree.IsMeshRefused(e))
         {
@@ -774,7 +727,7 @@ public static class ThreeMf
 
         bool done = writer.Write(tree, stream, new ProgressIndicator(cancellationToken).Start());
         cancellationToken.ThrowIfCancellationRequested();
-        return done ? Result.Success([.. warnings]) : Result.Failure(Diagnostic.Error(ExchangeTree.WriteFailed, "The model couldn't be written as 3MF."), [.. warnings]);
+        return done ? Result.Success([.. warnings]) : Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, "The model couldn't be written as 3MF."), [.. warnings]);
     }
 
     /// <summary>
@@ -813,7 +766,7 @@ public static class Obj
     /// <summary>
     /// Writes a model as OBJ to <paramref name="obj"/>, and its materials (one per colour) to <paramref name="materials"/>
     /// if given, which the OBJ names <paramref name="materialsName"/>. The parts' shapes are meshed with
-    /// <see cref="ObjWriteOptions.Tolerance"/> and <see cref="ObjWriteOptions.Angle"/>, as drawn (decision 2704).
+    /// <see cref="ObjWriteOptions.LinearDeflection"/> and <see cref="ObjWriteOptions.AngularDeflection"/>, as drawn (decision 2704).
     /// </summary>
     /// <returns>Success, with a warning (<c>meshing.deflection-exceeded</c>) for each part meshed further from its surfaces than
     /// the deflection, <c>meshing.faces-not-meshed</c> for each part with faces left without triangles, and
@@ -833,7 +786,7 @@ public static class Obj
         cancellationToken.ThrowIfCancellationRequested();
         var writer = new ObjTreeWriter(new ObjWriterOptions { Scale = options.Scale, ZUpToYUp = options.YUp, WriteNormals = options.Normals, Producer = options.Producer });
         var warnings = new List<Diagnostic>();
-        if (ExchangeTree.OutOfRange([model], options.Scale, "OBJ", WriteTolerances.Mesh(options.Tolerance, options.Angle), warnings) is { } outOfRange)
+        if (ExchangeTree.OutOfRange([model], options.Scale, "OBJ", WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection), warnings) is { } outOfRange)
         {
             return Result.Failure(outOfRange, [.. warnings]);
         }
@@ -841,7 +794,7 @@ public static class Obj
         Engine.Exchange.Documents.Tree tree;
         try
         {
-            tree = ExchangeTree.ToTree(model, WriteTolerances.Mesh(options.Tolerance, options.Angle), warnings);
+            tree = ExchangeTree.ToTree(model, WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection), warnings);
         }
         catch (Exception e) when (ExchangeTree.IsMeshRefused(e))
         {
@@ -851,7 +804,7 @@ public static class Obj
 
         bool done = writer.Write(tree, obj, materials, materialsName, new ProgressIndicator(cancellationToken).Start());
         cancellationToken.ThrowIfCancellationRequested();
-        return done ? Result.Success([.. warnings]) : Result.Failure(Diagnostic.Error(ExchangeTree.WriteFailed, "The model couldn't be written as OBJ."), [.. warnings]);
+        return done ? Result.Success([.. warnings]) : Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, "The model couldn't be written as OBJ."), [.. warnings]);
     }
 
     /// <summary>

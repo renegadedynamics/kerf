@@ -104,7 +104,7 @@ internal partial struct PntOnFace : IEquatable<PntOnFace>
         return copy;
     }
 
-    /// <summary>Field by field: the face by <see cref="Shape.IsEqual"/>, the numbers exactly.</summary>
+    /// <summary>Field by field: the face by <see cref="Shape.IsSameAndOriented"/>, the numbers exactly.</summary>
     public readonly bool Equals(PntOnFace other) =>
         _isValid == other._isValid && _pnt.Equals(other._pnt) && _u.Equals(other._u)
         && _v.Equals(other._v) && _face.Equals(other._face);

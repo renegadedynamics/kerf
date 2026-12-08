@@ -25,7 +25,7 @@ public class MakeRegionsTests
         Assert.Equal(warnings, result.Diagnostics.Length);
         var sketch = result.Value!;
         Assert.True(sketch.IsValid);
-        var normal = (plane ?? Plane.XY).ZDir;
+        var normal = (plane ?? Plane.XY).ZDirection;
         foreach (var face in sketch.Faces())
         {
             Assert.True(face.NormalAt().ToDirection().IsEqual(normal, 1e-9), $"normal {face.NormalAt()}");

@@ -218,8 +218,8 @@ public readonly struct ShapeBox : IEquatable<ShapeBox>
 
     // Every side finite: an open side reads ±1e100, past half of Tolerances.Infinite
     internal static bool IsFinite(in BoundingBox box) =>
-        box.IsEmpty || !box.IsInfinite && double.IsFinite(box.Min.X) && double.IsFinite(box.Min.Y) && double.IsFinite(box.Min.Z)
-                       && double.IsFinite(box.Max.X) && double.IsFinite(box.Max.Y) && double.IsFinite(box.Max.Z);
+        box.IsEmpty || !box.IsInfinite && double.IsFinite(box.Minimum.X) && double.IsFinite(box.Minimum.Y) && double.IsFinite(box.Minimum.Z)
+                       && double.IsFinite(box.Maximum.X) && double.IsFinite(box.Maximum.Y) && double.IsFinite(box.Maximum.Z);
 
     private static Diagnostic Checked(Diagnostic reason)
     {

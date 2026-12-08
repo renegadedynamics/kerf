@@ -76,7 +76,7 @@ internal class BinaryCurveSet
     {
         os = os << Line;
         Line3D c = l.Line;
-        os = os << c.Location;  // Pnt
+        os = os << c.Origin;  // Pnt
         os = os << c.Direction; // Dir
     }
 
@@ -84,7 +84,7 @@ internal class BinaryCurveSet
     {
         os = os << Circle;
         Circle3D c = cc.Circle;
-        os = os << c.Location;
+        os = os << c.Origin;
         os = os << c.Axis.Direction;
         os = os << c.XAxis.Direction;
         os = os << c.YAxis.Direction;
@@ -95,7 +95,7 @@ internal class BinaryCurveSet
     {
         os = os << Ellipse;
         Ellipse3D c = e.Ellipse;
-        os = os << c.Location;
+        os = os << c.Origin;
         os = os << c.Axis.Direction;
         os = os << c.XAxis.Direction;
         os = os << c.YAxis.Direction;
@@ -107,18 +107,18 @@ internal class BinaryCurveSet
     {
         os = os << Parabola;
         Parabola3D c = p.Parabola;
-        os = os << c.Location;
+        os = os << c.Origin;
         os = os << c.Axis.Direction;
         os = os << c.XAxis.Direction;
         os = os << c.YAxis.Direction;
-        os = os << c.Focal;
+        os = os << c.FocalLength;
     }
 
     private static void Write(OStream os, HyperbolaCurve3D h)
     {
         os = os << Hyperbola;
         Hyperbola3D c = h.Hyperbola;
-        os = os << c.Location;
+        os = os << c.Origin;
         os = os << c.Axis.Direction;
         os = os << c.XAxis.Direction;
         os = os << c.YAxis.Direction;
@@ -154,7 +154,7 @@ internal class BinaryCurveSet
         // poles and weights
         int i, degree, nbPoles, nbKnots;
         degree = b.Degree;
-        nbPoles = b.PoleCount;
+        nbPoles = b.ControlPointCount;
         nbKnots = b.KnotCount;
         os = os << (char)degree;
         os = os << nbPoles;

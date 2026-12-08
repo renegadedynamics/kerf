@@ -123,16 +123,16 @@ public readonly partial struct Plane3D : IEquatable<Plane3D>
         return new Plane3D(position);
     }
 
-    /// <summary>A copy moved so that its origin is <paramref name="location"/>; its directions stay.</summary>
-    public readonly Plane3D WithLocation(in Point3D location)
+    /// <summary>A copy moved so that its origin is <paramref name="origin"/>; its directions stay.</summary>
+    public readonly Plane3D WithOrigin(in Point3D origin)
     {
         CoordinateSystem position = _position;
-        position = position.WithLocation(location);
+        position = position.WithOrigin(origin);
         return new Plane3D(position);
     }
 
-    /// <summary>A copy positioned by <paramref name="position"/>.</summary>
-    public readonly Plane3D WithPosition(in CoordinateSystem position) => new(position);
+    /// <summary>A copy positioned by <paramref name="coordinateSystem"/>.</summary>
+    public readonly Plane3D WithCoordinateSystem(in CoordinateSystem coordinateSystem) => new(coordinateSystem);
 
     /// <summary>The same plane with U running the other way: the X direction reverses, so the coordinate system becomes left-handed and the normal stays.</summary>
     public readonly Plane3D UReversed()
@@ -158,8 +158,8 @@ public readonly partial struct Plane3D : IEquatable<Plane3D>
     /// </summary>
     public readonly void Coefficients(out double a, out double b, out double c, out double d)
     {
-        Direction3D dir = _position.Direction;
-        if (_position.IsDirect)
+        Direction3D dir = _position.ZDirection;
+        if (_position.IsRightHanded)
         {
             a = dir.X;
             b = dir.Y;
@@ -172,96 +172,96 @@ public readonly partial struct Plane3D : IEquatable<Plane3D>
             c = -dir.Z;
         }
 
-        Point3D p = _position.Location;
+        Point3D p = _position.Origin;
         d = -(a * p.X + b * p.Y + c * p.Z);
     }
 
     /// <summary>True when the coordinate system is right-handed.</summary>
-    public readonly bool IsDirect => _position.IsDirect;
+    public readonly bool IsRightHanded => _position.IsRightHanded;
 
     /// <summary>The normal axis through the plane's origin.</summary>
     public readonly Axis3D Axis => _position.Axis;
 
     /// <summary>The origin, where U and V are 0.</summary>
-    public readonly Point3D Location => _position.Location;
+    public readonly Point3D Origin => _position.Origin;
 
     /// <summary>The coordinate system the surface is positioned by.</summary>
-    public readonly CoordinateSystem Position => _position;
+    public readonly CoordinateSystem CoordinateSystem => _position;
 
-    /// <summary>The distance from <paramref name="point"/> to the plane, with no sign: <see cref="SignedDistance(in Point3D)"/> has one.</summary>
-    public readonly double DistanceTo(in Point3D point) => Math.Abs(SignedDistance(point));
+    /// <summary>The distance from <paramref name="point"/> to the plane, with no sign: <see cref="SignedDistanceTo(in Point3D)"/> has one.</summary>
+    public readonly double DistanceTo(in Point3D point) => Math.Abs(SignedDistanceTo(point));
 
     /// <summary>The distance to a line parallel to the plane; 0 when the line is not parallel.</summary>
-    public readonly double DistanceTo(in Line3D line) => Math.Abs(SignedDistance(line));
+    public readonly double DistanceTo(in Line3D line) => Math.Abs(SignedDistanceTo(line));
 
     /// <summary>The distance to a parallel plane; 0 when the planes are not parallel.</summary>
-    public readonly double DistanceTo(in Plane3D other) => Math.Abs(SignedDistance(other));
+    public readonly double DistanceTo(in Plane3D other) => Math.Abs(SignedDistanceTo(other));
 
     /// <summary>The signed distance, positive on the side the normal points to.</summary>
-    public readonly double SignedDistance(in Point3D point)
+    public readonly double SignedDistanceTo(in Point3D point)
     {
-        Point3D loc = _position.Location;
-        Direction3D dir = _position.Direction;
+        Point3D loc = _position.Origin;
+        Direction3D dir = _position.ZDirection;
         return (dir.X * (point.X - loc.X) + dir.Y * (point.Y - loc.Y)
                 + dir.Z * (point.Z - loc.Z));
     }
 
     /// <summary>The distance to the line, positive on the side the normal points to: 0 when the line isn't parallel to the plane.</summary>
-    public readonly double SignedDistance(in Line3D line)
+    public readonly double SignedDistanceTo(in Line3D line)
     {
-        if (!_position.Direction.IsNormal(line.Direction, Constants.Resolution()))
+        if (!_position.ZDirection.IsNormal(line.Direction, Constants.Resolution()))
         {
             return 0.0;
         }
 
-        return SignedDistance(line.Location);
+        return SignedDistanceTo(line.Origin);
     }
 
     /// <summary>The distance to the plane, positive on the side the normal points to: 0 when the planes aren't parallel.</summary>
-    public readonly double SignedDistance(in Plane3D other)
+    public readonly double SignedDistanceTo(in Plane3D other)
     {
-        if (!_position.Direction.IsParallel(other._position.Direction, Constants.Resolution()))
+        if (!_position.ZDirection.IsParallel(other._position.ZDirection, Constants.Resolution()))
         {
             return 0.0;
         }
 
-        return SignedDistance(other._position.Location);
+        return SignedDistanceTo(other._position.Origin);
     }
 
     /// <summary>The square of the distance, without the square root where it can be avoided.</summary>
-    public readonly double SquareDistanceTo(in Point3D point)
+    public readonly double DistanceSquaredTo(in Point3D point)
     {
         double d = DistanceTo(point);
         return d * d;
     }
 
     /// <summary>The square of the distance: 0 when the line isn't parallel to the plane.</summary>
-    public readonly double SquareDistanceTo(in Line3D line)
+    public readonly double DistanceSquaredTo(in Line3D line)
     {
         double d = DistanceTo(line);
         return d * d;
     }
 
     /// <summary>The square of the distance: 0 when the planes aren't parallel.</summary>
-    public readonly double SquareDistanceTo(in Plane3D other)
+    public readonly double DistanceSquaredTo(in Plane3D other)
     {
         double d = DistanceTo(other);
         return d * d;
     }
 
     /// <summary>The X axis: the U parameter direction through the origin.</summary>
-    public readonly Axis3D XAxis => new(_position.Location, _position.XDirection);
+    public readonly Axis3D XAxis => new(_position.Origin, _position.XDirection);
 
     /// <summary>The Y axis: the V parameter direction through the origin.</summary>
-    public readonly Axis3D YAxis => new(_position.Location, _position.YDirection);
+    public readonly Axis3D YAxis => new(_position.Origin, _position.YDirection);
 
     /// <summary>True when <paramref name="point"/> is within <paramref name="linearTolerance"/> of it.</summary>
     public readonly bool Contains(in Point3D point, double linearTolerance) => DistanceTo(point) <= linearTolerance;
 
     /// <summary>True when the location of <paramref name="line"/> is within <paramref name="linearTolerance"/> of the plane, and the line is parallel to it within <paramref name="angularTolerance"/> radians.</summary>
     public readonly bool Contains(in Line3D line, double linearTolerance, double angularTolerance)
-        => Contains(line.Location, linearTolerance)
-           && _position.Direction.IsNormal(line.Direction, angularTolerance);
+        => Contains(line.Origin, linearTolerance)
+           && _position.ZDirection.IsNormal(line.Direction, angularTolerance);
 
     /// <summary>The central symmetry through <paramref name="point"/>.</summary>
     public readonly Plane3D Mirrored(in Point3D point) => new(_position.Mirrored(point));

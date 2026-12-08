@@ -55,8 +55,8 @@ internal static class ComputeDataChPlnCyl
             Dis1 = aDis1 * aDis1 / aDis2 - aDis2;
         }
         // compute the normals to the plane surface & to the plane face
-        CoordinateSystem posPl = pln.Position;
-        Direction3D dpl = posPl.XDirection.Crossed(posPl.YDirection);
+        CoordinateSystem posPl = pln.CoordinateSystem;
+        Direction3D dpl = posPl.XDirection.Cross(posPl.YDirection);
         Direction3D norf = dpl;
         if (ofpl == Reversed)
         {
@@ -67,7 +67,7 @@ internal static class ComputeDataChPlnCyl
             dpl = dpl.Reversed();
         }
         // compute the origin Or of the cone
-        Point3D or = cyl.Location;
+        Point3D or = cyl.Origin;
         double u, v;
         global::Kerf.Engine.Geometry.ElSLib.PlaneParameters(posPl, or, out u, out v);
         Point2D pt2dPln = new(u, v);
@@ -81,7 +81,7 @@ internal static class ComputeDataChPlnCyl
         global::Kerf.Engine.Geometry.ElSLib.Parameters(cyl, ptSp, out u, out v);
         // point on the cylinder and on the Spine
         global::Kerf.Engine.Geometry.ElSLib.D1(u, v, cyl, out Point3D ptCyl, out Vector3D vu, out Vector3D vv);
-        Direction3D dcyl = new(vu.Crossed(vv)); // normal to the cylinder in PtSp
+        Direction3D dcyl = new(vu.Cross(vv)); // normal to the cylinder in PtSp
         if (or2 == Reversed)
         {
             dcyl = dcyl.Reversed();
@@ -124,7 +124,7 @@ internal static class ComputeDataChPlnCyl
         if ((dedans && !plandab) || (!dedans && plandab))
         {
             gcon.VReverse(); // be careful : the SemiAngle was changed
-            conAx3 = gcon.Position;
+            conAx3 = gcon.CoordinateSystem;
             semiAngl = gcon.SemiAngle;
         }
         // changes due to the fact we have reversed the V direction of
@@ -139,7 +139,7 @@ internal static class ComputeDataChPlnCyl
         // of the faces
         // search the normal to the cone
         global::Kerf.Engine.Geometry.ElSLib.ConeD1(0.0, 0.0, conAx3, conRad, semiAngl, out pt, out Vector3D deru, out Vector3D derv);
-        Direction3D norCon = new(deru.Crossed(derv));
+        Direction3D norCon = new(deru.Cross(derv));
         bool toreverse = (norCon.Dot(norf) <= 0.0);
         if (toreverse)
         {
@@ -157,7 +157,7 @@ internal static class ComputeDataChPlnCyl
         CircleCurve2D? gCir2dPln = null;
         CircleCurve3D? gCirPln = null;
         Frame3D cirAx2 = conAx3.Frame;
-        cirAx2 = cirAx2.WithLocation(ptPl);
+        cirAx2 = cirAx2.WithOrigin(ptPl);
         if (!pointu)
         {
             // intersection plane-chamfer
@@ -187,7 +187,7 @@ internal static class ComputeDataChPlnCyl
         LineCurve2D gLin2dCh1 = new(lin2dch);
         // orientation
         Orientation trans;
-        Direction3D norpl = posPl.XDirection.Crossed(posPl.YDirection);
+        Direction3D norpl = posPl.XDirection.Cross(posPl.YDirection);
         toreverse = (norCon.Dot(norpl) <= 0.0);
         if ((toreverse && plandab) || (!toreverse && !plandab))
         {
@@ -209,16 +209,16 @@ internal static class ComputeDataChPlnCyl
         }
         // Case of the cylindrical face
         // intersection cylinder-chamfer
-        cirAx2 = cirAx2.WithLocation(or);
+        cirAx2 = cirAx2.WithOrigin(or);
         Circle3D cirCyl = new(cirAx2, conRad);
         CircleCurve3D gCirCyl = new(cirCyl);
         // pcurve on the chamfer
         p2dch = p2dch.WithCoord(0.0, 0.0);
         global::Kerf.Engine.Geometry.ElSLib.ConeD1(0.0, 0.0, conAx3, conRad, semiAngl, out pt, out deru, out derv);
-        lin2dch = lin2dch.WithLocation(p2dch);
+        lin2dch = lin2dch.WithOrigin(p2dch);
         LineCurve2D gLin2dCh2 = new(lin2dch);
         // pcurve on the cylinder
-        norCon = norCon.WithXYZ(deru.Crossed(derv).XYZ());
+        norCon = norCon.WithXYZ(deru.Cross(derv).XYZ());
         pt = pt.WithCoord(or.X + conRad * dx.X, or.Y + conRad * dx.Y, or.Z + conRad * dx.Z);
         global::Kerf.Engine.Geometry.ElSLib.Parameters(cyl, pt, out u, out v);
         double tol = global::Kerf.Engine.Foundation.Precision.PConfusion();
@@ -240,7 +240,7 @@ internal static class ComputeDataChPlnCyl
             u = ChFiKPart_InPeriod(u, fu, fu + 2 * Math.PI, tol);
         }
         global::Kerf.Engine.Geometry.ElSLib.D1(u, v, cyl, out pt, out deru, out derv);
-        Direction3D norcyl = new(deru.Crossed(derv));
+        Direction3D norcyl = new(deru.Cross(derv));
         Direction2D d2dCyl = Constants.DX2d();
         if (deru.Dot(new Vector3D(dy)) < 0.0)
         {
@@ -304,29 +304,29 @@ internal static class ComputeDataChPlnCyl
         Point3D orSpine = global::Kerf.Engine.Geometry.ElCLib.Value(first, spine);
         Point3D pOnCyl = new(), pOnPln = new(), orCyl = new();
         Direction3D xDir = spine.Direction;
-        CoordinateSystem axPln = pln.Position;
-        Direction3D norPln = axPln.XDirection.Crossed(axPln.YDirection);
+        CoordinateSystem axPln = pln.CoordinateSystem;
+        Direction3D norPln = axPln.XDirection.Cross(axPln.YDirection);
         Direction3D norF = norPln;
         if (or1 == Reversed)
         {
             norF = norF.Reversed();
         }
-        CoordinateSystem axCyl = cyl.Position;
+        CoordinateSystem axCyl = cyl.CoordinateSystem;
         // OrCyl is the point on axis of cylinder in the plane normal to the
         // axis containing OrSpine
         // Project <OrSpine> onto <AxCyl>
-        Xyz axLoc = axCyl.Location.XYZ(); // aLine.Location().XYZ();
-        Xyz axDir = axCyl.Direction.XYZ();
+        Xyz axLoc = axCyl.Origin.XYZ(); // aLine.Location().XYZ();
+        Xyz axDir = axCyl.ZDirection.XYZ();
         double parameter = orSpine.XYZ().Subtracted(axLoc).Dot(axDir);
         orCyl = orCyl.WithXYZ(axLoc.Added(axDir.Multiplied(parameter)));
         // construction of POnPln
         Vector3D vecTranslPln, tmp;
         tmp = new Vector3D(orSpine, orCyl);
-        if ((or2 == Forward && cyl.IsDirect) || (or2 == Reversed && !cyl.IsDirect))
+        if ((or2 == Forward && cyl.IsRightHanded) || (or2 == Reversed && !cyl.IsRightHanded))
         {
             tmp = tmp.Reversed();
         }
-        vecTranslPln = new Vector3D(xDir.Crossed(norPln));
+        vecTranslPln = new Vector3D(xDir.Cross(norPln));
         if (vecTranslPln.Dot(tmp) <= 0.0)
         {
             vecTranslPln = vecTranslPln.Reversed();
@@ -343,7 +343,7 @@ internal static class ComputeDataChPlnCyl
         //    {VecTranslCyl.Rotate(gp_Ax1(OrSpine,XDir.Reversed()),alpha);}
         //  POnCyl.SetXYZ( OrCyl.XYZ().Added(VecTranslCyl.XYZ()) );
         Vector3D vecCylTransl = new(orCyl, orSpine);
-        if ((xDir.Crossed(new Direction3D(vecCylTransl))).Dot(norF) > 0.0)
+        if ((xDir.Cross(new Direction3D(vecCylTransl))).Dot(norF) > 0.0)
         {
             vecCylTransl = vecCylTransl.Rotated(new Axis3D(orCyl, xDir), alpha);
         }
@@ -364,7 +364,7 @@ internal static class ComputeDataChPlnCyl
         {
             yDir = yDir.Reversed();
         }
-        CoordinateSystem axCh = new(pOnPln, xDir.Crossed(new Direction3D(yDir)), xDir);
+        CoordinateSystem axCh = new(pOnPln, xDir.Cross(new Direction3D(yDir)), xDir);
         PlaneSurface chamfer = new(axCh);
         data.ChangeSurf(ChFiKPart_IndexSurfaceInDS(chamfer, dStr));
         // FaceInterferences are loaded with pcurves and curves 3d.
@@ -380,7 +380,7 @@ internal static class ComputeDataChPlnCyl
         LineCurve3D l3d = new(c3d);
         LineCurve2D lFac = new(lin2dPln);
         LineCurve2D lFil = new(lOnChamfer);
-        Direction3D norFil = axCh.Direction;
+        Direction3D norFil = axCh.ZDirection;
         bool toreverse = (norFil.Dot(norPln) <= 0.0);
         Direction3D dirPlnCyl = new(new Vector3D(pOnPln, pOnCyl));
         Direction3D dirSPln = new(new Vector3D(orSpine, pOnPln));
@@ -415,7 +415,7 @@ internal static class ComputeDataChPlnCyl
         //------------edge cylinder-Chamfer
         Point2D pCyl2d = new(uOnCyl, vOnCyl);
         Direction2D vCyl2d = Constants.DY2d();
-        if (xDir.Dot(axCyl.Direction) < 0)
+        if (xDir.Dot(axCyl.ZDirection) < 0)
         {
             vCyl2d = vCyl2d.Reversed();
         }
@@ -428,7 +428,7 @@ internal static class ComputeDataChPlnCyl
         lFac = new LineCurve2D(lin2dCyl);
         lFil = new LineCurve2D(lOnChamfer);
         global::Kerf.Engine.Geometry.ElSLib.CylinderD1(uOnCyl, vOnCyl, axCyl, cyl.Radius, out pOnCyl, out Vector3D deru, out Vector3D derv);
-        Direction3D norCyl = new(deru.Crossed(derv));
+        Direction3D norCyl = new(deru.Cross(derv));
         toreverse = (norFil.Dot(norCyl) <= 0.0);
         Direction3D dirSCyl = new(new Vector3D(orSpine, pOnCyl));
         bool posChamfCyl = dirPlnCyl.Dot(dirSCyl) < 0;

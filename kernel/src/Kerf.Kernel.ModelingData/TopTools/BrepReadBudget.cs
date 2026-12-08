@@ -394,7 +394,7 @@ internal sealed class BrepReadBudget
     {
         FaceSums result = default;
         TShape face = top.TShape()!;
-        PostOrder(top, s => s.Type < ShapeType.Edge, (in Shape s) =>
+        PostOrder(top, s => s.Type < ShapeKind.Edge, (in Shape s) =>
         {
             long visits = 0, uses = 0, useItems = 0, composed = 0, reach = 0;
             for (var it = new Iterator(s, false, false); it.More(); it.Next())
@@ -404,14 +404,14 @@ internal sealed class BrepReadBudget
                 long items = Weight(c.Placement);
                 visits = Add(visits, 1 + items);
                 composed = Add(composed, c.Placement.IsIdentity ? 0 : 1);
-                if (c.Type == ShapeType.Edge)
+                if (c.Type == ShapeKind.Edge)
                 {
                     long weight = ((BrepTEdge)c.TShape()!).Curves().Extent() + 2;
                     uses = Add(uses, weight);
                     useItems = Add(useItems, Mul(weight, items));
                     reach = Math.Max(reach, Reach(c.Placement, 0));
                 }
-                else if (c.Type < ShapeType.Edge)
+                else if (c.Type < ShapeKind.Edge)
                 {
                     FaceSums below = _faceWalks[c.TShape()!];
                     visits = Add(visits, below.Visits);
@@ -446,9 +446,9 @@ internal sealed class BrepReadBudget
     /// each at every place it is used (the uses <c>ReadLimits.MaxExpandedShapes</c> bounds when the root's placement has a
     /// scale). Linear in the distinct sub-shapes and saturating; iterative; hears the cancellation.
     /// </summary>
-    public (long Steps, long Uses) ExplorationSteps(in Shape root, IReadOnlyList<ShapeType> types)
+    public (long Steps, long Uses) ExplorationSteps(in Shape root, IReadOnlyList<ShapeKind> types)
     {
-        if (root.IsNull)
+        if (root.IsDefault)
         {
             return (0, 0);
         }
@@ -493,7 +493,7 @@ internal sealed class BrepReadBudget
 
         bool Meets(object? datum) => datum is not null && datumUses.GetValueOrDefault(datum) > 1;
 
-        ShapeType[] kinds = [.. types];
+        ShapeKind[] kinds = [.. types];
         var memo = new Dictionary<TShape, long[]>(ReferenceEqualityComparer.Instance);
         PostOrder(root, s => true, (in Shape s) =>
         {

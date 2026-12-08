@@ -24,7 +24,7 @@ public class ScaledPlacementTests
     private static void AssertScaledBox(Shape shape)
     {
         Assert.True(shape.Validate().IsValid);
-        Assert.All(shape.AllFaces(), f => Assert.Equal(1.0, f.Placement.Transformation.ScaleFactor));
+        Assert.All(shape.AllFaces(), f => Assert.Equal(1.0, f.Placement.Transform.ScaleFactor));
         Assert.Equal(60 * 1.7 * 1.7 * 1.7, shape.IntegrateVolume(), 6);
         Assert.Equal(Containment.In, shape.ClassifyPoint(Scale * new Point3D(2.9, 3.9, 4.9)));
         Assert.Equal(Containment.Out, shape.ClassifyPoint(Scale * new Point3D(3.1, 3.9, 4.9)));

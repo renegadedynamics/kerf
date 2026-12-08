@@ -111,7 +111,7 @@ internal sealed class Hyperbola2dBounds : Curve2dBounds.ICurve2dEvaluator
                 }
             }
             Xy along = (hypr.MajorRadius * xDir) + (towards * hypr.MinorRadius * yDir);
-            Xy back = hypr.Location.XY() - end.XY();
+            Xy back = hypr.Origin.XY() - end.XY();
             InfiniteHelpers.OpenAlong(new Xy(along.X() != 0.0 ? along.X() : back.X(), along.Y() != 0.0 ? along.Y() : back.Y()), ref box);
             box.Enlarge(tol);
             return box;

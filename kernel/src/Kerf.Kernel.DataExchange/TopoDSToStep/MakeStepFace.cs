@@ -106,7 +106,7 @@ internal sealed class MakeStepFace : ExportRoot
 
         Wire theOuterWire = BrepTools.OuterWire(forwardFace);
 
-        if (theOuterWire.IsNull)
+        if (theOuterWire.IsDefault)
         {
             fp.AddWarning(errShape, " Face without wire not mapped");
             _error = MakeFaceError.InfiniteFace;
@@ -175,9 +175,9 @@ internal sealed class MakeStepFace : ExportRoot
                     // horn torus the choice isn't noise, as OCCT 8.0.1's bare R < r makes it (#1461; decision 1821)
                     if (R < r - global::Kerf.Engine.Foundation.Precision.Confusion())
                     {
-                        CoordinateSystem ax3 = ts.Position;
-                        Point3D pos = ax3.Location;
-                        Direction3D dir = ax3.Direction;
+                        CoordinateSystem ax3 = ts.CoordinateSystem;
+                        Point3D pos = ax3.Origin;
+                        Direction3D dir = ax3.ZDirection;
                         Direction3D x = ax3.XDirection;
 
                         // create basis curve
@@ -195,7 +195,7 @@ internal sealed class MakeStepFace : ExportRoot
 
                         // create surface of revolution
                         Axis3D axis = ax3.Axis;
-                        if (!ax3.IsDirect)
+                        if (!ax3.IsRightHanded)
                         {
                             axis = axis.Reversed();
                         }
@@ -233,10 +233,10 @@ internal sealed class MakeStepFace : ExportRoot
             // Initialize the Wire Explorer with the forward face
 
             var wireExp = new Explorer();
-            for (wireExp.Init(forwardFace, ShapeType.Wire); wireExp.More(); wireExp.Next())
+            for (wireExp.Init(forwardFace, ShapeKind.Wire); wireExp.More(); wireExp.Next())
             {
                 Wire currentWire = ShapeCasts.Wire(wireExp.Current());
-                if (!currentWire.IsNull)
+                if (!currentWire.IsDefault)
                 {
                     mkWire.Init(currentWire, aTool, fp, localFactors);
                     if (mkWire.IsDone)
@@ -287,7 +287,7 @@ internal sealed class MakeStepFace : ExportRoot
 
             if (!aTool.Faceted() && aTool.PCurveMode() != 0)
             {
-                var ex = new Explorer(forwardFace, ShapeType.Edge);
+                var ex = new Explorer(forwardFace, ShapeKind.Edge);
 
                 // ------------------------------------------------
                 // Exploration of all the Edges in the current face

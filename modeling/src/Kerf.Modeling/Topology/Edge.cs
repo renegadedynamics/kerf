@@ -1,4 +1,5 @@
 using Kerf.Construction;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling;
 
@@ -18,7 +19,7 @@ public static partial class EdgeExtensions
         /// of the parent's edges gets its neighbours in its own frame; an edge the parent doesn't contain has none.
         /// </summary>
         /// <exception cref="ArgumentException">The edge or the parent is empty.</exception>
-        public ShapeList<Edge> ConnectedEdges(Shape parent, ContinuityLevel continuity = ContinuityLevel.C0) =>
+        public ShapeList<Edge> ConnectedEdges(Shape parent, Continuity continuity = Continuity.C0) =>
             OneD.ConnectedEdges(self, parent, continuity);
 
         /// <summary>
@@ -48,18 +49,18 @@ public static partial class EdgeExtensions
                 var geom = self.AsCurve();
                 switch (type)
                 {
-                    case GeomType.Circle:
+                    case GeometryKind.Circle:
                     {
                         geom.TryGetCircle(out var c);
-                        var pos = c.Position;
-                        var loc = pos.Location;
+                        var pos = c.Frame;
+                        var loc = pos.Origin;
                         return loc;
                     }
-                    case GeomType.Ellipse:
+                    case GeometryKind.Ellipse:
                     {
                         geom.TryGetEllipse(out var c);
-                        var pos = c.Position;
-                        var loc = pos.Location;
+                        var pos = c.Frame;
+                        var loc = pos.Origin;
                         return loc;
                     }
                     default:
@@ -69,7 +70,7 @@ public static partial class EdgeExtensions
         }
 
         /// <summary>Whether the edge is a line longer than 1e100: an axis made into an edge.</summary>
-        public bool IsInfinite => self.GeomType == GeomType.Line && self.Length > 1e100;
+        public bool IsInfinite => self.GeomType == GeometryKind.Line && self.Length > 1e100;
 
         // ---- Curve parameters ----
 
@@ -97,7 +98,7 @@ public static partial class EdgeExtensions
                 value = (forward ? position : own - position) / own;
             }
             // A point by length the kernel can't give (measurement.length-past-end, decision 2988) is a failure that says so
-            return (curve, Failures.Doing(() => "the position along the edge", () => curve.ParameterAtLength(length * value, curve.Range.Min)), forward);
+            return (curve, Failures.Doing(() => "the position along the edge", () => curve.ParameterAtLength(length * value, curve.Range.Minimum)), forward);
         }
 
         /// <summary>
@@ -172,7 +173,7 @@ public static partial class EdgeExtensions
                     if (fun < (self.PositionAt(x + Constants.Tolerance) - self.PositionAt(x - Constants.Tolerance)).Magnitude)
                     {
                         var normalized = Math.Round(x, Constants.ToleranceDigits);
-                        return normalize ? normalized : self.ParamAt(normalized);
+                        return normalize ? normalized : self.ParameterAt(normalized);
                     }
                 }
             }
@@ -194,8 +195,8 @@ public static partial class EdgeExtensions
             if (!reconstruct)
                 return self.Reversed();
             self.TryGetCurve(out var curve, out var range);
-            var rFirst = curve!.ReversedParameter(range.Min);
-            var rLast = curve.ReversedParameter(range.Max);
+            var rFirst = curve!.ReversedParameter(range.Minimum);
+            var rLast = curve.ReversedParameter(range.Maximum);
             var reversedCurve = curve.Reversed();
             return (Edge)(Failures.Get(Edge.FromCurve(reversedCurve, new Interval(rLast, rFirst)), () => "reverse"));
         }
@@ -215,9 +216,9 @@ public static partial class EdgeExtensions
                 // A piece of a periodic curve spanning less of its parameter than the kernel resolves, the same
                 // position twice included, would be the whole curve: refused, saying how short (decision 2859). The
                 // kernel refuses the short ones too, but takes an empty range for the whole curve, as OCCT does
-                if (curve!.IsPeriodic && range.Max - range.Min < Tolerances.Parametric)
-                    throw Failures.Expected(ShapeFactory.PieceTooShort, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                        $"The piece of the edge to trim to spans {range.Max - range.Min:G3} of its curve's parameter, less than the {Tolerances.Parametric:G3} the kernel resolves: it can't be told from the whole curve."),
+                if (curve!.IsPeriodic && range.Maximum - range.Minimum < Tolerances.Parametric)
+                    throw Failures.Expected(ConstructionDiagnostics.PieceTooShort, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                        $"The piece of the edge to trim to spans {range.Maximum - range.Minimum:G3} of its curve's parameter, less than the {Tolerances.Parametric:G3} the kernel resolves: it can't be told from the whole curve."),
                         shapes: self);
                 trimmed = Failures.Get(Edge.FromCurve(curve, range), () => "trim");
             }
@@ -245,12 +246,12 @@ public static partial class EdgeExtensions
             bool wraps = self.IsClosed && self.TryGetCurve(out var own, out _) && own!.IsPeriodic;
             double available = wraps ? edgeLength : edgeLength * (length >= 0 ? 1 - startU : startU);
             if (!(Math.Abs(length) <= available + Math.Max(Constants.Tolerance, 1e-9 * edgeLength)))
-                throw Failures.Expected(global::Kerf.Measurement.MeasureOperations.LengthPastEnd, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                throw Failures.Expected(MeasurementDiagnostics.LengthPastEnd, string.Create(System.Globalization.CultureInfo.InvariantCulture,
                     $"The edge can't be trimmed to a length of {Math.Abs(length):G9} {(length >= 0 ? "on" : "back")} from {startU:G9} of the way along it: the edge is {edgeLength:G9} long, and only {Math.Max(available, 0):G9} of it lies that way."),
                     shapes: self);
             self.TryGetCurve(out var curve, out _);
             // Walk along the curve the way the edge is oriented
-            var paramStart = self.ParamAt(startU);
+            var paramStart = self.ParameterAt(startU);
             var paramEnd = Failures.Doing(() => "the edge trimmed to a length", () => curve!.ParameterAtLength(self.IsForward ? length : -length, paramStart));
             var trimmedCurve = new TrimmedCurve3D(curve!, Math.Min(paramStart, paramEnd), Math.Max(paramStart, paramEnd));
             var edge = EdgeExtensions.FromCurve(trimmedCurve);
@@ -258,7 +259,7 @@ public static partial class EdgeExtensions
         }
 
         /// <summary>The shortest piece of this edge from its start up to where it meets <paramref name="other"/>, or the empty Edge if they don't meet.</summary>
-        public Edge TrimToOther(CurveLimit other)
+        public Edge TrimToOther(CurveExtent other)
         {
             var intersections = self.Intersect(other);
             if (intersections.Count == 0)
@@ -308,16 +309,16 @@ public static partial class EdgeExtensions
             if (self.IsEmpty)
                 throw new InvalidOperationException("Can't find intersections of empty edge");
             // The axis becomes an edge at least as large as this edge and the axis's start
-            var diagonal = self.Bounds().Union(Vertex.Make(other.Position).Bounds()).Diagonal;
-            return EdgeExtensions.CrossingsOf(self, Edge.MakeLine(other.Position - other.Direction * diagonal, other.Position + other.Direction * diagonal), tolerance);
+            var diagonal = self.Bounds().Union(Vertex.Make(other.Origin).Bounds()).Diagonal;
+            return EdgeExtensions.CrossingsOf(self, Edge.MakeLine(other.Origin - other.Direction * diagonal, other.Origin + other.Direction * diagonal), tolerance);
         }
 
 
         /// <summary>The parameters (0 to 1) where the tangent of this planar edge is at <paramref name="angle"/> degrees.</summary>
-        public IReadOnlyList<double> FindTangent(double angle)
+        public IReadOnlyList<double> ParametersWithTangentAngle(double angle)
         {
             angle = Numerics.FloorMod(angle, 360);
-            if (self.GeomType == GeomType.Line)
+            if (self.GeomType == GeometryKind.Line)
                 return self.TangentAngleAt(0) == angle ? [0] : [];
             // A curve of the tangent angle along the edge, intercepted by horizontal lines
             int periodic = self.IsClosed ? 1 : 0;   // a closed edge's end is its start
@@ -338,8 +339,8 @@ public static partial class EdgeExtensions
             }
             var tanCurve = Edge.MakeSpline(points);
             var box = tanCurve.Bounds();
-            int minRange = 360 * (int)Math.Floor(box.Min.Y / 360);
-            int maxRange = 360 * (int)Math.Ceiling(box.Max.Y / 360);
+            int minRange = 360 * (int)Math.Floor(box.Minimum.Y / 360);
+            int maxRange = 360 * (int)Math.Ceiling(box.Maximum.Y / 360);
             var intercepts = new List<Point3D>();
             for (int i = minRange; i <= maxRange; i += 360)
             {
@@ -353,7 +354,7 @@ public static partial class EdgeExtensions
         /// Whether two edges have the same geometry within <paramref name="tolerance"/>, whatever their topology: two edges
         /// made independently along the same curve are equal.
         /// </summary>
-        public bool GeomEqual(Edge other, double tolerance = 1e-6, int numInterpolationPoints = 5)
+        public bool IsGeometricallyEqual(Edge other, double tolerance = 1e-6, int interpolationPointCount = 5)
         {
             if (self.GeomType != other.GeomType)
                 return false;
@@ -363,63 +364,63 @@ public static partial class EdgeExtensions
             var ga2 = other.AsCurve();
             switch (self.GeomType)
             {
-                case GeomType.Line:
+                case GeometryKind.Line:
                     return true;   // the ends define it
-                case GeomType.Circle:
+                case GeometryKind.Circle:
                 {
                     ga1.TryGetCircle(out var c1);
                     ga2.TryGetCircle(out var c2);
-                    return Math.Abs(c1.Radius - c2.Radius) < tolerance && c1.Location.IsNear(c2.Location)
+                    return Math.Abs(c1.Radius - c2.Radius) < tolerance && c1.Origin.IsNear(c2.Origin)
                            && c1.Axis.Direction.IsNear(c2.Axis.Direction);
                 }
-                case GeomType.Ellipse:
+                case GeometryKind.Ellipse:
                 {
                     ga1.TryGetEllipse(out var e1);
                     ga2.TryGetEllipse(out var e2);
                     return Math.Abs(e1.MajorRadius - e2.MajorRadius) < tolerance
                            && Math.Abs(e1.MinorRadius - e2.MinorRadius) < tolerance
-                           && e1.Location.IsNear(e2.Location) && e1.Axis.Direction.IsNear(e2.Axis.Direction);
+                           && e1.Origin.IsNear(e2.Origin) && e1.Axis.Direction.IsNear(e2.Axis.Direction);
                 }
-                case GeomType.Hyperbola:
+                case GeometryKind.Hyperbola:
                 {
                     ga1.TryGetHyperbola(out var h1);
                     ga2.TryGetHyperbola(out var h2);
                     return Math.Abs(h1.MajorRadius - h2.MajorRadius) < tolerance
                            && Math.Abs(h1.MinorRadius - h2.MinorRadius) < tolerance
-                           && h1.Location.IsNear(h2.Location) && h1.Axis.Direction.IsNear(h2.Axis.Direction);
+                           && h1.Origin.IsNear(h2.Origin) && h1.Axis.Direction.IsNear(h2.Axis.Direction);
                 }
-                case GeomType.Parabola:
+                case GeometryKind.Parabola:
                 {
                     ga1.TryGetParabola(out var p1);
                     ga2.TryGetParabola(out var p2);
-                    return Math.Abs(p1.Focal - p2.Focal) < tolerance && p1.Location.IsNear(p2.Location)
+                    return Math.Abs(p1.FocalLength - p2.FocalLength) < tolerance && p1.Origin.IsNear(p2.Origin)
                            && p1.Axis.Direction.IsNear(p2.Axis.Direction);
                 }
-                case GeomType.Bezier:
+                case GeometryKind.Bezier:
                 {
                     ga1.TryGetBezier(out var b1);
                     ga2.TryGetBezier(out var b2);
-                    if (b1!.Degree != b2!.Degree || b1.PoleCount != b2.PoleCount)
+                    if (b1!.Degree != b2!.Degree || b1.ControlPointCount != b2.ControlPointCount)
                         return false;
-                    for (int i = 0; i < b1.PoleCount; i++)
+                    for (int i = 0; i < b1.ControlPointCount; i++)
                     {
-                        if (!b1.Poles[i].IsNear(b2.Poles[i]))
+                        if (!b1.ControlPoints[i].IsNear(b2.ControlPoints[i]))
                             return false;
                         if (b1.IsRational && Math.Abs(b1.Weights[i] - b2.Weights[i]) >= tolerance)
                             return false;
                     }
                     return true;
                 }
-                case GeomType.BSpline:
+                case GeometryKind.BSpline:
                 {
                     ga1.TryGetBSpline(out var s1);
                     ga2.TryGetBSpline(out var s2);
                     if (s1!.Degree != s2!.Degree || s1.IsPeriodic != s2.IsPeriodic
-                        || s1.PoleCount != s2.PoleCount || s1.KnotCount != s2.KnotCount)
+                        || s1.ControlPointCount != s2.ControlPointCount || s1.KnotCount != s2.KnotCount)
                         return false;
-                    for (int i = 0; i < s1.PoleCount; i++)
+                    for (int i = 0; i < s1.ControlPointCount; i++)
                     {
-                        if (!s1.Poles[i].IsNear(s2.Poles[i]))
+                        if (!s1.ControlPoints[i].IsNear(s2.ControlPoints[i]))
                             return false;
                         if (s1.IsRational && Math.Abs(s1.Weights[i] - s2.Weights[i]) >= tolerance)
                             return false;
@@ -429,7 +430,7 @@ public static partial class EdgeExtensions
                             return false;
                     return true;
                 }
-                case GeomType.Offset:
+                case GeometryKind.Offset:
                 {
                     ga1.TryGetOffsetCurve(out var o1);
                     ga2.TryGetOffsetCurve(out var o2);
@@ -441,12 +442,12 @@ public static partial class EdgeExtensions
                         return false;
                     var basis1 = o1.BasisCurve;
                     var basis2 = o2.BasisCurve;
-                    return EdgeExtensions.FromCurve(basis1!).GeomEqual(EdgeExtensions.FromCurve(basis2!), tolerance);
+                    return EdgeExtensions.FromCurve(basis1!).IsGeometricallyEqual(EdgeExtensions.FromCurve(basis2!), tolerance);
                 }
                 default:
-                    for (int i = 1; i <= numInterpolationPoints; i++)
+                    for (int i = 1; i <= interpolationPointCount; i++)
                     {
-                        double t = i / (double)(numInterpolationPoints + 1);
+                        double t = i / (double)(interpolationPointCount + 1);
                         if (!self.PositionAt(t).IsNear(other.PositionAt(t)))
                             return false;
                     }
@@ -468,7 +469,7 @@ public static partial class EdgeExtensions
         /// <summary>An infinite line along an axis.</summary>
         public static Edge FromAxis(Axis axis)
         {
-            var pnt = axis.Position;
+            var pnt = axis.Origin;
             var dir = axis.Direction.ToDirection();
             var line = new LineCurve3D(pnt, dir);
             return EdgeExtensions.FromCurve(line);
@@ -477,11 +478,11 @@ public static partial class EdgeExtensions
         // ---- Factories ----
 
         /// <summary>A vertex extruded into an edge.</summary>
-        public static Edge Extrude(Vertex obj, Vector3D direction)
+        public static Edge Extrude(Vertex shape, Vector3D direction)
         {
-            if (obj.IsEmpty)
+            if (shape.IsEmpty)
                 throw new ArgumentException("Can't extrude empty vertex");
-            return (Edge)TopoUtil.Extrude(obj, direction);
+            return (Edge)TopoUtil.Extrude(shape, direction);
         }
 
         /// <summary>
@@ -510,14 +511,14 @@ public static partial class EdgeExtensions
 
         /// <summary>A circle, or an arc of one, centred on the plane's origin (default XY).</summary>
         public static Edge MakeCircle(double radius, Plane? plane = null, double startAngle = 360.0, double endAngle = 360.0,
-                                      AngularDirection angularDirection = AngularDirection.CounterClockwise)
+                                      AngularDirection angularDirection = AngularDirection.Counterclockwise)
         {
             plane ??= Plane.XY;
             var ax2 = plane.ToFrame3D();
             var circle = new Circle3D(ax2, radius);
             if (startAngle == endAngle)   // a full circle
                 return Failures.Get(Edge.Circle(circle), () => "circle");
-            bool ccw = angularDirection == AngularDirection.CounterClockwise;
+            bool ccw = angularDirection == AngularDirection.Counterclockwise;
             var (start, end) = ccw ? (startAngle, endAngle) : (endAngle, startAngle);
             var arc = Failures.Get(TrimmedCurve3D.Arc(circle, start * Constants.DegToRad, end * Constants.DegToRad, ccw), () => "arc of circle");
             return EdgeExtensions.FromCurve(arc);
@@ -525,11 +526,11 @@ public static partial class EdgeExtensions
 
         /// <summary>An ellipse, or an arc of one, centred on the plane's origin (default XY).</summary>
         public static Edge MakeEllipse(double xRadius, double yRadius, Plane? plane = null, double startAngle = 360.0, double endAngle = 360.0,
-                                       AngularDirection angularDirection = AngularDirection.CounterClockwise)
+                                       AngularDirection angularDirection = AngularDirection.Counterclockwise)
         {
             plane ??= Plane.XY;
             var origin = plane.Origin;
-            var zDir = plane.ZDir.ToDirection();
+            var zDir = plane.ZDirection.ToDirection();
             var ax1 = new Axis3D(origin, zDir);
             var ax2 = plane.ToFrame3D();
             double correction;
@@ -553,7 +554,7 @@ public static partial class EdgeExtensions
                 double a2 = endAngle * Constants.DegToRad - correction;
                 double alpha1, alpha2;
                 bool sense;
-                if (angularDirection == AngularDirection.CounterClockwise)
+                if (angularDirection == AngularDirection.Counterclockwise)
                 {
                     if (a2 <= a1)
                         a2 += 2 * Math.PI;
@@ -572,23 +573,23 @@ public static partial class EdgeExtensions
 
         /// <summary>An arc of a parabola with its vertex at the plane's origin, opening along the plane's x axis.</summary>
         public static Edge MakeParabola(double focalLength, Plane? plane = null, double startAngle = 0.0, double endAngle = 90.0,
-                                        AngularDirection angularDirection = AngularDirection.CounterClockwise)
+                                        AngularDirection angularDirection = AngularDirection.Counterclockwise)
         {
             plane ??= Plane.XY;
             var ax2 = plane.ToFrame3D();
             var parabola = new Parabola3D(ax2, focalLength);
             var arc = Failures.Get(TrimmedCurve3D.Arc(parabola, startAngle * Constants.DegToRad, endAngle * Constants.DegToRad,
-                                                      angularDirection == AngularDirection.CounterClockwise), () => "arc of parabola");
+                                                      angularDirection == AngularDirection.Counterclockwise), () => "arc of parabola");
             return EdgeExtensions.FromCurve(arc);
         }
 
         /// <summary>A hyperbola, or an arc of one, centred on the plane's origin (default XY).</summary>
         public static Edge MakeHyperbola(double xRadius, double yRadius, Plane? plane = null, double startAngle = 360.0, double endAngle = 360.0,
-                                         AngularDirection angularDirection = AngularDirection.CounterClockwise)
+                                         AngularDirection angularDirection = AngularDirection.Counterclockwise)
         {
             plane ??= Plane.XY;
             var origin = plane.Origin;
-            var zDir = plane.ZDir.ToDirection();
+            var zDir = plane.ZDirection.ToDirection();
             var ax1 = new Axis3D(origin, zDir);
             var ax2 = plane.ToFrame3D();
             double correction;
@@ -609,7 +610,7 @@ public static partial class EdgeExtensions
                     return EdgeExtensions.FromCurve(new HyperbolaCurve3D(hyperbola));
                 var arc = Failures.Get(TrimmedCurve3D.Arc(hyperbola, startAngle * Constants.DegToRad - correction,
                                                           endAngle * Constants.DegToRad - correction,
-                                                          angularDirection == AngularDirection.CounterClockwise), () => "arc of hyperbola");
+                                                          angularDirection == AngularDirection.Counterclockwise), () => "arc of hyperbola");
                 return EdgeExtensions.FromCurve(arc);
             }
         }
@@ -746,13 +747,13 @@ public static partial class EdgeExtensions
         /// <paramref name="smoothing"/> weights (which raise the maximum degree to at least 6).
         /// </summary>
         public static Edge MakeSplineApprox(IReadOnlyList<Point3D> points, double tolerance = 1e-3,
-                                            (double, double, double)? smoothing = null, int minDeg = 1, int maxDeg = 6)
+                                            (double, double, double)? smoothing = null, int minDegree = 1, int maxDegree = 6)
         {
             var array = points.Select(p => p).ToArray();
             var options = smoothing is var (w1, w2, w3)
                 // The smoothing asks for C2, whose Jacobi basis needs a degree of at least 6 (OCCT 8)
-                ? new ApproximationOptions { Smoothing = (w1, w2, w3), MaxDegree = Math.Max(maxDeg, 6), Continuity = Continuity.C2, Tolerance = tolerance }
-                : new ApproximationOptions { MinDegree = minDeg, MaxDegree = maxDeg, Continuity = Continuity.C2, Tolerance = tolerance };
+                ? new ApproximationOptions { Smoothing = (w1, w2, w3), MaxDegree = Math.Max(maxDegree, 6), Continuity = Continuity.C2, Tolerance = tolerance }
+                : new ApproximationOptions { MinDegree = minDegree, MaxDegree = maxDegree, Continuity = Continuity.C2, Tolerance = tolerance };
             var approximated = BSplineCurve3D.Approximate(array, options);
             if (!approximated.TryGetValue(out var curve))
                 throw Failures.Expected(ModelingDiagnostics.SplineFailed, "No B-spline approximates the points.", approximated.Diagnostics);
@@ -765,7 +766,7 @@ public static partial class EdgeExtensions
             var p1 = start;
             var t = tangent;
             var p2 = end;
-            return EdgeExtensions.FromCurve(Failures.Get(TrimmedCurve3D.ArcTangent(p1, t, p2), () => "tangent arc"));
+            return EdgeExtensions.FromCurve(Failures.Get(TrimmedCurve3D.ArcFromTangent(p1, t, p2), () => "tangent arc"));
         }
 
         /// <summary>A circular arc through three points.</summary>
@@ -803,7 +804,7 @@ public static partial class EdgeExtensions
             : selfCurve.SelfIntersections(tolerance);
         var crosses = new List<Point3D>();
         foreach (var hit in Failures.Get(intersected, () => "intersect"))
-            crosses.Add(plane.FromLocalCoords(new Point3D(hit.Point.X, hit.Point.Y, 0)));
+            crosses.Add(plane.FromLocalCoordinates(new Point3D(hit.Point.X, hit.Point.Y, 0)));
         // The crossings may lie beyond the ends of the edges
         var valid = new List<Point3D>();
         foreach (var pnt in crosses)

@@ -31,13 +31,13 @@ public static partial class ShapeExtensions
         }
 
         /// <summary>The dimension of the shape (0 to 3), or null for a compound of mixed or no dimension.</summary>
-        internal int? Dim => self is ModelShape model ? model.Dimension : self.AsShape().IsNull ? DimOfType(self.GetType()) : TopoUtil.Dim(self.AsShape());
+        internal int? Dim => self is ModelShape model ? model.Dimension : self.AsShape().IsDefault ? DimOfType(self.GetType()) : TopoUtil.Dim(self.AsShape());
 
         /// <summary>The rank of the type in a boolean's result: Vertex 0 … Solid 3, Compound 4.</summary>
         internal double Order => OrderOf(self.AsShape());
 
         /// <summary>Whether two shapes are the same: the same data at the same place, either orientation. Two empty shapes are the same nothing.</summary>
-        public bool SameAs<TOther>(TOther other) where TOther : IShape
+        public bool IsSame<TOther>(TOther other) where TOther : IShape
         {
             Shape a = self.AsShape(), b = other.AsShape();
             bool emptyA = TopoUtil.IsNothing(a), emptyB = TopoUtil.IsNothing(b);
@@ -51,29 +51,29 @@ public static partial class ShapeExtensions
     extension<TSelf>(TSelf self) where TSelf : struct, IShape<TSelf>
     {
         /// <summary>The kind of shape. An empty shape reports its own type's kind.</summary>
-        public ShapeType ShapeType => self.AsShape().IsNull || TopoUtil.IsNothing(self.AsShape()) ? TSelf.Type : self.AsShape().Type;
+        public ShapeKind ShapeType => self.AsShape().IsDefault || TopoUtil.IsNothing(self.AsShape()) ? TSelf.Type : self.AsShape().Type;
     }
 
     /// <summary>The rank of a shape's type in a boolean's result.</summary>
     internal static double OrderOf(Shape shape)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
             return 4.0;
         return shape.Type switch
         {
-            ShapeType.Vertex => 0.0,
-            ShapeType.Edge => 1.0,
-            ShapeType.Wire => 1.5,
-            ShapeType.Face => 2.0,
-            ShapeType.Shell => 2.5,
-            ShapeType.Solid => 3.0,
+            ShapeKind.Vertex => 0.0,
+            ShapeKind.Edge => 1.0,
+            ShapeKind.Wire => 1.5,
+            ShapeKind.Face => 2.0,
+            ShapeKind.Shell => 2.5,
+            ShapeKind.Solid => 3.0,
             _ => 4.0,
         };
     }
 
     internal static string DescribeOf(Shape shape, Type type)
     {
-        var name = shape.IsNull || TopoUtil.IsNothing(shape) ? (type == typeof(Shape) ? "Shape" : type.Name) : shape.Type.ToString();
+        var name = shape.IsDefault || TopoUtil.IsNothing(shape) ? (type == typeof(Shape) ? "Shape" : type.Name) : shape.Type.ToString();
         if (TopoUtil.IsNothing(shape))
             return $"{name}()";
         if (shape.IsVertex() && shape.TryAs(out Vertex vertex))
@@ -88,7 +88,7 @@ public static partial class ShapeExtensions
     public static Shape ShapeOf(Point3D point) => Vertex.Make(point);
 
     /// <summary>A vertex at the location's position.</summary>
-    public static Shape ShapeOf(Location location) => Vertex.Make(location.Position);
+    public static Shape ShapeOf(Location location) => Vertex.Make(location.Origin);
 
     /// <summary>An edge along the axis.</summary>
     public static Shape ShapeOf(Axis axis) => Edge.FromAxis(axis);
@@ -190,7 +190,7 @@ internal sealed class HistoryLog : IDisposable
 
     internal void Note(Shape shape, ModelHistory? history)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
             return;
         if (history is null)
             _records.Remove(shape);
@@ -220,7 +220,7 @@ internal sealed class HistoryLog : IDisposable
     internal IReadOnlyList<ModelShape> Inputs => _inputs ?? [];
 
     internal ModelHistory? Find(Shape shape) =>
-        !shape.IsNull && _records.TryGetValue(shape, out var record) ? record : null;
+        !shape.IsDefault && _records.TryGetValue(shape, out var record) ? record : null;
 
     /// <summary>Closes the log.</summary>
     public void Dispose() => Scope.Value = _outer;

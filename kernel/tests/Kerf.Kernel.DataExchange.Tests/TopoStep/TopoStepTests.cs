@@ -94,7 +94,7 @@ public sealed class TopoStepTests
         Assert.False(aBuilder.InternalValue().TShape()!.IsFrozen);
         Shape aSolid = aBuilder.Value();
         Assert.True(aSolid.TShape()!.IsFrozen);
-        Assert.Equal(ShapeType.Solid, aSolid.Type);
+        Assert.Equal(ShapeKind.Solid, aSolid.Type);
         var aProps = new Properties();
         MassPropertiesBuilder.VolumeProperties(aSolid, aProps);
         Assert.Equal(6000.0, aProps.Mass(), 1e-6);

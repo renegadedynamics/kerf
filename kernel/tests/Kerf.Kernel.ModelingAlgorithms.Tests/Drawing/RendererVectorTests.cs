@@ -41,7 +41,7 @@ public class RendererVectorTests
         [
             RenderOptions.Default with { Width = 203, Height = 151 },
             new() { Width = 97, Height = 64, Supersampling = 1, Shading = Shading.Flat },
-            new() { Width = 130, Height = 77, Supersampling = 3, Edges = EdgeDisplay.All, Ambient = 0.1 },
+            new() { Width = 130, Height = 77, Supersampling = 3, Edges = EdgeDisplay.All, AmbientLight = 0.1 },
             new() { Width = 61, Height = 45, Supersampling = 4 },
         ];
         var scenes = new[]

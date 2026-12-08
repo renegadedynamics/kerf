@@ -60,8 +60,8 @@ public class Geom_BezierSurfaceTests
         BezierSurface aCopiedSurface = new(myOriginalSurface);
         Assert.Equal(myOriginalSurface.UDegree, aCopiedSurface.UDegree);
         Assert.Equal(myOriginalSurface.VDegree, aCopiedSurface.VDegree);
-        Assert.Equal(myOriginalSurface.UPoleCount, aCopiedSurface.UPoleCount);
-        Assert.Equal(myOriginalSurface.VPoleCount, aCopiedSurface.VPoleCount);
+        Assert.Equal(myOriginalSurface.UControlPointCount, aCopiedSurface.UControlPointCount);
+        Assert.Equal(myOriginalSurface.VControlPointCount, aCopiedSurface.VControlPointCount);
         Assert.Equal(myOriginalSurface.IsURational, aCopiedSurface.IsURational);
         Assert.Equal(myOriginalSurface.IsVRational, aCopiedSurface.IsVRational);
     }
@@ -70,9 +70,9 @@ public class Geom_BezierSurfaceTests
     public void CopyConstructorPoles()
     {
         BezierSurface aCopiedSurface = new(myOriginalSurface);
-        for (int i = 1; i <= myOriginalSurface.UPoleCount; ++i)
+        for (int i = 1; i <= myOriginalSurface.UControlPointCount; ++i)
         {
-            for (int j = 1; j <= myOriginalSurface.VPoleCount; ++j)
+            for (int j = 1; j <= myOriginalSurface.VControlPointCount; ++j)
             {
                 Assert.True(myOriginalSurface.Pole(i, j).IsEqual(aCopiedSurface.Pole(i, j), 1e-10));
             }
@@ -101,9 +101,9 @@ public class Geom_BezierSurfaceTests
         BezierSurface aRationalSurface = new(Poles2x2(), Weights2x2(1.0, 2.0, 2.0, 1.0));
         BezierSurface aCopiedRational = new(aRationalSurface);
         Assert.True(aCopiedRational.IsURational || aCopiedRational.IsVRational);
-        for (int i = 1; i <= aRationalSurface.UPoleCount; ++i)
+        for (int i = 1; i <= aRationalSurface.UControlPointCount; ++i)
         {
-            for (int j = 1; j <= aRationalSurface.VPoleCount; ++j)
+            for (int j = 1; j <= aRationalSurface.VControlPointCount; ++j)
             {
                 Assert.Equal(aRationalSurface.Weight(i, j), aCopiedRational.Weight(i, j));
             }
@@ -159,8 +159,8 @@ public class Geom_BezierSurfaceTests
         Assert.False(myOriginalSurface.IsVPeriodic);
         Assert.False(myOriginalSurface.IsURational);
         Assert.False(myOriginalSurface.IsVRational);
-        Assert.Equal(3, myOriginalSurface.UPoleCount);
-        Assert.Equal(3, myOriginalSurface.VPoleCount);
+        Assert.Equal(3, myOriginalSurface.UControlPointCount);
+        Assert.Equal(3, myOriginalSurface.VControlPointCount);
         Assert.True(myOriginalSurface.IsCNu(100));
         Assert.True(myOriginalSurface.IsCNv(100));
     }
@@ -201,8 +201,8 @@ public class Geom_BezierSurfaceTests
         myOriginalSurface.Increase(4, 3);
         Assert.Equal(4, myOriginalSurface.UDegree);
         Assert.Equal(3, myOriginalSurface.VDegree);
-        Assert.Equal(5, myOriginalSurface.UPoleCount);
-        Assert.Equal(4, myOriginalSurface.VPoleCount);
+        Assert.Equal(5, myOriginalSurface.UControlPointCount);
+        Assert.Equal(4, myOriginalSurface.VControlPointCount);
         Assert.True(aValBefore.IsEqual(myOriginalSurface.Value(0.5, 0.5), 1e-10));
     }
 
@@ -245,7 +245,7 @@ public class Geom_BezierSurfaceTests
     [Fact]
     public void UIso()
     {
-        Curve3D anIso = myOriginalSurface.UIso(0.5);
+        Curve3D anIso = myOriginalSurface.UIsoCurve(0.5);
         Assert.NotNull(anIso);
 
         for (double v = 0.0; v <= 1.0; v += 0.25)
@@ -259,7 +259,7 @@ public class Geom_BezierSurfaceTests
     [Fact]
     public void VIso()
     {
-        Curve3D anIso = myOriginalSurface.VIso(0.5);
+        Curve3D anIso = myOriginalSurface.VIsoCurve(0.5);
         Assert.NotNull(anIso);
 
         for (double u = 0.0; u <= 1.0; u += 0.25)
@@ -293,18 +293,18 @@ public class Geom_BezierSurfaceTests
     [Fact]
     public void InsertPoleRowAfter()
     {
-        int aNbUBefore = myOriginalSurface.UPoleCount;
+        int aNbUBefore = myOriginalSurface.UControlPointCount;
         myOriginalSurface.InsertPoleRowAfter(1, Points(new Point3D(1.5, 1, 0), new Point3D(1.5, 2, 0), new Point3D(1.5, 3, 0)));
-        Assert.Equal(aNbUBefore + 1, myOriginalSurface.UPoleCount);
+        Assert.Equal(aNbUBefore + 1, myOriginalSurface.UControlPointCount);
         Assert.Equal(3, myOriginalSurface.UDegree);
     }
 
     [Fact]
     public void InsertPoleColAfter()
     {
-        int aNbVBefore = myOriginalSurface.VPoleCount;
+        int aNbVBefore = myOriginalSurface.VControlPointCount;
         myOriginalSurface.InsertPoleColAfter(1, Points(new Point3D(1, 1.5, 0), new Point3D(2, 1.5, 0), new Point3D(3, 1.5, 0)));
-        Assert.Equal(aNbVBefore + 1, myOriginalSurface.VPoleCount);
+        Assert.Equal(aNbVBefore + 1, myOriginalSurface.VControlPointCount);
         Assert.Equal(3, myOriginalSurface.VDegree);
     }
 
@@ -312,18 +312,18 @@ public class Geom_BezierSurfaceTests
     public void RemovePoleRow()
     {
         myOriginalSurface.InsertPoleRowAfter(1, Points(new Point3D(1.5, 1, 0), new Point3D(1.5, 2, 0), new Point3D(1.5, 3, 0)));
-        Assert.Equal(4, myOriginalSurface.UPoleCount);
+        Assert.Equal(4, myOriginalSurface.UControlPointCount);
         myOriginalSurface.RemovePoleRow(2);
-        Assert.Equal(3, myOriginalSurface.UPoleCount);
+        Assert.Equal(3, myOriginalSurface.UControlPointCount);
     }
 
     [Fact]
     public void RemovePoleCol()
     {
         myOriginalSurface.InsertPoleColAfter(1, Points(new Point3D(1, 1.5, 0), new Point3D(2, 1.5, 0), new Point3D(3, 1.5, 0)));
-        Assert.Equal(4, myOriginalSurface.VPoleCount);
+        Assert.Equal(4, myOriginalSurface.VControlPointCount);
         myOriginalSurface.RemovePoleCol(2);
-        Assert.Equal(3, myOriginalSurface.VPoleCount);
+        Assert.Equal(3, myOriginalSurface.VControlPointCount);
     }
 
     [Fact]
@@ -355,7 +355,7 @@ public class Geom_BezierSurfaceTests
     [Fact]
     public void PolesAccess()
     {
-        Grid<Point3D> aPoles = myOriginalSurface.Poles;
+        Grid<Point3D> aPoles = myOriginalSurface.ControlPoints;
         Assert.Equal(3, aPoles.RowCount);
         Assert.Equal(3, aPoles.ColumnCount);
         Assert.True(aPoles[0, 0].IsEqual(new Point3D(1, 1, 0.2), 1e-10));
@@ -383,7 +383,7 @@ public class Geom_BezierSurfaceTests
 
         BezierSurface aSurf = new(aPoles, aWeights);
 
-        Curve3D anIso = aSurf.UIso(0.5);
+        Curve3D anIso = aSurf.UIsoCurve(0.5);
         Assert.NotNull(anIso);
 
         for (double v = 0.0; v <= 1.0; v += 0.25)
@@ -405,18 +405,18 @@ public class Geom_BezierSurfaceTests
     [Fact]
     public void InsertPoleRowBefore()
     {
-        int aNbUBefore = myOriginalSurface.UPoleCount;
+        int aNbUBefore = myOriginalSurface.UControlPointCount;
         myOriginalSurface.InsertPoleRowBefore(2, Points(new Point3D(0.5, 1, 0), new Point3D(0.5, 2, 0), new Point3D(0.5, 3, 0)));
-        Assert.Equal(aNbUBefore + 1, myOriginalSurface.UPoleCount);
+        Assert.Equal(aNbUBefore + 1, myOriginalSurface.UControlPointCount);
         Assert.True(myOriginalSurface.Pole(2, 1).IsEqual(new Point3D(0.5, 1, 0), 1e-10));
     }
 
     [Fact]
     public void InsertPoleColBefore()
     {
-        int aNbVBefore = myOriginalSurface.VPoleCount;
+        int aNbVBefore = myOriginalSurface.VControlPointCount;
         myOriginalSurface.InsertPoleColBefore(2, Points(new Point3D(1, 0.5, 0), new Point3D(2, 0.5, 0), new Point3D(3, 0.5, 0)));
-        Assert.Equal(aNbVBefore + 1, myOriginalSurface.VPoleCount);
+        Assert.Equal(aNbVBefore + 1, myOriginalSurface.VControlPointCount);
         Assert.True(myOriginalSurface.Pole(1, 2).IsEqual(new Point3D(1, 0.5, 0), 1e-10));
     }
 
@@ -474,7 +474,7 @@ public class Geom_BezierSurfaceTests
     {
         BezierSurface aSurf = new(Poles2x2(), Weights2x2(1.0, 2.0, 2.0, 1.0));
         aSurf.InsertPoleRowAfter(1, Points(new Point3D(0, 0.5, 0), new Point3D(1, 0.5, 0)), Reals(3.0, 4.0));
-        Assert.Equal(3, aSurf.UPoleCount);
+        Assert.Equal(3, aSurf.UControlPointCount);
         Assert.Equal(3.0, aSurf.Weight(2, 1));
         Assert.Equal(4.0, aSurf.Weight(2, 2));
     }
@@ -495,7 +495,7 @@ public class Geom_BezierSurfaceTests
 
         BezierSurface aSurf = new(aPoles, aWeights);
 
-        Curve3D anIso = aSurf.VIso(0.5);
+        Curve3D anIso = aSurf.VIsoCurve(0.5);
         Assert.NotNull(anIso);
 
         for (double u = 0.0; u <= 1.0; u += 0.25)
@@ -532,8 +532,8 @@ public class Geom_BezierSurfaceTests
         Assert.False(myOriginalSurface.IsURational);
         Assert.False(myOriginalSurface.IsVRational);
         Grid<double> aWeights = myOriginalSurface.Weights;
-        Assert.Equal(myOriginalSurface.UPoleCount, aWeights.RowCount);
-        Assert.Equal(myOriginalSurface.VPoleCount, aWeights.ColumnCount);
+        Assert.Equal(myOriginalSurface.UControlPointCount, aWeights.RowCount);
+        Assert.Equal(myOriginalSurface.VControlPointCount, aWeights.ColumnCount);
         for (int i = 0; i < aWeights.RowCount; ++i)
         {
             for (int j = 0; j < aWeights.ColumnCount; ++j)
@@ -561,26 +561,26 @@ public class Geom_BezierSurfaceTests
     [Fact]
     public void IsoCurves_AreBezierCurves()
     {
-        BezierCurve3D aU = Assert.IsType<BezierCurve3D>(myOriginalSurface.UIso(0.5));
+        BezierCurve3D aU = Assert.IsType<BezierCurve3D>(myOriginalSurface.UIsoCurve(0.5));
         Assert.Equal(myOriginalSurface.VDegree, aU.Degree);
         Assert.False(aU.IsRational);
-        BezierCurve3D aV = Assert.IsType<BezierCurve3D>(myOriginalSurface.VIso(0.5));
+        BezierCurve3D aV = Assert.IsType<BezierCurve3D>(myOriginalSurface.VIsoCurve(0.5));
         Assert.Equal(myOriginalSurface.UDegree, aV.Degree);
 
         // Weights varying along V only (OCCT's "U rational"): the U iso-curves are rational, the V ones are not
-        NCollection_Array2<double> aWeights = new(1, myOriginalSurface.UPoleCount, 1, myOriginalSurface.VPoleCount);
+        NCollection_Array2<double> aWeights = new(1, myOriginalSurface.UControlPointCount, 1, myOriginalSurface.VControlPointCount);
         aWeights.Init(1.0);
-        for (int i = 1; i <= myOriginalSurface.UPoleCount; ++i)
+        for (int i = 1; i <= myOriginalSurface.UControlPointCount; ++i)
         {
             aWeights[i, 2] = 3.0;
         }
         BezierSurface aRational = new(new NCollection_Array2<Point3D>(myOriginalSurface.InternalPoles()), aWeights);
         Assert.True(aRational.IsURational);
         Assert.False(aRational.IsVRational);
-        Assert.True(((BezierCurve3D)aRational.UIso(0.4)).IsRational);
-        Assert.False(((BezierCurve3D)aRational.VIso(0.4)).IsRational);
-        Assert.True(aRational.UIso(0.4).Value(0.3).IsEqual(aRational.Value(0.4, 0.3), 1e-14));
-        Assert.True(aRational.VIso(0.4).Value(0.3).IsEqual(aRational.Value(0.3, 0.4), 1e-14));
+        Assert.True(((BezierCurve3D)aRational.UIsoCurve(0.4)).IsRational);
+        Assert.False(((BezierCurve3D)aRational.VIsoCurve(0.4)).IsRational);
+        Assert.True(aRational.UIsoCurve(0.4).Value(0.3).IsEqual(aRational.Value(0.4, 0.3), 1e-14));
+        Assert.True(aRational.VIsoCurve(0.4).Value(0.3).IsEqual(aRational.Value(0.3, 0.4), 1e-14));
     }
 
     [Fact]
@@ -603,11 +603,11 @@ public class Geom_BezierSurfaceTests
         EngineAssert.Throws<ImmutableObjectException>(() => myOriginalSurface.Increase(3, 3));
         EngineAssert.Throws<ImmutableObjectException>(() => myOriginalSurface.VReverse());
 
-        BezierSurface aIncreased = myOriginalSurface.Increased(3, 4);
+        BezierSurface aIncreased = myOriginalSurface.WithDegree(3, 4);
         Assert.False(aIncreased.IsFrozen);
         Assert.Equal(4, aIncreased.VDegree);
         Assert.Equal(2, myOriginalSurface.VDegree);
-        Assert.Equal(2, myOriginalSurface.PoleColRemoved(2).VPoleCount);
+        Assert.Equal(2, myOriginalSurface.PoleColRemoved(2).VControlPointCount);
         Assert.True(myOriginalSurface.Segmented(0.0, 0.5, 0.0, 1.0).Value(1.0, 0.0).IsEqual(myOriginalSurface.Value(0.5, 0.0), 1e-12));
         BezierSurface aWeighted = myOriginalSurface.WithWeightOneBased(2, 2, 3.0);
         Assert.True(aWeighted.IsURational);

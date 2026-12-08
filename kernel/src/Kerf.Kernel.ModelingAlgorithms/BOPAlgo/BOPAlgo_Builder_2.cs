@@ -183,7 +183,7 @@ internal partial class BooleanBuilder
         for (i = 0; i < nbS; ++i)
         {
             ShapeInfo si = _ds.ShapeInfo(i);
-            if (si.ShapeType() != ShapeType.Face)
+            if (si.ShapeType() != ShapeKind.Face)
             {
                 continue;
             }
@@ -265,7 +265,7 @@ internal partial class BooleanBuilder
                     // (as in the case "bugs modalg_5 bug25245_1").
                     // The BuilderFace algorithm will be called in this case.
                     Face fd = BuildDraftFace(f, _images, _context!, _report);
-                    if (!fd.IsNull)
+                    if (!fd.IsDefault)
                     {
                         facesIm.ValueAt(facesIm.Add(i, new NCollection_List<Shape>())).Append(fd);
                         continue;
@@ -283,7 +283,7 @@ internal partial class BooleanBuilder
             le.Clear();
 
             // 1.1 Bounding edges
-            exp.Init(ff, ShapeType.Edge);
+            exp.Init(ff, ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 Edge e = ShapeCasts.Edge(exp.Current());
@@ -485,7 +485,7 @@ internal partial class BooleanBuilder
     {
         // Make set
         ToolSet se = new();
-        se.Add(s, ShapeType.Edge);
+        se.Add(s, ShapeKind.Edge);
         // Add set to the map, keeping connection to the shape
         int index = map.IndexOf(se) + 1;
         NCollection_List<Shape> pLF = index > 0
@@ -516,12 +516,12 @@ internal partial class BooleanBuilder
             for (int iSrc = 0; iSrc < nbSrc; ++iSrc)
             {
                 ShapeInfo si = _ds.ShapeInfo(iSrc);
-                if (si.ShapeType() != ShapeType.Solid)
+                if (si.ShapeType() != ShapeKind.Solid)
                 {
                     continue;
                 }
                 Shape solid = si.Shape();
-                for (Explorer expF = new(solid, ShapeType.Face); expF.More(); expF.Next())
+                for (Explorer expF = new(solid, ShapeKind.Face); expF.More(); expF.Next())
                 {
                     Shape f = expF.Current();
                     if (!faceToParent.ContainsKey(f))
@@ -798,7 +798,7 @@ internal partial class BooleanBuilder
         for (int i = 0; i < nbS; ++i)
         {
             ShapeInfo si = _ds.ShapeInfo(i);
-            if (si.ShapeType() != ShapeType.Face)
+            if (si.ShapeType() != ShapeKind.Face)
             {
                 continue;
             }
@@ -845,7 +845,7 @@ internal partial class BooleanBuilder
         for (int i = 0; i < nbS; ++i)
         {
             ShapeInfo si = _ds.ShapeInfo(i);
-            if (si.ShapeType() != ShapeType.Face)
+            if (si.ShapeType() != ShapeKind.Face)
             {
                 continue;
             }
@@ -978,7 +978,7 @@ internal partial class BooleanBuilder
         for (; itW.More(); itW.Next())
         {
             Shape w = itW.Value();
-            if (w.Type != ShapeType.Wire)
+            if (w.Type != ShapeKind.Wire)
             {
                 continue;
             }

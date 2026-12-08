@@ -160,7 +160,7 @@ public sealed class BRepPrimAPISweepOracleTests(ITestOutputHelper output) : IDis
             using var aD3 = aN3.Direction();
             using var aX3 = aN3.XDirection();
             using var aY3 = aN3.YDirection();
-            if (Same(aD3, anAx.Direction) && Same(aX3, anAx.XDirection) && Same(aY3, anAx.YDirection))
+            if (Same(aD3, anAx.ZDirection) && Same(aX3, anAx.XDirection) && Same(aY3, anAx.YDirection))
             {
                 return anAx;
             }
@@ -174,7 +174,7 @@ public sealed class BRepPrimAPISweepOracleTests(ITestOutputHelper output) : IDis
         using var aD = aN.Direction();
         using var aX = aN.XDirection();
         using var aY = aN.YDirection();
-        return Same(aD, theAx.Direction) && Same(aX, theAx.XDirection) && Same(aY, theAx.YDirection);
+        return Same(aD, theAx.ZDirection) && Same(aX, theAx.XDirection) && Same(aY, theAx.YDirection);
     }
 
     // A random simple polygon in the XY plane of the placement: points at increasing angles around its origin.
@@ -236,7 +236,7 @@ public sealed class BRepPrimAPISweepOracleTests(ITestOutputHelper output) : IDis
             case 2:
             {
                 Point3D aC = global::Kerf.Engine.Geometry.ElSLib.PlaneValue(theO.Real(-0.3, 0.3) * theScale, theO.Real(-0.3, 0.3) * theScale, theAx);
-                var anAx2 = new Frame3D(aC, theAx.Direction, theAx.XDirection);
+                var anAx2 = new Frame3D(aC, theAx.ZDirection, theAx.XDirection);
                 if (!SettledAx2(anAx2))
                 {
                     return null;
@@ -278,7 +278,7 @@ public sealed class BRepPrimAPISweepOracleTests(ITestOutputHelper output) : IDis
             case 7:
             {
                 Point3D aC = global::Kerf.Engine.Geometry.ElSLib.PlaneValue(theO.Real(-0.3, 0.3) * theScale, theO.Real(-0.3, 0.3) * theScale, theAx);
-                var anAx2 = new Frame3D(aC, theAx.Direction, theAx.XDirection);
+                var anAx2 = new Frame3D(aC, theAx.ZDirection, theAx.XDirection);
                 if (!SettledAx2(anAx2))
                 {
                     return null;
@@ -357,7 +357,7 @@ public sealed class BRepPrimAPISweepOracleTests(ITestOutputHelper output) : IDis
         theS.IsNull() ? (-1, -1) : (theMap.FindIndex(theS), (int)theS.Orientation());
 
     private static (int, int) Index(IndexedSet<Shape> theMap, in Shape theS) =>
-        theS.IsNull ? (-1, -1) : (theMap.IndexOf(theS) + 1, (int)theS.Orientation);
+        theS.IsDefault ? (-1, -1) : (theMap.IndexOf(theS) + 1, (int)theS.Orientation);
 
     private interface ISweepPair
     {
@@ -498,7 +498,7 @@ public sealed class BRepPrimAPISweepOracleTests(ITestOutputHelper output) : IDis
             {
                 // a vector: random, or along the normal of the profile's plane (a planar prism of a planar face)
                 Vector3D aV = aMode == 1
-                              ? new Vector3D(anAx.Direction).Multiplied(anO.Real(0.5, 10) * (anO.Bool() ? 1 : -1))
+                              ? new Vector3D(anAx.ZDirection).Multiplied(anO.Real(0.5, 10) * (anO.Bool() ? 1 : -1))
                               : new Vector3D(anO.Real(-10, 10), anO.Real(-10, 10), anO.Real(-10, 10));
                 using var aNV = Oracle.ToNative(aV);
                 aNM = new N.BRepPrimAPI_MakePrism(aNS, aNV, aCopy, aCanonize);
@@ -555,16 +555,16 @@ public sealed class BRepPrimAPISweepOracleTests(ITestOutputHelper output) : IDis
             Axis3D anAxis;
             if (aKind == NbKinds - 1)
             {
-                anAxis = new Axis3D(anAx.Location, aYD);
+                anAxis = new Axis3D(anAx.Origin, aYD);
             }
             else if (anO.Int(0, 9) == 0)
             {
-                anAxis = new Axis3D(anAx.Location, Dir(anO));
+                anAxis = new Axis3D(anAx.Origin, Dir(anO));
                 aWhat += ", random axis";
             }
             else if (anO.Int(0, 9) == 0)
             {
-                anAxis = new Axis3D(anAx.Location, aYD);
+                anAxis = new Axis3D(anAx.Origin, aYD);
                 aWhat += ", axis across";
             }
             else

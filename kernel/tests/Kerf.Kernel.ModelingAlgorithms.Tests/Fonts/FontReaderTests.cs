@@ -51,13 +51,13 @@ public class FontReaderTests
         {
             foreach (int b in latin)
             {
-                int kern = font.Kerning(font.GlyphOf(a), font.GlyphOf(b));
+                int kern = font.Kerning(font.GlyphIndex(a), font.GlyphIndex(b));
                 Assert.True(kern == expected.GetValueOrDefault((a, b)), $"U+{a:X4} U+{b:X4}: {kern}");
             }
         }
 
         Assert.True(font.HasKerning);
-        Assert.Equal(style == FontStyle.Italic ? -113 : -152, font.Kerning(font.GlyphOf('A'), font.GlyphOf('V')));
+        Assert.Equal(style == FontStyle.Italic ? -113 : -152, font.Kerning(font.GlyphIndex('A'), font.GlyphIndex('V')));
     }
 
     [Fact]
@@ -104,19 +104,19 @@ public class FontReaderTests
         Assert.Equal(0, font.FaceIndex);
         Assert.False(font.HasCubicOutlines);
         // Arial's advance widths, as decision 2008 chose it for: an H is 1479 units in each of Arial's four styles too
-        Assert.Equal(1479, font.AdvanceWidth(font.GlyphOf('H')));
+        Assert.Equal(1479, font.AdvanceWidth(font.GlyphIndex('H')));
     }
 
     [Fact]
     public void Glyphs_are_found_by_code_point()
     {
         Font font = FontLibrary.Default();
-        Assert.Equal(0, font.GlyphOf(0x10FFFF));
-        Assert.Equal(0, font.GlyphOf(-1));
+        Assert.Equal(0, font.GlyphIndex(0x10FFFF));
+        Assert.Equal(0, font.GlyphIndex(-1));
         Assert.False(font.HasGlyph(0x4E00)); // a CJK ideograph
         Assert.True(font.HasGlyph('é'));
         Assert.True(font.HasGlyph(0x20AC)); // the euro sign
-        Assert.NotEqual(font.GlyphOf('a'), font.GlyphOf('b'));
+        Assert.NotEqual(font.GlyphIndex('a'), font.GlyphIndex('b'));
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => font.AdvanceWidth(font.GlyphCount));
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => font.Outline(-1));
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => font.Kerning(0, font.GlyphCount));
@@ -129,24 +129,24 @@ public class FontReaderTests
         Assert.True(font.HasCubicOutlines);
         Assert.Equal("Kerf Test CFF", font.FamilyName);
         Assert.Equal((1000, 800, -200, 1000), (font.UnitsPerEm, font.Ascender, font.Descender, font.LineSpacing));
-        int a = font.GlyphOf('A'), v = font.GlyphOf('V'), b = font.GlyphOf('B');
+        int a = font.GlyphIndex('A'), v = font.GlyphIndex('V'), b = font.GlyphIndex('B');
         Assert.Equal(-80, font.Kerning(a, v));   // the pair, before the class pair
         Assert.Equal(-30, font.Kerning(a, b));   // the class pair
         Assert.Equal(-30, font.Kerning(v, v));
         Assert.Equal(0, font.Kerning(b, a));
-        GlyphOutline outline = font.Outline(font.GlyphOf('B')).Value;
-        Assert.Equal(font.GlyphOf('B'), outline.Glyph);
+        GlyphOutline outline = font.Outline(font.GlyphIndex('B')).Value;
+        Assert.Equal(font.GlyphIndex('B'), outline.Glyph);
         Assert.Contains(outline.Contours[0], s => s.Kind == OutlineSegmentKind.Cubic);
-        Assert.Empty(font.Outline(font.GlyphOf(' ')).Value.Contours);
+        Assert.Empty(font.Outline(font.GlyphIndex(' ')).Value.Contours);
     }
 
     [Fact]
     public void A_TrueType_font_reads_its_kern_table_and_its_typographic_names()
     {
         Font font = TestFonts.Load("KerfTestGlyf.ttf");
-        Assert.Equal(-100, font.Kerning(font.GlyphOf('o'), font.GlyphOf('|')));
-        Assert.Equal(-40, font.Kerning(font.GlyphOf('O'), font.GlyphOf('o')));
-        Assert.Equal(0, font.Kerning(font.GlyphOf('o'), font.GlyphOf('O')));
+        Assert.Equal(-100, font.Kerning(font.GlyphIndex('o'), font.GlyphIndex('|')));
+        Assert.Equal(-40, font.Kerning(font.GlyphIndex('O'), font.GlyphIndex('o')));
+        Assert.Equal(0, font.Kerning(font.GlyphIndex('o'), font.GlyphIndex('O')));
         Assert.Equal(("Kerf Test", "Wide"), (font.TypographicFamilyName, font.TypographicStyleName));
         Assert.False(TestFonts.Load("KerfTestStrokes.ttf").HasKerning);
     }
@@ -154,7 +154,7 @@ public class FontReaderTests
     [Fact]
     public void Segments_compare_exactly_and_print_their_points()
     {
-        GlyphOutline outline = TestFonts.Load("KerfTestCff.otf").Outline(TestFonts.Load("KerfTestCff.otf").GlyphOf('B')).Value;
+        GlyphOutline outline = TestFonts.Load("KerfTestCff.otf").Outline(TestFonts.Load("KerfTestCff.otf").GlyphIndex('B')).Value;
         OutlineSegment line = outline.Contours[0][0], cubic = outline.Contours[0][1];
         Assert.Equal(OutlineSegmentKind.Line, line.Kind);
         Assert.Equal((new Point2D(100, 0), new Point2D(400, 0)), (line.Start, line.End));
@@ -164,7 +164,7 @@ public class FontReaderTests
         Assert.Equal(line.GetHashCode(), outline.Contours[0][0].GetHashCode());
         Assert.StartsWith("line ", line.ToString(), StringComparison.Ordinal);
         Assert.StartsWith("cubic ", cubic.ToString(), StringComparison.Ordinal);
-        GlyphOutline quadratic = TestFonts.Load("KerfTestGlyf.ttf").Outline(TestFonts.Load("KerfTestGlyf.ttf").GlyphOf('o')).Value;
+        GlyphOutline quadratic = TestFonts.Load("KerfTestGlyf.ttf").Outline(TestFonts.Load("KerfTestGlyf.ttf").GlyphIndex('o')).Value;
         Assert.StartsWith("quadratic ", quadratic.Contours[0][0].ToString(), StringComparison.Ordinal);
     }
 
@@ -191,10 +191,10 @@ public class FontReaderTests
     {
         var limits = new FontReadLimits { MaxBytes = 1000 };
         byte[] bytes = TestFonts.Bytes("KerfTestGlyf.ttf");
-        Assert.Equal(Font.LimitExceeded, Font.Read(new MemoryStream(bytes), limits: limits).Error!.Code);
-        Assert.Equal(Font.LimitExceeded, Font.ReadCollection(new MemoryStream(bytes), limits).Error!.Code);
+        Assert.Equal(FontDiagnostics.LimitExceeded, Font.Read(new MemoryStream(bytes), limits: limits).Error!.Code);
+        Assert.Equal(FontDiagnostics.LimitExceeded, Font.ReadCollection(new MemoryStream(bytes), limits).Error!.Code);
         // A stream that can't tell its length is counted as it is read
-        Assert.Equal(Font.LimitExceeded, Font.Read(new UnseekableStream(bytes), limits: limits).Error!.Code);
+        Assert.Equal(FontDiagnostics.LimitExceeded, Font.Read(new UnseekableStream(bytes), limits: limits).Error!.Code);
         Assert.True(Font.Read(new UnseekableStream(bytes)).IsSuccess);
     }
 

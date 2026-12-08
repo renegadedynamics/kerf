@@ -18,11 +18,11 @@ public class DiagnosticsTests
         Assert.Equal(code, result.Error!.Code);
         Assert.True(result.TryGetInvalid(out var last));
         // The solution's issues are the result's diagnostics: the error last, after a not-converged one's suspected set
-        Assert.Equal(result.Diagnostics, last.Issues);
-        var issue = Assert.Single(last.Issues, i => i.IsError);
+        Assert.Equal(result.Diagnostics, last.Diagnostics);
+        var issue = Assert.Single(last.Diagnostics, i => i.IsError);
         Assert.Same(result.Error, issue);
-        Assert.Same(issue, last.Issues[^1]);
-        Assert.All(last.Issues, i => Assert.True(i.IsError || i.Code == SketchCodes.SuspectedConflict, i.ToString()));
+        Assert.Same(issue, last.Diagnostics[^1]);
+        Assert.All(last.Diagnostics, i => Assert.True(i.IsError || i.Code == SketchingDiagnostics.SuspectedConflict, i.ToString()));
         return last;
     }
 
@@ -37,7 +37,7 @@ public class DiagnosticsTests
         Assert.Equal(0, result.Value.DegreesOfFreedom);
         Assert.True(result.Value.IsFullyConstrained);
         Assert.Empty(result.Value.FreeEntities);
-        Assert.Empty(result.Value.Issues);
+        Assert.Empty(result.Value.Diagnostics);
         Assert.Empty(result.Diagnostics);
     }
 
@@ -53,7 +53,7 @@ public class DiagnosticsTests
         Assert.Equal(["left.start.y"], solution.FreeEntities[0].Coordinates.AsEnumerable());
         Assert.Equal(["right.end.y"], solution.FreeEntities[1].Coordinates.AsEnumerable());
         Assert.Equal(["top.start.y", "top.end.y"], solution.FreeEntities[2].Coordinates.AsEnumerable());
-        Assert.Empty(solution.Issues);
+        Assert.Empty(solution.Diagnostics);
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public class DiagnosticsTests
             var result = sketch.Solve();
             Assert.True(result.IsSuccess);
             Assert.Equal(0, result.Value.DegreesOfFreedom);
-            Assert.Empty(result.Value.Issues);
+            Assert.Empty(result.Value.Diagnostics);
         }
     }
 
@@ -114,8 +114,8 @@ public class DiagnosticsTests
         var result = new ConstrainedSketch().Line("a", new(0, 0), new(10, 0)).Line("b", new(0, 2), new(11, 2)).Line("c", new(0, 4), new(9, 4))
             .Equal("e1", "a", "b").Equal("e2", "b", "c").Equal("e3", "a", "c").Solve();
         Assert.True(result.IsSuccess);
-        var issue = Assert.Single(result.Value.Issues);
-        Assert.Equal(SketchCodes.Redundant, issue.Code);
+        var issue = Assert.Single(result.Value.Diagnostics);
+        Assert.Equal(SketchingDiagnostics.Redundant, issue.Code);
         Assert.Equal(Severity.Warning, issue.Severity);
         Assert.Equal(["e3", "e1", "e2"], issue.Ids.AsEnumerable());
         Assert.Equal("'e3' is redundant: it follows from 'e1' and 'e2'. The sketch is solved; remove 'e3' or make it a driven dimension.", issue.Message);
@@ -133,8 +133,8 @@ public class DiagnosticsTests
         // (c1…c4, diag, h1, h2, height, origin, v1, v2, width), so 'width', the last, is named, although 'diag' was added last
         var result = ClassicSketches.RectangleSketch().Distance("diag", "bottom.start", "top.start", Math.Sqrt(2000)).Solve();
         Assert.True(result.IsSuccess);
-        var issue = Assert.Single(result.Value.Issues);
-        Assert.Equal(SketchCodes.Redundant, issue.Code);
+        var issue = Assert.Single(result.Value.Diagnostics);
+        Assert.Equal(SketchingDiagnostics.Redundant, issue.Code);
         Assert.Equal("width", issue.Ids[0]);
         Assert.Contains("diag", issue.Ids);
         Assert.Contains("height", issue.Ids);
@@ -148,7 +148,7 @@ public class DiagnosticsTests
         var result = new ConstrainedSketch().Line("rail", new(0, 2), new(10, 2)).Point("p", new(3, 2.5))
             .Fix("f", "rail").On("on", "p", "rail").Fix("pin", "p", new(3, 2)).Solve();
         Assert.True(result.IsSuccess);
-        var issue = Assert.Single(result.Value.Issues);
+        var issue = Assert.Single(result.Value.Diagnostics);
         Assert.Equal(["pin", "f", "on"], issue.Ids.AsEnumerable());
         Assert.StartsWith("'pin' is partly redundant (1 of its 2 equations): it follows from 'f' and 'on'.", issue.Message);
     }
@@ -162,7 +162,7 @@ public class DiagnosticsTests
         // no redundancy, no conflict, and they measure 20 and √(40² + 20²) = √2000
         var result = ClassicSketches.RectangleSketch().Length("rh", "right").Distance("diag", "bottom.start", "top.start").Solve();
         Assert.True(result.IsSuccess);
-        Assert.Empty(result.Value.Issues);
+        Assert.Empty(result.Value.Diagnostics);
         Assert.Equal(0, result.Value.DegreesOfFreedom);
         Assert.Equal(["rh", "diag"], result.Value.DrivenValues.Select(d => d.Id));
         Near(20, result.Value.DrivenValues[0].Value, 1e-9);
@@ -171,7 +171,7 @@ public class DiagnosticsTests
         // A driven dimension that disagrees with the sketch measures what is there; driving, it conflicts
         var wrong = ClassicSketches.RectangleSketch().Length("rh", "right");
         Assert.True(wrong.Solve().IsSuccess);
-        Failed(wrong.WithValue("rh", 25).Solve(), SketchCodes.Conflicting);
+        Failed(wrong.WithValue("rh", 25).Solve(), SketchingDiagnostics.Conflicting);
     }
 
     // ---- Conflicting constraints ----
@@ -184,12 +184,12 @@ public class DiagnosticsTests
         // Bottom horizontal and left vertical are 90° apart; 80° can't hold with both. Where h1 and v1 alone hold (nearest the
         // drawing: the bottom 38 long, level), the angle row is |u|·sin(φ − θ) = 38·sin 10° = 6.599 mm (φ = −90°, θ = ∓80°,
         // and at +80° it is 38·sin 170°, the same), and no motion keeping them changes the angle between the lines
-        var last = Failed(ClassicSketches.RectangleSketch().Angle("tilt", "bottom", "left", degrees).Solve(), SketchCodes.Conflicting);
-        var issue = last.Issues[^1];
+        var last = Failed(ClassicSketches.RectangleSketch().Angle("tilt", "bottom", "left", degrees).Solve(), SketchingDiagnostics.Conflicting);
+        var issue = last.Diagnostics[^1];
         Assert.Equal(["tilt", "h1", "v1"], issue.Ids.AsEnumerable());
         Assert.Equal("The constraints 'h1', 'tilt' and 'v1' conflict: they can't all hold. Where 'h1' and 'v1' hold, 'tilt' is 6.599 mm from "
                      + "holding and can't be brought nearer without breaking them; remove or change one of them.", issue.Message);
-        Assert.True(last.MaxResidual > ConstrainedSketch.Tolerance);
+        Assert.True(last.MaximumResidual > ConstrainedSketch.Tolerance);
     }
 
     [Fact]
@@ -200,8 +200,8 @@ public class DiagnosticsTests
         var sketch = new ConstrainedSketch().Line("bottom", new(0, 0), new(30, 1)).Line("left", new(1, 20), new(0, 0))
             .Coincident("corner", "left.end", "bottom.start").Fix("pin", "bottom.start")
             .Horizontal("h", "bottom").Vertical("v", "left").Angle("tilt", "bottom", "left", -80);
-        Assert.Equal(SketchCodes.Degenerate, SketchSolver.Solve(sketch, DiagnosticsDepth.Light).Error!.Code);
-        var issue = Failed(sketch.Solve(), SketchCodes.Conflicting).Issues[^1];
+        Assert.Equal(SketchingDiagnostics.Degenerate, SketchSolver.Solve(sketch, DiagnosticsDepth.Light).Error!.Code);
+        var issue = Failed(sketch.Solve(), SketchingDiagnostics.Conflicting).Diagnostics[^1];
         Assert.Equal(["tilt", "h", "v"], issue.Ids.AsEnumerable());
         Assert.Contains("'tilt' is 5.209 mm from holding", issue.Message);
     }
@@ -211,7 +211,7 @@ public class DiagnosticsTests
     {
         // The rectangle without its height, with its top fixed where drawn, (39, 19) to (1, 21): it can't be horizontal.
         // Where the fix holds, h2 = 21 − 19 = 2 mm
-        var issue = Failed(ClassicSketches.RectangleSketch().Remove("height").Fix("pin", "top").Solve(), SketchCodes.Conflicting).Issues[^1];
+        var issue = Failed(ClassicSketches.RectangleSketch().Remove("height").Fix("pin", "top").Solve(), SketchingDiagnostics.Conflicting).Diagnostics[^1];
         Assert.Equal(["h2", "pin"], issue.Ids.AsEnumerable());
         Assert.Contains("Where 'pin' holds, 'h2' is 2 mm from holding and can't be brought nearer without breaking it", issue.Message);
     }
@@ -225,7 +225,7 @@ public class DiagnosticsTests
             .Line("ab", new(0, 0), new(4, 0)).Line("bc", new(4, 0), new(1, 3)).Line("ca", new(1, 3), new(0, 0))
             .Coincident("k1", "ab.end", "bc.start").Coincident("k2", "bc.end", "ca.start").Coincident("k3", "ca.end", "ab.start")
             .Fix("o", "ab.start").Horizontal("h", "ab").Length("la", "ab", 10).Length("lb", "bc", 3).Length("lc", "ca", 4);
-        var issue = Failed(sketch.Solve(), SketchCodes.Conflicting).Issues[^1];
+        var issue = Failed(sketch.Solve(), SketchingDiagnostics.Conflicting).Diagnostics[^1];
         Assert.Equal(["k1", "k2", "k3", "la", "lb", "lc"], issue.Ids.Order(StringComparer.Ordinal));
         Assert.StartsWith("The constraints 'k1', 'k2', 'k3', 'la', 'lb' and 'lc' conflict: they can't all hold near the drawing.", issue.Message);
         Assert.Contains("0.5 mm from holding", issue.Message);
@@ -236,7 +236,7 @@ public class DiagnosticsTests
     {
         // Its top must be 60 − 5 − 5 = 50 long: 49 can't hold. The smallest clash found takes the width, the two vertical
         // sides, the top's arcs at their radius, and the joints and tangencies between them
-        var issue = Failed(ClassicSketches.RoundedRectangle().Length("extra", "top", 49).Solve(), SketchCodes.Conflicting).Issues[^1];
+        var issue = Failed(ClassicSketches.RoundedRectangle().Length("extra", "top", 49).Solve(), SketchingDiagnostics.Conflicting).Diagnostics[^1];
         Assert.Contains("extra", issue.Ids);
         Assert.Contains("width", issue.Ids);
         Assert.Contains("fillet", issue.Ids);
@@ -249,7 +249,7 @@ public class DiagnosticsTests
     {
         // Nothing conflicts: one constraint alone asks for the collapse
         var result = new ConstrainedSketch().Line("l", new(0, 0), new(5, 1)).Length("len", "l", 0).Solve();
-        Assert.Equal(SketchCodes.Degenerate, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Degenerate, result.Error!.Code);
     }
 
     // ---- Not converged ----
@@ -262,19 +262,19 @@ public class DiagnosticsTests
         // shortfall of 6 + 6 − 10 = 2 evenly: 0.5 mm each. The second-order test finds a saddle (moving P up lowers the
         // residuals), so it is reported as not converged, the four named as the fewest the solver can't meet
         var last = Failed(new ConstrainedSketch().Point("a", new(0, 0)).Point("b", new(10, 0)).Point("p", new(5, 0))
-            .Fix("fa", "a").Fix("fb", "b").Distance("da", "a", "p", 6).Distance("db", "b", "p", 6).Solve(), SketchCodes.NotConverged);
-        var issue = last.Issues[^1];
+            .Fix("fa", "a").Fix("fb", "b").Distance("da", "a", "p", 6).Distance("db", "b", "p", 6).Solve(), SketchingDiagnostics.NotConverged);
+        var issue = last.Diagnostics[^1];
         Assert.Equal(["da", "db", "fa", "fb"], issue.Ids.Order(StringComparer.Ordinal));
         Assert.StartsWith("The sketch didn't converge: after ", issue.Message);
         // The four rows are short by 0.5 mm each, equal only to within rounding, so which three come first isn't asserted
         Assert.Matches(@"the furthest '(da|db|fa|fb)' \(0\.5 mm\), '(da|db|fa|fb)' \(0\.5 mm\), '(da|db|fa|fb)' \(0\.5 mm\) and 1 more\.$", issue.Message);
         // The fewest the solver can't meet are a warning of their own (Swarf's request 28), not words added to the error
-        var suspected = last.Issues[0];
-        Assert.Equal(SketchCodes.SuspectedConflict, suspected.Code);
+        var suspected = last.Diagnostics[0];
+        Assert.Equal(SketchingDiagnostics.SuspectedConflict, suspected.Code);
         Assert.Equal(["da", "db", "fa", "fb"], suspected.Ids.AsEnumerable());
         Assert.StartsWith("'da', 'db', 'fa' and 'fb' are the fewest constraints the solver can't meet together, but no conflict among them is certain",
                           suspected.Message);
-        Near(0.5, last.MaxResidual, 1e-6);
+        Near(0.5, last.MaximumResidual, 1e-6);
     }
 
     [Fact]
@@ -285,9 +285,9 @@ public class DiagnosticsTests
         // solve never reaches it: not converged, and not a conflict
         var result = new ConstrainedSketch().Line("l", new(-10, 0), new(0, 0)).Arc("a", new(0, 4), new(0, 0), new(4, 4))
             .Fix("fl", "l").Coincident("j", "l.end", "a.start").Tangent("t", "l.end", "a.start").Fix("fe", "a.end", new(5, -5)).Solve();
-        var last = Failed(result, SketchCodes.NotConverged);
-        Assert.Equal(SketchCodes.SuspectedConflict, last.Issues[0].Code);
-        Assert.Contains("no conflict among them is certain", last.Issues[0].Message);
+        var last = Failed(result, SketchingDiagnostics.NotConverged);
+        Assert.Equal(SketchingDiagnostics.SuspectedConflict, last.Diagnostics[0].Code);
+        Assert.Contains("no conflict among them is certain", last.Diagnostics[0].Message);
     }
 
     // ---- Flips ----
@@ -302,8 +302,8 @@ public class DiagnosticsTests
             .Fix("o", "ab").Length("lb", "bc", 9).Angle("turn", "ab", "ca", 120).Solve();
         Assert.True(result.IsSuccess);
         Assert.True(result.Value.Position("bc.end").Y < 0);
-        var issue = Assert.Single(result.Value.Issues);
-        Assert.Equal(SketchCodes.Flipped, issue.Code);
+        var issue = Assert.Single(result.Value.Diagnostics);
+        Assert.Equal(SketchingDiagnostics.Flipped, issue.Code);
         Assert.Equal(Severity.Warning, issue.Severity);
         Assert.Equal(["ab", "bc", "ca", "k1", "k2", "k3"], issue.Ids.AsEnumerable());
         Assert.Contains("the corner where 'k1' joins 'ab' and 'bc' turns the other way", issue.Message);
@@ -318,8 +318,8 @@ public class DiagnosticsTests
         var result = new ConstrainedSketch().Arc("a", new(0, 2), new(-5, 0), new(5, 0)).Line("m", new(-5, -2), new(5, -2))
             .Fix("fm", "m").Fix("s", "a.start").Fix("e", "a.end").On("on", "a.center", "m").Solve();
         Assert.True(result.IsSuccess);
-        var issue = Assert.Single(result.Value.Issues);
-        Assert.Equal(SketchCodes.Flipped, issue.Code);
+        var issue = Assert.Single(result.Value.Diagnostics);
+        Assert.Equal(SketchingDiagnostics.Flipped, issue.Code);
         Assert.Equal(["a"], issue.Ids.AsEnumerable());
         Assert.Equal("The solution differs from the drawing: 'a' bulges the other way (it sweeps 223.6°, drawn 136.4°). "
                      + "Check it is the shape meant, or redraw it nearer.", issue.Message);
@@ -331,12 +331,12 @@ public class DiagnosticsTests
         // The line runs +x into the arc's start; drawn, the centre is above, so the arc carries on smoothly. The centre fixed
         // at (0, −5) puts the arc's tangent at its start along −x: a cusp. The sweeps are 90° both, so no bulge flips
         var result = new ConstrainedSketch().Line("l", new(-10, 0), new(0, 0)).Arc("a", new(0, 4), new(0, 0), new(4, 4))
-            .Fix("fc", "a.center", new(0, -5)).Fix("fs", "a.start", new(0, 0)).Sweep("sw", "a", 90)
+            .Fix("fc", "a.center", new(0, -5)).Fix("fs", "a.start", new(0, 0)).SweepAngle("sw", "a", 90)
             .Coincident("j", "l.end", "a.start").Tangent("t", "l.end", "a.start").Length("len", "l", 10).Solve();
         Assert.True(result.IsSuccess);
         Assert.Equal(0, result.Value.DegreesOfFreedom);
-        var issue = Assert.Single(result.Value.Issues);
-        Assert.Equal(SketchCodes.Flipped, issue.Code);
+        var issue = Assert.Single(result.Value.Diagnostics);
+        Assert.Equal(SketchingDiagnostics.Flipped, issue.Code);
         Assert.Equal(["l", "a", "t"], issue.Ids.AsEnumerable());
         Assert.Contains("'t' joins 'l' and 'a' on the other side", issue.Message);
         At(result.Value, "l.start", -10, 0);
@@ -349,7 +349,7 @@ public class DiagnosticsTests
         var result = new ConstrainedSketch().Line("l", new(0, 0), new(10, 0.5)).Point("p", new(-7, 4))
             .Fix("o", "l.start").Fix("fp", "p").Horizontal("h", "l").Vertical("v", "l.end", "p").Solve();
         Assert.True(result.IsSuccess);
-        var issue = Assert.Single(result.Value.Issues);
+        var issue = Assert.Single(result.Value.Diagnostics);
         Assert.Equal(["l", "h"], issue.Ids.AsEnumerable());
         Assert.Contains("'l' runs the other way ('h')", issue.Message);
     }
@@ -407,7 +407,7 @@ public class DiagnosticsTests
                         [s => s.Fix("fm", "m"), s => s.Fix("s", "a.start"), s => s.Fix("e", "a.end"), s => s.On("on", "a.center", "m")]);
             default:
                 return ([s => s.Line("l", new(-10, 0), new(0, 0)), s => s.Arc("a", new(0, 4), new(0, 0), new(4, 4))],
-                        [s => s.Fix("fc", "a.center", new(0, -5)), s => s.Fix("fs", "a.start", new(0, 0)), s => s.Sweep("sw", "a", 90),
+                        [s => s.Fix("fc", "a.center", new(0, -5)), s => s.Fix("fs", "a.start", new(0, 0)), s => s.SweepAngle("sw", "a", 90),
                          s => s.Coincident("j", "l.end", "a.start"), s => s.Tangent("t", "l.end", "a.start"), s => s.Length("len", "l", 10)]);
         }
     }
@@ -418,7 +418,7 @@ public class DiagnosticsTests
         var s = result.IsSuccess ? result.Value : (result.TryGetInvalid(out var v) ? v : throw new InvalidOperationException());
         var parts = new List<string> { result.IsSuccess ? "ok" : result.Error!.Code.Value, s.DegreesOfFreedom.ToString(System.Globalization.CultureInfo.InvariantCulture) };
         parts.AddRange(result.Diagnostics.Select(d => d.ToString()));
-        parts.AddRange(s.Issues.Select(i => $"{i.Severity} {i.Code} {i.Message} [{string.Join(",", i.Ids)}]"));
+        parts.AddRange(s.Diagnostics.Select(i => $"{i.Severity} {i.Code} {i.Message} [{string.Join(",", i.Ids)}]"));
         parts.AddRange(s.FreeEntities.Select(f => $"{f.Id}: {string.Join(",", f.Coordinates)}"));
         parts.AddRange(Bits(s).Select(b => b.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         return string.Join("\n", parts);

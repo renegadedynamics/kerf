@@ -35,7 +35,7 @@ public class MesherCopyOutTests(ITestOutputHelper output)
             best = clock.Elapsed < best ? clock.Elapsed : best;
         }
 
-        long bufferBytes = 4L * (mesh.Positions.Length + mesh.Normals.Length + mesh.Triangles.Length);
+        long bufferBytes = 4L * (mesh.NodePositions.Length + mesh.Normals.Length + mesh.Triangles.Length);
         output.WriteLine($"{mesh.TriangleCount:N0} triangles: {allocated:N0} bytes allocated for {bufferBytes:N0} of buffers, best {best.TotalMilliseconds:F1} ms");
         Assert.True(mesh.TriangleCount > 100_000, $"{mesh.TriangleCount} triangles");
         Assert.True(allocated < 2 * bufferBytes, $"{allocated:N0} bytes allocated for {bufferBytes:N0} of buffers");

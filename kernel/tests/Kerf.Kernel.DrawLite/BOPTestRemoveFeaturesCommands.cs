@@ -29,7 +29,7 @@ internal static class BOPTestRemoveFeaturesCommands
 
         // Get the shape to remove the features from
         Shape aShape = theDI.GetShape(a[2]);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             di.Append("Error: ").Append(a[2]).Append(" is a null shape.\n");
             return 1;
@@ -42,7 +42,7 @@ internal static class BOPTestRemoveFeaturesCommands
         for (int i = 3; i < theArgc; ++i)
         {
             Shape aF = theDI.GetShape(a[i]);
-            if (aF.IsNull)
+            if (aF.IsDefault)
             {
                 if (a[i] == "-parallel")
                 {

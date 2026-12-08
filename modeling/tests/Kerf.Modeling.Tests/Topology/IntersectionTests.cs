@@ -44,17 +44,17 @@ file static class B
         if (radius < 0)
             sagitta = -sagitta;
         var midPoint = ((end.ToVector() + start.ToVector()) * 0.5).ToPoint();
-        var sagittaVector = ((end - start).Normalized() * Math.Abs(sagitta)).Rotate(Axis.Z, sagitta > 0 ? 90 : -90);
+        var sagittaVector = ((end - start).Normalized() * Math.Abs(sagitta)).Rotated(Axis.Z, sagitta > 0 ? 90 : -90);
         return Edge.MakeThreePointArc(start, midPoint + sagittaVector, end);
     }
 
     /// <summary>EllipticalCenterArc(center, x_radius, y_radius, start_angle, arc_size=…) for a positive arc size.</summary>
     public static Edge EllipticalCenterArc(Point3D center, double xRadius, double yRadius, double startAngle, double arcSize) =>
         Edge.MakeEllipse(xRadius, yRadius, startAngle: startAngle, endAngle: startAngle + arcSize)
-            .Rotate(Axis.Z, 0).Translate(center.ToVector());
+            .Rotated(Axis.Z, 0).Translated(center.ToVector());
 
     /// <summary>GridLocations(spacing, 0, 2, 1) * shape: two copies along X.</summary>
-    public static Shape[] Grid2(double spacing, Shape shape) => [new Pos(-spacing / 2) * shape, new Pos(spacing / 2) * shape];
+    public static Shape[] Grid2(double spacing, Shape shape) => [new Translation(-spacing / 2) * shape, new Translation(spacing / 2) * shape];
 
     public static Wire WireOf(params Shape[] pieces) => Check.Is<Wire>(default(Wire) + pieces);
 }
@@ -94,7 +94,7 @@ public class IntersectionTests
         _ => throw new XunitException($"No geometry intersection of {a.GetType().Name} and {b.GetType().Name}"),
     };
 
-    static CurveLimit Limit(object target) => target switch
+    static CurveExtent Limit(object target) => target switch
     {
         IShape s => s.AsShape(),
         Axis a => a,
@@ -328,32 +328,32 @@ public class IntersectionTests
     // ---- 2D shapes ----
 
     static readonly Face Fc1 = B.Rectangle(5, 5);
-    static readonly Face Fc2 = new Pos(z: 5) * B.Rectangle(5, 5);
+    static readonly Face Fc2 = new Translation(z: 5) * B.Rectangle(5, 5);
     static readonly Face Fc3 = new Rotation(y: 90) * B.Rectangle(5, 5);
     static readonly Face Fc4 = new Rotation(z: 45) * B.Rectangle(5, 5);
-    static readonly Face Fc5 = new Pos(2.5, 2.5, 2.5) * new Rotation(0, 90) * B.Rectangle(5, 5);
-    static readonly Face Fc6 = new Pos(2.5, 2.5) * new Rotation(0, 90, 45, Extrinsic.XYZ) * B.Rectangle(5, 5);
-    static readonly Face Fc7 = (new Rotation(90) * B.Cylinder(2, 4)).Faces().Where(GeomType.Cylinder)[0];
+    static readonly Face Fc5 = new Translation(2.5, 2.5, 2.5) * new Rotation(0, 90) * B.Rectangle(5, 5);
+    static readonly Face Fc6 = new Translation(2.5, 2.5) * new Rotation(0, 90, 45, Extrinsic.XYZ) * B.Rectangle(5, 5);
+    static readonly Face Fc7 = (new Rotation(90) * B.Cylinder(2, 4)).Faces().Where(GeometryKind.Cylinder)[0];
     static readonly Face Fc8 = Face.Make(Wire.MakePolygon(
         [new Point3D(-1.5, 1, 1), new Point3D(-1.5, -1, 1), new Point3D(3.5, -1, -1), new Point3D(3.5, 1, -1), new Point3D(-1.5, 1, 1)], close: false));   // make_face(Polyline(…))
-    static readonly Face Fc9 = new Pos(-2) * Fc8.Mirror(Plane.XY);
+    static readonly Face Fc9 = new Translation(-2) * Fc8.Mirrored(Plane.XY);
 
     static readonly Face Fc11 = B.Rectangle(4, 4);
     // sweep(Rot(90) * CenterArc((0, 0), 2, 0, 180), Line((0, 2), (0, -2))): the faces of the swept shell, cleaned
     static readonly Shell Fc22 = Shell.Sweep(new Rotation(90) * B.CenterArc(new Vector3D(0, 0, 0), 2, 0, 180), Wire.Make(B.Line(new Point3D(0, 2, 0), new Point3D(0, -2, 0)))).Clean();
-    static readonly Shell Sh1 = Shell.Make([new Pos(-4) * Fc11, .. Fc22.Faces()]);
-    static readonly Shell Sh2 = new Pos(z: 1) * Sh1;
-    static readonly Shell Sh3 = Shell.Make([new Pos(-4) * Fc11, .. Fc22.Faces(), new Pos(2, 0, -2) * new Rotation(0, 90) * Fc11]);
-    static readonly Shell Sh4 = Shell.Make([new Pos(-4) * Fc11, .. Fc22.Faces(), new Pos(4) * Fc11]);
-    static readonly Shell Sh5 = new Pos(z: 1) * Shell.Make(
-        [new Pos(-2, 0, -2) * new Rotation(0, -90) * Fc11, .. Fc22.Faces(), new Pos(2, 0, -2) * new Rotation(0, 90) * Fc11]);
+    static readonly Shell Sh1 = Shell.Make([new Translation(-4) * Fc11, .. Fc22.Faces()]);
+    static readonly Shell Sh2 = new Translation(z: 1) * Sh1;
+    static readonly Shell Sh3 = Shell.Make([new Translation(-4) * Fc11, .. Fc22.Faces(), new Translation(2, 0, -2) * new Rotation(0, 90) * Fc11]);
+    static readonly Shell Sh4 = Shell.Make([new Translation(-4) * Fc11, .. Fc22.Faces(), new Translation(4) * Fc11]);
+    static readonly Shell Sh5 = new Translation(z: 1) * Shell.Make(
+        [new Translation(-2, 0, -2) * new Rotation(0, -90) * Fc11, .. Fc22.Faces(), new Translation(2, 0, -2) * new Rotation(0, 90) * Fc11]);
     static readonly Shell Sh6 = B.Box(2, 2, 2).SingleShell();
 
     // Shell tangent touch objects (half spheres)
-    static readonly Shape HalfSphereSolid = B.Sphere(1) & new Pos(0, 0, 0.5) * B.Box(3, 3, 2);
+    static readonly Shape HalfSphereSolid = B.Sphere(1) & new Translation(0, 0, 0.5) * B.Box(3, 3, 2);
     static readonly Shell Sh7 = Shell.Make(HalfSphereSolid.Faces());
-    static readonly Shell Sh8 = new Pos(2, 0, 0) * Sh7;   // tangent at (1, 0, 0)
-    static readonly Face Fc10 = new Pos(1, 0, 0) * (new Rotation(0, 90, 0) * B.Rectangle(2, 2));   // tangent to the sphere at x=1
+    static readonly Shell Sh8 = new Translation(2, 0, 0) * Sh7;   // tangent at (1, 0, 0)
+    static readonly Face Fc10 = new Translation(1, 0, 0) * (new Rotation(0, 90, 0) * B.Rectangle(2, 2));   // tangent to the sphere at x=1
 
     static readonly Case[] Shape2dMatrix =
     [
@@ -371,11 +371,11 @@ public class IntersectionTests
         new(Fc1, Vt2, null, "non-coincident"),
         new(Fc1, Vt1, V, "coincident"),
         new(Fc1, Ed3, null, "parallel/skew"),
-        new(new Pos(1) * Fc3, Ed1, V, "intersecting"),
+        new(new Translation(1) * Fc3, Ed1, V, "intersecting"),
         new(Fc1, Ed1, E, "collinear"),
-        new(new Pos(1.1) * Fc3, Ed4, VV, "multi intersect"),
+        new(new Translation(1.1) * Fc3, Ed4, VV, "multi intersect"),
         new(Fc1, Wi6, null, "parallel/skew"),
-        new(new Pos(1) * Fc3, Wi4, V, "intersecting"),
+        new(new Translation(1) * Fc3, Wi4, V, "intersecting"),
         new(Fc1, Wi1, EE, "2 collinear"),
         new(new Rotation(90) * Fc4, Wi5, VV, "multi intersect"),
         new(new Rotation(90) * Fc4, Wi2, new[] { typeof(Vertex), typeof(Edge) }, "intersect + collinear"),
@@ -387,22 +387,22 @@ public class IntersectionTests
         new(Fc1, Fc6, null, "crossing vertex"),
         new(Fc1, Fc6, V, "crossing vertex", true),
         new(Fc1, Fc7, EE, "multi-intersecting"),
-        new(Fc7, new Pos(y: 2) * Fc7, F, "cyl intersecting"),
+        new(Fc7, new Translation(y: 2) * Fc7, F, "cyl intersecting"),
         new(Sh2, Fc1, null, "parallel/skew"),
-        new(new Pos(z: 1) * Sh3, Fc1, E, "intersecting"),
+        new(new Translation(z: 1) * Sh3, Fc1, E, "intersecting"),
         new(Sh1, Fc1, new[] { typeof(Face), typeof(Edge) }, "coplanar + intersecting"),
         new(Sh4, Fc1, FF, "2 coplanar"),
         new(Sh5, Fc1, EE, "2 intersecting"),
-        new(Sh6, new Pos(0, 0, 1) * Fc1, F, "2 intersecting boundary"),
-        new(Sh6, new Pos(2, 1, 1) * Sh6, F, "2 intersecting boundary"),
+        new(Sh6, new Translation(0, 0, 1) * Fc1, F, "2 intersecting boundary"),
+        new(Sh6, new Translation(2, 1, 1) * Sh6, F, "2 intersecting boundary"),
         // Shell + Face tangent touch
         new(Sh7, Fc10, null, "tangent touch"),
         new(Sh7, Fc10, V, "tangent touch", true),
         // Shell + Shell tangent touch
         new(Sh7, Sh8, null, "tangent touch"),
         new(Sh7, Sh8, V, "tangent touch", true),
-        new(Fc1, new object[] { Fc4, new Pos(2, 2) * Fc1 }, F, "multi to_intersect, intersecting"),
-        new(Fc1, new object[] { Ed1, new Pos(2.5, 2.5) * Fc1 }, E, "multi to_intersect, intersecting"),
+        new(Fc1, new object[] { Fc4, new Translation(2, 2) * Fc1 }, F, "multi to_intersect, intersecting"),
+        new(Fc1, new object[] { Ed1, new Translation(2.5, 2.5) * Fc1 }, E, "multi to_intersect, intersecting"),
         new(Fc7, new object[] { Wi5, Fc1 }, V, "multi to_intersect, intersecting"),
     ];
 
@@ -416,16 +416,16 @@ public class IntersectionTests
     // ---- 3D shapes ----
 
     static readonly Solid Sl1 = B.Box(2, 2, 2);
-    static readonly Solid Sl2 = new Pos(z: 5) * B.Box(2, 2, 2);
+    static readonly Solid Sl2 = new Translation(z: 5) * B.Box(2, 2, 2);
     static readonly Solid Sl3 = Check.Is<Solid>(B.Cylinder(2, 1) - B.Cylinder(1.5, 1));
     static readonly Solid Sl4 = B.Box(3, 1, 1);
     // T-shaped solid (box + thin plate) for coplanar face touches
     // A Part, as in build123d, where Box + Box is a Part
-    static readonly Part Sl5 = new([new Pos(0.5, 0, 1) * B.Box(1, 1, 1) + new Pos(0.5, 0, 1) * B.Box(2, 0.1, 1)]);
-    static readonly Solid Sl6 = new Pos(2, 0, 1.5) * B.Box(2, 2, 1);
+    static readonly Part Sl5 = new([new Translation(0.5, 0, 1) * B.Box(1, 1, 1) + new Translation(0.5, 0, 1) * B.Box(2, 0.1, 1)]);
+    static readonly Solid Sl6 = new Translation(2, 0, 1.5) * B.Box(2, 2, 1);
     // Overlapping boxes where the coplanar face is part of the intersection (not a touch)
-    static readonly Solid Sl7 = new Pos(0, 0.1, 0) * B.Box(2, 2, 2);
-    static readonly Solid Sl8 = new Pos(1, 0, -1) * B.Box(4, 2, 1);
+    static readonly Solid Sl7 = new Translation(0, 0.1, 0) * B.Box(2, 2, 2);
+    static readonly Solid Sl8 = new Translation(1, 0, -1) * B.Box(4, 2, 1);
     // Extended T-shaped solid for coplanar edge touches
     static readonly Part Sl9 = new([B.Box(2, 2, 2) + Sl5]);
 
@@ -436,70 +436,70 @@ public class IntersectionTests
     static readonly Case[] Shape3dMatrix =
     [
         new(Sl2, Vl1, null, "non-coincident"),
-        new(new Pos(2) * Sl1, Vl1, V, "contained"),
-        new(new Pos(1, 1, -1) * Sl1, Vl1, V, "coincident"),
+        new(new Translation(2) * Sl1, Vl1, V, "contained"),
+        new(new Translation(1, 1, -1) * Sl1, Vl1, V, "coincident"),
         new(Sl2, Lc1, null, "non-coincident"),
-        new(new Pos(2) * Sl1, Lc1, V, "contained"),
-        new(new Pos(1, 1, -1) * Sl1, Lc1, V, "coincident"),
+        new(new Translation(2) * Sl1, Lc1, V, "contained"),
+        new(new Translation(1, 1, -1) * Sl1, Lc1, V, "coincident"),
         new(Sl2, Ax1, null, "non-coincident"),
         new(Sl1, Ax1, E, "intersecting"),
-        new(new Pos(1, 1, 1) * Sl1, Ax2, E, "coincident"),
+        new(new Translation(1, 1, 1) * Sl1, Ax2, E, "coincident"),
         new(Sl1, Pl3, null, "non-coincident"),
         new(Sl1, Pl2, F, "intersecting"),
         new(Sl1, Pl2.Offset(1), F, "intersecting boondary"),
         new(Sl2, Vt1, null, "non-coincident"),
-        new(new Pos(2) * Sl1, Vt1, V, "contained"),
-        new(new Pos(1, 1, -1) * Sl1, Vt1, V, "coincident"),
+        new(new Translation(2) * Sl1, Vt1, V, "contained"),
+        new(new Translation(1, 1, -1) * Sl1, Vt1, V, "coincident"),
         new(Sl1, Ed3, null, "non-coincident"),
         new(Sl1, Ed1, E, "intersecting"),
-        new(Sl1, new Pos(0, 1, 1) * Ed1, E, "edge collinear"),
+        new(Sl1, new Translation(0, 1, 1) * Ed1, E, "edge collinear"),
         // Solid + Edge corner coincident: requires include_touched
-        new(Sl1, new Pos(1, 1, 1) * Ed1, null, "corner coincident"),
-        new(Sl1, new Pos(1, 1, 1) * Ed1, V, "corner coincident", true),
-        new(new Pos(2.1, 1) * Sl1, Ed4, EE, "multi-intersect"),
-        new(new Pos(2.1, 1, -1) * Sl1, Ed4, EE, "multi-intersect, boundary"),
-        new(new Pos(2, 0.5, -1) * Sl1, Wi6, null, "non-coincident"),
-        new(new Pos(2, 0.5, 1) * Sl1, Wi6, EE, "multi-intersecting"),
-        new(new Pos(2, 0.5, 2) * Sl1, Wi6, EE, "multi-intersecting, boundary"),
+        new(Sl1, new Translation(1, 1, 1) * Ed1, null, "corner coincident"),
+        new(Sl1, new Translation(1, 1, 1) * Ed1, V, "corner coincident", true),
+        new(new Translation(2.1, 1) * Sl1, Ed4, EE, "multi-intersect"),
+        new(new Translation(2.1, 1, -1) * Sl1, Ed4, EE, "multi-intersect, boundary"),
+        new(new Translation(2, 0.5, -1) * Sl1, Wi6, null, "non-coincident"),
+        new(new Translation(2, 0.5, 1) * Sl1, Wi6, EE, "multi-intersecting"),
+        new(new Translation(2, 0.5, 2) * Sl1, Wi6, EE, "multi-intersecting, boundary"),
         new(Sl3, Wi7, EE, "multi-coincident, is_equal check"),
         new(Sl2, Fc1, null, "non-coincident"),
         new(Sl1, Fc1, F, "intersecting"),
-        new(new Pos(0, 0, -1) * Sl1, Fc1, F, "intersecting, boundary"),
-        new(new Pos(0, 0, 1) * Sl1, Fc1, F, "intersecting, boundary"),
+        new(new Translation(0, 0, -1) * Sl1, Fc1, F, "intersecting, boundary"),
+        new(new Translation(0, 0, 1) * Sl1, Fc1, F, "intersecting, boundary"),
         // Solid + Face edge collinear: requires include_touched
-        new(new Pos(3.5, 0, 1) * Sl1, Fc1, null, "edge collinear"),
-        new(new Pos(3.5, 0, 1) * Sl1, Fc1, E, "edge collinear", true),
+        new(new Translation(3.5, 0, 1) * Sl1, Fc1, null, "edge collinear"),
+        new(new Translation(3.5, 0, 1) * Sl1, Fc1, E, "edge collinear", true),
         // Solid + Face corner coincident: requires include_touched
-        new(new Pos(3.5, 3.5) * Sl1, Fc1, null, "corner coincident"),
-        new(new Pos(3.5, 3.5) * Sl1, Fc1, V, "corner coincident", true),
-        new(new Pos(0.9) * Sl1, Fc7, FF, "multi-intersecting"),
-        new(new Pos(0.9, 1) * Sl1, Fc7, FF, "multi-intersecting"),
-        new(new Pos(0.9, 1.5) * Sl1, Fc7, FF, "multi-intersecting"),
+        new(new Translation(3.5, 3.5) * Sl1, Fc1, null, "corner coincident"),
+        new(new Translation(3.5, 3.5) * Sl1, Fc1, V, "corner coincident", true),
+        new(new Translation(0.9) * Sl1, Fc7, FF, "multi-intersecting"),
+        new(new Translation(0.9, 1) * Sl1, Fc7, FF, "multi-intersecting"),
+        new(new Translation(0.9, 1.5) * Sl1, Fc7, FF, "multi-intersecting"),
         new(Sl2, Sh1, null, "non-coincident"),
-        new(new Pos(-2) * Sl1, Sh1, FF, "multi-intersecting"),
-        new(new Pos(-2) * Sl1, Sh1, FF, "multi-intersecting"),
-        new(new Pos(-2, 3) * Sl1, Sh1, null, "multi-intersecting"),
-        new(new Pos(-2, 3) * Sl1, Sh1, EE, "multi-intersecting", true),
+        new(new Translation(-2) * Sl1, Sh1, FF, "multi-intersecting"),
+        new(new Translation(-2) * Sl1, Sh1, FF, "multi-intersecting"),
+        new(new Translation(-2, 3) * Sl1, Sh1, null, "multi-intersecting"),
+        new(new Translation(-2, 3) * Sl1, Sh1, EE, "multi-intersecting", true),
         new(Sl1, Sl2, null, "non-coincident"),
-        new(Sl1, new Pos(1, 1, 1) * Sl1, S, "intersecting"),
+        new(Sl1, new Translation(1, 1, 1) * Sl1, S, "intersecting"),
         // Solid + Solid edge collinear: requires include_touched
-        new(Sl1, new Pos(2, 2, 1) * Sl1, null, "edge collinear"),
-        new(Sl1, new Pos(2, 2, 1) * Sl1, E, "edge collinear", true),
+        new(Sl1, new Translation(2, 2, 1) * Sl1, null, "edge collinear"),
+        new(Sl1, new Translation(2, 2, 1) * Sl1, E, "edge collinear", true),
         // Solid + Solid face collinear: requires include_touched
-        new(Sl1, new Pos(2, 1.5, 1) * Sl1, null, "edge collinear"),
-        new(Sl1, new Pos(2, 1.5, 1) * Sl1, F, "edge collinear", true),
+        new(Sl1, new Translation(2, 1.5, 1) * Sl1, null, "edge collinear"),
+        new(Sl1, new Translation(2, 1.5, 1) * Sl1, F, "edge collinear", true),
         // Solid + Solid corner coincident: requires include_touched
-        new(Sl1, new Pos(2, 2, 2) * Sl1, null, "corner coincident"),
-        new(Sl1, new Pos(2, 2, 2) * Sl1, V, "corner coincident", true),
-        new(Sl1, new Pos(0.45) * Sl3, SS, "multi-intersect"),
+        new(Sl1, new Translation(2, 2, 2) * Sl1, null, "corner coincident"),
+        new(Sl1, new Translation(2, 2, 2) * Sl1, V, "corner coincident", true),
+        new(Sl1, new Translation(0.45) * Sl3, SS, "multi-intersect"),
         // Solid + Solid face coincident (touch)
-        new(Sl1, new Pos(2, 0, 0) * Sl1, null, "face coincident"),
-        new(Sl1, new Pos(2, 0, 0) * Sl1, F, "face coincident", true),
-        new(new Pos(1.5, 1.5) * Sl1, new object[] { Sl3, new Pos(0.5, 0.5) * Sl1 }, S, "multi to_intersect, intersecting"),
-        new(new Pos(0, 1.5) * Sl1, new object[] { Sl3, new Pos(0.5, 0.5) * Sl1 }, SS, "multi to_intersect, intersecting"),
-        new(new Pos(0.5, 1.5) * Sl1, new object[] { Sl3, new Pos(0.5, 0.5) * Sl1 }, SS, "multi to_intersect, intersecting"),
-        new(new Pos(0.5, 1.5) * Sl1, new object[] { Sl3, new Pos(0.5, 0.5) * Sl1 }, SS, "multi to_intersect, intersecting", true),
-        new(new Pos(1.5, 1.5) * Sl1, new object[] { Sl3, new Pos(z: 0.5) * Fc1 }, F, "multi to_intersect, intersecting"),
+        new(Sl1, new Translation(2, 0, 0) * Sl1, null, "face coincident"),
+        new(Sl1, new Translation(2, 0, 0) * Sl1, F, "face coincident", true),
+        new(new Translation(1.5, 1.5) * Sl1, new object[] { Sl3, new Translation(0.5, 0.5) * Sl1 }, S, "multi to_intersect, intersecting"),
+        new(new Translation(0, 1.5) * Sl1, new object[] { Sl3, new Translation(0.5, 0.5) * Sl1 }, SS, "multi to_intersect, intersecting"),
+        new(new Translation(0.5, 1.5) * Sl1, new object[] { Sl3, new Translation(0.5, 0.5) * Sl1 }, SS, "multi to_intersect, intersecting"),
+        new(new Translation(0.5, 1.5) * Sl1, new object[] { Sl3, new Translation(0.5, 0.5) * Sl1 }, SS, "multi to_intersect, intersecting", true),
+        new(new Translation(1.5, 1.5) * Sl1, new object[] { Sl3, new Translation(z: 0.5) * Fc1 }, F, "multi to_intersect, intersecting"),
         // T-shaped solid with coplanar face touches (edges should be filtered)
         new(Sl5, Sl6, S, "coplanar face touch"),
         new(Sl5, Sl6, new[] { typeof(Solid), typeof(Face), typeof(Face) }, "coplanar face touch", true),
@@ -534,33 +534,33 @@ public class IntersectionTests
     static readonly Case[] ShapeCompoundMatrix =
     [
         new(Cp1, Vl1, null, "non-coincident"),
-        new(new Pos(-0.5) * Cp1, Vl1, V, "intersecting"),
+        new(new Translation(-0.5) * Cp1, Vl1, V, "intersecting"),
         new(Cp2, Lc1, null, "non-coincident"),
-        new(new Pos(-0.5) * Cp2, Lc1, V, "intersecting"),
-        new(new Pos(z: 1) * Cp3, Ax1, null, "non-coincident"),
+        new(new Translation(-0.5) * Cp2, Lc1, V, "intersecting"),
+        new(new Translation(z: 1) * Cp3, Ax1, null, "non-coincident"),
         new(Cp3, Ax1, EE, "intersecting"),
-        new(new Pos(z: 3) * Cp4, Pl2, null, "non-coincident"),
+        new(new Translation(z: 3) * Cp4, Pl2, null, "non-coincident"),
         new(Cp4, Pl2, FF, "intersecting"),
-        new(new Pos(z: 1) * Cp4, Pl2, FF, "non-coincident, boundary"),
-        new(new Pos(z: -1) * Cp4, Pl2, FF, "non-coincident, boundary"),
+        new(new Translation(z: 1) * Cp4, Pl2, FF, "non-coincident, boundary"),
+        new(new Translation(z: -1) * Cp4, Pl2, FF, "non-coincident, boundary"),
         new(Cp1, Vt1, null, "non-coincident"),
-        new(new Pos(-0.5) * Cp1, Vt1, V, "intersecting"),
-        new(new Pos(z: 1) * Cp2, Ed1, null, "non-coincident"),
+        new(new Translation(-0.5) * Cp1, Vt1, V, "intersecting"),
+        new(new Translation(z: 1) * Cp2, Ed1, null, "non-coincident"),
         new(Cp2, Ed1, V, "intersecting"),
-        new(new Pos(z: 1) * Cp3, Fc1, null, "non-coincident"),
+        new(new Translation(z: 1) * Cp3, Fc1, null, "non-coincident"),
         new(Cp3, Fc1, FF, "intersecting"),
-        new(new Pos(1) * Cp3, Fc1, new[] { typeof(Face), typeof(Edge) }, "intersectingPos(0.5), "),
-        new(new Pos(z: 5) * Cp4, Sl1, null, "non-coincident"),
-        new(new Pos(2) * Cp4, Sl1, S, "intersecting"),
+        new(new Translation(1) * Cp3, Fc1, new[] { typeof(Face), typeof(Edge) }, "intersectingPos(0.5), "),
+        new(new Translation(z: 5) * Cp4, Sl1, null, "non-coincident"),
+        new(new Translation(2) * Cp4, Sl1, S, "intersecting"),
         new(Cp4, Sl4, null, "intersecting"),
         new(Cp4, Sl4, FF, "intersecting", true),
-        new(Cp4, new Pos(0, 1, 1) * Sl4, FF, "intersecting", true),
-        new(Cp4, new Pos(0, 1, 1.5) * Sl4, EE, "intersecting", true),
-        new(Cp4, new Pos(0, 1.5, 1.5) * Sl4, VV, "intersecting", true),
-        new(Cp1, new Pos(z: 1) * Cp1, null, "non-coincident"),
+        new(Cp4, new Translation(0, 1, 1) * Sl4, FF, "intersecting", true),
+        new(Cp4, new Translation(0, 1, 1.5) * Sl4, EE, "intersecting", true),
+        new(Cp4, new Translation(0, 1.5, 1.5) * Sl4, VV, "intersecting", true),
+        new(Cp1, new Translation(z: 1) * Cp1, null, "non-coincident"),
         new(Cp1, Cp2, VV, "intersecting"),
         new(Cp2, Cp3, EE, "intersecting"),
-        new(new Pos(0, 2, 0) * Cp2, Cp3, VV, "intersecting"),
+        new(new Translation(0, 2, 0) * Cp2, Cp3, VV, "intersecting"),
         new(Cp3, Cp4, FF, "intersecting"),
         new(Cp5, Cp4, FF, "intersecting"),
         new(Cp5, Cp4, new[] { typeof(Face), typeof(Face), typeof(Edge), typeof(Edge) }, "intersecting", true),
@@ -588,9 +588,9 @@ public class IntersectionTests
         var vertex = Vertex.Make(0, 0, 0);
         var extractedVertex = Compound.Make(B.Grid2(5, vertex)).ElementsOfType<Vertex>()[0];
         Assert.Equal(-2.5, extractedVertex.X);
-        Assert.Equal(-2.5, Check.LocationOf(extractedVertex).Position.X);
+        Assert.Equal(-2.5, Check.LocationOf(extractedVertex).Origin.X);
 
-        var result = new Assembly([Solid.MakeBox(1, 1, 1).Moved(new Pos(-2.5, 0, 0))])
+        var result = new Assembly([Solid.MakeBox(1, 1, 1).Moved(new Translation(-2.5, 0, 0))])
             .Intersect(new Assembly([extractedVertex]));
         Check.Is<Vertex>(Assert.Single(result));
     }
@@ -601,8 +601,8 @@ public class IntersectionTests
         // Intersection uses a compound child's pose after moving its parent
         var assembly = new Assembly([Solid.MakeBox(1, 1, 1)]);
         var movedAssembly = assembly.Moved(new Location(new Point3D(10, 0, 0)));
-        Assert.Equal(10, movedAssembly.Bounds().Min.X);
-        Assert.Equal(0, movedAssembly.Children[0].Bounds().Min.X);
+        Assert.Equal(10, movedAssembly.Bounds().Minimum.X);
+        Assert.Equal(0, movedAssembly.Children[0].Bounds().Minimum.X);
 
         var probe = Solid.MakeBox(1, 1, 1).Moved(new Location(new Point3D(10, 0, 0)));
         Assert.NotEmpty(movedAssembly.Intersect(probe));
@@ -613,14 +613,14 @@ public class IntersectionTests
     public void CompoundIntersectionWithRotatedParent()
     {
         // A child is placed by its parent's location alone
-        var assembly = new Rotation(0, 0, 90) * new Assembly([new Pos(10, 0, 0) * B.Box(2, 2, 2)]);
+        var assembly = new Rotation(0, 0, 90) * new Assembly([new Translation(10, 0, 0) * B.Box(2, 2, 2)]);
         Check.AlmostEqual(10, assembly.Bounds().Center().Y, 6);
 
-        var overlapping = new Pos(0, 10, 0) * B.Box(2, 2, 2);
+        var overlapping = new Translation(0, 10, 0) * B.Box(2, 2, 2);
         var common = assembly.Intersect(overlapping);
         Check.AlmostEqual(8, common.Solids().Sum(s => s.Volume), 6);
 
-        var elsewhere = new Pos(-10, 20, 0) * B.Box(2, 2, 2);
+        var elsewhere = new Translation(-10, 20, 0) * B.Box(2, 2, 2);
         Assert.Empty(assembly.Intersect(elsewhere));
         Assert.Empty(elsewhere.Intersect(assembly));
     }
@@ -629,15 +629,15 @@ public class IntersectionTests
     public void NestedCompoundIntersectionAppliesEachLocationOnce()
     {
         // Nesting must not reapply the locations of an element's ancestors
-        var nested = new Assembly([new Pos(10, 0, 0) * B.Box(2, 2, 2)]);
+        var nested = new Assembly([new Translation(10, 0, 0) * B.Box(2, 2, 2)]);
         var assembly = new Rotation(0, 0, 90) * new Assembly([nested]);
         Check.AlmostEqual(10, assembly.Bounds().Center().Y, 6);
 
-        var overlapping = new Pos(0, 10, 0) * B.Box(2, 2, 2);
+        var overlapping = new Translation(0, 10, 0) * B.Box(2, 2, 2);
         var common = assembly.Intersect(overlapping);
         Check.AlmostEqual(8, common.Solids().Sum(s => s.Volume), 6);
 
-        var elsewhere = new Pos(-10, 20, 0) * B.Box(2, 2, 2);
+        var elsewhere = new Translation(-10, 20, 0) * B.Box(2, 2, 2);
         Assert.Empty(assembly.Intersect(elsewhere));
         Assert.Empty(elsewhere.Intersect(assembly));
     }
@@ -751,7 +751,7 @@ public class TouchMethodTests
     public void SolidSolidTouchFacesEqual()
     {
         var b1 = B.BoxMin(1, 1, 1);
-        var b2 = B.BoxMin(2, 2, 0.5) - B.BoxMin(1, 1.2, 1) + new Pos(1, 0, 0) * B.BoxMin(1, 1, 1) + B.BoxMin(1, 2, 0.5);
+        var b2 = B.BoxMin(2, 2, 0.5) - B.BoxMin(1, 1.2, 1) + new Translation(1, 0, 0) * B.BoxMin(1, 1, 1) + B.BoxMin(1, 2, 0.5);
         var result = b1.Touch(b2);
         Assert.NotEmpty(result);
         Assert.NotEmpty(result.OfType<Face>());
@@ -760,12 +760,12 @@ public class TouchMethodTests
     [Fact]
     public void CompoundTouchPlacesChildren()
     {
-        var assembly = new Rotation(0, 0, 90) * new Assembly([new Pos(10, 0, 0) * B.Box(2, 2, 2)]);
-        var toucher = new Pos(0, 12, 0) * B.Box(2, 2, 2);   // shares the face at y == 11
+        var assembly = new Rotation(0, 0, 90) * new Assembly([new Translation(10, 0, 0) * B.Box(2, 2, 2)]);
+        var toucher = new Translation(0, 12, 0) * B.Box(2, 2, 2);   // shares the face at y == 11
         Assert.NotEmpty(assembly.Touch(toucher));
         Assert.NotEmpty(toucher.Solids()[0].Touch(assembly));
         // A box against the child's unplaced position touches nothing
-        Assert.Empty(assembly.Touch(new Pos(12, 0, 0) * B.Box(2, 2, 2)));
+        Assert.Empty(assembly.Touch(new Translation(12, 0, 0) * B.Box(2, 2, 2)));
     }
 }
 
@@ -774,8 +774,8 @@ public class ShapeListExpandTests
     [Fact]
     public void ExpandNestedCompound()
     {
-        var inner = Compound.Make([B.Box(1, 1, 1), new Pos(3, 0, 0) * B.Box(1, 1, 1)]);
-        var outer = Compound.Make([inner, new Pos(0, 3, 0) * B.Box(1, 1, 1)]);
+        var inner = Compound.Make([B.Box(1, 1, 1), new Translation(3, 0, 0) * B.Box(1, 1, 1)]);
+        var outer = Compound.Make([inner, new Translation(0, 3, 0) * B.Box(1, 1, 1)]);
         var expanded = new ShapeList<Shape>([outer]).Expand();
         Assert.Equal(3, expanded.OfType<Solid>().Count());
     }
@@ -805,7 +805,7 @@ public class ShapeListExpandTests
         // Without Python's Vector: a ShapeList holds only shapes
         var wire = B.Rectangle(2, 2).SingleWire();
         var solid = B.Box(1, 1, 1);
-        var compound = Compound.Make([new Pos(5, 0, 0) * B.Box(1, 1, 1)]);
+        var compound = Compound.Make([new Translation(5, 0, 0) * B.Box(1, 1, 1)]);
         var expanded = new ShapeList<Shape>([wire, solid, compound]).Expand();
         Assert.Equal(4, expanded.OfType<Edge>().Count());
         Assert.Equal(2, expanded.OfType<Solid>().Count());   // the original and the one from the compound
@@ -815,12 +815,12 @@ public class ShapeListExpandTests
 /// <summary>Shell tangent touches, which find the face of a shell holding the contact point.</summary>
 public class ShellTangentTouchCoverageTests
 {
-    static Shell HalfSphere() => Shell.Make((B.Sphere(1) & new Pos(0, 0, 0.5) * B.Box(3, 3, 2)).Faces());
+    static Shell HalfSphere() => Shell.Make((B.Sphere(1) & new Translation(0, 0, 0.5) * B.Box(3, 3, 2)).Faces());
 
     [Fact]
     public void ShellSelfTangentTouchMultipleFaces()
     {
-        var tangentFace = new Pos(1, 0, 0) * (new Rotation(0, 90, 0) * B.Rectangle(2, 2));
+        var tangentFace = new Translation(1, 0, 0) * (new Rotation(0, 90, 0) * B.Rectangle(2, 2));
         var result = HalfSphere().Touch(tangentFace);
         Assert.NotEmpty(result);
         Assert.NotEmpty(result.OfType<Vertex>());
@@ -829,7 +829,7 @@ public class ShellTangentTouchCoverageTests
     [Fact]
     public void FaceShellOtherTangentTouchMultipleFaces()
     {
-        var face = new Pos(1, 0, 0) * (new Rotation(0, 90, 0) * B.Rectangle(2, 2));
+        var face = new Translation(1, 0, 0) * (new Rotation(0, 90, 0) * B.Rectangle(2, 2));
         var result = face.Touch(HalfSphere());
         Assert.NotEmpty(result);
         Assert.NotEmpty(result.OfType<Vertex>());
@@ -839,7 +839,7 @@ public class ShellTangentTouchCoverageTests
     public void ShellShellTangentTouchMultipleFaces()
     {
         var shell1 = HalfSphere();
-        var shell2 = Shell.Make((new Pos(2, 0, 0) * (B.Sphere(1) & new Pos(0, 0, 0.5) * B.Box(3, 3, 2))).Faces());
+        var shell2 = Shell.Make((new Translation(2, 0, 0) * (B.Sphere(1) & new Translation(0, 0, 0.5) * B.Box(3, 3, 2))).Faces());
         var result = shell1.Touch(shell2);
         Assert.NotEmpty(result);
         Assert.NotEmpty(result.OfType<Vertex>());
@@ -851,7 +851,7 @@ public class ShellTangentTouchCoverageTests
         // don't reach the contact point
         double x = 1.0, y = 1.0, z = Math.Sqrt(2);
         var normal = new Vector3D(x, y, z).Normalized();
-        var tangentPlane = new Plane(new Point3D(x, y, z), zDir: new Vector3D(normal.X, normal.Y, normal.Z));
+        var tangentPlane = new Plane(new Point3D(x, y, z), zDirection: new Vector3D(normal.X, normal.Y, normal.Z));
         return tangentPlane * B.Rectangle(0.1, 0.1);
     }
 

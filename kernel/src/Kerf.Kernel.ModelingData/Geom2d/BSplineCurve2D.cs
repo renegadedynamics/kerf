@@ -23,7 +23,7 @@ namespace Kerf.Geometry;
 /// <remarks>
 /// <para>
 /// OCCT returns its pole, weight and knot arrays by const reference. The port returns them to callers as
-/// <see cref="IReadOnlyList{T}"/> copies (<see cref="Poles"/>, <see cref="Knots"/>, ...), and gives ported code
+/// <see cref="IReadOnlyList{T}"/> copies (<see cref="ControlPoints"/>, <see cref="Knots"/>, ...), and gives ported code
 /// the arrays themselves through internal <c>Internal...()</c> accessors, which must not be modified.
 /// The arrays are indexed from 1.
 /// </para>
@@ -785,7 +785,7 @@ public sealed partial class BSplineCurve2D : BoundedCurve2D
     }
 
     /// <summary>FirstParameter() + LastParameter() - U.</summary>
-    public sealed override double ReversedParameter(double u) => (FirstParameter + LastParameter - u);
+    public sealed override double ReversedParameter(double parameter) => (FirstParameter + LastParameter - parameter);
 
     // Precision::PConfusion() as a constant, for the default argument of Segment.
     private const double Precision_PConfusion = 1.0e-7 * 0.01;
@@ -1554,7 +1554,7 @@ public sealed partial class BSplineCurve2D : BoundedCurve2D
             LocalD1(tpar, nKnot - 1, nKnot, out p1, out v1);
             LocalD1(tpar, nKnot, nKnot + 1, out p2, out v2);
 
-            if ((v1.SquareMagnitude <= Constants.Resolution()) || v2.SquareMagnitude <= Constants.Resolution())
+            if ((v1.MagnitudeSquared <= Constants.Resolution()) || v2.MagnitudeSquared <= Constants.Resolution())
             {
                 return false;
             }
@@ -1578,7 +1578,7 @@ public sealed partial class BSplineCurve2D : BoundedCurve2D
         LocalD1(firstParam, FirstUKnotIndex(), FirstUKnotIndex() + 1, out p, out v1b);
         LocalD1(lastParam, LastUKnotIndex() - 1, LastUKnotIndex(), out p, out v2b);
 
-        if ((v1b.SquareMagnitude <= Constants.Resolution()) || v2b.SquareMagnitude <= Constants.Resolution())
+        if ((v1b.MagnitudeSquared <= Constants.Resolution()) || v2b.MagnitudeSquared <= Constants.Resolution())
         {
             return false;
         }
@@ -1592,7 +1592,7 @@ public sealed partial class BSplineCurve2D : BoundedCurve2D
     }
 
     /// <summary>True if the start and end points are within Precision::Computational() (squared distance).</summary>
-    public sealed override bool IsClosed => StartPoint.SquareDistanceTo(EndPoint) <= global::Kerf.Engine.Foundation.Precision.Computational();
+    public sealed override bool IsClosed => StartPoint.DistanceSquaredTo(EndPoint) <= global::Kerf.Engine.Foundation.Precision.Computational();
 
     /// <summary>True if the curve is periodic.</summary>
     public sealed override bool IsPeriodic => _periodic;
@@ -1986,7 +1986,7 @@ public sealed partial class BSplineCurve2D : BoundedCurve2D
     public int KnotCount => _knots.Length();
 
     /// <summary>The number of poles.</summary>
-    public int PoleCount => _poles.Length();
+    public int ControlPointCount => _poles.Length();
 
     /// <summary>The pole of index Index.</summary>
     /// <exception cref="OutOfRangeException">Index is outside [1, NbPoles()].</exception>
@@ -2005,7 +2005,7 @@ public sealed partial class BSplineCurve2D : BoundedCurve2D
     }
 
     /// <summary>The poles (a copy; OCCT returns a reference to its array).</summary>
-    public IReadOnlyList<Point2D> Poles => _poles.ToImmutableArray();
+    public IReadOnlyList<Point2D> ControlPoints => _poles.ToImmutableArray();
 
     /// <summary>The pole array itself, indexed from 1, for ported code: don't modify it.</summary>
     internal NCollection_Array1<Point2D> InternalPoles() => _poles;
@@ -2207,7 +2207,7 @@ public sealed partial class BSplineCurve2D : BoundedCurve2D
     // Non-mutating twins of the mutators (Kerf)
 
     /// <summary>A copy with its degree raised to Degree.</summary>
-    public BSplineCurve2D DegreeIncreased(int degree)
+    public BSplineCurve2D WithDegree(int degree)
     {
         BSplineCurve2D copy = new BSplineCurve2D(this);
         copy.IncreaseDegree(degree);
@@ -2289,12 +2289,12 @@ public sealed partial class BSplineCurve2D : BoundedCurve2D
     }
 
     /// <summary>A copy limited to [U1, U2] (see Segment).</summary>
-    public BSplineCurve2D Segmented(double u1, double u2, double tolerance = Precision_PConfusion)
+    public BSplineCurve2D Segmented(double start, double end, double tolerance = Precision_PConfusion)
     {
         try
         {
             BSplineCurve2D copy = new BSplineCurve2D(this);
-            copy.Segment(u1, u2, tolerance);
+            copy.Segment(start, end, tolerance);
             return copy;
         }
         catch (FailureException failure)
@@ -2344,7 +2344,7 @@ public sealed partial class BSplineCurve2D : BoundedCurve2D
     }
 
     /// <summary>A non-periodic copy (see SetNotPeriodic).</summary>
-    public BSplineCurve2D WithNotPeriodic()
+    public BSplineCurve2D WithNonPeriodic()
     {
         BSplineCurve2D copy = new BSplineCurve2D(this);
         copy.SetNotPeriodic();

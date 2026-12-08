@@ -78,7 +78,7 @@ internal static class ProvedBoxes
             // returned reaches past every limit, refusing the result loudly
             if (BrepTools.HasUnreadEdge(face))
             {
-                BoundingBox enclosure = face.BoundingBox();
+                BoundingBox enclosure = face.Bounds();
                 if (!EnclosesUnread(face) || !Within(enclosure, limit))
                 {
                     double far = global::Kerf.Engine.Foundation.Precision.Infinite();
@@ -87,7 +87,7 @@ internal static class ProvedBoxes
                 box = box.Union(enclosure);
                 continue;
             }
-            BoundingBox loose = face.BoundingBox();
+            BoundingBox loose = face.Bounds();
             if (Within(loose, limit))
             {
                 box = box.Union(loose);
@@ -95,7 +95,7 @@ internal static class ProvedBoxes
             }
             // Points of the face's surface over its parameters' rectangle past the limit: no refinement of that rectangle's
             // patches can bring it within (for a face trimmed well inside it, a loud refusal of what may be right)
-            BoundingBox sampled = sampledFirst ? face.BoundingBox(optimal: true) : BoundingBox.Empty;
+            BoundingBox sampled = sampledFirst ? face.Bounds(optimal: true) : BoundingBox.Empty;
             if (!sampled.IsEmpty && !Within(sampled, limit))
             {
                 return box.Union(loose);
@@ -103,13 +103,13 @@ internal static class ProvedBoxes
             box = box.Union(Refined(face, limit) ?? loose);
         }
         // The edges not on a face, then the vertices not on an edge, as the loose box counts them
-        for (var edges = new Explorer(shape, ShapeType.Edge, ShapeType.Face); edges.More(); edges.Next())
+        for (var edges = new Explorer(shape, ShapeKind.Edge, ShapeKind.Face); edges.More(); edges.Next())
         {
-            box = box.Union(edges.Current().BoundingBox());
+            box = box.Union(edges.Current().Bounds());
         }
-        for (var vertices = new Explorer(shape, ShapeType.Vertex, ShapeType.Edge); vertices.More(); vertices.Next())
+        for (var vertices = new Explorer(shape, ShapeKind.Vertex, ShapeKind.Edge); vertices.More(); vertices.Next())
         {
-            box = box.Union(vertices.Current().BoundingBox());
+            box = box.Union(vertices.Current().Bounds());
         }
         return box;
     }
@@ -132,8 +132,8 @@ internal static class ProvedBoxes
     /// <summary>Whether <paramref name="box"/> lies inside <paramref name="limit"/>.</summary>
     public static bool Within(in BoundingBox box, in BoundingBox limit) =>
         !box.IsEmpty && !limit.IsEmpty
-        && box.Min.X >= limit.Min.X && box.Min.Y >= limit.Min.Y && box.Min.Z >= limit.Min.Z
-        && box.Max.X <= limit.Max.X && box.Max.Y <= limit.Max.Y && box.Max.Z <= limit.Max.Z;
+        && box.Minimum.X >= limit.Minimum.X && box.Minimum.Y >= limit.Minimum.Y && box.Minimum.Z >= limit.Minimum.Z
+        && box.Maximum.X <= limit.Maximum.X && box.Maximum.Y <= limit.Maximum.Y && box.Maximum.Z <= limit.Maximum.Z;
 
     // The face's refined bound; null where the face isn't of a kind bounded here or the work ran out
     private static BoundingBox? Refined(in Face face, in BoundingBox limit)
@@ -319,7 +319,7 @@ internal static class ProvedBoxes
     // A Bézier patch's weighted poles [u, v, xyzw]; null where a weight isn't positive (the hull then proves nothing)
     private static double[,,]? Weighted(BezierSurface bezier)
     {
-        var poles = bezier.Poles;
+        var poles = bezier.ControlPoints;
         var weights = bezier.IsURational || bezier.IsVRational ? bezier.Weights : default;
         int nu = poles.RowCount, nv = poles.ColumnCount;
         var patch = new double[nu, nv, 4];
@@ -549,7 +549,7 @@ internal static class ProvedBoxes
         {
             // A Bézier is the B-spline of one span on [0, 1] with its poles
             int n = bezier.Degree + 1;
-            copy = new BSplineCurve3D([.. bezier.Poles], [0, 1], [n, n], bezier.Degree, weights: bezier.IsRational ? [.. bezier.Weights] : []);
+            copy = new BSplineCurve3D([.. bezier.ControlPoints], [0, 1], [n, n], bezier.Degree, weights: bezier.IsRational ? [.. bezier.Weights] : []);
         }
         else
         {
@@ -582,7 +582,7 @@ internal static class ProvedBoxes
         for (int i = 1; i <= count; i++)
         {
             BezierCurve3D arc = converter.Arc(i);
-            var poles = arc.Poles;
+            var poles = arc.ControlPoints;
             var weights = arc.Weights;
             var polygon = new double[poles.Count][];
             for (int a = 0; a < poles.Count; a++)
@@ -709,7 +709,7 @@ internal static class ProvedBoxes
     {
         Axis3D axis = surface.Axis;
         Vector3D d = new(axis.Direction);
-        Point3D origin = axis.Location;
+        Point3D origin = axis.Origin;
         BoundingBox Cylinder(double[][] polygon)
         {
             double low = double.PositiveInfinity, high = double.NegativeInfinity, far = 0;
@@ -745,8 +745,8 @@ internal static class ProvedBoxes
             {
                 return null;
             }
-            BoundingBox edgeBox = Segments(curve, first, last) is null ? edge.BoundingBox()
-                : Curve(curve, first, last, PolygonBox, work) is { } refined ? refined : edge.BoundingBox();
+            BoundingBox edgeBox = Segments(curve, first, last) is null ? edge.Bounds()
+                : Curve(curve, first, last, PolygonBox, work) is { } refined ? refined : edge.Bounds();
             box = box.Union(edgeBox);
             if (!Within(box, work.Limit))
             {

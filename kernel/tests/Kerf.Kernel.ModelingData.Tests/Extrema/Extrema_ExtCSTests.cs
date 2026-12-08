@@ -28,7 +28,7 @@ public class Extrema_ExtCSTests
             aPS.Parameter(out double aU, out double aV);
             Assert.True(theC.Value(aPC.Parameter()).DistanceTo(aPC.Value()) < Tol, $"point on curve {i}");
             Assert.True(theS.Value(aU, aV).DistanceTo(aPS.Value()) < Tol, $"point on surface {i}");
-            Assert.Equal(aPC.Value().SquareDistanceTo(aPS.Value()), theExt.SquareDistance(i), Tol);
+            Assert.Equal(aPC.Value().DistanceSquaredTo(aPS.Value()), theExt.SquareDistance(i), Tol);
         }
     }
 

@@ -105,7 +105,7 @@ public class FailureDiagnosticsTests
     public void AnotherExceptionIsAFault()
     {
         var diagnostic = FailureDiagnostics.ToDiagnostic(new IndexOutOfRangeException("Index was outside the bounds of the array."));
-        Assert.Equal(FailureDiagnostics.Fault, diagnostic.Code);
+        Assert.Equal(DiagnosticCode.EngineFault, diagnostic.Code);
         Assert.Equal("an internal fault: Index was outside the bounds of the array.", diagnostic.Message);
     }
 }

@@ -56,7 +56,7 @@ internal sealed class MakeBrepWithVoids : ExportRoot
         int nbshapes = 0;
         for (it.Initialize(aSolid); it.More(); it.Next())
         {
-            if (it.Value().Type == ShapeType.Shell)
+            if (it.Value().Type == ShapeKind.Shell)
             {
                 nbshapes++;
             }
@@ -65,10 +65,10 @@ internal sealed class MakeBrepWithVoids : ExportRoot
         using var ps = new ProgressScope(progress, null, nbshapes);
         for (it.Initialize(aSolid); it.More() && ps.More(); it.Next())
         {
-            if (it.Value().Type == ShapeType.Shell)
+            if (it.Value().Type == ShapeKind.Shell)
             {
                 Shell currentShell = ShapeCasts.Shell(it.Value());
-                if (!outShell.IsNull && !outShell.IsEqual(currentShell))
+                if (!outShell.IsDefault && !outShell.IsSameAndOriented(currentShell))
                 { //: e0 abv 25 Mar 98: voids should be reversed
                     //: according to EXPRESS for ABSR
                     currentShell.Reverse();
@@ -100,9 +100,9 @@ internal sealed class MakeBrepWithVoids : ExportRoot
                         tessShells.Append(tessShell);
                     }
 
-                    if (!outShell.IsNull && cShell is not null)
+                    if (!outShell.IsDefault && cShell is not null)
                     {
-                        if (outShell.IsEqual(it.Value()))
+                        if (outShell.IsSameAndOriented(it.Value()))
                         {
                             outer = cShell;
                         }

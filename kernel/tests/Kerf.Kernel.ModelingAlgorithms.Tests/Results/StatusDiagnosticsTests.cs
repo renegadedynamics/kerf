@@ -32,7 +32,7 @@ public class StatusDiagnosticsTests
             Assert.EndsWith(".", diagnostic.Message);
         }
         var unknown = bridge((TEnum)(object)999);
-        Assert.Equal(FailureDiagnostics.Fault, unknown!.Code);
+        Assert.Equal(DiagnosticCode.EngineFault, unknown!.Code);
     }
 
     [Fact]

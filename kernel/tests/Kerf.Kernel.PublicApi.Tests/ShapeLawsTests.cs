@@ -17,42 +17,42 @@ public class ShapeLawsTests
 
     private static Placement Moved => new(Transform3D.Translation(new Vector3D(1, 0, 0)));
 
-    private static CompSolid MakeCompSolid()
+    private static CompositeSolid MakeCompSolid()
     {
         Solid a = Box();
         Solid b = (Solid)a.Moved(new Placement(Transform3D.Translation(new Vector3D(20, 0, 0))));
-        return CompSolid.Create([a, b]);
+        return CompositeSolid.Create([a, b]);
     }
 
     public static IEnumerable<object[]> Shapes =>
     [
-        [(Shape)Box(), ShapeType.Solid],
-        [(Shape)Box().AllShells()[0], ShapeType.Shell],
-        [(Shape)Box().AllFaces()[0], ShapeType.Face],
-        [(Shape)Box().AllWires()[0], ShapeType.Wire],
-        [(Shape)Box().AllEdges()[0], ShapeType.Edge],
-        [(Shape)Box().AllVertices()[0], ShapeType.Vertex],
-        [(Shape)Compound.Create([Box()]), ShapeType.Compound],
-        [(Shape)MakeCompSolid(), ShapeType.CompSolid],
+        [(Shape)Box(), ShapeKind.Solid],
+        [(Shape)Box().AllShells()[0], ShapeKind.Shell],
+        [(Shape)Box().AllFaces()[0], ShapeKind.Face],
+        [(Shape)Box().AllWires()[0], ShapeKind.Wire],
+        [(Shape)Box().AllEdges()[0], ShapeKind.Edge],
+        [(Shape)Box().AllVertices()[0], ShapeKind.Vertex],
+        [(Shape)Compound.Create([Box()]), ShapeKind.Compound],
+        [(Shape)MakeCompSolid(), ShapeKind.CompositeSolid],
     ];
 
     [Theory]
     [MemberData(nameof(Shapes))]
-    public void A_shape_keeps_its_laws(Shape general, ShapeType type)
+    public void A_shape_keeps_its_laws(Shape general, ShapeKind type)
     {
         general = general.Oriented(Orientation.Forward);
         object shape = type switch
         {
-            ShapeType.Solid => (Solid)general,
-            ShapeType.Shell => (Shell)general,
-            ShapeType.Face => (Face)general,
-            ShapeType.Wire => (Wire)general,
-            ShapeType.Edge => (Edge)general,
-            ShapeType.Vertex => (Vertex)general,
-            ShapeType.Compound => (Compound)general,
-            _ => (CompSolid)general,
+            ShapeKind.Solid => (Solid)general,
+            ShapeKind.Shell => (Shell)general,
+            ShapeKind.Face => (Face)general,
+            ShapeKind.Wire => (Wire)general,
+            ShapeKind.Edge => (Edge)general,
+            ShapeKind.Vertex => (Vertex)general,
+            ShapeKind.Compound => (Compound)general,
+            _ => (CompositeSolid)general,
         };
-        Assert.Equal(type, (ShapeType)Get(shape, "Type"));
+        Assert.Equal(type, (ShapeKind)Get(shape, "Type"));
         Assert.Equal(Orientation.Forward, (Orientation)Get(shape, "Orientation"));
         Assert.True(((Placement)Get(shape, "Placement")).IsIdentity);
         Assert.Equal(general.ChildCount, (int)Get(shape, "ChildCount"));
@@ -64,7 +64,7 @@ public class ShapeLawsTests
         Assert.Equal(Orientation.Reversed, reversed.Orientation);
         Assert.Equal(Orientation.Reversed, ((Shape)Call(shape, "Complemented")).Orientation);
         Assert.Equal(Orientation.Reversed, ((Shape)Call(shape, "Composed", Orientation.Reversed)).Orientation);
-        Assert.Equal(Orientation.Reversed, general.Composed(Orientation.Reversed).Orientation);
+        Assert.Equal(Orientation.Reversed, general.WithComposedOrientation(Orientation.Reversed).Orientation);
         Assert.Equal(Orientation.Internal, ((Shape)Call(shape, "Oriented", Orientation.Internal)).Orientation);
 
         // the same TShape: same, partner, not equal
@@ -101,15 +101,15 @@ public class ShapeLawsTests
     public void Each_type_explores_its_sub_shapes()
     {
         Solid box = Box();
-        Assert.Equal(1, Count(box.Explore<Shell>()));
-        Assert.Equal(6, Count(box.AllShells()[0].Explore<Face>()));
-        Assert.Equal(4, Count(box.AllWires()[0].Explore<Edge>()));
-        Assert.Equal(0, Count(box.AllVertices()[0].Explore<Edge>()));
-        Assert.Equal(8, Count(box.AllFaces()[0].Explore<Vertex>()));
-        Assert.Equal(1, Count(Compound.Create([box]).Explore<Solid>()));
-        Assert.Equal(2, Count(MakeCompSolid().Explore<Solid>()));
+        Assert.Equal(1, Count(box.SubShapes<Shell>()));
+        Assert.Equal(6, Count(box.AllShells()[0].SubShapes<Face>()));
+        Assert.Equal(4, Count(box.AllWires()[0].SubShapes<Edge>()));
+        Assert.Equal(0, Count(box.AllVertices()[0].SubShapes<Edge>()));
+        Assert.Equal(8, Count(box.AllFaces()[0].SubShapes<Vertex>()));
+        Assert.Equal(1, Count(Compound.Create([box]).SubShapes<Solid>()));
+        Assert.Equal(2, Count(MakeCompSolid().SubShapes<Solid>()));
         // avoiding wires, no edges are reached
-        Assert.Equal(0, Count(box.AllFaces()[0].Explore<Edge>(ShapeType.Wire)));
+        Assert.Equal(0, Count(box.AllFaces()[0].SubShapes<Edge>(ShapeKind.Wire)));
     }
 
     private static int Count<T>(SubShapes<T> shapes) where T : struct, IShape<T>
@@ -130,8 +130,8 @@ public class ShapeLawsTests
         Assert.Equal(1e-7, box.AllFaces()[0].Tolerance, 12);
         Assert.Equal(0, box.AllVertices()[0].ChildCount);
         Assert.Equal(2, box.AllEdges()[0].ChildCount);
-        Assert.Throws<InvalidCastException>(() => (CompSolid)(Shape)box);
-        Assert.Equal(ShapeType.CompSolid, ((CompSolid)(Shape)MakeCompSolid()).Type);
+        Assert.Throws<InvalidCastException>(() => (CompositeSolid)(Shape)box);
+        Assert.Equal(ShapeKind.CompositeSolid, ((CompositeSolid)(Shape)MakeCompSolid()).Type);
         Assert.Equal(1000, box.Oriented(Orientation.Forward).IntegrateVolume(), 6);
     }
 

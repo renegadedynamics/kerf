@@ -170,7 +170,7 @@ public class ShortSpanMeasureTests
         double[] total = Integrate(t =>
         {
             CurveDerivatives d = spline.Derivatives(t, 1);
-            return Green(d.Point, d.D1);
+            return Green(d.Point, d.FirstDerivative);
         }, 6, [.. spline.Knots]);
         for (int i = 0; i + 1 < polyline.Length; i++)
         {
@@ -197,7 +197,7 @@ public class ShortSpanMeasureTests
         {
             measured = measure();
         }
-        catch (ArithmeticException e) when (Diagnostic.FromException(e).Code == MeasureOperations.Unconfirmed)
+        catch (ArithmeticException e) when (Diagnostic.FromException(e).Code == MeasurementDiagnostics.AccuracyUnconfirmed)
         {
             return;
         }
@@ -209,7 +209,7 @@ public class ShortSpanMeasureTests
     {
         Edge spline = ShapeFactory.FromCurve(s.Curve(q => new Point3D(q.X, q.Y, 0))).Value;
         Edge[] lines = [ShapeFactory.Line(new Point3D(10, 0, 0), new Point3D(3, -5, 0)).Value, ShapeFactory.Line(new Point3D(3, -5, 0), new Point3D(0, 0, 0)).Value];
-        Face face = ShapeFactory.FromWire(ShapeFactory.FromEdges([spline, .. lines]).Value, onlyPlane: true).Value;
+        Face face = ShapeFactory.FromWire(ShapeFactory.FromEdges([spline, .. lines]).Value, planarOnly: true).Value;
         Shape solid = face.Extrude(new Vector3D(0, 0, Height)).Value.Shape.AllSolids().Single();
         return solid.IntegrateVolume(new MassOptions { Tolerance = 0 }) < 0 ? solid.Reversed() : solid;
     }
@@ -227,8 +227,8 @@ public class ShortSpanMeasureTests
         RightOrLoud(() => prism.IntegrateVolume(), volume, volume, "volume");
         RightOrLoud(() => prism.IntegrateVolume(new MassOptions { Tolerance = 1e-10 }), volume, volume, "volume at 1e-10", 1e-9);
         RightOrLoud(() => prism.IntegrateArea(), surface, surface, "area");
-        RightOrLoud(() => prism.MassProperties(Dimension.Volume).CentreOfMass.X, cx, 10, "centre x");
-        RightOrLoud(() => prism.MassProperties(Dimension.Volume).CentreOfMass.Y, cy, 10, "centre y");
+        RightOrLoud(() => prism.MassProperties(Dimension.Volume).CenterOfMass.X, cx, 10, "centre x");
+        RightOrLoud(() => prism.MassProperties(Dimension.Volume).CenterOfMass.Y, cy, 10, "centre y");
     }
 
     [Theory]
@@ -241,12 +241,12 @@ public class ShortSpanMeasureTests
         double area = 2 * Math.PI * Integrate(t =>
         {
             CurveDerivatives d = s.Curve(q => new Point3D(q.X, q.Y, 0)).Derivatives(t, 1);
-            return [d.Point.X * d.D1.Magnitude];
+            return [d.Point.X * d.FirstDerivative.Magnitude];
         }, 1, [.. s.Knots])[0] + Math.PI * 100;
 
         Edge spline = ShapeFactory.FromCurve(s.Curve(q => new Point3D(q.X, 0, q.Y))).Value;
         Edge back = ShapeFactory.Line(new Point3D(10, 0, 0), new Point3D(0, 0, 0)).Value;
-        Face profile = ShapeFactory.FromWire(ShapeFactory.FromEdges([spline, back]).Value, onlyPlane: true).Value;
+        Face profile = ShapeFactory.FromWire(ShapeFactory.FromEdges([spline, back]).Value, planarOnly: true).Value;
         // An extreme weight can make a meridian the sweep refuses: nothing to measure
         if (!profile.Revolve(new Axis3D(Point3D.Origin, Direction3D.UnitZ)).TryGetValue(out var revolved))
         {
@@ -259,7 +259,7 @@ public class ShortSpanMeasureTests
 
         RightOrLoud(() => solid.IntegrateVolume(), volume, volume, "volume");
         RightOrLoud(() => solid.IntegrateArea(), area, area, "area");
-        RightOrLoud(() => solid.MassProperties(Dimension.Volume).CentreOfMass.Z, centre, 10, "centre z");
+        RightOrLoud(() => solid.MassProperties(Dimension.Volume).CenterOfMass.Z, centre, 10, "centre z");
     }
 
     [Theory]
@@ -281,7 +281,7 @@ public class ShortSpanMeasureTests
 
         var surface = new BSplineSurface(new Grid<Point3D>(poles, 2, n), [0, 1], s.Knots, [2, 2], s.Mults, 1, s.Degree, false, false,
                                          s.Weights is null ? default : new Grid<double>(weights, 2, n));
-        double length = Integrate(t => [curve.Derivatives(t, 1).D1.Magnitude], 1, [.. s.Knots])[0];
+        double length = Integrate(t => [curve.Derivatives(t, 1).FirstDerivative.Magnitude], 1, [.. s.Knots])[0];
         Face face = Face.FromSurface(surface, (new Interval(0, 1), new Interval(0, 1))).Value;
         RightOrLoud(() => face.IntegrateArea(), Height * length, Height * length, "area");
 
@@ -294,15 +294,15 @@ public class ShortSpanMeasureTests
         Face offset = Face.FromSurface(new OffsetSurface(surface, 0.3), (new Interval(0, 1), new Interval(0, 1))).Value;
         CurveDerivatives m = curve.Derivatives(0.37, 1);
         Point3D at = offset.ToSurface().Evaluate(0.5, 0.37);
-        double side = Math.Sign((at.X - m.Point.X) * m.D1.Y - (at.Y - m.Point.Y) * m.D1.X) * 0.3;
+        double side = Math.Sign((at.X - m.Point.X) * m.FirstDerivative.Y - (at.Y - m.Point.Y) * m.FirstDerivative.X) * 0.3;
         bool cusp = false;
         double offsetLength = Integrate(t =>
         {
             CurveDerivatives d = curve.Derivatives(t, 2);
-            double sp = d.D1.Magnitude, spd = d.D1.Dot(d.D2) / sp;
-            double nx = d.D2.Y / sp - d.D1.Y * spd / (sp * sp), ny = -d.D2.X / sp + d.D1.X * spd / (sp * sp);
-            double ox = d.D1.X + side * nx, oy = d.D1.Y + side * ny;
-            cusp |= ox * d.D1.X + oy * d.D1.Y <= 0;
+            double sp = d.FirstDerivative.Magnitude, spd = d.FirstDerivative.Dot(d.SecondDerivative) / sp;
+            double nx = d.SecondDerivative.Y / sp - d.FirstDerivative.Y * spd / (sp * sp), ny = -d.SecondDerivative.X / sp + d.FirstDerivative.X * spd / (sp * sp);
+            double ox = d.FirstDerivative.X + side * nx, oy = d.FirstDerivative.Y + side * ny;
+            cusp |= ox * d.FirstDerivative.X + oy * d.FirstDerivative.Y <= 0;
             return [Math.Sqrt(ox * ox + oy * oy)];
         }, 1, [.. s.Knots])[0];
         if (!cusp)
@@ -316,7 +316,7 @@ public class ShortSpanMeasureTests
     public void The_spline_s_length_is_right(Spline s)
     {
         BSplineCurve3D curve = s.Curve(q => new Point3D(q.X, q.Y, 0));
-        double length = Integrate(t => [curve.Derivatives(t, 1).D1.Magnitude], 1, [.. s.Knots])[0];
+        double length = Integrate(t => [curve.Derivatives(t, 1).FirstDerivative.Magnitude], 1, [.. s.Knots])[0];
         Right(ShapeFactory.FromCurve(curve).Value.IntegrateLength(), length, length, "length", 1e-8);
 
         // The lengths along the curve, and the points by length, that positions and trims by length use (decision 2986)
@@ -325,14 +325,14 @@ public class ShortSpanMeasureTests
         Right(curve.LengthBetween(0, 1), length, length, "the curve's length between its ends", 1e-8);
         double half = edge.ParameterAtLength(length / 2, 0);
         Assert.InRange(half, 0, 1);
-        double toHalf = Integrate(t => [curve.Derivatives(t, 1).D1.Magnitude], 1, [.. s.Knots.Where(k => k < half), half])[0];
+        double toHalf = Integrate(t => [curve.Derivatives(t, 1).FirstDerivative.Magnitude], 1, [.. s.Knots.Where(k => k < half), half])[0];
         Right(toHalf, length / 2, length, "the length to the point at half of it", 1e-8);
         double nearEnd = curve.ParameterAtLength(length * (1 - 1e-6), 0);
         Assert.InRange(nearEnd, 0, 1);
     }
 
     private static double SpanLength(BSplineCurve3D curve, double a, double b) =>
-        Integrate(t => [curve.Derivatives(t, 1).D1.Magnitude], 1, [a, .. curve.Knots.Where(k => k > a && k < b), b])[0];
+        Integrate(t => [curve.Derivatives(t, 1).FirstDerivative.Magnitude], 1, [a, .. curve.Knots.Where(k => k > a && k < b), b])[0];
 
     [Theory]
     [InlineData(1e-3)]
@@ -358,7 +358,7 @@ public class ShortSpanMeasureTests
             }
             catch (InvalidOperationException e)
             {
-                Assert.Equal(MeasureOperations.LengthPastEnd, Diagnostic.FromException(e).Code);
+                Assert.Equal(MeasurementDiagnostics.LengthPastEnd, Diagnostic.FromException(e).Code);
                 Assert.True(Diagnostic.IsKernelFailure(e));
             }
         }
@@ -390,9 +390,9 @@ public class ShortSpanMeasureTests
         {
             WireCurve wire = ShapeFactory.FromEdges(edges).Value.ToCurve();
             Right(wire.Length, length + 5, length, "the wire's length", 1e-8);
-            double half = wire.ParameterAtLength(0.5 * (length + 5), wire.Range.Min);
-            Assert.InRange(half, wire.Range.Min, wire.Range.Max);
-            Right(wire.LengthBetween(wire.Range.Min, half), 0.5 * (length + 5), length, "the length to the wire's half-way point", 1e-8);
+            double half = wire.ParameterAtLength(0.5 * (length + 5), wire.Range.Minimum);
+            Assert.InRange(half, wire.Range.Minimum, wire.Range.Maximum);
+            Right(wire.LengthBetween(wire.Range.Minimum, half), 0.5 * (length + 5), length, "the length to the wire's half-way point", 1e-8);
         }
     }
 

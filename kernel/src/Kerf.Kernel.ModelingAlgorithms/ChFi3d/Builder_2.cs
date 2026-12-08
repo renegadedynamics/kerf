@@ -489,7 +489,7 @@ internal partial class FilletBuilderBase
         DsDataStructure dStr = _ds.ChangeDS();
         Face fref = hSref is not null ? hSref.Face() : new Face();
         Face f = ShapeCasts.Face(dStr.Shape(sd.Index(ons)));
-        if (f.IsNull)
+        if (f.IsDefault)
         {
             return false;
         }
@@ -533,7 +533,7 @@ internal partial class FilletBuilderBase
             // eventually the support face and(or) the reference face.
             Vertex vcp = commonPoint.Vertex();
             Edge ehc = hc.Edge();
-            if (vcp.IsNull || ehc.IsNull || fref.IsNull || hSref is null || hCref is null)
+            if (vcp.IsDefault || ehc.IsDefault || fref.IsDefault || hSref is null || hCref is null)
             {
                 return false;
             }
@@ -543,13 +543,13 @@ internal partial class FilletBuilderBase
             Face facereg = new();
             Face bidface = fref;
             bidface.Orient(Forward);
-            for (Explorer ex1 = new(bidface, ShapeType.Edge); ex1.More(); ex1.Next())
+            for (Explorer ex1 = new(bidface, ShapeKind.Edge); ex1.More(); ex1.Next())
             {
                 Edge cured = ShapeCasts.Edge(ex1.Current());
                 bool found = false;
                 if (!cured.IsSame(ehc))
                 {
-                    for (Explorer ex2 = new(cured, ShapeType.Vertex); ex2.More() && !found; ex2.Next())
+                    for (Explorer ex2 = new(cured, ShapeKind.Vertex); ex2.More() && !found; ex2.Next())
                     {
                         if (ex2.Current().IsSame(vcp))
                         {
@@ -571,7 +571,7 @@ internal partial class FilletBuilderBase
                     break;
                 }
             }
-            if (newedge.IsNull)
+            if (newedge.IsDefault)
             {
                 // It is checked if EHC is not a closed edge.
                 Vertex v1 = new(), v2 = new();
@@ -602,17 +602,17 @@ internal partial class FilletBuilderBase
                     c1obstacle = true;
                     return true;
                 }
-                else if (!edgereg.IsNull)
+                else if (!edgereg.IsDefault)
                 {
                     // the reference edge and face are changed.
                     fref = facereg;
                     hSref.Initialize(fref);
-                    for (Explorer ex1 = new(facereg, ShapeType.Edge); ex1.More() && newedge.IsNull; ex1.Next())
+                    for (Explorer ex1 = new(facereg, ShapeKind.Edge); ex1.More() && newedge.IsDefault; ex1.Next())
                     {
                         Edge cured = ShapeCasts.Edge(ex1.Current());
                         if (!cured.IsSame(edgereg))
                         {
-                            for (Explorer ex2 = new(cured, ShapeType.Vertex); ex2.More(); ex2.Next())
+                            for (Explorer ex2 = new(cured, ShapeKind.Vertex); ex2.More(); ex2.Next())
                             {
                                 if (ex2.Current().IsSame(vcp))
                                 {
@@ -628,7 +628,7 @@ internal partial class FilletBuilderBase
             }
             // it is necessary to find the new support face of the fillet :
             // connected to FRef along the newedge.
-            if (newedge.IsNull)
+            if (newedge.IsDefault)
             {
                 throw new FailureException("StartSol : chain is not possible, new obstacle not found");
             }
@@ -636,7 +636,7 @@ internal partial class FilletBuilderBase
             {
                 throw new FailureException("StartSol : chain is not possible, config non processed");
             }
-            else if (fv.IsNull)
+            else if (fv.IsDefault)
             {
                 throw new FailureException("StartSol : chain is not possible, new obstacle not found");
             }
@@ -650,7 +650,7 @@ internal partial class FilletBuilderBase
 
                 Face newface = fv;
                 newface.Orient(Forward);
-                for (Explorer ex = new(newface, ShapeType.Edge); ex.More(); ex.Next())
+                for (Explorer ex = new(newface, ShapeKind.Edge); ex.More(); ex.Next())
                 {
                     if (ex.Current().IsSame(newedge))
                     {
@@ -686,7 +686,7 @@ internal partial class FilletBuilderBase
         if (commonPoint.IsOnArc)
         {
             Edge arcEdge = commonPoint.Arc();
-            if (arcEdge.IsNull)
+            if (arcEdge.IsDefault)
             {
                 return false;
             }
@@ -711,7 +711,7 @@ internal partial class FilletBuilderBase
 
             if (decroch)
             {
-                if (fref.IsNull)
+                if (fref.IsDefault)
                 {
                     prepareDefaultReturn(arcEdge, f, hs, commonPoint, ref pCurve, ref w, ref pons);
                     return false;
@@ -731,7 +731,7 @@ internal partial class FilletBuilderBase
 
             if (SearchFace(spine, commonPoint, f, ref fv))
             {
-                if (fv.IsNull)
+                if (fv.IsDefault)
                 {
                     prepareDefaultReturn(arcEdge, f, hs, commonPoint, ref pCurve, ref w, ref pons);
                     return false;
@@ -759,7 +759,7 @@ internal partial class FilletBuilderBase
                 {
                     fv.Orient(Forward);
                     Edge newedge = new();
-                    for (Explorer ex = new(fv, ShapeType.Edge); ex.More(); ex.Next())
+                    for (Explorer ex = new(fv, ShapeKind.Edge); ex.More(); ex.Next())
                     {
                         if (ex.Current().IsSame(arcEdge))
                         {
@@ -780,7 +780,7 @@ internal partial class FilletBuilderBase
                         pBis = pCurve.Value(commonPoint.ParameterOnArc());
                     }
 
-                    if (newedge.IsNull)
+                    if (newedge.IsDefault)
                     {
                         prepareDefaultReturn(arcEdge, f, hs, commonPoint, ref pCurve, ref w, ref pons);
                         return false;
@@ -802,12 +802,12 @@ internal partial class FilletBuilderBase
                 pons = pCurve.Value(commonPoint.ParameterOnArc());
                 return true;
             }
-            else if (!fv.IsNull)
+            else if (!fv.IsDefault)
             {
                 c1obstacle = true;
-                if (!vref.IsNull)
+                if (!vref.IsDefault)
                 {
-                    for (Explorer ex = new(arcEdge, ShapeType.Vertex); ex.More(); ex.Next())
+                    for (Explorer ex = new(arcEdge, ShapeKind.Vertex); ex.More(); ex.Next())
                     {
                         if (ex.Current().IsSame(vref))
                         {
@@ -830,7 +830,7 @@ internal partial class FilletBuilderBase
                     Edge newedge = new();
                     Face newface = fv;
                     newface.Orient(Forward);
-                    for (Explorer ex = new(newface, ShapeType.Edge); ex.More(); ex.Next())
+                    for (Explorer ex = new(newface, ShapeKind.Edge); ex.More(); ex.Next())
                     {
                         if (ex.Current().IsSame(arcEdge))
                         {
@@ -839,7 +839,7 @@ internal partial class FilletBuilderBase
                         }
                     }
 
-                    if (!newedge.IsNull)
+                    if (!newedge.IsDefault)
                     {
                         hc.Initialize(newedge, fv);
                         pons = hc.Value(w);
@@ -2422,7 +2422,7 @@ internal static class Builder_2
 {
     internal static Curve2D? GetCurveOnSurface(in Edge edge, in Face face)
     {
-        if (edge.IsNull || face.IsNull)
+        if (edge.IsDefault || face.IsDefault)
         {
             return null;
         }
@@ -2457,7 +2457,7 @@ internal static class Builder_2
             Direction3D tgt2 = new(t2);
             Vector3D v12 = new(p2.X - p1.X, p2.Y - p1.Y, p2.Z - p1.Z);
             Direction3D d12 = new(v12);
-            Direction3D nor = tgt1.Crossed(d12);
+            Direction3D nor = tgt1.Cross(d12);
             PlaneSurface? plan = new PlaneSurface(p1, nor);
             double scal = 0.0;
             scal = Math.Abs(nor.Dot(tgt2));
@@ -2533,7 +2533,7 @@ internal static class Builder_2
         bool found = false;
 
         Explorer ex = new();
-        for (ex.Init(f, ShapeType.Edge); ex.More(); ex.Next())
+        for (ex.Init(f, ShapeKind.Edge); ex.More(); ex.Next())
         {
             Edge ecur = ShapeCasts.Edge(ex.Current());
             if (!ecur.IsSame(cured))
@@ -2543,7 +2543,7 @@ internal static class Builder_2
                 if (ChFi3d_InterPlaneEdge(plane, hc, ref winter, true, tolc))
                 {
                     Point3D np = hc.Value(winter);
-                    double ndist = np.SquareDistanceTo(papp);
+                    double ndist = np.DistanceSquaredTo(papp);
                     if (ndist < dist)
                     {
                         NCollection_List<Shape>.Iterator it = new();
@@ -2571,7 +2571,7 @@ internal static class Builder_2
                                     Face fff = ff;
                                     fff.Orient(Forward);
                                     Explorer ex2 = new();
-                                    for (ex2.Init(fff, ShapeType.Edge); ex2.More(); ex2.Next())
+                                    for (ex2.Init(fff, ShapeKind.Edge); ex2.More(); ex2.Next())
                                     {
                                         if (newe.IsSame(ex2.Current()))
                                         {
@@ -2591,14 +2591,14 @@ internal static class Builder_2
                                     Point3D spt = new();
                                     Vector3D sdu = new(), sdv = new(), nors = new();
                                     hs.D1(xDep, yDep, out spt, out sdu, out sdv);
-                                    nors = sdu.Crossed(sdv);
+                                    nors = sdu.Cross(sdv);
                                     Point3D cpt = new();
                                     Vector3D cd = new();
                                     hc.D1(winter, out cpt, out cd);
                                     Vector3D vref = new(point, cpt);
                                     Face fff = ff;
                                     fff.Orient(Forward);
-                                    if (vref.Dot(nors.Crossed(cd)) < 0.0)
+                                    if (vref.Dot(nors.Cross(cd)) < 0.0)
                                     {
                                         newe.Orient(Reversed);
                                     }
@@ -2622,7 +2622,7 @@ internal static class Builder_2
     internal static bool Projection(CurvePointExtrema pExt, in Point3D p, CurveAdaptorBase c, ref double w, double tol)
     {
         double dist2 = 0.0, daux2 = 0.0;
-        dist2 = c.Value(w).SquareDistanceTo(p);
+        dist2 = c.Value(w).DistanceSquaredTo(p);
 
         // It is checked if it is not already a solution
         if (dist2 < tol * tol)
@@ -2636,7 +2636,7 @@ internal static class Builder_2
         LocateExtPC ext = new(p, c, w, tol / 10);
         if (ext.IsDone)
         {
-            daux2 = c.Value(ext.Point().Parameter()).SquareDistanceTo(p);
+            daux2 = c.Value(ext.Point().Parameter()).DistanceSquaredTo(p);
             if (daux2 < dist2)
             {
                 w = ext.Point().Parameter();
@@ -2684,7 +2684,7 @@ internal static class Builder_2
 
     internal static bool IsInput(in Vector3D vec, in Vertex ve, in Face fa)
     {
-        Explorer faceExp = new(fa, ShapeType.Wire);
+        Explorer faceExp = new(fa, ShapeKind.Wire);
         WireExplorer wireExp = new();
         int trouve = 0;
         Wire w = new();
@@ -2723,13 +2723,13 @@ internal static class Builder_2
         // Calculate the normal and the angles in the associated vector plane
         Vector3D normal = new();
         normal = vec3d[0] ^ vec3d[1];
-        if (normal.SquareMagnitude < global::Kerf.Engine.Foundation.Precision.Confusion())
+        if (normal.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.Confusion())
         { // Colinear case
             return (vec.IsParallel(vec3d[0], global::Kerf.Engine.Foundation.Precision.Confusion()));
         }
 
         double amin = 0.0, amax = 0.0;
-        amax = vec3d[1].AngleWithRef(vec3d[0], normal);
+        amax = vec3d[1].SignedAngleTo(vec3d[0], normal);
         if (amax < 0)
         {
             amin = amax;
@@ -2742,7 +2742,7 @@ internal static class Builder_2
 
         // Projection of the vector
         CoordinateSystem axe = new(point, new Direction3D(normal), new Direction3D(vec3d[0]));
-        Transform3D transf = new Transform3D().WithTransformation(axe);
+        Transform3D transf = new Transform3D().WithChangeOfCoordinates(axe);
         Xyz coord = vec.XYZ();
         transf.Transforms(ref coord);
         coord.SetZ(0);
@@ -2751,7 +2751,7 @@ internal static class Builder_2
         Vector3D theProj = new(coord);
 
         // and finally...
-        double angle = theProj.AngleWithRef(vec3d[0], normal);
+        double angle = theProj.SignedAngleTo(vec3d[0], normal);
         return ((angle >= amin) && (angle <= amax));
     }
 
@@ -2779,7 +2779,7 @@ internal static class Builder_2
         bool orset = false;
         Orientation orient = Forward;
         Edge ed = new();
-        for (ex.Init(fRef, ShapeType.Edge); ex.More(); ex.Next())
+        for (ex.Init(fRef, ShapeKind.Edge); ex.More(); ex.Next())
         {
             ed = ShapeCasts.Edge(ex.Current());
             if (ed.IsSame(e))
@@ -2884,7 +2884,7 @@ internal static class Builder_2
     internal static void ChFi3d_BuildPlane(DsDataStructure dStr, FaceSurfaceAdaptor? hs, ref Point2D pons, SurfData? sd, bool isfirst, int ons)
     {
         Face f = ShapeCasts.Face(dStr.Shape(sd.Index(ons)));
-        if (f.IsNull)
+        if (f.IsDefault)
         {
             return;
         }
@@ -2997,7 +2997,7 @@ internal static class Builder_2
         Shape fref = new();
         for (it.Initialize(efMap[e]); it.More(); it.Next())
         {
-            if (fref.IsNull)
+            if (fref.IsDefault)
             {
                 fref = it.Value();
             }

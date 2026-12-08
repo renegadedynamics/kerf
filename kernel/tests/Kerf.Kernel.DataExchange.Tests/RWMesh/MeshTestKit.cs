@@ -47,7 +47,7 @@ internal static class MeshTestKit
         Shape aBox = isMeshed ? MeshedBox(10, 20, 30) : Box(10, 20, 30);
         Shape aPlate = isMeshed ? MeshedBox(5, 5, 1) : Box(5, 5, 1);
         DocumentProduct aBoxPart = DocumentProduct.Part(aBox, new Attributes { Name = "Box", SurfaceColor = Red });
-        Shape aFirstFace = new Explorer(aPlate, ShapeType.Face).Current();
+        Shape aFirstFace = new Explorer(aPlate, ShapeKind.Face).Current();
         DocumentProduct aPlatePart = DocumentProduct.Part(aPlate, new Attributes { Name = "Plate", Layers = ["L1"] })
                                                   .WithSubShape(aFirstFace, new Attributes { SurfaceColor = Blue });
         DocumentProduct anAssembly = DocumentProduct.Assembly("Asm",
@@ -66,7 +66,7 @@ internal static class MeshTestKit
         var aResult = new List<string>();
         foreach (FlatItem anItem in theTree.Flatten())
         {
-            for (var anExp = new Explorer(anItem.Shape, ShapeType.Face); anExp.More(); anExp.Next())
+            for (var anExp = new Explorer(anItem.Shape, ShapeKind.Face); anExp.More(); anExp.Next())
             {
                 Face aFace = ShapeCasts.Face(anExp.Current());
                 Triangulation? aTri = Tool.Triangulation(aFace, out Placement aLoc);
@@ -74,8 +74,8 @@ internal static class MeshTestKit
                 {
                     continue;
                 }
-                Transform3D aTrsf = aLoc.Transformation;
-                bool toSwap = (aFace.Orientation == Orientation.Reversed) ^ (aTrsf.VectorialPart.Determinant < 0);
+                Transform3D aTrsf = aLoc.Transform;
+                bool toSwap = (aFace.Orientation == Orientation.Reversed) ^ (aTrsf.LinearPart.Determinant < 0);
                 for (int i = 1; i <= aTri.TriangleCount; i++)
                 {
                     aTri.Triangle(i).Get(out int a, out int b, out int c);
@@ -115,7 +115,7 @@ internal static class MeshTestKit
         return r(theP.X) + "," + r(theP.Y) + "," + r(theP.Z);
     }
 
-    public static int CountShapes(in Shape theShape, ShapeType theType)
+    public static int CountShapes(in Shape theShape, ShapeKind theType)
     {
         int aCount = 0;
         var aSeen = new HashSet<Shape>(ShapeHasher.Instance);
@@ -133,7 +133,7 @@ internal static class MeshTestKit
     public static (int Triangles, int Nodes) TriInfo(in Shape theShape)
     {
         int aTris = 0, aNodes = 0;
-        for (var anExp = new Explorer(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             Triangulation? aTri = Tool.Triangulation(ShapeCasts.Face(anExp.Current()), out _);
             if (aTri is not null)

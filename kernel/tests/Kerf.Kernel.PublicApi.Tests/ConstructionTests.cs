@@ -28,9 +28,9 @@ public class ConstructionTests
         Assert.Equal(2, Solid.Cone(5, 0, 10).Value.Shape.AllFaces().Length);
         Assert.Single(Solid.Sphere(3).Value.Shape.AllFaces());
         Assert.Single(Solid.Torus(10, 2).Value.Shape.AllFaces());
-        Assert.Equal(6, Solid.Wedge(10, 10, 10, new WedgeOptions { TopLength = 5 }).Value.Shape.AllFaces().Length);
+        Assert.Equal(6, Solid.Wedge(10, 10, 10, new WedgeOptions { TopLengthX = 5 }).Value.Shape.AllFaces().Length);
         Assert.Equal(6, Primitives.Box(new Point3D(1, 1, 1), new Point3D(0, 0, 0)).Value.Shape.AllFaces().Length);
-        Assert.Equal(ShapeType.Solid, Solid.HalfSpace(box.AllFaces()[0], new Point3D(40, 30, 5)).Value.Shape.Type);
+        Assert.Equal(ShapeKind.Solid, Solid.HalfSpace(box.AllFaces()[0], new Point3D(40, 30, 5)).Value.Shape.Type);
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public class ConstructionTests
         Assert.Equal("construction.line-through-identical-points", Edge.Line(Point3D.Origin, Point3D.Origin).Error!.Code.Value);
         Assert.Single(Edge.Circle(new Circle3D(Frame3D.World, 1)).Value.AllVertices());
         Assert.Equal(2, Edge.Arc(new Circle3D(Frame3D.World, 1), 0, Math.PI).Value.AllVertices().Length);
-        Assert.Equal(new Point3D(2, 0, 0), Vertex.At(new Point3D(2, 0, 0)).Point);
+        Assert.Equal(new Point3D(2, 0, 0), Vertex.VertexAt(new Point3D(2, 0, 0)).Point);
 
         Edge far = Edge.Line(new(5, 5, 0), new(6, 5, 0)).Value;
         var broken = Wire.FromEdges([line, far]);
@@ -68,11 +68,11 @@ public class ConstructionTests
         Assert.Equal(2, Face.FromWires(square, [hole]).Value.AllWires().Length);
 
         Wire skew = Wire.Polygon([new(0, 0, 0), new(1, 0, 0), new(1, 1, 1), new(0, 1, 0)], closed: true).Value;
-        Assert.Equal("construction.not-planar", Face.FromWire(skew, onlyPlane: true).Error!.Code.Value);
+        Assert.Equal("construction.not-planar", Face.FromWire(skew, planarOnly: true).Error!.Code.Value);
 
         var sphere = new SphericalSurface(new Sphere3D(CoordinateSystem.World, 1));
-        Assert.Equal(ShapeType.Face, Face.FromSurface(sphere).Value.Type);
-        Assert.Equal(ShapeType.Shell, Shell.FromSurface(sphere).Value.Type);
+        Assert.Equal(ShapeKind.Face, Face.FromSurface(sphere).Value.Type);
+        Assert.Equal(ShapeKind.Shell, Shell.FromSurface(sphere).Value.Type);
         Face onPlane = Face.FromPlane(new Plane3D(Point3D.Origin, Direction3D.UnitZ), square).Value;
         Assert.Equal(4, onPlane.AllEdges().Length);
         KernelAssert.Throws<ArgumentException>(() => Wire.Polygon([Point3D.Origin]));
@@ -123,13 +123,13 @@ public class ConstructionTests
     public void An_extrusion_carries_its_history()
     {
         Face face = Face.FromWire(Square(10)).Value;
-        Built<Shape> prism = face.Extrude(new Vector3D(0, 0, 15)).Value;
-        Assert.Equal(ShapeType.Solid, prism.Shape.Type);
+        ShapeWithHistory<Shape> prism = face.Extrude(new Vector3D(0, 0, 15)).Value;
+        Assert.Equal(ShapeKind.Solid, prism.Shape.Type);
         Assert.Equal(15, MaxZ(prism.Shape), 12);
         Edge bottomEdge = face.AllEdges()[0];
         // the side face it swept, then its top edge (the caps, decision 1560)
         Assert.Equal(2, prism.History.Generated(bottomEdge).Count);
-        Assert.Equal(ShapeType.Face, prism.History.Generated(bottomEdge)[0].Type);
+        Assert.Equal(ShapeKind.Face, prism.History.Generated(bottomEdge)[0].Type);
         KernelAssert.Throws<ArgumentException>(() => face.Extrude(Vector3D.Zero));
     }
 
@@ -137,32 +137,32 @@ public class ConstructionTests
     public void An_extrusions_and_a_revolutions_caps_are_in_their_histories()
     {
         Face face = Face.FromWire(Square(10)).Value;
-        Built<Shape> prism = face.Extrude(new Vector3D(0, 0, 15)).Value;
+        ShapeWithHistory<Shape> prism = face.Extrude(new Vector3D(0, 0, 15)).Value;
         // the top cap is generated beside the solid; the bottom cap is the profile, or what stands for it
         IReadOnlyList<Shape> generated = prism.History.Generated(face);
-        Assert.Equal([ShapeType.Solid, ShapeType.Face], generated.Select(g => g.Type));
+        Assert.Equal([ShapeKind.Solid, ShapeKind.Face], generated.Select(g => g.Type));
         Assert.Equal(15, generated[1].AllVertices().Min(v => v.Point.Z), 9);
         Shape bottom = prism.History.Modified(face) is [var modified] ? modified : face;
         Assert.Contains(prism.Shape.AllFaces(), f => f.IsSame(bottom));
         Assert.Equal(0, bottom.AllVertices().Max(v => v.Point.Z), 9);
         Vertex corner = face.AllVertices()[0];
-        Assert.Contains(prism.History.Generated(corner), g => g.Type == ShapeType.Vertex && Math.Abs(((Vertex)g).Point.Z - 15) < 1e-9);
+        Assert.Contains(prism.History.Generated(corner), g => g.Type == ShapeKind.Vertex && Math.Abs(((Vertex)g).Point.Z - 15) < 1e-9);
 
         Face section = Face.FromWire(Wire.Polygon([new(5, 0, 0), new(6, 0, 0), new(6, 0, 1), new(5, 0, 1)], closed: true).Value).Value;
-        Built<Shape> quarter = section.Revolve(Axis3D.ZAxis, Math.PI / 2).Value;
-        Shape end = Assert.Single(quarter.History.Generated(section), g => g.Type == ShapeType.Face);
+        ShapeWithHistory<Shape> quarter = section.Revolve(Axis3D.ZAxis, Math.PI / 2).Value;
+        Shape end = Assert.Single(quarter.History.Generated(section), g => g.Type == ShapeKind.Face);
         Assert.Equal(5, end.AllVertices().Min(v => v.Point.Y), 9);
         // a whole turn ends where it starts: no cap
-        Built<Shape> ring = section.Revolve(Axis3D.ZAxis).Value;
-        Assert.DoesNotContain(ring.History.Generated(section), g => g.Type == ShapeType.Face);
+        ShapeWithHistory<Shape> ring = section.Revolve(Axis3D.ZAxis).Value;
+        Assert.DoesNotContain(ring.History.Generated(section), g => g.Type == ShapeKind.Face);
     }
 
     [Fact]
     public void A_revolution_of_a_face_is_a_solid()
     {
         Face face = Face.FromWire(Wire.Polygon([new(5, 0, 0), new(6, 0, 0), new(6, 0, 1), new(5, 0, 1)], closed: true).Value).Value;
-        Built<Shape> ring = face.Revolve(Axis3D.ZAxis).Value;
-        Assert.Equal(ShapeType.Solid, ring.Shape.Type);
+        ShapeWithHistory<Shape> ring = face.Revolve(Axis3D.ZAxis).Value;
+        Assert.Equal(ShapeKind.Solid, ring.Shape.Type);
         Assert.Single(ring.History.Generated(face.AllEdges()[0]));
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => face.Revolve(Axis3D.ZAxis, 0));
     }
@@ -173,13 +173,13 @@ public class ConstructionTests
         Face face = Face.FromWire(Wire.Polygon([new(5, 0, 0), new(6, 0, 0), new(6, 0, 1), new(5, 0, 1)], closed: true).Value).Value;
         foreach (double angle in new[] { Math.PI / 2, 2 * Math.PI })
         {
-            Built<Shape> revolved = face.Revolve(Axis3D.ZAxis, angle).Value;
+            ShapeWithHistory<Shape> revolved = face.Revolve(Axis3D.ZAxis, angle).Value;
             // no copy of the profile: its vertices are the result's own
             Assert.All(face.AllVertices(), v => Assert.Contains(revolved.Shape.AllVertices(), r => r.IsSame(v)));
             // every edge swept a face of the result, even those a whole turn leaves out (decision 1558)
             foreach (Edge edge in face.AllEdges())
             {
-                Shape swept = Assert.Single(revolved.History.Generated(edge), g => g.Type == ShapeType.Face);
+                Shape swept = Assert.Single(revolved.History.Generated(edge), g => g.Type == ShapeKind.Face);
                 Assert.Contains(revolved.Shape.AllFaces(), f => f.IsSame(swept));
             }
         }
@@ -189,19 +189,19 @@ public class ConstructionTests
     public void A_filling_spans_its_boundary_and_passes_through_its_points()
     {
         Wire square = Square(10);
-        FillBoundary[] boundary = [.. square.AllEdges().Select(e => new FillBoundary(e))];
-        Built<Face> flat = Surfaces.Fill(boundary).Value;
+        FillConstraint[] boundary = [.. square.AllEdges().Select(e => new FillConstraint(e))];
+        ShapeWithHistory<Face> flat = Surfaces.Fill(boundary).Value;
         Assert.Equal(4, flat.Shape.AllEdges().Length);
         Assert.Equal(0, flat.Shape.AllVertices().Max(v => Math.Abs(v.Point.Z)), 6);
         Assert.Single(flat.History.Generated(square.AllEdges()[0]));
 
-        Built<Face> domed = Surfaces.Fill(boundary, new FillOptions { Points = [new Point3D(5, 5, 2)] }).Value;
+        ShapeWithHistory<Face> domed = Surfaces.Fill(boundary, new FillOptions { Points = [new Point3D(5, 5, 2)] }).Value;
         Assert.True(domed.Shape.TryFindSurface(-1, out Surface? surface));
         Assert.NotNull(surface);
         Assert.Equal(2, MaxZOfSurface(surface!), 1);
 
         KernelAssert.Throws<ArgumentException>(() => Surfaces.Fill([]));
-        KernelAssert.Throws<ArgumentException>(() => Surfaces.Fill([new FillBoundary(square.AllEdges()[0], Continuity.C2)]));
+        KernelAssert.Throws<ArgumentException>(() => Surfaces.Fill([new FillConstraint(square.AllEdges()[0], Continuity.C2)]));
     }
 
     private static double MaxZOfSurface(Surface surface)
@@ -212,7 +212,7 @@ public class ConstructionTests
             for (int j = 0; j <= 10; j++)
             {
                 (Interval u, Interval v) = surface.Bounds;
-                max = Math.Max(max, surface.Evaluate(u.Min + (u.Max - u.Min) * i / 10, v.Min + (v.Max - v.Min) * j / 10).Z);
+                max = Math.Max(max, surface.Evaluate(u.Minimum + (u.Maximum - u.Minimum) * i / 10, v.Minimum + (v.Maximum - v.Minimum) * j / 10).Z);
             }
         }
         return max;
@@ -251,7 +251,7 @@ public class ConstructionTests
             EdgeCurve curve = edge.ToCurve();
             for (int i = 0; i <= 50; i++)
             {
-                Point3D p = curve.Evaluate(curve.Range.Min + (curve.Range.Max - curve.Range.Min) * i / 50);
+                Point3D p = curve.Evaluate(curve.Range.Minimum + (curve.Range.Maximum - curve.Range.Minimum) * i / 50);
                 double expected = radius + (endRadius - radius) * p.Z / height;
                 worst = Math.Max(worst, Math.Abs(Math.Sqrt(p.X * p.X + p.Y * p.Y) - expected));
             }
@@ -264,11 +264,11 @@ public class ConstructionTests
     {
         Wire profile = Wire.FromEdges([Edge.Circle(new Circle3D(Frame3D.World, 1)).Value]).Value;
         Wire spine = Wire.FromEdges([Edge.Line(Point3D.Origin, new Point3D(0, 0, 20)).Value]).Value;
-        Built<Shape> tube = Sweeps.Sweep(profile, spine).Value;
-        Assert.Equal(ShapeType.Solid, tube.Shape.Type);
+        ShapeWithHistory<Shape> tube = Sweeps.Sweep(profile, spine).Value;
+        Assert.Equal(ShapeKind.Solid, tube.Shape.Type);
         Assert.Equal(20, MaxZ(tube.Shape), 9);
-        Built<Shape> open = Sweeps.Sweep(profile, spine, new SweepOptions { MakeSolid = false, Frame = SweepFrame.Frenet }).Value;
-        Assert.NotEqual(ShapeType.Solid, open.Shape.Type);
+        ShapeWithHistory<Shape> open = Sweeps.Sweep(profile, spine, new SweepOptions { MakeSolid = false, Frame = SweepFrame.Frenet }).Value;
+        Assert.NotEqual(ShapeKind.Solid, open.Shape.Type);
         KernelAssert.Throws<ArgumentException>(() => Sweeps.Sweep(profile, spine, new SweepOptions { Frame = SweepFrame.Binormal }));
     }
 
@@ -287,8 +287,8 @@ public class ConstructionTests
         Wire spine = Wire.FromEdges([Edge.FromCurve(new BezierCurve3D(poles)).Value]).Value;
         var frame = new Frame3D(poles[0], new Direction3D(new Vector3D(poles[0], poles[1])));
         Wire profile = Wire.FromEdges([Edge.Circle(new Circle3D(frame, 7.275)).Value]).Value;
-        Built<Shape> tube = Sweeps.Sweep(profile, spine).Value;
-        Assert.Equal(ShapeType.Solid, tube.Shape.Type);
+        ShapeWithHistory<Shape> tube = Sweeps.Sweep(profile, spine).Value;
+        Assert.Equal(ShapeKind.Solid, tube.Shape.Type);
         double volume = Kerf.Measurement.MeasureOperations.IntegrateVolume(tube.Shape);
         Assert.True(volume > 0.99 * Math.PI * 7.275 * 7.275 * 211.5, $"volume {volume}");
 
@@ -300,7 +300,7 @@ public class ConstructionTests
         int line = text.IndexOf('\n', vertex + 4);
         text = text[..(vertex + 4)] + "198472167.324529" + text[line..];
         Shape faulty = Kerf.Exchange.Brep.Read(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text))).Value;
-        Result<Built<Shape>> refused = Sweeps.Sweep(faulty, spine);
+        Result<ShapeWithHistory<Shape>> refused = Sweeps.Sweep(faulty, spine);
         Assert.False(refused.IsSuccess);
         Assert.Equal(DiagnosticCode.InvalidInput, refused.Error!.Code);
         Assert.Contains("tolerance of 1.98E+08", refused.Error.Message, StringComparison.Ordinal);
@@ -314,24 +314,24 @@ public class ConstructionTests
     {
         Wire spine = Fixtures.Named("issue639-traceline").AllWires()[0];
         Shape[] profiles = [Fixtures.Named("issue639-profile_1").AllWires()[0], Fixtures.Named("issue639-profile_2").AllWires()[0]];
-        Result<Built<Shape>> right = Sweeps.Sweep(profiles, spine, new SweepOptions { Transition = TransitionMode.RightCorner });
+        Result<ShapeWithHistory<Shape>> right = Sweeps.Sweep(profiles, spine, new SweepOptions { Transition = TransitionMode.RightCorner });
         Assert.False(right.IsSuccess);
         Assert.Contains("too thin there for the corner to be trimmed", right.Error!.Message, StringComparison.Ordinal);
-        Result<Built<Shape>> round = Sweeps.Sweep(profiles, spine, new SweepOptions { Transition = TransitionMode.RoundCorner });
+        Result<ShapeWithHistory<Shape>> round = Sweeps.Sweep(profiles, spine, new SweepOptions { Transition = TransitionMode.RoundCorner });
         Assert.Contains("too thin there for the corner to be trimmed", round.Error!.Message, StringComparison.Ordinal);
-        Result<Built<Shape>> transformed = Sweeps.Sweep(profiles, spine);
+        Result<ShapeWithHistory<Shape>> transformed = Sweeps.Sweep(profiles, spine);
         Assert.True(transformed.IsSuccess, transformed.Error?.Message);
     }
 
     [Fact]
     public void A_loft_through_sections_and_its_failure()
     {
-        Built<Shape> loft = Sweeps.Loft([Square(10), Square(10, 5), Square(10, 12)], new LoftOptions { Ruled = true }).Value;
-        Assert.Equal(ShapeType.Solid, loft.Shape.Type);
+        ShapeWithHistory<Shape> loft = Sweeps.Loft([Square(10), Square(10, 5), Square(10, 12)], new LoftOptions { Ruled = true }).Value;
+        Assert.Equal(ShapeKind.Solid, loft.Shape.Type);
         Assert.Equal(12, MaxZ(loft.Shape), 9);
 
         Wire triangle = Wire.Polygon([new(0, 0, 5), new(1, 0, 5), new(0, 1, 5)], closed: true).Value;
-        var apexInside = Sweeps.Loft([Square(10), Vertex.At(new Point3D(5, 5, 5)), Square(10, 12)]);
+        var apexInside = Sweeps.Loft([Square(10), Vertex.VertexAt(new Point3D(5, 5, 5)), Square(10, 12)]);
         Assert.False(apexInside.IsSuccess);
         Assert.Equal("construction.loft-wrong-usage", apexInside.Error!.Code.Value);
         Assert.True(Sweeps.Loft([Square(10), triangle]).IsSuccess);
@@ -341,8 +341,8 @@ public class ConstructionTests
         Wire open = Wire.Polygon([new(0, 0, 5), new(1, 0, 5), new(0, 1, 5)], closed: false).Value;
         var mixed = Sweeps.Loft([Square(10), open]);
         Assert.False(mixed.IsSuccess);
-        Assert.Equal(Sweeps.LoftSectionsDiffer, mixed.Error!.Code);
-        Assert.Equal("construction.loft-sections-differ", Sweeps.LoftSectionsDiffer.Value);
+        Assert.Equal(ConstructionDiagnostics.LoftSectionsDiffer, mixed.Error!.Code);
+        Assert.Equal("construction.loft-sections-differ", ConstructionDiagnostics.LoftSectionsDiffer.Value);
     }
 
     [Fact]
@@ -350,7 +350,7 @@ public class ConstructionTests
     {
         Edge a = Edge.Line(new(0, 0, 0), new(1, 0, 0)).Value;
         Edge b = Edge.Line(new(0, 1, 1), new(1, 1, 1)).Value;
-        Assert.Equal(ShapeType.Face, Sweeps.Ruled(a, b).Value.Shape.Type);
+        Assert.Equal(ShapeKind.Face, Sweeps.Ruled(a, b).Value.Shape.Type);
         Assert.Equal(4, Sweeps.Ruled(Square(1), Square(1, 2)).Value.Shape.AllFaces().Length);
     }
 
@@ -368,12 +368,12 @@ public class ConstructionTests
     public void Transforms_make_new_shapes_with_their_history()
     {
         Solid box = Solid.Box(1, 1, 1).Value;
-        Built<Shape> moved = box.Transformed(Transform3D.Translation(new Vector3D(0, 0, 5))).Value;
+        ShapeWithHistory<Shape> moved = box.Transformed(Transform3D.Translation(new Vector3D(0, 0, 5))).Value;
         Assert.Equal(6, MaxZ(moved.Shape), 12);
-        Built<Shape> scaled = box.Scaled(Point3D.Origin, 3).Value;
+        ShapeWithHistory<Shape> scaled = box.Scaled(Point3D.Origin, 3).Value;
         Assert.Equal(3, MaxZ(scaled.Shape), 12);
         Assert.Single(scaled.History.Modified(box.AllFaces()[0]));
-        Built<Shape> mirrored = box.Mirrored(new Frame3D(Point3D.Origin, Direction3D.UnitZ)).Value;
+        ShapeWithHistory<Shape> mirrored = box.Mirrored(new Frame3D(Point3D.Origin, Direction3D.UnitZ)).Value;
         Assert.Equal(0, MaxZ(mirrored.Shape), 12);
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => box.Scaled(Point3D.Origin, 0));
     }
@@ -387,7 +387,7 @@ public class ConstructionTests
         Assert.True(onto.IsSuccess);
         Assert.NotEmpty(onto.Value);
         Wire away = Wire.Polygon([new(50, 50, 20), new(52, 50, 20), new(52, 52, 20)], closed: true).Value;
-        Assert.Equal(ShapeProjections.ProjectionEmpty, ShapeProjections.Project(away, box, Direction3D.UnitZ).Error!.Code);
+        Assert.Equal(ConstructionDiagnostics.ProjectionEmpty, ShapeProjections.Project(away, box, Direction3D.UnitZ).Error!.Code);
     }
 
     [Fact]
@@ -398,21 +398,21 @@ public class ConstructionTests
         Wire path = Wire.Polygon([new(0, 0, 0), new(20, 0, 0)], closed: false).Value;
         Face face = Face.FromWire(square).Value;
 
-        void Empty(Result<Built<Shape>> made)
+        void Empty(Result<ShapeWithHistory<Shape>> made)
         {
             Assert.True(made.IsFailure);
-            Assert.True(made.TryGetInvalid(out Built<Shape>? shape));
+            Assert.True(made.TryGetInvalid(out ShapeWithHistory<Shape>? shape));
             Assert.Equal(0, shape.Shape.IntegrateVolume(), 1e-6);
         }
 
         // The direction in the profile's plane
-        Result<Built<Shape>> flat = face.Extrude(new Vector3D(1, 0, 0));
+        Result<ShapeWithHistory<Shape>> flat = face.Extrude(new Vector3D(1, 0, 0));
         Empty(flat);
-        Assert.Equal(Sweeps.NoVolume, flat.Error!.Code);
+        Assert.Equal(ConstructionDiagnostics.NoVolume, flat.Error!.Code);
         // Sections in one plane
-        Result<Built<Shape>> loft = Sweeps.Loft([square, inner], new LoftOptions { MakeSolid = true });
+        Result<ShapeWithHistory<Shape>> loft = Sweeps.Loft([square, inner], new LoftOptions { MakeSolid = true });
         Empty(loft);
-        Assert.Equal(Sweeps.NoVolume, loft.Error!.Code);
+        Assert.Equal(ConstructionDiagnostics.NoVolume, loft.Error!.Code);
         // A path in the section's plane
         Empty(Sweeps.Sweep(square, path, new SweepOptions { MakeSolid = true }));
         Empty(Sweeps.Sweep(square, path, new SweepOptions { MakeSolid = true, Frame = SweepFrame.Fixed, FixedFrame = Frame3D.World, TryOtherFrames = false }));
@@ -423,6 +423,6 @@ public class ConstructionTests
         // Asked not to check, it comes back as it was
         Assert.True(face.Extrude(new Vector3D(1, 0, 0), new ExtrudeOptions { CheckResult = false }).IsSuccess);
         // The profile turned to the path has its volume: area times length
-        Assert.Equal(100 * 20, Sweeps.Sweep(square, path, new SweepOptions { MakeSolid = true, WithCorrection = true, TryOtherFrames = false }).Value.Shape.IntegrateVolume(), 1e-6);
+        Assert.Equal(100 * 20, Sweeps.Sweep(square, path, new SweepOptions { MakeSolid = true, TurnProfileNormalToPath = true, TryOtherFrames = false }).Value.Shape.IntegrateVolume(), 1e-6);
     }
 }

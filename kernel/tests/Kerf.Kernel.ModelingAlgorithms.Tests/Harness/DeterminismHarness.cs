@@ -63,7 +63,7 @@ internal static class DeterminismHarness
         AssertSerialEqualsParallel(() =>
         {
             Shape aShape = theRun();
-            if (aReference.IsNull)
+            if (aReference.IsDefault)
             {
                 aReference = aShape;
             }
@@ -99,7 +99,7 @@ internal static class DeterminismHarness
             return "no history";
         }
         var aResultMap = new IndexedSet<Shape>(ShapeHasher.Instance);
-        if (!theResult.IsNull)
+        if (!theResult.IsDefault)
         {
             Exploration.MapShapes(theResult, aResultMap);
         }

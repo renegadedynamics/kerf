@@ -60,7 +60,7 @@ public class TopologyReferenceTests
             ["loft_ruled"] = () => Solid.MakeLoft([Wire.MakeRect(2, 2), Wire.MakeRect(1, 1, Plane.XY.Offset(3))], ruled: true),
             ["loft_to_vertex"] = () => Solid.MakeLoft([Wire.MakeRect(2, 2), Vertex.Make(0, 0, 3)]),
             ["sweep_circle"] = () => Solid.Sweep(Wire.MakeCircle(0.5), path),
-            ["sweep_helix"] = () => Solid.Sweep(Wire.MakeCircle(0.2, new Plane(new Point3D(3, 0, 0), zDir: new Vector3D(0, 1, 0))),
+            ["sweep_helix"] = () => Solid.Sweep(Wire.MakeCircle(0.2, new Plane(new Point3D(3, 0, 0), zDirection: new Vector3D(0, 1, 0))),
                                                 Wire.Make([Edge.MakeHelix(2, 6, 3)]), isFrenet: true),
             // Edges and wires
             ["line"] = () => Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(3, 4, 0)),
@@ -81,15 +81,15 @@ public class TopologyReferenceTests
             ["polygon"] = () => Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(3, 0, 0), new Point3D(3, 2, 0), new Point3D(1, 3, 0)]),
             ["rect_wire"] = () => Wire.MakeRect(5, 3, Plane.XZ),
             ["offset_wire"] = () => Wire.MakeRect(4, 2).Offset2D(0.5).AsShape(),
-            ["offset_wire_intersection"] = () => Wire.MakeRect(4, 2).Offset2D(-0.5, kind: Kind.Intersection).AsShape(),
+            ["offset_wire_intersection"] = () => Wire.MakeRect(4, 2).Offset2D(-0.5, kind: JoinKind.Intersection).AsShape(),
             ["offset_arc"] = () => Edge.MakeCircle(3, startAngle: 0, endAngle: 120).Offset2D(0.5).AsShape(),
             ["offset_arc_left"] = () => Edge.MakeCircle(3, startAngle: 0, endAngle: 120).Offset2D(0.5, side: Side.Left).AsShape(),
             ["chamfer_wire"] = () => square.Chamfer2D(1, 0.5, square.Vertices()[..2]),
             // Transforms
-            ["mirror_box"] = () => Box(1, 2, 3, new Point3D(1, 1, 1)).Mirror(Plane.YZ),
-            ["rotate_box"] = () => Box(1, 2, 3).Rotate(Axis.Z, 30),
-            ["scale_box"] = () => Box(1, 2, 3).Scale(2),
-            ["scale_box_xyz"] = () => Box(1, 2, 3).Scale(new Vector3D(1, 2, 3)),
+            ["mirror_box"] = () => Box(1, 2, 3, new Point3D(1, 1, 1)).Mirrored(Plane.YZ),
+            ["rotate_box"] = () => Box(1, 2, 3).Rotated(Axis.Z, 30),
+            ["scale_box"] = () => Box(1, 2, 3).Scaled(2),
+            ["scale_box_xyz"] = () => Box(1, 2, 3).Scaled(new Vector3D(1, 2, 3)),
             ["transformed_box"] = () => Box(1, 2, 3).Transformed(new Vector3D(10, 20, 30), new Vector3D(1, 2, 3)),
             ["located_cylinder"] = () => Solid.MakeCylinder(1, 2).Located(new Location(new Point3D(1, 2, 3), new Vector3D(30, 0, 45))),
             // Splits
@@ -160,19 +160,19 @@ public class TopologyReferenceTests
             // Kerf (decision 2977): a box larger than build123d's where the cut of a side back to the face's edges isn't
             // proved yet, pinned: it holds build123d's box, and is this, so one closed by the face oracle (the next lane) or
             // moved fails
-            double[] min = [box.Min.X, box.Min.Y, box.Min.Z], max = [box.Max.X, box.Max.Y, box.Max.Z];
+            double[] min = [box.Minimum.X, box.Minimum.Y, box.Minimum.Z], max = [box.Maximum.X, box.Maximum.Y, box.Maximum.Z];
             for (int i = 0; i < 3; i++)
             {
                 Assert.True(min[i] <= expected.GetProperty("bbox_min")[i].GetDouble() + 1e-7 && max[i] >= expected.GetProperty("bbox_max")[i].GetDouble() - 1e-7,
                             $"{name}'s box doesn't hold build123d's on axis {i}");
             }
-            CloseVector(looser.Min, box.Min.ToVector(), "bbox min (looser until proved)", 1e-7);
-            CloseVector(looser.Max, box.Max.ToVector(), "bbox max (looser until proved)", 1e-7);
+            CloseVector(looser.Min, box.Minimum.ToVector(), "bbox min (looser until proved)", 1e-7);
+            CloseVector(looser.Max, box.Maximum.ToVector(), "bbox max (looser until proved)", 1e-7);
         }
         else
         {
-            CloseVector(expected.GetProperty("bbox_min"), box.Min, "bbox min", 1e-7);
-            CloseVector(expected.GetProperty("bbox_max"), box.Max, "bbox max", 1e-7);
+            CloseVector(expected.GetProperty("bbox_min"), box.Minimum, "bbox min", 1e-7);
+            CloseVector(expected.GetProperty("bbox_max"), box.Maximum, "bbox max", 1e-7);
         }
         // These lengths and midpoints were by too few Gauss points (decision 1768): the ellipse's centre, half way round
         // it, was recorded at x = -2.99867 and not -3. ArcLengthLawTests holds them to the true length

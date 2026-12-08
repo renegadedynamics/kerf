@@ -162,7 +162,7 @@ internal static partial class GeomLib
         Principal? principal = inner switch
         {
             RevolutionSurface r => new Principal(r.Axis),
-            ElementarySurface e => new Principal(new Axis3D(e.Position.Location, new Direction3D(new Vector3D(e.Position.XDirection).Crossed(new Vector3D(e.Position.YDirection))))),
+            ElementarySurface e => new Principal(new Axis3D(e.CoordinateSystem.Origin, new Direction3D(new Vector3D(e.CoordinateSystem.XDirection).Cross(new Vector3D(e.CoordinateSystem.YDirection))))),
             ExtrusionSurface => new Principal(null),
             _ => PrincipalIsos.TryGetValue(inner, out Principal? known) ? known : null,
         };
@@ -185,7 +185,7 @@ internal static partial class GeomLib
             inner.D1(inU ? bound : w, inU ? w : bound, out _, out Vector3D bu, out Vector3D bv);
             offset.D1(inU ? bound : w, inU ? w : bound, out _, out Vector3D ou, out Vector3D ov);
             Vector3D bt = inU ? bu : bv, ot = inU ? ou : ov;
-            if (principal is null && (!(bt.Magnitude > 0 && ot.Magnitude > 0) || bt.Crossed(ot).Magnitude > 1e-9 * bt.Magnitude * ot.Magnitude))
+            if (principal is null && (!(bt.Magnitude > 0 && ot.Magnitude > 0) || bt.Cross(ot).Magnitude > 1e-9 * bt.Magnitude * ot.Magnitude))
             {
                 return false;
             }
@@ -193,7 +193,7 @@ internal static partial class GeomLib
             if (axis is { } ax)
             {
                 Point3D p = basis.Value(inU ? far : w, inU ? w : far);
-                Vector3D a = new(ax.Direction), r = new(ax.Location, p);
+                Vector3D a = new(ax.Direction), r = new(ax.Origin, p);
                 if (!((r - a * r.Dot(a)).Magnitude > Math.Abs(d) + 10 * global::Kerf.Engine.Foundation.Precision.Confusion()))
                 {
                     return false;
@@ -260,7 +260,7 @@ internal static partial class GeomLib
     private static Vector3D? Normal(Surface s, double u, double v)
     {
         s.D1(u, v, out _, out Vector3D du, out Vector3D dv);
-        Vector3D n = du.Crossed(dv);
+        Vector3D n = du.Cross(dv);
         double m = n.Magnitude;
         return m > 1e-12 * (du.Magnitude * dv.Magnitude + 1e-300) && m > 0 ? n / m : null;
     }
@@ -275,9 +275,9 @@ internal static partial class GeomLib
         surface.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
         Surface basis = surface is TrimmedSurface t ? t.BasisSurface : surface;
         double scale = 1.0;
-        for (int i = 1; i <= bs.UPoleCount; i++)
+        for (int i = 1; i <= bs.UControlPointCount; i++)
         {
-            for (int j = 1; j <= bs.VPoleCount; j++)
+            for (int j = 1; j <= bs.VControlPointCount; j++)
             {
                 scale = Math.Max(scale, Math.Abs(bs.Pole(i, j).X) + Math.Abs(bs.Pole(i, j).Y) + Math.Abs(bs.Pole(i, j).Z));
             }
@@ -286,14 +286,14 @@ internal static partial class GeomLib
         bool rational = bs.IsURational || bs.IsVRational;
         // A side that is a point within the tolerance (a pole of a sphere or of a surface of revolution) made one point
         Collapse(bs, true, 1, tol, rational);
-        Collapse(bs, true, bs.UPoleCount, tol, rational);
+        Collapse(bs, true, bs.UControlPointCount, tol, rational);
         Collapse(bs, false, 1, tol, rational);
-        Collapse(bs, false, bs.VPoleCount, tol, rational);
+        Collapse(bs, false, bs.VControlPointCount, tol, rational);
         if (!bs.IsUPeriodic && basis.IsUPeriodic && u2 - u1 >= basis.UPeriod * (1 - 1e-9))
         {
-            int n = bs.UPoleCount;
-            bool close = Enumerable.Range(1, bs.VPoleCount).All(j => bs.Pole(1, j).DistanceTo(bs.Pole(n, j)) <= tol);
-            for (int j = 1; close && j <= bs.VPoleCount; j++)
+            int n = bs.UControlPointCount;
+            bool close = Enumerable.Range(1, bs.VControlPointCount).All(j => bs.Pole(1, j).DistanceTo(bs.Pole(n, j)) <= tol);
+            for (int j = 1; close && j <= bs.VControlPointCount; j++)
             {
                 Point3D mean = Mid(bs.Pole(1, j), bs.Pole(n, j));
                 double w = rational ? (bs.Weight(1, j) + bs.Weight(n, j)) / 2 : 1.0;
@@ -303,9 +303,9 @@ internal static partial class GeomLib
         }
         if (!bs.IsVPeriodic && basis.IsVPeriodic && v2 - v1 >= basis.VPeriod * (1 - 1e-9))
         {
-            int n = bs.VPoleCount;
-            bool close = Enumerable.Range(1, bs.UPoleCount).All(i => bs.Pole(i, 1).DistanceTo(bs.Pole(i, n)) <= tol);
-            for (int i = 1; close && i <= bs.UPoleCount; i++)
+            int n = bs.VControlPointCount;
+            bool close = Enumerable.Range(1, bs.UControlPointCount).All(i => bs.Pole(i, 1).DistanceTo(bs.Pole(i, n)) <= tol);
+            for (int i = 1; close && i <= bs.UControlPointCount; i++)
             {
                 Point3D mean = Mid(bs.Pole(i, 1), bs.Pole(i, n));
                 double w = rational ? (bs.Weight(i, 1) + bs.Weight(i, n)) / 2 : 1.0;
@@ -319,7 +319,7 @@ internal static partial class GeomLib
 
     private static void Collapse(global::Kerf.Geometry.BSplineSurface bs, bool uSide, int index, double tol, bool rational)
     {
-        int n = uSide ? bs.VPoleCount : bs.UPoleCount;
+        int n = uSide ? bs.VControlPointCount : bs.UControlPointCount;
         Point3D P(int k) => uSide ? bs.Pole(index, k) : bs.Pole(k, index);
         double x = 0, y = 0, z = 0;
         for (int k = 1; k <= n; k++)
@@ -479,7 +479,7 @@ internal static partial class GeomLib
             curve.SetNotPeriodic();
         }
         Vector3D dir = new(e.Direction);
-        int n = curve.PoleCount;
+        int n = curve.ControlPointCount;
         var poles = new NCollection_Array2<Point3D>(1, n, 1, 2);
         var weights = new NCollection_Array2<double>(1, n, 1, 2);
         for (int i = 1; i <= n; i++)
@@ -514,10 +514,10 @@ internal static partial class GeomLib
         }
         else
         {
-            CoordinateSystem frame = ((ElementarySurface)basis).Position;
-            Vector3D z = new Vector3D(frame.XDirection).Crossed(new Vector3D(frame.YDirection));
-            axis = new Axis3D(frame.Location, new Direction3D(z));
-            meridian = basis.UIso(0);
+            CoordinateSystem frame = ((ElementarySurface)basis).CoordinateSystem;
+            Vector3D z = new Vector3D(frame.XDirection).Cross(new Vector3D(frame.YDirection));
+            axis = new Axis3D(frame.Origin, new Direction3D(z));
+            meridian = basis.UIsoCurve(0);
         }
         global::Kerf.Geometry.BSplineCurve3D? m = MeridianSpline(meridian, v1, v2);
         global::Kerf.Geometry.BSplineCurve3D? turn = UnitTurn(u1, u2);
@@ -526,8 +526,8 @@ internal static partial class GeomLib
             return null;
         }
         Vector3D a = new(axis.Direction);
-        Point3D o = axis.Location;
-        int nu = turn.PoleCount, nv = m.PoleCount;
+        Point3D o = axis.Origin;
+        int nu = turn.ControlPointCount, nv = m.ControlPointCount;
         var poles = new NCollection_Array2<Point3D>(1, nu, 1, nv);
         var weights = new NCollection_Array2<double>(1, nu, 1, nv);
         for (int j = 1; j <= nv; j++)
@@ -535,7 +535,7 @@ internal static partial class GeomLib
             Vector3D q = new(o, m.Pole(j));
             double h = q.Dot(a);
             Vector3D radius = q - a * h;
-            Vector3D side = a.Crossed(radius);
+            Vector3D side = a.Cross(radius);
             for (int i = 1; i <= nu; i++)
             {
                 Point3D c = turn.Pole(i);
@@ -641,8 +641,8 @@ internal static partial class GeomLib
     {
         extended = null;
         int p = inU ? bs.UDegree : bs.VDegree;
-        int nAlong = inU ? bs.UPoleCount : bs.VPoleCount;
-        int nAcross = inU ? bs.VPoleCount : bs.UPoleCount;
+        int nAlong = inU ? bs.UControlPointCount : bs.VControlPointCount;
+        int nAcross = inU ? bs.VControlPointCount : bs.UControlPointCount;
         IReadOnlyList<double> flat = inU ? bs.UKnotSequence : bs.VKnotSequence;
         bool rational = bs.IsURational || bs.IsVRational;
         Point3D Pole(int a, int b) => inU ? bs.Pole(a, b) : bs.Pole(b, a);
@@ -852,9 +852,9 @@ internal static partial class GeomLib
                 break;
             case SphericalSurface or ToroidalSurface or ConicalSurface or CylindricalSurface:
             {
-                CoordinateSystem frame = ((ElementarySurface)basis).Position;
-                Vector3D z = new Vector3D(frame.XDirection).Crossed(new Vector3D(frame.YDirection));
-                axis = new Axis3D(frame.Location, new Direction3D(z));
+                CoordinateSystem frame = ((ElementarySurface)basis).CoordinateSystem;
+                Vector3D z = new Vector3D(frame.XDirection).Cross(new Vector3D(frame.YDirection));
+                axis = new Axis3D(frame.Origin, new Direction3D(z));
                 break;
             }
             default:
@@ -864,7 +864,7 @@ internal static partial class GeomLib
         {
             RevolutionSurface rs => rs.BasisCurve,
             global::Kerf.Geometry.OffsetSurface os => OffsetMeridian(os, basis, axis, v1, v2),
-            _ => s.UIso(0),
+            _ => s.UIsoCurve(0),
         };
         if (meridian is null)
         {
@@ -896,10 +896,10 @@ internal static partial class GeomLib
         // An end at a pole, or carried on to the axis, within the tolerance of the axis, put on it: approximated or carried
         // on, it may fall a hair across, and the surface would cross itself there
         Vector3D along = new(axis.Direction);
-        foreach (int end in new[] { 1, curve.PoleCount })
+        foreach (int end in new[] { 1, curve.ControlPointCount })
         {
             Point3D q = curve.Pole(end);
-            Vector3D r = new(axis.Location, q);
+            Vector3D r = new(axis.Origin, q);
             Vector3D radial = r - along * r.Dot(along);
             if (radial.Magnitude > 0 && radial.Magnitude <= 10 * global::Kerf.Engine.Foundation.Precision.Confusion() * (1 + q.Distance0()))
             {
@@ -916,14 +916,14 @@ internal static partial class GeomLib
     // plane, as the surface's normal is where the meridian is off the axis)
     private static Curve3D? OffsetMeridian(global::Kerf.Geometry.OffsetSurface offset, Surface basis, Axis3D axis, double v1, double v2)
     {
-        Curve3D meridian = basis is RevolutionSurface r ? r.BasisCurve : basis.UIso(0);
+        Curve3D meridian = basis is RevolutionSurface r ? r.BasisCurve : basis.UIsoCurve(0);
         // The meridian's plane: its normal is the direction of the turn at a point off the axis
         Vector3D a = new(axis.Direction);
         Vector3D? across = null;
         for (int k = 1; k < 8 && across is null; k++)
         {
-            Vector3D r0 = new(axis.Location, meridian.Value(v1 + (v2 - v1) * k / 8.0));
-            Vector3D turn = a.Crossed(r0);
+            Vector3D r0 = new(axis.Origin, meridian.Value(v1 + (v2 - v1) * k / 8.0));
+            Vector3D turn = a.Cross(r0);
             if (turn.Magnitude > 1e-9 * (1 + r0.Magnitude))
             {
                 across = turn / turn.Magnitude;
@@ -1031,7 +1031,7 @@ internal static partial class GeomLib
         {
             c.IncreaseDegree(2);
         }
-        int p = c.Degree, n = c.PoleCount;
+        int p = c.Degree, n = c.ControlPointCount;
         IReadOnlyList<double> flat = c.KnotSequence;
         double bound = after ? flat[n + p] : flat[0];
         double inner = after ? flat[n - 1] : flat[p + 1];

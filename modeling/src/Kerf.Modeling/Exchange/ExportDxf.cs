@@ -1,3 +1,4 @@
+using Kerf.Exchange;
 using System.Collections.Immutable;
 using System.Text;
 using Kerf.Drawing;
@@ -18,8 +19,8 @@ public sealed record DxfLayer(string Name, ColorIndex? Color, double? LineWeight
 /// </summary>
 /// <remarks>
 /// <para>
-/// An exporter is immutable: <see cref="AddLayer"/>, <see cref="AddShape(IShape, string)"/> and
-/// <see cref="AddDrawing"/> each return a new one, so chain them, as build123d's return values are used:
+/// An exporter is immutable: <see cref="WithLayer"/>, <see cref="WithShape(IShape, string)"/> and
+/// <see cref="WithDrawing"/> each return a new one, so chain them, as build123d's return values are used:
 /// <c>new ExportDxf().AddLayer("cut", ColorIndex.Red).AddShape(sketch, "cut").Write("part.dxf")</c>.
 /// </para>
 /// <para>
@@ -32,7 +33,7 @@ public sealed record DxfLayer(string Name, ColorIndex? Color, double? LineWeight
 /// </para>
 /// <para>
 /// <c>Text</c>'s faces are shapes like any other, written as their edges. A drawing's notes (<see cref="DrawingNote"/>,
-/// <see cref="AddNotes"/>) are written as their outlines by default, each contour a closed polyline within
+/// <see cref="WithNotes"/>) are written as their outlines by default, each contour a closed polyline within
 /// <see cref="Tolerance"/>, filled in DXF 2013 by a solid HATCH under each glyph's contours (<see cref="FillOutlines"/>),
 /// or as TEXT with a text style for each font (<see cref="TextOutput"/>).
 /// </para>
@@ -61,7 +62,7 @@ public sealed class ExportDxf : Export2D
     /// its notes are their contours either way.</param>
     /// <exception cref="ArgumentException">The unit isn't a length, the version or text output isn't one of the enum's,
     /// the line weight isn't a standard one, or the tolerance isn't more than zero.</exception>
-    public ExportDxf(DxfVersion version = DxfVersion.R2013, Unit unit = Unit.Millimeter, ColorIndex? color = null,
+    public ExportDxf(DxfVersion version = DxfVersion.R2013, LengthUnit unit = LengthUnit.Millimeter, ColorIndex? color = null,
                      double? lineWeight = null, LineType? lineType = null, double tolerance = 1e-3,
                      TextOutput textOutput = TextOutput.Outlines, bool fillOutlines = true)
     {
@@ -98,7 +99,7 @@ public sealed class ExportDxf : Export2D
     public DxfVersion Version { get; }
 
     /// <summary>The unit of the coordinates, named in the header.</summary>
-    public Unit Unit { get; }
+    public LengthUnit Unit { get; }
 
     /// <summary>How far a polyline written for a curve may be from it, in model units.</summary>
     public double Tolerance { get; }
@@ -127,7 +128,7 @@ public sealed class ExportDxf : Export2D
     /// <param name="lineType">Its line type; null for a solid line.</param>
     /// <exception cref="ArgumentException">The name is empty, invalid or already used, or the line weight isn't a
     /// standard one.</exception>
-    public ExportDxf AddLayer(string name, ColorIndex? color = null, double? lineWeight = null, LineType? lineType = null)
+    public ExportDxf WithLayer(string name, ColorIndex? color = null, double? lineWeight = null, LineType? lineType = null)
     {
         ArgumentNullException.ThrowIfNull(name);
         CheckName(name, Version);
@@ -139,8 +140,8 @@ public sealed class ExportDxf : Export2D
     /// <summary>This exporter with a shape's edges added on a layer (each distinct edge once).</summary>
     /// <param name="shape">The shape: an edge, a wire, a face, a sketch, or anything else with edges.</param>
     /// <param name="layer">The layer's name; empty for the default layer, <c>"0"</c>.</param>
-    /// <exception cref="ArgumentException">There is no layer of that name: add it first with <see cref="AddLayer"/>.</exception>
-    public ExportDxf AddShape(IShape shape, string layer = "")
+    /// <exception cref="ArgumentException">There is no layer of that name: add it first with <see cref="WithLayer"/>.</exception>
+    public ExportDxf WithShape(IShape shape, string layer = "")
     {
         ArgumentNullException.ThrowIfNull(shape);
         string name = LayerName(layer);
@@ -151,8 +152,8 @@ public sealed class ExportDxf : Export2D
     }
 
     /// <summary>This exporter with shapes' edges added on a layer.</summary>
-    /// <inheritdoc cref="AddShape(IShape, string)"/>
-    public ExportDxf AddShape<T>(IEnumerable<T> shapes, string layer = "") where T : IShape
+    /// <inheritdoc cref="WithShape(IShape, string)"/>
+    public ExportDxf WithShape<T>(IEnumerable<T> shapes, string layer = "") where T : IShape
     {
         ArgumentNullException.ThrowIfNull(shapes);
         string name = LayerName(layer);
@@ -179,7 +180,7 @@ public sealed class ExportDxf : Export2D
     /// <param name="notesLayer">The notes' layer, added if there's none of that name and the drawing has notes; null to
     /// leave the notes out.</param>
     /// <exception cref="ArgumentException">A layer name is invalid.</exception>
-    public ExportDxf AddDrawing(LineDrawing drawing, string visibleLayer = "visible", string? hiddenLayer = "hidden",
+    public ExportDxf WithDrawing(LineDrawing drawing, string visibleLayer = "visible", string? hiddenLayer = "hidden",
                                 string? notesLayer = "notes")
     {
         ArgumentNullException.ThrowIfNull(drawing);
@@ -210,8 +211,8 @@ public sealed class ExportDxf : Export2D
     /// plane's coordinates as they are.</summary>
     /// <param name="notes">The notes, from <see cref="DrawingNote.Make"/>.</param>
     /// <param name="layer">The layer's name; empty for the default layer, <c>"0"</c>.</param>
-    /// <exception cref="ArgumentException">There is no layer of that name: add it first with <see cref="AddLayer"/>.</exception>
-    public ExportDxf AddNotes(IEnumerable<DrawingNote> notes, string layer = "")
+    /// <exception cref="ArgumentException">There is no layer of that name: add it first with <see cref="WithLayer"/>.</exception>
+    public ExportDxf WithNotes(IEnumerable<DrawingNote> notes, string layer = "")
     {
         ArgumentNullException.ThrowIfNull(notes);
         string name = LayerName(layer);
@@ -238,7 +239,7 @@ public sealed class ExportDxf : Export2D
                 double rotation = note.Style.Rotation % 360;
                 if (rotation < 0)
                     rotation += 360;
-                int alignment = note.Style.Horizontal switch { TextAlign.Center => 1, TextAlign.Right => 2, _ => 0 };
+                int alignment = note.Style.HorizontalAlignment switch { TextAlign.Center => 1, TextAlign.Right => 2, _ => 0 };
                 foreach (NoteLine line in note.Lines)
                 {
                     entities.Add(new DxfText(layer, Escaped(line.Text), line.Anchor, note.CapHeight, rotation >= 360 ? 0 : rotation,
@@ -369,7 +370,7 @@ public sealed class ExportDxf : Export2D
         }
         catch (Exception e) when (e is IOException or NotSupportedException or ObjectDisposedException or UnauthorizedAccessException)
         {
-            return Result.Failure(Diagnostic.Error(Exporters3D.WriteFailed, $"The DXF couldn't be written: {e.Message}"));
+            return Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, $"The DXF couldn't be written: {e.Message}"));
         }
         return Result.Success(Warnings());
     }
@@ -403,7 +404,7 @@ public sealed class ExportDxf : Export2D
             }
             catch (Exception e) when (e is IOException or NotSupportedException or ObjectDisposedException or UnauthorizedAccessException)
             {
-                return Result.Failure(Diagnostic.Error(Exporters3D.WriteFailed, $"The DXF couldn't be written: {e.Message}"));
+                return Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, $"The DXF couldn't be written: {e.Message}"));
             }
             return Result.Success(Warnings());
         }
@@ -447,12 +448,12 @@ public sealed class ExportDxf : Export2D
             if (edge.TryGetCurve(out Curve3D? curve3D, out Interval range3D) && Basis(curve3D) is OffsetCurve3D)
             {
                 converter.AddFlattened(u => { Point3D p = curve3D.Evaluate(u); return new Point2D(p.X, p.Y); },
-                                       range3D.Min, range3D.Max, layer, entities);
+                                       range3D.Minimum, range3D.Maximum, layer, entities);
                 continue;
             }
             if (!edge.TryGetCurveOnPlane(xy, out Curve2D? curve, out Interval range))
                 continue;
-            converter.Add(curve, range.Min, range.Max, edge.AsShape().Orientation == Orientation.Reversed, layer, entities);
+            converter.Add(curve, range.Minimum, range.Maximum, edge.AsShape().Orientation == Orientation.Reversed, layer, entities);
         }
     }
 
@@ -472,7 +473,7 @@ public sealed class ExportDxf : Export2D
         const int samples = 16;
         for (int i = 0; i <= samples; i++)
         {
-            double u = i == samples ? range.Max : range.Min + (range.Max - range.Min) * i / samples;
+            double u = i == samples ? range.Maximum : range.Minimum + (range.Maximum - range.Minimum) * i / samples;
             if (Math.Abs(curve.Evaluate(u).Z) > 1e-6)
                 return false;
         }

@@ -109,9 +109,9 @@ internal partial class PaveFiller
     /// <summary>The edge/edge interferences: new vertices and common blocks.</summary>
     protected virtual void PerformEE(ProgressRange range)
     {
-        FillShrunkData(ShapeType.Edge, ShapeType.Edge);
+        FillShrunkData(ShapeKind.Edge, ShapeKind.Edge);
         //
-        _iterator!.Initialize(ShapeType.Edge, ShapeType.Edge);
+        _iterator!.Initialize(ShapeKind.Edge, ShapeKind.Edge);
         int iSize = _iterator.ExpectedLength();
         using var psOuter = new ProgressScope(range, null, 10);
         if (iSize == 0)
@@ -124,7 +124,7 @@ internal partial class PaveFiller
         int nV11, nV12, nV21, nV22;
         // OCCT: uninitialised, written by GetPBBox before they are read
         double ts11 = 0, ts12 = 0, ts21 = 0, ts22 = 0, t11 = 0, t12 = 0, t21 = 0, t22 = 0;
-        ShapeType type;
+        ShapeKind type;
         // The fixed arrays of the TopAbs_VERTEX case (bIsOnPave[4], nV[4], nVS[2])
         Span<bool> bIsOnPave = stackalloc bool[4];
         Span<bool> bNear = stackalloc bool[4];
@@ -333,7 +333,7 @@ internal partial class PaveFiller
                 type = cPart.Type();
                 switch (type)
                 {
-                    case ShapeType.Vertex:
+                    case ShapeKind.Vertex:
                     {
                         if (!bIsPBSplittable1 || !bIsPBSplittable2)
                         {
@@ -475,7 +475,7 @@ internal partial class PaveFiller
                                 Vertex vx = ShapeCasts.Vertex(_ds.Shape(nVS[k1]));
                                 tolVx = Tool.Tolerance(vx);
                                 px = Tool.Pnt(vx);
-                                d2 = pnew.SquareDistanceTo(px);
+                                d2 = pnew.DistanceSquaredTo(px);
                                 //
                                 dt2 = 100.0 * (tolVnew + tolVx) * (tolVnew + tolVx);
                                 //
@@ -510,7 +510,7 @@ internal partial class PaveFiller
                     } // case TopAbs_VERTEX:
                         break;
                     //
-                    case ShapeType.Edge:
+                    case ShapeKind.Edge:
                     {
                         if (nbCPrts > 1)
                         {
@@ -613,7 +613,7 @@ internal partial class PaveFiller
                 NCollection_List<Shape> lvsd = images.ValueAt(i - 1);
                 //
                 ShapeInfo si = new();
-                si.SetShapeType(ShapeType.Vertex);
+                si.SetShapeType(ShapeKind.Vertex);
                 si.SetShape(v);
                 int iV = _ds.Append(si);
                 //
@@ -974,7 +974,7 @@ internal partial class PaveFiller
         for (int i = 0; i < nbS; ++i)
         {
             ShapeInfo si = _ds.ShapeInfo(i);
-            if (si.ShapeType() == ShapeType.Vertex && !afterBlocks)
+            if (si.ShapeType() == ShapeKind.Vertex && !afterBlocks)
             {
                 if (_ds.HasInterf(i))
                 {
@@ -995,7 +995,7 @@ internal partial class PaveFiller
         for (int i = 0; i < nbS; ++i)
         {
             ShapeInfo si = _ds.ShapeInfo(i);
-            if (si.ShapeType() != ShapeType.Edge)
+            if (si.ShapeType() != ShapeKind.Edge)
             {
                 // Not an edge
                 continue;
@@ -1088,7 +1088,7 @@ internal partial class PaveFiller
                 pb1.Range(out double t11, out double t12);
                 EdgeCurveAdaptor bac1 = new(e1);
                 bac1.D1((t11 + t12) * 0.5, out Point3D pm, out Vector3D vTgt1);
-                if (vTgt1.SquareMagnitude < Constants.Resolution())
+                if (vTgt1.MagnitudeSquared < Constants.Resolution())
                 {
                     continue;
                 }
@@ -1149,7 +1149,7 @@ internal partial class PaveFiller
                             }
 
                             bac2.D1(projPC.LowerDistanceParameter(), out Point3D pm2, out Vector3D vTgt2);
-                            if (vTgt2.SquareMagnitude < Constants.Resolution())
+                            if (vTgt2.MagnitudeSquared < Constants.Resolution())
                             {
                                 continue;
                             }
@@ -1241,7 +1241,7 @@ internal partial class PaveFiller
             }
 
             CommonPrt cp = cParts[1];
-            if (cp.Type() != ShapeType.Edge)
+            if (cp.Type() != ShapeKind.Edge)
             {
                 continue;
             }

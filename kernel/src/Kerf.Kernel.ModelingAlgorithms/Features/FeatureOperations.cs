@@ -11,7 +11,7 @@ using Kerf.Topology;
 namespace Kerf.Features;
 
 /// <summary>Where <see cref="FeatureOperations.ExtrudeUntil"/> stops.</summary>
-public enum ExtrudeLimit
+public enum ExtrudeExtent
 {
     /// <summary>At <see cref="ExtrudeUntilOptions.Height"/> from the sketch face.</summary>
     Height,
@@ -33,16 +33,16 @@ public sealed record ExtrudeUntilOptions
     public bool CheckResult { get; init; } = true;
 
     /// <summary>Where it stops.</summary>
-    public ExtrudeLimit Until { get; init; } = ExtrudeLimit.End;
+    public ExtrudeExtent Until { get; init; } = ExtrudeExtent.End;
 
-    /// <summary>For <see cref="ExtrudeLimit.Height"/>: the height.</summary>
+    /// <summary>For <see cref="ExtrudeExtent.Height"/>: the height.</summary>
     public double Height { get; init; }
 
-    /// <summary>For <see cref="ExtrudeLimit.Face"/>: the face it stops at.</summary>
+    /// <summary>For <see cref="ExtrudeExtent.Face"/>: the face it stops at.</summary>
     public Face? Face { get; init; }
 
     /// <summary>Add the extrusion to the shape (a boss), or take it away (a pocket).</summary>
-    public bool Fuse { get; init; } = true;
+    public bool AddMaterial { get; init; } = true;
 
     /// <summary>Whether the sketch face is rebuilt with the feature where the profile meets it (OCCT's <c>Modify</c>): true
     /// by default.</summary>
@@ -63,13 +63,7 @@ public sealed record SplitFacesResult(Shape Shape, ShapeHistory History, Immutab
 /// </summary>
 public static class FeatureOperations
 {
-    /// <summary>A face can't be drafted: <c>draft.face-failed</c>, with the face.</summary>
-    public static DiagnosticCode DraftFaceFailed { get; } = new("draft.face-failed");
-
-    /// <summary>The feature failed without saying why: <c>feature.failed</c>.</summary>
-    public static DiagnosticCode Failed { get; } = new("feature.failed");
-
-    private static readonly Diagnostic Failure = Diagnostic.Error(Failed, "The feature couldn't be built.");
+    private static readonly Diagnostic Failure = Diagnostic.Error(FeatureDiagnostics.Failed, "The feature couldn't be built.");
 
     // BRepOffsetAPI_DraftAngle's status in plain words: it was written as OCCT's name ("The draft failed
     // (EdgeRecomputation).", decision 2883). A side of a 10 box drafted 60 degrees about its foot fails at the edge, as
@@ -88,24 +82,24 @@ public static class FeatureOperations
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {
         /// <summary>The shape with <paramref name="faces"/> tilted by <paramref name="angle"/> (radians) from
-        /// <paramref name="pull"/>, about their intersection with <paramref name="neutralPlane"/>.</summary>
-        public Result<Built<Shape>> Draft(IEnumerable<Face> faces, Direction3D pull, double angle, in Plane3D neutralPlane)
+        /// <paramref name="pullDirection"/>, about their intersection with <paramref name="neutralPlane"/>.</summary>
+        public Result<ShapeWithHistory<Shape>> Draft(IEnumerable<Face> faces, Direction3D pullDirection, double angle, in Plane3D neutralPlane)
         {
             KernelArgumentNullException.ThrowIfNull(faces);
-            return shape.Draft(faces.Select(f => (f, angle)), pull, neutralPlane);
+            return shape.Draft(faces.Select(f => (f, angle)), pullDirection, neutralPlane);
         }
 
         /// <summary>
-        /// The shape with each face drafted by its own angle (radians) from <paramref name="pull"/>, about the line where it
+        /// The shape with each face drafted by its own angle (radians) from <paramref name="pullDirection"/>, about the line where it
         /// meets <paramref name="neutralPlane"/> (OCCT's <c>BRepOffsetAPI_DraftAngle</c>, a face at a time).
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null, or a face isn't one of its faces.</exception>
-        public Result<Built<Shape>> Draft(IEnumerable<(Face Face, double Angle)> faces, Direction3D pull, in Plane3D neutralPlane)
+        public Result<ShapeWithHistory<Shape>> Draft(IEnumerable<(Face Face, double Angle)> faces, Direction3D pullDirection, in Plane3D neutralPlane)
         {
             KernelArgumentNullException.ThrowIfNull(faces);
             Shape s = shape.AsShape();
             MakerOutcome.NotNull(s, nameof(shape));
-            MakerOutcome.Valid(pull, nameof(pull));
+            MakerOutcome.Valid(pullDirection, nameof(pullDirection));
             (Face Face, double Angle)[] list = [.. faces];
             Own(s, list.Select(p => p.Face), nameof(faces));
             Plane3D plane = neutralPlane;
@@ -114,58 +108,58 @@ public static class FeatureOperations
                 var draft = new DraftAngle(s);
                 foreach ((Face face, double angle) in list)
                 {
-                    draft.Add(face, pull, angle, plane);
+                    draft.Add(face, pullDirection, angle, plane);
                     if (!draft.AddDone())
                     {
                         return new EngineOutcome(false, static () => default,
-                            Failure: Diagnostic.Error(DraftFaceFailed, "A face can't be drafted at this angle.").WithShapes(draft.ProblematicShape()));
+                            Failure: Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, "A face can't be drafted at this angle.").WithShapes(draft.ProblematicShape()));
                     }
                 }
                 return MakerOutcome.Of(draft, range, [s], () => draft.Status() == DraftErrorStatus.NoError
                     ? null
-                    : Diagnostic.Error(DraftFaceFailed, DraftFailure(draft.Status())).WithShapes(draft.ProblematicShape()));
+                    : Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, DraftFailure(draft.Status())).WithShapes(draft.ProblematicShape()));
             }, Failure, checkedAs: "The draft's result");
         }
 
         /// <summary>The shape with <paramref name="profile"/>, a face on <paramref name="sketchFace"/> (a face of the
         /// shape, or a null face for none), extruded with a taper of <paramref name="taper"/> (radians) and added or taken away.</summary>
-        public Result<Built<Shape>> ExtrudeUntil(Face profile, Face sketchFace, double taper, ExtrudeUntilOptions options)
+        public Result<ShapeWithHistory<Shape>> ExtrudeUntil(Face profile, Face sketchFace, double taper, ExtrudeUntilOptions options)
         {
             KernelArgumentNullException.ThrowIfNull(options);
             Shape s = shape.AsShape();
             MakerOutcome.NotNull(s, nameof(shape));
             MakerOutcome.NotNull(profile, nameof(profile));
             // A null sketch face is none: the profile stands on no face of the shape
-            if (!sketchFace.IsNull)
+            if (!sketchFace.IsDefault)
             {
                 Own(s, [sketchFace], nameof(sketchFace));
             }
             Face? until = null;
             switch (options.Until)
             {
-                case ExtrudeLimit.Height:
+                case ExtrudeExtent.Height:
                     MakerOutcome.Positive(Math.Abs(options.Height), nameof(options));
                     break;
-                case ExtrudeLimit.Face:
-                    until = options.Face is { IsNull: false } f ? f : throw new KernelArgumentException("ExtrudeLimit.Face needs the face.", nameof(options));
+                case ExtrudeExtent.Face:
+                    until = options.Face is { IsDefault: false } f ? f : throw new KernelArgumentException("ExtrudeLimit.Face needs the face.", nameof(options));
                     break;
-                case ExtrudeLimit.End or ExtrudeLimit.ThroughAll:
+                case ExtrudeExtent.End or ExtrudeExtent.ThroughAll:
                     break;
                 default:
                     throw new KernelArgumentOutOfRangeException(nameof(options), options.Until, "An unknown limit.");
             }
             return EngineOperation.Run<Shape>(_ =>
             {
-                var prism = new MakeDraftPrism(s, profile, sketchFace, taper, options.Fuse ? 1 : 0, options.ModifySketchFace);
+                var prism = new MakeDraftPrism(s, profile, sketchFace, taper, options.AddMaterial ? 1 : 0, options.ModifySketchFace);
                 switch (options.Until)
                 {
-                    case ExtrudeLimit.Height:
+                    case ExtrudeExtent.Height:
                         prism.Perform(options.Height);
                         break;
-                    case ExtrudeLimit.Face:
+                    case ExtrudeExtent.Face:
                         prism.Perform(until!.Value);
                         break;
-                    case ExtrudeLimit.End:
+                    case ExtrudeExtent.End:
                         prism.PerformUntilEnd();
                         break;
                     default:
@@ -177,7 +171,7 @@ public static class FeatureOperations
         }
 
         /// <summary>The shape with faces split by wires or edges lying on them (OCCT's <c>BRepFeat_SplitShape</c>).</summary>
-        public Result<Built<Shape>> SplitFaces(IEnumerable<(Face Face, Shape Splitter)> splits)
+        public Result<ShapeWithHistory<Shape>> SplitFaces(IEnumerable<(Face Face, Shape Splitter)> splits)
         {
             KernelArgumentNullException.ThrowIfNull(splits);
             Shape s = shape.AsShape();
@@ -187,7 +181,7 @@ public static class FeatureOperations
             foreach ((_, Shape splitter) in list)
             {
                 MakerOutcome.NotNull(splitter, nameof(splits));
-                if (splitter.Type is not (ShapeType.Wire or ShapeType.Edge or ShapeType.Compound))
+                if (splitter.Type is not (ShapeKind.Wire or ShapeKind.Edge or ShapeKind.Compound))
                 {
                     throw new KernelArgumentException($"A splitter must be a wire, an edge or a compound of them, not a {splitter.Type}.", nameof(splits));
                 }
@@ -199,10 +193,10 @@ public static class FeatureOperations
                 {
                     switch (splitter.Type)
                     {
-                        case ShapeType.Wire:
+                        case ShapeKind.Wire:
                             split.Add((Wire)splitter, face);
                             break;
-                        case ShapeType.Edge:
+                        case ShapeKind.Edge:
                             split.Add((Edge)splitter, face);
                             break;
                         default:
@@ -231,19 +225,19 @@ public static class FeatureOperations
             sequence.Append(edge);
         }
         ImmutableArray<Face> left = [], right = [];
-        Result<Built<Shape>> result = EngineOperation.Run<Shape>(range =>
+        Result<ShapeWithHistory<Shape>> result = EngineOperation.Run<Shape>(range =>
         {
             var split = new SplitShape(shape);
             split.Add(sequence);
             EngineOutcome outcome = MakerOutcome.Of(split, range, [shape]);
             if (outcome.IsDone)
             {
-                left = [.. split.Left().Where(static s => !s.IsNull).Select(static s => s.As<Face>())];
-                right = [.. split.Right().Where(static s => !s.IsNull).Select(static s => s.As<Face>())];
+                left = [.. split.Left().Where(static s => !s.IsDefault).Select(static s => s.As<Face>())];
+                right = [.. split.Right().Where(static s => !s.IsDefault).Select(static s => s.As<Face>())];
             }
             return outcome;
         }, Failure, checkedAs: "The split shape");
-        return result.TryGetInvalid(out Built<Shape>? invalid)
+        return result.TryGetInvalid(out ShapeWithHistory<Shape>? invalid)
             ? Result<SplitFacesResult>.Invalid(new SplitFacesResult(invalid.Shape, invalid.History, left, right), result.Diagnostics)
             : result.Map(built => new SplitFacesResult(built.Shape, built.History, left, right));
     }
@@ -256,7 +250,7 @@ public static class FeatureOperations
             throw new KernelArgumentException("There are no faces.", name);
         }
         var own = shape.AllFaces();
-        if (list.Any(f => f.IsNull || !own.Any(o => o.IsSame(f))))
+        if (list.Any(f => f.IsDefault || !own.Any(o => o.IsSame(f))))
         {
             throw new KernelArgumentException("A face isn't one of the shape's.", name);
         }

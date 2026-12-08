@@ -13,7 +13,7 @@ using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Geometry.Continuity;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -98,7 +98,7 @@ public class ShapeConstructTests
                                                                                -1, 2, 1e-6, C2, 100, 9);
         Assert.NotNull(anExtrBS);
         Assert.Equal(1, anExtrBS.VDegree);
-        Assert.Equal(2, anExtrBS.VPoleCount);
+        Assert.Equal(2, anExtrBS.VControlPointCount);
         Assert.True(anExtrBS.Value(aBasis.FirstParameter, 2).IsEqual(new Point3D(0, 0, 2), Tol));
         Assert.True(anExtrBS.Value(aBasis.LastParameter, -1).IsEqual(new Point3D(3, 1, -1), Tol));
     }
@@ -110,7 +110,7 @@ public class ShapeConstructTests
         BSplineCurve3D aC2 = CubicThrough(new Point3D(3, 1, 0), new Point3D(4, 0, 0), new Point3D(5, 1, 0), new Point3D(6, 0, 0));
         aC1.Freeze();
         aC2.Freeze();
-        Point3D aPole1 = aC1.Pole(aC1.PoleCount);
+        Point3D aPole1 = aC1.Pole(aC1.ControlPointCount);
         double f1 = aC1.FirstParameter, l1 = aC1.LastParameter, f2 = aC2.FirstParameter, l2 = aC2.LastParameter;
         bool isDone = global::Kerf.Engine.Healing.Construct.ShapeConstruct.JoinCurves(aC1, aC2, Forward, Forward, ref f1, ref l1, ref f2, ref l2,
                                                 out Curve3D? aJoined, out bool isRev1, out bool isRev2);
@@ -122,7 +122,7 @@ public class ShapeConstructTests
         Assert.True(aJoined.Value(aJoined.FirstParameter).IsEqual(new Point3D(0, 0, 0), 1e-7));
         Assert.True(aJoined.Value(aJoined.LastParameter).IsEqual(new Point3D(6, 0, 0), 1e-7));
         // the inputs were copied before their poles were moved
-        Assert.True(aC1.Pole(aC1.PoleCount).IsEqual(aPole1, 0.0));
+        Assert.True(aC1.Pole(aC1.ControlPointCount).IsEqual(aPole1, 0.0));
 
         // the second edge reversed: its curve is reversed with its range
         Curve3D aC2Rev = aC2.Reversed();
@@ -146,7 +146,7 @@ public class ShapeConstructTests
         Assert.True(aJoined!.IsFrozen);
         Assert.True(aJoined.Value(aJoined.FirstParameter).IsEqual(new Point2D(0, 0), 1e-9));
         Assert.True(aJoined.Value(aJoined.LastParameter).IsEqual(new Point2D(2, 3), 1e-9));
-        Assert.True(aL1.Location.IsEqual(new Point2D(0, 0), 0.0));
+        Assert.True(aL1.Origin.IsEqual(new Point2D(0, 0), 0.0));
     }
 
     [Fact]
@@ -192,7 +192,7 @@ public class ShapeConstructTests
         aLine2d.Freeze();
         Curve2D aMoved2d = aSCC.Curve2dAdjusted(aLine2d, new Point2D(0, 1), new Point2D(1, 1), out isDone);
         Assert.True(isDone);
-        Assert.True(((LineCurve2D)aMoved2d).Location.IsEqual(new Point2D(0, 1), 1e-12));
+        Assert.True(((LineCurve2D)aMoved2d).Origin.IsEqual(new Point2D(0, 1), 1e-12));
     }
 
     [Fact]
@@ -276,8 +276,8 @@ public class ShapeConstructTests
     public void JoinPCurves_TwinOnPlaneKeepsTheEdge()
     {
         Shape aBox = new MakeBox(10, 20, 30).Shape();
-        Face aF = ShapeCasts.Face(new Explorer(aBox, ShapeType.Face).Current());
-        var anExp = new Explorer(aF, ShapeType.Edge);
+        Face aF = ShapeCasts.Face(new Explorer(aBox, ShapeKind.Face).Current());
+        var anExp = new Explorer(aF, ShapeKind.Edge);
         Edge anE = ShapeCasts.Edge(anExp.Current());
         NCollection_HSequence<Shape> anEdges = new();
         anEdges.Append(anE);
@@ -346,7 +346,7 @@ public class ShapeConstructTests
         global::Kerf.Engine.Healing.Construct.MakeTriangulation aMT = new(aSquare);
         Assert.True(aMT.IsDone);
         Shape aFace = aMT.Shape();
-        Assert.Equal(ShapeType.Face, aFace.Type);
+        Assert.Equal(ShapeKind.Face, aFace.Type);
         Assert.True(aFace.TShape()!.IsFrozen);
 
         // a non-planar zigzag hexagon from a frozen wire: a shell of planar facets holding the wire's edges
@@ -364,17 +364,17 @@ public class ShapeConstructTests
         Assert.True(aMT2.IsDone);
         Shape aShell = aMT2.Shape();
         aSnap.AssertUnchanged(aWire);
-        Assert.Equal(ShapeType.Shell, aShell.Type);
+        Assert.Equal(ShapeKind.Shell, aShell.Type);
         int aNbFaces = 0;
-        for (Explorer anExp = new(aShell, ShapeType.Face); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aShell, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aNbFaces++;
         }
         Assert.True(aNbFaces >= 2);
         // every edge of the wire is in the result
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aShell, ShapeType.Edge, aMap);
-        for (Explorer anExp = new(aWire, ShapeType.Edge); anExp.More(); anExp.Next())
+        Exploration.MapShapes(aShell, ShapeKind.Edge, aMap);
+        for (Explorer anExp = new(aWire, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.True(aMap.Contains(anExp.Current()));
         }

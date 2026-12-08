@@ -123,7 +123,7 @@ public class SplineHullTests(ITestOutputHelper output)
         const int Samples = 4000;
         for (int i = 0; i <= Samples; i++)
         {
-            Point3D p = curve.Evaluate(from + ((to - from) * i / Samples)).Transformed(placement.Transformation);
+            Point3D p = curve.Evaluate(from + ((to - from) * i / Samples)).Transformed(placement.Transform);
             var offset = new Vector3D(origin, p);
             if (along is { } d)
             {
@@ -150,7 +150,7 @@ public class SplineHullTests(ITestOutputHelper output)
         int asked = 0;
         foreach (Edge edge in edges)
         {
-            BoundingBox box = ((Shape)edge).BoundingBox();
+            BoundingBox box = ((Shape)edge).Bounds();
             foreach (double distance in new[] { 1e-7, 0.05, 0.4 })
             {
                 for (int i = 0; i <= 4; i++)
@@ -159,7 +159,7 @@ public class SplineHullTests(ITestOutputHelper output)
                     {
                         for (int k = 0; k <= 4; k++)
                         {
-                            var origin = new Point3D(box.Min.X + ((box.Max.X - box.Min.X) * i / 4), box.Min.Y + ((box.Max.Y - box.Min.Y) * j / 4), box.Min.Z + ((box.Max.Z - box.Min.Z) * k / 4));
+                            var origin = new Point3D(box.Minimum.X + ((box.Maximum.X - box.Minimum.X) * i / 4), box.Minimum.Y + ((box.Maximum.Y - box.Minimum.Y) * j / 4), box.Minimum.Z + ((box.Maximum.Z - box.Minimum.Z) * k / 4));
                             foreach (Direction3D? along in directions.Cast<Direction3D?>().Append(null))
                             {
                                 asked++;

@@ -73,7 +73,7 @@ public class Geom2d_AxisPlacementTest
             new AxisPlacement2(new Point2D(1.0, 2.0), new Direction2D(1.0, 0.0));
 
         Axis2D anAxis = anAP.Ax2d();
-        Assert.Equal(1.0, anAxis.Location.X, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(1.0, anAxis.Origin.X, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(1.0, anAxis.Direction.X, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 

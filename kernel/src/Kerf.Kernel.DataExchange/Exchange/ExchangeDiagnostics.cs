@@ -5,4 +5,111 @@ namespace Kerf.Exchange;
 /// <summary>The codes of exchange: reading and writing files, and the meshes read from them: <c>exchange.*</c>, one property per code (design-rules 1, N7).</summary>
 public static class ExchangeDiagnostics
 {
+    /// <summary>A warning that entities of the data couldn't be read and were left out: <c>exchange.entity-skipped</c>.</summary>
+    public static DiagnosticCode EntitySkipped { get; } = new("exchange.entity-skipped");
+
+    /// <summary>
+    /// The warning of glTF data requiring an extension of its materials or textures, read without it:
+    /// <c>exchange.extension-ignored</c> (decision 2816).
+    /// </summary>
+    public static DiagnosticCode ExtensionIgnored { get; } = new("exchange.extension-ignored");
+
+    /// <summary>STEP data that refers to other files, read from a stream: <c>exchange.external-references</c>.</summary>
+    public static DiagnosticCode ExternalReferencesNotRead { get; } = new("exchange.external-references");
+
+    /// <summary>A warning that faces of the model read are invalid: <c>exchange.invalid-face</c> (decision 2314).</summary>
+    public static DiagnosticCode InvalidFace { get; } = new("exchange.invalid-face");
+
+    /// <summary>Data past a reader's limits: <c>exchange.limit-exceeded</c>.</summary>
+    public static DiagnosticCode LimitExceeded { get; } = new("exchange.limit-exceeded");
+
+    /// <summary>A reader's or writer's failure for malformed data: <c>exchange.malformed</c>.</summary>
+    public static DiagnosticCode Malformed { get; } = new("exchange.malformed");
+
+    /// <summary>
+    /// STL data with a corner that isn't a finite number: <c>exchange.not-finite</c> (decision 2708), its
+    /// <c>triangle</c> value the first such triangle, from 1, as its message counts.
+    /// </summary>
+    public static DiagnosticCode NotFinite { get; } = new("exchange.not-finite");
+
+    /// <summary>
+    /// The error of a read of data that parsed but gave no shape, <c>exchange.nothing-done</c> (decision 3001): the data
+    /// holds no entities, or none of a type the reader supports, or no product or shape representation, or every root it
+    /// holds gave nothing. The message says which, with how many roots and of what kinds where it holds any (the values
+    /// <c>entities</c> and <c>roots</c>), and the warnings of what was left out come with it. A read that gives some shapes
+    /// and leaves others out succeeds, with its warnings.
+    /// </summary>
+    public static DiagnosticCode NothingDone { get; } = new("exchange.nothing-done");
+
+    /// <summary>
+    /// STL data with a corner further from the origin than <see cref="MaxCoordinate"/>: <c>exchange.out-of-range</c>
+    /// (decision 2708), its <c>triangle</c> value the first such triangle, from 1, and its <c>limit</c> the largest
+    /// coordinate read.
+    /// </summary>
+    public static DiagnosticCode OutOfRange { get; } = new("exchange.out-of-range");
+
+    /// <summary>
+    /// A warning that a mesh writer wrote nothing of a part, as it has no faces to mesh (a wire, an edge, a line):
+    /// <c>exchange.part-not-written</c> (decision 2743), naming the part.
+    /// </summary>
+    public static DiagnosticCode PartNotWritten { get; } = new("exchange.part-not-written");
+
+    /// <summary>
+    /// The warning of glTF data with a primitive that isn't triangles (points, lines) or has no positions, which isn't
+    /// read: <c>exchange.primitive-skipped</c> (decision 2816), its <c>mesh</c> and <c>primitive</c>, from 0.
+    /// </summary>
+    public static DiagnosticCode PrimitiveSkipped { get; } = new("exchange.primitive-skipped");
+
+    /// <summary>
+    /// <c>exchange.root-scaled</c>, a warning: the data places its shape with a uniform scale, which the read made part of
+    /// the geometry (decisions 2452, 2691). Its <c>scale</c> is the scale.
+    /// </summary>
+    public static DiagnosticCode RootScaled { get; } = new("exchange.root-scaled");
+
+    /// <summary>
+    /// The warning of binary STL data with bytes after the triangles its header counts that aren't another binary file:
+    /// <c>exchange.trailing-data</c> (decision 2813), its <c>bytes</c> value how many, which aren't read. A count one short
+    /// leaves a triangle's worth, 50 bytes, its last triangle not read.
+    /// </summary>
+    public static DiagnosticCode TrailingData { get; } = new("exchange.trailing-data");
+
+    /// <summary>
+    /// The warning of STL data some of whose triangles have two corners at one point, which are left out:
+    /// <c>exchange.triangles-dropped</c> (decision 2814), its <c>triangle</c> value the first such triangle, from 1 in the
+    /// data's order, and its <c>count</c> how many; the message names the first ten. Such a triangle has no area, so the
+    /// surface is the same without it, and no mesh can hold it (3MF forbids it). Three corners in a line are kept.
+    /// </summary>
+    public static DiagnosticCode TrianglesDropped { get; } = new("exchange.triangles-dropped");
+
+    /// <summary>
+    /// The warning of a read some of whose parts declare no length unit, so their lengths are read as millimetres:
+    /// <c>exchange.unit-missing</c> (decision 2707), naming them. Such a part may be 25.4 times too small, if it was drawn
+    /// in inches. Every representation holding geometry is looked at, not only the roots'.
+    /// </summary>
+    public static DiagnosticCode UnitMissing { get; } = new("exchange.unit-missing");
+
+    /// <summary>
+    /// The warning of a read some of whose parts declare a length unit converted from another but given no name (a
+    /// <c>CONVERSION_BASED_UNIT('', …)</c>): <c>exchange.unit-unnamed</c> (decision 2815), one for each size of such
+    /// a unit, naming its parts, its <c>millimetres</c> value that size. Their lengths are converted by its factor, rightly;
+    /// <see cref="ModelNode.FileUnits"/> holds it as the empty name. It isn't <see cref="ExchangeDiagnostics.UnitMissing"/>: the file says the
+    /// unit, only not its name.
+    /// </summary>
+    public static DiagnosticCode UnitUnnamed { get; } = new("exchange.unit-unnamed");
+
+    /// <summary>
+    /// The warning of a read whose data declares more than one length unit, each part converted from its own:
+    /// <c>exchange.units-mixed</c> (decision 2707). <see cref="ModelNode.FileUnits"/> names them.
+    /// </summary>
+    public static DiagnosticCode UnitsMixed { get; } = new("exchange.units-mixed");
+
+    /// <summary>
+    /// The warning of STL text that ends where a facet or <c>endsolid</c> is due: <c>exchange.unterminated</c> (decision
+    /// 2813), its <c>line</c> value the last line, from 1. Its facets are read, but the file may have been cut short at a
+    /// facet's end, its last triangles missing.
+    /// </summary>
+    public static DiagnosticCode Unterminated { get; } = new("exchange.unterminated");
+
+    /// <summary>A writer that couldn't write: <c>exchange.write-failed</c>.</summary>
+    public static DiagnosticCode WriteFailed { get; } = new("exchange.write-failed");
 }

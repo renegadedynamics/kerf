@@ -37,7 +37,7 @@ public sealed class EllipseCurve2D : ConicCurve2D
 
     /// <summary>The ellipse whose major axis is MajorAxis; Sense gives the orientation (true: counterclockwise).</summary>
     /// <exception cref="ConstructionErrorException">MajorRadius &lt; MinorRadius or MinorRadius &lt; 0.</exception>
-    public EllipseCurve2D(in Axis2D majorAxis, double majorRadius, double minorRadius, bool sense = true)
+    public EllipseCurve2D(in Axis2D majorAxis, double majorRadius, double minorRadius, bool counterclockwise = true)
     {
         _majorRadius = majorRadius;
         _minorRadius = minorRadius;
@@ -45,12 +45,12 @@ public sealed class EllipseCurve2D : ConicCurve2D
         {
             throw Refusal.Argument(new ConstructionErrorException());
         }
-        _pos = new Frame2D(majorAxis, sense);
+        _pos = new Frame2D(majorAxis, counterclockwise);
     }
 
     /// <summary>The ellipse in the coordinate system Axis, whose X axis is the major axis.</summary>
     /// <exception cref="ConstructionErrorException">MajorRadius &lt; MinorRadius or MinorRadius &lt; 0.</exception>
-    public EllipseCurve2D(in Frame2D axis, double majorRadius, double minorRadius)
+    public EllipseCurve2D(in Frame2D frame, double majorRadius, double minorRadius)
     {
         _majorRadius = majorRadius;
         _minorRadius = minorRadius;
@@ -58,7 +58,7 @@ public sealed class EllipseCurve2D : ConicCurve2D
         {
             throw Refusal.Argument(new ConstructionErrorException());
         }
-        _pos = axis;
+        _pos = frame;
     }
 
     internal void SetElips2d(in Ellipse2D e)
@@ -99,7 +99,7 @@ public sealed class EllipseCurve2D : ConicCurve2D
     public Ellipse2D Ellipse => new Ellipse2D(_pos, _majorRadius, _minorRadius);
 
     /// <summary>2*PI - U.</summary>
-    public sealed override double ReversedParameter(double u) => (2.0 * M_PI - u);
+    public sealed override double ReversedParameter(double parameter) => (2.0 * M_PI - parameter);
 
     /// <summary>The first directrix: parallel to the Y axis at distance MajorRadius/e from the centre, on the positive X side.</summary>
     /// <exception cref="ConstructionErrorException">The eccentricity is 0 (a circle).</exception>
@@ -140,7 +140,7 @@ public sealed class EllipseCurve2D : ConicCurve2D
     }
 
     /// <summary>The distance between the foci.</summary>
-    public double Focal => 2.0 * Math.Sqrt(_majorRadius * _majorRadius - _minorRadius * _minorRadius);
+    public double FocalDistance => 2.0 * Math.Sqrt(_majorRadius * _majorRadius - _minorRadius * _minorRadius);
 
     /// <summary>The focus on the positive side of the major axis.</summary>
     public Point2D Focus1
@@ -148,8 +148,8 @@ public sealed class EllipseCurve2D : ConicCurve2D
         get
         {
             double c = Math.Sqrt(_majorRadius * _majorRadius - _minorRadius * _minorRadius);
-            return new Point2D(_pos.Location.X + c * _pos.XDirection.X,
-                                _pos.Location.Y + c * _pos.XDirection.Y);
+            return new Point2D(_pos.Origin.X + c * _pos.XDirection.X,
+                                _pos.Origin.Y + c * _pos.XDirection.Y);
         }
     }
 
@@ -159,8 +159,8 @@ public sealed class EllipseCurve2D : ConicCurve2D
         get
         {
             double c = Math.Sqrt(_majorRadius * _majorRadius - _minorRadius * _minorRadius);
-            return new Point2D(_pos.Location.X - c * _pos.XDirection.X,
-                                _pos.Location.Y - c * _pos.XDirection.Y);
+            return new Point2D(_pos.Origin.X - c * _pos.XDirection.X,
+                                _pos.Origin.Y - c * _pos.XDirection.Y);
         }
     }
 
@@ -171,7 +171,7 @@ public sealed class EllipseCurve2D : ConicCurve2D
     public double MinorRadius => _minorRadius;
 
     /// <summary>The parameter of the ellipse (MinorRadius^2 / MajorRadius), or 0 if MajorRadius is 0.</summary>
-    public double Parameter
+    public double SemiLatusRectum
     {
         get
         {

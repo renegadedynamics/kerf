@@ -45,7 +45,7 @@ public class FeatureInputsUnchangedTests
     {
         Part part = Fused();
         Untouched(part, () => Ops.Offset(part, 0.5).Value);
-        Shape shell = Untouched(part, () => Ops.Offset(part, -0.5, new Ops.OffsetOptions { Openings = [part.Faces().OrderBy(Axis.Z).Last()] }).Value);
+        Shape shell = Untouched(part, () => Ops.Offset(part, -0.5, new Ops.ModelOffsetOptions { Openings = [part.Faces().OrderBy(Axis.Z).Last()] }).Value);
         // the bottom face, away from the opening, is the part's own
         Face bottom = part.Faces().OrderBy(Axis.Z)[0];
         Assert.Contains(shell.Faces(), f => f.IsSame(bottom));

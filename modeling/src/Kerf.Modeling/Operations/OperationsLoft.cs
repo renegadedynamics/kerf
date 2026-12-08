@@ -1,3 +1,4 @@
+using Kerf.Construction;
 using System.Collections.Immutable;
 
 namespace Kerf.Modeling;
@@ -5,10 +6,10 @@ namespace Kerf.Modeling;
 public static partial class Operations
 {
     /// <summary>How <see cref="ControlledLoft"/> joins its sections and leaves its ends.</summary>
-    public sealed record LoftOptions
+    public sealed record ModelLoftOptions
     {
         /// <summary>The defaults: an open loft, seams and connectors chosen, paired by arc length, free at both ends.</summary>
-        public static LoftOptions Default { get; } = new();
+        public static ModelLoftOptions Default { get; } = new();
 
         /// <summary>A ring: the last section joined back to the first (three sections or more, and no end conditions).</summary>
         public bool Closed { get; init; }
@@ -80,11 +81,11 @@ public static partial class Operations
     /// <see cref="ModelingDiagnostics.LoftNoSuchSection"/>), a point off its section
     /// (<see cref="ModelingDiagnostics.LoftPointOffSection"/>), a ring whose connectors don't come round
     /// (<see cref="ModelingDiagnostics.LoftRingTwisted"/>), a section edge on to the loft
-    /// (<see cref="ModelingDiagnostics.LoftSectionSideOn"/>), an end section that isn't planar
+    /// (<see cref="ModelingDiagnostics.LoftSectionEdgeOn"/>), an end section that isn't planar
     /// (<see cref="ModelingDiagnostics.NotPlanar"/>) or isn't on its faces (<see cref="ModelingDiagnostics.LoftFaceOffSection"/>,
     /// <see cref="ModelingDiagnostics.LoftFaceInSection"/>), a section that isn't closed
     /// (<see cref="ModelingDiagnostics.LoopNotClosed"/>), and a loft that folds, pinches or runs into itself
-    /// (<see cref="Kerf.Construction.Sweeps.LoftFolds"/>) or that can't be shown not to
+    /// (<see cref="ConstructionDiagnostics.LoftFolds"/>) or that can't be shown not to
     /// (<see cref="ModelingDiagnostics.LoftNotProved"/>); where end weights carry it too far, either gives the largest
     /// that build as its values <c>largest-start-weight</c> and <c>largest-end-weight</c>, each end's with the other as
     /// asked (both scaled alike, and the value <c>scaled-alike</c>, only where neither alone can be eased enough).
@@ -96,25 +97,25 @@ public static partial class Operations
     /// <para>Not yet: vertices as sections, faces with holes, open sections, conditions on middle sections, and G2 ends.</para>
     /// </remarks>
     /// <param name="sections">The sections, in order: closed wires, or faces without holes.</param>
-    /// <param name="options">How to join them; null for <see cref="LoftOptions.Default"/>.</param>
+    /// <param name="options">How to join them; null for <see cref="ModelLoftOptions.Default"/>.</param>
     /// <exception cref="ArgumentException">Fewer than two sections (three for a ring), one that isn't a wire or face, a face
     /// with holes, seams not one per section, or end conditions on a ring.</exception>
-    public static Result<LoftedPart> ControlledLoft(IEnumerable<Shape> sections, LoftOptions? options = null) => ControlledLoft<Shape>(sections, options);
+    public static Result<LoftedPart> ControlledLoft(IEnumerable<Shape> sections, ModelLoftOptions? options = null) => ControlledLoft<Shape>(sections, options);
 
     /// <summary>
-    /// The loft through objects or shapes of one kind (<see cref="ControlledLoft(IEnumerable{Shape}, LoftOptions?)"/>): an
+    /// The loft through objects or shapes of one kind (<see cref="ControlledLoft(IEnumerable{Shape}, ModelLoftOptions?)"/>): an
     /// object given brings its record, so what each of the loft's faces and edges was derived from is known (decision 2759).
     /// </summary>
-    /// <inheritdoc cref="ControlledLoft(IEnumerable{Shape}, LoftOptions?)"/>
-    public static Result<LoftedPart> ControlledLoft<T>(IEnumerable<T> sections, LoftOptions? options = null) where T : IShape
+    /// <inheritdoc cref="ControlledLoft(IEnumerable{Shape}, ModelLoftOptions?)"/>
+    public static Result<LoftedPart> ControlledLoft<T>(IEnumerable<T> sections, ModelLoftOptions? options = null) where T : IShape
     {
         ArgumentNullException.ThrowIfNull(sections);
-        options ??= LoftOptions.Default;
+        options ??= ModelLoftOptions.Default;
         var given = sections.ToList();
         var list = given.Select(s => s is null ? default : s.AsShape()).ToList();
         if (list.Count < (options.Closed ? 3 : 2))
             throw new ArgumentException(options.Closed ? "A closed loft needs three sections or more." : "A loft needs two sections or more.", nameof(sections));
-        if (list.Any(s => s.IsNull))
+        if (list.Any(s => s.IsDefault))
             throw new ArgumentException("A section can't be a null shape.", nameof(sections));
         if (!options.Seams.IsEmpty && options.Seams.Length != list.Count)
             throw new ArgumentException($"Give one seam for each of the {list.Count} sections, or none.", nameof(options));

@@ -1,3 +1,4 @@
+using Kerf.Construction;
 using Kerf.Healing;
 
 namespace Kerf.Modeling;
@@ -48,7 +49,7 @@ public static partial class Operations
         if (Failures.Foreign(target.Faces().Select(f => (Shape)f), faceList, "face", "to draft") is { } foreign)
             throw foreign;
 
-        GeomType[] validGeomTypes = [GeomType.Plane, GeomType.Cylinder, GeomType.Cone];
+        GeometryKind[] validGeomTypes = [GeometryKind.Plane, GeometryKind.Cylinder, GeometryKind.Cone];
         var unsupported = faceList.Where(f => !validGeomTypes.Contains(f.GeomType)).ToList();
         // A face of another kind is the selection's failure, as one the kernel can't draft is, naming the faces (Swarf's request 14)
         if (unsupported.Count > 0)
@@ -80,7 +81,7 @@ public static partial class Operations
 
     /// <summary>
     /// The faces of a face or sketch extruded by <paramref name="amount"/>, its sign giving the direction. Each face is
-    /// extruded along its normal, or along <see cref="ExtrudeOptions.Direction"/>, which non-planar faces need.
+    /// extruded along its normal, or along <see cref="ModelExtrudeOptions.Direction"/>, which non-planar faces need.
     /// </summary>
     /// <param name="toExtrude">The face or sketch to extrude.</param>
     /// <param name="amount">The distance to extrude; its sign controls the direction.</param>
@@ -97,17 +98,17 @@ public static partial class Operations
     /// taper built whose sides stray from the taper's beyond the tolerance carries the warning
     /// <see cref="ModelingDiagnostics.TaperApproximate"/>, saying how far; so do the warnings of the steps it took.
     /// </returns>
-    public static Result<Part> Extrude(IShape toExtrude, double amount, ExtrudeOptions? options = null)
+    public static Result<Part> Extrude(IShape toExtrude, double amount, ModelExtrudeOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(toExtrude);
         return Failures.TryWarned(null, () => ExtrudeOrThrow(toExtrude.AsShape(), amount, options, [toExtrude]));
     }
 
-    internal static Part ExtrudeOrThrow(Shape toExtrude, double amount, ExtrudeOptions? options, IEnumerable<IShape>? given = null)
+    internal static Part ExtrudeOrThrow(Shape toExtrude, double amount, ModelExtrudeOptions? options, IEnumerable<IShape>? given = null)
     {
         // Phase 5: in builder mode the faces default to the pending faces (on their pending planes), and the result is
         // combined with mode
-        return ExtrudeCore(FacesToExtrude(toExtrude), amount, null, null, options ?? ExtrudeOptions.Default, given);
+        return ExtrudeCore(FacesToExtrude(toExtrude), amount, null, null, options ?? ModelExtrudeOptions.Default, given);
     }
 
     // A face's or sketch's faces, which must be some if it isn't empty: a sketch of points would extrude to nothing
@@ -119,20 +120,20 @@ public static partial class Operations
         return faces;
     }
 
-    /// <inheritdoc cref="Extrude(IShape, double, ExtrudeOptions?)"/>
-    public static Result<Part> Extrude(IEnumerable<Face> toExtrude, double amount, ExtrudeOptions? options = null) =>
+    /// <inheritdoc cref="Extrude(IShape, double, ModelExtrudeOptions?)"/>
+    public static Result<Part> Extrude(IEnumerable<Face> toExtrude, double amount, ModelExtrudeOptions? options = null) =>
         Failures.TryWarned(null, () => ExtrudeOrThrow(toExtrude, amount, options));
 
-    internal static Part ExtrudeOrThrow(IEnumerable<Face> toExtrude, double amount, ExtrudeOptions? options)
+    internal static Part ExtrudeOrThrow(IEnumerable<Face> toExtrude, double amount, ModelExtrudeOptions? options)
     {
         ArgumentNullException.ThrowIfNull(toExtrude);
-        return ExtrudeCore([.. toExtrude], amount, null, null, options ?? ExtrudeOptions.Default);
+        return ExtrudeCore([.. toExtrude], amount, null, null, options ?? ModelExtrudeOptions.Default);
     }
 
     /// <summary>
     /// The faces of a face or sketch extruded up to a face of <paramref name="target"/>: the next or last one along each
-    /// face's normal (or <see cref="ExtrudeOptions.Direction"/>), or with <see cref="Until.Previous"/> and
-    /// <see cref="Until.First"/> the other way. <see cref="ExtrudeOptions.Taper"/> doesn't apply.
+    /// face's normal (or <see cref="ModelExtrudeOptions.Direction"/>), or with <see cref="Until.Previous"/> and
+    /// <see cref="Until.First"/> the other way. <see cref="ModelExtrudeOptions.Taper"/> doesn't apply.
     /// </summary>
     /// <param name="toExtrude">The face or sketch to extrude.</param>
     /// <param name="until">Which face of the target to extrude up to.</param>
@@ -143,35 +144,35 @@ public static partial class Operations
     /// A face is non-planar and no direction is given, the target is empty, or the extrusion doesn't reach it.
     /// </exception>
     /// <returns>The part, or a failure, <see cref="ModelingDiagnostics.NoFaces"/> as for the extrusion by an amount.</returns>
-    public static Result<Part> Extrude(IShape toExtrude, Until until, Shape target, ExtrudeOptions? options = null)
+    public static Result<Part> Extrude(IShape toExtrude, Until until, Shape target, ModelExtrudeOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(toExtrude);
         return Failures.Try(() => ExtrudeOrThrow(toExtrude.AsShape(), until, target, options, [toExtrude]));
     }
 
-    internal static Part ExtrudeOrThrow(Shape toExtrude, Until until, Shape target, ExtrudeOptions? options, IEnumerable<IShape>? given = null)
+    internal static Part ExtrudeOrThrow(Shape toExtrude, Until until, Shape target, ModelExtrudeOptions? options, IEnumerable<IShape>? given = null)
     {
-        return ExtrudeCore(FacesToExtrude(toExtrude), null, until, target, options ?? ExtrudeOptions.Default, given);
+        return ExtrudeCore(FacesToExtrude(toExtrude), null, until, target, options ?? ModelExtrudeOptions.Default, given);
     }
 
-    /// <inheritdoc cref="Extrude(IShape, Until, Shape, ExtrudeOptions?)"/>
-    public static Result<Part> Extrude(IEnumerable<Face> toExtrude, Until until, Shape target, ExtrudeOptions? options = null) =>
+    /// <inheritdoc cref="Extrude(IShape, Until, Shape, ModelExtrudeOptions?)"/>
+    public static Result<Part> Extrude(IEnumerable<Face> toExtrude, Until until, Shape target, ModelExtrudeOptions? options = null) =>
         Failures.Try(() => ExtrudeOrThrow(toExtrude, until, target, options));
 
-    internal static Part ExtrudeOrThrow(IEnumerable<Face> toExtrude, Until until, Shape target, ExtrudeOptions? options)
+    internal static Part ExtrudeOrThrow(IEnumerable<Face> toExtrude, Until until, Shape target, ModelExtrudeOptions? options)
     {
         ArgumentNullException.ThrowIfNull(toExtrude);
-        return ExtrudeCore([.. toExtrude], null, until, target, options ?? ExtrudeOptions.Default);
+        return ExtrudeCore([.. toExtrude], null, until, target, options ?? ModelExtrudeOptions.Default);
     }
 
-    private static Part ExtrudeCore(IReadOnlyList<Face> faces, double? amount, Until? until, Shape? target, ExtrudeOptions options,
+    private static Part ExtrudeCore(IReadOnlyList<Face> faces, double? amount, Until? until, Shape? target, ModelExtrudeOptions options,
                                     IEnumerable<IShape>? given = null)
     {
         using var log = HistoryLog.Open();
         // The object given, so what each sub-shape was derived from is known (decision 2759); all of it is the extrusion's
         if (given is not null)
             log.Bring(given);
-        var (dir, both, taper, clean) = (options.Direction, options.Both, options.Taper, options.Clean);
+        var (dir, both, taper, clean) = (options.Direction, options.BothDirections, options.Taper, options.Clean);
         // Only the direction is read, so a face's centre of mass isn't worked out
         var normals = new List<Direction3D>();
         foreach (var face in faces)
@@ -188,7 +189,7 @@ public static partial class Operations
 
         if (dir is { } direction)
             // Override in the provided direction
-            normals = [.. faces.Select(f => new Plane(f.Center(), f.CenterLocation.XAxis.Direction, direction).ZDir)];
+            normals = [.. faces.Select(f => new Plane(f.Center(), f.CenterLocation.XAxis.Direction, direction).ZDirection)];
         if (normals.Count != faces.Count)
             throw new ArgumentException("A direction is needed to extrude a non-planar face.", nameof(options));
 
@@ -204,7 +205,7 @@ public static partial class Operations
                 {
                     newSolids.Add(taper == 0
                         ? Solid.Extrude(face, normal * a * sign)
-                        : SolidExtensions.ExtrudeTaperOf(face, normal * a * sign, taper, options.TaperDeviationLimit, i, rounding));
+                        : SolidExtensions.ExtrudeTaperOf(face, normal * a * sign, taper, options.MaxTaperDeviation, i, rounding));
                 }
                 else
                 {
@@ -256,7 +257,7 @@ public static partial class Operations
     /// <returns>
     /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when a section that isn't a vertex or empty has no
     /// faces (a sketch of points, a curve), saying which, carrying what it has;
-    /// <see cref="Kerf.Construction.Sweeps.LoftSectionsDiffer"/> when the sections have different numbers of holes, saying how
+    /// <see cref="ConstructionDiagnostics.LoftSectionsDiffer"/> when the sections have different numbers of holes, saying how
     /// many each has, carrying the sections' faces; <c>result.invalid</c>, carrying it, when the loft is invalid and can't be
     /// recovered.
     /// </returns>
@@ -318,7 +319,7 @@ public static partial class Operations
         {
             var counts = string.Join(", ", holeCounts.Select((c, i) =>
                 $"section {sectionOf[i]}{(sectionOf.Count(k => k == sectionOf[i]) > 1 ? $"'s face {sectionOf.Take(i + 1).Count(k => k == sectionOf[i])}" : "")} has {c}"));
-            throw Failures.Expected(Kerf.Construction.Sweeps.LoftSectionsDiffer,
+            throw Failures.Expected(ConstructionDiagnostics.LoftSectionsDiffer,
                                     $"The sections have different numbers of holes ({counts}): every section must have the same number to loft through.",
                                     shapes: [.. faces.Select(f => (Shape)f)]);
         }
@@ -425,7 +426,7 @@ public static partial class Operations
             foreach (var edge in face.Edges())
             {
                 var ends = edge.Vertices().Select(v => v.Point).ToList();
-                var found = history.Generated(edge).Where(f => f.IsFace()).SelectMany(f => f.Edges()).Where(e => !along.Contains(e) && !e.IsDegenerated)
+                var found = history.Generated(edge).Where(f => f.IsFace()).SelectMany(f => f.Edges()).Where(e => !along.Contains(e) && !e.IsDegenerate)
                                    .Where(e => e.Vertices().Count == ends.Count && e.Vertices().All(v => ends.Any(p => p.DistanceTo(v.Point) <= Near(edge, v))))
                                    .Select(e => (Shape)e).Distinct(ShapeComparer.Same).ToList();
                 if (found.Count == 1 && !found[0].IsSame(edge))
@@ -435,7 +436,7 @@ public static partial class Operations
                 }
                 // Split where the loft matched another section's corners (a circle lofted to a square): its pieces, each an
                 // edge of a side it made, not along, lying on it at both ends and between
-                var pieces = history.Generated(edge).Where(f => f.IsFace()).SelectMany(f => f.Edges()).Where(e => !along.Contains(e) && !e.IsDegenerated)
+                var pieces = history.Generated(edge).Where(f => f.IsFace()).SelectMany(f => f.Edges()).Where(e => !along.Contains(e) && !e.IsDegenerate)
                                     .Where(e => new[] { 0.0, 0.5, 1.0 }.All(t => edge.DistanceTo(e.PositionAt(t)) <= Near(edge, e.Vertices()[0])))
                                     .Select(e => (Shape)e).Distinct(ShapeComparer.Same).ToList();
                 if (found.Count == 0 && pieces.Count > 1)
@@ -443,10 +444,10 @@ public static partial class Operations
             }
         }
         foreach (var (from, to) in images)
-            record = record.AddModified(from, to);
+            record = record.WithModified(from, to);
         foreach (var (from, to) in split)
             foreach (var piece in to)
-                record = record.AddModified(from, piece);
+                record = record.WithModified(from, piece);
         var resultFaces = result.Faces();
         foreach (var face in new[] { faces[0], faces[^1] }.Distinct())
         {
@@ -454,7 +455,7 @@ public static partial class Operations
                             .ToHashSet(ShapeComparer.Same);
             var caps = resultFaces.Where(f => f.Edges().Count == bound.Count && f.Edges().All(e => bound.Contains(e))).Select(f => (Shape)f).ToList();
             if (caps.Count == 1 && !caps[0].IsSame(face))
-                record = record.AddModified(face, caps[0]);
+                record = record.WithModified(face, caps[0]);
         }
         return record;
 
@@ -488,19 +489,19 @@ public static partial class Operations
 
     /// <summary>
     /// A workplane, for a sketch or line, with a known origin and X direction: <paramref name="distance"/> from
-    /// <paramref name="origin"/> along <paramref name="projectionDir"/>, normal to it, its origin and X direction being the
-    /// projections of <paramref name="origin"/> and <paramref name="xDir"/> onto it.
+    /// <paramref name="origin"/> along <paramref name="projectionDirection"/>, normal to it, its origin and X direction being the
+    /// projections of <paramref name="origin"/> and <paramref name="xDirection"/> onto it.
     /// </summary>
-    /// <exception cref="ArgumentException"><paramref name="xDir"/> is perpendicular to <paramref name="projectionDir"/>.</exception>
-    public static Plane ProjectWorkplane(Point3D origin, Vector3D xDir, Vector3D projectionDir, double distance)
+    /// <exception cref="ArgumentException"><paramref name="xDirection"/> is perpendicular to <paramref name="projectionDirection"/>.</exception>
+    public static Plane ProjectWorkplane(Point3D origin, Vector3D xDirection, Vector3D projectionDirection, double distance)
     {
         // Phase 5: in builder mode this is only valid in a BuildPart
-        var x = xDir.Normalized();
-        var projection = projectionDir.Normalized();
+        var x = xDirection.Normalized();
+        var projection = projectionDirection.Normalized();
 
         // Create a preliminary workplane without x direction set
         var workplaneOrigin = origin + projection * distance;
-        var workplane = new Plane(workplaneOrigin, zDir: projection);
+        var workplane = new Plane(workplaneOrigin, zDirection: projection);
 
         // Project a point off the origin to find the projected x direction
         var screen = Face.MakeRect(1e9, 1e9, workplane);
@@ -510,12 +511,12 @@ public static partial class Operations
             throw new ArgumentException("The X direction is perpendicular to the projection direction.");
 
         // Set the workplane's x direction
-        return workplane.WithXDir(found[0].Point - workplaneOrigin);
+        return workplane.WithXDirection(found[0].Point - workplaneOrigin);
     }
 
     /// <inheritdoc cref="ProjectWorkplane(Point3D, Vector3D, Vector3D, double)"/>
-    public static Plane ProjectWorkplane(Vertex origin, Vertex xDir, Vector3D projectionDir, double distance) =>
-        ProjectWorkplane(origin.Point, xDir.Point.ToVector(), projectionDir, distance);
+    public static Plane ProjectWorkplane(Vertex origin, Vertex xDirection, Vector3D projectionDirection, double distance) =>
+        ProjectWorkplane(origin.Point, xDirection.Point.ToVector(), projectionDirection, distance);
 
     // ---- revolve ----
 
@@ -578,10 +579,10 @@ public static partial class Operations
     /// <returns>The sections, in a sketch (an empty object gives an empty one), or a failure where the kernel can't
     /// intersect the object with a plane, with its code.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="sectionBy"/> is null.</exception>
-    public static Result<Sketch> Section(Shape obj, IEnumerable<Plane> sectionBy, double height = 0.0, bool clean = true)
+    public static Result<Sketch> Section(Shape shape, IEnumerable<Plane> sectionBy, double height = 0.0, bool clean = true)
     {
         ArgumentNullException.ThrowIfNull(sectionBy);
-        return Failures.TryWarned(null, () => SectionOrThrow(obj, sectionBy, height, clean));
+        return Failures.TryWarned(null, () => SectionOrThrow(shape, sectionBy, height, clean));
     }
 
     private static Sketch SectionOrThrow(Shape obj, IEnumerable<Plane> sectionBy, double height, bool clean)
@@ -592,12 +593,12 @@ public static partial class Operations
         // Nothing has no section: the planes would be faces of no size, which aren't valid (decision 2029)
         if (bbox.IsEmpty)
             return new Sketch();
-        var maxSize = new[] { bbox.Min.X, bbox.Min.Y, bbox.Min.Z, bbox.Max.X, bbox.Max.Y, bbox.Max.Z }.Max(Math.Abs) + bbox.Diagonal;
+        var maxSize = new[] { bbox.Minimum.X, bbox.Minimum.Y, bbox.Minimum.Z, bbox.Maximum.X, bbox.Maximum.Y, bbox.Maximum.Z }.Max(Math.Abs) + bbox.Diagonal;
         // A point at the origin would make planes of no size too
         maxSize = Math.Max(maxSize, 1.0);
 
         var planes = sectionBy.Select(plane =>
-            Face.MakeRect(2 * maxSize, 2 * maxSize, new Plane(plane.Origin + plane.ZDir * height, zDir: plane.ZDir)));
+            Face.MakeRect(2 * maxSize, 2 * maxSize, new Plane(plane.Origin + plane.ZDirection * height, zDirection: plane.ZDirection)));
 
         var newObjects = new List<Shape>();
         foreach (var plane in planes)
@@ -609,14 +610,14 @@ public static partial class Operations
     }
 
     /// <inheritdoc cref="Section(Shape, IEnumerable{Plane}, double, bool)"/>
-    public static Result<Sketch> Section(Shape obj, Plane? sectionBy = null, double height = 0.0, bool clean = true) =>
-        Section(obj, [sectionBy ?? Plane.XZ], height, clean);
+    public static Result<Sketch> Section(Shape shape, Plane? sectionBy = null, double height = 0.0, bool clean = true) =>
+        Section(shape, [sectionBy ?? Plane.XZ], height, clean);
 
     // ---- thicken ----
 
     /// <summary>
     /// Solids made from the faces of a face, sketch or shell, which may be non-planar, by thickening them along their
-    /// normals by <paramref name="amount"/> (its sign giving the direction). <see cref="ThickenOptions.NormalOverride"/>
+    /// normals by <paramref name="amount"/> (its sign giving the direction). <see cref="ModelThickenOptions.NormalOverride"/>
     /// says which way is up.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="toThicken"/> is null.</exception>
@@ -625,7 +626,7 @@ public static partial class Operations
     /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when <paramref name="toThicken"/> has no faces but
     /// isn't empty, carrying what it has.
     /// </returns>
-    public static Result<Part> Thicken(IShape toThicken, double amount, ThickenOptions? options = null)
+    public static Result<Part> Thicken(IShape toThicken, double amount, ModelThickenOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(toThicken);
         // A thickness of nothing, or not a number, is misuse, checked first as Hollow checks it
@@ -634,32 +635,32 @@ public static partial class Operations
         return Failures.Try(() => ThickenOrThrow(toThicken.AsShape(), amount, options, [toThicken]));
     }
 
-    internal static Part ThickenOrThrow(Shape toThicken, double amount, ThickenOptions? options, IEnumerable<IShape>? given = null)
+    internal static Part ThickenOrThrow(Shape toThicken, double amount, ModelThickenOptions? options, IEnumerable<IShape>? given = null)
     {
         // Phase 5: in builder mode the faces default to the pending faces, and the result is combined with mode.
         // Phase 7: a sheet Shell with SheetMetalParameters (and BuildSheet's pending sheets) is thickened as sheet material
         var faces = toThicken.Faces();
         if (faces.Count == 0 && !toThicken.IsEmpty)
             throw Failures.NoFaces("thicken", [toThicken]);
-        return ThickenCore(faces, amount, options ?? ThickenOptions.Default, given);
+        return ThickenCore(faces, amount, options ?? ModelThickenOptions.Default, given);
     }
 
-    /// <inheritdoc cref="Thicken(IShape, double, ThickenOptions?)"/>
-    public static Result<Part> Thicken(IEnumerable<Face> toThicken, double amount, ThickenOptions? options = null) =>
+    /// <inheritdoc cref="Thicken(IShape, double, ModelThickenOptions?)"/>
+    public static Result<Part> Thicken(IEnumerable<Face> toThicken, double amount, ModelThickenOptions? options = null) =>
         Failures.Try(() => ThickenOrThrow(toThicken, amount, options));
 
-    internal static Part ThickenOrThrow(IEnumerable<Face> toThicken, double amount, ThickenOptions? options)
+    internal static Part ThickenOrThrow(IEnumerable<Face> toThicken, double amount, ModelThickenOptions? options)
     {
         ArgumentNullException.ThrowIfNull(toThicken);
-        return ThickenCore([.. toThicken], amount, options ?? ThickenOptions.Default);
+        return ThickenCore([.. toThicken], amount, options ?? ModelThickenOptions.Default);
     }
 
-    private static Part ThickenCore(IReadOnlyList<Face> faces, double amount, ThickenOptions options, IEnumerable<IShape>? given = null)
+    private static Part ThickenCore(IReadOnlyList<Face> faces, double amount, ModelThickenOptions options, IEnumerable<IShape>? given = null)
     {
         using var log = HistoryLog.Open();
         if (given is not null)
             log.Bring(given);
-        var (normalOverride, both, clean) = (options.NormalOverride, options.Both, options.Clean);
+        var (normalOverride, both, clean) = (options.NormalOverride, options.BothDirections, options.Clean);
         var newSolids = new List<Shape>();
         foreach (var face in faces)
         {

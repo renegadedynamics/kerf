@@ -9,7 +9,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Xunit.Abstractions;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -23,8 +23,8 @@ public class TopologyOracleTests(ITestOutputHelper output)
 {
     private const int Scenes = 60;
 
-    private static readonly ShapeType[] theTypes =
-        [ShapeType.Compound, ShapeType.CompSolid, ShapeType.Solid, ShapeType.Shell, ShapeType.Face, ShapeType.Wire, ShapeType.Edge, ShapeType.Vertex];
+    private static readonly ShapeKind[] theTypes =
+        [ShapeKind.Compound, ShapeKind.CompositeSolid, ShapeKind.Solid, ShapeKind.Shell, ShapeKind.Face, ShapeKind.Wire, ShapeKind.Edge, ShapeKind.Vertex];
 
     internal sealed class Counts
     {
@@ -175,7 +175,7 @@ public class TopologyOracleTests(ITestOutputHelper output)
             var aTwins = new TwinShapes();
             Twin<N.TopoDS_Shape, Shape> aBox =
                 TwinShapes.Up(aTwins.Box(anOracle.Real(1, 5), anOracle.Real(1, 5), anOracle.Real(1, 5)));
-            List<Twin<N.TopoDS_Shape, Shape>> aFaces = Explore(aBox, ShapeType.Face);
+            List<Twin<N.TopoDS_Shape, Shape>> aFaces = Explore(aBox, ShapeKind.Face);
             foreach (Twin<N.TopoDS_Shape, Shape> aF in aFaces)
             {
                 if (anOracle.Bool())
@@ -211,7 +211,7 @@ public class TopologyOracleTests(ITestOutputHelper output)
                     anOracle.Same(N.BRep_Tool.IsGeometric(N.TopoDS.Face(aF.N)), Tool.IsGeometric(ShapeCasts.Face(aF.P)), "IsGeometric(face)");
                 }
 
-                foreach (Twin<N.TopoDS_Shape, Shape> anE in Explore(aBox, ShapeType.Edge))
+                foreach (Twin<N.TopoDS_Shape, Shape> anE in Explore(aBox, ShapeKind.Edge))
                 {
                     anOracle.Same(N.BRep_Tool.IsGeometric(N.TopoDS.Edge(anE.N)), Tool.IsGeometric(ShapeCasts.Edge(anE.P)), "IsGeometric(edge)");
                 }
@@ -223,12 +223,12 @@ public class TopologyOracleTests(ITestOutputHelper output)
             Twin<N.TopoDS_Compound, Compound> aCompound = aTwins.Compound(aBox);
             Twin<N.TopoDS_Shape, Shape> aFace = aFaces[anOracle.Int(0, 5)];
             aTwins.Add(TwinShapes.Up(aCompound), new(aFace.N.Oriented(N.TopAbs_Orientation.TopAbs_INTERNAL), aFace.P.Oriented(Internal)));
-            Twin<N.TopoDS_Shape, Shape> anEdge = Explore(aFace, ShapeType.Edge)[anOracle.Int(0, 3)];
+            Twin<N.TopoDS_Shape, Shape> anEdge = Explore(aFace, ShapeKind.Edge)[anOracle.Int(0, 3)];
             aTwins.Add(TwinShapes.Up(aCompound), new(anEdge.N.Oriented(N.TopAbs_Orientation.TopAbs_INTERNAL), anEdge.P.Oriented(Internal)));
             bool isForce = anOracle.Bool();
             N.BRepTools.RemoveInternals(aCompound.N, isForce);
             BrepTools.RemoveInternals(aCompound.P, isForce);
-            foreach (ShapeType aType in theTypes)
+            foreach (ShapeKind aType in theTypes)
             {
                 Explore(TwinShapes.Up(aCompound), aType);
             }
@@ -243,8 +243,8 @@ public class TopologyOracleTests(ITestOutputHelper output)
     // Comparisons
 
     internal static List<Twin<N.TopoDS_Shape, Shape>> Explore(Twin<N.TopoDS_Shape, Shape> theShape,
-                                                                    ShapeType theType,
-                                                                    ShapeType theAvoid = ShapeType.Shape)
+                                                                    ShapeKind theType,
+                                                                    ShapeKind theAvoid = ShapeKind.Shape)
     {
         var aList = new List<Twin<N.TopoDS_Shape, Shape>>();
         var aNExp = new N.TopExp_Explorer(theShape.N, TwinShapes.ToNative(theType), TwinShapes.ToNative(theAvoid));
@@ -263,7 +263,7 @@ public class TopologyOracleTests(ITestOutputHelper output)
     // A frozen shape is Locked; with theStoredLocked the stored bit is compared (a result that shares frozen TShapes).
     internal static void CompareFlags(Oracle theOracle, Twin<N.TopoDS_Shape, Shape> theShape, bool theStoredLocked = false)
     {
-        foreach (ShapeType aType in theTypes)
+        foreach (ShapeKind aType in theTypes)
         {
             foreach (Twin<N.TopoDS_Shape, Shape> aS in Explore(theShape, aType))
             {
@@ -281,12 +281,12 @@ public class TopologyOracleTests(ITestOutputHelper output)
 
     internal static void CompareTopology(Oracle theOracle, Twin<N.TopoDS_Shape, Shape> theShape, Counts theCounts)
     {
-        foreach (ShapeType aType in theTypes)
+        foreach (ShapeKind aType in theTypes)
         {
-            foreach (ShapeType anAvoid in new[] { ShapeType.Shape, ShapeType.Face, ShapeType.Edge })
+            foreach (ShapeKind anAvoid in new[] { ShapeKind.Shape, ShapeKind.Face, ShapeKind.Edge })
             {
                 List<Twin<N.TopoDS_Shape, Shape>> aShapes = Explore(theShape, aType, anAvoid);
-                if (anAvoid != ShapeType.Shape)
+                if (anAvoid != ShapeKind.Shape)
                 {
                     continue;
                 }
@@ -302,7 +302,7 @@ public class TopologyOracleTests(ITestOutputHelper output)
                     theOracle.Same(aS.N.Location().IsIdentity(), aS.P.Placement.IsIdentity, "Location.IsIdentity");
                     using (N.gp_Trsf aNT = aS.N.Location().Transformation())
                     {
-                        theOracle.Same(aNT, aS.P.Placement.Transformation, "Location");
+                        theOracle.Same(aNT, aS.P.Placement.Transform, "Location");
                     }
 
                     theOracle.Same(aNMap.Add(aS.N), aMap.Add(aS.P) + 1, "IndexedMapOfShape.Add");
@@ -316,9 +316,9 @@ public class TopologyOracleTests(ITestOutputHelper output)
                     for (int j = i; j < aShapes.Count && j < 40; j++)
                     {
                         Twin<N.TopoDS_Shape, Shape> a = aShapes[i], b = aShapes[j];
-                        theOracle.Same(a.N.IsPartner(b.N), a.P.IsPartner(b.P), "IsPartner");
+                        theOracle.Same(a.N.IsPartner(b.N), a.P.SharesGeometryWith(b.P), "IsPartner");
                         theOracle.Same(a.N.IsSame(b.N), a.P.IsSame(b.P), "IsSame");
-                        theOracle.Same(a.N.IsEqual(b.N), a.P.IsEqual(b.P), "IsEqual");
+                        theOracle.Same(a.N.IsEqual(b.N), a.P.IsSameAndOriented(b.P), "IsEqual");
                         theOracle.Same(a.N.IsEqual(b.N), a.P == b.P, "operator ==");
                         if (a.P.IsSame(b.P))
                         {
@@ -339,7 +339,7 @@ public class TopologyOracleTests(ITestOutputHelper output)
                 {
                     N.TopoDS_Shape aNKey = aNMap2.FindKey(i);
                     Shape aKey = aMap2[i - 1];
-                    theOracle.Same(aShapes.FindIndex(s => s.N.IsEqual(aNKey)), aShapes.FindIndex(s => s.P.IsEqual(aKey)), "MapShapes order");
+                    theOracle.Same(aShapes.FindIndex(s => s.N.IsEqual(aNKey)), aShapes.FindIndex(s => s.P.IsSameAndOriented(aKey)), "MapShapes order");
                 }
             }
         }
@@ -358,12 +358,12 @@ public class TopologyOracleTests(ITestOutputHelper output)
                 theOracle.Same((int)aN.ShapeType(), (int)aP.Type, "MapShapes (all) type");
                 theOracle.Same((int)aN.Orientation(), (int)aP.Orientation, "MapShapes (all) orientation");
                 using N.gp_Trsf aNT = aN.Location().Transformation();
-                theOracle.Same(aNT, aP.Placement.Transformation, "MapShapes (all) location");
+                theOracle.Same(aNT, aP.Placement.Transform, "MapShapes (all) location");
             }
         }
 
         // ancestors
-        foreach ((ShapeType aTS, ShapeType aTA) in new[] { (ShapeType.Edge, ShapeType.Face), (ShapeType.Vertex, ShapeType.Edge), (ShapeType.Face, ShapeType.Solid) })
+        foreach ((ShapeKind aTS, ShapeKind aTA) in new[] { (ShapeKind.Edge, ShapeKind.Face), (ShapeKind.Vertex, ShapeKind.Edge), (ShapeKind.Face, ShapeKind.Solid) })
         {
             var aNAnc = new N.TopTools_IndexedDataMapOfShapeListOfShape();
             N.TopExp.MapShapesAndAncestors(theShape.N, TwinShapes.ToNative(aTS), TwinShapes.ToNative(aTA), aNAnc);
@@ -382,7 +382,7 @@ public class TopologyOracleTests(ITestOutputHelper output)
             }
         }
 
-        foreach (Twin<N.TopoDS_Shape, Shape> aW in Explore(theShape, ShapeType.Wire))
+        foreach (Twin<N.TopoDS_Shape, Shape> aW in Explore(theShape, ShapeKind.Wire))
         {
             var aNV1 = new N.TopoDS_Vertex();
             var aNV2 = new N.TopoDS_Vertex();
@@ -393,7 +393,7 @@ public class TopologyOracleTests(ITestOutputHelper output)
             theOracle.Same(N.BRep_Tool.IsClosed(aW.N), Tool.IsClosed(aW.P), "IsClosed(wire)");
         }
 
-        foreach (ShapeType aType in new[] { ShapeType.Shell, ShapeType.Solid, ShapeType.Compound, ShapeType.Face })
+        foreach (ShapeKind aType in new[] { ShapeKind.Shell, ShapeKind.Solid, ShapeKind.Compound, ShapeKind.Face })
         {
             foreach (Twin<N.TopoDS_Shape, Shape> aS in Explore(theShape, aType))
             {
@@ -410,8 +410,8 @@ public class TopologyOracleTests(ITestOutputHelper output)
 
     private static void CompareVertex(Oracle theOracle, N.TopoDS_Vertex theN, in Vertex theP, string theWhat)
     {
-        theOracle.Same(theN.IsNull(), theP.IsNull, theWhat + " IsNull");
-        if (theP.IsNull)
+        theOracle.Same(theN.IsNull(), theP.IsDefault, theWhat + " IsNull");
+        if (theP.IsDefault)
         {
             return;
         }
@@ -424,13 +424,13 @@ public class TopologyOracleTests(ITestOutputHelper output)
 
     internal static void CompareGeometry(Oracle theOracle, Twin<N.TopoDS_Shape, Shape> theShape, Counts theCounts)
     {
-        foreach (ShapeType aType in new[] { ShapeType.Vertex, ShapeType.Edge, ShapeType.Face })
+        foreach (ShapeKind aType in new[] { ShapeKind.Vertex, ShapeKind.Edge, ShapeKind.Face })
         {
             theOracle.Same(N.BRep_Tool.MaxTolerance(theShape.N, TwinShapes.ToNative(aType)), Tool.MaxTolerance(theShape.P, aType),
                            $"MaxTolerance({aType})");
         }
 
-        List<Twin<N.TopoDS_Shape, Shape>> aVertices = Explore(theShape, ShapeType.Vertex);
+        List<Twin<N.TopoDS_Shape, Shape>> aVertices = Explore(theShape, ShapeKind.Vertex);
         foreach (Twin<N.TopoDS_Shape, Shape> aV in aVertices)
         {
             CompareVertex(theOracle, N.TopoDS.Vertex(aV.N), ShapeCasts.Vertex(aV.P), "vertex");
@@ -442,7 +442,7 @@ public class TopologyOracleTests(ITestOutputHelper output)
                            BrepTools.Compare(ShapeCasts.Vertex(aVertices[i].P), ShapeCasts.Vertex(aVertices[i + 1].P)), "Compare(vertices)");
         }
 
-        List<Twin<N.TopoDS_Shape, Shape>> anEdges = Explore(theShape, ShapeType.Edge);
+        List<Twin<N.TopoDS_Shape, Shape>> anEdges = Explore(theShape, ShapeKind.Edge);
         for (int k = 0; k < anEdges.Count; k++)
         {
             N.TopoDS_Edge aNE = N.TopoDS.Edge(anEdges[k].N);
@@ -460,7 +460,7 @@ public class TopologyOracleTests(ITestOutputHelper output)
             }
         }
 
-        foreach (Twin<N.TopoDS_Shape, Shape> aF in Explore(theShape, ShapeType.Face))
+        foreach (Twin<N.TopoDS_Shape, Shape> aF in Explore(theShape, ShapeKind.Face))
         {
             CompareFace(theOracle, N.TopoDS.Face(aF.N), ShapeCasts.Face(aF.P), theCounts);
         }
@@ -489,7 +489,7 @@ public class TopologyOracleTests(ITestOutputHelper output)
         theOracle.Same(aNC is null, aC is null, "Curve is null");
         using (N.gp_Trsf aNT = aNLoc.Transformation())
         {
-            theOracle.Same(aNT, aLoc.Transformation, "Curve location");
+            theOracle.Same(aNT, aLoc.Transform, "Curve location");
         }
 
         theOracle.Same(aNF2, f2, "Curve.First");
@@ -520,7 +520,7 @@ public class TopologyOracleTests(ITestOutputHelper output)
         CompareVertex(theOracle, aNV2c, aV2c, "edge's last vertex (cumulative)");
         CompareVertex(theOracle, N.TopExp.FirstVertex(theNE, true), Exploration.FirstVertex(theE, true), "FirstVertex");
         CompareVertex(theOracle, N.TopExp.LastVertex(theNE), Exploration.LastVertex(theE), "LastVertex");
-        if (!aV1.IsNull)
+        if (!aV1.IsDefault)
         {
             theOracle.Same(N.BRep_Tool.Parameter(aNV1, theNE), Tool.Parameter(aV1, theE), "Parameter(V1, E)");
             theOracle.Same(N.BRep_Tool.Parameter(aNV2, theNE), Tool.Parameter(aV2, theE), "Parameter(V2, E)");
@@ -552,7 +552,7 @@ public class TopologyOracleTests(ITestOutputHelper output)
         N.TopoDS_Wire aNOuter = N.BRepTools.OuterWire(theNF);
         Wire anOuter = BrepTools.OuterWire(theF);
         var aNWires = new N.TopExp_Explorer(theNF, N.TopAbs_ShapeEnum.TopAbs_WIRE);
-        var aWires = new Explorer(theF, ShapeType.Wire);
+        var aWires = new Explorer(theF, ShapeKind.Wire);
         for (; aWires.More(); aWires.Next(), aNWires.Next())
         {
             theOracle.Same(aNWires.Current().IsSame(aNOuter), aWires.Current().IsSame(anOuter), "OuterWire");
@@ -587,7 +587,7 @@ public class TopologyOracleTests(ITestOutputHelper output)
 
         // the vertices' parameters on the face
         var aNVertices = new N.TopExp_Explorer(theNF, N.TopAbs_ShapeEnum.TopAbs_VERTEX);
-        for (var aVertices = new Explorer(theF, ShapeType.Vertex); aVertices.More(); aVertices.Next(), aNVertices.Next())
+        for (var aVertices = new Explorer(theF, ShapeKind.Vertex); aVertices.More(); aVertices.Next(), aNVertices.Next())
         {
             using N.gp_Pnt2d aNUV = N.BRep_Tool.Parameters(N.TopoDS.Vertex(aNVertices.Current()), theNF);
             theOracle.Same(aNUV, Tool.Parameters(ShapeCasts.Vertex(aVertices.Current()), theF), "Parameters(V, F)");
@@ -595,7 +595,7 @@ public class TopologyOracleTests(ITestOutputHelper output)
 
         // the edges on the face
         var aNEdges = new N.TopExp_Explorer(theNF, N.TopAbs_ShapeEnum.TopAbs_EDGE);
-        for (var anEdges = new Explorer(theF, ShapeType.Edge); anEdges.More(); anEdges.Next(), aNEdges.Next())
+        for (var anEdges = new Explorer(theF, ShapeKind.Edge); anEdges.More(); anEdges.Next(), aNEdges.Next())
         {
             theCounts.EdgeFaces++;
             N.TopoDS_Edge aNE = N.TopoDS.Edge(aNEdges.Current());

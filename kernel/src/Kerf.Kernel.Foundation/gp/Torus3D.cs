@@ -52,11 +52,11 @@ public readonly partial struct Torus3D : IEquatable<Torus3D>
         return new Torus3D(pos, _majorRadius, _minorRadius);
     }
 
-    /// <summary>A copy moved so that its centre is <paramref name="location"/>; its directions stay.</summary>
-    public readonly Torus3D WithLocation(in Point3D location)
+    /// <summary>A copy moved so that its centre is <paramref name="origin"/>; its directions stay.</summary>
+    public readonly Torus3D WithOrigin(in Point3D origin)
     {
         CoordinateSystem pos = _pos;
-        pos = pos.WithLocation(location);
+        pos = pos.WithOrigin(origin);
         return new Torus3D(pos, _majorRadius, _minorRadius);
     }
 
@@ -81,11 +81,11 @@ public readonly partial struct Torus3D : IEquatable<Torus3D>
         return new Torus3D(_pos, _majorRadius, newMinorRadius);
     }
 
-    /// <summary>A copy positioned by <paramref name="position"/>, keeping its size.</summary>
-    public readonly Torus3D WithPosition(in CoordinateSystem position)
+    /// <summary>A copy positioned by <paramref name="coordinateSystem"/>, keeping its size.</summary>
+    public readonly Torus3D WithCoordinateSystem(in CoordinateSystem coordinateSystem)
     {
         CoordinateSystem pos = _pos;
-        pos = position;
+        pos = coordinateSystem;
         return new Torus3D(pos, _majorRadius, _minorRadius);
     }
 
@@ -111,7 +111,7 @@ public readonly partial struct Torus3D : IEquatable<Torus3D>
     public readonly double Area => 4.0 * M_PI * M_PI * _minorRadius * _majorRadius;
 
     /// <summary>True when the coordinate system is right-handed.</summary>
-    public readonly bool IsDirect => _pos.IsDirect;
+    public readonly bool IsRightHanded => _pos.IsRightHanded;
 
     /// <summary>The symmetry axis.</summary>
     public readonly Axis3D Axis => _pos.Axis;
@@ -126,8 +126,8 @@ public readonly partial struct Torus3D : IEquatable<Torus3D>
     /// OCCT fills an <c>NCollection_Array1</c> from its lower bound; the port fills a span from index 0, so
     /// OCCT's <c>Coef(Lower() + i)</c> is <c>theCoef[i]</c>.
     /// </remarks>
-    /// <exception cref="ArgumentException"><paramref name="coef"/> has fewer than 35 elements.</exception>
-    public readonly void Coefficients(Span<double> coef)
+    /// <exception cref="ArgumentException"><paramref name="coefficients"/> has fewer than 35 elements.</exception>
+    public readonly void Coefficients(Span<double> coefficients)
     {
         //  R = majorRadius;
         //  r = minorRadius.
@@ -142,9 +142,9 @@ public readonly partial struct Torus3D : IEquatable<Torus3D>
         //   2*(R^2+r^2)*(X^2+Y^2)+
         //   2*(R^2-r^2)*Z^2+(R^2-r^2)^2 = 0.0
         const int lowIndex = 0;
-        Refusal.ArgumentIf(coef.Length < 35, FailureKind.DimensionError, "gp_Torus::theCoefficients(): Dimension mismatch");
+        Refusal.ArgumentIf(coefficients.Length < 35, FailureKind.DimensionError, "gp_Torus::theCoefficients(): Dimension mismatch");
 
-        Transform3D tr = new Transform3D().WithTransformation(_pos);
+        Transform3D tr = new Transform3D().WithChangeOfCoordinates(_pos);
         double t11 = tr.Value(1, 1);
         double t12 = tr.Value(1, 2);
         double t13 = tr.Value(1, 3);
@@ -175,85 +175,85 @@ public readonly partial struct Torus3D : IEquatable<Torus3D>
         // After substitution
         // Transpose([X Y Z 1]) = aTr*Transpose([X Y Z 1])
         // we will obtain:
-        coef[lowIndex] = tcol1sq * tcol1sq; // X^4
-        coef[lowIndex + 1] = tcol2sq * tcol2sq; // Y^4
-        coef[lowIndex + 2] = tcol3sq * tcol3sq; // Z^4
-        coef[lowIndex + 3] = 4.0 * tcol1sq * tcol1Tcol2; // X^3*Y
-        coef[lowIndex + 4] = 4.0 * tcol1sq * tcol1Tcol3; // X^3*Z
-        coef[lowIndex + 5] = 4.0 * tcol2sq * tcol1Tcol2; // X*Y^3
-        coef[lowIndex + 6] = 4.0 * tcol2sq * tcol2Tcol3; // Y^3*Z
-        coef[lowIndex + 7] = 4.0 * tcol3sq * tcol1Tcol3; // X*Z^3
-        coef[lowIndex + 8] = 4.0 * tcol3sq * tcol2Tcol3; // Y*Z^3
-        coef[lowIndex + 9] = 2.0 * (tcol1sq * tcol2sq + 2.0 * tcol1Tcol2 * tcol1Tcol2); // X^2*Y^2
-        coef[lowIndex + 10] =
+        coefficients[lowIndex] = tcol1sq * tcol1sq; // X^4
+        coefficients[lowIndex + 1] = tcol2sq * tcol2sq; // Y^4
+        coefficients[lowIndex + 2] = tcol3sq * tcol3sq; // Z^4
+        coefficients[lowIndex + 3] = 4.0 * tcol1sq * tcol1Tcol2; // X^3*Y
+        coefficients[lowIndex + 4] = 4.0 * tcol1sq * tcol1Tcol3; // X^3*Z
+        coefficients[lowIndex + 5] = 4.0 * tcol2sq * tcol1Tcol2; // X*Y^3
+        coefficients[lowIndex + 6] = 4.0 * tcol2sq * tcol2Tcol3; // Y^3*Z
+        coefficients[lowIndex + 7] = 4.0 * tcol3sq * tcol1Tcol3; // X*Z^3
+        coefficients[lowIndex + 8] = 4.0 * tcol3sq * tcol2Tcol3; // Y*Z^3
+        coefficients[lowIndex + 9] = 2.0 * (tcol1sq * tcol2sq + 2.0 * tcol1Tcol2 * tcol1Tcol2); // X^2*Y^2
+        coefficients[lowIndex + 10] =
             2.0 * (tcol1sq * tcol3sq + 2.0 * tcol1Tcol3 * tcol1Tcol3); // X^2*Z^2
-        coef[lowIndex + 11] =
+        coefficients[lowIndex + 11] =
             2.0 * (tcol2sq * tcol3sq + 2.0 * tcol2Tcol3 * tcol2Tcol3); // Y^2*Z^2
-        coef[lowIndex + 12] =
+        coefficients[lowIndex + 12] =
             4.0 * (tcol1sq * tcol2Tcol3 + 2.0 * tcol1Tcol2 * tcol1Tcol3); // X^2*Y*Z
-        coef[lowIndex + 13] =
+        coefficients[lowIndex + 13] =
             4.0 * (tcol2sq * tcol1Tcol3 + 2.0 * tcol1Tcol2 * tcol2Tcol3); // X*Y^2*Z
-        coef[lowIndex + 14] =
+        coefficients[lowIndex + 14] =
             4.0 * (tcol3sq * tcol1Tcol2 + 2.0 * tcol1Tcol3 * tcol2Tcol3); // X*Y*Z^2
 
-        coef[lowIndex + 15] = 4.0 * tcol1sq * tcol1Tcol4; // X^3
-        coef[lowIndex + 16] = 4.0 * tcol2sq * tcol2Tcol4; // Y^3
-        coef[lowIndex + 17] = 4.0 * tcol3sq * tcol3Tcol4; // Z^3
-        coef[lowIndex + 18] =
+        coefficients[lowIndex + 15] = 4.0 * tcol1sq * tcol1Tcol4; // X^3
+        coefficients[lowIndex + 16] = 4.0 * tcol2sq * tcol2Tcol4; // Y^3
+        coefficients[lowIndex + 17] = 4.0 * tcol3sq * tcol3Tcol4; // Z^3
+        coefficients[lowIndex + 18] =
             4.0 * (tcol1sq * tcol2Tcol4 + 2.0 * tcol1Tcol4 * tcol1Tcol2); // X^2*Y
-        coef[lowIndex + 19] =
+        coefficients[lowIndex + 19] =
             4.0 * (tcol1sq * tcol3Tcol4 + 2.0 * tcol1Tcol4 * tcol1Tcol3); // X^2*Z
-        coef[lowIndex + 20] =
+        coefficients[lowIndex + 20] =
             4.0 * (tcol2sq * tcol1Tcol4 + 2.0 * tcol2Tcol4 * tcol1Tcol2); // X*Y^2
-        coef[lowIndex + 21] =
+        coefficients[lowIndex + 21] =
             4.0 * (tcol2sq * tcol3Tcol4 + 2.0 * tcol2Tcol4 * tcol2Tcol3); // Y^2*Z
-        coef[lowIndex + 22] =
+        coefficients[lowIndex + 22] =
             4.0 * (tcol3sq * tcol1Tcol4 + 2.0 * tcol3Tcol4 * tcol1Tcol3); // X*Z^2
-        coef[lowIndex + 23] =
+        coefficients[lowIndex + 23] =
             4.0 * (tcol3sq * tcol2Tcol4 + 2.0 * tcol3Tcol4 * tcol2Tcol3); // Y*Z^2
-        coef[lowIndex + 24] =
+        coefficients[lowIndex + 24] =
             8.0
             * (tcol1Tcol2 * tcol3Tcol4 + tcol2Tcol3 * tcol1Tcol4 + tcol2Tcol4 * tcol1Tcol3); // X*Y*Z
 
-        coef[lowIndex + 25] = 2.0
+        coefficients[lowIndex + 25] = 2.0
                                   * (subRadius * t31 * t31 - sumRadius * (t11 * t11 + t21 * t21)
                                      + tcol4sq * tcol1sq + 2.0 * tcol1Tcol4 * tcol1Tcol4); // X^2
-        coef[lowIndex + 26] = 2.0
+        coefficients[lowIndex + 26] = 2.0
                                   * (subRadius * t32 * t32 - sumRadius * (t12 * t12 + t22 * t22)
                                      + tcol4sq * tcol2sq + 2.0 * tcol2Tcol4 * tcol2Tcol4); // Y^2
-        coef[lowIndex + 27] = 2.0
+        coefficients[lowIndex + 27] = 2.0
                                   * (subRadius * t33 * t33 - sumRadius * (t13 * t13 + t23 * t23)
                                      + tcol4sq * tcol3sq + 2.0 * tcol3Tcol4 * tcol3Tcol4); // Z^2
-        coef[lowIndex + 28] = 4.0
+        coefficients[lowIndex + 28] = 4.0
                                   * (subRadius * t31 * t32 - sumRadius * (t11 * t12 + t21 * t22)
                                      + tcol4sq * tcol1Tcol2 + 2.0 * tcol1Tcol4 * tcol2Tcol4); // X*Y
-        coef[lowIndex + 29] = 4.0
+        coefficients[lowIndex + 29] = 4.0
                                   * (subRadius * t31 * t33 - sumRadius * (t11 * t13 + t21 * t23)
                                      + tcol4sq * tcol1Tcol3 + 2.0 * tcol1Tcol4 * tcol3Tcol4); // X*Z
-        coef[lowIndex + 30] = 4.0
+        coefficients[lowIndex + 30] = 4.0
                                   * (subRadius * t32 * t33 - sumRadius * (t12 * t13 + t22 * t23)
                                      + tcol4sq * tcol2Tcol3 + 2.0 * tcol2Tcol4 * tcol3Tcol4); // Y*Z
 
-        coef[lowIndex + 31] = 4.0
+        coefficients[lowIndex + 31] = 4.0
                                   * (tcol4sq * tcol1Tcol4 + subRadius * t31 * t34
                                      - sumRadius * (t11 * t14 + t21 * t24)); // X
-        coef[lowIndex + 32] = 4.0
+        coefficients[lowIndex + 32] = 4.0
                                   * (tcol4sq * tcol2Tcol4 + subRadius * t32 * t34
                                      - sumRadius * (t12 * t14 + t22 * t24)); // Y
-        coef[lowIndex + 33] = 4.0
+        coefficients[lowIndex + 33] = 4.0
                                   * (tcol4sq * tcol3Tcol4 + subRadius * t33 * t34
                                      - sumRadius * (t13 * t14 + t23 * t24)); // Z;
 
-        coef[lowIndex + 34] = 2.0 * subRadius * t34 * t34
+        coefficients[lowIndex + 34] = 2.0 * subRadius * t34 * t34
                                   - 2.0 * sumRadius * (t14 * t14 + t24 * t24) + tcol4sq * tcol4sq
                                   + subRadius * subRadius;
     }
 
     /// <summary>The centre.</summary>
-    public readonly Point3D Location => _pos.Location;
+    public readonly Point3D Origin => _pos.Origin;
 
     /// <summary>The coordinate system the surface is positioned by.</summary>
-    public readonly CoordinateSystem Position => _pos;
+    public readonly CoordinateSystem CoordinateSystem => _pos;
 
     /// <summary>The distance from the centre to the centre of the tube.</summary>
     public readonly double MajorRadius => _majorRadius;
@@ -265,10 +265,10 @@ public readonly partial struct Torus3D : IEquatable<Torus3D>
     public readonly double Volume => (M_PI * _minorRadius * _minorRadius) * (2.0 * M_PI * _majorRadius);
 
     /// <summary>The axis through the centre along the X direction: where the angular parameter is 0.</summary>
-    public readonly Axis3D XAxis => new(_pos.Location, _pos.XDirection);
+    public readonly Axis3D XAxis => new(_pos.Origin, _pos.XDirection);
 
     /// <summary>The axis through the centre along the Y direction: where the angular parameter is PI/2.</summary>
-    public readonly Axis3D YAxis => new(_pos.Location, _pos.YDirection);
+    public readonly Axis3D YAxis => new(_pos.Origin, _pos.YDirection);
 
     /// <summary>The central symmetry through <paramref name="point"/>.</summary>
     public readonly Torus3D Mirrored(in Point3D point)

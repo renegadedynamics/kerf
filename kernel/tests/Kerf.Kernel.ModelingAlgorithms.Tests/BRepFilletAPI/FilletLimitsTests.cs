@@ -62,7 +62,7 @@ public class FilletLimitsTests
     {
         // tests/bugs/modalg_7/bug25478_1: "Fillets can not touch", a TODO there
         Solid box = Solid.Box(10, 10, 10).Value;
-        Built<Shape> made = box.Fillet([box.AllEdges()[0], box.AllEdges()[2]], 5).Value;
+        ShapeWithHistory<Shape> made = box.Fillet([box.AllEdges()[0], box.AllEdges()[2]], 5).Value;
         Assert.Equal(1000 - 2 * (1 - Math.PI / 4) * 25 * 10, made.Shape.IntegrateVolume(), 1e-6);
     }
 
@@ -81,7 +81,7 @@ public class FilletLimitsTests
     public void Within_a_sloppy_shapes_own_tolerance_is_the_limit(double offset)
     {
         Shape box = Sloppy(1e-3);
-        Built<Shape> made = box.Fillet([box.AllEdges()[0]], 10 + offset).Value;
+        ShapeWithHistory<Shape> made = box.Fillet([box.AllEdges()[0]], 10 + offset).Value;
         Assert.Equal(5, made.Shape.AllFaces().Length);
         Assert.Equal(Math.PI / 4 * 1000, made.Shape.IntegrateVolume(), 1e-3);
     }
@@ -92,7 +92,7 @@ public class FilletLimitsTests
         Shape box = Sloppy(1e-3);
         Edge edge = box.AllEdges()[0];
         var failed = box.Fillet([edge], 10 + 2e-3);
-        Assert.Equal(FilletOperations.TooLarge, failed.Error!.Code);
+        Assert.Equal(FilletDiagnostics.TooLarge, failed.Error!.Code);
         Assert.Contains("the most that fits is 10,", failed.Error.Message, StringComparison.Ordinal);
         Assert.Equal(7, box.Fillet([edge], 10 - 2e-3).Value.Shape.AllFaces().Length);
     }
@@ -128,7 +128,7 @@ public class FilletLimitsTests
         Solid box = Solid.Box(10, 10, 10).Value;
         Edge[] all = [.. box.AllEdges()];
         var failed = box.Fillet(all, 6);
-        Assert.Equal(FilletOperations.TooLarge, failed.Error!.Code);
+        Assert.Equal(FilletDiagnostics.TooLarge, failed.Error!.Code);
         Assert.Equal(12, failed.Error.Shapes.Length);
         Shape made = box.Fillet(all, 6, new FilletOptions { CheckResult = false }).Value.Shape;
         Assert.NotNull(Kerf.Engine.Foundation.Validity.Problem(made, "It"));
@@ -140,7 +140,7 @@ public class FilletLimitsTests
         // A plate: the eight edges beside its 2 thick sides, and not the four across them, though the limit holds for all
         Solid plate = Solid.Box(20, 20, 2).Value;
         var failed = plate.Fillet(plate.AllEdges(), 3);
-        Assert.Equal(FilletOperations.TooLarge, failed.Error!.Code);
+        Assert.Equal(FilletDiagnostics.TooLarge, failed.Error!.Code);
         Assert.Equal(8, failed.Error.Shapes.Length);
     }
 
@@ -153,7 +153,7 @@ public class FilletLimitsTests
         Assert.True(above.TryGetValue(DiagnosticValue.Limit, out double limit));
         Assert.Equal(10, limit);
         // Where the size is the limit and can't be built yet, the limit is the size
-        Diagnostic at = box.Fillet([box.AllEdges()[0]], 10 + 1e-8, new FilletOptions { Shape = FilletShape.QuasiAngular }).Error!;
+        Diagnostic at = box.Fillet([box.AllEdges()[0]], 10 + 1e-8, new FilletOptions { SurfaceForm = FilletSurfaceForm.QuasiAngular }).Error!;
         Assert.Contains("can't be built yet", at.Message, StringComparison.Ordinal);
         Assert.True(at.TryGetValue(DiagnosticValue.Limit, out limit));
         Assert.Equal(10, limit);
@@ -167,8 +167,8 @@ public class FilletLimitsTests
         // Two lengths: the width of the face the longer is measured on
         Edge edge = box.AllEdges()[0];
         Face face = box.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)));
-        Diagnostic two = box.Chamfer([new ChamferSpec(edge, 11, 2, ReferenceFace: face)]).Error!;
-        Assert.Equal(FilletOperations.TooLarge, two.Code);
+        Diagnostic two = box.Chamfer([new EdgeChamfer(edge, 11, 2, ReferenceFace: face)]).Error!;
+        Assert.Equal(FilletDiagnostics.TooLarge, two.Code);
         Assert.Contains("is 10 wide", two.Message, StringComparison.Ordinal);
         Assert.True(two.TryGetValue(DiagnosticValue.Limit, out limit));
         Assert.Equal(10, limit);
@@ -180,21 +180,21 @@ public class FilletLimitsTests
         // A box 40 by 30 by 20, every edge: at 10 the eight horizontal edges use up their 20-high sides, while the four upright
         // ones, on sides 40 and 30 wide, are under it. Every edge given was named, as if all were at the limit
         Solid box = Solid.Box(40, 30, 20).Value;
-        Diagnostic at = box.Fillet(box.AllEdges(), 10, new FilletOptions { Shape = FilletShape.QuasiAngular }).Error!;
-        Assert.Equal(FilletOperations.TooLarge, at.Code);
+        Diagnostic at = box.Fillet(box.AllEdges(), 10, new FilletOptions { SurfaceForm = FilletSurfaceForm.QuasiAngular }).Error!;
+        Assert.Equal(FilletDiagnostics.TooLarge, at.Code);
         Assert.Contains("can't be built yet", at.Message, StringComparison.Ordinal);
         Assert.Equal(8, at.Shapes.Length);
         Assert.All(at.Shapes, s => Assert.Equal(s.AllVertices()[0].Point.Z, s.AllVertices()[1].Point.Z, 9));
     }
 
     [Theory]
-    [InlineData(FilletShape.Polynomial)]
-    [InlineData(FilletShape.QuasiAngular)]
-    public void Other_kinds_of_surface_have_the_same_limit(FilletShape kind)
+    [InlineData(FilletSurfaceForm.Polynomial)]
+    [InlineData(FilletSurfaceForm.QuasiAngular)]
+    public void Other_kinds_of_surface_have_the_same_limit(FilletSurfaceForm kind)
     {
         Solid box = Solid.Box(10, 10, 10).Value;
         Edge edge = box.AllEdges()[0];
-        var options = new FilletOptions { Shape = kind };
+        var options = new FilletOptions { SurfaceForm = kind };
         Assert.Contains("the most that fits is 10,", box.Fillet([edge], 11, options).Error!.Message, StringComparison.Ordinal);
 
         // The exact path makes only circular sections, so at the limit it says so, as it says for corners
@@ -211,11 +211,11 @@ public class FilletLimitsTests
         Edge opposite = vertical.First(e => !e.IsSame(first)
             && Math.Abs(e.AllVertices()[0].Point.X - first.AllVertices()[0].Point.X) > 1e-9
             && Math.Abs(e.AllVertices()[0].Point.Y - first.AllVertices()[0].Point.Y) > 1e-9);
-        Assert.Null(FilletLimits.Judge(box, [new FilletSpec(first, 2), new FilletSpec(opposite, 3)]));
-        Assert.Null(FilletLimits.Judge(box, [new FilletSpec(first, 2, 3)]));
+        Assert.Null(FilletLimits.Judge(box, [new EdgeFillet(first, 2), new EdgeFillet(opposite, 3)]));
+        Assert.Null(FilletLimits.Judge(box, [new EdgeFillet(first, 2, 3)]));
 
         // Across a diagonal, one to the width and one not: built as it was, after ChFi3d has failed (decision 1847)
-        Built<Shape> made = box.Fillet([new FilletSpec(first, 10), new FilletSpec(opposite, 4)]).Value;
+        ShapeWithHistory<Shape> made = box.Fillet([new EdgeFillet(first, 10), new EdgeFillet(opposite, 4)]).Value;
         Assert.Equal(3000 - (1 - Math.PI / 4) * (100 + 16) * 30, made.Shape.IntegrateVolume(), 1e-6);
     }
 
@@ -224,7 +224,7 @@ public class FilletLimitsTests
     {
         // Its length isn't measured from the edge along the face, so the arithmetic isn't for it
         Solid box = Solid.Box(10, 10, 10).Value;
-        ChamferSpec[] specs = [new ChamferSpec(box.AllEdges()[0], 11)];
+        EdgeChamfer[] specs = [new EdgeChamfer(box.AllEdges()[0], 11)];
         Assert.NotNull(FilletLimits.Judge(box, specs, ChamferOptions.Default));
         Assert.Null(FilletLimits.Judge(box, specs, new ChamferOptions { Mode = ChamferMode.ConstantThroat }));
     }
@@ -257,7 +257,7 @@ public class FilletLimitsTests
         // A disc 5 high, its top rim rounded by 5: the side goes, the top shrinks, and the bottom stays
         Solid disc = Solid.Cylinder(10, 5).Value;
         Edge rim = Circle(disc, 5);
-        Built<Shape> made = disc.Fillet([rim], 5).Value;
+        ShapeWithHistory<Shape> made = disc.Fillet([rim], 5).Value;
         Assert.Equal(3, made.Shape.AllFaces().Length);
         Face torus = Assert.Single(made.History.Generated(rim).Select(g => ShapeCasts.Face(g)));
         Assert.Contains(made.Shape.AllFaces(), f => f.IsSame(torus));
@@ -304,7 +304,7 @@ public class FilletLimitsTests
             return; // OCCT's test data isn't here
         }
         Edge edge = shape.AllEdges()[4];
-        Built<Shape> made = shape.Fillet([edge], height).Value;
+        ShapeWithHistory<Shape> made = shape.Fillet([edge], height).Value;
 
         // A quarter circle's section beside a cylinder, turned about its axis. Its moment: the square, less the quarter circle
         double r = height, x = radius;
@@ -325,7 +325,7 @@ public class FilletLimitsTests
             return;
         }
         Edge edge = shape.AllEdges()[14];
-        Built<Shape> made = shape.Fillet([edge], 15).Value;
+        ShapeWithHistory<Shape> made = shape.Fillet([edge], 15).Value;
         Assert.Null(Kerf.Engine.Foundation.Validity.Problem(made.Shape, "It"));
         Assert.Contains(made.History.Generated(edge), g => new Kerf.Engine.Topology.Adaptors.FaceSurfaceAdaptor(ShapeCasts.Face(g)).GetType() == SurfaceKind.Torus);
     }
@@ -337,7 +337,7 @@ public class FilletLimitsTests
         Shape cut = Solid.Box(10, 10, 10).Value.Shape.Cut(Solid.Box(10, 10, 12).Value.Shape.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(5, 5, -1))))).Value.Shape;
         Edge[] upright = [.. cut.AllEdges().Where(e => e.AllVertices()[0].Point.Z != e.AllVertices()[^1].Point.Z && IsAt(e, 5, 10) | IsAt(e, 10, 5) | IsAt(e, 5, 5))];
         Assert.Equal(3, upright.Length);
-        Built<Shape> made = cut.Fillet(upright, 2.5).Value;
+        ShapeWithHistory<Shape> made = cut.Fillet(upright, 2.5).Value;
         double spandrel = 2.5 * 2.5 * (1 - Math.PI / 4) * 10;
         Assert.Equal(750 - 2 * spandrel + spandrel, made.Shape.IntegrateVolume(), 1e-6);
         Assert.Null(Kerf.Engine.Foundation.Validity.Problem(made.Shape, "It"));
@@ -362,7 +362,7 @@ public class FilletLimitsTests
         }
         Edge[] all = [.. shape.AllEdges()];
         Edge[] chain = [all[9], all[17], all[18], all[19], all[20], all[16]];
-        Built<Shape> made = shape.Fillet(chain, 1).Value;
+        ShapeWithHistory<Shape> made = shape.Fillet(chain, 1).Value;
         const double Plan = 36, Perimeter = 40, R = 1;
         double removed = 0;
         for (int i = 0; i < 2000; i++)
@@ -383,7 +383,7 @@ public class FilletLimitsTests
     public void A_cube_rounded_all_over_is_a_sphere_and_every_edge_and_corner_made_it()
     {
         Solid cube = Solid.Box(10, 10, 10).Value;
-        Built<Shape> made = cube.Fillet(cube.AllEdges(), 5).Value;
+        ShapeWithHistory<Shape> made = cube.Fillet(cube.AllEdges(), 5).Value;
         Face only = Assert.Single(made.Shape.AllFaces());
         Assert.Equal(SurfaceKind.Sphere, new Kerf.Engine.Topology.Adaptors.FaceSurfaceAdaptor(only).GetType());
         foreach (Edge edge in cube.AllEdges())
@@ -405,7 +405,7 @@ public class FilletLimitsTests
     public void A_bars_corners_come_from_its_vertices_and_its_sides_from_its_edges()
     {
         Solid bar = Solid.Box(10, 10, 40).Value;
-        Built<Shape> made = bar.Fillet(bar.AllEdges(), 5).Value;
+        ShapeWithHistory<Shape> made = bar.Fillet(bar.AllEdges(), 5).Value;
         Assert.Equal(12, made.Shape.AllFaces().Length);
         foreach (Vertex vertex in bar.AllVertices())
         {

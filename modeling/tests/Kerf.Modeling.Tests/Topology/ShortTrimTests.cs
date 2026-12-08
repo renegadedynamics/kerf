@@ -19,7 +19,7 @@ public class ShortTrimTests
     private static double SpanOf(Edge edge)
     {
         Assert.True(edge.TryGetCurve(out _, out var range));
-        return range.Max - range.Min;
+        return range.Maximum - range.Minimum;
     }
 
     // The pieces spanning a given angle of a circle of radius r: at the seam (from position 0, and ending at 1), away from
@@ -40,7 +40,7 @@ public class ShortTrimTests
     {
         Edge? made = null;
         var e = Assert.Throws<ModelingException>(() => made = trim());
-        Assert.True(e.Diagnostics.Any(d => d.Code == ShapeFactory.PieceTooShort), $"{what}: {e.Message}");
+        Assert.True(e.Diagnostics.Any(d => d.Code == ConstructionDiagnostics.PieceTooShort), $"{what}: {e.Message}");
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public class ShortTrimTests
         {
             double degrees = 5e-10 * 180 / Math.PI;
             var e = Assert.Throws<ModelingException>(() => Edge.MakeCircle(r, startAngle: 10, endAngle: 10 + degrees));
-            Assert.Contains(e.Diagnostics, d => d.Code == ShapeFactory.PieceTooShort);
+            Assert.Contains(e.Diagnostics, d => d.Code == ConstructionDiagnostics.PieceTooShort);
             Assert.Throws<ModelingException>(() => Edge.MakeCircle(r, startAngle: -degrees / 2, endAngle: degrees / 2));
             Assert.Equal(2e-9 * r, Edge.MakeCircle(r, startAngle: 10, endAngle: 10 + 2e-9 * 180 / Math.PI).Length, 1e-6 * 2e-9 * r);
         }
@@ -146,7 +146,7 @@ public class ShortTrimTests
         var arcs = Wire.Make([Edge.MakeLine(new Point3D(-1, 0, 0), new Point3D(0, 0, 0)), Edge.MakeCircle(1e5, new Plane(new Point3D(1e5, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), startAngle: 180, endAngle: 270)]);
         double arcLength = Math.PI / 2 * 1e5, total = 1 + arcLength;
         var e = Assert.Throws<ModelingException>(() => arcs.Trim(0, (1 + 5e-10 * 1e5) / total));
-        Assert.Contains(e.Diagnostics, d => d.Code == ShapeFactory.PieceTooShort);
+        Assert.Contains(e.Diagnostics, d => d.Code == ConstructionDiagnostics.PieceTooShort);
     }
     // Round 2: a whole circle from large angles, a turn apart by rounding, is the whole circle; it threw
     [Fact]

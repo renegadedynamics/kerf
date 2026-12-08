@@ -136,19 +136,19 @@ public class BoundBoxTests
     {
         var box = Box(new Point3D(0, 0, 0), new Point3D(2, 4, 6));
         Check.AlmostEqual(new Point3D(1, 2, 3), box.Center());
-        Check.AlmostEqual(new Vector3D(-1, -2, -3), box.ToAlignOffset(Align.Center));
-        Check.AlmostEqual(new Vector3D(0, 0, 0), box.ToAlignOffset(Align.Min));
-        Check.AlmostEqual(new Vector3D(-2, -4, -6), box.ToAlignOffset(Align.Max));
-        Check.AlmostEqual(new Vector3D(0, -2, 0), box.ToAlignOffset(new Alignment(Align.Min, Align.Center, Align.None)));
-        Check.AlmostEqual(new Vector3D(-2, 0, 0), box.ToAlignOffset(new Alignment(Align.Max, Align.Min)));
+        Check.AlmostEqual(new Vector3D(-1, -2, -3), box.AlignmentOffset(Align.Center));
+        Check.AlmostEqual(new Vector3D(0, 0, 0), box.AlignmentOffset(Align.Minimum));
+        Check.AlmostEqual(new Vector3D(-2, -4, -6), box.AlignmentOffset(Align.Maximum));
+        Check.AlmostEqual(new Vector3D(0, -2, 0), box.AlignmentOffset(new Alignment(Align.Minimum, Align.Center, Align.None)));
+        Check.AlmostEqual(new Vector3D(-2, 0, 0), box.AlignmentOffset(new Alignment(Align.Maximum, Align.Minimum)));
         Check.AlmostEqual(Math.Sqrt(4 + 16 + 36), box.Diagonal);
     }
 
     [Fact]
     public void ToAndFromLocalCoordinates()
     {
-        var local = Plane.XY.Offset(1).ToLocalCoords(Box(new Point3D(0, 0, 0), new Point3D(1, 1, 1)));
-        Check.AlmostEqual(new Point3D(0, 0, -1), local.Min);
-        Check.AlmostEqual(new Point3D(1, 1, 0), local.Max);
+        var local = Plane.XY.Offset(1).ToLocalCoordinates(Box(new Point3D(0, 0, 0), new Point3D(1, 1, 1)));
+        Check.AlmostEqual(new Point3D(0, 0, -1), local.Minimum);
+        Check.AlmostEqual(new Point3D(1, 1, 0), local.Maximum);
     }
 }

@@ -18,7 +18,7 @@ using Kerf.Topology;
 using static Kerf.Engine.Fillets.Surfaces.ErrorTypeStatus;
 using static Kerf.Engine.Fillets.Surfaces.StatusDone;
 using static Kerf.Engine.Fillets.Surfaces.SurfaceStatusType;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -34,14 +34,14 @@ public class BRepFilletAPITests
     private static Edge EdgeOf(in Shape S, int k)
     {
         IndexedSet<Shape> M = new(ShapeHasher.Instance);
-        Exploration.MapShapes(S, ShapeType.Edge, M);
+        Exploration.MapShapes(S, ShapeKind.Edge, M);
         return ShapeCasts.Edge(M[k - 1]);
     }
 
     private static List<Shape> Faces(in Shape S)
     {
         List<Shape> r = [];
-        for (Explorer ex = new(S, ShapeType.Face); ex.More(); ex.Next())
+        for (Explorer ex = new(S, ShapeKind.Face); ex.More(); ex.Next())
         {
             r.Add(ex.Current());
         }
@@ -58,7 +58,7 @@ public class BRepFilletAPITests
     private static double[] VertexTolerances(in Shape S)
     {
         List<double> r = [];
-        for (Explorer ex = new(S, ShapeType.Vertex); ex.More(); ex.Next())
+        for (Explorer ex = new(S, ShapeKind.Vertex); ex.More(); ex.Next())
         {
             r.Add(Tool.Tolerance(ShapeCasts.Vertex(ex.Current())));
         }
@@ -297,7 +297,7 @@ public class BRepFilletAPITests
         string aText = Text(aBox);
         Edge E = EdgeOf(aBox, 1);
         IndexedMap<Shape, NCollection_List<Shape>> M = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aBox, ShapeType.Edge, ShapeType.Face, M);
+        Exploration.MapShapesAndAncestors(aBox, ShapeKind.Edge, ShapeKind.Face, M);
         Face F = ShapeCasts.Face(M.GetValue(E).First());
 
         MakeChamfer aChamfer = new(aBox);
@@ -333,7 +333,7 @@ public class BRepFilletAPITests
 
         // the support faces are the caller's, those of the edge
         IndexedMap<Shape, NCollection_List<Shape>> M = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aBox, ShapeType.Edge, ShapeType.Face, M);
+        Exploration.MapShapesAndAncestors(aBox, ShapeKind.Edge, ShapeKind.Face, M);
         NCollection_List<Shape> aFaces = M.GetValue(E);
         Assert.Contains(aFaces, f => f.IsSame(aB.SupportFace1(1)));
         Assert.Contains(aFaces, f => f.IsSame(aB.SupportFace2(1)));

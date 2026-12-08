@@ -31,7 +31,7 @@ public class BrepReadFollowUpsTests
     {
         var budget = new BrepBudget(long.MaxValue, long.MaxValue, long.MaxValue);
         Read(data, limits, budget);
-        return (budget.PlacementItemsUsed, budget.WalkStepsUsed, budget.SubShapesUsed);
+        return (budget.PlacementItemsUsed, budget.TraversalStepsUsed, budget.SubShapesUsed);
     }
 
     // ---- The sub-shapes a table lists (decision 2687) ----
@@ -130,9 +130,9 @@ public class BrepReadFollowUpsTests
         Assert.True(items > 0 && steps > 0 && subShapes > 0);
 
         // Each figure is the least limit the read passes: the limit one less refuses it
-        Assert.True(Read(data, new ReadLimits { MaxPlacementItems = items, MaxWalkSteps = steps, MaxSubShapes = subShapes }).IsSuccess);
+        Assert.True(Read(data, new ReadLimits { MaxPlacementItems = items, MaxTraversalSteps = steps, MaxSubShapes = subShapes }).IsSuccess);
         Assert.False(Read(data, new ReadLimits { MaxPlacementItems = items - 1 }).IsSuccess);
-        Assert.False(Read(data, new ReadLimits { MaxWalkSteps = steps - 1 }).IsSuccess);
+        Assert.False(Read(data, new ReadLimits { MaxTraversalSteps = steps - 1 }).IsSuccess);
         Assert.False(Read(data, new ReadLimits { MaxSubShapes = subShapes - 1 }).IsSuccess);
     }
 
@@ -154,7 +154,7 @@ public class BrepReadFollowUpsTests
         Assert.Equal("exchange.limit-exceeded", third.Error!.Code.Value);
         Assert.Equal(10, Value(third.Error, "limit"));
         Assert.Contains("left of the budget the read shares with others (BrepBudget.SubShapes)", third.Error.Message, StringComparison.Ordinal);
-        Assert.Equal(BrepCount.SubShapes, budget.Exceeded);
+        Assert.Equal(BrepCountKind.SubShapes, budget.Exceeded);
         Assert.Equal(0, budget.SubShapes);
 
         // a read past its own limit, with the budget to spare, leaves Exceeded null
@@ -180,17 +180,17 @@ public class BrepReadFollowUpsTests
         var budget = new BrepBudget(long.MaxValue, boxSteps + (5 * 100_000L), long.MaxValue);
         for (int i = 0; i < 5; i++)
         {
-            Result<Shape> refused = Read(walk, new ReadLimits { MaxWalkSteps = 100_000 }, budget);
+            Result<Shape> refused = Read(walk, new ReadLimits { MaxTraversalSteps = 100_000 }, budget);
             Assert.Equal("exchange.limit-exceeded", refused.Error!.Code.Value);
             Assert.Contains("(ReadLimits.MaxWalkSteps)", refused.Error.Message, StringComparison.Ordinal);
             Assert.True(Value(refused.Error, "count") > 100_000);
             Assert.Null(budget.Exceeded);
         }
 
-        long used = budget.WalkStepsUsed;
+        long used = budget.TraversalStepsUsed;
         Assert.InRange(used, 0, 5 * 100_000L);
         Assert.True(Read(box, budget: budget).IsSuccess);
-        Assert.Equal(used + boxSteps, budget.WalkStepsUsed);
+        Assert.Equal(used + boxSteps, budget.TraversalStepsUsed);
 
         // so too the table's items: refused at its own limit, the budget charged what was made before, at most the limit
         var items = new BrepBudget(long.MaxValue, long.MaxValue, long.MaxValue);
@@ -210,7 +210,7 @@ public class BrepReadFollowUpsTests
         Assert.True(Read(table, budget: budget).IsSuccess);
         Assert.True(Read(table, budget: budget).IsSuccess);
         Result<Shape> third = Read(table, budget: budget);
-        Assert.Equal(BrepCount.PlacementItems, budget.Exceeded);
+        Assert.Equal(BrepCountKind.PlacementItems, budget.Exceeded);
         Assert.Contains("(BrepBudget.PlacementItems)", third.Error!.Message, StringComparison.Ordinal);
     }
 
@@ -250,7 +250,7 @@ public class BrepReadFollowUpsTests
         Result<Shape> scaled = Read(HostileBrep.RootPlaced(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0));
         Assert.True(scaled.IsSuccess);
         Diagnostic warning = Assert.Single(scaled.Diagnostics);
-        Assert.Equal(Brep.RootScaled, warning.Code);
+        Assert.Equal(ExchangeDiagnostics.RootScaled, warning.Code);
         Assert.Equal("exchange.root-scaled", warning.Code.Value);
         Assert.True(warning.TryGetValue("scale", out double scale));
         Assert.Equal(2.0, scale);

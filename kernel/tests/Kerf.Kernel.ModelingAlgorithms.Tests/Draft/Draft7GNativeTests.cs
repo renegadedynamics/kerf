@@ -16,7 +16,7 @@ using System.Text;
 using Kerf.Kernel.ModelingData.Tests;
 using Kerf.Kernel.TestHarness;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -83,12 +83,12 @@ public class Draft7GNativeTests(ITestOutputHelper output)
 
     private static void CompareText(Tally theTally, string theWhat, string theNative, in Shape thePort)
     {
-        if (!thePort.IsNull && !thePort.TShape()!.IsFrozen)
+        if (!thePort.IsDefault && !thePort.TShape()!.IsFrozen)
         {
             theTally.NotFrozen++;
             theTally.Differences.Add($"{theWhat}: the port's result isn't frozen");
         }
-        string aPort = thePort.IsNull ? "" : Text(thePort);
+        string aPort = thePort.IsDefault ? "" : Text(thePort);
         if (aPort.Length > 0 && aPort[^1] != '\n')
         {
             aPort += "\n"; // the recording ends every block with a newline
@@ -209,7 +209,7 @@ public class Draft7GNativeTests(ITestOutputHelper output)
                     {
                         Shape aS = Input(w[1]);
                         var aFaces = new IndexedSet<Shape>(ShapeHasher.Instance);
-                        Exploration.MapShapes(aS, ShapeType.Face, aFaces);
+                        Exploration.MapShapes(aS, ShapeKind.Face, aFaces);
                         var aRoll = new OffsetBlend();
                         aRoll.Init(aS, FromHex(w[2]), 1.0e-4, false);
                         int[] anIdx = w[4].Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture)).ToArray();

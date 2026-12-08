@@ -54,10 +54,10 @@ public readonly partial struct Ellipse3D : IEquatable<Ellipse3D>
     }
 
     /// <summary>A copy moved so that its centre is <paramref name="point"/>; its directions stay.</summary>
-    public readonly Ellipse3D WithLocation(in Point3D point)
+    public readonly Ellipse3D WithOrigin(in Point3D point)
     {
         Frame3D pos = _pos;
-        pos = pos.WithLocation(point);
+        pos = pos.WithOrigin(point);
         return new Ellipse3D(pos, _majorRadius, _minorRadius);
     }
 
@@ -84,7 +84,7 @@ public readonly partial struct Ellipse3D : IEquatable<Ellipse3D>
     }
 
     /// <summary>A copy positioned by <paramref name="frame"/>, keeping its size.</summary>
-    public readonly Ellipse3D WithPosition(in Frame3D frame)
+    public readonly Ellipse3D WithFrame(in Frame3D frame)
     {
         Frame3D pos = _pos;
         pos = frame;
@@ -109,7 +109,7 @@ public readonly partial struct Ellipse3D : IEquatable<Ellipse3D>
             Refusal.StateIf(e <= Constants.Resolution(), FailureKind.ConstructionError, "gp_Elips::Directrix1() - zero eccentricity");
             Xyz orig = _pos.XDirection.XYZ();
             orig.Multiply(_majorRadius / e);
-            orig.Add(_pos.Location.XYZ());
+            orig.Add(_pos.Origin.XYZ());
             return new Axis3D(new Point3D(orig), _pos.YDirection);
         }
     }
@@ -124,7 +124,7 @@ public readonly partial struct Ellipse3D : IEquatable<Ellipse3D>
             Refusal.StateIf(e <= Constants.Resolution(), FailureKind.ConstructionError, "gp_Elips::Directrix2() - zero eccentricity");
             Xyz orig = _pos.XDirection.XYZ();
             orig.Multiply(-_majorRadius / e);
-            orig.Add(_pos.Location.XYZ());
+            orig.Add(_pos.Origin.XYZ());
             return new Axis3D(new Point3D(orig), _pos.YDirection);
         }
     }
@@ -146,7 +146,7 @@ public readonly partial struct Ellipse3D : IEquatable<Ellipse3D>
     }
 
     /// <summary>The distance between the two foci.</summary>
-    public readonly double Focal => 2.0 * Math.Sqrt(_majorRadius * _majorRadius - _minorRadius * _minorRadius);
+    public readonly double FocalDistance => 2.0 * Math.Sqrt(_majorRadius * _majorRadius - _minorRadius * _minorRadius);
 
     /// <summary>The focus on the positive side of the major axis.</summary>
     public readonly Point3D Focus1
@@ -154,7 +154,7 @@ public readonly partial struct Ellipse3D : IEquatable<Ellipse3D>
         get
         {
             double c = Math.Sqrt(_majorRadius * _majorRadius - _minorRadius * _minorRadius);
-            Point3D pp = _pos.Location;
+            Point3D pp = _pos.Origin;
             Direction3D dd = _pos.XDirection;
             return new Point3D(pp.X + c * dd.X, pp.Y + c * dd.Y, pp.Z + c * dd.Z);
         }
@@ -166,14 +166,14 @@ public readonly partial struct Ellipse3D : IEquatable<Ellipse3D>
         get
         {
             double c = Math.Sqrt(_majorRadius * _majorRadius - _minorRadius * _minorRadius);
-            Point3D pp = _pos.Location;
+            Point3D pp = _pos.Origin;
             Direction3D dd = _pos.XDirection;
             return new Point3D(pp.X - c * dd.X, pp.Y - c * dd.Y, pp.Z - c * dd.Z);
         }
     }
 
     /// <summary>The centre of the ellipse.</summary>
-    public readonly Point3D Location => _pos.Location;
+    public readonly Point3D Origin => _pos.Origin;
 
     /// <summary>The longer semi-axis.</summary>
     public readonly double MajorRadius => _majorRadius;
@@ -182,7 +182,7 @@ public readonly partial struct Ellipse3D : IEquatable<Ellipse3D>
     public readonly double MinorRadius => _minorRadius;
 
     /// <summary>The focal parameter, Minor^2 / Major; 0 when the major radius is 0.</summary>
-    public readonly double Parameter
+    public readonly double SemiLatusRectum
     {
         get
         {
@@ -198,13 +198,13 @@ public readonly partial struct Ellipse3D : IEquatable<Ellipse3D>
     }
 
     /// <summary>The frame the curve lies in: its main direction is the plane's normal, and its X direction is parameter 0's.</summary>
-    public readonly Frame3D Position => _pos;
+    public readonly Frame3D Frame => _pos;
 
     /// <summary>The major axis.</summary>
-    public readonly Axis3D XAxis => new(_pos.Location, _pos.XDirection);
+    public readonly Axis3D XAxis => new(_pos.Origin, _pos.XDirection);
 
     /// <summary>The minor axis.</summary>
-    public readonly Axis3D YAxis => new(_pos.Location, _pos.YDirection);
+    public readonly Axis3D YAxis => new(_pos.Origin, _pos.YDirection);
 
     /// <summary>The central symmetry through <paramref name="point"/>.</summary>
     public readonly Ellipse3D Mirrored(in Point3D point)

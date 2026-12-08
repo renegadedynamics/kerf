@@ -58,8 +58,8 @@ public class Geom_BSplineSurfaceTests
         BSplineSurface aCopiedSurface = new(myOriginalSurface);
         Assert.Equal(myOriginalSurface.UDegree, aCopiedSurface.UDegree);
         Assert.Equal(myOriginalSurface.VDegree, aCopiedSurface.VDegree);
-        Assert.Equal(myOriginalSurface.UPoleCount, aCopiedSurface.UPoleCount);
-        Assert.Equal(myOriginalSurface.VPoleCount, aCopiedSurface.VPoleCount);
+        Assert.Equal(myOriginalSurface.UControlPointCount, aCopiedSurface.UControlPointCount);
+        Assert.Equal(myOriginalSurface.VControlPointCount, aCopiedSurface.VControlPointCount);
         Assert.Equal(myOriginalSurface.UKnotCount, aCopiedSurface.UKnotCount);
         Assert.Equal(myOriginalSurface.VKnotCount, aCopiedSurface.VKnotCount);
         Assert.Equal(myOriginalSurface.IsUPeriodic, aCopiedSurface.IsUPeriodic);
@@ -70,9 +70,9 @@ public class Geom_BSplineSurfaceTests
     public void CopyConstructorPoles()
     {
         BSplineSurface aCopiedSurface = new(myOriginalSurface);
-        for (int i = 1; i <= myOriginalSurface.UPoleCount; ++i)
+        for (int i = 1; i <= myOriginalSurface.UControlPointCount; ++i)
         {
-            for (int j = 1; j <= myOriginalSurface.VPoleCount; ++j)
+            for (int j = 1; j <= myOriginalSurface.VControlPointCount; ++j)
             {
                 Assert.True(myOriginalSurface.Pole(i, j).IsEqual(aCopiedSurface.Pole(i, j), 1e-10));
             }
@@ -161,8 +161,8 @@ public class Geom_BSplineSurfaceTests
         Assert.False(myOriginalSurface.IsVPeriodic);
         Assert.False(myOriginalSurface.IsURational);
         Assert.False(myOriginalSurface.IsVRational);
-        Assert.Equal(3, myOriginalSurface.UPoleCount);
-        Assert.Equal(3, myOriginalSurface.VPoleCount);
+        Assert.Equal(3, myOriginalSurface.UControlPointCount);
+        Assert.Equal(3, myOriginalSurface.VControlPointCount);
         Assert.Equal(2, myOriginalSurface.UKnotCount);
         Assert.Equal(2, myOriginalSurface.VKnotCount);
     }
@@ -281,7 +281,7 @@ public class Geom_BSplineSurfaceTests
     [Fact]
     public void UIso()
     {
-        Curve3D anIso = myOriginalSurface.UIso(0.5);
+        Curve3D anIso = myOriginalSurface.UIsoCurve(0.5);
         Assert.NotNull(anIso);
 
         for (double v = 0.0; v <= 1.0; v += 0.25)
@@ -295,7 +295,7 @@ public class Geom_BSplineSurfaceTests
     [Fact]
     public void VIso()
     {
-        Curve3D anIso = myOriginalSurface.VIso(0.5);
+        Curve3D anIso = myOriginalSurface.VIsoCurve(0.5);
         Assert.NotNull(anIso);
 
         for (double u = 0.0; u <= 1.0; u += 0.25)
@@ -479,7 +479,7 @@ public class Geom_BSplineSurfaceTests
     public void MovePoint()
     {
         Point3D aTarget = new(2, 2, 1);
-        myOriginalSurface.MovePoint(0.5, 0.5, aTarget, 1, myOriginalSurface.UPoleCount, 1, myOriginalSurface.VPoleCount,
+        myOriginalSurface.MovePoint(0.5, 0.5, aTarget, 1, myOriginalSurface.UControlPointCount, 1, myOriginalSurface.VControlPointCount,
                                     out _, out _, out _, out _);
         Assert.True(myOriginalSurface.Value(0.5, 0.5).IsEqual(aTarget, 1e-6));
     }
@@ -610,7 +610,7 @@ public class Geom_BSplineSurfaceTests
 
         BSplineSurface aSurf = new(aPoles, aWeights, anUKnots, aVKnots, anUMults, aVMults, 2, 2);
 
-        Curve3D anIso = aSurf.UIso(0.5);
+        Curve3D anIso = aSurf.UIsoCurve(0.5);
         Assert.NotNull(anIso);
 
         for (double v = 0.0; v <= 1.0; v += 0.25)
@@ -636,8 +636,8 @@ public class Geom_BSplineSurfaceTests
         Assert.False(myOriginalSurface.IsURational);
         Assert.False(myOriginalSurface.IsVRational);
         Grid<double> aWeights = myOriginalSurface.Weights;
-        Assert.Equal(myOriginalSurface.UPoleCount, aWeights.RowCount);
-        Assert.Equal(myOriginalSurface.VPoleCount, aWeights.ColumnCount);
+        Assert.Equal(myOriginalSurface.UControlPointCount, aWeights.RowCount);
+        Assert.Equal(myOriginalSurface.VControlPointCount, aWeights.ColumnCount);
         for (int i = 0; i < aWeights.RowCount; ++i)
         {
             for (int j = 0; j < aWeights.ColumnCount; ++j)
@@ -677,11 +677,11 @@ public class Geom_BSplineSurfaceTests
     public void IsoCurves_AreBSplineCurves_CheckRational()
     {
         // The iso-curves are B-spline curves on the knots of the other direction
-        BSplineCurve3D aU = Assert.IsType<BSplineCurve3D>(myOriginalSurface.UIso(0.5));
+        BSplineCurve3D aU = Assert.IsType<BSplineCurve3D>(myOriginalSurface.UIsoCurve(0.5));
         Assert.Equal(2, aU.Degree);
-        Assert.Equal(3, aU.PoleCount);
+        Assert.Equal(3, aU.ControlPointCount);
         Assert.False(aU.IsRational);
-        Assert.IsType<BSplineCurve3D>(myOriginalSurface.VIso(0.5, false));
+        Assert.IsType<BSplineCurve3D>(myOriginalSurface.VIsoCurve(0.5, false));
 
         // Weights varying along U only: the V iso-curves' weights vary, the U iso-curves' are all equal
         NCollection_Array2<double> aWeights = new(1, 3, 1, 3);
@@ -689,13 +689,13 @@ public class Geom_BSplineSurfaceTests
         aWeights[2, 1] = aWeights[2, 2] = aWeights[2, 3] = 2.0;
         BSplineSurface aRational = new(new NCollection_Array2<Point3D>(myOriginalSurface.InternalPoles()), aWeights, Knots(0, 1), Knots(0, 1), Mults(3, 3),
                                             Mults(3, 3), 2, 2);
-        Assert.True(((BSplineCurve3D)aRational.VIso(0.5)).IsRational);
+        Assert.True(((BSplineCurve3D)aRational.VIsoCurve(0.5)).IsRational);
         // Equal weights: CheckRational (the default) makes the curve non-rational; without it, rational
-        Assert.False(((BSplineCurve3D)aRational.UIso(0.5)).IsRational);
-        Assert.False(((BSplineCurve3D)aRational.UIso(0.5, true)).IsRational);
-        Assert.True(((BSplineCurve3D)aRational.UIso(0.5, false)).IsRational);
-        Assert.True(aRational.UIso(0.5, false).Value(0.3).IsEqual(aRational.Value(0.5, 0.3), 1e-14));
-        Assert.True(aRational.VIso(0.7, false).Value(0.2).IsEqual(aRational.Value(0.2, 0.7), 1e-14));
+        Assert.False(((BSplineCurve3D)aRational.UIsoCurve(0.5)).IsRational);
+        Assert.False(((BSplineCurve3D)aRational.UIsoCurve(0.5, true)).IsRational);
+        Assert.True(((BSplineCurve3D)aRational.UIsoCurve(0.5, false)).IsRational);
+        Assert.True(aRational.UIsoCurve(0.5, false).Value(0.3).IsEqual(aRational.Value(0.5, 0.3), 1e-14));
+        Assert.True(aRational.VIsoCurve(0.7, false).Value(0.2).IsEqual(aRational.Value(0.2, 0.7), 1e-14));
     }
 
     [Fact]
@@ -746,7 +746,7 @@ public class Geom_BSplineSurfaceTests
         Assert.NotNull(aRemoved);
         Assert.Equal(2, aRemoved.UKnotCount);
         Assert.Equal(3, aInserted.UKnotCount);
-        Assert.Equal(4, myOriginalSurface.DegreeIncreased(4, 2).UDegree);
+        Assert.Equal(4, myOriginalSurface.WithDegree(4, 2).UDegree);
         Assert.Equal(0.25, myOriginalSurface.Segmented(0.25, 0.75, 0.0, 1.0).UKnot(1));
 
         // Resolution caches without counting as a modification
@@ -757,9 +757,9 @@ public class Geom_BSplineSurfaceTests
     [Fact]
     public void ReturnedArrays_AreCopies()
     {
-        Grid<Point3D> aPoles = myOriginalSurface.Poles;
+        Grid<Point3D> aPoles = myOriginalSurface.ControlPoints;
         Assert.True(aPoles[0, 0].IsEqual(myOriginalSurface.Pole(1, 1), 0.0));
-        Assert.Equal(myOriginalSurface.UPoleCount * myOriginalSurface.VPoleCount, aPoles.Values.Length);
+        Assert.Equal(myOriginalSurface.UControlPointCount * myOriginalSurface.VControlPointCount, aPoles.Values.Length);
         Assert.Equal(new[] { 0.0, 0.0, 0.0, 1.0, 1.0, 1.0 }, myOriginalSurface.UKnotSequence);
     }
     [Fact]

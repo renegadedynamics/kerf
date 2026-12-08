@@ -198,7 +198,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
                     double size = op == "chamfer" ? c.ArcLength / 2 * (1 - epsilon) : meeting!.Value * (1 - epsilon);
                     double? gap = op == "chamfer" ? c.ArcLength - 2 * size : FilletGap(c, size);
                     string at = string.Create(CultureInfo.InvariantCulture, $"{c.Name} {op} ε {epsilon} size {size:R} gap {gap:G6}");
-                    Result<Built<Face>> made = op == "chamfer" ? c.Face.Chamfer2D(corners, size) : c.Face.Fillet2D(corners, size);
+                    Result<ShapeWithHistory<Face>> made = op == "chamfer" ? c.Face.Chamfer2D(corners, size) : c.Face.Fillet2D(corners, size);
                     if (made.IsSuccess)
                     {
                         if (Wrong(made.Value.Shape) is { } why)
@@ -228,7 +228,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
                     {
                         wrong.Add($"{at}: OCCT's words: {made.Error.Code} {message}");
                     }
-                    if (made.Error.Code == FilletOperations.Failed
+                    if (made.Error.Code == FilletDiagnostics.Failed
                         && (made.Error.Shapes.Length == 0 || !corners.Any(v => v.IsSame(made.Error.Shapes[0]))
                             || !message.Contains("couldn't be built at the corner at (", StringComparison.Ordinal)))
                     {
@@ -256,7 +256,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
         foreach ((string name, Face face) in new[] { ("ellipse arc", half), ("B-spline", hump) })
         {
             Vertex[] ends = [.. face.AllVertices()];
-            foreach ((string op, Result<Built<Face>> made) in new[] { ("chamfer", face.Chamfer2D(ends, 5)), ("fillet", face.Fillet2D(ends, 5)) })
+            foreach ((string op, Result<ShapeWithHistory<Face>> made) in new[] { ("chamfer", face.Chamfer2D(ends, 5)), ("fillet", face.Fillet2D(ends, 5)) })
             {
                 string outcome = made.IsSuccess ? "builds" : made.Error!.Code.Value.Replace("fillet.", "", StringComparison.Ordinal);
                 table.Append(CultureInfo.InvariantCulture, $"| {name} | {op} | {outcome} | | | | | |\n");

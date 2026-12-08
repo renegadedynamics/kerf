@@ -68,9 +68,9 @@ internal sealed class Lin2dBisec
                     // Attention : do not use dist = Lin1.Distance(Lin2);
                     // as straight lines can be concurrent for gp_Lin2d
                     // so dist = 0.0 (test of the angle too strict ?)
-                    double dist = lin1.DistanceTo(lin2.Location) / 2.0;
+                    double dist = lin1.DistanceTo(lin2.Origin) / 2.0;
                     double cross = new Vector2D(-lin2.Direction.Y, lin2.Direction.X)
-                                       .Dot(new Vector2D(lin2.Location, lin1.Location));
+                                       .Dot(new Vector2D(lin2.Origin, lin1.Origin));
                     if (cross < 0)
                     {
                         dist = -dist;
@@ -78,7 +78,7 @@ internal sealed class Lin2dBisec
                     _nbrSol++;
                     _wellDone = true;
                     _linsol[_nbrSol] =
-                        new Line2D(new Point2D(lin2.Location.XY()
+                        new Line2D(new Point2D(lin2.Origin.XY()
                                                   + new Xy(-lin2.Direction.Y * dist, lin2.Direction.X * dist)),
                                      lin2.Direction);
                 }
@@ -107,7 +107,7 @@ internal sealed class Lin2dBisec
 
         for (int i = 1; i <= _nbrSol; i++)
         {
-            _pntint1sol[i] = _linsol[i].Location;
+            _pntint1sol[i] = _linsol[i].Origin;
             _pntint2sol[i] = _pntint1sol[i];
             _par1sol[i] = global::Kerf.Engine.Geometry.ElCLib.Parameter(_linsol[i], _pntint1sol[i]);
             _par2sol[i] = global::Kerf.Engine.Geometry.ElCLib.Parameter(_linsol[i], _pntint2sol[i]);

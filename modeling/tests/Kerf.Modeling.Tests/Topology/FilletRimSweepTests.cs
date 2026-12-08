@@ -69,7 +69,7 @@ public class FilletRimSweepTests
     }
 
     private static Edge[] Circles(Shape shape, Func<Point3D, double, bool> pick) =>
-        [.. shape.Edges().Where(e => e.GeomType == GeomType.Circle && pick(e.Center(), e.Length / (2 * Math.PI)))];
+        [.. shape.Edges().Where(e => e.GeomType == GeometryKind.Circle && pick(e.Center(), e.Length / (2 * Math.PI)))];
 
     private static double CylinderArea(double r, double h) => 2 * Math.PI * r * r + 2 * Math.PI * r * h;
 
@@ -114,13 +114,13 @@ public class FilletRimSweepTests
         yield return new("hole's rim", plate, Circles(plate, (c, _) => c.Z > 0), 10 * u, plateVolume, plateArea, [new(5 * u, 5 * u, (1, 0), (0, -1), true)], 7);
 
         // Concave: bosses and pockets, with the wall used up
-        Shape boss = new Box(50 * u, 50 * u, 10 * u) + new Pos(0, 0, 8 * u) * new Cylinder(5 * u, 6 * u);
+        Shape boss = new Box(50 * u, 50 * u, 10 * u) + new Translation(0, 0, 8 * u) * new Cylinder(5 * u, 6 * u);
         double bossVolume = (25000 + Pi * 150) * u * u * u, bossArea = (2 * 2500 + 4 * 500 + 2 * Pi * 5 * 6) * u * u;
         yield return new("boss on a plate", boss, Circles(boss, (c, _) => c.Z > 0 && c.Z < 6 * u), 6 * u, bossVolume, bossArea, [new(5 * u, 5 * u, (1, 0), (0, 1), false)], 8);
-        Shape step = new Cylinder(10 * u, 5 * u) + new Pos(0, 0, 4 * u) * new Cylinder(5 * u, 3 * u);
+        Shape step = new Cylinder(10 * u, 5 * u) + new Translation(0, 0, 4 * u) * new Cylinder(5 * u, 3 * u);
         double stepVolume = (Pi * 500 + Pi * 75) * u * u * u, stepArea = (CylinderArea(10, 5) + 2 * Pi * 5 * 3) * u * u;
         yield return new("step", step, Circles(step, (c, r) => r < 6 * u && c.Z < 3 * u), 3 * u, stepVolume, stepArea, [new(5 * u, 2.5 * u, (1, 0), (0, 1), false)], 5);
-        Shape pocket = new Cylinder(20 * u, 10 * u) - new Pos(0, 0, 3 * u) * new Cylinder(8 * u, 6 * u);
+        Shape pocket = new Cylinder(20 * u, 10 * u) - new Translation(0, 0, 3 * u) * new Cylinder(8 * u, 6 * u);
         // Open at the top: its floor at the middle, its wall five high
         double pocketVolume = Pi * (4000 - 64 * 5) * u * u * u, pocketArea = (CylinderArea(20, 10) + 2 * Pi * 8 * 5) * u * u;
         yield return new("pocket, one wall", pocket, Circles(pocket, (c, r) => r < 9 * u && Math.Abs(c.Z) < u), 5 * u, pocketVolume, pocketArea, [new(8 * u, 0, (-1, 0), (0, 1), false)], 5);
@@ -253,19 +253,19 @@ public class FilletRimSweepTests
     public void A_full_round_of_equal_sizes_is_a_sphere()
     {
         Part cylinder = new Cylinder(5, 10);
-        var made = Fillet(cylinder, cylinder.Edges().Where(e => e.GeomType == GeomType.Circle), 5);
+        var made = Fillet(cylinder, cylinder.Edges().Where(e => e.GeomType == GeometryKind.Circle), 5);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Face only = Assert.Single(made.Value.Faces());
-        Assert.Equal(GeomType.Sphere, only.GeomType);
+        Assert.Equal(GeometryKind.Sphere, only.GeomType);
     }
 
     [Theory]
-    [InlineData(5, GeomType.Torus)]    // A tube as wide as the torus
-    [InlineData(7, GeomType.Torus)]    // Wider: the hole's wall used up and a thin plate
-    public void The_new_surface_is_exact_however_the_tube_compares(double radius, GeomType kind)
+    [InlineData(5, GeometryKind.Torus)]    // A tube as wide as the torus
+    [InlineData(7, GeometryKind.Torus)]    // Wider: the hole's wall used up and a thin plate
+    public void The_new_surface_is_exact_however_the_tube_compares(double radius, GeometryKind kind)
     {
         Part disc = new Cylinder(10, radius);
-        var made = Fillet(disc, disc.Edges().Where(e => e.GeomType == GeomType.Circle && e.Center().Z > 0), radius);
+        var made = Fillet(disc, disc.Edges().Where(e => e.GeomType == GeometryKind.Circle && e.Center().Z > 0), radius);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Contains(made.Value.Faces(), f => f.GeomType == kind);
     }

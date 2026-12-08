@@ -64,7 +64,7 @@ public sealed class BRepMeshGeomToolOracleTests(ITestOutputHelper output) : IDis
         using var aNP = new N.gp_Pnt(theO.Real(-10, 10), theO.Real(-10, 10), theO.Real(-10, 10));
         Direction3D aZ = theO.Dir();
         Direction3D aRef = theO.Dir();
-        Direction3D aX = aZ.Crossed(aRef.IsParallel(aZ, 0.1) ? (aZ.IsParallel(new Direction3D(1, 0, 0), 0.1) ? new Direction3D(0, 1, 0) : new Direction3D(1, 0, 0)) : aRef);
+        Direction3D aX = aZ.Cross(aRef.IsParallel(aZ, 0.1) ? (aZ.IsParallel(new Direction3D(1, 0, 0), 0.1) ? new Direction3D(0, 1, 0) : new Direction3D(1, 0, 0)) : aRef);
         using var aNZ = new N.gp_Dir(aZ.X, aZ.Y, aZ.Z);
         using var aNX = new N.gp_Dir(aX.X, aX.Y, aX.Z);
         using var aNAx2 = new N.gp_Ax2(aNP, aNZ, aNX);

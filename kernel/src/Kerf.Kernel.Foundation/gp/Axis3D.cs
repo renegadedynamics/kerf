@@ -46,7 +46,7 @@ public readonly partial struct Axis3D : IEquatable<Axis3D>
     public readonly Axis3D WithDirection(in Direction3D direction) => new(_loc, direction);
 
     /// <summary>A copy through <paramref name="point"/>, with the same direction.</summary>
-    public readonly Axis3D WithLocation(in Point3D point) => new(point, _vdir);
+    public readonly Axis3D WithOrigin(in Point3D point) => new(point, _vdir);
 
     // Queries
 
@@ -54,7 +54,7 @@ public readonly partial struct Axis3D : IEquatable<Axis3D>
     public readonly Direction3D Direction => _vdir;
 
     /// <summary>The point the axis passes through.</summary>
-    public readonly Point3D Location => _loc;
+    public readonly Point3D Origin => _loc;
 
     /// <summary>True when the directions agree within <paramref name="angularTolerance"/> radians, in the same sense, and each location is within <paramref name="linearTolerance"/> of the other axis.</summary>
     public readonly bool IsCoaxial(in Axis3D other, double angularTolerance, double linearTolerance)

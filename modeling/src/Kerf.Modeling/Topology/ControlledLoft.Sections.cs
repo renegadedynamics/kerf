@@ -44,7 +44,7 @@ internal static partial class ControlledLoft
 
         private double T(double fraction) => T0 + (T1 - T0) * fraction;
 
-        private double Speed(double t) => Curve.DerivativeN(t, 1).Magnitude;
+        private double Speed(double t) => Curve.Derivative(t, 1).Magnitude;
 
         private double Integrate(double a, double b)
         {
@@ -57,7 +57,7 @@ internal static partial class ControlledLoft
         public Point3D At(double t) => Curve.Evaluate(t);
 
         /// <summary>The unit tangent the way the loft runs round the section.</summary>
-        public Vector3D Tangent(double t) => Curve.DerivativeN(t, 1).Normalized() * Math.Sign(T1 - T0);
+        public Vector3D Tangent(double t) => Curve.Derivative(t, 1).Normalized() * Math.Sign(T1 - T0);
 
         /// <summary>The parameter at a coordinate (arc length or parameter) from where the loft enters the edge.</summary>
         public double TAt(double coordinate, LoftPairing pairing)
@@ -251,8 +251,8 @@ internal static partial class ControlledLoft
             {
                 var c = found.Curve.Derivatives(tt, 2);
                 var d = c.Point - p;
-                var f = d.Dot(c.D1);
-                var g = c.D1.Dot(c.D1) + d.Dot(c.D2);
+                var f = d.Dot(c.FirstDerivative);
+                var g = c.FirstDerivative.Dot(c.FirstDerivative) + d.Dot(c.SecondDerivative);
                 if (!(g > 0))
                     break;
                 var next = Math.Clamp(tt - f / g, lo, hi);
@@ -268,7 +268,7 @@ internal static partial class ControlledLoft
         }
     }
 
-    private static double Angle(Vector3D a, Vector3D b) => Math.Atan2(a.Crossed(b).Magnitude, a.Dot(b));
+    private static double Angle(Vector3D a, Vector3D b) => Math.Atan2(a.Cross(b).Magnitude, a.Dot(b));
 
     /// <summary>A section's wire as the loft reads it: its edges chained in order, closed, with its centre and normal.</summary>
     private static Section ReadSection(Shape given, int index)
@@ -283,7 +283,7 @@ internal static partial class ControlledLoft
         else if (!given.TryAs(out wire))
             throw new ArgumentException($"Section {index} is a {given.Type}, where a controlled loft takes wires and faces.", "sections");
 
-        var edges = wire.OrderedEdges().Where(e => !e.IsDegenerated).ToList();
+        var edges = wire.OrderedEdges().Where(e => !e.IsDegenerate).ToList();
         if (edges.Count == 0)
             throw Failures.Expected(ModelingDiagnostics.LoopNotClosed, $"Section {index + 1} has no edges, so there is nothing to loft through.", shapes: [given]);
         var pieces = new List<Piece>();
@@ -293,7 +293,7 @@ internal static partial class ControlledLoft
             var curve = edge.ToCurve();
             if (!edge.TryGetCurve(out var basis, out _) || basis is null)
                 throw Failures.Expected(ModelingDiagnostics.LoftFailed, $"An edge of section {index + 1} has no curve.", shapes: [given]);
-            var (a, b) = (curve.Range.Min, curve.Range.Max);
+            var (a, b) = (curve.Range.Minimum, curve.Range.Maximum);
             var forward = edge.Orientation != Orientation.Reversed;
             var kind = curve.Kind switch
             {
@@ -328,7 +328,7 @@ internal static partial class ControlledLoft
         var centroid = new Point3D(sx / samples.Count, sy / samples.Count, sz / samples.Count);
         var newell = new Vector3D(0, 0, 0);
         for (int i = 0; i < samples.Count; i++)
-            newell += (samples[i] - centroid).Crossed(samples[(i + 1) % samples.Count] - centroid);
+            newell += (samples[i] - centroid).Cross(samples[(i + 1) % samples.Count] - centroid);
         if (!(newell.Magnitude > 0))
             throw Failures.Expected(ModelingDiagnostics.LoopNotClosed, $"Section {index + 1} encloses nothing.", shapes: [given]);
         var normal = newell.Normalized();

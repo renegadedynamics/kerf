@@ -28,7 +28,7 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
     private static int OpenEdges(global::Kerf.Meshing.ShapeMesh mesh)
     {
         var directed = new Dictionary<(int, int), int>();
-        foreach (global::Kerf.Meshing.Triangle t in mesh.GetPointTriangles())
+        foreach (global::Kerf.Meshing.MeshTriangle t in mesh.ToPointTriangleArray())
         {
             foreach (var e in new[] { (t.A, t.B), (t.B, t.C), (t.C, t.A) })
             {
@@ -99,18 +99,18 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(volume, solid.IntegrateVolume(new MassOptions { Tolerance = 0 }), volume * 1e-8);
 
         // The optimal box holds every face's points inside its trim, the box being no longer than needed
-        BoundingBox box = solid.BoundingBox(optimal: true);
-        Assert.Equal(482.6, box.Max.Z - box.Min.Z, 1e-6);
+        BoundingBox box = solid.Bounds(optimal: true);
+        Assert.Equal(482.6, box.Maximum.Z - box.Minimum.Z, 1e-6);
         foreach (var face in solid.AllFaces())
         {
-            Assert.True(Shortfall(face, face.BoundingBox(optimal: true)) <= 1e-7);
+            Assert.True(Shortfall(face, face.Bounds(optimal: true)) <= 1e-7);
         }
 
         // Its mesh at Kerf's default tolerance is closed, and its volume within the deflection's share of the exact one
-        var mesh = solid.Mesh(new MeshOptions { LinearDeflection = MeshTolerances.For(solid).Linear }).Value;
+        var mesh = solid.Mesh(new MeshOptions { LinearDeflection = MeshOptions.For(solid).LinearDeflection }).Value;
         Assert.Equal(0, OpenEdges(mesh));
-        Point3D[] q = mesh.GetPoints();
-        double meshVolume = mesh.GetPointTriangles().Sum(t => q[t.A].ToVector().Dot(q[t.B].ToVector().Crossed(q[t.C].ToVector())) / 6);
+        Point3D[] q = mesh.ToPointArray();
+        double meshVolume = mesh.ToPointTriangleArray().Sum(t => q[t.A].ToVector().Dot(q[t.B].ToVector().Cross(q[t.C].ToVector())) / 6);
         Assert.True(Math.Abs(meshVolume - volume) <= solid.Measure(Dimension.Area).Value.Mass * mesh.Options.LinearDeflection);
 
         // STEP written and read back: the same solid, faces, volume and box
@@ -120,8 +120,8 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
         var back = Assert.Single(Importers.ImportStep(stream).Value.AsShape().AllSolids());
         Assert.Equal(solid.AllFaces().Length, back.AllFaces().Length);
         Assert.Equal(volume, back.Measure(Dimension.Volume).Value.Mass, volume * 1e-6);
-        BoundingBox again = back.BoundingBox(optimal: true);
-        Assert.True((again.Min - box.Min).Magnitude < 1e-6 && (again.Max - box.Max).Magnitude < 1e-6);
+        BoundingBox again = back.Bounds(optimal: true);
+        Assert.True((again.Minimum - box.Minimum).Magnitude < 1e-6 && (again.Maximum - box.Maximum).Magnitude < 1e-6);
     }
 
     // A two-part assembly written as three files (the assembly and a file per part), in a folder of its own
@@ -260,7 +260,7 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
     public void TheOptimalBoxHoldsTheSphereFaceItsTrimMakes()
     {
         var face = OneFace("ftc07-sphere-face.brep");
-        BoundingBox box = face.BoundingBox(optimal: true);
+        BoundingBox box = face.Bounds(optimal: true);
         Assert.True(Shortfall(face, box) <= 1e-7, $"Short of the face's trim by {Shortfall(face, box):G4}");
     }
 
@@ -280,8 +280,8 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
             {
                 Point2D q = pcurve.Value(f + (l - f) * k / 4000);
                 Point3D p = adaptor.EvalD0(q.X, q.Y);
-                worst = Math.Max(worst, Math.Max(Math.Max(Math.Max(box.Min.X - p.X, p.X - box.Max.X), Math.Max(box.Min.Y - p.Y, p.Y - box.Max.Y)),
-                                                 Math.Max(box.Min.Z - p.Z, p.Z - box.Max.Z)));
+                worst = Math.Max(worst, Math.Max(Math.Max(Math.Max(box.Minimum.X - p.X, p.X - box.Maximum.X), Math.Max(box.Minimum.Y - p.Y, p.Y - box.Maximum.Y)),
+                                                 Math.Max(box.Minimum.Z - p.Z, p.Z - box.Maximum.Z)));
             }
         }
         const int n = 200;
@@ -295,8 +295,8 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
                     continue;
                 }
                 Point3D p = adaptor.EvalD0(u, v);
-                worst = Math.Max(worst, Math.Max(Math.Max(Math.Max(box.Min.X - p.X, p.X - box.Max.X), Math.Max(box.Min.Y - p.Y, p.Y - box.Max.Y)),
-                                                 Math.Max(box.Min.Z - p.Z, p.Z - box.Max.Z)));
+                worst = Math.Max(worst, Math.Max(Math.Max(Math.Max(box.Minimum.X - p.X, p.X - box.Maximum.X), Math.Max(box.Minimum.Y - p.Y, p.Y - box.Maximum.Y)),
+                                                 Math.Max(box.Minimum.Z - p.Z, p.Z - box.Maximum.Z)));
             }
         }
         return worst;
@@ -317,10 +317,10 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
         if (area.IsSuccess)
         {
             var mesh = face.Mesh(new MeshOptions { LinearDeflection = 1e-3 }).Value;
-            double meshed = mesh.GetPointTriangles().Sum(t =>
+            double meshed = mesh.ToPointTriangleArray().Sum(t =>
             {
-                Point3D[] q = mesh.GetPoints();
-                return 0.5 * (q[t.B] - q[t.A]).Crossed(q[t.C] - q[t.A]).Magnitude;
+                Point3D[] q = mesh.ToPointArray();
+                return 0.5 * (q[t.B] - q[t.A]).Cross(q[t.C] - q[t.A]).Magnitude;
             });
             Assert.True(Math.Abs(area.Value.Mass - meshed) <= 1e-3 * meshed, $"area {area.Value.Mass} against the mesh's {meshed}");
         }
@@ -341,8 +341,8 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
     public void TheOptimalBoxHoldsTheFaceItsPcurvesTrim()
     {
         var face = OneFace("ctc02-ap203-face368.brep");
-        BoundingBox box = face.BoundingBox(optimal: true);
-        Assert.True(box.Max.Y >= 330.6087382, $"The box's upper y {box.Max.Y:R} is short of the face's 330.6087382");
+        BoundingBox box = face.Bounds(optimal: true);
+        Assert.True(box.Maximum.Y >= 330.6087382, $"The box's upper y {box.Maximum.Y:R} is short of the face's 330.6087382");
         Assert.True(Shortfall(face, box) <= 1e-9, $"Short of the face's trim by {Shortfall(face, box):G4}");
     }
 

@@ -667,7 +667,7 @@ internal class ExchangeWorkSession : WorkSession
             return ReturnStatus.RetError;
         }
         InterfaceModel model = Model();
-        if (model is null || shape.IsNull)
+        if (model is null || shape.IsDefault)
         {
             return ReturnStatus.RetVoid;
         }

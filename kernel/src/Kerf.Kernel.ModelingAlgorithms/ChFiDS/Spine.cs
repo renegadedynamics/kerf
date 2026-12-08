@@ -578,7 +578,7 @@ internal class Spine : Transient
             double uapp = (1.0 - t) * _curve.FirstParameter() + t * _curve.LastParameter();
             AbscissaPoint gcp = new(_curve, l, _curve.FirstParameter(), uapp);
             _curve.D2(gcp.Parameter(), out p, out v1, out v2);
-            double n1 = v1.SquareMagnitude;
+            double n1 = v1.MagnitudeSquared;
             double d2 = -(v1.Dot(v2)) * (1.0 / n1) * (1.0 / n1);
             v2 = v2.Multiplied(1.0 / n1);
             n1 = Math.Sqrt(n1);
@@ -633,11 +633,11 @@ internal class Spine : Transient
         if (_spine.Value(_indexofcurve).Orientation == Reversed)
         {
             ll = ll.Reversed();
-            ll = ll.WithLocation(_curve.Value(_curve.LastParameter()));
+            ll = ll.WithOrigin(_curve.Value(_curve.LastParameter()));
         }
         else
         {
-            ll = ll.WithLocation(_curve.Value(_curve.FirstParameter()));
+            ll = ll.WithOrigin(_curve.Value(_curve.FirstParameter()));
         }
 
         return ll;
@@ -646,17 +646,17 @@ internal class Spine : Transient
     /// <summary>The current curve as an oriented circle starting at the edge's start.</summary>
     public Circle3D Circle()
     {
-        Frame3D ac = _curve.Circle().Position;
-        Direction3D dc = new Direction3D(new Vector3D(ac.Location, _curve.Value(_curve.FirstParameter())));
-        Direction3D zz = ac.Direction;
+        Frame3D ac = _curve.Circle().Frame;
+        Direction3D dc = new Direction3D(new Vector3D(ac.Origin, _curve.Value(_curve.FirstParameter())));
+        Direction3D zz = ac.ZDirection;
 
         if (_spine.Value(_indexofcurve).Orientation == Reversed)
         {
-            dc = new Direction3D(new Vector3D(ac.Location, _curve.Value(_curve.LastParameter())));
+            dc = new Direction3D(new Vector3D(ac.Origin, _curve.Value(_curve.LastParameter())));
             zz = zz.Reversed();
         }
 
-        Frame3D a = new Frame3D(ac.Location, zz, dc);
+        Frame3D a = new Frame3D(ac.Origin, zz, dc);
         return new Circle3D(a, _curve.Circle().Radius);
     }
 

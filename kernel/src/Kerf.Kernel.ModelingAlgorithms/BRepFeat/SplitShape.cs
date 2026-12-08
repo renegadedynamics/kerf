@@ -139,7 +139,7 @@ internal sealed class SplitShape : MakeShape
                 mapOfLeft.Add(iterator.Value());
             }
             Explorer explorer = new();
-            for (explorer.Init(_shape, ShapeType.Face); explorer.More(); explorer.Next())
+            for (explorer.Init(_shape, ShapeKind.Face); explorer.More(); explorer.Next())
             {
                 Shape face = explorer.Current();
                 if (!mapOfLeft.Contains(face))

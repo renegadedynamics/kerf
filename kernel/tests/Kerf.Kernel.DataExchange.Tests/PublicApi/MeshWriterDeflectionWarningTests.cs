@@ -38,17 +38,17 @@ public class MeshWriterDeflectionWarningTests
         return fillet.Shape();
     }
 
-    private static readonly MeshOptions Over = new() { LinearDeflection = 0.005, AngularDeflection = 0.5, Relative = true };
+    private static readonly MeshOptions Over = new() { LinearDeflection = 0.005, AngularDeflection = 0.5, IsRelative = true };
 
     public static TheoryData<string> Writers => ["glb", "gltf", "3mf", "obj", "stl"];
 
     private static Result Write(string writer, ModelNode model, double tolerance, Stream stream) => writer switch
     {
-        "glb" => Gltf.Write(model, stream, new GltfWriteOptions { Tolerance = tolerance, Angle = 0.5 }),
-        "gltf" => Gltf.Write(model, stream, new GltfWriteOptions { Tolerance = tolerance, Angle = 0.5, Binary = false }),
-        "3mf" => ThreeMf.Write(model, stream, new ThreeMfWriteOptions { Tolerance = tolerance, Angle = 0.5 }),
-        "stl" => Stl.Write(model, stream, new StlWriteOptions { Tolerance = tolerance, Angle = 0.5 }),
-        _ => Obj.Write(model, stream, options: new ObjWriteOptions { Tolerance = tolerance, Angle = 0.5 }),
+        "glb" => Gltf.Write(model, stream, new GltfWriteOptions { LinearDeflection = tolerance, AngularDeflection = 0.5 }),
+        "gltf" => Gltf.Write(model, stream, new GltfWriteOptions { LinearDeflection = tolerance, AngularDeflection = 0.5, Binary = false }),
+        "3mf" => ThreeMf.Write(model, stream, new ThreeMfWriteOptions { LinearDeflection = tolerance, AngularDeflection = 0.5 }),
+        "stl" => Stl.Write(model, stream, new StlWriteOptions { LinearDeflection = tolerance, AngularDeflection = 0.5 }),
+        _ => Obj.Write(model, stream, options: new ObjWriteOptions { LinearDeflection = tolerance, AngularDeflection = 0.5 }),
     };
 
     [Theory]
@@ -70,6 +70,6 @@ public class MeshWriterDeflectionWarningTests
     {
         Result<Drawing.Scene> scene = ModelNode.Part(FilletedCylinder(), "knob").ToScene(Over);
         Assert.True(scene.IsSuccess);
-        Assert.Equal(Mesher.DeflectionExceeded, Assert.Single(scene.Diagnostics).Code);
+        Assert.Equal(MeshDiagnostics.DeflectionExceeded, Assert.Single(scene.Diagnostics).Code);
     }
 }

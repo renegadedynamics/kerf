@@ -21,11 +21,11 @@ public class PairDistanceTests
     // A ball of radius r a gap off the vase's side at the face's parameters (u, v), along its outward normal
     private static Solid Ball(Solid vase, double u, double v, double r, double gap)
     {
-        Face side = vase.Faces().Single(f => f.GeomType == GeomType.Revolution);
+        Face side = vase.Faces().Single(f => f.GeomType == GeometryKind.Revolution);
         var surface = side.AsSurface();
         Point3D at = surface.Evaluate(u, v);
         SurfaceDerivatives d = surface.Derivatives(u, v, 1);
-        Vector3D n = d.DU.Crossed(d.DV);
+        Vector3D n = d.DerivativeU.Cross(d.DerivativeV);
         n /= n.Magnitude;
         if (vase.IsInside(at.Translated(n * 0.002)))
             n = -n;
@@ -160,14 +160,14 @@ public class PairDistanceTests
         Edge baseEdge = body.Edges().First(e =>
         {
             BoundingBox b = e.Bounds();
-            return Math.Abs(b.Max.Z) < 1e-6 && Math.Abs(b.Min.Z) < 1e-6 && b.Max.X < 5.5 && b.Max.X > 4.5;
+            return Math.Abs(b.Maximum.Z) < 1e-6 && Math.Abs(b.Minimum.Z) < 1e-6 && b.Maximum.X < 5.5 && b.Maximum.X > 4.5;
         });
         Shape part = Operations.Fillet(body, baseEdge, 2).Value;
         double th = 1.5 * Math.PI - 0.03, rho = 7 + Math.Cos(th);
         var centre = new Point3D(rho * Math.Cos(phi), rho * Math.Sin(phi), 2 + Math.Sin(th));
         Result<DistanceResult> result = MeasureOperations.Distance(Solid.MakeSphere(1).Moved(new Location(centre)), part);
         Assert.Empty(result.Diagnostics);
-        Assert.True(result.Value.Value <= result.Value.Allowance, $"{result.Value.Value} isn't 0");
+        Assert.True(result.Value.Value <= result.Value.Uncertainty, $"{result.Value.Value} isn't 0");
     }
 
     [Theory]
