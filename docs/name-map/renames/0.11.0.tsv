@@ -1278,6 +1278,7 @@ diagnostic	Kerf.Sketching.SketchCodes.Redundant	Kerf.Sketching.SketchingDiagnost
 diagnostic	Kerf.Sketching.SketchCodes.SideChosen	Kerf.Sketching.SketchingDiagnostics.SideChosen	[N7]
 diagnostic	Kerf.Sketching.SketchCodes.SuspectedConflict	Kerf.Sketching.SketchingDiagnostics.SuspectedConflict	[N7]
 diagnostic	Kerf.Sketching.SketchCodes.Unsatisfied	Kerf.Sketching.SketchingDiagnostics.Unsatisfied	[N7]
+diagnostic	Kerf.Exchange.Step.NothingDone	Kerf.Exchange.ExchangeDiagnostics.NothingDone	[N7]
 diagnostic	Kerf.Exchange.Step.UnitMissing	Kerf.Exchange.ExchangeDiagnostics.UnitMissing	[N7]
 diagnostic	Kerf.Exchange.Step.UnitUnnamed	Kerf.Exchange.ExchangeDiagnostics.UnitUnnamed	[N7]
 diagnostic	Kerf.Exchange.Step.UnitsMixed	Kerf.Exchange.ExchangeDiagnostics.UnitsMixed	[N7]
@@ -1364,7 +1365,7 @@ inline-code	construction.curve-projection-failed	Kerf.Construction.ConstructionD
 inline-code	construction.degenerate-polygon	Kerf.Construction.ConstructionDiagnostics.DegeneratePolygon	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Construction/ShapeFactory.cs
 inline-code	construction.different-points-on-closed-curve	Kerf.Construction.ConstructionDiagnostics.DifferentPointsOnClosedCurve	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
 inline-code	construction.disconnected-shell	Kerf.Construction.ConstructionDiagnostics.DisconnectedShell	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
-inline-code	construction.disconnected-wire	Kerf.Construction.ConstructionDiagnostics.WireNotConnected	[N7] R1, owner ruling 7: the existing property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
+inline-code	construction.disconnected-wire	Kerf.Construction.ConstructionDiagnostics.WireNotConnected	[N7] R1, owner ruling 7: the existing property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Construction/ShapeFactory.cs, kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
 inline-code	construction.empty-shell	Kerf.Construction.ConstructionDiagnostics.EmptyShell	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
 inline-code	construction.empty-wire	Kerf.Construction.ConstructionDiagnostics.EmptyWire	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
 inline-code	construction.impossible-contact	Kerf.Construction.ConstructionDiagnostics.ImpossibleContact	[N7] R1, owner ruling 7: a new property; kernel/src/Kerf.Kernel.ModelingAlgorithms/Results/StatusDiagnostics.cs
