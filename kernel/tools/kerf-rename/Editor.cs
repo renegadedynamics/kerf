@@ -81,6 +81,12 @@ internal sealed class Editor(Plan plan)
 
         foreach (Occurrence occurrence in scan.Occurrences)
         {
+            if (occurrence.Kind == OccurrenceKind.Captured)
+            {
+                changes.Add(new TextChange(occurrence.Span, occurrence.Qualified!));
+                continue;
+            }
+
             if (plan.NameOf(occurrence.Key) is not { } newName)
             {
                 continue;

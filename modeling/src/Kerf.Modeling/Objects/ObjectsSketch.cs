@@ -19,7 +19,7 @@ public abstract class BaseSketchObject : Sketch
 
     private static ShapeList<Face> Prepare(Shape obj, double rotation, Alignment? align)
     {
-        var bounds = obj.Bounds();
+        var bounds = obj.BoxWithWarnings();
         RefuseNoArea(obj, bounds);
         if (align is { } a)
             obj = obj.Moved(new Location(bounds.AlignmentOffset(TwoAxes(a))));

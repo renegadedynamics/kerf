@@ -1,4 +1,5 @@
 using System.Reflection;
+using Kerf.Measurement;
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests.Operations;

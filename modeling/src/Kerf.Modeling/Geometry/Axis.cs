@@ -221,7 +221,7 @@ public readonly struct Axis : IEquatable<Axis>, IFormattable, IGeometry
     public bool Equals(Axis other) => Key == other.Key;
 
     /// <inheritdoc/>
-    public override bool Equals(object? shape) => shape is Axis a && Equals(a);
+    public override bool Equals(object? obj) => obj is Axis a && Equals(a);
 
     /// <inheritdoc/>
     public override int GetHashCode() => Key.GetHashCode();

@@ -17,6 +17,7 @@
 // overload throws.)
 // - test_rotation.py and test_matrix.py: no cases use topology.
 using Ops = Kerf.Modeling.Operations;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests.Geometry;
 

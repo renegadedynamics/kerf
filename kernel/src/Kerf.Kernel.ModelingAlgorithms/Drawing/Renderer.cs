@@ -81,7 +81,7 @@ public static class Renderer
             throw new KernelArgumentException("The shape is null.", nameof(shape));
         }
 
-        ShapeBox box = shape.CheckedBounds();
+        ShapeBox box = shape.CheckedBounds(optimal: false);
         if (box.IsKnown)
         {
             // Today's figure, to the bit

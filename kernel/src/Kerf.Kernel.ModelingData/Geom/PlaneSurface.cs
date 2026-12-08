@@ -19,9 +19,9 @@ namespace Kerf.Geometry;
 public sealed class PlaneSurface : ElementarySurface
 {
     /// <summary>A plane located by A3: its origin, XDirection and YDirection, and normal.</summary>
-    public PlaneSurface(in CoordinateSystem position)
+    public PlaneSurface(in CoordinateSystem coordinateSystem)
     {
-        _pos = position;
+        _pos = coordinateSystem;
     }
 
     /// <summary>A plane from a gp plane.</summary>

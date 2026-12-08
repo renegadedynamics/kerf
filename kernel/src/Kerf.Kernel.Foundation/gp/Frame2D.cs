@@ -241,14 +241,14 @@ public readonly partial struct Frame2D : IEquatable<Frame2D>
         return new Frame2D(vydir, vxdir, newPoint);
     }
 
-    /// <summary>The location scaled about <paramref name="point"/> by <paramref name="factor"/>. A negative factor reverses both directions.</summary>
-    public readonly Frame2D Scaled(in Point2D point, double factor)
+    /// <summary>The location scaled about <paramref name="center"/> by <paramref name="factor"/>. A negative factor reverses both directions.</summary>
+    public readonly Frame2D Scaled(double factor, in Point2D center)
     {
         Point2D newPoint = _point;
         Direction2D vydir = _vydir;
         Direction2D vxdir = _vxdir;
         Point2D temp = newPoint;
-        temp = temp.Scaled(point, factor);
+        temp = temp.Scaled(factor, center);
         newPoint = temp;
         if (factor < 0.0)
         {

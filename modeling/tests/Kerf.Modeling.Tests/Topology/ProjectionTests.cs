@@ -1,5 +1,7 @@
 // Ported from build123d tests/test_direct_api/test_projection.py. Compound.make_text is Operations.MakeText's shape
 // (unit 13E); build123d's default font, Arial, is Liberation Sans where it isn't installed.
+using Kerf.Measurement;
+
 namespace Kerf.Modeling.Tests.Topology;
 
 using Kerf.Modeling;

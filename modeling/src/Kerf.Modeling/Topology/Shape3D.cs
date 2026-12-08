@@ -24,7 +24,7 @@ public static partial class Shape3DExtensions
                 case CenterOf.Mass:
                     return (ShapeExtensions.MassPropertiesOf(self.AsShape())!.CenterOfMass);
                 default:
-                    return self.Bounds().Center;
+                    return self.BoxWithWarnings().Center;
             }
         }
 
@@ -194,7 +194,7 @@ public static partial class Shape3DExtensions
             if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to fillet") is { } foreign)
                 return Result<double>.Failure(foreign.Diagnostics);
             return Shape3DExtensions.Largest(self.AsShape().FilletRadiusBound(edgeItems), r => self.AsShape().Fillet(edgeItems, r).IsSuccess,
-                                             2 * self.Bounds().Diagonal, tolerance, maxIterations, ModelingDiagnostics.FilletFailed, "fillet radius");
+                                             2 * self.BoxWithWarnings().Diagonal, tolerance, maxIterations, ModelingDiagnostics.FilletFailed, "fillet radius");
         }
 
         /// <summary>
@@ -221,7 +221,7 @@ public static partial class Shape3DExtensions
             if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to chamfer") is { } foreign)
                 return Result<double>.Failure(foreign.Diagnostics);
             return Shape3DExtensions.Largest(self.AsShape().ChamferDistanceBound(edgeItems), d => self.AsShape().Chamfer(edgeItems, d).IsSuccess,
-                                             2 * self.Bounds().Diagonal, tolerance, maxIterations, ModelingDiagnostics.ChamferFailed, "chamfer length");
+                                             2 * self.BoxWithWarnings().Diagonal, tolerance, maxIterations, ModelingDiagnostics.ChamferFailed, "chamfer length");
         }
 
         /// <summary>
@@ -367,7 +367,7 @@ public static partial class Shape3DExtensions
             // Trim infinite edges before OCCT operations
             if (TopoUtil.Typed(shape) is Edge { IsInfinite: true } infinite)
             {
-                var box = self.Bounds(optimal: false);
+                var box = self.BoxWithWarnings(optimal: false);
                 shape = infinite.TrimInfinite(box.Diagonal + (infinite.Center() - box.Center).Magnitude);
             }
             switch (TopoUtil.Typed(shape))

@@ -14,14 +14,14 @@ New: `OffsetOperations`, `OffsetOptions`, `JoinKind` (Arc, Tangent, Intersection
 public static class OffsetOperations   // extension members on Shape, Face, Wire
 {
     // BRepOffset_MakeOffset / BRepOffsetAPI_MakeOffsetShape: every face moved by distance
-    public static Result<Built<Shape>> Offset(Shape shape, double distance, OffsetOptions? options = null,
+    public static Result<ShapeWithHistory<Shape>> Offset(Shape shape, double distance, OffsetOptions? options = null,
                                               IProgress<double>? progress = null, CancellationToken cancellationToken = default);
     // BRepOffsetAPI_MakeThickSolid: a hollow solid, the given faces removed as openings
-    public static Result<Built<Solid>> Hollow(Solid solid, IEnumerable<Face> openings, double thickness, OffsetOptions? options = null, …);
+    public static Result<ShapeWithHistory<Solid>> Hollow(Solid solid, IEnumerable<Face> openings, double thickness, OffsetOptions? options = null, …);
     // BRepOffset_MakeOffset with thickening: a face or shell made a solid
-    public static Result<Built<Solid>> Thicken(Shape faceOrShell, double thickness, OffsetOptions? options = null, …);
+    public static Result<ShapeWithHistory<Solid>> Thicken(Shape faceOrShell, double thickness, OffsetOptions? options = null, …);
     // BRepOffsetAPI_MakeOffset: planar wires and faces offset in their plane
-    public static Result<Built<Shape>> Offset2D(Shape wireOrFace, double distance, Offset2DOptions? options = null);
+    public static Result<ShapeWithHistory<Shape>> Offset2D(Shape wireOrFace, double distance, Offset2DOptions? options = null);
 }
 
 public sealed record OffsetOptions
@@ -38,13 +38,13 @@ public sealed record Offset2DOptions { public JoinKind Join { get; init; } = Joi
 public static class FeatureOperations
 {
     // BRepOffsetAPI_DraftAngle
-    public static Result<Built<Shape>> Draft(Shape shape, IEnumerable<Face> faces, Direction3D pull, double angle,
+    public static Result<ShapeWithHistory<Shape>> Draft(Shape shape, IEnumerable<Face> faces, Direction3D pull, double angle,
                                              in Plane3D neutralPlane, DraftOptions? options = null);
     // BRepFeat_MakeDPrism: a profile on a face extruded with a taper up to a face, or through all
-    public static Result<Built<Shape>> ExtrudeUntil(Shape shape, Face profile, Face sketchFace, double taper,
+    public static Result<ShapeWithHistory<Shape>> ExtrudeUntil(Shape shape, Face profile, Face sketchFace, double taper,
                                                     ExtrudeUntilOptions options);   // Until: Next, Last, Face; Fuse or Cut
     // BRepFeat_SplitShape: faces split by wires or edges lying on them
-    public static Result<Built<Shape>> SplitFaces(Shape shape, IEnumerable<(Face Face, Shape Splitter)> splits);
+    public static Result<ShapeWithHistory<Shape>> SplitFaces(Shape shape, IEnumerable<(Face Face, Shape Splitter)> splits);
 }
 ```
 

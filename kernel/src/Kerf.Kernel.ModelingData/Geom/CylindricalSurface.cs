@@ -21,14 +21,14 @@ public sealed class CylindricalSurface : ElementarySurface
 
     /// <summary>A cylinder of radius Radius whose local coordinate system is A3.</summary>
     /// <exception cref="ConstructionErrorException">Radius &lt; 0.</exception>
-    public CylindricalSurface(in CoordinateSystem position, double radius)
+    public CylindricalSurface(in CoordinateSystem coordinateSystem, double radius)
     {
         _radius = radius;
         if (!(radius >= 0.0))
         {
             throw Refusal.Argument(new ConstructionErrorException());
         }
-        _pos = position;
+        _pos = coordinateSystem;
     }
 
     /// <summary>A cylinder from a gp cylinder.</summary>

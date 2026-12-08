@@ -3,6 +3,7 @@
 using Kerf.Construction;
 using Kerf.Geometry;
 using static Kerf.Modeling.Operations;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests;
 

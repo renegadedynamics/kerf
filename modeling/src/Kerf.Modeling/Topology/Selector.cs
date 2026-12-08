@@ -108,7 +108,7 @@ public sealed class Selector : IEquatable<Selector>
     public bool Equals(Selector? other) => other is not null && ShapeKind == other.ShapeKind && Steps.SequenceEqual(other.Steps);
 
     /// <inheritdoc/>
-    public override bool Equals(object? shape) => shape is Selector s && Equals(s);
+    public override bool Equals(object? obj) => obj is Selector s && Equals(s);
 
     /// <inheritdoc/>
     public override int GetHashCode() => Steps.Aggregate(ShapeKind.GetHashCode(), HashCode.Combine);

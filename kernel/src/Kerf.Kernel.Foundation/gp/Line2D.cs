@@ -158,11 +158,11 @@ public readonly partial struct Line2D : IEquatable<Line2D>
         return new Line2D(pos);
     }
 
-    /// <summary>The location scaled about <paramref name="point"/> by <paramref name="factor"/>. The direction stays, unless a negative factor reverses it.</summary>
-    public readonly Line2D Scaled(in Point2D point, double factor)
+    /// <summary>The location scaled about <paramref name="center"/> by <paramref name="factor"/>. The direction stays, unless a negative factor reverses it.</summary>
+    public readonly Line2D Scaled(double factor, in Point2D center)
     {
         Axis2D pos = _pos;
-        pos = pos.Scaled(point, factor);
+        pos = pos.Scaled(factor, center);
         return new Line2D(pos);
     }
 

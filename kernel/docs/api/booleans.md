@@ -10,15 +10,15 @@ New: `BooleanOperations`, `BooleanOptions`, `CoincidentFaces` (Off, Shift, Full)
 ```csharp
 public static class BooleanOperations   // each also an extension member: a.Fuse(b), a.Cut(b), a.Intersect(b)
 {
-    public static Result<Built<Shape>> Fuse(Shape a, Shape b, BooleanOptions? options = null,
+    public static Result<ShapeWithHistory<Shape>> Fuse(Shape a, Shape b, BooleanOptions? options = null,
                                             IProgress<double>? progress = null, CancellationToken cancellationToken = default);
-    public static Result<Built<Shape>> Fuse(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, BooleanOptions? options = null, …);
-    public static Result<Built<Shape>> FuseAll(IReadOnlyList<Shape> shapes, BooleanOptions? options = null, …);  // n-ary, one operation
-    public static Result<Built<Shape>> Cut(Shape a, Shape b, …);       public static Result<Built<Shape>> Cut(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, …);
-    public static Result<Built<Shape>> Common(Shape a, Shape b, …);    public static Result<Built<Shape>> Common(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, …);
-    public static Result<Built<Shape>> Section(Shape a, Shape b, BooleanOptions? options = null, …);   // edges and vertices
-    public static Result<Built<Shape>> Split(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, SplitOptions? options = null, …);
-    public static Result<Built<Shape>> Partition(IReadOnlyList<Shape> shapes, BooleanOptions? options = null, …);  // General Fuse
+    public static Result<ShapeWithHistory<Shape>> Fuse(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, BooleanOptions? options = null, …);
+    public static Result<ShapeWithHistory<Shape>> FuseAll(IReadOnlyList<Shape> shapes, BooleanOptions? options = null, …);  // n-ary, one operation
+    public static Result<ShapeWithHistory<Shape>> Cut(Shape a, Shape b, …);       public static Result<ShapeWithHistory<Shape>> Cut(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, …);
+    public static Result<ShapeWithHistory<Shape>> Intersect(Shape a, Shape b, …); public static Result<ShapeWithHistory<Shape>> Intersect(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, …);
+    public static Result<ShapeWithHistory<Shape>> Section(Shape a, Shape b, BooleanOptions? options = null, …);   // edges and vertices
+    public static Result<ShapeWithHistory<Shape>> Split(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, SplitOptions? options = null, …);
+    public static Result<ShapeWithHistory<Shape>> Partition(IReadOnlyList<Shape> shapes, BooleanOptions? options = null, …);  // General Fuse
 }
 
 public sealed record BooleanOptions
@@ -102,7 +102,7 @@ IReadOnlyList<Shape> newFaces = cut.Value.History.Generated(cutterFace);  // the
 | `SetNonDestructive(true)` | Always |
 | `SimplifyResult(…)`, then `ShapeUpgrade_UnifySameDomain` and merged histories | `BooleanOptions.Simplify` |
 | `HasErrors()`, `HasWarnings()`, `GetReport()`, `DumpErrors`, `BOPAlgo_Alert…` | `Result.Diagnostics` |
-| `Modified(s)`, `Generated(s)`, `IsDeleted(s)`, `History()` | `Built.History` |
+| `Modified(s)`, `Generated(s)`, `IsDeleted(s)`, `History()` | `ShapeWithHistory.History` |
 | `BRepAlgoAPI_Section(a, b, false)` then `Approximation`, `ComputePCurveOn1` | `BooleanOptions.ApproximateSection`; pcurves always |
 
 **Disappears:** `BRepAlgoAPI_Algo`/`BuilderAlgo`/`BooleanOperation` as types callers see, `BOPAlgo_Options`,

@@ -114,6 +114,10 @@ internal sealed class Scanner(Plan plan, NameMap map, Scope scope)
             {
                 ScanToken(scan, model, token, ct);
             }
+            else if (plan.NewMemberNames.ContainsKey(text) && token.Parent is SimpleNameSyntax captured)
+            {
+                ScanCapture(scan, model, captured, ct);
+            }
         }
 
         return scan;
@@ -697,6 +701,49 @@ internal sealed class Scanner(Plan plan, NameMap map, Scope scope)
             Ambiguous = ambiguous,
             InInterpolation = name.FirstAncestorOrSelf<InterpolationSyntax>() is not null,
         });
+    }
+
+    // A type or namespace named on its own, not renamed, where a member of an enclosing type (or its bases) is renamed
+    // to its name: after the rename the simple name would find the member (CS0119), so it's written in full
+    private void ScanCapture(DocumentScan scan, SemanticModel model, SimpleNameSyntax name, CancellationToken ct)
+    {
+        if (name.IsPartOfStructuredTrivia() || SyntaxFacts.IsInTypeOnlyContext(name)
+            || name.Parent is QualifiedNameSyntax { Right: var right } && right == name
+            || name.Parent is MemberAccessExpressionSyntax { Name: var accessed } && accessed == name
+            || name.Parent is MemberBindingExpressionSyntax or NameColonSyntax or NameEqualsSyntax or AliasQualifiedNameSyntax
+            || model.GetAliasInfo(name, ct) is not null)
+        {
+            return;
+        }
+
+        ISymbol? symbol = model.GetSymbolInfo(name, ct).Symbol;
+        if (symbol is not (INamedTypeSymbol or INamespaceSymbol) || (Keys.Of(symbol) is { } key && plan.Names.ContainsKey(key)))
+        {
+            return;
+        }
+
+        string text = name.Identifier.ValueText;
+        for (INamedTypeSymbol? type = model.GetEnclosingSymbol(name.SpanStart, ct)?.ContainingType ?? model.GetEnclosingSymbol(name.SpanStart, ct) as INamedTypeSymbol;
+             type is not null; type = type.ContainingType)
+        {
+            for (INamedTypeSymbol? level = type; level is not null; level = level.BaseType)
+            {
+                if (level.GetMembers().Any(m => Keys.Of(m) is { } memberKey && plan.NameOf(memberKey) == text))
+                {
+                    // The name's own type arguments, if any, stay where they are: only the identifier is replaced
+                    string full = "global::" + (symbol is INamedTypeSymbol { ContainingType: { } outer }
+                        ? outer.ToDisplayString()
+                        : symbol.ContainingNamespace?.ToDisplayString()) + "." + text;
+                    if (name.FirstAncestorOrSelf<InterpolationSyntax>() is not null)
+                    {
+                        full = full.Replace("global::", "", StringComparison.Ordinal);
+                    }
+
+                    scan.Occurrences.Add(new(name.Identifier.Span, "capture:" + text, OccurrenceKind.Captured) { Qualified = full });
+                    return;
+                }
+            }
+        }
     }
 
     private static bool IsInNameof(SyntaxNode node)

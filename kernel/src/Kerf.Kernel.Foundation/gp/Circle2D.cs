@@ -192,8 +192,8 @@ public readonly partial struct Circle2D : IEquatable<Circle2D>
         return new Circle2D(pos, _radius);
     }
 
-    /// <summary>Scaled about <paramref name="point"/> by <paramref name="factor"/>: the radius is multiplied by |factor|.</summary>
-    public readonly Circle2D Scaled(in Point2D point, double factor)
+    /// <summary>Scaled about <paramref name="center"/> by <paramref name="factor"/>: the radius is multiplied by |factor|.</summary>
+    public readonly Circle2D Scaled(double factor, in Point2D center)
     {
         Frame2D pos = _pos;
         double radius = _radius;
@@ -203,7 +203,7 @@ public readonly partial struct Circle2D : IEquatable<Circle2D>
             radius = -radius;
         }
 
-        pos = pos.Scaled(point, factor);
+        pos = pos.Scaled(factor, center);
         return new Circle2D(pos, radius);
     }
 

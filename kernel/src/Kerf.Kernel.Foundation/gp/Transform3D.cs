@@ -80,8 +80,8 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
     public static Transform3D ChangeOfCoordinates(in CoordinateSystem from, in CoordinateSystem to)
         => new Transform3D().WithChangeOfCoordinates(from, to);
 
-    /// <summary>What re-expresses absolute coordinates as coordinates in <paramref name="toSystem"/>.</summary>
-    public static Transform3D ChangeOfCoordinates(in CoordinateSystem toSystem) => new Transform3D().WithChangeOfCoordinates(toSystem);
+    /// <summary>What re-expresses absolute coordinates as coordinates in <paramref name="coordinateSystem"/>.</summary>
+    public static Transform3D ChangeOfCoordinates(in CoordinateSystem coordinateSystem) => new Transform3D().WithChangeOfCoordinates(coordinateSystem);
 
     internal static Transform3D ChangeOfCoordinates(in Quaternion3 r, in Vector3D t) => new Transform3D().WithChangeOfCoordinates(r, t);
 
@@ -309,8 +309,8 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
         return new Transform3D(scale, shape, newMatrix, loc);
     }
 
-    /// <summary>What re-expresses absolute coordinates as coordinates in <paramref name="position"/>. It replaces this value rather than composing with it.</summary>
-    public readonly Transform3D WithChangeOfCoordinates(in CoordinateSystem position)
+    /// <summary>What re-expresses absolute coordinates as coordinates in <paramref name="coordinateSystem"/>. It replaces this value rather than composing with it.</summary>
+    public readonly Transform3D WithChangeOfCoordinates(in CoordinateSystem coordinateSystem)
     {
         double scale = _scale;
         TransformForm shape = _shape;
@@ -318,8 +318,8 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
         Xyz loc = _loc;
         shape = Composite;
         scale = 1.0;
-        matrix = matrix.WithRows(position.XDirection.XYZ(), position.YDirection.XYZ(), position.ZDirection.XYZ());
-        loc = position.Origin.XYZ();
+        matrix = matrix.WithRows(coordinateSystem.XDirection.XYZ(), coordinateSystem.YDirection.XYZ(), coordinateSystem.ZDirection.XYZ());
+        loc = coordinateSystem.Origin.XYZ();
         loc.Multiply(matrix);
         loc.Reverse();
         return new Transform3D(scale, shape, matrix, loc);

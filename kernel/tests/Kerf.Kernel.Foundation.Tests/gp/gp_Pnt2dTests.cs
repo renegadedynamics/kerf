@@ -90,7 +90,7 @@ public class gp_Pnt2dTests
     {
         Point2D aPnt = new(2.0, 4.0);
         Point2D aCenter = new(0.0, 0.0);
-        Point2D aResult = aPnt.Scaled(aCenter, 2.0);
+        Point2D aResult = aPnt.Scaled(2.0, aCenter);
         Assert.Equal(4.0, aResult.X, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(8.0, aResult.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
     }

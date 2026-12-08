@@ -17,6 +17,7 @@
 //   TestAsShape.test_registry_covers_the_geometry_types: Shape.Cast and AsShape are switches, not registries.
 
 using Kerf.Construction;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests.Topology;
 
@@ -73,7 +74,7 @@ public class ShapeTests
         Check.AlmostEqual(2 * 3 * 4, nonUniformBox.Volume, 5);
         Check.AlmostEqual(11, nonUniformBox.Center().X, 5);
 
-        var originScaledBox = locatedBox.Scaled(2, about: new Point3D(0, 0, 0));
+        var originScaledBox = locatedBox.Scaled(2, center: new Point3D(0, 0, 0));
         Check.AlmostEqual(21, originScaledBox.Center().X, 5);
     }
 

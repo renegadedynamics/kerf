@@ -1209,7 +1209,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     }
 
     /// <inheritdoc/>
-    public override bool Equals(object? shape) => shape is ModelShape s && Equals(s);
+    public override bool Equals(object? obj) => obj is ModelShape s && Equals(s);
 
     /// <summary>A hash consistent with <see cref="Equals(ModelShape?)"/>.</summary>
     public override int GetHashCode() => this.IsEmpty ? GetType().GetHashCode() : ShapeComparer.Same.GetHashCode(_shape);
@@ -1422,7 +1422,7 @@ public class Assembly : ModelShape
             children.Insert(0, this);
             placed.Insert(0, placed.Count > 0 ? Compound.Make(placed) : this);
         }
-        var boxes = placed.Select(p => Solid.FromBoundingBox(p.Bounds())).ToList();
+        var boxes = placed.Select(p => Solid.FromBoundingBox(p.BoxWithWarnings())).ToList();
         for (int i = 0; i < children.Count; i++)
             for (int j = i + 1; j < children.Count; j++)
             {

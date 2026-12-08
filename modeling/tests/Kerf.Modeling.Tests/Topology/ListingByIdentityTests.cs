@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using TShape = Kerf.Engine.Topology.TShape;
 using Ops = Kerf.Modeling.Operations;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests.Topology;
 

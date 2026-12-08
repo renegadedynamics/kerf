@@ -14,11 +14,26 @@ top="$(git rev-parse --show-toplevel)"
 cd "$top"
 r1=${R1_REF:-rename/public-r1}
 branch="$(git rev-parse --abbrev-ref HEAD)"
-out="${1:-$(dirname "$top")/../kerf-tools/work/r1-lane-${branch//\//-}}"
+[ "$branch" = HEAD ] && branch="$(git rev-parse --short HEAD)"
+# By default beside the main checkout (source/kerf -> source/kerf-tools/work), wherever this worktree is
+common="$(cd "$(git rev-parse --git-common-dir)/../.." && pwd)"
+out="${1:-$common/kerf-tools/work/r1-lane-${branch//\//-}}"
 mkdir -p "$out"
+echo "Report folder: $out"
 
 # R1's map and holders
 git show "$r1:docs/name-map/renames/0.11.0.tsv" > "$out/0.11.0.tsv"
+
+# R1 renamed the internal exchange status bridge (Kerf.Engine.Foundation.ExchangeDiagnostics) to
+# ExchangeStatusDiagnostics by hand (ae37be5c8) before its tool run, so that the public holder Kerf.Exchange.ExchangeDiagnostics
+# could take its name: done here the same way, or the codes moved into the holder bind to the bridge
+bridge=kernel/src/Kerf.Kernel.DataExchange/Results/ExchangeDiagnostics.cs
+if [ -f "$bridge" ] && grep -q "internal static class ExchangeDiagnostics" "$bridge"; then
+  git mv "$bridge" kernel/src/Kerf.Kernel.DataExchange/Results/ExchangeStatusDiagnostics.cs
+  t=kernel/tests/Kerf.Kernel.DataExchange.Tests/Results/ExchangeDiagnosticsTests.cs
+  [ -f "$t" ] && git mv "$t" kernel/tests/Kerf.Kernel.DataExchange.Tests/Results/ExchangeStatusDiagnosticsTests.cs
+  git grep -lw ExchangeDiagnostics -- '*.cs' kernel/docs/api/diagnostics.md | xargs -r sed -i 's/\bExchangeDiagnostics\b/ExchangeStatusDiagnostics/g'
+fi
 for h in kernel/src/Kerf.Kernel.ModelingAlgorithms/Booleans/BooleanDiagnostics.cs \
          kernel/src/Kerf.Kernel.ModelingAlgorithms/Construction/ConstructionDiagnostics.cs \
          kernel/src/Kerf.Kernel.ModelingAlgorithms/Drawing/DrawingDiagnostics.cs \

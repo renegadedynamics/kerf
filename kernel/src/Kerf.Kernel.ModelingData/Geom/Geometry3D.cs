@@ -166,10 +166,10 @@ public abstract class Geometry3D : ITransient
     }
 
     /// <summary>A copy scaled by S about P.</summary>
-    public Geometry3D Scaled(in Point3D point, double factor)
+    public Geometry3D Scaled(double factor, in Point3D center)
     {
         Geometry3D g = Copy();
-        g.Scale(point, factor);
+        g.Scale(center, factor);
         return g;
     }
 

@@ -370,12 +370,12 @@ public class ConstructionTests
         Solid box = Solid.Box(1, 1, 1).Value;
         ShapeWithHistory<Shape> moved = box.Transformed(Transform3D.Translation(new Vector3D(0, 0, 5))).Value;
         Assert.Equal(6, MaxZ(moved.Shape), 12);
-        ShapeWithHistory<Shape> scaled = box.Scaled(Point3D.Origin, 3).Value;
+        ShapeWithHistory<Shape> scaled = box.Scaled(3, Point3D.Origin).Value;
         Assert.Equal(3, MaxZ(scaled.Shape), 12);
         Assert.Single(scaled.History.Modified(box.AllFaces()[0]));
         ShapeWithHistory<Shape> mirrored = box.Mirrored(new Frame3D(Point3D.Origin, Direction3D.UnitZ)).Value;
         Assert.Equal(0, MaxZ(mirrored.Shape), 12);
-        KernelAssert.Throws<ArgumentOutOfRangeException>(() => box.Scaled(Point3D.Origin, 0));
+        KernelAssert.Throws<ArgumentOutOfRangeException>(() => box.Scaled(0, Point3D.Origin));
     }
 
     [Fact]

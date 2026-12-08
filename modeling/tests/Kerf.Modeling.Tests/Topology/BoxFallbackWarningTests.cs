@@ -29,7 +29,7 @@ public class BoxFallbackWarningTests
         foreach (bool optimal in new[] { false, true })
         {
             using var warnings = Warnings.Capture();
-            BoundingBox box = face.Bounds(optimal);
+            BoundingBox box = face.BoxWithWarnings(optimal);
             Assert.True(box.IsInfinite, $"optimal {optimal}: the box is finite, {box.Minimum} to {box.Maximum}");
             var raised = Assert.Single(warnings.Diagnostics);
             Assert.Equal(Code, raised.Code.Value);

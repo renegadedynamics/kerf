@@ -19,7 +19,7 @@ public static class MeshOptionsExtensions
     extension(MeshOptions)
     {
         /// <summary>
-        /// Tolerances in proportion to a shape: a linear deflection of <paramref name="linearDeflection"/> percent of the
+        /// Tolerances in proportion to a shape: a linear deflection of <paramref name="percentOfDiagonal"/> percent of the
         /// bounding box's diagonal, so a shape of any size gets the same apparent quality. Where the shape's size isn't known
         /// (<see cref="ShapeExtensions.CheckedBounds"/>: its box was measured from a mesh, is only an enclosure, or no finite
         /// box is known to hold it), the same percentage of the measured box or the enclosure, or of its edges' extent, with the
@@ -28,25 +28,25 @@ public static class MeshOptionsExtensions
         /// size, it throws (<c>mesh.deflection-unknown</c>): give tolerances (the kernel's decision 2680).
         /// </summary>
         /// <param name="shape">The shape to be triangulated.</param>
-        /// <param name="linearDeflection">The deflection, as a percentage of the diagonal.</param>
-        /// <param name="angular">The angular deflection, in radians.</param>
+        /// <param name="percentOfDiagonal">The linear deflection, as a percentage of the diagonal.</param>
+        /// <param name="angularDeflection">The angular deflection, in radians.</param>
         /// <exception cref="InvalidOperationException">The shape's size isn't known and its edges give none
         /// (<c>mesh.deflection-unknown</c>).</exception>
-        public static MeshOptions For(Shape shape, double linearDeflection = 0.1, double angular = 0.2)
+        public static MeshOptions For(Shape shape, double percentOfDiagonal = 0.1, double angularDeflection = 0.2)
         {
-            var box = shape.CheckedBounds();
+            var box = shape.CheckedBox();
             // Known: today's figure, to the bit. A measured box (the kernel's decision 2798) is taken by the kernel's estimate,
             // which says so
             if (box.IsKnown && box.TryGetBox(out var known))
             {
                 var diagonal = known.Diagonal;
                 // A point or an empty shape has no size: any small value does
-                return new MeshOptions { LinearDeflection = diagonal > Constants.Tolerance ? diagonal * linearDeflection / 100 : 1e-3, AngularDeflection = angular };
+                return new MeshOptions { LinearDeflection = diagonal > Constants.Tolerance ? diagonal * percentOfDiagonal / 100 : 1e-3, AngularDeflection = angularDeflection };
             }
 
             // Never a figure of the whole space, nor one of a box larger than the shape unsaid
-            var estimated = Failures.GetWarnedWithCodes(global::Kerf.Meshing.Mesher.EstimatedDeflection(shape, box, linearDeflection / 100), () => "mesh tolerances");
-            return new MeshOptions { LinearDeflection = estimated, AngularDeflection = angular };
+            var estimated = Failures.GetWarnedWithCodes(global::Kerf.Meshing.Mesher.EstimatedDeflection(shape, box, percentOfDiagonal / 100), () => "mesh tolerances");
+            return new MeshOptions { LinearDeflection = estimated, AngularDeflection = angularDeflection };
         }
     }
 

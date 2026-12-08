@@ -8,6 +8,8 @@
 // - relocated_assembly_keeps_its_tree: ported without the .parent and identity (assertIsNot) checks, and without the
 //   copy.copy case.
 // A child's global location is read as the assembly's location times the child's, as there is no parent link.
+using Kerf.Measurement;
+
 namespace Kerf.Modeling.Tests.Topology;
 
 using Kerf.Modeling;

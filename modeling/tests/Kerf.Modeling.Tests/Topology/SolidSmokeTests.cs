@@ -1,3 +1,5 @@
+using Kerf.Measurement;
+
 namespace Kerf.Modeling.Tests.Topology;
 
 using Kerf.Modeling;

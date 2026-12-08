@@ -149,11 +149,11 @@ public readonly partial struct Line3D : IEquatable<Line3D>
         return new Line3D(pos);
     }
 
-    /// <summary>The location scaled about <paramref name="point"/> by <paramref name="factor"/>. The direction stays, unless a negative factor reverses it.</summary>
-    public readonly Line3D Scaled(in Point3D point, double factor)
+    /// <summary>The location scaled about <paramref name="center"/> by <paramref name="factor"/>. The direction stays, unless a negative factor reverses it.</summary>
+    public readonly Line3D Scaled(double factor, in Point3D center)
     {
         Axis3D pos = _pos;
-        pos = pos.Scaled(point, factor);
+        pos = pos.Scaled(factor, center);
         return new Line3D(pos);
     }
 

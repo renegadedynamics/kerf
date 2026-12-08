@@ -27,6 +27,7 @@ using Kerf.Construction;
 // test_is_convex_concave's BuildPart is the offset and fillet operations in algebra form.
 using Kerf.Geometry;
 using Ops = Kerf.Modeling.Operations;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests.Topology;
 

@@ -2,6 +2,7 @@
 // rebuilt by the port, comparing volume, area, centre, bounding box and topology counts.
 using System.Text.Json;
 using Xunit.Sdk;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests.Topology;
 

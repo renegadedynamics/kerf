@@ -121,7 +121,7 @@ public class gp_PntTest
     {
         Point3D aPnt = new(2.0, 4.0, 6.0);
         Point3D aCenter = new(0.0, 0.0, 0.0);
-        Point3D aResult = aPnt.Scaled(aCenter, 2.0);
+        Point3D aResult = aPnt.Scaled(2.0, aCenter);
         Assert.Equal(4.0, aResult.X, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(8.0, aResult.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(12.0, aResult.Z, global::Kerf.Engine.Foundation.Precision.Confusion());

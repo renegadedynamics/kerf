@@ -695,7 +695,7 @@ public class OperationsGenericTests
     {
         var box = new Box(1, 1, 1).Located(new Location(new Point3D(10, 0, 0)));
         Check.AlmostEqual(10, Scale(box, 2).Center().X, 5);
-        Check.AlmostEqual(20, Scale(box, 2, about: new Point3D(0, 0, 0)).Center().X, 5);
+        Check.AlmostEqual(20, Scale(box, 2, center: new Point3D(0, 0, 0)).Center().X, 5);
     }
 
     [Fact]

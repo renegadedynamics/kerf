@@ -111,7 +111,7 @@ public class PointVectorDirectionTests
         Assert.True(rotated.IsEqual(new Point3D(0, 1, 0), 1e-12));
         Assert.Equal(new Point3D(1, 0, 0), p);
         Assert.Equal(new Point3D(-1, 0, 0), p.Mirrored(Point3D.Origin));
-        Assert.Equal(new Point3D(2, 0, 0), p.Scaled(Point3D.Origin, 2));
+        Assert.Equal(new Point3D(2, 0, 0), p.Scaled(2, Point3D.Origin));
         Assert.Equal(new Point3D(1, 2, 0), p.Translated(new Vector3D(0, 2, 0)));
     }
 }

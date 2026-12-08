@@ -55,12 +55,12 @@ public static partial class Operations
             if (obj.IsEmpty)
             {
                 // As before: an empty object among others is the empty box, which builds nothing
-                boxes[i] = obj.Bounds();
+                boxes[i] = obj.BoxWithWarnings();
                 continue;
             }
             if (obj.TryAs<Vertex>(out _))
                 continue;
-            var box = obj.CheckedBounds();
+            var box = obj.CheckedBox();
             switch (box.Kind)
             {
                 case ShapeBoxKind.Known:
@@ -139,10 +139,10 @@ public static partial class Operations
     public static Result<ModelShape> Project<T>(IEnumerable<T> shapes, Plane workplane) where T : IShape => Project(Shapes(shapes), workplane);
 
     /// <inheritdoc cref="Scale(IEnumerable{Shape}, double, Point3D?)"/>
-    public static ModelShape Scale<T>(IEnumerable<T> shapes, double by = 1, Point3D? about = null) where T : IShape => Scale(Shapes(shapes), by, about);
+    public static ModelShape Scale<T>(IEnumerable<T> shapes, double by = 1, Point3D? center = null) where T : IShape => Scale(Shapes(shapes), by, center);
 
     /// <inheritdoc cref="Scale(IEnumerable{Shape}, Vector3D, Point3D?)"/>
-    public static ModelShape Scale<T>(IEnumerable<T> shapes, Vector3D by, Point3D? about = null) where T : IShape => Scale(Shapes(shapes), by, about);
+    public static ModelShape Scale<T>(IEnumerable<T> shapes, Vector3D by, Point3D? center = null) where T : IShape => Scale(Shapes(shapes), by, center);
 
     /// <inheritdoc cref="Split(IEnumerable{Shape}, Plane?, Keep)"/>
     public static Result<ModelShape> Split<T>(IEnumerable<T> shapes, Plane? bisectBy = null, Keep keep = Keep.Top) where T : IShape => Split(Shapes(shapes), bisectBy, keep);
@@ -847,7 +847,7 @@ public static partial class Operations
 
         // The size of the object determines the size of the target projection screen, as the screen is normal to the
         // direction of parallel projection
-        var objectSize = Compound.Make(objectList).Bounds(optimal: false).Diagonal;
+        var objectSize = Compound.Make(objectList).BoxWithWarnings(optimal: false).Diagonal;
         var target = Face.MakeRect(3 * objectSize, 3 * objectSize, workplane);
         if (target.IsEmpty)
             throw new ArgumentException("A target object could not be determined");
@@ -914,27 +914,27 @@ public static partial class Operations
     // ---- scale ----
 
     /// <summary>
-    /// The objects scaled by a factor, about <paramref name="about"/> or, by default, each object's location. A compound
+    /// The objects scaled by a factor, about <paramref name="center"/> or, by default, each object's location. A compound
     /// of one object is unwrapped one level (build123d's <c>unwrap(fully=False)</c>).
     /// </summary>
     /// <returns>A Part, Sketch or Curve when the objects are all 3D, 2D or 1D; otherwise a Compound.</returns>
     /// <exception cref="ArgumentException">No objects are given.</exception>
-    public static ModelShape Scale(IEnumerable<Shape> shapes, double by = 1, Point3D? about = null) =>
-        ScaleCore(shapes, o => o.Scaled(by, about));
+    public static ModelShape Scale(IEnumerable<Shape> shapes, double by = 1, Point3D? center = null) =>
+        ScaleCore(shapes, o => o.Scaled(by, center));
 
     /// <summary>
-    /// The objects scaled by a factor along each axis, about <paramref name="about"/> or, by default, each object's
+    /// The objects scaled by a factor along each axis, about <paramref name="center"/> or, by default, each object's
     /// location. Scaling unevenly may change the type of the geometry (a line or circle to a B-spline).
     /// </summary>
     /// <inheritdoc cref="Scale(IEnumerable{Shape}, double, Point3D?)"/>
-    public static ModelShape Scale(IEnumerable<Shape> shapes, Vector3D by, Point3D? about = null) =>
-        ScaleCore(shapes, o => o.Scaled(by, about));
+    public static ModelShape Scale(IEnumerable<Shape> shapes, Vector3D by, Point3D? center = null) =>
+        ScaleCore(shapes, o => o.Scaled(by, center));
 
     /// <inheritdoc cref="Scale(IEnumerable{Shape}, double, Point3D?)"/>
-    public static ModelShape Scale(Shape shape, double by = 1, Point3D? about = null) => Scale([shape], by, about);
+    public static ModelShape Scale(Shape shape, double by = 1, Point3D? center = null) => Scale([shape], by, center);
 
     /// <inheritdoc cref="Scale(IEnumerable{Shape}, Vector3D, Point3D?)"/>
-    public static ModelShape Scale(Shape shape, Vector3D by, Point3D? about = null) => Scale([shape], by, about);
+    public static ModelShape Scale(Shape shape, Vector3D by, Point3D? center = null) => Scale([shape], by, center);
 
     private static ModelShape ScaleCore(IEnumerable<Shape> objects, Func<Shape, Shape> scale)
     {
@@ -1013,7 +1013,7 @@ public static partial class Operations
                     // The solid named by where it is, as a maker finds it ("the solid at (30, 0, 0) of the part"): the order of a
                     // part's solids follows how they were built, not anything a maker sees
                     var what = pieces.Count == 1 ? ObjectWord(obj)
-                        : $"the {TopoUtil.KindName(piece).ToLowerInvariant()} at {Point(piece.Bounds().Center)} of {ObjectWord(obj)}";
+                        : $"the {TopoUtil.KindName(piece).ToLowerInvariant()} at {Point(piece.BoxWithWarnings().Center)} of {ObjectWord(obj)}";
                     var (top, bottom) = splitBoth(piece);
                     // Divided, but with every piece on one side: a closed splitter (a sphere's face) or one that curls round has
                     // no top or bottom, so which pieces to keep can't be told

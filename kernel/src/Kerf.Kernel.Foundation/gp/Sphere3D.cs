@@ -29,9 +29,9 @@ public readonly partial struct Sphere3D : IEquatable<Sphere3D>
     }
 
     /// <exception cref="ArgumentException"><paramref name="radius"/> is negative.</exception>
-    public Sphere3D(in CoordinateSystem position, double radius)
+    public Sphere3D(in CoordinateSystem coordinateSystem, double radius)
     {
-        _pos = position;
+        _pos = coordinateSystem;
         _radius = radius;
         Refusal.ArgumentIf(!(radius >= 0.0), FailureKind.ConstructionError, "gp_Sphere() - radius should be >= 0");
     }
@@ -174,12 +174,12 @@ public readonly partial struct Sphere3D : IEquatable<Sphere3D>
         return new Sphere3D(pos, _radius);
     }
 
-    /// <summary>Scaled about <paramref name="point"/> by <paramref name="factor"/>: the radius is multiplied by |factor|.</summary>
-    public readonly Sphere3D Scaled(in Point3D point, double factor)
+    /// <summary>Scaled about <paramref name="center"/> by <paramref name="factor"/>: the radius is multiplied by |factor|.</summary>
+    public readonly Sphere3D Scaled(double factor, in Point3D center)
     {
         CoordinateSystem pos = _pos;
         double radius = _radius;
-        pos = pos.Scaled(point, factor);
+        pos = pos.Scaled(factor, center);
         radius *= factor;
         if (radius < 0)
         {

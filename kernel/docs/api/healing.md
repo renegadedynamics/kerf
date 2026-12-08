@@ -12,15 +12,15 @@ New: `HealingOperations`, `FixOptions`, `SewOptions`, `SimplifyOptions`, `BSplin
 public static class HealingOperations   // extension members on Shape
 {
     public static ValidationReport Validate(Shape shape, ValidationOptions? options = null);      // BRepCheck_Analyzer
-    public static Result<Built<Shape>> Fix(Shape shape, FixOptions? options = null,                 // ShapeFix_Shape
+    public static Result<ShapeWithHistory<Shape>> Fix(Shape shape, FixOptions? options = null,                 // ShapeFix_Shape
                                            IProgress<double>? progress = null, CancellationToken cancellationToken = default);
-    public static Result<Built<Shape>> Sew(IEnumerable<Shape> shapes, SewOptions? options = null, …);    // BRepBuilderAPI_Sewing
-    public static Result<Built<Shape>> Unify(Shape shape, SimplifyOptions? options = null);           // ShapeUpgrade_UnifySameDomain
-    public static Result<Built<Solid>> MakeSolid(Shell shell);                                     // ShapeFix_Solid.SolidFromShell
-    public static Result<Built<Shape>> FixWireframe(Shape shape, double tolerance);               // ShapeFix_Wireframe: gaps, small edges
+    public static Result<ShapeWithHistory<Shape>> Sew(IEnumerable<Shape> shapes, SewOptions? options = null, …);    // BRepBuilderAPI_Sewing
+    public static Result<ShapeWithHistory<Shape>> Simplify(Shape shape, SimplifyOptions? options = null);           // ShapeUpgrade_UnifySameDomain
+    public static Result<ShapeWithHistory<Solid>> MakeSolid(Shell shell);                                     // ShapeFix_Solid.SolidFromShell
+    public static Result<ShapeWithHistory<Shape>> FixWireframe(Shape shape, double tolerance);               // ShapeFix_Wireframe: gaps, small edges
     public static Result<ImmutableArray<Wire>> ConnectEdges(IEnumerable<Edge> edges, double tolerance, bool shared = false);  // ShapeAnalysis_FreeBounds
     public static ImmutableArray<Wire> FreeBoundaries(Shape shellOrFaces, double tolerance);        // open edges of a shell
-    public static Result<Built<Shape>> ConvertToBSpline(Shape shape, BSplineConversionOptions? options = null);  // ShapeCustom
+    public static Result<ShapeWithHistory<Shape>> ConvertToBSpline(Shape shape, BSplineConversionOptions? options = null);  // ShapeCustom
 }
 
 public sealed record ValidationReport
@@ -87,7 +87,7 @@ var wires = HealingOperations.ConnectEdges(looseEdges, tolerance: 1e-3);
 | `new ShapeFix_Shape(copy)`, `SetPrecision`, `SetMaxTolerance`, `FixSolidMode()`… `Perform()`, `Shape()` | `Fix` with `FixOptions` |
 | `ShapeFix_Face`, `ShapeFix_Solid`, `ShapeFix_Wireframe` | `FixOptions`, `MakeSolid`, `FixWireframe` |
 | `BRepBuilderAPI_Sewing` (`Add`, `Perform`, `SewedShape`) | `Sew` |
-| `ShapeUpgrade_UnifySameDomain(shape, edges, faces, concat)`, `Build()`, `History()` | `Simplify`; history in `Built` |
+| `ShapeUpgrade_UnifySameDomain(shape, edges, faces, concat)`, `Build()`, `History()` | `Simplify`; history in `ShapeWithHistory` |
 | `ShapeAnalysis_FreeBounds.ConnectEdgesToWires`, `GetOpenWires` | `ConnectEdges`, `OpenBoundaries` |
 | `ShapeAnalysis_Shell`, `ShapeAnalysis_Edge` | `Validate`'s report |
 | `ShapeAnalysis_Surface.ValueOfUV` | `FaceSurface.Parameters` (topology.md) |

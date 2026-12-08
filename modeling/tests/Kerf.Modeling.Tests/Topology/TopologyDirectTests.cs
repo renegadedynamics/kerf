@@ -2,6 +2,7 @@
 // sheets, export options and small values. Each is named here and its result checked by a law or a worked value.
 using Kerf.Exchange;
 using Kerf.Geometry;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests.Topology;
 

@@ -443,6 +443,9 @@ internal static class WriteTolerances
     /// <summary>A tolerance that may be left unset (null): checked where it is set.</summary>
     public static double? Checked(double? value, string name) => value is { } set ? Checked(set, name) : null;
 
+    /// <summary>The mark a writer writes: the kernel's, "Kerf", where none is set (null); none where it is empty.</summary>
+    public static string? Mark(string? producer) => producer is null ? "Kerf" : producer.Length == 0 ? null : producer;
+
     /// <summary>The producer's name, as it can be written in any of the formats: printable ASCII, at most 80 characters.</summary>
     public static string? Producer(string? value, string name) =>
         value is null || (value.Length <= 80 && value.All(c => c is >= ' ' and <= '~'))
@@ -476,7 +479,8 @@ public sealed record StlWriteOptions
 
     /// <summary>
     /// The writer's mark (decision 2706): the binary header's text (padded with zeros), or the name after <c>solid</c>
-    /// in ASCII; null for none. Printable ASCII, at most 80 characters, and not beginning "solid", which would make a
+    /// in ASCII; empty for none, null (the default) for the caller's default: the kernel's "Kerf", or the modelling
+    /// layer's "Kerf.Modeling". Printable ASCII, at most 80 characters, and not beginning "solid", which would make a
     /// binary file look like text to readers that judge by its first word.
     /// </summary>
     public string? Producer
@@ -485,7 +489,7 @@ public sealed record StlWriteOptions
         init => field = WriteTolerances.Producer(value, nameof(Producer)) is { } text && text.TrimStart().StartsWith("solid", StringComparison.OrdinalIgnoreCase)
             ? throw new KernelArgumentException("An STL's mark can't begin \"solid\": a binary file would look like text.", nameof(Producer))
             : value;
-    } = "Kerf";
+    }
 }
 
 /// <summary>How glTF is read.</summary>
@@ -508,8 +512,9 @@ public sealed record GltfWriteOptions
     public static GltfWriteOptions Default { get; } = new();
 
     /// <summary>Binary (<c>.glb</c>); otherwise JSON with the buffer embedded as a <c>data:</c> URI, since one stream
-    /// can't carry the <c>.bin</c> file beside it.</summary>
-    public bool Binary { get; init; } = true;
+    /// can't carry the <c>.bin</c> file beside it. Null (the default) for the caller's default: binary in the kernel, JSON in
+    /// the modelling layer.</summary>
+    public bool? Binary { get; init; }
 
     /// <summary>The shapes' unit (glTF is in metres).</summary>
     public LengthUnit Unit { get; init; } = LengthUnit.Millimeter;
@@ -523,9 +528,10 @@ public sealed record GltfWriteOptions
     /// default: the kernel's 0.5, or the modelling layer's 0.1.</summary>
     public double? AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); }
 
-    /// <summary>The writer's mark, the file's <c>asset.generator</c> (decision 2706); null for none. Printable ASCII, at most
-    /// 80 characters; another throws as it is set.</summary>
-    public string? Producer { get; init => field = WriteTolerances.Producer(value, nameof(Producer)); } = "Kerf";
+    /// <summary>The writer's mark, the file's <c>asset.generator</c> (decision 2706); empty for none, null (the default) for
+    /// the caller's default: the kernel's "Kerf", or the modelling layer's "Kerf.Modeling". Printable ASCII, at most 80
+    /// characters; another throws as it is set.</summary>
+    public string? Producer { get; init => field = WriteTolerances.Producer(value, nameof(Producer)); }
 }
 
 /// <summary>How 3MF is written (3MF Core).</summary>
@@ -552,9 +558,10 @@ public sealed record ThreeMfWriteOptions
     /// default: the kernel's 0.5, or the modelling layer's 0.1.</summary>
     public double? AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); }
 
-    /// <summary>The writer's mark, the model's <c>Application</c> metadata (decision 2706); null for none. Printable ASCII, at
-    /// most 80 characters; another throws as it is set.</summary>
-    public string? Producer { get; init => field = WriteTolerances.Producer(value, nameof(Producer)); } = "Kerf";
+    /// <summary>The writer's mark, the model's <c>Application</c> metadata (decision 2706); empty for none, null (the default)
+    /// for the caller's default: the kernel's "Kerf", or the modelling layer's "Kerf.Modeling". Printable ASCII, at most 80
+    /// characters; another throws as it is set.</summary>
+    public string? Producer { get; init => field = WriteTolerances.Producer(value, nameof(Producer)); }
 }
 
 /// <summary>How Wavefront OBJ is written.</summary>

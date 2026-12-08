@@ -515,7 +515,7 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
     public bool Equals(Plane? other) => other is not null && Key == other.Key;
 
     /// <inheritdoc/>
-    public override bool Equals(object? shape) => shape is Plane p && Equals(p);
+    public override bool Equals(object? obj) => obj is Plane p && Equals(p);
 
     /// <inheritdoc/>
     public override int GetHashCode() => Key.GetHashCode();

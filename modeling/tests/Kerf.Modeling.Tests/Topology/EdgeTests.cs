@@ -6,6 +6,7 @@
 //   test_param_at_point_search_fallback, test_param_at_point_not_found: patch OCCT classes with mocks.
 using Kerf.Construction;
 using static Kerf.Modeling.Operations;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests.Topology;
 

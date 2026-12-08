@@ -56,7 +56,7 @@ internal static class ExchangeTree
         if (node.Shape is { } shape)
         {
             Shape placed = placement.IsIdentity ? shape : global::Kerf.Engine.Construction.Api.Transform.Placed(shape, placement);
-            Kerf.Geometry.ShapeBox checkedBox = Kerf.Measurement.MeasureOperations.CheckedBounds(placed);
+            Kerf.Geometry.ShapeBox checkedBox = Kerf.Measurement.MeasureOperations.CheckedBounds(placed, optimal: false);
             double furthest;
             if (checkedBox.TryGetEnclosure(out Kerf.Geometry.BoundingBox box)
                 && (box.IsEmpty || checkedBox.IsKnown || Furthest(box, scale) <= Stl.MaxCoordinate))

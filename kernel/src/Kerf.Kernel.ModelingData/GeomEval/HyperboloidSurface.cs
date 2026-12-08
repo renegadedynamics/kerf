@@ -40,7 +40,7 @@ internal sealed class HyperboloidSurface : ElementarySurface
 
     /// <summary>Creates a hyperboloid with the given local coordinate system, radii and sheet mode.</summary>
     /// <exception cref="ConstructionErrorException">theR1 &lt;= 0 or theR2 &lt;= 0.</exception>
-    public HyperboloidSurface(in CoordinateSystem position, double r1, double r2,
+    public HyperboloidSurface(in CoordinateSystem coordinateSystem, double r1, double r2,
                                        SheetMode mode = SheetMode.OneSheet)
     {
         _r1 = r1;
@@ -50,7 +50,7 @@ internal sealed class HyperboloidSurface : ElementarySurface
         {
             throw new ConstructionErrorException();
         }
-        _pos = position;
+        _pos = coordinateSystem;
     }
 
     /// <summary>The radius R1.</summary>

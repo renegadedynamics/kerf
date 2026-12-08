@@ -67,7 +67,7 @@ public sealed record Kerf.Exchange.GltfReadOptions : IEquatable<GltfReadOptions>
 public sealed record Kerf.Exchange.GltfWriteOptions : IEquatable<GltfWriteOptions>
   public GltfWriteOptions()
   public LengthUnit Unit { get; init; }
-  public bool Binary { get; init; }
+  public bool? Binary { get; init; }
   public double? AngularDeflection { get; init; }
   public double? LinearDeflection { get; init; }
   public static GltfWriteOptions Default { get; }
@@ -263,7 +263,7 @@ public readonly struct Kerf.Geometry.Axis2D : IEquatable<Axis2D>
   public Axis2D Mirrored(in Point2D point)
   public Axis2D Reversed()
   public Axis2D Rotated(in Point2D point, double angle)
-  public Axis2D Scaled(in Point2D point, double factor)
+  public Axis2D Scaled(double factor, in Point2D center)
   public Axis2D Transformed(in Transform2D transform)
   public Axis2D Translated(in Point2D point1, in Point2D point2)
   public Axis2D Translated(in Vector2D vector)
@@ -293,7 +293,7 @@ public readonly struct Kerf.Geometry.Axis3D : IEquatable<Axis3D>
   public Axis3D Mirrored(in Point3D point)
   public Axis3D Reversed()
   public Axis3D Rotated(in Axis3D axis, double angle)
-  public Axis3D Scaled(in Point3D point, double factor)
+  public Axis3D Scaled(double factor, in Point3D center)
   public Axis3D Transformed(in Transform3D transform)
   public Axis3D Translated(in Point3D point1, in Point3D point2)
   public Axis3D Translated(in Vector3D vector)
@@ -348,7 +348,7 @@ public readonly struct Kerf.Geometry.Circle2D : IEquatable<Circle2D>
   public Circle2D Mirrored(in Point2D point)
   public Circle2D Reversed()
   public Circle2D Rotated(in Point2D point, double angle)
-  public Circle2D Scaled(in Point2D point, double factor)
+  public Circle2D Scaled(double factor, in Point2D center)
   public Circle2D Transformed(in Transform2D transform)
   public Circle2D Translated(in Point2D point1, in Point2D point2)
   public Circle2D Translated(in Vector2D vector)
@@ -382,7 +382,7 @@ public readonly struct Kerf.Geometry.Circle3D : IEquatable<Circle3D>
   public Circle3D Mirrored(in Frame3D frame)
   public Circle3D Mirrored(in Point3D point)
   public Circle3D Rotated(in Axis3D axis, double angle)
-  public Circle3D Scaled(in Point3D point, double factor)
+  public Circle3D Scaled(double factor, in Point3D center)
   public Circle3D Transformed(in Transform3D transform)
   public Circle3D Translated(in Point3D point1, in Point3D point2)
   public Circle3D Translated(in Vector3D vector)
@@ -401,7 +401,7 @@ public readonly struct Kerf.Geometry.Circle3D : IEquatable<Circle3D>
   public static bool op_Inequality(in Circle3D left, in Circle3D right)
 public readonly struct Kerf.Geometry.Cone3D : IEquatable<Cone3D>
   public Cone3D()
-  public Cone3D(in CoordinateSystem position, double angle, double radius)
+  public Cone3D(in CoordinateSystem coordinateSystem, double angle, double radius)
   public Axis3D Axis { get; }
   public Axis3D XAxis { get; }
   public Axis3D YAxis { get; }
@@ -415,7 +415,7 @@ public readonly struct Kerf.Geometry.Cone3D : IEquatable<Cone3D>
   public Cone3D Mirrored(in Frame3D frame)
   public Cone3D Mirrored(in Point3D point)
   public Cone3D Rotated(in Axis3D axis, double angle)
-  public Cone3D Scaled(in Point3D point, double factor)
+  public Cone3D Scaled(double factor, in Point3D center)
   public Cone3D Transformed(in Transform3D transform)
   public Cone3D Translated(in Point3D point1, in Point3D point2)
   public Cone3D Translated(in Vector3D vector)
@@ -458,7 +458,7 @@ public readonly struct Kerf.Geometry.CoordinateSystem : IEquatable<CoordinateSys
   public CoordinateSystem Mirrored(in Frame3D frame)
   public CoordinateSystem Mirrored(in Point3D point)
   public CoordinateSystem Rotated(in Axis3D axis, double angle)
-  public CoordinateSystem Scaled(in Point3D point, double factor)
+  public CoordinateSystem Scaled(double factor, in Point3D center)
   public CoordinateSystem Transformed(in Transform3D transform)
   public CoordinateSystem Translated(in Point3D point1, in Point3D point2)
   public CoordinateSystem Translated(in Vector3D vector)
@@ -515,7 +515,7 @@ public readonly record struct Kerf.Geometry.CurvePoint2D : IEquatable<CurvePoint
   public double Parameter { get; init; }
 public readonly struct Kerf.Geometry.Cylinder3D : IEquatable<Cylinder3D>
   public Cylinder3D()
-  public Cylinder3D(in CoordinateSystem position, double radius)
+  public Cylinder3D(in CoordinateSystem coordinateSystem, double radius)
   public Axis3D Axis { get; }
   public Axis3D XAxis { get; }
   public Axis3D YAxis { get; }
@@ -527,7 +527,7 @@ public readonly struct Kerf.Geometry.Cylinder3D : IEquatable<Cylinder3D>
   public Cylinder3D Mirrored(in Frame3D frame)
   public Cylinder3D Mirrored(in Point3D point)
   public Cylinder3D Rotated(in Axis3D axis, double angle)
-  public Cylinder3D Scaled(in Point3D point, double factor)
+  public Cylinder3D Scaled(double factor, in Point3D center)
   public Cylinder3D Transformed(in Transform3D transform)
   public Cylinder3D Translated(in Point3D point1, in Point3D point2)
   public Cylinder3D Translated(in Vector3D vector)
@@ -644,7 +644,7 @@ public readonly struct Kerf.Geometry.Ellipse2D : IEquatable<Ellipse2D>
   public Ellipse2D Mirrored(in Point2D point)
   public Ellipse2D Reversed()
   public Ellipse2D Rotated(in Point2D point, double angle)
-  public Ellipse2D Scaled(in Point2D point, double factor)
+  public Ellipse2D Scaled(double factor, in Point2D center)
   public Ellipse2D Transformed(in Transform2D transform)
   public Ellipse2D Translated(in Point2D point1, in Point2D point2)
   public Ellipse2D Translated(in Vector2D vector)
@@ -683,7 +683,7 @@ public readonly struct Kerf.Geometry.Ellipse3D : IEquatable<Ellipse3D>
   public Ellipse3D Mirrored(in Frame3D frame)
   public Ellipse3D Mirrored(in Point3D point)
   public Ellipse3D Rotated(in Axis3D axis, double angle)
-  public Ellipse3D Scaled(in Point3D point, double factor)
+  public Ellipse3D Scaled(double factor, in Point3D center)
   public Ellipse3D Transformed(in Transform3D transform)
   public Ellipse3D Translated(in Point3D point1, in Point3D point2)
   public Ellipse3D Translated(in Vector3D vector)
@@ -739,7 +739,7 @@ public readonly struct Kerf.Geometry.Frame2D : IEquatable<Frame2D>
   public Frame2D Mirrored(in Axis2D axis)
   public Frame2D Mirrored(in Point2D point)
   public Frame2D Rotated(in Point2D point, double angle)
-  public Frame2D Scaled(in Point2D point, double factor)
+  public Frame2D Scaled(double factor, in Point2D center)
   public Frame2D Transformed(in Transform2D transform)
   public Frame2D Translated(in Point2D point1, in Point2D point2)
   public Frame2D Translated(in Vector2D vector)
@@ -771,7 +771,7 @@ public readonly struct Kerf.Geometry.Frame3D : IEquatable<Frame3D>
   public Frame3D Mirrored(in Frame3D frame)
   public Frame3D Mirrored(in Point3D point)
   public Frame3D Rotated(in Axis3D axis, double angle)
-  public Frame3D Scaled(in Point3D point, double factor)
+  public Frame3D Scaled(double factor, in Point3D center)
   public Frame3D Transformed(in Transform3D transform)
   public Frame3D Translated(in Point3D point1, in Point3D point2)
   public Frame3D Translated(in Vector3D vector)
@@ -879,7 +879,7 @@ public readonly struct Kerf.Geometry.Hyperbola2D : IEquatable<Hyperbola2D>
   public Hyperbola2D OtherBranch()
   public Hyperbola2D Reversed()
   public Hyperbola2D Rotated(in Point2D point, double angle)
-  public Hyperbola2D Scaled(in Point2D point, double factor)
+  public Hyperbola2D Scaled(double factor, in Point2D center)
   public Hyperbola2D Transformed(in Transform2D transform)
   public Hyperbola2D Translated(in Point2D point1, in Point2D point2)
   public Hyperbola2D Translated(in Vector2D vector)
@@ -922,7 +922,7 @@ public readonly struct Kerf.Geometry.Hyperbola3D : IEquatable<Hyperbola3D>
   public Hyperbola3D Mirrored(in Point3D point)
   public Hyperbola3D OtherBranch()
   public Hyperbola3D Rotated(in Axis3D axis, double angle)
-  public Hyperbola3D Scaled(in Point3D point, double factor)
+  public Hyperbola3D Scaled(double factor, in Point3D center)
   public Hyperbola3D Transformed(in Transform3D transform)
   public Hyperbola3D Translated(in Point3D point1, in Point3D point2)
   public Hyperbola3D Translated(in Vector3D vector)
@@ -966,7 +966,7 @@ public readonly struct Kerf.Geometry.Line2D : IEquatable<Line2D>
   public Line2D PerpendicularThrough(in Point2D point)
   public Line2D Reversed()
   public Line2D Rotated(in Point2D point, double angle)
-  public Line2D Scaled(in Point2D point, double factor)
+  public Line2D Scaled(double factor, in Point2D center)
   public Line2D Transformed(in Transform2D transform)
   public Line2D Translated(in Point2D point1, in Point2D point2)
   public Line2D Translated(in Vector2D vector)
@@ -999,7 +999,7 @@ public readonly struct Kerf.Geometry.Line3D : IEquatable<Line3D>
   public Line3D PerpendicularThrough(in Point3D point)
   public Line3D Reversed()
   public Line3D Rotated(in Axis3D axis, double angle)
-  public Line3D Scaled(in Point3D point, double factor)
+  public Line3D Scaled(double factor, in Point3D center)
   public Line3D Transformed(in Transform3D transform)
   public Line3D Translated(in Point3D point1, in Point3D point2)
   public Line3D Translated(in Vector3D vector)
@@ -1088,7 +1088,7 @@ public readonly struct Kerf.Geometry.Parabola2D : IEquatable<Parabola2D>
   public Parabola2D Mirrored(in Point2D point)
   public Parabola2D Reversed()
   public Parabola2D Rotated(in Point2D point, double angle)
-  public Parabola2D Scaled(in Point2D point, double factor)
+  public Parabola2D Scaled(double factor, in Point2D center)
   public Parabola2D Transformed(in Transform2D transform)
   public Parabola2D Translated(in Point2D point1, in Point2D point2)
   public Parabola2D Translated(in Vector2D vector)
@@ -1120,7 +1120,7 @@ public readonly struct Kerf.Geometry.Parabola3D : IEquatable<Parabola3D>
   public Parabola3D Mirrored(in Frame3D frame)
   public Parabola3D Mirrored(in Point3D point)
   public Parabola3D Rotated(in Axis3D axis, double angle)
-  public Parabola3D Scaled(in Point3D point, double factor)
+  public Parabola3D Scaled(double factor, in Point3D center)
   public Parabola3D Transformed(in Transform3D transform)
   public Parabola3D Translated(in Point3D point1, in Point3D point2)
   public Parabola3D Translated(in Vector3D vector)
@@ -1137,7 +1137,7 @@ public readonly struct Kerf.Geometry.Parabola3D : IEquatable<Parabola3D>
 public readonly struct Kerf.Geometry.Plane3D : IEquatable<Plane3D>
   public Plane3D()
   public Plane3D(double a, double b, double c, double d)
-  public Plane3D(in CoordinateSystem position)
+  public Plane3D(in CoordinateSystem coordinateSystem)
   public Plane3D(in Point3D point, in Direction3D direction)
   public Axis3D Axis { get; }
   public Axis3D XAxis { get; }
@@ -1149,7 +1149,7 @@ public readonly struct Kerf.Geometry.Plane3D : IEquatable<Plane3D>
   public Plane3D Mirrored(in Frame3D frame)
   public Plane3D Mirrored(in Point3D point)
   public Plane3D Rotated(in Axis3D axis, double angle)
-  public Plane3D Scaled(in Point3D point, double factor)
+  public Plane3D Scaled(double factor, in Point3D center)
   public Plane3D Transformed(in Transform3D transform)
   public Plane3D Translated(in Point3D point1, in Point3D point2)
   public Plane3D Translated(in Vector3D vector)
@@ -1184,7 +1184,7 @@ public readonly struct Kerf.Geometry.Point2D : IEquatable<Point2D>
   public Point2D Mirrored(in Axis2D axis)
   public Point2D Mirrored(in Point2D point)
   public Point2D Rotated(in Point2D point, double angle)
-  public Point2D Scaled(in Point2D point, double factor)
+  public Point2D Scaled(double factor, in Point2D center)
   public Point2D Transformed(in Transform2D transform)
   public Point2D Translated(in Point2D point1, in Point2D point2)
   public Point2D Translated(in Vector2D vector)
@@ -1214,7 +1214,7 @@ public readonly struct Kerf.Geometry.Point3D : IEquatable<Point3D>, IGeometry
   public Point3D Mirrored(in Frame3D frame)
   public Point3D Mirrored(in Point3D point)
   public Point3D Rotated(in Axis3D axis, double angle)
-  public Point3D Scaled(in Point3D point, double factor)
+  public Point3D Scaled(double factor, in Point3D center)
   public Point3D Transformed(in Transform3D transform)
   public Point3D Translated(in Point3D point1, in Point3D point2)
   public Point3D Translated(in Vector3D vector)
@@ -1258,7 +1258,7 @@ public enum Kerf.Geometry.ShapeBoxKind
   Measured = 3
 public readonly struct Kerf.Geometry.Sphere3D : IEquatable<Sphere3D>
   public Sphere3D()
-  public Sphere3D(in CoordinateSystem position, double radius)
+  public Sphere3D(in CoordinateSystem coordinateSystem, double radius)
   public Axis3D XAxis { get; }
   public Axis3D YAxis { get; }
   public CoordinateSystem CoordinateSystem { get; }
@@ -1271,7 +1271,7 @@ public readonly struct Kerf.Geometry.Sphere3D : IEquatable<Sphere3D>
   public Sphere3D Mirrored(in Frame3D frame)
   public Sphere3D Mirrored(in Point3D point)
   public Sphere3D Rotated(in Axis3D axis, double angle)
-  public Sphere3D Scaled(in Point3D point, double factor)
+  public Sphere3D Scaled(double factor, in Point3D center)
   public Sphere3D Transformed(in Transform3D transform)
   public Sphere3D Translated(in Point3D point1, in Point3D point2)
   public Sphere3D Translated(in Vector3D vector)
@@ -1327,7 +1327,7 @@ public static class Kerf.Geometry.Tolerances
   public static double Parametric { get; }
 public readonly struct Kerf.Geometry.Torus3D : IEquatable<Torus3D>
   public Torus3D()
-  public Torus3D(in CoordinateSystem position, double majorRadius, double minorRadius)
+  public Torus3D(in CoordinateSystem coordinateSystem, double majorRadius, double minorRadius)
   public Axis3D Axis { get; }
   public Axis3D XAxis { get; }
   public Axis3D YAxis { get; }
@@ -1342,7 +1342,7 @@ public readonly struct Kerf.Geometry.Torus3D : IEquatable<Torus3D>
   public Torus3D Mirrored(in Frame3D frame)
   public Torus3D Mirrored(in Point3D point)
   public Torus3D Rotated(in Axis3D axis, double angle)
-  public Torus3D Scaled(in Point3D point, double factor)
+  public Torus3D Scaled(double factor, in Point3D center)
   public Torus3D Transformed(in Transform3D transform)
   public Torus3D Translated(in Point3D point1, in Point3D point2)
   public Torus3D Translated(in Vector3D vector)
@@ -1390,8 +1390,8 @@ public readonly struct Kerf.Geometry.Transform2D : IEquatable<Transform2D>
   public override string ToString()
   public static Direction2D op_Multiply(in Transform2D transform, in Direction2D direction)
   public static Point2D op_Multiply(in Transform2D transform, in Point2D point)
+  public static Transform2D ChangeOfCoordinates(in Axis2D axis)
   public static Transform2D ChangeOfCoordinates(in Axis2D from, in Axis2D to)
-  public static Transform2D ChangeOfCoordinates(in Axis2D toSystem)
   public static Transform2D FromValues(double a11, double a12, double a13, double a21, double a22, double a23)
   public static Transform2D Mirror(in Axis2D axis)
   public static Transform2D Mirror(in Point2D point)
@@ -1421,8 +1421,8 @@ public readonly struct Kerf.Geometry.Transform3D : IEquatable<Transform3D>
   public Transform3D Power(int exponent)
   public Transform3D PreMultiplied(in Transform3D transform)
   public Transform3D ToRotation()
+  public Transform3D WithChangeOfCoordinates(in CoordinateSystem coordinateSystem)
   public Transform3D WithChangeOfCoordinates(in CoordinateSystem from, in CoordinateSystem to)
-  public Transform3D WithChangeOfCoordinates(in CoordinateSystem position)
   public Transform3D WithMirror(in Axis3D axis)
   public Transform3D WithMirror(in Frame3D frame)
   public Transform3D WithMirror(in Point3D point)
@@ -1440,8 +1440,8 @@ public readonly struct Kerf.Geometry.Transform3D : IEquatable<Transform3D>
   public override string ToString()
   public static Direction3D op_Multiply(in Transform3D transform, in Direction3D direction)
   public static Point3D op_Multiply(in Transform3D transform, in Point3D point)
+  public static Transform3D ChangeOfCoordinates(in CoordinateSystem coordinateSystem)
   public static Transform3D ChangeOfCoordinates(in CoordinateSystem from, in CoordinateSystem to)
-  public static Transform3D ChangeOfCoordinates(in CoordinateSystem toSystem)
   public static Transform3D FromValues(double a11, double a12, double a13, double a14, double a21, double a22, double a23, double a24, double a31, double a32, double a33, double a34)
   public static Transform3D Mirror(in Axis3D axis)
   public static Transform3D Mirror(in Frame3D frame)
@@ -1828,7 +1828,7 @@ public static class Kerf.Construction.ShapeProjections
   public static Result<ImmutableArray<Wire>> Project(Wire wire, Shape target, Point3D eye)
 public static class Kerf.Construction.ShapeTransforms
   public static Result<ShapeWithHistory<Shape>> Mirrored<TShape>(this TShape shape, in Frame3D frame) where TShape : struct, IShape<TShape>
-  public static Result<ShapeWithHistory<Shape>> Scaled<TShape>(this TShape shape, Point3D center, double factor) where TShape : struct, IShape<TShape>
+  public static Result<ShapeWithHistory<Shape>> Scaled<TShape>(this TShape shape, double factor, Point3D center) where TShape : struct, IShape<TShape>
   public static Result<ShapeWithHistory<Shape>> Transformed<TShape>(this TShape shape, in GeneralTransform3D transform, bool copyGeometry = false) where TShape : struct, IShape<TShape>
   public static Result<ShapeWithHistory<Shape>> Transformed<TShape>(this TShape shape, in Transform3D transform, bool copyGeometry = false) where TShape : struct, IShape<TShape>
 public sealed record Kerf.Construction.SphereOptions : IEquatable<SphereOptions>
@@ -2184,7 +2184,6 @@ public static class Kerf.Fillets.FilletDiagnostics
   public static DiagnosticCode LeavesSliver { get; }
   public static DiagnosticCode NoFace { get; }
   public static DiagnosticCode NoStartingSolution { get; }
-  public static DiagnosticCode NotAuthorized { get; }
   public static DiagnosticCode NotPlanar { get; }
   public static DiagnosticCode NotRounded { get; }
   public static DiagnosticCode RadiusChangesAtACorner { get; }
@@ -2196,6 +2195,7 @@ public static class Kerf.Fillets.FilletDiagnostics
   public static DiagnosticCode TooLarge { get; }
   public static DiagnosticCode TooSmall { get; }
   public static DiagnosticCode TwistedSurface { get; }
+  public static DiagnosticCode UnsupportedEdge { get; }
   public static DiagnosticCode WalkingFailed { get; }
 public static class Kerf.Fillets.FilletOperations
   public static Result<ShapeWithHistory<Face>> Chamfer2D(this Face face, IEnumerable<(Edge First, Edge Second)> corners, double distance, double? secondDistance = default, bool checkResult = true)
@@ -2624,12 +2624,12 @@ public static class Kerf.Measurement.MeasureOperations
   public static Containment Classify(this Solid solid, Point3D point, double tolerance = 1E-07)
   public static Containment ClassifyPoint<TShape>(this TShape shape, Point3D point, double tolerance = 1E-07) where TShape : struct, IShape<TShape>
   public static ImmutableArray<LineHit> Intersect<TShape>(this TShape shape, in Line3D line, double tolerance = 1E-07) where TShape : struct, IShape<TShape>
-  public static OrientedBox OrientedBounds<TShape>(this TShape shape, bool optimal = false) where TShape : struct, IShape<TShape>
+  public static OrientedBox OrientedBounds<TShape>(this TShape shape, bool optimal = true) where TShape : struct, IShape<TShape>
   public static Point3D CenterOfArea<TShape>(this TShape shape, MassOptions? options = default) where TShape : struct, IShape<TShape>
   public static Result<DistanceResult> Distance<TShape, TOther>(this TShape shape, TOther other, DistanceOptions? options = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape> where TOther : struct, IShape<TOther>
   public static Result<MassProperties> Measure<TShape>(this TShape shape, Dimension dimension, MassOptions? options = default) where TShape : struct, IShape<TShape>
   public static Result<bool> IsOnFace<TShape>(this TShape shape, Point3D point, double tolerance = 1E-07) where TShape : struct, IShape<TShape>
-  public static ShapeBox CheckedBounds<TShape>(this TShape shape, bool optimal = false, bool useTriangulation = false) where TShape : struct, IShape<TShape>
+  public static ShapeBox CheckedBounds<TShape>(this TShape shape, bool optimal = true, bool useTriangulation = false) where TShape : struct, IShape<TShape>
   public static double IntegrateArea<TShape>(this TShape shape, MassOptions? options = default) where TShape : struct, IShape<TShape>
   public static double IntegrateLength<TShape>(this TShape shape, MassOptions? options = default) where TShape : struct, IShape<TShape>
   public static double IntegrateVolume<TShape>(this TShape shape, MassOptions? options = default) where TShape : struct, IShape<TShape>
@@ -3068,7 +3068,7 @@ public abstract class Kerf.Geometry.ConicCurve3D : Curve3D
   public ConicCurve3D WithOrigin(in Point3D point)
 public sealed class Kerf.Geometry.ConicalSurface : ElementarySurface
   public ConicalSurface(in Cone3D cone)
-  public ConicalSurface(in CoordinateSystem position, double angle, double radius)
+  public ConicalSurface(in CoordinateSystem coordinateSystem, double angle, double radius)
   public Cone3D Cone { get; }
   public Point3D Apex { get; }
   public double ReferenceRadius { get; }
@@ -3116,7 +3116,7 @@ public abstract class Kerf.Geometry.Curve3D : Geometry3D
   public double LengthBetween(double start, double end)
   public double ParameterAtLength(double length, double from)
 public sealed class Kerf.Geometry.CylindricalSurface : ElementarySurface
-  public CylindricalSurface(in CoordinateSystem position, double radius)
+  public CylindricalSurface(in CoordinateSystem coordinateSystem, double radius)
   public CylindricalSurface(in Cylinder3D cylinder)
   public Cylinder3D Cylinder { get; }
   public double Radius { get; }
@@ -3201,7 +3201,7 @@ public abstract class Kerf.Geometry.Geometry2D
   public Geometry2D Mirrored(in Axis2D axis)
   public Geometry2D Mirrored(in Point2D point)
   public Geometry2D Rotated(in Point2D point, double angle)
-  public Geometry2D Scaled(in Point2D point, double factor)
+  public Geometry2D Scaled(double factor, in Point2D center)
   public Geometry2D Transformed(in Transform2D transform)
   public Geometry2D Translated(in Point2D point1, in Point2D point2)
   public Geometry2D Translated(in Vector2D vector)
@@ -3211,7 +3211,7 @@ public abstract class Kerf.Geometry.Geometry3D
   public Geometry3D Mirrored(in Frame3D frame)
   public Geometry3D Mirrored(in Point3D point)
   public Geometry3D Rotated(in Axis3D axis, double angle)
-  public Geometry3D Scaled(in Point3D point, double factor)
+  public Geometry3D Scaled(double factor, in Point3D center)
   public Geometry3D Transformed(in Transform3D transform)
   public Geometry3D Translated(in Point3D point1, in Point3D point2)
   public Geometry3D Translated(in Vector3D vector)
@@ -3403,7 +3403,7 @@ public enum Kerf.Geometry.ParametrizationKind
   IsoParametric = 2
 public sealed class Kerf.Geometry.PlaneSurface : ElementarySurface
   public PlaneSurface(double a, double b, double c, double d)
-  public PlaneSurface(in CoordinateSystem position)
+  public PlaneSurface(in CoordinateSystem coordinateSystem)
   public PlaneSurface(in Plane3D plane)
   public PlaneSurface(in Point3D point, in Direction3D direction)
   public Plane3D Plane { get; }
@@ -3436,7 +3436,7 @@ public sealed class Kerf.Geometry.RevolutionSurface : SweptSurface
   public sealed override double UReversedParameter(double u)
   public sealed override double VReversedParameter(double v)
 public sealed class Kerf.Geometry.SphericalSurface : ElementarySurface
-  public SphericalSurface(in CoordinateSystem position, double radius)
+  public SphericalSurface(in CoordinateSystem coordinateSystem, double radius)
   public SphericalSurface(in Sphere3D sphere)
   public Sphere3D Sphere { get; }
   public double Area { get; }
@@ -3477,7 +3477,7 @@ public abstract class Kerf.Geometry.SweptSurface : Surface
   public Direction3D Direction { get; }
   public override Continuity Continuity { get; }
 public sealed class Kerf.Geometry.ToroidalSurface : ElementarySurface
-  public ToroidalSurface(in CoordinateSystem position, double majorRadius, double minorRadius)
+  public ToroidalSurface(in CoordinateSystem coordinateSystem, double majorRadius, double minorRadius)
   public ToroidalSurface(in Torus3D torus)
   public Torus3D Torus { get; }
   public double Area { get; }

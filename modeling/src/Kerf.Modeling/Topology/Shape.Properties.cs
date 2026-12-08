@@ -196,48 +196,6 @@ public static partial class ShapeExtensions
             }
         }
 
-        // ---- Bounding boxes ----
-
-        /// <summary>
-        /// The modelling layer's form of the kernel's <c>MeasureOperations.Bounds</c>: the same box, tight unless
-        /// <paramref name="optimal"/> is false, plus the measured fallback and the warnings below; a mesh is bounded only
-        /// for a shape with no geometry to bound, and an empty shape gives the empty box. (One method for both layers
-        /// waits on shapes carrying their own warnings, the unit after R1 that does so.) Where a face's surface couldn't be evaluated where the box reads
-        /// it, the box is measured from a fine mesh of that face (the kernel's decision 2798), a size to within a tolerance,
-        /// and the kernel's note <c>measurement.box-measured</c> is raised (<see cref="Warnings"/>), each time it is asked;
-        /// where it can't be measured (the mesh fails, or can't keep to its deflection) it holds that face by a coarser
-        /// enclosure, and <c>measurement.box-fallback</c> is raised. A figure even where the box isn't known (the whole space,
-        /// ±1e100, or a box larger than the shape): <see cref="CheckedBounds"/> says which.
-        /// </summary>
-        /// <remarks>Measuring meshes the faces that fell back, once for a shape's geometry (a fraction of a second for a
-        /// face, up to seconds for one whose mesh is then refused), and so can be cancelled by the ambient cancellation, which
-        /// a box read never could before.</remarks>
-        /// <exception cref="OperationCanceledException">The ambient operation was cancelled while the box was measured.</exception>
-        public BoundingBox Bounds(bool optimal = true) => BoxOf(self.AsShape(), optimal);
-
-        /// <summary>
-        /// This shape's box as far as it is known (the kernel's <see cref="ShapeBox"/>, decision 2679), tight unless
-        /// <paramref name="optimal"/> is false: <see cref="ShapeBoxKind.Known"/>, the box <see cref="Bounds"/> gives;
-        /// <see cref="ShapeBoxKind.Measured"/>, measured from a fine mesh where the box asked fell back, a size to within its
-        /// <see cref="ShapeBox.Tolerance"/>, which <see cref="Bounds"/> gives with its note (decision 2798); only an
-        /// <see cref="ShapeBoxKind.Enclosure"/>, a finite box holding it but larger by an amount not known (a face held by a
-        /// coarser enclosure than asked); or <see cref="ShapeBoxKind.Unknown"/>, where no finite box is known to hold it (a
-        /// damaged face, a spline continued through a zero of its weight, an unbounded face), with the reason. Its size where
-        /// it isn't known throws (<c>measurement.box-unknown</c>): an unknown box is never a figure.
-        /// </summary>
-        /// <remarks>
-        /// Worked out once for the shape's geometry at its placement and kept with it, so a part asked again, or a moved copy
-        /// moved back, isn't bounded again; safe between threads. It raises nothing into <see cref="Warnings"/>: the reason
-        /// is in the value, for every reader alike. An empty shape's box is known and empty.
-        /// </remarks>
-        public ShapeBox CheckedBounds(bool optimal = true) => CheckedBoxOf(self.AsShape(), optimal);
-
-        /// <summary>The smallest box in any orientation containing this shape.</summary>
-        public OrientedBox OrientedBounds()
-        {
-            return self.IsEmpty ? Kerf.Geometry.OrientedBox.Empty : Kerf.Measurement.MeasureOperations.OrientedBounds(self.AsShape());
-        }
-
         // ---- Distances ----
 
         /// <summary>The minimal distance between this shape and another shape.</summary>
@@ -348,6 +306,63 @@ public static partial class ShapeExtensions
         }
     }
 
+    // The boxes only on the modelling layer's own shapes: on the kernel's value shapes the kernel's MeasureOperations
+    // members are the ones, so code with both namespaces in scope has one Bounds to call (review 1 of R1)
+    // The modelling layer's boxes for its own code on any shape (the kernel's value shapes too), with the measured
+    // fallback and its warnings as Bounds and CheckedBounds give them on a ModelShape; internal, so a consumer's
+    // solid.Bounds() is the kernel's alone
+    extension<TSelf>(TSelf self) where TSelf : IShape
+    {
+        internal BoundingBox BoxWithWarnings(bool optimal = true) => BoxOf(self.AsShape(), optimal);
+
+        internal ShapeBox CheckedBox(bool optimal = true) => CheckedBoxOf(self.AsShape(), optimal);
+    }
+
+    extension(ModelShape self)
+    {
+        // ---- Bounding boxes ----
+
+        /// <summary>
+        /// The modelling layer's form of the kernel's <c>MeasureOperations.Bounds</c>: the same box, tight unless
+        /// <paramref name="optimal"/> is false, plus the measured fallback and the warnings below; a mesh is bounded only
+        /// for a shape with no geometry to bound, and an empty shape gives the empty box. (One method for both layers
+        /// waits on shapes carrying their own warnings, the unit after R1 that does so.) Where a face's surface couldn't be evaluated where the box reads
+        /// it, the box is measured from a fine mesh of that face (the kernel's decision 2798), a size to within a tolerance,
+        /// and the kernel's note <c>measurement.box-measured</c> is raised (<see cref="Warnings"/>), each time it is asked;
+        /// where it can't be measured (the mesh fails, or can't keep to its deflection) it holds that face by a coarser
+        /// enclosure, and <c>measurement.box-fallback</c> is raised. A figure even where the box isn't known (the whole space,
+        /// ±1e100, or a box larger than the shape): <see cref="CheckedBounds"/> says which.
+        /// </summary>
+        /// <remarks>Measuring meshes the faces that fell back, once for a shape's geometry (a fraction of a second for a
+        /// face, up to seconds for one whose mesh is then refused), and so can be cancelled by the ambient cancellation, which
+        /// a box read never could before.</remarks>
+        /// <exception cref="OperationCanceledException">The ambient operation was cancelled while the box was measured.</exception>
+        public BoundingBox Bounds(bool optimal = true) => BoxOf(self.Shape, optimal);
+
+        /// <summary>
+        /// This shape's box as far as it is known (the kernel's <see cref="ShapeBox"/>, decision 2679), tight unless
+        /// <paramref name="optimal"/> is false: <see cref="ShapeBoxKind.Known"/>, the box <see cref="Bounds"/> gives;
+        /// <see cref="ShapeBoxKind.Measured"/>, measured from a fine mesh where the box asked fell back, a size to within its
+        /// <see cref="ShapeBox.Tolerance"/>, which <see cref="Bounds"/> gives with its note (decision 2798); only an
+        /// <see cref="ShapeBoxKind.Enclosure"/>, a finite box holding it but larger by an amount not known (a face held by a
+        /// coarser enclosure than asked); or <see cref="ShapeBoxKind.Unknown"/>, where no finite box is known to hold it (a
+        /// damaged face, a spline continued through a zero of its weight, an unbounded face), with the reason. Its size where
+        /// it isn't known throws (<c>measurement.box-unknown</c>): an unknown box is never a figure.
+        /// </summary>
+        /// <remarks>
+        /// Worked out once for the shape's geometry at its placement and kept with it, so a part asked again, or a moved copy
+        /// moved back, isn't bounded again; safe between threads. It raises nothing into <see cref="Warnings"/>: the reason
+        /// is in the value, for every reader alike. An empty shape's box is known and empty.
+        /// </remarks>
+        public ShapeBox CheckedBounds(bool optimal = true) => CheckedBoxOf(self.Shape, optimal);
+
+        /// <summary>The smallest box in any orientation containing this shape.</summary>
+        public OrientedBox OrientedBounds()
+        {
+            return self.IsEmpty ? Kerf.Geometry.OrientedBox.Empty : Kerf.Measurement.MeasureOperations.OrientedBounds(self.Shape);
+        }
+    }
+
     extension(Shape)
     {
 
@@ -367,7 +382,7 @@ public static partial class ShapeExtensions
                 }
                 case CenterOf.BoundingBox:
                 {
-                    var sum = list.Select(o => o.Bounds().Center.ToVector()).Aggregate((a, b) => a + b);
+                    var sum = list.Select(o => o.BoxWithWarnings().Center.ToVector()).Aggregate((a, b) => a + b);
                     return (sum * (1.0 / list.Count)).ToPoint();
                 }
                 default:

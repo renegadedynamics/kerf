@@ -334,7 +334,7 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
     public void Binary_data_that_ends_before_its_count_is_refused_naming_the_first_missing_triangle()
     {
         var stl = new MemoryStream();
-        Assert.True(Stl.Write(Fixtures.Box().Mesh().Value.ToTriangleMesh()!, stl, new StlWriteOptions { Producer = null }).IsSuccess);
+        Assert.True(Stl.Write(Fixtures.Box().Mesh().Value.ToTriangleMesh()!, stl, new StlWriteOptions { Producer = "" }).IsSuccess);
         byte[] whole = stl.ToArray();
         whole[0] = 0xFF; // a header byte above '~', so it is probed as binary, as such data usually is
         byte[] cut = whole[..(84 + 50 * 7 + 20)];
@@ -523,7 +523,7 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
     private static byte[] BoxBinary(uint? count = null)
     {
         var stream = new MemoryStream();
-        Assert.True(Stl.Write(Fixtures.Box().Mesh().Value.ToTriangleMesh()!, stream, new StlWriteOptions { Producer = null }).IsSuccess);
+        Assert.True(Stl.Write(Fixtures.Box().Mesh().Value.ToTriangleMesh()!, stream, new StlWriteOptions { Producer = "" }).IsSuccess);
         byte[] data = stream.ToArray();
         data[0] = 0xFF; // probed as binary, as such data usually is
         if (count is { } c)

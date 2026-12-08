@@ -100,7 +100,7 @@ public sealed class FaceSurface
 public sealed class WireCurve { /* BRepAdaptor_CompCurve: Evaluate, Derivatives, Range over the whole wire */ }
 ```
 
-**History** (`BRepTools_History`, immutable, shared by every operation's `Built<T>`):
+**History** (`BRepTools_History`, immutable, shared by every operation's `ShapeWithHistory<T>`):
 
 ```csharp
 public sealed class ShapeHistory

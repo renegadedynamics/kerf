@@ -117,7 +117,7 @@ internal static class CurveObjects
         List<Point3D> limitPoints;
         if (limit.Target is Shape shape)
         {
-            var box = shape.Bounds();
+            var box = shape.BoxWithWarnings();
             limitPoints = [];
             foreach (var x in new[] { box.Minimum.X, box.Maximum.X })
                 foreach (var y in new[] { box.Minimum.Y, box.Maximum.Y })
@@ -216,7 +216,7 @@ public class Airfoil : BaseWireObject
 
     /// <summary>The maximum camber, its position and the thickness of a NACA 4-digit (or fractional) code.</summary>
     /// <exception cref="ArgumentException">The value isn't four digits, with or without a fraction and "NACA" before them: a five-digit code means something else.</exception>
-    public static (double MaxCamber, double CamberPos, double Thickness) ParseNaca4(string value)
+    public static (double MaximumCamber, double CamberPosition, double Thickness) ParseNaca4(string value)
     {
         var s = value.Replace("NACA", "", StringComparison.OrdinalIgnoreCase).Trim();
         if (s.Split('.', 2)[0] is not { Length: 4 } digits || !digits.All(char.IsAsciiDigit)
@@ -558,7 +558,7 @@ public class DoubleTangentArc : BaseEdgeObject
         var workplane = -coplane;   // flipped to help with TOP/BOTTOM
         var rotationAxis = new Axis(new Point3D(0, 0, 0), workplane.ZDirection);
         // Protect against massive circles that are effectively straight lines
-        var maxSize = 10 * other.Bounds().Including(arcPoint).Diagonal;
+        var maxSize = 10 * other.BoxWithWarnings().Including(arcPoint).Diagonal;
 
         var centers = new List<Point3D>();
         foreach (var angle in new[] { 90.0, -90.0 })
@@ -1078,7 +1078,7 @@ public class PolarLine : BaseEdgeObject
         var (dir, _) = Direction(angle, direction);
         if (limit.Target is Shape shape)
         {
-            var maxLength = shape.Bounds().Including(start).Diagonal;
+            var maxLength = shape.BoxWithWarnings().Including(start).Diagonal;
             var trimmed = Edge.MakeLine(start, start + dir * maxLength).TrimToOther(shape);
             return trimmed.IsEmpty ? throw CurveObjects.NotReached($"Polar line doesn't intersect length limit {limit}") : trimmed;
         }

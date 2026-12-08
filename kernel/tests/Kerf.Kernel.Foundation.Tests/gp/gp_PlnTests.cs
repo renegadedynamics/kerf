@@ -92,7 +92,7 @@ public class gp_PlnTest
     {
         Plane3D aPln = new(new Point3D(1.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0));
         Point3D aCenter = new(0.0, 0.0, 0.0);
-        Plane3D aScaled = aPln.Scaled(aCenter, 3.0);
+        Plane3D aScaled = aPln.Scaled(3.0, aCenter);
         Assert.Equal(3.0, aScaled.Origin.X, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 

@@ -236,7 +236,7 @@ public class PlacedMeshTests
         Assert.True(Stl.Write(mesh.ToTriangleMesh()!, marked, new StlWriteOptions { Producer = "Binary STL in millimetres. Written by a test" }).IsSuccess);
         Assert.Equal("Binary STL in millimetres. Written by a test", System.Text.Encoding.ASCII.GetString(marked.ToArray(), 0, 80).TrimEnd('\0'));
         var unmarked = new MemoryStream();
-        Assert.True(Stl.Write(mesh.ToTriangleMesh()!, unmarked, new StlWriteOptions { Producer = null }).IsSuccess);
+        Assert.True(Stl.Write(mesh.ToTriangleMesh()!, unmarked, new StlWriteOptions { Producer = "" }).IsSuccess);
         Assert.All(unmarked.ToArray().Take(80), b => Assert.Equal(0, b));
         Assert.ThrowsAny<ArgumentException>(() => new StlWriteOptions { Producer = "solid by name" });
         Assert.ThrowsAny<ArgumentException>(() => new StlWriteOptions { Producer = new string('x', 81) });

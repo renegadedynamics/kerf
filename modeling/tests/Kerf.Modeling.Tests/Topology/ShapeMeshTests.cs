@@ -1,6 +1,7 @@
 using Kerf.Meshing;
 using System.Diagnostics;
 using Ops = Kerf.Modeling.Operations;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests.Topology;
 
@@ -11,7 +12,7 @@ public class ShapeMeshTests
     private static Point3D Node(ReadOnlyMemory<float> xyz, int i) => new(xyz.Span[3 * i], xyz.Span[3 * i + 1], xyz.Span[3 * i + 2]);
 
     private static Point3D Centroid(ViewerFaceMesh face) =>
-        Enumerable.Range(0, face.NodeCount).Aggregate(Vector3D.Zero, (sum, i) => sum + Node(face.NodePositions, i).ToVector()).ToPoint().Scaled(Point3D.Origin, 1.0 / face.NodeCount);
+        Enumerable.Range(0, face.NodeCount).Aggregate(Vector3D.Zero, (sum, i) => sum + Node(face.NodePositions, i).ToVector()).ToPoint().Scaled(1.0 / face.NodeCount, Point3D.Origin);
 
     [Fact]
     public void ABoxHasAMeshPerFaceEdgeAndVertex()

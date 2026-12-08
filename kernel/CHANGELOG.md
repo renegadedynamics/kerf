@@ -28,10 +28,18 @@ What changes behaviour, not only a name:
 - `StepWriteOptions` gains `Timestamp`; `StepUncertainty` (was `StepPrecision`) loses `Session`; `OrientedBox` gains `Size`;
   `LengthUnits` gains `Symbol`.
 - Merged enums have explicit values: `TransitionMode`, `Continuity`, `LengthUnit`, `CurveFrameMode`.
-- `MeshOptions`' and the STL, glTF and 3MF write options' `LinearDeflection` and `AngularDeflection` are `double?`,
-  null (the default) meaning not set: the kernel meshes to its defaults, 0.001 and 0.5 rad, as before, and Kerf.Modeling
-  to its own (the records are shared with it since the merge). `new MeshOptions()` no longer equals one with 0.001 and
-  0.5 set.
+- **A field left unset is the caller's default.** `MeshOptions`' `LinearDeflection` and `AngularDeflection`, and the
+  STL, glTF and 3MF write options' `LinearDeflection`, `AngularDeflection` and `Producer` and glTF's `Binary`, are
+  nullable, null (the default) meaning not set: the kernel fills in its own, as before (0.001, 0.5 rad, "Kerf", GLB), and
+  Kerf.Modeling its own (the records are shared with it since the merge). A `Producer` of `""` writes no mark (before,
+  null did). `new MeshOptions()` no longer equals one with 0.001 and 0.5 set.
+- **`CheckedBounds` and `OrientedBounds` are tight by default too** (`optimal: true`), as `Bounds` is: before 0.11 both
+  gave the loose box by default. Kerf's own calls that relied on it pass `optimal: false`.
+- **`Scaled` takes the factor first, then the centre**, as Kerf.Modeling's does: `Scaled(double factor, in Point3D
+  center)` on every geometry value and `Scaled(factor, center)` on a shape (before, `Scaled(point, factor)` and
+  `Scaled(center, factor)`). The types differ, so an old call doesn't compile.
+- A `CoordinateSystem` parameter is `coordinateSystem` throughout (the constructors' `position`,
+  `ChangeOfCoordinates`' `toSystem`); `Transform2D.ChangeOfCoordinates(toSystem)` is `axis`, as its `With` twin.
 - `ThickSolid` keeps its name beside `Hollow`: on a solid with no openings it makes the offset turned inside out, where
   `Hollow` makes a wall.
 - Removed, one member per job: `Circle2D.Axis` (`Frame`), `FilletLimit`/`ChamferLimit` (`FilletRadiusBound(…)?.Value`,
@@ -740,7 +748,7 @@ Migration, old to new:
 | New code property | `"exchange.stopped"` built inline | `Kerf.Exchange.ExchangeDiagnostics.Stopped` |
 | New code property | `"fillet.connexion-error"` built inline | `Kerf.Fillets.FilletDiagnostics.ConnectionError` |
 | New code property | `"fillet.no-face"` built from a 2D status | `Kerf.Fillets.FilletDiagnostics.NoFace` |
-| New code property | `"fillet.not-authorized"` built from a 2D status | `Kerf.Fillets.FilletDiagnostics.NotAuthorized` |
+| New code property | `"fillet.not-authorized"` built from a 2D status, now `"fillet.unsupported-edge"` | `Kerf.Fillets.FilletDiagnostics.UnsupportedEdge` |
 | New code property | `"fillet.not-planar"` built from a 2D status | `Kerf.Fillets.FilletDiagnostics.NotPlanar` |
 | New code property | `"fillet.tangency-error"` built from a 2D status | `Kerf.Fillets.FilletDiagnostics.TangencyError` |
 | New code property | `"fillet.creased"` built inline | `Kerf.Fillets.FilletDiagnostics.Creased` |

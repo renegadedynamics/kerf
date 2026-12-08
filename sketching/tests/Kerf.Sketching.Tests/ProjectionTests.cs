@@ -1,4 +1,5 @@
 using Kerf.Modeling;
+using Kerf.Measurement;
 using static Kerf.Modeling.Operations;
 using static Kerf.Sketching.Tests.TestSupport;
 

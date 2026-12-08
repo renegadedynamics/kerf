@@ -22,14 +22,14 @@ internal sealed class CircularHelicoidSurface : ElementarySurface
 
     /// <summary>Creates a circular helicoid.</summary>
     /// <exception cref="ConstructionErrorException">thePitch == 0.</exception>
-    public CircularHelicoidSurface(in CoordinateSystem position, double pitch)
+    public CircularHelicoidSurface(in CoordinateSystem coordinateSystem, double pitch)
     {
         _pitch = pitch;
         if (pitch == 0.0)
         {
             throw new ConstructionErrorException("GeomEval_CircularHelicoidSurface: pitch must be != 0");
         }
-        _pos = position;
+        _pos = coordinateSystem;
     }
 
     /// <summary>The pitch.</summary>

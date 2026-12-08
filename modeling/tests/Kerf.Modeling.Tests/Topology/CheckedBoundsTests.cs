@@ -45,8 +45,8 @@ public class CheckedBoundsTests
             Assert.Equal(part.Bounds(optimal), box.Box);
         }
 
-        Assert.True(new Box(1, 1, 1).Shape.Moved(new Location(new Vector3D(5, 0, 0))).CheckedBounds().IsKnown);
-        Assert.True(Compound.Make([]).CheckedBounds().Box.IsEmpty);
+        Assert.True(new Box(1, 1, 1).Shape.Moved(new Location(new Vector3D(5, 0, 0))).CheckedBox().IsKnown);
+        Assert.True(Compound.Make([]).CheckedBox().Box.IsEmpty);
     }
 
     [Theory]
@@ -58,7 +58,7 @@ public class CheckedBoundsTests
         for (int read = 0; read < 2; read++)
         {
             using var warnings = Warnings.Capture();
-            ShapeBox box = shape.CheckedBounds();
+            ShapeBox box = shape.CheckedBox();
             Assert.Equal(ShapeBoxKind.Unknown, box.Kind);
             Assert.Equal(Fallback, box.Reason!.Code.Value);
             Assert.Empty(warnings.Diagnostics);
@@ -75,7 +75,7 @@ public class CheckedBoundsTests
         for (int read = 0; read < 2; read++)
         {
             using var warnings = Warnings.Capture();
-            Assert.True(shape.Bounds().IsInfinite);
+            Assert.True(shape.BoxWithWarnings().IsInfinite);
             Assert.Equal(Fallback, Assert.Single(warnings.Diagnostics).Code.Value);
         }
     }
@@ -137,11 +137,11 @@ public class CheckedBoundsTests
         Shape line = ShapeFactory.FromCurve(new LineCurve3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0))).Value;
         Shape cube = new Box(10, 20, 30);
         Shape cubeAndLine = Compound.Make([cube, line]);
-        Assert.Equal(ShapeBoxKind.Unknown, cubeAndLine.CheckedBounds().Kind);
+        Assert.Equal(ShapeBoxKind.Unknown, cubeAndLine.CheckedBox().Kind);
         using (var warnings = Warnings.Capture())
         {
             MeshOptions tolerances = MeshOptions.For(cubeAndLine);
-            Assert.Equal(cube.Bounds().Diagonal * 0.1 / 100, tolerances.LinearDeflection!.Value, 6);
+            Assert.Equal(cube.BoxWithWarnings().Diagonal * 0.1 / 100, tolerances.LinearDeflection!.Value, 6);
             Diagnostic said = Assert.Single(warnings.Diagnostics);
             Assert.Equal(Estimated, said.Code.Value);
             Assert.True(said.TryGetValue("unbounded-edges", out double left) && left == 1);

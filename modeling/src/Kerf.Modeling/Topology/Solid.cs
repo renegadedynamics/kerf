@@ -980,7 +980,7 @@ public static partial class SolidExtensions
             return surfaces[0];
         var profileBox = profile.Bounds();
         var bounds = surfaces.Select(s => (Surface: s,
-                                           Least: SolidExtensions.GapBetween(s.Bounds(), profileBox),
+                                           Least: SolidExtensions.GapBetween(s.BoxWithWarnings(), profileBox),
                                            Most: s.Vertices().Select(v => v.DistanceTo(profile)).DefaultIfEmpty(double.PositiveInfinity).Min())).ToList();
         foreach (var candidate in bounds)
         {

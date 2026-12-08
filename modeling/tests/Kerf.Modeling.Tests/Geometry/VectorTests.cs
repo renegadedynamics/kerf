@@ -173,17 +173,17 @@ public class VectorTests
         var a = new Vector3D(1, 2, 3);
         var pxy = Plane.XY;
         var pxyO1 = Plane.XY.Offset(1);
+        // A vector is turned, not moved (unit R1, as the kernel's Vector3D.Transformed): a plane's offset changes nothing
         Check.Near(a, a.Transformed(pxy.ForwardTransform));
-        Check.Near(a.Normalized(), a.Transformed(pxy.ForwardTransform, isDirection: true));
-        Check.Near(new Vector3D(1, 2, 2), a.Transformed(pxyO1.ForwardTransform));
-        Check.Near(a.Normalized(), a.Transformed(pxyO1.ForwardTransform, isDirection: true));
+        Check.Near(a, a.Transformed(pxyO1.ForwardTransform));
+        Check.Near(a, a.Transformed(pxyO1.ReverseTransform));
+        Check.Near(a, a.Transformed(new GeneralTransform3D(Transform3D.Translation(new Vector3D(10, 0, 0)))));
+        // the kernel's own, on the same move
+        Check.Near(a, a.Transformed(Transform3D.Translation(new Vector3D(10, 0, 0))));
 
-        // Matrices that aren't similarities apply too
+        // Matrices that aren't similarities apply too, without their translation
         var stretch = GeneralTransform3D.FromValues(new double[,] { { 2, 0, 0, 1 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } });
-        Check.AlmostEqual(new Vector3D(3, 2, 3), a.Transformed(stretch), 7);
-        Check.AlmostEqual(new Vector3D(2, 2, 3).Normalized(), a.Transformed(stretch, isDirection: true), 7);
-        Check.Near(new Vector3D(1, 2, 4), a.Transformed(pxyO1.ReverseTransform));
-        Check.Near(a.Normalized(), a.Transformed(pxyO1.ReverseTransform, isDirection: true));
+        Check.AlmostEqual(new Vector3D(2, 2, 3), a.Transformed(stretch), 7);
     }
 
     [Fact]

@@ -2,6 +2,7 @@
 // threw an InvalidOperationException ("Unexpected result type") out of an operation that returns a result, a face that
 // closed up was an empty success, and a hole whose offset failed for any reason was left out as if it had closed up.
 using Kerf.Offsets;
+using Kerf.Measurement;
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests;

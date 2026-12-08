@@ -122,11 +122,11 @@ public readonly partial struct Point3D : IEquatable<Point3D>
         return new Point3D(coord);
     }
 
-    /// <summary>Scaled about <paramref name="point"/> by <paramref name="factor"/>. A negative factor also passes through the point.</summary>
-    public readonly Point3D Scaled(in Point3D point, double factor)
+    /// <summary>Scaled about <paramref name="center"/> by <paramref name="factor"/>. A negative factor also passes through the center.</summary>
+    public readonly Point3D Scaled(double factor, in Point3D center)
     {
         Xyz coord = _coord;
-        Xyz xyz = point._coord;
+        Xyz xyz = center._coord;
         xyz.Multiply(1.0 - factor);
         coord.Multiply(factor);
         coord.Add(xyz);

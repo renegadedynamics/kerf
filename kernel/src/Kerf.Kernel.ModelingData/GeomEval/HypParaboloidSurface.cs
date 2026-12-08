@@ -24,7 +24,7 @@ internal sealed class HypParaboloidSurface : ElementarySurface
 
     /// <summary>Creates a hyperbolic paraboloid with the given local coordinate system and semi-axes.</summary>
     /// <exception cref="ConstructionErrorException">theA &lt;= 0 or theB &lt;= 0.</exception>
-    public HypParaboloidSurface(in CoordinateSystem position, double a, double b)
+    public HypParaboloidSurface(in CoordinateSystem coordinateSystem, double a, double b)
     {
         _a = a;
         _b = b;
@@ -36,7 +36,7 @@ internal sealed class HypParaboloidSurface : ElementarySurface
         {
             throw new ConstructionErrorException("GeomEval_HypParaboloidSurface: semi-axis B must be > 0");
         }
-        _pos = position;
+        _pos = coordinateSystem;
     }
 
     /// <summary>The semi-axis length A.</summary>

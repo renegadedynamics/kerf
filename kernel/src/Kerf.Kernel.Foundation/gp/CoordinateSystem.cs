@@ -387,13 +387,13 @@ public readonly partial struct CoordinateSystem : IEquatable<CoordinateSystem>
         return new CoordinateSystem(newAxis, vydir, vxdir);
     }
 
-    /// <summary>The location scaled about <paramref name="point"/> by <paramref name="factor"/>. A negative factor reverses all three directions, which flips the handedness.</summary>
-    public readonly CoordinateSystem Scaled(in Point3D point, double factor)
+    /// <summary>The location scaled about <paramref name="center"/> by <paramref name="factor"/>. A negative factor reverses all three directions, which flips the handedness.</summary>
+    public readonly CoordinateSystem Scaled(double factor, in Point3D center)
     {
         Axis3D axis = _axis;
         Direction3D vydir = _vydir;
         Direction3D vxdir = _vxdir;
-        axis = axis.Scaled(point, factor);
+        axis = axis.Scaled(factor, center);
         if (factor < 0.0)
         {
             vxdir = vxdir.Reversed();

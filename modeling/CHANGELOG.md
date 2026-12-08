@@ -25,13 +25,25 @@ What changes behaviour, not only a name:
   (`OrientedBox`, with `DistinctCorners`, `Plane` and `Location` from Kerf.Modeling).
 - **An export's `Unit` is the shapes' unit**, as the kernel's: the modelling layer's shapes are millimetres, so another
   `Unit` is refused, naming `FileUnit`, which is the file's unit (before, `Unit` was the file's). Exports without options
-  keep the modelling layer's settings (0.01 mm, 0.1 rad, "Kerf.Modeling", JSON glTF); given options take the kernel's
-  defaults for what they don't set, but for the mesh tolerances.
-- **A tolerance left unset is the modelling layer's**: the merged records' `LinearDeflection` and `AngularDeflection`
-  (`StlWriteOptions`, `GltfWriteOptions`, `ThreeMfWriteOptions`, `MeshOptions`) are `double?`, null meaning not set, and
-  each layer fills in its own default. So `new StlWriteOptions { Ascii = false }` meshes to 0.01 mm and 0.1 rad, as in
-  0.10.0, and `Triangulate(new MeshOptions { … })` to `MeshOptions.For(shape)`'s where unset; a relative deflection must
-  be given. Reading one gives a `double?` (`!.Value` where it was set).
+  keep the modelling layer's settings (0.01 mm, 0.1 rad, "Kerf.Modeling", JSON glTF), and so do options given for
+  what they leave unset (below). glTF too refuses a `Unit` other than millimetres (before, it scaled the model).
+- **A field left unset is the modelling layer's**: the merged records' tolerances, `Producer` and glTF's `Binary` are
+  nullable, null meaning not set, and each layer fills in its own default. So `new StlWriteOptions { Ascii = true }`
+  given to Kerf.Modeling writes the file 0.10.0 wrote with `Ascii` set (0.01 mm, 0.1 rad, "Kerf.Modeling"), and a
+  glTF given only a tolerance is JSON, its `.bin` beside it, as before; `Triangulate(new MeshOptions { … })` takes
+  `MeshOptions.For(shape)`'s where unset, and a relative deflection must be given. `Producer = ""` writes no mark.
+  Reading a tolerance gives a `double?` (`!.Value` where it was set).
+- **`Bounds`, `CheckedBounds` and `OrientedBounds` are Kerf.Modeling's on its own shapes (`Part`, `Sketch`, `Curve`,
+  `Assembly`) and the kernel's on the kernel's shapes**, so code with both `Kerf.Measurement` and `Kerf.Modeling` in
+  scope has one member to call (before, `solid.Bounds()` was ambiguous there). All are tight by default; a kernel shape's
+  box needs `using Kerf.Measurement`, and doesn't raise the measured-box warnings into `Warnings` (it carries them in its
+  `CheckedBounds`).
+- **A vector's `Transformed(GeneralTransform3D)` turns it as a vector**, without the translation, as the kernel's
+  `Transformed(Transform3D)` does (before, as `Transform`, it moved the point at its tip, unless `isDirection`, which is
+  gone: `.Normalized()` gives a direction).
+- `Scaled` and `Scale` name their centre `center` (was `about`), as the kernel's `Scaled(factor, center)`;
+  `MeshOptions.For(shape, percentOfDiagonal, angularDeflection)` (was `deviation`, `angular`): the first is a percentage of
+  the diagonal, not a deflection.
 - **Angles stay in degrees, under names that say so** (`AngleInDegreesTo`, `SignedAngleInDegreesTo`), beside the kernel's
   radians (`AngleTo`, `SignedAngleTo`). These names are interim: the `Angle` unit of 0.11 replaces them.
 - `Bounds` stays the modelling layer's form of the kernel's (tight, with the measured fallback and its warnings); the
@@ -78,7 +90,7 @@ Migration, old to new:
 | Type, merged | `Kerf.Modeling.MeshTolerances` | `Kerf.Meshing.MeshOptions` |
 | Type, merged | `Kerf.Modeling.Operations.ChamferOptions` | `Kerf.Fillets.ChamferOptions` |
 | Type, merged | `Kerf.Modeling.OrientedBoundBox` | `Kerf.Geometry.OrientedBox` |
-| Type, merged | `Kerf.Modeling.PrecisionMode` | `Kerf.Exchange.StepPrecision` |
+| Type, merged | `Kerf.Modeling.PrecisionMode` | `Kerf.Exchange.StepUncertainty` |
 | Type, merged | `Kerf.Modeling.StepExportOptions` | `Kerf.Exchange.StepWriteOptions` |
 | Type, merged | `Kerf.Modeling.StlExportOptions` | `Kerf.Exchange.StlWriteOptions` |
 | Type, merged | `Kerf.Modeling.ThreeMfExportOptions` | `Kerf.Exchange.ThreeMfWriteOptions` |

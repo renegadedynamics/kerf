@@ -131,7 +131,7 @@ public class Text : BaseSketchObject
 
         // Align the text from its bounding box, then place each character along the path
         if (align is { } a)
-            text = text.Moved(new Location(text.Bounds().AlignmentOffset(TwoAxes(a))).Wrapped);
+            text = text.Moved(new Location(text.BoxWithWarnings().AlignmentOffset(TwoAxes(a))).Wrapped);
         if (path is not null)
             text = TopoUtil.MakeCompoundOf([.. text.Children.Select(glyph => OnPath(glyph, path, positionOnPath))]);
         if (singleStroke)
@@ -182,7 +182,7 @@ public class Text : BaseSketchObject
     // turned to the path's tangent there
     private static Shape OnPath(Shape glyph, IShape1D path, double position)
     {
-        var box = glyph.Bounds();
+        var box = glyph.BoxWithWarnings();
         double centre = (box.Minimum.X + box.Maximum.X) / 2;
         double along = position + centre / path.Length;
         var tangent = path.TangentAt(along);

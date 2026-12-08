@@ -199,7 +199,7 @@ public static partial class Operations
         if (part.IsEmpty || !(part.Volume > 0))
             throw Refused($"The part has no volume, so there is nothing to cut a {kind} into.");
         var shape = part.Shape;
-        var bounds = shape.Bounds();
+        var bounds = shape.BoxWithWarnings();
         Point3D[] corners = [.. from x in new[] { bounds.Minimum.X, bounds.Maximum.X } from y in new[] { bounds.Minimum.Y, bounds.Maximum.Y }
                                 from z in new[] { bounds.Minimum.Z, bounds.Maximum.Z } select new Point3D(x, y, z)];
         var diagonal = bounds.Diagonal;
@@ -542,7 +542,7 @@ public static partial class Operations
         var found = new List<StartFace>();
         foreach (var face in shape.Faces())
         {
-            var box = face.Bounds();
+            var box = face.BoxWithWarnings();
             var gap = Math.Sqrt(Sq(Outside(p.X, box.Minimum.X, box.Maximum.X)) + Sq(Outside(p.Y, box.Minimum.Y, box.Maximum.Y)) + Sq(Outside(p.Z, box.Minimum.Z, box.Maximum.Z)));
             if (gap > (on ? within : widest + within))
                 continue;

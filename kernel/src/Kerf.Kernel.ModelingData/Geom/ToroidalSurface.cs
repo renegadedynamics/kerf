@@ -25,7 +25,7 @@ public sealed class ToroidalSurface : ElementarySurface
 
     /// <summary>A torus of radii MajorRadius and MinorRadius whose local coordinate system is A3.</summary>
     /// <exception cref="ConstructionErrorException">MinorRadius &lt; 0 or MajorRadius &lt; 0.</exception>
-    public ToroidalSurface(in CoordinateSystem position, double majorRadius, double minorRadius)
+    public ToroidalSurface(in CoordinateSystem coordinateSystem, double majorRadius, double minorRadius)
     {
         _majorRadius = majorRadius;
         _minorRadius = minorRadius;
@@ -35,7 +35,7 @@ public sealed class ToroidalSurface : ElementarySurface
         }
         else
         {
-            _pos = position;
+            _pos = coordinateSystem;
         }
     }
 

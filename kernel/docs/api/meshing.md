@@ -19,7 +19,7 @@ public sealed record MeshOptions
     public static MeshOptions Default { get; } = new();
     public double? LinearDeflection { get; init; }              // null: the caller's default (the kernel's 0.001)
     public double? AngularDeflection { get; init; }             // radians; null: the caller's default (the kernel's 0.5)
-    public bool Relative { get; init; }                         // deflection relative to each edge's size
+    public bool IsRelative { get; init; }                       // deflection relative to each edge's size
     public bool Parallel { get; init; } = true;
     public double MinSize { get; init; }
     public long MaxTriangles { get; init; } = 10_000_000;     // more fails with mesh.too-large
@@ -230,7 +230,7 @@ succeeds with these warnings:
   or without it.
 
 ```csharp
-Result<ShapeMesh> meshed = part.Mesh(new MeshOptions { LinearDeflection = 0.005, Relative = true });
+Result<ShapeMesh> meshed = part.Mesh(new MeshOptions { LinearDeflection = 0.005, IsRelative = true });
 foreach (Diagnostic d in meshed.Diagnostics.Where(d => d.Code == MeshDiagnostics.DeflectionExceeded))
     Console.WriteLine($"{d.Message} ({d.Shapes.Length} faces)");
 ```

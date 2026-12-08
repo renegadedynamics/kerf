@@ -318,7 +318,7 @@ public static class Stl
             return Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, $"The mesh has {count} triangles, more than an STL can count."), [.. warnings]);
         }
 
-        byte[] data = options.Ascii ? StlText(facets, options.Producer, cancellationToken) : StlBinary(facets, (uint)count, options.Producer, cancellationToken);
+        byte[] data = options.Ascii ? StlText(facets, WriteTolerances.Mark(options.Producer), cancellationToken) : StlBinary(facets, (uint)count, WriteTolerances.Mark(options.Producer), cancellationToken);
         stream.Write(data);
         return Result.Success([.. warnings]);
     }
@@ -607,7 +607,7 @@ public static class Gltf
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        var writer = new GltfTreeWriter(new GltfWriterOptions { InputLengthUnit = options.Unit.MillimetersPerUnit() / 1000.0, Generator = options.Producer });
+        var writer = new GltfTreeWriter(new GltfWriterOptions { InputLengthUnit = options.Unit.MillimetersPerUnit() / 1000.0, Generator = WriteTolerances.Mark(options.Producer) });
         var warnings = new List<Diagnostic>();
         if (ExchangeTree.OutOfRange([model], options.Unit.MillimetersPerUnit() / 1000.0, "glTF", WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection), warnings) is { } outOfRange)
         {
@@ -626,7 +626,7 @@ public static class Gltf
 
         var progress = new ProgressIndicator(cancellationToken);
         bool done;
-        if (options.Binary)
+        if (options.Binary ?? true)
         {
             done = writer.WriteGlb(tree, stream, progress.Start());
         }
@@ -707,7 +707,7 @@ public static class ThreeMf
         {
             InputLengthUnit = options.Unit.MillimetersPerUnit() / 1000.0,
             OutputLengthUnit = options.FileUnit is { } file ? file.MillimetersPerUnit() / 1000.0 : null,
-            Producer = options.Producer,
+            Producer = WriteTolerances.Mark(options.Producer),
         });
         var warnings = new List<Diagnostic>();
         if (ExchangeTree.OutOfRange(items, options.Unit.MillimetersPerUnit() / (options.FileUnit ?? options.Unit).MillimetersPerUnit(), "3MF", WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection), warnings) is { } outOfRange)

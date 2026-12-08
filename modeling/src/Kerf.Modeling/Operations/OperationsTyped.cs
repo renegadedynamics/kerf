@@ -14,23 +14,23 @@ public static partial class Operations
     /// <summary>The curve mirrored about a plane (by default Plane.XZ).</summary>
     public static Curve Mirror(Curve shape, Plane? about = null) => MirrorCore([(Shape)shape], [shape], about).As<Curve>();
 
-    /// <summary>The part scaled by a factor about <paramref name="about"/> or, by default, its location.</summary>
-    public static Part Scale(Part shape, double by, Point3D? about = null) => Scale([(Shape)shape], by, about).As<Part>();
+    /// <summary>The part scaled by a factor about <paramref name="center"/> or, by default, its location.</summary>
+    public static Part Scale(Part shape, double by, Point3D? center = null) => Scale([(Shape)shape], by, center).As<Part>();
 
-    /// <summary>The sketch scaled by a factor about <paramref name="about"/> or, by default, its location.</summary>
-    public static Sketch Scale(Sketch shape, double by, Point3D? about = null) => Scale([(Shape)shape], by, about).As<Sketch>();
+    /// <summary>The sketch scaled by a factor about <paramref name="center"/> or, by default, its location.</summary>
+    public static Sketch Scale(Sketch shape, double by, Point3D? center = null) => Scale([(Shape)shape], by, center).As<Sketch>();
 
-    /// <summary>The curve scaled by a factor about <paramref name="about"/> or, by default, its location.</summary>
-    public static Curve Scale(Curve shape, double by, Point3D? about = null) => Scale([(Shape)shape], by, about).As<Curve>();
+    /// <summary>The curve scaled by a factor about <paramref name="center"/> or, by default, its location.</summary>
+    public static Curve Scale(Curve shape, double by, Point3D? center = null) => Scale([(Shape)shape], by, center).As<Curve>();
 
     /// <summary>The part scaled by a factor along each axis.</summary>
-    public static Part Scale(Part shape, Vector3D by, Point3D? about = null) => Scale([(Shape)shape], by, about).As<Part>();
+    public static Part Scale(Part shape, Vector3D by, Point3D? center = null) => Scale([(Shape)shape], by, center).As<Part>();
 
     /// <summary>The sketch scaled by a factor along each axis.</summary>
-    public static Sketch Scale(Sketch shape, Vector3D by, Point3D? about = null) => Scale([(Shape)shape], by, about).As<Sketch>();
+    public static Sketch Scale(Sketch shape, Vector3D by, Point3D? center = null) => Scale([(Shape)shape], by, center).As<Sketch>();
 
     /// <summary>The curve scaled by a factor along each axis.</summary>
-    public static Curve Scale(Curve shape, Vector3D by, Point3D? about = null) => Scale([(Shape)shape], by, about).As<Curve>();
+    public static Curve Scale(Curve shape, Vector3D by, Point3D? center = null) => Scale([(Shape)shape], by, center).As<Curve>();
 
     /// <summary>The part split by a plane (by default Plane.XZ), keeping the pieces <paramref name="keep"/> says.</summary>
     public static Result<Part> Split(Part shape, Plane? bisectBy = null, Keep keep = Keep.Top) => Split([(Shape)shape], bisectBy, keep).Narrowed<Part>();

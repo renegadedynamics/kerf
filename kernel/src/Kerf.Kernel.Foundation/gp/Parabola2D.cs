@@ -196,8 +196,8 @@ public readonly partial struct Parabola2D : IEquatable<Parabola2D>
         return new Parabola2D(pos, _focalLength);
     }
 
-    /// <summary>Scaled about <paramref name="point"/> by <paramref name="factor"/>: the focal length is multiplied by |factor|.</summary>
-    public readonly Parabola2D Scaled(in Point2D point, double factor)
+    /// <summary>Scaled about <paramref name="center"/> by <paramref name="factor"/>: the focal length is multiplied by |factor|.</summary>
+    public readonly Parabola2D Scaled(double factor, in Point2D center)
     {
         Frame2D pos = _pos;
         double focalLength = _focalLength;
@@ -207,7 +207,7 @@ public readonly partial struct Parabola2D : IEquatable<Parabola2D>
             focalLength = -focalLength;
         }
 
-        pos = pos.Scaled(point, factor);
+        pos = pos.Scaled(factor, center);
         return new Parabola2D(pos, focalLength);
     }
 

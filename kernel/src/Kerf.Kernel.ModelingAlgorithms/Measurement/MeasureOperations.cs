@@ -163,7 +163,8 @@ public static class MeasureOperations
         }
 
         /// <summary>
-        /// <see cref="Bounds"/> as far as it is known (decision 2679): <see cref="ShapeBoxKind.Known"/>, only an
+        /// <see cref="Bounds"/> as far as it is known (decision 2679), tight by default as <see cref="Bounds"/> is (before 0.11
+        /// the loose box): <see cref="ShapeBoxKind.Known"/>, only an
         /// <see cref="ShapeBoxKind.Enclosure"/> where a face was held by a coarser enclosure than asked (decision 2977) or the
         /// tight box isn't finite and the loose one is, or <see cref="ShapeBoxKind.Unknown"/> where no finite box is known to
         /// hold it, with the reason (<see cref="MeasurementDiagnostics.BoxFallback"/>). Where the box asked falls back it is measured from a fine mesh
@@ -179,16 +180,17 @@ public static class MeasureOperations
         /// asked falls back; a cancellation inside it keeps nothing.
         /// </remarks>
         /// <exception cref="ArgumentException">The shape is null.</exception>
-        public ShapeBox CheckedBounds(bool optimal = false, bool useTriangulation = false) =>
+        public ShapeBox CheckedBounds(bool optimal = true, bool useTriangulation = false) =>
             ShapeBoxes.Of(NotNull(shape.AsShape()), optimal, useTriangulation);
 
         /// <summary>
         /// A box in the orientation that fits the shape (OCCT's <c>BRepBndLib::AddOBB</c>): from the shape's points
         /// when it is made of planes and lines (or carries a stored mesh), otherwise along its axes of inertia; tighter
-        /// and slower when <paramref name="optimal"/>. Enlarged by the shape's tolerances.
+        /// and slower when <paramref name="optimal"/>, the default as for <see cref="Bounds"/> (before 0.11 the loose box).
+        /// Enlarged by the shape's tolerances.
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null.</exception>
-        public OrientedBox OrientedBounds(bool optimal = false)
+        public OrientedBox OrientedBounds(bool optimal = true)
         {
             var box = new Obb();
             global::Kerf.Engine.Measurement.Bounds.AddOBB(NotNull(shape.AsShape()), ref box, true, optimal);

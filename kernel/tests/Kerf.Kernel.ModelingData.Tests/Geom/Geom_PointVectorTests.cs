@@ -32,7 +32,7 @@ public class Geom_PointVectorTests
         AssertPnt(P.Mirrored(Axis), ((Point)G.Mirrored(Axis)).Pnt());
         AssertPnt(P.Mirrored(new Frame3D()), ((Point)G.Mirrored(new Frame3D())).Pnt());
         AssertPnt(P.Rotated(Axis, 0.4), ((Point)G.Rotated(Axis, 0.4)).Pnt());
-        AssertPnt(P.Scaled(new Point3D(1, 1, 1), -3), ((Point)G.Scaled(new Point3D(1, 1, 1), -3)).Pnt());
+        AssertPnt(P.Scaled(-3, new Point3D(1, 1, 1)), ((Point)G.Scaled(-3, new Point3D(1, 1, 1))).Pnt());
         AssertPnt(P.Translated(new Vector3D(1, 2, 3)), ((Point)G.Translated(new Vector3D(1, 2, 3))).Pnt());
         AssertPnt(P.Translated(new Point3D(1, 1, 1), new Point3D(2, 0, 5)),
                   ((Point)G.Translated(new Point3D(1, 1, 1), new Point3D(2, 0, 5))).Pnt());
@@ -99,7 +99,7 @@ public class Geom_PointVectorTests
         EngineAssert.Throws<ConstructionErrorException>(() => new Direction(1, 0, 0).WithX(0));
 
         // A scale doesn't change a direction's length
-        Direction S = (Direction)D.Scaled(new Point3D(1, 1, 1), -2);
+        Direction S = (Direction)D.Scaled(-2, new Point3D(1, 1, 1));
         Assert.Equal(-0.6, S.X(), Tol);
         Assert.Equal(-0.8, S.Z(), Tol);
 
@@ -141,7 +141,7 @@ public class Geom_PointVectorTests
         Assert.Equal(new Vector3D(1, 2, 2), V.Vec());
 
         // A vector with magnitude is scaled by a transformation, unlike a direction
-        VectorWithMagnitude S = (VectorWithMagnitude)V.Scaled(new Point3D(5, 5, 5), 2);
+        VectorWithMagnitude S = (VectorWithMagnitude)V.Scaled(2, new Point3D(5, 5, 5));
         Assert.Equal(6.0, S.Magnitude(), Tol);
 
         VectorWithMagnitude M = (VectorWithMagnitude)V.Copy();

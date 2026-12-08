@@ -34,9 +34,9 @@ public readonly partial struct Torus3D : IEquatable<Torus3D>
 
     /// <remarks>A torus with both radii 0 is allowed.</remarks>
     /// <exception cref="ArgumentException">A radius is negative.</exception>
-    public Torus3D(in CoordinateSystem position, double majorRadius, double minorRadius)
+    public Torus3D(in CoordinateSystem coordinateSystem, double majorRadius, double minorRadius)
     {
-        _pos = position;
+        _pos = coordinateSystem;
         _majorRadius = majorRadius;
         _minorRadius = minorRadius;
         Refusal.ArgumentIf(!(minorRadius >= 0.0) || !(majorRadius >= 0.0), FailureKind.ConstructionError, "gp_Torus() - invalid construction parameters");
@@ -302,13 +302,13 @@ public readonly partial struct Torus3D : IEquatable<Torus3D>
         return new Torus3D(pos, _majorRadius, _minorRadius);
     }
 
-    /// <summary>The torus scaled by |<paramref name="factor"/>| about <paramref name="point"/>.</summary>
-    public readonly Torus3D Scaled(in Point3D point, double factor)
+    /// <summary>The torus scaled by |<paramref name="factor"/>| about <paramref name="center"/>.</summary>
+    public readonly Torus3D Scaled(double factor, in Point3D center)
     {
         CoordinateSystem pos = _pos;
         double majorRadius = _majorRadius;
         double minorRadius = _minorRadius;
-        pos = pos.Scaled(point, factor);
+        pos = pos.Scaled(factor, center);
         majorRadius *= factor;
         if (majorRadius < 0)
         {

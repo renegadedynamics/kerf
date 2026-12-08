@@ -28,9 +28,9 @@ public readonly partial struct Cylinder3D : IEquatable<Cylinder3D>
     }
 
     /// <exception cref="ArgumentException"><paramref name="radius"/> is negative.</exception>
-    public Cylinder3D(in CoordinateSystem position, double radius)
+    public Cylinder3D(in CoordinateSystem coordinateSystem, double radius)
     {
-        _pos = position;
+        _pos = coordinateSystem;
         _radius = radius;
         Refusal.ArgumentIf(!(radius >= 0.0), FailureKind.ConstructionError, "gp_Cylinder() - radius should be positive number");
     }
@@ -174,12 +174,12 @@ public readonly partial struct Cylinder3D : IEquatable<Cylinder3D>
         return new Cylinder3D(pos, _radius);
     }
 
-    /// <summary>Scaled about <paramref name="point"/> by <paramref name="factor"/>: the radius is multiplied by |factor|.</summary>
-    public readonly Cylinder3D Scaled(in Point3D point, double factor)
+    /// <summary>Scaled about <paramref name="center"/> by <paramref name="factor"/>: the radius is multiplied by |factor|.</summary>
+    public readonly Cylinder3D Scaled(double factor, in Point3D center)
     {
         CoordinateSystem pos = _pos;
         double radius = _radius;
-        pos = pos.Scaled(point, factor);
+        pos = pos.Scaled(factor, center);
         radius *= factor;
         if (radius < 0)
         {

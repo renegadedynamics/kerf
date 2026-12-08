@@ -47,19 +47,33 @@ internal static class ExportTolerances
     }
 
     /// <summary>
-    /// The options as the modelling layer meshes with them: a tolerance left unset (null) is the modelling layer's,
-    /// <see cref="Tolerance"/> and <see cref="Angle"/>, as before 0.11 (the owner's ruling, 8 December 2026).
+    /// The options as the modelling layer writes with them: a field left unset (null) is the modelling layer's, as before
+    /// 0.11 (the owner's ruling, 8 December 2026): <see cref="Tolerance"/>, <see cref="Angle"/>, <see cref="Producer"/>,
+    /// and for glTF JSON rather than binary.
     /// </summary>
-    public static StlWriteOptions Filled(StlWriteOptions options) =>
-        options with { LinearDeflection = options.LinearDeflection ?? Tolerance, AngularDeflection = options.AngularDeflection ?? Angle };
+    public static StlWriteOptions Filled(StlWriteOptions options) => options with
+    {
+        LinearDeflection = options.LinearDeflection ?? Tolerance,
+        AngularDeflection = options.AngularDeflection ?? Angle,
+        Producer = options.Producer ?? Producer,
+    };
 
     /// <inheritdoc cref="Filled(StlWriteOptions)"/>
-    public static GltfWriteOptions Filled(GltfWriteOptions options) =>
-        options with { LinearDeflection = options.LinearDeflection ?? Tolerance, AngularDeflection = options.AngularDeflection ?? Angle };
+    public static GltfWriteOptions Filled(GltfWriteOptions options) => options with
+    {
+        Binary = options.Binary ?? false,
+        LinearDeflection = options.LinearDeflection ?? Tolerance,
+        AngularDeflection = options.AngularDeflection ?? Angle,
+        Producer = options.Producer ?? Producer,
+    };
 
     /// <inheritdoc cref="Filled(StlWriteOptions)"/>
-    public static ThreeMfWriteOptions Filled(ThreeMfWriteOptions options) =>
-        options with { LinearDeflection = options.LinearDeflection ?? Tolerance, AngularDeflection = options.AngularDeflection ?? Angle };
+    public static ThreeMfWriteOptions Filled(ThreeMfWriteOptions options) => options with
+    {
+        LinearDeflection = options.LinearDeflection ?? Tolerance,
+        AngularDeflection = options.AngularDeflection ?? Angle,
+        Producer = options.Producer ?? Producer,
+    };
 
     public static double Checked(double value, string name) =>
         value > 0 && double.IsFinite(value) ? value : throw new ArgumentOutOfRangeException(name, value, "The tolerance must be a finite number more than zero.");
@@ -176,8 +190,8 @@ public static class Exporters3D
     public static Result ExportGltf(IShape shape, string path, GltfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(path);
-        options ??= ExportTolerances.Gltf;
-        if (options.Binary)
+        options = ExportTolerances.Filled(options ?? ExportTolerances.Gltf);
+        if (options.Binary == true)
             return ToFile(path, s => ExportGltf(shape, s, options, cancellationToken));
         var writeOptions = GltfOptions(options);
         var binPath = Path.ChangeExtension(path, ".bin");
@@ -273,7 +287,7 @@ public static class Exporters3D
     public static Task<Result> ExportGltfAsync(IShape shape, Stream stream, GltfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        ExchangeUnits.LengthUnit((options ?? ExportTolerances.Gltf).Unit, "unit");
+        ExportTolerances.Millimetres((options ?? ExportTolerances.Gltf).Unit, nameof(options));
         return AsyncIo.ToStreamAsync(stream, s => ExportGltf(shape, s, options, cancellationToken), cancellationToken);
     }
 
@@ -284,9 +298,9 @@ public static class Exporters3D
     public static Task<Result> ExportGltfAsync(IShape shape, string path, GltfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(path);
-        options ??= ExportTolerances.Gltf;
+        options = ExportTolerances.Filled(options ?? ExportTolerances.Gltf);
         var writeOptions = GltfOptions(options);
-        if (options.Binary)
+        if (options.Binary == true)
             return AsyncIo.ToFileAsync(path, s => ExportGltf(shape, s, options, cancellationToken), cancellationToken);
         AsyncIo.CheckFolder(path);
         var binPath = Path.ChangeExtension(path, ".bin");
@@ -390,15 +404,12 @@ public static class Exporters3D
         return ModelNode.Part(shape.AsShape(), name, color);
     }
 
-    private static GltfWriteOptions GltfOptions(GltfWriteOptions options) =>
-        new()
-        {
-            Binary = options.Binary,
-            Unit = ExchangeUnits.LengthUnit(options.Unit, "unit"),
-            LinearDeflection = options.LinearDeflection ?? ExportTolerances.Tolerance,
-            AngularDeflection = options.AngularDeflection ?? ExportTolerances.Angle,
-            Producer = options.Producer,
-        };
+    // The model is in millimetres, as STEP's and 3MF's (glTF converts to metres itself)
+    private static GltfWriteOptions GltfOptions(GltfWriteOptions options)
+    {
+        ExportTolerances.Millimetres(options.Unit, nameof(options));
+        return ExportTolerances.Filled(options);
+    }
 
 }
 

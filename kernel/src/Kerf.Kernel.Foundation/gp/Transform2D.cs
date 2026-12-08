@@ -85,8 +85,8 @@ public readonly partial struct Transform2D : IEquatable<Transform2D>
     public static Transform2D ChangeOfCoordinates(in Axis2D from, in Axis2D to)
         => new Transform2D().WithChangeOfCoordinates(from, to);
 
-    /// <summary>What re-expresses absolute coordinates as coordinates in the right-handed frame whose X axis is <paramref name="toSystem"/>.</summary>
-    public static Transform2D ChangeOfCoordinates(in Axis2D toSystem) => new Transform2D().WithChangeOfCoordinates(toSystem);
+    /// <summary>What re-expresses absolute coordinates as coordinates in the right-handed frame whose X axis is <paramref name="axis"/>.</summary>
+    public static Transform2D ChangeOfCoordinates(in Axis2D axis) => new Transform2D().WithChangeOfCoordinates(axis);
 
     /// <summary>The translation by <paramref name="vector"/>.</summary>
     public static Transform2D Translation(in Vector2D vector) => new Transform2D().WithTranslation(vector);

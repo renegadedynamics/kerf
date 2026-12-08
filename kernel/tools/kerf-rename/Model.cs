@@ -105,7 +105,15 @@ internal sealed class Plan
         Names[key] = newName;
         Categories[key] = category;
         OldNames[oldName] = 0;
+        if (category is Category.Member or Category.Property or Category.Field or Category.Static)
+        {
+            NewMemberNames[newName] = 0;
+        }
     }
+
+    /// <summary>The new names of members: a type or namespace named on its own inside a type that gains a member of its
+    /// name would be captured by it (MeasureOperations' Bounds against the engine's class Bounds).</summary>
+    public ConcurrentDictionary<string, byte> NewMemberNames { get; } = new(StringComparer.Ordinal);
 
     public void Cancel(string key, string reason)
     {
@@ -127,6 +135,10 @@ internal enum OccurrenceKind
 {
     /// <summary>A name to replace.</summary>
     Name,
+
+    /// <summary>A type or namespace that isn't renamed but that a member's new name would capture: written as
+    /// <see cref="Occurrence.Qualified"/>.</summary>
+    Captured,
 
     /// <summary>
     /// A call of a method that becomes a property: <see cref="Occurrence.Extra"/> is the argument list; a non-empty

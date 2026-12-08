@@ -10,7 +10,7 @@ public class Kerf.Modeling.Airfoil : BaseWireObject, IEquatable<ModelShape>, ISh
   public double MaximumCamber { get; }
   public double Thickness { get; }
   public string Code { get; }
-  public static (double MaxCamber, double CamberPos, double Thickness) ParseNaca4(string value)
+  public static (double MaximumCamber, double CamberPosition, double Thickness) ParseNaca4(string value)
 public enum Kerf.Modeling.Align
   Minimum = 0
   Center = 1
@@ -65,7 +65,7 @@ public readonly struct Kerf.Modeling.Axis : IEquatable<Axis>, IFormattable, IGeo
   public bool IsParallel(Axis other, double angularTolerance = 1E-05)
   public bool IsSkew(Axis other, double tolerance = 1E-05)
   public double AngleInDegreesTo(Axis other)
-  public override bool Equals(object? shape)
+  public override bool Equals(object? obj)
   public override int GetHashCode()
   public override string ToString()
   public static Axis FromPoints(Point3D origin, Point3D endPoint)
@@ -631,7 +631,7 @@ public class Kerf.Modeling.Location : IEquatable<Location>, IFormattable, IGeome
   public ShapeList<Shape> Intersect(Shape shape)
   public Transform3D ToTransform3D()
   public bool Equals(Location? other)
-  public override bool Equals(object? shape)
+  public override bool Equals(object? obj)
   public override int GetHashCode()
   public override string ToString()
   public static IReadOnlyList<Location> op_Multiply(Location a, IEnumerable<Location> locations)
@@ -712,7 +712,7 @@ public sealed class Kerf.Modeling.MeshNode
   public ViewerMesh? Mesh { get; }
   public string Label { get; }
 public static class Kerf.Modeling.MeshOptionsExtensions
-  public static MeshOptions For(Shape shape, double linearDeflection = 0.1, double angular = 0.2)
+  public static MeshOptions For(Shape shape, double percentOfDiagonal = 0.1, double angularDeflection = 0.2)
 public sealed record Kerf.Modeling.ModelExtrudeOptions : IEquatable<ModelExtrudeOptions>
   public ModelExtrudeOptions()
   public const double DefaultMaxTaperDeviation = 0.05
@@ -789,7 +789,7 @@ public abstract class Kerf.Modeling.ModelShape : IEquatable<ModelShape>, IShape,
   public ShapeList<Solid> Solids()
   public ShapeList<Vertex> Vertices()
   public bool Equals(ModelShape? other)
-  public override bool Equals(object? shape)
+  public override bool Equals(object? obj)
   public override int GetHashCode()
   public override string ToString()
   public static Compound op_Explicit(ModelShape model)
@@ -823,8 +823,8 @@ public static class Kerf.Modeling.ModelShapeOperations
   public static T Moved<T>(this T shape, Location location) where T : ModelShape
   public static T Moved<T>(this T shape, Plane plane) where T : ModelShape
   public static T Rotated<T>(this T shape, Axis axis, double angle, bool transformGeometry = false) where T : ModelShape
-  public static T Scaled<T>(this T shape, Vector3D factors, Point3D? about = default) where T : ModelShape
-  public static T Scaled<T>(this T shape, double factor, Point3D? about = default) where T : ModelShape
+  public static T Scaled<T>(this T shape, Vector3D factors, Point3D? center = default) where T : ModelShape
+  public static T Scaled<T>(this T shape, double factor, Point3D? center = default) where T : ModelShape
   public static T ToSplines<T>(this T shape, int degree = 3, double tolerance = 0.001, bool nurbs = false) where T : ModelShape
   public static T TransformGeometry<T>(this T shape, GeneralTransform3D matrix) where T : ModelShape
   public static T TransformShape<T>(this T shape, GeneralTransform3D matrix) where T : ModelShape
@@ -924,8 +924,8 @@ public enum Kerf.Modeling.NumberDisplay
   Fraction = 1
 public static class Kerf.Modeling.Operations
   public static Curve Mirror(Curve shape, Plane? about = default)
-  public static Curve Scale(Curve shape, Vector3D by, Point3D? about = default)
-  public static Curve Scale(Curve shape, double by, Point3D? about = default)
+  public static Curve Scale(Curve shape, Vector3D by, Point3D? center = default)
+  public static Curve Scale(Curve shape, double by, Point3D? center = default)
   public static IReadOnlyList<Point3D> ProjectPoints(IEnumerable<Point3D> points, Plane workplane)
   public static IReadOnlyList<Point3D> ProjectPoints(IEnumerable<Vertex> points, Plane workplane)
   public static IReadOnlyList<Point3D> ProjectPoints(Point3D point, Plane workplane)
@@ -933,15 +933,15 @@ public static class Kerf.Modeling.Operations
   public static ModelShape Mirror(IEnumerable<Shape> shapes, Plane? about = default)
   public static ModelShape Mirror(Shape shape, Plane? about = default)
   public static ModelShape Mirror<T>(IEnumerable<T> shapes, Plane? about = default) where T : IShape
-  public static ModelShape Scale(IEnumerable<Shape> shapes, Vector3D by, Point3D? about = default)
-  public static ModelShape Scale(IEnumerable<Shape> shapes, double by = 1, Point3D? about = default)
-  public static ModelShape Scale(Shape shape, Vector3D by, Point3D? about = default)
-  public static ModelShape Scale(Shape shape, double by = 1, Point3D? about = default)
-  public static ModelShape Scale<T>(IEnumerable<T> shapes, Vector3D by, Point3D? about = default) where T : IShape
-  public static ModelShape Scale<T>(IEnumerable<T> shapes, double by = 1, Point3D? about = default) where T : IShape
+  public static ModelShape Scale(IEnumerable<Shape> shapes, Vector3D by, Point3D? center = default)
+  public static ModelShape Scale(IEnumerable<Shape> shapes, double by = 1, Point3D? center = default)
+  public static ModelShape Scale(Shape shape, Vector3D by, Point3D? center = default)
+  public static ModelShape Scale(Shape shape, double by = 1, Point3D? center = default)
+  public static ModelShape Scale<T>(IEnumerable<T> shapes, Vector3D by, Point3D? center = default) where T : IShape
+  public static ModelShape Scale<T>(IEnumerable<T> shapes, double by = 1, Point3D? center = default) where T : IShape
   public static Part Mirror(Part shape, Plane? about = default)
-  public static Part Scale(Part shape, Vector3D by, Point3D? about = default)
-  public static Part Scale(Part shape, double by, Point3D? about = default)
+  public static Part Scale(Part shape, Vector3D by, Point3D? center = default)
+  public static Part Scale(Part shape, double by, Point3D? center = default)
   public static Plane ProjectWorkplane(Point3D origin, Vector3D xDirection, Vector3D projectionDirection, double distance)
   public static Plane ProjectWorkplane(Vertex origin, Vertex xDirection, Vector3D projectionDirection, double distance)
   public static Result<Curve> MakeAirfoil(string airfoilCode, int pointCount = 50, bool finiteTrailingEdge = false)
@@ -1096,8 +1096,8 @@ public static class Kerf.Modeling.Operations
   public static Result<Sketch> Trace<T>(IEnumerable<T> lines, double lineWidth = 1) where T : IShape
   public static Result<Text> MakeText(string text, double fontSize, string font = "Arial", string? fontPath = default, FontStyle fontStyle = FontStyle.Regular, (TextAlign Horizontal, TextAlign Vertical)? textAlign = default, Alignment? align = default, IShape1D? path = default, double positionOnPath = 0, double? singleLineWidth = default, double rotation = 0)
   public static Sketch Mirror(Sketch shape, Plane? about = default)
-  public static Sketch Scale(Sketch shape, Vector3D by, Point3D? about = default)
-  public static Sketch Scale(Sketch shape, double by, Point3D? about = default)
+  public static Sketch Scale(Sketch shape, Vector3D by, Point3D? center = default)
+  public static Sketch Scale(Sketch shape, double by, Point3D? center = default)
 public static class Kerf.Modeling.OrientedBoxExtensions
   public static IReadOnlyList<Point3D> get_DistinctCorners(OrientedBox box)
   public static Location get_Location(OrientedBox box)
@@ -1186,7 +1186,7 @@ public sealed class Kerf.Modeling.Plane : IEquatable<Plane>, IFormattable, IGeom
   public bool Contains(Axis axis, double tolerance = 1E-06)
   public bool Contains(Point3D point, double tolerance = 1E-06)
   public bool Equals(Plane? other)
-  public override bool Equals(object? shape)
+  public override bool Equals(object? obj)
   public override int GetHashCode()
   public override string ToString()
   public static IReadOnlyList<Location> op_Multiply(Plane p, IEnumerable<Location> locations)
@@ -1223,7 +1223,7 @@ public static class Kerf.Modeling.PointExtensions
   public static Vector3D Rotated(this Vector3D vector, Axis axis, double angle)
   public static Vector3D Rounded(this Vector3D vector, int digits)
   public static Vector3D ToVector(this Point3D point)
-  public static Vector3D Transformed(this Vector3D vector, GeneralTransform3D transform, bool isDirection = false)
+  public static Vector3D Transformed(this Vector3D vector, GeneralTransform3D transform)
   public static bool IsNear(this Direction3D direction, Direction3D other)
   public static bool IsNear(this Point3D point, Point3D other)
   public static bool IsNear(this Vector3D vector, Vector3D other)
@@ -1314,7 +1314,7 @@ public sealed class Kerf.Modeling.Selector : IEquatable<Selector>
   public ShapeKind ShapeKind { get; }
   public Result<ShapeList<Shape>> Apply(Shape shape)
   public bool Equals(Selector? other)
-  public override bool Equals(object? shape)
+  public override bool Equals(object? obj)
   public override int GetHashCode()
   public override string ToString()
   public static IReadOnlyList<Selector> For(Shape shape, IEnumerable<Shape> picked, int count = 3, int maxSteps = 3)
@@ -1461,7 +1461,7 @@ public static class Kerf.Modeling.ShapeExtensions
   public static (double Distance, Point3D OnThis, Point3D OnOther) DistanceToWithClosestPoints<TSelf>(this TSelf self, Point3D point) where TSelf : IShape
   public static (double Distance, Point3D OnThis, Point3D OnOther) DistanceToWithClosestPoints<TSelf>(this TSelf self, Shape other) where TSelf : IShape
   public static (double Mx, double My, double Mz) get_StaticMoments<TSelf>(TSelf self) where TSelf : IShape
-  public static BoundingBox Bounds<TSelf>(this TSelf self, bool optimal = true) where TSelf : IShape
+  public static BoundingBox Bounds(this ModelShape self, bool optimal = true)
   public static Compound SingleCompound<TSelf>(this TSelf self) where TSelf : IShape
   public static Convexity ConvexityOf<TSelf>(this TSelf self, Face face) where TSelf : IShape
   public static Convexity ConvexityOf<TSelf>(this TSelf self, Vertex vertex, Face? through = default) where TSelf : IShape
@@ -1475,7 +1475,7 @@ public static class Kerf.Modeling.ShapeExtensions
   public static ImmutableArray<ImmutableArray<double>> get_MatrixOfInertia<TSelf>(TSelf self) where TSelf : IShape
   public static Location get_Location<TSelf>(TSelf self) where TSelf : IShape
   public static MeshNode TriangulateTree<TSelf>(this TSelf self, MeshOptions? tolerances = default) where TSelf : IShape
-  public static OrientedBox OrientedBounds<TSelf>(this TSelf self) where TSelf : IShape
+  public static OrientedBox OrientedBounds(this ModelShape self)
   public static Point3D Center<TSelf>(this TSelf self) where TSelf : IShape
   public static Point3D CombinedCenter<T>(IEnumerable<T> shapes, CenterOf centerOf = CenterOf.Mass) where T : IShape
   public static Point3D get_Position<TSelf>(TSelf self) where TSelf : IShape
@@ -1489,7 +1489,7 @@ public static class Kerf.Modeling.ShapeExtensions
   public static Shape ShapeOf(Location location)
   public static Shape ShapeOf(Plane plane)
   public static Shape ShapeOf(Point3D point)
-  public static ShapeBox CheckedBounds<TSelf>(this TSelf self, bool optimal = true) where TSelf : IShape
+  public static ShapeBox CheckedBounds(this ModelShape self, bool optimal = true)
   public static ShapeKind get_ShapeType<TSelf>(TSelf self) where TSelf : struct, IShape<TSelf>
   public static ShapeList<Edge> Edges<TSelf>(this TSelf self) where TSelf : IShape
   public static ShapeList<Face> Faces<TSelf>(this TSelf self) where TSelf : IShape
@@ -1573,7 +1573,7 @@ public sealed class Kerf.Modeling.ShapeList<T> : IEnumerable, IEnumerable<T>, IE
   public Vertex SingleVertex()
   public Wire SingleWire()
   public bool Equals(ShapeList<T>? other)
-  public override bool Equals(object? shape)
+  public override bool Equals(object? obj)
   public override int GetHashCode()
   public override string ToString()
   public static bool op_Equality(ShapeList<T>? a, ShapeList<T>? b)
@@ -1591,8 +1591,8 @@ public static class Kerf.Modeling.ShapeOperations
   public static T Moved<T>(this T shape, Location location) where T : struct, IShape<T>
   public static T Moved<T>(this T shape, Plane plane) where T : struct, IShape<T>
   public static T Rotated<T>(this T shape, Axis axis, double angle, bool transformGeometry = false) where T : struct, IShape<T>
-  public static T Scaled<T>(this T shape, Vector3D factors, Point3D? about = default) where T : struct, IShape<T>
-  public static T Scaled<T>(this T shape, double factor, Point3D? about = default) where T : struct, IShape<T>
+  public static T Scaled<T>(this T shape, Vector3D factors, Point3D? center = default) where T : struct, IShape<T>
+  public static T Scaled<T>(this T shape, double factor, Point3D? center = default) where T : struct, IShape<T>
   public static T ToSplines<T>(this T shape, int degree = 3, double tolerance = 0.001, bool nurbs = false) where T : struct, IShape<T>
   public static T TransformGeometry<T>(this T shape, GeneralTransform3D matrix) where T : struct, IShape<T>
   public static T TransformShape<T>(this T shape, GeneralTransform3D matrix) where T : struct, IShape<T>

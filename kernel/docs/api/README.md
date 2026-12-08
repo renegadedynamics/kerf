@@ -192,8 +192,8 @@ made: `IsSuccess` is false, `Value` throws and the combinators don't pass it on,
 wants it asks.
 
 ```csharp
-Result<Built<Shape>> rounded = box.Fillet(box.AllEdges(), 11);
-if (rounded.TryGetInvalid(out Built<Shape>? invalid))
+Result<ShapeWithHistory<Shape>> rounded = box.Fillet(box.AllEdges(), 11);
+if (rounded.TryGetInvalid(out ShapeWithHistory<Shape>? invalid))
     Show(invalid.Shape, rounded.Error!.Message);   // kerf.invalid-result: "The fillet's result isn't valid: Unorientable shape (and 1 more kind of fault)."
 ```
 
@@ -215,16 +215,16 @@ doesn't check either, and an invalid shape read from one is caught by the next o
 
 ### 2.1 Shape results carry their history
 
-Operations that make shapes return `Result<Built<TShape>>`. `Built` converts to its shape, so the common case stays
+Operations that make shapes return `Result<ShapeWithHistory<TShape>>`. `ShapeWithHistory` converts to its shape, so the common case stays
 short, and history (which the modelling layer uses for its `Select.LAST` and to name new faces) is there when wanted.
 
 ```csharp
-public sealed record Built<TShape>(TShape Shape, ShapeHistory History) where TShape : struct, IShape<TShape>
+public sealed record ShapeWithHistory<TShape>(TShape Shape, ShapeHistory History) where TShape : struct, IShape<TShape>
 {
-    public static implicit operator TShape(Built<TShape> built);
+    public static implicit operator TShape(ShapeWithHistory<TShape> built);
 }
 
-Solid part = BooleanOperations.Cut(block, hole).Value;       // Built<Solid> converts to Solid
+Solid part = BooleanOperations.Cut(block, hole).Value;       // ShapeWithHistory<Solid> converts to Solid
 var cut = BooleanOperations.Cut(block, hole);
 if (!cut.IsSuccess) return cut.Error!.Message;
 IReadOnlyList<Shape> newFaces = cut.Value.History.Generated(holeFace);
@@ -338,7 +338,7 @@ public readonly struct Edge : IShape<Edge>, IEquatable<Edge>       // and Vertex
 
 ## 6. Collections
 
-- **0-based everywhere public** (a B-spline's first pole is `Poles[0]`).
+- **0-based everywhere public** (a B-spline's first control point is `ControlPoints[0]`).
 - **Returns:** `ReadOnlySpan<T>` for numbers and small values the object owns (poles, knots, weights, mesh nodes), or
   `ReadOnlyMemory<T>` where the caller may keep it; `ImmutableArray<T>` for results built per call (the faces of a
   shape, a projection's solutions); `IReadOnlyList<T>`, `IReadOnlyDictionary`, `IReadOnlySet` where a type is lazy or
@@ -427,7 +427,7 @@ Bento's 3D models extension uses only the modelling layer. What it needs from th
 *Unit 10L1, 3 November 2026: decisions 1514 to 1521; the maps it applied are [kerf-10l1.map](kerf-10l1.map).*
 
 **Public now:** the shared types (sections 2 to 6: `Interval`, `Tolerances`, `BoundingBox`, the derivative and
-curve/surface point records, `Grid<T>`, `ShapeHistory`, `Built<T>`), the gp values in their reshaped form, the curves
+curve/surface point records, `Grid<T>`, `ShapeHistory`, `ShapeWithHistory<T>`), the gp values in their reshaped form, the curves
 and surfaces of `Kerf.Geometry` (sealed; evaluation, ranges, kinds, 0-based poles and knots, constructors from spans and
 grids), and topology (`Shape`, the typed shapes, `IShape<T>`, casts, traversal, raw assembly, `Placement` compared by
 value, `ShapeComparer`, `ShapeGraph`, `EdgeCurve`, `FaceSurface`). Nothing in their public signatures is an engine type
@@ -461,7 +461,7 @@ Where the implementation departs from sections 4 to 6 and geometry.md/topology.m
 *Unit 10L2, 4 November 2026: decisions 1523 to 1531; the map it applied is [kerf-10l2.map](kerf-10l2.map).*
 
 **Public now** (ModelingAlgorithms; each operation on `EngineOperation.Run` or, for values, a guarded call, with
-`Built<T>` and its `ShapeHistory`, the engine's statuses and alerts as diagnostics, and cancellation as
+`ShapeWithHistory<T>` and its `ShapeHistory`, the engine's statuses and alerts as diagnostics, and cancellation as
 `OperationCanceledException`):
 - **Geometry's operations,** `Kerf.Geometry.GeometryOperations` (one class, as section 3 says, not geometry.md's
   separate names): `TrimmedCurve3D.ArcThrough`, `ArcFromTangent`, `Arc` (circle, ellipse, hyperbola, parabola) and
@@ -611,7 +611,7 @@ throwing what `Value` throws; unit 10M3 replaced both with the plain form return
 the layer's own codes beside the kernel's ([diagnostics.md](diagnostics.md), "The
 modelling layer"); long parameter lists are options records with `XxxOptions? options = null`, nested in
 `Kerf.Modeling.Operations` since the kernel's records have the same names (`ExtrudeOptions`, `SweepOptions`,
-`OffsetOptions`); misuse throws .NET's argument exceptions. Section 2.1's `Built<T>` isn't used: the layer's shapes
+`OffsetOptions`); misuse throws .NET's argument exceptions. Section 2.1's `ShapeWithHistory<T>` isn't used: the layer's shapes
 carry their own history. modeling/docs/design.md, "The .NET API (unit 10M2)", has the rest.
 
 ## 16. Implemented: unit 10M3, expected failures are results

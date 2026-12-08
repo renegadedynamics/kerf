@@ -112,7 +112,7 @@ public sealed class ShapeList<T> : IReadOnlyList<T>, IEquatable<ShapeList<T>> wh
     public bool Equals(ShapeList<T>? other) => other is not null && this.ToHashSet(ShapeComparer<T>.Same).SetEquals(other);
 
     /// <inheritdoc/>
-    public override bool Equals(object? shape) => shape is ShapeList<T> l && Equals(l);
+    public override bool Equals(object? obj) => obj is ShapeList<T> l && Equals(l);
 
     /// <summary>A hash consistent with <see cref="Equals(ShapeList{T}?)"/>.</summary>
     public override int GetHashCode()

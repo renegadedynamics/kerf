@@ -588,7 +588,7 @@ feature can move, and anything of end groups and filters before the distance fro
 changes.
 
 A selector's steps are `Selector.Step` values, one for each selection that takes plain values: by geometry type
-(`OfGeomType`, `NotOfGeomType`), convexity (`OfConvexity`, `NotOfConvexity`, `GroupByConvexity`), direction
+(`OfGeometryKind`, `NotOfGeometryKind`), convexity (`OfConvexity`, `NotOfConvexity`, `GroupByConvexity`), direction
 (`ParallelTo`, `NotParallelTo`, `ParallelToPlane`, `NotParallelToPlane`), position (`Between`, `GroupByAxis`,
 `OrderByAxis`), measure (`WithValue`, `WithoutValue`, `GroupByKey`, `OrderByKey`) and distance to a point
 (`OrderByDistanceTo`). Each writes itself as the call it stands for, so a selector's text is C#:
@@ -807,8 +807,8 @@ refused with an `ArgumentOutOfRangeException`.
 Sketch square = new Rectangle(10, 10);
 Sketch circle = new Location(new Vector3D(0, 0, 10)) * new Circle(4);
 Part loft = Loft([square, circle]).Value;
-var slow = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { TimeLimit = TimeSpan.FromMinutes(2) });
-var unbounded = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { TimeLimit = Timeout.InfiniteTimeSpan });
+var slow = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { Timeout = TimeSpan.FromMinutes(2) });
+var unbounded = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { Timeout = Timeout.InfiniteTimeSpan });
 ```
 
 **Chamfer edges before filleting what they run into.** A chamfer runs on along the edges tangent to its own, as a
@@ -934,7 +934,7 @@ var m = result.Value;                                            // Positions, N
   `mesh.deflection-unknown`, so give tolerances. `Renderer.DefaultMeshOptions` does the same as a result. A tiny deflection on a
   large part asks for millions of triangles. `MeshOptions.MaxTriangles` (10 million by default) refuses a mesh it
   expects to go past the limit, as `mesh.too-large`.
-- `MeshOptions { Relative = true }` makes the deflection a proportion of each edge's size, as OCCT's relative mode.
+- `MeshOptions { IsRelative = true }` makes the deflection a proportion of each edge's size, as OCCT's relative mode.
 - **A closed solid's mesh is closed, wherever it is placed** (the kernel's decision 2704): the faces either side of an
   edge share its points (`m.Points`, and `m.ToPointTriangleArray()` for the triangles on them), and a part moved or turned
   meshes as it does where it was drawn, moved, the same triangles.
@@ -957,7 +957,7 @@ var m = result.Value;                                            // Positions, N
 ```csharp
 Part rod = new Cylinder(10, 40);
 Part pin = Fillet(rod, rod.Edges().GroupBy(Axis.Z).Last(), 0.3).Value;
-var meshed = pin.Shape.Mesh(new MeshOptions { LinearDeflection = 0.005, AngularDeflection = 0.5, Relative = true });
+var meshed = pin.Shape.Mesh(new MeshOptions { LinearDeflection = 0.005, AngularDeflection = 0.5, IsRelative = true });
 foreach (var d in meshed.Diagnostics) Console.WriteLine(d);               // warning mesh.deflection-exceeded: Face 2 is … 1.032 times the deflection
 ```
 
@@ -1221,7 +1221,6 @@ using (ParallelVolumes.Use())
 
 // Or one call
 Shape plate = block.Cut(holes, parallelVolumes: true);
-double volume = plate.ComputeVolume(parallelVolumes: true);
 ```
 
 - **Turn it on** for one large part built by one caller, on a machine whose other processors are otherwise idle: the
@@ -1231,7 +1230,7 @@ double volume = plate.ComputeVolume(parallelVolumes: true);
   workbooks at once): they keep the processors busy themselves, and the extra threads only cost processor time and
   waits (the Bento examples' parallel round waited twice as often). Off is also right for small parts, which gain
   nothing.
-- `Cut`, `Fuse`, `Intersect` and `ComputeVolume` take `parallelVolumes`, which overrides the scope either way
+- `Cut`, `Fuse` and `Intersect` take `parallelVolumes`, which overrides the scope either way
   (`false` keeps one call on one thread inside a scope); operators, `Volume` and the other mass properties follow the
   scope. In the kernel, `BooleanOptions.ParallelVolumes` and `MassOptions.ParallelVolumes` do the same.
 

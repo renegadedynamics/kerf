@@ -23,7 +23,7 @@ public sealed class ConicalSurface : ElementarySurface
 
     /// <summary>A cone of semi-angle Ang and reference radius Radius in the local coordinate system A3.</summary>
     /// <exception cref="ConstructionErrorException">Radius &lt; 0, or |Ang| &lt;= Resolution, or |Ang| &gt;= PI/2 - Resolution.</exception>
-    public ConicalSurface(in CoordinateSystem position, double angle, double radius)
+    public ConicalSurface(in CoordinateSystem coordinateSystem, double angle, double radius)
     {
         _radius = radius;
         _semiAngle = angle;
@@ -32,7 +32,7 @@ public sealed class ConicalSurface : ElementarySurface
         {
             throw Refusal.Argument(new ConstructionErrorException());
         }
-        _pos = position;
+        _pos = coordinateSystem;
     }
 
     /// <summary>A cone from a gp cone.</summary>

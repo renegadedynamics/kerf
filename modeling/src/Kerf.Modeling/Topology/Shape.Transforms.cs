@@ -36,7 +36,7 @@ internal static class ShapeTransforms
     {
         if (factors.X == 0 || factors.Y == 0 || factors.Z == 0)
         {
-            Vector3D size = shape.Bounds().Size;
+            Vector3D size = shape.BoxWithWarnings().Size;
             if (factors.X == 0 && size.X > Constants.Tolerance || factors.Y == 0 && size.Y > Constants.Tolerance || factors.Z == 0 && size.Z > Constants.Tolerance)
                 throw new ArgumentException($"A scale factor of zero would collapse this shape: {factors.X}, {factors.Y}, {factors.Z} on a size of {size.X}, {size.Y}, {size.Z}.");
         }
@@ -209,16 +209,16 @@ public static class ShapeOperations
             return transformGeometry ? shape.Narrowed(ShapeTransforms.Apply(shape.AsShape(), t).Shape) : shape.Moved(new Location(t));
         }
 
-        /// <summary>A copy scaled uniformly about <paramref name="about"/> (default the shape's position).</summary>
-        public T Scaled(double factor, Point3D? about = null) =>
-            shape.IsEmpty ? shape : shape.Narrowed(ShapeTransforms.Apply(shape.AsShape(), ShapeTransforms.ScaleAbout(about ?? shape.Location.Origin, factor)).Shape);
+        /// <summary>A copy scaled uniformly about <paramref name="center"/> (default the shape's position).</summary>
+        public T Scaled(double factor, Point3D? center = null) =>
+            shape.IsEmpty ? shape : shape.Narrowed(ShapeTransforms.Apply(shape.AsShape(), ShapeTransforms.ScaleAbout(center ?? shape.Location.Origin, factor)).Shape);
 
         /// <summary>
-        /// A copy scaled by separate factors in X, Y and Z about <paramref name="about"/> (default the shape's position).
+        /// A copy scaled by separate factors in X, Y and Z about <paramref name="center"/> (default the shape's position).
         /// Non-uniform scaling may turn the geometry into splines.
         /// </summary>
-        public T Scaled(Vector3D factors, Point3D? about = null) =>
-            shape.IsEmpty ? shape : shape.Narrowed(ShapeTransforms.TransformGeometry(shape.AsShape(), ShapeTransforms.ScaleMatrix(shape.AsShape(), factors, about ?? shape.Location.Origin)));
+        public T Scaled(Vector3D factors, Point3D? center = null) =>
+            shape.IsEmpty ? shape : shape.Narrowed(ShapeTransforms.TransformGeometry(shape.AsShape(), ShapeTransforms.ScaleMatrix(shape.AsShape(), factors, center ?? shape.Location.Origin)));
 
         /// <summary>
         /// A copy with an affine transform applied to its geometry. Handles stretch and skew, at the cost of sometimes
@@ -354,16 +354,16 @@ public static class ModelShapeOperations
             return transformGeometry ? shape.Applied(t) : shape.Moved(new Location(t));
         }
 
-        /// <summary>A copy scaled uniformly about <paramref name="about"/> (default the object's position).</summary>
-        public T Scaled(double factor, Point3D? about = null) =>
-            shape.IsEmpty ? shape : shape.Applied(ShapeTransforms.ScaleAbout(about ?? shape.Location.Origin, factor));
+        /// <summary>A copy scaled uniformly about <paramref name="center"/> (default the object's position).</summary>
+        public T Scaled(double factor, Point3D? center = null) =>
+            shape.IsEmpty ? shape : shape.Applied(ShapeTransforms.ScaleAbout(center ?? shape.Location.Origin, factor));
 
         /// <summary>
-        /// A copy scaled by separate factors in X, Y and Z about <paramref name="about"/> (default the object's position).
+        /// A copy scaled by separate factors in X, Y and Z about <paramref name="center"/> (default the object's position).
         /// Non-uniform scaling may turn the geometry into splines.
         /// </summary>
-        public T Scaled(Vector3D factors, Point3D? about = null) =>
-            shape.IsEmpty ? shape : shape.TransformGeometry(ShapeTransforms.ScaleMatrix(shape.Shape, factors, about ?? shape.Location.Origin));
+        public T Scaled(Vector3D factors, Point3D? center = null) =>
+            shape.IsEmpty ? shape : shape.TransformGeometry(ShapeTransforms.ScaleMatrix(shape.Shape, factors, center ?? shape.Location.Origin));
 
         /// <summary>
         /// A copy with an affine transform applied to its geometry. Handles stretch and skew, at the cost of sometimes

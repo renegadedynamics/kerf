@@ -187,8 +187,8 @@ public class GeometryDirectTests
         Near(new Point3D(-1, -2, 3), c.Mirrored(AboutZ).Origin);
         Near(new Point3D(1, 2, -3), c.Mirrored(Frame3D.World).Origin);
         Near(Up, c.Mirrored(AboutZ).Axis.Direction);
-        Assert.Equal(2, c.Scaled(P, -3).Radius / 3);
-        Near(P, c.Scaled(P, 5).Origin);
+        Assert.Equal(2, c.Scaled(-3, P).Radius / 3);
+        Near(P, c.Scaled(5, P).Origin);
         Near(new Point3D(1, 2, 8), c.Translated(new Point3D(0, 0, 0), new Point3D(0, 0, 5)).Origin);
         Assert.Equal(25, c.DistanceSquaredTo(new Point3D(1, 2, 3 + 5)) - 4, 9);
         Near(c.Frame.YDirection, c.YAxis.Direction);
@@ -217,7 +217,7 @@ public class GeometryDirectTests
         Near(Direction3D.UnitY, e.Transformed(Quarter).XAxis.Direction);
         Near(new Direction3D(-1, 0, 0), e.Transformed(Quarter).YAxis.Direction);
         // a negative scale still has positive radii
-        Ellipse3D scaled = e.Scaled(P, -2);
+        Ellipse3D scaled = e.Scaled(-2, P);
         Assert.Equal(6, scaled.MajorRadius, 12);
         Assert.Equal(4, scaled.MinorRadius, 12);
         Assert.Equal(5, e.WithMajorRadius(5).MajorRadius);
@@ -240,11 +240,11 @@ public class GeometryDirectTests
             Assert.Equal(3, moved.MajorRadius, 12);
             Assert.Equal(2, moved.MinorRadius, 12);
         }
-        Assert.Equal(6, h.Scaled(P, -2).MajorRadius, 12);
+        Assert.Equal(6, h.Scaled(-2, P).MajorRadius, 12);
         Near(h.Frame.XDirection, h.XAxis.Direction);
         Near(h.Frame.YDirection, h.YAxis.Direction);
         Assert.True(h == new Hyperbola3D(Frame, 3, 2));
-        Assert.True(h != h.Scaled(P, 2));
+        Assert.True(h != h.Scaled(2, P));
         Assert.True(h.Equals(new Hyperbola3D(Frame, 3, 2)));
 
         var p = new Parabola3D(Frame, 2);
@@ -254,11 +254,11 @@ public class GeometryDirectTests
         {
             Assert.Equal(2, moved.FocalLength, 12);
         }
-        Assert.Equal(4, p.Scaled(P, -2).FocalLength, 12);
+        Assert.Equal(4, p.Scaled(-2, P).FocalLength, 12);
         Near(p.Frame.XDirection, p.XAxis.Direction);
         Near(p.Frame.YDirection, p.YAxis.Direction);
         Assert.True(p == new Parabola3D(Frame, 2));
-        Assert.True(p != p.Scaled(P, 2));
+        Assert.True(p != p.Scaled(2, P));
         Assert.True(p.Equals(new Parabola3D(Frame, 2)));
     }
 
@@ -270,7 +270,7 @@ public class GeometryDirectTests
         {
             Assert.Equal(2, m.Radius, 12);
         }
-        Assert.Equal(6, cylinder.Scaled(P, -3).Radius, 12);
+        Assert.Equal(6, cylinder.Scaled(-3, P).Radius, 12);
         Assert.Equal(7, cylinder.WithRadius(7).Radius);
         Near(Direction3D.UnitX, cylinder.WithAxis(new Axis3D(P, Direction3D.UnitX)).Axis.Direction);
         Near(new Point3D(0, 0, 0), cylinder.WithCoordinateSystem(CoordinateSystem.World).Origin);
@@ -287,7 +287,7 @@ public class GeometryDirectTests
             Assert.Equal(2, m.ReferenceRadius, 12);
             Assert.Equal(0.5, m.SemiAngle, 12);
         }
-        Assert.Equal(6, cone.Scaled(P, -3).ReferenceRadius, 12);
+        Assert.Equal(6, cone.Scaled(-3, P).ReferenceRadius, 12);
         Assert.Equal(0.25, cone.WithSemiAngle(0.25).SemiAngle);
         Assert.Equal(7, cone.WithRadius(7).ReferenceRadius);
         Near(new Point3D(0, 0, 0), cone.WithCoordinateSystem(CoordinateSystem.World).Origin);
@@ -305,7 +305,7 @@ public class GeometryDirectTests
         {
             Assert.Equal(2, m.Radius, 12);
         }
-        Assert.Equal(6, sphere.Scaled(P, -3).Radius, 12);
+        Assert.Equal(6, sphere.Scaled(-3, P).Radius, 12);
         Assert.Equal(7, sphere.WithRadius(7).Radius);
         Near(new Point3D(0, 0, 0), sphere.WithCoordinateSystem(CoordinateSystem.World).Origin);
         Near(sphere.CoordinateSystem.XDirection, sphere.XAxis.Direction);
@@ -320,7 +320,7 @@ public class GeometryDirectTests
             Assert.Equal(5, m.MajorRadius, 12);
             Assert.Equal(2, m.MinorRadius, 12);
         }
-        Torus3D scaled = torus.Scaled(P, -3);
+        Torus3D scaled = torus.Scaled(-3, P);
         Assert.Equal(15, scaled.MajorRadius, 12);
         Assert.Equal(6, scaled.MinorRadius, 12);
         Near(torus.CoordinateSystem.XDirection, torus.XAxis.Direction);
@@ -342,7 +342,7 @@ public class GeometryDirectTests
         Near(new Point2D(1, -2), c.Mirrored(mirror).Origin);
         Near(new Point2D(-1, -2), c.Mirrored(new Point2D(0, 0)).Origin);
         Near(new Point2D(-2, 1), c.Rotated(new Point2D(0, 0), Math.PI / 2).Origin);
-        Assert.Equal(6, c.Scaled(P2, -3).Radius, 12);
+        Assert.Equal(6, c.Scaled(-3, P2).Radius, 12);
         Near(new Point2D(2, 3), c.Translated(new Vector2D(1, 1)).Origin);
         Near(new Point2D(2, 3), c.Translated(new Point2D(0, 0), new Point2D(1, 1)).Origin);
         Assert.Equal(7, c.WithRadius(7).Radius);
@@ -360,7 +360,7 @@ public class GeometryDirectTests
         Near(new Point2D(1, -2), e.Mirrored(mirror).Origin);
         Near(new Point2D(-1, -2), e.Mirrored(new Point2D(0, 0)).Origin);
         Near(new Point2D(-2, 1), e.Rotated(new Point2D(0, 0), Math.PI / 2).Origin);
-        Assert.Equal(6, e.Scaled(P2, -2).MajorRadius, 12);
+        Assert.Equal(6, e.Scaled(-2, P2).MajorRadius, 12);
         Near(new Point2D(2, 3), e.Translated(new Vector2D(1, 1)).Origin);
         Near(new Point2D(2, 3), e.Translated(new Point2D(0, 0), new Point2D(1, 1)).Origin);
         Near(new Point2D(2, 2), e.Transformed(Transform2D.Translation(new Vector2D(1, 0))).Origin);
@@ -376,11 +376,11 @@ public class GeometryDirectTests
         Near(new Point2D(1, -2), h.Mirrored(mirror).Origin);
         Near(new Point2D(-1, -2), h.Mirrored(new Point2D(0, 0)).Origin);
         Near(new Point2D(-2, 1), h.Rotated(new Point2D(0, 0), Math.PI / 2).Origin);
-        Assert.Equal(6, h.Scaled(P2, -2).MajorRadius, 12);
+        Assert.Equal(6, h.Scaled(-2, P2).MajorRadius, 12);
         Near(new Point2D(2, 3), h.Translated(new Vector2D(1, 1)).Origin);
         Near(new Point2D(2, 3), h.Translated(new Point2D(0, 0), new Point2D(1, 1)).Origin);
         Assert.True(h == new Hyperbola2D(Frame2, 3, 2));
-        Assert.True(h != h.Scaled(P2, 2));
+        Assert.True(h != h.Scaled(2, P2));
         Assert.True(h.Equals(new Hyperbola2D(Frame2, 3, 2)));
 
         var p = new Parabola2D(Frame2, 2);
@@ -388,11 +388,11 @@ public class GeometryDirectTests
         Near(new Point2D(1, -2), p.Mirrored(mirror).Origin);
         Near(new Point2D(-1, -2), p.Mirrored(new Point2D(0, 0)).Origin);
         Near(new Point2D(-2, 1), p.Rotated(new Point2D(0, 0), Math.PI / 2).Origin);
-        Assert.Equal(4, p.Scaled(P2, -2).FocalLength, 12);
+        Assert.Equal(4, p.Scaled(-2, P2).FocalLength, 12);
         Near(new Point2D(2, 3), p.Translated(new Vector2D(1, 1)).Origin);
         Near(new Point2D(2, 3), p.Translated(new Point2D(0, 0), new Point2D(1, 1)).Origin);
         Assert.True(p == new Parabola2D(Frame2, 2));
-        Assert.True(p != p.Scaled(P2, 2));
+        Assert.True(p != p.Scaled(2, P2));
         Assert.True(p.Equals(new Parabola2D(Frame2, 2)));
         // through a directrix and a focus: its vertex half way between them
         var byFocus = new Parabola2D(new Axis2D(new Point2D(0, 0), new Direction2D(0, 1)), new Point2D(4, 0), true);
@@ -410,8 +410,8 @@ public class GeometryDirectTests
         Near(new Point2D(-1, -2), l.Mirrored(new Point2D(0, 0)).Origin);
         Near(new Direction2D(-1, -1), l.Mirrored(new Point2D(0, 0)).Direction);
         Near(new Direction2D(-1, 1), l.Rotated(new Point2D(0, 0), Math.PI / 2).Direction);
-        Near(new Point2D(-1, -2), l.Scaled(new Point2D(0, 0), -1).Origin);
-        Near(new Direction2D(-1, -1), l.Scaled(new Point2D(0, 0), -1).Direction);
+        Near(new Point2D(-1, -2), l.Scaled(-1, new Point2D(0, 0)).Origin);
+        Near(new Direction2D(-1, -1), l.Scaled(-1, new Point2D(0, 0)).Direction);
         Near(new Point2D(2, 3), l.Translated(new Vector2D(1, 1)).Origin);
         Near(new Point2D(2, 3), l.Translated(new Point2D(0, 0), new Point2D(1, 1)).Origin);
         Near(new Point2D(2, 2), l.Transformed(Transform2D.Translation(new Vector2D(1, 0))).Origin);
@@ -426,7 +426,7 @@ public class GeometryDirectTests
         Near(new Direction2D(1, -1), a.Mirrored(mirror).Direction);
         Near(new Direction2D(-1, -1), a.Mirrored(new Point2D(0, 0)).Direction);
         Near(new Direction2D(-1, 1), a.Rotated(new Point2D(0, 0), Math.PI / 2).Direction);
-        Near(new Direction2D(-1, -1), a.Scaled(new Point2D(0, 0), -1).Direction);
+        Near(new Direction2D(-1, -1), a.Scaled(-1, new Point2D(0, 0)).Direction);
         Near(new Point2D(2, 2), a.Transformed(Transform2D.Translation(new Vector2D(1, 0))).Origin);
         Near(new Point2D(2, 3), a.Translated(new Vector2D(1, 1)).Origin);
         Near(new Point2D(2, 3), a.Translated(new Point2D(0, 0), new Point2D(1, 1)).Origin);
@@ -457,7 +457,7 @@ public class GeometryDirectTests
         Near(Up.Reversed(), a.Mirrored(Frame3D.World).Direction);
         Near(new Point3D(-1, -2, -3), a.Mirrored(new Point3D(0, 0, 0)).Origin);
         Near(new Point3D(-2, 1, 3), a.Rotated(AboutZ, Math.PI / 2).Origin);
-        Near(Up.Reversed(), a.Scaled(new Point3D(0, 0, 0), -1).Direction);
+        Near(Up.Reversed(), a.Scaled(-1, new Point3D(0, 0, 0)).Direction);
         Near(new Point3D(2, 3, 4), a.Translated(new Vector3D(1, 1, 1)).Origin);
         Near(new Point3D(2, 3, 4), a.Translated(new Point3D(0, 0, 0), new Point3D(1, 1, 1)).Origin);
         Near(Direction3D.UnitX, a.WithDirection(Direction3D.UnitX).Direction);
@@ -470,18 +470,18 @@ public class GeometryDirectTests
     [Fact]
     public void A_frame_stays_right_handed_and_a_coordinate_system_says_if_it_isn_t()
     {
-        foreach (Frame3D f in new[] { Frame.Mirrored(AboutZ), Frame.Mirrored(Frame3D.World), Frame.Mirrored(new Point3D(0, 0, 0)), Frame.Scaled(P, -2), Frame.Rotated(AboutZ, 1) })
+        foreach (Frame3D f in new[] { Frame.Mirrored(AboutZ), Frame.Mirrored(Frame3D.World), Frame.Mirrored(new Point3D(0, 0, 0)), Frame.Scaled(-2, P), Frame.Rotated(AboutZ, 1) })
         {
             Near(f.ZDirection, new Direction3D(f.XDirection.Cross(f.YDirection).X, f.XDirection.Cross(f.YDirection).Y, f.XDirection.Cross(f.YDirection).Z));
         }
-        Near(P, Frame.Scaled(P, -2).Origin);
+        Near(P, Frame.Scaled(-2, P).Origin);
         Near(new Point3D(2, 3, 4), Frame.Translated(new Point3D(0, 0, 0), new Point3D(1, 1, 1)).Origin);
         Near(Direction3D.UnitX, Frame.WithAxis(new Axis3D(P, Direction3D.UnitX)).ZDirection);
         Assert.True(Frame.IsCoplanar(new Axis3D(new Point3D(9, 9, 3), Direction3D.UnitX), 1e-9, 1e-9));
         Assert.False(Frame.IsCoplanar(new Axis3D(new Point3D(9, 9, 4), Direction3D.UnitX), 1e-9, 1e-9));
         Assert.False(Frame.IsCoplanar(new Axis3D(P, Up), 1e-9, 1e-9));
         Assert.True(Frame == new Frame3D(P, Up, Direction3D.UnitX));
-        Assert.True(Frame != Frame.Scaled(P, -2));
+        Assert.True(Frame != Frame.Scaled(-2, P));
         Assert.True(Frame.Equals(new Frame3D(P, Up, Direction3D.UnitX)));
 
         CoordinateSystem s = System3;
@@ -489,7 +489,7 @@ public class GeometryDirectTests
         Assert.False(s.Mirrored(Frame3D.World).IsRightHanded);
         Assert.Equal(s.IsRightHanded, s.Mirrored(AboutZ).IsRightHanded);
         Assert.False(s.Mirrored(new Point3D(0, 0, 0)).IsRightHanded);
-        Assert.False(s.Scaled(P, -1).IsRightHanded);
+        Assert.False(s.Scaled(-1, P).IsRightHanded);
         Near(new Point3D(-2, 1, 3), s.Rotated(AboutZ, Math.PI / 2).Origin);
         Near(new Point3D(-2, 1, 3), s.Transformed(Quarter).Origin);
         Near(new Point3D(2, 3, 4), s.Translated(new Point3D(0, 0, 0), new Point3D(1, 1, 1)).Origin);
@@ -497,7 +497,7 @@ public class GeometryDirectTests
         Assert.True(s.IsCoplanar(new CoordinateSystem(new Point3D(9, 9, 3), Up, Direction3D.UnitX), 1e-9, 1e-9));
         Assert.False(s.IsCoplanar(new CoordinateSystem(new Point3D(9, 9, 4), Up, Direction3D.UnitX), 1e-9, 1e-9));
         Assert.True(s == new CoordinateSystem(P, Up, Direction3D.UnitX));
-        Assert.True(s != s.Scaled(P, -1));
+        Assert.True(s != s.Scaled(-1, P));
         Assert.True(s.Equals(new CoordinateSystem(P, Up, Direction3D.UnitX)));
 
         var f2 = new Frame2D(new Axis2D(P2, new Direction2D(1, 0)), true);
@@ -509,7 +509,7 @@ public class GeometryDirectTests
         Near(new Point2D(1, -2), f2.Mirrored(mirror).Origin);
         Near(new Point2D(-1, -2), f2.Mirrored(new Point2D(0, 0)).Origin);
         Near(new Point2D(-2, 1), f2.Rotated(new Point2D(0, 0), Math.PI / 2).Origin);
-        Near(new Point2D(-1, -2), f2.Scaled(new Point2D(0, 0), -1).Origin);
+        Near(new Point2D(-1, -2), f2.Scaled(-1, new Point2D(0, 0)).Origin);
         Near(new Point2D(2, 2), f2.Transformed(Transform2D.Translation(new Vector2D(1, 0))).Origin);
         Near(new Point2D(2, 3), f2.Translated(new Vector2D(1, 1)).Origin);
         Near(new Point2D(2, 3), f2.Translated(new Point2D(0, 0), new Point2D(1, 1)).Origin);

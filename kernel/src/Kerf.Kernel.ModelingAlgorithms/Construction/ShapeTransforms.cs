@@ -51,7 +51,7 @@ public static class ShapeTransforms
         }
 
         /// <summary>The shape scaled by <paramref name="factor"/> about <paramref name="center"/>.</summary>
-        public Result<ShapeWithHistory<Shape>> Scaled(Point3D center, double factor)
+        public Result<ShapeWithHistory<Shape>> Scaled(double factor, Point3D center)
         {
             if (!(Math.Abs(factor) > Tolerances.Linear) || double.IsInfinity(factor))
             {

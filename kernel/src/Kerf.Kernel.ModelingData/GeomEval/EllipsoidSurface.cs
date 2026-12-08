@@ -24,7 +24,7 @@ internal sealed class EllipsoidSurface : ElementarySurface
 
     /// <summary>Creates a triaxial ellipsoid with the given local coordinate system and semi-axes.</summary>
     /// <exception cref="ConstructionErrorException">A semi-axis is &lt;= 0.</exception>
-    public EllipsoidSurface(in CoordinateSystem position, double a, double b, double c)
+    public EllipsoidSurface(in CoordinateSystem coordinateSystem, double a, double b, double c)
     {
         _a = a;
         _b = b;
@@ -33,7 +33,7 @@ internal sealed class EllipsoidSurface : ElementarySurface
         {
             throw new ConstructionErrorException("GeomEval_EllipsoidSurface: semi-axis must be > 0");
         }
-        _pos = position;
+        _pos = coordinateSystem;
     }
 
     /// <summary>The semi-axis A (along XDir).</summary>

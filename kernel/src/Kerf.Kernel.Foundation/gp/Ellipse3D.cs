@@ -238,8 +238,8 @@ public readonly partial struct Ellipse3D : IEquatable<Ellipse3D>
         return new Ellipse3D(pos, _majorRadius, _minorRadius);
     }
 
-    /// <summary>Scaled about <paramref name="point"/> by <paramref name="factor"/>: both radii are multiplied by |factor|.</summary>
-    public readonly Ellipse3D Scaled(in Point3D point, double factor)
+    /// <summary>Scaled about <paramref name="center"/> by <paramref name="factor"/>: both radii are multiplied by |factor|.</summary>
+    public readonly Ellipse3D Scaled(double factor, in Point3D center)
     {
         Frame3D pos = _pos;
         double majorRadius = _majorRadius;
@@ -256,7 +256,7 @@ public readonly partial struct Ellipse3D : IEquatable<Ellipse3D>
             minorRadius = -minorRadius;
         }
 
-        pos = pos.Scaled(point, factor);
+        pos = pos.Scaled(factor, center);
         return new Ellipse3D(pos, majorRadius, minorRadius);
     }
 

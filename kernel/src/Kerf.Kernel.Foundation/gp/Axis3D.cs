@@ -125,12 +125,12 @@ public readonly partial struct Axis3D : IEquatable<Axis3D>
         return new Axis3D(loc, vdir);
     }
 
-    /// <summary>The location scaled about <paramref name="point"/> by <paramref name="factor"/>. The direction stays, unless a negative factor reverses it.</summary>
-    public readonly Axis3D Scaled(in Point3D point, double factor)
+    /// <summary>The location scaled about <paramref name="center"/> by <paramref name="factor"/>. The direction stays, unless a negative factor reverses it.</summary>
+    public readonly Axis3D Scaled(double factor, in Point3D center)
     {
         Point3D loc = _loc;
         Direction3D vdir = _vdir;
-        loc = loc.Scaled(point, factor);
+        loc = loc.Scaled(factor, center);
         if (factor < 0.0)
         {
             vdir = vdir.Reversed();

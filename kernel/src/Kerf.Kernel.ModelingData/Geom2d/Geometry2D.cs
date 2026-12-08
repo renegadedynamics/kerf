@@ -149,10 +149,10 @@ public abstract class Geometry2D : ITransient
     }
 
     /// <summary>A copy scaled by S about P.</summary>
-    public Geometry2D Scaled(in Point2D point, double factor)
+    public Geometry2D Scaled(double factor, in Point2D center)
     {
         Geometry2D g = Copy();
-        g.Scale(point, factor);
+        g.Scale(center, factor);
         return g;
     }
 

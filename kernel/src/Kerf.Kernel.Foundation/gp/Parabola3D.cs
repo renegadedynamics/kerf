@@ -170,8 +170,8 @@ public readonly partial struct Parabola3D : IEquatable<Parabola3D>
         return new Parabola3D(pos, _focalLength);
     }
 
-    /// <summary>Scaled about <paramref name="point"/> by <paramref name="factor"/>: the focal length is multiplied by |factor|.</summary>
-    public readonly Parabola3D Scaled(in Point3D point, double factor)
+    /// <summary>Scaled about <paramref name="center"/> by <paramref name="factor"/>: the focal length is multiplied by |factor|.</summary>
+    public readonly Parabola3D Scaled(double factor, in Point3D center)
     {
         Frame3D pos = _pos;
         double focalLength = _focalLength;
@@ -181,7 +181,7 @@ public readonly partial struct Parabola3D : IEquatable<Parabola3D>
             focalLength = -focalLength;
         }
 
-        pos = pos.Scaled(point, factor);
+        pos = pos.Scaled(factor, center);
         return new Parabola3D(pos, focalLength);
     }
 

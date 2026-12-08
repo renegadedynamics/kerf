@@ -3,6 +3,7 @@
 // angle, and where two run-ons curve away from each other and part, the taper is refused as taper-corner-unmet. The
 // K3e review's cases (its probe, scratchpad/k3erev-probe) are here too.
 using Kerf.Modeling.Tests.Topology;
+using Kerf.Measurement;
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests;

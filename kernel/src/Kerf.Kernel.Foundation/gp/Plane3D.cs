@@ -20,8 +20,8 @@ public readonly partial struct Plane3D : IEquatable<Plane3D>
     /// <summary>The XY plane through the origin.</summary>
     public Plane3D() => _position = new CoordinateSystem();
 
-    /// <summary>The plane through the location of <paramref name="position"/>, normal to its main direction, with U along its X direction and V along its Y direction.</summary>
-    public Plane3D(in CoordinateSystem position) => _position = position;
+    /// <summary>The plane through the location of <paramref name="coordinateSystem"/>, normal to its main direction, with U along its X direction and V along its Y direction.</summary>
+    public Plane3D(in CoordinateSystem coordinateSystem) => _position = coordinateSystem;
 
     /// <summary>The plane through <paramref name="point"/> with normal <paramref name="direction"/>; the X direction is chosen.</summary>
     public Plane3D(in Point3D point, in Direction3D direction)
@@ -280,11 +280,11 @@ public readonly partial struct Plane3D : IEquatable<Plane3D>
         return new Plane3D(position);
     }
 
-    /// <summary>The origin scaled about <paramref name="point"/> by <paramref name="factor"/>. A negative factor reverses all three directions.</summary>
-    public readonly Plane3D Scaled(in Point3D point, double factor)
+    /// <summary>The origin scaled about <paramref name="center"/> by <paramref name="factor"/>. A negative factor reverses all three directions.</summary>
+    public readonly Plane3D Scaled(double factor, in Point3D center)
     {
         CoordinateSystem position = _position;
-        position = position.Scaled(point, factor);
+        position = position.Scaled(factor, center);
         return new Plane3D(position);
     }
 

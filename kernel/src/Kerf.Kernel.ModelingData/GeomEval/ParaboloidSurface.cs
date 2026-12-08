@@ -22,14 +22,14 @@ internal sealed class ParaboloidSurface : ElementarySurface
 
     /// <summary>Creates a paraboloid with the given local coordinate system and focal distance.</summary>
     /// <exception cref="ConstructionErrorException">theFocal &lt;= 0.</exception>
-    public ParaboloidSurface(in CoordinateSystem position, double focal)
+    public ParaboloidSurface(in CoordinateSystem coordinateSystem, double focal)
     {
         _focal = focal;
         if (focal <= 0.0)
         {
             throw new ConstructionErrorException("GeomEval_ParaboloidSurface: focal distance must be > 0");
         }
-        _pos = position;
+        _pos = coordinateSystem;
     }
 
     /// <summary>The focal distance.</summary>

@@ -79,7 +79,8 @@ public static class FilletDiagnostics
     /// </summary>
     public static DiagnosticCode TooSmall { get; } = new("fillet.too-small");
 
-    /// <summary>An error: the fillet's or chamfer's surfaces couldn't be connected at a vertex: <c>fillet.connection-error</c>.</summary>
+    /// <summary>An error: the fillet's or chamfer's surfaces couldn't be connected at a vertex, or a 2D fillet's or chamfer's
+    /// vertex isn't a corner of the face between two of its edges (a corner given twice): <c>fillet.connection-error</c>.</summary>
     public static DiagnosticCode ConnectionError { get; } = new("fillet.connection-error");
 
     /// <summary>A warning: the surface of a fillet of changing radius has a crease where the rolling ball's path has a corner: <c>fillet.creased</c>.</summary>
@@ -102,8 +103,8 @@ public static class FilletDiagnostics
     public static DiagnosticCode TangencyError { get; } = new("fillet.tangency-error");
 
     /// <summary>An error: a 2D fillet or chamfer at a corner where an edge is neither a line nor a circular arc, or is a
-    /// fillet or chamfer already: <c>fillet.not-authorized</c>.</summary>
-    public static DiagnosticCode NotAuthorized { get; } = new("fillet.not-authorized");
+    /// fillet or chamfer already (OCCT's <c>ChFi2d_NotAuthorized</c>): <c>fillet.unsupported-edge</c>.</summary>
+    public static DiagnosticCode UnsupportedEdge { get; } = new("fillet.unsupported-edge");
 
     /// <summary>An error: the fillet's surface would be twisted: <c>fillet.twisted-surface</c>.</summary>
     public static DiagnosticCode TwistedSurface { get; } = new("fillet.twisted-surface");

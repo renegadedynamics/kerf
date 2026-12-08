@@ -7,6 +7,7 @@
 // boundary is the distance moved), and every round's rulings for tangency with its neighbours.
 using Kerf.Modeling.Tests.Topology;
 using static Kerf.Modeling.Operations;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests;
 

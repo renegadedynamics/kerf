@@ -1,6 +1,7 @@
 // Derived from build123d (Apache-2.0), changed: see NOTICE.md in this folder.
 using Xunit.Abstractions;
 using static Kerf.Modeling.Operations;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests.Examples.Build123d;
 

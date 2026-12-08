@@ -111,18 +111,18 @@ public static class PointExtensions
         /// <summary>This vector rotated by an angle in degrees about an axis's direction (its position doesn't matter to a vector).</summary>
         public Vector3D Rotated(Axis axis, double angle) => vector.Rotated(axis.ToAxis3D(), angle * Constants.DegToRad);
 
-        /// <summary>This vector transformed by a matrix as the point at its tip would be, or, as a direction, turned but not translated and returned with unit length.</summary>
+        /// <summary>
+        /// This vector transformed by a matrix as a vector is, as the kernel's <c>Vector3D.Transformed</c>: turned, scaled
+        /// and sheared, not translated (a vector has no position). Before 0.11 (as <c>Transform</c>) it was moved as the
+        /// point at its tip, translation and all, unless <c>isDirection</c>; a point is moved with <c>Point3D</c>'s.
+        /// </summary>
         /// <param name="transform">Any affine transformation.</param>
-        /// <param name="isDirection">Treat this as a direction: turned but not translated, and returned with unit length.</param>
-        public Vector3D Transformed(GeneralTransform3D transform, bool isDirection = false)
+        public Vector3D Transformed(GeneralTransform3D transform)
         {
-            var coords = transform * vector.ToPoint();
-            if (!isDirection)
-                return coords.ToVector();
-
-            // A direction has no position: remove the translation by subtracting where the origin lands
+            // The translation removed by subtracting where the origin lands
+            var tip = transform * vector.ToPoint();
             var origin = transform * Point3D.Origin;
-            return (coords.ToVector() - origin.ToVector()).Normalized();
+            return tip.ToVector() - origin.ToVector();
         }
 
         /// <summary>This vector with each component rounded to a number of decimal places.</summary>

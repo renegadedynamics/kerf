@@ -35,9 +35,9 @@ public readonly partial struct Cone3D : IEquatable<Cone3D>
     /// <exception cref="ArgumentException">
     /// <paramref name="radius"/> is negative, or |<paramref name="angle"/>| is not in (Resolution, PI/2 - Resolution).
     /// </exception>
-    public Cone3D(in CoordinateSystem position, double angle, double radius)
+    public Cone3D(in CoordinateSystem coordinateSystem, double angle, double radius)
     {
-        _pos = position;
+        _pos = coordinateSystem;
         _radius = radius;
         _semiAngle = angle;
         double absAng = angle < 0.0 ? -angle : angle;
@@ -217,12 +217,12 @@ public readonly partial struct Cone3D : IEquatable<Cone3D>
         return new Cone3D(pos, _semiAngle, _radius);
     }
 
-    /// <summary>Scaled about <paramref name="point"/> by <paramref name="factor"/>: the reference radius is multiplied by |factor|, and the semi-angle stays.</summary>
-    public readonly Cone3D Scaled(in Point3D point, double factor)
+    /// <summary>Scaled about <paramref name="center"/> by <paramref name="factor"/>: the reference radius is multiplied by |factor|, and the semi-angle stays.</summary>
+    public readonly Cone3D Scaled(double factor, in Point3D center)
     {
         CoordinateSystem pos = _pos;
         double radius = _radius;
-        pos = pos.Scaled(point, factor);
+        pos = pos.Scaled(factor, center);
         radius *= factor;
         if (radius < 0)
         {

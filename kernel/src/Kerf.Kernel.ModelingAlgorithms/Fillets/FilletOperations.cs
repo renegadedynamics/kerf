@@ -1545,7 +1545,7 @@ public static class FilletOperations
             ConstructionError.ComputationError => FilletDiagnostics.SizeNotComputed,
             ConstructionError.ConnexionError => FilletDiagnostics.ConnectionError,
             ConstructionError.TangencyError => FilletDiagnostics.TangencyError,
-            ConstructionError.NotAuthorized => FilletDiagnostics.NotAuthorized,
+            ConstructionError.NotAuthorized => FilletDiagnostics.UnsupportedEdge,
             _ => FilletDiagnostics.Failed,
         };
         Diagnostic failure = Diagnostic.Error(code, message);

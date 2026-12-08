@@ -1,4 +1,5 @@
 using Kerf.Meshing;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests.Exchange;
 

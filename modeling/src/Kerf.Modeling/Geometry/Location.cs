@@ -220,7 +220,7 @@ public class Location : IEquatable<Location>, IFormattable, IGeometry
     public bool Equals(Location? other) => other is not null && Key == other.Key;
 
     /// <inheritdoc/>
-    public override bool Equals(object? shape) => shape is Location l && Equals(l);
+    public override bool Equals(object? obj) => obj is Location l && Equals(l);
 
     /// <inheritdoc/>
     public override int GetHashCode() => Key.GetHashCode();

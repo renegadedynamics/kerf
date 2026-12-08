@@ -831,7 +831,7 @@ Kerf.Fillets.FilletDiagnostics.InterruptedByFault			diagnostic	code fillet.inter
 Kerf.Fillets.FilletDiagnostics.LeavesSliver			diagnostic	code fillet.leaves-sliver; was Kerf.Fillets.FilletOperations.LeavesSliver
 Kerf.Fillets.FilletDiagnostics.NoFace	ChFi2d_NoFace		diagnostic	code fillet.no-face; R1: new property for the 2D status's code, built from its name before
 Kerf.Fillets.FilletDiagnostics.NoStartingSolution			diagnostic	R1: new property for the inline code fillet.no-starting-solution
-Kerf.Fillets.FilletDiagnostics.NotAuthorized	ChFi2d_NotAuthorized		diagnostic	code fillet.not-authorized; R1: new property for the 2D status's code, built from its name before
+Kerf.Fillets.FilletDiagnostics.UnsupportedEdge	ChFi2d_NotAuthorized		diagnostic	code fillet.unsupported-edge; R1: new property for the 2D status's code, fillet.not-authorized built from its name before
 Kerf.Fillets.FilletDiagnostics.NotPlanar	ChFi2d_NotPlanar		diagnostic	code fillet.not-planar; R1: new property for the 2D status's code, built from its name before
 Kerf.Fillets.FilletDiagnostics.NotRounded			diagnostic	code fillet.not-rounded; was Kerf.Fillets.FilletOperations.NotRounded
 Kerf.Fillets.FilletDiagnostics.RadiusChangesAtACorner			diagnostic	R1: new property for the inline code fillet.radius-changes-at-a-corner

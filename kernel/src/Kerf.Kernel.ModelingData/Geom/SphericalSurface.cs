@@ -20,14 +20,14 @@ public sealed class SphericalSurface : ElementarySurface
 
     /// <summary>A sphere of radius Radius whose local coordinate system is A3.</summary>
     /// <exception cref="ConstructionErrorException">Radius &lt; 0.</exception>
-    public SphericalSurface(in CoordinateSystem position, double radius)
+    public SphericalSurface(in CoordinateSystem coordinateSystem, double radius)
     {
         _radius = radius;
         if (!(radius >= 0.0))
         {
             throw Refusal.Argument(new ConstructionErrorException());
         }
-        _pos = position;
+        _pos = coordinateSystem;
     }
 
     /// <summary>A sphere from a gp sphere.</summary>

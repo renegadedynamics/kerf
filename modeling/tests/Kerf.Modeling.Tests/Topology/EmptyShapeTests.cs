@@ -13,6 +13,7 @@
 // - test_a_kernel_empty_is_the_zero_of_any_class's Face(empty): the Face constructor takes a TopoDS_Face, and
 //   Shape.Cast is static, so Solid.cast's class-specific result is checked through the internal CastLike.
 using Ops = Kerf.Modeling.Operations;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests.Topology;
 
@@ -208,11 +209,11 @@ public class EmptyShapeQueriesTests
     [Fact]
     public void BoundingBoxIsEmpty()
     {
-        var box = Solid.MakeBox(1, 1, 1).Bounds();
+        var box = Solid.MakeBox(1, 1, 1).BoxWithWarnings();
         static (double, double, double) Size(BoundingBox b) => (b.Size.X, b.Size.Y, b.Size.Z);
         foreach (var (_, make, _) in Zeros.Classes)
         {
-            var empty = make().Bounds();
+            var empty = make().BoxWithWarnings();
             Assert.True(empty.IsEmpty);
             Assert.Equal((0.0, 0.0, 0.0), Size(empty));
             // The bounding box of nothing adds nothing

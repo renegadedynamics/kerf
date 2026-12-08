@@ -198,7 +198,7 @@ public class CurveEditTests
         Assert.True(((CircleCurve2D)new CircleCurve2D(new Frame2D(new Point2D(1, 2), new Direction2D(1, 0)), 2).Mirrored(new Point2D(0, 0))).Evaluate(0).IsEqual(new Point2D(-3, -2), 1e-12));
         Assert.True(((CircleCurve2D)flat.Mirrored(Axis2D.YAxis)).Evaluate(0).IsEqual(new Point2D(-2, 0), 1e-12));
         Assert.True(((CircleCurve2D)flat.Rotated(Point2D.Origin, Math.PI / 2)).Evaluate(0).IsEqual(new Point2D(0, 2), 1e-12));
-        Assert.Equal(4, ((CircleCurve2D)flat.Scaled(Point2D.Origin, 2)).Radius, 12);
+        Assert.Equal(4, ((CircleCurve2D)flat.Scaled(2, Point2D.Origin)).Radius, 12);
     }
 
     [Fact]

@@ -332,8 +332,8 @@ public readonly partial struct Hyperbola2D : IEquatable<Hyperbola2D>
         return new Hyperbola2D(pos, _majorRadius, _minorRadius);
     }
 
-    /// <summary>Scaled about <paramref name="point"/> by <paramref name="factor"/>: both radii are multiplied by |factor|.</summary>
-    public readonly Hyperbola2D Scaled(in Point2D point, double factor)
+    /// <summary>Scaled about <paramref name="center"/> by <paramref name="factor"/>: both radii are multiplied by |factor|.</summary>
+    public readonly Hyperbola2D Scaled(double factor, in Point2D center)
     {
         Frame2D pos = _pos;
         double majorRadius = _majorRadius;
@@ -350,7 +350,7 @@ public readonly partial struct Hyperbola2D : IEquatable<Hyperbola2D>
             minorRadius = -minorRadius;
         }
 
-        pos = pos.Scaled(point, factor);
+        pos = pos.Scaled(factor, center);
         return new Hyperbola2D(pos, majorRadius, minorRadius);
     }
 
