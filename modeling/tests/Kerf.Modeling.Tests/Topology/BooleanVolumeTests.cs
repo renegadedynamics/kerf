@@ -190,6 +190,22 @@ public class BooleanVolumeTests
         Assert.DoesNotContain(a.Subtract(new Part(new Pos(50, 0, 0) * new Sphere(10))).Diagnostics, w => w.Code == BooleanOperations.BuiltWithSpheresTurned);
     }
 
+    // Kernel decision 7703 (the owner's perf decision 5): a subtraction whose first result's faces had gaps inside a vertex's
+    // tolerance, which the kernel made again with its crossings held apart, says so; equal cylinders of radius 500, the tool's
+    // axis 1e-10 past the other's in its end plane (kernel decision 2257's family)
+    [Fact]
+    public void A_subtraction_made_again_to_close_its_faces_says_so()
+    {
+        var cylinder = new Part(Kerf.Construction.Primitives.Cylinder(500, 1000).Value.Shape.Moved(new Placement(Transform3D.Translation(new Vector3D(0, 0, -500)))));
+        var turn = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitX), Math.PI / 2);
+        var tool = new Part(Kerf.Construction.Primitives.Cylinder(500, 2000).Value.Shape
+            .Moved(new Placement(Transform3D.Translation(new Vector3D(1e-10, 1000, 500)) * turn)));
+        Result<Part> subtracted = cylinder.Subtract(tool);
+        Assert.True(subtracted.IsSuccess, subtracted.Error?.Message);
+        Assert.Contains(subtracted.Diagnostics, w => w.Code == BooleanOperations.MadeAgainClosed && !w.IsError);
+        Assert.DoesNotContain(new Part(new Box(10, 10, 10)).Subtract(new Part(new Cylinder(2, 20))).Diagnostics, w => w.Code == BooleanOperations.MadeAgainClosed);
+    }
+
     private static Part Issue(string name)
     {
         using Stream stream = typeof(BooleanVolumeTests).Assembly.GetManifestResourceStream("Topology.Issues." + name)!;

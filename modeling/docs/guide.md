@@ -878,6 +878,13 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
   (kernel decision 2955), naming both tolerances: its faces meet, and its volume and area are sure, only to within it.
   Nearly coincident inputs make such results (two spheres of radius 100, 1e-3 apart: 5e-4 from 1e-7). It's in
   `Diagnostics` from `Add`, `Subtract` and `Common`, and raised to `Warnings` from the others, as the retries' warnings are.
+- **A Boolean that had to be made again to close its faces says so** with the warning `boolean.made-again-closed`
+  (kernel decision 7703): its first result's faces had gaps in their boundaries inside a vertex's tolerance that its
+  inputs' hadn't, so the kernel made it again with its crossings held apart, up to four ways, each checked and measured,
+  which can take a minute on smooth parts. The message counts the gaps and says whether that closed them. A face crossed
+  almost tangentially, as a thin band grazing a curved face, is the usual cause; moving it clear, or overlapping it
+  decisively, avoids it. It's in `Diagnostics` from `Add`, `Subtract` and `Common`, and raised to `Warnings` from the
+  others.
 - **A Boolean whose result's faces don't close fails,** even where every point of it is near where it should be: the
   faces then bound no definite solid, and its volume depends on where it's measured from. It's made again first, as
   above, and fails with `result.invalid` only if nothing closes it; `TryGetInvalid` gives what was made. This is

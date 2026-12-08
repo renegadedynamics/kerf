@@ -88,6 +88,15 @@ public static class BooleanOperations
     /// vertex of its own, where OCCT grows the one over them: <c>boolean.crossings-apart</c>.</summary>
     public static DiagnosticCode BuiltWithCrossingsApart { get; } = new("boolean.crossings-apart");
 
+    /// <summary>
+    /// A warning: the first result's faces had gaps in their boundaries inside a vertex's tolerance that its inputs' hadn't, so
+    /// it was made again with its crossings held apart, up to four ways, each checked and measured, which is slow; the message
+    /// says how many gaps, and whether one of those ways closed them or the first result stands (decision 7703):
+    /// <c>boolean.made-again-closed</c>. A face crossed almost tangentially, as a thin feature grazing a curved face, is the
+    /// usual cause.
+    /// </summary>
+    public static DiagnosticCode MadeAgainClosed { get; } = new("boolean.made-again-closed");
+
     /// <summary>A warning: the result's edges' tolerance grew far past its inputs' (decision 2955), so its faces meet, and its volume
     /// and area are sure, only to within that tolerance; the message names both: <c>boolean.tolerance-grown</c>. Inputs nearly
     /// coincident, as spheres 1e-3 apart (OCCT #1766), make such results.</summary>
@@ -628,6 +637,8 @@ public static class BooleanOperations
         // Four ways, as none closes all the others do (decisions 2288 and 2368). The one with the fewest gaps is kept, the first of
         // them to have none the inputs didn't
         Result<Built<Shape>> best = first;
+        int gaps = open;
+        bool remade = false;
         bool otherWayRound = arguments.Count == 1 && tools.Count == 1 && first.Diagnostics.Any(static d => d.Code == BuiltOtherWayRound);
         double before = double.NaN, areaBefore = double.NaN;
         foreach ((double Apart, bool Touches, bool SmallPieces) way in WaysApart)
@@ -673,13 +684,18 @@ public static class BooleanOperations
                         ? Result<Built<Shape>>.Success(closed, [.. result.Diagnostics,
                             Diagnostic.Warning(BuiltWithCrossingsApart, "The first attempt at this Boolean was wrong, and this one was made with each crossing near a vertex given a vertex of its own.")])
                         : result, left);
+                remade = true;
                 if (left <= given)
                 {
                     break;
                 }
             }
         }
-        return best;
+        // Kerf (decision 7703, the owner's perf decision 5): it says so, as this is slow, and its author may want to know why
+        return best.TryGetValue(out Built<Shape>? kept) && kept is not null
+            ? Result<Built<Shape>>.Success(kept, [.. best.Diagnostics, Diagnostic.Warning(MadeAgainClosed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"The first result had {gaps} gaps in its faces' boundaries inside a vertex's tolerance, where its inputs had {given}, so it was made again with its crossings held apart, up to four ways, each checked and measured, which is slow; {(remade ? $"one of those ways left {open}, and is the result" : "none of those ways left fewer, and the first stands")}. A face crossed almost tangentially, as a thin feature grazing a curved face, is the usual cause."))])
+            : best;
     }
 
     private static readonly MassOptions SameVolumeMeasured = new() { Tolerance = 1e-8 };
