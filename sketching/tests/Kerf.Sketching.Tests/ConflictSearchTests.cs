@@ -88,7 +88,7 @@ public class ConflictSearchTests
         // The messages main's code gave, word for word
         Assert.Equal("The constraints 'h1', 'tilt' and 'v1' conflict: they can't all hold. Where 'h1' and 'v1' hold, 'tilt' is 6.599 mm from holding "
                      + "and can't be brought nearer without breaking them; remove or change one of them.",
-                     Conflict(ClassicSketches.RectangleSketch().Angle("tilt", "bottom", "left", -80).Solve()).Message);
+                     Conflict(ClassicSketches.RectangleSketch().Angle("tilt", "bottom", "left", Angle.FromDegrees(-80)).Solve()).Message);
         Assert.Equal("The constraints 'e2', 'e3', 'extra', 'fillet', 'j3', 'j4', 'j5', 'j6', 't4', 't5', 'vl', 'vr' and 'width' conflict: they can't all "
                      + "hold near the drawing. The nearest they come leaves 'fillet' 0.1176 mm from holding; remove or change one of them.",
                      Conflict(ClassicSketches.RoundedRectangle().Length("extra", "top", 49).Solve()).Message);

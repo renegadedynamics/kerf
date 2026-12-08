@@ -418,18 +418,20 @@ public sealed partial class ConstrainedSketch
 
     /// <summary>
     /// A sketch where <paramref name="copy"/> is held as <paramref name="original"/> turned <paramref name="multiplier"/> times
-    /// <paramref name="degrees"/> (counter-clockwise) about the point <paramref name="center"/>, as <see cref="Translated"/>
-    /// holds a moved copy. The angle is a fixed value, which the solve never changes (<see cref="WithValue"/> changes it): a
+    /// <paramref name="angle"/> (counter-clockwise) about the point <paramref name="center"/>, as <see cref="Translated"/>
+    /// holds a moved copy. The angle is a fixed value, which the solve never changes (<see cref="WithValue(string, Angle)"/> changes it): a
     /// dimension on a copy that would need it to change is a conflict or a redundancy naming this constraint, as any
     /// constraint's is.
     /// </summary>
     /// <exception cref="ArgumentException">As for <see cref="Translated"/>; or <paramref name="center"/> isn't a point.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="degrees"/> isn't finite, or k times it is a whole number of turns (the copy would lie on its original).</exception>
-    public ConstrainedSketch Rotated(string id, string copy, string original, string center, double degrees, int multiplier)
+    /// <exception cref="ArgumentOutOfRangeException">k times <paramref name="angle"/> is a whole number of turns (the copy would lie on its original).</exception>
+    public ConstrainedSketch Rotated(string id, string copy, string original, string center, Kerf.Geometry.Angle angle, int multiplier)
     {
         CheckCopy(copy, original, multiplier);
         ResolvePoint(center, nameof(center));
-        CheckTurn(degrees, multiplier, nameof(degrees));
+        // The solver works in degrees: the angle's, which are the number given when it was made in degrees
+        double degrees = angle.Degrees;
+        CheckTurn(degrees, multiplier, nameof(angle));
         return WithConstraint(id, SketchConstraintKind.Rotated, [copy, original, center], degrees, multiplier: multiplier);
     }
 
@@ -575,24 +577,21 @@ public sealed partial class ConstrainedSketch
 
     /// <summary>
     /// A sketch where the angle from the first line's direction (start to end) to the second's, counter-clockwise, must
-    /// be <paramref name="degrees"/>, any finite number, taken modulo 360°: the sense is kept, so 30° and -30° differ, and
-    /// so do 30° and 210° (the second line reversed). An ellipse's major axis is a line here, from its centre to its end.
+    /// be <paramref name="angle"/>, taken modulo 360°: the sense is kept, so 30° and -30° differ, and so do 30° and 210°
+    /// (the second line reversed). An ellipse's major axis is a line here, from its centre to its end. The solver is given
+    /// the angle's degrees.
     /// </summary>
-    public ConstrainedSketch Angle(string id, string first, string second, double degrees)
-    {
-        if (!double.IsFinite(degrees))
-            throw new ArgumentOutOfRangeException(nameof(degrees), degrees, "An angle must be finite.");
-        return AngleCore(id, first, second, degrees);
-    }
+    public ConstrainedSketch Angle(string id, string first, string second, Kerf.Geometry.Angle angle) => AngleCore(id, first, second, angle.Degrees);
 
-    /// <summary>A sketch with a driven angle between two lines, measured as <see cref="Angle(string, string, string, double)"/> sets it, in (-180°, 180°].</summary>
+    /// <summary>A sketch with a driven angle between two lines, measured as <see cref="Angle(string, string, string, Kerf.Geometry.Angle)"/> sets it, in (-180°, 180°].</summary>
     public ConstrainedSketch Angle(string id, string first, string second) => AngleCore(id, first, second, null);
 
-    /// <summary>A sketch where an arc must sweep <paramref name="degrees"/> counter-clockwise from its start to its end, more than 0° and less than 360°.</summary>
-    public ConstrainedSketch SweepAngle(string id, string arc, double degrees)
+    /// <summary>A sketch where an arc must sweep <paramref name="angle"/> counter-clockwise from its start to its end, more than 0° and less than 360°.</summary>
+    public ConstrainedSketch SweepAngle(string id, string arc, Kerf.Geometry.Angle angle)
     {
-        if (!double.IsFinite(degrees) || degrees <= 0 || degrees >= 360)
-            throw new ArgumentOutOfRangeException(nameof(degrees), degrees, "An arc's sweep must be more than 0° and less than 360°.");
+        double degrees = angle.Degrees;
+        if (degrees <= 0 || degrees >= 360)
+            throw new ArgumentOutOfRangeException(nameof(angle), angle, "An arc's sweep must be more than 0° and less than 360°.");
         return SweepCore(id, arc, degrees);
     }
 
@@ -644,14 +643,36 @@ public sealed partial class ConstrainedSketch
     }
 
     /// <summary>
-    /// A sketch where the dimension <paramref name="id"/> drives, with the value <paramref name="value"/>; or where the
-    /// <see cref="Rotated"/> or <see cref="Offset"/> <paramref name="id"/> has that angle or distance.
+    /// A sketch where the dimension <paramref name="id"/> (a distance, length, radius or diameter) drives, with the value
+    /// <paramref name="value"/> in millimetres; or where the <see cref="Offset"/> <paramref name="id"/> has that distance.
     /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="id"/> isn't a dimension or an offset, or is an angle's (give an <see cref="Kerf.Geometry.Angle"/>).</exception>
     public ConstrainedSketch WithValue(string id, double value)
     {
         var constraint = Constraint(id);
         if (!constraint.IsDimension && constraint.Kind is not (SketchConstraintKind.Rotated or SketchConstraintKind.Offset))
             throw new ArgumentException($"'{id}' is a {constraint.Kind} constraint, not a dimension.", nameof(id));
+        if (constraint.IsAngular)
+            throw new ArgumentException($"'{id}' is an angle ({constraint.Kind}): give an Angle, not a number.", nameof(value));
+        return WithNumber(constraint, value);
+    }
+
+    /// <summary>
+    /// A sketch where the angle dimension <paramref name="id"/> (an <see cref="Angle(string, string, string, Kerf.Geometry.Angle)"/> or a
+    /// <see cref="SweepAngle(string, string, Kerf.Geometry.Angle)"/>) drives, with the value <paramref name="angle"/>; or where the
+    /// <see cref="Rotated"/> <paramref name="id"/> turns by it. The solver is given the angle's degrees.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="id"/> isn't an angle's dimension or a rotated copy.</exception>
+    public ConstrainedSketch WithValue(string id, Kerf.Geometry.Angle angle)
+    {
+        var constraint = Constraint(id);
+        if (!constraint.IsAngular)
+            throw new ArgumentException($"'{id}' is a {constraint.Kind} constraint, not an angle: give a number of millimetres.", nameof(id));
+        return WithNumber(constraint, angle.Degrees);
+    }
+
+    private ConstrainedSketch WithNumber(SketchConstraint constraint, double value)
+    {
         switch (constraint.Kind)
         {
             case SketchConstraintKind.Rotated:

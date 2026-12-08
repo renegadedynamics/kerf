@@ -30,10 +30,16 @@ public static partial class SketchingDiagnostics
     public static DiagnosticCode Degenerate { get; } = new("sketching.degenerate");
 }
 
-/// <summary>A dimension's value, measured on the solved geometry (millimetres, or degrees for an angle or sweep).</summary>
+/// <summary>A dimension's value, measured on the solved geometry: a distance or an angle, the other null.</summary>
 /// <param name="Id">The dimension's id.</param>
-/// <param name="Value">Its value.</param>
-public sealed record SketchMeasure(string Id, double Value);
+/// <param name="Distance">A distance, length, radius or diameter in millimetres (never negative); null for an angle.</param>
+/// <param name="Angle">An angle, in (-180°, 180°], or a sweep, in [0°, 360°), held in degrees as the solver measures it; null for a distance.</param>
+public sealed record SketchMeasure(string Id, double? Distance, Kerf.Geometry.Angle? Angle)
+{
+    // The solver's number for a constraint: degrees for an angle's, millimetres otherwise
+    internal static SketchMeasure Of(SketchConstraint constraint, double value)
+        => constraint.IsAngular ? new(constraint.Id, null, Kerf.Geometry.Angle.FromDegrees(value)) : new(constraint.Id, value, null);
+}
 
 /// <summary>How far a constraint (or an arc's equal radii, under the arc's id) is from holding: its largest residual's magnitude, in millimetres.</summary>
 /// <param name="Id">The constraint's id, or the arc's.</param>
@@ -121,15 +127,16 @@ public sealed partial class SketchSolution
 
     /// <summary>
     /// A dimension's value measured on the solved geometry, driving or driven: a distance, length, radius or diameter in
-    /// millimetres (never negative), an angle in degrees in (-180, 180], a sweep in degrees in [0, 360).
+    /// millimetres (never negative, <see cref="SketchMeasure.Distance"/>), an angle in (-180°, 180°] or a sweep in [0°, 360°)
+    /// (<see cref="SketchMeasure.Angle"/>).
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="dimension"/> isn't a dimension of the sketch.</exception>
-    public double Measure(string dimension)
+    public SketchMeasure Measure(string dimension)
     {
         var constraint = Sketch.Constraint(dimension);
         if (!constraint.IsDimension)
             throw new ArgumentException($"'{dimension}' is a {constraint.Kind} constraint, not a dimension.", nameof(dimension));
-        return Solving.Measures.Of(constraint, Sketch);
+        return SketchMeasure.Of(constraint, Solving.Measures.Of(constraint, Sketch));
     }
 
     /// <summary>
@@ -214,7 +221,7 @@ public sealed partial class SketchSolution
         var plane = new Plane(Global(Plane, ellipse.Center), xDir, Plane.ZDirection);
         if (arc is null)
             return Kerf.Topology.Edge.MakeEllipse(a, b, plane);
-        return Kerf.Topology.Edge.MakeEllipse(a, b, plane, Parameter(arc.Start), Parameter(arc.End));
+        return Kerf.Topology.Edge.MakeEllipse(a, b, plane, Angle.FromDegrees(Parameter(arc.Start)), Angle.FromDegrees(Parameter(arc.End)));
 
         double Parameter(Point2D p)
         {

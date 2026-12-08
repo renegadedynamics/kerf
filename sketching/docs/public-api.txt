@@ -9,7 +9,7 @@ public sealed class Kerf.Sketching.ConstrainedSketch
   public ImmutableArray<SketchEntity> Entities { get; }
   public Plane Plane { get; }
   public ConstrainedSketch Angle(string id, string first, string second)
-  public ConstrainedSketch Angle(string id, string first, string second, double degrees)
+  public ConstrainedSketch Angle(string id, string first, string second, Angle angle)
   public ConstrainedSketch Arc(string id, Point2D center, Point2D start, Point2D end)
   public ConstrainedSketch AsDriven(string id)
   public ConstrainedSketch Circle(string id, Point2D center, double radius)
@@ -50,10 +50,10 @@ public sealed class Kerf.Sketching.ConstrainedSketch
   public ConstrainedSketch Radius(string id, string curve, double value)
   public ConstrainedSketch Reference(string id)
   public ConstrainedSketch Remove(string id)
-  public ConstrainedSketch Rotated(string id, string copy, string original, string center, double degrees, int multiplier)
+  public ConstrainedSketch Rotated(string id, string copy, string original, string center, Angle angle, int multiplier)
   public ConstrainedSketch Spline(string id, IEnumerable<Point2D> controlPoints, int degree = 3)
   public ConstrainedSketch SweepAngle(string id, string arc)
-  public ConstrainedSketch SweepAngle(string id, string arc, double degrees)
+  public ConstrainedSketch SweepAngle(string id, string arc, Angle angle)
   public ConstrainedSketch Symmetric(string id, string first, string second, string about)
   public ConstrainedSketch Tangent(string id, string first, string second)
   public ConstrainedSketch Translated(string id, string copy, string original, string step, int multiplier)
@@ -64,6 +64,7 @@ public sealed class Kerf.Sketching.ConstrainedSketch
   public ConstrainedSketch WithMinorRadius(string ellipse, double minorRadius)
   public ConstrainedSketch WithPoint(string point, Point2D position)
   public ConstrainedSketch WithRadius(string circle, double radius)
+  public ConstrainedSketch WithValue(string id, Angle angle)
   public ConstrainedSketch WithValue(string id, double value)
   public Point2D Position(string point)
   public Result<SketchSolution> Solve()
@@ -73,24 +74,26 @@ public sealed class Kerf.Sketching.ConstrainedSketch
   public bool Contains(string id)
   public static ConstrainedSketch OnFace(Face face, Vector3D? xDirection = default)
 public sealed record Kerf.Sketching.SketchArc : SketchEntity, IEquatable<SketchArc>, IEquatable<SketchEntity>
+  public Angle SweepAngle { get; }
   public Point2D Center { get; }
   public Point2D End { get; }
   public Point2D Start { get; }
   public double Radius { get; }
-  public double SweepAngle { get; }
 public sealed record Kerf.Sketching.SketchCircle : SketchEntity, IEquatable<SketchCircle>, IEquatable<SketchEntity>
   public Point2D Center { get; }
   public double Radius { get; }
 public sealed record Kerf.Sketching.SketchConstraint : IEquatable<SketchConstraint>
+  public Angle? Angle { get; }
   public ImmutableArray<string> References { get; }
   public SketchConstraintKind Kind { get; }
   public SketchEntity? Anchor { get; }
   public SketchOffsetEnds Ends { get; }
+  public bool IsAngular { get; }
   public bool IsCopy { get; }
   public bool IsDimension { get; }
   public bool IsDriven { get; }
   public bool WithinEnds { get; }
-  public double? Value { get; }
+  public double? Distance { get; }
   public int Multiplier { get; }
   public string Id { get; }
   public bool Equals(SketchConstraint? other)
@@ -154,8 +157,9 @@ public sealed record Kerf.Sketching.SketchLine : SketchEntity, IEquatable<Sketch
   public Point2D Start { get; }
   public double Length { get; }
 public sealed record Kerf.Sketching.SketchMeasure : IEquatable<SketchMeasure>
-  public SketchMeasure(string Id, double Value)
-  public double Value { get; init; }
+  public SketchMeasure(string Id, double? Distance, Angle? Angle)
+  public Angle? Angle { get; init; }
+  public double? Distance { get; init; }
   public string Id { get; init; }
 public enum Kerf.Sketching.SketchOffsetEnds
   Moved = 0
@@ -186,7 +190,7 @@ public sealed class Kerf.Sketching.SketchSolution
   public Point2D Position(string point)
   public Point3D GlobalPoint(string point)
   public SketchEntity Entity(string id)
-  public double Measure(string dimension)
+  public SketchMeasure Measure(string dimension)
 public sealed record Kerf.Sketching.SketchSolveOptions : IEquatable<SketchSolveOptions>
   public SketchSolveOptions()
   public ImmutableArray<SketchDrag> Drags { get; init; }

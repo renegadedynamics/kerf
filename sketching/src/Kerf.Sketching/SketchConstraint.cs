@@ -116,7 +116,7 @@ public enum SketchOffsetEnds
 /// <summary>
 /// A constraint of a <see cref="ConstrainedSketch"/>, with an id the caller chose, made by the sketch's methods
 /// (<see cref="ConstrainedSketch.Coincident"/> and the rest). A dimension (<see cref="IsDimension"/>) is driving, when it
-/// sets its <see cref="Value"/>, or driven, when it only measures it after the solve (<see cref="SketchSolution.DrivenValues"/>).
+/// sets its <see cref="Distance"/> or <see cref="Angle"/>, or driven, when it only measures it after the solve (<see cref="SketchSolution.DrivenValues"/>).
 /// </summary>
 public sealed record SketchConstraint
 {
@@ -145,11 +145,27 @@ public sealed record SketchConstraint
     public ImmutableArray<string> References { get; }
 
     /// <summary>
-    /// A driving dimension's value (millimetres, or degrees for <see cref="SketchConstraintKind.Angle"/> and
-    /// <see cref="SketchConstraintKind.SweepAngle"/>); a <see cref="SketchConstraintKind.Rotated"/>'s angle (degrees) or an
-    /// <see cref="SketchConstraintKind.Offset"/>'s distance (millimetres), fixed values the solve never moves; null otherwise.
+    /// A driving dimension's value as the solver takes it: millimetres, or degrees for an angle's (<see cref="IsAngular"/>);
+    /// a <see cref="SketchConstraintKind.Rotated"/>'s angle or an <see cref="SketchConstraintKind.Offset"/>'s distance;
+    /// null otherwise. Public as <see cref="Distance"/> or <see cref="Angle"/> (unit ANG).
     /// </summary>
-    public double? Value { get; }
+    internal double? Value { get; }
+
+    /// <summary>
+    /// A driving dimension's distance, length, radius or diameter, or an <see cref="SketchConstraintKind.Offset"/>'s
+    /// distance (a fixed value the solve never moves), in millimetres; null for an angle's and otherwise.
+    /// </summary>
+    public double? Distance => IsAngular ? null : Value;
+
+    /// <summary>
+    /// A driving <see cref="SketchConstraintKind.Angle"/> or <see cref="SketchConstraintKind.SweepAngle"/>'s value, or a
+    /// <see cref="SketchConstraintKind.Rotated"/>'s angle (a fixed value the solve never moves), held in degrees as the
+    /// solver takes it; null otherwise.
+    /// </summary>
+    public Kerf.Geometry.Angle? Angle => IsAngular && Value is { } degrees ? Kerf.Geometry.Angle.FromDegrees(degrees) : null;
+
+    /// <summary>Whether its value is an angle: an <see cref="SketchConstraintKind.Angle"/>, a <see cref="SketchConstraintKind.SweepAngle"/> or a <see cref="SketchConstraintKind.Rotated"/>.</summary>
+    public bool IsAngular => Kind is SketchConstraintKind.Angle or SketchConstraintKind.SweepAngle or SketchConstraintKind.Rotated;
 
     /// <summary>Whether it is a dimension driven by the geometry: it measures and doesn't constrain.</summary>
     public bool IsDriven { get; }

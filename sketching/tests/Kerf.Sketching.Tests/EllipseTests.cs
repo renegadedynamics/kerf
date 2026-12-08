@@ -65,7 +65,7 @@ public class EllipseTests
         Assert.Throws<ArgumentException>(() => s.Line("l", new(0, 5), new(5, 5)).Tangent("t", "l.start", "ea.major"));
         Assert.Throws<ArgumentException>(() => s.WithMinorRadius("c", 2));
         Assert.Throws<ArgumentOutOfRangeException>(() => s.WithMinorRadius("e", -1));
-        Assert.Throws<ArgumentException>(() => s.SweepAngle("sw", "ea", 90));
+        Assert.Throws<ArgumentException>(() => s.SweepAngle("sw", "ea", Angle.FromDegrees(90)));
     }
 
     // ---- Freedoms ----
@@ -115,10 +115,10 @@ public class EllipseTests
     {
         var sketch = new ConstrainedSketch().Line("ref", new(0, 0), new(10, 0)).Fix("fr", "ref")
             .Ellipse("e", new(20.5, 0.4), new(28, 5.5), 3).Fix("o", "e.center", new(20, 0))
-            .Angle("ang", "ref", "e", 30).MajorRadius("a", "e", 10).MinorRadius("b", "e", 4).Angle("measured", "ref", "e");
+            .Angle("ang", "ref", "e", Angle.FromDegrees(30)).MajorRadius("a", "e", 10).MinorRadius("b", "e", 4).Angle("measured", "ref", "e");
         var s = Solved(sketch);
         At(s, "e.major", 20 + 8.660254037844387, 5);
-        Near(30, s.Measure("measured"), 1e-9);
+        Near(30, s.Measure("measured").Number(), 1e-9);
         Assert.Equal(0, s.DegreesOfFreedom);
     }
 
@@ -206,7 +206,7 @@ public class EllipseTests
         // y = x + c touches x²/a² + y²/b² = 1 where c² = a² + b²: c = √116
         var sketch = FixedEllipse().Line("ref", new(0, -20), new(10, -20)).Fix("fr", "ref")
             .Point("o", new(0, 0)).Fix("fo", "o")
-            .Line("l", new(0.3, 10.6), new(8, 18)).Angle("ang", "ref", "l", 45).Vertical("v", "o", "l.start").Tangent("t", "l", "e")
+            .Line("l", new(0.3, 10.6), new(8, 18)).Angle("ang", "ref", "l", Angle.FromDegrees(45)).Vertical("v", "o", "l.start").Tangent("t", "l", "e")
             .Length("len", "l", 10);
         var s = Solved(sketch);
         At(s, "l.start", 0, 10.770329614269007);
@@ -251,7 +251,7 @@ public class EllipseTests
         // At (10, 0) the ellipse's normal is along x: a circle of radius 3 tangent there, outside, is centred at (13, 0)
         var sketch = new ConstrainedSketch().EllipseArc("ea", new(0, 0), new(10, 0), 4, new(0, -4), new(10, 0)).Fix("fe", "ea")
             .Arc("a", new(12.8, 0.3), new(10.1, 0.2), new(12.9, -2.8))
-            .Coincident("c", "ea.end", "a.start").Tangent("t", "ea.end", "a.start").Radius("r", "a", 3).SweepAngle("sw", "a", 90);
+            .Coincident("c", "ea.end", "a.start").Tangent("t", "ea.end", "a.start").Radius("r", "a", 3).SweepAngle("sw", "a", Angle.FromDegrees(90));
         var s = Solved(sketch);
         At(s, "a.center", 13, 0);
         At(s, "a.end", 13, -3);
@@ -345,9 +345,9 @@ public class EllipseTests
     {
         var s = Solved(new ConstrainedSketch().Ellipse("e", new(0, 0), new(6, 8), 3).MajorRadius("a", "e").MinorRadius("b", "e"));
         Assert.Equal(["a", "b"], s.DrivenValues.Select(d => d.Id));
-        Near(10, s.DrivenValues[0].Value);
-        Near(3, s.DrivenValues[1].Value);
-        Assert.Equal(10, s.Measure("a"));
+        Near(10, s.DrivenValues[0].Number());
+        Near(3, s.DrivenValues[1].Number());
+        Assert.Equal(10, s.Measure("a").Number());
         Assert.Equal(5, s.DegreesOfFreedom);
     }
 
@@ -457,7 +457,7 @@ public class EllipseTests
     {
         var sketch = new ConstrainedSketch().Line("ref", new(0, 0), new(10, 0)).Fix("fr", "ref")
             .Ellipse("e", new(20.5, 0.4), new(28, 5.5), 3).Fix("o", "e.center", new(20, 0))
-            .Angle("ang", "ref", "e", 30).MajorRadius("a", "e", 10).MinorRadius("b", "e", 4);
+            .Angle("ang", "ref", "e", Angle.FromDegrees(30)).MajorRadius("a", "e", 10).MinorRadius("b", "e", 4);
         var s = Solved(sketch);
         var edge = s.Edge("e");
         Assert.Equal(GeometryKind.Ellipse, edge.GeomType);
@@ -502,7 +502,7 @@ public class EllipseTests
         var s = Solved(TangentToEllipse());
         At(s, "l.end", 23.485063832226757, 5.744562646538028);
         At(s, "p", 23.485063832226757, 5.744562646538028);
-        Near(13.744945250253137, s.Measure("measured"), 1e-9);
+        Near(13.744945250253137, s.Measure("measured").Number(), 1e-9);
         Assert.Equal(0, s.DegreesOfFreedom);
         Assert.Empty(s.Diagnostics);
     }
@@ -575,8 +575,8 @@ public class EllipseTests
         Assert.Equal("p", Assert.Single(s.FreeEntities).Id);
         Assert.Same(sketch.Entity("e"), s.Entity("e"));
         OnEllipse(s, "p", 10, 4);
-        Assert.Equal(4, s.Measure("b"));
-        Assert.Equal(10, s.Measure("a"));
+        Assert.Equal(4, s.Measure("b").Number());
+        Assert.Equal(10, s.Measure("a").Number());
         Assert.DoesNotContain(s.Edges(), e => e.Id == "e");
         Assert.Contains(s.Edges(includeReferences: true), e => e.Id == "e");
 
@@ -645,7 +645,7 @@ public class EllipseTests
     internal static ConstrainedSketch TangentToEllipse() => new ConstrainedSketch()
         .Line("ref", new(0, 0), new(10, 0)).Fix("fr", "ref")
         .Ellipse("e", new(20.5, 0.4), new(28, 5.5), 3).Fix("o", "e.center", new(20, 0))
-        .Angle("ang", "ref", "e", 30).MajorRadius("a", "e", 10).MinorRadius("b", "e", 4)
+        .Angle("ang", "ref", "e", Angle.FromDegrees(30)).MajorRadius("a", "e", 10).MinorRadius("b", "e", 4)
         .Line("l", new(0.2, 0.1), new(16, 9)).Coincident("c", "ref.start", "l.start").Tangent("t", "l", "e")
         .Point("p", new(27, 8)).On("on", "p", "e").Distance("d", "l.end", "p", 0)
         .Angle("measured", "ref", "l");
