@@ -59,6 +59,12 @@ line's new text), then the **rebinding check**: every name whose text is an old 
 and after; a site whose symbol after isn't the one before, renamed (found by the declaration's position mapped through
 the edits), is listed. That is where a new name captures a call that meant another member (rename spec, risk 2).
 
+### A lane branched before R1
+
+`bash kernel/tools/kerf-rename/r1-lane.sh` renames a lane's branch as R1 renamed Kerf, before the lane merges R1: it
+takes R1's map and holders from `rename/public-r1` (`R1_REF` for another ref), runs `apply-tsv --verify`, and reports.
+Commit, merge R1, and fix what the build and the report say.
+
 ## The map
 
 A text file, one entry per line, sorted by kind and id, so a review is a diff. `#` starts a comment.
