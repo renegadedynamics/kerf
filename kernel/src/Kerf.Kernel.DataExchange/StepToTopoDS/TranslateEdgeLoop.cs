@@ -116,6 +116,18 @@ internal sealed class TranslateEdgeLoop : ImportRoot
         }
     }
 
+    // Kerf (decision 8001): whether the edge's 3D curve was read in the loop's first pass (bound in the transient process)
+    private static bool CurveWasRead(StepEdgeCurve ec, TransientProcess tp)
+    {
+        StepCurve curve = ec.EdgeGeometry();
+        if (curve is StepSurfaceCurve surfaceCurve)
+        {
+            curve = surfaceCurve.Curve3d();
+        }
+
+        return curve is not null && tp.FindTransient(curve) is Curve3D;
+    }
+
     public TranslateEdgeLoop()
     {
         _error = TranslateEdgeLoopError.TranslateEdgeLoopOther;
@@ -743,7 +755,11 @@ internal sealed class TranslateEdgeLoop : ImportRoot
                 StepVertex vs1, vs2;
                 vs1 = ec.EdgeStart();
                 vs2 = ec.EdgeEnd();
-                if (vs1 is not null && vs2 is not null && vs1 == vs2)
+                // Kerf (decision 8001): only an edge whose curve was read is passed over as degenerate. A closed edge
+                // whose curve couldn't be read (a reference to an entity that isn't there, or a curve of bad data) is a
+                // full circle lost: passed over, its loop was a wire of no edges, and a round hole or a disc's face
+                // was made without it, the face too large or the plane's whole extent
+                if (vs1 is not null && vs2 is not null && vs1 == vs2 && CurveWasRead(ec, tp))
                 {
                     _done = true;
                     tp.AddFail(el, " Edge with equal vertices failed, scipped");

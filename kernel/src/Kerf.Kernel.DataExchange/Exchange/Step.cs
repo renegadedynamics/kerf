@@ -330,7 +330,10 @@ public static class Step
     /// isn't in the file among them, those whose translation recorded a failure, and those the translation refused
     /// (<paramref name="refused"/>: a B-spline whose data can't be a spline's, decision 2956, and an element of a
     /// geometric set that made nothing, decision 2957). Where nothing is left of the model (<paramref name="empty"/>, the
-    /// read then failing, decision 3001), the warning says so (decision 2315). Null where there are none.
+    /// read then failing, decision 3001), the warning says so (decision 2315). The entities the translation refused are
+    /// listed first, in the order refused, then the others by number, and the reason names its entity ("The first (#n)
+    /// says"), so that a face left out is found by its number among many unresolved references (decision 8001). Null
+    /// where there are none.
     /// </summary>
     private static Diagnostic? SkippedEntities(CafReader reader, bool empty, EntityRefusals refused)
     {
@@ -339,14 +342,21 @@ public static class Step
             return null;
         }
 
-        var ids = new SortedSet<int>();
+        // The entities the translation refused, in the order refused, then the others by number (decision 8001: a face
+        // left out is named first, not lost among the unresolved references after the first eight)
+        var ids = new HashSet<int>();
+        var refusedIds = new List<int>();
+        var otherIds = new SortedSet<int>();
         string? reason = null;
+        string? reasonOf = null;
         void Note(Kerf.Engine.Foundation.Transient? entity, Kerf.Engine.Exchange.Framework.FrameworkCheck? check, string? why = null)
         {
-            if (entity is null || !ids.Add(model.IdentLabel(entity)))
+            int id = entity is null ? 0 : model.IdentLabel(entity);
+            if (entity is null || !ids.Add(id))
             {
                 return;
             }
+            (why is not null ? (ICollection<int>)refusedIds : otherIds).Add(id);
             if (reason is null && why is not null)
             {
                 reason = why;
@@ -354,6 +364,10 @@ public static class Step
             if (reason is null && check is { FailCount: > 0 })
             {
                 reason = check.CFail(1);
+            }
+            if (reason is not null)
+            {
+                reasonOf ??= FormattableString.Invariant($"#{id}");
             }
         }
 
@@ -393,7 +407,15 @@ public static class Step
         {
             if (file is null ? ids.Add(number) : external.Add((file, number)))
             {
-                reason ??= unread;
+                if (file is null)
+                {
+                    otherIds.Add(number);
+                }
+                if (reason is null)
+                {
+                    reason = unread;
+                    reasonOf = file is null ? FormattableString.Invariant($"#{number}") : FormattableString.Invariant($"#{number} of {file}");
+                }
             }
         }
         int count = ids.Count + external.Count;
@@ -402,11 +424,11 @@ public static class Step
             return null;
         }
 
-        IEnumerable<string> named = ids.Select(id => FormattableString.Invariant($"#{id}"))
+        IEnumerable<string> named = refusedIds.Concat(otherIds).Select(id => FormattableString.Invariant($"#{id}"))
             .Concat(external.Select(x => FormattableString.Invariant($"#{x.Number} of {x.File}")));
         string listed = string.Join(", ", named.Take(8));
         string more = count > 8 ? FormattableString.Invariant($" and {count - 8} more") : "";
-        string why = string.IsNullOrWhiteSpace(reason) ? "" : $" The first says: {reason.Trim()}.";
+        string why = string.IsNullOrWhiteSpace(reason) ? "" : $" The first ({reasonOf}) says: {reason.Trim()}.";
         string nothing = empty ? " Nothing else was read: the model is empty." : "";
         return Diagnostic.Warning(ExchangeTree.EntitySkipped,
             FormattableString.Invariant($"{count} entities of the STEP data couldn't be read, and what refers to them is missing from the model{(anyRefused ? " or, where it could be, was made without them" : "")}: {listed}{more}.") + why + nothing)

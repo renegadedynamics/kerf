@@ -253,7 +253,7 @@ public class ExchangeTests
         Assert.Equal(Step.NothingDone, read.Error!.Code);
         Diagnostic skipped = Assert.Single(read.Diagnostics, d => !d.IsError);
         Assert.Equal(Step.EntitySkipped, skipped.Code);
-        Assert.Contains("#60, #64. The first says: A face whose loop couldn't be made is left out.", skipped.Message, StringComparison.Ordinal);
+        Assert.Contains("#64, #60. The first (#64) says: A face whose loop couldn't be made is left out.", skipped.Message, StringComparison.Ordinal);
     }
 
     /// <summary>A strip of plane 0.001 wide and 1 long, its first vertex at the point <paramref name="firstVertexPoint"/>.</summary>

@@ -63,12 +63,29 @@ internal static class HealedFaceCheck
             for (var pieces = new Explorer(result, ShapeType.Face); pieces.More(); pieces.Next())
             {
                 Shape piece = pieces.Current();
-                if (checkedFaces.Add(piece) && !new Analyzer(piece, true).IsValid())
+                if (checkedFaces.Add(piece) && (!new Analyzer(piece, true).IsValid() || LostItsBoundary(face, piece)))
                 {
                     tp.AddInvalidFace(piece, EntityOf(face, tp));
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Kerf (decision 8001): whether the healing left a face that had edges with none, on a surface of infinite extent:
+    /// its whole plane, of area 2E+100, which the check of validity passes (a circle of radius 0 bounding a disc, its
+    /// one edge removed as too small). It is said as invalid, as read.
+    /// </summary>
+    private static bool LostItsBoundary(in Shape before, in Shape piece)
+    {
+        if (!new Explorer(before, ShapeType.Edge).More() || new Explorer(piece, ShapeType.Edge).More()
+            || global::Kerf.Engine.Topology.Brep.Tool.Surface(ShapeCasts.Face(piece)) is not { } surface)
+        {
+            return false;
+        }
+        surface.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+        return Foundation.Precision.IsInfinite(u1) || Foundation.Precision.IsInfinite(u2)
+            || Foundation.Precision.IsInfinite(v1) || Foundation.Precision.IsInfinite(v2);
     }
 
     /// <summary>

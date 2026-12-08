@@ -221,7 +221,7 @@ public class StepSplineChecksTests
         Assert.Empty(read.Value.ToShape().AllSolids());
         string skipped = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped").Message;
         Assert.Contains("#33", skipped, StringComparison.Ordinal);
-        Assert.Contains($"The first says: {why}.", skipped, StringComparison.Ordinal);
+        Assert.Contains($"The first (#33) says: {why}.", skipped, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -241,7 +241,7 @@ public class StepSplineChecksTests
         Assert.All(shape.AllFaces(), face => Assert.True(face.IntegrateArea() < 1000, $"a face of area {face.IntegrateArea()}"));
         string skipped = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped").Message;
         Assert.Contains("#65", skipped, StringComparison.Ordinal);
-        Assert.Contains("The first says: The knots of a B-spline curve span nothing.", skipped, StringComparison.Ordinal);
+        Assert.Contains("The first (#65) says: The knots of a B-spline curve span nothing.", skipped, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -261,7 +261,7 @@ public class StepSplineChecksTests
         Assert.Empty(read.Value.ToShape().AllSolids());
         string skipped = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped").Message;
         Assert.Contains("#35", skipped, StringComparison.Ordinal);
-        Assert.Contains("The first says: The knots of a B-spline surface in U go down (0.724297483804 then 0.382330599584).", skipped, StringComparison.Ordinal);
+        Assert.Contains("The first (#35) says: The knots of a B-spline surface in U go down (0.724297483804 then 0.382330599584).", skipped, StringComparison.Ordinal);
     }
 
     // ---- the read: free curves and points, in a geometric set
@@ -371,7 +371,7 @@ public class StepSplineChecksTests
         }
         string skipped = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped").Message;
         Assert.StartsWith(string.Create(CultureInfo.InvariantCulture, $"1 entities of the STEP data couldn't be read, and what refers to them is missing from the model or, where it could be, was made without them: {named}."), skipped, StringComparison.Ordinal);
-        Assert.Contains($"The first says: {why}.", skipped, StringComparison.Ordinal);
+        Assert.Contains($"The first ({named}) says: {why}.", skipped, StringComparison.Ordinal);
         Assert.True(read.Diagnostics.Single(d => d.Code.Value == "exchange.entity-skipped").TryGetValue("count", out double count));
         Assert.Equal(1, count);
     }

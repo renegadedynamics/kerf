@@ -275,7 +275,11 @@ public partial class ExchangeTests
         Assert.Equal(500, read.Value.Area, 9);
         var skipped = Assert.Single(read.Diagnostics);
         Assert.Equal(global::Kerf.Exchange.Step.EntitySkipped, skipped.Code);
-        Assert.Contains($"{bound.Groups[1].Value}. The first says: A face one of whose bounds couldn't be read is left out.", skipped.Message, StringComparison.Ordinal);
+        // The face left out is named first, with why (the kernel's decision 8001), then the bound that isn't there
+        Match face = Regex.Match(step, $@"(#\d+) ?= ?ADVANCED_FACE\('[^']*',\({bound.Groups[1].Value}\),");
+        Assert.True(face.Success);
+        Assert.Contains($": {face.Groups[1].Value}, {bound.Groups[1].Value}. The first ({face.Groups[1].Value}) says: A face one of whose bounds couldn't be read is left out.",
+                        skipped.Message, StringComparison.Ordinal);
     }
 
     [Fact]

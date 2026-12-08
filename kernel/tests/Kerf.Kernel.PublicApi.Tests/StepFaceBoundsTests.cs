@@ -117,7 +117,8 @@ public class StepFaceBoundsTests
         Assert.Equal(EntityCount(step), entities);
         Diagnostic skipped = Assert.Single(read.Diagnostics, d => !d.IsError);
         Assert.Equal(Step.EntitySkipped, skipped.Code);
-        Assert.Contains($": {named}. The first says: {why}. Nothing else was read: the model is empty.", skipped.Message, StringComparison.Ordinal);
+        // The entities the translation refused come first, the first of them giving the reason
+        Assert.Contains($": {named}. The first ({named.Split(',')[0]}) says: {why}. Nothing else was read: the model is empty.", skipped.Message, StringComparison.Ordinal);
     }
 
     private const string BoundUnread = "A face one of whose bounds couldn't be read is left out";
@@ -140,31 +141,43 @@ public class StepFaceBoundsTests
     public void STEP_face_whose_only_bound_isnt_there_is_left_out_and_named_not_made_its_whole_surface(string surface)
     {
         string loopMissing = StepOf(Surfaces[surface] + "\n#72=FACE_OUTER_BOUND('',#99,.T.);\n#80=ADVANCED_FACE('',(#72),#60,.T.);\n" + Shell);
-        AssertNothingLeftNaming(Read(loopMissing), loopMissing, "#72, #80", BoundUnread);
+        AssertNothingLeftNaming(Read(loopMissing), loopMissing, "#80, #72", BoundUnread);
 
         string boundMissing = StepOf(Surfaces[surface] + "\n#80=ADVANCED_FACE('',(#99),#60,.T.);\n" + Shell);
         AssertNothingLeftNaming(Read(boundMissing), boundMissing, "#80", BoundUnread);
 
         string wrongType = StepOf(Surfaces[surface] + "\n#72=FACE_OUTER_BOUND('',#1,.T.);\n#80=ADVANCED_FACE('',(#72),#60,.T.);\n" + Shell);
-        AssertNothingLeftNaming(Read(wrongType), wrongType, "#72, #80", BoundUnread);
+        AssertNothingLeftNaming(Read(wrongType), wrongType, "#80, #72", BoundUnread);
     }
 
     /// <summary>
     /// The same face's other ways of losing a bound: a plain bound's loop missing; the outer bound missing, which left
     /// the hole as the face (area 4); a hole's bound or loop missing, which left the face whole (100, not 96); a loop
-    /// one of whose edges, or an edge's curve, is missing, which left an open loop of 3 edges.
+    /// one of whose oriented edges, or an oriented edge's edge, is missing, which left an open loop of 3 edges; an empty
+    /// loop (decision 2961); a side whose curve is missing (refused at the base already, decision 2961); a subedge,
+    /// which neither OCCT nor Kerf reads, refused loudly where the base made an invalid face of three edges without a
+    /// word (a known limitation, decision 8001).
     /// </summary>
     [Theory]
-    [InlineData("#72=FACE_BOUND('',#99,.T.);\n#80=ADVANCED_FACE('',(#72),#60,.T.);", "#72, #80", BoundUnread)]
-    [InlineData(Inner + "\n#72=FACE_OUTER_BOUND('',#99,.T.);\n#73=FACE_BOUND('',#71,.T.);\n#80=ADVANCED_FACE('',(#72,#73),#60,.T.);", "#72, #80", BoundUnread)]
-    [InlineData(Outer + "\n#72=FACE_OUTER_BOUND('',#70,.T.);\n#73=FACE_BOUND('',#99,.T.);\n#80=ADVANCED_FACE('',(#72,#73),#60,.T.);", "#73, #80", BoundUnread)]
+    [InlineData("#72=FACE_BOUND('',#99,.T.);\n#80=ADVANCED_FACE('',(#72),#60,.T.);", "#80, #72", BoundUnread)]
+    [InlineData(Inner + "\n#72=FACE_OUTER_BOUND('',#99,.T.);\n#73=FACE_BOUND('',#71,.T.);\n#80=ADVANCED_FACE('',(#72,#73),#60,.T.);", "#80, #72", BoundUnread)]
+    [InlineData(Outer + "\n#72=FACE_OUTER_BOUND('',#70,.T.);\n#73=FACE_BOUND('',#99,.T.);\n#80=ADVANCED_FACE('',(#72,#73),#60,.T.);", "#80, #73", BoundUnread)]
     [InlineData(Outer + "\n#72=FACE_OUTER_BOUND('',#70,.T.);\n#80=ADVANCED_FACE('',(#72,#99),#60,.T.);", "#80", BoundUnread)]
-    [InlineData("#70=EDGE_LOOP('',(#50,#51,#99,#53));\n#72=FACE_OUTER_BOUND('',#70,.T.);\n#80=ADVANCED_FACE('',(#72),#60,.T.);", "#70, #80", LoopUnmade)]
-    [InlineData("#70=EDGE_LOOP('',(#50,#51,#58,#53));\n#58=ORIENTED_EDGE('',*,*,#99,.T.);\n#72=FACE_OUTER_BOUND('',#70,.T.);\n#80=ADVANCED_FACE('',(#72),#60,.T.);", "#58, #70, #80", LoopUnmade)]
-    [InlineData("#70=EDGE_LOOP('',());\n#72=FACE_OUTER_BOUND('',#70,.T.);\n#80=ADVANCED_FACE('',(#72),#60,.T.);", "#70, #80", LoopUnmade)]
+    [InlineData("#70=EDGE_LOOP('',(#50,#51,#99,#53));\n#72=FACE_OUTER_BOUND('',#70,.T.);\n#80=ADVANCED_FACE('',(#72),#60,.T.);", "#80, #70", LoopUnmade)]
+    [InlineData("#70=EDGE_LOOP('',(#50,#51,#58,#53));\n#58=ORIENTED_EDGE('',*,*,#99,.T.);\n#72=FACE_OUTER_BOUND('',#70,.T.);\n#80=ADVANCED_FACE('',(#72),#60,.T.);", "#80, #58, #70", LoopUnmade)]
+    [InlineData("SUBEDGE", "#80, #70", LoopUnmade)]
+    [InlineData("OPEN CURVE", "#80, #40, #70", LoopUnmade)]
+    [InlineData("#70=EDGE_LOOP('',());\n#72=FACE_OUTER_BOUND('',#70,.T.);\n#80=ADVANCED_FACE('',(#72),#60,.T.);", "#80, #70", LoopUnmade)]
     public void STEP_face_that_loses_any_bound_is_left_out_and_named(string face, string named, string why)
     {
-        string step = StepOf(Plane + "\n" + face + "\n" + Shell);
+        string step = face switch
+        {
+            "SUBEDGE" => StepOf(Plane + "\n#59=SUBEDGE('',#11,#12,#40);\n#58=ORIENTED_EDGE('',*,*,#59,.T.);\n#70=EDGE_LOOP('',(#58,#51,#52,#53));\n#72=FACE_OUTER_BOUND('',#70,.T.);\n#80=ADVANCED_FACE('',(#72),#60,.T.);\n" + Shell),
+            // a side's EDGE_CURVE whose LINE isn't there
+            "OPEN CURVE" => StepOf(Plane + "\n" + Outer + "\n#72=FACE_OUTER_BOUND('',#70,.T.);\n#80=ADVANCED_FACE('',(#72),#60,.T.);\n" + Shell)
+                .Replace("#40=EDGE_CURVE('',#11,#12,#30,.T.);", "#40=EDGE_CURVE('',#11,#12,#99,.T.);", StringComparison.Ordinal),
+            _ => StepOf(Plane + "\n" + face + "\n" + Shell),
+        };
         AssertNothingLeftNaming(Read(step), step, named, why);
 
         // The sound face, with and without its hole, is read as before
@@ -174,6 +187,74 @@ public class StepFaceBoundsTests
         Assert.True(holed.IsSuccess, holed.Error?.Message);
         Assert.Empty(holed.Diagnostics);
         Assert.Equal(96, holed.Value.ToShape().IntegrateArea(), 1e-9);
+    }
+
+    // A circle of radius 2 about (5, 5) on z = 0, one closed edge (#105) whose curve is the one given; and a circle of
+    // radius 4 at z = 3 (on the sphere of radius 5), and the cone's rim of radius 5 at z = 0
+    private static string Circle(string curve) => "#100=CARTESIAN_POINT('',(5.,5.,0.));\n#101=AXIS2_PLACEMENT_3D('',#100,#20,#21);\n"
+        + "#102=CARTESIAN_POINT('',(7.,5.,0.));\n#103=VERTEX_POINT('',#102);\n#104=CIRCLE('',#101,2.);\n" + $"#105=EDGE_CURVE('',#103,#103,{curve},.T.);\n";
+    private static string Cap(string curve) => "#100=CARTESIAN_POINT('',(0.,0.,3.));\n#101=AXIS2_PLACEMENT_3D('',#100,#20,#21);\n"
+        + "#102=CARTESIAN_POINT('',(4.,0.,3.));\n#103=VERTEX_POINT('',#102);\n#104=CIRCLE('',#101,4.);\n" + $"#105=EDGE_CURVE('',#103,#103,{curve},.T.);\n";
+    private static string Rim(string curve) => "#102=CARTESIAN_POINT('',(5.,0.,0.));\n#103=VERTEX_POINT('',#102);\n#104=CIRCLE('',#25,5.);\n"
+        + $"#105=EDGE_CURVE('',#103,#103,{curve},.T.);\n";
+    private const string Hole = "#106=ORIENTED_EDGE('',*,*,#105,.F.);\n#107=EDGE_LOOP('',(#106));\n#108=FACE_BOUND('',#107,.T.);\n"
+                                + Outer + "\n#72=FACE_OUTER_BOUND('',#70,.T.);\n#80=ADVANCED_FACE('',(#72,#108),#60,.T.);\n";
+    private const string Disc = "#106=ORIENTED_EDGE('',*,*,#105,.T.);\n#107=EDGE_LOOP('',(#106));\n#108=FACE_OUTER_BOUND('',#107,.T.);\n"
+                                + "#80=ADVANCED_FACE('',(#108),#60,.T.);\n";
+
+    /// <summary>
+    /// Review 1's F1: a loop of one closed edge (a round hole, a disc, a cap) whose curve isn't in the file (#99) or is
+    /// of the wrong type (a direction). OCCT passes over a closed edge that fails as degenerate, so the loop was a wire of
+    /// no edges: the square with a round hole was 100 where 87.43 is right, the disc a plane face of 2E+100, the sphere's
+    /// cap the whole sphere, the cone's rim face the whole cone, each a success. Only an edge whose curve was read is
+    /// passed over now; the face is left out and named. The sound files read as before.
+    /// </summary>
+    [Theory]
+    [InlineData("hole", "#99")]
+    [InlineData("hole", "#20")]
+    [InlineData("disc", "#99")]
+    [InlineData("disc", "#20")]
+    [InlineData("sphere", "#99")]
+    [InlineData("cone", "#99")]
+    public void STEP_face_whose_closed_edge_has_no_curve_is_left_out_and_named(string kind, string curve)
+    {
+        string Body(string c) => kind switch
+        {
+            "hole" => Plane + "\n" + Circle(c) + Hole,
+            "disc" => Plane + "\n" + Circle(c) + Disc,
+            "sphere" => Surfaces["sphere"] + "\n" + Cap(c) + Disc,
+            _ => Surfaces["cone"] + "\n" + Rim(c) + Disc,
+        };
+        string step = StepOf(Body(curve) + Shell);
+        AssertNothingLeftNaming(Read(step), step, "#80, #105, #107", LoopUnmade);
+
+        Result<ModelNode> sound = Read(StepOf(Body("#104") + Shell));
+        Assert.True(sound.IsSuccess, sound.Error?.Message);
+        Assert.Empty(sound.Diagnostics);
+        double area = kind switch
+        {
+            "hole" => 100 - 4 * Math.PI,
+            "disc" => 4 * Math.PI,
+            "sphere" => 2 * Math.PI * 5 * 2, // a cap of height 2 on a sphere of radius 5
+            _ => 163.821, // the cone below its rim, as read at the base
+        };
+        Assert.Equal(area, Assert.Single(sound.Value.ToShape().AllFaces()).IntegrateArea(), kind == "cone" ? 1e-3 : 1e-6);
+    }
+
+    /// <summary>
+    /// A disc whose circle has a radius of 0, a curve of bad data that is read: the healing removes its one edge as too
+    /// small, leaving the plane's whole extent, which the check of validity passes. It is said invalid, as read
+    /// (<c>exchange.invalid-face</c>, naming the face): the model holds it as read (decision 8001's known limitation).
+    /// </summary>
+    [Fact]
+    public void STEP_disc_whose_circle_has_no_radius_is_said_invalid()
+    {
+        Result<ModelNode> read = Read(StepOf(Plane + "\n" + Circle("#104").Replace("CIRCLE('',#101,2.)", "CIRCLE('',#101,0.)", StringComparison.Ordinal) + Disc + Shell));
+
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Diagnostic invalid = Assert.Single(read.Diagnostics);
+        Assert.Equal(Step.InvalidFace, invalid.Code);
+        Assert.Contains("(from #80)", invalid.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -212,7 +293,7 @@ public class StepFaceBoundsTests
         Assert.Equal(100, face.IntegrateArea(), 1e-9);
         Diagnostic skipped = Assert.Single(read.Diagnostics);
         Assert.Equal(Step.EntitySkipped, skipped.Code);
-        Assert.Equal($"2 entities of the STEP data couldn't be read, and what refers to them is missing from the model or, where it could be, was made without them: #74, #83. The first says: {BoundUnread}.", skipped.Message);
+        Assert.Equal($"2 entities of the STEP data couldn't be read, and what refers to them is missing from the model or, where it could be, was made without them: #83, #74. The first (#83) says: {BoundUnread}.", skipped.Message);
     }
 
     /// <summary>
@@ -223,11 +304,11 @@ public class StepFaceBoundsTests
     public void STEP_loose_face_and_a_solids_face_whose_bound_isnt_there_are_left_out_and_named()
     {
         string loose = StepOf(Plane + "\n#72=FACE_OUTER_BOUND('',#99,.T.);\n#80=ADVANCED_FACE('',(#72),#60,.T.);", "SHAPE_REPRESENTATION", "#80");
-        AssertNothingLeftNaming(Read(loose), loose, "#72, #80", BoundUnread);
+        AssertNothingLeftNaming(Read(loose), loose, "#80, #72", BoundUnread);
 
         string solid = StepOf(Plane + "\n#72=FACE_OUTER_BOUND('',#99,.T.);\n#80=ADVANCED_FACE('',(#72),#60,.T.);\n#81=CLOSED_SHELL('',(#80));\n#82=MANIFOLD_SOLID_BREP('',#81);",
                               "ADVANCED_BREP_SHAPE_REPRESENTATION");
-        AssertNothingLeftNaming(Read(solid), solid, "#72, #80", BoundUnread);
+        AssertNothingLeftNaming(Read(solid), solid, "#80, #72", BoundUnread);
 
         var written = new MemoryStream();
         Assert.True(Step.Write(Fixtures.Box(), written).IsSuccess);
@@ -246,7 +327,7 @@ public class StepFaceBoundsTests
         Assert.All(shape.AllFaces(), f => Assert.True(f.IntegrateArea() < 1000));
         Diagnostic skipped = Assert.Single(read.Diagnostics);
         Assert.Equal(Step.EntitySkipped, skipped.Code);
-        Assert.Contains($"{face.Groups[1].Value}, {bound.Groups[1].Value}. The first says: {BoundUnread}.", skipped.Message, StringComparison.Ordinal);
+        Assert.Contains($"{face.Groups[1].Value}, {bound.Groups[1].Value}. The first ({face.Groups[1].Value}) says: {BoundUnread}.", skipped.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -269,7 +350,7 @@ public class StepFaceBoundsTests
         Assert.Equal(2, roots);
         Assert.True(read.Error.TryGetValue("entities", out double entities));
         Assert.Equal(EntityCount(two), entities);
-        Assert.Contains(": #72, #80, #1072, #1080.", Assert.Single(read.Diagnostics, d => !d.IsError).Message, StringComparison.Ordinal);
+        Assert.Contains(": #80, #1080, #72, #1072.", Assert.Single(read.Diagnostics, d => !d.IsError).Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -295,7 +376,7 @@ public class StepFaceBoundsTests
             Assert.Equal(100, Assert.Single(beside.Value.ToShape().AllFaces()).IntegrateArea(), 1e-9);
             Diagnostic skipped = Assert.Single(beside.Diagnostics);
             Assert.Equal(Step.EntitySkipped, skipped.Code);
-            Assert.Equal($"1 entities of the STEP data couldn't be read, and what refers to them is missing from the model or, where it could be, was made without them: {named}. The first says: {Loose}.", skipped.Message);
+            Assert.Equal($"1 entities of the STEP data couldn't be read, and what refers to them is missing from the model or, where it could be, was made without them: {named}. The first ({named}) says: {Loose}.", skipped.Message);
         }
 
         Result<ModelNode> placed = Read(StepOf(square, items: "#82,#25"));

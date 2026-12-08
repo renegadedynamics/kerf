@@ -664,10 +664,10 @@ internal sealed class TranslateFace : ImportRoot
         // data's face: without its outer bound it would be its surface's whole extent (an area of 2E+100 on a plane), or
         // its hole; without a hole a face too large. It is not made, so that the read names the face and what it lost
         // (exchange.entity-skipped) and leaves it out; OCCT made it of the bounds left and went on.
-        // A face left with no bound at all on a surface of infinite extent (no bounds in the data, or only a vertex loop
-        // on a plane, which is passed over) would be that whole extent too, and is left out the same way: a face of
-        // finite extent (a sphere's, OCCT's issue 24283) keeps its natural bounds, as upstream
-        boundLost ??= HasWire(resultFace) || !IsOfInfiniteExtent(geomSurface) ? null : "A face with no bound on a surface of infinite extent is left out";
+        // A face left with no edge on a surface of infinite extent (no bounds in the data, or only a vertex loop on a
+        // plane, which is passed over) would be that whole extent too, and is left out the same way: a face of finite
+        // extent (a sphere's, OCCT's issue 24283) keeps its natural bounds, as upstream
+        boundLost ??= HasEdge(resultFace) || !IsOfInfiniteExtent(geomSurface) ? null : "A face with no bound on a surface of infinite extent is left out";
         if (boundLost is not null)
         {
             global::Kerf.Engine.Exchange.Step.EntityRefusals.Note(faceSurface, boundLost);
@@ -690,8 +690,9 @@ internal sealed class TranslateFace : ImportRoot
         _done = true;
     }
 
-    // Kerf (decision 8001): whether the face holds a wire
-    private static bool HasWire(Face face) => new Explorer(face, ShapeType.Wire).More();
+    // Kerf (decision 8001): whether the face holds an edge: a wire of none (a loop whose only, closed, edge was passed
+    // over) bounds nothing
+    private static bool HasEdge(Face face) => new Explorer(face, ShapeType.Edge).More();
 
     // Kerf (decision 8001): whether the surface's parameters run to infinity either way (a plane, a cylinder, a cone, an
     // extrusion), so that a face of it with no bound has no finite extent
