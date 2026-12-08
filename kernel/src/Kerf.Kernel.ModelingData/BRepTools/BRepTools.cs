@@ -114,6 +114,68 @@ internal static partial class BrepTools
         {
             return false;
         }
+        return UnreadEdges.Answer(f, s);
+    }
+
+    // HasUnreadEdge's answer, kept with a frozen face (decision 7803): the boxes ask it of a face every time they bound it.
+    // It reads only the face's own graph (its edges' pcurves, its surface and seams), its placement and its orientation; a
+    // frozen TShape, its children and their geometry never change again, so the answer worked again, at the same placement
+    // (by its datums, Placement.IsEqual) and orientation, is the same. Nothing is kept or read inside an open working
+    // overlay, where a frozen TShape can read as its working copy, nor for a face that isn't frozen. As ValidMemory: the
+    // table holds nothing alive (an entry goes with its TShape), and a face's list is of nodes that never change, read and
+    // published with Volatile, so threads share it safely; two adding at once can lose one, which is only an answer worked
+    // again
+    internal static class UnreadEdges
+    {
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TShape, Node?[]> Kept = new();
+
+        // At most this many placements and orientations of one face: a face moved about as a tool has one a move
+        private const int Most = 4;
+
+        // The answers worked out on this thread, kept or not (for the tests)
+        [ThreadStatic]
+        internal static int s_worked;
+
+        internal static bool Answer(in Face f, Surface s)
+        {
+            if (f.TShape() is not { IsFrozen: true } tShape || WorkingOverlay.Current is not null)
+            {
+                s_worked++;
+                return Worked(f, s);
+            }
+
+            Node?[] kept = Kept.GetValue(tShape, static _ => new Node?[1]);
+            Node? head = Volatile.Read(ref kept[0]);
+            for (Node? node = head; node is not null; node = node.Next)
+            {
+                if (node.Orientation == f.Orientation && node.Placement.IsEqual(f.Placement))
+                {
+                    return node.Unread;
+                }
+            }
+
+            s_worked++;
+            bool unread = Worked(f, s);
+            if ((head?.Count ?? 0) < Most)
+            {
+                Volatile.Write(ref kept[0], new Node(f.Placement, f.Orientation, unread, head));
+            }
+            return unread;
+        }
+
+        private sealed class Node(Placement placement, Orientation orientation, bool unread, Node? next)
+        {
+            public readonly Placement Placement = placement;
+            public readonly Orientation Orientation = orientation;
+            public readonly bool Unread = unread;
+            public readonly Node? Next = next;
+            public readonly int Count = (next?.Count ?? 0) + 1;
+        }
+    }
+
+    // HasUnreadEdge worked out, for a face on a surface other than a plane
+    private static bool Worked(in Face f, Surface s)
+    {
         // A seam needs a pcurve for each side: an edge met both ways round on the face, not closed on it, whose one pcurve is
         // an iso-line of a periodic direction at one end of the period-wide span the face's pcurves reach that way, wherever
         // that span starts, is one with a pcurve for one side alone. A slit, met both ways round with its one pcurve inside

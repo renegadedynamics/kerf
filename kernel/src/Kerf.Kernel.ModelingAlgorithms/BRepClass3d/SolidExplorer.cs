@@ -1237,6 +1237,9 @@ internal class SolidExplorer
                 extrema[index - 1] = null;
                 _extremaNodes -= kept.GridNodes;
                 _extremaBudget?.Give(_extremaCharge, kept.GridNodes);
+                // Nothing reads this after the nodes are given back, so the collector could take it while they're being given,
+                // and the budget's sweep give its charge back a second time (review 2 of lane P10, R2-2)
+                GC.KeepAlive(this);
                 throw;
             }
             s_extremaReused++;
@@ -1246,7 +1249,8 @@ internal class SolidExplorer
         var ext = new ExtPS(p, new SurfaceAdaptor(Tool.Surface(face)!), tolU, tolV, ExtFlag_MIN);
         long most = s_extremaNodesKept switch { 0 => ExtremaNodesKept, < 0 => -1, var n => n };
         if (keep && _extremaNodes + ext.GridNodes <= most
-            && (_extremaBudget ??= s_extremaBudget ?? ExtremaBudget.Shared).TryTake(this, ref _extremaCharge, ext.GridNodes))
+            && (_extremaBudget ??= s_extremaBudget ?? ExtremaBudget.Shared) is { } budget
+            && budget.TryTake(this, ref _extremaCharge, ext.GridNodes, KeptForLater ? budget.Most / 2 : budget.Most))
         {
             if (_extrema is null || index > _extrema.Length)
             {
@@ -1258,6 +1262,14 @@ internal class SolidExplorer
 
         return ext;
     }
+
+    /// <summary>
+    /// Kerf (decision 7704): whether this explorer is kept with its shape for points asked later (<see cref="KeptClassifiers"/>),
+    /// which may live as long as the shape. Its grids are kept only while every explorer's together hold less than half the
+    /// budget, so the Boolean check's own explorers, short-lived and where keeping them gains most, always have half to keep
+    /// theirs in (review 2 of lane P10, R2-3). Which grids are kept never changes a result.
+    /// </summary>
+    internal bool KeptForLater { get; set; }
 
     // Kerf (decision 2745): the extrema kept dropped, with the shape they were made for, and their nodes given back
     private void ForgetExtrema()

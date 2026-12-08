@@ -96,10 +96,16 @@ internal static class MassPropertiesBuilder
     /// tolerance is closed first, as the public measurements close it (<see cref="GapClosures"/>, decision 2258), so what's
     /// left is a boundary open where no vertex covers it, or a face missing.
     /// </summary>
-    internal static double VolumeAbout(in Shape s, in Point3D reference, double eps)
+    /// <param name="s">The faces.</param>
+    /// <param name="reference">The point the volume is taken about.</param>
+    /// <param name="eps">The relative error each face's contribution is integrated to.</param>
+    /// <param name="tape">Where a face's evaluations are recorded, or given back from where it was integrated about another
+    /// point (decision 7702); for one face only.</param>
+    internal static double VolumeAbout(in Shape s, in Point3D reference, double eps, NormalTape? tape = null)
     {
         var props = new Properties(reference);
-        VolumePropertiesFaces(s, props, reference, eps, skipShared: false, useTriangulation: false, massOnly: true, closeGaps: true);
+        VolumePropertiesFaces(s, props, reference, eps, skipShared: false, useTriangulation: false, massOnly: true, closeGaps: true,
+                              tape: s.Type == ShapeKind.Face ? tape : null);
         return props.Mass();
     }
 
@@ -394,9 +400,10 @@ internal static class MassPropertiesBuilder
                                                 bool massOnly = false,
                                                 bool exactPlanes = false,
                                                 bool closeGaps = false,
-                                                bool confirm = false)
+                                                bool confirm = false,
+                                                NormalTape? tape = null)
     {
-        if (!useTriangulation && ParallelVolumes.Current && !OsdParallel.IsSerial
+        if (tape is null && !useTriangulation && ParallelVolumes.Current && !OsdParallel.IsSerial
             && TryVolumeFacesInParallel(s, props, refPnt, eps, skipShared, massOnly, exactPlanes, closeGaps, confirm, out double inParallel))
         {
             return inParallel;
@@ -410,7 +417,7 @@ internal static class MassPropertiesBuilder
         var mg = new MeshProps(global::Kerf.Engine.Measurement.MeshProps.BRepGProp_MeshObjType.Vinert);
         mg.SetLocation(refPnt);
 
-        var bf = new FaceIntegrand();
+        var bf = new FaceIntegrand { Tape = tape };
         var bd = new Domain(closeGaps);
         var fwdFMap = new HashSet<Shape>(ShapeHasher.Instance);
         var rvsFMap = new HashSet<Shape>(ShapeHasher.Instance);
@@ -470,6 +477,7 @@ internal static class MassPropertiesBuilder
                 else
                 {
                     bf.Load(f);
+                    tape?.Begin(f);
                     bool isNatRestr = (f.ChildCount == 0);
                     if (!isNatRestr)
                     {
@@ -479,6 +487,7 @@ internal static class MassPropertiesBuilder
                     Properties measured = g;
                     if (eps < 1.0)
                     {
+                        tape?.Pass(eps);
                         g.Perform(bf, bd, eps);
                         g.Doubt = 0;
                         g.Parts = 0;
@@ -765,6 +774,7 @@ internal static class MassPropertiesBuilder
                     bd.Init();
                 }
 
+                bf.Tape?.Pass(precision);
                 e = v.Perform(bf, bd, precision);
                 system = v;
             }
@@ -777,6 +787,7 @@ internal static class MassPropertiesBuilder
                     bd.Init();
                 }
 
+                bf.Tape?.Pass(-precision);
                 e = a.Perform(bf, bd, precision);
                 system = a;
             }
@@ -791,6 +802,7 @@ internal static class MassPropertiesBuilder
             {
                 var a = new global::Kerf.Engine.Measurement.Sinert();
                 a.SetLocation(at);
+                bf.Tape?.Pass(double.NegativeInfinity);
                 if (isNatRestr)
                 {
                     a.Perform(bf);

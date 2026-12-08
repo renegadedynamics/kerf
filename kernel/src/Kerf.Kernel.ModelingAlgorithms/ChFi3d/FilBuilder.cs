@@ -1354,7 +1354,7 @@ internal partial class FilBuilder : FilletBuilderBase
                     if (!EnvelopeCornersBuilt)
                     {
                         spine.SetErrorStatus(ErrorStatus.EnvelopeCorner);
-                        throw new FailureException("PerformSurf : the radius changes where the path of the ball's centre has a corner");
+                        throw new FailureException("PerformSurf : the radius changes where the path of the ball's center has a corner");
                     }
 
                     // Past the tolerance the two surfaces are left ending on their own circles, and the corner is
@@ -1404,7 +1404,7 @@ internal partial class FilBuilder : FilletBuilderBase
                 && gap * gap > 2.0 * radius * _tolapp3d)
             {
                 spine.SetErrorStatus(ErrorStatus.EnvelopeCorner);
-                throw new FailureException("PerformSurf : the radius changes where the centre's path has a corner");
+                throw new FailureException("PerformSurf : the radius changes where the center's path has a corner");
             }
         }
     }

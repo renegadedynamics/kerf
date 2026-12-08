@@ -104,6 +104,14 @@ internal class SolidClassifier : SClassifier
         }
     }
 
+    /// <summary>Kerf (decision 7704): whether the classifier is kept for points asked later, so its explorer keeps fewer
+    /// extrema (<see cref="SolidExplorer.KeptForLater"/>).</summary>
+    internal bool KeptForLater
+    {
+        get => _explorer.KeptForLater;
+        init => _explorer.KeptForLater = value;
+    }
+
     /// <summary>Unloads the shape (OCCT's Destroy, also called by its destructor).</summary>
     public void Destroy()
     {

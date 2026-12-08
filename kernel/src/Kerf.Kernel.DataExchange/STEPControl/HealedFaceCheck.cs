@@ -24,13 +24,18 @@ internal static class HealedFaceCheck
     /// <summary>
     /// Checks the faces of <paramref name="healed"/> that came from faces of <paramref name="before"/> the healing
     /// (<paramref name="context"/>, null for none) reported on or that hold a vertex off its curve, and records those
-    /// that are invalid in <paramref name="tp"/>.
+    /// that are invalid in <paramref name="tp"/>. Returns <paramref name="healed"/> without the faces the healing left
+    /// with no edge on a surface of infinite extent (decision 8001), each named as left out; else as it was. The entities
+    /// of the faces left out are <paramref name="removed"/>, whose results the caller clears with
+    /// <see cref="ClearResults"/> once the healing's results are merged into <paramref name="tp"/>.
     /// </summary>
-    public static void Check(in Shape before, in Shape healed, ShapeContext? context, TransientProcess tp)
+    public static Shape Check(in Shape before, in Shape healed, ShapeContext? context, TransientProcess tp,
+                              out List<Kerf.Engine.Foundation.Transient>? removed)
     {
+        removed = null;
         if (before.IsDefault || healed.IsDefault)
         {
-            return;
+            return healed;
         }
 
         HealingMessages? said = context?.Messages()?.MapShape();
@@ -43,6 +48,7 @@ internal static class HealedFaceCheck
         Dictionary<Shape, Shape>? map = context?.InternalMap();
         var seen = new HashSet<Shape>(ShapeHasher.Instance);
         var checkedFaces = new HashSet<Shape>(ShapeHasher.Instance);
+        global::Kerf.Engine.Topology.ReShape? boundless = null;
         for (var faces = new Explorer(before, ShapeKind.Face); faces.More(); faces.Next())
         {
             Shape face = faces.Current();
@@ -63,10 +69,64 @@ internal static class HealedFaceCheck
             for (var pieces = new Explorer(result, ShapeKind.Face); pieces.More(); pieces.Next())
             {
                 Shape piece = pieces.Current();
-                if (checkedFaces.Add(piece) && !new Analyzer(piece, true).IsValid())
+                if (!checkedFaces.Add(piece))
+                {
+                    continue;
+                }
+                if (LostItsBoundary(face, piece) && EntityOf(face, tp) is { } entity)
+                {
+                    // Kerf (decision 8001): its surface's whole extent, as a face with no bound on it is, so left out the
+                    // same way and named (a disc whose circle has a radius of 0, its one edge healed away as too small).
+                    // One whose entity isn't known is kept and said invalid below, never left out unnamed
+                    global::Kerf.Engine.Exchange.Step.EntityRefusals.Note(entity, "A face whose edges the healing removed, on a surface of infinite extent, is left out");
+                    (boundless ??= new global::Kerf.Engine.Topology.ReShape()).Remove(piece);
+                    (removed ??= []).Add(entity);
+                }
+                else if (LostItsBoundary(face, piece))
+                {
+                    tp.AddBoundlessFace(piece);
+                }
+                else if (!new Analyzer(piece, true).IsValid())
                 {
                     tp.AddInvalidFace(piece, EntityOf(face, tp));
                 }
+            }
+        }
+
+        return boundless is null ? healed : boundless.InternalApply(healed);
+    }
+
+    /// <summary>
+    /// Kerf (decision 8001): whether the healing left a face that had edges with none, on a surface of infinite extent:
+    /// its whole plane, of area 2E+100, which the check of validity passes (a circle of radius 0 bounding a disc, its
+    /// one edge removed as too small). A face of finite extent so left (a sphere's) keeps its natural extent, as a face
+    /// with no bound on it does.
+    /// </summary>
+    private static bool LostItsBoundary(in Shape before, in Shape piece)
+    {
+        if (!new Explorer(before, ShapeKind.Edge).More() || new Explorer(piece, ShapeKind.Edge).More()
+            || global::Kerf.Engine.Topology.Brep.Tool.Surface(ShapeCasts.Face(piece)) is not { } surface)
+        {
+            return false;
+        }
+        surface.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+        return Foundation.Precision.IsInfinite(u1) || Foundation.Precision.IsInfinite(u2)
+            || Foundation.Precision.IsInfinite(v1) || Foundation.Precision.IsInfinite(v2);
+    }
+
+    /// <summary>
+    /// Kerf (decision 8001, review 2's G1): gives the entities of faces left out (<see cref="Check"/>'s
+    /// <c>removed</c>) no shape, after the healing's results were merged, which bind each to its healed face: a second
+    /// reference to the entity (another representation's item, or the face again after its shell) found that face
+    /// there and put the surface's whole extent back in the model.
+    /// </summary>
+    public static void ClearResults(TransientProcess tp, List<Kerf.Engine.Foundation.Transient>? removed)
+    {
+        foreach (Kerf.Engine.Foundation.Transient entity in removed ?? [])
+        {
+            if (tp.Find(entity) is BinderOfShape binder)
+            {
+                binder.SetResult(new Shape());
             }
         }
     }

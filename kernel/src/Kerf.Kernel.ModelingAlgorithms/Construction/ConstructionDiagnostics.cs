@@ -34,6 +34,17 @@ public static class ConstructionDiagnostics
     public static DiagnosticCode LoftFolds { get; } = new("construction.loft-folds");
 
     /// <summary>
+    /// A warning on a loft whose surface has far more knots than its sections' edges, as many as all of theirs merged: the
+    /// sections' curves were interpolated with different parameters (each by its own chord lengths, say), and the loft had
+    /// to give its surface every section's knots, which makes everything done with it slower:
+    /// <c>construction.loft-knots-merged</c>, its values <c>surface-knots</c> (the most knots of a face's surface, in either
+    /// direction) and <c>section-knots</c> (the most of a section's edge). Said where the surface has more than 64 and more than
+    /// four times the larger of that and the count of sections (decision 7901). Sections interpolated through the same
+    /// parameters, or made with the same knots, loft with their own.
+    /// </summary>
+    public static DiagnosticCode LoftKnotsMerged { get; } = new("construction.loft-knots-merged");
+
+    /// <summary>
     /// A loft's sections differ in a way it can't join: different numbers of edges, open mixed with closed (the engine's
     /// status), or, in Kerf.Modeling's loft of faces, different numbers of holes, the sections its shapes:
     /// <c>construction.loft-sections-differ</c>.

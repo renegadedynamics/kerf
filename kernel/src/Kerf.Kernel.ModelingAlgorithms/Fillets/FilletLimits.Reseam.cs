@@ -67,8 +67,21 @@ internal static partial class FilletLimits
         {
             return null;
         }
+        // Every edge ChFi3d rounded: the asked edges' whole tangent chains (its contours), not only those asked (review 1)
+        var spine = new List<Edge>();
+        for (int ic = 1; ic <= fillet.ContourCount; ic++)
+        {
+            for (int j = 1; j <= fillet.NbEdges(ic); j++)
+            {
+                Edge edge = fillet.Edge(ic, j);
+                if (!spine.Any(e => e.IsSame(edge)))
+                {
+                    spine.Add(edge);
+                }
+            }
+        }
         var blends = new List<Face>();
-        foreach (Edge edge in asked)
+        foreach (Edge edge in spine)
         {
             foreach (Shape face in fillet.Generated(edge))
             {
@@ -78,7 +91,27 @@ internal static partial class FilletLimits
                 }
             }
         }
-        if (Validity.Problem(result, "The fillet") is not null || blends.Count == 0 || !BallOnFaces(remade, result, blends, radius, t))
+
+        // The ball on the faces it rolls on, those of every edge rounded, and tangency where a new face meets them or another new
+        // face: not where a fillet ends on a face across it (decision 50002, placeholder). Each support's image in the result must
+        // be known, from ChFi3d's history or as a face of the result itself; where it isn't, nothing is proved
+        var remadeNeighbours = new Neighbours(remade);
+        var supports = new List<Face>();
+        foreach (Edge edge in spine)
+        {
+            foreach (Face face in remadeNeighbours.Faces(edge))
+            {
+                if (!supports.Any(f => f.IsSame(face)))
+                {
+                    supports.Add(face);
+                }
+            }
+        }
+        List<Face>? supportImages = SupportImages(fillet, result, supports);
+        List<Face> touched = [.. blends, .. supportImages ?? []];
+        if (supportImages is null || Validity.Problem(result, "The fillet") is not null || blends.Count == 0
+            || !BallOnFaces(remade, result, blends, radius, t, supports, f => touched.Any(x => x.IsSame(f)))
+            || !ClearOfTheRest(result, blends))
         {
             Interlocked.Increment(ref s_reseamRefused);
             return null;
@@ -98,6 +131,29 @@ internal static partial class FilletLimits
         }
         Interlocked.Increment(ref s_reseamBuilt);
         return new EngineOutcome(true, () => result, history, Valid: true);
+    }
+
+    // The faces of the result the supports became: ChFi3d's Modified, or the support itself where it's still a face of the result;
+    // null if any support's image can't be found (a gap in the history, or a support used up, which ChFi3d's IsDeleted can't tell
+    // apart from a face it never knew), as then the contacts' tangency would go unchecked
+    internal static List<Face>? SupportImages(MakeFillet fillet, Shape result, IEnumerable<Face> supports)
+    {
+        Face[] resultFaces = [.. result.AllFaces()];
+        var images = new List<Face>();
+        foreach (Face support in supports)
+        {
+            Face[] own = [.. fillet.Modified(support).Where(static m => m.Type == ShapeKind.Face).Select(static m => ShapeCasts.Face(m))];
+            if (own.Length == 0)
+            {
+                own = [.. resultFaces.Where(f => f.IsSame(support))];
+                if (own.Length == 0)
+                {
+                    return null;
+                }
+            }
+            images.AddRange(own);
+        }
+        return images;
     }
 
     // An edge as the shape remade holds it: itself, its copy on a face remade, or the two it became where a new seam cut it

@@ -20,7 +20,7 @@ public class SelectorStepTests
     public static TheoryData<string, Selector.Stage> Faces => new()
     {
         { "WhereNot(GeometryKind.Plane)", new Selector.NotOfGeometryKind(GeometryKind.Plane) },
-        { "ParallelTo(Axis.X, tolerance: 0.001)", new Selector.ParallelTo(Axis.X, Angle.FromDegrees(0.001)) },
+        { "ParallelTo(Axis.X, tolerance: Angle.FromDegrees(0.001))", new Selector.ParallelTo(Axis.X, Angle.FromDegrees(0.001)) },
         { "NotParallelTo(Axis.Z)", new Selector.NotParallelTo(Axis.Z) },
         { "ParallelTo(Plane.XY)", new Selector.ParallelToPlane(Plane.XY) },
         { "NotParallelTo(Plane.XY)", new Selector.NotParallelToPlane(Plane.XY) },
@@ -43,7 +43,7 @@ public class SelectorStepTests
     private static ShapeList<Face> Expected(string call) => call switch
     {
         "WhereNot(GeometryKind.Plane)" => Plate.Faces().WhereNot(GeometryKind.Plane),
-        "ParallelTo(Axis.X, tolerance: 0.001)" => Plate.Faces().ParallelTo(Axis.X, tolerance: Angle.FromDegrees(0.001)),
+        "ParallelTo(Axis.X, tolerance: Angle.FromDegrees(0.001))" => Plate.Faces().ParallelTo(Axis.X, tolerance: Angle.FromDegrees(0.001)),
         "NotParallelTo(Axis.Z)" => Plate.Faces().NotParallelTo(Axis.Z),
         "ParallelTo(Plane.XY)" => Plate.Faces().ParallelTo(Plane.XY),
         "NotParallelTo(Plane.XY)" => Plate.Faces().NotParallelTo(Plane.XY),

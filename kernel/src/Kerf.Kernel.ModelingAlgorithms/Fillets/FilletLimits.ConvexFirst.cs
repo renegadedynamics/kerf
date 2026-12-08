@@ -11,6 +11,7 @@ using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Topology;
 using EngineCommon = Kerf.Engine.Booleans.Api.Common;
 using EngineCut = Kerf.Engine.Booleans.Api.Cut;
@@ -589,13 +590,17 @@ internal static partial class FilletLimits
 
     // The ball test on what ChFi3d made in the second step, apart from how: at points inside each new face the ball put back, on
     // whichever side, reaches the faces of the shape it was built on at the radius, to ChFi3d's approximation, and so touches them
-    // and enters none; and along each of the face's edges the face is tangent to the next, to ChFi3d's angle
-    private static bool BallOnFaces(Shape middle, Shape result, List<Face> blends, double radius, FilletTolerances t)
+    // and enters none; and along each of the face's edges the face is tangent to the next, to ChFi3d's angle. Given the faces the
+    // ball rolls on (supports, of middle), it's held to those alone, as a ball that reaches through another face beyond its
+    // contacts doesn't move the fillet's face; and tangency is asked only across the edges a new face shares with the result's
+    // faces that contacts says it touches, so not where a fillet ends on a face across it (decision 50002, placeholder)
+    private static bool BallOnFaces(Shape middle, Shape result, List<Face> blends, double radius, FilletTolerances t,
+                                    IReadOnlyCollection<Face>? supports = null, Func<Face, bool>? contacts = null)
     {
         var builder = new BrepBuilder();
         var boundary = new Compound();
         builder.MakeCompound(ref boundary);
-        foreach (Face face in middle.AllFaces())
+        foreach (Face face in supports ?? (IEnumerable<Face>)middle.AllFaces())
         {
             builder.Add(boundary, face);
         }
@@ -646,14 +651,17 @@ internal static partial class FilletLimits
             {
                 return false;
             }
+            int tangent = 0;
             foreach (Edge edge in resultNeighbours.Edges(face))
             {
                 IReadOnlyList<Face> faces = resultNeighbours.Faces(edge);
-                if (faces.Count != 2 || faces[0].IsSame(faces[1]) || Tool.Degenerated(edge))
+                if (faces.Count != 2 || faces[0].IsSame(faces[1]) || Tool.Degenerated(edge)
+                    || contacts is not null && !contacts(faces[0].IsSame(face) ? faces[1] : faces[0]))
                 {
                     continue;
                 }
                 Tool.Range(edge, out double a, out double b);
+                bool sampled = false;
                 foreach (double s in at)
                 {
                     double tm = a + s * (b - a);
@@ -666,6 +674,50 @@ internal static partial class FilletLimits
                     {
                         return false;
                     }
+                    sampled = true;
+                }
+                tangent += sampled ? 1 : 0;
+            }
+
+            // Held to its contacts, a new face is tangent across at least its two contact edges: fewer checked means its contacts
+            // weren't found (a gap in the history, or a face across that isn't the support's image), and nothing is proved
+            if (contacts is not null && tangent < 2)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // For the tests: the ball test with the faces it rolls on and the faces it touches given (decision 50002, placeholder)
+    internal static bool BallOnFacesForTests(Shape middle, Shape result, Face[] blends, double radius, Face[] supports, Func<Face, bool> contacts) =>
+        BallOnFaces(middle, result, [.. blends], radius, FilletOptions.Default.Tolerances, supports, contacts);
+
+    // Each new face clear of every face of the result it shares no vertex with, which the ball held to its supports doesn't see:
+    // a fillet's face passing through a third face (decision 50002, placeholder). Only faces whose boxes meet are measured (the
+    // loose boxes, as before R1 made them tight by default: a prefilter only). A face sharing a vertex with it (one the fillet
+    // ends on) isn't, so a new face passing back through such a face elsewhere goes unseen here, as on ChFi3d's own path
+    // (review 2)
+    internal static bool ClearOfTheRest(Shape result, List<Face> blends)
+    {
+        Face[] faces = [.. result.AllFaces()];
+        BoundingBox[] boxes = [.. faces.Select(static f => f.Bounds(optimal: false))];
+        foreach (Face blend in blends)
+        {
+            Cancellation.ThrowIfRequested();
+            var own = new HashSet<Shape>(blend.AllVertices().Select(static v => (Shape)v), ShapeHasher.Instance);
+            BoundingBox box = blend.Bounds(optimal: false);
+            for (int i = 0; i < faces.Length; i++)
+            {
+                Face face = faces[i];
+                if (face.IsSame(blend) || face.AllVertices().Any(v => own.Contains(v)) || box.IsEmpty || boxes[i].IsEmpty || !boxes[i].Intersects(box))
+                {
+                    continue;
+                }
+                var distance = new DistanceShapeShape(blend, face);
+                if (!distance.IsDone || distance.Value() <= Tolerance)
+                {
+                    return false;
                 }
             }
         }

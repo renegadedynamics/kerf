@@ -1,0 +1,142 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using System.Runtime.CompilerServices;
+using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Tools;
+using Kerf.Topology;
+
+namespace Kerf.Measurement;
+
+/// <summary>
+/// The volumes of frozen shapes integrated with the default options (adaptive to 1e-6, decision 1879), kept with their
+/// <c>TShape</c>s in the shape's own frame: at no placement, forward (decisions 2000 and 7701). Whoever measures such a shape
+/// with those options keeps the figure, and whoever asks for it again reads it: the Boolean check
+/// (<c>BooleanVolumes.VolumeOf</c>), and <see cref="MeasureOperations"/>' <c>IntegrateVolume</c> for a shape at no placement,
+/// forward, which is the same integration of the same faces, so the same bits, except where a parallel integration is in force
+/// (<see cref="ParallelVolumes"/>), which a caller may want to see done.
+/// </summary>
+/// <remarks>
+/// A frozen <c>TShape</c>, its children and their geometry never change again, and the integration is a function of them and
+/// the options, so a figure kept is the one a fresh integration gives. Nothing is read or kept inside an open working overlay,
+/// where a frozen <c>TShape</c> can read as its working copy, nor for a shape that isn't frozen. A figure that couldn't be
+/// confirmed throws and isn't kept, so it's measured again, and throws again, each time it's asked.
+/// <para>Threads: the table is safe between threads, and a figure is published whole (<see cref="Volatile"/>); two threads
+/// measuring one shape at once both measure it, and keep the same bits.</para>
+/// </remarks>
+internal static class KeptVolumes
+{
+    /// <summary>The options whose figures are kept: the default ones, which Kerf.Modeling and the Boolean check measure with.</summary>
+    internal static readonly MassOptions Options = MassOptions.Default;
+
+    private static readonly ConditionalWeakTable<TShape, Kept> Table = new();
+
+    // For the tests: on this thread, the figures read back and those measured to be kept
+    [ThreadStatic]
+    internal static int s_read;
+
+    [ThreadStatic]
+    internal static int s_measured;
+
+    /// <summary>
+    /// Whether <paramref name="options"/> are <see cref="Options"/>: the default tolerance and choices, and threads as the
+    /// scope says. A caller that asks for the faces on several threads, or on one, is given an integration so.
+    /// </summary>
+    internal static bool Keeps(MassOptions? options) => options is null || options == Options;
+
+    /// <summary>
+    /// The volume of <paramref name="shape"/>, which is in its own frame (no placement, forward), integrated with
+    /// <paramref name="options"/>, which <see cref="Keeps"/>, by <paramref name="integrate"/> if it isn't kept, and kept.
+    /// </summary>
+    internal static double AtHome(in Shape shape, MassOptions? options, Func<Shape, MassOptions?, double> integrate)
+    {
+        if (shape.TShape() is not { IsFrozen: true } tShape || WorkingOverlay.Current is not null)
+        {
+            return integrate(shape, options);
+        }
+        Kept kept = Table.GetValue(tShape, static _ => new Kept());
+        if (Volatile.Read(ref kept.Home) is { } home)
+        {
+            s_read++;
+            return home.Volume;
+        }
+        s_measured++;
+        double volume = integrate(shape, options);
+        Volatile.Write(ref kept.Home, new Figure(volume));
+        return volume;
+    }
+
+    /// <summary>
+    /// The volume the Boolean check takes for <paramref name="shape"/> (decision 7701): at a rigid placement, forward or
+    /// reversed, the volume of its <c>TShape</c> in its own frame, negative where it's reversed, kept; a volume doesn't change
+    /// under a motion. At a placement with a scale or a mirror, or another orientation, the shape as placed, kept for up to
+    /// four such placements of a <c>TShape</c> as before (decision 2000).
+    /// </summary>
+    internal static double OfCheck(in Shape shape)
+    {
+        if (shape.Placement.Transform.ScaleFactor == 1.0 && shape.Orientation is Orientation.Forward or Orientation.Reversed)
+        {
+            Shape home = shape.Located(new Placement()).Oriented(Orientation.Forward);
+            double volume = AtHome(home, Options, MeasureOperations.IntegratedVolume);
+            return shape.Orientation == Orientation.Reversed ? -volume : volume;
+        }
+        if (shape.TShape() is not { IsFrozen: true } tShape || WorkingOverlay.Current is not null)
+        {
+            return MeasureOperations.IntegratedVolume(shape, Options);
+        }
+        Kept kept = Table.GetValue(tShape, static _ => new Kept());
+        if (kept.TryGet(shape, out double placed))
+        {
+            s_read++;
+            return placed;
+        }
+        s_measured++;
+        placed = MeasureOperations.IntegratedVolume(shape, Options);
+        kept.Add(shape, placed);
+        return placed;
+    }
+
+    // At most this many placements with a scale or a mirror, and orientations other than forward and reversed, of one TShape
+    private const int PlacedPerShape = 4;
+
+    private sealed record Figure(double Volume);
+
+    // A TShape's figures: its own frame's, and a list of placed ones whose nodes never change, read and published with
+    // Volatile, so a reader sees whole nodes; two threads keeping one at once can lose one, which is only a volume measured again
+    private sealed class Kept
+    {
+        public Figure? Home;
+        private Node? _first;
+
+        public bool TryGet(in Shape shape, out double volume)
+        {
+            for (Node? node = Volatile.Read(ref _first); node is not null; node = node.Next)
+            {
+                if (node.Orientation == shape.Orientation && node.Placement.IsEqual(shape.Placement))
+                {
+                    volume = node.Volume;
+                    return true;
+                }
+            }
+            volume = 0;
+            return false;
+        }
+
+        public void Add(in Shape shape, double volume)
+        {
+            Node? first = Volatile.Read(ref _first);
+            if ((first?.Count ?? 0) < PlacedPerShape)
+            {
+                Volatile.Write(ref _first, new Node(shape.Placement, shape.Orientation, volume, first));
+            }
+        }
+
+        private sealed class Node(Placement placement, Orientation orientation, double volume, Node? next)
+        {
+            public readonly Placement Placement = placement;
+            public readonly Orientation Orientation = orientation;
+            public readonly double Volume = volume;
+            public readonly Node? Next = next;
+            public readonly int Count = (next?.Count ?? 0) + 1;
+        }
+    }
+}

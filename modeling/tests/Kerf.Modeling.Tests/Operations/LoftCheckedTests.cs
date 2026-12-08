@@ -254,4 +254,32 @@ public class LoftCheckedTests
                                            .ToTriangleMesh()!.Measure(Kerf.Measurement.Dimension.Volume).Value.Mass;
         Assert.Equal(part.Volume, meshed, part.Volume * 3e-3);
     }
+    // The face in a closed loop at height z, a clamped cubic B-spline with six interior knots, shifted by shift
+    private static Sketch KnotLoop(double z, double shift)
+    {
+        double[] knots = [0, 0, 0, 0, .. Enumerable.Range(1, 6).Select(k => (k + shift) / 7.5), 1, 1, 1, 1];
+        int count = knots.Length - 4;
+        var poles = Enumerable.Range(0, count).Select(i =>
+        {
+            double a = 2 * Math.PI * i / (count - 1);
+            double r = (10 + Math.Sin(z / 3)) * (1 + 0.15 * Math.Cos(2 * a));
+            return P(r * Math.Cos(a), r * Math.Sin(a), z);
+        }).ToList();
+        poles[^1] = poles[0];
+        return MakeFace([Edge.MakeBSpline(poles, knots, 3)]).Value;
+    }
+
+    // Kernel decision 7901: sections whose knots differ loft into a surface with all of them, which Loft says, on its result
+    [Fact]
+    public void Loft_says_when_its_sections_knots_were_merged()
+    {
+        var merged = Loft(Enumerable.Range(0, 14).Select(s => KnotLoop(3 * s, 0.07 * (s + 1))));
+        Assert.True(merged.IsSuccess, merged.Error?.Message);
+        var warning = Assert.Single(merged.Diagnostics, d => d.Code.Value == "construction.loft-knots-merged");
+        Assert.False(warning.IsError);
+
+        var shared = Loft(Enumerable.Range(0, 14).Select(s => KnotLoop(3 * s, 0.07)));
+        Assert.True(shared.IsSuccess, shared.Error?.Message);
+        Assert.DoesNotContain(shared.Diagnostics, d => d.Code.Value == "construction.loft-knots-merged");
+    }
 }

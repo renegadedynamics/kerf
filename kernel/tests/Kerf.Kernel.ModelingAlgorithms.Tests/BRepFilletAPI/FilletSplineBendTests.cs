@@ -13,7 +13,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// Fillets past a bend on a B-spline or Bézier outline (decisions 6101 to 6104; review 1's finding 3 of lane U4): the tightest
+/// Fillets past a bend on a B-spline or Bézier outline (decisions 56101 to 56104; review 1's finding 3 of lane U4): the tightest
 /// curvature found where it can't be missed, the radius past it refused, and below it the fillet right by Pappus. Every
 /// expected limit is the outline's least radius of curvature found apart from the code under test, by sampling a million
 /// points and refining the least by golden section.
@@ -206,7 +206,7 @@ public class FilletSplineBendTests
     {
         // FilletSphereTests' tilted foot: a block's upright edges rounded 3, its foot cut on a slope, so each corner of the foot is
         // an ellipse beside a cylinder whose axis isn't square to it. The ball's contact is judged on the cylinder (decision
-        // 6103), whose curvature is 1/3 everywhere: the limit is 3 exactly, the sphere corner, which builds. The first form of
+        // 56103), whose curvature is 1/3 everywhere: the limit is 3 exactly, the sphere corner, which builds. The first form of
         // the judge stopped its search at its first guess, ρ/k (2.376 at 12°), and refused it
         const double r = 3, w = 40, d = 30, h = 20;
         double beta = degrees * Math.PI / 180;

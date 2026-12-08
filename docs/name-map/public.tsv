@@ -2,6 +2,7 @@ kerf	occt	build123d	kind	note
 Kerf.Booleans.BooleanDiagnostics			type	
 Kerf.Booleans.BooleanDiagnostics.EmptyResult			diagnostic	code boolean.empty-result; was Kerf.Booleans.BooleanOperations.EmptyResult
 Kerf.Booleans.BooleanDiagnostics.Failed			diagnostic	code boolean.failed; was Kerf.Booleans.BooleanOperations.Failed
+Kerf.Booleans.BooleanDiagnostics.MadeAgainClosed			diagnostic	code boolean.made-again-closed; decision 7703, the owner's perf decision 5 (lane BOOLPERF)
 Kerf.Booleans.BooleanDiagnostics.NotSimplified			diagnostic	code boolean.not-simplified; was Kerf.Booleans.BooleanOperations.NotSimplified
 Kerf.Booleans.BooleanDiagnostics.Passed			diagnostic	R1: new property for the inline code boolean.passed
 Kerf.Booleans.BooleanDiagnostics.RetriedWithFuzzyTolerance			diagnostic	code boolean.retried-with-fuzzy-tolerance; was Kerf.Booleans.BooleanOperations.BuiltWithFuzzyValue
@@ -79,6 +80,7 @@ Kerf.Construction.ConstructionDiagnostics.ImpossibleContact			diagnostic	R1: new
 Kerf.Construction.ConstructionDiagnostics.LineThroughIdenticalPoints			diagnostic	R1: new property for the inline code construction.line-through-identical-points
 Kerf.Construction.ConstructionDiagnostics.LoftFailed			diagnostic	R1: new property for the inline code construction.loft-failed
 Kerf.Construction.ConstructionDiagnostics.LoftFolds			diagnostic	code construction.loft-folds; was Kerf.Construction.Sweeps.LoftFolds
+Kerf.Construction.ConstructionDiagnostics.LoftKnotsMerged			diagnostic	code construction.loft-knots-merged; decision 7901, the owner's perf decision 1 (lane LOFT)
 Kerf.Construction.ConstructionDiagnostics.LoftNotDone			diagnostic	R1: new property for the inline code construction.loft-not-done
 Kerf.Construction.ConstructionDiagnostics.LoftNullCurve			diagnostic	R1: new property for the inline code construction.loft-null-curve
 Kerf.Construction.ConstructionDiagnostics.LoftSectionsDiffer			diagnostic	code construction.loft-sections-differ; was Kerf.Construction.Sweeps.LoftSectionsDiffer
@@ -2956,6 +2958,10 @@ Kerf.Measurement.DistanceSolution.ParametersB			member
 Kerf.Measurement.DistanceSolution.PointOnA			member	was Kerf.Measurement.DistanceSolution.OnA
 Kerf.Measurement.DistanceSolution.PointOnB			member	was Kerf.Measurement.DistanceSolution.OnB
 Kerf.Measurement.DistanceSolution.ToString			member	to fill
+Kerf.Measurement.FaceParameterClassifier	IntTools_FClass2d		type	new in 0.11.0 (decision 7802): one face's classifier by parameters, kept by its holder
+Kerf.Measurement.FaceParameterClassifier.Classify	IntTools_FClass2d::Perform		member	new in 0.11.0 (decision 7802)
+Kerf.Measurement.FaceParameterClassifier.Face			member	new in 0.11.0 (decision 7802)
+Kerf.Measurement.FaceParameterClassifier.Tolerance			member	new in 0.11.0 (decision 7802)
 Kerf.Measurement.LineHit			type	
 Kerf.Measurement.LineHit.Containment			member	was Kerf.Measurement.LineHit.State
 Kerf.Measurement.LineHit.Deconstruct			member	to fill
@@ -3006,6 +3012,7 @@ Kerf.Measurement.MeasureOperations.IsOnFace			member
 Kerf.Measurement.MeasureOperations.LengthAlong			member	
 Kerf.Measurement.MeasureOperations.Measure			member	
 Kerf.Measurement.MeasureOperations.OrientedBounds			member	was Kerf.Measurement.MeasureOperations.OrientedBox
+Kerf.Measurement.MeasureOperations.ParameterClassifier	IntTools_FClass2d::IntTools_FClass2d		member	new in 0.11.0 (decision 7802)
 Kerf.Measurement.MeasureOperations.ParametersOf			member	
 Kerf.Measurement.MeasurementDiagnostics			type	
 Kerf.Measurement.MeasurementDiagnostics.AccuracyUnconfirmed			diagnostic	code measurement.accuracy-unconfirmed; was Kerf.Measurement.MeasureOperations.Unconfirmed

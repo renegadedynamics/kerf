@@ -11,6 +11,15 @@ public static class BooleanDiagnostics
     /// <summary>The code of a failed Boolean whose report holds no error: <c>boolean.failed</c>.</summary>
     public static DiagnosticCode Failed { get; } = new("boolean.failed");
 
+    /// <summary>
+    /// A warning: the first result's faces had gaps in their boundaries inside a vertex's tolerance that its inputs' hadn't, so
+    /// it was made again with its crossings held apart, up to four ways, each checked and measured, which is slow; the message
+    /// says how many gaps, and whether one of those ways closed them or the first result stands (decision 7703):
+    /// <c>boolean.made-again-closed</c>. A face crossed almost tangentially, as a thin feature grazing a curved face, is the
+    /// usual cause.
+    /// </summary>
+    public static DiagnosticCode MadeAgainClosed { get; } = new("boolean.made-again-closed");
+
     /// <summary>A warning: the result wasn't simplified, as merging its faces would have moved its boundary; it is the result as
     /// made, which the check judged (decision 2823): <c>boolean.not-simplified</c>.</summary>
     public static DiagnosticCode NotSimplified { get; } = new("boolean.not-simplified");

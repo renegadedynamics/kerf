@@ -104,10 +104,10 @@ Part plate = new Box(100, 60, 5) - new GridLocations(40, 40, 3, 2) * new Cylinde
 their knots, so each section's knots become every section's. A spline through points is parametrised by chord length
 unless you give it parameters (`Spline` and `MakeSpline` always are; `Edge.MakeSpline` takes `parameters`), so sections
 sampled differently each get knots of their own, and the loft's surface carries all of them: 28 sections of 72 points
-made a surface with 1,136 knots round it, where the same points at shared parameters made 73. Nothing fails or warns,
-and the shape is the same to within a hair, but everything done with the loft afterwards (measuring it, cutting it,
-sectioning or meshing it) is ten to twenty times slower. Interpolate every section through the same number of points at
-the same parameters, `i / n`:
+made a surface with 1,136 knots round it, where the same points at shared parameters made 73. Nothing fails, and the
+shape is the same to within a hair, but everything done with the loft afterwards (measuring it, cutting it, sectioning or
+meshing it) is ten to twenty times slower, and `Loft`'s result warns of it (`construction.loft-knots-merged`).
+Interpolate every section through the same number of points at the same parameters, `i / n`:
 
 ```csharp
 // The same count of points in every section; a closed section takes n + 1 parameters, the last of them 1
@@ -882,6 +882,13 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
   (kernel decision 2955), naming both tolerances: its faces meet, and its volume and area are sure, only to within it.
   Nearly coincident inputs make such results (two spheres of radius 100, 1e-3 apart: 5e-4 from 1e-7). It's in
   `Diagnostics` from `Add`, `Subtract` and `Intersect`, and raised to `Warnings` from the others, as the retries' warnings are.
+- **A Boolean that had to be made again to close its faces says so** with the warning `boolean.made-again-closed`
+  (kernel decision 7703): its first result's faces had gaps in their boundaries inside a vertex's tolerance that its
+  inputs' hadn't, so the kernel made it again with its crossings held apart, up to four ways, each checked and measured,
+  which can take a minute on smooth parts. The message counts the gaps and says whether that closed them. A face crossed
+  almost tangentially, as a thin band grazing a curved face, is the usual cause; moving it clear, or overlapping it
+  decisively, avoids it. It's in `Diagnostics` from `Add`, `Subtract` and `Intersect`, and raised to `Warnings` from the
+  others.
 - **A Boolean whose result's faces don't close fails,** even where every point of it is near where it should be: the
   faces then bound no definite solid, and its volume depends on where it's measured from. It's made again first, as
   above, and fails with `kerf.invalid-result` only if nothing closes it; `TryGetInvalid` gives what was made. This is
@@ -1008,7 +1015,9 @@ takes an `ImportOptions` (the `ReadLimits`, and for STEP a `Name` for the data i
 token last. A missing folder or file is `DirectoryNotFoundException` or `FileNotFoundException`, as everywhere in .NET;
 data past the limits (size, nesting) fails with `exchange.limit-exceeded`. A STEP import that had to leave entities out, a
 reference to something that isn't in the file say, succeeds with a warning in its `Diagnostics`
-(`exchange.entity-skipped`) that names them. One that reads nothing at all, from data that parsed (no product or shape
+(`exchange.entity-skipped`) that names them. A face that loses one of its bounds that way is left out and named with
+them, never imported as its whole surface (since 0.11); so is a curve, point or surface placed straight in a shape
+representation, which STEP readers don't read outside a geometric set. One that reads nothing at all, from data that parsed (no product or shape
 representation in it, every entity of a type Kerf doesn't support, or every part lost), fails with
 `exchange.nothing-done` (the kernel's `ExchangeDiagnostics.NothingDone`), saying which, with that warning beside it: an empty model is
 never a success (since 0.10).
@@ -1021,8 +1030,8 @@ about a fifth of a read, read the shape's `IsValid`:
 
 ```csharp
 Result<ModelShape> step = Importers.ImportStep("part.step");
-if (step.Diagnostics.Any(d => d.Code == Kerf.Exchange.Step.InvalidFace))
-    throw new InvalidDataException(step.Diagnostics.First(d => d.Code == Kerf.Exchange.Step.InvalidFace).Message);
+if (step.Diagnostics.Any(d => d.Code == ExchangeDiagnostics.InvalidFace))
+    throw new InvalidDataException(step.Diagnostics.First(d => d.Code == ExchangeDiagnostics.InvalidFace).Message);
 ```
 
 **Async forms.** Every importer and exporter, and `ExportDxf.Write`, has an async form named `…Async`, taking a

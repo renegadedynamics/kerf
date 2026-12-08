@@ -204,6 +204,7 @@ A status that says the work was done gives no diagnostic; each other value is an
 | `construction.loft-not-done` | `BRepFill_ThruSectionErrorStatus::BRepFill_ThruSectionErrorStatus_NotDone` | The loft couldn't be built. |
 | `construction.loft-sections-differ` | `BRepFill_ThruSectionErrorStatus::BRepFill_ThruSectionErrorStatus_NotSameTopology` | The sections don't have the same number of edges, or are mixed open and closed. Also Kerf.Modeling's `Loft` of faces with different numbers of holes, naming them (`ConstructionDiagnostics.LoftSectionsDiffer`) |
 | `construction.loft-folds` | `Sweeps.Loft` (checked) | The loft's surface folds back on itself or crosses itself, or its solid's volume comes out below nothing, so its volume is wrong, though the validity check passes it: found where neighbouring normals of a face turn over and still do as they're halved, or where the faces' grids cross and still do sampled finer. It names the face and the point, carrying the loft (`ConstructionDiagnostics.LoftFolds`; decisions 2862, 2866) |
+| `construction.loft-knots-merged` | `Sweeps.Loft` | A warning: the loft's surface has far more knots than its sections' edges (more than 64, and more than four times the most of a section's edge or the count of sections), as sections of different parameters merge into it, which makes everything done with the loft slower; values `surface-knots` and `section-knots` (`ConstructionDiagnostics.LoftKnotsMerged`; decision 7901) |
 | `construction.sweep-folds` | `Sweeps.Sweep` (checked) | As `construction.loft-folds`, for a sweep, and a torus whose tube passes through its axis (a profile wider than the path's bend) (`ConstructionDiagnostics.SweepFolds`; decision 2866) |
 | `construction.sweep-misses-section` | `Sweeps.Sweep` (a warning) | A sweep through several sections passes further from one of them than its tolerance, measured after it is built at 25 or more samples along each edge of each section (at least 3 to each knot span of a B-spline): values `largest`, `tolerance` and `section` (its place among them, from 1); a sweep that couldn't be measured says so, without `largest`. Each sample's figure is at least its true distance, so `largest` may overstate and a sample within the tolerance is within it; between the samples it is evidence, not proof: a sweep that strays only there isn't seen (`ConstructionDiagnostics.SweepMissesSection`; decisions 2917, 2914) |
 | `construction.loft-sections-inconsistent` | `BRepFill_ThruSectionErrorStatus::BRepFill_ThruSectionErrorStatus_ProfilesInconsistent` | The sections are inconsistent: a vertex is given where a wire is needed, or the reverse. |
@@ -219,8 +220,8 @@ A status that says the work was done gives no diagnostic; each other value is an
 | `fillet.walking-failed` | `ChFiDS_ErrorStatus::ChFiDS_WalkingFailure` | The fillet's surface couldn't be followed along the edges. |
 | `fillet.no-starting-solution` | `ChFiDS_ErrorStatus::ChFiDS_StartsolFailure` | No starting point was found for the fillet's surface. |
 | `fillet.twisted-surface` | `ChFiDS_ErrorStatus::ChFiDS_TwistedSurface` | The fillet's surface would be twisted. |
-| `fillet.radius-changes-at-a-corner` | none (Kerf's `ErrorStatus.EnvelopeCorner`) | The fillet's radius is changing where the path of the rolling ball's centre has a corner (where its edges' curvature jumps, where the ball comes to rest on an edge or leaves it, or where the radius's rate of change jumps): the surface the ball sweeps has a piece of the ball or a crease there, which couldn't be built. Also where a radius changes so sharply that the surface would fold back on itself. |
-| `fillet.creased` | none (Kerf's; a warning on a fillet that is returned: decision 2421) | The fillet's surface has a crease of N degrees at (x, y, z): its radius is changing where the path of the rolling ball's centre has a corner, and the surface the ball sweeps isn't smooth there. |
+| `fillet.radius-changes-at-a-corner` | none (Kerf's `ErrorStatus.EnvelopeCorner`) | The fillet's radius is changing where the path of the rolling ball's center has a corner (where its edges' curvature jumps, where the ball comes to rest on an edge or leaves it, or where the radius's rate of change jumps): the surface the ball sweeps has a piece of the ball or a crease there, which couldn't be built. Also where a radius changes so sharply that the surface would fold back on itself. |
+| `fillet.creased` | none (Kerf's; a warning on a fillet that is returned: decision 2421) | The fillet's surface has a crease of N degrees at (x, y, z): its radius is changing where the path of the rolling ball's center has a corner, and the surface the ball sweeps isn't smooth there. |
 
 ### Offsets
 
@@ -295,11 +296,13 @@ succeeds with its warnings.
 
 `exchange.entity-skipped` is a warning on a STEP read (decision 2308): entities of the file couldn't be
 read, and what refers to them is missing from the model. Its message gives how many, the first eight identifiers and
-the first failure's text, and ends "Nothing else was read: the model is empty." where nothing is left (decision 2315), the read then failing
+the first failure's text with its entity ("The first (#n) says: …" where entities were refused, else "#n says: …"; since decision 8001), and ends "Nothing else was read: the model is empty." where nothing is left (decision 2315), the read then failing
 with `exchange.nothing-done` (decision 3001).
-The entities the translation refused for their data come first, the first one's reason being the text (a B-spline
-whose knots go down, an element of a geometric set that made nothing, a face whose loop couldn't be made; decisions
-2956, 2957 and 2961), and the message then says that what refers to them is missing "or, where it could be, was made
+The entities the translation refused come first in the list, in the order refused, then the others by number
+(decision 8001), the first refused one's reason being the text (a B-spline
+whose knots go down, an element of a geometric set that made nothing, a face whose loop couldn't be made, a face one of
+whose bounds couldn't be read, a face with no bound on a surface of infinite extent, a curve, point or surface placed
+straight among a product's shape representation's items; decisions 2956, 2957, 2961, 8001 and 8002), and the message then says that what refers to them is missing "or, where it could be, was made
 without them". It carries the value `count`, the entities listed.
 
 `exchange.external-references-not-read` is an error on a STEP read from a stream whose data refers to other files (decision

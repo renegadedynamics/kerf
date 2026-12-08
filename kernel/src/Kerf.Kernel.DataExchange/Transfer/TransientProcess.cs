@@ -294,6 +294,24 @@ internal class TransientProcess : ProcessForTransient
     }
 
     /// <summary>
+    /// Kerf (decision 8001): the faces the healing left with no edge on a surface of infinite extent that couldn't be
+    /// traced to the file's entity, so were kept rather than left out unnamed, each once.
+    /// </summary>
+    internal IReadOnlyList<Shape> BoundlessFaces => _boundlessFaces;
+
+    /// <summary>Kerf (decision 8001): records <paramref name="face"/> as one of <see cref="BoundlessFaces"/>, once.</summary>
+    internal void AddBoundlessFace(Shape face)
+    {
+        if (_boundlessFaceSet.Add(face))
+        {
+            _boundlessFaces.Add(face);
+        }
+    }
+
+    private readonly List<Shape> _boundlessFaces = [];
+    private readonly HashSet<Shape> _boundlessFaceSet = new(global::Kerf.Engine.Topology.ShapeHasher.Instance);
+
+    /// <summary>
     /// Kerf (decision 2859): the edges of the file on a periodic curve spanning less of its parameter than the kernel
     /// resolves, each once, in the order met. The edge builder refuses them; the reader makes them as the file gives
     /// them, and the read says so.
