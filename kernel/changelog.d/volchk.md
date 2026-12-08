@@ -14,7 +14,13 @@
 - **An `ExtrudeUntil` pocket whose cut took nothing away is made right, or fails `kerf.invalid-result`** (decision
   43002): where the result is a plain Boolean of the shape and its prism (through all, to the end, or a height with no
   face glued), it is checked as that Boolean's result is, and where it is wrong, Kerf's own Boolean of the same prism is
-  the result, or the prism is run a little further past the shape. Cuts through the hollow sphere and a halved torus at
-  some places took nothing, valid (most so with OCCT's height too); all but one are now right, and that one fails.
-- **A face split's check measures only the faces that changed** (decision 43002): the same volume check, for less than
-  the split itself costs.
+  the result (with the warning `feature.history-incomplete`, as its history lacks the profile's generated faces), or the
+  prism is run a little further past the shape. Cuts through the hollow sphere and a halved torus at some places took
+  nothing, valid (most so with OCCT's height too): of the twelve known, nine are now right and three fail. A result
+  made right so costs far more than one the engine gets right (0.3 to 2.7 s where about 30 ms is usual), and one that
+  fails after every try about 1.9 s.
+- **A taper within 0.06 degrees of a right angle is refused** (`ArgumentOutOfRangeException`, decision 43001): it fell
+  back to the shape's height and an unchecked short cut.
+- **Known issue** (decision 43002): a tapered boss fused with a halved torus at some places comes back as the torus and
+  the whole prism, as if apart, valid and unrefused (Kerf's Booleans with the evolved prism there; a Booleans
+  follow-up).

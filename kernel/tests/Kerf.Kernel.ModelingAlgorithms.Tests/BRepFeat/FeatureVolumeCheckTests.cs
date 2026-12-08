@@ -4,6 +4,7 @@ using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Engine.Features.Api;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Topology;
 using Kerf.Features;
 using Kerf.Fillets;
 using Kerf.Geometry;
@@ -364,6 +365,36 @@ public class FeatureVolumeCheckTests
         }
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(right, Volume(made.Value.Shape), 1e-6 * 888);
+        // Made by Kerf's Boolean, it says its history lacks the profile's generated faces (review 1, F5)
+        Assert.Contains(made.Diagnostics, d => d.Code == FeatureDiagnostics.HistoryIncomplete && !d.IsError);
+    }
+
+    [Fact]
+    public void An_empty_common_where_the_boxes_meet_doesnt_vouch_for_a_fuse()
+    {
+        // The torus's silent boss (decision 43002's follow-up): the evolved prism at (7.8, −6.5, −6), tapered 4 degrees, 4 up,
+        // overlaps the halved torus, but their common comes back empty, so a disjoint sum would agree with it; where the boxes
+        // meet, an empty common isn't taken (review 1, F3)
+        Shape torus = Cut(Primitives.Torus(10, 3).Value.Shape, Primitives.Box(new Point3D(-20, 0, -5), new Point3D(20, 20, 5)).Value.Shape);
+        var prism = new Kerf.Engine.Features.MakeDraftPrism(torus, Disc(7.80000006, -6.500000049999999, -6.000000099999999, 0.5, true), new Face(), 4 * Deg, 1, false)
+        {
+            ReachPastShape = true,
+        };
+        prism.Perform(4);
+        Shape tool = prism.Prism;
+        Shape sum = Builder.MakeCompound(torus, tool);
+        Assert.False(FeatureVolumes.AgreesWithCommon(torus, tool, sum, BooleanKind.Fuse));
+    }
+
+    [Fact]
+    public void A_taper_at_a_right_angle_is_refused_as_an_argument()
+    {
+        // Within 0.06 degrees of a right angle there is no prism to run past the shape (review 1, F8); 89.9 degrees goes through
+        Shape box = Box();
+        KernelAssert.Throws<ArgumentOutOfRangeException>(() => box.ExtrudeUntil(Disc(5, 5, 14, 2, false), new Face(), Angle.FromDegrees(89.95),
+                                                                                  new ExtrudeUntilOptions { Until = ExtrudeExtent.ThroughAll, AddMaterial = false }));
+        KernelAssert.Throws<ArgumentOutOfRangeException>(() => box.ExtrudeUntil(Disc(5, 5, 14, 2, false), new Face(), Angle.FromDegrees(-90),
+                                                                                  new ExtrudeUntilOptions { Until = ExtrudeExtent.ThroughAll, AddMaterial = false }));
     }
 
     [Fact]
@@ -406,6 +437,28 @@ public class FeatureVolumeCheckTests
         Face outerSphere = Faces(hollow, (f, b) => Kind(f) == SurfaceKind.Sphere && b.Size.X > 15)[0];
         var ring5 = hollow.SplitFaces([(outerSphere, (Shape)ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(0, 0, 5), Direction3D.UnitZ), Math.Sqrt(75))).Value)]);
         Assert.True(ring5.IsSuccess, ring5.Error?.Message);
+        // A loft's cap split by a chord, its B-spline side rebuilt only as its edge was split (left out, the same region), and its
+        // side split along an iso curve (integrated to the margin's budget): both pass (review 1, F1)
+        foreach (int sections in (ReadOnlySpan<int>)[4, 12])
+        {
+            var rings = new List<Shape>();
+            for (int i = 0; i < sections; i++)
+            {
+                rings.Add(ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(Math.Sin(i * 1.3) * 2, Math.Cos(i * 0.7), i * 20.0 / (sections - 1)),
+                    Direction3D.UnitZ), i == 0 ? 10 : 7 + 3 * Math.Abs(Math.Sin(i * 0.9)))).Value]).Value);
+            }
+            Shape loft = Sweeps.Loft(rings).Value.Shape;
+            Face cap = loft.AllFaces().First(f => f.Bounds().Size.Z < 1e-6 && f.Bounds().Maximum.Z < 1e-6);
+            var capSplit = loft.SplitFaces([(cap, (Shape)ShapeFactory.Line(new Point3D(-10, 0, 0), new Point3D(10, 0, 0)).Value)]);
+            Assert.True(capSplit.IsSuccess, capSplit.Error?.Message);
+            Face sideFace = loft.AllFaces().First(f => f.Bounds().Size.Z > 1);
+            sideFace.TryGetSurface(out Surface? surface);
+            (Interval u, Interval v) = sideFace.UVBounds;
+            var sideSplit = loft.SplitFaces([(sideFace, (Shape)ShapeFactory.FromCurve(surface!.VIsoCurve(v.Middle), u).Value)]);
+            Assert.True(sideSplit.IsSuccess, sideSplit.Error?.Message);
+            Assert.Equal(Volume(loft), Volume(sideSplit.Value.Shape), 1e-6 * Volume(loft));
+        }
+
         // And a copy whose volume nothing kept, its margin's scale integrated coarsely
         Shape copy = tube.Transformed(new Transform3D(), copyGeometry: true).Value.Shape;
         Face copyOuter = Faces(copy, (f, b) => Kind(f) == SurfaceKind.Cylinder && b.Size.X > 30)[0];

@@ -130,13 +130,21 @@ internal static class FeatureVolumes
     /// Whether <paramref name="made"/>, Kerf's own Boolean (<paramref name="kind"/>) of <paramref name="shape"/> and the prism
     /// <paramref name="tool"/> where the engine's was wrong, holds what their common part says it must: the shape less the
     /// common for a cut, the shape and the prism less the common for a fuse, within the volumes' margin. False if the common
-    /// can't be made or measured. A Boolean that passes its own check can still be wrong with the evolved prism: a fuse of a
-    /// halved torus and a prism tapered 12 degrees came back the torus alone, which this refuses (decision 43002).
+    /// can't be made or measured, or if it is empty where the boxes of the shape and the prism meet. A Boolean that passes its
+    /// own check can still be wrong with the evolved prism: a fuse of a halved torus and a prism tapered 12 degrees came back the
+    /// torus alone, which this refuses (decision 43002).
     /// </summary>
     internal static bool AgreesWithCommon(Shape shape, Shape tool, Shape made, BooleanKind kind)
     {
         Result<ShapeWithHistory<Shape>> common = BooleanOperations.Intersect([shape], [tool]);
         if (!common.TryGetValue(out ShapeWithHistory<Shape>? both))
+        {
+            return false;
+        }
+        // An empty common proves nothing where the shape and the prism may meet: it is what a Boolean that took them as apart
+        // gives, and its sum then agrees with it (the torus's silent boss); so where their boxes meet, it isn't taken (lane
+        // volchk's review 1, F3)
+        if (both.Shape.AllSolids().Length == 0 && shape.Bounds(optimal: false).Intersects(tool.Bounds(optimal: false)))
         {
             return false;
         }
@@ -188,12 +196,19 @@ internal static class FeatureVolumes
     // faces' (each the volume of the cone from a point to it, by the divergence theorem), so the faces the result shares with the
     // shape, the same face the same way round, add the same to both, and the change is what the result's new faces hold less
     // what the faces it no longer has held, both about the shape's box's center. That is the whole volume's change, not a
-    // weaker figure, for a fraction of measuring the result afresh (the faces a split leaves alone aren't integrated, nor the
-    // shape's volume, but where it fails); the margin is the same ten-thousandth of the shape's volume. Where the changed
-    // faces' figure can't be had, both volumes are compared whole, as before
+    // weaker figure. Of the faces that changed (lane volchk's review 1, F1):
+    // - a face rebuilt only because an edge of it was split (the same surface the same way round, bounded by the same pieces of
+    //   the same curves in its parameters) holds the same as before, exactly, and is left out on both sides;
+    // - a planar face bounded by lines and circles is given in closed form, exact to rounding; where only such faces are left,
+    //   a change at rounding (a billionth of their figures) passes without the shape's volume;
+    // - any other face is integrated to a tolerance of its own figure set so that their errors together stay within a tenth of
+    //   the margin (a millionth at the finest, a thousandth at the coarsest), measured first at a thousandth.
+    // The margin is the same ten-thousandth of the shape's volume, as kept where it was measured (decision 7701) or else
+    // integrated to a hundredth, a scale. Where a figure can't be had, both volumes are compared whole, as before
     private static Diagnostic? SplitVolumeProblem(Shape shape, Shape made, string what)
     {
         List<Shape> gone = [.. Unshared(shape, made)], added = [.. Unshared(made, shape)];
+        LeaveOutSameRegions(gone, added);
         if (gone.Count == 0 && added.Count == 0)
         {
             return null;
@@ -202,16 +217,23 @@ internal static class FeatureVolumes
         try
         {
             Point3D apex = shape.Bounds(optimal: false).Center;
-            change = ConeVolume(added, apex) - ConeVolume(gone, apex);
-            // The margin's scale, the shape's volume: as kept where it was measured (decision 7701), or else integrated to a
-            // hundredth, as a scale isn't a figure compared and needn't be measured to a millionth as one is (decision 43002)
+            (double exact, double exactSize, List<(Face Face, int Sign)> others) = Exact(gone, added, apex);
+            if (others.Count == 0 && Math.Abs(exact) <= RoundingShare * exactSize)
+            {
+                return null;
+            }
             scale = Math.Abs(KeptVolumes.TryKept(shape, out double kept) ? kept : MeasureOperations.IntegratedVolume(shape, ScaleOptions));
+            if (!double.IsFinite(scale) || scale <= 0)
+            {
+                return ResultVolumes.ChangeProblem(shape, made, 0, what, "splitting its faces");
+            }
+            change = exact + Integrated(others, apex, 0.1 * ResultVolumes.Margin * scale);
         }
         catch (ArithmeticException)
         {
             return ResultVolumes.ChangeProblem(shape, made, 0, what, "splitting its faces");
         }
-        if (!double.IsFinite(change) || !double.IsFinite(scale) || scale <= 0)
+        if (!double.IsFinite(change))
         {
             return ResultVolumes.ChangeProblem(shape, made, 0, what, "splitting its faces");
         }
@@ -268,10 +290,137 @@ internal static class FeatureVolumes
         }
     }
 
-    // What faces hold as a solid's boundary would, each the volume of the cone to it from a point, integrated as the volume's
-    // measure integrates a face (to a millionth of each one's figure; the margin is a ten-thousandth of the shape's volume)
-    private static double ConeVolume(List<Shape> faces, Point3D apex) =>
-        faces.Count == 0 ? 0 : MassPropertiesBuilder.VolumeAbout(Builder.MakeCompound(faces), apex, 1e-6);
+    // A change at rounding, of the closed forms' figures: a billionth
+    private const double RoundingShare = 1e-9;
+
+    // The coarsest and finest tolerances a changed face's figure is integrated to
+    private const double Coarsest = 1e-3, Finest = 1e-6;
+
+    // The faces' figures (each the cone to it from the apex, added faces counted up and gone ones down) that planar faces give in
+    // closed form, their figures' size, and the faces left to integrate, with their signs
+    private static (double Change, double Size, List<(Face Face, int Sign)> Others) Exact(List<Shape> gone, List<Shape> added, Point3D apex)
+    {
+        double change = 0, size = 0;
+        var others = new List<(Face, int)>();
+        foreach ((List<Shape> faces, int sign) in (ReadOnlySpan<(List<Shape>, int)>)[(added, 1), (gone, -1)])
+        {
+            foreach (Shape shape in faces)
+            {
+                Face face = ShapeCasts.Face(shape);
+                if (Basis(Tool.Surface(face)) is PlaneSurface && PlanarFaceMass.TryVolume(face, new Domain(closeGaps: true), apex, out double volume))
+                {
+                    change += sign * volume;
+                    size += Math.Abs(volume);
+                }
+                else
+                {
+                    others.Add((face, sign));
+                }
+            }
+        }
+        return (change, size, others);
+    }
+
+    // The faces' figures summed with their signs, each integrated to a tolerance of its own figure that keeps their errors
+    // together within the budget: measured first at a thousandth, again finer only where the budget asks
+    private static double Integrated(List<(Face Face, int Sign)> faces, Point3D apex, double budget)
+    {
+        if (faces.Count == 0)
+        {
+            return 0;
+        }
+        double[] coarse = [.. faces.Select(f => MassPropertiesBuilder.VolumeAbout(f.Face, apex, Coarsest))];
+        // Their figures' size, the coarse figures' a thousandth over
+        double size = (1 + Coarsest) * coarse.Sum(Math.Abs);
+        double eps = size > 0 ? Math.Clamp(budget / size, Finest, Coarsest) : Coarsest;
+        double sum = 0;
+        for (int i = 0; i < faces.Count; i++)
+        {
+            sum += faces[i].Sign * (eps >= Coarsest ? coarse[i] : MassPropertiesBuilder.VolumeAbout(faces[i].Face, apex, eps));
+        }
+        return sum;
+    }
+
+    // Pairs of a gone face and an added face that hold the same, left out of both: the same surface at the same placement, the
+    // same way round, bounded by the same edges or by pieces of them on the same parameter curves that together run each one's
+    // whole range (a face rebuilt only as an edge of it was split). Where a face's bound isn't stored (a plane's projections),
+    // it isn't paired, and is measured as any other
+    private static void LeaveOutSameRegions(List<Shape> gone, List<Shape> added)
+    {
+        for (int i = gone.Count - 1; i >= 0; i--)
+        {
+            Face before = ShapeCasts.Face(gone[i]);
+            int match = added.FindIndex(a => SameRegion(before, ShapeCasts.Face(a)));
+            if (match >= 0)
+            {
+                gone.RemoveAt(i);
+                added.RemoveAt(match);
+            }
+        }
+    }
+
+    private static bool SameRegion(Face before, Face after)
+    {
+        if (before.Orientation != after.Orientation)
+        {
+            return false;
+        }
+        Surface? surface = Tool.Surface(before, out Placement at);
+        if (surface is null || !ReferenceEquals(surface, Tool.Surface(after, out Placement at2)) || !at.IsEqual(at2))
+        {
+            return false;
+        }
+        List<(Shape Edge, Curve2D? Curve, double First, double Last, bool Stored)> Bound(Face face)
+        {
+            var list = new List<(Shape, Curve2D?, double, double, bool)>();
+            for (var exp = new Explorer(face, ShapeKind.Edge); exp.More(); exp.Next())
+            {
+                Edge edge = ShapeCasts.Edge(exp.Current());
+                Curve2D? curve = Tool.CurveOnSurface(edge, face, out double first, out double last, out bool stored);
+                list.Add((exp.Current(), curve, first, last, stored));
+            }
+            return list;
+        }
+        var was = Bound(before);
+        var now = Bound(after);
+        // The edges both have, the same way round
+        for (int i = was.Count - 1; i >= 0; i--)
+        {
+            int k = now.FindIndex(n => n.Edge.IsSame(was[i].Edge) && n.Edge.Orientation == was[i].Edge.Orientation);
+            if (k >= 0)
+            {
+                was.RemoveAt(i);
+                now.RemoveAt(k);
+            }
+        }
+        // Each edge left of the face before is run end to end, the same way round, by pieces on its stored curve
+        foreach (var edge in was)
+        {
+            if (!edge.Stored || edge.Curve is null)
+            {
+                return false;
+            }
+            var pieces = now.Where(n => n.Stored && ReferenceEquals(n.Curve, edge.Curve) && n.Edge.Orientation == edge.Edge.Orientation).ToList();
+            double span = Math.Abs(edge.Last - edge.First), slack = 1e-9 * Math.Max(1, span);
+            pieces = [.. pieces.Where(n => n.First >= Math.Min(edge.First, edge.Last) - slack && n.Last <= Math.Max(edge.First, edge.Last) + slack).OrderBy(n => n.First)];
+            if (pieces.Count == 0 || Math.Abs(pieces[0].First - edge.First) > slack || Math.Abs(pieces[^1].Last - edge.Last) > slack)
+            {
+                return false;
+            }
+            for (int i = 1; i < pieces.Count; i++)
+            {
+                if (Math.Abs(pieces[i].First - pieces[i - 1].Last) > slack)
+                {
+                    return false;
+                }
+            }
+            foreach (var piece in pieces)
+            {
+                now.Remove(piece);
+            }
+        }
+        return now.Count == 0;
+    }
 
     // The volume of the region between two surfaces, a face's and its draft's, within the box: the points on one side of one and
     // the other of the other. Infinite for surfaces the bound doesn't know

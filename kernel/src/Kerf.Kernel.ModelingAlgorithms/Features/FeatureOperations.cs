@@ -156,6 +156,13 @@ public static class FeatureOperations
             Shape s = shape.AsShape();
             MakerOutcome.NotNull(s, nameof(shape));
             MakerOutcome.NotNull(profile, nameof(profile));
+            // A taper within 0.06 degrees of a right angle has no prism to run past the shape, nor a bound on what it covers
+            // (lane volchk's review 1, F8)
+            if (!(Math.Cos(taper) > 1e-3))
+            {
+                throw new KernelArgumentOutOfRangeException(nameof(taper), taper,
+                    "The taper must be less than a right angle from the profile's normal, by more than 0.06 degrees.");
+            }
             // A null sketch face is none: the profile stands on no face of the shape
             if (!sketchFace.IsDefault)
             {
@@ -247,10 +254,16 @@ public static class FeatureOperations
                 Result<ShapeWithHistory<Shape>> again = kind == BooleanKind.Cut
                     ? BooleanOperations.Cut([s], [prismShape])
                     : BooleanOperations.Fuse([s], [prismShape]);
-                return again.TryGetValue(out ShapeWithHistory<Shape>? remade) && FeatureVolumes.ExtrusionProblem(s, remade.Shape, profile, taper, height) is null
-                       && FeatureVolumes.AgreesWithCommon(s, prismShape, remade.Shape, kind)
-                    ? (again, kind)
-                    : (made, kind);
+                if (!again.TryGetValue(out ShapeWithHistory<Shape>? remade) || FeatureVolumes.ExtrusionProblem(s, remade.Shape, profile, taper, height) is not null
+                    || !FeatureVolumes.AgreesWithCommon(s, prismShape, remade.Shape, kind))
+                {
+                    return (made, kind);
+                }
+                // Said, as its history lacks the profile's generated faces (lane volchk's review 1, F5)
+                Diagnostic warning = Diagnostic.Warning(FeatureDiagnostics.HistoryIncomplete,
+                    "The feature's result was made by Kerf's own Boolean of the shape and its prism, as the engine's was wrong: its "
+                    + "history is that Boolean's, and the faces the profile's edges generated aren't in it.");
+                return (Result<ShapeWithHistory<Shape>>.Success(remade, [.. again.Diagnostics, warning]), kind);
             }
         }
 
