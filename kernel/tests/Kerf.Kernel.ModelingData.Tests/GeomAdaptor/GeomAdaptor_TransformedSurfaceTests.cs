@@ -22,7 +22,7 @@ public class GeomAdaptor_TransformedSurfaceTest
 
     private static Transform3D createRotationY(double theAngle)
     {
-        Transform3D aTrsf = new Transform3D().WithRotation(new Axis3D(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 1.0, 0.0)), theAngle);
+        Transform3D aTrsf = new Transform3D().WithRotation(new Axis3D(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 1.0, 0.0)), Angle.FromRadians(theAngle));
         return aTrsf;
     }
 

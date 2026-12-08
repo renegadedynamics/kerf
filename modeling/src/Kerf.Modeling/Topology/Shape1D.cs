@@ -163,12 +163,12 @@ public static partial class Shape1DExtensions
         /// <summary>The unit tangent at the middle of the curve.</summary>
         public Vector3D TangentAt() => self.TangentAt(0.5);
 
-        /// <summary>The angle in degrees (0 to 360) of the tangent at a position, measured in <paramref name="plane"/> (default XY).</summary>
-        public double TangentAngleAt(double parameter = 0.5, PositionMode mode = PositionMode.Parameter, Plane? plane = null)
+        /// <summary>The angle of the tangent at a position, from 0° to 360°, measured in <paramref name="plane"/> (default XY); held in degrees.</summary>
+        public Angle TangentAngleAt(double parameter = 0.5, PositionMode mode = PositionMode.Parameter, Plane? plane = null)
         {
             plane ??= Plane.XY;
             var tangent = self.TangentAt(parameter, mode);
-            return Numerics.FloorMod(plane.XDirection.SignedAngleInDegreesTo(tangent, plane.ZDirection) + 360, 360.0);
+            return Angle.FromDegrees(Numerics.FloorMod(plane.XDirection.ToVector().SignedAngleTo(tangent, plane.ZDirection.ToVector()).Degrees + 360, 360.0));
         }
 
         /// <summary>The start point. A circle may start and end at the same point.</summary>

@@ -485,7 +485,7 @@ public class LocOpeLawsTests
         foreach (Curve3D aCurve in aCurves)
         {
             var aCircle = Assert.IsType<CircleCurve3D>(aCurve);
-            Assert.True(aCircle.Circle.Axis.IsCoaxial(anAxis, 1e-9, 1e-9) || aCircle.Circle.Axis.Reversed().IsCoaxial(anAxis, 1e-9, 1e-9) || aCircle.Circle.Axis.Direction.IsParallel(anAxis.Direction, 1e-9));
+            Assert.True(aCircle.Circle.Axis.IsCoaxial(anAxis, Angle.FromRadians(1e-9), 1e-9) || aCircle.Circle.Axis.Reversed().IsCoaxial(anAxis, Angle.FromRadians(1e-9), 1e-9) || aCircle.Circle.Axis.Direction.IsParallel(anAxis.Direction, Angle.FromRadians(1e-9)));
         }
         Curve3D? aBaryc = aRevol.BarycCurve();
         var aMiddle = Assert.IsType<CircleCurve3D>(aBaryc);

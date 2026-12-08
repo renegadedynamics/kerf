@@ -363,7 +363,7 @@ public static class DrawingOperations
     private static Result<LineDrawing> Polygonal(List<Shape> shapes, Camera camera, AlgorithmProjector projector, DrawingOptions options,
                                                  double size, CancellationToken cancellationToken)
     {
-        MeshOptions meshOptions = options.Mesh ?? new MeshOptions { LinearDeflection = size / 1000, AngularDeflection = 0.2 };
+        MeshOptions meshOptions = options.Mesh ?? new MeshOptions { LinearDeflection = size / 1000, AngularDeflection = Angle.FromRadians(0.2) };
         Shape input = shapes.Count == 1 ? shapes[0] : Compound.Create(shapes);
         var indicator = new ProgressIndicator(cancellationToken);
         List<DrawnEdge>? edges = IncrementalMesh.ReadMeshed(input, meshOptions.ToEngine(),

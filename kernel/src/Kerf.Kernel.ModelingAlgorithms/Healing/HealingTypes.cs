@@ -164,8 +164,8 @@ public sealed record SimplifyOptions
     /// <summary>The linear tolerance of "the same surface or curve".</summary>
     public double LinearTolerance { get; init; } = Tolerances.Linear;
 
-    /// <summary>The angular tolerance, in radians.</summary>
-    public double AngularTolerance { get; init; } = Tolerances.Angular;
+    /// <summary>The angular tolerance; <see cref="Tolerances.Angular"/> (1e-12 radians) by default.</summary>
+    public Angle AngularTolerance { get; init; } = Tolerances.Angular;
 }
 
 /// <summary>

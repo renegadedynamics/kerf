@@ -94,7 +94,7 @@ internal sealed class Classifier : Transient
             Vector2D a = new(p1, p2), b = new(p2, p3);
             if (a.MagnitudeSquared > sqConfusion && b.MagnitudeSquared > sqConfusion)
             {
-                double curAngle = a.AngleTo(b);
+                double curAngle = a.AngleRadiansTo(b);
                 double curAngleAbs = Math.Abs(curAngle);
                 // Check if vectors are opposite
                 if (curAngleAbs > angTol && (M_PI - curAngleAbs) > angTol)

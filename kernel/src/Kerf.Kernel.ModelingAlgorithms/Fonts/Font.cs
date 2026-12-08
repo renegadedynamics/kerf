@@ -3,6 +3,7 @@
 using System.Collections.Immutable;
 using Kerf.Engine.Fonts;
 using Kerf.Engine.Foundation;
+using Kerf.Geometry;
 
 namespace Kerf.Fonts;
 
@@ -113,7 +114,7 @@ public sealed class Font
 
         if (sfnt.TryGetTable("post", out FontData post) && post.Length >= 16)
         {
-            ItalicAngle = post.Fixed(4);
+            ItalicAngle = Angle.FromDegrees(post.Fixed(4));
             IsFixedPitch = post.U32(12) != 0;
         }
 
@@ -183,8 +184,8 @@ public sealed class Font
     /// <summary>The weight, 100 (thin) to 900 (black); 400 is normal, 700 bold.</summary>
     public int Weight { get; }
 
-    /// <summary>The italic angle in degrees, counter-clockwise from vertical (negative leans right).</summary>
-    public double ItalicAngle { get; }
+    /// <summary>The italic angle, counter-clockwise from vertical (negative leans right), as the font gives it in degrees.</summary>
+    public Angle ItalicAngle { get; }
 
     /// <summary>Whether every glyph has the same advance.</summary>
     public bool IsFixedPitch { get; }

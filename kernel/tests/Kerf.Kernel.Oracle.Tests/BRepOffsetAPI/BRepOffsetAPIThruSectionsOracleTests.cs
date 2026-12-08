@@ -11,6 +11,7 @@ using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Topology;
 using System.Reflection;
 using Kerf.Kernel.TestHarness;
@@ -230,6 +231,102 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
     }
 
     private readonly List<string> myNativeVaries = [];
+
+    // Decision 44002: a ruled loft's vertex history where native's walk along a seam went wrong and the port's didn't
+    private readonly List<string> myIntendedHistory = [];
+
+    // Ruled vertex histories that differ from native's and aren't decision 44002's fix: each fails the test at its report
+    private readonly List<string> myWalkWrong = [];
+
+    // Native's chain for a vertex of a ruled loft, against the port's (decision 44002). An intended difference only where
+    // the port's chain is the right one: one edge per gap between sections, all distinct, edge k with one end on section k
+    // and the other on section k + 1 (so none is a section's edge, closed or not); and native either lost the vertex
+    // (Standard_NoSuchObject) or gave the port's edges up to an edge that is a section's closed edge. Which section a
+    // vertex is on is read from the geometry (its distance to each input section), not from the loft's maps. Anything else
+    // stays a difference, with the reason in theWhy.
+    private static bool IsSeamWalkFix(string theNative, string thePort, IndexedSet<Shape> thePResMap, Shape[] theSections,
+                                      out string theWhy)
+    {
+        theWhy = "";
+        string[] aP = thePort.Split(',');
+        var aPEdges = new List<Edge>();
+        foreach (string anIndex in aP)
+        {
+            if (!int.TryParse(anIndex, out int aI) || aI < 1 || aI > thePResMap.Count || thePResMap[aI - 1].Type != ShapeKind.Edge)
+            {
+                theWhy = $"the port's chain {thePort} isn't edges of the result";
+                return false;
+            }
+            aPEdges.Add(ShapeCasts.Edge(thePResMap[aI - 1]));
+        }
+        if (aPEdges.Count != theSections.Length - 1)
+        {
+            theWhy = $"the port's chain {thePort} has {aPEdges.Count} edges for {theSections.Length - 1} gaps between sections";
+            return false;
+        }
+        for (int k = 0; k < aPEdges.Count; k++)
+        {
+            for (int j = 0; j < k; j++)
+            {
+                if (aPEdges[k].IsSame(aPEdges[j]))
+                {
+                    theWhy = $"the port's chain {thePort} repeats edge {aP[k]}";
+                    return false;
+                }
+            }
+            Exploration.Vertices(aPEdges[k], out Vertex aF, out Vertex aL);
+            int aSF = SectionOf(aF, theSections), aSL = SectionOf(aL, theSections);
+            if (!((aSF == k && aSL == k + 1) || (aSF == k + 1 && aSL == k)))
+            {
+                theWhy = $"the port's edge {aP[k]} joins sections {aSF + 1} and {aSL + 1}, not {k + 1} and {k + 2}";
+                return false;
+            }
+        }
+        if (theNative == "Standard_NoSuchObject")
+        {
+            return true;
+        }
+        string[] aN = theNative.Split(',');
+        for (int k = 0; k < aN.Length; k++)
+        {
+            if (!int.TryParse(aN[k], out int aNI) || aNI < 1 || aNI > thePResMap.Count || thePResMap[aNI - 1].Type != ShapeKind.Edge)
+            {
+                theWhy = $"native's chain {theNative} isn't edges of the result";
+                return false;
+            }
+            Exploration.Vertices(ShapeCasts.Edge(thePResMap[aNI - 1]), out Vertex aNF, out Vertex aNL);
+            if (aNF.IsSame(aNL))
+            {
+                // native's walk took a closed edge here; before it, both sides must agree
+                return true;
+            }
+            if (k >= aP.Length || aN[k] != aP[k])
+            {
+                theWhy = $"native's chain {theNative} and the port's {thePort} differ at edge {k + 1} before any closed edge";
+                return false;
+            }
+        }
+        theWhy = $"native's chain {theNative} names no closed edge";
+        return false;
+    }
+
+    // The section (index in the loft's order) a vertex of the result is on: the one input section it is within 1e-6 of
+    private static int SectionOf(in Vertex theVertex, Shape[] theSections)
+    {
+        int aFound = -1;
+        for (int k = 0; k < theSections.Length; k++)
+        {
+            if (theVertex.Distance(theSections[k]).Value.Value < 1.0e-6)
+            {
+                if (aFound >= 0 && !theSections[k].IsSame(theSections[aFound]))
+                {
+                    return -2; // on two sections: not a lateral edge's end the check can place
+                }
+                aFound = aFound >= 0 ? aFound : k;
+            }
+        }
+        return aFound;
+    }
 
     private int[] Counters() => [myBuilt, myNotDone, myExceptions, myIdentical, myFreeMasked, myCanonical, mySolids, myHistory, myLooping, myBoundsIdentical];
 
@@ -452,6 +549,22 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
                 {
                     aPG = global::Kerf.Engine.Foundation.OcctTypeNames.Of(Refusal.Unwrapped(f).GetType());
                 }
+                if (theO.Ruled && aPS.Type == ShapeKind.Vertex && aNG != aPG)
+                {
+                    if (IsSeamWalkFix(aNG, aPG, aPResMap, [.. theSections.Select(s => thePIn[s])], out string aWhy))
+                    {
+                        // Decision 44002: native's walk along a seam took a section's closed edge, or lost its vertex
+                        myIntendedHistory.Add($"{aWhat} {k}.{i}: native {aNG}, port {aPG}");
+                        aNG = aPG;
+                    }
+                    else
+                    {
+                        // Failed at the report, not as a difference here: a difference reruns native, whose recordings
+                        // hold no rerun, and the tape's mismatch would hide this reason
+                        myWalkWrong.Add($"{aWhat} {k}.{i}: native {aNG}, port {aPG}: {aWhy}");
+                        aNG = aPG;
+                    }
+                }
                 aNH.Add($"{k}.{i}:{aNG}");
                 aPH.Add($"{k}.{i}:{(aNG.StartsWith(aPG, StringComparison.Ordinal) ? aNG : aPG)}");
                 if (aPS.Type == ShapeKind.Edge)
@@ -526,6 +639,13 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
         {
             output.WriteLine("  native varies: " + aVaries);
         }
+        output.WriteLine($"  ruled vertex histories intended to differ (decision 44002, native's walk along a seam): {myIntendedHistory.Count}");
+        foreach (string anIntended in myIntendedHistory)
+        {
+            output.WriteLine("    " + anIntended);
+        }
+        Assert.True(myWalkWrong.Count == 0, $"{theWhat}: {myWalkWrong.Count} ruled vertex histories differ from native's and aren't "
+                                            + "decision 44002's walk along a seam:\n" + string.Join("\n", myWalkWrong.Take(10)));
         foreach (string aDiff in myDifferences.Take(40))
         {
             output.WriteLine("  " + aDiff);
@@ -676,7 +796,7 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
         Point3D aLoc = new(theTilted ? theOracle.Real(-0.5, 0.5) : 0, theTilted ? theOracle.Real(-0.5, 0.5) : 0, 3.0 * theIndex + (theTilted ? theOracle.Real(-0.5, 0.5) : 0));
         Direction3D aN = theTilted ? new Direction3D(theOracle.Real(-0.2, 0.2), theOracle.Real(-0.2, 0.2), 1) : new Direction3D(0, 0, 1);
         Frame3D anAx = new(aLoc, Oracle.Settled(aN));
-        return theTilted ? anAx.Rotated(new Axis3D(aLoc, anAx.ZDirection), theOracle.Real(-0.3, 0.3)) : anAx;
+        return theTilted ? anAx.Rotated(new Axis3D(aLoc, anAx.ZDirection), Angle.FromRadians(theOracle.Real(-0.3, 0.3))) : anAx;
     }
 
     private static Shape Varied(Oracle theOracle, Shape theWire)

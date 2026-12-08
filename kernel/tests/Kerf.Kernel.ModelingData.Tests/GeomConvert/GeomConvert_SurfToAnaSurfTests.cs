@@ -63,7 +63,7 @@ public class GeomConvert_SurfToAnaSurfTests
         Surface? aRes = Convert(aBS, 1e-6, out double aGap);
         var aPlane = Assert.IsType<PlaneSurface>(aRes);
         Assert.True(aGap < 1e-9);
-        Assert.True(aPlane.Plane.Axis.Direction.IsParallel(TheAx3.ZDirection, 1e-9));
+        Assert.True(aPlane.Plane.Axis.Direction.IsParallel(TheAx3.ZDirection, Angle.FromRadians(1e-9)));
         Assert.True(aPlane.Plane.DistanceTo(TheAx3.Origin) < 1e-9);
     }
 
@@ -74,7 +74,7 @@ public class GeomConvert_SurfToAnaSurfTests
         Surface? aRes = Convert(aBS, 1e-4, out double aGap);
         var aCyl = Assert.IsType<CylindricalSurface>(aRes);
         Assert.Equal(2.5, aCyl.Radius, 1e-6);
-        Assert.True(aCyl.Axis.Direction.IsParallel(TheAx3.ZDirection, 1e-6));
+        Assert.True(aCyl.Axis.Direction.IsParallel(TheAx3.ZDirection, Angle.FromRadians(1e-6)));
         Assert.True(aGap <= 1e-4);
         Assert.True(Deviation(aBS, aCyl) < 1e-4);
     }
@@ -82,10 +82,10 @@ public class GeomConvert_SurfToAnaSurfTests
     [Fact]
     public void BSplineCone_BecomesCone()
     {
-        global::Kerf.Geometry.BSplineSurface aBS = AsBSpline(new ConicalSurface(TheAx3, 0.4, 2), 0.1, 3, 0.5, 4);
+        global::Kerf.Geometry.BSplineSurface aBS = AsBSpline(new ConicalSurface(TheAx3, Angle.FromRadians(0.4), 2), 0.1, 3, 0.5, 4);
         Surface? aRes = Convert(aBS, 1e-4, out double aGap);
         var aCone = Assert.IsType<ConicalSurface>(aRes);
-        Assert.Equal(0.4, aCone.SemiAngle, 1e-6);
+        Assert.Equal(0.4, aCone.SemiAngle.Radians, 1e-6);
         Assert.True(aGap <= 1e-4);
         Assert.True(Deviation(aBS, aCone) < 1e-4);
     }
@@ -125,7 +125,7 @@ public class GeomConvert_SurfToAnaSurfTests
         var aTilted = new TrimmedCurve3D(new LineCurve3D(new Point3D(2, 0, 0), new Direction3D(0.3, 0, 1)), 0, 5);
         var aCone = Assert.IsType<ConicalSurface>(
             Convert(new RevolutionSurface(aTilted, anAxis), 1e-5, out double aGap2));
-        Assert.Equal(Math.Atan(0.3), aCone.SemiAngle, 1e-9);
+        Assert.Equal(Math.Atan(0.3), aCone.SemiAngle.Radians, 1e-9);
         Assert.True(aGap2 < 1e-9);
     }
 

@@ -23,8 +23,8 @@ public class PublicMemberCheckedTests
         Assert.Equal(6.0, box.Volume, 9);
 
         Alignment min = new(Align.Minimum, Align.Minimum);
-        var sector = new Circle(2, 90, min);
-        Assert.Equal((2.0, 90.0), (sector.Radius, sector.ArcSize));
+        var sector = new Circle(2, Angle.FromDegrees(90), min);
+        Assert.Equal((2.0, 90.0), (sector.Radius, sector.SweepAngle.Degrees));
         Assert.Equal(min, sector.Align);
         Assert.Equal(Math.PI, sector.Area, 9);
 
@@ -85,16 +85,16 @@ public class PublicMemberCheckedTests
             return stream.Length;
         }
 
-        long fineStl = Size(s => Exporters3D.ExportStl(new Sphere(5), s, new StlWriteOptions { LinearDeflection = 1e-3, AngularDeflection = 0.1 }));
-        long coarseStl = Size(s => Exporters3D.ExportStl(new Sphere(5), s, new StlWriteOptions { LinearDeflection = 1, AngularDeflection = 1 }));
+        long fineStl = Size(s => Exporters3D.ExportStl(new Sphere(5), s, new StlWriteOptions { LinearDeflection = 1e-3, AngularDeflection = Angle.FromRadians(0.1) }));
+        long coarseStl = Size(s => Exporters3D.ExportStl(new Sphere(5), s, new StlWriteOptions { LinearDeflection = 1, AngularDeflection = Angle.FromRadians(1) }));
         Assert.True(coarseStl < fineStl, $"{coarseStl} against {fineStl}");
 
-        long fineGltf = Size(s => Exporters3D.ExportGltf(new Sphere(5), s, new GltfWriteOptions { LinearDeflection = 1e-3, AngularDeflection = 0.1, Unit = LengthUnit.Millimeter }));
-        long coarseGltf = Size(s => Exporters3D.ExportGltf(new Sphere(5), s, new GltfWriteOptions { LinearDeflection = 1, AngularDeflection = 1, Unit = LengthUnit.Millimeter }));
+        long fineGltf = Size(s => Exporters3D.ExportGltf(new Sphere(5), s, new GltfWriteOptions { LinearDeflection = 1e-3, AngularDeflection = Angle.FromRadians(0.1), Unit = LengthUnit.Millimeter }));
+        long coarseGltf = Size(s => Exporters3D.ExportGltf(new Sphere(5), s, new GltfWriteOptions { LinearDeflection = 1, AngularDeflection = Angle.FromRadians(1), Unit = LengthUnit.Millimeter }));
         Assert.True(coarseGltf < fineGltf, $"{coarseGltf} against {fineGltf}");
 
-        long fine3mf = Size(s => Exporters3D.ExportThreeMf(new Sphere(5), s, new ThreeMfWriteOptions { LinearDeflection = 1e-3, AngularDeflection = 0.1, Unit = LengthUnit.Millimeter }));
-        long coarse3mf = Size(s => Exporters3D.ExportThreeMf(new Sphere(5), s, new ThreeMfWriteOptions { LinearDeflection = 1, AngularDeflection = 1, Unit = LengthUnit.Millimeter }));
+        long fine3mf = Size(s => Exporters3D.ExportThreeMf(new Sphere(5), s, new ThreeMfWriteOptions { LinearDeflection = 1e-3, AngularDeflection = Angle.FromRadians(0.1), Unit = LengthUnit.Millimeter }));
+        long coarse3mf = Size(s => Exporters3D.ExportThreeMf(new Sphere(5), s, new ThreeMfWriteOptions { LinearDeflection = 1, AngularDeflection = Angle.FromRadians(1), Unit = LengthUnit.Millimeter }));
         Assert.True(coarse3mf < fine3mf, $"{coarse3mf} against {fine3mf}");
     }
 
@@ -263,7 +263,7 @@ public class PublicMemberCheckedTests
     public void A_curves_tangent_by_default_is_at_its_middle()
     {
         // along a quarter circle, at 45 degrees
-        var arc = Edge.MakeCircle(1, Plane.XY, 0, 90);
+        var arc = Edge.MakeCircle(1, Plane.XY, Angle.FromDegrees(0), Angle.FromDegrees(90));
         Check.AlmostEqual(new Vector3D(-Math.Sqrt(0.5), Math.Sqrt(0.5), 0), arc.TangentAt());
     }
 

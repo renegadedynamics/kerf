@@ -47,7 +47,8 @@ internal static class Measures
             }
 
             case SketchConstraintKind.SweepAngle:
-                return ((SketchArc)sketch.Entity(refs[0])).SweepAngle;
+                var arc = (SketchArc)sketch.Entity(refs[0]);
+                return SketchArc.Sweep(arc.Center, arc.Start, arc.End);
             case SketchConstraintKind.MajorRadius:
             {
                 var ellipse = (IEllipse)sketch.Entity(refs[0]);

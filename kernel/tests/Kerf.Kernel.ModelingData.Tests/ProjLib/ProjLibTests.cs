@@ -38,7 +38,7 @@ public class ProjLibTests
     {
         Direction3D aN = RandomDir(theRandom);
         Direction3D aX = RandomDir(theRandom);
-        while (aN.IsParallel(aX, 0.1))
+        while (aN.IsParallel(aX, Angle.FromRadians(0.1)))
         {
             aX = RandomDir(theRandom);
         }
@@ -100,7 +100,7 @@ public class ProjLibTests
         {
             var aPln = new Plane3D(RandomAx3(aRandom));
             Direction3D aD = RandomDir(aRandom);
-            if (aD.IsParallel(aPln.Axis.Direction, 0.05))
+            if (aD.IsParallel(aPln.Axis.Direction, Angle.FromRadians(0.05)))
             {
                 continue;
             }
@@ -202,12 +202,12 @@ public class ProjLibTests
         {
             CoordinateSystem anAx = RandomAx3(aRandom);
             double aR = Real(aRandom, 0.5, 10), anAng = Real(aRandom, 0.1, 1.4) * (aRandom.Next(2) == 0 ? 1 : -1);
-            var aCone = new Cone3D(anAx, anAng, aR);
+            var aCone = new Cone3D(anAx, Angle.FromRadians(anAng), aR);
             double aU = Real(aRandom, 0, 2 * M_PI), aV = Real(aRandom, -10, 10);
 
             // A generatrix through a point of the cone (the apex sometimes), either way
             Point3D aP = aRandom.Next(8) == 0 ? aCone.Apex : global::Kerf.Engine.Geometry.ElSLib.Value(aU, aV, aCone);
-            global::Kerf.Engine.Geometry.ElSLib.ConeD1(aU, aV, aCone.CoordinateSystem, aCone.ReferenceRadius, aCone.SemiAngle, out _, out _, out Vector3D aDv);
+            global::Kerf.Engine.Geometry.ElSLib.ConeD1(aU, aV, aCone.CoordinateSystem, aCone.ReferenceRadius, aCone.SemiAngle.Radians, out _, out _, out Vector3D aDv);
             Direction3D aD = aRandom.Next(2) == 0 ? new Direction3D(aDv) : new Direction3D(aDv).Reversed();
             var aLin = new Line3D(aP, aD);
             var aLinProj = new global::Kerf.Engine.Geometry.Projection.ConeProjector(aCone, aLin);
@@ -239,7 +239,7 @@ public class ProjLibTests
     [Fact]
     public void Cone_SkewLine_NotDone()
     {
-        var aCone = new Cone3D(new CoordinateSystem(), M_PI / 6, 2.0);
+        var aCone = new Cone3D(new CoordinateSystem(), Angle.FromRadians(M_PI / 6), 2.0);
         var aProj = new global::Kerf.Engine.Geometry.Projection.ConeProjector(aCone, new Line3D(new Point3D(2, 0, 0), new Direction3D(0, 1, 0)));
         Assert.False(aProj.IsDone);
         Assert.Equal(OtherCurve, aProj.GetType());
@@ -358,7 +358,7 @@ public class ProjLibTests
             double aU = Real(aRandom, 0, 2 * M_PI), aV = Real(aRandom, -1.4, 1.4);
             var aPln = new Plane3D(anAx);
             var aCyl = new Cylinder3D(anAx, 3);
-            var aCone = new Cone3D(anAx, 0.5, 3);
+            var aCone = new Cone3D(anAx, Angle.FromRadians(0.5), 3);
             var aSph = new Sphere3D(anAx, 3);
             var aTor = new Torus3D(anAx, 5, 2);
             Check(global::Kerf.Engine.Geometry.Projection.ProjLib.Project(aPln, global::Kerf.Engine.Geometry.ElSLib.Value(aU, aV, aPln)), aU, aV);

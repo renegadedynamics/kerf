@@ -283,7 +283,7 @@ public class BRepBuilderAPITests
         Shape aBox = Box10();
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aBox);
         var aTrsf = new Transform3D();
-        aTrsf = aTrsf.WithRotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(0, 1, 0)), 0.3);
+        aTrsf = aTrsf.WithRotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(0, 1, 0)), Angle.FromRadians(0.3));
         var aT = new Transform(aBox, aTrsf);
         Assert.True(aT.IsDone);
         Shape aR = aT.Shape();
@@ -540,7 +540,7 @@ public class BRepBuilderAPITests
         Assert.True(aFP.Found());
         PlaneSurface aPl = aFP.Plane()!;
         Assert.True(aPl.IsFrozen);
-        Assert.True(aPl.Plane.Axis.Direction.IsParallel(new Direction3D(0, 0, 1), 1e-12));
+        Assert.True(aPl.Plane.Axis.Direction.IsParallel(new Direction3D(0, 0, 1), Angle.FromRadians(1e-12)));
         Assert.Equal(0.0, aPl.Plane.DistanceTo(new Point3D(0.3, 0.7, 1)), 1e-12);
 
         Wire aSkew = new MakePolygon(new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0.5),
@@ -552,7 +552,7 @@ public class BRepBuilderAPITests
         Edge aCirc = new MakeEdge(new Circle3D(new Frame3D(new Point3D(0, 0, 5), new Direction3D(1, 0, 0)), 2)).Edge();
         var aFC = new FindPlane(aCirc);
         Assert.True(aFC.Found());
-        Assert.True(aFC.Plane()!.Plane.Axis.Direction.IsParallel(new Direction3D(1, 0, 0), 1e-12));
+        Assert.True(aFC.Plane()!.Plane.Axis.Direction.IsParallel(new Direction3D(1, 0, 0), Angle.FromRadians(1e-12)));
         Assert.False(new FindPlane().Found());
     }
 

@@ -20,7 +20,7 @@ public static partial class Operations
     /// <exception cref="FileNotFoundException"><paramref name="fontPath"/> doesn't exist.</exception>
     public static Result<Text> MakeText(string text, double fontSize, string font = "Arial", string? fontPath = null,
         Kerf.Fonts.FontStyle fontStyle = Kerf.Fonts.FontStyle.Regular, (Kerf.Fonts.TextAlign Horizontal, Kerf.Fonts.TextAlign Vertical)? textAlign = null,
-        Alignment? align = null, IShape1D? path = null, double positionOnPath = 0.0, double? singleLineWidth = null, double rotation = 0.0)
+        Alignment? align = null, IShape1D? path = null, double positionOnPath = 0.0, double? singleLineWidth = null, Angle rotation = default)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(font);

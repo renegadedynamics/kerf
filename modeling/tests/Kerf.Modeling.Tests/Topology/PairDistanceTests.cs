@@ -15,7 +15,7 @@ public class PairDistanceTests
         var profile = Edge.MakeSpline([new Point3D(3, 0, 0), new Point3D(5, 0, 4), new Point3D(2, 0, 9), new Point3D(3.5, 0, 14)]);
         return Solid.Revolve(Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(3, 0, 0)), profile,
                                         Edge.MakeLine(new Point3D(3.5, 0, 14), new Point3D(0, 0, 14)), Edge.MakeLine(new Point3D(0, 0, 14), new Point3D(0, 0, 0))]),
-                             360, Axis.Z);
+                             Angle.FromDegrees(360), Axis.Z);
     }
 
     // A ball of radius r a gap off the vase's side at the face's parameters (u, v), along its outward normal

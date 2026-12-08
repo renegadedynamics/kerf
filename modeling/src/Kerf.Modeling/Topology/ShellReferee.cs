@@ -218,7 +218,7 @@ internal static class ShellReferee
     private static List<Point3D>? Points(Face face)
     {
         var size = Math.Max(1e-3, face.BoxWithWarnings().Diagonal);
-        var meshed = Kerf.Meshing.Mesher.Mesh(face, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.05 * size, AngularDeflection = 0.5, Parallel = false });
+        var meshed = Kerf.Meshing.Mesher.Mesh(face, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.05 * size, AngularDeflection = Angle.FromRadians(0.5), Parallel = false });
         if (Seams.Value?.MeshFails?.Invoke(face) == true || !meshed.TryGetValue(out var mesh))
             return null;
         var candidates = new List<(Point2D UV, bool ByBoundary)>();

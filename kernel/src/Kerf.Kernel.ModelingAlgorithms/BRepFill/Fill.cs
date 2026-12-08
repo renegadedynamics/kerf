@@ -993,7 +993,7 @@ internal static class Fill
         {
             ve *= -1;
         }
-        angle = ve.AngleTo(dir);
+        angle = ve.AngleRadiansTo(dir);
         if (angle > M_PI)
         {
             angle = 2 * M_PI - angle;

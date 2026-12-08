@@ -28,7 +28,7 @@ public class SweepThroughSectionsHistoryTests
     private static Curve PathOf(string name) => name switch
     {
         "line" => new Line(P(0, 0, 0), P(0, 0, 10)),
-        "arc" => new CenterArc(P(0, 0, 0), 10, 0, 120),
+        "arc" => new CenterArc(P(0, 0, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(120)),
         _ => new Spline([P(0, 0, 0), P(3, 2, 4), P(1, 5, 9), P(4, 4, 14)]),
     };
 

@@ -475,7 +475,7 @@ internal static partial class Builder_0
         {
             double t = i * 0.2;
             c.D1(((1 - t) * f + t * l), out Point3D d0, out Vector3D d1);
-            double ang = d1.AngleTo(v);
+            double ang = d1.AngleRadiansTo(v);
             double angref = a * t + 0.002;
             if (ang > angref)
             {

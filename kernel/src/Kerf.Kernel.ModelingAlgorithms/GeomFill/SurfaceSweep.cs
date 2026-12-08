@@ -630,7 +630,7 @@ internal sealed class SurfaceSweep
                 }
                 Vector3D L = new Vector3D(p1, p2), dir = new Vector3D(centre1, centre2);
 
-                angle = L.AngleTo(dir);
+                angle = L.AngleRadiansTo(dir);
                 if ((angle > 0.01) && (angle < M_PI / 2 - 0.01))
                 {
                     if (r2 < r1)
@@ -843,7 +843,7 @@ internal sealed class SurfaceSweep
                             }
                             // On calcul le "glissement" parametrique.
                             double rot;
-                            rot = c.Frame.XDirection.SignedAngleTo(axeiso.XDirection, axeiso.ZDirection);
+                            rot = c.Frame.XDirection.SignedAngleRadiansTo(axeiso.XDirection, axeiso.ZDirection);
                             uFirst -= rot;
                             uLast -= rot;
 
@@ -907,7 +907,7 @@ internal sealed class SurfaceSweep
                         else
                         {
                             // On evalue l'angle du cone
-                            double angle = Math.Abs(dir.AngleTo(L));
+                            double angle = Math.Abs(dir.AngleRadiansTo(L));
                             if (angle > M_PI / 2)
                             {
                                 angle = M_PI - angle;

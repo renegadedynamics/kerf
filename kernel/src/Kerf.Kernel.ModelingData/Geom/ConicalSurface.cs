@@ -23,7 +23,14 @@ public sealed class ConicalSurface : ElementarySurface
 
     /// <summary>A cone of semi-angle Ang and reference radius Radius in the local coordinate system A3.</summary>
     /// <exception cref="ConstructionErrorException">Radius &lt; 0, or |Ang| &lt;= Resolution, or |Ang| &gt;= PI/2 - Resolution.</exception>
-    public ConicalSurface(in CoordinateSystem coordinateSystem, double angle, double radius)
+    public ConicalSurface(in CoordinateSystem coordinateSystem, Angle angle, double radius)
+        : this(coordinateSystem, angle.Radians, radius)
+    {
+    }
+
+    /// <summary>A cone of semi-angle Ang and reference radius Radius in the local coordinate system A3.</summary>
+    /// <exception cref="ConstructionErrorException">Radius &lt; 0, or |Ang| &lt;= Resolution, or |Ang| &gt;= PI/2 - Resolution.</exception>
+    internal ConicalSurface(in CoordinateSystem coordinateSystem, double angle, double radius)
     {
         _radius = radius;
         _semiAngle = angle;
@@ -39,7 +46,7 @@ public sealed class ConicalSurface : ElementarySurface
     public ConicalSurface(in Cone3D cone)
     {
         _radius = cone.ReferenceRadius;
-        _semiAngle = cone.SemiAngle;
+        _semiAngle = cone.SemiAngle.Radians;
         _pos = cone.CoordinateSystem;
     }
 
@@ -69,7 +76,7 @@ public sealed class ConicalSurface : ElementarySurface
     public double ReferenceRadius => _radius;
 
     /// <summary>The semi-angle, in ]-PI/2, PI/2[, non-zero.</summary>
-    public double SemiAngle => _semiAngle;
+    public Angle SemiAngle => Angle.FromRadians(_semiAngle);
 
     /// <summary>True.</summary>
     public sealed override bool IsUClosed => true;
@@ -90,7 +97,7 @@ public sealed class ConicalSurface : ElementarySurface
     {
         CheckMutable();
         _radius = c.ReferenceRadius;
-        _semiAngle = c.SemiAngle;
+        _semiAngle = c.SemiAngle.Radians;
         _pos = c.CoordinateSystem;
     }
 
@@ -135,7 +142,12 @@ public sealed class ConicalSurface : ElementarySurface
 
     /// <summary>A copy of semi-angle Ang.</summary>
     /// <exception cref="ConstructionErrorException">|Ang| &lt;= Resolution or |Ang| &gt;= PI/2 - Resolution.</exception>
-    public ConicalSurface WithSemiAngle(double angle)
+    public ConicalSurface WithSemiAngle(Angle angle)
+        => WithSemiAngle(angle.Radians);
+
+    /// <summary>A copy of semi-angle Ang.</summary>
+    /// <exception cref="ConstructionErrorException">|Ang| &lt;= Resolution or |Ang| &gt;= PI/2 - Resolution.</exception>
+    internal ConicalSurface WithSemiAngle(double angle)
     {
         ConicalSurface copy = (ConicalSurface)Copy();
         copy.SetSemiAngle(angle);

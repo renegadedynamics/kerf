@@ -29,11 +29,11 @@ public class GeomAdaptor_PortTests
         theA.D2(U, V, out Point3D aP, out Vector3D aDU, out Vector3D aDV, out Vector3D aDUU, out Vector3D aDVV, out Vector3D aDUV);
         theS.D2(U, V, out Point3D aSP, out Vector3D aSDU, out Vector3D aSDV, out Vector3D aSDUU, out Vector3D aSDVV, out Vector3D aSDUV);
         Assert.True(aP.IsEqual(aSP, 1e-12));
-        Assert.True(aDU.IsEqual(aSDU, 1e-12, 1e-12));
-        Assert.True(aDV.IsEqual(aSDV, 1e-12, 1e-12));
-        Assert.True(aDUU.IsEqual(aSDUU, 1e-12, 1e-12));
-        Assert.True(aDVV.IsEqual(aSDVV, 1e-12, 1e-12));
-        Assert.True(aDUV.IsEqual(aSDUV, 1e-12, 1e-12));
+        Assert.True(aDU.IsEqual(aSDU, 1e-12, Angle.FromRadians(1e-12)));
+        Assert.True(aDV.IsEqual(aSDV, 1e-12, Angle.FromRadians(1e-12)));
+        Assert.True(aDUU.IsEqual(aSDUU, 1e-12, Angle.FromRadians(1e-12)));
+        Assert.True(aDVV.IsEqual(aSDVV, 1e-12, Angle.FromRadians(1e-12)));
+        Assert.True(aDUV.IsEqual(aSDUV, 1e-12, Angle.FromRadians(1e-12)));
     }
 
     // A B-spline's values at the ends of the range are kept (unit 12P): asked again, the same to the last bit as the curve's own
@@ -83,7 +83,7 @@ public class GeomAdaptor_PortTests
         var aSlant = new global::Kerf.Engine.Geometry.Adaptors.CurveAdaptor(new LineCurve3D(new Axis3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 1))), 0.5, 3);
         var aCone = new global::Kerf.Engine.Geometry.Adaptors.RevolutionSurfaceAdaptor(aSlant, ZAxis);
         Assert.Equal(SurfaceKind.Cone, aCone.GetType());
-        Assert.Equal(Math.PI / 4, Math.Abs(aCone.Cone().SemiAngle), 12);
+        Assert.Equal(Math.PI / 4, Math.Abs(aCone.Cone().SemiAngle.Radians), 12);
 
         // a circle centred on the axis, in a plane containing it: a sphere; off the axis: a torus
         var aMeridian = new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 1, 0), new Direction3D(1, 0, 0));

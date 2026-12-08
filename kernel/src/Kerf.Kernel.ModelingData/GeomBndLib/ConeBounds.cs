@@ -41,7 +41,7 @@ internal sealed class ConeBounds : SurfaceBounds.ISurfaceEvaluator
     {
         CoordinateSystem pos = cone.CoordinateSystem;
         double r = cone.ReferenceRadius;
-        double sAng = cone.SemiAngle;
+        double sAng = cone.SemiAngle.Radians;
 
         // Kerf (decision 2950): an end circle of any radius is boxed as its arc; OCCT took a circle within Confusion of
         // the apex for its centre, short of the cone by up to that radius (8.9e-8 seen)
@@ -94,7 +94,7 @@ internal sealed class ConeBounds : SurfaceBounds.ISurfaceEvaluator
             else if (global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(vMax))
             {
                 // Fully infinite V: add the circle at V=0 to give the box finite radial extent.
-                Circle3D c = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle, 0.0);
+                Circle3D c = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle.Radians, 0.0);
                 if (c.Radius > global::Kerf.Engine.Foundation.Precision.Confusion())
                 {
                     box.Add(CircleBounds.Box(c, uMin, uMax, 0.0));
@@ -116,7 +116,7 @@ internal sealed class ConeBounds : SurfaceBounds.ISurfaceEvaluator
             if (global::Kerf.Engine.Foundation.Precision.IsNegativeInfinite(vMax))
             {
                 // Reversed infinite V: add the circle at V=0 to give the box finite radial extent.
-                Circle3D c = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle, 0.0);
+                Circle3D c = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle.Radians, 0.0);
                 if (c.Radius > global::Kerf.Engine.Foundation.Precision.Confusion())
                 {
                     box.Add(CircleBounds.Box(c, uMin, uMax, 0.0));

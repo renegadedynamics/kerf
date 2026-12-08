@@ -26,7 +26,7 @@ public class StraightMitreTests
     // The shape placed, or inside out (then offset by -d, its volume negative)
     private static (Shape Shape, double Sign) Place(Shape shape, string how)
     {
-        Transform3D turn = Transform3D.Translation(new Vector3D(-4, 5, 2)) * Transform3D.Rotation(new Axis3D(new Point3D(1, 0, 0), new Direction3D(1, 1, 1)), 0.7);
+        Transform3D turn = Transform3D.Translation(new Vector3D(-4, 5, 2)) * Transform3D.Rotation(new Axis3D(new Point3D(1, 0, 0), new Direction3D(1, 1, 1)), Angle.FromRadians(0.7));
         return how switch
         {
             "none" => (shape, 1),
@@ -71,7 +71,7 @@ public class StraightMitreTests
     [MemberData(nameof(Places))]
     public void A_quarter_cylinder_is_mitred_straight(string place)
     {
-        Shape quarter = Solid.Cylinder(10, 10, Math.PI / 2).Value.Shape;
+        Shape quarter = Solid.Cylinder(10, 10, Angle.FromRadians(Math.PI / 2)).Value.Shape;
         foreach (double d in new[] { 1.0, 0.3 })
         {
             double r = 10 + d;
@@ -86,8 +86,8 @@ public class StraightMitreTests
     [MemberData(nameof(Places))]
     public void A_hemisphere_and_a_quarter_torus_are_mitred_straight(string place)
     {
-        Exactly(2 * Math.PI / 3 * 1331 + Math.PI * 121, Solid.Sphere(10, new SphereOptions { MinLatitude = 0 }).Value.Shape, place, 1, "hemisphere +1");
-        Exactly(Math.PI * Math.PI / 2 * 10 * 16 + 2 * Math.PI * 16, Solid.Torus(10, 3, new TorusOptions { MajorAngle = Math.PI / 2 }).Value.Shape, place, 1, "torus quarter +1");
+        Exactly(2 * Math.PI / 3 * 1331 + Math.PI * 121, Solid.Sphere(10, new SphereOptions { MinLatitude = Angle.FromRadians(0) }).Value.Shape, place, 1, "hemisphere +1");
+        Exactly(Math.PI * Math.PI / 2 * 10 * 16 + 2 * Math.PI * 16, Solid.Torus(10, 3, new TorusOptions { MajorAngle = Angle.FromRadians(Math.PI / 2) }).Value.Shape, place, 1, "torus quarter +1");
     }
 
     // A tip-down cone mitred is the tip-up cone's offset turned over (decision 2897): both are the cone grown along its axis
@@ -110,7 +110,7 @@ public class StraightMitreTests
     {
         Shape sphere = Solid.Sphere(10).Value.Shape;
         Shape slab = Solid.Box(40, 40, 40).Value.Shape.Moved(new Placement(
-            Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0)), 0.5) * Transform3D.Translation(new Vector3D(-20, -20, 3))));
+            Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0)), Angle.FromRadians(0.5)) * Transform3D.Translation(new Vector3D(-20, -20, 3))));
         Shape cut = Kerf.Booleans.BooleanOperations.Cut([sphere], [slab]).Value.Shape;
 
         Result<ShapeWithHistory<Shape>> mitred = cut.Offset(1, Mitred);
@@ -174,7 +174,7 @@ public class StraightMitreTests
     [InlineData(-0.3)]
     public void A_bead_open_at_its_top_is_built_straight_or_refused(double thickness)
     {
-        Shape bead = Solid.Sphere(15, new SphereOptions { MinLatitude = -Math.PI / 2, MaxLatitude = Math.PI / 3 }).Value.Shape;
+        Shape bead = Solid.Sphere(15, new SphereOptions { MinLatitude = Angle.FromRadians(-Math.PI / 2), MaxLatitude = Angle.FromRadians(Math.PI / 3) }).Value.Shape;
         Face top = bead.AllFaces().Single(f => f.TryGetSurface(out Surface? s) && s is PlaneSurface);
         double zt = 15 * Math.Sin(Math.PI / 3), r = 15 + thickness, h = r - zt;
         double below = 4.0 / 3 * Math.PI * r * r * r - Math.PI * h * h * (3 * r - h) / 3;
@@ -272,7 +272,7 @@ public class StraightMitreTests
         var centre = new Point3D(-r * Math.Sin(a), r * Math.Cos(a), 0);
         double fA = Math.Atan2(-centre.Y, -centre.X), fC = fA + 2 / r;
         var c = new Point3D(centre.X + r * Math.Cos(fC), centre.Y + r * Math.Sin(fC), 0);
-        Edge arc = ShapeFactory.Arc(new Circle3D(new Frame3D(centre, new Direction3D(0, 0, 1)), r), fA, fC).Value;
+        Edge arc = ShapeFactory.Arc(new Circle3D(new Frame3D(centre, new Direction3D(0, 0, 1)), r), Angle.FromRadians(fA), Angle.FromRadians(fC)).Value;
         Wire wire = ShapeFactory.FromEdges([ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(30, 0, 0)).Value,
                                             ShapeFactory.Line(new Point3D(30, 0, 0), new Point3D(30, 5, 0)).Value,
                                             ShapeFactory.Line(new Point3D(30, 5, 0), c).Value, arc]).Value;
@@ -295,7 +295,7 @@ public class StraightMitreTests
     [InlineData(0.3)]
     public void A_domed_button_is_mitred_straight(double distance)
     {
-        Shape dome = Solid.Sphere(15, new SphereOptions { MinLatitude = 0, MaxLatitude = Math.PI / 3 }).Value.Shape;
+        Shape dome = Solid.Sphere(15, new SphereOptions { MinLatitude = Angle.FromRadians(0), MaxLatitude = Angle.FromRadians(Math.PI / 3) }).Value.Shape;
         double big = 15 + distance, zt = 15 * Math.Sin(Math.PI / 3) + distance, z60 = big * Math.Sin(Math.PI / 3), r60 = big * Math.Cos(Math.PI / 3);
         double rt = r60 - Math.Tan(Math.PI / 3) * (zt - z60);
         double expected = Math.PI * big * big * distance + Math.PI * (big * big * z60 - z60 * z60 * z60 / 3)

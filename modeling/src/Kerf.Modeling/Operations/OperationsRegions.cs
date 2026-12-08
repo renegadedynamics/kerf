@@ -274,7 +274,7 @@ public static partial class Operations
                 continue;
             if (before is { } b)
             {
-                turned += b.AngleTo(tangent);
+                turned += b.AngleTo(tangent).Radians;
                 if (turned >= Math.PI / 2 && k < samples)
                 {
                     cuts.Add(t);

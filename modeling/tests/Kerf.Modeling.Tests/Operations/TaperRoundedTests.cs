@@ -20,8 +20,8 @@ public class TaperRoundedTests
     private static Result<Part> Tapered(Face face, double length, double taper, TaperCorners corners = TaperCorners.Rounded, Vector3D? slant = null,
                                         IEnumerable<Vertex>? at = null) =>
         slant is { } s
-            ? Extrude([face], s.Magnitude, new ModelExtrudeOptions { Taper = taper, Direction = s, TaperCorners = corners, RoundedCorners = [.. at ?? []] })
-            : Extrude([face], length, new ModelExtrudeOptions { Taper = taper, TaperCorners = corners, RoundedCorners = [.. at ?? []] });
+            ? Extrude([face], s.Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper), Direction = s, TaperCorners = corners, RoundedCorners = [.. at ?? []] })
+            : Extrude([face], length, new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper), TaperCorners = corners, RoundedCorners = [.. at ?? []] });
 
     private static Part Built(Face face, double length, double taper, Vector3D? slant = null, IEnumerable<Vertex>? at = null)
     {
@@ -299,7 +299,7 @@ public class TaperRoundedTests
             "ellipse" => Face.Make(Wire.Make(Edge.MakeEllipse(20, 2))),
             _ => Letter(name),
         };
-        foreach (var made in new[] { Extrude([face], length, new ModelExtrudeOptions { Taper = taper }), Tapered(face, length, taper, TaperCorners.Sharp) })
+        foreach (var made in new[] { Extrude([face], length, new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper) }), Tapered(face, length, taper, TaperCorners.Sharp) })
         {
             if (refused is null)
             {
@@ -551,15 +551,15 @@ public class TaperRoundedTests
         var corner = square.Vertices()[0];
         Assert.Throws<ArgumentException>(() => Tapered(square, 2, -10, TaperCorners.Sharp, at: [corner]));
         Assert.Throws<ArgumentException>(() => Tapered(square, 2, -10, at: [Vertex.Make(new Point3D(1, 2, 3))]));
-        Assert.Throws<ArgumentException>(() => Solid.ExtrudeTaper(square, new Vector3D(0, 0, 2), -10, roundedAt: [corner]));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Solid.ExtrudeTaper(square, new Vector3D(0, 0, 2), -10, corners: (TaperCorners)7));
+        Assert.Throws<ArgumentException>(() => Solid.ExtrudeTaper(square, new Vector3D(0, 0, 2), Angle.FromDegrees(-10), roundedAt: [corner]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Solid.ExtrudeTaper(square, new Vector3D(0, 0, 2), Angle.FromDegrees(-10), corners: (TaperCorners)7));
     }
 
     [Fact]
     public void A_default_array_of_vertices_rounds_every_corner()
     {
         var square = Face.MakeRect(10, 10);
-        var made = Extrude([square], 2, new ModelExtrudeOptions { Taper = -10, TaperCorners = TaperCorners.Rounded, RoundedCorners = default });
+        var made = Extrude([square], 2, new ModelExtrudeOptions { Taper = Angle.FromDegrees(-10), TaperCorners = TaperCorners.Rounded, RoundedCorners = default });
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(4, Rounds(made.Value).Count);
     }
@@ -568,7 +568,7 @@ public class TaperRoundedTests
     public void The_shorthand_rounds_as_the_option_does()
     {
         var square = Face.MakeRect(10, 10);
-        var made = Solid.ExtrudeTaper(square, new Vector3D(0, 0, 2), -10, corners: TaperCorners.Rounded);
+        var made = Solid.ExtrudeTaper(square, new Vector3D(0, 0, 2), Angle.FromDegrees(-10), corners: TaperCorners.Rounded);
         Assert.Equal(Built(square, 2, -10).Volume, made.Volume);
     }
 

@@ -136,13 +136,14 @@ public class PolarLocations : LocationList
 {
     /// <summary>
     /// <paramref name="count"/> locations on a circle of <paramref name="radius"/>, from <paramref name="startAngle"/> over
-    /// <paramref name="angularRange"/> degrees (including the end with <paramref name="endpoint"/>), each turned to the
+    /// <paramref name="sweepAngle"/> (including the end with <paramref name="endpoint"/>), each turned to the
     /// circle's tangent unless <paramref name="rotate"/> is false.
     /// </summary>
     /// <exception cref="ArgumentException">The count is less than one.</exception>
-    public PolarLocations(double radius, int count, double startAngle = 0.0, double angularRange = 360.0, bool rotate = true,
+    /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
+    public PolarLocations(double radius, int count, Angle startAngle = default, Angle? sweepAngle = null, bool rotate = true,
                           bool endpoint = false)
-        : base(MoveToExisting(Make(radius, count, startAngle, angularRange, rotate, endpoint)))
+        : base(MoveToExisting(Make(radius, count, startAngle.Degrees, (sweepAngle?.Degrees ?? 360.0), rotate, endpoint)))
     {
     }
 
@@ -154,7 +155,7 @@ public class PolarLocations : LocationList
         var step = count == 1 ? 0.0 : angularRange / (count - (endpoint ? 1 : 0));
         var locations = new List<Location>();
         for (int i = 0; i < count; i++)
-            locations.Add(new Location(new Vector3D(radius, 0, 0).Rotated(Axis.Z, startAngle + step * i).ToPoint(), new Vector3D(0, 0, 1),
+            locations.Add(new Location(new Vector3D(radius, 0, 0).Rotated(Axis.Z.ToAxis3D(), Angle.FromDegrees(startAngle + step * i)).ToPoint(), new Vector3D(0, 0, 1),
                                        rotate ? step * i + startAngle : 0));
         return locations;
     }

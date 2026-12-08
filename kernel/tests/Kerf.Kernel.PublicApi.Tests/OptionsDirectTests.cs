@@ -202,7 +202,7 @@ public class OptionsDirectTests
             case "torus":
                 return (Solid.Torus(10, 2).Value.Shape, 2 * Math.PI * Math.PI * 10 * 4);
             case "half cone":
-                return (Solid.Cone(5, 2, 10, Math.PI).Value.Shape, Math.PI * 10 / 3 * (25 + 10 + 4) / 2);
+                return (Solid.Cone(5, 2, 10, Angle.FromRadians(Math.PI)).Value.Shape, Math.PI * 10 / 3 * (25 + 10 + 4) / 2);
             case "ring":
             {
                 // a square section 1 by 1 at radius 5 to 6, turned all the way round: Pappus at 5.5

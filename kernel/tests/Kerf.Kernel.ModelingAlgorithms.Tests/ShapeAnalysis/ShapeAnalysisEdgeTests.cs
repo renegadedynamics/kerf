@@ -78,7 +78,7 @@ public class ShapeAnalysisEdgeTests
             // the tangent at the start points from the first UV point to the last (straight pcurves)
             Assert.True(sae.GetEndTangent2d(anE, aF, false, out Point2D aPos, out Vector2D aTan));
             Assert.True(aPos.DistanceTo(aUV1) < 1e-12);
-            Assert.True(aTan.IsParallel(new Vector2D(aUV1, aUV2), 1e-12) && aTan * new Vector2D(aUV1, aUV2) > 0);
+            Assert.True(aTan.IsParallel(new Vector2D(aUV1, aUV2), Angle.FromRadians(1e-12)) && aTan * new Vector2D(aUV1, aUV2) > 0);
             Assert.True(sae.GetEndTangent2d(anE, aF, true, out aPos, out aTan, 0.1));
             Assert.True(aPos.DistanceTo(aUV2) < 1e-12);
             Assert.True(aTan * new Vector2D(aUV1, aUV2) > 0);

@@ -162,8 +162,12 @@ public readonly partial struct Parabola3D : IEquatable<Parabola3D>
         return new Parabola3D(pos, _focalLength);
     }
 
+    /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/>, anticlockwise looking against the axis's direction.</summary>
+    public readonly Parabola3D Rotated(in Axis3D axis, Angle angle)
+        => Rotated(axis, angle.Radians);
+
     /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/> radians, anticlockwise looking against the axis's direction.</summary>
-    public readonly Parabola3D Rotated(in Axis3D axis, double angle)
+    internal readonly Parabola3D Rotated(in Axis3D axis, double angle)
     {
         Frame3D pos = _pos;
         pos = pos.Rotated(axis, angle);

@@ -257,7 +257,7 @@ public class TopologyDirectTests
 
         StlWriteOptions stl = ExportTolerances.Stl;
         Assert.Equal(0.01, stl.LinearDeflection);
-        Assert.Equal(0.1, stl.AngularDeflection);
+        Assert.Equal(0.1, stl.AngularDeflection?.Radians);
         Assert.Equal("Kerf.Modeling", stl.Producer);
         Assert.False(stl.Ascii);
 
@@ -265,12 +265,12 @@ public class TopologyDirectTests
         Assert.Equal(LengthUnit.Millimeter, gltf.Unit);
         Assert.False(gltf.Binary);
         Assert.Equal(0.01, gltf.LinearDeflection);
-        Assert.Equal(0.1, gltf.AngularDeflection);
+        Assert.Equal(0.1, gltf.AngularDeflection?.Radians);
 
         ThreeMfWriteOptions threeMf = ExportTolerances.ThreeMf;
         Assert.Equal(LengthUnit.Millimeter, threeMf.Unit);
         Assert.Equal(0.01, threeMf.LinearDeflection);
-        Assert.Equal(0.1, threeMf.AngularDeflection);
+        Assert.Equal(0.1, threeMf.AngularDeflection?.Radians);
 
         ReadLimits limits = ReadLimits.Default;
         Assert.Equal(1L << 30, limits.MaxBytes);

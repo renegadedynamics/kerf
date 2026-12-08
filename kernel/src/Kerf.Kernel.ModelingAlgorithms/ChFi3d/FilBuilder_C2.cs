@@ -125,7 +125,7 @@ internal partial class FilBuilder
             dir2 = dir2.Reversed();
         }
         double ang1 = 0.0;
-        ang1 = Math.Abs(dir1.AngleTo(dir2));
+        ang1 = Math.Abs(dir1.AngleRadiansTo(dir2));
         if (ang1 < M_PI / 180.0)
         {
             PerformMoreThreeCorner(index, 2);

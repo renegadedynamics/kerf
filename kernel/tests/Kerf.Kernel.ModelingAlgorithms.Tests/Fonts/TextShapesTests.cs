@@ -38,7 +38,7 @@ public class TextShapesTests
         Assert.All(hello.AllFaces(), f =>
         {
             Assert.Equal(Orientation.Forward, f.Orientation);
-            Assert.True(f.TryGetSurface(out Surface? surface) && surface is PlaneSurface plane && plane.Axis.Direction.IsEqual(Direction3D.UnitZ, 1e-12));
+            Assert.True(f.TryGetSurface(out Surface? surface) && surface is PlaneSurface plane && plane.Axis.Direction.IsEqual(Direction3D.UnitZ, Angle.FromRadians(1e-12)));
         });
     }
 
@@ -104,7 +104,7 @@ public class TextShapesTests
     public void A_slant_leans_the_glyphs_right()
     {
         Shape upright = TextShapes.Make(Regular, "l", 10).Value;
-        Shape slanted = TextShapes.Make(Regular, "l", 10, new TextOptions { Slant = 10 }).Value;
+        Shape slanted = TextShapes.Make(Regular, "l", 10, new TextOptions { Slant = Angle.FromDegrees(10) }).Value;
         BoundingBox a = upright.Bounds(optimal: true).Value, b = slanted.Bounds(optimal: true).Value;
         Assert.Equal(a.Maximum.Y, b.Maximum.Y, 1e-12);                     // a shear: heights unchanged, as OCCT's isn't
         Assert.Equal(a.Maximum.X + a.Maximum.Y * Math.Tan(Math.PI / 18), b.Maximum.X, 1e-9);
@@ -183,7 +183,7 @@ public class TextShapesTests
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => TextShapes.Make(Regular, "x", 1, new TextOptions { HorizontalAlignment = TextAlign.Top }));
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => TextShapes.Make(Regular, "x", 1, new TextOptions { VerticalAlignment = TextAlign.Left }));
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => TextShapes.Make(Regular, "x", 1, new TextOptions { TabSize = 0 }));
-        Assert.Equal(DiagnosticCode.InvalidInput, TextShapes.Make(Regular, "x", 1, new TextOptions { Slant = 90 }).Error!.Code);
+        Assert.Equal(DiagnosticCode.InvalidInput, TextShapes.Make(Regular, "x", 1, new TextOptions { Slant = Angle.FromDegrees(90) }).Error!.Code);
         using var source = new CancellationTokenSource();
         source.Cancel();
         Assert.Throws<OperationCanceledException>(() => TextShapes.Make(Regular, "x", 1, cancellationToken: source.Token));
@@ -194,7 +194,7 @@ public class TextShapesTests
     {
         TextOptions options = TextOptions.Default;
         Assert.Equal((TextAlign.Left, TextAlign.Bottom, 8, true, 0.0, false),
-                     (options.HorizontalAlignment, options.VerticalAlignment, options.TabSize, options.Kerning, options.Slant, options.SingleStroke));
+                     (options.HorizontalAlignment, options.VerticalAlignment, options.TabSize, options.Kerning, options.Slant.Degrees, options.SingleStroke));
     }
 
     [Fact]

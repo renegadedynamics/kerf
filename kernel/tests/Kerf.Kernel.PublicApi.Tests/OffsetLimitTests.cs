@@ -184,7 +184,7 @@ public class OffsetLimitTests
         // Made from the surface over u0 to u0 + 2π: whole, OCCT's thickening isn't valid ("Unorientable"), and is built in halves
         double s = Math.Sin(Math.Atan(0.5)), c = Math.Cos(Math.Atan(0.5));
         double sharp = Turned((0, 20), (10, 0), (10 + 2 * c, 2 * s), (0, 20 + 2 / s));
-        var surface = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), -Math.Atan(0.5), 10);
+        var surface = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(-Math.Atan(0.5)), 10);
         foreach (double u0 in new[] { Math.PI / 2, 1 })
         {
             Face face = Face.FromSurface(surface, (new Interval(u0, u0 + 2 * Math.PI), new Interval(0, Math.Sqrt(500)))).Value;
@@ -199,11 +199,11 @@ public class OffsetLimitTests
     {
         double s = Math.Sin(Math.Atan(0.5)), c = Math.Cos(Math.Atan(0.5));
         double sharp = Turned((0, 20), (10, 0), (10 + 2 * c, 2 * s), (0, 20 + 2 / s)) / 2;
-        Face half = ConeSide(Solid.Cone(10, 0, 20, Math.PI).Value.Shape);
+        Face half = ConeSide(Solid.Cone(10, 0, 20, Angle.FromRadians(Math.PI)).Value.Shape);
         Assert.Equal(sharp, half.Thicken(2, Mitred).Value.Shape.IntegrateVolume().Value, 1e-6 * sharp);
         // A needle's: its tip 1 / sin(α) = 2000 above the apex, past a fixed allowance of a thousand times the thickness
         double needle = 1 / Math.Sin(Math.Atan(0.005 / 10));
-        var thin = ConeSide(Solid.Cone(0.005, 0, 10, Math.PI).Value.Shape).Thicken(1, Mitred);
+        var thin = ConeSide(Solid.Cone(0.005, 0, 10, Angle.FromRadians(Math.PI)).Value.Shape).Thicken(1, Mitred);
         Assert.True(thin.IsSuccess, thin.Error?.Message);
         Assert.Equal(10 + needle, thin.Value.Shape.Bounds(optimal: true).Value.Maximum.Z, 1e-4);
     }

@@ -78,11 +78,11 @@ public class ProjectionTests
         Assert.True(sketch.Entities.All(e => e.IsReference));
 
         // An arc from a face whose normal is opposite the sketch's still runs counter-clockwise, seen from the sketch
-        var quarter = Edge.MakeCircle(5, Plane.XY.WithOrigin(new Point3D(1, 2, -3)), 0, 90);
+        var quarter = Edge.MakeCircle(5, Plane.XY.WithOrigin(new Point3D(1, 2, -3)), Angle.FromDegrees(0), Angle.FromDegrees(90));
         var arc = (SketchArc)new ConstrainedSketch(Plane.XY).Project("a", quarter).Entity("a");
-        Assert.Equal(90, arc.SweepAngle, 12);
+        Assert.Equal(90, arc.SweepAngle.Degrees, 12);
         var flipped = (SketchArc)new ConstrainedSketch(Plane.Bottom).Project("a", quarter).Entity("a");
-        Assert.Equal(90, flipped.SweepAngle, 12);
+        Assert.Equal(90, flipped.SweepAngle.Degrees, 12);
         Assert.Equal(new Point2D(1, -2), flipped.Center);
     }
 
@@ -175,10 +175,10 @@ public class ProjectionTests
         Assert.Contains("'rim', a circle seen edge-on, is the line it covers", warning.Message);
 
         // A half circle on the far side covers the whole width; a quarter from its start only half
-        var half = Edge.MakeCircle(4, Plane.XY.WithOrigin(new Point3D(20, 15, 0)), 0, 180);
+        var half = Edge.MakeCircle(4, Plane.XY.WithOrigin(new Point3D(20, 15, 0)), Angle.FromDegrees(0), Angle.FromDegrees(180));
         var cover = (SketchLine)new ConstrainedSketch(Plane.XZ).Project("h", half).Entity("h");
         Assert.Equal((16.0, 24.0), (Math.Min(cover.Start.X, cover.End.X), Math.Max(cover.Start.X, cover.End.X)), new Tolerance());
-        var quarter = Edge.MakeCircle(4, Plane.XY.WithOrigin(new Point3D(20, 15, 0)), 0, 90);
+        var quarter = Edge.MakeCircle(4, Plane.XY.WithOrigin(new Point3D(20, 15, 0)), Angle.FromDegrees(0), Angle.FromDegrees(90));
         var part = (SketchLine)new ConstrainedSketch(Plane.XZ).Project("q", quarter).Entity("q");
         Assert.Equal((20.0, 24.0), (Math.Min(part.Start.X, part.End.X), Math.Max(part.Start.X, part.End.X)), new Tolerance());
     }
@@ -266,7 +266,7 @@ public class ProjectionTests
     {
         // A quarter of the tilted circle, from its x axis (1 + 5, 2, 3) to its y axis, (0, cos 60°, sin 60°)·5 from the
         // centre: seen from above, (6, 2) to (1, 4.5), a quarter of the ellipse counter-clockwise
-        var quarter = Edge.MakeCircle(5, Tilted(60), 0, 90);
+        var quarter = Edge.MakeCircle(5, Tilted(60), Angle.FromDegrees(0), Angle.FromDegrees(90));
         var sketch = new ConstrainedSketch(Plane.XY).Project("q", quarter);
         var arc = Assert.IsType<SketchEllipseArc>(sketch.Entity("q"));
         Near(6, arc.Start.X, 1e-12);
@@ -277,7 +277,7 @@ public class ProjectionTests
         OnProjection(sketch, "q", quarter, 1e-12);
 
         // Its normal turned away from the sketch's, the same quarter runs the other way round: from (1, −0.5) to (6, 2)
-        var turned = (SketchEllipseArc)new ConstrainedSketch(Plane.XY).Project("r", Edge.MakeCircle(5, Tilted(60, flip: -1), 0, 90)).Entity("r");
+        var turned = (SketchEllipseArc)new ConstrainedSketch(Plane.XY).Project("r", Edge.MakeCircle(5, Tilted(60, flip: -1), Angle.FromDegrees(0), Angle.FromDegrees(90))).Entity("r");
         Near(1, turned.Start.X, 1e-12);
         Near(-0.5, turned.Start.Y, 1e-12);
         Near(6, turned.End.X, 1e-12);
@@ -323,7 +323,7 @@ public class ProjectionTests
         Assert.True(o.MinorRadius <= o.MajorRadius);
 
         // An arc of it, counter-clockwise seen from above as its normal is upward
-        var arc = Edge.MakeEllipse(6, 3, new Plane(new Point3D(1, 2, 3), new Vector3D(4, 0, -1), normal), 30, 160);
+        var arc = Edge.MakeEllipse(6, 3, new Plane(new Point3D(1, 2, 3), new Vector3D(4, 0, -1), normal), Angle.FromDegrees(30), Angle.FromDegrees(160));
         sketch = new ConstrainedSketch(Plane.XY).Project("oa", arc);
         var oa = Assert.IsType<SketchEllipseArc>(sketch.Entity("oa"));
         OnProjection(sketch, "oa", arc, 1e-12);
@@ -354,7 +354,7 @@ public class ProjectionTests
         Assert.Equal((-3.0, 3.0), (Math.Min(across.Start.X, across.End.X), Math.Max(across.Start.X, across.End.X)), new Tolerance());
 
         // A quarter of the first, from its major axis's end (6, 0, 0) to its minor's (0, 0, 3): x from 0 to 6
-        var quarter = Edge.MakeEllipse(6, 3, Plane.XZ, 0, 90);
+        var quarter = Edge.MakeEllipse(6, 3, Plane.XZ, Angle.FromDegrees(0), Angle.FromDegrees(90));
         var part = (SketchLine)new ConstrainedSketch(Plane.XY).Project("q", quarter).Entity("q");
         Assert.Equal((0.0, 6.0), (Math.Min(part.Start.X, part.End.X), Math.Max(part.Start.X, part.End.X)), new Tolerance());
         Assert.Contains("an elliptical arc seen edge-on", Assert.Single(Solved(new ConstrainedSketch(Plane.XY).Project("q", quarter)).Diagnostics).Message);

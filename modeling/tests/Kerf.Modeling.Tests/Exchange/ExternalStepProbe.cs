@@ -203,7 +203,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
         double deflection = MeshOptions.For(drawn).LinearDeflection!.Value;
         Stage("mesh", stageSeconds, d =>
         {
-            Result<KernelMesh> made = drawn.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = 0.2 });
+            Result<KernelMesh> made = drawn.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(0.2) });
             d["deflection"] = deflection;
             d["ok"] = made.IsSuccess;
             d["diagnostics"] = Diagnostics(made.Diagnostics);

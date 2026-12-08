@@ -60,7 +60,7 @@ public class gp_CircTest
         Frame3D anAxis = new(new Point3D(1.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0));
         Circle3D aCirc = new(anAxis, 2.0);
         Axis3D aRotAxis = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0));
-        Circle3D aRotated = aCirc.Rotated(aRotAxis, M_PI_2);
+        Circle3D aRotated = aCirc.Rotated(aRotAxis, Angle.FromRadians(M_PI_2));
         Assert.Equal(0.0, aRotated.Origin.X, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(1.0, aRotated.Origin.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(2.0, aRotated.Radius, global::Kerf.Engine.Foundation.Precision.Confusion());

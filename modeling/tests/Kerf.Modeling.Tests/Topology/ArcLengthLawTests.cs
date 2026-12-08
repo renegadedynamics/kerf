@@ -12,14 +12,14 @@ public class ArcLengthLawTests
     {
         "ellipse 10:1" => Edge.MakeEllipse(10, 1),
         "ellipse 3:1" => Edge.MakeEllipse(3, 1),
-        "ellipse arc" => Edge.MakeEllipse(1, 3, startAngle: 10, endAngle: 250),
+        "ellipse arc" => Edge.MakeEllipse(1, 3, startAngle: Angle.FromDegrees(10), endAngle: Angle.FromDegrees(250)),
         "parabola bezier" => Edge.MakeBezier(new Point3D(0, 0, 0), new Point3D(1, 2, 0), new Point3D(2, 0, 0)),
         "steep bezier" => Edge.MakeBezier(new Point3D(0, 0, 0), new Point3D(1, 20, 0), new Point3D(2, 0, 0)),
         "rational bezier" => Edge.MakeBezier([new Point3D(0, 0, 0), new Point3D(20, 20, 0), new Point3D(40, 0, 0), new Point3D(0, -40, 0)], [1, 1, 2, 3]),
         "spline" => Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0), new Point3D(3, 2, 0)]),
         "helix" => Edge.MakeHelix(2, 6, 3),
-        "parabola" => Edge.MakeParabola(2, Plane.XY, 0, 60),
-        "circle" => Edge.MakeCircle(2, startAngle: 30, endAngle: 200),
+        "parabola" => Edge.MakeParabola(2, Plane.XY, Angle.FromDegrees(0), Angle.FromDegrees(60)),
+        "circle" => Edge.MakeCircle(2, startAngle: Angle.FromDegrees(30), endAngle: Angle.FromDegrees(200)),
         _ => Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(3, 4, 0)),
     };
 
@@ -76,7 +76,7 @@ public class ArcLengthLawTests
     public void An_edge_s_centre_of_mass_and_inertia_come_from_the_same_integral()
     {
         // the half of an ellipse above X: its centroid by the polygons, against the mass properties'
-        Edge half = Edge.MakeEllipse(10, 1, startAngle: 0, endAngle: 180);
+        Edge half = Edge.MakeEllipse(10, 1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180));
         EdgeCurve curve = half.AsCurve();
         const int pieces = 200_000;
         double length = 0, moment = 0;
@@ -96,7 +96,7 @@ public class ArcLengthLawTests
     [Fact]
     public void A_wire_s_length_is_its_edges_and_a_fraction_of_it_lands_on_the_right_edge()
     {
-        Edge ellipse = Edge.MakeEllipse(10, 1, startAngle: 0, endAngle: 180);
+        Edge ellipse = Edge.MakeEllipse(10, 1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180));
         Wire wire = Wire.Make([ellipse, Edge.MakeLine(new Point3D(-10, 0, 0), new Point3D(-10, 0, 20))]);
         Assert.Equal(ellipse.Length + 20, wire.Length, 7);
         // half way along the whole lies on the line or the arc, by how long each is

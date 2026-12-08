@@ -28,7 +28,7 @@ public class MakeRegionsTests
         var normal = (plane ?? Plane.XY).ZDirection;
         foreach (var face in sketch.Faces())
         {
-            Assert.True(face.NormalAt().ToDirection().IsEqual(normal, 1e-9), $"normal {face.NormalAt()}");
+            Assert.True(face.NormalAt().ToDirection().IsEqual(normal, Angle.FromRadians(1e-9)), $"normal {face.NormalAt()}");
             foreach (var edge in face.Edges())
             {
                 Assert.NotEqual(Orientation.Internal, edge.Orientation);
@@ -73,7 +73,7 @@ public class MakeRegionsTests
     [Fact]
     public void Two_crossing_circles_make_a_lens_and_two_crescents()
     {
-        var sketch = Regions([new CenterArc(P(0, 0), 10, 0, 360), new CenterArc(P(12, 0), 10, 0, 360)]);
+        var sketch = Regions([new CenterArc(P(0, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(360)), new CenterArc(P(12, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(360))]);
         double lens = 2 * 100 * Math.Acos(0.6) - 2 * 6 * 8;
         Assert.Equal(89.459, lens, 3);
         var areas = Areas(sketch);
@@ -91,7 +91,7 @@ public class MakeRegionsTests
     {
         var random = new Random(16);
         var circles = Enumerable.Range(0, 12)
-            .Select(_ => (Shape)new CenterArc(P(random.NextDouble() * 50, random.NextDouble() * 50), 8 + random.NextDouble() * 8, 0, 360))
+            .Select(_ => (Shape)new CenterArc(P(random.NextDouble() * 50, random.NextDouble() * 50), 8 + random.NextDouble() * 8, Angle.FromDegrees(0), Angle.FromDegrees(360)))
             .ToList();
         var sketch = Regions(circles);
         Assert.True(sketch.Faces().Count > 12);
@@ -166,14 +166,14 @@ public class MakeRegionsTests
     public void A_circle_touching_a_line_is_one_region_and_the_line_a_tail()
     {
         Curve line = new Line(P(-20, -10), P(20, -10));
-        var sketch = Regions([new CenterArc(P(0, 0), 10, 0, 360), line], warnings: 1);
+        var sketch = Regions([new CenterArc(P(0, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(360)), line], warnings: 1);
         Assert.Equal(Math.PI * 100, Assert.Single(Areas(sketch)), 9);
     }
 
     [Fact]
     public void A_circle_touching_both_long_sides_of_a_frame_divides_it_in_three()
     {
-        var sketch = Regions([Frame(), new CenterArc(P(20, 10), 10, 0, 360)]);
+        var sketch = Regions([Frame(), new CenterArc(P(20, 10), 10, Angle.FromDegrees(0), Angle.FromDegrees(360))]);
         var areas = Areas(sketch);
         Assert.Equal(3, areas.Length);
         Assert.Equal(Math.PI * 100, areas[0], 6);
@@ -199,14 +199,14 @@ public class MakeRegionsTests
     public void A_line_through_a_circles_seam_halves_it()
     {
         // the circle's one vertex is at (10, 0), where the line crosses it
-        var sketch = Regions([new CenterArc(P(0, 0), 10, 0, 360), new Line(P(-10, 0), P(10, 0))]);
+        var sketch = Regions([new CenterArc(P(0, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(360)), new Line(P(-10, 0), P(10, 0))]);
         var areas = Areas(sketch);
         Assert.Equal(2, areas.Length);
         Assert.All(areas, a => Assert.Equal(Math.PI * 50, a, 9));
         Assert.True(sketch.Faces()[0].Center().Y < 0, "equal areas, then by x, then y: the lower half first");
 
         // and one through the seam and on past it
-        sketch = Regions([new CenterArc(P(0, 0), 10, 0, 360), new Line(P(-20, 0), P(20, 0))]);
+        sketch = Regions([new CenterArc(P(0, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(360)), new Line(P(-20, 0), P(20, 0))]);
         Assert.All(Areas(sketch), a => Assert.Equal(Math.PI * 50, a, 9));
     }
 
@@ -214,7 +214,7 @@ public class MakeRegionsTests
     public void Arcs_and_splines_bound_regions()
     {
         // a half-disc of an arc and its chord
-        var half = Regions([new CenterArc(P(0, 0), 10, 0, 180), new Line(P(-10, 0), P(10, 0))]);
+        var half = Regions([new CenterArc(P(0, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(180)), new Line(P(-10, 0), P(10, 0))]);
         Assert.Equal(Math.PI * 50, Assert.Single(Areas(half)), 9);
 
         // a spline over a line, divided by a line across it
@@ -231,7 +231,7 @@ public class MakeRegionsTests
     [Fact]
     public void Groups_of_curves_far_apart_each_make_their_regions()
     {
-        var sketch = Regions([Square(10), Square(10, 1000, 1000), new CenterArc(P(-500, 300), 5, 0, 360)]);
+        var sketch = Regions([Square(10), Square(10, 1000, 1000), new CenterArc(P(-500, 300), 5, Angle.FromDegrees(0), Angle.FromDegrees(360))]);
         Assert.Equal([100, 100, Math.Round(Math.PI * 25, 9)], Areas(sketch).Select(a => Math.Round(a, 9)));
         Assert.True(sketch.Faces()[0].Center().X < sketch.Faces()[1].Center().X);
     }
@@ -302,11 +302,11 @@ public class MakeRegionsTests
 
         // found from the curves: XZ's normal is -y, and the found plane faces +y, as it has no z to face up with
         var found = MakeRegions(curves).Value!;
-        Assert.All(found.Faces(), f => Assert.True(f.NormalAt().ToDirection().IsEqual(Direction3D.UnitY, 1e-9)));
+        Assert.All(found.Faces(), f => Assert.True(f.NormalAt().ToDirection().IsEqual(Direction3D.UnitY, Angle.FromRadians(1e-9))));
 
         // a tilted plane
         var tilted = new Plane(P(1, 2, 3), new Vector3D(1, 0, 0), new Vector3D(0, -1, 1));
-        Regions([tilted * Frame(), tilted * new CenterArc(P(40, 20), 5, 0, 360)], tilted);
+        Regions([tilted * Frame(), tilted * new CenterArc(P(40, 20), 5, Angle.FromDegrees(0), Angle.FromDegrees(360))], tilted);
     }
 
     [Fact]
@@ -354,7 +354,7 @@ public class MakeRegionsTests
     [Fact]
     public void The_order_is_the_same_whatever_order_the_curves_come_in()
     {
-        Shape[] curves = [Frame(), new Line(P(25, 0), P(25, 20)), new Line(P(10, 0), P(10, 20)), new CenterArc(P(32, 10), 3, 0, 360)];
+        Shape[] curves = [Frame(), new Line(P(25, 0), P(25, 20)), new Line(P(10, 0), P(10, 20)), new CenterArc(P(32, 10), 3, Angle.FromDegrees(0), Angle.FromDegrees(360))];
         var first = Regions(curves).Faces().Select(f => (Math.Round(f.Area, 6), Math.Round(f.Center().X, 6), Math.Round(f.Center().Y, 6))).ToList();
         var reversed = Regions(curves.Reverse()).Faces().Select(f => (Math.Round(f.Area, 6), Math.Round(f.Center().X, 6), Math.Round(f.Center().Y, 6))).ToList();
         Assert.Equal(first, reversed);
@@ -375,7 +375,7 @@ public class MakeRegionsTests
     public void The_overloads_take_one_shape_or_curves_of_a_type()
     {
         Assert.Single(MakeRegions(Frame().Shape).Value!.Faces());
-        Assert.Equal(3, MakeRegions(new List<Curve> { new CenterArc(P(0, 0), 10, 0, 360), new CenterArc(P(12, 0), 10, 0, 360) }).Value!.Faces().Count);
+        Assert.Equal(3, MakeRegions(new List<Curve> { new CenterArc(P(0, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(360)), new CenterArc(P(12, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(360)) }).Value!.Faces().Count);
         Assert.Equal(2, MakeRegions([Frame().Wires()[0], Edge.MakeLine(P(25, 0), P(25, 20))]).Value!.Faces().Count);
     }
 }

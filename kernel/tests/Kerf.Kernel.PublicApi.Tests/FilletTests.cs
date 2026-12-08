@@ -87,8 +87,8 @@ public class FilletTests
         Edge edge = box.AllEdges()[0];
         Assert.Equal(7, box.Chamfer([edge], 1).Value.Shape.AllFaces().Length);
         Assert.Equal(7, box.Chamfer([new EdgeChamfer(edge, 1, SecondDistance: 2)]).Value.Shape.AllFaces().Length);
-        Assert.Equal(7, box.Chamfer([new EdgeChamfer(edge, 1, Angle: Math.PI / 6)]).Value.Shape.AllFaces().Length);
-        KernelAssert.Throws<ArgumentException>(() => box.Chamfer([new EdgeChamfer(edge, 1, 2, Math.PI / 6)]));
+        Assert.Equal(7, box.Chamfer([new EdgeChamfer(edge, 1, Angle: Angle.FromRadians(Math.PI / 6))]).Value.Shape.AllFaces().Length);
+        KernelAssert.Throws<ArgumentException>(() => box.Chamfer([new EdgeChamfer(edge, 1, 2, Angle.FromRadians(Math.PI / 6))]));
     }
 
     [Fact]
@@ -188,7 +188,7 @@ public class FilletTests
         // A slot's end: the line along y = 0 runs on into the half circle about (10, 5) with the same tangent
         Wire slot = Wire.FromEdges([
             Edge.Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)).Value,
-            Edge.Arc(new Circle3D(new Frame3D(new Point3D(10, 5, 0), Direction3D.UnitZ), 5), -Math.PI / 2, Math.PI / 2).Value,
+            Edge.Arc(new Circle3D(new Frame3D(new Point3D(10, 5, 0), Direction3D.UnitZ), 5), Angle.FromRadians(-Math.PI / 2), Angle.FromRadians(Math.PI / 2)).Value,
             Edge.Line(new Point3D(10, 10, 0), new Point3D(0, 10, 0)).Value,
             Edge.Line(new Point3D(0, 10, 0), new Point3D(0, 0, 0)).Value]).Value;
         Face face = Face.FromWire(slot).Value;

@@ -184,8 +184,12 @@ public readonly partial struct Circle2D : IEquatable<Circle2D>
         return new Circle2D(pos, _radius);
     }
 
+    /// <summary>Rotated about <paramref name="point"/> by <paramref name="angle"/>, anticlockwise.</summary>
+    public readonly Circle2D Rotated(in Point2D point, Angle angle)
+        => Rotated(point, angle.Radians);
+
     /// <summary>Rotated about <paramref name="point"/> by <paramref name="angle"/> radians, anticlockwise.</summary>
-    public readonly Circle2D Rotated(in Point2D point, double angle)
+    internal readonly Circle2D Rotated(in Point2D point, double angle)
     {
         Frame2D pos = _pos;
         pos = pos.Rotated(point, angle);

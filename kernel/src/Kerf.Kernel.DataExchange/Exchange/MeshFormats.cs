@@ -239,7 +239,7 @@ public static class Stl
         cancellationToken.ThrowIfCancellationRequested();
         var bodies = new List<TriangleMesh>();
         var warnings = new List<Diagnostic>();
-        Diagnostic? failure = Collect(model, new Placement(), WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection), bodies, warnings, cancellationToken);
+        Diagnostic? failure = Collect(model, new Placement(), WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection?.Radians), bodies, warnings, cancellationToken);
         return failure is not null ? Result.Failure(failure, [.. warnings]) : WriteBodies(bodies, stream, options, warnings, cancellationToken);
     }
 
@@ -625,7 +625,7 @@ public static class Gltf
         cancellationToken.ThrowIfCancellationRequested();
         var writer = new GltfTreeWriter(new GltfWriterOptions { InputLengthUnit = options.Unit.MillimetersPerUnit() / 1000.0, Generator = WriteTolerances.Mark(options.Producer) });
         var warnings = new List<Diagnostic>();
-        if (ExchangeTree.OutOfRange([model], options.Unit.MillimetersPerUnit() / 1000.0, "glTF", WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection), warnings) is { } outOfRange)
+        if (ExchangeTree.OutOfRange([model], options.Unit.MillimetersPerUnit() / 1000.0, "glTF", WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection?.Radians), warnings) is { } outOfRange)
         {
             return Result.Failure(outOfRange, [.. warnings]);
         }
@@ -633,7 +633,7 @@ public static class Gltf
         Engine.Exchange.Documents.Tree tree;
         try
         {
-            tree = ExchangeTree.ToTree(model, WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection), warnings);
+            tree = ExchangeTree.ToTree(model, WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection?.Radians), warnings);
         }
         catch (Exception e) when (ExchangeTree.IsMeshRefused(e))
         {
@@ -731,7 +731,7 @@ public static class ThreeMf
             Producer = WriteTolerances.Mark(options.Producer),
         });
         var warnings = new List<Diagnostic>();
-        if (ExchangeTree.OutOfRange(items, options.Unit.MillimetersPerUnit() / (options.FileUnit ?? options.Unit).MillimetersPerUnit(), "3MF", WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection), warnings) is { } outOfRange)
+        if (ExchangeTree.OutOfRange(items, options.Unit.MillimetersPerUnit() / (options.FileUnit ?? options.Unit).MillimetersPerUnit(), "3MF", WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection?.Radians), warnings) is { } outOfRange)
         {
             return Result.Failure(outOfRange, [.. warnings]);
         }
@@ -739,7 +739,7 @@ public static class ThreeMf
         Engine.Exchange.Documents.Tree tree;
         try
         {
-            tree = ExchangeTree.ToTree(items, WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection), warnings);
+            tree = ExchangeTree.ToTree(items, WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection?.Radians), warnings);
         }
         catch (Exception e) when (ExchangeTree.IsMeshRefused(e))
         {
@@ -813,7 +813,7 @@ public static class Obj
         cancellationToken.ThrowIfCancellationRequested();
         var writer = new ObjTreeWriter(new ObjWriterOptions { Scale = options.Scale, ZUpToYUp = options.YUp, WriteNormals = options.Normals, Producer = WriteTolerances.Mark(options.Producer) });
         var warnings = new List<Diagnostic>();
-        if (ExchangeTree.OutOfRange([model], options.Scale, "OBJ", WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection), warnings) is { } outOfRange)
+        if (ExchangeTree.OutOfRange([model], options.Scale, "OBJ", WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection.Radians), warnings) is { } outOfRange)
         {
             return Result.Failure(outOfRange, [.. warnings]);
         }
@@ -821,7 +821,7 @@ public static class Obj
         Engine.Exchange.Documents.Tree tree;
         try
         {
-            tree = ExchangeTree.ToTree(model, WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection), warnings);
+            tree = ExchangeTree.ToTree(model, WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection.Radians), warnings);
         }
         catch (Exception e) when (ExchangeTree.IsMeshRefused(e))
         {

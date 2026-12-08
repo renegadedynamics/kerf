@@ -210,14 +210,14 @@ public class OperationsDirectTests
     public void A_full_revolution_of_a_rectangle_is_a_ring_by_Pappus()
     {
         Face square = Face.MakeRect(1, 1, new Plane(new Point3D(3, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, -1, 0)));
-        Result<Part> ring = Revolve(new List<Face> { square }, Axis.Z, 360.0, true);
+        Result<Part> ring = Revolve(new List<Face> { square }, Axis.Z, Angle.FromDegrees(360.0), true);
         // Pappus: area times the path of its centroid
         Assert.Equal(1 * 2 * Math.PI * 3, ring.Value.Volume, 5);
 
-        Result<Part> quarter = Revolve(new List<Face> { square }, Axis.Z, 90.0, true);
+        Result<Part> quarter = Revolve(new List<Face> { square }, Axis.Z, Angle.FromDegrees(90.0), true);
         Assert.Equal(1 * 2 * Math.PI * 3 / 4, quarter.Value.Volume, 5);
         // against the other way, the same amount of material
-        Result<Part> back = Revolve(new List<Face> { square }, Axis.Z, -90.0, true);
+        Result<Part> back = Revolve(new List<Face> { square }, Axis.Z, Angle.FromDegrees(-90.0), true);
         Assert.Equal(quarter.Value.Volume, back.Value.Volume, 5);
     }
 
@@ -225,10 +225,10 @@ public class OperationsDirectTests
     public void Revolving_a_whole_number_of_turns_is_one_and_no_arc_is_refused()
     {
         Face square = Face.MakeRect(1, 1, new Plane(new Point3D(3, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, -1, 0)));
-        Result<Part> over = Revolve(new List<Face> { square }, Axis.Z, 720.0, true);
+        Result<Part> over = Revolve(new List<Face> { square }, Axis.Z, Angle.FromDegrees(720.0), true);
         Assert.Equal(2 * Math.PI * 3, over.Value.Volume, 5);
-        Assert.Equal(2 * Math.PI * 3, Revolve(new List<Face> { square }, Axis.Z, -360.0, true).Value.Volume, 5);
-        Assert.Throws<ArgumentException>(() => Revolve(new List<Face> { square }, Axis.Z, 0.0, true));
+        Assert.Equal(2 * Math.PI * 3, Revolve(new List<Face> { square }, Axis.Z, Angle.FromDegrees(-360.0), true).Value.Volume, 5);
+        Assert.Throws<ArgumentException>(() => Revolve(new List<Face> { square }, Axis.Z, Angle.FromDegrees(0.0), true));
     }
 
     // ---- Fillet and chamfer at vertices ----
@@ -275,7 +275,7 @@ public class OperationsDirectTests
         ModelExtrudeOptions d = ModelExtrudeOptions.Default;
         Assert.Null(d.Direction);
         Assert.False(d.BothDirections);
-        Assert.Equal(0, d.Taper);
+        Assert.Equal(0, d.Taper.Degrees);
         Assert.True(d.Clean);
 
         var square = new Rectangle(2, 2);
@@ -283,7 +283,7 @@ public class OperationsDirectTests
         Assert.Equal(16, Extrude(square, 2, d with { BothDirections = true }).Value.Volume, 7);
         // a frustum, narrowing by tan(10 degrees) each side: V = h/3 (A + sqrt(A a) + a)
         double top = 2 - 2 * 2 * Math.Tan(10 * Math.PI / 180);
-        Assert.Equal(2.0 / 3 * (4 + 2 * top + top * top), Extrude(square, 2, d with { Taper = 10 }).Value.Volume, 6);
+        Assert.Equal(2.0 / 3 * (4 + 2 * top + top * top), Extrude(square, 2, d with { Taper = Angle.FromDegrees(10) }).Value.Volume, 6);
         Part sheared = (Part)Extrude(square, 2, d with { Direction = new Vector3D(1, 0, 1) }).Value;
         // two along the slant is sqrt(2) up
         Assert.Equal(4 * Math.Sqrt(2), sheared.Volume, 6);
@@ -443,7 +443,7 @@ public class OperationsDirectTests
         Assert.Equal(3, t.EdgeA.Length, 7);
         Assert.Equal(4, t.EdgeB.Length, 7);
         Assert.Equal(5, t.EdgeC.Length, 7);
-        Assert.Equal(90, t.AngleC, 7);
+        Assert.Equal(90, t.AngleC.Degrees, 7);
         // each edge lies opposite the vertex of its letter
         Assert.True(t.EdgeA.DistanceTo(t.VertexA.Point) > 1);
         Assert.True(t.EdgeB.DistanceTo(t.VertexB.Point) > 1);
@@ -553,16 +553,17 @@ public class OperationsDirectTests
     {
         var x = new Vector3D(1, 0, 0);
         var y = new Vector3D(0, 1, 0);
-        // the default normal is -Z, so a turn anticlockwise from above is negative
-        Assert.Equal(-90, x.SignedAngleInDegreesTo(y), 9);
-        Assert.Equal(90, y.SignedAngleInDegreesTo(x), 9);
-        Assert.Equal(90, x.SignedAngleInDegreesTo(y, new Vector3D(0, 0, 1)), 9);
-        Assert.Equal(0, x.SignedAngleInDegreesTo(x), 9);
-        Assert.Equal(180, Math.Abs(x.SignedAngleInDegreesTo(-x)), 9);
+        // build123d's default normal is -Z, so a turn anticlockwise from above is negative; Kerf takes the normal explicitly
+        var down = new Vector3D(0, 0, -1);
+        Assert.Equal(-90, x.SignedAngleTo(y, down).Degrees, 9);
+        Assert.Equal(90, y.SignedAngleTo(x, down).Degrees, 9);
+        Assert.Equal(90, x.SignedAngleTo(y, new Vector3D(0, 0, 1)).Degrees, 9);
+        Assert.Equal(0, x.SignedAngleTo(x, down).Degrees, 9);
+        Assert.Equal(180, Math.Abs(x.SignedAngleTo(-x, down).Degrees), 9);
 
         Direction3D d = new(1, 0, 0);
-        Assert.Equal(-90, d.SignedAngleInDegreesTo(y), 9);
-        Assert.Equal(90, d.SignedAngleInDegreesTo(y, new Vector3D(0, 0, 1)), 9);
+        Assert.Equal(-90, d.ToVector().SignedAngleTo(y, down).Degrees, 9);
+        Assert.Equal(90, d.ToVector().SignedAngleTo(y, new Vector3D(0, 0, 1)).Degrees, 9);
     }
 
     [Fact]

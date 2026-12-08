@@ -63,7 +63,7 @@ internal sealed class IsPlanarSurface
                 dn = DU ^ DV;
                 if (dn.Magnitude > 1.0e-7)
                 {
-                    double angle = dir.AngleTo(new Direction3D(dn));
+                    double angle = dir.AngleRadiansTo(new Direction3D(dn));
                     if (angle > M_PI / 2)
                     {
                         angle = M_PI - angle;
@@ -190,8 +190,8 @@ internal sealed class IsPlanarSurface
             {
                 // Choose DX as close as possible to DU
                 Direction3D du = new(DU);
-                double angle1 = du.AngleTo(dx);
-                double angle2 = du.AngleTo(dy);
+                double angle1 = du.AngleRadiansTo(dx);
+                double angle2 = du.AngleRadiansTo(dy);
                 if (angle1 > M_PI / 2)
                 {
                     angle1 = M_PI - angle1;
@@ -206,11 +206,11 @@ internal sealed class IsPlanarSurface
                     dy = dx;
                     dx = du;
                 }
-                if (dx.AngleTo(new Direction3D(DU)) > M_PI / 2)
+                if (dx.AngleRadiansTo(new Direction3D(DU)) > M_PI / 2)
                 {
                     dx = dx.Reversed();
                 }
-                if (dy.AngleTo(new Direction3D(dv)) > M_PI / 2)
+                if (dy.AngleRadiansTo(new Direction3D(dv)) > M_PI / 2)
                 {
                     dy = dy.Reversed();
                 }

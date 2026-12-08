@@ -243,7 +243,7 @@ internal class SurfaceAnalysis : Transient
 
         if (_surf is ConicalSurface conicS)
         {
-            double vApex = -conicS.ReferenceRadius / Math.Sin(conicS.SemiAngle);
+            double vApex = -conicS.ReferenceRadius / Math.Sin(conicS.SemiAngle.Radians);
             _preci[0] = 0;
             _p3d[0]   = conicS.Apex;
             _firstP2d[0] = _firstP2d[0].WithCoord(su1, vApex);

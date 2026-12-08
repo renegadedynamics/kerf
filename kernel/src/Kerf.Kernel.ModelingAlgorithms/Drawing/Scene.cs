@@ -146,12 +146,12 @@ public sealed record RenderOptions
         init => field = value > 0 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The width must be more than zero.");
     } = 1.0;
 
-    /// <summary>The angle in degrees between faces above which their edge is a feature edge.</summary>
-    public double FeatureAngle
+    /// <summary>The angle between faces above which their edge is a feature edge, from 0° to less than 180°; 20° by default.</summary>
+    public Angle FeatureAngle
     {
         get;
-        init => field = value is >= 0 and < 180 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The angle must be from 0 to 180 degrees.");
-    } = 20;
+        init => field = value.Degrees is >= 0 and < 180 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The angle must be from 0 to 180 degrees.");
+    } = Angle.FromDegrees(20);
 
     /// <summary>Anti-aliasing: each pixel is the mean of this many samples squared (1, none, to 4).</summary>
     public int Supersampling

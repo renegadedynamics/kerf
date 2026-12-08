@@ -294,8 +294,12 @@ public readonly partial struct Torus3D : IEquatable<Torus3D>
         return new Torus3D(pos, _majorRadius, _minorRadius);
     }
 
+    /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/>, anticlockwise looking against the axis's direction.</summary>
+    public readonly Torus3D Rotated(in Axis3D axis, Angle angle)
+        => Rotated(axis, angle.Radians);
+
     /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/> radians, anticlockwise looking against the axis's direction.</summary>
-    public readonly Torus3D Rotated(in Axis3D axis, double angle)
+    internal readonly Torus3D Rotated(in Axis3D axis, double angle)
     {
         CoordinateSystem pos = _pos;
         pos = pos.Rotated(axis, angle);

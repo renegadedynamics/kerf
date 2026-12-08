@@ -25,8 +25,8 @@ public class DrawingDirectTests
         Assert.Equal(Projection.Orthographic, aCamera.Projection);
         // the view frame: X right, Y up, Z towards the eye
         Frame3D aFrame = aCamera.ViewFrame;
-        Assert.True(aFrame.ZDirection.IsEqual(Direction3D.UnitX, 1e-12));
-        Assert.True(aFrame.YDirection.IsEqual(Direction3D.UnitZ, 1e-12));
+        Assert.True(aFrame.ZDirection.IsEqual(Direction3D.UnitX, Angle.FromRadians(1e-12)));
+        Assert.True(aFrame.YDirection.IsEqual(Direction3D.UnitZ, Angle.FromRadians(1e-12)));
         Assert.Equal(new Point2D(0, 5), aCamera.Project(new Point3D(3, 0, 5)));
         // a camera moved to another target looks from the same eye
         Camera aMoved = aCamera with { Target = new Point3D(0, 0, 0.5) };

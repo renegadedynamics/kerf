@@ -37,7 +37,7 @@ public static partial class Shape3DExtensions
         /// <see cref="Timeout.InfiniteTimeSpan"/>) or is over 49 days.</exception>
         /// <exception cref="ModelingException">
         /// The chamfer can't be made: the shorthand's failure; <see cref="Operations.Chamfer(IShape, IEnumerable{Edge},
-        /// double, double?, double?, Face?, Kerf.Fillets.ChamferOptions?)"/> returns it as a result, with the code <see cref="ModelingDiagnostics.ChamferFailed"/>,
+        /// double, double?, Angle?, Face?, Kerf.Fillets.ChamferOptions?)"/> returns it as a result, with the code <see cref="ModelingDiagnostics.ChamferFailed"/>,
         /// or <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge or the face isn't this shape's own.
         /// </exception>
         public Shape Chamfer(double length, double? secondLength, IEnumerable<Edge> edges, Face? face = null, Kerf.Fillets.ChamferOptions? options = null)
@@ -90,16 +90,16 @@ public static partial class Shape3DExtensions
 
         /// <summary>
         /// A prismatic feature, added or subtracted, from profiles (faces, or wires grouped into faces) on an optional basis
-        /// face: through all, to a <paramref name="depth"/>, or up to a face, with an optional taper in degrees.
+        /// face: through all, to a <paramref name="depth"/>, or up to a face, with an optional taper.
         /// </summary>
-        public Shape DraftPrism(Face? basis, IReadOnlyList<IShape2D> bounds, double? depth = null, double taper = 0, Face? upToFace = null,
+        public Shape DraftPrism(Face? basis, IReadOnlyList<IShape2D> bounds, double? depth = null, Angle taper = default, Face? upToFace = null,
                             bool throughAll = true, bool additive = true) =>
-            self.DPrismCore(basis, bounds.SelectMany(b => b.Faces()), depth, taper, upToFace, throughAll, additive);
+            self.DPrismCore(basis, bounds.SelectMany(b => b.Faces()), depth, taper.Degrees, upToFace, throughAll, additive);
 
         /// <summary>As the other forms of <c>DraftPrism</c>.</summary>
-        public Shape DraftPrism(Face? basis, IReadOnlyList<Wire> bounds, double? depth = null, double taper = 0, Face? upToFace = null,
+        public Shape DraftPrism(Face? basis, IReadOnlyList<Wire> bounds, double? depth = null, Angle taper = default, Face? upToFace = null,
                             bool throughAll = true, bool additive = true) =>
-            self.DPrismCore(basis, TwoD.SortWiresByBuildOrder(bounds).Select(p => Face.Make(p[0], p.Skip(1))), depth, taper, upToFace, throughAll, additive);
+            self.DPrismCore(basis, TwoD.SortWiresByBuildOrder(bounds).Select(p => Face.Make(p[0], p.Skip(1))), depth, taper.Degrees, upToFace, throughAll, additive);
 
         private Shape DPrismCore(Face? basis, IEnumerable<Face> faces, double? depth, double taper, Face? upToFace, bool thruAll, bool additive)
         {
@@ -115,7 +115,7 @@ public static partial class Shape3DExtensions
                 ModifySketchFace = false,
             };
             foreach (var face in faces)
-                shape = Failures.Get(shape.ExtrudeUntil(face, basis?.TopoFace ?? noBasis, taper * Constants.DegToRad, options),
+                shape = Failures.Get(shape.ExtrudeUntil(face, basis?.TopoFace ?? noBasis, Angle.FromDegrees(taper), options),
                                      () => "draft prism").Shape;
             return (shape);
         }

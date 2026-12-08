@@ -46,7 +46,7 @@ internal readonly struct CompBezierCurvesTraits3d : ICompBezierCurvesTraits<Poin
     public static double SquareMagnitude(in Vector3D v) => v.MagnitudeSquared;
 
     public static bool IsSameSense(in Vector3D v1, in Vector3D v2, double angularTolerance)
-        => v1.AngleTo(v2) <= angularTolerance;
+        => v1.AngleRadiansTo(v2) <= angularTolerance;
 
     public static void IncreaseDegree(int newDegree, NCollection_Array1<Point3D> poles,
                                       NCollection_Array1<Point3D> newPoles)
@@ -63,7 +63,7 @@ internal readonly struct CompBezierCurvesTraits2d : ICompBezierCurvesTraits<Poin
     public static double SquareMagnitude(in Vector2D v) => v.MagnitudeSquared;
 
     public static bool IsSameSense(in Vector2D v1, in Vector2D v2, double angularTolerance)
-        => Math.Abs(v1.AngleTo(v2)) <= angularTolerance;
+        => Math.Abs(v1.AngleRadiansTo(v2)) <= angularTolerance;
 
     public static void IncreaseDegree(int newDegree, NCollection_Array1<Point2D> poles,
                                       NCollection_Array1<Point2D> newPoles)

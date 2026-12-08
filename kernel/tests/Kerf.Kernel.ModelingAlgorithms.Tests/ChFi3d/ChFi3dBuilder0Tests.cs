@@ -140,7 +140,7 @@ public class ChFi3dBuilder0Tests
         Assert.True(CP.IsOnArc);
         Assert.True(CP.Arc().IsSame(E));
         Assert.Equal(2.5, CP.Parameter());
-        Assert.True(CP.Vector().IsEqual(new Vector3D(0, 0, -1), 1.0e-15, 1.0e-15));
+        Assert.True(CP.Vector().IsEqual(new Vector3D(0, 0, -1), 1.0e-15, Angle.FromRadians(1.0e-15)));
         Assert.Equal(global::Kerf.Engine.Topology.TopAbs.Reverse(global::Kerf.Engine.Topology.TopAbs.Compose(Forward, E.Orientation)), CP.TransitionOnArc());
         Assert.True(CP.Tolerance() >= Tool.Tolerance(V1));
     }

@@ -144,7 +144,7 @@ public class gp_VecTest
     {
         Vector3D aV1 = new(1.0, 0.0, 0.0);
         Vector3D aV2 = new(0.0, 1.0, 0.0);
-        Assert.Equal(M_PI_2, aV1.AngleTo(aV2), global::Kerf.Engine.Foundation.Precision.Angular());
+        Assert.Equal(M_PI_2, aV1.AngleTo(aV2).Radians, global::Kerf.Engine.Foundation.Precision.Angular());
     }
 
     [Fact]
@@ -152,7 +152,7 @@ public class gp_VecTest
     {
         Vector3D aV1 = new(1.0, 0.0, 0.0);
         Vector3D aV2 = new(5.0, 0.0, 0.0);
-        Assert.True(aV1.IsParallel(aV2, global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aV1.IsParallel(aV2, Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]
@@ -160,7 +160,7 @@ public class gp_VecTest
     {
         Vector3D aV1 = new(1.0, 0.0, 0.0);
         Vector3D aV2 = new(0.0, 1.0, 0.0);
-        Assert.True(aV1.IsNormal(aV2, global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aV1.IsNormal(aV2, Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]
@@ -168,7 +168,7 @@ public class gp_VecTest
     {
         Vector3D aV1 = new(1.0, 0.0, 0.0);
         Vector3D aV2 = new(-3.0, 0.0, 0.0);
-        Assert.True(aV1.IsOpposite(aV2, global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aV1.IsOpposite(aV2, Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]

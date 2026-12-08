@@ -139,8 +139,8 @@ internal partial struct Curve : IEquatable<Curve>
         _ax3 = cone.CoordinateSystem;
         _rCyl = cone.ReferenceRadius;
 
-        _angle = cone.SemiAngle;
-        double unSurTgAngle = 1.0 / (Math.Tan(cone.SemiAngle));
+        _angle = cone.SemiAngle.Radians;
+        double unSurTgAngle = 1.0 / (Math.Tan(cone.SemiAngle.Radians));
 
         _typequadric = global::Kerf.Geometry.SurfaceKind.Cone;
 

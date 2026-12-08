@@ -319,7 +319,7 @@ public class ClassifierFallbackTests(ITestOutputHelper output)
     {
         Known known = name == "spline extrusion" ? SplineExtrusion() : Solids().First(k => k.Name == name);
         double expected = SClassifier.ExpectedTriangles(known.Shape, deflection);
-        ShapeMesh mesh = known.Shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = 0.5, IsRelative = false, Parallel = false }).Value;
+        ShapeMesh mesh = known.Shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(0.5), IsRelative = false, Parallel = false }).Value;
         output.WriteLine($"{name} at {deflection}: expected {expected}, the mesh {mesh.TriangleCount}");
         Assert.True(expected <= mesh.TriangleCount, $"{expected} expected, {mesh.TriangleCount} made");
         if (name != "spline extrusion")
@@ -351,7 +351,7 @@ public class ClassifierFallbackTests(ITestOutputHelper output)
         long before = GC.GetAllocatedBytesForCurrentThread();
         Result<ShapeMesh> mesh = solid.Mesh(new MeshOptions
         {
-            LinearDeflection = 1e-5, AngularDeflection = 0.5, IsRelative = false, Parallel = false, MaxTriangles = 20_000,
+            LinearDeflection = 1e-5, AngularDeflection = Angle.FromRadians(0.5), IsRelative = false, Parallel = false, MaxTriangles = 20_000,
         });
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.Equal(MeshDiagnostics.TooLarge, mesh.Error?.Code);

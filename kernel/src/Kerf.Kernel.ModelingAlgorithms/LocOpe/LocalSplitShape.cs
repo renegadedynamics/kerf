@@ -1650,7 +1650,7 @@ internal sealed class LocalSplitShape
 
             if (!last.IsSame(edge))
             {
-                ang = ref2d.AngleTo(new Direction2D(v2d));
+                ang = ref2d.AngleRadiansTo(new Direction2D(v2d));
             }
             else
             {
@@ -1738,7 +1738,7 @@ internal sealed class LocalSplitShape
             {
                 vec = vec.Reversed();
             }
-            angle = vec.AngleTo(refVec);
+            angle = vec.AngleRadiansTo(refVec);
             if (angle < 0.0)
             {
                 angle += 2.0 * Math.PI;

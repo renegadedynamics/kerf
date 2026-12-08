@@ -132,10 +132,10 @@ public class ChamferBendTests
         Face top = Top(Prism, 30);
 
         // On the top, the length; on the side, square to the top, the top's is the length times the angle's tangent
-        Assert.True(Prism.Chamfer([new EdgeChamfer(Arc, 1.69, Angle: Math.PI / 6, ReferenceFace: top)]).IsSuccess);
-        AssertRefused(Prism.Chamfer([new EdgeChamfer(Arc, 1.71, Angle: Math.PI / 6, ReferenceFace: top)]), "1.7");
-        Assert.Equal(Expected(1.69, 1), Prism.Chamfer([new EdgeChamfer(Arc, 1, Angle: Math.Atan(1.69), ReferenceFace: Side)]).Value.Shape.IntegrateVolume().Value, 1e-6);
-        AssertRefused(Prism.Chamfer([new EdgeChamfer(Arc, 1, Angle: Math.Atan(1.71), ReferenceFace: Side)]), "1.7");
+        Assert.True(Prism.Chamfer([new EdgeChamfer(Arc, 1.69, Angle: Angle.FromRadians(Math.PI / 6), ReferenceFace: top)]).IsSuccess);
+        AssertRefused(Prism.Chamfer([new EdgeChamfer(Arc, 1.71, Angle: Angle.FromRadians(Math.PI / 6), ReferenceFace: top)]), "1.7");
+        Assert.Equal(Expected(1.69, 1), Prism.Chamfer([new EdgeChamfer(Arc, 1, Angle: Angle.FromRadians(Math.Atan(1.69)), ReferenceFace: Side)]).Value.Shape.IntegrateVolume().Value, 1e-6);
+        AssertRefused(Prism.Chamfer([new EdgeChamfer(Arc, 1, Angle: Angle.FromRadians(Math.Atan(1.71)), ReferenceFace: Side)]), "1.7");
     }
 
     [Fact]
@@ -146,8 +146,8 @@ public class ChamferBendTests
         var alone = new ChamferOptions { CheckResult = false };
         Assert.True(Prism.Chamfer(Loop, 1.71, alone).Value.Shape.Validate().IsValid is false);
         Face top = Top(Prism, 30);
-        double under = Prism.Chamfer([new EdgeChamfer(Arc, R * 0.999, Angle: Math.PI / 6, ReferenceFace: top)]).Value.Shape.IntegrateVolume().Value;
-        double over = Prism.Chamfer([new EdgeChamfer(Arc, R * 1.01, Angle: Math.PI / 6, ReferenceFace: top)], alone).Value.Shape.IntegrateVolume().Value;
+        double under = Prism.Chamfer([new EdgeChamfer(Arc, R * 0.999, Angle: Angle.FromRadians(Math.PI / 6), ReferenceFace: top)]).Value.Shape.IntegrateVolume().Value;
+        double over = Prism.Chamfer([new EdgeChamfer(Arc, R * 1.01, Angle: Angle.FromRadians(Math.PI / 6), ReferenceFace: top)], alone).Value.Shape.IntegrateVolume().Value;
         Assert.True(over > under);
     }
 

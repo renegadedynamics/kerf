@@ -173,7 +173,7 @@ public class TangencyTests
         // the joint 2, the tangency, the radius and the sweep: 6
         var sketch = new ConstrainedSketch().Arc("a1", new(0, 0), new(5, 0), new(0, 5)).Fix("f1", "a1")
             .Arc("a2", new(0.1, 8.1), new(0.1, 5), new(3, 8.2)).Coincident("j", "a1.end", "a2.start")
-            .Radius("r2", "a2", 3).SweepAngle("s2", "a2", 90);
+            .Radius("r2", "a2", 3).SweepAngle("s2", "a2", Angle.FromDegrees(90));
         var solved = Solved(curves ? sketch.Tangent("t", "a1", "a2") : sketch.Tangent("t", "a1.end", "a2.start"));
         Assert.Equal(0, solved.DegreesOfFreedom);
         Assert.Empty(solved.Diagnostics);
@@ -187,7 +187,7 @@ public class TangencyTests
         // As above with a2's radius equal to a1's (5) rather than dimensioned: centre (0, 10), end (5, 10)
         var solved = Solved(new ConstrainedSketch().Arc("a1", new(0, 0), new(5, 0), new(0, 5)).Fix("f1", "a1")
             .Arc("a2", new(0.1, 10.1), new(0.1, 5), new(5, 10.2)).Coincident("j", "a1.end", "a2.start").Tangent("t", "a1", "a2")
-            .Equal("e", "a1", "a2").SweepAngle("s2", "a2", 90));
+            .Equal("e", "a1", "a2").SweepAngle("s2", "a2", Angle.FromDegrees(90)));
         Assert.Equal(0, solved.DegreesOfFreedom);
         Assert.Empty(solved.Diagnostics);
         At(solved, "a2.center", 0, 10);
@@ -322,7 +322,7 @@ public class TangencyTests
     [Fact]
     public void The_rectangle_with_an_80_degree_angle_still_conflicts_naming_the_angle_first()
     {
-        var result = ClassicSketches.RectangleSketch().Angle("a", "bottom", "left", 80).Solve();
+        var result = ClassicSketches.RectangleSketch().Angle("a", "bottom", "left", Angle.FromDegrees(80)).Solve();
         Assert.False(result.IsSuccess);
         Assert.Equal(SketchingDiagnostics.Conflicting, result.Error!.Code);
         Assert.True(result.TryGetInvalid(out var failed));

@@ -28,8 +28,8 @@ public readonly struct OrientedBox : IEquatable<OrientedBox>
             throw new KernelArgumentException("The box's axes must be valid directions, not default ones.", nameof(xDirection));
         }
 
-        if (Math.Abs(xDirection.Dot(yDirection)) > Tolerances.Angular * 1e6 || Math.Abs(yDirection.Dot(zDirection)) > Tolerances.Angular * 1e6
-            || Math.Abs(zDirection.Dot(xDirection)) > Tolerances.Angular * 1e6)
+        if (Math.Abs(xDirection.Dot(yDirection)) > Tolerances.AngularRadians * 1e6 || Math.Abs(yDirection.Dot(zDirection)) > Tolerances.AngularRadians * 1e6
+            || Math.Abs(zDirection.Dot(xDirection)) > Tolerances.AngularRadians * 1e6)
         {
             throw new KernelArgumentException("The box's axes must be perpendicular.", nameof(yDirection));
         }

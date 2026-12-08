@@ -61,7 +61,7 @@ internal class VelGProps : Properties
     {
         // the sector between the patch and the axis: (sigma cos a, sigma sin a, v cos t), sigma in [0, R + v sin t],
         // volume sigma dsigma da cos t dv (decision 1471; OCCT's volume was not the frustum's)
-        double cnt = Math.Cos(s.SemiAngle), snt = Math.Sin(s.SemiAngle), r = s.ReferenceRadius;
+        double cnt = Math.Cos(s.SemiAngle.Radians), snt = Math.Sin(s.SemiAngle.Radians), r = s.ReferenceRadius;
         double P(int a, int b) => global::Kerf.Engine.Measurement.GProp.PolyMoment(r, snt, a, b, z1, z2);
         CoordinateSystem aPos = s.CoordinateSystem;
         _dim = global::Kerf.Engine.Measurement.GProp.FromRevolution(aPos.Origin, aPos.XDirection.XYZ(), aPos.YDirection.XYZ(), aPos.ZDirection.XYZ(),

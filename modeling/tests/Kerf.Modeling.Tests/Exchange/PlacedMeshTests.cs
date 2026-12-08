@@ -18,7 +18,7 @@ using Kerf.Modeling;
 /// </summary>
 public class PlacedMeshTests
 {
-    private static readonly MeshOptions Options = new() { LinearDeflection = 0.01, AngularDeflection = 15 * Math.PI / 180 };
+    private static readonly MeshOptions Options = new() { LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(15 * Math.PI / 180) };
 
     // Request 47's part: a Join of two boxes each moved before the Boolean, so its faces carry placements of their own
     private static Shape Part47() =>
@@ -37,20 +37,20 @@ public class PlacedMeshTests
 
     private static Shape Placed(Shape part, string placement) => placement switch
     {
-        "quarter turn then move" => part.Rotated(Axis.X, 90).Translated(Up),
-        "half turn then move" => part.Rotated(Axis.X, 180).Translated(Up),
+        "quarter turn then move" => part.Rotated(Axis.X, Angle.FromDegrees(90)).Translated(Up),
+        "half turn then move" => part.Rotated(Axis.X, Angle.FromDegrees(180)).Translated(Up),
         "one location" => part.Moved(new Location(new Vector3D(0, 0, 10)) * new Location(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 90)),
-        "one datum" => part.Located(new Location(part.Rotated(Axis.X, 90).Translated(Up).Placement.Transform)),
-        "mirror after" => part.Rotated(Axis.X, 90).Translated(Up).Mirrored(Plane.YZ),
-        "turn, move, turn" => part.Rotated(Axis.X, 90).Translated(Up).Rotated(Axis.Z, 90),
+        "one datum" => part.Located(new Location(part.Rotated(Axis.X, Angle.FromDegrees(90)).Translated(Up).Placement.Transform)),
+        "mirror after" => part.Rotated(Axis.X, Angle.FromDegrees(90)).Translated(Up).Mirrored(Plane.YZ),
+        "turn, move, turn" => part.Rotated(Axis.X, Angle.FromDegrees(90)).Translated(Up).Rotated(Axis.Z, Angle.FromDegrees(90)),
         "move" => part.Translated(Up),
-        "turn" => part.Rotated(Axis.X, 90),
-        "move then turn" => part.Translated(Up).Rotated(Axis.X, 90),
-        "two quarter turns" => part.Rotated(Axis.X, 90).Rotated(Axis.Y, 90),
-        "30 about Z then move" => part.Rotated(Axis.Z, 30).Translated(Up),
-        "33 about a tilted axis then move" => part.Rotated(new Axis(new Point3D(3, -2, 1), new Vector3D(1, 1, 2)), 33).Translated(Up),
-        "mirror before" => part.Mirrored(Plane.YZ).Rotated(Axis.X, 90).Translated(Up),
-        _ => part.Scaled(2).Rotated(Axis.X, 90).Translated(Up),
+        "turn" => part.Rotated(Axis.X, Angle.FromDegrees(90)),
+        "move then turn" => part.Translated(Up).Rotated(Axis.X, Angle.FromDegrees(90)),
+        "two quarter turns" => part.Rotated(Axis.X, Angle.FromDegrees(90)).Rotated(Axis.Y, Angle.FromDegrees(90)),
+        "30 about Z then move" => part.Rotated(Axis.Z, Angle.FromDegrees(30)).Translated(Up),
+        "33 about a tilted axis then move" => part.Rotated(new Axis(new Point3D(3, -2, 1), new Vector3D(1, 1, 2)), Angle.FromDegrees(33)).Translated(Up),
+        "mirror before" => part.Mirrored(Plane.YZ).Rotated(Axis.X, Angle.FromDegrees(90)).Translated(Up),
+        _ => part.Scaled(2).Rotated(Axis.X, Angle.FromDegrees(90)).Translated(Up),
     };
 
     // The mesh's open edges, read by its points' indices and by their values, as a slicer reads an STL
@@ -121,10 +121,10 @@ public class PlacedMeshTests
 
     private static Shape Guarded(Shape solid, string how) => how switch
     {
-        "turn then move" => solid.Rotated(Axis.X, 90).Translated(Up),
-        "move then turn" => solid.Translated(Up).Rotated(Axis.X, 90),
-        "turn beside" => solid.Rotated(new Axis(new Point3D(25, 0, 0), new Vector3D(0, 1, 0)), 90),
-        _ => (new Part(solid.Rotated(Axis.X, 90).Translated(Up)) + new Part(solid.Rotated(Axis.X, 90).Translated(Up).Translated(new Vector3D(1, 0, 0)))).Shape,
+        "turn then move" => solid.Rotated(Axis.X, Angle.FromDegrees(90)).Translated(Up),
+        "move then turn" => solid.Translated(Up).Rotated(Axis.X, Angle.FromDegrees(90)),
+        "turn beside" => solid.Rotated(new Axis(new Point3D(25, 0, 0), new Vector3D(0, 1, 0)), Angle.FromDegrees(90)),
+        _ => (new Part(solid.Rotated(Axis.X, Angle.FromDegrees(90)).Translated(Up)) + new Part(solid.Rotated(Axis.X, Angle.FromDegrees(90)).Translated(Up).Translated(new Vector3D(1, 0, 0)))).Shape,
     };
 
     [Theory]

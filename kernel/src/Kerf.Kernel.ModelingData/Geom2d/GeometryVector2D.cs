@@ -34,7 +34,7 @@ internal abstract class GeometryVector2D : Geometry2D
 
     /// <summary>The angle from this vector to Other, in [-PI, PI].</summary>
     /// <exception cref="NullVectorException">Either vector has a null magnitude.</exception>
-    public double Angle(GeometryVector2D other) => _gpVec2d.AngleTo(other.Vec2d());
+    public double Angle(GeometryVector2D other) => _gpVec2d.AngleRadiansTo(other.Vec2d());
 
     /// <summary>The coordinates.</summary>
     public void Coord(out double x, out double y) => _gpVec2d.Coord(out x, out y);

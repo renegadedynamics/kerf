@@ -26,7 +26,7 @@ public class ConeApexWayTests
 
     private static Shape Place(Shape shape, string how)
     {
-        Transform3D turn = Transform3D.Translation(new Vector3D(-4, 5, 2)) * Transform3D.Rotation(new Axis3D(new Point3D(1, 0, 0), new Direction3D(1, 1, 1)), 0.7);
+        Transform3D turn = Transform3D.Translation(new Vector3D(-4, 5, 2)) * Transform3D.Rotation(new Axis3D(new Point3D(1, 0, 0), new Direction3D(1, 1, 1)), Angle.FromRadians(0.7));
         return how switch
         {
             "none" => shape,
@@ -46,7 +46,7 @@ public class ConeApexWayTests
     // A pointed cone's side (radius 10 at z = 0, apex at z = 20) from its surface over [u0, u0 + angle]
     private static Face ConeFace(double u0, double angle)
     {
-        var surface = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), -Math.Atan(0.5), 10);
+        var surface = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(-Math.Atan(0.5)), 10);
         return Face.FromSurface(surface, (new Interval(u0, u0 + angle), new Interval(0, Math.Sqrt(500)))).Value;
     }
 
@@ -259,7 +259,7 @@ public class ConeApexWayTests
         // A sharp cone (radius 1, height 20), 2π − 5e-7, thickened inwards by 0.97 of its wide end's limit: split through its
         // middle it fails, and a quarter turn from its start (as when it was read as whole) it builds exactly
         double r = 1, h = 20, l = Math.Sqrt(r * r + h * h), s = r / l, c = h / l;
-        var surface = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), -Math.Atan(r / h), r);
+        var surface = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(-Math.Atan(r / h)), r);
         double angle = 2 * Math.PI - 5e-7;
         Face face = Face.FromSurface(surface, (new Interval(u0, u0 + angle), new Interval(0, l))).Value;
         int outward = OutwardOf(face);

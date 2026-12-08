@@ -36,13 +36,13 @@ public class TurnedSpheresTests
         {
             Assert.True(after.Validate().IsValid);
             Assert.Equal(before.IntegrateVolume().Value, after.IntegrateVolume().Value, 1e-9 * before.IntegrateVolume().Value);
-            Assert.True(Axis(after).IsParallel(Direction3D.UnitX, 1e-12), Axis(after).ToString());
+            Assert.True(Axis(after).IsParallel(Direction3D.UnitX, Angle.FromRadians(1e-12)), Axis(after).ToString());
             Face face = after.SubShapes<Face>().Single();
             Assert.Equal(2, face.SubShapes<Edge>().Count(e => Tool.Degenerated(e)));
             Assert.Single(face.SubShapes<Edge>().Where(e => !Tool.Degenerated(e)).Select(e => (Shape)e).Distinct(ShapeHasher.Instance));
             Assert.Contains(history.Modified(before.SubShapes<Face>().Single()), f => f.IsSame(face));
         }
-        Assert.True(Axis(arguments[0]).IsEqual(Axis(tools[0]), 0));
+        Assert.True(Axis(arguments[0]).IsEqual(Axis(tools[0]), Angle.FromRadians(0)));
     }
 
     // A sphere cut by a plane, its face bounded by the plane's circle: the circle is cut where the new seam crosses it, the face
@@ -59,7 +59,7 @@ public class TurnedSpheresTests
             Assert.True(after.Validate().IsValid);
             Assert.Equal(before.IntegrateVolume().Value, after.IntegrateVolume().Value, 1e-9 * before.IntegrateVolume().Value);
             Assert.Equal(before.IntegrateArea().Value, after.IntegrateArea().Value, 1e-9 * before.IntegrateArea().Value);
-            Assert.True(Axis(after).IsParallel(Direction3D.UnitX, 1e-12));
+            Assert.True(Axis(after).IsParallel(Direction3D.UnitX, Angle.FromRadians(1e-12)));
             Assert.True(after.SubShapes<Edge>().All(e => e.Tolerance <= 1e-7));
         }
     }

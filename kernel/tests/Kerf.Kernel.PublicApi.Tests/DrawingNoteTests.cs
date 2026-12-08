@@ -67,7 +67,7 @@ public class DrawingNoteTests
     [Fact]
     public void A_rotated_note_turns_about_its_position()
     {
-        DrawingNote upright = Note("AB", new Point2D(3, 4)), turned = Note("AB", new Point2D(3, 4), NoteStyle.Default with { Rotation = 90 });
+        DrawingNote upright = Note("AB", new Point2D(3, 4)), turned = Note("AB", new Point2D(3, 4), NoteStyle.Default with { Rotation = Angle.FromDegrees(90) });
         // A quarter turn counter-clockwise: x' = 3 - (y - 4), y' = 4 + (x - 3)
         Assert.Equal(3 - (upright.Bounds.Max.Y - 4), turned.Bounds.Min.X, 1e-9);
         Assert.Equal(4 + (upright.Bounds.Max.X - 3), turned.Bounds.Max.Y, 1e-9);
@@ -105,7 +105,7 @@ public class DrawingNoteTests
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => new NoteStyle { Size = 0 });
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => new NoteStyle { HorizontalAlignment = TextAlign.Top });
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => new NoteStyle { VerticalAlignment = TextAlign.Left });
-        KernelAssert.Throws<ArgumentOutOfRangeException>(() => new NoteStyle { Rotation = double.PositiveInfinity });
+        KernelAssert.Throws<ArgumentOutOfRangeException>(() => new NoteStyle { Rotation = Angle.FromDegrees(double.PositiveInfinity) });
         KernelAssert.Throws<ArgumentNullException>(() => new NoteStyle { Font = null! });
     }
 
@@ -113,7 +113,7 @@ public class DrawingNoteTests
     {
         LineDrawing drawing = Fixtures.Box().ProjectLines(Camera.Top).Value;
         return drawing.WithNotes(Note("Box & <lid>", new Point2D(0, -5), new NoteStyle { Size = 3 }),
-                                 Note("20", new Point2D(12, 10), new NoteStyle { Size = 2.5, Rotation = 90, HorizontalAlignment = TextAlign.Center }));
+                                 Note("20", new Point2D(12, 10), new NoteStyle { Size = 2.5, Rotation = Angle.FromDegrees(90), HorizontalAlignment = TextAlign.Center }));
     }
 
     [Fact]

@@ -338,7 +338,7 @@ internal static class AdaptorOracleInputs
                     {
                         double anAng = theO.Real(0.05, 1.4) * (theO.Bool() ? 1 : -1);
                         double R = theO.Int(0, 4) == 0 ? 0.0 : theO.Real(0.5, 20);
-                        return (new N.Geom_ConicalSurface(aNAx3, anAng, R), new ConicalSurface(anAx3, anAng, R));
+                        return (new N.Geom_ConicalSurface(aNAx3, anAng, R), new ConicalSurface(anAx3, Angle.FromRadians(anAng), R));
                     }
                     case 3:
                     {

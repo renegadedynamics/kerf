@@ -120,7 +120,7 @@ internal sealed class Circ2d2TanOnIter
                 double   angle2;
                 if (normevec2 >= Constants.Resolution() && normetan2 >= Constants.Resolution())
                 {
-                    angle2 = vec2.AngleTo(tan2);
+                    angle2 = vec2.AngleRadiansTo(tan2);
                 }
                 else
                 {
@@ -226,7 +226,7 @@ internal sealed class Circ2d2TanOnIter
                 double   angle1, angle2;
                 if (normevec1 >= Constants.Resolution() && normetan1 >= Constants.Resolution())
                 {
-                    angle1 = vec1.AngleTo(tan1);
+                    angle1 = vec1.AngleRadiansTo(tan1);
                 }
                 else
                 {
@@ -234,7 +234,7 @@ internal sealed class Circ2d2TanOnIter
                 }
                 if (normevec2 >= Constants.Resolution() && normetan2 >= Constants.Resolution())
                 {
-                    angle2 = vec2.AngleTo(tan2);
+                    angle2 = vec2.AngleRadiansTo(tan2);
                 }
                 else
                 {
@@ -323,7 +323,7 @@ internal sealed class Circ2d2TanOnIter
                 double   angle1;
                 if (normevec1 >= Constants.Resolution() && normetan1 >= Constants.Resolution())
                 {
-                    angle1 = vec1.AngleTo(tan1);
+                    angle1 = vec1.AngleRadiansTo(tan1);
                 }
                 else
                 {
@@ -420,7 +420,7 @@ internal sealed class Circ2d2TanOnIter
                 double   angle2;
                 if (normevec2 >= Constants.Resolution() && normetan2 >= Constants.Resolution())
                 {
-                    angle2 = vec2.AngleTo(tan2);
+                    angle2 = vec2.AngleRadiansTo(tan2);
                 }
                 else
                 {
@@ -523,7 +523,7 @@ internal sealed class Circ2d2TanOnIter
                 double   angle2;
                 if (normevec2 >= Constants.Resolution() && normetan2 >= Constants.Resolution())
                 {
-                    angle2 = vec2.AngleTo(tan2);
+                    angle2 = vec2.AngleRadiansTo(tan2);
                 }
                 else
                 {
@@ -624,7 +624,7 @@ internal sealed class Circ2d2TanOnIter
                 double   angle2;
                 if (normevec2 >= Constants.Resolution() && normetan2 >= Constants.Resolution())
                 {
-                    angle2 = vec2.AngleTo(tan2);
+                    angle2 = vec2.AngleRadiansTo(tan2);
                 }
                 else
                 {
@@ -728,7 +728,7 @@ internal sealed class Circ2d2TanOnIter
                 double   angle1, angle2;
                 if (normevec1 >= Constants.Resolution() && normetan1 >= Constants.Resolution())
                 {
-                    angle1 = vec1.AngleTo(tan1);
+                    angle1 = vec1.AngleRadiansTo(tan1);
                 }
                 else
                 {
@@ -736,7 +736,7 @@ internal sealed class Circ2d2TanOnIter
                 }
                 if (normevec2 >= Constants.Resolution() && normetan2 >= Constants.Resolution())
                 {
-                    angle2 = vec2.AngleTo(tan2);
+                    angle2 = vec2.AngleRadiansTo(tan2);
                 }
                 else
                 {
@@ -825,7 +825,7 @@ internal sealed class Circ2d2TanOnIter
                 double   angle1;
                 if (normevec1 >= Constants.Resolution() && normetan1 >= Constants.Resolution())
                 {
-                    angle1 = vec1.AngleTo(tan1);
+                    angle1 = vec1.AngleRadiansTo(tan1);
                 }
                 else
                 {
@@ -921,7 +921,7 @@ internal sealed class Circ2d2TanOnIter
                 double   angle1, angle2;
                 if (normevec1 >= Constants.Resolution() && normetan1 >= Constants.Resolution())
                 {
-                    angle1 = vec1.AngleTo(tan1);
+                    angle1 = vec1.AngleRadiansTo(tan1);
                 }
                 else
                 {
@@ -929,7 +929,7 @@ internal sealed class Circ2d2TanOnIter
                 }
                 if (normevec2 >= Constants.Resolution() && normetan2 >= Constants.Resolution())
                 {
-                    angle2 = vec2.AngleTo(tan2);
+                    angle2 = vec2.AngleRadiansTo(tan2);
                 }
                 else
                 {
@@ -1029,7 +1029,7 @@ internal sealed class Circ2d2TanOnIter
                 double   angle2;
                 if (normevec2 >= Constants.Resolution() && normetan2 >= Constants.Resolution())
                 {
-                    angle2 = vec2.AngleTo(tan2);
+                    angle2 = vec2.AngleRadiansTo(tan2);
                 }
                 else
                 {
@@ -1129,7 +1129,7 @@ internal sealed class Circ2d2TanOnIter
                 double   angle2;
                 if (normevec2 >= Constants.Resolution() && normetan2 >= Constants.Resolution())
                 {
-                    angle2 = vec2.AngleTo(tan2);
+                    angle2 = vec2.AngleRadiansTo(tan2);
                 }
                 else
                 {
@@ -1219,7 +1219,7 @@ internal sealed class Circ2d2TanOnIter
                 double   angle1;
                 if (normevec1 >= Constants.Resolution() && normetan1 >= Constants.Resolution())
                 {
-                    angle1 = vec1.AngleTo(tan1);
+                    angle1 = vec1.AngleRadiansTo(tan1);
                 }
                 else
                 {

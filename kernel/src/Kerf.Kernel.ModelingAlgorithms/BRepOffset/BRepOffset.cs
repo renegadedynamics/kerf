@@ -68,7 +68,7 @@ internal static class BRepOffset
         else if (theType == typeof(ConicalSurface))
         {
             ConicalSurface c = (ConicalSurface)surface;
-            double alpha = c.SemiAngle;
+            double alpha = c.SemiAngle.Radians;
             double radius = c.ReferenceRadius + offset * Math.Cos(alpha);
             CoordinateSystem axis = c.CoordinateSystem;
             if (radius >= 0.0)

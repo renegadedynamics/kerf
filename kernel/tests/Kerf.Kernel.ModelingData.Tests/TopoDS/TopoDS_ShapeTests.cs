@@ -61,7 +61,7 @@ public class TopoDS_ShapeTests
         Assert.Equal(theLoc, anEdge.Located(theLoc).Placement);
         Assert.Equal(theLoc * theLoc, anEdge.Moved(theLoc).Moved(theLoc).Placement);
         // a Moved shape's location is the new position times the old one
-        var aRot = new Placement(Transform3D.Rotation(Constants.OZ(), 0.5));
+        var aRot = new Placement(Transform3D.Rotation(Constants.OZ(), Angle.FromRadians(0.5)));
         Assert.Equal(aRot * theLoc, anEdge.Located(theLoc).Moved(aRot).Placement);
     }
 

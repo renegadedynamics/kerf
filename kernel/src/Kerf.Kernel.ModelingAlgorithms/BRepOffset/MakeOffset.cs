@@ -3045,7 +3045,7 @@ internal sealed partial class MakeOffset
                             // To avoid computation of complex analytical continuation of Sin / ArcSin.
                             double sinValue = Math.Min(2 * edgeTol0 / pntOF.DistanceTo(pntOL), 1.0);
                             double maxAngle = Math.Min(Math.Abs(Math.Asin(sinValue)), M_PI_4); // Maximal angle.
-                            double currentAngle = new Vector3D(pntF, pntL).AngleTo(new Vector3D(pntOF, pntOL));
+                            double currentAngle = new Vector3D(pntF, pntL).AngleRadiansTo(new Vector3D(pntOF, pntOL));
                             if (c is LineCurve3D && Math.Abs(currentAngle) > maxAngle)
                             {
                                 // anEdge not collinear to offset edge.

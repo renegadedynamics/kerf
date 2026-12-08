@@ -113,8 +113,12 @@ public readonly partial struct Point3D : IEquatable<Point3D>
         return new Point3D(coord);
     }
 
+    /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/>, anticlockwise looking against the axis's direction.</summary>
+    public readonly Point3D Rotated(in Axis3D axis, Angle angle)
+        => Rotated(axis, angle.Radians);
+
     /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/> radians, anticlockwise looking against the axis's direction.</summary>
-    public readonly Point3D Rotated(in Axis3D axis, double angle)
+    internal readonly Point3D Rotated(in Axis3D axis, double angle)
     {
         Xyz coord = _coord;
         Transform3D t = new Transform3D().WithRotation(axis, angle);

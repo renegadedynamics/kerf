@@ -50,7 +50,7 @@ public class MeasurementTests
         Assert.Equal(Dimension.Volume, props.Dimension);
         Assert.Equal(6000, props.Mass, Tol);
         Assert.True(props.CenterOfMass.IsEqual(new Point3D(5, 10, 15), Tol));
-        Assert.True(props.StaticMoments.IsEqual(new Vector3D(30000, 60000, 90000), Tol, Tol));
+        Assert.True(props.StaticMoments.IsEqual(new Vector3D(30000, 60000, 90000), Tol, Angle.FromRadians(Tol)));
         // About the vertical axis through the centre: m (a² + b²) / 12
         var vertical = new Axis3D(new Point3D(5, 10, 15), Direction3D.UnitZ);
         Assert.Equal(6000 * (100 + 400) / 12.0, props.MomentOfInertia(vertical), 1e-3);
@@ -183,7 +183,7 @@ public class MeasurementTests
     public void The_default_volume_is_the_precise_one_and_fixed_points_are_asked_for()
     {
         Shape cylinder = Solid.Cylinder(5, 10).Value.Shape.Transformed(Transform3D.Translation(new Vector3D(0, 0, -5))).Value.Shape;
-        var turn = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitX), -Math.PI / 2);
+        var turn = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitX), Angle.FromRadians(-Math.PI / 2));
         Shape tool = Solid.Cylinder(5, 20).Value.Shape.Transformed(turn).Value.Shape
             .Transformed(Transform3D.Translation(new Vector3D(1.5e-5, -10, 0))).Value.Shape;
         Shape cut = cylinder.Cut(tool).Value.Shape;

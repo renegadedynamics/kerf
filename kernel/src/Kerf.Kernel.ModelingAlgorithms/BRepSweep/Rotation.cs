@@ -434,7 +434,7 @@ internal sealed class Rotation : Trsf
             case SurfaceKind.Cone:
             {
                 Cone3D cone = AS.Cone();
-                global::Kerf.Engine.Geometry.ElSLib.ConeParameters(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle, p2, out u, out v);
+                global::Kerf.Engine.Geometry.ElSLib.ConeParameters(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle.Radians, p2, out u, out v);
                 p22d = p22d.WithCoord(0.0, v);
                 var l = new Line2D(p22d, Constants.DX2d());
                 var gl = new LineCurve2D(l);

@@ -78,7 +78,7 @@ var examples = new (string Name, Func<ModelShape> Build)[]
     // A2 =LET(faces, A1.Faces(), CAD_FUSE(MAP(SEQUENCE(LIST_COUNT(faces)), LAMBDA(i, CAD_PT_EXTRUDE(faces[i], 1 + 3 * (i - 1))))))
     ("32 for-loop", () =>
     {
-        Sketch a1 = new RegularPolygon(20, 6, rotation: 30);
+        Sketch a1 = new RegularPolygon(20, 6, rotation: Angle.FromDegrees(30));
         a1 += new PolarLocations(40, 6).Select(loc => (Shape)(loc * new RegularPolygon(10, 4)));
         return new Part().Add(a1.Faces().Select((face, i) => (Shape)Extrude(face, 1 + 3 * i).Value)).Value;
     }),
@@ -89,7 +89,7 @@ var examples = new (string Name, Func<ModelShape> Build)[]
     // A2 =CAD_FUSE(A1, CAD_PT_EXTRUDE(CAD_SK_RECT(6, 50), , {until: "next", target: A1}))
     ("36 extrude until", () =>
     {
-        Shape a1 = Revolve(new Translation(0, 50) * new Circle(6), Axis.X, revolutionArc: 180).Value;
+        Shape a1 = Revolve(new Translation(0, 50) * new Circle(6), Axis.X, angle: Angle.FromDegrees(180)).Value;
         return a1 + Extrude(new Rectangle(6, 50), Until.Next, a1).Value;
     }),
 };

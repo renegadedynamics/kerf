@@ -55,7 +55,7 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
             Kind.OffsetSphere => new OffsetSurface(new SphericalSurface(frame, 5), 0.5),
             Kind.TiltedTorus => TiltedTorus(),
             Kind.Cylinder => new CylindricalSurface(frame, 5),
-            Kind.Cone => new ConicalSurface(frame, 0.3, 5),
+            Kind.Cone => new ConicalSurface(frame, Angle.FromRadians(0.3), 5),
             Kind.Open => KnotOverhangBoxTests.Make(KnotOverhangBoxTests.Kind.Open),
             Kind.Bezier => KnotOverhangBoxTests.Make(KnotOverhangBoxTests.Kind.Bezier),
             Kind.Revolution => new RevolutionSurface(Meridian(), new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))),
@@ -653,7 +653,7 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
         var frame = new CoordinateSystem(new Point3D(1, 2, 3), new Direction3D(0.2, 0.1, 1), new Direction3D(1, 0, -0.2));
         var slanted = new LineCurve3D(new Axis3D(new Point3D(4, 0, 0), new Direction3D(0.3, 0, 1)));
         // Their apexes within the sampled range of v, [-3, 3]: at v = -1.69 and -1.74
-        var sharp = new ConicalSurface(frame, 0.3, 0.5);
+        var sharp = new ConicalSurface(frame, Angle.FromRadians(0.3), 0.5);
         var crossing = new RevolutionSurface(new LineCurve3D(new Axis3D(new Point3D(0.5, 0, 0), new Direction3D(0.3, 0, 1))),
                                              new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)));
         BSplineSurface ruled = new(new Grid<Point3D>(new Point3D[] { new(0, 0, 0), new(0, 4, 1), new(2, 0, 3), new(2, 5, 0), new(5, 1, 1), new(4, 4, 4) }, 3, 2),
@@ -662,10 +662,10 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
         BezierSurface ruledBezier = new(new Grid<Point3D>(new Point3D[] { new(0, 0, 0), new(0, 4, 1), new(2, 0, 3), new(2, 5, 0) }, 2, 2));
         Surface[] surfaces =
         [
-            new PlaneSurface(frame), new CylindricalSurface(frame, 5), new ConicalSurface(frame, 0.3, 5), new SphericalSurface(frame, 5),
+            new PlaneSurface(frame), new CylindricalSurface(frame, 5), new ConicalSurface(frame, Angle.FromRadians(0.3), 5), new SphericalSurface(frame, 5),
             TiltedTorus(), Make(Kind.Open), Make(Kind.Bezier), ruled, ruledBezier, Make(Kind.Revolution), Make(Kind.Extrusion),
             new RevolutionSurface(slanted, new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))),
-            new OffsetSurface(new CylindricalSurface(frame, 5), 0.5), new OffsetSurface(new ConicalSurface(frame, 0.3, 5), 0.5),
+            new OffsetSurface(new CylindricalSurface(frame, 5), 0.5), new OffsetSurface(new ConicalSurface(frame, Angle.FromRadians(0.3), 5), 0.5),
             new OffsetSurface(Make(Kind.Extrusion), 0.5), Make(Kind.OffsetOpen), new OffsetSurface(ruled, 0.5), sharp, crossing,
             new OffsetSurface(sharp, 0.2), new OffsetSurface(crossing, 0.2),
             new OffsetSurface(new RevolutionSurface(new LineCurve3D(new Axis3D(new Point3D(4, 0, 0), new Direction3D(0, 0, 1))),

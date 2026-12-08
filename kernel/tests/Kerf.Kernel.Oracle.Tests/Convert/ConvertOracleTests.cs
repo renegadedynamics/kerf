@@ -272,7 +272,7 @@ public class ConvertOracleTests(ITestOutputHelper output)
             Surface aSurface = aKind switch
             {
                 QuadricKind.Cylinder => new CylindricalSurface(anAx3, aR1),
-                QuadricKind.Cone => new ConicalSurface(anAx3, anAngle, aR1),
+                QuadricKind.Cone => new ConicalSurface(anAx3, Angle.FromRadians(anAngle), aR1),
                 QuadricKind.Sphere => new SphericalSurface(anAx3, aR1),
                 _ => new ToroidalSurface(anAx3, aR1, aR2),
             };

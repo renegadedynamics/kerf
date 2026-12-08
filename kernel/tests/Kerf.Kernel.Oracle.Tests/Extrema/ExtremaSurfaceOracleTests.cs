@@ -613,7 +613,7 @@ public class ExtremaSurfaceOracleTests(ITestOutputHelper output)
                         Vector3D anAxis = aN2 ^ aN1.Reversed();
                         if (anAxis.Magnitude > 1e-6)
                         {
-                            double anAngle = aN2.AngleTo(aN1.Reversed());
+                            double anAngle = aN2.AngleTo(aN1.Reversed()).Radians;
                             var anAx1 = new Axis3D(aOn2, new Direction3D(anAxis.X, anAxis.Y, anAxis.Z));
                             using var aNOn2 = new N.gp_Pnt(aOn2.X, aOn2.Y, aOn2.Z);
                             using var aNDir = new N.gp_Dir(anAxis.X, anAxis.Y, anAxis.Z);

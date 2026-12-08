@@ -41,7 +41,7 @@ public class gp_Dir2dTests
     {
         Direction2D aD1 = new(1.0, 0.0);
         Direction2D aD2 = new(0.0, 1.0);
-        Assert.Equal(M_PI_2, aD1.AngleTo(aD2), global::Kerf.Engine.Foundation.Precision.Angular());
+        Assert.Equal(M_PI_2, aD1.AngleTo(aD2).Radians, global::Kerf.Engine.Foundation.Precision.Angular());
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public class gp_Dir2dTests
     {
         Direction2D aD1 = new(1.0, 0.0);
         Direction2D aD2 = new(1.0, 0.0);
-        Assert.True(aD1.IsEqual(aD2, global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aD1.IsEqual(aD2, Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public class gp_Dir2dTests
     {
         Direction2D aD1 = new(1.0, 0.0);
         Direction2D aD2 = new(0.0, 1.0);
-        Assert.True(aD1.IsNormal(aD2, global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aD1.IsNormal(aD2, Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public class gp_Dir2dTests
     {
         Direction2D aD1 = new(1.0, 0.0);
         Direction2D aD2 = new(-1.0, 0.0);
-        Assert.True(aD1.IsOpposite(aD2, global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aD1.IsOpposite(aD2, Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public class gp_Dir2dTests
     {
         Direction2D aD1 = new(1.0, 0.0);
         Direction2D aD2 = new(-1.0, 0.0);
-        Assert.True(aD1.IsParallel(aD2, global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aD1.IsParallel(aD2, Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public class gp_Dir2dTests
     public void Rotate()
     {
         Direction2D aDir = new(1.0, 0.0);
-        Direction2D aRotated = aDir.Rotated(M_PI_2);
+        Direction2D aRotated = aDir.Rotated(Kerf.Geometry.Angle.FromRadians(M_PI_2));
         Assert.Equal(0.0, aRotated.X, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(1.0, aRotated.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
@@ -122,7 +122,7 @@ public class gp_Dir2dTests
     public void Transform()
     {
         Direction2D aDir = new(1.0, 0.0);
-        Transform2D aTrsf = new Transform2D().WithRotation(new Point2D(0.0, 0.0), M_PI);
+        Transform2D aTrsf = new Transform2D().WithRotation(new Point2D(0.0, 0.0), Kerf.Geometry.Angle.FromRadians(M_PI));
         Direction2D aTransformed = aDir.Transformed(aTrsf);
         Assert.Equal(-1.0, aTransformed.X, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(0.0, aTransformed.Y, global::Kerf.Engine.Foundation.Precision.Confusion());

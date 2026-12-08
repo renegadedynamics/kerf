@@ -29,7 +29,7 @@ public class ConvexHullOfEdgesTests
         // Two arcs of radius 10 meeting at (10, 0), and a line: the hull's corners are the arcs' far ends
         Edge[] edges =
         [
-            Edge.MakeCircle(10, endAngle: 45), Edge.MakeCircle(10, startAngle: 315, endAngle: 360),
+            Edge.MakeCircle(10, endAngle: Angle.FromDegrees(45)), Edge.MakeCircle(10, startAngle: Angle.FromDegrees(315), endAngle: Angle.FromDegrees(360)),
             Edge.MakeLine(new Point3D(-10, 10, 0), new Point3D(-10, -10, 0)),
         ];
         double c = 10 * Math.Sqrt(0.5);

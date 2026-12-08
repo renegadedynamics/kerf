@@ -172,7 +172,7 @@ public class OneSetOfShapesTests
         Assert.Equal(4 * Math.PI / 3, sphere.Volume, 6);
         Assert.True(cone.Volume > 0 && torus.Volume > 0);
         Assert.Equal(new Sphere3D(new CoordinateSystem(), 2).Radius, new Torus3D(new CoordinateSystem(), 2, 1).MajorRadius);
-        Assert.True(new Cone3D(new CoordinateSystem(), 0.5, 1).ReferenceRadius == 1);
+        Assert.True(new Cone3D(new CoordinateSystem(), Angle.FromRadians(0.5), 1).ReferenceRadius == 1);
         Point3D point = new(1, 2, 3);
         Tangency tangency = Tangency.Enclosing;
         Assert.Equal(1, (int)tangency);

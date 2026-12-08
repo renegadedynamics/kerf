@@ -853,7 +853,7 @@ internal class MiddlePath : MakeShape
                     Vector3D vec1 = new(theCenterOfCirc, centers[i]);
                     Vector3D vec2 = new(theCenterOfCirc, centers[i + 1]);
 
-                    double angle = vec1.SignedAngleTo(vec2, new Vector3D(theAxis.Direction));
+                    double angle = vec1.SignedAngleRadiansTo(vec2, new Vector3D(theAxis.Direction));
                     if (angle < 0.0)
                     {
                         angle += 2.0 * M_PI;

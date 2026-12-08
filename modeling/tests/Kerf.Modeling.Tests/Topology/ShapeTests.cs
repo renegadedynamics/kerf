@@ -145,7 +145,7 @@ public class ShapeTests
         Check.AlmostEqual(0.5, splitShape[0].Volume, 5);
 
         var s = Solid.MakeCone(1, 0.5, 2, Plane.YZ.Offset(10));
-        var tool = Solid.MakeSphere(11).Rotated(Axis.Z, 90).SingleFace();
+        var tool = Solid.MakeSphere(11).Rotated(Axis.Z, Angle.FromDegrees(90)).SingleFace();
         var s2 = s.Split(tool, Keep.Top).Sum(p => p.Volume);
         Assert.True(s2 < s.Volume);
         Assert.True(s2 > 0.0);
@@ -602,7 +602,7 @@ public class ShapeTests
         Check.AlmostEqual(0, TopoUtil.KindMeasure(empty), 5);
         Assert.Empty(empty.SubShapesOfType(Kerf.Topology.ShapeKind.Face));
         Assert.Equal(0, empty.Area);
-        Check.Same(empty, empty.Rotated(Axis.Z, 90));
+        Check.Same(empty, empty.Rotated(Axis.Z, Angle.FromDegrees(90)));
         var translateMatrix = GeneralTransform3D.FromValues(new double[,]
         {
             { 1.0, 0.0, 0.0, 1.0 },
@@ -660,18 +660,18 @@ public class ShapeTests
     public void Rotate()
     {
         var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
-        var rotatedLine = line.Rotated(new Axis(new Point3D(1, 0, 0), new Vector3D(0, 0, 1)), 45);
+        var rotatedLine = line.Rotated(new Axis(new Point3D(1, 0, 0), new Vector3D(0, 0, 1)), Angle.FromDegrees(45));
         var root2O2 = Math.Sqrt(2) / 2;
         Check.AlmostEqual(new Point3D(1 - root2O2, -root2O2, 0), rotatedLine.PositionAt(0));
         Check.AlmostEqual(new Point3D(1, 0, 0), rotatedLine.PositionAt(1));
         Assert.True(line.SharesGeometryWith(rotatedLine));
 
-        rotatedLine = line.Rotated(new Axis(new Point3D(1, 0, 0), new Vector3D(0, 0, 1)), 45, transformGeometry: true);
+        rotatedLine = line.Rotated(new Axis(new Point3D(1, 0, 0), new Vector3D(0, 0, 1)), Angle.FromDegrees(45), transformGeometry: true);
         Check.AlmostEqual(new Point3D(1 - root2O2, -root2O2, 0), rotatedLine.PositionAt(0));
         Check.AlmostEqual(new Point3D(1, 0, 0), rotatedLine.PositionAt(1));
         Assert.False(line.SharesGeometryWith(rotatedLine));
 
-        var rotatedEmpty = default(Edge).Rotated(new Axis(new Point3D(1, 0, 0), new Vector3D(0, 0, 1)), 45);
+        var rotatedEmpty = default(Edge).Rotated(new Axis(new Point3D(1, 0, 0), new Vector3D(0, 0, 1)), Angle.FromDegrees(45));
         Assert.True(rotatedEmpty.IsEmpty);
     }
 
@@ -738,7 +738,7 @@ public class TransformShapeTests
     public void RigidTransformKeepsTypeAndSize()
     {
         var box = Solid.MakeBox(1, 2, 3);
-        var matrix = new GeneralTransform3D().Rotated(Axis.Z, 90);
+        var matrix = new GeneralTransform3D().Rotated(Axis.Z, Angle.FromDegrees(90));
         var rotated = box.TransformShape(matrix);
 
         Check.Is<Solid>(rotated);
@@ -751,7 +751,7 @@ public class TransformShapeTests
     public void OriginalIsLeftAlone()
     {
         var box = Solid.MakeBox(1, 2, 3);
-        var matrix = new GeneralTransform3D().Rotated(Axis.Z, 90);
+        var matrix = new GeneralTransform3D().Rotated(Axis.Z, Angle.FromDegrees(90));
         var rotated = box.TransformShape(matrix);
 
         Check.NotSame(box, rotated);

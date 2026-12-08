@@ -241,7 +241,7 @@ public sealed class ExportDxf : Export2D
             if (Version != DxfVersion.R12 || note.Lines.All(l => l.Text.All(c => c is >= ' ' and <= '~')))
             {
                 DxfTextStyle style = StyleOf(note.Style.Font);
-                double rotation = note.Style.Rotation % 360;
+                double rotation = note.Style.Rotation.Degrees % 360;
                 if (rotation < 0)
                     rotation += 360;
                 int alignment = note.Style.HorizontalAlignment switch { TextAlign.Center => 1, TextAlign.Right => 2, _ => 0 };

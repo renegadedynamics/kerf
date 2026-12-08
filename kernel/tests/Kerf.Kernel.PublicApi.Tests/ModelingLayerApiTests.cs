@@ -63,7 +63,7 @@ public class ModelingLayerApiTests
     [Fact]
     public void Transforms_give_their_quaternion_and_their_rotation()
     {
-        Transform3D turn = Transform3D.Rotation(Axis3D.ZAxis, Math.PI / 2);
+        Transform3D turn = Transform3D.Rotation(Axis3D.ZAxis, Angle.FromRadians(Math.PI / 2));
         (double x, double y, double z, double w) = turn.ToQuaternion();
         Assert.Equal((0.0, 0.0, Math.Round(Math.Sqrt(0.5), 12), Math.Round(Math.Sqrt(0.5), 12)), (Math.Round(x, 12), Math.Round(y, 12), Math.Round(z, 12), Math.Round(w, 12)));
         Transform3D moved = Transform3D.Translation(new Vector3D(1, 2, 3)) * turn;
@@ -114,7 +114,7 @@ public class ModelingLayerApiTests
     [Fact]
     public void An_edge_curve_measures_and_compares_its_continuity()
     {
-        Edge arc = Edge.Arc(new Circle3D(Frame3D.World, 2), 0, Math.PI).Value;
+        Edge arc = Edge.Arc(new Circle3D(Frame3D.World, 2), Angle.FromRadians(0), Angle.FromRadians(Math.PI)).Value;
         EdgeCurve curve = arc.ToCurve();
         Assert.Equal(2 * Math.PI, curve.Length, 9);
         Assert.Equal(Math.PI, curve.LengthBetween(0, Math.PI / 2), 9);
@@ -124,7 +124,7 @@ public class ModelingLayerApiTests
         Assert.True(points.Length > 10);
         Assert.False(curve.TryGetOffsetCurve(out _));
 
-        Edge next = Edge.Arc(new Circle3D(Frame3D.World, 2), Math.PI, 2 * Math.PI).Value;
+        Edge next = Edge.Arc(new Circle3D(Frame3D.World, 2), Angle.FromRadians(Math.PI), Angle.FromRadians(2 * Math.PI)).Value;
         Assert.Equal(Continuity.C2, curve.ContinuityWith(next.ToCurve(), Math.PI, Math.PI));
     }
 
@@ -192,7 +192,7 @@ public class ModelingLayerApiTests
         Curve2D eight = BSplineCurve3D.Interpolate(loop).Value.ToCurve2D(new Plane3D()).Value;
         Assert.NotEmpty(eight.SelfIntersections().Value);
 
-        EdgeCurve helixLike = Edge.Arc(new Circle3D(Frame3D.World, 1), 0, Math.PI).Value.ToCurve();
+        EdgeCurve helixLike = Edge.Arc(new Circle3D(Frame3D.World, 1), Angle.FromRadians(0), Angle.FromRadians(Math.PI)).Value.ToCurve();
         ImmutableArray<CurveFrame> frames = helixLike.Frames([0.1, 1.0, 2.0], CurveFrameMode.CorrectedFrenet);
         Assert.Equal(3, frames.Length);
         foreach (CurveFrame frame in frames)
@@ -220,7 +220,7 @@ public class ModelingLayerApiTests
         Assert.All(ofRadius, c => Assert.Equal(0.5, c.Circle.Radius, 12));
         Assert.All(ofRadius, c => Assert.Equal(0, c.Circle.Origin.Y, 9));
 
-        ImmutableArray<TangentLine2D> sloped = Tangents2D.LinesAtAngle(circle, new Line2D(new Point2D(0, -5), Direction2D.UnitX), Math.PI / 4).Value;
+        ImmutableArray<TangentLine2D> sloped = Tangents2D.LinesAtAngle(circle, new Line2D(new Point2D(0, -5), Direction2D.UnitX), Angle.FromRadians(Math.PI / 4)).Value;
         Assert.Equal(2, sloped.Length);
         Assert.All(sloped, l => Assert.Equal(-5, l.Contacts[1].Point.Y, 9));
 
@@ -290,7 +290,7 @@ public class ModelingLayerApiTests
         Assert.Equal(4000, stretched.IntegrateVolume().Value, 6);
 
         Face profile = (Face)SquareFace(1).Moved(new Placement(Transform3D.Translation(new Vector3D(5, 0, 0))));
-        ShapeWithHistory<Shape> revolved = profile.Revolve(Axis3D.YAxis, Math.PI, copyProfile: true).Value;
+        ShapeWithHistory<Shape> revolved = profile.Revolve(Axis3D.YAxis, Angle.FromRadians(Math.PI), copyProfile: true).Value;
         Assert.Equal(Math.PI * 5.5, revolved.Shape.IntegrateVolume().Value, 6);
         Assert.DoesNotContain(revolved.Shape.AllFaces(), f => f.IsSame(profile));
     }
@@ -377,7 +377,7 @@ public class ModelingLayerApiTests
 
         Solid box = Box();
         Face[] sides = [.. box.AllFaces().Where(f => Math.Abs(f.ToSurface().Value.Normal(0.5, 0.5).Z) < 0.5)];
-        Shape drafted = box.Draft(sides.Select(f => (f, 0.05)), Direction3D.UnitZ, new Plane3D()).Value.Shape;
+        Shape drafted = box.Draft(sides.Select(f => (f, Angle.FromRadians(0.05))), Direction3D.UnitZ, new Plane3D()).Value.Shape;
         Assert.True(drafted.IntegrateVolume().Value < 1000);
 
         Edge cut = Edge.Line(new(5, 0, 0), new(5, 10, 0)).Value;

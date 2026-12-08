@@ -199,7 +199,7 @@ public class IntroductoryExamplesTests
         Shape ex13 = new Cylinder(50, 10);
         var plane = new Plane(ex13.Faces().OrderBy(Axis.Z).Last());
         ex13 -= (plane * new PolarLocations(a, 4)).Select(loc => (Shape)(loc * new CounterSinkHole(b, 2 * b, depth: 10)));
-        ex13 -= (plane * new PolarLocations(a, 4, startAngle: 45, angularRange: 360))
+        ex13 -= (plane * new PolarLocations(a, 4, startAngle: Angle.FromDegrees(45), sweepAngle: Angle.FromDegrees(360)))
             .Select(loc => (Shape)(loc * new CounterBoreHole(b, 2 * b, b, depth: 10)));
         return ex13;
     }
@@ -208,8 +208,8 @@ public class IntroductoryExamplesTests
     private static Shape Ex14()
     {
         double a = 40, b = 20;
-        var l1 = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(0, 1, 0), a, 180);
-        var l2 = new TangentRadiusArc(l1.PositionAt(1), l1.TangentAt(1), a, -90);
+        var l1 = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(0, 1, 0), a, Angle.FromDegrees(180));
+        var l2 = new TangentRadiusArc(l1.PositionAt(1), l1.TangentAt(1), a, Angle.FromDegrees(-90));
         var l3 = new Line(l2.PositionAt(1), l2.PositionAt(1) + new Vector3D(-a, a, 0));
         var path = l1 + l2 + l3;
         var sk14 = Plane.XZ * new Rectangle(b, b);
@@ -409,7 +409,7 @@ public class IntroductoryExamplesTests
     private static Shape Ex32()
     {
         double a = 80.0, b = 10.0, c = 1.0;
-        Shape sk = new RegularPolygon(2 * b, 6, rotation: 30);
+        Shape sk = new RegularPolygon(2 * b, 6, rotation: Angle.FromDegrees(30));
         sk += new PolarLocations(a / 2, 6).Select(loc => (Shape)(loc * new RegularPolygon(b, 4)));
         return new Part().Add(sk.Faces().Select((face, idx) => (Shape)Extrude(face, c + 3 * idx).Value)).Value;
     }
@@ -441,7 +441,7 @@ public class IntroductoryExamplesTests
     {
         double rad = 6, rev = 50;
         var sk36 = new Translation(0, rev) * new Circle(rad);
-        Shape ex36 = Revolve(sk36, Axis.X, revolutionArc: 180).Value;
+        Shape ex36 = Revolve(sk36, Axis.X, angle: Angle.FromDegrees(180)).Value;
         var sk36b = new Rectangle(rad, rev);
         ex36 += Extrude(sk36b, Until.Next, ex36).Value;
         return ex36;
@@ -461,7 +461,7 @@ public class IntroductoryExamplesTests
     private static Shape Ex38()
     {
         double length = 24, width = 8, height = 4, spacing = 30;
-        var aboutAxis = new Box(length, width, height).Rotated(new Axis(new Point3D(-length / 2, -width / 2, 0), new Vector3D(0, 0, 1)), 20);
+        var aboutAxis = new Box(length, width, height).Rotated(new Axis(new Point3D(-length / 2, -width / 2, 0), new Vector3D(0, 0, 1)), Angle.FromDegrees(20));
         var withConstructor = new Translation(y: spacing) * new Box(length, width, height, rotation: new Rotation(0, 0, 40));
         var withLocation = new Translation(y: 2 * spacing) * new Rot(z: 60) * new Box(length, width, height);
         return new Part().Add([aboutAxis, withConstructor, withLocation]).Value;

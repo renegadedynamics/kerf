@@ -36,7 +36,7 @@ internal class SelGProps : Properties
     {
         // the patch (rho cos a, rho sin a, v cos t), rho = R + v sin t, v along the generatrix, area rho da dv
         // (decision 1471; OCCT's area had an extra cos t)
-        double cnt = Math.Cos(s.SemiAngle), snt = Math.Sin(s.SemiAngle), r = s.ReferenceRadius;
+        double cnt = Math.Cos(s.SemiAngle.Radians), snt = Math.Sin(s.SemiAngle.Radians), r = s.ReferenceRadius;
         double P(int a, int b) => global::Kerf.Engine.Measurement.GProp.PolyMoment(r, snt, a, b, z1, z2);
         CoordinateSystem aPos = s.CoordinateSystem;
         _dim = global::Kerf.Engine.Measurement.GProp.FromRevolution(aPos.Origin, aPos.XDirection.XYZ(), aPos.YDirection.XYZ(), aPos.ZDirection.XYZ(),

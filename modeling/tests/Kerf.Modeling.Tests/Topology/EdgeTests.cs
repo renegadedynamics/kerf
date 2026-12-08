@@ -17,14 +17,14 @@ public class EdgeTests
     [Fact]
     public void Close()
     {
-        Check.AlmostEqual(Math.PI + 2, Edge.MakeCircle(1, endAngle: 180).Close().Length, 5);
+        Check.AlmostEqual(Math.PI + 2, Edge.MakeCircle(1, endAngle: Angle.FromDegrees(180)).Close().Length, 5);
         Check.AlmostEqual(2 * Math.PI, Edge.MakeCircle(1).Close().Length, 5);
     }
 
     [Fact]
     public void MakeHalfCircle()
     {
-        var halfCircle = Edge.MakeCircle(radius: 1, startAngle: 0, endAngle: 180);
+        var halfCircle = Edge.MakeCircle(radius: 1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180));
         Check.AlmostEqual(new Point3D(1, 0, 0), halfCircle.StartPoint(), 3);
         Check.AlmostEqual(new Point3D(-1, 0, 0), halfCircle.EndPoint(), 3);
     }
@@ -32,7 +32,7 @@ public class EdgeTests
     [Fact]
     public void MakeHalfCircle2()
     {
-        var halfCircle = Edge.MakeCircle(radius: 1, startAngle: 270, endAngle: 90);
+        var halfCircle = Edge.MakeCircle(radius: 1, startAngle: Angle.FromDegrees(270), endAngle: Angle.FromDegrees(90));
         Check.AlmostEqual(new Point3D(0, -1, 0), halfCircle.StartPoint(), 3);
         Check.AlmostEqual(new Point3D(0, 1, 0), halfCircle.EndPoint(), 3);
     }
@@ -40,7 +40,7 @@ public class EdgeTests
     [Fact]
     public void MakeClockwiseHalfCircle()
     {
-        var halfCircle = Edge.MakeCircle(1, startAngle: 180, endAngle: 0, angularDirection: AngularDirection.Clockwise);
+        var halfCircle = Edge.MakeCircle(1, startAngle: Angle.FromDegrees(180), endAngle: Angle.FromDegrees(0), angularDirection: AngularDirection.Clockwise);
         Check.AlmostEqual(new Point3D(1, 0, 0), halfCircle.EndPoint(), 3);
         Check.AlmostEqual(new Point3D(-1, 0, 0), halfCircle.StartPoint(), 3);
     }
@@ -48,7 +48,7 @@ public class EdgeTests
     [Fact]
     public void MakeClockwiseHalfCircle2()
     {
-        var halfCircle = Edge.MakeCircle(1, startAngle: 90, endAngle: -90, angularDirection: AngularDirection.Clockwise);
+        var halfCircle = Edge.MakeCircle(1, startAngle: Angle.FromDegrees(90), endAngle: Angle.FromDegrees(-90), angularDirection: AngularDirection.Clockwise);
         Check.AlmostEqual(new Point3D(0, 1, 0), halfCircle.StartPoint(), 3);
         Check.AlmostEqual(new Point3D(0, -1, 0), halfCircle.EndPoint(), 3);
     }
@@ -131,8 +131,8 @@ public class EdgeTests
     {
         Edge[] edges =
         [
-            Edge.MakeCircle(1, plane: new Plane(new Point3D(1, 2, 3)), endAngle: 30),
-            Edge.MakeEllipse(1, 0.5, plane: new Plane(new Point3D(1, 2, 3)), endAngle: 30),
+            Edge.MakeCircle(1, plane: new Plane(new Point3D(1, 2, 3)), endAngle: Angle.FromDegrees(30)),
+            Edge.MakeEllipse(1, 0.5, plane: new Plane(new Point3D(1, 2, 3)), endAngle: Angle.FromDegrees(30)),
         ];
         foreach (var edge in edges)
             Check.AlmostEqual(new Point3D(1, 2, 3), edge.ArcCenter!.Value, 5);
@@ -202,10 +202,10 @@ public class EdgeTests
         var e1Trim = e1.TrimToLength(0.0, 10);
         Check.AlmostEqual(10, e1Trim.Length, 5);
 
-        var e2 = Edge.MakeCircle(10, startAngle: 0, endAngle: 90);
+        var e2 = Edge.MakeCircle(10, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90));
         var e2Trim = e2.TrimToLength(0.5, 1);
         Check.AlmostEqual(1, e2Trim.Length, 5);
-        Check.AlmostEqual(new Vector3D(10, 0, 0).Rotated(Axis.Z, 45), e2Trim.PositionAt(0).ToVector(), 5);
+        Check.AlmostEqual(new Vector3D(10, 0, 0).Rotated(Axis.Z.ToAxis3D(), Angle.FromDegrees(45)), e2Trim.PositionAt(0).ToVector(), 5);
 
         var e3 = Edge.MakeSpline([new Point3D(0, 10, 0), new Point3D(-4, 5, 2), new Point3D(0, 0, 0)], tangents: [new Vector3D(-1, 0, 0), new Vector3D(1, 0, 0)]);
         var e3Trim = e3.TrimToLength(0, 7);
@@ -234,7 +234,7 @@ public class EdgeTests
     {
         var spline = Edge.MakeSpline([new Point3D(0, 10, 0), new Point3D(-4, 5, 2), new Point3D(0, 0, 0)], tangents: [new Vector3D(-1, 0, 0), new Vector3D(1, 0, 0)]);
         var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0));
-        var arc = Edge.MakeCircle(10, startAngle: 0, endAngle: 90);
+        var arc = Edge.MakeCircle(10, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90));
         foreach (var edge in new[] { spline, line, arc, line.Reversed(), arc.Reversed() })
         {
             double length = edge.Length;
@@ -274,7 +274,7 @@ public class EdgeTests
             Check.AlmostEqual(new Vector3D(-1, 0, 0), trimmed.TangentAt(0), 5);
         }
 
-        var arc = Edge.MakeCircle(10, startAngle: 0, endAngle: 90).Reversed();
+        var arc = Edge.MakeCircle(10, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90)).Reversed();
         var trimmedArc = arc.TrimToLength(0.25, 5);
         Check.AlmostEqual(5, trimmedArc.Length, 5);
         Check.AlmostEqual(arc.PositionAt(0.25), trimmedArc.PositionAt(0), 5);
@@ -296,14 +296,14 @@ public class EdgeTests
         [
             Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 0)),
             CurveObjects.CenterArc(new Point3D(0, 0, 0), 1, 45, 90),
-            Rect().Rotated(Axis.Z, -45).SingleWire(),
-            Rect().Rotated(Axis.Z, -45),
-            new Curve(Rect().Rotated(Axis.Z, -45).Edges()),
-            Solid.MakeBox(1, 1, 1, new Plane(new Point3D(-1, 0, -0.5))).Rotated(Axis.Z, -45),
+            Rect().Rotated(Axis.Z, Angle.FromDegrees(-45)).SingleWire(),
+            Rect().Rotated(Axis.Z, Angle.FromDegrees(-45)),
+            new Curve(Rect().Rotated(Axis.Z, Angle.FromDegrees(-45)).Edges()),
+            Solid.MakeBox(1, 1, 1, new Plane(new Point3D(-1, 0, -0.5))).Rotated(Axis.Z, Angle.FromDegrees(-45)),
             new Axis(new Point3D(0, 0, 0), new Vector3D(1, 1, 0)),
             new Location(new Point3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0), new Vector3D(0, 0, 1)),
             new Plane(new Point3D(0, 0, 0), new Vector3D(1, 1, 0), new Vector3D(-1, 1, 0)),
-            new Vector3D(1, 0, 0).Rotated(Axis.Z, 45).ToPoint(),
+            new Vector3D(1, 0, 0).Rotated(Axis.Z.ToAxis3D(), Angle.FromDegrees(45)).ToPoint(),
             new Point3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0),
             new Point3D(0, 2, 0),
         ];
@@ -376,7 +376,7 @@ public class EdgeTests
         var locs = Edge.MakeCircle(1).DistributeLocations(5, positionsOnly: true);
         for (int i = 0; i < locs.Count; i++)
         {
-            Check.AlmostEqual(new Vector3D(1, 0, 0).Rotated(Axis.Z, i * 90), locs[i].Origin.ToVector(), 5);
+            Check.AlmostEqual(new Vector3D(1, 0, 0).Rotated(Axis.Z.ToAxis3D(), Angle.FromDegrees(i * 90)), locs[i].Origin.ToVector(), 5);
             Check.AlmostEqual(new Vector3D(0, 0, 0), locs[i].Orientation, 5);
         }
     }
@@ -385,12 +385,12 @@ public class EdgeTests
     public void FindTangent()
     {
         var circle = Edge.MakeCircle(1);
-        var parm = circle.ParametersWithTangentAngle(135)[0];
+        var parm = circle.ParametersWithTangentAngle(Angle.FromDegrees(135))[0];
         Check.AlmostEqual(new Point3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0), circle.PositionAt(parm), 5);
         var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 0));
-        parm = line.ParametersWithTangentAngle(45)[0];
+        parm = line.ParametersWithTangentAngle(Angle.FromDegrees(45))[0];
         Check.AlmostEqual(0, parm, 5);
-        Assert.Empty(line.ParametersWithTangentAngle(0));
+        Assert.Empty(line.ParametersWithTangentAngle(Angle.FromDegrees(0)));
     }
 
     [Fact]
@@ -451,7 +451,7 @@ public class EdgeTests
             Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 20, 0)),
             Edge.MakeThreePointArc(new Point3D(4, 3, 0), new Point3D(3, 5, 0), new Point3D(1, 5, 0)),
             Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(2, 3, 0), new Point3D(5, 1, 0), new Point3D(7, 4, 0)]),
-            Edge.MakeEllipse(5, 2, startAngle: 20, endAngle: 200),
+            Edge.MakeEllipse(5, 2, startAngle: Angle.FromDegrees(20), endAngle: Angle.FromDegrees(200)),
         ];
         foreach (var forwardEdge in edges)
         {
@@ -468,7 +468,7 @@ public class EdgeTests
     [Fact]
     public void ConicalHelix()
     {
-        var helix = Edge.MakeHelix(1, 4, 1, normal: new Vector3D(-1, 0, 0), coneAngle: 10, leftHanded: true);
+        var helix = Edge.MakeHelix(1, 4, 1, normal: new Vector3D(-1, 0, 0), coneAngle: Angle.FromDegrees(10), leftHanded: true);
         Check.AlmostEqual(-4, helix.Bounds().Value.Minimum.X, 5);
     }
 
@@ -479,7 +479,7 @@ public class EdgeTests
         Check.AlmostEqual(new Point3D(0.1, 0.1, 0), e1.PositionAt(0.1), 5);
         Check.AlmostEqual(new Point3D(0.9, 0.9, 0), e1.Reversed().PositionAt(0.1), 5);
 
-        var e2 = Edge.MakeCircle(1, startAngle: 0, endAngle: 180);
+        var e2 = Edge.MakeCircle(1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180));
         var e2r = e2.Reversed();
         Check.AlmostEqual(e2.PositionAt(0.1).X, -e2r.PositionAt(0.1).X, 5);
 
@@ -589,7 +589,7 @@ public class EdgeTests
     [Fact]
     public void TangentAt()
     {
-        var arc = Edge.MakeCircle(1, startAngle: 0, endAngle: 180);
+        var arc = Edge.MakeCircle(1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180));
         Check.Near(new Vector3D(0, 1, 0), arc.TangentAt(0));
         Check.Near(new Vector3D(0, -1, 0), arc.TangentAt(1));
         Check.Near(new Vector3D(0, 1, 0), (arc.Reversed()).TangentAt(0));
@@ -604,7 +604,7 @@ public class EdgeTests
     [Fact]
     public void LocationAt()
     {
-        var arc = Edge.MakeCircle(1, startAngle: 0, endAngle: 180);
+        var arc = Edge.MakeCircle(1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180));
         Check.Near(new Point3D(1, 0, 0), arc.LocationAt(0).Origin);
         Check.Near(new Point3D(-1, 0, 0), arc.LocationAt(1).Origin);
         Check.Near(new Vector3D(0, 1, 0), arc.LocationAt(0).ZAxis.Direction);
@@ -646,7 +646,7 @@ public class EdgeParamAtTests
         [
             Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0)),
             Edge.MakeCircle(2),
-            Edge.MakeEllipse(5, 2, startAngle: 30, endAngle: 220),
+            Edge.MakeEllipse(5, 2, startAngle: Angle.FromDegrees(30), endAngle: Angle.FromDegrees(220)),
             Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(2, 3, 0), new Point3D(5, 1, 0), new Point3D(7, 4, 0)]),
         ];
         foreach (var edge in edges)
@@ -732,7 +732,7 @@ public class EdgeParamAtTests
         Edge[] edges =
         [
             Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0)),
-            Edge.MakeCircle(10, startAngle: 0, endAngle: 90),
+            Edge.MakeCircle(10, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90)),
             Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(2, 3, 0), new Point3D(5, 1, 0), new Point3D(7, 4, 0)]),
         ];
         foreach (var edge in edges)
@@ -768,7 +768,7 @@ public class EdgeParamAtTests
     public void ParamAtArcQuarterPoint()
     {
         // Unit semicircle (0° → 180°). Arc-length quarter point is at 45°.
-        var edge = Edge.MakeCircle(1.0, Plane.XY, 0, 180);
+        var edge = Edge.MakeCircle(1.0, Plane.XY, Angle.FromDegrees(0), Angle.FromDegrees(180));
         var u = edge.ParameterAt(0.25);
         var pt = Evaluate(edge, u);
         Check.AlmostEqual(Math.Cos(Math.PI / 4), pt.X, 5);
@@ -779,7 +779,7 @@ public class EdgeParamAtTests
     public void ParamAtEllipseIsNotLinearInParameter()
     {
         // On an ellipse, a naive linear parameter map does NOT follow arc length: ParamAt uses arc length
-        var edge = Edge.MakeEllipse(4.0, 2.0, Plane.XY, 0, 180);
+        var edge = Edge.MakeEllipse(4.0, 2.0, Plane.XY, Angle.FromDegrees(0), Angle.FromDegrees(180));
         // Arc-length quarter point (0.25 of length)
         var uLen = edge.ParameterAt(0.25);
         var ptLen = Evaluate(edge, uLen);
@@ -799,7 +799,7 @@ public class EdgeParamAtTests
     public void ParamAtArcEndpointsAreExact()
     {
         // ParamAt(0.0) and ParamAt(1.0) map to the arc's start and end
-        var edge = Edge.MakeCircle(3.0, Plane.XY, 30, 150);
+        var edge = Edge.MakeCircle(3.0, Plane.XY, Angle.FromDegrees(30), Angle.FromDegrees(150));
 
         var p0 = Evaluate(edge, edge.ParameterAt(0.0));
         var p1 = Evaluate(edge, edge.ParameterAt(1.0));
@@ -827,7 +827,7 @@ internal static class CurveObjects
         var normalizedArcSize = ((arcSize + 360.0) % 360.0 + 360.0) % 360.0;   // Python's modulo
         var endAngle = startAngle + normalizedArcSize;
         startAngle = normalizedArcSize == 360.0 ? endAngle : startAngle;
-        return Edge.MakeCircle(radius, new Plane(center), startAngle, endAngle, direction);
+        return Edge.MakeCircle(radius, new Plane(center), Angle.FromDegrees(startAngle), Angle.FromDegrees(endAngle), direction);
     }
 
     /// <summary>EllipticalCenterArc(center, x_radius, y_radius, start_angle, arc_size, rotation) with a numeric arc size.</summary>
@@ -835,9 +835,9 @@ internal static class CurveObjects
                                            double arcSize = 90.0, double rotation = 0.0)
     {
         var direction = arcSize >= 0 ? AngularDirection.Counterclockwise : AngularDirection.Clockwise;
-        return Edge.MakeEllipse(xRadius, yRadius, startAngle: startAngle, endAngle: startAngle + arcSize,
+        return Edge.MakeEllipse(xRadius, yRadius, startAngle: Angle.FromDegrees(startAngle), endAngle: Angle.FromDegrees(startAngle + arcSize),
                                 angularDirection: direction)
-            .Rotated(Axis.Z, rotation).Translated(center);
+            .Rotated(Axis.Z, Angle.FromDegrees(rotation)).Translated(center);
     }
 
     /// <summary>Polyline(*points, close): lines between the points, combined into a wire.</summary>

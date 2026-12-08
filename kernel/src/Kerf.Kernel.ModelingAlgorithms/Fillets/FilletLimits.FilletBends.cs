@@ -129,7 +129,7 @@ internal static partial class FilletLimits
             {
                 return null;
             }
-            double theta = up.AngleTo(side);
+            double theta = up.AngleRadiansTo(side);
             return theta < 1e-6 || theta > Math.PI - 1e-6 ? null : Math.Tan(theta / 2);
         }
         var surface = new FaceSurfaceAdaptor(other);

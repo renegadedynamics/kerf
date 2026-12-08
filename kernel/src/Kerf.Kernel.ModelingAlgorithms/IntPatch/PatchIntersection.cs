@@ -265,13 +265,13 @@ internal partial class PatchIntersection
             if (typs1 == global::Kerf.Geometry.SurfaceKind.Cone || typs2 == global::Kerf.Geometry.SurfaceKind.Cone)
             {
                 Cone3D con1 = (ctType == global::Kerf.Geometry.SurfaceKind.Cone) ? ctSurf.Cone() : geomSurf.Cone();
-                double a1 = Math.Abs(con1.SemiAngle);
+                double a1 = Math.Abs(con1.SemiAngle.Radians);
                 bToCheck = (a1 < 0.02) || (a1 > 1.55);
                 //
                 if (typs1 == typs2)
                 {
                     Cone3D con2 = geomSurf.Cone();
-                    double a2 = Math.Abs(con2.SemiAngle);
+                    double a2 = Math.Abs(con2.SemiAngle.Radians);
                     bToCheck = bToCheck || (a2 < 0.02) || (a2 > 1.55);
                     //
                     if (a1 > 1.55 && a2 > 1.55)
@@ -444,13 +444,13 @@ internal partial class PatchIntersection
             if (typs1 == global::Kerf.Geometry.SurfaceKind.Cone || typs2 == global::Kerf.Geometry.SurfaceKind.Cone)
             {
                 Cone3D con1 = (ctType == global::Kerf.Geometry.SurfaceKind.Cone) ? ctSurf.Cone() : geomSurf.Cone();
-                double a1 = Math.Abs(con1.SemiAngle);
+                double a1 = Math.Abs(con1.SemiAngle.Radians);
                 bToCheck = (a1 < 0.02) || (a1 > 1.55);
                 //
                 if (typs1 == typs2)
                 {
                     Cone3D con2 = geomSurf.Cone();
-                    double a2 = Math.Abs(con2.SemiAngle);
+                    double a2 = Math.Abs(con2.SemiAngle.Radians);
                     bToCheck = bToCheck || (a2 < 0.02) || (a2 > 1.55);
                     //
                     if (a1 > 1.55 && a2 > 1.55)
@@ -581,7 +581,7 @@ internal partial class PatchIntersection
                     if (aCTType == global::Kerf.Geometry.SurfaceKind.Cone)
                     {
                         bGeomGeom = 1;
-                        if (Math.Abs(aCTSurf.Cone().SemiAngle) < 0.02)
+                        if (Math.Abs(aCTSurf.Cone().SemiAngle.Radians) < 0.02)
                         {
                             double ps = Math.Abs(aCTAx.Direction.Dot(aGeomAx.Direction));
                             if (ps < 0.015)
@@ -1407,7 +1407,7 @@ internal partial class PatchIntersection
                                        List<SurfaceAdaptorBase> vecHS1,
                                        List<SurfaceAdaptorBase> vecHS2)
     {
-        if ((s1.GetType() == global::Kerf.Geometry.SurfaceKind.Cone) && (Math.Abs(M_PI / 2.0 - Math.Abs(s1.Cone().SemiAngle)) < tol))
+        if ((s1.GetType() == global::Kerf.Geometry.SurfaceKind.Cone) && (Math.Abs(M_PI / 2.0 - Math.Abs(s1.Cone().SemiAngle.Radians)) < tol))
         {
             SplitCone(s1, d1, tol, vecHS1);
         }
@@ -1416,7 +1416,7 @@ internal partial class PatchIntersection
             vecHS1.Add(s1);
         }
 
-        if ((s2.GetType() == global::Kerf.Geometry.SurfaceKind.Cone) && (Math.Abs(M_PI / 2.0 - Math.Abs(s2.Cone().SemiAngle)) < tol))
+        if ((s2.GetType() == global::Kerf.Geometry.SurfaceKind.Cone) && (Math.Abs(M_PI / 2.0 - Math.Abs(s2.Cone().SemiAngle.Radians)) < tol))
         {
             SplitCone(s2, d2, tol, vecHS2);
         }

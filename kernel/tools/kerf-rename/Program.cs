@@ -6,6 +6,8 @@
 //                     [--engine-namespace Kerf.Engine]
 //   kerf-rename apply --solution Kerf.slnx --assembly Kerf.Kernel.Foundation [--package gp ...] --map reviewed.map
 //                     [--report report.txt] [--applied applied.map] [--rename-files] [--dry-run] [-p:Name=Value ...]
+//   kerf-rename wrap-angles --solution Kerf.slnx --table angles.tsv [--internal-callers <assembly> ...] [--renames 0.11.0.tsv] [--report report.txt]
+//                     [--dry-run]: the call sites of members whose angles become Kerf.Geometry.Angle (unit ANG; AngleWrapper)
 
 using System.Diagnostics;
 using System.Text;
@@ -17,7 +19,7 @@ internal static class Program
 {
     public static async Task<int> Main(string[] args)
     {
-        if (args.Length == 0 || args[0] is not ("draft" or "apply" or "apply-tsv"))
+        if (args.Length == 0 || args[0] is not ("draft" or "apply" or "apply-tsv" or "wrap-angles"))
         {
             Console.Error.WriteLine("usage: kerf-rename draft|apply --solution <sln> | --project <csproj>... --assembly <name>... [--package <prefix>...] ...");
             return 2;
@@ -56,6 +58,13 @@ internal static class Program
         string? One(string name) => Get(name).LastOrDefault();
 
         List<string> inputs = [.. Get("--solution"), .. Get("--project")];
+        if (args[0] == "wrap-angles")
+        {
+            string table = One("--table") ?? throw new ArgumentException("--table is required");
+            Loaded angles = await Loaded.OpenAsync([.. inputs.Select(Path.GetFullPath)], properties, Console.Out);
+            return await AngleWrapper.RunAsync(angles, table, Get("--internal-callers"), options.ContainsKey("--dry-run"), One("--report"), Console.Out, One("--renames"));
+        }
+
         if (inputs.Count == 0 || Get("--assembly").Count == 0)
         {
             Console.Error.WriteLine("--solution (or --project) and --assembly are required");

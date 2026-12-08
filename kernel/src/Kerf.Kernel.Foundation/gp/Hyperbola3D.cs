@@ -265,8 +265,12 @@ public readonly partial struct Hyperbola3D : IEquatable<Hyperbola3D>
         return new Hyperbola3D(pos, _majorRadius, _minorRadius);
     }
 
+    /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/>, anticlockwise looking against the axis's direction.</summary>
+    public readonly Hyperbola3D Rotated(in Axis3D axis, Angle angle)
+        => Rotated(axis, angle.Radians);
+
     /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/> radians, anticlockwise looking against the axis's direction.</summary>
-    public readonly Hyperbola3D Rotated(in Axis3D axis, double angle)
+    internal readonly Hyperbola3D Rotated(in Axis3D axis, double angle)
     {
         Frame3D pos = _pos;
         pos = pos.Rotated(axis, angle);

@@ -12,7 +12,7 @@ using Kerf.Modeling;
 public class TaperCheckTests
 {
     private static Result<Part> Tapered(Face face, double length, double taper) =>
-        Extrude([face], length, new ModelExtrudeOptions { Taper = taper });
+        Extrude([face], length, new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper) });
 
     private static Diagnostic Failed(Result<Part> result, DiagnosticCode code)
     {
@@ -98,7 +98,7 @@ public class TaperCheckTests
         // The D's ruled sides measure 5e-8 (its hole's loft was 2.1e-3 off); a caller asking for 1e-9 has it refused, with
         // the figure and the limit, and a limit that isn't a distance is misuse
         var d = TaperProfiles.Letters("D")[0];
-        var strict = Extrude([d], 1, new ModelExtrudeOptions { Taper = 1, MaxTaperDeviation = 1e-9 });
+        var strict = Extrude([d], 1, new ModelExtrudeOptions { Taper = Angle.FromDegrees(1), MaxTaperDeviation = 1e-9 });
         var error = Failed(strict, ModelingDiagnostics.TaperInexact);
         Assert.Contains("further than the limit of 1E-09 mm", error.Message);
         Assert.Contains("A larger limit accepts the ruled solid as it is", error.Message);
@@ -107,7 +107,7 @@ public class TaperCheckTests
         // Its words name the ruled solid, never a loft it wasn't
         Assert.DoesNotContain("loft", error.Message, StringComparison.OrdinalIgnoreCase);
         // As it does
-        Assert.True(Extrude([d], 1, new ModelExtrudeOptions { Taper = 1, MaxTaperDeviation = 1e-7 }).IsSuccess);
+        Assert.True(Extrude([d], 1, new ModelExtrudeOptions { Taper = Angle.FromDegrees(1), MaxTaperDeviation = 1e-7 }).IsSuccess);
         Assert.True(error.TryGetValue("largest", out var largest));
         Assert.InRange(largest, 1e-9, 1e-7);
         Assert.Equal(0.05, ModelExtrudeOptions.Default.MaxTaperDeviation);
@@ -315,7 +315,7 @@ public class TaperCheckTests
     [Fact]
     public void The_shorthand_throws_the_same_failure()
     {
-        var e = Assert.Throws<ModelingException>(() => Solid.ExtrudeTaper(TaperProfiles.ChamferedRectangle(), new Vector3D(0, 0, 2), 45));
+        var e = Assert.Throws<ModelingException>(() => Solid.ExtrudeTaper(TaperProfiles.ChamferedRectangle(), new Vector3D(0, 0, 2), Angle.FromDegrees(45)));
         Assert.Equal(ModelingDiagnostics.TaperChangesShape, e.Error.Code);
         Assert.StartsWith("tapered extrude failed: ", e.Message);
     }

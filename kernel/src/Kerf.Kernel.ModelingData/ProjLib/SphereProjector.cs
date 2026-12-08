@@ -142,7 +142,7 @@ internal class SphereProjector : Projector
             _type = global::Kerf.Geometry.CurveKind.Line;
 
             // P2d(U,V) :first point of the PCurve.
-            double u = xs.SignedAngleTo(xc, xs ^ ys);
+            double u = xs.SignedAngleRadiansTo(xc, xs ^ ys);
             if (u < 0)
             {
                 u += 2 * M_PI;

@@ -12,7 +12,7 @@ public class PreciseMeasureTests
     private static (double Volume, double Area) OfMesh(Shape shape, double deflection)
     {
         double volume = 0, area = 0;
-        foreach (var face in shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = 0.05, Parallel = false }).Value.Faces)
+        foreach (var face in shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(0.05), Parallel = false }).Value.Faces)
         {
             var nodes = face.NodePositions.Span;
             var triangles = face.Triangles.Span;

@@ -99,7 +99,7 @@ public class CurveObjectTests
         Check.AlmostEqual(p1, p2, 5);
         Check.AlmostEqual(l5.TangentAt(p1), l6.TangentAt(p2) * -1, 5);
 
-        var l9 = new EllipticalCenterArc(new Point3D(15, 0, 0), 10, 5, startAngle: 90, arcSize: 180);
+        var l9 = new EllipticalCenterArc(new Point3D(15, 0, 0), 10, 5, startAngle: Angle.FromDegrees(90), sweepAngle: Angle.FromDegrees(180));
         Assert.Throws<ArgumentException>(() => new DoubleTangentArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), l9, keep: Keep.Both));
         Assert.Throws<ModelingException>(() => new DoubleTangentArc(new Point3D(0, 0, 0), new Vector3D(0, 0, 1), l9));
 
@@ -110,27 +110,27 @@ public class CurveObjectTests
     [Fact]
     public void EllipticalStartArc()
     {
-        var a = new EllipticalStartArc(new Point3D(1, 1, 0), new Vector3D(0, 1, 0), 3, 1, 90, majorAxisDirection: new Vector3D(1, 1, 0));
+        var a = new EllipticalStartArc(new Point3D(1, 1, 0), new Vector3D(0, 1, 0), 3, 1, Angle.FromDegrees(90), majorAxisDirection: new Vector3D(1, 1, 0));
         Check.AlmostEqual(new Point3D(-1.2360679775, -0.7888543819998, 0), a.Edge.ArcCenter!.Value, 5);
         // On BuildLine(Plane.XZ)
         Check.AlmostEqual(new Point3D(-1.2360679775, 0, -0.7888543819998), (Plane.XZ * a).Edge.ArcCenter!.Value, 5);
         Check.IsShape(a);
 
-        var b = new EllipticalStartArc(new Point3D(0, 1, 0), new Vector3D(-1, 0, 0), 5, 1, 180, startAngle: 90);
+        var b = new EllipticalStartArc(new Point3D(0, 1, 0), new Vector3D(-1, 0, 0), 5, 1, Angle.FromDegrees(180), startAngle: Angle.FromDegrees(90));
         Check.AlmostEqual(new Point3D(0, 0, 0), b.Edge.ArcCenter!.Value, 5);
         Check.AlmostEqual(new Point3D(0, -1, 0), b.PositionAt(1), 5);
 
-        var e = Assert.Throws<ArgumentException>(() => new EllipticalStartArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 5, 3, 90));
+        var e = Assert.Throws<ArgumentException>(() => new EllipticalStartArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 5, 3, Angle.FromDegrees(90)));
         Assert.Contains("a start angle or a major axis direction", e.Message);
 
-        var c = new EllipticalStartArc(new Point3D(1, 1, 0), new Vector3D(0, 1, 0), 3, 1, -45, startAngle: 45);
+        var c = new EllipticalStartArc(new Point3D(1, 1, 0), new Vector3D(0, 1, 0), 3, 1, Angle.FromDegrees(-45), startAngle: Angle.FromDegrees(45));
         Assert.True(5 > c.Length);
     }
 
     [Fact]
     public void EllipticalCenterArc()
     {
-        var e1 = new EllipticalCenterArc(new Point3D(0, 0, 0), 10, 5, 0, arcSize: 180);
+        var e1 = new EllipticalCenterArc(new Point3D(0, 0, 0), 10, 5, Angle.FromDegrees(0), sweepAngle: Angle.FromDegrees(180));
         var bbox = e1.Bounds();
         Assert.True(bbox.Minimum.X >= -10);
         Assert.True(bbox.Minimum.Y >= 0);
@@ -143,14 +143,14 @@ public class CurveObjectTests
     public void EllipticalCenterArcLimits()
     {
         var l1 = new Line(new Point3D(0, 0, 0), new Point3D(0, 2, 0));
-        var e1 = new EllipticalCenterArc(new Point3D(0, 0, 0), 2, 1, 0, arcExtent: l1);
+        var e1 = new EllipticalCenterArc(new Point3D(0, 0, 0), 2, 1, Angle.FromDegrees(0), arcExtent: l1);
         Check.AlmostEqual(new Point3D(0, 1, 0), e1.PositionAt(1), 5);
 
         var l2 = new Line(new Point3D(0, 0, 0), new Point3D(0, -2, 0));
-        var e2 = new EllipticalCenterArc(new Point3D(0, 0, 0), 2, 1, 0, arcExtent: l2);
+        var e2 = new EllipticalCenterArc(new Point3D(0, 0, 0), 2, 1, Angle.FromDegrees(0), arcExtent: l2);
         Check.AlmostEqual(new Point3D(0, -1, 0), e2.PositionAt(1), 5);
 
-        Assert.Throws<ModelingException>(() => new EllipticalCenterArc(new Point3D(0, 0, 0), 2, 1, 0, arcExtent: new Point3D(0, 5, 0)));
+        Assert.Throws<ModelingException>(() => new EllipticalCenterArc(new Point3D(0, 0, 0), 2, 1, Angle.FromDegrees(0), arcExtent: new Point3D(0, 5, 0)));
     }
 
     [Fact]
@@ -167,7 +167,7 @@ public class CurveObjectTests
         ];
         foreach (var (startAngle, start, endY) in cases)
         {
-            var arc = new EllipticalCenterArc(new Point3D(0, 0, 0), 2, 1, startAngle, arcExtent: limit);
+            var arc = new EllipticalCenterArc(new Point3D(0, 0, 0), 2, 1, Angle.FromDegrees(startAngle), arcExtent: limit);
             Check.AlmostEqual(start, arc.PositionAt(0), 5);
             Check.AlmostEqual(1, arc.PositionAt(1).X, 5);
             if (endY is { } y)
@@ -175,11 +175,11 @@ public class CurveObjectTests
         }
 
         // y radius larger than x radius, and a moved and rotated ellipse
-        var tall = new EllipticalCenterArc(new Point3D(0, 0, 0), 1, 2, 0, arcExtent: Edge.MakeLine(new Point3D(-5, 1, 0), new Point3D(0, 1, 0)));
+        var tall = new EllipticalCenterArc(new Point3D(0, 0, 0), 1, 2, Angle.FromDegrees(0), arcExtent: Edge.MakeLine(new Point3D(-5, 1, 0), new Point3D(0, 1, 0)));
         Check.AlmostEqual(new Point3D(1, 0, 0), tall.PositionAt(0), 5);
         Check.AlmostEqual(new Point3D(-Math.Sqrt(0.75), 1, 0), tall.PositionAt(1), 5);
 
-        var turned = new EllipticalCenterArc(new Point3D(10, 5, 0), 2, 1, 45, arcExtent: new Axis(new Point3D(0, 6, 0), new Vector3D(1, 0, 0)), rotation: 90);
+        var turned = new EllipticalCenterArc(new Point3D(10, 5, 0), 2, 1, Angle.FromDegrees(45), arcExtent: new Axis(new Point3D(0, 6, 0), new Vector3D(1, 0, 0)), rotation: Angle.FromDegrees(90));
         Check.AlmostEqual(new Point3D(10 - Math.Sqrt(0.5), 5 + Math.Sqrt(2), 0), turned.PositionAt(0), 5);
         Check.AlmostEqual(6, turned.PositionAt(1).Y, 5);
     }
@@ -189,7 +189,7 @@ public class CurveObjectTests
     {
         // General conic section equation: (1+K)x^2-2Rx+y^2=0; parabola (K = -1) => -2Rx+y^2=0
         const double C = 1, R = 1 / C, focalLength = R / 2;
-        var e1 = new ParabolicCenterArc(new Point3D(0, 0, 0), focalLength, 0, arcSize: 90, rotation: 0);
+        var e1 = new ParabolicCenterArc(new Point3D(0, 0, 0), focalLength, Angle.FromDegrees(0), sweepAngle: Angle.FromDegrees(90), rotation: Angle.FromDegrees(0));
         var bbox = e1.Bounds();
         Assert.True(bbox.Minimum.X >= -10);
         Assert.True(bbox.Minimum.Y >= 0);
@@ -202,14 +202,14 @@ public class CurveObjectTests
     public void ParabolicCenterArcLimits()
     {
         var l1 = new Line(new Point3D(0, 1, 0), new Point3D(5, 1, 0));
-        var e1 = new ParabolicCenterArc(new Point3D(0, 0, 0), 0.5, 0, arcExtent: l1);
+        var e1 = new ParabolicCenterArc(new Point3D(0, 0, 0), 0.5, Angle.FromDegrees(0), arcExtent: l1);
         Check.AlmostEqual(new Point3D(0.5, 1, 0), e1.PositionAt(1), 5);
 
         var l2 = new Line(new Point3D(1, -2, 0), new Point3D(1, 2, 0));
-        var e2 = new ParabolicCenterArc(new Point3D(0, 0, 0), 0.5, 0, arcExtent: l2);
+        var e2 = new ParabolicCenterArc(new Point3D(0, 0, 0), 0.5, Angle.FromDegrees(0), arcExtent: l2);
         Check.AlmostEqual(new Point3D(1, Math.Sqrt(2), 0), e2.PositionAt(1), 5);
 
-        Assert.Throws<ModelingException>(() => new ParabolicCenterArc(new Point3D(0, 0, 0), 0.5, 0, arcExtent: new Point3D(0, 5, 0)));
+        Assert.Throws<ModelingException>(() => new ParabolicCenterArc(new Point3D(0, 0, 0), 0.5, Angle.FromDegrees(0), arcExtent: new Point3D(0, 5, 0)));
     }
 
     [Fact]
@@ -221,7 +221,7 @@ public class CurveObjectTests
         foreach (var (limitX, endY) in new[] { (2.0, 4.0), (0.2, Math.Sqrt(1.6)), (3.0, Math.Sqrt(24)), (40.0, Math.Sqrt(320)) })
         {
             var limit = Edge.MakeLine(new Point3D(limitX, 0, 0), new Point3D(limitX, 60, 0));
-            var arc = new ParabolicCenterArc(new Point3D(0, 0, 0), 2, 90, arcExtent: limit);
+            var arc = new ParabolicCenterArc(new Point3D(0, 0, 0), 2, Angle.FromDegrees(90), arcExtent: limit);
             Check.AlmostEqual(start, arc.PositionAt(0), 5);
             Check.AlmostEqual(new Point3D(limitX, endY, 0), arc.PositionAt(1), 5);
         }
@@ -233,30 +233,30 @@ public class CurveObjectTests
         Point3D start = new Point3D(Math.PI * Math.PI / 32, Math.PI / 2, 0);
         foreach (var limit in new CurveExtent[] { new Axis(new Point3D(3, 0, 0), new Vector3D(0, 1, 0)), Plane.YZ.Offset(3) })
         {
-            var arc = new ParabolicCenterArc(new Point3D(0, 0, 0), 2, 90, arcExtent: limit);
+            var arc = new ParabolicCenterArc(new Point3D(0, 0, 0), 2, Angle.FromDegrees(90), arcExtent: limit);
             Check.AlmostEqual(start, arc.PositionAt(0), 5);
             Check.AlmostEqual(new Point3D(3, Math.Sqrt(24), 0), arc.PositionAt(1), 5);
         }
 
-        var behind = new ParabolicCenterArc(new Point3D(0, 0, 0), 2, 90, arcExtent: new Location(new Point3D(0.5, -2, 0)));
+        var behind = new ParabolicCenterArc(new Point3D(0, 0, 0), 2, Angle.FromDegrees(90), arcExtent: new Location(new Point3D(0.5, -2, 0)));
         Check.AlmostEqual(start, behind.PositionAt(0), 5);
         Check.AlmostEqual(new Point3D(0.5, -2, 0), behind.PositionAt(1), 5);
 
-        var moved = new ParabolicCenterArc(new Point3D(10, 20, 0), 2, 90, arcExtent: new Axis(new Point3D(0, 26, 0), new Vector3D(1, 0, 0)), rotation: 90);
+        var moved = new ParabolicCenterArc(new Point3D(10, 20, 0), 2, Angle.FromDegrees(90), arcExtent: new Axis(new Point3D(0, 26, 0), new Vector3D(1, 0, 0)), rotation: Angle.FromDegrees(90));
         Check.AlmostEqual(new Point3D(10 - Math.PI / 2, 20 + Math.PI * Math.PI / 32, 0), moved.PositionAt(0), 5);
         Check.AlmostEqual(26, moved.PositionAt(1).Y, 5);
 
-        Assert.Throws<ModelingException>(() => new ParabolicCenterArc(new Point3D(0, 0, 0), 2, 90, arcExtent: new Axis(new Point3D(-1, 0, 0), new Vector3D(0, 1, 0))));
+        Assert.Throws<ModelingException>(() => new ParabolicCenterArc(new Point3D(0, 0, 0), 2, Angle.FromDegrees(90), arcExtent: new Axis(new Point3D(-1, 0, 0), new Vector3D(0, 1, 0))));
     }
 
     [Fact]
     public void ParabolicCenterArcArcSize()
     {
-        var e1 = new ParabolicCenterArc(new Point3D(0, 0, 0), 0.5, 0, arcSize: 90);
+        var e1 = new ParabolicCenterArc(new Point3D(0, 0, 0), 0.5, Angle.FromDegrees(0), sweepAngle: Angle.FromDegrees(90));
         Check.AlmostEqual(new Point3D(0, 0, 0), e1.PositionAt(0), 5);
         Check.AlmostEqual(new Point3D(1.23370055, 1.57079633, 0), e1.PositionAt(1), 5);
 
-        var e2 = new ParabolicCenterArc(new Point3D(0, 0, 0), 0.5, 0, arcSize: -90);
+        var e2 = new ParabolicCenterArc(new Point3D(0, 0, 0), 0.5, Angle.FromDegrees(0), sweepAngle: Angle.FromDegrees(-90));
         Check.AlmostEqual(new Point3D(1.23370055, -1.57079633, 0), e2.PositionAt(0), 5);
         Check.AlmostEqual(new Point3D(0, 0, 0), e2.PositionAt(1), 5);
     }
@@ -267,7 +267,7 @@ public class CurveObjectTests
         // General conic section equation: (1+K)x^2-2Rx+y^2=0; hyperbola (K < -1)
         const double C = 1, R = 1 / C, K = -2;
         double a = R / (-K - 1), b = R / Math.Sqrt(-K - 1);
-        var e1 = new HyperbolicCenterArc(new Point3D(0, 0, 0), b, a, 0, arcSize: 90, rotation: 0);
+        var e1 = new HyperbolicCenterArc(new Point3D(0, 0, 0), b, a, Angle.FromDegrees(0), sweepAngle: Angle.FromDegrees(90), rotation: Angle.FromDegrees(0));
         var bbox = e1.Bounds();
         Assert.True(bbox.Minimum.X >= -10);
         Assert.True(bbox.Minimum.Y >= 0);
@@ -280,47 +280,47 @@ public class CurveObjectTests
     public void HyperbolicCenterArcLimits()
     {
         var l1 = new Line(new Point3D(0, 1, 0), new Point3D(10, 1, 0));
-        var e1 = new HyperbolicCenterArc(new Point3D(0, 0, 0), 2, 1, 0, arcExtent: l1);
+        var e1 = new HyperbolicCenterArc(new Point3D(0, 0, 0), 2, 1, Angle.FromDegrees(0), arcExtent: l1);
         Check.AlmostEqual(new Point3D(Math.Sqrt(8), 1, 0), e1.PositionAt(1), 4);
 
         var l2 = new Line(new Point3D(3, -2, 0), new Point3D(3, 2, 0));
-        var e2 = new HyperbolicCenterArc(new Point3D(0, 0, 0), 2, 1, 0, arcExtent: l2);
+        var e2 = new HyperbolicCenterArc(new Point3D(0, 0, 0), 2, 1, Angle.FromDegrees(0), arcExtent: l2);
         Check.AlmostEqual(new Point3D(3, Math.Sqrt(5) / 2, 0), e2.PositionAt(1), 4);
 
-        Assert.Throws<ModelingException>(() => new HyperbolicCenterArc(new Point3D(0, 0, 0), 2, 1, 0, arcExtent: new Point3D(0, 5, 0)));
+        Assert.Throws<ModelingException>(() => new HyperbolicCenterArc(new Point3D(0, 0, 0), 2, 1, Angle.FromDegrees(0), arcExtent: new Point3D(0, 5, 0)));
     }
 
     [Fact]
     public void HyperbolicCenterArcLimitFromStart()
     {
-        var start = new HyperbolicCenterArc(new Point3D(0, 0, 0), 2, 1, 30, arcSize: 10).PositionAt(0);
+        var start = new HyperbolicCenterArc(new Point3D(0, 0, 0), 2, 1, Angle.FromDegrees(30), sweepAngle: Angle.FromDegrees(10)).PositionAt(0);
         foreach (var limitY in new[] { 3.0, -3.0, 40.0 })
         {
-            var arc = new HyperbolicCenterArc(new Point3D(0, 0, 0), 2, 1, 30, arcExtent: new Axis(new Point3D(0, limitY, 0), new Vector3D(1, 0, 0)));
+            var arc = new HyperbolicCenterArc(new Point3D(0, 0, 0), 2, 1, Angle.FromDegrees(30), arcExtent: new Axis(new Point3D(0, limitY, 0), new Vector3D(1, 0, 0)));
             Check.AlmostEqual(start, arc.PositionAt(0), 5);
             Check.AlmostEqual(new Point3D(2 * Math.Sqrt(1 + limitY * limitY), limitY, 0), arc.PositionAt(1), 4);
         }
 
         // y_radius larger than x_radius: the branch opens along Y
-        start = new HyperbolicCenterArc(new Point3D(0, 0, 0), 1, 2, 100, arcSize: 10).PositionAt(0);
+        start = new HyperbolicCenterArc(new Point3D(0, 0, 0), 1, 2, Angle.FromDegrees(100), sweepAngle: Angle.FromDegrees(10)).PositionAt(0);
         foreach (var limitX in new[] { 6.0, -6.0 })
         {
-            var arc = new HyperbolicCenterArc(new Point3D(0, 0, 0), 1, 2, 100, arcExtent: new Axis(new Point3D(limitX, 0, 0), new Vector3D(0, 1, 0)));
+            var arc = new HyperbolicCenterArc(new Point3D(0, 0, 0), 1, 2, Angle.FromDegrees(100), arcExtent: new Axis(new Point3D(limitX, 0, 0), new Vector3D(0, 1, 0)));
             Check.AlmostEqual(start, arc.PositionAt(0), 5);
             Check.AlmostEqual(new Point3D(limitX, 2 * Math.Sqrt(37), 0), arc.PositionAt(1), 4);
         }
 
-        Assert.Throws<ModelingException>(() => new HyperbolicCenterArc(new Point3D(0, 0, 0), 2, 1, 30, arcExtent: new Axis(new Point3D(1, 0, 0), new Vector3D(0, 1, 0))));
+        Assert.Throws<ModelingException>(() => new HyperbolicCenterArc(new Point3D(0, 0, 0), 2, 1, Angle.FromDegrees(30), arcExtent: new Axis(new Point3D(1, 0, 0), new Vector3D(0, 1, 0))));
     }
 
     [Fact]
     public void HyperbolicCenterArcArcSize()
     {
-        var e1 = new HyperbolicCenterArc(new Point3D(0, 0, 0), 2, 1, 0, arcSize: 90);
+        var e1 = new HyperbolicCenterArc(new Point3D(0, 0, 0), 2, 1, Angle.FromDegrees(0), sweepAngle: Angle.FromDegrees(90));
         Check.AlmostEqual(new Point3D(2, 0, 0), e1.PositionAt(0), 5);
         Check.AlmostEqual(new Point3D(5.01835696, 2.3012989, 0), e1.PositionAt(1), 5);
 
-        var e2 = new HyperbolicCenterArc(new Point3D(0, 0, 0), 2, 1, 0, arcSize: -90);
+        var e2 = new HyperbolicCenterArc(new Point3D(0, 0, 0), 2, 1, Angle.FromDegrees(0), sweepAngle: Angle.FromDegrees(-90));
         Check.AlmostEqual(new Point3D(5.01835696, -2.3012989, 0), e2.PositionAt(0), 5);
         Check.AlmostEqual(new Point3D(2, 0, 0), e2.PositionAt(1), 5);
     }
@@ -388,32 +388,32 @@ public class CurveObjectTests
     [Fact]
     public void JernArc()
     {
-        var j1 = new TangentRadiusArc(new Point3D(1, 0, 0), new Vector3D(0, 1, 0), 1, 90);
+        var j1 = new TangentRadiusArc(new Point3D(1, 0, 0), new Vector3D(0, 1, 0), 1, Angle.FromDegrees(90));
         Check.AlmostEqual(new Point3D(0, 1, 0), j1.PositionAt(1), 5);
         Check.AlmostEqual(1, j1.Radius!.Value);
         Check.AlmostEqual(Math.PI / 2, j1.Length);
 
         // On BuildLine(Plane.XY.offset(1))
-        var off1 = new TangentRadiusArc(new Point3D(1, 0, 0), new Vector3D(0, 1, 0), 1, 90);
+        var off1 = new TangentRadiusArc(new Point3D(1, 0, 0), new Vector3D(0, 1, 0), 1, Angle.FromDegrees(90));
         Check.AlmostEqual(new Point3D(0, 1, 1), (Plane.XY.Offset(1) * off1).PositionAt(1), 5);
         Check.AlmostEqual(1, off1.Radius!.Value);
         Check.AlmostEqual(Math.PI / 2, off1.Length);
 
         // On BuildLine(Plane.isometric)
-        var iso1 = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(0, 1, 0), 1, 180);
+        var iso1 = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(0, 1, 0), 1, Angle.FromDegrees(180));
         Check.AlmostEqual(new Point3D(-Math.Sqrt(2), -Math.Sqrt(2), 0), (Plane.Isometric * iso1).PositionAt(1), 5);
         Check.AlmostEqual(1, iso1.Radius!.Value);
         Check.AlmostEqual(Math.PI, iso1.Length);
 
         // On BuildLine(Plane.YZ)
-        var jv1 = new TangentRadiusArc(start: new Point3D(5, 4, 0), tangent: new Vector3D(0, 1, 0), radius: 1, arcSize: 90);
+        var jv1 = new TangentRadiusArc(start: new Point3D(5, 4, 0), tangent: new Vector3D(0, 1, 0), radius: 1, sweepAngle: Angle.FromDegrees(90));
         Check.AlmostEqual(new Point3D(4, 5, 0), jv1.PositionAt(1), 5);
         Check.AlmostEqual(new Point3D(0, 4, 5), (Plane.YZ * jv1).PositionAt(1), 5);
         Check.AlmostEqual(1, jv1.Radius!.Value);
         Check.AlmostEqual(Math.PI / 2, jv1.Length);
 
-        var full = new TangentRadiusArc(start: new Point3D(0, 0, 0), tangent: new Vector3D(1, 0, 0), radius: 1, arcSize: 360);
-        var partial = new TangentRadiusArc(start: new Point3D(0, 0, 0), tangent: new Vector3D(1, 0, 0), radius: 1, arcSize: 300);
+        var full = new TangentRadiusArc(start: new Point3D(0, 0, 0), tangent: new Vector3D(1, 0, 0), radius: 1, sweepAngle: Angle.FromDegrees(360));
+        var partial = new TangentRadiusArc(start: new Point3D(0, 0, 0), tangent: new Vector3D(1, 0, 0), radius: 1, sweepAngle: Angle.FromDegrees(300));
         Assert.True(full.IsClosed);
         Assert.False(partial.IsClosed);
         var circleFace = Face.Make(Wire.Make([full]));
@@ -421,19 +421,19 @@ public class CurveObjectTests
         Check.AlmostEqual(new Point3D(0, 1, 0), circleFace.Center(), 5);
         Check.AlmostEqual(full.SingleVertex().Point, partial.Start, 5);
 
-        var l1 = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 1, 90);
+        var l1 = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 1, Angle.FromDegrees(90));
         Check.AlmostEqual(new Point3D(1, 1, 0), l1.PositionAt(1), 5);
         Check.IsShape(l1);
 
-        var vertical = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(0, 0, 1), 1, 90);
+        var vertical = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(0, 0, 1), 1, Angle.FromDegrees(90));
         Check.AlmostEqual(new Vector3D(0, 0, 1), vertical.TangentAt(0), 5);
         Check.AlmostEqual(1, vertical.Radius!.Value, 5);
 
-        var diagonal = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 1), 1, 90);
+        var diagonal = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 1), 1, Angle.FromDegrees(90));
         Check.AlmostEqual(V(1, 0, 1).Normalized(), diagonal.TangentAt(0), 5);
         Check.AlmostEqual(1, diagonal.Radius!.Value, 5);
 
-        var verticalFull = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(0, 0, 1), 1, 360);
+        var verticalFull = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(0, 0, 1), 1, Angle.FromDegrees(360));
         Assert.True(verticalFull.IsClosed);
         Check.AlmostEqual(1, verticalFull.Radius!.Value, 5);
     }
@@ -456,30 +456,30 @@ public class CurveObjectTests
     public void PolarLine()
     {
         // 2D and 3D polar lines
-        var a1 = new PolarLine(new Point3D(0, 0, 0), Math.Sqrt(2), 45);
+        var a1 = new PolarLine(new Point3D(0, 0, 0), Math.Sqrt(2), Angle.FromDegrees(45));
         var d1 = new PolarLine(new Point3D(0, 0, 0), Math.Sqrt(2), direction: new Vector3D(1, 1, 0));
         Check.AlmostEqual(new Point3D(1, 1, 0), a1.PositionAt(1), 5);
         Check.AlmostEqual(a1.PositionAt(1), d1.PositionAt(1), 5);
         Check.IsShape(a1);
         Check.IsShape(d1);
 
-        var a2 = new PolarLine(new Point3D(0, 0, 0), 1, 30);
+        var a2 = new PolarLine(new Point3D(0, 0, 0), 1, Angle.FromDegrees(30));
         var d2 = new PolarLine(new Point3D(0, 0, 0), 1, direction: new Vector3D(Math.Sqrt(3), 1, 0));
         Check.AlmostEqual(new Point3D(Math.Sqrt(3) / 2, 0.5, 0), a2.PositionAt(1), 5);
         Check.AlmostEqual(a2.PositionAt(1), d2.PositionAt(1), 5);
 
-        var a3 = new PolarLine(new Point3D(0, 0, 0), 1, 150);
+        var a3 = new PolarLine(new Point3D(0, 0, 0), 1, Angle.FromDegrees(150));
         var d3 = new PolarLine(new Point3D(0, 0, 0), 1, direction: new Vector3D(-Math.Sqrt(3), 1, 0));
         Check.AlmostEqual(new Point3D(-Math.Sqrt(3) / 2, 0.5, 0), a3.PositionAt(1), 5);
         Check.AlmostEqual(a3.PositionAt(1), d3.PositionAt(1), 5);
 
-        var a4 = new PolarLine(new Point3D(0, 0, 0), 1, angle: 30, lengthMode: LengthMode.Horizontal);
+        var a4 = new PolarLine(new Point3D(0, 0, 0), 1, angle: Angle.FromDegrees(30), lengthMode: LengthMode.Horizontal);
         var d4 = new PolarLine(new Point3D(0, 0, 0), 1, direction: new Vector3D(Math.Sqrt(3), 1, 0), lengthMode: LengthMode.Horizontal);
         Check.AlmostEqual(new Point3D(1, 1 / Math.Sqrt(3), 0), a4.PositionAt(1), 5);
         Check.AlmostEqual(a4.PositionAt(1), d4.PositionAt(1), 5);
 
         // On BuildLine(Plane.XZ)
-        var a5 = new PolarLine(new Point3D(0, 0, 0), 1, angle: 30, lengthMode: LengthMode.Vertical);
+        var a5 = new PolarLine(new Point3D(0, 0, 0), 1, angle: Angle.FromDegrees(30), lengthMode: LengthMode.Vertical);
         var d5 = new PolarLine(new Point3D(0, 0, 0), 1, direction: new Vector3D(Math.Sqrt(3), 1, 0), lengthMode: LengthMode.Vertical);
         Check.AlmostEqual(new Point3D(Math.Sqrt(3), 1, 0), a5.PositionAt(1), 5);
         Check.AlmostEqual(a5.PositionAt(1), d5.PositionAt(1), 5);
@@ -495,27 +495,27 @@ public class CurveObjectTests
         CurveExtent[] limits =
         [
             new Line(new Point3D(0, 0, 0), new Point3D(1, 1, 0)),
-            new CenterArc(new Point3D(0, 0, 0), 1, 45, 90),
-            Rect().Rotated(Axis.Z, -45).SingleWire(),
-            Rect().Rotated(Axis.Z, -45),
-            new Curve(Rect().Rotated(Axis.Z, -45).Edges()),
-            new Box(1, 1, 1, align: new Alignment(Align.Maximum, Align.Minimum, Align.Center)).Rotated(Axis.Z, -45),
+            new CenterArc(new Point3D(0, 0, 0), 1, Angle.FromDegrees(45), Angle.FromDegrees(90)),
+            Rect().Rotated(Axis.Z, Angle.FromDegrees(-45)).SingleWire(),
+            Rect().Rotated(Axis.Z, Angle.FromDegrees(-45)),
+            new Curve(Rect().Rotated(Axis.Z, Angle.FromDegrees(-45)).Edges()),
+            new Box(1, 1, 1, align: new Alignment(Align.Maximum, Align.Minimum, Align.Center)).Rotated(Axis.Z, Angle.FromDegrees(-45)),
             new Axis(new Point3D(0, 0, 0), new Vector3D(1, 1, 0)),
             new Location(new Point3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0), new Vector3D(0, 0, 1)),
             new Plane(new Point3D(0, 0, 0), new Vector3D(1, 1, 0), new Vector3D(-1, 1, 0)),
-            new Vector3D(1, 0, 0).Rotated(Axis.Z, 45).ToPoint(),
+            new Vector3D(1, 0, 0).Rotated(Axis.Z.ToAxis3D(), Angle.FromDegrees(45)).ToPoint(),
             new Point3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0),
         ];
         foreach (var limit in limits)
         {
-            var polarLine = new PolarLine(new Point3D(Math.Sqrt(2), 0, 0), lengthExtent: limit, angle: 135);
+            var polarLine = new PolarLine(new Point3D(Math.Sqrt(2), 0, 0), lengthExtent: limit, angle: Angle.FromDegrees(135));
             Check.AlmostEqual(1, polarLine.Length, 5);
         }
 
-        Assert.Throws<ModelingException>(() => new PolarLine(new Point3D(Math.Sqrt(2), 0, 0), lengthExtent: new Point3D(0, 2, 0), angle: 135));
-        Assert.Throws<ModelingException>(() => new PolarLine(new Point3D(Math.Sqrt(2), 0, 0), lengthExtent: new Line(new Point3D(3, 0, 0), new Point3D(3, 1, 0)), angle: 135));
+        Assert.Throws<ModelingException>(() => new PolarLine(new Point3D(Math.Sqrt(2), 0, 0), lengthExtent: new Point3D(0, 2, 0), angle: Angle.FromDegrees(135)));
+        Assert.Throws<ModelingException>(() => new PolarLine(new Point3D(Math.Sqrt(2), 0, 0), lengthExtent: new Line(new Point3D(3, 0, 0), new Point3D(3, 1, 0)), angle: Angle.FromDegrees(135)));
         // The "behind" case
-        Assert.Throws<ModelingException>(() => new PolarLine(new Point3D(1, 0, 0), lengthExtent: Plane.YZ, angle: 45));
+        Assert.Throws<ModelingException>(() => new PolarLine(new Point3D(1, 0, 0), lengthExtent: Plane.YZ, angle: Angle.FromDegrees(45)));
     }
 
     [Fact]
@@ -567,17 +567,17 @@ public class CurveObjectTests
     public void CenterArc()
     {
         // Center arc as arc and circle
-        var arc = new CenterArc(new Point3D(0, 0, 0), 10, 0, 180);
+        var arc = new CenterArc(new Point3D(0, 0, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(180));
         Check.AlmostEqual(new Point3D(-10, 0, 0), arc.PositionAt(1), 5);
-        arc = new CenterArc(new Point3D(0, 0, 0), 10, 0, 360);
+        arc = new CenterArc(new Point3D(0, 0, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(360));
         Check.AlmostEqual(arc.PositionAt(0), arc.PositionAt(1), 5);
         // On BuildLine(Plane.XZ)
         Assert.True(Face.Make(Wire.Make([Plane.XZ * arc])).IsCoplanar(Plane.XZ));
 
-        arc = new CenterArc(new Point3D(-100, 0, 0), 100, -45, 90);
+        arc = new CenterArc(new Point3D(-100, 0, 0), 100, Angle.FromDegrees(-45), Angle.FromDegrees(90));
         Check.AlmostEqual(new Point3D(0, 0, 0), (Plane.XZ * arc).PositionAt(0.5), 5);
 
-        arc = new CenterArc(new Point3D(-100, 0, 0), 100, 0, 360);
+        arc = new CenterArc(new Point3D(-100, 0, 0), 100, Angle.FromDegrees(0), Angle.FromDegrees(360));
         Assert.True(Face.Make(Wire.Make([arc])).IsCoplanar(Plane.XY));
         Check.AlmostEqual(new Point3D(0, 100, 0), arc.Bounds().Maximum, 5);
         Check.IsShape(arc);
@@ -587,16 +587,16 @@ public class CurveObjectTests
     public void CenterArcLimits()
     {
         var l1 = new Line(new Point3D(1, 0, 0), new Point3D(2, 1, 0));
-        var c1 = new CenterArc(new Point3D(1, 0, 0), 1, 0, l1);
+        var c1 = new CenterArc(new Point3D(1, 0, 0), 1, Angle.FromDegrees(0), l1);
         Check.AlmostEqual(Math.PI / 4, c1.Length, 5);
         Check.AlmostEqual(new Vector3D(0, 1, 0), c1.TangentAt(0), 5);
 
         var l2 = new Line(new Point3D(1, 0, 0), new Point3D(2, -1, 0));
-        var c2 = new CenterArc(new Point3D(1, 0, 0), 1, 0, l2);
+        var c2 = new CenterArc(new Point3D(1, 0, 0), 1, Angle.FromDegrees(0), l2);
         Check.AlmostEqual(Math.PI / 4, c2.Length, 5);
         Check.AlmostEqual(new Vector3D(0, -1, 0), c2.TangentAt(0), 5);
 
-        Assert.Throws<ModelingException>(() => new CenterArc(new Point3D(1, 0, 0), 1, 0, (CurveExtent)new Point3D(5, 0, 0)));
+        Assert.Throws<ModelingException>(() => new CenterArc(new Point3D(1, 0, 0), 1, Angle.FromDegrees(0), (CurveExtent)new Point3D(5, 0, 0)));
     }
 
     [Fact]
@@ -680,8 +680,8 @@ public class CurveObjectTests
     [Fact]
     public void CurveOperators()
     {
-        var l1 = new CenterArc(new Point3D(0, 0, 0), 1, 0, 180);
-        var l2 = new CenterArc(new Point3D(2, 0, 0), 1, 0, -180);
+        var l1 = new CenterArc(new Point3D(0, 0, 0), 1, Angle.FromDegrees(0), Angle.FromDegrees(180));
+        var l2 = new CenterArc(new Point3D(2, 0, 0), 1, Angle.FromDegrees(0), Angle.FromDegrees(-180));
         var l = (new Curve() + new Shape[] { l1, l2 }).SingleWire();   // joined into a wire
         Check.TupleAlmostEqual([2.0, -1.0, 0.0], Check.Of(l.PositionAt(0.25)), 6);
         Check.TupleAlmostEqual([-1.0, 0.0, 0.0], Check.Of(l.TangentAt(0.25)), 6);

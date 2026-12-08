@@ -13,7 +13,10 @@ public static class Tolerances
     public const double Linear = 1e-7;
 
     /// <summary>Two directions at a smaller angle are parallel: 1e-12 radians. OCCT's <c>Precision::Angular</c>.</summary>
-    public const double Angular = 1e-12;
+    public static Angle Angular { get; } = Angle.FromRadians(AngularRadians);
+
+    /// <summary><see cref="Angular"/> as a number of radians, for the engine's own code (unit ANG: the public API holds angles as <see cref="Angle"/>).</summary>
+    internal const double AngularRadians = 1e-12;
 
     /// <summary>A value larger than any coordinate: 2e100. OCCT's <c>Precision::Infinite</c>.</summary>
     public const double Infinite = 2e100;

@@ -57,7 +57,7 @@ internal class DirectModification : CustomModification
             if (es is ConicalSurface cs)
             {
                 // does the cone have negative semiangle ?
-                if (cs.SemiAngle < 0.0)
+                if (cs.SemiAngle.Radians < 0.0)
                 {
                     result += 2;
                 }

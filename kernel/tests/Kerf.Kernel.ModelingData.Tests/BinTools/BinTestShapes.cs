@@ -98,7 +98,7 @@ internal static class BinTestShapes
         var aT1 = new Transform3D();
         aT1 = aT1.WithTranslation(new Vector3D(5, 0, 0));
         var aT2 = new Transform3D();
-        aT2 = aT2.WithRotation(new Axis3D(new Point3D(), new Direction3D(0, 0, 1)), 0.3);
+        aT2 = aT2.WithRotation(new Axis3D(new Point3D(), new Direction3D(0, 0, 1)), Angle.FromRadians(0.3));
         var aL1 = new Placement(aT1);
         var aL2 = new Placement(aT2);
         Placement aComplex = aL1 * aL2.Power(2);

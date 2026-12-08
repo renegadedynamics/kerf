@@ -737,7 +737,7 @@ internal static partial class Builder_0
             ccc = ccc.WithFrame(circax2);
             ccc = ccc.WithRadius(rad);
             wFirst = 0.0;
-            wLast = dddeb.AngleTo(ddfin);
+            wLast = dddeb.AngleRadiansTo(ddfin);
             return new CircleCurve3D(ccc);
         }
 
@@ -756,7 +756,7 @@ internal static partial class Builder_0
     internal static BezierCurve3D ChFi3d_Spine(in Point3D pd, ref Vector3D vd, in Point3D pf, ref Vector3D vf, double r)
     {
         NCollection_Array1<Point3D> pol = new(1, 4);
-        double fac = 0.5 * Math.Tan((Math.PI - vd.AngleTo(vf)) * 0.5);
+        double fac = 0.5 * Math.Tan((Math.PI - vd.AngleRadiansTo(vf)) * 0.5);
         pol[1] = pd;
         vd = vd.Multiplied(fac * r);
         pol[2] = pol[2].WithCoord(pd.X + vd.X, pd.Y + vd.Y, pd.Z + vd.Z);

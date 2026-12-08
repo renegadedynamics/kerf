@@ -60,15 +60,19 @@ public readonly partial struct Transform3D
     /// <summary>The translation part: where the transformation takes the origin.</summary>
     public Vector3D TranslationPart => new(_loc);
 
+    /// <summary>A rotation given by Euler angles, in the order <paramref name="sequence"/> names.</summary>
+    public static Transform3D Rotation(EulerSequence sequence, Angle alpha, Angle beta, Angle gamma)
+        => Rotation(sequence, alpha.Radians, beta.Radians, gamma.Radians);
+
     /// <summary>A rotation given by Euler angles, in radians, in the order <paramref name="sequence"/> names.</summary>
-    public static Transform3D Rotation(EulerSequence sequence, double alpha, double beta, double gamma)
+    internal static Transform3D Rotation(EulerSequence sequence, double alpha, double beta, double gamma)
         => Rotation(Kerf.Engine.Geometry.Quaternion3.FromEulerAngles(sequence, alpha, beta, gamma));
 
-    /// <summary>The rotation part's Euler angles, in radians, in the order <paramref name="sequence"/> names.</summary>
-    public (double Alpha, double Beta, double Gamma) ToEulerAngles(EulerSequence sequence)
+    /// <summary>The rotation part's Euler angles, in the order <paramref name="sequence"/> names.</summary>
+    public (Angle Alpha, Angle Beta, Angle Gamma) ToEulerAngles(EulerSequence sequence)
     {
         GetRotation().GetEulerAngles(sequence, out double alpha, out double beta, out double gamma);
-        return (alpha, beta, gamma);
+        return (Angle.FromRadians(alpha), Angle.FromRadians(beta), Angle.FromRadians(gamma));
     }
 
     /// <summary>The rotation part as a unit quaternion (OCCT's <c>gp_Quaternion</c> of the matrix).</summary>

@@ -1,7 +1,9 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
-// The modelling layer's angles are in degrees and the kernel's in radians, under different names (owner's ruling of
-// 7 December 2026, unit R1): each pair is checked here, so that a rename can't make a call change its unit silently.
+// Every angle in both layers is an Angle (unit ANG, replacing R1's interim names in degrees): the measured angles of
+// the kernel's vectors and directions and of the modelling layer's axes are Angles, read in either unit, and the signed
+// angle takes its reference: the hidden -Z of build123d's default is gone.
+using System.Reflection;
 using Kerf.Geometry;
 
 namespace Kerf.Modeling.Tests.Geometry;
@@ -15,31 +17,45 @@ public class AngleUnitTests
     private static readonly Vector3D Up = new(0, 0, 1);
 
     [Fact]
-    public void The_modelling_layers_signed_angle_of_vectors_is_in_degrees_and_the_kernels_in_radians()
+    public void A_signed_angle_of_vectors_is_an_angle_about_the_reference_given()
     {
-        Assert.Equal(90, X.SignedAngleInDegreesTo(Y, Up), 9);
-        Assert.Equal(-90, X.SignedAngleInDegreesTo(Y), 9);
-        Assert.Equal(Math.PI / 2, X.SignedAngleTo(Y, Up), 12);
+        Assert.Equal(90, X.SignedAngleTo(Y, Up).Degrees, 9);
+        Assert.Equal(-90, X.SignedAngleTo(Y, -Up).Degrees, 9);
+        Assert.Equal(Math.PI / 2, X.SignedAngleTo(Y, Up).Radians, 12);
     }
 
     [Fact]
-    public void The_modelling_layers_signed_angle_of_directions_is_in_degrees_and_the_kernels_in_radians()
+    public void A_signed_angle_of_directions_is_an_angle()
     {
         Direction3D x = Direction3D.UnitX, y = Direction3D.UnitY, up = Direction3D.UnitZ;
-        Assert.Equal(90, x.SignedAngleInDegreesTo(y, up), 9);
-        Assert.Equal(Math.PI / 2, x.SignedAngleTo(y, up), 12);
+        Assert.Equal(90, x.SignedAngleTo(y, up).Degrees, 9);
+        Assert.Equal(Math.PI / 2, x.SignedAngleTo(y, up).Radians, 12);
     }
 
     [Fact]
-    public void The_modelling_layers_angle_is_in_degrees_and_the_kernels_in_radians()
+    public void The_signed_angle_has_no_default_reference()
     {
-        Assert.Equal(90, X.AngleInDegreesTo(Y), 9);
-        Assert.Equal(90, Direction3D.UnitX.AngleInDegreesTo(Y), 9);
-        Assert.Equal(Math.PI / 2, X.AngleTo(Y), 12);
-        Assert.Equal(Math.PI / 2, Direction3D.UnitX.AngleTo(Direction3D.UnitY), 12);
+        foreach (Type type in new[] { typeof(Vector3D), typeof(Direction3D) })
+        {
+            foreach (MethodInfo method in type.GetMethods().Where(m => m.Name == "SignedAngleTo"))
+            {
+                Assert.DoesNotContain(method.GetParameters(), p => p.IsOptional);
+            }
+        }
+
+        Assert.DoesNotContain(typeof(Axis).Assembly.GetTypes().SelectMany(t => t.GetMethods()), m => m.Name.Contains("InDegrees", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void An_axis_angle_is_in_degrees()
-        => Assert.Equal(90, Axis.X.AngleInDegreesTo(Axis.Y), 9);
+    public void An_unsigned_angle_is_an_angle()
+    {
+        Assert.Equal(90, X.AngleTo(Y).Degrees, 9);
+        Assert.Equal(90, Direction3D.UnitX.ToVector().AngleTo(Y).Degrees, 9);
+        Assert.Equal(Math.PI / 2, X.AngleTo(Y).Radians, 12);
+        Assert.Equal(Math.PI / 2, Direction3D.UnitX.AngleTo(Direction3D.UnitY).Radians, 12);
+    }
+
+    [Fact]
+    public void An_axis_angle_is_an_angle()
+        => Assert.Equal(90, Axis.X.AngleTo(Axis.Y).Degrees, 9);
 }

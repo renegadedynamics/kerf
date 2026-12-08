@@ -675,7 +675,7 @@ internal static partial class Builder_0
                     c.D0(t, out p1);
                     lProp.CentreOfCurvature(out p2);
                     Vector3D vec = new(p1, p2);
-                    double angle = prevVec.AngleTo(vec);
+                    double angle = prevVec.AngleRadiansTo(vec);
                     if (angle > Math.PI / 3.0)
                     {
                         return false;

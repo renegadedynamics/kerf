@@ -1291,7 +1291,7 @@ internal static class BndLib
     {
         CoordinateSystem pos = cone.CoordinateSystem;
         double r = cone.ReferenceRadius;
-        double sang = cone.SemiAngle;
+        double sang = cone.SemiAngle.Radians;
         // Kerf (decision 2950): an end circle of any radius is boxed as its arc; OCCT took a circle within Confusion of
         // the apex for its centre, short of the cone by up to that radius (8.9e-8 seen)
         Circle3D c = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(pos, r, sang, vMin);

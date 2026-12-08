@@ -1492,6 +1492,323 @@ parameter	Kerf.Geometry.CylindricalSurface.CylindricalSurface(position)	coordina
 parameter	Kerf.Geometry.PlaneSurface.PlaneSurface(position)	coordinateSystem	[review 1] one name for a CoordinateSystem parameter, as its CoordinateSystem property
 parameter	Kerf.Geometry.SphericalSurface.SphericalSurface(position)	coordinateSystem	[review 1] one name for a CoordinateSystem parameter, as its CoordinateSystem property
 parameter	Kerf.Geometry.ToroidalSurface.ToroidalSurface(position)	coordinateSystem	[review 1] one name for a CoordinateSystem parameter, as its CoordinateSystem property
+member	Kerf.Modeling.Axis.AngleInDegreesTo	AngleTo	[V4] ANG: returns Angle; R1's interim name; R2 then merges Axis into Axis3D, whose AngleTo also returns Angle
+parameter	Kerf.Modeling.Cone.Cone(arcSize)	sweepAngle	[N4] ANG: the kernel's and Sphere's word; an Angle
+parameter	Kerf.Modeling.Cylinder.Cylinder(arcSize)	sweepAngle	[N4] ANG: the kernel's and Sphere's word; an Angle
+parameter	Kerf.Modeling.Circle.Circle(arcSize)	sweepAngle	[N4] ANG: the kernel's and Sphere's word; an Angle
+parameter	Kerf.Modeling.CenterArc.CenterArc(arcSize)	sweepAngle	[N4] ANG: the kernel's and Sphere's word; an Angle
+parameter	Kerf.Modeling.EllipticalCenterArc.EllipticalCenterArc(arcSize)	sweepAngle	[N4] ANG: the kernel's and Sphere's word; an Angle
+parameter	Kerf.Modeling.EllipticalStartArc.EllipticalStartArc(arcSize)	sweepAngle	[N4] ANG: the kernel's and Sphere's word; an Angle
+parameter	Kerf.Modeling.HyperbolicCenterArc.HyperbolicCenterArc(arcSize)	sweepAngle	[N4] ANG: the kernel's and Sphere's word; an Angle
+parameter	Kerf.Modeling.ParabolicCenterArc.ParabolicCenterArc(arcSize)	sweepAngle	[N4] ANG: the kernel's and Sphere's word; an Angle
+parameter	Kerf.Modeling.TangentRadiusArc.TangentRadiusArc(arcSize)	sweepAngle	[N4] ANG: the kernel's and Sphere's word; an Angle
+parameter	Kerf.Modeling.Operations.MakeCone(arcSize)	sweepAngle	[N4] ANG: as the constructor (D3 then moves these to X.Make)
+parameter	Kerf.Modeling.Operations.MakeCylinder(arcSize)	sweepAngle	[N4] ANG: as the constructor (D3 then moves these to X.Make)
+parameter	Kerf.Modeling.Operations.MakeCircle(arcSize)	sweepAngle	[N4] ANG: as the constructor (D3 then moves these to X.Make)
+parameter	Kerf.Modeling.Operations.MakeCenterArc(arcSize)	sweepAngle	[N4] ANG: as the constructor (D3 then moves these to X.Make)
+parameter	Kerf.Modeling.Operations.MakeEllipticalCenterArc(arcSize)	sweepAngle	[N4] ANG: as the constructor (D3 then moves these to X.Make)
+parameter	Kerf.Modeling.Operations.MakeEllipticalStartArc(arcSize)	sweepAngle	[N4] ANG: as the constructor (D3 then moves these to X.Make)
+parameter	Kerf.Modeling.Operations.MakeHyperbolicCenterArc(arcSize)	sweepAngle	[N4] ANG: as the constructor (D3 then moves these to X.Make)
+parameter	Kerf.Modeling.Operations.MakeParabolicCenterArc(arcSize)	sweepAngle	[N4] ANG: as the constructor (D3 then moves these to X.Make)
+parameter	Kerf.Modeling.Operations.MakeTangentRadiusArc(arcSize)	sweepAngle	[N4] ANG: as the constructor (D3 then moves these to X.Make)
+member	Kerf.Modeling.Circle.ArcSize	SweepAngle	[N4] ANG: as Sphere.SweepAngle; an Angle
+member	Kerf.Modeling.Cone.ArcSize	SweepAngle	[N4] ANG: as Sphere.SweepAngle; an Angle
+member	Kerf.Modeling.Cylinder.ArcSize	SweepAngle	[N4] ANG: as Sphere.SweepAngle; an Angle
+parameter	Kerf.Modeling.PolarLocations.PolarLocations(angularRange)	sweepAngle	[N4] ANG (R2 renames the type)
+parameter	Kerf.Modeling.Operations.Revolve(revolutionArc)	angle	[N4] ANG: the kernel's Revolve says angle; an Angle, default null = a full turn
+remove	Kerf.Modeling.PointExtensions.AngleInDegreesTo	Kerf.Geometry.Vector3D.AngleTo / Direction3D.AngleTo (return Angle); for a Direction3D and a Vector3D, d.ToVector().AngleTo(v)	[V4,N4] ANG
+remove	Kerf.Modeling.PointExtensions.SignedAngleInDegreesTo	Kerf.Geometry.Vector3D.SignedAngleTo(other, reference) (returns Angle; the reference is given, no -Z default)	[V4,N4] ANG
+remove	Kerf.Modeling.PointExtensions.Rotated	Kerf.Geometry.Vector3D.Rotated(Axis3D, Angle)	[N4] ANG: one member for one job once both take Angle
+member	Kerf.Sketching.SketchConstraint.Value	Distance	[N3] ANG, ruling 4: an angle's value is the new Angle property
+member	Kerf.Sketching.SketchMeasure.Value	Distance	[N3] ANG, ruling 4: an angle's value is the new Angle property
+parameter	Kerf.Sketching.ConstrainedSketch.Angle(degrees)	angle	[N8] ANG: the parameter is an Angle
+parameter	Kerf.Sketching.ConstrainedSketch.Rotated(degrees)	angle	[N8] ANG
+parameter	Kerf.Sketching.ConstrainedSketch.SweepAngle(degrees)	angle	[N8] ANG
+retype	Kerf.Sketching.SketchSolution.Measure	SketchMeasure	ANG: a distance or an angle (coordinator, applying ruling 4)
+retype	Kerf.Geometry.Axis2D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Circle2D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Ellipse2D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Frame2D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Hyperbola2D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Line2D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Parabola2D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Point2D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Geometry2D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Axis3D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Circle3D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Cone3D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.CoordinateSystem.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Cylinder3D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Direction3D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Ellipse3D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Frame3D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Hyperbola3D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Line3D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Parabola3D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Plane3D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Point3D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Sphere3D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Torus3D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Vector3D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Geometry3D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Direction2D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Vector2D.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Axis2D.AngleTo	Angle	ANG: returns Angle; was a double of radians
+retype	Kerf.Geometry.Axis3D.AngleTo	Angle	ANG: returns Angle; was a double of radians
+retype	Kerf.Geometry.CoordinateSystem.AngleTo	Angle	ANG: returns Angle; was a double of radians
+retype	Kerf.Geometry.Direction2D.AngleTo	Angle	ANG: returns Angle; was a double of radians
+retype	Kerf.Geometry.Direction3D.AngleTo	Angle	ANG: returns Angle; was a double of radians
+retype	Kerf.Geometry.Frame3D.AngleTo	Angle	ANG: returns Angle; was a double of radians
+retype	Kerf.Geometry.Line2D.AngleTo	Angle	ANG: returns Angle; was a double of radians
+retype	Kerf.Geometry.Line3D.AngleTo	Angle	ANG: returns Angle; was a double of radians
+retype	Kerf.Geometry.Vector2D.AngleTo	Angle	ANG: returns Angle; was a double of radians
+retype	Kerf.Geometry.Vector3D.AngleTo	Angle	ANG: returns Angle; was a double of radians
+retype	Kerf.Geometry.Direction3D.SignedAngleTo	Angle	ANG: returns Angle; was a double of radians
+retype	Kerf.Geometry.Vector3D.SignedAngleTo	Angle	ANG: returns Angle; was a double of radians
+retype	Kerf.Geometry.Axis2D.IsNormal(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Axis2D.IsOpposite(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Axis2D.IsParallel(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Axis3D.IsNormal(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Axis3D.IsOpposite(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Axis3D.IsParallel(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Direction2D.IsNormal(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Direction2D.IsOpposite(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Direction2D.IsParallel(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Direction3D.IsNormal(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Direction3D.IsOpposite(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Direction3D.IsParallel(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Vector2D.IsNormal(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Vector2D.IsOpposite(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Vector2D.IsParallel(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Vector3D.IsNormal(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Vector3D.IsOpposite(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Vector3D.IsParallel(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Axis2D.IsCoaxial(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Axis3D.IsCoaxial(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Direction2D.IsEqual(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Direction3D.IsEqual(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Vector2D.IsEqual(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Vector3D.IsEqual(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.CoordinateSystem.IsCoplanar(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Frame3D.IsCoplanar(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Plane3D.Contains(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Cone3D.Cone3D(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Cone3D.SemiAngle	Angle	ANG: is an Angle; was a double of radians
+retype	Kerf.Geometry.Cone3D.WithSemiAngle(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.ConicalSurface.ConicalSurface(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.ConicalSurface.SemiAngle	Angle	ANG: is an Angle; was a double of radians
+retype	Kerf.Geometry.ConicalSurface.WithSemiAngle(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Tolerances.Angular	Angle	ANG: is an Angle; was a double of radians
+retype	Kerf.Geometry.Transform2D.RotationAngle	Angle	ANG: is an Angle; was a double of radians
+retype	Kerf.Geometry.Transform2D.WithRotation(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Transform3D.WithRotation(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Transform2D.Rotation(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Transform3D.Rotation(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Transform3D.Rotation(alpha)	Angle	ANG: (alpha) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Transform3D.Rotation(beta)	Angle	ANG: (beta) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Transform3D.Rotation(gamma)	Angle	ANG: (gamma) takes an Angle; was a double of radians
+retype	Kerf.Geometry.GeometryOperations.Arc(startAngle)	Angle	ANG: (startAngle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.GeometryOperations.Arc(endAngle)	Angle	ANG: (endAngle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Tangents2D.Lines(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Tangents2D.LinesAtAngle(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Geometry.Tangents2D.LinesAtAngle(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Topology.EdgeCurve.ContinuityWith(angularTolerance)	Angle	ANG: (angularTolerance) takes an Angle; was a double of radians
+retype	Kerf.Construction.Primitives.Cone(sweepAngle)	Angle	ANG: (sweepAngle) takes an Angle; was a double of radians
+retype	Kerf.Construction.Primitives.Cylinder(sweepAngle)	Angle	ANG: (sweepAngle) takes an Angle; was a double of radians
+retype	Kerf.Construction.ShapeFactory.Arc(startAngle)	Angle	ANG: (startAngle) takes an Angle; was a double of radians
+retype	Kerf.Construction.ShapeFactory.Arc(endAngle)	Angle	ANG: (endAngle) takes an Angle; was a double of radians
+retype	Kerf.Construction.Sweeps.Revolve(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Construction.SphereOptions.MaxLatitude	Angle	ANG: is an Angle; was a double of radians
+retype	Kerf.Construction.SphereOptions.MinLatitude	Angle	ANG: is an Angle; was a double of radians
+retype	Kerf.Construction.SphereOptions.SweepAngle	Angle	ANG: is an Angle; was a double of radians
+retype	Kerf.Construction.TorusOptions.MajorAngle	Angle	ANG: is an Angle; was a double of radians
+retype	Kerf.Construction.TorusOptions.MinorEndAngle	Angle	ANG: is an Angle; was a double of radians
+retype	Kerf.Construction.TorusOptions.MinorStartAngle	Angle	ANG: is an Angle; was a double of radians
+retype	Kerf.Construction.FillOptions.AngularTolerance	Angle	ANG: is an Angle; was a double of radians
+retype	Kerf.Features.FeatureOperations.Draft(angle)	Angle	ANG: (angle) takes an Angle; was a double of radians
+retype	Kerf.Features.FeatureOperations.ExtrudeUntil(taper)	Angle	ANG: (taper) takes an Angle; was a double of radians
+retype	Kerf.Fillets.EdgeChamfer.EdgeChamfer(Angle)	Angle	ANG: (Angle) takes an Angle; was a double of radians
+retype	Kerf.Fillets.EdgeChamfer.Angle	Angle	ANG: is an Angle; was a double of radians
+retype	Kerf.Fillets.FilletOptions.AngularTolerance	Angle	ANG: is an Angle; was a double of radians
+retype	Kerf.Fillets.FilletTolerances.Angular	Angle	ANG: is an Angle; was a double of radians
+retype	Kerf.Healing.SimplifyOptions.AngularTolerance	Angle	ANG: is an Angle; was a double of radians
+retype	Kerf.Meshing.MeshOptions.AngularDeflection	Angle	ANG: is an Angle; was a double of radians
+retype	Kerf.Exchange.GltfWriteOptions.AngularDeflection	Angle	ANG: is an Angle; was a double of radians
+retype	Kerf.Exchange.ObjWriteOptions.AngularDeflection	Angle	ANG: is an Angle; was a double of radians
+retype	Kerf.Exchange.StlWriteOptions.AngularDeflection	Angle	ANG: is an Angle; was a double of radians
+retype	Kerf.Exchange.ThreeMfWriteOptions.AngularDeflection	Angle	ANG: is an Angle; was a double of radians
+retype	Kerf.Drawing.NoteStyle.Rotation	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Drawing.RenderOptions.FeatureAngle	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Fonts.Font.ItalicAngle	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Fonts.TextOptions.Slant	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.BaseSketchObject.BaseSketchObject(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.BaseSketchObject.Rotation	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.CenterArc.CenterArc(arcSize)	Angle	ANG: (arcSize) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.CenterArc.CenterArc(startAngle)	Angle	ANG: (startAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Circle.ArcSize	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.Circle.Circle(arcSize)	Angle	ANG: (arcSize) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Cone.ArcSize	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.Cone.Cone(arcSize)	Angle	ANG: (arcSize) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.ConstrainedLines.ConstrainedLines(angle)	Angle	ANG: (angle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.CounterSinkHole.CounterSinkAngle	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.CounterSinkHole.CounterSinkHole(counterSinkAngle)	Angle	ANG: (counterSinkAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Cylinder.ArcSize	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.Cylinder.Cylinder(arcSize)	Angle	ANG: (arcSize) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.EdgeExtensions.MakeCircle(endAngle)	Angle	ANG: (endAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.EdgeExtensions.MakeCircle(startAngle)	Angle	ANG: (startAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.EdgeExtensions.MakeConstrainedLines(angle)	Angle	ANG: (angle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.EdgeExtensions.MakeEllipse(endAngle)	Angle	ANG: (endAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.EdgeExtensions.MakeEllipse(startAngle)	Angle	ANG: (startAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.EdgeExtensions.MakeHelix(coneAngle)	Angle	ANG: (coneAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.EdgeExtensions.MakeHyperbola(endAngle)	Angle	ANG: (endAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.EdgeExtensions.MakeHyperbola(startAngle)	Angle	ANG: (startAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.EdgeExtensions.MakeParabola(endAngle)	Angle	ANG: (endAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.EdgeExtensions.MakeParabola(startAngle)	Angle	ANG: (startAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.EdgeExtensions.ParametersWithTangentAngle(angle)	Angle	ANG: (angle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Ellipse.Ellipse(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.EllipticalCenterArc.EllipticalCenterArc(arcSize)	Angle	ANG: (arcSize) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.EllipticalCenterArc.EllipticalCenterArc(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.EllipticalCenterArc.EllipticalCenterArc(startAngle)	Angle	ANG: (startAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.EllipticalStartArc.EllipticalStartArc(arcSize)	Angle	ANG: (arcSize) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.EllipticalStartArc.EllipticalStartArc(startAngle)	Angle	ANG: (startAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.FaceExtensions.Revolve(angle)	Angle	ANG: (angle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.FaceExtensions.SemiAngle	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.Helix.Helix(coneAngle)	Angle	ANG: (coneAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.HyperbolicCenterArc.HyperbolicCenterArc(arcSize)	Angle	ANG: (arcSize) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.HyperbolicCenterArc.HyperbolicCenterArc(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.HyperbolicCenterArc.HyperbolicCenterArc(startAngle)	Angle	ANG: (startAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.LoftReport.EndReport.AngleFromNormal	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.LoftReport.EndReport.AngleFromRequested	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.LoftReport.EndReport.EndReport(AngleFromNormal)	Angle	ANG: (AngleFromNormal) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.LoftReport.EndReport.EndReport(AngleFromRequested)	Angle	ANG: (AngleFromRequested) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.MeshOptionsExtensions.For(angularDeflection)	Angle	ANG: (angularDeflection) takes an Angle; was a double of radians
+retype	Kerf.Modeling.ModelExtrudeOptions.Taper	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.ModelShapeOperations.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.Chamfer(angle)	Angle	ANG: (angle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.CutCounterSinkHole(counterSinkAngle)	Angle	ANG: (counterSinkAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.Draft(angle)	Angle	ANG: (angle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeCenterArc(arcSize)	Angle	ANG: (arcSize) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeCenterArc(startAngle)	Angle	ANG: (startAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeCircle(arcSize)	Angle	ANG: (arcSize) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeCone(arcSize)	Angle	ANG: (arcSize) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeConstrainedLines(angle)	Angle	ANG: (angle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeCounterSinkHole(counterSinkAngle)	Angle	ANG: (counterSinkAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeCylinder(arcSize)	Angle	ANG: (arcSize) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeEllipse(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeEllipticalCenterArc(arcSize)	Angle	ANG: (arcSize) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeEllipticalCenterArc(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeEllipticalCenterArc(startAngle)	Angle	ANG: (startAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeEllipticalStartArc(arcSize)	Angle	ANG: (arcSize) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeEllipticalStartArc(startAngle)	Angle	ANG: (startAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeHelix(coneAngle)	Angle	ANG: (coneAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeHyperbolicCenterArc(arcSize)	Angle	ANG: (arcSize) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeHyperbolicCenterArc(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeHyperbolicCenterArc(startAngle)	Angle	ANG: (startAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeParabolicCenterArc(arcSize)	Angle	ANG: (arcSize) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeParabolicCenterArc(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeParabolicCenterArc(startAngle)	Angle	ANG: (startAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakePolarLine(angle)	Angle	ANG: (angle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakePolygon(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeRectangle(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeRectangleRounded(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeRegularPolygon(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeSlotCenterPoint(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeSlotCenterToCenter(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeSlotCurve(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeSlotOverall(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeSphere(maxLatitude)	Angle	ANG: (maxLatitude) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeSphere(minLatitude)	Angle	ANG: (minLatitude) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeSphere(sweepAngle)	Angle	ANG: (sweepAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeSuperellipse(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeTangentRadiusArc(arcSize)	Angle	ANG: (arcSize) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeText(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeTorus(majorAngle)	Angle	ANG: (majorAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeTorus(minorEndAngle)	Angle	ANG: (minorEndAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeTorus(minorStartAngle)	Angle	ANG: (minorStartAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeTrapezoid(leftSideAngle)	Angle	ANG: (leftSideAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeTrapezoid(rightSideAngle)	Angle	ANG: (rightSideAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeTrapezoid(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeTriangle(angleA)	Angle	ANG: (angleA) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeTriangle(angleB)	Angle	ANG: (angleB) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeTriangle(angleC)	Angle	ANG: (angleC) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.MakeTriangle(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Operations.Revolve(revolutionArc)	Angle	ANG: (revolutionArc) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.ParabolicCenterArc.ParabolicCenterArc(arcSize)	Angle	ANG: (arcSize) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.ParabolicCenterArc.ParabolicCenterArc(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.ParabolicCenterArc.ParabolicCenterArc(startAngle)	Angle	ANG: (startAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.PolarLine.PolarLine(angle)	Angle	ANG: (angle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.PolarLocations.PolarLocations(angularRange)	Angle	ANG: (angularRange) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.PolarLocations.PolarLocations(startAngle)	Angle	ANG: (startAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Polygon.Polygon(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Rectangle.Rectangle(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.RectangleRounded.RectangleRounded(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.RegularPolygon.RegularPolygon(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Selector.NotParallelTo.NotParallelTo(Tolerance)	Angle	ANG: (Tolerance) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Selector.NotParallelTo.Tolerance	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.Selector.NotParallelToPlane.NotParallelToPlane(Tolerance)	Angle	ANG: (Tolerance) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Selector.NotParallelToPlane.Tolerance	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.Selector.ParallelTo.ParallelTo(Tolerance)	Angle	ANG: (Tolerance) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Selector.ParallelTo.Tolerance	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.Selector.ParallelToPlane.ParallelToPlane(Tolerance)	Angle	ANG: (Tolerance) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Selector.ParallelToPlane.Tolerance	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.Shape1DExtensions.TangentAngleAt	Angle	ANG: returns Angle; was a double of degrees
+retype	Kerf.Modeling.Shape3DExtensions.DraftPrism(taper)	Angle	ANG: (taper) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.ShapeExtensions.Tessellate(angularDeflection)	Angle	ANG: (angularDeflection) takes an Angle; was a double of radians
+retype	Kerf.Modeling.ShapeExtensions.Triangulate(angularDeflection)	Angle	ANG: (angularDeflection) takes an Angle; was a double of radians
+retype	Kerf.Modeling.ShapeOperations.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.ShapeSelection.NotParallelTo(tolerance)	Angle	ANG: (tolerance) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.ShapeSelection.ParallelTo(tolerance)	Angle	ANG: (tolerance) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.ShellExtensions.Revolve(angle)	Angle	ANG: (angle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.SlotCenterPoint.SlotCenterPoint(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.SlotCenterToCenter.SlotCenterToCenter(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.SlotCurve.SlotCurve(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.SlotOverall.SlotOverall(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.SolidExtensions.Draft(angle)	Angle	ANG: (angle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.SolidExtensions.ExtrudeLinearWithRotation(angle)	Angle	ANG: (angle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.SolidExtensions.ExtrudeTaper(taper)	Angle	ANG: (taper) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.SolidExtensions.MakeCone(angle)	Angle	ANG: (angle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.SolidExtensions.MakeCylinder(angle)	Angle	ANG: (angle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.SolidExtensions.MakeSphere(maxLatitude)	Angle	ANG: (maxLatitude) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.SolidExtensions.MakeSphere(minLatitude)	Angle	ANG: (minLatitude) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.SolidExtensions.MakeSphere(sweepAngle)	Angle	ANG: (sweepAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.SolidExtensions.MakeTorus(endAngle)	Angle	ANG: (endAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.SolidExtensions.MakeTorus(majorAngle)	Angle	ANG: (majorAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.SolidExtensions.MakeTorus(startAngle)	Angle	ANG: (startAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.SolidExtensions.Revolve(angle)	Angle	ANG: (angle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Sphere.MaxLatitude	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.Sphere.MinLatitude	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.Sphere.Sphere(maxLatitude)	Angle	ANG: (maxLatitude) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Sphere.Sphere(minLatitude)	Angle	ANG: (minLatitude) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Sphere.Sphere(sweepAngle)	Angle	ANG: (sweepAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Sphere.SweepAngle	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.Superellipse.Superellipse(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.TangentRadiusArc.TangentRadiusArc(arcSize)	Angle	ANG: (arcSize) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Text.Text(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Torus.MajorAngle	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.Torus.MinorEndAngle	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.Torus.MinorStartAngle	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.Torus.Torus(majorAngle)	Angle	ANG: (majorAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Torus.Torus(minorEndAngle)	Angle	ANG: (minorEndAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Torus.Torus(minorStartAngle)	Angle	ANG: (minorStartAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.TransformExtensions.Rotated(angle)	Angle	ANG: (angle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Trapezoid.LeftSideAngle	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.Trapezoid.RightSideAngle	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.Trapezoid.Trapezoid(leftSideAngle)	Angle	ANG: (leftSideAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Trapezoid.Trapezoid(rightSideAngle)	Angle	ANG: (rightSideAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Trapezoid.Trapezoid(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Triangle.AngleA	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.Triangle.AngleB	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.Triangle.AngleC	Angle	ANG: is an Angle; was a double of degrees
+retype	Kerf.Modeling.Triangle.Triangle(angleA)	Angle	ANG: (angleA) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Triangle.Triangle(angleB)	Angle	ANG: (angleB) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Triangle.Triangle(angleC)	Angle	ANG: (angleC) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.Triangle.Triangle(rotation)	Angle	ANG: (rotation) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.WireExtensions.MakeEllipse(endAngle)	Angle	ANG: (endAngle) takes an Angle; was a double of degrees
+retype	Kerf.Modeling.WireExtensions.MakeEllipse(startAngle)	Angle	ANG: (startAngle) takes an Angle; was a double of degrees
+retype	Kerf.Sketching.ConstrainedSketch.Angle(degrees)	Angle	ANG: (degrees) takes an Angle; was a double of degrees
+retype	Kerf.Sketching.ConstrainedSketch.Rotated(degrees)	Angle	ANG: (degrees) takes an Angle; was a double of degrees
+retype	Kerf.Sketching.ConstrainedSketch.SweepAngle(degrees)	Angle	ANG: (degrees) takes an Angle; was a double of degrees
+retype	Kerf.Sketching.SketchArc.SweepAngle	Angle	ANG: is an Angle; was a double of degrees
 note	[A1b-K] The rows below are unit A1b-K's (decisions 42001 to 42003): signatures, not names. kerf-rename lists them as hand work; kernel/tools/kerf-rename/a1bk-lane.py brings call sites up to them, where the build flags them.
 returns	Kerf.Measurement.MeasureOperations.IntegrateVolume	Result<double>	[A1b-K] decision 42001: .Value for the number; a failure (measurement.accuracy-unconfirmed) was an ArithmeticException
 returns	Kerf.Measurement.MeasureOperations.IntegrateArea	Result<double>	[A1b-K] as IntegrateVolume

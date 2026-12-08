@@ -132,7 +132,7 @@ internal sealed class MakeLinearForm : RibSlot
         Vector3D nulldir = new(0, 0, 0);
         if (!_dir1.IsEqual(nulldir, _tol, _tol))
         {
-            double ang = _dir1.AngleTo(_dir);
+            double ang = _dir1.AngleRadiansTo(_dir);
             if (ang != M_PI)
             {
                 _statusError = StatusError.BadDirect;

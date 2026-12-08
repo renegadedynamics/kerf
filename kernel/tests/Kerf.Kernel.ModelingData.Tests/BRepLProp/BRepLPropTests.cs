@@ -29,7 +29,7 @@ public class BRepLPropTests
         Assert.True(aCentre.DistanceTo(new Point3D(1, 1, 0)) < 1e-14);
         Assert.True(aProps.IsTangentDefined());
         aProps.Tangent(out Direction3D aT);
-        Assert.True(aT.IsEqual(new Direction3D(-1, 0, 0), 1e-14));
+        Assert.True(aT.IsEqual(new Direction3D(-1, 0, 0), Angle.FromRadians(1e-14)));
 
         // the properties keep their own copy of the adaptor
         aC.Initialize(TestShapes.Frozen(TestShapes.Edge(new Point3D(0, 0, 0), new Point3D(1, 0, 0))));

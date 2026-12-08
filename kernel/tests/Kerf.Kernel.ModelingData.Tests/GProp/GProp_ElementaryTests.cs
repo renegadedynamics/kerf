@@ -108,7 +108,7 @@ public class GProp_ElementaryTests
 
         // A rotated rectangle of points: no symmetry axis, principal axes along the rectangle.
         var aRot = new Transform3D();
-        aRot = aRot.WithRotation(new Axis3D(Constants.Origin(), new Direction3D(0.0, 0.0, 1.0)), 0.3);
+        aRot = aRot.WithRotation(new Axis3D(Constants.Origin(), new Direction3D(0.0, 0.0, 1.0)), Angle.FromRadians(0.3));
         var aRect = new NCollection_Array1<Point3D>(1, 4);
         aRect[1] = new Point3D(2.0, 1.0, 0.0).Transformed(aRot);
         aRect[2] = new Point3D(-2.0, 1.0, 0.0).Transformed(aRot);
@@ -332,7 +332,7 @@ public class GProp_ElementaryTests
         // a cone from its apex (reference radius 0) along its generatrix to L: height h = L cos t, base radius
         // a = L sin t
         double t = Math.PI / 6.0, L = 2.0, h = L * Math.Cos(t), a = L * Math.Sin(t);
-        var aCone = new Cone3D(Tilted, t, 0.0);
+        var aCone = new Cone3D(Tilted, Angle.FromRadians(t), 0.0);
         Point3D Axial(double theZ) => Tilted.Origin.Translated(new Vector3D(Tilted.ZDirection) * theZ);
 
         // the lateral area pi a L (OCCT multiplied it by cos t), its centroid at 2 h / 3
@@ -353,7 +353,7 @@ public class GProp_ElementaryTests
 
         // a frustum's patch
         double R0 = 1.0, sn = Math.Sin(t), cs = Math.Cos(t);
-        var aFrustum = new Cone3D(Tilted, t, R0);
+        var aFrustum = new Cone3D(Tilted, Angle.FromRadians(t), R0);
         aShell.Perform(aFrustum, 0.5, 2.5, -0.5, 1.5);
         AssertSame(aShell, Integrate((u, v, _) => InFrame(Tilted, R0 + v * sn, u, v * cs), (_, v, _) => R0 + v * sn, 0.5, 2.5, -0.5, 1.5, 0, 0));
         aSolid.Perform(aFrustum, 0.5, 2.5, -0.5, 1.5);

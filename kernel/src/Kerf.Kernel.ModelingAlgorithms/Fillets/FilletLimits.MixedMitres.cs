@@ -169,7 +169,7 @@ internal static partial class FilletLimits
         {
             return null;
         }
-        double angle = one.Inward.AngleTo(two.Inward);
+        double angle = one.Inward.AngleRadiansTo(two.Inward);
         return angle < 1e-6 || angle > Math.PI - 1e-6 ? null : new Corner(edge, start, end, one, two);
     }
 

@@ -60,7 +60,7 @@ public class AxisWithShapesTests
         common = (Axis.X.Intersect(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)))).SingleEdge();
         Check.AlmostEqual(1, common.Length, 5);
 
-        var arc = Edge.MakeCircle(20, startAngle: 0, endAngle: 180);
+        var arc = Edge.MakeCircle(20, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180));
         var ax0 = new Axis(new Point3D(-20, 30, 0), new Vector3D(4, -3, 0));
         var intersections = arc.Intersect(ax0).Vertices().OrderBy(Axis.X);
         Check.TupleAlmostEqual([-5.6, 19.2, 0], Check.Of(intersections[0].Point), 4);
@@ -389,7 +389,7 @@ public class OrientedBoundBoxWithShapesTests
         var pln = rect.OrientedBounds().Value.Plane;
         Check.AlmostEqual(1.0, Math.Abs(pln.ZDirection.Dot(new Vector3D(0, 0, 1))), 6);
         Assert.Contains(new[] { pln.XDirection, pln.YDirection, pln.ZDirection },
-                        d => Math.Abs(d.Dot(new Vector3D(1, 0, 0).Rotated(Axis.Z, 10))) > 0.999);
+                        d => Math.Abs(d.Dot(new Vector3D(1, 0, 0).Rotated(Axis.Z.ToAxis3D(), Angle.FromDegrees(10)))) > 0.999);
     }
 
     [Fact]

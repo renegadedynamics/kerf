@@ -56,7 +56,7 @@ public class PointVectorDirectionTests
         Assert.Equal(new Vector3D(2, 0, 0), 2 * x);
         Assert.Equal(new Vector3D(0.5, 0, 0), x / 2);
         Assert.Equal(new Vector3D(-1, 0, 0), -x);
-        Assert.Equal(Math.PI / 2, x.AngleTo(y), 12);
+        Assert.Equal(Math.PI / 2, x.AngleTo(y).Radians, 12);
         Assert.Equal(Vector3D.Zero, x - x);
         Assert.Equal(1, new Vector3D(3, 4, 12).Normalized().Magnitude, 12);
     }
@@ -70,7 +70,7 @@ public class PointVectorDirectionTests
         Assert.Equal(new Vector3D(0, 0, 1), d.ToVector());
         Assert.True(Direction3D.UnitX.IsNormal(Direction3D.UnitY, Tolerances.Angular));
         Assert.True(Direction3D.UnitX.IsOpposite(Direction3D.UnitX.Reversed(), Tolerances.Angular));
-        Assert.Equal(Math.PI / 2, Direction3D.UnitX.AngleTo(Direction3D.UnitY), 12);
+        Assert.Equal(Math.PI / 2, Direction3D.UnitX.AngleTo(Direction3D.UnitY).Radians, 12);
         Assert.Equal(Direction3D.UnitZ, Direction3D.UnitX ^ Direction3D.UnitY);
     }
 
@@ -107,7 +107,7 @@ public class PointVectorDirectionTests
     public void Values_move_without_changing()
     {
         var p = new Point3D(1, 0, 0);
-        Point3D rotated = p.Rotated(Axis3D.ZAxis, Math.PI / 2);
+        Point3D rotated = p.Rotated(Axis3D.ZAxis, Angle.FromRadians(Math.PI / 2));
         Assert.True(rotated.IsEqual(new Point3D(0, 1, 0), 1e-12));
         Assert.Equal(new Point3D(1, 0, 0), p);
         Assert.Equal(new Point3D(-1, 0, 0), p.Mirrored(Point3D.Origin));

@@ -120,7 +120,7 @@ public class TopologyDirectTests
     public void Placements_compose_and_divide_back()
     {
         var a = new Placement(Transform3D.Translation(new Vector3D(1, 2, 3)));
-        var b = new Placement(Transform3D.Rotation(Axis3D.ZAxis, Math.PI / 2));
+        var b = new Placement(Transform3D.Rotation(Axis3D.ZAxis, Angle.FromRadians(Math.PI / 2)));
         Placement both = a.Multiplied(b);
         Point3D moved = new Point3D(1, 0, 0).Transformed(both.Transform);
         Assert.Equal(1, moved.X, 9);
@@ -237,7 +237,7 @@ public class TopologyDirectTests
         Assert.True(d.IncludeInternalVertices);
         Assert.Null(d.EdgeDeflection);
         Assert.Null(d.LinearDeflection);    // unset: the kernel meshes to 0.001, the modelling layer to its own (R1, review 1)
-        Assert.Null(d.AngularDeflection);   // unset: 0.5 rad in the kernel
+        Assert.Null(d.AngularDeflection?.Radians);   // unset: 0.5 rad in the kernel
         Assert.True(d.MinSize >= 0);
         Assert.Equal(0.01, new MeshOptions { EdgeDeflection = 0.01 }.EdgeDeflection);
 
@@ -313,7 +313,7 @@ public class TopologyDirectTests
         Assert.False(d.Anisotropic);
         Assert.Equal(0.00001, d.Tolerance2D);
         Assert.Equal(0.0001, d.Tolerance3D);
-        Assert.Equal(0.01, d.AngularTolerance);
+        Assert.Equal(0.01, d.AngularTolerance.Radians);
         Assert.Equal(0.1, d.CurvatureTolerance);
         Assert.Equal(8, d.MaxDegree);
         Assert.Equal(9, d.MaxSegments);

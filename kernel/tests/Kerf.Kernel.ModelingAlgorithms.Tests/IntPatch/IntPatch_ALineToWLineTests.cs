@@ -82,7 +82,7 @@ public class IntPatch_ALineToWLineTests
     public void Cylinder_and_cone()
     {
         var aCyl = new SurfaceAdaptor(new CylindricalSurface(Ax(0, 0, 0, 0, 0, 1), 1), 0, 2 * M_PI, -5, 5);
-        var aCone = new SurfaceAdaptor(new ConicalSurface(Ax(0.3, 0, 0, 1, 0, 1), M_PI / 8, 0.5), 0,
+        var aCone = new SurfaceAdaptor(new ConicalSurface(Ax(0.3, 0, 0, 1, 0, 1), Angle.FromRadians(M_PI / 8), 0.5), 0,
                                             2 * M_PI, -5, 5);
         var (aLines, aNbA) = Convert(aCyl, aCone);
         Assert.True(aNbA > 0);
@@ -92,7 +92,7 @@ public class IntPatch_ALineToWLineTests
     [Fact]
     public void Cone_and_sphere()
     {
-        var aCone = new SurfaceAdaptor(new ConicalSurface(Ax(0, 0, 0, 0, 0, 1), M_PI / 6, 1), 0, 2 * M_PI,
+        var aCone = new SurfaceAdaptor(new ConicalSurface(Ax(0, 0, 0, 0, 0, 1), Angle.FromRadians(M_PI / 6), 1), 0, 2 * M_PI,
                                             -3, 3);
         var aSph = new SurfaceAdaptor(new SphericalSurface(Ax(0.2, 0, 1, 0, 0, 1), 2));
         var (aLines, aNbA) = Convert(aCone, aSph);
@@ -116,7 +116,7 @@ public class IntPatch_ALineToWLineTests
         {
             var aCyl = new SurfaceAdaptor(new CylindricalSurface(Ax(0, 0, 0, 0, 0, 1), 1), 0, 2 * M_PI, -5,
                                                5);
-            var aCone = new SurfaceAdaptor(new ConicalSurface(Ax(0.3, 0, 0, 1, 0, 1), M_PI / 8, 0.5), 0,
+            var aCone = new SurfaceAdaptor(new ConicalSurface(Ax(0.3, 0, 0, 1, 0, 1), Angle.FromRadians(M_PI / 8), 0.5), 0,
                                                 2 * M_PI, -5, 5);
             var (aLines, _) = Convert(aCyl, aCone);
             var aSb = new System.Text.StringBuilder();

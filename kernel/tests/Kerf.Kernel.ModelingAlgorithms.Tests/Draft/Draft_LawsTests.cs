@@ -46,7 +46,7 @@ public class Draft_LawsTests
                 {
                     aN = aN.Reversed();
                 }
-                if (aN.IsEqual(theNormal, 1.0e-9))
+                if (aN.IsEqual(theNormal, Angle.FromRadians(1.0e-9)))
                 {
                     return aF;
                 }

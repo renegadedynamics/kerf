@@ -651,7 +651,7 @@ internal partial class FilletBuilderBase
                         wf = Tool.Parameter(fvEv, ev);
                         cEv.Initialize(ev);
                         cEv.D1(wf, out p2, out v2);
-                        double av1v2 = v1.AngleTo(v2);
+                        double av1v2 = v1.AngleRadiansTo(v2);
                         bool rev = (or1 != curor);
                         bool onAjoute = false;
                         if (FaceTangency(ec, ev, fvEv))
@@ -762,7 +762,7 @@ internal partial class FilletBuilderBase
                             wf = Tool.Parameter(lvEv, ev);
                             cEv.Initialize(ev);
                             cEv.D1(wf, out p2, out v2);
-                            double av1v2 = v1.AngleTo(v2);
+                            double av1v2 = v1.AngleRadiansTo(v2);
                             bool rev = (or1 != curor);
                             bool onAjoute = false;
                             if (FaceTangency(ec, ev, lvEv))
@@ -1344,7 +1344,7 @@ internal static class Builder_1
             return false; //  It is not known...
         }
 
-        return (n1.AngleTo(n2) < tang);
+        return (n1.AngleRadiansTo(n2) < tang);
     }
 
     internal static bool TangentOnVertex(in Vertex v, in Edge e, Map efMap, double tang)

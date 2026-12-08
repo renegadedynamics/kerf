@@ -579,7 +579,7 @@ public sealed class BRepLibMakersOracleTests(ITestOutputHelper output) : IDispos
                 {
                     double ang = anO.Real(0.1, 1.2), r = anO.Real(0.5, 10);
                     using var aNS = new N.gp_Cone(aNAx, ang, r);
-                    var aS = new Cone3D(anAx, ang, r);
+                    var aS = new Cone3D(anAx, Angle.FromRadians(ang), r);
                     if (anO.Bool())
                     {
                         v1 = -r / Math.Sin(ang); // the apex

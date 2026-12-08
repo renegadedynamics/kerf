@@ -31,8 +31,8 @@ public class Shape1DTests
         Check.AlmostEqual(new Point3D(3, 0, 0), wire.SingleEdge().PositionAt(3, PositionMode.Length), 5);
 
         var circleWire = Wire.Make([
-            Edge.MakeCircle(1, startAngle: 0, endAngle: 180),
-            Edge.MakeCircle(1, startAngle: 180, endAngle: 360),
+            Edge.MakeCircle(1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180)),
+            Edge.MakeCircle(1, startAngle: Angle.FromDegrees(180), endAngle: Angle.FromDegrees(360)),
         ]);
         var p1 = circleWire.PositionAt(Math.PI, PositionMode.Length);
         var p2 = circleWire.PositionAt(Math.PI / circleWire.Length);
@@ -48,8 +48,8 @@ public class Shape1DTests
         Check.AlmostEqual(p3, p4, 14);
 
         var circle = Wire.Make([
-            Edge.MakeCircle(2, startAngle: 0, endAngle: 180),
-            Edge.MakeCircle(2, startAngle: 180, endAngle: 360),
+            Edge.MakeCircle(2, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180)),
+            Edge.MakeCircle(2, startAngle: Angle.FromDegrees(180), endAngle: Angle.FromDegrees(360)),
         ]);
         Check.AlmostEqual(new Point3D(-2, 0, 0), circle.PositionAt(0.5), 5);
         Check.AlmostEqual(new Point3D(-2, 0, 0), circle.PositionAt(2 * Math.PI, PositionMode.Length), 5);
@@ -121,20 +121,20 @@ public class Shape1DTests
     [Fact]
     public void TangentAt()
     {
-        Check.AlmostEqual(new Vector3D(-1, 0, 0), Edge.MakeCircle(1, startAngle: 0, endAngle: 90).TangentAt(1.0), 5);
-        var tangent = Edge.MakeCircle(1, startAngle: 0, endAngle: 90).TangentAt(0.0, PositionMode.Parameter);
+        Check.AlmostEqual(new Vector3D(-1, 0, 0), Edge.MakeCircle(1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90)).TangentAt(1.0), 5);
+        var tangent = Edge.MakeCircle(1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90)).TangentAt(0.0, PositionMode.Parameter);
         Assert.All(Check.Of(tangent), v => Assert.InRange(v, 0.0, 1.0));
 
         Check.AlmostEqual(new Vector3D(-1, 0, 0),
-                          Edge.MakeCircle(1, startAngle: 0, endAngle: 180).TangentAt(Math.PI / 2, PositionMode.Length), 5);
+                          Edge.MakeCircle(1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180)).TangentAt(Math.PI / 2, PositionMode.Length), 5);
     }
 
     [Fact]
     public void TangentAtPoint()
     {
         var circle = Wire.Make([
-            Edge.MakeCircle(1, startAngle: 0, endAngle: 180),
-            Edge.MakeCircle(1, startAngle: 180, endAngle: 360),
+            Edge.MakeCircle(1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180)),
+            Edge.MakeCircle(1, startAngle: Angle.FromDegrees(180), endAngle: Angle.FromDegrees(360)),
         ]);
         var pntOnCircle = new Point3D(Math.Cos(Math.PI / 4), Math.Sin(Math.PI / 4), 0);
         var tan = circle.TangentAt(pntOnCircle);
@@ -153,9 +153,9 @@ public class Shape1DTests
     public void Normal()
     {
         Check.AlmostEqual(new Vector3D(1, 0, 0),
-                          Edge.MakeCircle(1, new Plane(new Point3D(0, 0, 0), zDirection: new Vector3D(1, 0, 0)), startAngle: 0, endAngle: 60).Normal()!.Value, 5);
+                          Edge.MakeCircle(1, new Plane(new Point3D(0, 0, 0), zDirection: new Vector3D(1, 0, 0)), startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(60)).Normal()!.Value, 5);
         Check.AlmostEqual(new Vector3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0),
-                          Edge.MakeEllipse(1, 0.5, new Plane(new Point3D(0, 0, 0), zDirection: new Vector3D(1, 1, 0)), startAngle: 0, endAngle: 90).Normal()!.Value, 5);
+                          Edge.MakeEllipse(1, 0.5, new Plane(new Point3D(0, 0, 0), zDirection: new Vector3D(1, 1, 0)), startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90)).Normal()!.Value, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 1),
                           Edge.MakeSpline([new Point3D(1, 0, 0), new Point3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0), new Point3D(0, 1, 0)],
                                           tangents: [new Vector3D(0, 1, 0), new Vector3D(-1, 0, 0)]).Normal()!.Value, 5);
@@ -169,7 +169,7 @@ public class Shape1DTests
     [Fact]
     public void Center()
     {
-        var c = Edge.MakeCircle(1, startAngle: 0, endAngle: 180);
+        var c = Edge.MakeCircle(1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180));
         Check.AlmostEqual(new Point3D(0, 1, 0), c.Center(), 5);
         Check.AlmostEqual(new Point3D(0, 0.6366197723675814, 0), c.Center(CenterOf.Mass)!.Value, 5);
         Check.AlmostEqual(new Point3D(0, 0.5, 0), c.Center(CenterOf.BoundingBox)!.Value, 5);
@@ -342,7 +342,7 @@ public class Shape1DTests
         // The rotation is continuous: the x axes don't flip by more than ~90 degrees
         for (int i = 0; i < locations.Count - 1; i++)
         {
-            var angle = locations[i].XAxis.Direction.AngleInDegreesTo(locations[i + 1].XAxis.Direction);
+            var angle = locations[i].XAxis.Direction.ToVector().AngleTo(locations[i + 1].XAxis.Direction.ToVector()).Degrees;
             Assert.True(Math.Abs(angle) < 90);
         }
     }
@@ -484,7 +484,7 @@ public class Shape1DTests
     {
         // Straight and circular lines
         var l = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(5, 0, 0));
-        var c = Edge.MakeCircle(2, Plane.XZ, -90, 90);
+        var c = Edge.MakeCircle(2, Plane.XZ, Angle.FromDegrees(-90), Angle.FromDegrees(90));
         var common = l.CommonPlane(c)!;
         Check.AlmostEqual(0, common.ZDirection.X, 5);
         Check.AlmostEqual(1, Math.Abs(common.ZDirection.Y), 5);   // the direction isn't known

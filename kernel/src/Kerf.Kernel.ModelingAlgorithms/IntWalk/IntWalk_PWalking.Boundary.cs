@@ -488,7 +488,7 @@ internal partial class PWalking
                     {
                         double piquota = M_PI * 0.25;
 
-                        if (Math.Abs(tangentZoneDir.AngleTo(new Vector2D(isoDir))) > piquota)
+                        if (Math.Abs(tangentZoneDir.AngleRadiansTo(new Vector2D(isoDir))) > piquota)
                         {
                             int ii = 1, nextii = 2;
                             Vector2D d1 = new(0, 0);
@@ -527,7 +527,7 @@ internal partial class PWalking
                                 } while ((nextd1.MagnitudeSquared < asqresol) && (jj < seqOfNewPoint.Length()));
                                 nextii = jj;
 
-                                if (Math.Abs(d1.AngleTo(nextd1)) > piquota)
+                                if (Math.Abs(d1.AngleRadiansTo(nextd1)) > piquota)
                                 {
                                     bExtendLine = false;
                                     break;

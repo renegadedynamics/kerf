@@ -80,7 +80,7 @@ public class LocationTests
             var xyz = xy.Multiplied(rotZ);
             var loc1 = new Location(xyz);
 
-            var t = Transform3D.Rotation(EulerSequence.IntrinsicXYZ, aboutX, aboutY, aboutZ);
+            var t = Transform3D.Rotation(EulerSequence.IntrinsicXYZ, Angle.FromRadians(aboutX), Angle.FromRadians(aboutY), Angle.FromRadians(aboutZ));
             var loc2 = new Location(t);
 
             Check.AlmostEqual(loc1.Origin, loc2.Origin, 5);
@@ -92,7 +92,7 @@ public class LocationTests
             var trsf = new Transform3D();
             var d = dir.ToDirection();
             var ax = new Axis3D(origin, d);
-            trsf = trsf.WithRotation(ax, angle);
+            trsf = trsf.WithRotation(ax, Angle.FromRadians(angle));
             return trsf;
         }
     }

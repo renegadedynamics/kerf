@@ -315,7 +315,7 @@ internal class ALineToWLine
                 Xyz rVec = pnt3d.XYZ() - cone.Apex.XYZ();
                 Xyz dir = cone.Axis.Direction.XYZ();
 
-                retVal = Min(retVal, Math.Abs(rVec.Dot(dir) * Math.Tan(cone.SemiAngle)));
+                retVal = Min(retVal, Math.Abs(rVec.Dot(dir) * Math.Tan(cone.SemiAngle.Radians)));
             }
             else if (quad.TypeQuadric() == SurfaceKind.Sphere)
             {

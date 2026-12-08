@@ -14,9 +14,9 @@ using Kerf.Modeling;
 public class UnsetOptionTests
 {
     // 0.10.0's settings for every mesh export, given in full
-    private static readonly StlWriteOptions Stl010 = new() { Ascii = false, LinearDeflection = 0.01, AngularDeflection = 0.1, Producer = "Kerf.Modeling" };
-    private static readonly GltfWriteOptions Gltf010 = new() { Binary = false, LinearDeflection = 0.01, AngularDeflection = 0.1, Producer = "Kerf.Modeling" };
-    private static readonly ThreeMfWriteOptions ThreeMf010 = new() { LinearDeflection = 0.01, AngularDeflection = 0.1, Producer = "Kerf.Modeling" };
+    private static readonly StlWriteOptions Stl010 = new() { Ascii = false, LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(0.1), Producer = "Kerf.Modeling" };
+    private static readonly GltfWriteOptions Gltf010 = new() { Binary = false, LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(0.1), Producer = "Kerf.Modeling" };
+    private static readonly ThreeMfWriteOptions ThreeMf010 = new() { LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(0.1), Producer = "Kerf.Modeling" };
 
     private static readonly Part Model = new Sphere(5) + new Translation(8, 0, 0) * new Cylinder(2, 6);
 
@@ -30,10 +30,10 @@ public class UnsetOptionTests
     [Fact]
     public void The_fields_are_unset_unless_given()
     {
-        Assert.Equal((null, null, null), (new StlWriteOptions().LinearDeflection, new StlWriteOptions().AngularDeflection, new StlWriteOptions().Producer));
-        Assert.Equal((null, null, null, null), (new GltfWriteOptions().Binary, new GltfWriteOptions().LinearDeflection, new GltfWriteOptions().AngularDeflection, new GltfWriteOptions().Producer));
-        Assert.Equal((null, null, null), (new ThreeMfWriteOptions().LinearDeflection, new ThreeMfWriteOptions().AngularDeflection, new ThreeMfWriteOptions().Producer));
-        Assert.Equal((null, null), (new MeshOptions().LinearDeflection, new MeshOptions().AngularDeflection));
+        Assert.Equal((null, null, null), (new StlWriteOptions().LinearDeflection, new StlWriteOptions().AngularDeflection?.Radians, new StlWriteOptions().Producer));
+        Assert.Equal((null, null, null, null), (new GltfWriteOptions().Binary, new GltfWriteOptions().LinearDeflection, new GltfWriteOptions().AngularDeflection?.Radians, new GltfWriteOptions().Producer));
+        Assert.Equal((null, null, null), (new ThreeMfWriteOptions().LinearDeflection, new ThreeMfWriteOptions().AngularDeflection?.Radians, new ThreeMfWriteOptions().Producer));
+        Assert.Equal((null, null), (new MeshOptions().LinearDeflection, new MeshOptions().AngularDeflection?.Radians));
     }
 
     public static TheoryData<string> StlFields => ["none", "Ascii", "LinearDeflection", "AngularDeflection", "Producer"];
@@ -46,7 +46,7 @@ public class UnsetOptionTests
         {
             "Ascii" => (new StlWriteOptions { Ascii = true }, Stl010 with { Ascii = true }),
             "LinearDeflection" => (new StlWriteOptions { LinearDeflection = 0.05 }, Stl010 with { LinearDeflection = 0.05 }),
-            "AngularDeflection" => (new StlWriteOptions { AngularDeflection = 0.3 }, Stl010 with { AngularDeflection = 0.3 }),
+            "AngularDeflection" => (new StlWriteOptions { AngularDeflection = Angle.FromRadians(0.3) }, Stl010 with { AngularDeflection = Angle.FromRadians(0.3) }),
             "Producer" => (new StlWriteOptions { Producer = "My app" }, Stl010 with { Producer = "My app" }),
             _ => (new StlWriteOptions(), Stl010),
         };
@@ -69,7 +69,7 @@ public class UnsetOptionTests
         {
             "Binary" => (new GltfWriteOptions { Binary = true }, Gltf010 with { Binary = true }),
             "LinearDeflection" => (new GltfWriteOptions { LinearDeflection = 0.05 }, Gltf010 with { LinearDeflection = 0.05 }),
-            "AngularDeflection" => (new GltfWriteOptions { AngularDeflection = 0.3 }, Gltf010 with { AngularDeflection = 0.3 }),
+            "AngularDeflection" => (new GltfWriteOptions { AngularDeflection = Angle.FromRadians(0.3) }, Gltf010 with { AngularDeflection = Angle.FromRadians(0.3) }),
             "Producer" => (new GltfWriteOptions { Producer = "My app" }, Gltf010 with { Producer = "My app" }),
             _ => (new GltfWriteOptions(), Gltf010),
         };
@@ -111,7 +111,7 @@ public class UnsetOptionTests
         {
             "FileUnit" => (new ThreeMfWriteOptions { FileUnit = LengthUnit.Inch }, ThreeMf010 with { FileUnit = LengthUnit.Inch }),
             "LinearDeflection" => (new ThreeMfWriteOptions { LinearDeflection = 0.05 }, ThreeMf010 with { LinearDeflection = 0.05 }),
-            "AngularDeflection" => (new ThreeMfWriteOptions { AngularDeflection = 0.3 }, ThreeMf010 with { AngularDeflection = 0.3 }),
+            "AngularDeflection" => (new ThreeMfWriteOptions { AngularDeflection = Angle.FromRadians(0.3) }, ThreeMf010 with { AngularDeflection = Angle.FromRadians(0.3) }),
             "Producer" => (new ThreeMfWriteOptions { Producer = "My app" }, ThreeMf010 with { Producer = "My app" }),
             _ => (new ThreeMfWriteOptions(), ThreeMf010),
         };
@@ -164,8 +164,8 @@ public class UnsetOptionTests
         MeshOptions own = MeshOptions.For(Model.Shape);
         Assert.Equal(own, Model.Triangulate(new MeshOptions()).Options);
         Assert.Equal(own with { Parallel = false }, Model.Triangulate(new MeshOptions { Parallel = false }).Options);
-        Assert.Equal(own with { AngularDeflection = 0.3 }, Model.Triangulate(new MeshOptions { AngularDeflection = 0.3 }).Options);
-        Assert.Equal(new MeshOptions { LinearDeflection = 0.05, AngularDeflection = 0.2 }, Model.Triangulate(new MeshOptions { LinearDeflection = 0.05 }).Options);
+        Assert.Equal(own with { AngularDeflection = Angle.FromRadians(0.3) }, Model.Triangulate(new MeshOptions { AngularDeflection = Angle.FromRadians(0.3) }).Options);
+        Assert.Equal(new MeshOptions { LinearDeflection = 0.05, AngularDeflection = Angle.FromRadians(0.2) }, Model.Triangulate(new MeshOptions { LinearDeflection = 0.05 }).Options);
         // A relative deflection must be given, the default being a distance
         Assert.Throws<ArgumentException>(() => Model.Triangulate(new MeshOptions { IsRelative = true }));
     }

@@ -43,7 +43,7 @@ public class MeshDeflectionWarningTests
     }
 
     internal static MeshOptions Relative(double coefficient, double angle) =>
-        new() { LinearDeflection = coefficient, AngularDeflection = angle, IsRelative = true };
+        new() { LinearDeflection = coefficient, AngularDeflection = Angle.FromRadians(angle), IsRelative = true };
 
     [Fact]
     public void A_fillet_torus_of_Bottom_over_its_deflection_gives_the_warning_with_its_figures()
@@ -123,7 +123,7 @@ public class MeshDeflectionWarningTests
         // A torus and a sphere at relative deflections, and the filleted cylinder at an absolute one: all within
         Assert.Empty(Mesher.Mesh(new MakeTorus(10, 2).Shape(), Relative(0.01, 0.5)).Diagnostics);
         Assert.Empty(Mesher.Mesh(new MakeSphere(10).Shape(), Relative(0.001, 0.5)).Diagnostics);
-        Assert.Empty(Mesher.Mesh(FilletedCylinder(), new MeshOptions { LinearDeflection = 0.05, AngularDeflection = 0.5 }).Diagnostics);
+        Assert.Empty(Mesher.Mesh(FilletedCylinder(), new MeshOptions { LinearDeflection = 0.05, AngularDeflection = Angle.FromRadians(0.5) }).Diagnostics);
         Assert.Empty(Mesher.Mesh(FilletedCylinder(), Relative(0.01, 0.5)).Diagnostics);
     }
 
@@ -168,9 +168,9 @@ public class MeshDeflectionWarningTests
         // The measure inside a triangle, taken once the control has nothing left to add, finds nothing on a mesh within
         // its deflection (decision 2102): the same triangles and nodes as before it, at an absolute deflection. Taken
         // beside the centre's measure instead, the pin's fillet, 0.84 of its deflection, got 1,300 triangles
-        ShapeMesh torus = Mesher.Mesh(new MakeTorus(10, 2).Shape(), new MeshOptions { LinearDeflection = 0.05, AngularDeflection = 0.5 }).Value;
+        ShapeMesh torus = Mesher.Mesh(new MakeTorus(10, 2).Shape(), new MeshOptions { LinearDeflection = 0.05, AngularDeflection = Angle.FromRadians(0.5) }).Value;
         Assert.Equal((2548, 1350), (torus.TriangleCount, torus.NodeCount));
-        ShapeMesh pin = Mesher.Mesh(FilletedCylinder(), new MeshOptions { LinearDeflection = 0.05, AngularDeflection = 0.5 }).Value;
+        ShapeMesh pin = Mesher.Mesh(FilletedCylinder(), new MeshOptions { LinearDeflection = 0.05, AngularDeflection = Angle.FromRadians(0.5) }).Value;
         Assert.Equal((1206, 749), (pin.TriangleCount, pin.NodeCount));
     }
 

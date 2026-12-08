@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using Kerf.Drawing;
 using Kerf.Meshing;
 using Kerf.Topology;
+using Kerf.Geometry;
 
 namespace Kerf.Exchange;
 
@@ -444,14 +445,21 @@ internal static class WriteTolerances
     /// <summary>The default distance: a thousandth of the model's unit, as <see cref="MeshOptions.Default"/>.</summary>
     public const double Tolerance = 1e-3;
 
-    /// <summary>The default angle, in radians, as <see cref="MeshOptions.Default"/>.</summary>
-    public const double Angle = 0.5;
+    /// <summary>The default angle, 0.5 radians (about 28.6°), as <see cref="MeshOptions.Default"/>.</summary>
+    public const double AngleRadians = 0.5;
 
     public static double Checked(double value, string name) =>
         value > 0 && double.IsFinite(value) ? value : throw new KernelArgumentOutOfRangeException(name, value, "The tolerance must be a finite number more than zero.");
 
     /// <summary>A tolerance that may be left unset (null): checked where it is set.</summary>
     public static double? Checked(double? value, string name) => value is { } set ? Checked(set, name) : null;
+
+    /// <summary>An angular tolerance: more than zero (an <see cref="Angle"/> is always finite).</summary>
+    public static Angle Checked(Angle value, string name) =>
+        value.Radians > 0 ? value : throw new KernelArgumentOutOfRangeException(name, value, "The tolerance must be an angle more than zero.");
+
+    /// <summary>An angular tolerance that may be left unset (null): checked where it is set.</summary>
+    public static Angle? Checked(Angle? value, string name) => value is { } set ? Checked(set, name) : null;
 
     /// <summary>The mark a writer writes: the kernel's, "Kerf", where none is set (null); none where it is empty.</summary>
     public static string? Mark(string? producer) => producer is null ? "Kerf" : producer.Length == 0 ? null : producer;
@@ -463,9 +471,9 @@ internal static class WriteTolerances
             : throw new KernelArgumentException("The producer's name must be printable ASCII of at most 80 characters, as an STL header holds it.", name);
 
     /// <summary>The mesher's options of a distance and an angle (absolute, in parallel: the serial result); either left unset
-    /// (null) is the kernel's default, <see cref="Tolerance"/> or <see cref="Angle"/>.</summary>
+    /// (null) is the kernel's default, <see cref="Tolerance"/> or <see cref="AngleRadians"/>.</summary>
     public static MeshOptions Mesh(double? tolerance, double? angle) =>
-        new() { LinearDeflection = tolerance ?? Tolerance, AngularDeflection = angle ?? Angle, Parallel = true };
+        new() { LinearDeflection = tolerance ?? Tolerance, AngularDeflection = Angle.FromRadians(angle ?? AngleRadians), Parallel = true };
 }
 
 /// <summary>How STL is written.</summary>
@@ -483,9 +491,9 @@ public sealed record StlWriteOptions
     /// </summary>
     public double? LinearDeflection { get; init => field = WriteTolerances.Checked(value, nameof(LinearDeflection)); }
 
-    /// <summary>The largest angle between neighbouring facets of a shape's mesh, in radians; null (the default) for the caller's
-    /// default: the kernel's 0.5, or the modelling layer's 0.1.</summary>
-    public double? AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); }
+    /// <summary>The largest angle between neighbouring facets of a shape's mesh; null (the default) for the caller's
+    /// default: the kernel's 0.5 radians (about 28.6°), or the modelling layer's 0.1 radians (about 5.7°).</summary>
+    public Angle? AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); }
 
     /// <summary>
     /// The writer's mark (decision 2706): the binary header's text (padded with zeros), or the name after <c>solid</c>
@@ -534,9 +542,9 @@ public sealed record GltfWriteOptions
     /// 0.01 mm.</summary>
     public double? LinearDeflection { get; init => field = WriteTolerances.Checked(value, nameof(LinearDeflection)); }
 
-    /// <summary>The largest angle between neighbouring facets of a part's mesh, in radians; null (the default) for the caller's
-    /// default: the kernel's 0.5, or the modelling layer's 0.1.</summary>
-    public double? AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); }
+    /// <summary>The largest angle between neighbouring facets of a part's mesh; null (the default) for the caller's
+    /// default: the kernel's 0.5 radians (about 28.6°), or the modelling layer's 0.1 radians (about 5.7°).</summary>
+    public Angle? AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); }
 
     /// <summary>The writer's mark, the file's <c>asset.generator</c> (decision 2706); empty for none, null (the default) for
     /// the caller's default: the kernel's "Kerf", or the modelling layer's "Kerf.Modeling". Printable ASCII, at most 80
@@ -564,9 +572,9 @@ public sealed record ThreeMfWriteOptions
     /// 0.01 mm.</summary>
     public double? LinearDeflection { get; init => field = WriteTolerances.Checked(value, nameof(LinearDeflection)); }
 
-    /// <summary>The largest angle between neighbouring facets of a part's mesh, in radians; null (the default) for the caller's
-    /// default: the kernel's 0.5, or the modelling layer's 0.1.</summary>
-    public double? AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); }
+    /// <summary>The largest angle between neighbouring facets of a part's mesh; null (the default) for the caller's
+    /// default: the kernel's 0.5 radians (about 28.6°), or the modelling layer's 0.1 radians (about 5.7°).</summary>
+    public Angle? AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); }
 
     /// <summary>The writer's mark, the model's <c>Application</c> metadata (decision 2706); empty for none, null (the default)
     /// for the caller's default: the kernel's "Kerf", or the modelling layer's "Kerf.Modeling". Printable ASCII, at most 80
@@ -593,8 +601,8 @@ public sealed record ObjWriteOptions
     /// are written as they are.</summary>
     public double LinearDeflection { get; init => field = WriteTolerances.Checked(value, nameof(LinearDeflection)); } = WriteTolerances.Tolerance;
 
-    /// <summary>The largest angle between neighbouring facets of a part's mesh, in radians.</summary>
-    public double AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); } = WriteTolerances.Angle;
+    /// <summary>The largest angle between neighbouring facets of a part's mesh; 0.5 radians (about 28.6°) by default.</summary>
+    public Angle AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); } = Angle.FromRadians(WriteTolerances.AngleRadians);
 
     /// <summary>The writer's mark, the file's first comment (decision 2706); empty for none, null (the default) for the
     /// kernel's "Kerf", as the other writers' options. Printable ASCII, at most 80 characters; another throws as it is

@@ -139,8 +139,12 @@ public readonly partial struct Circle3D : IEquatable<Circle3D>
         return new Circle3D(pos, _radius);
     }
 
+    /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/>, anticlockwise looking against the axis's direction.</summary>
+    public readonly Circle3D Rotated(in Axis3D axis, Angle angle)
+        => Rotated(axis, angle.Radians);
+
     /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/> radians, anticlockwise looking against the axis's direction.</summary>
-    public readonly Circle3D Rotated(in Axis3D axis, double angle)
+    internal readonly Circle3D Rotated(in Axis3D axis, double angle)
     {
         Frame3D pos = _pos;
         pos = pos.Rotated(axis, angle);

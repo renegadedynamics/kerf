@@ -69,7 +69,7 @@ public class Adaptor3d_IsoCurveTests
     {
         "plane" => new TestSurfaceAdaptor(new PlaneSurface(TheAx3), -5, 5, -4, 4),
         "cylinder" => new TestSurfaceAdaptor(new CylindricalSurface(TheAx3, 2.0), 0, 2 * Math.PI, -3, 3),
-        "cone" => new TestSurfaceAdaptor(new ConicalSurface(TheAx3, 0.4, 2.0), 0, 2 * Math.PI, -3, 3),
+        "cone" => new TestSurfaceAdaptor(new ConicalSurface(TheAx3, Angle.FromRadians(0.4), 2.0), 0, 2 * Math.PI, -3, 3),
         "sphere" => new TestSurfaceAdaptor(new SphericalSurface(TheAx3, 2.0)),
         "torus" => new TestSurfaceAdaptor(new ToroidalSurface(TheAx3, 5.0, 1.5)),
         "bspline" => new TestSurfaceAdaptor(MakeBSplineSurface()),
@@ -79,7 +79,7 @@ public class Adaptor3d_IsoCurveTests
     };
 
     private static void SameVec(in Vector3D theExpected, in Vector3D theActual, string theWhat)
-        => Assert.True(theExpected.IsEqual(theActual, 1e-12, 1e-12) || (theExpected - theActual).Magnitude == 0.0,
+        => Assert.True(theExpected.IsEqual(theActual, 1e-12, Angle.FromRadians(1e-12)) || (theExpected - theActual).Magnitude == 0.0,
                        $"{theWhat}: {theExpected} {theActual}");
 
     [Theory]

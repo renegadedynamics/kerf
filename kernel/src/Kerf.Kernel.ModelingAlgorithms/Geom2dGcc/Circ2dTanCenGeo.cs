@@ -117,7 +117,7 @@ internal sealed class Circ2dTanCenGeo
             tol = 1.0e-12;
             if (dot1 <= tol)
             {
-                double angle1 = vec1.AngleTo(tan1);
+                double angle1 = vec1.AngleRadiansTo(tan1);
                 if (qualified1.IsUnqualified || (qualified1.IsEnclosing && angle1 <= 0.0)
                     || (qualified1.IsOutside && angle1 >= 0.0) || (qualified1.IsEnclosed && angle1 <= 0.0))
                 {

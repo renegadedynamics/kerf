@@ -67,10 +67,10 @@ public class Adaptor2d_OffsetCurveFormsTests
         anOffset.D1(theU, out Point2D aP, out Vector2D aV1);
         Near(anOffset.Value(theU), aP);
         Vector2D aDiff1 = new(anOffset.Value(theU - H), anOffset.Value(theU + H));
-        Assert.True((aDiff1 / (2 * H)).IsEqual(aV1, 1e-5, 1e-3));
+        Assert.True((aDiff1 / (2 * H)).IsEqual(aV1, 1e-5, Angle.FromRadians(1e-3)));
 
         anOffset.D2(theU, out aP, out Vector2D aV1b, out Vector2D aV2);
-        Assert.True(aV1.IsEqual(aV1b, 1e-12, 1e-9));
+        Assert.True(aV1.IsEqual(aV1b, 1e-12, Angle.FromRadians(1e-9)));
         anOffset.D1(theU - H, out _, out Vector2D aBefore);
         anOffset.D1(theU + H, out _, out Vector2D anAfter);
         Vector2D aDiff2 = (anAfter - aBefore) / (2 * H);

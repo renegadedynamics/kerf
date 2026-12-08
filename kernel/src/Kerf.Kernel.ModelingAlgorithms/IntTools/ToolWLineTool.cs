@@ -419,7 +419,7 @@ internal static class ToolWLineTool
                 double dotX, angleX;
                 //
                 dotX = vec.Dot(acurvec);
-                angleX = vec.AngleTo(acurvec);
+                angleX = vec.AngleRadiansTo(acurvec);
                 //
                 if (dotX > 0.0 && Math.Abs(angleX) < global::Kerf.Engine.Foundation.Precision.PConfusion())
                 {
@@ -798,7 +798,7 @@ internal static class ToolWLineTool
                                     }
                                     else
                                     {
-                                        double angle = newVec.AngleTo(vecOld);
+                                        double angle = newVec.AngleRadiansTo(vecOld);
 
                                         if ((Math.Abs(angle) < (M_PI * 0.25)) && (newVec.Dot(vecOld) > 0.0))
                                         {

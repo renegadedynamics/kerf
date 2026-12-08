@@ -21,19 +21,19 @@ public sealed record MeshOptions
         init => field = value is null or > 0 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The deflection must be more than zero.");
     }
 
-    /// <summary>The largest angle between neighbouring facets, in radians; null (the default) for the caller's default:
-    /// the kernel's 0.5, or the modelling layer's 0.2.</summary>
-    public double? AngularDeflection
+    /// <summary>The largest angle between neighbouring facets; null (the default) for the caller's default: the kernel's
+    /// 0.5 radians (about 28.6°), or the modelling layer's 0.2 radians (about 11.5°).</summary>
+    public Angle? AngularDeflection
     {
         get;
-        init => field = value is null or > 0 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The angle must be more than zero.");
+        init => field = value is null || value.Value.Radians > 0 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The angle must be more than zero.");
     }
 
     /// <summary>The distance the kernel meshes to: <see cref="LinearDeflection"/>, or its default, 0.001.</summary>
     internal double Linear => LinearDeflection ?? 1e-3;
 
     /// <summary>The angle the kernel meshes to: <see cref="AngularDeflection"/>, or its default, 0.5.</summary>
-    internal double Angular => AngularDeflection ?? 0.5;
+    internal double Angular => AngularDeflection?.Radians ?? 0.5;
 
     /// <summary>Whether <see cref="LinearDeflection"/> is relative to each edge's size; the faces then take their edges'
     /// largest.</summary>

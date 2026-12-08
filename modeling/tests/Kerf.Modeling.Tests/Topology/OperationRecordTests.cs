@@ -92,7 +92,7 @@ public class OperationRecordTests
     [Fact]
     public void ARevolutionsSidesAndEndAreNew()
     {
-        var quarter = Ops.Revolve(new Translation(x: 20) * Profile, Axis.Y, 90).Value;
+        var quarter = Ops.Revolve(new Translation(x: 20) * Profile, Axis.Y, Angle.FromDegrees(90)).Value;
         // the four sides and the end; the start is the profile's copy
         Assert.Equal(5, quarter.Faces(Select.New).Value.Count);
         Assert.Equal(8, quarter.Edges(Select.New).Value.Count);
@@ -189,7 +189,7 @@ public class OperationRecordTests
         Assert.Single(cut.Faces(Select.Last).Value);
         Assert.Equal(2, cut.Edges(Select.New).Value.Count);
         var sides = box.Faces().Where(f => Math.Abs(f.NormalAt().Z) < 0.5);
-        Assert.Equal(4, Ops.Draft(box, sides, Plane.XY, 5).Value.Faces(Select.New).Value.Count);
+        Assert.Equal(4, Ops.Draft(box, sides, Plane.XY, Angle.FromDegrees(5)).Value.Faces(Select.New).Value.Count);
         // A loft's record names its sections kept, as the caps (decision 2762): its sides are new, its ends aren't, clean or not
         foreach (var clean in new[] { true, false })
         {

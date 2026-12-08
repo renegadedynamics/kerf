@@ -149,14 +149,14 @@ public class GeomAPI_IntSS_Test
             new(new CoordinateSystem(new Point3D(123.694345356663, 789.9, 68.15),
                            new Direction3D(-1, 3.48029791472957e-016, -8.41302743359754e-017),
                            new Direction3D(-3.48029791472957e-016, -1, -3.17572289932207e-016)),
-                0.780868809443031,
+                Angle.FromRadians(0.780868809443031),
                 3.28206830417112);
 
         ConicalSurface aCone2 =
             new(new CoordinateSystem(new Point3D(123.694345356663, 784.9, 68.15),
                            new Direction3D(-1, -2.5209507537117e-016, -1.49772808948866e-016),
                            new Direction3D(1.49772808948866e-016, 3.17572289932207e-016, -1)),
-                0.780868809443031,
+                Angle.FromRadians(0.780868809443031),
                 3.28206830417112);
 
         // Trim to a finite V range so that GeomAPI_IntSS does not search an infinite domain.

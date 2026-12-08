@@ -961,7 +961,7 @@ internal static partial class Bounds
             {
                 CoordinateSystem frame = cone.CoordinateSystem;
                 Vector3D x = new(frame.XDirection), z = new(frame.ZDirection);
-                Vector3D along = x * Math.Sin(cone.SemiAngle) + z * Math.Cos(cone.SemiAngle);
+                Vector3D along = x * Math.Sin(cone.SemiAngle.Radians) + z * Math.Cos(cone.SemiAngle.Radians);
                 line = new Axis3D(frame.Origin.Translated(x * cone.ReferenceRadius), new Direction3D(along.X, along.Y, along.Z));
                 axis = frame.Axis;
                 return true;
@@ -1019,7 +1019,7 @@ internal static partial class Bounds
         {
             return Apex.Maybe;
         }
-        return basis is ConicalSurface cone && cone.ReferenceRadius + 0.5 * (v1 + v2) * Math.Sin(cone.SemiAngle) < 0 ? Apex.Maybe : Apex.Off;
+        return basis is ConicalSurface cone && cone.ReferenceRadius + 0.5 * (v1 + v2) * Math.Sin(cone.SemiAngle.Radians) < 0 ? Apex.Maybe : Apex.Off;
     }
 
     // Whether the face lies on an offset of a turned line or a cone whose apex it may reach, where the offset can't be

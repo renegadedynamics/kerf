@@ -131,8 +131,8 @@ public class HelixGeom_BuilderHelixTests
         aBuilder.SetPosition(aTestPosition);
         Frame3D aRetrievedPosition = aBuilder.Position();
         Assert.True(aRetrievedPosition.Origin.IsEqual(aTestPosition.Origin, 1e-15));
-        Assert.True(aRetrievedPosition.ZDirection.IsEqual(aTestPosition.ZDirection, 1e-15));
-        Assert.True(aRetrievedPosition.XDirection.IsEqual(aTestPosition.XDirection, 1e-15));
+        Assert.True(aRetrievedPosition.ZDirection.IsEqual(aTestPosition.ZDirection, Angle.FromRadians(1e-15)));
+        Assert.True(aRetrievedPosition.XDirection.IsEqual(aTestPosition.XDirection, Angle.FromRadians(1e-15)));
     }
 
     [Fact]

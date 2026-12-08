@@ -32,10 +32,10 @@ public class CurveTests
         CurveDerivatives d = circle.Derivatives(Math.PI / 2, 2);
         Assert.Equal(2, d.Order);
         Assert.True(d.Point.IsEqual(new Point3D(0, 2, 0), 1e-12));
-        Assert.True(d.FirstDerivative.IsEqual(new Vector3D(-2, 0, 0), 1e-12, 1e-12));
-        Assert.True(d.SecondDerivative.IsEqual(new Vector3D(0, -2, 0), 1e-12, 1e-12));
+        Assert.True(d.FirstDerivative.IsEqual(new Vector3D(-2, 0, 0), 1e-12, Angle.FromRadians(1e-12)));
+        Assert.True(d.SecondDerivative.IsEqual(new Vector3D(0, -2, 0), 1e-12, Angle.FromRadians(1e-12)));
         Assert.Equal(Vector3D.Zero, d.ThirdDerivative);
-        Assert.True(circle.Derivative(0, 3).IsEqual(new Vector3D(0, -2, 0), 1e-12, 1e-12));
+        Assert.True(circle.Derivative(0, 3).IsEqual(new Vector3D(0, -2, 0), 1e-12, Angle.FromRadians(1e-12)));
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => circle.Derivatives(0, 4));
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => circle.Derivative(0, 0));
         Assert.Equal(new Circle3D(Frame3D.World, 2), circle.Circle);
@@ -118,7 +118,7 @@ public class CurveTests
         Assert.Equal(CurveKind.Circle, circle.Kind);
         Assert.True(circle.Evaluate(0).IsEqual(new Point2D(3, 0), 1e-12));
         CurveDerivatives2D d = circle.Derivatives(0, 1);
-        Assert.True(d.FirstDerivative.IsEqual(new Vector2D(0, 3), 1e-12, 1e-12));
+        Assert.True(d.FirstDerivative.IsEqual(new Vector2D(0, 3), 1e-12, Angle.FromRadians(1e-12)));
         Assert.Equal(3, circle.Radius);
 
         var line = new LineCurve2D(Point2D.Origin, Direction2D.UnitY);

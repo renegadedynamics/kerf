@@ -38,7 +38,7 @@ internal static class Geom2dOracle
                     Point2D aP = theOracle.Pnt2d();
                     double anAng = theOracle.Angle();
                     using var aNP = Oracle.ToNative(aP);
-                    aT = aT.WithRotation(aP, anAng);
+                    aT = aT.WithRotation(aP, Angle.FromRadians(anAng));
                     aNT.SetRotation(aNP, anAng);
                     break;
                 }

@@ -128,7 +128,12 @@ public static class Sweeps
         }
 
         /// <summary>The profile revolved about <paramref name="axis"/> by <paramref name="angle"/> (radians, at most 2π).</summary>
-        public Result<ShapeWithHistory<Shape>> Revolve(in Axis3D axis, double angle = 2 * Math.PI,
+        /// <remarks><paramref name="angle"/>: the angle revolved through, at most a full turn; null (the default) for a full turn, 360° (2π radians).</remarks>
+        public Result<ShapeWithHistory<Shape>> Revolve(in Axis3D axis, Angle? angle = null, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+            => profile.Revolve(axis, angle?.Radians ?? 2 * Math.PI, progress, cancellationToken);
+
+        /// <summary>The profile revolved about <paramref name="axis"/> by <paramref name="angle"/> (radians, at most 2π).</summary>
+        internal Result<ShapeWithHistory<Shape>> Revolve(in Axis3D axis, double angle,
                                             IProgress<double>? progress = null, CancellationToken cancellationToken = default)
             => profile.Revolve(axis, angle, copyProfile: false, progress, cancellationToken);
 
@@ -137,12 +142,20 @@ public static class Sweeps
         /// <c>BRepPrimAPI_MakeRevol</c> with <c>Copy</c>, as build123d revolves): the result shares none of the profile's
         /// sub-shapes, and the history is the copy's.
         /// </summary>
-        public Result<ShapeWithHistory<Shape>> Revolve(in Axis3D axis, double angle, bool copyProfile,
+        public Result<ShapeWithHistory<Shape>> Revolve(in Axis3D axis, Angle angle, bool copyProfile, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+            => profile.Revolve(axis, angle.Radians, copyProfile, progress, cancellationToken);
+
+        /// <summary>
+        /// The profile revolved, as <c>Revolve</c>, but with <paramref name="copyProfile"/> on a copy of the profile (OCCT's
+        /// <c>BRepPrimAPI_MakeRevol</c> with <c>Copy</c>, as build123d revolves): the result shares none of the profile's
+        /// sub-shapes, and the history is the copy's.
+        /// </summary>
+        internal Result<ShapeWithHistory<Shape>> Revolve(in Axis3D axis, double angle, bool copyProfile,
                                             IProgress<double>? progress = null, CancellationToken cancellationToken = default)
         {
             MakerOutcome.NotNull(profile.AsShape(), nameof(profile));
             MakerOutcome.Valid(axis, nameof(axis));
-            if (!(Math.Abs(angle) > Tolerances.Angular) || Math.Abs(angle) > 2 * Math.PI + Tolerances.Angular)
+            if (!(Math.Abs(angle) > Tolerances.AngularRadians) || Math.Abs(angle) > 2 * Math.PI + Tolerances.AngularRadians)
             {
                 throw new KernelArgumentOutOfRangeException(nameof(angle), angle, "The angle must be non-zero and at most 2π.");
             }

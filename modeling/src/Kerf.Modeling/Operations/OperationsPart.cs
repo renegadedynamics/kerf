@@ -27,7 +27,7 @@ public static partial class Operations
     // ---- draft ----
 
     /// <summary>
-    /// <paramref name="target"/>, a solid, with a draft of <paramref name="angle"/> degrees applied to the faces about
+    /// <paramref name="target"/>, a solid, with a draft of <paramref name="angle"/> applied to the faces about
     /// <paramref name="neutralPlane"/>.
     /// </summary>
     /// <exception cref="ArgumentException">The target isn't a single solid.</exception>
@@ -36,8 +36,8 @@ public static partial class Operations
     /// isn't a plane, cylinder or cone (those faces are its shapes), or <see cref="ModelingDiagnostics.ForeignSelection"/> if a
     /// face isn't the target's own.
     /// </returns>
-    public static Result<Part> Draft(IShape target, IEnumerable<Face> faces, Plane neutralPlane, double angle) =>
-        Failures.Try(() => DraftOrThrow(Given(target), faces, neutralPlane, angle, target as ModelShape));
+    public static Result<Part> Draft(IShape target, IEnumerable<Face> faces, Plane neutralPlane, Angle angle) =>
+        Failures.Try(() => DraftOrThrow(Given(target), faces, neutralPlane, angle.Degrees, target as ModelShape));
 
     internal static Part DraftOrThrow(Shape target, IEnumerable<Face> faces, Plane neutralPlane, double angle, ModelShape? given)
     {
@@ -68,14 +68,14 @@ public static partial class Operations
 
         // Create the drafted solid
         // A face that can't be drafted is a failure whose first error holds the face
-        var newSolid = parentSolids[0].Draft(faceList, neutralPlane, angle);
+        var newSolid = parentSolids[0].Draft(faceList, neutralPlane, Angle.FromDegrees(angle));
 
         // Phase 5: in builder mode the drafted solid replaces the builder's part
         return (Part)new Part([newSolid]).MadeBy(ModelHistory.Of([newSolid]), CreditRule.Carry, "Draft");
     }
 
-    /// <inheritdoc cref="Draft(IShape, IEnumerable{Face}, Plane, double)"/>
-    public static Result<Part> Draft(IShape target, Face face, Plane neutralPlane, double angle) => Draft(target, [face], neutralPlane, angle);
+    /// <inheritdoc cref="Draft(IShape, IEnumerable{Face}, Plane, Angle)"/>
+    public static Result<Part> Draft(IShape target, Face face, Plane neutralPlane, Angle angle) => Draft(target, [face], neutralPlane, angle);
 
     // ---- extrude ----
 
@@ -172,7 +172,7 @@ public static partial class Operations
         // The object given, so what each sub-shape was derived from is known (decision 2759); all of it is the extrusion's
         if (given is not null)
             log.Bring(given);
-        var (dir, both, taper, clean) = (options.Direction, options.BothDirections, options.Taper, options.Clean);
+        var (dir, both, taper, clean) = (options.Direction, options.BothDirections, options.Taper.Degrees, options.Clean);
         // Only the direction is read, so a face's centre of mass isn't worked out
         var normals = new List<Direction3D>();
         foreach (var face in faces)
@@ -521,7 +521,7 @@ public static partial class Operations
     // ---- revolve ----
 
     /// <summary>
-    /// The faces of the profiles revolved through <paramref name="revolutionArc"/> degrees about an axis (by default
+    /// The faces of the profiles revolved through <paramref name="angle"/> about an axis (by default
     /// Axis.Z). The axis is usually in the plane of the profile, but needn't be. A whole number of turns is a full one.
     /// </summary>
     /// <exception cref="ArgumentException">No profiles are given, or the arc is zero.</exception>
@@ -529,8 +529,9 @@ public static partial class Operations
     /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when the profiles have no faces but aren't all
     /// empty (a sketch of points, a curve), carrying what they have.
     /// </returns>
-    public static Result<Part> Revolve(IEnumerable<Shape> profiles, Axis? axis = null, double revolutionArc = 360.0, bool clean = true) =>
-        Failures.Try(() => RevolveOrThrow(profiles, axis, revolutionArc, clean));
+    /// <remarks>Left null, <paramref name="angle"/> 360° (2π radians).</remarks>
+    public static Result<Part> Revolve(IEnumerable<Shape> profiles, Axis? axis = null, Angle? angle = null, bool clean = true) =>
+        Failures.Try(() => RevolveOrThrow(profiles, axis, (angle?.Degrees ?? 360.0), clean));
 
     internal static Part RevolveOrThrow(IEnumerable<Shape> profiles, Axis? axis, double revolutionArc, bool clean, IEnumerable<IShape>? given = null)
     {
@@ -556,18 +557,19 @@ public static partial class Operations
             throw Failures.NoFaces("revolve", profileList);
 
         var revolveAxis = axis ?? Axis.Z;
-        var newSolids = profileFaces.Select(p => (Shape)Solid.Revolve(p, angle, revolveAxis)).ToList();
+        var newSolids = profileFaces.Select(p => (Shape)Solid.Revolve(p, Angle.FromDegrees(angle), revolveAxis)).ToList();
         if (clean)
             newSolids = [.. newSolids.Select(s => s.Clean())];
 
         return (Part)new Part(newSolids).MadeBy(Recorded([.. profileFaces], newSolids), CreditRule.ConsumeAll, "Revolve");
     }
 
-    /// <inheritdoc cref="Revolve(IEnumerable{Shape}, Axis?, double, bool)"/>
-    public static Result<Part> Revolve(IShape profile, Axis? axis = null, double revolutionArc = 360.0, bool clean = true)
+    /// <inheritdoc cref="Revolve(IEnumerable{Shape}, Axis?, Angle?, bool)"/>
+    /// <remarks>Left null, <paramref name="angle"/> 360° (2π radians).</remarks>
+    public static Result<Part> Revolve(IShape profile, Axis? axis = null, Angle? angle = null, bool clean = true)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        return Failures.Try(() => RevolveOrThrow([profile.AsShape()], axis, revolutionArc, clean, [profile]));
+        return Failures.Try(() => RevolveOrThrow([profile.AsShape()], axis, (angle?.Degrees ?? 360.0), clean, [profile]));
     }
 
     // ---- section ----

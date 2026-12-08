@@ -252,7 +252,7 @@ internal static partial class Builder_0
         {
             dir2 = dir2.Reversed();
         }
-        angle = Math.Abs(dir1.AngleTo(dir2));
+        angle = Math.Abs(dir1.AngleRadiansTo(dir2));
         return angle;
     }
 

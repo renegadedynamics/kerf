@@ -110,7 +110,69 @@ one line. Build with warnings as errors and fix what remains: calls to members R
 would capture (the engine's class `Bounds` inside `MeasureOperations`, whose `BoundingBox` is `Bounds`) is written in
 full by the tool; in a comment or a doc it isn't, so read those.
 
-### A lane meeting A1b-K (members that return a `Result` since 0.11)
+## Angles: `wrap-angles` (unit ANG)
+
+0.11.0 makes every public angle a `Kerf.Geometry.Angle`, made only by `Angle.FromDegrees`/`FromRadians` and read only by
+`.Degrees`/`.Radians`. The signatures change by hand; `wrap-angles` rewrites their call sites, binding them on the code
+*before* the signatures change (so run it first, on a tree that compiles):
+
+```sh
+dotnet $TOOL wrap-angles --solution Kerf.slnx --table angles.tsv     [--internal-callers Kerf.Kernel.Foundation ...] [--dry-run] --report report.txt
+```
+
+The table (`docs/name-map/renames/0.11.0-angles.tsv`) has one row per angle: `member` (as the baselines print it, a
+constructor as `Type.Type`, an extension block's member as its static class's), `slot` (a parameter's name, `return`
+for a method's result, `value` for a property or field), `unit` (`degrees` or `radians`, the number's unit before ANG)
+and an optional flag: `keeps-double` (the kernel keeps an internal `double` overload of that member), `retype` (the
+member is the code's own: its parameter becomes `Angle`, and each use in its body reads the number it read before), or
+`report` with the slot `call` (every call with a number is listed for hand work, never changed: a call that compiles
+but may be refused at run time, as `ConstrainedSketch.WithValue(id, number)` on an angle's constraint). `--renames
+<release.tsv>` lets a row match its member's or parameter's new name too, for a tree already renamed by `apply-tsv`.
+
+- An argument bound to a listed parameter, and the right side of an assignment or initializer of a listed property,
+  is written `Angle.FromDegrees(e)` or `Angle.FromRadians(e)`.
+- A listed result or property read used as a number gets `.Degrees` or `.Radians` (`?.` when it is nullable).
+- A listed result passed straight to a listed parameter in the same unit is left alone: the angle flows.
+- `x * DegToRad` (or `* (Math.PI / 180)`) given in radians becomes `Angle.FromDegrees(x)`, and a radian result times
+  `RadToDeg` becomes `.Degrees`: the same multiplication the angle makes, so the same bits. Nothing else is collapsed.
+- `keeps-double` rows aren't wrapped in the `--internal-callers` assemblies, which see the internal overload.
+- `default`/`null` arguments and compound assignments are listed for hand work. A name the new code captures (a member
+  called `Angle` in scope) is left for the compiler to find.
+- `using Kerf.Geometry;` is added only to a file that has neither the type nor the namespace in scope (its usings, its
+  namespace's, the global usings), so a tree without ANG (Bento, Swarf) gets no duplicate (CS0105, CS8933).
+
+### A lane branched before ANG
+
+`ang-lane.sh` renames the lane's angle parameters with `apply-tsv` (while its tree compiles), then runs `wrap-angles`
+with `--renames`, binding on the lane's tree. The tree then waits for `Angle`, which ANG's merge brings:
+
+```sh
+bash <(git show rename/ang:kernel/tools/kerf-rename/ang-lane.sh)     # report into kerf-tools/work/ang-lane-<branch>-<time>
+```
+
+Keep the rewritten tree aside as a folder (`$lane`: commit it on a scratch branch, check that out in a second worktree),
+put the lane's branch back as it was, and merge ANG, each file the lane changed three ways. The base is the merge-base
+of the lane and ANG, never a fixed commit: a lane forked after ANG's own base has files ANG's base never had.
+
+```sh
+fork=$(git merge-base HEAD rename/ang)                           # the lane's fork point from ANG's line
+git merge --no-commit rename/ang
+base=$(git merge-base ORIG_HEAD MERGE_HEAD)                      # the three-way base: the same commit
+t=$(mktemp -d)
+git diff --name-only $fork ORIG_HEAD | while read f; do          # the lane's own files
+  git show MERGE_HEAD:$f > $t/ours 2>/dev/null || { cp $lane/$f $f; continue; }   # new in the lane: its rewritten file
+  git show $base:$f > $t/base 2>/dev/null || : > $t/base
+  tr -d '\r' < $lane/$f > $t/theirs
+' < $lane/$f > $t/theirs
+  git merge-file -p $t/ours $t/base $t/theirs > $f
+done
+rm -r $t
+```
+
+Then build with warnings as errors and do the hand work `wrap-report.txt` lists. Bento and Swarf run the `wrap-angles`
+step alone, with their own solution and no `--internal-callers`; Kerf's members are metadata there, so only their call
+sites change.
+## Results: `a1bk-lane.py` (unit A1b-K, members that return a `Result` since 0.11)
 
 Unit A1b-K changed signatures, not names (decisions 42001 to 42003; its rows in `0.11.0.tsv` are kind `returns`, which
 `apply-tsv` lists as hand work): 31 members that threw an expected failure return a `Result` of what they returned, and

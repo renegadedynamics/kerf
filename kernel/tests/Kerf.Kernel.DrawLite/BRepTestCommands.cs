@@ -124,7 +124,7 @@ internal static class BRepTestCommands
                     }
 
                     T = T.WithRotation(new Axis3D(new Point3D(F(n - 7), F(n - 6), F(n - 5)), new Direction3D(new Vector3D(F(n - 4), F(n - 3), F(n - 2)))),
-                                  F(n - 1) * (Math.PI / 180.0));
+                                  Angle.FromDegrees(F(n - 1)));
                     last = n - 7;
                     break;
                 case "mirror":

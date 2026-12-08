@@ -72,12 +72,12 @@ internal sealed class AnaFilletAlgo
 
         // Compare angles between vectors to middle point and to the end point.
         Vector3D startv = new(center, start), endv = new(center, end), middlev = new(center, m);
-        double middlea = startv.SignedAngleTo(middlev, new Vector3D(plane.ZDirection));
+        double middlea = startv.SignedAngleRadiansTo(middlev, new Vector3D(plane.ZDirection));
         for (int aStep = 0; middlea < 0.0; StepLimit.Next(ref aStep))
         {
             middlea += 2.0 * M_PI;
         }
-        double enda = startv.SignedAngleTo(endv, new Vector3D(plane.ZDirection));
+        double enda = startv.SignedAngleRadiansTo(endv, new Vector3D(plane.ZDirection));
         for (int aStep = 0; enda < 0.0; StepLimit.Next(ref aStep))
         {
             enda += 2.0 * M_PI;
@@ -595,7 +595,7 @@ internal sealed class AnaFilletAlgo
         bisec = bisec.Normalized();
 
         // Angle at bisectrissa.
-        double beta = v1.AngleTo(bisec);
+        double beta = v1.AngleRadiansTo(bisec);
 
         // Length along the bisectrissa till the center of fillet.
         double l = radius / Math.Sin(Math.Abs(beta));
@@ -653,7 +653,7 @@ internal sealed class AnaFilletAlgo
 
         // If vectors coincide (segment and arc are tangent),
         // the algorithm doesn't work...
-        double angle = v1.AngleTo(v2);
+        double angle = v1.AngleRadiansTo(v2);
         if (Math.Abs(angle) < global::Kerf.Engine.Foundation.Precision.Angular())
         {
             return false;
@@ -726,7 +726,7 @@ internal sealed class AnaFilletAlgo
 
         // Shrink of arc.
         var pcc = new Vector2D(pc2, pc);
-        end = Math.Abs(new Vector2D(pc2, p12).AngleTo(pcc));
+        end = Math.Abs(new Vector2D(pc2, p12).AngleRadiansTo(pcc));
 
         // Duplicate the information on shrink the arc:
         // calculate a point on the arc coinciding with the end of fillet.
@@ -756,7 +756,7 @@ internal sealed class AnaFilletAlgo
         }
 
         // Orientation of the fillet.
-        angle = v1.AngleTo(v2);
+        angle = v1.AngleRadiansTo(v2);
         cw = angle > 0.0;
         return true;
     }
@@ -801,7 +801,7 @@ internal sealed class AnaFilletAlgo
 
         // If vectors coincide (segment and arc are tangent),
         // the algorithm doesn't work...
-        double angle = v1.AngleTo(v2);
+        double angle = v1.AngleRadiansTo(v2);
         if (Math.Abs(angle) < global::Kerf.Engine.Foundation.Precision.Angular())
         {
             return false;
@@ -874,7 +874,7 @@ internal sealed class AnaFilletAlgo
 
         // Shrink of arc.
         var pcc = new Vector2D(pc1, pc);
-        start = Math.Abs(new Vector2D(pc1, p12).AngleTo(pcc));
+        start = Math.Abs(new Vector2D(pc1, p12).AngleRadiansTo(pcc));
 
         // Duplicate the information on shrink the arc:
         // calculate a point on the arc coinciding with the start of fillet.
@@ -904,7 +904,7 @@ internal sealed class AnaFilletAlgo
         }
 
         // Orientation of the fillet.
-        angle = v2.AngleTo(v1);
+        angle = v2.AngleRadiansTo(v1);
         cw = angle < 0.0;
         return true;
     }
@@ -1000,10 +1000,10 @@ internal sealed class AnaFilletAlgo
         pc.Coord(out xc, out yc);
 
         // Orientation of fillet.
-        double angle = v1.AngleTo(v2);
+        double angle = v1.AngleRadiansTo(v2);
         if (Math.Abs(angle) < global::Kerf.Engine.Foundation.Precision.Angular())
         {
-            angle = new Vector2D(pc, pc1).AngleTo(new Vector2D(pc, pc2));
+            angle = new Vector2D(pc, pc1).AngleRadiansTo(new Vector2D(pc, pc2));
             cw = angle < 0.0;
         }
         else
@@ -1012,8 +1012,8 @@ internal sealed class AnaFilletAlgo
         }
 
         // Shrinking of circles.
-        start = Math.Abs(new Vector2D(pc1, p12).AngleTo(new Vector2D(pc1, pc)));
-        end = Math.Abs(new Vector2D(pc2, p12).AngleTo(new Vector2D(pc2, pc)));
+        start = Math.Abs(new Vector2D(pc1, p12).AngleRadiansTo(new Vector2D(pc1, pc)));
+        end = Math.Abs(new Vector2D(pc2, p12).AngleRadiansTo(new Vector2D(pc2, pc)));
         return true;
     }
 

@@ -96,7 +96,7 @@ internal class ConeToBSplineSurface : ElementarySurfaceToBSplineSurface
         _nbVKnots = 2;
 
         double r = c.ReferenceRadius;
-        double a = c.SemiAngle;
+        double a = c.SemiAngle.Radians;
 
         ComputePoles(r, a, u1, u2, v1, v2, _poles);
 
@@ -155,7 +155,7 @@ internal class ConeToBSplineSurface : ElementarySurfaceToBSplineSurface
         // construction of the cone in the reference mark xOy.
 
         double r = c.ReferenceRadius;
-        double a = c.SemiAngle;
+        double a = c.SemiAngle.Radians;
 
         ComputePoles(r, a, 0.0, 2.0 * M_PI, v1, v2, _poles);
 

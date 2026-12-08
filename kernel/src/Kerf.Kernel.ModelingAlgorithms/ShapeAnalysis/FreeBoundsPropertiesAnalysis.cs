@@ -319,7 +319,7 @@ internal sealed class FreeBoundsPropertiesAnalysis
             vec2 = vec2.Reversed();
         }
 
-        double angl = Math.Abs(vec1.AngleTo(vec2));
+        double angl = Math.Abs(vec1.AngleRadiansTo(vec2));
         if (angl > 0.95 * M_PI)
         {
             distMax = 0.0;

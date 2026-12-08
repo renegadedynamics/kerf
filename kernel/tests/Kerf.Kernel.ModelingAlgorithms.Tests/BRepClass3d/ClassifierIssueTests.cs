@@ -67,7 +67,7 @@ public class ClassifierIssueTests
         Transform3D t = Transform3D.Scale(new Point3D(2, -3, 1), factor);
         if (rotate)
         {
-            t = t.Multiplied(Transform3D.Identity.WithRotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(1, 1, 0)), 0.7));
+            t = t.Multiplied(Transform3D.Identity.WithRotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(1, 1, 0)), Angle.FromRadians(0.7)));
         }
 
         KernelAssert.Throws<ArgumentException>(() => box.Moved(new Placement(t)));

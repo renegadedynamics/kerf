@@ -425,7 +425,7 @@ public class BRepFill_LawsTests
     [Fact]
     public void RemoveLocations_rebuilds_a_located_box_without_locations()
     {
-        Transform3D aT = new Transform3D().WithRotation(new Axis3D(new Point3D(), new Direction3D(0, 0, 1)), 0.3);
+        Transform3D aT = new Transform3D().WithRotation(new Axis3D(new Point3D(), new Direction3D(0, 0, 1)), Angle.FromRadians(0.3));
         Shape aBox = new MakeBox(1, 2, 3).Shape().Moved(new Placement(aT));
         string aBefore = Text(aBox);
         RemoveLocations aRL = new();

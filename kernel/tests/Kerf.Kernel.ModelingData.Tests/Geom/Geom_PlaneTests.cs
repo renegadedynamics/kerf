@@ -114,8 +114,8 @@ public class Geom_PlaneTests
         Assert.Equal(aPlane.Value(2, 3), aV.Value(2, aPlane.VReversedParameter(3)));
         // The parametric normal D1U ^ D1V flips with either reversal; the main direction doesn't (left-handed axes)
         Vector3D aN = aPlane.DN(0, 0, 1, 0).Cross(aPlane.DN(0, 0, 0, 1));
-        Assert.True(aU.DN(0, 0, 1, 0).Cross(aU.DN(0, 0, 0, 1)).IsOpposite(aN, 1e-15));
-        Assert.True(aV.DN(0, 0, 1, 0).Cross(aV.DN(0, 0, 0, 1)).IsOpposite(aN, 1e-15));
+        Assert.True(aU.DN(0, 0, 1, 0).Cross(aU.DN(0, 0, 0, 1)).IsOpposite(aN, Angle.FromRadians(1e-15)));
+        Assert.True(aV.DN(0, 0, 1, 0).Cross(aV.DN(0, 0, 0, 1)).IsOpposite(aN, Angle.FromRadians(1e-15)));
         Assert.Equal(aPlane.Axis.Direction, aU.Axis.Direction);
     }
 
@@ -124,7 +124,7 @@ public class Geom_PlaneTests
     {
         PlaneSurface aPlane = new(new CoordinateSystem(new Point3D(1, 2, 3), new Direction3D(1, 1, 1)));
         Transform3D T = Transform3D.Scale(new Point3D(4, 5, 6), -2.5);
-        T = T.Multiplied(Transform3D.Rotation(new Axis3D(new Point3D(), new Direction3D(0, 1, 1)), 0.7));
+        T = T.Multiplied(Transform3D.Rotation(new Axis3D(new Point3D(), new Direction3D(0, 1, 1)), Angle.FromRadians(0.7)));
         PlaneSurface aMoved = (PlaneSurface)aPlane.Transformed(T);
         double U = 1.5, V = -0.25;
         double U2 = U, V2 = V;

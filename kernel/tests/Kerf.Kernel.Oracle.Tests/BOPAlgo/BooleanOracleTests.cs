@@ -879,7 +879,7 @@ public class BooleanOracleTests(ITestOutputHelper output)
         }
         Direction3D aZ = theO.Dir();
         Direction3D aRef = theO.Dir();
-        Direction3D aX = aZ.Cross(aRef.IsParallel(aZ, 0.1) ? (aZ.IsParallel(new Direction3D(1, 0, 0), 0.1) ? new Direction3D(0, 1, 0) : new Direction3D(1, 0, 0)) : aRef);
+        Direction3D aX = aZ.Cross(aRef.IsParallel(aZ, Angle.FromRadians(0.1)) ? (aZ.IsParallel(new Direction3D(1, 0, 0), Angle.FromRadians(0.1)) ? new Direction3D(0, 1, 0) : new Direction3D(1, 0, 0)) : aRef);
         return new Frame3D(theO.Pnt(), aZ, aX);
     }
 
@@ -888,7 +888,7 @@ public class BooleanOracleTests(ITestOutputHelper output)
         Point3D aP = theA.Origin.Translated(new Vector3D(theA.XDirection) * dx + new Vector3D(theA.YDirection) * dy
                                                + new Vector3D(theA.ZDirection) * dz);
         Frame3D aMoved = new Frame3D(aP, theA.ZDirection, theA.XDirection);
-        return theAngle == 0 ? aMoved : aMoved.Rotated(new Axis3D(aP, theA.ZDirection), theAngle);
+        return theAngle == 0 ? aMoved : aMoved.Rotated(new Axis3D(aP, theA.ZDirection), Angle.FromRadians(theAngle));
     }
 
     private static N.TopoDS_Shape Box(in Frame3D theA, double dx, double dy, double dz)

@@ -90,7 +90,7 @@ public class ShellRefereeTests
         // came out in 2 solids from 1"). Since kernel decision 2969 (upstream 88cc61507b) the kernel refuses it itself: the
         // shell its walls were glued into is open, and the failure says along how many edges and near where
         var h = Kerf.Modeling.Tests.Topology.TaperProfiles.Letters("h")[0];
-        var part = Extrude([h], 1, new ModelExtrudeOptions { Taper = 1 }).Value;
+        var part = Extrude([h], 1, new ModelExtrudeOptions { Taper = Angle.FromDegrees(1) }).Value;
         var up = h.NormalAt().Normalized();
         var origin = h.OuterWire().Value.Edges()[0].PositionAt(0);
         var top = part.Faces().Where(f => f.GeomType == GeometryKind.Plane && Math.Abs((f.Center() - origin).Dot(up) - 1) < 1e-6).ToList();

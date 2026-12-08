@@ -44,7 +44,7 @@ public class HonestResultsTests
         Assert.Equal("zsame", warning.Ids[0]);
 
         // A failure: the solution reached holds the same diagnostics, the error last, as the result lists them
-        var failed = ClassicSketches.RectangleSketch().Angle("tilt", "bottom", "left", 80).Solve();
+        var failed = ClassicSketches.RectangleSketch().Angle("tilt", "bottom", "left", Angle.FromDegrees(80)).Solve();
         Assert.True(failed.TryGetInvalid(out var last));
         Assert.Equal(failed.Diagnostics, last.Diagnostics);
         Assert.Same(failed.Error, last.Diagnostics[^1]);
@@ -123,11 +123,11 @@ public class HonestResultsTests
         // once returned that as a success (the review's poly583 and lines548). A line too short to hold its angle is
         // collapsed, so the pair is a conflict
         var joined = new ConstrainedSketch().Line("l0", new(0, 0), new(10, 0)).Line("l1", new(10, 0), new(14, 9))
-            .Coincident("k", "l0.end", "l1.start").Fix("f", "l0.start").Angle("a", "l0", "l1", 60).Perpendicular("p", "l0", "l1").Solve();
+            .Coincident("k", "l0.end", "l1.start").Fix("f", "l0.start").Angle("a", "l0", "l1", Angle.FromDegrees(60)).Perpendicular("p", "l0", "l1").Solve();
         Assert.False(joined.IsSuccess);
         Assert.Equal(SketchingDiagnostics.Conflicting, joined.Error!.Code);
         var free = new ConstrainedSketch().Line("l0", new(0, 0), new(10, 0)).Line("l1", new(0, 5), new(9, 9))
-            .Angle("a", "l0", "l1", 30).Perpendicular("p", "l1", "l0").Solve();
+            .Angle("a", "l0", "l1", Angle.FromDegrees(30)).Perpendicular("p", "l1", "l0").Solve();
         Assert.False(free.IsSuccess);
         Assert.True(free.Error!.Code == SketchingDiagnostics.Conflicting || free.Error.Code == SketchingDiagnostics.Degenerate, free.Error.ToString());
     }
@@ -415,7 +415,7 @@ public class HonestResultsTests
         // A search for a conflict stops too
         using (Cancellation.Use(cancelled.Token))
         {
-            Assert.ThrowsAny<OperationCanceledException>(() => sketch.Angle("tilt", "bottom", "left", 80).Solve());
+            Assert.ThrowsAny<OperationCanceledException>(() => sketch.Angle("tilt", "bottom", "left", Angle.FromDegrees(80)).Solve());
         }
 
         Assert.True(sketch.Solve(new SketchSolveOptions(), CancellationToken.None).IsSuccess);

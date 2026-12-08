@@ -650,7 +650,7 @@ internal sealed class CompatibleWires
                 sign = -1;
             }
             Axis3D norm = new(pos2, new Direction3D(norm2));
-            double ang = axe1.SignedAngleTo(axe2, norm2);
+            double ang = axe1.SignedAngleRadiansTo(axe2, norm2);
             if (!withRotation)
             {
                 if (ang > M_PI / 2)
@@ -2194,7 +2194,7 @@ internal sealed class CompatibleWires
                     curve.D0(curve.FirstParameter() + global::Kerf.Engine.Foundation.Precision.Confusion(), out p2);
                 }
                 Vector3D vDebFin0 = new(p1o, p2o), vDebFin = new(p1, p2);
-                double aStraight = vDebFin0.AngleTo(vDebFin);
+                double aStraight = vDebFin0.AngleRadiansTo(vDebFin);
                 parcours = (aStraight < M_PI / 2.0);
             }
 

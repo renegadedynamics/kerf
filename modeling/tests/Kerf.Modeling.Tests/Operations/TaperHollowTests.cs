@@ -16,7 +16,7 @@ public class TaperHollowTests
 
     private static Part Tapered(Face face, double length, double taper)
     {
-        var made = Extrude([face], length, new ModelExtrudeOptions { Taper = taper });
+        var made = Extrude([face], length, new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         return made.Value;
     }
@@ -322,7 +322,7 @@ public class TaperHollowTests
         // A 20 × 12 plate with a hole of radius 1.5 at (0, 4), 0.5 from its side, tapered 10°: they meet where each has
         // moved 0.25, 0.25 / tan 10° along, within 5 and not within 1
         var plate = Face.MakeRect(20, 12).MakeHoles([Wire.MakeCircle(1.5).Moved(new Location(new Point3D(0, 4, 0)))]);
-        var made = Extrude([plate], length, new ModelExtrudeOptions { Taper = 10 });
+        var made = Extrude([plate], length, new ModelExtrudeOptions { Taper = Angle.FromDegrees(10) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         var warned = made.Diagnostics.Where(d => d.Code == ModelingDiagnostics.TaperChangesShape).ToList();
         if (meetsAt < 0)
@@ -344,7 +344,7 @@ public class TaperHollowTests
     {
         var plate = Face.MakeRect(30, 12).MakeHoles([Wire.MakeCircle(2).Moved(new Location(new Point3D(-2.5, 0, 0))),
                                                      Wire.MakeCircle(2).Moved(new Location(new Point3D(2.5, 0, 0)))]);
-        var made = Extrude([plate], 5, new ModelExtrudeOptions { Taper = 10 });
+        var made = Extrude([plate], 5, new ModelExtrudeOptions { Taper = Angle.FromDegrees(10) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.TaperChangesShape);
         Assert.True(warning.TryGetValue(DiagnosticValue.Bound, out var bound));
@@ -358,7 +358,7 @@ public class TaperHollowTests
         // side y = 6 − d where 2.5 + 2 + d = 6 − d: d = 0.75, 0.75 / tan 20° along. Sampled, its section's lowest point read
         // 4.1e-7 late; solved, it is the meeting
         var plate = Face.MakeRect(20, 12).MakeHoles([Wire.MakeCircle(2).Moved(new Location(new Point3D(6, 2.5, 0)))]);
-        var made = Extrude([plate], 5, new ModelExtrudeOptions { Taper = 20 });
+        var made = Extrude([plate], 5, new ModelExtrudeOptions { Taper = Angle.FromDegrees(20) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.TaperChangesShape);
         Assert.True(warning.TryGetValue(DiagnosticValue.Bound, out var bound));
@@ -373,7 +373,7 @@ public class TaperHollowTests
         TaperHollow.Seams.Value = new TaperHollow.TestSeams(Unsolved: true);
         try
         {
-            var made = Extrude([plate], 5, new ModelExtrudeOptions { Taper = 20 });
+            var made = Extrude([plate], 5, new ModelExtrudeOptions { Taper = Angle.FromDegrees(20) });
             Assert.True(made.IsSuccess, made.Error?.Message);
             var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.TaperChangesShape);
             Assert.True(warning.TryGetValue("sampled", out var spacing) && spacing > 0);
@@ -446,7 +446,7 @@ public class TaperHollowTests
     {
         var box = Tapered(Face.MakeRect(10, 10), 2, 0);
         Assert.Null(TaperHollow.Recognise(box.Solids()[0]));
-        var slanted = Extrude([Face.MakeRect(10, 10)], 4, new ModelExtrudeOptions { Taper = 5, Direction = new Vector3D(1, 0, 4) }).Value;
+        var slanted = Extrude([Face.MakeRect(10, 10)], 4, new ModelExtrudeOptions { Taper = Angle.FromDegrees(5), Direction = new Vector3D(1, 0, 4) }).Value;
         Assert.Null(TaperHollow.Recognise(slanted.Solids()[0]));
         // A taper cut by a box is no longer one
         var cut = Tapered(Face.MakeRect(10, 10), 2, 5).Subtract(Solid.MakeBox(2, 2, 10));

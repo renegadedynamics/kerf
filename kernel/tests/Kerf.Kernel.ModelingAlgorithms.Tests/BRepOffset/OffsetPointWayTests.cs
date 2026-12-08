@@ -90,7 +90,7 @@ public class OffsetPointWayTests
         Assert.Equal(turned, Offset.WayAtItsPoint((Face)face.Reversed(), offset));
         // Moved and turned, the same
         Shape moved = solid.Moved(new Placement(Transform3D.Translation(new Vector3D(-4, 5, 2))
-                                                * Transform3D.Rotation(new Axis3D(new Point3D(1, 0, 0), new Direction3D(1, 1, 1)), 0.7)));
+                                                * Transform3D.Rotation(new Axis3D(new Point3D(1, 0, 0), new Direction3D(1, 1, 1)), Angle.FromRadians(0.7))));
         Assert.Equal(expected, Offset.WayAtItsPoint(Pointed(moved), offset));
     }
 

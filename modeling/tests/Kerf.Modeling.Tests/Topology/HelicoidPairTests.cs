@@ -59,7 +59,7 @@ public class HelicoidPairTests
         // the annulus is above that edge's highest point sampled (each a point of it), searched up to its ends' distance;
         // and the whole is 0.4
         Part bolt = new ThreadFit(8, 1.25).Bolt();
-        Part cutter = new Box(30, 30, 20, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Rotated(Axis.X, 20).Moved(new Location(new Vector3D(0, 0, 1.2)));
+        Part cutter = new Box(30, 30, 20, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Rotated(Axis.X, Angle.FromDegrees(20)).Moved(new Location(new Vector3D(0, 0, 1.2)));
         Shape cut = bolt.Subtract([cutter.Shape]).Value.Shape;
         double top = cut.Vertices().Max(v => v.Point.Z);
         foreach (Edge e in cut.Edges())

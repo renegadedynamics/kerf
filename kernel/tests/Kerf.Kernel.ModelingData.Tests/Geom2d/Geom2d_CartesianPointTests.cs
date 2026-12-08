@@ -112,7 +112,7 @@ public class Geom2d_CartesianPointTest
     {
         CartesianPoint2 aPnt = new CartesianPoint2(1.0, 0.0);
 
-        Transform2D aTrsf = new Transform2D().WithRotation(new Point2D(0.0, 0.0), M_PI / 2.0);
+        Transform2D aTrsf = new Transform2D().WithRotation(new Point2D(0.0, 0.0), Angle.FromRadians(M_PI / 2.0));
         aPnt.Transform(aTrsf);
 
         Assert.Equal(0.0, aPnt.X(), global::Kerf.Engine.Foundation.Precision.Confusion());

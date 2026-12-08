@@ -14,8 +14,8 @@ public class TaperRuledTests
     private static Point3D P(double x, double y) => new(x, y, 0);
 
     private static Result<Part> Tapered(Face face, double length, double taper, Vector3D? slant = null) => slant is { } s
-        ? Extrude([face], s.Magnitude, new ModelExtrudeOptions { Taper = taper, Direction = s })
-        : Extrude([face], length, new ModelExtrudeOptions { Taper = taper });
+        ? Extrude([face], s.Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper), Direction = s })
+        : Extrude([face], length, new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper) });
 
     // The taper built clean, every wire's sides ruled, measured by the referee within `largest` (never past 1e-7), each
     // wire's solid holding its taper's volume within 1e-7 of it, relatively; the measured figures, by wire
@@ -365,7 +365,7 @@ public class TaperRuledTests
         // Liberation Sans's tP: at a limit of 5e-8 the t's ruled sides (3.5e-8) are accepted and the P's (6.3e-8) refused,
         // whichever order the faces come in; the refusal says which of them it is
         var (t, p) = (TaperProfiles.Letters("tP")[0], TaperProfiles.Letters("tP")[1]);
-        var options = new ModelExtrudeOptions { Taper = 1, MaxTaperDeviation = 5e-8 };
+        var options = new ModelExtrudeOptions { Taper = Angle.FromDegrees(1), MaxTaperDeviation = 5e-8 };
         Assert.Equal(1, FaceOf(Extrude([t, p], 1, options)));
         Assert.Equal(0, FaceOf(Extrude([p, t], 1, options)));
     }
@@ -377,7 +377,7 @@ public class TaperRuledTests
         // a limit of 1e-9, naming the blob by its place among the faces given
         var plate = Face.MakeRect(60, 60).MakeHoles([Wire.MakeRect(40, 44)]);
         var blob = TaperProfiles.Blob();
-        var options = new ModelExtrudeOptions { Taper = 10, MaxTaperDeviation = 1e-9 };
+        var options = new ModelExtrudeOptions { Taper = Angle.FromDegrees(10), MaxTaperDeviation = 1e-9 };
         Assert.Equal(1, FaceOf(Extrude([plate, blob], 4, options)));
         Assert.Equal(0, FaceOf(Extrude([blob, plate], 4, options)));
     }
@@ -392,7 +392,7 @@ public class TaperRuledTests
         Assert.Equal(2, face);
         var alone = new TaperOutline(TaperProfiles.Arch(), new Vector3D(0, 0, 4), 20, true);
         Assert.False(alone.Approximate(Solid.MakeBox(1, 1, 1), 0, deviation, 1e-6, 0.05, how, ruled: false).TryGetValue("face", out _));
-        var shorthand = Assert.Throws<ModelingException>(() => Solid.ExtrudeTaper(TaperProfiles.Letters("t")[0], new Vector3D(0, 0, 1), 1, maxDeviation: 1e-9));
+        var shorthand = Assert.Throws<ModelingException>(() => Solid.ExtrudeTaper(TaperProfiles.Letters("t")[0], new Vector3D(0, 0, 1), Angle.FromDegrees(1), maxDeviation: 1e-9));
         Assert.False(shorthand.Error.TryGetValue("face", out _));
     }
 

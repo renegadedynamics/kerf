@@ -86,12 +86,12 @@ public sealed class GeomToStepTests
         }
 
         // a cone's semi-angle likewise (OCCT wrote radians whatever the unit)
-        var aCone = new ConicalSurface(new CoordinateSystem(Tilted), 0.3, 2);
+        var aCone = new ConicalSurface(new CoordinateSystem(Tilted), Angle.FromRadians(0.3), 2);
         foreach (Factors aFactors in new[] { new Factors(), Inches })
         {
             var aWrittenCone = new GeometryMakeConicalSurface(aCone, aFactors).Value();
             Assert.Equal(aFactors.PlaneAngleFactor() == 1.0 ? 0.3 : 0.3 * 180.0 / M_PI, aWrittenCone.SemiAngle(), 1e-12);
-            Assert.Equal(0.3, global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeConicalSurface(aWrittenCone, aFactors)!.SemiAngle, 1e-12);
+            Assert.Equal(0.3, global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeConicalSurface(aWrittenCone, aFactors)!.SemiAngle.Radians, 1e-12);
         }
     }
 
@@ -135,7 +135,7 @@ public sealed class GeomToStepTests
     [Fact]
     public void A_cone_with_a_negative_semi_angle_is_refused()
     {
-        var aCone = new ConicalSurface(new CoordinateSystem(Tilted), -0.3, 2);
+        var aCone = new ConicalSurface(new CoordinateSystem(Tilted), Angle.FromRadians(-0.3), 2);
         EngineAssert.Throws<DomainErrorException>(() => new GeometryMakeConicalSurface(aCone));
     }
 
@@ -166,7 +166,7 @@ public sealed class GeomToStepTests
     [Fact]
     public void A_transformation_operator_reads_back_as_the_transformation()
     {
-        Transform3D T = new Transform3D().WithRotation(new Axis3D(new Point3D(1, 0, 0), new Direction3D(0, 0, 1)), 0.5);
+        Transform3D T = new Transform3D().WithRotation(new Axis3D(new Point3D(1, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(0.5));
         Transform3D aTranslation = new Transform3D().WithTranslation(new Vector3D(3, -2, 1));
         T = T.PreMultiplied(aTranslation);
 

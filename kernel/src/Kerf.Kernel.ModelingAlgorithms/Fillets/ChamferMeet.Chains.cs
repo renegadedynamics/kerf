@@ -195,7 +195,7 @@ internal static partial class ChamferMeet
         {
             return null;
         }
-        static Cut Of(EdgeChamfer s) => new(s.Distance, s.Angle is null && s.SecondDistance is { } d2 && d2 != s.Distance ? d2 : null, s.Angle);
+        static Cut Of(EdgeChamfer s) => new(s.Distance, s.Angle?.Radians is null && s.SecondDistance is { } d2 && d2 != s.Distance ? d2 : null, s.Angle?.Radians);
         Cut cut = Of(specs[own[0]]);
         return own.Any(i => Of(specs[i]) != cut) ? null : (cut, [.. own.Select(i => referenceFaces[i])]);
     }

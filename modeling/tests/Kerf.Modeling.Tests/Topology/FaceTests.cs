@@ -57,8 +57,8 @@ public class FaceTests
     [Fact]
     public void MakeSurfaceFromCurves()
     {
-        var bottomEdge = Edge.MakeCircle(1, endAngle: 90);
-        var topEdge = Edge.MakeCircle(1, new Plane(new Point3D(0, 0, 1)), endAngle: 90);
+        var bottomEdge = Edge.MakeCircle(1, endAngle: Angle.FromDegrees(90));
+        var topEdge = Edge.MakeCircle(1, new Plane(new Point3D(0, 0, 1)), endAngle: Angle.FromDegrees(90));
         var curved = Face.MakeSurfaceFromCurves(bottomEdge, topEdge);
         Assert.True(curved.IsValid);
         Check.AlmostEqual(Math.PI / 2, curved.Area, 5);
@@ -88,7 +88,7 @@ public class FaceTests
     public void SplitByPerimeter()
     {
         // Test 0 - extract a spherical cap from a Face
-        var sphere = Solid.MakeSphere(10).Rotated(Axis.Z, 90);
+        var sphere = Solid.MakeSphere(10).Rotated(Axis.Z, Angle.FromDegrees(90));
         var target0 = sphere.Faces()[0];
         var circle = Plane.YZ.Offset(15) * Obj.Circle(5);
         var circleProjected = circle.ProjectToShape(sphere, new Vector3D(-1, 0, 0))[0];
@@ -136,7 +136,7 @@ public class FaceTests
     [Fact]
     public void SplitByPerimeterStandaloneSphericalFaceWithoutSeamCrossing()
     {
-        var sphere = Solid.MakeSphere(10).Rotated(Axis.Z, 90);
+        var sphere = Solid.MakeSphere(10).Rotated(Axis.Z, Angle.FromDegrees(90));
         var sphericalFace = sphere.Faces()[0];
         var circle = Plane.YZ.Offset(15) * Obj.Circle(5);
         var perimeter = circle.ProjectToShape(sphere, new Vector3D(-1, 0, 0))[0].SingleEdge();
@@ -334,7 +334,7 @@ public class FaceTests
         var happy = Face.Make(outer, inners);
         Check.AlmostEqual(Math.PI * (Math.Pow(10, 2) - 2), happy.Area, 5);
 
-        outer = Wire.Make(Edge.MakeCircle(10, endAngle: 180));
+        outer = Wire.Make(Edge.MakeCircle(10, endAngle: Angle.FromDegrees(180)));
         Assert.Throws<ArgumentException>(() => Face.Make(outer, inners));
         Assert.Throws<ModelingException>(() => Face.Make(Wire.MakeCircle(10, Plane.XZ), inners));
 
@@ -342,7 +342,7 @@ public class FaceTests
         inners =
         [
             Wire.MakeCircle(1).Located(new Location(new Point3D(-2, 2, 0))),
-            Wire.Make(Edge.MakeCircle(1, endAngle: 180)).Located(new Location(new Point3D(2, 2, 0))),
+            Wire.Make(Edge.MakeCircle(1, endAngle: Angle.FromDegrees(180))).Located(new Location(new Point3D(2, 2, 0))),
         ];
         Assert.Throws<ArgumentException>(() => Face.Make(outer, inners));
     }
@@ -468,7 +468,7 @@ public class FaceTests
         var projectedWires =
             from i in Enumerable.Range(0, 5)
             from j in Enumerable.Range(0, 4 - i % 2)
-            select projectedWire.Rotated(Axis.Z, -90 + i * 360.0 / 10).Translated(new Vector3D(0, 0, (j + (i % 2) / 2.0) * hexDiagonal));
+            select projectedWire.Rotated(Axis.Z, Angle.FromDegrees(-90 + i * 360.0 / 10)).Translated(new Vector3D(0, 0, (j + (i % 2) / 2.0) * hexDiagonal));
         var cylinderWallsWithHoles = cylinderWall.MakeHoles(projectedWires);
         Assert.True(cylinderWallsWithHoles.IsValid);
         Assert.True(cylinderWallsWithHoles.Area < cylinderWall.Area);
@@ -843,7 +843,7 @@ public class FaceTests
             (rectMin, 2),
             (new Rotation(0, 0, 10) * Obj.Rectangle(1, 2), 2),
             (rectMinWithHole, 1),
-            (rectMinWithHole.Rotated(Axis.Z, 10), 1),
+            (rectMinWithHole.Rotated(Axis.Z, Angle.FromDegrees(10)), 1),
             // Triangle(a=1, b=0.5, C=90)
             (Face.Make(Wire.MakePolygon([new Point3D(-2.0 / 3, -1.0 / 6, 0), new Point3D(1.0 / 3, -1.0 / 6, 0), new Point3D(1.0 / 3, 1.0 / 3, 0)])), 0),
             ((Obj.Circle(2) - new Translation(0.1) * Obj.Rectangle(0.5, 0.5)).SingleFace(), 1),
@@ -950,7 +950,7 @@ public class FaceTests
         Check.AlmostEqual(new Point3D(0, 1, 0), cyl.AxisOfRotation!.Value.Origin, 5);
 
         // REVOLUTION
-        var r = Face.Revolve(Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(1, 0, 0.5), new Point3D(1, 0, 2)]), 90, Axis.Z);
+        var r = Face.Revolve(Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(1, 0, 0.5), new Point3D(1, 0, 2)]), Angle.FromDegrees(90), Axis.Z);
         Check.AlmostEqual(new Vector3D(0, 0, 1), r.AxisOfRotation!.Value.Direction, 5);
         Check.AlmostEqual(new Point3D(0, 0, 0), r.AxisOfRotation!.Value.Origin, 5);
 
@@ -1015,14 +1015,14 @@ public class FaceTests
     public void Revolve()
     {
         var l1 = Edge.MakeLine(new Point3D(3, 0, 0), new Point3D(3, 2, 0));
-        var revolved = Face.Revolve(l1, 360, Axis.Y);
+        var revolved = Face.Revolve(l1, Angle.FromDegrees(360), Axis.Y);
         Check.Is<Face>(revolved);
         Check.AlmostEqual(2 * Math.PI * 3 * 2, revolved.Area, 5);
 
         // TangentRadiusArc(l1 @ 1, l1 % 1, 1, 90): a quarter circle about (2, 2) from (3, 2) to (2, 3)
         var l2 = Edge.MakeThreePointArc(l1.PositionAt(1), new Point3D(2 + Math.Sqrt(0.5), 2 + Math.Sqrt(0.5), 0), new Point3D(2, 3, 0));
         var w1 = Wire.Make([l1, l2]);
-        var revolvedShell = Shell.Revolve(w1, 180, Axis.Y);
+        var revolvedShell = Shell.Revolve(w1, Angle.FromDegrees(180), Axis.Y);
         Check.Is<Shell>(revolvedShell);
         Check.AlmostEqual(2, revolvedShell.Edges().OrderBy(Axis.Y).Last().Radius!.Value, 5);
     }
@@ -1053,7 +1053,7 @@ public class FaceTests
 public class SurfaceOffsetTests
 {
     static Face QuarterCylinder(double radius = 5.0) =>
-        Face.Extrude(Edge.MakeCircle(radius, Plane.XY, 0, 90), new Vector3D(0, 0, 10));
+        Face.Extrude(Edge.MakeCircle(radius, Plane.XY, Angle.FromDegrees(0), Angle.FromDegrees(90)), new Vector3D(0, 0, 10));
 
     [Fact]
     public void PlanarFaceTranslates()
@@ -1194,7 +1194,7 @@ public class FacePropertiesTests
         // reads negative.
         var lateral = Obj.Cone(bottom, top, height).Faces().Where(GeometryKind.Cone)[0];
         var expected = Math.Atan((bottom - top) / height) * 180 / Math.PI;
-        Check.AlmostEqual(expected, Math.Abs(lateral.SemiAngle!.Value), 5);
+        Check.AlmostEqual(expected, Math.Abs(lateral.SemiAngle!.Value.Degrees), 5);
     }
 
     [Fact]
@@ -1206,15 +1206,15 @@ public class FacePropertiesTests
         var trimmed = new TrimmedSurface(surface, 0.0, 1.0, 0.0, 2.0);
         var face = SurfaceFaces.Of(trimmed);
         Assert.Equal(GeometryKind.Cone, face.GeomType);
-        Check.AlmostEqual(45, Math.Abs(face.SemiAngle!.Value), 5);
+        Check.AlmostEqual(45, Math.Abs(face.SemiAngle!.Value.Degrees), 5);
     }
 
     [Fact]
     public void SemiAngleOfOtherSurfaces()
     {
-        Assert.Null(Obj.Rectangle(1, 1).SemiAngle);
+        Assert.Null(Obj.Rectangle(1, 1).SemiAngle?.Degrees);
         var cylinder = Obj.Cylinder(1, 2).Faces().Where(GeometryKind.Cylinder)[0];
-        Assert.Null(cylinder.SemiAngle);
+        Assert.Null(cylinder.SemiAngle?.Degrees);
     }
 
     [Fact]

@@ -213,7 +213,7 @@ internal sealed class SurfToAnaSurf
             {
                 double radius;
                 CoordinateSystem axes;
-                double semiangle = new Vector3D(isoline).AngleTo(new Vector3D(p3, p1));
+                double semiangle = new Vector3D(isoline).AngleRadiansTo(new Vector3D(p3, p1));
                 if (semiangle > M_PI / 2)
                 {
                     semiangle = M_PI - semiangle;

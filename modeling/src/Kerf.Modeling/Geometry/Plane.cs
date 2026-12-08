@@ -423,7 +423,7 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
         var p = axis.Origin;
         var d = axis.Direction.ToDirection();
         var line = new Line3D(p, d);
-        return Pln.Contains(line, tolerance, tolerance);
+        return Pln.Contains(line, tolerance, Angle.FromRadians(tolerance));
     }
 
 #pragma warning disable CS1591 // Operators are self-describing

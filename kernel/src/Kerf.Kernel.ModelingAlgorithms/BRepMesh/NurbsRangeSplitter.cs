@@ -553,7 +553,7 @@ internal class NurbsRangeSplitter : UVParamRangeSplitter
             if ((_prevControlVec.MagnitudeSquared > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                 && (_currControlVec.MagnitudeSquared > global::Kerf.Engine.Foundation.Precision.SquareConfusion()))
             {
-                angle = _prevControlVec.AngleTo(_currControlVec);
+                angle = _prevControlVec.AngleRadiansTo(_currControlVec);
             }
 
             double sqMaxDeflection = _dFace.GetDeflection() * _dFace.GetDeflection();
@@ -616,7 +616,7 @@ internal class NurbsRangeSplitter : UVParamRangeSplitter
                 // Lets check parameters for angular deflection.
                 if (_prevControlVec.MagnitudeSquared < Constants.Resolution()
                     || tmpVec.MagnitudeSquared < Constants.Resolution()
-                    || _prevControlVec.AngleTo(tmpVec) < _parameters.AngleInterior)
+                    || _prevControlVec.AngleRadiansTo(tmpVec) < _parameters.AngleInterior)
                 {
                     // For current Iso line we can remove this parameter.
                     _controlParamsToRemove.Add(_currControlParam);

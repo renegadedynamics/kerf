@@ -24,7 +24,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
         Part p = Extrude(plan, 15).Value;
 
         // The upright tab, drawn on the XZ plane 25 in front of the origin and extruded back 12 (towards +Y)
-        Sketch tabPlan = Plane.XZ.Offset(50.0 / 2) * (new Translation(-115.0 / 2 + 26, 15) * new SlotOverall(42 + 2 * 26 + 12, 2 * 26, rotation: 90));
+        Sketch tabPlan = Plane.XZ.Offset(50.0 / 2) * (new Translation(-115.0 / 2 + 26, 15) * new SlotOverall(42 + 2 * 26 + 12, 2 * 26, rotation: Angle.FromDegrees(90)));
         Part tab = Extrude(tabPlan, -12).Value;
         p = Split(p + tab, Plane.XY).Value;
         // build123d's edges along Y, grouped by X, second group from the far end: the tab's foot at x = -5.5
@@ -43,7 +43,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
 
         // The dovetail channel along the underside: 18 wide at the bottom, opening out at 60 degrees to 8 high
         var l1 = new Line(new Point3D(0, 0, 0), new Point3D(18.0 / 2, 0, 0));
-        var l2 = new PolarLine(l1.PositionAt(1), 8, 60, lengthMode: LengthMode.Vertical);
+        var l2 = new PolarLine(l1.PositionAt(1), 8, Angle.FromDegrees(60), lengthMode: LengthMode.Vertical);
         var l3 = new Line(l2.PositionAt(1), new Point3D(0, 8, 0));
         Curve half = new Curve().Add([l1, l2, l3]).Value;
         Curve outline = half + Mirror(half, Plane.YZ);
@@ -65,12 +65,12 @@ public class TooTallTobyTests(ITestOutputHelper output)
 
         // The handle: an elliptical section swept round a half circle on the XZ plane
         Sketch section = Plane.YZ.Offset(-15) * (new Translation(0, 40.0 / 2 - 17) * new Ellipse(10.0 / 2, 4.0 / 2));
-        Curve path = Plane.XZ * new CenterArc(P(-15, 40.0 / 2), 17, 90, 180);
+        Curve path = Plane.XZ * new CenterArc(P(-15, 40.0 / 2), 17, Angle.FromDegrees(90), Angle.FromDegrees(180));
         p += Sweep(section, path).Value;
         p = Fillet(p, p.Edges().WhereNot(GeometryKind.Circle).GroupBy(Axis.X)[0], 1).Value;
 
         // The cavity: a construction line at 94 degrees gives the top of its side
-        var construction = new PolarLine(P(42.0 / 2, 0), 37, 94, lengthMode: LengthMode.Vertical);
+        var construction = new PolarLine(P(42.0 / 2, 0), 37, Angle.FromDegrees(94), lengthMode: LengthMode.Vertical);
         Point3D end = construction.PositionAt(1);
         Sketch cavity = new Polygon([P(0, 0), P(42.0 / 2, 0), P(end.X, end.Y), P(0, end.Y)], align: Align.None);
         cavity = (Sketch)Fillet(cavity, cavity.Vertices().GroupBy(Axis.X)[1], 3).Value;
@@ -89,7 +89,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
         p += Extrude(Plane.XZ.Offset(95.0 / 2 - 14) * (new Translation(0, 16.0 / 2) * new Circle(16.0 / 2)), 23).Value;
         // The countersunk hole starts on the end of the longer boss, 9 beyond the plate, and goes right through
         var start = new Location(new Plane(P(0, -(95.0 / 2 + 9), 16.0 / 2), zDirection: new Vector3D(0, -1, 0)));
-        return CutCounterSinkHole(p, [start], 5.5 / 2, 11.2 / 2, 90).Value;
+        return CutCounterSinkHole(p, [start], 5.5 / 2, 11.2 / 2, Angle.FromDegrees(90)).Value;
     }
 
     /// <summary>Party Pack 01-04, the angle bracket: 310 g of steel.</summary>
@@ -112,8 +112,8 @@ public class TooTallTobyTests(ITestOutputHelper output)
         var groups = p.Edges().GroupBy(Axis.X);
         p = Fillet(p, groups[groups.Count - 4].OrderBy(Axis.Z)[^2], f3).Value;
         Plane end = Plane.YZ.Offset(w1 - d1 / 2);
-        p -= Extrude(end * (new Translation(0, -h4) * new SlotOverall(slotw1 * 2, sloth1, 90)), -w3).Value;
-        p -= Extrude(end * (new Translation(0, -h4) * new SlotOverall(slotw2 * 2, sloth2, 90)), -w2).Value;
+        p -= Extrude(end * (new Translation(0, -h4) * new SlotOverall(slotw1 * 2, sloth1, Angle.FromDegrees(90))), -w3).Value;
+        p -= Extrude(end * (new Translation(0, -h4) * new SlotOverall(slotw2 * 2, sloth2, Angle.FromDegrees(90))), -w2).Value;
         return p;
     }
 
@@ -152,10 +152,10 @@ public class TooTallTobyTests(ITestOutputHelper output)
         const double r1 = 30.0 / 2, r4 = 10, x1 = 44, yTot = 69;
         var c1 = new Line(P(r1, 0), P(r1, yTot));
         var m1 = new Line(P(0, yTot), P(x1 / 2, yTot));
-        var m2 = new TangentRadiusArc(m1.PositionAt(1), m1.TangentAt(1), r4, -90 - 45);
+        var m2 = new TangentRadiusArc(m1.PositionAt(1), m1.TangentAt(1), r4, Angle.FromDegrees(-90 - 45));
         var m3 = new IntersectingLine(m2.PositionAt(1), m2.TangentAt(1), c1);
         var m4 = new Line(m3.PositionAt(1), P(r1, r1));
-        var m5 = new TangentRadiusArc(m4.PositionAt(1), m4.TangentAt(1), r1, -90);
+        var m5 = new TangentRadiusArc(m4.PositionAt(1), m4.TangentAt(1), r1, Angle.FromDegrees(-90));
         Curve half = new Curve().Add([m1, m2, m3, m4, m5]).Value;
         return MakeFace(half + Mirror(half, Plane.YZ)).Value;
     }
@@ -189,7 +189,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
         // drawing's rib, and the script's passing its mass check, need it along -X, so the port gives it
         Plane pln = kerfsOwnXDir ? new Plane(ceiling) : new Plane(ceiling, new Vector3D(-1, 0, 0));
         pln = pln.WithOrigin(pln.Origin + new Vector3D(20.0 / 2, 0, 0)).Rotated(new Vector3D(0, 45, 0)).Offset(-25 + 3 + 0.10);
-        Part rib = Extrude(pln * new Rectangle((73 - 35) / 2.0 * 1.414 + 5, 3), 15, new ModelExtrudeOptions { Taper = -20.0 / 2 }).Value;
+        Part rib = Extrude(pln * new Rectangle((73 - 35) / 2.0 * 1.414 + 5, 3), 15, new ModelExtrudeOptions { Taper = Angle.FromDegrees(-20.0 / 2) }).Value;
         rib = Split(rib, Plane.XY.Offset(25)).Value;
         rib = Split(rib, Plane.YZ.Offset(35.0 / 2 - 1)).Value;
         p += new PolarLocations(0, 3) * rib;
@@ -202,7 +202,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
     internal static Part TiePlate()
     {
         Sketch s1 = new Rectangle(188.0 / 2 - 33, 162, align: new Alignment(Align.Minimum, Align.Center))
-                    + new Translation(188.0 / 2 - 33, 0) * new SlotOverall(190, 33 * 2, rotation: 90);
+                    + new Translation(188.0 / 2 - 33, 0) * new SlotOverall(190, 33 * 2, rotation: Angle.FromDegrees(90));
         s1 += Mirror(s1, Plane.YZ);
         s1 -= new GridLocations(188 - 2 * 33, 190 - 2 * 33, 2, 2) * new Circle(29.0 / 2);
         s1 -= new Circle(84.0 / 2);
@@ -234,7 +234,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
         Sketch boss = new Translation(0, 45) * new Circle(15);
         Edge rim = boss.Edges()[0];
         var c = new Line(P(75.0 / 2, 0), P(75.0 / 2, 60));
-        double u = rim.ParametersWithTangentAngle(75.0 / 2 + 90)[0];
+        double u = rim.ParametersWithTangentAngle(Angle.FromDegrees(75.0 / 2 + 90))[0];
         var l1 = new IntersectingLine(rim.PositionAt(u), -rim.TangentAt(u), c);
         var toCentre = new Line(l1.PositionAt(0), P(0, 45));
         var foot = new Polyline(P(0, 0), c.PositionAt(0), l1.PositionAt(1));
@@ -260,7 +260,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
         // The smaller section's sides are tangent from the base's ends (42 out) to the R40 arc centred 6 up
         double op = Math.Sqrt(42.0 * 42 + 6 * 6), tp = Math.Sqrt(op * op - 40 * 40);
         double angle = (Math.Asin(40 / op) + Math.Asin(6 / op)) * 180 / Math.PI;
-        var l1 = new PolarLine(P(-84.0 / 2, 0), tp, angle);
+        var l1 = new PolarLine(P(-84.0 / 2, 0), tp, Angle.FromDegrees(angle));
         var l2 = new TangentArc(l1.PositionAt(1), P(0, 46), l1.TangentAt(1));
         Curve outer = new Curve().Add([l1, l2]).Value;
         Curve l3 = Offset(outer, -8, new ModelOffsetOptions { Side = Side.Right, Closed = false }).Value;
@@ -321,7 +321,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
         var lines = new Polyline(arc.PositionAt(0), P(0, -1.25), P(0, 1.25), arc.PositionAt(1));
         Part p = Extrude(MakeFace(new Curve().Add([arc, lines]).Value).Value, 4).Value;
 
-        Sketch yz = new Trapezoid(2.5, 4, 90 - 6, align: new Alignment(Align.Center, Align.Minimum));
+        Sketch yz = new Trapezoid(2.5, 4, Angle.FromDegrees(90 - 6), align: new Alignment(Align.Center, Align.Minimum));
         yz = FullRound(yz.Edges().OrderBy(ShapeKey.Length)[0], yz).Value;
         Edge round = yz.Edges().Where(GeometryKind.Circle)[0];
         Point3D arcCentre = round.ArcCenter!.Value;
@@ -330,15 +330,15 @@ public class TooTallTobyTests(ITestOutputHelper output)
 
         // The inside, removed: build123d cuts it rather than extending the top arc, to keep clear of OCCT's problems
         double y = p.Edges().ParallelTo(Axis.X).OrderBy(Axis.Z)[^1].Center().Z;
-        Sketch upper = new Trapezoid(2.5, y, 90 - 6, align: new Alignment(Align.Center, Align.Minimum)) - new Translation(arcCentre) * new Circle(arcRadius);
+        Sketch upper = new Trapezoid(2.5, y, Angle.FromDegrees(90 - 6), align: new Alignment(Align.Center, Align.Minimum)) - new Translation(arcCentre) * new Circle(arcRadius);
         Part inside = Extrude(Plane.YZ.Offset(4.25 / 2) * upper, -(4.25 - 3.5) / 2).Value;
-        inside += Extrude(Plane.YZ.Offset(3.5 / 2) * new Trapezoid(2.5, 4, 90 - 6, align: new Alignment(Align.Center, Align.Minimum)), -3.5 / 2).Value;
+        inside += Extrude(Plane.YZ.Offset(3.5 / 2) * new Trapezoid(2.5, 4, Angle.FromDegrees(90 - 6), align: new Alignment(Align.Center, Align.Minimum)), -3.5 / 2).Value;
         inside &= Extrude(Plane.XZ.Offset(-2) * (new Translation(0, 4) * new RectangleRounded(4.25, 7.5, 0.5)), 4).Value;
         p -= inside;
         Face seat = p.Faces(Select.Last).Value.Where(GeometryKind.Plane).OrderBy(Axis.Z)[^1];
         p = CutCounterBoreHole(p, [new Location(new Plane(seat))], 0.625 / 2, 1.25 / 2, 0.5).Value;
 
-        Sketch rib = new Translation(0, 0.25) * new Trapezoid(0.5, 1, 90 - 8, align: new Alignment(Align.Center, Align.Minimum));
+        Sketch rib = new Translation(0, 0.25) * new Trapezoid(0.5, 1, Angle.FromDegrees(90 - 8), align: new Alignment(Align.Center, Align.Minimum));
         rib = FullRound(rib.Edges().OrderBy(ShapeKey.Length)[0], rib).Value;
         p += Extrude(Plane.YZ * rib, 4.25 / 2).Value;
         p += Mirror(p, Plane.YZ);
@@ -453,7 +453,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
     [InlineData(0.5, 0.25, 1.25, 82.0)]
     public void FullRound_touches_the_edges_it_rounds(double width, double bottom, double top, double angle)
     {
-        Sketch trapezoid = new Translation(0, bottom) * new Trapezoid(width, top - bottom, angle, align: new Alignment(Align.Center, Align.Minimum));
+        Sketch trapezoid = new Translation(0, bottom) * new Trapezoid(width, top - bottom, Angle.FromDegrees(angle), align: new Alignment(Align.Center, Align.Minimum));
         Sketch rounded = FullRound(trapezoid.Edges().OrderBy(ShapeKey.Length)[0], trapezoid).Value;
         Edge round = rounded.Edges().Where(GeometryKind.Circle)[0];
         var exact = Independent.FullRound(width, bottom, top, angle);

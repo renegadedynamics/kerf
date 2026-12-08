@@ -184,7 +184,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         var r = new RectangleRounded(20, 10, 1);
         Assert.Equal(20, r.Width);
         Assert.Equal(10, r.Height);
-        Assert.Equal(0, r.Rotation);
+        Assert.Equal(0, r.Rotation.Degrees);
         Assert.Equal(1, r.Radius);
         Assert.Equal(new Alignment(Align.Center, Align.Center), r.Align);
         Check.AlmostEqual(20 * 10 - 4 * 1 + Math.PI * 1, r.Area, 5);
@@ -238,8 +238,8 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     /// <summary>The two-arc profile of the regression tests, with the top edge made by <paramref name="top"/>.</summary>
     private static Face Profile(Func<TangentRadiusArc, TangentRadiusArc, Edge> top)
     {
-        var ln1 = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 20, 90);
-        var ln2 = new TangentRadiusArc(new Point3D(0, 10, 0), new Vector3D(1, 0, 0), 10, 90);
+        var ln1 = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 20, Angle.FromDegrees(90));
+        var ln2 = new TangentRadiusArc(new Point3D(0, 10, 0), new Vector3D(1, 0, 0), 10, Angle.FromDegrees(90));
         return MakeFace(ln1, ln2, top(ln1, ln2), new Line(ln1.PositionAt(0), ln2.PositionAt(0)));
     }
 
@@ -261,7 +261,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     public void FilletLineAllEdgesConsumed()
     {
         // All the edges of the sketch consumed ("Face can only be created with closed wires")
-        var cr1 = new CenterArc(new Point3D(14.142135623730951, 14.999999999999996, 0.0), Radius, 0, 360);
+        var cr1 = new CenterArc(new Point3D(14.142135623730951, 14.999999999999996, 0.0), Radius, Angle.FromDegrees(0), Angle.FromDegrees(360));
         var cn1 = new ConstrainedLines(cr1.SingleEdge(), new Point3D(0, 20, 0), selector: lines => [lines[1]]).SingleEdge();
         var cut = new Plane(cn1.PositionAt(0), xDirection: cn1.TangentAt(1)) * new Rectangle(20, 20, align: new Alignment(Align.Center, Align.Minimum));
         var sk = LineProfile() - cut;
@@ -273,8 +273,8 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         foreach (var allVerts in new[] { false, true })
         {
-            var ln1 = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 20, 90);
-            var ln2 = new TangentRadiusArc(new Point3D(0, 10, 0), new Vector3D(1, 0, 0), 10, 90);
+            var ln1 = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 20, Angle.FromDegrees(90));
+            var ln2 = new TangentRadiusArc(new Point3D(0, 10, 0), new Vector3D(1, 0, 0), 10, Angle.FromDegrees(90));
             var ln3 = new RadiusArc(ln1.PositionAt(1), ln2.PositionAt(1), EdgeRadius);
             var profile = MakeFace(ln1, ln2, ln3, new Line(ln1.PositionAt(0), ln2.PositionAt(0)));
             var arc3tan = new ConstrainedArcs(ln1, ln2, ln3, sagitta: Sagitta.Both, selector: arcs => [arcs.OrderBy(Axis.Y)[0]]);
@@ -331,8 +331,8 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal("001 001 001 001 001 100 100 100 100 100 new 11111111110101010101", Record(w, w.Fillet2D(0.7, w.Vertices())));
 
         // A whole edge consumed: it is removed
-        var ln1 = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 20, 90);
-        var ln2 = new TangentRadiusArc(new Point3D(0, 10, 0), new Vector3D(1, 0, 0), 10, 90);
+        var ln1 = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 20, Angle.FromDegrees(90));
+        var ln2 = new TangentRadiusArc(new Point3D(0, 10, 0), new Vector3D(1, 0, 0), 10, Angle.FromDegrees(90));
         var w2 = Wire.Combine([ln1, ln2, new Line(ln1.PositionAt(1), ln2.PositionAt(1)), new Line(ln1.PositionAt(0), ln2.PositionAt(0))])[0];
         Assert.Equal("100 001 001 100 100 001 100 100 new 0111001100", Record(w2, w2.Fillet2D(5, w2.Vertices().OrderBy(Axis.Y).TakeLast(2))));
 

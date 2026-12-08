@@ -38,7 +38,7 @@ public class IntAna_QuadQuadGeoTest
         {
             aX = RandomDir(theRandom);
         }
-        while (aN.IsParallel(aX, 0.1));
+        while (aN.IsParallel(aX, Angle.FromRadians(0.1)));
         return new CoordinateSystem(RandomPnt(theRandom), aN, aX);
     }
 
@@ -61,8 +61,8 @@ public class IntAna_QuadQuadGeoTest
         double aX = aV.Dot(new Vector3D(aPos.XDirection));
         double aY = aV.Dot(new Vector3D(aPos.YDirection));
         double aR = Math.Sqrt(aX * aX + aY * aY);
-        double aRz = Math.Abs(theCone.ReferenceRadius + aZ * Math.Tan(theCone.SemiAngle));
-        return Math.Abs(aR - aRz) * Math.Cos(theCone.SemiAngle);
+        double aRz = Math.Abs(theCone.ReferenceRadius + aZ * Math.Tan(theCone.SemiAngle.Radians));
+        return Math.Abs(aR - aRz) * Math.Cos(theCone.SemiAngle.Radians);
     }
 
     private static double Dist(in Torus3D theTor, in Point3D theP)
@@ -251,7 +251,7 @@ public class IntAna_QuadQuadGeoTest
         var aTypes = new HashSet<ResultType>();
         for (int i = 0; i < 400; i++)
         {
-            var aCone = new Cone3D(RandomAx3(aRandom), 0.1 + 1.3 * aRandom.NextDouble(), 3 * aRandom.NextDouble());
+            var aCone = new Cone3D(RandomAx3(aRandom), Angle.FromRadians(0.1 + 1.3 * aRandom.NextDouble()), 3 * aRandom.NextDouble());
             var aPln = new Plane3D(RandomAx3(aRandom));
             var anInter = new QuadQuadGeo(aPln, aCone, global::Kerf.Engine.Foundation.Precision.Angular(), Tol);
             if (!anInter.IsDone)
@@ -269,7 +269,7 @@ public class IntAna_QuadQuadGeoTest
     public void PlaneCone_Special()
     {
         double aSemiAngle = Math.PI / 6;
-        var aCone = new Cone3D(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), aSemiAngle, 1.0);
+        var aCone = new Cone3D(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(aSemiAngle), 1.0);
         double aZApex = -1.0 / Math.Tan(aSemiAngle);
 
         // Perpendicular plane: a circle
@@ -373,7 +373,7 @@ public class IntAna_QuadQuadGeoTest
                 AssertOnBoth(anInter, p => Dist(aCyl, p), p => Dist(aSph, p), 1.0e-6);
             }
 
-            var aCone = new Cone3D(new CoordinateSystem(aCenter, anAx.ZDirection), 0.1 + 1.3 * aRandom.NextDouble(),
+            var aCone = new Cone3D(new CoordinateSystem(aCenter, anAx.ZDirection), Angle.FromRadians(0.1 + 1.3 * aRandom.NextDouble()),
                                     2 * aRandom.NextDouble());
             var anInterC = new QuadQuadGeo(aCyl, aCone, Tol);
             Assert.True(anInterC.IsDone);
@@ -392,7 +392,7 @@ public class IntAna_QuadQuadGeoTest
         Assert.Equal(2, aCS.SolutionCount);
         Assert.True(aCS.Circle(1).Origin.IsEqual(new Point3D(0, 0, 6), 1e-12));
         Assert.True(aCS.Circle(2).Origin.IsEqual(new Point3D(0, 0, -2), 1e-12));
-        var aConeZ = new Cone3D(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Math.PI / 4, 1);
+        var aConeZ = new Cone3D(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(Math.PI / 4), 1);
         var aCC = new QuadQuadGeo(aCylZ, aConeZ, Tol);
         Assert.Equal(Circle, aCC.TypeInter());
         AssertOnBoth(aCC, p => Dist(aCylZ, p), p => Dist(aConeZ, p));
@@ -428,7 +428,7 @@ public class IntAna_QuadQuadGeoTest
     [Fact]
     public void SphereCone_Coaxial()
     {
-        var aCone = new Cone3D(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Math.PI / 6, 1);
+        var aCone = new Cone3D(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(Math.PI / 6), 1);
         for (int k = 0; k < 20; k++)
         {
             var aSph = new Sphere3D(new CoordinateSystem(new Point3D(0, 0, -3 + 0.5 * k), new Direction3D(0, 0, 1)), 1 + 0.3 * k);
@@ -454,10 +454,10 @@ public class IntAna_QuadQuadGeoTest
     public void ConeCone_Cases()
     {
         var anAx = new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1));
-        var aCone1 = new Cone3D(anAx, Math.PI / 6, 1);
+        var aCone1 = new Cone3D(anAx, Angle.FromRadians(Math.PI / 6), 1);
 
         // Same axis, different angles: two circles
-        var aCone2 = new Cone3D(new CoordinateSystem(new Point3D(0, 0, 3), new Direction3D(0, 0, 1)), Math.PI / 4, 1);
+        var aCone2 = new Cone3D(new CoordinateSystem(new Point3D(0, 0, 3), new Direction3D(0, 0, 1)), Angle.FromRadians(Math.PI / 4), 1);
         var anInter = new QuadQuadGeo(aCone1, aCone2, Tol);
         Assert.Equal(Circle, anInter.TypeInter());
         AssertOnBoth(anInter, p => Dist(aCone1, p), p => Dist(aCone2, p));
@@ -467,14 +467,14 @@ public class IntAna_QuadQuadGeoTest
 
         // Common apex, intersecting axes: lines through the apex
         Point3D anApex = aCone1.Apex;
-        var aCone3 = new Cone3D(new CoordinateSystem(anApex, new Direction3D(Math.Sin(0.3), 0, Math.Cos(0.3))), Math.PI / 6, 0);
+        var aCone3 = new Cone3D(new CoordinateSystem(anApex, new Direction3D(Math.Sin(0.3), 0, Math.Cos(0.3))), Angle.FromRadians(Math.PI / 6), 0);
         var aLines = new QuadQuadGeo(aCone1, aCone3, Tol);
         Assert.Equal(Line, aLines.TypeInter());
         Assert.Equal(2, aLines.SolutionCount);
         AssertOnBoth(aLines, p => Dist(aCone1, p), p => Dist(aCone3, p), 1.0e-6);
 
         // Parallel axes, equal angles: a conic in a plane
-        var aCone4 = new Cone3D(new CoordinateSystem(new Point3D(2, 0, 0), new Direction3D(0, 0, 1)), Math.PI / 6, 1);
+        var aCone4 = new Cone3D(new CoordinateSystem(new Point3D(2, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(Math.PI / 6), 1);
         var aPar = new QuadQuadGeo(aCone1, aCone4, Tol);
         Assert.True(aPar.IsDone);
         Assert.Equal(Hyperbola, aPar.TypeInter());
@@ -522,7 +522,7 @@ public class IntAna_QuadQuadGeoTest
             Assert.True(anInterS.IsDone);
             AssertOnBoth(anInterS, p => Dist(aSph, p), p => Dist(aTor, p), 1.0e-6);
 
-            var aCone = new Cone3D(new CoordinateSystem(new Point3D(0, 0, -1 + 0.2 * k), new Direction3D(0, 0, 1)), 0.2 + 0.1 * k, 3);
+            var aCone = new Cone3D(new CoordinateSystem(new Point3D(0, 0, -1 + 0.2 * k), new Direction3D(0, 0, 1)), Angle.FromRadians(0.2 + 0.1 * k), 3);
             var anInterC = new QuadQuadGeo(aCone, aTor, Tol);
             Assert.True(anInterC.IsDone);
             AssertOnBoth(anInterC, p => Dist(aCone, p), p => Dist(aTor, p), 1.0e-6);

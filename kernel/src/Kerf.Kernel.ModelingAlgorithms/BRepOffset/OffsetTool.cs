@@ -644,7 +644,7 @@ internal static class OffsetTool
             {
                 CoordinateSystem ax = AS.Cone().CoordinateSystem;
                 double rad = AS.Cone().ReferenceRadius;
-                double alp = AS.Cone().SemiAngle;
+                double alp = AS.Cone().SemiAngle.Radians;
                 for (int i = 0; i < n; i++)
                 {
                     p = c.Value(f + i * du);
@@ -926,7 +926,7 @@ internal static class OffsetTool
         }
         else
         {
-            angle = der1.AngleTo(der2);
+            angle = der1.AngleRadiansTo(der2);
         }
 
         return true;
@@ -1598,7 +1598,7 @@ internal static class OffsetTool
                             {
                                 Point3D projectionOnEdge = projector.Point(imin).Value();
                                 Vector3D refToProj = new(refPnt, projectionOnEdge);
-                                double angle = refToProj.AngleTo(refToMid);
+                                double angle = refToProj.AngleRadiansTo(refToMid);
                                 if (angle < minAngle)
                                 {
                                     minAngle = angle;
@@ -5116,7 +5116,7 @@ internal static class OffsetTool
             dn2 = dn2.Reversed();
         }
         //
-        double angle = dn1.AngleTo(dn2);
+        double angle = dn1.AngleRadiansTo(dn2);
         return (angle < tolAng);
     }
 

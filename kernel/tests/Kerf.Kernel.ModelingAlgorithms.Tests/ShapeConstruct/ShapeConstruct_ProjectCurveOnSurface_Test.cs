@@ -312,7 +312,7 @@ public class ShapeConstruct_ProjectCurveOnSurfaceTest
     {
         double aRadius = 5.0;
         double aSemiAngle = Math.PI / 6.0; // 30 degrees
-        ConicalSurface aCone = new(new CoordinateSystem(new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))), aSemiAngle, aRadius);
+        ConicalSurface aCone = new(new CoordinateSystem(new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))), Angle.FromRadians(aSemiAngle), aRadius);
 
         // Circle at height Z=5, radius increases with height
         double aZ = 5.0;

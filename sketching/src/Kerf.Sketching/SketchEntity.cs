@@ -166,10 +166,10 @@ public sealed record SketchArc : SketchEntity
     public double Radius => Distance(Center, Start);
 
     /// <summary>
-    /// Its sweep, counter-clockwise from start to end, in degrees in [0, 360): the angle from start − centre to
-    /// end − centre, by Kerf's own atan2 (decision 2482), so the same bit for bit everywhere.
+    /// Its sweep, counter-clockwise from start to end, in [0°, 360°): the angle from start − centre to end − centre, by
+    /// Kerf's own atan2 (decision 2482), so the same bit for bit everywhere; held in degrees.
     /// </summary>
-    public double SweepAngle => Sweep(Center, Start, End);
+    public Kerf.Geometry.Angle SweepAngle => Kerf.Geometry.Angle.FromDegrees(Sweep(Center, Start, End));
 
     internal override ReadOnlySpan<string> PointNames => Names;
 

@@ -71,7 +71,7 @@ public class CurvesLeftOutTests
     public void TwoOverlappingCircles()
     {
         // Swarf's third example: 314.159 mmÂ² in 0.6.0, the second circle gone
-        LeftOut([new CenterArc(P(0, 0), 10, 0, 360), new CenterArc(P(12, 0), 10, 0, 360)], 1, 2,
+        LeftOut([new CenterArc(P(0, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(360)), new CenterArc(P(12, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(360))], 1, 2,
                 "the first a closed curve through (22, 0, 0)");
     }
 

@@ -144,8 +144,8 @@ internal sealed class MakeCone : Root
         Xyz vecToPoint = p.XYZ() - cone.Origin.XYZ();
         double vParam = vecToPoint.Dot(cone.Axis.Direction.XYZ());
         double radius = new Line3D(cone.Axis).DistanceTo(p);
-        double tan = Math.Tan(cone.SemiAngle);
-        double cos = Math.Cos(cone.SemiAngle);
+        double tan = Math.Tan(cone.SemiAngle.Radians);
+        double cos = Math.Cos(cone.SemiAngle.Radians);
         double candidate1 = radius - vParam * tan;
         double candidate2 = -radius - vParam * tan;
         // Accept tiny negative values as zero (rounding noise from analytic formulas),
@@ -175,7 +175,7 @@ internal sealed class MakeCone : Root
             _theError = NegativeRadius;
             return;
         }
-        _theCone = new Cone3D(cone.CoordinateSystem, cone.SemiAngle, resultRadius);
+        _theCone = new Cone3D(cone.CoordinateSystem, cone.SemiAngle.Radians, resultRadius);
         _theError = Done;
     }
 
@@ -187,7 +187,7 @@ internal sealed class MakeCone : Root
     {
         // gp_Cone keeps |SemiAngle| in ]gp::Resolution(), PI/2 - gp::Resolution()[,
         // thus aCos is expected to be positive and not too small.
-        double cos = Math.Cos(cone.SemiAngle);
+        double cos = Math.Cos(cone.SemiAngle.Radians);
         if (Math.Abs(cos) <= Constants.Resolution())
         {
             _theError = NullAngle;
@@ -199,7 +199,7 @@ internal sealed class MakeCone : Root
             _theError = NegativeRadius;
             return;
         }
-        _theCone = new Cone3D(cone.CoordinateSystem, cone.SemiAngle, radius);
+        _theCone = new Cone3D(cone.CoordinateSystem, cone.SemiAngle.Radians, radius);
         _theError = Done;
     }
 
