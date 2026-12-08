@@ -2590,6 +2590,10 @@ public readonly record struct Kerf.Measurement.DistanceSolution : IEquatable<Dis
   public Point3D PointOnB { get; init; }
   public Shape FeatureA { get; init; }
   public Shape FeatureB { get; init; }
+public sealed class Kerf.Measurement.FaceParameterClassifier
+  public Face Face { get; }
+  public double Tolerance { get; }
+  public Containment Classify(Point2D parameters)
 public readonly record struct Kerf.Measurement.LineHit : IEquatable<LineHit>
   public LineHit(Point3D Point, double LineParameter, Face Face, double U, double V, Containment Containment)
   public Containment Containment { get; init; }
@@ -2624,6 +2628,7 @@ public static class Kerf.Measurement.MeasureOperations
   public static Containment Classify(this Face face, Point2D parameters, double tolerance = 1E-07)
   public static Containment Classify(this Solid solid, Point3D point, double tolerance = 1E-07)
   public static Containment ClassifyPoint<TShape>(this TShape shape, Point3D point, double tolerance = 1E-07) where TShape : struct, IShape<TShape>
+  public static FaceParameterClassifier ParameterClassifier(this Face face, double tolerance = 1E-07)
   public static ImmutableArray<LineHit> Intersect<TShape>(this TShape shape, in Line3D line, double tolerance = 1E-07) where TShape : struct, IShape<TShape>
   public static OrientedBox OrientedBounds<TShape>(this TShape shape, bool optimal = true) where TShape : struct, IShape<TShape>
   public static Point3D CenterOfArea<TShape>(this TShape shape, MassOptions? options = default) where TShape : struct, IShape<TShape>

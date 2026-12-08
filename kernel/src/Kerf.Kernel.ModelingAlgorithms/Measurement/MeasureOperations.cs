@@ -389,6 +389,22 @@ public static class MeasureOperations
         }
 
         /// <summary>
+        /// A classifier of the face's points by their parameters, for many points: each gets what
+        /// <see cref="Classify(Face, Point2D, double)"/> gives it, and the face's wires are sampled once for them all (decision
+        /// 7802). Only its holder keeps it: a caller asking many points of a face holds one while it asks them.
+        /// </summary>
+        /// <exception cref="ArgumentException">The face is null, or has no surface (a face of triangles, a mesh).</exception>
+        public FaceParameterClassifier ParameterClassifier(double tolerance = Tolerances.Linear)
+        {
+            if (Engine.Topology.Brep.Tool.Surface(NotNull(face.AsShape()).As<Face>(), out _) is null)
+            {
+                throw new KernelArgumentException("The face has no surface, so no parameters: a face of triangles (a mesh) is classified as the solid it bounds, by ClassifyPoint.", nameof(face));
+            }
+
+            return new FaceParameterClassifier(NotNull(face.AsShape()).As<Face>(), tolerance);
+        }
+
+        /// <summary>
         /// The parameters (u, v) on the face's surface of the point of it nearest <paramref name="point"/>, and the distance
         /// to it (OCCT's <c>ShapeAnalysis_Surface::ValueOfUV</c> and <c>Gap</c>, in the surface's own placement), within
         /// <paramref name="tolerance"/>. On a periodic surface they may be off the face by a period.
