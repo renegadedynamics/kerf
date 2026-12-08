@@ -97,9 +97,28 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
         /// <summary>Cached data for evaluation.</summary>
         public SurfaceCache? Cache;
 
+        /// <summary>
+        /// Kerf: where the adaptor keeps its spans' caches (<see cref="KeepsSpans"/>), the caches built so far, by their knot
+        /// spans, <see cref="Cache"/> among them once another span is asked for (decision 46001). A cache's coefficients
+        /// depend only on its spans, so going back to a span takes up the cache built for it instead of building it again:
+        /// the same bits, without the rebuild. At most <see cref="MostKeptSpans"/>, then started again.
+        /// </summary>
+        public Dictionary<(int U, int V), SurfaceCache>? Kept;
+
         /// <summary>Evaluation representation descriptor (shared with the surface: don't modify).</summary>
         public RepSurfaceDesc.Base? EvalRep;
     }
+
+    // Kerf: the most span caches a B-spline adaptor keeps (decision 46001); a kilobyte or so each
+    private const int MostKeptSpans = 2048;
+
+    /// <summary>
+    /// Kerf (decision 46001): whether a B-spline surface's span caches are kept, so going back to a span doesn't build its
+    /// cache again. Off by default, as an adaptor can be kept with what it serves (a kept classifier's intersectors):
+    /// only an adaptor that lives for one computation turns it on (the mass properties' integrand). Copied by
+    /// <see cref="ShallowCopy"/>, whose copy starts with no caches.
+    /// </summary>
+    internal bool KeepsSpans { get; set; }
 
     protected Surface? _surface;
     protected double _uFirst;
@@ -342,6 +361,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
         copy._tolU = _tolU;
         copy._tolV = _tolV;
         copy._surfaceType = _surfaceType;
+        copy.KeepsSpans = KeepsSpans;
 
         // Copy surface-specific evaluation data
         if (_surfaceData is ExtrusionData extrusionData)
@@ -1018,6 +1038,27 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
             // Create cache for B-spline
             BSplineData bSplData = (BSplineData)_surfaceData!;
             global::Kerf.Geometry.BSplineSurface bSpl = bSplData.Surface;
+            if (KeepsSpans && bSplData.Cache is { } current)
+            {
+                // Kerf: a span already built is taken up as it was built, and a new one gets a cache of its own, as the
+                // current one is kept (decision 46001)
+                var spans = current.SpansOf(u, v, bSpl.InternalUKnotSequence(), bSpl.InternalVKnotSequence());
+                Dictionary<(int U, int V), SurfaceCache> kept = bSplData.Kept ??= [];
+                kept.TryAdd(current.Spans, current);
+                if (kept.TryGetValue(spans, out SurfaceCache? built))
+                {
+                    bSplData.Cache = built;
+                    return;
+                }
+
+                if (kept.Count >= MostKeptSpans)
+                {
+                    kept.Clear();
+                }
+
+                bSplData.Cache = null;
+            }
+
             if (bSplData.Cache is null)
             {
                 bSplData.Cache = new SurfaceCache(bSpl.UDegree,

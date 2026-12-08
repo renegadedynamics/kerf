@@ -99,6 +99,25 @@ internal sealed class CacheParams
     /// <summary>Finds the span of the parameter, which is replaced by its value in the knots' range.</summary>
     internal void LocateParameter(ref double parameter, NCollection_Array1<double> flatKnots)
     {
+        int spanIndex = Locate(ref parameter, flatKnots);
+        SpanIndex = spanIndex;
+        SpanStart = flatKnots.Value(SpanIndex);
+        SpanLength = flatKnots.Value(SpanIndex + 1) - SpanStart;
+    }
+
+    /// <summary>
+    /// Kerf: the span <see cref="LocateParameter"/> would choose for <paramref name="parameter"/>, normalized first for a
+    /// periodic spline as a cache's <c>BuildCache</c> does, without moving this one's span: a cache built for that span
+    /// holds the same coefficients whichever parameter in it built it (decision 46001).
+    /// </summary>
+    internal int SpanIndexOf(double parameter, NCollection_Array1<double> flatKnots)
+    {
+        double normalized = PeriodicNormalization(parameter);
+        return Locate(ref normalized, flatKnots);
+    }
+
+    private int Locate(ref double parameter, NCollection_Array1<double> flatKnots)
+    {
         int spanIndex = 0;
         global::Kerf.Engine.Geometry.Splines.BSplCLib.LocateParameter(Degree,
                                  flatKnots,
@@ -107,8 +126,6 @@ internal sealed class CacheParams
                                  IsPeriodic,
                                  ref spanIndex,
                                  out parameter);
-        SpanIndex = spanIndex;
-        SpanStart = flatKnots.Value(SpanIndex);
-        SpanLength = flatKnots.Value(SpanIndex + 1) - SpanStart;
+        return spanIndex;
     }
 }
