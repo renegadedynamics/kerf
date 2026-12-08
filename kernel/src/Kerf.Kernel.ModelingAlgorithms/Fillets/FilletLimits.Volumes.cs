@@ -3,6 +3,7 @@
 using System.Globalization;
 using Kerf.Booleans;
 using Kerf.Engine.Fillets.Api;
+using Kerf.Engine.Fillets.Data;
 using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
@@ -28,13 +29,17 @@ internal static partial class FilletLimits
 
     /// <summary>The reach of a fillet of these specs along every edge ChFi3d rounds for them: how far from an edge its ball's
     /// contacts can be, estimated loosely. A contour takes the largest radius asked on it.</summary>
-    internal static IReadOnlyList<(Edge Edge, double Reach)> FilletReaches(Shape solid, IEnumerable<FilletSpec> specs)
+    internal static IReadOnlyList<(Edge Edge, double Reach)> FilletReaches(Shape solid, IEnumerable<FilletSpec> specs, FilletOptions options)
     {
         FilletSpec[] given = [.. specs];
         IReadOnlyList<(Edge Edge, int[] Asked)> chains;
         try
         {
-            var fillet = new MakeFillet(solid);
+            // With the caller's tolerances, which decide how far a chain runs (review 2)
+            var fillet = new MakeFillet(solid, options.Shape);
+            FilletTolerances t = options.Tolerances;
+            fillet.SetParams(t.Angular, t.Spine, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
+            fillet.SetContinuity(options.InternalContinuity, options.AngularTolerance);
             foreach (FilletSpec spec in given)
             {
                 fillet.Add(1, spec.Edge);
@@ -43,7 +48,9 @@ internal static partial class FilletLimits
         }
         catch (Exception e) when (ModelAlgo.IsCaughtFailure(e))
         {
-            return [(given[0].Edge, double.PositiveInfinity)]; // no contours known: nothing to bound by
+            // No contours, no check: ChFi3d can't find the chains, so what it rounds isn't known, and an unbounded reach skips
+            // the check (it fails open; the fillet itself then fails, or is built beside ChFi3d and checked otherwise)
+            return [(given[0].Edge, double.PositiveInfinity)];
         }
         var neighbours = new Neighbours(solid);
         var reaches = new List<(Edge, double)>();
@@ -68,6 +75,12 @@ internal static partial class FilletLimits
         try
         {
             var chamfer = new MakeChamfer(solid);
+            chamfer.SetMode(options.Mode switch
+            {
+                ChamferMode.ConstantThroat => ChamfMode.ConstThroatChamfer,
+                ChamferMode.ConstantThroatWithPenetration => ChamfMode.ConstThroatWithPenetrationChamfer,
+                _ => ChamfMode.ClassicChamfer,
+            });
             foreach (ChamferSpec spec in given)
             {
                 chamfer.Add(1, spec.Edge);
@@ -76,7 +89,7 @@ internal static partial class FilletLimits
         }
         catch (Exception e) when (ModelAlgo.IsCaughtFailure(e))
         {
-            return [(given[0].Edge, double.PositiveInfinity)];
+            return [(given[0].Edge, double.PositiveInfinity)]; // no contours, no check, as for a fillet
         }
         var neighbours = new Neighbours(solid);
         var reaches = new List<(Edge, double)>();

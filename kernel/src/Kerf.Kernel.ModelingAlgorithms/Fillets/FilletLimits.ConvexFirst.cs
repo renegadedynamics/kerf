@@ -694,18 +694,22 @@ internal static partial class FilletLimits
         BallOnFaces(middle, result, [.. blends], radius, FilletOptions.Default.Tolerances, supports, contacts);
 
     // Each new face clear of every face of the result it shares no vertex with, which the ball held to its supports doesn't see:
-    // a fillet's face passing through a third face (decision 50002, placeholder). Only faces whose boxes meet are measured
+    // a fillet's face passing through a third face (decision 50002, placeholder). Only faces whose boxes meet are measured. A face
+    // sharing a vertex with it (one the fillet ends on) isn't, so a new face passing back through such a face elsewhere goes
+    // unseen here, as on ChFi3d's own path (review 2)
     internal static bool ClearOfTheRest(Shape result, List<Face> blends)
     {
         Face[] faces = [.. result.AllFaces()];
+        BoundingBox[] boxes = [.. faces.Select(static f => f.BoundingBox())];
         foreach (Face blend in blends)
         {
             Cancellation.ThrowIfRequested();
             var own = new HashSet<Shape>(blend.AllVertices().Select(static v => (Shape)v), ShapeHasher.Instance);
             BoundingBox box = blend.BoundingBox();
-            foreach (Face face in faces)
+            for (int i = 0; i < faces.Length; i++)
             {
-                if (face.IsSame(blend) || face.AllVertices().Any(v => own.Contains(v)) || box.IsEmpty || face.BoundingBox() is var other && (other.IsEmpty || !other.Intersects(box)))
+                Face face = faces[i];
+                if (face.IsSame(blend) || face.AllVertices().Any(v => own.Contains(v)) || box.IsEmpty || boxes[i].IsEmpty || !boxes[i].Intersects(box))
                 {
                     continue;
                 }

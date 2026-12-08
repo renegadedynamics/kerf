@@ -2,6 +2,7 @@
 
 using Kerf.Booleans;
 using Kerf.Construction;
+using Kerf.Engine.Fillets.Api;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Fillets;
 using Kerf.Geometry;
@@ -88,7 +89,7 @@ public class FilletHollowSphereRimTests
         Shape chfi3d = body.Fillet([rim], 1.6, new FilletOptions { CheckResult = false }).Value.Shape;
         Assert.True(chfi3d.Validate().IsValid);
         Assert.Equal(505.76138, chfi3d.IntegrateVolume(Precise), 1e-4);
-        Diagnostic? wrong = FilletLimits.VolumeChangeProblem(body, chfi3d, FilletLimits.FilletReaches(body, [new FilletSpec(rim, 1.6)]),
+        Diagnostic? wrong = FilletLimits.VolumeChangeProblem(body, chfi3d, FilletLimits.FilletReaches(body, [new FilletSpec(rim, 1.6)], FilletOptions.Default),
                                                               "The fillet's result", "a fillet of these radii");
         Assert.NotNull(wrong);
         Assert.Equal(DiagnosticCode.InvalidResult, wrong!.Code);
@@ -96,7 +97,7 @@ public class FilletHollowSphereRimTests
 
         // And the right one, from the seam moved, passes it
         Shape right = body.Fillet([rim], 1.6).Value.Shape;
-        Assert.Null(FilletLimits.VolumeChangeProblem(body, right, FilletLimits.FilletReaches(body, [new FilletSpec(rim, 1.6)]),
+        Assert.Null(FilletLimits.VolumeChangeProblem(body, right, FilletLimits.FilletReaches(body, [new FilletSpec(rim, 1.6)], FilletOptions.Default),
                                                      "The fillet's result", "a fillet of these radii"));
     }
 
@@ -180,13 +181,44 @@ public class FilletHollowSphereRimTests
     public void The_seam_proof_refuses_what_its_supports_and_contacts_dont_allow()
     {
         var (middle, result, blends, supports, touched) = ClearRimAt16();
-        // Against every face of the body, the ball reaches the inner sphere (1.4 from its center): refused, as before decision 50002
+        // Against every face of the body: refused, as before decision 50002 (the inner sphere, 1.4 from the ball's center, and
+        // near the rim's ends perhaps the window's sides too)
         Assert.False(FilletLimits.BallOnFacesForTests(middle, result, blends, 1.6, [.. middle.AllFaces().Distinct()], touched));
+        // Against the supports and the inner sphere alone: the inner sphere is what refuses it
+        Face inner = middle.AllFaces().Distinct().Single(f => new FaceSurfaceAdaptor(f) is var a && a.GetType() == SurfaceKind.Sphere && Math.Abs(a.Sphere().Radius - 7) < 1e-9);
+        Assert.False(FilletLimits.BallOnFacesForTests(middle, result, blends, 1.6, [.. supports, inner], touched));
         // Tangency asked across every edge: the fillet ends square on the window's sides, a kink
         Assert.False(FilletLimits.BallOnFacesForTests(middle, result, blends, 1.6, supports, static _ => true));
         // A face off the radius asked
         Assert.False(FilletLimits.BallOnFacesForTests(middle, result, blends, 1.7, supports, touched));
         // Contacts not found (a gap in the history): fewer than two edges checked, nothing proved
         Assert.False(FilletLimits.BallOnFacesForTests(middle, result, blends, 1.6, supports, static _ => false));
+    }
+
+    [Fact]
+    public void The_closing_check_refuses_a_face_through_the_result()
+    {
+        // A face that crosses the shell and shares no vertex with it isn't clear of it
+        var (_, result, blends, _, _) = ClearRimAt16();
+        Face across = Primitives.Box(new Point3D(-20, -20, -5), new Point3D(20, 20, -4.9)).Value.Shape.AllFaces()
+                                .First(f => f.AllVertices().All(v => Math.Abs(v.Point.Z + 5) < 1e-9));
+        Assert.False(FilletLimits.ClearOfTheRest(result, [across]));
+        Assert.False(FilletLimits.ClearOfTheRest(result, [.. blends, across]));
+        Assert.True(FilletLimits.ClearOfTheRest(result, [.. blends]));
+    }
+
+    [Fact]
+    public void A_support_whose_image_in_the_result_cant_be_found_refuses_the_proof()
+    {
+        // ChFi3d on the seam-clear body's rim: its supports' images are found; a face the history knows nothing of has none
+        var (clear, _, _, supports, _) = ClearRimAt16();
+        var fillet = new MakeFillet(clear);
+        fillet.Add(1.6, Rim(clear, -3, outer: true));
+        fillet.Build();
+        Assert.True(fillet.IsDone);
+        Shape result = fillet.Shape();
+        Assert.True(FilletLimits.SupportImages(fillet, result, supports) is { Count: >= 2 });
+        Face foreign = Primitives.Box(1, 1, 1).Value.Shape.AllFaces()[0];
+        Assert.Null(FilletLimits.SupportImages(fillet, result, [.. supports, foreign]));
     }
 }
